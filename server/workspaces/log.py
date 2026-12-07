@@ -1,0 +1,179 @@
+"""Appending to a workspace's log: check each entry against the log so far, then give it the next seq."""
+
+import uuid
+from dataclasses import dataclass
+
+from django.conf import settings
+from django.db import transaction
+
+from accounts.models import User
+from ironbank import live, wire
+
+from . import projection
+from .models import JoinRequest, LogEntry, Membership, QueuedChange, Workspace, WrappedKey
+
+
+@dataclass
+class Incoming:
+    kind: str  # "control" | "change"
+    body: bytes  # control body or change envelope
+    signature: bytes
+    nonce: bytes | None = None
+    ciphertext: bytes | None = None
+    queued: bool = False  # a recurring occurrence released by the server: no device_seq
+
+
+class Rejected(Exception):
+    def __init__(self, index: int, reason: str, code: str = "rejected"):
+        super().__init__(reason)
+        self.index, self.reason, self.code = index, reason, code
+
+
+def current_state(workspace: Workspace) -> projection.State:
+    # ponytail: replays every control entry on each append; control entries are few. Cache per workspace if they grow.
+    rows = workspace.entries.filter(kind=LogEntry.CONTROL).order_by("seq").values_list("seq", "body", "signature")
+    return projection.replay((seq, bytes(body), bytes(sig)) for seq, body, sig in rows)
+
+
+def _last_device_seq(workspace: Workspace, device_id: bytes) -> int:
+    row = (
+        workspace.entries.filter(device_id=uuid.UUID(bytes=device_id), device_seq__isnull=False)
+        .order_by("-device_seq")
+        .values_list("device_seq", flat=True)
+        .first()
+    )
+    return row or 0
+
+
+def _sync_memberships(workspace: Workspace, state: projection.State):
+    for user_bytes, member in state.members.items():
+        Membership.objects.update_or_create(
+            workspace=workspace,
+            user_id=uuid.UUID(bytes=user_bytes),
+            defaults={"role": member.role, "active": member.active},
+        )
+
+
+def _side_effects(workspace: Workspace, entries: list[Incoming]):
+    """Server bookkeeping that follows from control entries."""
+    for e in entries:
+        if e.kind != LogEntry.CONTROL:
+            continue
+        body = wire.decode(e.body)
+        if body["type"] == "join":
+            JoinRequest.objects.filter(workspace=workspace, invite_id=uuid.UUID(bytes=body["invite_id"])).update(
+                status=JoinRequest.ADMITTED
+            )
+        elif body["type"] == "revoke-device":
+            # protocol.md: a revoked device's queued recurring entries are dropped; another earner's device re-queues them.
+            QueuedChange.objects.filter(
+                workspace=workspace, device_id=uuid.UUID(bytes=body["device_id"]), author=uuid.UUID(bytes=body["signer"])
+            ).delete()
+
+
+def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_keys, requester, index: int):
+    """Who may store a sealed workspace key for whom. Devices also check every key against the signed commitment
+    in create/rotate (protocol.md), so a planted key is caught; these rules stop members planting or clobbering them."""
+    if wrapped_keys and requester is None:
+        raise Rejected(index, "keys need a signed-in sender", "not_allowed")
+    for epoch, user_id, sealed in wrapped_keys:
+        member = state.members.get(user_id.bytes)
+        if not member or not member.active or epoch > state.epoch:
+            raise Rejected(index, "keys can only be wrapped for current members and existing epochs", "not_a_member")
+        if not User.objects.filter(id=user_id).exists():
+            raise Rejected(index, "unknown user", "not_a_member")
+        existing = WrappedKey.objects.filter(workspace=workspace, epoch=epoch, user_id=user_id)
+        if user_id != requester:
+            # An earner hands keys to others (create, admit, rotate), but never replaces someone's existing copy.
+            if not state.is_earner(requester.bytes):
+                raise Rejected(index, "only earners can hand out workspace keys", "earners_only")
+            if existing.exists():
+                raise Rejected(index, "that member already has this key", "duplicate_id")
+            WrappedKey.objects.create(workspace=workspace, epoch=epoch, user_id=user_id, sealed=sealed)
+        else:
+            # Your own copy you may replace, e.g. after replacing your keys (D7).
+            WrappedKey.objects.update_or_create(workspace=workspace, epoch=epoch, user_id=user_id, defaults={"sealed": sealed})
+
+
+def check_queued(workspace_id: uuid.UUID, e: Incoming) -> projection.Change:
+    """Check a change to be released later as if it were appended now. It's checked again at release."""
+    workspace = Workspace.objects.get(id=workspace_id)
+    state = current_state(workspace)
+    return projection.check_change(
+        state, e.body, e.nonce or b"", e.ciphertext or b"", e.signature, workspace.last_seq + 1, 0, queued=True
+    )
+
+
+def append(
+    workspace_id: uuid.UUID,
+    entries: list[Incoming],
+    wrapped_keys=(),
+    *,
+    create: str | None = None,
+    requester: uuid.UUID | None = None,
+) -> list[int]:
+    """Check and append entries in order, all or nothing. Returns their seqs.
+
+    `create` is the workspace kind when these entries create the workspace. `wrapped_keys` are
+    (epoch, user_id, sealed) tuples stored alongside, e.g. the keys sealed to a member being admitted.
+    `requester` is the signed-in user sending them (None for the worker's releases, which carry no keys).
+    """
+    # IMMEDIATE transactions (settings) take SQLite's write lock up front, so seq stays gap-free across processes.
+    with transaction.atomic():
+        if create:
+            if Workspace.objects.filter(id=workspace_id).exists():
+                raise Rejected(0, "workspace already exists")
+            workspace = Workspace.objects.create(id=workspace_id, kind=create)
+            state = projection.State()
+        else:
+            workspace = Workspace.objects.get(id=workspace_id)
+            state = current_state(workspace)
+        seq, seqs, device_seqs = workspace.last_seq, [], {}
+        for i, e in enumerate(entries):
+            seq += 1
+            row = LogEntry(workspace=workspace, seq=seq, kind=e.kind, body=e.body, signature=e.signature)
+            try:
+                if e.kind == LogEntry.CONTROL:
+                    state = projection.apply_control(state, e.body, e.signature, seq)
+                    row.control_type = wire.decode(e.body)["type"]
+                    row.author = uuid.UUID(bytes=wire.decode(e.body)["signer"])
+                elif e.kind == LogEntry.CHANGE:
+                    env_fields = wire.decode(e.body)
+                    if isinstance(env_fields.get("rules"), int) and env_fields["rules"] < settings.MIN_RULES_VERSION:
+                        raise projection.Invalid("rules_too_old", "this app is too old to write here; update it")
+                    env_device = env_fields.get("device_id", b"")
+                    last = device_seqs.get(env_device)
+                    if last is None:
+                        last = (
+                            _last_device_seq(workspace, env_device)
+                            if isinstance(env_device, bytes) and len(env_device) == 16
+                            else 0
+                        )
+                    change = projection.check_change(
+                        state, e.body, e.nonce or b"", e.ciphertext or b"", e.signature, seq, last, queued=e.queued
+                    )
+                    if not e.queued:
+                        device_seqs[change.device_id] = change.device_seq
+                    row.nonce, row.ciphertext = e.nonce, e.ciphertext
+                    row.change_id = uuid.UUID(bytes=change.change_id)
+                    row.author, row.device_id = uuid.UUID(bytes=change.author), uuid.UUID(bytes=change.device_id)
+                    row.device_seq = change.device_seq
+                else:
+                    raise projection.Invalid("malformed", "unknown entry kind")
+            except projection.Invalid as err:
+                raise Rejected(i, str(err), err.code) from err
+            except wire.WireError as err:
+                raise Rejected(i, str(err), "malformed") from err
+            if create and i == 0 and (state.workspace_id != workspace_id.bytes or state.kind != create):
+                raise Rejected(0, "the create entry doesn't match the workspace")
+            if row.change_id and LogEntry.objects.filter(change_id=row.change_id).exists():
+                raise Rejected(i, "change already received")
+            row.save()
+            seqs.append(seq)
+        workspace.last_seq = seq
+        workspace.save(update_fields=["last_seq"])
+        _sync_memberships(workspace, state)
+        _side_effects(workspace, entries)
+        live.publish_after_commit(workspace.id, seq)
+        _store_wrapped_keys(workspace, state, wrapped_keys, requester, len(entries))
+    return seqs

@@ -1,0 +1,29 @@
+from django.core.management.base import BaseCommand
+from django.db.models import Count, Max, Q
+
+from accounts.models import User
+from workspaces.models import LogEntry, Workspace
+
+
+class Command(BaseCommand):
+    help = "What the server holds: users, devices, workspaces and entry counts. Metadata only; content is encrypted."
+
+    def handle(self, **options):
+        users = User.objects.annotate(
+            device_count=Count("devices", filter=Q(devices__revoked_at__isnull=True), distinct=True),
+            last_seen=Max("devices__last_seen_at"),
+            workspace_count=Count("memberships", filter=Q(memberships__active=True), distinct=True),
+        ).order_by("created_at")
+        self.stdout.write("Users")
+        for u in users:
+            seen = u.last_seen.strftime("%Y-%m-%d") if u.last_seen else "never"
+            self.stdout.write(
+                f"  {u.username:<24} joined {u.created_at:%Y-%m-%d}  devices {u.device_count}  "
+                f"workspaces {u.workspace_count}  last seen {seen}"
+            )
+        self.stdout.write("Workspaces")
+        for w in Workspace.objects.annotate(member_count=Count("memberships", filter=Q(memberships__active=True))).order_by(
+            "created_at"
+        ):
+            self.stdout.write(f"  {w.id}  {w.kind:<9}  members {w.member_count}  entries {w.last_seq}")
+        self.stdout.write(f"Total log entries: {LogEntry.objects.count()}")

@@ -1,0 +1,29 @@
+from django.conf import settings
+from django.db import models
+
+from accounts.models import Device
+
+
+class PushSubscription(models.Model):
+    """A device's Web Push subscription (endpoint and keys from the browser)."""
+
+    device = models.OneToOneField(Device, on_delete=models.CASCADE, related_name="push_subscription")
+    endpoint = models.URLField(max_length=1000)
+    p256dh = models.CharField(max_length=200)
+    auth = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Reminder(models.Model):
+    """A reminder written ahead of time: text sealed to the recipient's notification key (protocol.md, D4)."""
+
+    id = models.UUIDField(primary_key=True)  # chosen by the writing device, so it can withdraw it
+    workspace = models.ForeignKey("workspaces.Workspace", on_delete=models.CASCADE)
+    recipient = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="reminders")
+    created_by = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="+")
+    send_at = models.DateTimeField(db_index=True)
+    sealed = models.BinaryField(max_length=2048)
+    sent_at = models.DateTimeField(null=True)
+
+    class Meta:
+        indexes = [models.Index(fields=["sent_at", "send_at"])]

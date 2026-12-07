@@ -1,0 +1,409 @@
+"""Who may do what in a workspace, worked out from its log (protocol.md, The workspace log).
+
+Pure functions over the log: no clocks, no database. Devices apply the same rules, so given the same log every
+device and the server reach the same answer. Content rules (balances, open periods) are checked on devices only.
+"""
+
+import logging
+import re
+from dataclasses import dataclass, field, replace
+
+from ironbank import wire
+
+log = logging.getLogger(__name__)
+
+ROLE_PRESETS = {
+    "viewer": frozenset(),
+    "spender": frozenset(f"{e}:{a}" for e in ("spend", "refund") for a in ("create", "update", "delete")),
+    "earner": frozenset({"*"}),
+}
+ACTIONS = ("create", "update", "delete")
+ENTITY_TYPE = re.compile(r"^[a-z][a-z_]{0,31}$")
+SCOPE = re.compile(r"^[a-z][a-z_]{0,31}:(create|update|delete)$")
+
+
+class Invalid(ValueError):
+    """An entry the protocol doesn't allow at this point in the log. `code` is stable and shared with the client."""
+
+    def __init__(self, code: str, message: str = ""):
+        super().__init__(message or code)
+        self.code = code
+
+
+@dataclass(frozen=True)
+class Member:
+    role: str  # a preset name, or the hex id of a custom role
+    identity_pk: bytes
+    exchange_pk: bytes
+    active: bool = True
+
+
+@dataclass(frozen=True)
+class DeviceCert:
+    user_id: bytes
+    sign_pk: bytes
+    exchange_pk: bytes
+    notify_pk: bytes
+    name: str
+    revoked: bool = False
+
+
+@dataclass(frozen=True)
+class Invite:
+    role: str
+    expires: int
+    used: bool = False
+
+
+@dataclass(frozen=True)
+class State:
+    workspace_id: bytes = b""
+    kind: str = ""
+    owner: bytes = b""  # the creator; for a personal workspace, its owner
+    last_hash: bytes | None = None
+    epoch: int = 0
+    epoch_since: tuple = ((0, 0),)  # (first seq, epoch) pairs, oldest first
+    members: dict = field(default_factory=dict)  # user id -> Member
+    devices: dict = field(default_factory=dict)  # device id -> DeviceCert
+    invites: dict = field(default_factory=dict)  # invite id -> Invite
+    roles: dict = field(default_factory=dict)  # custom role id hex -> frozenset of scopes
+    key_commitments: dict = field(default_factory=dict)  # epoch -> commitment; devices check opened keys against it
+
+    # --- questions devices and the server ask ---
+
+    def scopes(self, user_id: bytes) -> frozenset:
+        m = self.members.get(user_id)
+        if not m or not m.active:
+            return frozenset()
+        return ROLE_PRESETS.get(m.role) or self.roles.get(m.role, frozenset())
+
+    def may(self, user_id: bytes, entity_type: str, action: str) -> bool:
+        s = self.scopes(user_id)
+        return "*" in s or f"{entity_type}:{action}" in s
+
+    def is_earner(self, user_id: bytes) -> bool:
+        m = self.members.get(user_id)
+        return bool(m and m.active and m.role == "earner")
+
+    def epoch_at(self, seq: int) -> int:
+        current = 0
+        for since, epoch in self.epoch_since:
+            if since <= seq:
+                current = epoch
+        return current
+
+    def active_earners(self) -> int:
+        return sum(1 for m in self.members.values() if m.active and m.role == "earner")
+
+
+# --- control entries -------------------------------------------------------------------------------------
+
+
+def _bytes(body: dict, name: str, size: int | None = 32) -> bytes:
+    v = body.get(name)
+    if not isinstance(v, bytes) or (size is not None and len(v) != size):
+        raise Invalid("malformed", f"{name} must be {size} bytes" if size else f"{name} must be bytes")
+    return v
+
+
+def _int(body: dict, name: str) -> int:
+    v = body.get(name)
+    if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+        raise Invalid("malformed", f"{name} must be a non-negative integer")
+    return v
+
+
+def _text(body: dict, name: str, max_len: int) -> str:
+    v = body.get(name)
+    if not isinstance(v, str) or not 0 < len(v) <= max_len:
+        raise Invalid("malformed", f"{name} must be text of at most {max_len} characters")
+    return v
+
+
+def _valid_role(state: State, role: str) -> str:
+    if role in ROLE_PRESETS or role in state.roles:
+        return role
+    raise Invalid("unknown_role", "unknown role")
+
+
+def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -> State:
+    """Apply one control entry at position `seq`. Returns the new state, or raises Invalid."""
+    try:
+        body = wire.decode(body_bytes)
+    except wire.WireError as e:
+        raise Invalid("malformed", str(e)) from e
+    if body.get("v") != 1:
+        raise Invalid("unknown_version", "unknown control version")
+    kind = body.get("type")
+    signer = _bytes(body, "signer", 16)
+    _int(body, "time")
+    ws = _bytes(body, "workspace_id", 16)
+
+    if kind == "create":
+        if state.last_hash is not None:
+            raise Invalid("create_not_first", "create must be the first entry")
+        if "prev" in body:
+            raise Invalid("malformed", "create has no previous entry")
+        identity_pk, exchange_pk = _bytes(body, "identity_pk"), _bytes(body, "exchange_pk")
+        if body.get("kind") not in ("personal", "household"):
+            raise Invalid("malformed", "kind must be personal or household")
+        if not wire.verify(identity_pk, wire.control_signing_input(body_bytes), signature):
+            raise Invalid("bad_signature", "bad signature")
+        return State(
+            key_commitments={0: _bytes(body, "key_commitment")},
+            workspace_id=ws,
+            kind=body["kind"],
+            owner=signer,
+            last_hash=wire.control_hash(body_bytes),
+            epoch=0,
+            epoch_since=((0, 0),),
+            members={signer: Member("earner", identity_pk, exchange_pk)},
+        )
+
+    if state.last_hash is None:
+        raise Invalid("create_not_first", "the first entry must be create")
+    if ws != state.workspace_id:
+        raise Invalid("wrong_workspace", "wrong workspace")
+    if body.get("prev") != state.last_hash:
+        raise Invalid("prev_mismatch", "prev doesn't match the previous control entry")
+    signer_member = state.members.get(signer)
+    if not signer_member or not signer_member.active:
+        raise Invalid("not_a_member", "signer isn't a member")
+    if not wire.verify(signer_member.identity_pk, wire.control_signing_input(body_bytes), signature):
+        raise Invalid("bad_signature", "bad signature")
+
+    members, devices, invites, roles = dict(state.members), dict(state.devices), dict(state.invites), dict(state.roles)
+    commitments = state.key_commitments
+    epoch, epoch_since = state.epoch, state.epoch_since
+    personal = state.kind == "personal"
+
+    def require_earner():
+        if signer_member.role != "earner":
+            raise Invalid("earners_only", "only an earner can do this")
+
+    if kind == "invite":
+        require_earner()
+        invite_id = _bytes(body, "invite_id", 16)
+        if invite_id in invites:
+            raise Invalid("duplicate_id", "invite id already used")
+        role = _valid_role(state, _text(body, "role", 40))
+        if personal and role != "viewer":
+            raise Invalid("personal_viewers_only", "a personal workspace only takes viewers")
+        _bytes(body, "secret_box", None)
+        invites[invite_id] = Invite(role=role, expires=_int(body, "expires"))
+
+    elif kind == "join":
+        require_earner()
+        invite_id = _bytes(body, "invite_id", 16)
+        invite = invites.get(invite_id)
+        if not invite or invite.used:
+            raise Invalid("invite_unusable", "invite missing or already used")
+        member = _bytes(body, "member", 16)
+        if member in members and members[member].active:
+            raise Invalid("already_a_member", "already a member")
+        _bytes(body, "mac")  # devices check it against the invite secret; the server can't
+        members[member] = Member(invite.role, _bytes(body, "identity_pk"), _bytes(body, "exchange_pk"))
+        invites[invite_id] = replace(invite, used=True)
+
+    elif kind == "role":
+        require_earner()
+        member = _bytes(body, "member", 16)
+        if member not in members or not members[member].active:
+            raise Invalid("not_a_member", "not a member")
+        role = _valid_role(state, _text(body, "role", 40))
+        if personal and role != ("earner" if member == state.owner else "viewer"):
+            raise Invalid("personal_viewers_only", "in a personal workspace the owner is the earner and everyone else a viewer")
+        members[member] = replace(members[member], role=role)
+
+    elif kind == "define-role":
+        require_earner()
+        role_id = _bytes(body, "role_id", 16).hex()
+        if role_id in roles:
+            raise Invalid("duplicate_id", "role id already used")
+        scopes = body.get("scopes")
+        if not isinstance(scopes, list) or not all(isinstance(s, str) and SCOPE.match(s) for s in scopes):
+            raise Invalid("malformed", "scopes must be entity:action strings")
+        _bytes(body, "name_box", None)
+        roles[role_id] = frozenset(scopes)
+
+    elif kind in ("remove", "leave"):
+        member = signer if kind == "leave" else _bytes(body, "member", 16)
+        if kind == "remove":
+            require_earner()
+        if member not in members or not members[member].active:
+            raise Invalid("not_a_member", "not a member")
+        if personal and member == state.owner:
+            raise Invalid("owner_stays", "the owner can't leave their personal workspace")
+        members[member] = replace(members[member], active=False)
+
+    elif kind == "rotate":
+        require_earner()
+        if _int(body, "epoch") != state.epoch + 1:
+            raise Invalid("epoch_step", "epoch must go up by one")
+        epoch = state.epoch + 1
+        epoch_since = state.epoch_since + ((seq, epoch),)
+        commitments = {**state.key_commitments, epoch: _bytes(body, "key_commitment")}
+
+    elif kind == "device":
+        device_id = _bytes(body, "device_id", 16)
+        if device_id in devices:
+            raise Invalid("duplicate_id", "device already registered")
+        devices[device_id] = DeviceCert(
+            user_id=signer,
+            sign_pk=_bytes(body, "sign_pk"),
+            exchange_pk=_bytes(body, "exchange_pk"),
+            notify_pk=_bytes(body, "notify_pk"),
+            name=_text(body, "name", 60),
+        )
+
+    elif kind == "revoke-device":
+        device_id = _bytes(body, "device_id", 16)
+        cert = devices.get(device_id)
+        if not cert or cert.user_id != signer or cert.revoked:
+            raise Invalid("not_own_device", "not one of the signer's devices")
+        if not isinstance(body.get("lost"), bool):
+            raise Invalid("malformed", "lost must be true or false")
+        devices[device_id] = replace(cert, revoked=True)
+
+    elif kind == "replace-keys":
+        identity_pk, exchange_pk = _bytes(body, "identity_pk"), _bytes(body, "exchange_pk")
+        proof_input = wire.replace_keys_proof_input(ws, signer_member.identity_pk, identity_pk, exchange_pk)
+        if not wire.verify(identity_pk, proof_input, _bytes(body, "proof", 64)):
+            raise Invalid("bad_proof", "the new key's proof doesn't verify")
+        members[signer] = replace(signer_member, identity_pk=identity_pk, exchange_pk=exchange_pk)
+
+    else:
+        raise Invalid("unknown_type", "unknown control entry type")
+
+    new = replace(
+        state,
+        last_hash=wire.control_hash(body_bytes),
+        members=members,
+        devices=devices,
+        invites=invites,
+        roles=roles,
+        epoch=epoch,
+        epoch_since=epoch_since,
+        key_commitments=commitments,
+    )
+    if new.active_earners() == 0:
+        raise Invalid("last_earner", "a workspace must keep at least one earner")
+    return new
+
+
+# --- data changes ----------------------------------------------------------------------------------------
+
+
+@dataclass(frozen=True)
+class Change:
+    envelope: dict
+    change_id: bytes
+    device_id: bytes
+    author: bytes
+    device_seq: int | None
+
+
+def check_change(
+    state: State,
+    envelope_bytes: bytes,
+    nonce: bytes,
+    ciphertext: bytes,
+    signature: bytes,
+    seq: int,
+    last_device_seq: int,
+    queued: bool = False,
+) -> Change:
+    """Rules 1-3 of protocol.md "Validity" for a change at position `seq`. Rule 4 (content) is for devices."""
+    try:
+        env = wire.decode(envelope_bytes)
+    except wire.WireError as e:
+        raise Invalid("malformed", str(e)) from e
+    if env.get("v") != 1:
+        raise Invalid("unknown_version", "unknown change version")
+    _int(env, "rules")
+    if _bytes(env, "workspace_id", 16) != state.workspace_id:
+        raise Invalid("wrong_workspace", "wrong workspace")
+    change_id, device_id, author = _bytes(env, "change_id", 16), _bytes(env, "device_id", 16), _bytes(env, "author", 16)
+    _bytes(env, "entity_id", 16)
+    entity_type, action = env.get("entity_type"), env.get("action")
+    if not isinstance(entity_type, str) or not ENTITY_TYPE.match(entity_type) or action not in ACTIONS:
+        raise Invalid("malformed", "bad entity type or action")
+    if len(nonce) != 24 or len(ciphertext) < 16:
+        raise Invalid("malformed", "bad nonce or ciphertext")
+
+    # Rule 1: a current certificate from this author, and a good signature.
+    cert = state.devices.get(device_id)
+    if not cert or cert.revoked or cert.user_id != author:
+        raise Invalid("device_not_current", "the device isn't a current device of the author")
+    if not wire.verify(cert.sign_pk, wire.change_signing_input(envelope_bytes, nonce, ciphertext), signature):
+        raise Invalid("bad_signature", "bad signature")
+
+    # Rule 2: a member with the scope.
+    if not state.may(author, entity_type, action):
+        raise Invalid("not_allowed", "the author's role doesn't allow this")
+
+    # Rule 3: the epoch was current when the author last synced, or is current now.
+    epoch, seen_seq = _int(env, "epoch"), _int(env, "seen_seq")
+    if seen_seq >= seq:
+        raise Invalid("seen_seq_ahead", "seen_seq is ahead of the log")
+    if epoch != state.epoch and epoch != state.epoch_at(seen_seq):
+        raise Invalid("stale_epoch", "stale key epoch")
+
+    # Per-device counter: no gaps, so a dropped change is noticed. Queued changes have none.
+    if queued:
+        if "device_seq" in env:
+            raise Invalid("malformed", "queued changes have no device_seq")
+        device_seq = None
+    else:
+        device_seq = _int(env, "device_seq")
+        if device_seq != last_device_seq + 1:
+            raise Invalid("device_seq_gap", "device_seq must go up by one")
+    _int(env, "client_time")
+    return Change(env, change_id, device_id, author, device_seq)
+
+
+def evaluate(entries) -> list[tuple[bool, str | None]]:
+    """Judge a whole log the way a device does: invalid entries are ignored and the rest carry on.
+
+    `entries` are dicts as in spec/vectors/rules-v1.json (bytes already decoded): kind, body or envelope/nonce/
+    ciphertext, signature, and queued for released recurring changes. Returns (accepted, code) per entry.
+    """
+    state, results, last_device_seq = State(), [], {}
+    for seq, e in enumerate(entries, start=1):
+        try:
+            if e["kind"] == "control":
+                state = apply_control(state, e["body"], e["signature"], seq)
+            else:
+                device = wire.decode(e["envelope"]).get("device_id", b"")
+                change = check_change(
+                    state,
+                    e["envelope"],
+                    e["nonce"],
+                    e["ciphertext"],
+                    e["signature"],
+                    seq,
+                    last_device_seq.get(device, 0),
+                    queued=e.get("queued", False),
+                )
+                if change.device_seq is not None:
+                    last_device_seq[change.device_id] = change.device_seq
+            results.append((True, None))
+        except Invalid as err:
+            results.append((False, err.code))
+        except wire.WireError:
+            results.append((False, "malformed"))
+    return results
+
+
+def replay(control_entries) -> State:
+    """State after a sequence of (seq, body, signature) control entries. Invalid ones are skipped, as on devices.
+
+    A correct server never stores an invalid entry; skipping keeps one bad row from wedging the workspace.
+    """
+    state = State()
+    for seq, body, signature in control_entries:
+        try:
+            state = apply_control(state, body, signature, seq)
+        except Invalid, wire.WireError:
+            log.warning("skipped an invalid control entry at seq %s", seq)
+    return state

@@ -1,0 +1,229 @@
+<!-- PROJECT LOGO -->
+<div align="center">
+  <h2>ironbank</h2>
+
+  A self-hosted, end-to-end encrypted app for household money: accounts, budgets and splitting expenses.
+  <br />
+  <br />
+  <a href="https://github.com/akshaybhalotia/ironbank/issues">Report Bug</a>
+  ·
+  <a href="https://github.com/akshaybhalotia/ironbank/issues">Request Feature</a>
+  <br />
+  <br />
+
+![Python](https://img.shields.io/badge/Python-3776AB?logo=python&logoColor=white)
+![Django](https://img.shields.io/badge/Django-092E20?logo=django&logoColor=white)
+![SQLite](https://img.shields.io/badge/SQLite-003B57?logo=sqlite&logoColor=white)
+![Docker](https://img.shields.io/badge/Docker-2496ED?logo=docker&logoColor=white)
+[![Code: AGPL-3.0-or-later](https://img.shields.io/badge/Code-AGPL--3.0--or--later-blue.svg)](./LICENSE)
+[![Docs: CC BY-NC-SA 4.0](https://img.shields.io/badge/Docs-CC%20BY--NC--SA%204.0-lightgrey.svg)](./LICENSE-docs)
+
+</div>
+
+<!-- TABLE OF CONTENTS -->
+
+## Table of Contents
+
+- [About the Project](#about-the-project)
+  - [Built With](#built-with)
+- [Getting Started](#getting-started)
+  - [Dependencies](#dependencies)
+  - [Installing](#installing)
+  - [Serving over HTTPS](#serving-over-https)
+  - [Settings](#settings)
+  - [Server admin commands](#server-admin-commands)
+  - [Backups](#backups)
+  - [Run project locally](#run-project-locally)
+  - [Run tests](#run-tests)
+- [Versioning](#versioning)
+- [Roadmap](#roadmap)
+- [Contributing](#contributing)
+- [Support](#support)
+- [License](#license)
+- [Acknowledgments](#acknowledgments)
+- [About Authors](#about-authors)
+
+<!-- ABOUT THE PROJECT -->
+
+## About The Project
+
+> **Status:** in development. The server is built; the app isn't yet. Nothing is released.
+
+ironbank keeps a household's money in one place:
+- **Accounts,** reconciled with the bank.
+- **Budgets,** with monthly, yearly and long-term heads.
+- **Shared expenses,** split between members and settled up.
+
+You run it on your own server. Each workspace is encrypted on its members' devices, so the server, and whoever runs it, stores only data it can't read. It works offline and syncs when you're back online.
+
+**Where the details live:**
+- [`prompt_enhancement.md`](./prompt_enhancement.md): every product and technical decision.
+- [`protocol.md`](./protocol.md): the encryption and sync protocol, and the threat model.
+- [`design.md`](./design.md): how it looks and feels.
+- [`todo.md`](./todo.md): what's deliberately left for later.
+- [`build.md`](./build.md): decisions and changes made while building.
+
+### Built With
+
+- **Server:** Django, SQLite with Litestream, Celery with Valkey.
+- **Client:** TypeScript, Lit and SQLite in WebAssembly.
+- **Crypto:** libsodium on both sides.
+- **Delivery:** Docker images, published to GitHub's container registry.
+
+<!-- GETTING STARTED -->
+
+## Getting Started
+
+> The server is built; the app people use isn't yet (it's build step 1c). Until then there's nothing to install for everyday use. These instructions are for trying the server and for development.
+
+### Dependencies
+
+- Docker with Compose v2. Nothing else is installed on the host; builds and tests run in containers.
+- An HTTPS reverse proxy for anything beyond `localhost` (see [Serving over HTTPS](#serving-over-https)).
+
+### Installing
+
+```sh
+mkdir ironbank && cd ironbank
+curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/ironbank/main/compose.yaml
+echo "IRONBANK_URL=https://ironbank.example.com" > .env   # your address; see Settings
+docker compose up -d
+```
+
+- **The first account:** the first person to open the app creates it. After that, sign-up follows `IRONBANK_ALLOW_SIGNUPS`.
+- **Updating:** `docker compose pull && docker compose up -d`. Database changes apply on start.
+
+### Serving over HTTPS
+
+Passkeys, the offline app, push notifications and the app's on-device storage all need HTTPS, or `localhost`. Plain HTTP on a home network doesn't work, by browser design.
+
+- **The port:** `compose.yaml` publishes the app on `127.0.0.1:3000` only, so a reverse proxy on the same machine can reach it and nothing else can.
+- **[Caddy](https://caddyserver.com/)** gets a certificate automatically with this in its Caddyfile:
+  ```
+  ironbank.example.com {
+      reverse_proxy 127.0.0.1:3000
+  }
+  ```
+- **[Tailscale](https://tailscale.com/kb/1312/serve):** `tailscale serve --bg 3000` serves it over HTTPS on your tailnet.
+- **A proxy on another machine:** change the `ports` line in `compose.yaml` to publish on an address that machine can reach. Only do this on a network you trust: the app trusts the proxy's "this was HTTPS" header.
+
+With an `https://` address in `IRONBANK_URL`, the app marks cookies secure, sends HSTS and redirects plain HTTP. It refuses to start with an `http://` address other than `localhost`.
+
+### Settings
+
+Put settings in `.env` next to `compose.yaml`. Every setting has a default, so most installs need only `IRONBANK_URL`.
+
+| Setting | Default | What it does |
+|---|---|---|
+| `IRONBANK_URL` | `http://localhost:3000` | The address people use. Passkeys are bound to its hostname, so changing it later means registering passkeys again. Must be `https://` unless it's `localhost` |
+| `PORT` | `3000` | The port on `127.0.0.1` that the reverse proxy connects to |
+| `IRONBANK_VERSION` | `latest` | The image tag to run, e.g. `0.1.0` to stay on one release |
+| `IRONBANK_ALLOW_SIGNUPS` | `false` | Whether new people can sign up after the first account. The console's `signups` command overrides it |
+| `IRONBANK_BACKUP_DIR` | `./backups` | Host folder for the continuous backup copy. Point it at another disk (see [Backups](#backups)). Not used when `LITESTREAM_REPLICA_URL` is set |
+| `LITESTREAM_REPLICA_URL` | unset | An S3-compatible bucket, e.g. `s3://bucket/ironbank`. When set, the backup goes there instead of to the folder |
+| `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | unset | Credentials for that bucket |
+| `DJANGO_SECRET_KEY` | generated | Signs sessions. Generated once into the data volume if unset; losing it signs everyone out, and loses no data |
+| `VAPID_PRIVATE_KEY` | generated | The push-notification key. Generated once into the data volume if unset; losing it means devices re-subscribe |
+| `DJANGO_TIME_ZONE` | `UTC` | For logs only. Budget periods and due dates use each workspace's own time zone |
+| `DJANGO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `WEB_CONCURRENCY` | `2` | Web server processes. No hard limit, but going past your CPU cores gains nothing; the app warns on start if you do |
+| `CELERY_WORKER_CONCURRENCY` | `2` | Background-job processes. The jobs are small: 1 or 2 is plenty |
+| `REDIS_URL` | the bundled queue | Set by `compose.yaml` to the `redis` service (Valkey). Override only to use a Redis-compatible server of your own |
+
+### Server admin commands
+
+There's no admin screen: the server admin uses the console. None of these show anyone's data, because the server can't read it.
+
+```sh
+docker compose exec web python3 manage.py signups            # is sign-up open?
+docker compose exec web python3 manage.py signups on         # on | off | default (follow IRONBANK_ALLOW_SIGNUPS)
+docker compose exec web python3 manage.py reset_signin NAME  # prints a one-time link to set a new password
+docker compose exec web python3 manage.py server_report      # users, devices, workspaces and entry counts
+```
+
+**A sign-in reset** lets someone set a new password. It can't unlock their data: they still need one of their devices or their recovery code, because the server never had their keys.
+
+### Backups
+
+The database replicates continuously, with [Litestream](https://litestream.io/), to **one** place:
+- **An off-site bucket,** if `LITESTREAM_REPLICA_URL` is set.
+- **Otherwise, a folder on another disk:** `IRONBANK_BACKUP_DIR`.
+
+Litestream keeps one copy per database, so setting a bucket replaces the disk copy.
+
+Everything in the backup is encrypted except the metadata listed in [`protocol.md`](./protocol.md). So an off-site copy reveals nothing even if the bucket leaks.
+
+- **The folder must be writable by the app's user (65532).** For example: `sudo mkdir -p /mnt/other-disk/ironbank && sudo chown 65532:65532 /mnt/other-disk/ironbank`, then set `IRONBANK_BACKUP_DIR=/mnt/other-disk/ironbank`. If it isn't writable, the app warns in its log and runs without that copy.
+- **Restoring** onto an empty data volume (a new machine, or a lost disk):
+  ```sh
+  docker compose run --rm --no-deps web python3 -m ironbank.serve restore
+  docker compose up -d
+  ```
+  It refuses to overwrite an existing database.
+- **People keep their own keys.** Without them, a backup can't be read by anyone, including you. Each person's safety net is their recovery code and the exports the app reminds them to make.
+
+### Run project locally
+
+Everything runs in containers built from this checkout.
+
+```sh
+bin/test                  # the server's tests
+bin/lint                  # Ruff (including its security rules), pip-audit, Django's deployment checks
+bin/run python3 manage.py makemigrations   # any manage.py command, in the build image
+docker compose up -d --build              # the whole stack, built from source, on http://localhost:3000
+```
+
+- **Building needs a sign-in** to Docker's hardened-image registry: `docker login dhi.io`, with a Docker Hub access token. On macOS, sign in to Docker Desktop itself first, or the credential isn't saved.
+- **The shared test vectors** in `spec/vectors/` are the contract between server and client. Regenerate them only when the protocol changes, with `bin/run python3 -m tools.make_vectors` and `bin/run python3 -m tools.make_rule_vectors`.
+
+### Run tests
+
+`bin/test`, as above. It runs the server's tests, including the shared wire and rule vectors, against a real SQLite file. Pass a test label to run part of it: `bin/test workspaces`.
+
+<!-- CHANGELOG -->
+
+## Versioning
+
+We use [SemVer](https://semver.org/) for versioning. For the versions available, see the [tags on this repository](https://github.com/akshaybhalotia/ironbank/tags). Changes are listed in the [CHANGELOG](./CHANGELOG.md).
+
+<!-- ROADMAP -->
+
+## Roadmap
+
+The build order:
+1. Workspaces, sign-in, members and roles, the sync engine and the app shell.
+2. Accounts, double-entry, reconciliation and import.
+3. Heads, budgets, ledgers, splits and the income check.
+4. Recurring entries, history, debts and reminders.
+5. Budget models.
+6. Views, analysis, exports and the SQL console.
+
+What comes after v1 is in [`todo.md`](./todo.md). See also the [open issues](https://github.com/akshaybhalotia/ironbank/issues).
+
+<!-- CONTRIBUTING -->
+
+## Contributing
+
+Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
+
+Please follow [CONTRIBUTING.md](./CONTRIBUTING.md) and the [code of conduct](./CODE_OF_CONDUCT.md). Report security problems privately, as described in [SECURITY.md](./SECURITY.md).
+
+## Support
+
+Contributions, issues, and feature requests are welcome!
+Give a ⭐️ if you like this project!
+
+<!-- LICENSE -->
+
+## License
+
+- **Code** is licensed under the [GNU Affero General Public License v3.0 or later](https://www.gnu.org/licenses/agpl-3.0.html) (AGPL-3.0-or-later); full text in [LICENSE](./LICENSE). You may use, change and host it, including commercially. If you run a modified version for others, you must publish your changes under the same license.
+- **Everything else** (documentation, the logo and design assets) is licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0); full text in [LICENSE-docs](./LICENSE-docs).
+
+## Acknowledgments
+
+- [readme-template](https://github.com/akshaybhalotia/readme-template) for the structure of this README
+
+## About Authors
+
+`ironbank` is created & maintained by Akshay Bhalotia. You can find me on Twitter - [@akshay_bhalotia](https://twitter.com/akshay_bhalotia) or write to me at `github [at] axy.one`.

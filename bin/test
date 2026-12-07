@@ -1,0 +1,4 @@
+#!/bin/sh
+# Run the server test suite in the build image, the same image CI uses.
+set -eu
+exec "$(dirname "$0")/run" python3 manage.py test --parallel 1 "$@"

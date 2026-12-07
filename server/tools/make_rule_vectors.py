@@ -1,0 +1,437 @@
+"""Generate spec/vectors/rules-v1.json: sample workspace logs and whether each entry is valid (protocol.md, Validity).
+
+The server (Python) and every device (TypeScript) must reach exactly these verdicts. Each scenario states its
+expected results by hand; generation fails if the Python rules disagree, so the file pins intended behaviour.
+Everything is deterministic: fixed keys, ids, times and nonces.
+
+    bin/run python3 -m tools.make_rule_vectors
+"""
+
+import json
+import uuid
+from pathlib import Path
+
+from nacl import bindings, public, signing
+
+from ironbank import wire
+from workspaces import projection
+
+OUT = Path(__file__).resolve().parents[2] / "spec" / "vectors" / "rules-v1.json"
+T0 = 1796000000000
+
+
+class Actor:
+    """A member with one device, all keys derived from a number."""
+
+    def __init__(self, n: int):
+        self.user_id = uuid.UUID(int=n << 64 | 1).bytes
+        self.device_id = uuid.UUID(int=n << 64 | 2).bytes
+        self.identity = signing.SigningKey(bytes([n, 1]) * 16)
+        self.exchange = public.PrivateKey(bytes([n, 2]) * 16)
+        self.notify = public.PrivateKey(bytes([n, 3]) * 16)
+        self.device_sign = signing.SigningKey(bytes([n, 4]) * 16)
+        self.device_exchange = public.PrivateKey(bytes([n, 5]) * 16)
+
+
+class Log:
+    def __init__(self, workspace_n: int):
+        self.n = workspace_n
+        self.ws = uuid.UUID(int=workspace_n << 96).bytes
+        self.entries, self.expect, self.notes = [], [], []
+        self.prev = None
+        self.device_seq = {}
+        self.counter = 0
+        self.keys = {0: bytes([workspace_n, 9]) * 16}
+
+    def _next(self):
+        self.counter += 1
+        return self.counter
+
+    def control(self, actor: Actor, entry_type: str, expect="accept", note="", signer_key=None, prev=None, **fields):
+        body = {"v": 1, "type": entry_type, "workspace_id": self.ws, "signer": actor.user_id, "time": T0 + self._next(), **fields}
+        if entry_type != "create":
+            body["prev"] = prev if prev is not None else self.prev
+        body_bytes = wire.encode(body)
+        sig = (signer_key or actor.identity).sign(wire.control_signing_input(body_bytes)).signature
+        self.entries.append({"kind": "control", "body": body_bytes, "signature": sig})
+        self.expect.append(expect)
+        self.notes.append(note or entry_type)
+        if expect == "accept":
+            self.prev = wire.control_hash(body_bytes)
+        return body_bytes
+
+    def create(self, actor, kind="household", expect="accept", note=""):
+        return self.control(
+            actor,
+            "create",
+            expect,
+            note,
+            kind=kind,
+            key_commitment=wire.key_commitment(self.ws, 0, self.keys[0]),
+            identity_pk=bytes(actor.identity.verify_key),
+            exchange_pk=bytes(actor.exchange.public_key),
+        )
+
+    def rotate(self, actor, epoch, expect="accept", note="", **kw):
+        key = self.keys.setdefault(epoch, bytes([self.n, 10 + epoch]) * 16)
+        return self.control(
+            actor, "rotate", expect, note, epoch=epoch, key_commitment=wire.key_commitment(self.ws, epoch, key), **kw
+        )
+
+    def device(self, actor, **kw):
+        return self.control(
+            actor,
+            "device",
+            device_id=actor.device_id,
+            sign_pk=bytes(actor.device_sign.verify_key),
+            exchange_pk=bytes(actor.device_exchange.public_key),
+            notify_pk=bytes(actor.notify.public_key),
+            name="Work laptop",
+            **kw,
+        )
+
+    def admit(self, earner, joiner, role, invite_n):
+        invite_id = uuid.UUID(int=invite_n).bytes
+        secret = bytes([invite_n]) * 16
+        self.control(earner, "invite", invite_id=invite_id, role=role, expires=T0 + 7 * 86400000, secret_box=b"\0" * 56)
+        self.control(
+            earner,
+            "join",
+            invite_id=invite_id,
+            member=joiner.user_id,
+            identity_pk=bytes(joiner.identity.verify_key),
+            exchange_pk=bytes(joiner.exchange.public_key),
+            mac=wire.join_mac(secret, bytes(joiner.identity.verify_key), bytes(joiner.exchange.public_key)),
+        )
+        self.device(joiner)
+
+    def change(
+        self,
+        actor,
+        expect="accept",
+        note="",
+        entity_type="spend",
+        action="create",
+        epoch=None,
+        seen_seq=None,
+        device_seq=None,
+        sign_with=None,
+        queued=False,
+        tamper=False,
+    ):
+        n = self._next()
+        epoch = max(self.keys) if epoch is None else epoch
+        env = {
+            "v": 1,
+            "rules": 1,
+            "change_id": uuid.UUID(int=0xC0 << 120 | self.n << 32 | n).bytes,
+            "workspace_id": self.ws,
+            "entity_type": entity_type,
+            "entity_id": uuid.UUID(int=0xE0 << 120 | self.n << 32 | n).bytes,
+            "action": action,
+            "author": actor.user_id,
+            "device_id": actor.device_id,
+            "epoch": epoch,
+            "seen_seq": len(self.entries) if seen_seq is None else seen_seq,
+            "client_time": T0 + n,
+        }
+        if not queued:
+            last = self.device_seq.get(actor.device_id, 0)
+            env["device_seq"] = last + 1 if device_seq is None else device_seq
+        envelope = wire.encode(env)
+        nonce = n.to_bytes(24, "big")
+        ciphertext = bindings.crypto_aead_xchacha20poly1305_ietf_encrypt(
+            wire.encode({"amount_minor": 100 * n}), envelope, nonce, self.keys[epoch]
+        )
+        sig = (sign_with or actor.device_sign).sign(wire.change_signing_input(envelope, nonce, ciphertext)).signature
+        if tamper:
+            sig = bytes([sig[0] ^ 1]) + sig[1:]
+        self.entries.append(
+            {"kind": "change", "envelope": envelope, "nonce": nonce, "ciphertext": ciphertext, "signature": sig, "queued": queued}
+        )
+        self.expect.append(expect)
+        self.notes.append(note or f"{entity_type}:{action}")
+        if expect == "accept" and not queued:
+            self.device_seq[actor.device_id] = env["device_seq"]
+
+
+def scenarios():
+    earner, joiner, other = Actor(1), Actor(2), Actor(3)
+    out = []
+
+    def done(name, description, log):
+        out.append((name, description, log))
+
+    log = Log(1)
+    log.create(earner, "personal")
+    log.device(earner)
+    log.change(earner)
+    log.change(earner, "bad_signature", "tampered signature", tamper=True)
+    log.change(earner, "device_seq_gap", "skips a device_seq", device_seq=5)
+    log.change(earner, note="the next change reuses the number a rejected one would have taken")
+    log.change(earner, "seen_seq_ahead", seen_seq=99)
+    done(
+        "personal_basics",
+        "A personal workspace: create, a device, changes; bad signatures, gaps and future seen_seq are refused.",
+        log,
+    )
+
+    log = Log(2)
+    log.control(
+        earner, "invite", "create_not_first", invite_id=b"\1" * 16, role="viewer", expires=1, secret_box=b"x", prev=b"\0" * 32
+    )
+    log.create(earner)
+    log.create(earner, "household", "create_not_first", "a second create")
+    done("create_first", "The first entry must be create, and there is only one create.", log)
+
+    log = Log(3)
+    log.create(earner)
+    log.device(earner)
+    log.admit(earner, joiner, "spender", 31)
+    log.change(joiner, note="a spender records a spend")
+    log.change(joiner, "not_allowed", entity_type="income", note="a spender can't record income")
+    log.control(joiner, "invite", "earners_only", invite_id=b"\2" * 16, role="viewer", expires=1, secret_box=b"x")
+    log.control(earner, "role", member=joiner.user_id, role="viewer")
+    log.change(joiner, "not_allowed", note="now a viewer: no writes")
+    log.control(earner, "leave", "last_earner", note="the last earner can't leave")
+    log.control(other, "remove", "not_a_member", member=joiner.user_id, note="an outsider signs a control entry")
+    done("roles_and_scopes", "Invite, join, roles: what spenders, viewers and outsiders may do.", log)
+
+    log = Log(4)
+    log.create(earner)
+    log.device(earner)
+    log.admit(earner, joiner, "spender", 41)
+    log.control(joiner, "revoke-device", device_id=joiner.device_id, lost=False)
+    log.change(joiner, "device_not_current", note="a revoked device's changes are refused")
+    log.control(earner, "remove", member=joiner.user_id)
+    log.control(earner, "remove", "not_a_member", member=joiner.user_id, note="removing twice")
+    done("revoke_and_remove", "A revoked device and a removed member can't write.", log)
+
+    log = Log(5)
+    log.create(earner)
+    log.device(earner)
+    log.admit(earner, joiner, "spender", 51)
+    before = len(log.entries)
+    log.rotate(earner, 1)
+    log.change(joiner, epoch=0, seen_seq=before, note="old key, made offline before the rotation: accepted")
+    log.change(joiner, "stale_epoch", epoch=0, note="old key after seeing the rotation: refused")
+    log.change(joiner, note="new key")
+    log.rotate(earner, 3, "epoch_step", "epochs go up by one")
+    done("rotation", "Key rotation, and offline work made before it.", log)
+
+    log = Log(6)
+    log.create(earner, "personal")
+    log.device(earner)
+    log.control(earner, "invite", "personal_viewers_only", invite_id=b"\3" * 16, role="spender", expires=1, secret_box=b"x")
+    log.control(earner, "invite", invite_id=b"\4" * 16, role="viewer", expires=1, secret_box=b"x")
+    log.control(earner, "leave", "owner_stays")
+    done("personal_workspace", "A personal workspace takes viewers only, and its owner can't leave.", log)
+
+    log = Log(7)
+    log.create(earner)
+    log.device(earner)
+    log.rotate(earner, 1, "prev_mismatch", prev=b"\5" * 32)
+    new_identity, new_exchange = signing.SigningKey(b"\7" * 32), public.PrivateKey(b"\x08" * 32)
+    proof = new_identity.sign(
+        wire.replace_keys_proof_input(
+            log.ws, bytes(earner.identity.verify_key), bytes(new_identity.verify_key), bytes(new_exchange.public_key)
+        )
+    ).signature
+    log.control(
+        earner,
+        "replace-keys",
+        "bad_proof",
+        identity_pk=bytes(new_identity.verify_key),
+        exchange_pk=bytes(new_exchange.public_key),
+        proof=b"\0" * 64,
+    )
+    log.control(
+        earner,
+        "replace-keys",
+        identity_pk=bytes(new_identity.verify_key),
+        exchange_pk=bytes(new_exchange.public_key),
+        proof=proof,
+    )
+    log.rotate(earner, 1, "bad_signature", "signed with the replaced identity key")
+    log.rotate(earner, 1, note="signed with the new identity key", signer_key=new_identity)
+    done("chain_and_key_replacement", "Entries chain by hash; replacing keys needs a proof from the new key.", log)
+
+    log = Log(8)
+    log.create(earner)
+    log.device(earner)
+    log.change(earner, queued=True, note="a released recurring entry has no device_seq")
+    log.change(earner, note="the device's own counter is unaffected")
+    done("queued_release", "Recurring entries released by the server.", log)
+
+    log = Log(9)
+    log.create(earner)
+    log.device(earner)
+    log.admit(earner, joiner, "viewer", 91)
+    income_role = uuid.UUID(int=0x99).bytes
+    log.control(earner, "define-role", role_id=income_role, scopes=["income:create", "income:update"], name_box=b"\0" * 40)
+    log.control(earner, "define-role", "duplicate_id", role_id=income_role, scopes=[], name_box=b"\0" * 40)
+    log.control(
+        earner,
+        "define-role",
+        "malformed",
+        role_id=uuid.UUID(int=0x98).bytes,
+        scopes=["*"],
+        name_box=b"x",
+        note="custom roles can't grant everything",
+    )
+    log.control(earner, "role", member=joiner.user_id, role=income_role.hex())
+    log.change(joiner, entity_type="income", note="the custom role allows income")
+    log.change(joiner, "not_allowed", note="but not spends")
+    log.control(earner, "role", "unknown_role", member=joiner.user_id, role="treasurer")
+    done("custom_roles", "Earners define roles from entity:action scopes; members get exactly those.", log)
+
+    log = Log(10)
+    log.create(earner, "personal")
+    log.device(earner)
+    log.control(earner, "invite", invite_id=b"\5" * 16, role="viewer", expires=1, secret_box=b"x")
+    log.control(
+        earner,
+        "join",
+        invite_id=b"\5" * 16,
+        member=joiner.user_id,
+        identity_pk=bytes(joiner.identity.verify_key),
+        exchange_pk=bytes(joiner.exchange.public_key),
+        mac=b"\0" * 32,
+    )
+    log.control(
+        earner,
+        "role",
+        "personal_viewers_only",
+        member=joiner.user_id,
+        role="spender",
+        note="a personal workspace's guests stay viewers",
+    )
+    log.control(
+        earner, "role", "personal_viewers_only", member=earner.user_id, role="viewer", note="and its owner stays the earner"
+    )
+    done("personal_roles", "Roles in a personal workspace can't change.", log)
+
+    log = Log(11)
+    log.create(earner)
+    log.device(earner)
+    log.control(
+        earner,
+        "join",
+        "invite_unusable",
+        invite_id=b"\6" * 16,
+        member=joiner.user_id,
+        identity_pk=bytes(joiner.identity.verify_key),
+        exchange_pk=bytes(joiner.exchange.public_key),
+        mac=b"\0" * 32,
+        note="no such invite",
+    )
+    log.admit(earner, joiner, "spender", 111)
+    log.control(earner, "invite", invite_id=b"\7" * 16, role="viewer", expires=1, secret_box=b"x")
+    log.control(
+        earner,
+        "join",
+        "already_a_member",
+        invite_id=b"\7" * 16,
+        member=joiner.user_id,
+        identity_pk=bytes(joiner.identity.verify_key),
+        exchange_pk=bytes(joiner.exchange.public_key),
+        mac=b"\0" * 32,
+    )
+    log.control(
+        earner,
+        "revoke-device",
+        "not_own_device",
+        device_id=joiner.device_id,
+        lost=True,
+        note="members revoke only their own devices",
+    )
+    log.control(earner, "promote", "unknown_type", member=joiner.user_id)
+    log.control(earner, "rotate", "malformed", epoch=1, note="a rotation must commit to its key")
+    log.control(earner, "rotate", "unknown_version", v=2, epoch=1, key_commitment=b"\0" * 32)
+    log.control(earner, "rotate", "wrong_workspace", workspace_id=b"\1" * 16, epoch=1, key_commitment=b"\0" * 32)
+    done("membership_errors", "Joining with no invite, joining twice, someone else's device, unknown entry types.", log)
+
+    log = Log(12)
+    log.create(earner, "household", "malformed", "a create must commit to the first key")
+    done("malformed_create", "A create without its key commitment.", _without_commitment(log, earner))
+    return out
+
+
+def _without_commitment(log, actor):
+    """Re-sign the scenario's create without key_commitment, to show it's required."""
+    body = wire.decode(log.entries[0]["body"])
+    del body["key_commitment"]
+    body_bytes = wire.encode(body)
+    log.entries[0] = {
+        "kind": "control",
+        "body": body_bytes,
+        "signature": actor.identity.sign(wire.control_signing_input(body_bytes)).signature,
+    }
+    return log
+
+
+CODES = {
+    "malformed": "Bytes or fields that don't follow the format (missing, wrong size or type, non-canonical CBOR)",
+    "unknown_version": "A protocol version this code doesn't know",
+    "unknown_type": "A control entry type this code doesn't know",
+    "create_not_first": "The log must start with exactly one create",
+    "wrong_workspace": "The entry names another workspace",
+    "prev_mismatch": "A control entry's prev isn't the hash of the previous control entry",
+    "bad_signature": "The signature doesn't verify with the signer's current key",
+    "bad_proof": "A key replacement's proof doesn't verify with the new key",
+    "not_a_member": "The signer, author or target isn't a current member",
+    "already_a_member": "Joining someone who is already a member",
+    "earners_only": "Only an earner may do this",
+    "unknown_role": "A role that's neither a preset nor a defined custom role",
+    "personal_viewers_only": "A personal workspace has its owner as earner and only viewers besides",
+    "owner_stays": "A personal workspace's owner can't leave or be removed",
+    "invite_unusable": "Joining with an invite that doesn't exist or was used",
+    "duplicate_id": "An invite, role or device id that's already taken",
+    "not_own_device": "Revoking a device that isn't one of the signer's own",
+    "epoch_step": "A rotation must raise the epoch by exactly one",
+    "last_earner": "The entry would leave the workspace without an earner",
+    "device_not_current": "The change's device isn't a current device of its author",
+    "not_allowed": "The author's role doesn't allow this entity type and action",
+    "seen_seq_ahead": "seen_seq is at or beyond this entry's own position",
+    "stale_epoch": "The key epoch wasn't current when the author last synced, and isn't current now",
+    "device_seq_gap": "device_seq must be one more than that device's last accepted change here",
+}
+
+
+def main():
+    data = {
+        "codes": CODES,
+        "format": "ironbank rule vectors v1",
+        "note": "Bytes are hex. Apply entries in order with seq = index + 1; an invalid entry is ignored and the rest "
+        "carry on. expect is 'accept' or the rejection code. Content rules (rule 4) are not covered here, and nor is the "
+        "server's own policy refusal rules_too_old (a minimum content-rules version).",
+        "scenarios": [],
+    }
+    built = scenarios()
+    used = {x for _, _, log in built for x in log.expect if x != "accept"}
+    if used != set(CODES):
+        raise SystemExit(f"codes without a case: {sorted(set(CODES) - used)}; cases without a code: {sorted(used - set(CODES))}")
+    for name, description, log in built:
+        got = projection.evaluate(log.entries)
+        want = [(e == "accept", None if e == "accept" else e) for e in log.expect]
+        if got != want:
+            for i, (g, w, note) in enumerate(zip(got, want, log.notes, strict=True)):
+                if g != w:
+                    print(f"{name} #{i + 1} ({note}): expected {w}, Python says {g}")
+            raise SystemExit("the rules disagree with the scenario; fix one of them before writing vectors")
+        data["scenarios"].append(
+            {
+                "name": name,
+                "description": description,
+                "entries": [
+                    {**{k: (v.hex() if isinstance(v, bytes) else v) for k, v in e.items()}, "expect": x, "note": note}
+                    for e, x, note in zip(log.entries, log.expect, log.notes, strict=True)
+                ],
+            }
+        )
+    OUT.write_text(json.dumps(data, indent=1) + "\n")
+    print(f"wrote {OUT}: {len(data['scenarios'])} scenarios, {sum(len(s['entries']) for s in data['scenarios'])} entries")
+
+
+if __name__ == "__main__":
+    main()

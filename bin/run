@@ -1,0 +1,8 @@
+#!/bin/sh
+# Run a command in the build image with this checkout mounted, e.g. bin/run python3 manage.py makemigrations
+# Nothing is installed on the host.
+set -eu
+cd "$(dirname "$0")/.."
+target="${TARGET:-build}"
+docker build -q --target "$target" -t "ironbank-$target" . >/dev/null
+exec docker run --rm -v "$PWD":/repo -w /repo/server -e IRONBANK_DATA_DIR=/tmp/data ${RUN_ENV:-} "ironbank-$target" "$@"
