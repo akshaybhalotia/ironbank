@@ -1,0 +1,7 @@
+# Secret scanning (CI). The shared test vectors hold example keys made from fixed, public test inputs.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "Shared protocol test vectors: example keys from public test inputs, not secrets"
+paths = ['''^spec/vectors/''']
