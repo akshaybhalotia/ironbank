@@ -1,0 +1,107 @@
+from django.conf import settings
+from django.db import models
+
+
+class Workspace(models.Model):
+    id = models.UUIDField(primary_key=True)  # chosen by the creating device; it's inside the signed create entry
+    kind = models.CharField(max_length=10)  # personal | household
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seq = models.PositiveBigIntegerField(default=0)
+
+
+class LogEntry(models.Model):
+    """One entry in a workspace's log, stored exactly as received. Control entries and changes share `seq`."""
+
+    CONTROL, CHANGE = "control", "change"
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="entries")
+    seq = models.PositiveBigIntegerField()
+    kind = models.CharField(max_length=7)
+    body = models.BinaryField()  # control body, or change envelope (canonical CBOR, signed)
+    nonce = models.BinaryField(null=True)
+    ciphertext = models.BinaryField(null=True)
+    signature = models.BinaryField()
+    received_at = models.DateTimeField(auto_now_add=True)
+
+    # Read from the signed bytes, for queries and enforcement.
+    control_type = models.CharField(max_length=16, blank=True)
+    change_id = models.UUIDField(null=True, unique=True)
+    author = models.UUIDField(null=True)
+    device_id = models.UUIDField(null=True)
+    device_seq = models.PositiveBigIntegerField(null=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["workspace", "seq"], name="one_entry_per_seq")]
+        indexes = [
+            models.Index(fields=["workspace", "kind", "seq"]),
+            models.Index(fields=["workspace", "device_id", "device_seq"]),
+        ]
+
+
+class Membership(models.Model):
+    """The server's copy of who belongs where, derived from control entries. Devices derive their own."""
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="memberships")
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships")
+    role = models.CharField(max_length=40)
+    active = models.BooleanField(default=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["workspace", "user"], name="one_membership")]
+
+
+class WrappedKey(models.Model):
+    """A workspace key for one epoch, sealed to one member's exchange key. Opaque to the server."""
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="wrapped_keys")
+    epoch = models.PositiveIntegerField()
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="wrapped_keys")
+    sealed = models.BinaryField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["workspace", "epoch", "user"], name="one_key_per_epoch_member")]
+
+
+class QueuedChange(models.Model):
+    """A recurring occurrence written ahead of time; the server appends it to the log at `release_at`."""
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="queued")
+    change_id = models.UUIDField(unique=True)
+    author = models.UUIDField()
+    device_id = models.UUIDField(db_index=True)
+    envelope = models.BinaryField()
+    nonce = models.BinaryField()
+    ciphertext = models.BinaryField()
+    signature = models.BinaryField()
+    release_at = models.DateTimeField(db_index=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class JoinRequest(models.Model):
+    """An invitee waiting to be let in. An earner's device admits them by posting a `join` entry (protocol.md, D9)."""
+
+    WAITING, ADMITTED = "waiting", "admitted"
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="join_requests")
+    invite_id = models.UUIDField()
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="join_requests")
+    mac = models.BinaryField(max_length=32)
+    status = models.CharField(max_length=8, default=WAITING)
+    created_at = models.DateTimeField(auto_now_add=True)
+    valid_until = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["workspace", "invite_id"], name="one_request_per_invite")]
+
+
+class Snapshot(models.Model):
+    """An encrypted snapshot of a workspace at `seq`. The file is in the data volume; the server can't read it."""
+
+    workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="snapshots")
+    seq = models.PositiveBigIntegerField()
+    epoch = models.PositiveIntegerField()
+    device_id = models.UUIDField()
+    size = models.PositiveBigIntegerField()
+    blob_hash = models.BinaryField(max_length=32)
+    signature = models.BinaryField(max_length=64)
+    created_at = models.DateTimeField(auto_now_add=True)

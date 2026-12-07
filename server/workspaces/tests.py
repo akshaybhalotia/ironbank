@@ -1,0 +1,282 @@
+import json
+import os
+import subprocess
+import sys
+import time
+import uuid
+
+from django.conf import settings
+from django.core.cache import cache
+from django.test import TestCase, TransactionTestCase, override_settings
+
+from ironbank import wire
+from ironbank.testing import Member
+
+from .models import LogEntry, Workspace
+
+
+def post(client, path, data):
+    return client.post(f"/api/v1/{path}", data, content_type="application/json")
+
+
+@override_settings(ALLOW_SIGNUPS_DEFAULT=True)
+class LogTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.owner = Member("household-owner")
+        self.c = self.client_class()
+        assert post(self.c, "signup", self.owner.signup_payload()).status_code == 200
+        self.ws = self.owner.personal_id
+
+    def append(self, client, ws, *entries, **extra):
+        return post(client, f"workspaces/{ws}/log", {"entries": list(entries), **extra})
+
+    def test_change_round_trips_byte_for_byte(self):
+        change = self.owner.change(self.ws, seen_seq=2)
+        r = self.append(self.c, self.ws, change)
+        self.assertEqual(r.json(), {"seqs": [3]})
+        got = self.c.get(f"/api/v1/workspaces/{self.ws}/log?after=2").json()
+        self.assertEqual(got["last_seq"], 3)
+        entry = got["entries"][0]
+        for k in ("envelope", "nonce", "ciphertext", "signature"):
+            self.assertEqual(entry[k], change[k])
+
+    def test_full_log_reads_back(self):
+        got = self.c.get(f"/api/v1/workspaces/{self.ws}/log").json()
+        self.assertEqual([e["seq"] for e in got["entries"]], [1, 2])
+        self.assertEqual(wire.decode(wire.b64d(got["entries"][0]["body"]))["type"], "create")
+
+    def test_tampered_signature_rejected(self):
+        change = self.owner.change(self.ws, seen_seq=2)
+        sig = bytearray(wire.b64d(change["signature"]))
+        sig[0] ^= 1
+        change["signature"] = wire.b64e(bytes(sig))
+        r = self.append(self.c, self.ws, change)
+        self.assertEqual(r.status_code, 409)
+        self.assertIn("signature", r.json()["message"])
+
+    def test_device_seq_must_not_skip(self):
+        r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2, device_seq=2))
+        self.assertIn("device_seq", r.json()["message"])
+
+    def test_batch_is_all_or_nothing(self):
+        good = self.owner.change(self.ws, seen_seq=2)
+        bad = self.owner.change(self.ws, seen_seq=2, device_seq=9)
+        self.assertEqual(self.append(self.c, self.ws, good, bad).json()["index"], 1)
+        self.assertEqual(Workspace.objects.get(id=self.ws).last_seq, 2)
+
+    def test_replayed_change_rejected(self):
+        change = self.owner.change(self.ws, seen_seq=2)
+        self.append(self.c, self.ws, change)
+        r = self.append(self.c, self.ws, change)
+        self.assertEqual(r.status_code, 409)
+
+    def test_seen_seq_cannot_be_in_the_future(self):
+        r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=50))
+        self.assertIn("seen_seq", r.json()["message"])
+
+    def test_outsiders_see_nothing(self):
+        outsider = Member("outsider")
+        c = self.client_class()
+        post(c, "signup", outsider.signup_payload())
+        self.assertEqual(c.get(f"/api/v1/workspaces/{self.ws}/log").status_code, 404)
+        self.assertEqual(c.get(f"/api/v1/workspaces/{self.ws}/keys").status_code, 404)
+
+    def test_cannot_post_someone_elses_entries(self):
+        other = Member("other-user")
+        c = self.client_class()
+        post(c, "signup", other.signup_payload())
+        other.keys[self.ws] = {0: os.urandom(32)}
+        r = self.append(self.c, self.ws, other.change(self.ws, seen_seq=2))
+        self.assertEqual(r.json()["message"], "entries must be your own")
+
+    def test_too_old_rules_version_refused(self):
+        with override_settings(MIN_RULES_VERSION=2):
+            r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2))
+        self.assertEqual(r.json()["reason"], "rules_too_old")
+
+    def test_wrapped_key_returned_untouched(self):
+        keys = self.c.get(f"/api/v1/workspaces/{self.ws}/keys").json()["keys"]
+        self.assertEqual([k["epoch"] for k in keys], [0])
+
+
+@override_settings(ALLOW_SIGNUPS_DEFAULT=True)
+class HouseholdTests(TestCase):
+    """A household: create, invite, admit, roles, rotation."""
+
+    def setUp(self):
+        cache.clear()
+        self.earner, self.joiner = Member("household-earner"), Member("household-joiner", "Phone")
+        self.ce, self.cj = self.client_class(), self.client_class()
+        post(self.ce, "signup", self.earner.signup_payload())
+        post(self.cj, "signup", self.joiner.signup_payload())
+        self.ws = uuid.uuid4()
+        self.key0 = os.urandom(32)
+        self.earner.keys[self.ws] = {0: self.key0}
+        r = post(
+            self.ce,
+            "workspaces",
+            {
+                "id": str(self.ws),
+                "entries": [self.earner.create_entry(self.ws, "household"), self.earner.device_entry(self.ws)],
+                "wrapped_keys": [
+                    {"epoch": 0, "user_id": str(self.earner.user_id), "sealed": self.earner.seal_for(self.earner, self.key0)}
+                ],
+            },
+        )
+        assert r.status_code == 200, r.content
+
+    def append(self, client, *entries, **extra):
+        return post(client, f"workspaces/{self.ws}/log", {"entries": list(entries), **extra})
+
+    def admit(self, role="spender"):
+        invite_id, secret = uuid.uuid4(), os.urandom(16)
+        invite = self.earner.control(
+            self.ws, "invite", invite_id=invite_id.bytes, role=role, expires=1, secret_box=os.urandom(56)
+        )
+        mac = wire.join_mac(secret, bytes(self.joiner.identity.verify_key), bytes(self.joiner.exchange.public_key))
+        join = self.earner.control(
+            self.ws,
+            "join",
+            invite_id=invite_id.bytes,
+            member=self.joiner.user_id.bytes,
+            identity_pk=bytes(self.joiner.identity.verify_key),
+            exchange_pk=bytes(self.joiner.exchange.public_key),
+            mac=mac,
+        )
+        r = self.append(
+            self.ce,
+            invite,
+            join,
+            wrapped_keys=[
+                {"epoch": 0, "user_id": str(self.joiner.user_id), "sealed": self.earner.seal_for(self.joiner, self.key0)}
+            ],
+        )
+        assert r.status_code == 200, r.content
+        self.joiner.keys[self.ws] = {0: self.key0}
+        self.joiner.prev[self.ws] = self.earner.prev[self.ws]
+        r = self.append(self.cj, self.joiner.device_entry(self.ws))
+        assert r.status_code == 200, r.content
+        self.earner.prev[self.ws] = self.joiner.prev[self.ws]
+
+    def last_seq(self):
+        return Workspace.objects.get(id=self.ws).last_seq
+
+    def test_admitted_member_can_read_and_write_within_role(self):
+        self.admit("spender")
+        self.assertEqual(self.cj.get(f"/api/v1/workspaces/{self.ws}/keys").json()["keys"][0]["epoch"], 0)
+        ok = self.append(self.cj, self.joiner.change(self.ws, seen_seq=self.last_seq()))
+        self.assertEqual(ok.status_code, 200, ok.content)
+        no = self.append(self.cj, self.joiner.change(self.ws, entity_type="income", seen_seq=self.last_seq()))
+        self.assertIn("role", no.json()["message"])
+
+    def test_viewer_cannot_write(self):
+        self.admit("viewer")
+        r = self.append(self.cj, self.joiner.change(self.ws, seen_seq=self.last_seq()))
+        self.assertIn("role", r.json()["message"])
+
+    def test_non_earner_cannot_invite(self):
+        self.admit("spender")
+        invite = self.joiner.control(self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, secret_box=b"x")
+        r = self.append(self.cj, invite)
+        self.assertIn("earner", r.json()["message"])
+
+    def test_last_earner_cannot_leave(self):
+        r = self.append(self.ce, self.earner.control(self.ws, "leave"))
+        self.assertIn("at least one earner", r.json()["message"])
+
+    def test_wrong_prev_rejected(self):
+        self.earner.prev[self.ws] = os.urandom(32)
+        r = self.append(self.ce, self.earner.rotate_entry(self.ws, 1, os.urandom(32)))
+        self.assertIn("prev", r.json()["message"])
+
+    def test_rotation_and_stale_epochs(self):
+        self.admit("spender")
+        seen_before_rotation = self.last_seq()
+        # the joiner makes a change offline, before seeing the rotation
+        offline = self.joiner.change(self.ws, seen_seq=seen_before_rotation, epoch=0)
+        key1 = os.urandom(32)
+        r = self.append(
+            self.ce,
+            self.earner.rotate_entry(self.ws, 1, key1),
+            wrapped_keys=[
+                {"epoch": 1, "user_id": str(u.user_id), "sealed": self.earner.seal_for(u, key1)}
+                for u in (self.earner, self.joiner)
+            ],
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.earner.keys[self.ws][1] = key1
+        self.joiner.keys[self.ws][1] = key1
+        self.assertEqual(self.append(self.cj, offline).status_code, 200)  # old epoch, made before the rotation: accepted
+        stale = self.joiner.change(self.ws, seen_seq=self.last_seq(), epoch=0)
+        self.assertIn("epoch", self.append(self.cj, stale).json()["message"])  # old epoch after seeing it: refused
+        fresh = self.joiner.change(self.ws, seen_seq=self.last_seq(), device_seq=self.joiner.device_seq[self.ws])
+        self.assertEqual(self.append(self.cj, fresh).status_code, 200, "rejected changes don't use up a device_seq")
+
+    def test_removed_member_is_cut_off(self):
+        self.admit("spender")
+        r = self.append(self.ce, self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self.cj.get(f"/api/v1/workspaces/{self.ws}/log").status_code, 404)
+
+    def test_revoked_device_cannot_write(self):
+        self.admit("spender")
+        r = self.append(self.cj, self.joiner.control(self.ws, "revoke-device", device_id=self.joiner.device_id.bytes, lost=False))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.earner.prev[self.ws] = self.joiner.prev[self.ws]
+        r = self.append(self.cj, self.joiner.change(self.ws, seen_seq=self.last_seq()))
+        self.assertIn("device", r.json()["message"])
+
+    def test_personal_workspace_only_takes_viewers(self):
+        personal = self.earner.personal_id
+        invite = self.earner.control(personal, "invite", invite_id=uuid.uuid4().bytes, role="spender", expires=1, secret_box=b"x")
+        r = post(self.ce, f"workspaces/{personal}/log", {"entries": [invite]})
+        self.assertIn("viewers", r.json()["message"])
+
+
+class ConcurrentAppendTests(TransactionTestCase):
+    """Web and worker both append. Two processes writing at once must still give gap-free, unique seqs."""
+
+    WRITER = r"""
+import json, os, sys, time, uuid
+os.environ["DJANGO_SETTINGS_MODULE"] = "ironbank.settings"
+import django
+from django.conf import settings
+settings.DATABASES["default"]["NAME"] = sys.argv[1]
+django.setup()
+from ironbank import wire
+from workspaces import log
+ws, entries, start_at = uuid.UUID(sys.argv[2]), json.loads(sys.argv[3]), float(sys.argv[4])
+time.sleep(max(0, start_at - time.time()))  # both writers start together
+for e in entries:
+    log.append(ws, [log.Incoming("change", wire.b64d(e["envelope"]), wire.b64d(e["signature"]),
+                                 wire.b64d(e["nonce"]), wire.b64d(e["ciphertext"]))])
+    time.sleep(0.01)  # requests arrive spread out; a tight loop would hog SQLite's lock (its busy handler backs off)
+"""
+
+    def test_two_processes(self):
+        cache.clear()
+        with override_settings(ALLOW_SIGNUPS_DEFAULT=True):
+            a, b = Member("writer-one"), Member("writer-two", "Phone")
+            post(self.client_class(), "signup", a.signup_payload())
+        ws = a.personal_id
+        # the second writer is a second device of the same user, registered in the workspace
+        b.user_id, b.identity, b.keys, b.prev = a.user_id, a.identity, a.keys, a.prev
+        c = self.client_class()
+        post(c, "signin", {"username": "writer-one", "auth_key": wire.b64e(a.auth_key), "device": a.device_payload()})
+        assert post(c, f"workspaces/{ws}/log", {"entries": [b.device_entry(ws)]}).status_code == 200
+        n = 40
+        batches = [[x.change(ws, seen_seq=1) for _ in range(n)] for x in (a, b)]
+        db, start_at = str(settings.DATABASES["default"]["NAME"]), time.time() + 3
+        procs = [
+            subprocess.Popen([sys.executable, "-c", self.WRITER, db, str(ws), json.dumps(batch), str(start_at)])
+            for batch in batches
+        ]
+        self.assertEqual([p.wait(timeout=120) for p in procs], [0, 0])
+        seqs = list(LogEntry.objects.filter(workspace_id=ws).order_by("seq").values_list("seq", flat=True))
+        self.assertEqual(seqs, list(range(1, 3 + 2 * n + 1)))
+        writers = list(
+            LogEntry.objects.filter(workspace_id=ws, kind="change").order_by("seq").values_list("device_id", flat=True)
+        )
+        switches = sum(1 for x, y in zip(writers, writers[1:], strict=False) if x != y)
+        self.assertGreater(switches, 2, "the two writers should have interleaved")

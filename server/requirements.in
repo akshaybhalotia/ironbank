@@ -1,0 +1,10 @@
+# Top-level dependencies; requirements.txt pins the full set.
+django          # the server
+uvicorn         # async (ASGI) server, for Server-Sent Events
+celery[redis]   # background and scheduled work, with the Valkey/Redis transport
+redis           # client for Valkey (Celery broker, live-update fan-out)
+pynacl          # libsodium: verify device and identity signatures
+cbor2           # canonical CBOR envelopes and control entries
+webauthn        # passkeys (py_webauthn)
+pywebpush       # standard Web Push encryption around our ciphertext
+argon2-cffi     # Django's Argon2 hasher for the sign-in key hash

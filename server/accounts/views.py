@@ -1,0 +1,303 @@
+"""Sign-up, sign-in and the account's locked key material (protocol.md, Signing up and signing in)."""
+
+import hashlib
+import hmac
+import re
+import time
+import uuid
+
+from django.conf import settings
+from django.contrib.auth import login, logout, update_session_auth_hash
+from django.db import IntegrityError, transaction
+from django.utils import timezone
+from django.views.decorators.csrf import ensure_csrf_cookie
+
+from ironbank import instance_secrets, wire
+from ironbank.http import ApiError, api, client_ip, field, key32, rate_limit
+from workspaces import log as wslog
+from workspaces.models import Membership
+
+from .models import Device, ServerSettings, SigninReset, User
+
+USERNAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,39}$")
+MIN_OPSLIMIT, MIN_MEMLIMIT = 3, 64 * 1024 * 1024  # protocol.md: Argon2id, 64 MiB and 3 passes
+DEFAULT_KDF = {"opslimit": MIN_OPSLIMIT, "memlimit": MIN_MEMLIMIT}
+
+
+def _username(data) -> str:
+    name = field(data, "username").strip().lower()
+    if not USERNAME.match(name):
+        raise ApiError(
+            400, "bad_username", "3 to 40 characters: letters, digits, '.', '_' or '-', starting with a letter or digit."
+        )
+    return name
+
+
+def _device(data) -> dict:
+    d = field(data, "device", dict)
+    name = field(d, "name").strip()
+    if not 0 < len(name) <= 60:
+        raise ApiError(400, "bad_field", "device name must be 1 to 60 characters", field="device.name")
+    return {"id": field(d, "id", uuid.UUID), "sign_pk": key32(d, "sign_pk"), "exchange_pk": key32(d, "exchange_pk"), "name": name}
+
+
+def _kdf(data) -> tuple[bytes, int, int]:
+    kdf = field(data, "kdf", dict)
+    salt_bytes, opslimit, memlimit = field(kdf, "salt", bytes), field(kdf, "opslimit", int), field(kdf, "memlimit", int)
+    if len(salt_bytes) != 16 or opslimit < MIN_OPSLIMIT or memlimit < MIN_MEMLIMIT:
+        raise ApiError(400, "weak_kdf", "Argon2id needs a 16-byte salt, at least 3 passes and 64 MiB.")
+    return salt_bytes, opslimit, memlimit
+
+
+def _set_password(user: User, data, umk_by_password: bytes | None):
+    user.kdf_salt, user.kdf_opslimit, user.kdf_memlimit = _kdf(data)
+    user.set_password(wire.b64e(key32(data, "auth_key")))
+    user.umk_by_password, user.has_password = umk_by_password, True
+
+
+def _entry(data) -> wslog.Incoming:
+    kind = field(data, "kind")
+    if kind == "control":
+        return wslog.Incoming(kind, field(data, "body", bytes), field(data, "signature", bytes))
+    if kind == "change":
+        return wslog.Incoming(
+            kind,
+            field(data, "envelope", bytes),
+            field(data, "signature", bytes),
+            field(data, "nonce", bytes),
+            field(data, "ciphertext", bytes),
+        )
+    raise ApiError(400, "bad_field", "kind must be control or change", field="kind")
+
+
+def _sign_in(request, user: User, device: Device):
+    login(request, user, backend="django.contrib.auth.backends.ModelBackend")
+    request.session["device_id"] = str(device.id)
+    request.session["reauth_at"] = time.time()
+
+
+def _account(user: User) -> dict:
+    return {
+        "user_id": str(user.id),
+        "username": user.username,
+        "has_password": user.has_password,
+        "kdf": {"salt": wire.b64e(bytes(user.kdf_salt)), "opslimit": user.kdf_opslimit, "memlimit": user.kdf_memlimit},
+        "identity_pk": wire.b64e(bytes(user.identity_pk)),
+        "exchange_pk": wire.b64e(bytes(user.exchange_pk)),
+        "notify_pk": wire.b64e(bytes(user.notify_pk)),
+        "private_bundle": wire.b64e(bytes(user.private_bundle)),
+        "umk_by_password": wire.b64e(bytes(user.umk_by_password)) if user.umk_by_password else None,
+        "workspaces": [
+            {"id": str(m.workspace_id), "kind": m.workspace.kind, "role": m.role, "last_seq": m.workspace.last_seq}
+            for m in Membership.objects.filter(user=user, active=True)
+            .select_related("workspace")
+            .order_by("workspace__created_at")
+        ],
+    }
+
+
+@ensure_csrf_cookie
+@api(auth=False)
+def setup(request):
+    """What the sign-in screen needs to know. Also sets the CSRF cookie the app sends back on writes."""
+    first = not User.objects.exists()
+    return {"first_account": first, "signups_open": first or ServerSettings.signups_open()}
+
+
+@api(methods=("POST",), auth=False)
+def salt(request):
+    """The user's Argon2id settings. Unknown usernames get made-up ones that look the same and never change."""
+    username = _username(request.data)
+    rate_limit("salt-ip", client_ip(request), limit=60, window_seconds=60)
+    user = User.objects.filter(username=username).only("kdf_salt", "kdf_opslimit", "kdf_memlimit").first()
+    if user:
+        return {"salt": wire.b64e(bytes(user.kdf_salt)), "opslimit": user.kdf_opslimit, "memlimit": user.kdf_memlimit}
+    made_up = hmac.digest(instance_secrets.salt_key(settings.DATA_DIR), username.encode(), "sha256")[:16]
+    return {"salt": wire.b64e(made_up), **DEFAULT_KDF}
+
+
+@api(methods=("POST",), auth=False)
+def signup(request):
+    d = request.data
+    rate_limit("signup-ip", client_ip(request), limit=10, window_seconds=3600)
+    username = _username(d)
+    salt_bytes, opslimit, memlimit = _kdf(d)
+    auth_key = key32(d, "auth_key")
+    device = _device(d)
+    personal = field(d, "personal_workspace", dict)
+    ws_id = field(personal, "id", uuid.UUID)
+    entries = [_entry(e) for e in field(personal, "entries", list)]
+    wrapped = field(personal, "wrapped_key", bytes)
+
+    with transaction.atomic():
+        first = not User.objects.exists()
+        if not first and not ServerSettings.signups_open():
+            raise ApiError(403, "signups_closed", "Sign-up is closed on this server. Ask its admin to open it.")
+        if User.objects.filter(username=username).exists():
+            raise ApiError(409, "username_taken", "That username is taken.")
+        user = User(
+            id=field(d, "user_id", uuid.UUID),
+            username=username,
+            kdf_salt=salt_bytes,
+            kdf_opslimit=opslimit,
+            kdf_memlimit=memlimit,
+            identity_pk=key32(d, "identity_pk"),
+            exchange_pk=key32(d, "exchange_pk"),
+            notify_pk=key32(d, "notify_pk"),
+            private_bundle=field(d, "private_bundle", bytes),
+            umk_by_password=field(d, "umk_by_password", bytes),
+            umk_by_recovery=field(d, "umk_by_recovery", bytes),
+        )
+        user.set_password(wire.b64e(auth_key))
+        try:
+            user.save()
+            dev = Device.objects.create(user=user, **device)
+        except IntegrityError as e:
+            raise ApiError(409, "conflict", "That device or username is already registered.") from e
+        _check_personal_entries(user, dev, entries)
+        try:
+            wslog.append(ws_id, entries, [(0, user.id, wrapped)], create="personal", requester=user.id)
+        except wslog.Rejected as e:
+            raise ApiError(400, "entry_rejected", e.reason, index=e.index) from e
+    _sign_in(request, user, dev)
+    return _account(user)
+
+
+def _check_personal_entries(user: User, device: Device, entries):
+    """A new personal workspace starts with exactly: create (by this user, with their keys), then this device."""
+    if len(entries) != 2 or entries[0].kind != "control" or entries[1].kind != "control":
+        raise ApiError(400, "bad_personal_workspace", "Expected a create entry followed by this device's entry.")
+    create, dev = wire.decode(entries[0].body), wire.decode(entries[1].body)
+    if (create.get("type"), create.get("signer"), create.get("identity_pk"), create.get("exchange_pk")) != (
+        "create",
+        user.id.bytes,
+        bytes(user.identity_pk),
+        bytes(user.exchange_pk),
+    ):
+        raise ApiError(400, "bad_personal_workspace", "The create entry must be signed with this account's keys.")
+    if (dev.get("type"), dev.get("device_id"), dev.get("sign_pk"), dev.get("exchange_pk")) != (
+        "device",
+        device.id.bytes,
+        bytes(device.sign_pk),
+        bytes(device.exchange_pk),
+    ):
+        raise ApiError(400, "bad_personal_workspace", "The device entry must describe this device.")
+
+
+@api(methods=("POST",), auth=False)
+def signin(request):
+    d = request.data
+    username = _username(d)
+    rate_limit("signin-ip", client_ip(request), limit=30, window_seconds=900)
+    rate_limit("signin-user", username, limit=10, window_seconds=900)
+    auth_key = key32(d, "auth_key")
+    user = User.objects.filter(username=username).first()
+    if user and user.has_password:
+        ok = user.check_password(wire.b64e(auth_key))
+    else:
+        User().set_password(wire.b64e(auth_key))  # same hashing cost, so timing doesn't reveal which usernames exist
+        ok = False
+    if not ok:
+        raise ApiError(401, "wrong_credentials", "That username and password don't match.")
+    device = _device(d)
+    existing = Device.objects.filter(id=device["id"]).first()
+    if existing and (existing.user_id != user.id or existing.revoked_at):
+        raise ApiError(409, "conflict", "That device id is taken.")
+    dev = existing or Device.objects.create(user=user, **device)
+    _sign_in(request, user, dev)
+    return _account(user)
+
+
+@api(methods=("POST",))
+def signout(request):
+    logout(request)
+    return {"ok": True}
+
+
+@api(methods=("POST",))
+def reauth(request):
+    """Confirm the password again before a sensitive action (protocol.md, D6)."""
+    rate_limit("reauth-user", str(request.user.id), limit=10, window_seconds=900)
+    if not request.user.has_password or not request.user.check_password(wire.b64e(key32(request.data, "auth_key"))):
+        raise ApiError(401, "wrong_credentials", "That password isn't right.")
+    request.session["reauth_at"] = time.time()
+    return {"ok": True}
+
+
+def require_recent_reauth(request):
+    if time.time() - request.session.get("reauth_at", 0) > settings.REAUTH_WINDOW_SECONDS:
+        raise ApiError(403, "reauth_required", "Confirm your password first.")
+
+
+@api()
+def me(request):
+    return _account(request.user)
+
+
+@api(methods=("POST",), auth=False)
+def reset_signin(request):
+    """Use a one-time link from the admin: set a new password and sign in.
+
+    The new password can't unlock data yet (the server never had the old key); the app asks for a device approval
+    or the recovery code, then re-locks the master key with the new password via `password`.
+    """
+    d = request.data
+    rate_limit("reset-ip", client_ip(request), limit=10, window_seconds=900)
+    token_hash = hashlib.sha256(field(d, "token").encode()).digest()
+    device = _device(d)
+    with transaction.atomic():
+        reset = (
+            SigninReset.objects.select_related("user")
+            .filter(token_hash=token_hash, used_at__isnull=True, expires_at__gt=timezone.now())
+            .first()
+        )
+        if not reset:
+            raise ApiError(400, "bad_link", "This link has expired or was already used. Ask the server admin for a new one.")
+        user = reset.user
+        _set_password(user, d, None)
+        user.save()
+        reset.used_at = timezone.now()
+        reset.save(update_fields=["used_at"])
+        existing = Device.objects.filter(id=device["id"]).first()
+        if existing and (existing.user_id != user.id or existing.revoked_at):
+            raise ApiError(409, "conflict", "That device id is taken.")
+        dev = existing or Device.objects.create(user=user, **device)
+    _sign_in(request, user, dev)
+    return _account(user)
+
+
+@api(methods=("POST",))
+def password(request):
+    """Set a new password, with the master key re-locked by the new password key. Needs a recent re-authentication."""
+    require_recent_reauth(request)
+    user = request.user
+    _set_password(user, request.data, field(request.data, "umk_by_password", bytes))
+    user.save()
+    update_session_auth_hash(request, user)  # keep this device signed in; other sessions end
+    request.session["reauth_at"] = time.time()
+    return _account(user)
+
+
+@api(methods=("POST",))
+def recovery(request):
+    """Replace the recovery copy of the master key, after the app shows a new recovery code (D6)."""
+    require_recent_reauth(request)
+    request.user.umk_by_recovery = field(request.data, "umk_by_recovery", bytes)
+    request.user.save(update_fields=["umk_by_recovery"])
+    return {"ok": True}
+
+
+@api(methods=("POST",))
+def replace_keys(request):
+    """After a lost or stolen device (D7): the account's new public keys and newly locked key material.
+
+    The app also posts a signed replace-keys entry in every workspace; this updates the account's own copy.
+    """
+    require_recent_reauth(request)
+    d, user = request.data, request.user
+    user.identity_pk, user.exchange_pk, user.notify_pk = key32(d, "identity_pk"), key32(d, "exchange_pk"), key32(d, "notify_pk")
+    user.private_bundle = field(d, "private_bundle", bytes)
+    user.umk_by_recovery = field(d, "umk_by_recovery", bytes)
+    user.umk_by_password = field(d, "umk_by_password", bytes, required=user.has_password)
+    user.save()
+    return _account(user)

@@ -1,0 +1,115 @@
+"""Signed-in devices: list, revoke, and the pairing relay for approving a new device."""
+
+import uuid
+from datetime import timedelta
+
+from django.contrib.sessions.models import Session
+from django.utils import timezone
+
+from ironbank import wire
+from ironbank.http import ApiError, api, field, key32
+
+from .models import Device, Pairing
+from .views import require_recent_reauth
+
+PAIRING_TTL = timedelta(minutes=10)
+
+
+def _current(request) -> Device:
+    device = Device.objects.filter(id=request.session.get("device_id"), user=request.user, revoked_at__isnull=True).first()
+    if not device:
+        raise ApiError(403, "unknown_device", "This device isn't registered. Sign in again.")
+    return device
+
+
+@api()
+def devices(request):
+    current = request.session.get("device_id")
+    rows = Device.objects.filter(user=request.user, revoked_at__isnull=True).order_by("created_at")
+    return {
+        "devices": [
+            {
+                "id": str(d.id),
+                "name": d.name,
+                "created_at": d.created_at.isoformat(),
+                "last_seen_at": d.last_seen_at.isoformat(),
+                "this_device": str(d.id) == current,
+            }
+            for d in rows
+        ]
+    }
+
+
+@api(methods=("POST",))
+def revoke(request, device_id):
+    """Revoke one of your devices (needs a recent password or passkey check, D6) and end its sessions.
+
+    The app also posts a signed revoke-device entry in each workspace; if the device was lost or stolen it then
+    replaces the user's keys and rotates every workspace (D7).
+    """
+    require_recent_reauth(request)
+    device = Device.objects.filter(id=device_id, user=request.user, revoked_at__isnull=True).first()
+    if not device:
+        raise ApiError(404, "not_found", "No such device.")
+    device.revoked_at = timezone.now()
+    device.save(update_fields=["revoked_at"])
+    for s in Session.objects.filter(expire_date__gt=timezone.now()):
+        if s.get_decoded().get("device_id") == str(device.id):
+            s.delete()
+    return {"ok": True}
+
+
+@api(methods=("POST",))
+def pairing_start(request):
+    """The new device (signed in, data still locked) offers its exchange key, MACed with the secret it displays."""
+    device = _current(request)
+    Pairing.objects.filter(user=request.user, created_at__lt=timezone.now() - PAIRING_TTL).delete()
+    p = Pairing.objects.create(
+        id=uuid.uuid4(),
+        user=request.user,
+        device=device,
+        exchange_pk=key32(request.data, "exchange_pk"),
+        mac=key32(request.data, "mac"),
+    )
+    return {"id": str(p.id)}
+
+
+@api(methods=("GET",))
+def pairing_waiting(request):
+    """For an existing device: pairings to approve. It checks the MAC with the secret the user typed or scanned."""
+    _current(request)
+    rows = Pairing.objects.filter(user=request.user, sealed_umk__isnull=True, created_at__gt=timezone.now() - PAIRING_TTL)
+    return {
+        "pairings": [
+            {
+                "id": str(p.id),
+                "device_name": p.device.name,
+                "exchange_pk": wire.b64e(bytes(p.exchange_pk)),
+                "mac": wire.b64e(bytes(p.mac)),
+            }
+            for p in rows.select_related("device")
+        ]
+    }
+
+
+@api(methods=("GET", "POST"))
+def pairing(request, pairing_id):
+    """POST (existing device): hand over the master key, sealed to the new device. GET (new device): collect it."""
+    p = Pairing.objects.filter(id=pairing_id, user=request.user, created_at__gt=timezone.now() - PAIRING_TTL).first()
+    if not p:
+        raise ApiError(404, "not_found", "This approval has expired. Start again on the new device.")
+    me = _current(request)
+    if request.method == "POST":
+        if me.id == p.device_id:
+            raise ApiError(400, "same_device", "Approve from another of your devices.")
+        p.sealed_umk = field(request.data, "sealed_umk", bytes)
+        p.sealed_mac = key32(request.data, "mac")
+        p.save(update_fields=["sealed_umk", "sealed_mac"])
+        return {"ok": True}
+    if me.id != p.device_id:
+        raise ApiError(403, "not_this_device", "Only the new device collects this.")
+    if p.sealed_umk is None:
+        return {"status": "waiting"}
+    out = {"status": "approved", "sealed_umk": wire.b64e(bytes(p.sealed_umk)), "mac": wire.b64e(bytes(p.sealed_mac))}
+    p.delete()  # collected once
+    return out

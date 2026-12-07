@@ -1,6 +1,6 @@
 # Design
 
-The visual and interaction design for ironbank, settled over several rounds of screen mock-ups. Product and technical decisions are in `prompt_enhancement.md` → `## Decisions`; this file covers how the app looks and feels.
+The visual and interaction design for ironbank, settled over several rounds of screen mock-ups. Product and technical decisions are in `prompt_enhancement.md` → `## Decisions`; this file covers how the app looks and feels. Decisions and changes made while building are recorded in `build.md`.
 
 ## Feel
 

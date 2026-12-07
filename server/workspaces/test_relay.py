@@ -1,0 +1,243 @@
+"""Recurring releases, invites and join requests, snapshots, live updates."""
+
+import asyncio
+import os
+import uuid
+from datetime import timedelta
+from unittest import mock
+
+from django.core.cache import cache
+from django.test import AsyncClient, TestCase, TransactionTestCase, override_settings
+from django.utils import timezone
+
+from ironbank import wire
+from ironbank.testing import Member
+
+from . import tasks
+from .models import LogEntry, QueuedChange, Workspace
+
+
+def post(client, path, data):
+    return client.post(f"/api/v1/{path}", data, content_type="application/json")
+
+
+def ms(dt):
+    return int(dt.timestamp() * 1000)
+
+
+@override_settings(ALLOW_SIGNUPS_DEFAULT=True)
+class QueueTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.owner = Member("queue-owner")
+        self.c = self.client_class()
+        post(self.c, "signup", self.owner.signup_payload())
+        self.ws = self.owner.personal_id
+
+    def queue(self, release_at, **change):
+        entry = self.owner.change(self.ws, seen_seq=2, queued=True, **change)
+        return post(self.c, f"workspaces/{self.ws}/queue", {"items": [{"release_at": ms(release_at), "entry": entry}]})
+
+    def test_released_when_due_and_not_before(self):
+        self.assertEqual(self.queue(timezone.now() + timedelta(days=3)).json(), {"queued": 1})
+        self.assertEqual(self.queue(timezone.now() - timedelta(minutes=1)).json(), {"queued": 1})
+        self.assertEqual(tasks.release_due(), 1)
+        self.assertEqual(Workspace.objects.get(id=self.ws).last_seq, 3)
+        released = LogEntry.objects.get(workspace_id=self.ws, seq=3)
+        self.assertIsNone(released.device_seq, "queued changes carry no device_seq")
+        self.assertEqual(QueuedChange.objects.count(), 1)
+
+    def test_queued_changes_must_not_carry_device_seq(self):
+        entry = self.owner.change(self.ws, seen_seq=2)  # an ordinary change
+        r = post(self.c, f"workspaces/{self.ws}/queue", {"items": [{"release_at": ms(timezone.now()), "entry": entry}]})
+        self.assertIn("device_seq", r.json()["message"])
+
+    def test_withdraw(self):
+        entry = self.owner.change(self.ws, seen_seq=2, queued=True)
+        post(
+            self.c,
+            f"workspaces/{self.ws}/queue",
+            {"items": [{"release_at": ms(timezone.now() + timedelta(days=1)), "entry": entry}]},
+        )
+        change_id = str(uuid.UUID(bytes=wire.decode(wire.b64d(entry["envelope"]))["change_id"]))
+        self.assertEqual(
+            post(self.c, f"workspaces/{self.ws}/queue/withdraw", {"change_ids": [change_id]}).json(), {"withdrawn": 1}
+        )
+
+    def test_revoking_the_device_drops_its_queue(self):
+        self.queue(timezone.now() + timedelta(days=1))
+        post(self.c, f"workspaces/{self.ws}/log", {"entries": [self.owner.revoke_entry(self.ws)]})
+        self.assertEqual(QueuedChange.objects.count(), 0)
+
+    def test_invalid_at_release_is_dropped(self):
+        self.queue(timezone.now() - timedelta(minutes=1))
+        # the device is revoked in the log, but its queued item somehow survived: it's checked again at release
+        QueuedChange.objects.update(device_id=uuid.uuid4())
+        post(self.c, f"workspaces/{self.ws}/log", {"entries": [self.owner.revoke_entry(self.ws)]})
+        self.assertEqual(tasks.release_due(), 0)
+        self.assertEqual(QueuedChange.objects.count(), 0)
+        self.assertFalse(LogEntry.objects.filter(workspace_id=self.ws, kind="change").exists())
+
+
+@override_settings(ALLOW_SIGNUPS_DEFAULT=True)
+class JoinFlowTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.earner, self.invitee = Member("household-earner"), Member("household-invitee", "Phone")
+        self.ce, self.ci = self.client_class(), self.client_class()
+        post(self.ce, "signup", self.earner.signup_payload())
+        post(self.ci, "signup", self.invitee.signup_payload())
+        self.ws = uuid.uuid4()
+        self.key0 = os.urandom(32)
+        self.earner.keys[self.ws] = {0: self.key0}
+        post(
+            self.ce,
+            "workspaces",
+            {
+                "id": str(self.ws),
+                "entries": [self.earner.create_entry(self.ws, "household"), self.earner.device_entry(self.ws)],
+                "wrapped_keys": [
+                    {"epoch": 0, "user_id": str(self.earner.user_id), "sealed": self.earner.seal_for(self.earner, self.key0)}
+                ],
+            },
+        )
+        self.invite_id, self.secret = uuid.uuid4(), os.urandom(16)
+        expires = ms(timezone.now() + timedelta(days=7))
+        invite = self.earner.control(
+            self.ws, "invite", invite_id=self.invite_id.bytes, role="spender", expires=expires, secret_box=os.urandom(56)
+        )
+        assert post(self.ce, f"workspaces/{self.ws}/log", {"entries": [invite]}).status_code == 200
+
+    @mock.patch("push.send.to_user")
+    def test_invitee_waits_earners_are_nudged_then_admission_lets_them_in(self, to_user):
+        chain = self.ci.get(f"/api/v1/workspaces/{self.ws}/invites/{self.invite_id}/chain").json()["entries"]
+        first = wire.b64d(chain[0]["body"])
+        self.assertEqual(wire.decode(first)["type"], "create")  # the invitee compares its hash with the link
+        mac = wire.join_mac(self.secret, bytes(self.invitee.identity.verify_key), bytes(self.invitee.exchange.public_key))
+        with self.captureOnCommitCallbacks(execute=True):
+            r = post(self.ci, f"workspaces/{self.ws}/invites/{self.invite_id}/request", {"mac": wire.b64e(mac)})
+        self.assertEqual(r.json(), {"status": "waiting"})
+        to_user.assert_called_once_with(self.earner.user_id, {"t": "join-waiting"})
+
+        waiting = self.ce.get(f"/api/v1/workspaces/{self.ws}/join-requests").json()["requests"]
+        self.assertEqual(len(waiting), 1)
+        req = waiting[0]
+        self.assertEqual(
+            wire.join_mac(self.secret, wire.b64d(req["identity_pk"]), wire.b64d(req["exchange_pk"])), wire.b64d(req["mac"])
+        )
+        self.assertEqual(self.ci.get(f"/api/v1/workspaces/{self.ws}/join-requests").status_code, 404)  # not a member yet
+
+        join = self.earner.control(
+            self.ws,
+            "join",
+            invite_id=self.invite_id.bytes,
+            member=self.invitee.user_id.bytes,
+            identity_pk=wire.b64d(req["identity_pk"]),
+            exchange_pk=wire.b64d(req["exchange_pk"]),
+            mac=wire.b64d(req["mac"]),
+        )
+        r = post(
+            self.ce,
+            f"workspaces/{self.ws}/log",
+            {
+                "entries": [join],
+                "wrapped_keys": [
+                    {"epoch": 0, "user_id": req["user_id"], "sealed": self.earner.seal_for(self.invitee, self.key0)}
+                ],
+            },
+        )
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(
+            self.ci.get(f"/api/v1/workspaces/{self.ws}/invites/{self.invite_id}/request").json()["status"], "admitted"
+        )
+        self.assertEqual(self.ci.get(f"/api/v1/workspaces/{self.ws}/keys").json()["keys"][0]["epoch"], 0)
+
+    @mock.patch("push.send.to_user")
+    def test_one_request_per_invite(self, to_user):
+        mac = wire.b64e(os.urandom(32))
+        post(self.ci, f"workspaces/{self.ws}/invites/{self.invite_id}/request", {"mac": mac})
+        someone = Member("someone-else")
+        c = self.client_class()
+        post(c, "signup", someone.signup_payload())
+        self.assertEqual(post(c, f"workspaces/{self.ws}/invites/{self.invite_id}/request", {"mac": mac}).status_code, 409)
+
+    def test_unknown_invite(self):
+        r = self.ci.get(f"/api/v1/workspaces/{self.ws}/invites/{uuid.uuid4()}/chain")
+        self.assertEqual(r.status_code, 404)
+
+
+@override_settings(ALLOW_SIGNUPS_DEFAULT=True)
+class SnapshotTests(TestCase):
+    def setUp(self):
+        cache.clear()
+        self.owner = Member("snapshot-owner")
+        self.c = self.client_class()
+        post(self.c, "signup", self.owner.signup_payload())
+        self.ws = self.owner.personal_id
+
+    def upload(self, blob, seq=2, epoch=0, sign_with=None):
+        sig = (
+            (sign_with or self.owner.device_sign)
+            .sign(wire.snapshot_signing_input(self.ws.bytes, seq, epoch, wire.blake2b(blob)))
+            .signature
+        )
+        return self.c.post(
+            f"/api/v1/workspaces/{self.ws}/snapshots",
+            blob,
+            content_type="application/octet-stream",
+            headers={
+                "X-Ironbank-Seq": str(seq),
+                "X-Ironbank-Epoch": str(epoch),
+                "X-Ironbank-Device": str(self.owner.device_id),
+                "X-Ironbank-Signature": wire.b64e(sig),
+            },
+        )
+
+    def test_upload_and_download(self):
+        blob = os.urandom(300_000)
+        self.assertEqual(self.upload(blob).json(), {"seq": 2})
+        meta = self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots").json()["snapshot"]
+        self.assertEqual((meta["seq"], meta["size"]), (2, len(blob)))
+        got = b"".join(self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots/2").streaming_content)
+        self.assertEqual(got, blob)
+
+    def test_bad_signature_refused(self):
+        from nacl import signing
+
+        self.assertIn("signature", self.upload(b"x" * 100, sign_with=signing.SigningKey.generate()).json()["message"])
+
+    def test_seq_must_exist(self):
+        self.assertEqual(self.upload(b"x" * 100, seq=99).status_code, 400)
+
+
+@override_settings(ALLOW_SIGNUPS_DEFAULT=True)
+class StreamTests(TransactionTestCase):
+    """The stream never ends, so it's read with the async client, one frame at a time. The async client uses
+    another database connection, so the data must really be committed: hence TransactionTestCase."""
+
+    def test_first_frames_report_each_workspace(self):
+        cache.clear()
+        owner = Member("stream-owner")
+        c = self.client_class()
+        post(c, "signup", owner.signup_payload())
+
+        async def first_frame():
+            ac = AsyncClient()
+            ac.cookies = c.cookies
+            r = await ac.get("/api/v1/stream")
+            self.assertEqual(r["Content-Type"], "text/event-stream")
+            it = r.streaming_content.__aiter__()
+            frame = await asyncio.wait_for(it.__anext__(), 5)
+            await it.aclose()
+            return frame.decode()
+
+        frame = asyncio.run(first_frame())
+        self.assertIn("event: seq", frame)
+        self.assertIn(str(owner.personal_id), frame)
+        self.assertIn('"last_seq": 2', frame)
+
+    def test_needs_sign_in(self):
+        async def status():
+            return (await AsyncClient().get("/api/v1/stream")).status_code
+
+        self.assertEqual(asyncio.run(status()), 401)

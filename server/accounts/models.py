@@ -1,0 +1,100 @@
+import uuid
+
+from django.conf import settings
+from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
+from django.db import models
+
+
+class UserManager(BaseUserManager):
+    def get_by_natural_key(self, username):
+        return self.get(username=username.lower())
+
+
+class User(AbstractBaseUser):
+    """An ironbank account.
+
+    `password` holds an Argon2 hash of the sign-in half of the stretched password (protocol.md), never the password.
+    Everything that unlocks data is stored only as ciphertext the server can't open.
+    """
+
+    id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)
+    username = models.CharField(max_length=40, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    # How the device stretches the password (Argon2id); raised per user over time.
+    kdf_salt = models.BinaryField(max_length=16)
+    kdf_opslimit = models.PositiveIntegerField()
+    kdf_memlimit = models.PositiveBigIntegerField()
+    has_password = models.BooleanField(default=True)
+
+    # Public keys, and locked copies of the private ones (protocol.md, Keys).
+    identity_pk = models.BinaryField(max_length=32)
+    exchange_pk = models.BinaryField(max_length=32)
+    notify_pk = models.BinaryField(max_length=32)
+    private_bundle = models.BinaryField()  # the user's private keys, encrypted with their master key
+    umk_by_password = models.BinaryField(null=True)  # master key locked by the password key
+    umk_by_recovery = models.BinaryField()  # master key locked by the recovery key
+
+    USERNAME_FIELD = "username"
+    objects = UserManager()
+
+
+class Device(models.Model):
+    """A signed-in device. Its certificate lives in each workspace's log; this row is for sessions and pairing."""
+
+    id = models.UUIDField(primary_key=True)  # chosen by the device
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="devices")
+    sign_pk = models.BinaryField(max_length=32)
+    exchange_pk = models.BinaryField(max_length=32)
+    name = models.CharField(max_length=60)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_seen_at = models.DateTimeField(auto_now=True)
+    revoked_at = models.DateTimeField(null=True)
+
+
+class ServerSettings(models.Model):
+    """Settings the server admin changes from the console. One row."""
+
+    allow_signups = models.BooleanField(null=True)  # null: follow IRONBANK_ALLOW_SIGNUPS
+
+    @classmethod
+    def signups_open(cls) -> bool:
+        row = cls.objects.first()
+        if row is None or row.allow_signups is None:
+            return settings.ALLOW_SIGNUPS_DEFAULT
+        return row.allow_signups
+
+
+class SigninReset(models.Model):
+    """A one-time sign-in reset link, made by the server admin from the console. Only its hash is stored."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
+    token_hash = models.BinaryField(max_length=32, unique=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+    expires_at = models.DateTimeField()
+    used_at = models.DateTimeField(null=True)
+
+
+class Pairing(models.Model):
+    """Relay for approving a new device from an existing one (protocol.md, Adding a device). Opaque to the server."""
+
+    id = models.UUIDField(primary_key=True)
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="pairings")
+    device = models.ForeignKey(Device, on_delete=models.CASCADE)  # the new, still-locked device
+    exchange_pk = models.BinaryField(max_length=32)
+    mac = models.BinaryField(max_length=32)  # over exchange_pk, keyed by the one-time secret the server never sees
+    sealed_umk = models.BinaryField(null=True)
+    sealed_mac = models.BinaryField(null=True)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+
+class Passkey(models.Model):
+    """A WebAuthn credential. It signs the user in to the server; it doesn't unlock data (no PRF in v1)."""
+
+    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="passkeys")
+    credential_id = models.BinaryField(max_length=1024, unique=True)
+    public_key = models.BinaryField()
+    sign_count = models.PositiveBigIntegerField(default=0)
+    name = models.CharField(max_length=60)
+    created_at = models.DateTimeField(auto_now_add=True)
+    last_used_at = models.DateTimeField(null=True)

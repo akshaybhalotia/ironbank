@@ -2,7 +2,7 @@
 
 How ironbank keeps each workspace's data readable only by its members' devices, and how those devices stay in sync through a server that can't read what it relays.
 
-**Status:** agreed in build step 1a. Nothing is built yet. Product decisions are in `prompt_enhancement.md` → `## Decisions`; this file turns the encryption and sync decisions there into a protocol and, where they didn't work as written, settles them (see [Decisions](#decisions)). `SECURITY.md` will hold the vulnerability-reporting policy and a short summary that links here.
+**Status:** agreed in build step 1a; the server implements it (step 1b). Decisions and changes made while building are recorded in `build.md`, and protocol changes are also written here. Product decisions are in `prompt_enhancement.md` → `## Decisions`; this file turns the encryption and sync decisions there into a protocol and, where they didn't work as written, settles them (see [Decisions](#decisions)). `SECURITY.md` will hold the vulnerability-reporting policy and a short summary that links here.
 
 ## Contents
 
@@ -172,6 +172,29 @@ Every primitive comes from libsodium (WebAssembly, sumo build). I checked that e
 - **Encodings:** bytes go over the network as base64url, and structured data as canonical CBOR (fixed field order, no floats).
 - **Signed bytes are stored and checked exactly as sent.** Nothing is decoded and re-encoded before checking a signature.
 
+### Byte layouts
+
+`‖` means concatenation. Labels are ASCII. Hashes are BLAKE2b-256 unless noted.
+
+| What | Bytes |
+|---|---|
+| Canonical CBOR | RFC 8949 §4.2.1 core deterministic encoding: map keys are text, sorted shortest first then bytewise; shortest-form integers; no floats, tags, null or indefinite lengths. IDs are 16-byte strings, times are integer milliseconds |
+| Password split | `auth_key = kdf(stretched, 1, "ib_auth_")`, `password_key = kdf(stretched, 1, "ib_unlck")`, where `kdf` is `crypto_kdf_derive_from_key` |
+| Recovery key | `kdf(hash("ironbank/recovery/v1" ‖ code_bytes), 1, "ib_recov")`. The code's 32 characters decode to 20 bytes |
+| Control entry | `body` (canonical CBOR with `v`, `type`, `workspace_id`, `signer`, `time`, and `prev` on everything but `create`), signed over `"ironbank/control/v1" ‖ body`. Its hash is `hash("ironbank/control-hash/v1" ‖ body)` |
+| Data change | Signature over `"ironbank/change/v1" ‖ envelope ‖ nonce ‖ ciphertext`; the envelope is the AEAD's associated data |
+| Join MAC | `hash("ironbank/join/v1" ‖ identity_pk ‖ exchange_pk)` keyed with `hash("ironbank/invite-key/v1" ‖ invite_secret)` |
+| Pairing MAC | `hash("ironbank/pairing/v1" ‖ payload)` keyed with `hash("ironbank/pairing-key/v1" ‖ pairing_secret)`. The payload is the new device's exchange key, then the sealed UMK on the way back |
+| Key replacement proof | The new identity key signs `"ironbank/replace-keys/v1" ‖ workspace_id ‖ old_identity_pk ‖ new_identity_pk ‖ new_exchange_pk` |
+| Key commitment | `hash("ironbank/key-commitment/v1" ‖ workspace_id ‖ epoch (4 bytes, big-endian) ‖ key)`, carried in `create` (epoch 0) and `rotate` |
+| Snapshot | The uploading device signs `"ironbank/snapshot/v1" ‖ workspace_id ‖ seq (8 bytes, big-endian) ‖ epoch (4 bytes) ‖ hash(encrypted file)` |
+
+**The contract is in `spec/vectors/`:**
+- **`wire-v1.json`** pins these bytes, from inputs to outputs.
+- **`rules-v1.json`** pins the validity rules: sample logs, and the verdict for every entry.
+
+The server and the client must both pass both files. A change to either file is a protocol change.
+
 ---
 
 ## Keys
@@ -187,6 +210,12 @@ Every primitive comes from libsodium (WebAssembly, sumo build). I checked that e
 | **Notification key pair** | X25519, per user (D4) | Private half on the user's devices, where the app's background worker can read it | Public half in each `device` entry; private half encrypted with the UMK |
 | **Password key** | Derived from the password (next section). Never stored | Computed on sign-in | Never |
 | **Recovery key** | Derived from the recovery code. Never stored | Computed when the code is used | Never |
+
+**Workspace keys are checked against a signed commitment.**
+- A sealed box doesn't say who sealed it, so a key copy alone proves nothing: someone who edits the database could plant one.
+- So `create` and every `rotate` carry a commitment to the key (see Byte layouts), signed with the entry.
+- A device opening a key copy checks it against that commitment, and refuses it if it doesn't match.
+- **The server also limits who stores copies:** only earners store copies for others, nobody replaces another person's existing copy, and each member may replace their own (after replacing their keys, D7).
 
 **Fingerprint:** BLAKE2b of a user's identity public key and exchange public key, shown as 8 groups of 4 digits. Members can compare fingerprints in person if they want to; D1 makes this optional rather than required.
 
@@ -215,7 +244,7 @@ Every primitive comes from libsodium (WebAssembly, sumo build). I checked that e
 
 ### Sign-up
 
-1. **Generate keys.** The device creates the UMK, the user identity and exchange keys, its own device keys and the notification key pair.
+1. **Generate keys and IDs.** The device creates the UMK, the user identity and exchange keys, its own device keys and the notification key pair. It also picks the user ID: it has to sign the personal workspace's `create` entry before the account exists.
 2. **Lock the UMK** with `password_key`, and with the recovery key (from the recovery code, which is shown now and must be confirmed as saved).
 3. **Upload:**
    - the username, salt and settings, and the `auth_key` (the server keeps only its hash);
@@ -237,7 +266,7 @@ Every primitive comes from libsodium (WebAssembly, sumo build). I checked that e
 | Every device, the password and the recovery code | The personal workspace is gone. For shared workspaces, another member re-invites you as a new identity |
 | Sign-in reset by the admin | The admin can let you sign in again, but your data stays locked until you use a device, your password or the recovery code |
 
-**Recovery code:** 160 random bits, shown as 8 groups of 4 characters (Crockford base32). It's high-entropy, so it's turned into a key with `crypto_kdf_derive_from_key` (context `ib_recov`) instead of Argon2id. libsodium contexts are exactly 8 bytes. Replacing it creates a new code and a new locked copy of the UMK, and deletes the old copy.
+**Recovery code:** 160 random bits, shown as 8 groups of 4 characters (Crockford base32; case, hyphens and spaces don't matter, and I, L and O read as 1, 1 and 0). It's high-entropy, so it's turned into a key by hashing and `crypto_kdf_derive_from_key` (context `ib_recov`) instead of Argon2id (see Byte layouts). libsodium contexts are exactly 8 bytes. Replacing it creates a new code and a new locked copy of the UMK, and deletes the old copy.
 
 **Changing the password:**
 1. The device derives a new `password_key` and `auth_key`.
@@ -294,12 +323,13 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 
 | Entry | Contents | Signed by |
 |---|---|---|
-| `create` | Workspace ID, the creator's identity and exchange public keys, the initial roles | The creator |
+| `create` | Workspace ID, `kind` (`personal` or `household`), the creator's identity and exchange public keys, and the commitment to the first workspace key. The creator is the first earner | The creator |
 | `invite` | Invite ID, offered role, expiry, and the invite secret encrypted with the workspace key | An earner |
 | `join` | The new member's identity and exchange public keys, the invite ID, and a MAC over those keys keyed with the invite secret | The admitting earner |
-| `role` | Member and their new role or scope set | An earner |
+| `role` | Member and their new role: a preset (`viewer`, `spender`, `earner`) or a custom role's ID | An earner |
+| `define-role` | A custom role: its ID, its scopes (`entity:action`), and its name encrypted with the workspace key | An earner |
 | `remove` / `leave` | Member | An earner, or the member themselves |
-| `rotate` | The new epoch number. The new key, sealed to each member, is stored next to the entry | An earner |
+| `rotate` | The new epoch number and the commitment to its key. The new key, sealed to each member, is stored next to the entry | An earner |
 | `device` | One of the member's device certificates: device ID, signing and exchange public keys, notification public key, name | That member |
 | `revoke-device` | Device ID, and whether it was reported lost or stolen | That member |
 | `replace-keys` | The member's new identity and exchange public keys, signed by both the old and the new identity key (D7) | That member |
@@ -307,6 +337,8 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 **Fanning out:** a user's own events (`device`, `revoke-device`, `replace-keys`) are posted by their device into **every** workspace they belong to. A device's certificate must appear in a workspace's log before that device's changes there are valid.
 
 **The server** checks the structure and that signers hold the required role, and refuses invalid entries.
+
+**A personal workspace** takes viewers only. Its owner stays its earner and can't leave or be removed.
 
 **Devices check every control entry from `create` onwards.** That covers the signatures, the signer's role at that point, and the MAC on each `join`. They can check the MAC because the invite secret is in the `invite` entry, encrypted with the workspace key.
 
@@ -395,6 +427,12 @@ A data change is accepted only if all of these hold, judged by its position in t
 **Why every device agrees:** each check depends only on earlier entries in the log, never on the device's clock or other local state.
 
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
+
+**What the server does with rules 1 to 3:**
+- **It refuses** entries that break them, with a stable code (`not_allowed`, `stale_epoch`, `device_seq_gap`, and so on; the full list is in `rules-v1.json`). So a correct server never stores one.
+- **The device reuses the number:** `device_seq` counts accepted changes only. After a refusal, the device's next change reuses the refused change's number, and any later unsent changes are signed again.
+- **If a device ever finds such an entry in the log,** the server misbehaved. The device skips it, but it still holds its place in the numbering.
+- **Rule 4** (content) is for devices only: the server can't read content.
 
 **Rules versions:**
 - **A newer `rules` number than the app knows:** the device stops applying changes and asks the user to update the app.
@@ -514,7 +552,12 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 
 ## To verify during the build
 
-These are things I haven't confirmed yet. Each one gets checked before the code relying on it is merged.
+**Checked on the server (step 1b):**
+- **Canonical CBOR:** the server's bytes match `spec/vectors/wire-v1.json`. Argon2id and the key derivation also match independent implementations (argon2-cffi, and Python's own BLAKE2b).
+- **Two writers:** the web process and the worker can both append at once, and sequence numbers stay gap-free (tested with two processes on one SQLite file).
+- **Backups:** Litestream captures writes from both processes. A wiped data volume restored from the backup matched, entry for entry.
+
+**Still to check, in the client (step 1c).** Each one gets checked before the code relying on it is merged:
 
 - **Argon2id on a phone:**
   - time 64 MiB and 3 passes in the libsodium build on a mid-range Android phone and an iPhone, aiming for about 1 s;
@@ -524,4 +567,4 @@ These are things I haven't confirmed yet. Each one gets checked before the code 
   - that it can read IndexedDB for the notification private key, in Chrome, Firefox and Safari, including an iPhone home-screen app.
 - **Push payload size:** test across Chrome, Firefox and Safari.
 - **SQLite's WebAssembly build:** confirm it can save to the browser's private file system from a worker in every target browser.
-- **Canonical CBOR:** pick a small library (or write a minimal encoder for our fixed shapes), and test that the server and the client produce identical bytes.
+- **Canonical CBOR in the client:** pick a small library (or write a minimal encoder for our fixed shapes), and pass both vector files.

@@ -1,0 +1,50 @@
+# Fixed name, so the data volume is the same wherever you run it from.
+name: ironbank
+
+x-app: &app
+  # Pulled from GitHub's registry; `docker compose up --build` builds it from this checkout instead.
+  image: ghcr.io/akshaybhalotia/ironbank:${IRONBANK_VERSION:-latest}
+  build: .
+  restart: unless-stopped
+  env_file:
+    - path: .env
+      required: false
+  environment:
+    REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
+  volumes:
+    - data:/data
+
+services:
+  web:
+    <<: *app
+    volumes:
+      - data:/data
+      # Continuous backup copy: point IRONBANK_BACKUP_DIR at another disk, unless you use an off-site bucket (README, "Backups").
+      - ${IRONBANK_BACKUP_DIR:-./backups}:/backup
+    # 127.0.0.1 only: reach it through a reverse proxy on the same machine (see the README).
+    ports:
+      - "127.0.0.1:${PORT:-3000}:8000"
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "python3", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/v1/health', timeout=4)"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 30s
+
+  worker:
+    <<: *app
+    command: ["python3", "-m", "celery", "-A", "ironbank", "worker", "--beat", "--loglevel", "INFO"]
+    depends_on:
+      web:
+        condition: service_healthy
+
+  redis:
+    # The queue only: nothing here is backed up, and wiping it loses nothing.
+    image: valkey/valkey:9
+    restart: unless-stopped
+    command: ["valkey-server", "--save", "", "--appendonly", "no"]
+
+volumes:
+  data:

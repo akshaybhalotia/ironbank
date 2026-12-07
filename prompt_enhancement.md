@@ -6,6 +6,8 @@ The Decisions section at the end of this file is the source of truth. The sectio
 
 The encryption and sync protocol is in `protocol.md`. It also settles the encryption and sync decisions here that didn't work as written (pay-from mirrors, member shares, push, and more); where the two differ, `protocol.md` wins.
 
+Decisions and changes made while building are recorded in `build.md`; where it differs from this file, `build.md` wins.
+
 ## Sources read
 
 - `init_prompt.md`, `architecture.md` (this repo, `main` at `0247a85`)
