@@ -30,7 +30,7 @@ from webauthn.helpers.structs import (
 from ironbank.http import ApiError, api, client_ip, field, rate_limit
 
 from .models import Passkey
-from .views import _account, _device, _sign_in, require_recent_reauth
+from .views import _account, _device, _device_for, _sign_in, require_recent_reauth
 
 CHALLENGE_TTL = 300
 
@@ -179,14 +179,7 @@ def signin(request):
     credential = _credential(request)
     passkey = _find(credential)
     _use(passkey, credential, challenge)
-    device = _device(request.data)
-    from .models import Device
-
-    existing = Device.objects.filter(id=device["id"]).first()
-    if existing and (existing.user_id != passkey.user_id or existing.revoked_at):
-        raise ApiError(409, "conflict", "That device id is taken.")
-    dev = existing or Device.objects.create(user=passkey.user, **device)
-    _sign_in(request, passkey.user, dev)
+    _sign_in(request, passkey.user, _device_for(passkey.user, _device(request.data)))
     return _account(passkey.user)
 
 

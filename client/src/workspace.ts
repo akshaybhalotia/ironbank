@@ -1,0 +1,322 @@
+// One workspace's log on this device: verify every entry from `create` on, decrypt changes, apply them in seq order
+// (protocol.md, The workspace log). Also builds the entries this device sends.
+
+import * as wire from "./wire.ts";
+import * as rules from "./rules.ts";
+import * as f from "./formats.ts";
+import { contentProblem, RULES_VERSION } from "./content.ts";
+import type { Db } from "./storage.ts";
+
+const { sodium } = wire;
+type Bytes = Uint8Array;
+
+// The signed-in user and this device: what applying and writing entries needs.
+export type Me = {
+  userId: Bytes;
+  deviceId: Bytes;
+  deviceSignSk: Bytes;
+  identitySk: Bytes;
+  exchangePk: Bytes;
+  exchangeSk: Bytes;
+  // While replacing the account's keys (D7): new keys are sealed to nextExchange, and a workspace that has the
+  // replace-keys entry takes entries signed by nextIdentity.
+  nextExchange?: { pk: Bytes; sk: Bytes };
+  nextIdentity?: { pk: Bytes; sk: Bytes };
+};
+
+// A log entry as the server sends it (bytes in base64url).
+export type ServerEntry = { seq: number; kind: string; signature: string; body?: string; envelope?: string; nonce?: string; ciphertext?: string };
+export type Entry = { kind: "control"; body: string; signature: string } | { kind: "change"; envelope: string; nonce: string; ciphertext: string; signature: string };
+
+// The log broke a rule only the server could have broken, or that devices must refuse: stop applying.
+export class Unverifiable extends Error {}
+// A change written under content rules newer than this app knows: stop applying until the app is updated.
+export class UpdateApp extends Error {}
+// The key for an epoch isn't here yet (e.g. a rotation landed after the keys were fetched): fetch them again.
+export class MissingKey extends Error {}
+// A key copy that doesn't open with this account's keys: the keys were replaced on another device, or it's planted.
+export class NotSealedToYou extends Error {}
+
+export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
+
+export class Workspace {
+  readonly id: Bytes;
+  readonly hex: string;
+  readonly db: Db;
+  state: rules.State = rules.emptyState();
+  private keys = new Map<number, Bytes>(); // checked against the signed commitments
+  private offeredKeys = new Map<number, Bytes>(); // sealed copies from the server, not yet opened and checked
+  private deviceSeqs = new Map<string, number>();
+  appliedSeq = 0;
+  private expectedCreateHash: Bytes | null;
+
+  constructor(id: Bytes, db: Db, expectedCreateHash: Bytes | null) {
+    this.id = id;
+    this.hex = wire.hex(id);
+    this.db = db;
+    this.expectedCreateHash = expectedCreateHash;
+    // Control entries are few: replaying them rebuilds the state (they were all checked when first applied).
+    for (const r of db.selectObjects("select seq, body, signature from control order by seq")) {
+      this.state = rules.applyControl(this.state, r.body as Bytes, r.signature as Bytes, r.seq as number);
+    }
+    for (const r of db.selectObjects("select epoch, key from keys")) this.keys.set(r.epoch as number, r.key as Bytes);
+    for (const r of db.selectObjects("select device_id, last from device_seqs")) this.deviceSeqs.set(wire.hex(r.device_id as Bytes), r.last as number);
+    this.appliedSeq = Number(db.selectValue("select v from meta where k = 'applied_seq'") ?? 0);
+  }
+
+  private setMeta(k: string, v: number): void {
+    this.db.exec({ sql: "insert or replace into meta values (?, ?)", bind: [k, v] });
+  }
+
+  // --- keys -----------------------------------------------------------------------------------------------
+
+  offerKeys(sealed: { epoch: number; sealed: string }[]): void {
+    for (const k of sealed) if (!this.keys.has(k.epoch)) this.offeredKeys.set(k.epoch, wire.b64d(k.sealed));
+  }
+
+  // The key for an epoch, once its copy has opened and matched the commitment signed into create or rotate.
+  key(epoch: number, me: Me): Bytes | null {
+    const known = this.keys.get(epoch);
+    if (known) return known;
+    const sealed = this.offeredKeys.get(epoch);
+    const commitment = this.state.keyCommitments.get(epoch);
+    if (!sealed || !commitment) return null;
+    let key: Bytes | null = null;
+    for (const k of [{ pk: me.exchangePk, sk: me.exchangeSk }, me.nextExchange]) {
+      if (!k || key) continue;
+      try {
+        key = sodium.crypto_box_seal_open(sealed, k.pk, k.sk);
+      } catch {
+        // try the next
+      }
+    }
+    if (!key) throw new NotSealedToYou(`the key for epoch ${epoch} isn't sealed to you`);
+    if (!wire.equal(wire.keyCommitment(this.id, epoch, key), commitment)) {
+      throw new Unverifiable(`the key for epoch ${epoch} doesn't match the one its rotation signed`);
+    }
+    this.keys.set(epoch, key);
+    this.offeredKeys.delete(epoch);
+    this.db.exec({ sql: "insert or replace into keys values (?, ?)", bind: [epoch, key] });
+    return key;
+  }
+
+  private keyMap(me: Me): Map<number, Bytes> {
+    for (let e = 0; e <= this.state.epoch; e++) this.key(e, me);
+    return this.keys;
+  }
+
+  // Every epoch's key, for sealing to a new member (D8) or to this user's replaced exchange key (D7).
+  allKeys(me: Me): Map<number, Bytes> {
+    const keys = this.keyMap(me);
+    for (let e = 0; e <= this.state.epoch; e++) if (!keys.has(e)) throw new Unverifiable(`no key for epoch ${e}`);
+    return keys;
+  }
+
+  // --- applying the log -----------------------------------------------------------------------------------
+
+  // Apply a page of entries in one transaction. Throws Unverifiable or UpdateApp after saving everything before it.
+  apply(entries: ServerEntry[], me: Me): { mine: number; attention: { code: string; seq: number }[] } {
+    const result = { mine: 0, attention: [] as { code: string; seq: number }[] };
+    let stop = null as Error | null;
+    this.db.transaction(() => {
+      for (const e of entries) {
+        if (e.seq !== this.appliedSeq + 1) {
+          stop = new Unverifiable(`the log skips from ${this.appliedSeq} to ${e.seq}`);
+          return;
+        }
+        try {
+          if (e.kind === "control") this.applyControl(e, me);
+          else {
+            const verdict = this.applyChange(e, me);
+            const author = verdict.author && wire.hex(verdict.author) === wire.hex(me.userId);
+            if (author) result.mine++;
+            if (author && verdict.code !== "accept") result.attention.push({ code: verdict.code, seq: e.seq });
+          }
+        } catch (err) {
+          if (err instanceof Unverifiable || err instanceof UpdateApp || err instanceof MissingKey || err instanceof NotSealedToYou) {
+            stop = err;
+            return;
+          }
+          throw err;
+        }
+        this.appliedSeq = e.seq;
+        this.setMeta("applied_seq", e.seq);
+      }
+    });
+    if (stop) throw stop;
+    return result;
+  }
+
+  private applyControl(e: ServerEntry, me: Me): void {
+    const body = wire.b64d(e.body!);
+    const signature = wire.b64d(e.signature);
+    let next: rules.State;
+    try {
+      next = rules.applyControl(this.state, body, signature, e.seq);
+    } catch (err) {
+      if (err instanceof rules.Invalid) throw new Unverifiable(`control entry ${e.seq} is invalid (${err.code})`);
+      throw err;
+    }
+    const fields = wire.decode(body);
+    if (fields.type === "create" && this.expectedCreateHash && !wire.equal(next.createHash!, this.expectedCreateHash)) {
+      throw new Unverifiable("this isn't the workspace the invite link was for");
+    }
+    if (fields.type === "join") {
+      // D1: the joiner's keys must come from someone holding the invite's secret, not from the server.
+      const invite = this.state.invites.get(wire.hex(fields.invite_id as Bytes))!;
+      const boxEpoch = invite.secretBox.length >= 4 ? new DataView(invite.secretBox.buffer, invite.secretBox.byteOffset, 4).getUint32(0) : 0;
+      if (boxEpoch <= this.state.epoch && !this.key(boxEpoch, me)) throw new MissingKey(`no key for epoch ${boxEpoch}`);
+      let secret: Bytes;
+      try {
+        secret = f.openInviteSecretBox(this.keyMap(me), this.id, fields.invite_id as Bytes, invite.secretBox);
+      } catch {
+        throw new Unverifiable(`can't open the secret of the invite used at ${e.seq}`);
+      }
+      const mac = wire.joinMac(secret, fields.identity_pk as Bytes, fields.exchange_pk as Bytes);
+      if (!wire.equal(mac, fields.mac as Bytes)) throw new Unverifiable(`someone joined at ${e.seq} without the invite's secret`);
+    }
+    this.db.exec({ sql: "insert into control values (?, ?, ?)", bind: [e.seq, body, signature] });
+    this.state = next;
+  }
+
+  private applyChange(e: ServerEntry, me: Me): { code: string; author?: Bytes } {
+    const envelope = wire.b64d(e.envelope!);
+    const nonce = wire.b64d(e.nonce!);
+    const ciphertext = wire.b64d(e.ciphertext!);
+    const record = (code: string, env?: wire.Fields, payload?: Bytes) => {
+      this.db.exec({
+        sql: "insert into changes values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        bind: [
+          e.seq, (env?.change_id as Bytes) ?? null, (env?.author as Bytes) ?? null, (env?.device_id as Bytes) ?? null,
+          (env?.entity_type as string) ?? null, (env?.entity_id as Bytes) ?? null, (env?.action as string) ?? null, payload ?? null,
+          (env?.seen_seq as number) ?? null, (env?.epoch as number) ?? null, (env?.client_time as number) ?? null, code,
+        ],
+      });
+      return { code, author: env?.author as Bytes | undefined };
+    };
+
+    // Rules 1-3. A correct server never stores a change that breaks them; if one appears, skip it (it keeps its seq).
+    let change: rules.Change;
+    try {
+      const env = wire.decode(envelope);
+      const device = env.device_id instanceof Uint8Array ? wire.hex(env.device_id) : "";
+      change = rules.checkChange(this.state, envelope, nonce, ciphertext, wire.b64d(e.signature), e.seq, this.deviceSeqs.get(device) ?? 0, !Object.hasOwn(env, "device_seq"));
+    } catch (err) {
+      if (err instanceof rules.Invalid || err instanceof wire.WireError) return record(err instanceof rules.Invalid ? err.code : "malformed");
+      throw err;
+    }
+    const env = change.envelope;
+    if (this.db.selectValue("select 1 from changes where change_id = ? and verdict = 'accept'", [change.changeId])) {
+      return record("replayed", env);
+    }
+    if ((env.rules as number) > RULES_VERSION) throw new UpdateApp("a change follows content rules this app doesn't know yet");
+    const key = this.key(env.epoch as number, me);
+    if (!key) throw new MissingKey(`no key for epoch ${env.epoch}`);
+    if (change.deviceSeq !== null) {
+      this.deviceSeqs.set(change.deviceId, change.deviceSeq);
+      this.db.exec({ sql: "insert or replace into device_seqs values (?, ?)", bind: [env.device_id as Bytes, change.deviceSeq] });
+    }
+
+    // Rule 4: content.
+    let payload: wire.Fields;
+    let plain: Bytes;
+    try {
+      plain = f.aeadOpen(key, wire.concat(nonce, ciphertext), envelope);
+      payload = wire.decode(plain);
+    } catch {
+      return record("unreadable", env);
+    }
+    const type = env.entity_type as string;
+    const entityId = env.entity_id as Bytes;
+    const row = this.db.selectObject("select deleted from entities where entity_type = ? and entity_id = ?", [type, entityId]);
+    const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, { exists: !!row, deleted: !!row?.deleted });
+    if (problem) return record(problem, env, plain);
+
+    if (env.action === "create") {
+      if (row) return record("accept", env, plain); // already exists: a duplicate (recurring occurrence, mirror), ignored
+      this.db.exec({ sql: "insert into entities (entity_type, entity_id, created_seq) values (?, ?, ?)", bind: [type, entityId, e.seq] });
+    }
+    if (env.action === "delete") {
+      this.db.exec({ sql: "update entities set deleted = 1 where entity_type = ? and entity_id = ?", bind: [type, entityId] });
+    }
+    for (const [name, value] of Object.entries(payload)) {
+      const prior = this.db.selectObject("select seq, device_id from fields where entity_type = ? and entity_id = ? and field = ?", [type, entityId, name]);
+      // Neither author had seen the other's edit: last write wins, and the entity is flagged for review.
+      if (prior && (env.seen_seq as number) < (prior.seq as number) && wire.hex(prior.device_id as Bytes) !== change.deviceId) {
+        this.db.exec({ sql: "update entities set conflict = 1 where entity_type = ? and entity_id = ?", bind: [type, entityId] });
+      }
+      this.db.exec({
+        sql: "insert or replace into fields values (?, ?, ?, ?, ?, ?)",
+        bind: [type, entityId, name, wire.encode({ v: value }), e.seq, env.device_id as Bytes],
+      });
+    }
+    return record("accept", env, plain);
+  }
+
+  // --- reading --------------------------------------------------------------------------------------------
+
+  entity(type: string, id: Bytes): { fields: wire.Fields; deleted: boolean; conflict: boolean } | null {
+    const row = this.db.selectObject("select deleted, conflict from entities where entity_type = ? and entity_id = ?", [type, id]);
+    if (!row) return null;
+    const fields: wire.Fields = {};
+    for (const r of this.db.selectObjects("select field, value from fields where entity_type = ? and entity_id = ?", [type, id])) {
+      fields[r.field as string] = wire.decode(r.value as Bytes).v;
+    }
+    return { fields, deleted: !!row.deleted, conflict: !!row.conflict };
+  }
+
+  // Changes the server stored but that broke rules 1-3: it misbehaved (protocol.md, Detecting tampering).
+  serverProblems(): { seq: number; verdict: string; author: Bytes | null }[] {
+    return this.db.selectObjects(
+      `select seq, verdict, author from changes where verdict in
+       ('malformed','unknown_version','wrong_workspace','device_not_current','bad_signature','not_allowed','seen_seq_ahead','stale_epoch','device_seq_gap','replayed')
+       order by seq`,
+    ) as any;
+  }
+
+  lastDeviceSeq(deviceId: Bytes): number {
+    return this.deviceSeqs.get(wire.hex(deviceId)) ?? 0;
+  }
+
+  // --- writing --------------------------------------------------------------------------------------------
+
+  control(me: Me, type: string, fields: wire.Fields): Entry {
+    const listed = this.state.members.get(wire.hex(me.userId))?.identityPk;
+    const signer = me.nextIdentity && listed && wire.equal(listed, me.nextIdentity.pk) ? me.nextIdentity.sk : me.identitySk;
+    const body = wire.encode({
+      v: 1,
+      type,
+      workspace_id: this.id,
+      signer: me.userId,
+      time: Date.now(),
+      ...(type === "create" ? {} : { prev: this.state.lastHash! }),
+      ...fields,
+    });
+    return { kind: "control", body: wire.b64e(body), signature: wire.b64e(sodium.crypto_sign_detached(wire.controlSigningInput(body), signer)) };
+  }
+
+  change(me: Me, p: Pending, deviceSeq: number): Entry {
+    const key = this.key(p.epoch, me);
+    if (!key) throw new Unverifiable(`no key for epoch ${p.epoch}`);
+    const envelope = wire.encode({
+      v: 1,
+      rules: RULES_VERSION,
+      change_id: p.change_id, // kept across retries: if a send's answer was lost, the log already has it
+      workspace_id: this.id,
+      entity_type: p.entity_type,
+      entity_id: p.entity_id,
+      action: p.action,
+      author: me.userId,
+      device_id: me.deviceId,
+      device_seq: deviceSeq,
+      epoch: p.epoch,
+      seen_seq: p.seen_seq,
+      client_time: p.client_time,
+    });
+    const box = f.aeadBox(key, p.payload, envelope);
+    const nonce = box.subarray(0, 24);
+    const ciphertext = box.subarray(24);
+    const signature = sodium.crypto_sign_detached(wire.changeSigningInput(envelope, nonce, ciphertext), me.deviceSignSk);
+    return { kind: "change", envelope: wire.b64e(envelope), nonce: wire.b64e(nonce), ciphertext: wire.b64e(ciphertext), signature: wire.b64e(signature) };
+  }
+}

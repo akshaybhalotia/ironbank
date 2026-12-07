@@ -13,6 +13,14 @@ FROM build AS dev
 COPY server/requirements-dev.txt /tmp/
 RUN /venv/bin/pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements-dev.txt
 
+# The app (client/): built with Docker's hardened Node image; only the built files reach the runtime image.
+FROM dhi.io/node:24-dev AS client
+WORKDIR /client
+COPY client/package.json client/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY client/ ./
+RUN npm run build
+
 # Litestream (continuous SQLite replication), copied from its official image.
 FROM litestream/litestream:0.5.19 AS litestream
 
@@ -21,6 +29,7 @@ FROM dhi.io/python:3.14 AS runtime
 COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
 COPY --from=build /venv /venv
 COPY --from=build /app /app
+COPY --from=client /client/dist /client/dist
 COPY --from=build --chown=65532:65532 /data /data
 COPY --from=build --chown=65532:65532 /backup /backup
 WORKDIR /app

@@ -1,4 +1,7 @@
 *
 !server/
+!client/
+client/node_modules/
+client/dist/
 server/data/
 **/__pycache__/

@@ -1,0 +1,122 @@
+// The database worker, one per tab. One tab leads (a Web Lock decides): its worker holds the local databases and
+// talks to the server, live updates included. Other tabs' workers pass their page's calls to it over a
+// BroadcastChannel. When the leading tab closes, the lock passes to another tab, which takes over.
+
+import { Api } from "./api.ts";
+import { Engine, type EngineEvent } from "./engine.ts";
+import { openStorage } from "./storage.ts";
+
+// What pages may call. Everything else on the engine stays inside the worker.
+const CALLS = new Set([
+  "status", "setup", "whoami", "newRecoveryCode", "signUp", "signIn", "resetSignIn", "unlockWithRecoveryCode",
+  "needsPassword", "startPairing", "checkPairing", "approveDevice", "reauth", "changePassword", "recoveryCode",
+  "replaceRecoveryCode", "signOut", "devices", "revokeDevice", "listWorkspaces", "createHousehold", "renameWorkspace",
+  "setDisplayName", "attention", "members", "invite", "checkInvite", "requestJoin", "waitingToJoin", "setRole",
+  "defineRole", "removeMember", "leave", "rotate", "workspaceProblems", "entity", "syncAll", "reverify", "forgetWorkspace",
+]);
+
+type Call = { id: string; method: string; args: unknown[] };
+type Reply = { id: string; result?: unknown; error?: { message: string; code?: string } };
+
+const tab = crypto.randomUUID();
+const channel = new BroadcastChannel("ironbank");
+let engine: Engine | null = null;
+let leader: string | null = null; // another tab's id, while it leads
+let visible = false;
+const unsent: Call[] = []; // this page's calls, before any leader is known
+const sent = new Map<string, Call>(); // this page's calls, sent to the leader and not yet answered
+
+const toPage = (m: unknown) => self.postMessage(m);
+
+async function answer(c: Call): Promise<Reply> {
+  try {
+    if (!CALLS.has(c.method) && c.method !== "visible") throw new Error(`unknown call ${c.method}`);
+    const result = c.method === "status" ? engine!.status : c.method === "visible" ? setVisible(c.args[0] as string, c.args[1] as boolean) : await (engine as any)[c.method](...c.args);
+    return { id: c.id, result };
+  } catch (e: any) {
+    return { id: c.id, error: { message: String(e?.message ?? e), code: e?.code } };
+  }
+}
+
+function dispatch(c: Call): void {
+  if (engine) void answer(c).then(toPage);
+  else if (!leader) unsent.push(c);
+  else {
+    sent.set(c.id, c);
+    channel.postMessage({ call: c, from: tab });
+  }
+}
+
+// --- live updates, while any tab is visible (one connection per device) -----------------------------------------
+
+const visibleTabs = new Set<string>();
+let live: AbortController | null = null;
+
+function setVisible(fromTab: string, isVisible: boolean): void {
+  if (isVisible) visibleTabs.add(fromTab);
+  else visibleTabs.delete(fromTab);
+  updateLive();
+}
+
+// Live while a tab is visible and the engine is ready (signed in and unlocked).
+function updateLive(): void {
+  const wanted = visibleTabs.size > 0 && engine?.status === "ready";
+  if (wanted && !live) {
+    void engine!.syncAll().catch(() => {}); // on open or wake: catch up first
+    void keepLive((live = new AbortController()));
+  } else if (!wanted && live) {
+    live.abort();
+    live = null;
+  }
+}
+
+async function keepLive(c: AbortController): Promise<void> {
+  for (let wait = 1000; !c.signal.aborted; wait = Math.min(wait * 2, 60000)) {
+    await engine!.live(c.signal).catch(() => {});
+    if (!c.signal.aborted) await new Promise((r) => setTimeout(r, wait));
+  }
+}
+
+// --- leading ---------------------------------------------------------------------------------------------------
+
+void navigator.locks.request("ironbank-leader", async () => {
+  engine = new Engine(new Api(fetch.bind(globalThis)), await openStorage(true), location.origin);
+  await engine.start();
+  engine.on((e: EngineEvent) => {
+    if (e.type === "status") updateLive();
+    toPage({ event: e });
+    channel.postMessage({ event: e });
+  });
+  leader = null;
+  channel.postMessage({ leader: tab });
+  // This page's calls: not sent yet, or sent to a leader that closed before answering. Run them here.
+  for (const c of [...unsent, ...sent.values()]) dispatch(c);
+  unsent.length = 0;
+  sent.clear();
+  setVisible(tab, visible);
+  return new Promise(() => {}); // lead until the tab closes
+});
+
+channel.onmessage = async ({ data }) => {
+  if (data.hello && engine) channel.postMessage({ leader: tab });
+  if (data.leader && !engine && data.leader !== leader) {
+    leader = data.leader;
+    for (const c of [...unsent, ...sent.values()]) dispatch(c); // a new leader: (re)send what's unanswered
+    unsent.length = 0;
+    dispatch({ id: crypto.randomUUID(), method: "visible", args: [tab, visible] });
+  }
+  if (data.call && engine) channel.postMessage({ reply: await answer(data.call), to: data.from });
+  if (data.reply?.id && data.to === tab && sent.delete(data.reply.id)) toPage(data.reply);
+  if (data.event && !engine) toPage({ event: data.event });
+};
+channel.postMessage({ hello: tab });
+
+// --- this tab's page ---------------------------------------------------------------------------------------------
+
+self.onmessage = ({ data }: MessageEvent<Call>) => {
+  if (data.method === "visible") {
+    visible = data.args[0] as boolean;
+    data.args = [tab, visible];
+  }
+  dispatch(data);
+};

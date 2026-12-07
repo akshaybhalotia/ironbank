@@ -6,6 +6,7 @@ urlpatterns = [
     path("workspaces", views.create_household),
     path("workspaces/<uuid:workspace_id>/log", views.workspace_log),
     path("workspaces/<uuid:workspace_id>/keys", views.my_keys),
+    path("workspaces/<uuid:workspace_id>/members", views.members),
     path("workspaces/<uuid:workspace_id>/queue", views.queue),
     path("workspaces/<uuid:workspace_id>/queue/list", views.queued_list),
     path("workspaces/<uuid:workspace_id>/queue/withdraw", views.withdraw_queued),

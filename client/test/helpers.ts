@@ -1,0 +1,73 @@
+// Engines in Node against a real server (bin/e2e starts one): each with its own cookies and in-memory storage.
+import { Api, type Fetch, type Json } from "../src/api.ts";
+import { Engine } from "../src/engine.ts";
+import { openStorage } from "../src/storage.ts";
+
+export const SERVER = process.env.IRONBANK_TEST_SERVER ?? "";
+
+// fetch with a cookie jar, as a browser keeps one per site.
+export function jarFetch(): Fetch {
+  const jar = new Map<string, string>();
+  return async (url, init = {}) => {
+    const headers = new Headers(init.headers);
+    if (jar.size) headers.set("Cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; "));
+    const res = await fetch(url, { ...init, headers });
+    for (const c of res.headers.getSetCookie()) {
+      const [pair] = c.split(";");
+      const name = pair.slice(0, pair.indexOf("="));
+      const value = pair.slice(pair.indexOf("=") + 1);
+      if (/max-age=0/i.test(c) || value === '""') jar.delete(name);
+      else jar.set(name, value);
+    }
+    return res;
+  };
+}
+
+// Stand between an engine and the server: `rewrite` may change any JSON answer (a lying server).
+export type Rewrite = (path: string, body: Json) => Json | void;
+
+export class Device {
+  engine: Engine;
+  rewrite: Rewrite | null = null;
+  offline = false;
+  failOnce: RegExp | null = null; // the next request to a matching path fails, as if the network dropped
+
+  private constructor(engine: Engine) {
+    this.engine = engine;
+  }
+
+  static async create(): Promise<Device> {
+    const real = jarFetch();
+    let device!: Device;
+    const fetchFn: Fetch = async (url, init) => {
+      if (device.offline) throw new TypeError("offline");
+      if (device.failOnce?.test(new URL(url).pathname)) {
+        device.failOnce = null;
+        throw new TypeError("network dropped");
+      }
+      const res = await real(url, init);
+      const rewrite = device.rewrite;
+      const path = new URL(url).pathname.replace("/api/v1/", "") + new URL(url).search;
+      if (!rewrite || !res.headers.get("content-type")?.includes("json")) return res;
+      const body = await res.json();
+      const changed = rewrite(path, body) ?? body;
+      return new Response(JSON.stringify(changed), { status: res.status, headers: res.headers });
+    };
+    const engine = new Engine(new Api(fetchFn, SERVER), await openStorage(false), "https://money.example");
+    device = new Device(engine);
+    await engine.start();
+    return device;
+  }
+}
+
+let n = 0;
+export const username = (role: string) => `${role}-${process.pid}-${Date.now() % 100000}-${++n}`;
+export const PASSWORD = "a long enough test passphrase";
+
+export async function signedUp(role: string): Promise<{ device: Device; username: string; code: string }> {
+  const device = await Device.create();
+  const name = username(role);
+  const code = device.engine.newRecoveryCode();
+  await device.engine.signUp({ username: name, password: PASSWORD, deviceName: "Laptop", recoveryCode: code });
+  return { device, username: name, code };
+}

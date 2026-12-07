@@ -70,6 +70,16 @@ def _entry(data) -> wslog.Incoming:
     raise ApiError(400, "bad_field", "kind must be control or change", field="kind")
 
 
+def _device_for(user: User, device: dict) -> Device:
+    """This device's row for signing in: an existing one of the user's, or a new one."""
+    existing = Device.objects.filter(id=device["id"]).first()
+    if existing and existing.user_id != user.id:
+        raise ApiError(409, "conflict", "That device id is taken.")
+    if existing and existing.revoked_at:
+        raise ApiError(403, "device_revoked", "This device was signed out. Its saved copy is wiped; sign in again.")
+    return existing or Device.objects.create(user=user, **device)
+
+
 def _sign_in(request, user: User, device: Device):
     login(request, user, backend="django.contrib.auth.backends.ModelBackend")
     request.session["device_id"] = str(device.id)
@@ -87,6 +97,8 @@ def _account(user: User) -> dict:
         "notify_pk": wire.b64e(bytes(user.notify_pk)),
         "private_bundle": wire.b64e(bytes(user.private_bundle)),
         "umk_by_password": wire.b64e(bytes(user.umk_by_password)) if user.umk_by_password else None,
+        # Locked by a 160-bit code, so any signed-in device may have it: it's how a user with no device unlocks.
+        "umk_by_recovery": wire.b64e(bytes(user.umk_by_recovery)),
         "workspaces": [
             {"id": str(m.workspace_id), "kind": m.workspace.kind, "role": m.role, "last_seq": m.workspace.last_seq}
             for m in Membership.objects.filter(user=user, active=True)
@@ -199,12 +211,7 @@ def signin(request):
         ok = False
     if not ok:
         raise ApiError(401, "wrong_credentials", "That username and password don't match.")
-    device = _device(d)
-    existing = Device.objects.filter(id=device["id"]).first()
-    if existing and (existing.user_id != user.id or existing.revoked_at):
-        raise ApiError(409, "conflict", "That device id is taken.")
-    dev = existing or Device.objects.create(user=user, **device)
-    _sign_in(request, user, dev)
+    _sign_in(request, user, _device_for(user, _device(d)))
     return _account(user)
 
 
@@ -258,10 +265,7 @@ def reset_signin(request):
         user.save()
         reset.used_at = timezone.now()
         reset.save(update_fields=["used_at"])
-        existing = Device.objects.filter(id=device["id"]).first()
-        if existing and (existing.user_id != user.id or existing.revoked_at):
-            raise ApiError(409, "conflict", "That device id is taken.")
-        dev = existing or Device.objects.create(user=user, **device)
+        dev = _device_for(user, device)
     _sign_in(request, user, dev)
     return _account(user)
 
@@ -280,10 +284,11 @@ def password(request):
 
 @api(methods=("POST",))
 def recovery(request):
-    """Replace the recovery copy of the master key, after the app shows a new recovery code (D6)."""
+    """Replace the recovery code: the master key's recovery copy and the key bundle (which holds the code), together (D6)."""
     require_recent_reauth(request)
     request.user.umk_by_recovery = field(request.data, "umk_by_recovery", bytes)
-    request.user.save(update_fields=["umk_by_recovery"])
+    request.user.private_bundle = field(request.data, "private_bundle", bytes)
+    request.user.save(update_fields=["umk_by_recovery", "private_bundle"])
     return {"ok": True}
 
 

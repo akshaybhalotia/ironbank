@@ -71,3 +71,145 @@ Where this file and those differ, the later entry here wins. Changes to the prot
 - **Live updates:** writes from the web process and the worker both reach an open Server-Sent Events stream through Valkey.
 - **Backups:** a wiped data volume restored from the disk copy matched entry for entry. With `LITESTREAM_REPLICA_URL` set, Litestream replicates there instead.
 - **Not yet run:** the CI workflows themselves. They pass actionlint, but first run on the first push.
+
+## Step 1c-1: the app's engine
+
+Everything the app does except drawing screens: crypto, the validity rules, the local copy, sync, accounts, devices and membership. The screens are step 1c-2.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Splitting step 1c | 1c-1 is the engine, with no screens; 1c-2 is the screens |
+| Canonical CBOR | A standard library (cborg), not a hand-written encoder |
+| Screens never mocked up | Added to the mock-up page for a yes before 1c-2 |
+| Real phones | In 1c-2: a test build served from a Mac over Tailscale HTTPS, for phones on the tailnet |
+| Member names | Each member sets a display name in each workspace, as content they sign. The server's username is only a fallback, labelled as such |
+| Landing page | Built in 1c-2 |
+| Password strength | zxcvbn-ts, loaded only on the password screens (1c-2) |
+| Due rotations (a change to D6) | A rotation that's due needs no fresh password check: one after a member leaves or is removed, a device is reported lost, or keys are replaced. Earners' devices make it automatically, and it only protects. Choosing "rotate now" still needs the password |
+| Workspaces the server lists | Documented as a limit for now (protocol.md, limit 9): the server could add the account to a workspace it built itself. Pinning workspaces to the ones this account created or joined is left for later |
+| Accepted as proposed | The workspace name is encrypted content that earners edit. The recovery code lives in the key bundle. Formats only devices read go into `protocol.md` before any real data exists. A revoked device wipes its copy, an expired session doesn't. npm audit and a Dependabot npm entry join CI. The end-to-end tests run with rate limits off |
+
+### Defaults chosen while building
+
+- **Storage:**
+  - one database for the device (account, keys, unsent changes);
+  - one per workspace, so a viewer's workspace can live in memory while the rest are saved;
+  - a change of role moves the copy. The role comes from the verified log, not from the server's list;
+  - a browser that refuses the private file system (Safari's private windows) keeps everything in memory.
+- **Tabs:** one tab per device leads, picked by a Web Lock, and the others send it their calls over a BroadcastChannel. When the leading tab closes, the next one takes over. This is the "leader tab" of the decision record.
+- **Live updates:** read from a `fetch` stream rather than `EventSource`, so the same code runs in the worker and in Node's tests.
+- **A workspace the server stops listing** stays on the device, marked "gone", and stops syncing. Removing it from the device is the user's choice. The server could be wrong (say, restored from an old backup), and departed members keep what they had anyway.
+- **Content rules, version 1:** the workspace name and display names, 1 to 60 characters.
+- **Tests:**
+  - Node's built-in test runner, on the TypeScript as written;
+  - TypeScript type-checks the source;
+  - Playwright drives Chromium, Firefox and WebKit.
+- **The app's files are cached for 60 seconds** (whitenoise's default). Long-lived caching needs hashed file names, which come with the service worker in 1c-2.
+
+### Changes to the plan
+
+These are protocol changes, so they're also written into `protocol.md`.
+
+- **Where Python and JavaScript could disagree,** the format now says:
+  - integers stay within ±(2⁵³ − 1);
+  - `v` is the integer 1, never `true`;
+  - text lengths count characters;
+  - names and scopes match their pattern exactly. The server's checks allowed a trailing newline; they now match exactly.
+
+  New rule-vector scenarios pin each of these (`encoding_edges`).
+- **Display names** are a `profile` entity that only its own member writes, viewers included and earners excluded. This is an exception in rule 2, on the server and in the vectors (`profiles`).
+- **A due rotation** needs no fresh password check. That's one after a member leaves or is removed, a device is reported lost, or keys are replaced. Every earner's device makes it automatically as soon as it syncs, so it can't wait for a password. Choosing "rotate now" is still a sensitive action. Both sides track this as `rotation_due` in the rules' state.
+- **Formats only devices read** are specified in `protocol.md`, with vectors generated independently in Python (`wire-v1.json` → `client_formats`):
+  - the locked master key;
+  - the key bundle;
+  - the invite and role-name boxes;
+  - the pairing hand-over;
+  - invite and pairing links;
+  - change payloads.
+
+  Snapshot files and reminder texts are written down too, for when those features are built.
+- **Invite links name the workspace:** `/join/<workspace-id>/<invite-id>#…`. The join endpoints need its ID.
+- **Server additions the engine needed:**
+  - **The recovery copy of the master key** is returned to the user's signed-in sessions. Without it, a user with no device couldn't unlock.
+  - **Replacing the recovery code** also replaces the key bundle that holds it.
+  - **Every API response carries `X-CSRFToken`.** Workers can't read cookies, and the token changes at sign-in.
+  - **A revoked device's session ends on its next request with `device_revoked`,** which the app can tell apart from an expired session. So does signing in again with its ID, on every sign-in path.
+  - **A members list** (usernames), for the labelled fallback.
+  - **The server serves the built app** through whitenoise, under a Content Security Policy (Django's own).
+- **An unsent change keeps its `change_id`.** If a send's answer is lost, the log already holds the change and it isn't sent twice.
+
+### As built
+
+| Part | Version |
+|---|---|
+| Build image for the app | Docker Hardened Image `dhi.io/node:24-dev` (Node 24) |
+| Crypto | libsodium-wrappers-sumo 0.8.4 |
+| Local database | @sqlite.org/sqlite-wasm 3.54.1-build1, through its private-file-system pool |
+| Canonical CBOR | cborg 7.0.0 |
+| Build and types | esbuild 0.28.2, TypeScript 7.0.2 |
+| Browser tests | Playwright 1.65.1, in Microsoft's image of the same version |
+| Serving the app | whitenoise 6.12.0 |
+
+**Not installed yet:** Lit, the fonts and zxcvbn-ts come with the screens in 1c-2. Every version was published at least two weeks before it was pinned; packages install with their install scripts off.
+
+**Tooling:**
+- `bin/npm` runs npm or Node in the Node image.
+- `bin/e2e` starts the real server with the freshly built app, then runs the engine's Node tests and the browser tests against it.
+- `bin/lint` also type-checks the app and runs `npm audit`.
+- **CI:** the tests job runs the app's unit tests, a new e2e job runs `bin/e2e`, and the boot job checks that the image serves the app under its CSP. Dependabot watches `client/`.
+
+### Verified
+
+- **The shared vectors:** the client passes both files, and the formats only devices read.
+- **The engine against the real server,** in Node: 24 scenarios.
+  - **Normal use:**
+    - sign-up, and sign-in on a second device;
+    - inviting, joining and admitting automatically;
+    - display names;
+    - custom roles, removal, leaving and rotation;
+    - offline changes, and a refused change going to "needs attention" while the next one lands;
+    - approving a device by typed code and by scanned link;
+    - unlocking with the recovery code, and replacing it;
+    - changing the password;
+    - revoking a device, both just signing out and lost or stolen;
+    - the account's surviving device, open at the time, locks and unlocks again rather than calling the rotated key planted;
+    - a lost-device key replacement that fails halfway finishes when tried again, with the same new keys;
+    - live updates.
+  - **A server that lies,** by rewriting the real server's answers. There's one test for each case the protocol says devices detect:
+    - an altered change;
+    - a made-up device;
+    - an inserted member;
+    - a join without the invite's secret;
+    - a replay;
+    - a dropped change, with and without the numbers closed up.
+
+    There are also tests for a planted key, a made-up invite workspace, a forged join request and a swapped pairing key. A late key is fetched again rather than called tampering, and "verify again" recovers a stopped workspace.
+- **The app in Chromium, Firefox and WebKit** (Playwright's builds):
+  - it loads under the CSP;
+  - a signed-up device stays signed in and unlocked across reloads;
+  - a second tab works through the first and takes over when it closes;
+  - a private window falls back to memory;
+  - live updates reach another device.
+
+  A spike also confirmed that libsodium's WebAssembly and IndexedDB both work in a service worker, under the same CSP, in all three.
+- **The server:** 98 tests, including:
+  - due rotations with a stale password check (allowed), and a rotation that isn't due (refused);
+  - `device_revoked`;
+  - the CSRF header;
+  - the members list;
+  - display names.
+- **Not yet verified:**
+  - **CI:** the new e2e job, and the boot job's check that the app is served under its CSP, run for the first time on the pull request.
+  - **Signing in with a reset link:** the server side is tested, but the app's side needs a link the admin console prints.
+  - **Real Safari and iPhones, and Argon2's speed on phones:** these come with the real-phone tests in 1c-2.
+
+### Left for later steps
+
+- **Snapshots:** the format is written down, and uploading and downloading come later. Until then a new device replays the whole log.
+- **In 1c-2:**
+  - the service worker (push, app updates, long-lived caching);
+  - the screens behind `/join`, `/pair` and `/reset-signin`.
+- **In step 4:** queueing recurring entries.
+- **Later (decided in 1c-1):** pinning workspaces. Devices would accept only the ones this account created or joined, recorded as signed content in the personal workspace. This closes limit 9 in protocol.md.

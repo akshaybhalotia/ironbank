@@ -8,6 +8,13 @@ updates:
     groups:
       python:
         patterns: ["*"]
+  - package-ecosystem: npm
+    directory: /client
+    schedule:
+      interval: weekly
+    groups:
+      npm:
+        patterns: ["*"]
   - package-ecosystem: docker
     directory: /
     schedule:

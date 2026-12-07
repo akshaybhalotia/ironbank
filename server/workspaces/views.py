@@ -45,8 +45,13 @@ def _only_own(request, entries):
 SENSITIVE_CONTROL = {"remove", "role", "define-role", "rotate", "revoke-device", "replace-keys"}
 
 
-def _require_reauth_for_sensitive(request, entries):
-    if any(e.kind == "control" and wire.decode(e.body).get("type") in SENSITIVE_CONTROL for e in entries):
+def _require_reauth_for_sensitive(request, workspace, entries):
+    types = {wire.decode(e.body).get("type") for e in entries if e.kind == "control"}
+    # A rotation that's due (after someone left, was removed or lost a device) only protects, and earners' devices
+    # make it automatically, so it needs no fresh check.
+    if types == {"rotate"} and wslog.current_state(workspace).rotation_due:
+        return
+    if types & SENSITIVE_CONTROL:
         require_recent_reauth(request)
 
 
@@ -78,7 +83,7 @@ def workspace_log(request, workspace_id):
         if not entries:
             raise ApiError(400, "missing_field", "entries is empty", field="entries")
         _only_own(request, entries)
-        _require_reauth_for_sensitive(request, entries)
+        _require_reauth_for_sensitive(request, m.workspace, entries)
         try:
             seqs = wslog.append(workspace_id, entries, _wrapped(request.data), requester=request.user.id)
         except wslog.Rejected as e:
@@ -108,6 +113,15 @@ def my_keys(request, workspace_id):
     _membership(request, workspace_id)
     keys = WrappedKey.objects.filter(workspace_id=workspace_id, user=request.user).order_by("epoch")
     return {"keys": [{"epoch": k.epoch, "sealed": wire.b64e(bytes(k.sealed))} for k in keys]}
+
+
+@api()
+def members(request, workspace_id):
+    """Usernames of the current members. Devices show them only as a labelled fallback: members' own display names
+    are signed content (protocol.md, Roles and scopes), and the server could relabel these."""
+    _membership(request, workspace_id)
+    rows = Membership.objects.filter(workspace_id=workspace_id, active=True).select_related("user").order_by("id")
+    return {"members": [{"user_id": str(m.user_id), "username": m.user.username} for m in rows]}
 
 
 # --- recurring entries released by the server ------------------------------------------------------------

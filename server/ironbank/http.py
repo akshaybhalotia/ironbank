@@ -6,6 +6,7 @@ from functools import wraps
 
 from django.core.cache import cache
 from django.http import JsonResponse
+from django.middleware.csrf import get_token
 
 from . import wire
 
@@ -43,9 +44,12 @@ def api(methods=("GET",), auth=True, json_body=True):
                     if not isinstance(request.data, dict):
                         raise ApiError(400, "bad_json")
                 result = view(request, *args, **kwargs)
-                return result if isinstance(result, JsonResponse) else JsonResponse(result or {})
+                response = result if isinstance(result, JsonResponse) else JsonResponse(result or {})
             except ApiError as e:
-                return error_response(e)
+                response = error_response(e)
+            # The app's worker can't read cookies, so it takes the CSRF token from here (it changes at sign-in).
+            response["X-CSRFToken"] = get_token(request)
+            return response
 
         return wrapper
 

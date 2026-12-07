@@ -175,9 +175,12 @@ class AccountKeyTests(TestCase):
         c = self.client_class()
         post(c, "signup", owner.signup_payload())
         stale_reauth(c)
-        self.assertEqual(post(c, "recovery", {"umk_by_recovery": wire.b64e(b"r" * 72)}).json()["error"], "reauth_required")
+        new_code = {"umk_by_recovery": wire.b64e(b"r" * 72), "private_bundle": wire.b64e(b"b" * 120)}
+        self.assertEqual(post(c, "recovery", new_code).json()["error"], "reauth_required")
         post(c, "reauth", {"auth_key": wire.b64e(owner.auth_key)})
-        self.assertEqual(post(c, "recovery", {"umk_by_recovery": wire.b64e(b"r" * 72)}).json(), {"ok": True})
+        self.assertEqual(post(c, "recovery", new_code).json(), {"ok": True})
+        me = c.get("/api/v1/me").json()
+        self.assertEqual((me["umk_by_recovery"], me["private_bundle"]), (new_code["umk_by_recovery"], new_code["private_bundle"]))
         new = {k: wire.b64e(os.urandom(32)) for k in ("identity_pk", "exchange_pk", "notify_pk")}
         r = post(
             c,

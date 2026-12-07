@@ -149,9 +149,101 @@ def main():
         "opens_to": h(workspace_key),
     }
 
+    vectors["client_formats"] = client_formats()
+
     OUT.parent.mkdir(parents=True, exist_ok=True)
     OUT.write_text(json.dumps(vectors, indent=2) + "\n")
     print(f"wrote {OUT}")
+
+
+def _aead_box(key: bytes, nonce: bytes, message: bytes, ad: bytes) -> bytes:
+    """nonce ‖ XChaCha20-Poly1305(key, nonce, message, ad): the box every client-only format uses."""
+    return nonce + bindings.crypto_aead_xchacha20poly1305_ietf_encrypt(message, ad, nonce, key)
+
+
+def _crockford(raw: bytes) -> str:
+    n, chars = int.from_bytes(raw, "big"), len(raw) * 8 // 5
+    return "".join(wire.CROCKFORD[(n >> (5 * i)) & 31] for i in reversed(range(chars)))
+
+
+def client_formats():
+    """Formats only devices read (protocol.md, Formats only devices read). The server stores them as opaque bytes."""
+    user_id, workspace_id = bytes.fromhex("33" * 16), bytes.fromhex("11" * 16)
+    umk, password_key, recovery_key = seed(20), seed(21), seed(22)
+    workspace_key, epoch = seed(23), 2
+    nonce = bytes(range(100, 124))
+    out = {"note": "Every box is nonce (24 bytes) ‖ XChaCha20-Poly1305 ciphertext, with the associated data shown."}
+
+    for name, key, label in (
+        ("umk_by_password", password_key, b"ironbank/umk-by-password/v1"),
+        ("umk_by_recovery", recovery_key, b"ironbank/umk-by-recovery/v1"),
+    ):
+        ad = label + user_id
+        out[name] = {"user_id": h(user_id), "key": h(key), "umk": h(umk), "nonce": h(nonce), "ad": h(ad)}
+        out[name]["box"] = h(_aead_box(key, nonce, umk, ad))
+
+    bundle_fields = {
+        "v": 1,
+        "identity_seed": seed(24),
+        "exchange_sk": seed(25),
+        "notify_sk": seed(26),
+        "recovery_code": seed(27)[:20],
+    }
+    plain, ad = wire.encode(bundle_fields), b"ironbank/key-bundle/v1" + user_id
+    out["key_bundle"] = {
+        "user_id": h(user_id),
+        "umk": h(umk),
+        "fields": {k: (h(v) if isinstance(v, bytes) else v) for k, v in bundle_fields.items()},
+        "plaintext": h(plain),
+        "nonce": h(nonce),
+        "ad": h(ad),
+        "box": h(_aead_box(umk, nonce, plain, ad)),
+    }
+
+    invite_id, secret = bytes.fromhex("55" * 16), seed(28)[:16]
+    ad = b"ironbank/invite-secret/v1" + workspace_id + invite_id
+    out["invite_secret_box"] = {
+        "workspace_id": h(workspace_id),
+        "invite_id": h(invite_id),
+        "epoch": epoch,
+        "workspace_key": h(workspace_key),
+        "secret": h(secret),
+        "nonce": h(nonce),
+        "ad": h(ad),
+        "box": h(epoch.to_bytes(4, "big") + _aead_box(workspace_key, nonce, secret, ad)),
+    }
+
+    role_id, role_name = bytes.fromhex("66" * 16), "Bill payer"
+    ad = b"ironbank/role-name/v1" + workspace_id + role_id
+    out["role_name_box"] = {
+        "workspace_id": h(workspace_id),
+        "role_id": h(role_id),
+        "epoch": epoch,
+        "workspace_key": h(workspace_key),
+        "name": role_name,
+        "nonce": h(nonce),
+        "ad": h(ad),
+        "box": h(epoch.to_bytes(4, "big") + _aead_box(workspace_key, nonce, role_name.encode(), ad)),
+    }
+
+    create_hash, pairing_secret, exchange_pk = seed(29), seed(30)[:15], seed(31)
+    out["invite_link"] = {
+        "workspace_id": "11111111-1111-1111-1111-111111111111",
+        "invite_id": "55555555-5555-5555-5555-555555555555",
+        "secret": h(secret),
+        "create_hash": h(create_hash),
+        "path": "/join/11111111-1111-1111-1111-111111111111/55555555-5555-5555-5555-555555555555",
+        "fragment": f"{wire.b64e(secret)}.{wire.b64e(create_hash)}",
+    }
+    code = _crockford(pairing_secret)
+    out["pairing_link"] = {
+        "secret": h(pairing_secret),
+        "exchange_pk": h(exchange_pk),
+        "path": "/pair",
+        "fragment": f"{wire.b64e(pairing_secret)}.{wire.b64e(exchange_pk)}",
+        "code": "-".join(code[i : i + 4] for i in range(0, len(code), 4)),
+    }
+    return out
 
 
 if __name__ == "__main__":

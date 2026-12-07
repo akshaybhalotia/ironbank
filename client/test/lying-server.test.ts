@@ -1,0 +1,236 @@
+// A server that lies (protocol.md, "Detecting tampering by the server"): the real server's answers, rewritten on the
+// way to the device. Each test is one row of that table, or another lie devices must catch. Needs bin/e2e.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { Device, PASSWORD, SERVER, signedUp } from "./helpers.ts";
+import * as wire from "../src/wire.ts";
+import * as f from "../src/formats.ts";
+import type { Json } from "../src/api.ts";
+
+const opts = { skip: !SERVER && "needs a server: run bin/e2e" };
+await wire.ready;
+const { sodium } = wire;
+
+const isLog = (path: string) => /^workspaces\/[0-9a-f-]+\/log\?/.test(path);
+const changes = (body: Json) => body.entries.filter((e: Json) => e.kind === "change");
+
+// A household with an earner and a spender, both synced, and a second device of the earner's ("reader") that has
+// read everything honestly. Then the earner's laptop writes, and the server lies once, in the reader's next read.
+async function household() {
+  const earner = await signedUp("earner");
+  const ws = await earner.device.engine.createHousehold("Home");
+  const joiner = await signedUp("joiner");
+  const link = await earner.device.engine.invite(ws, "spender");
+  await joiner.device.engine.requestJoin(link);
+  await earner.device.engine.syncAll();
+  await joiner.device.engine.syncAll();
+  const reader = await Device.create();
+  await reader.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "Second laptop" });
+  await earner.device.engine.syncAll();
+  return { earner, joiner, ws, reader };
+}
+
+function lieOnce(d: Device, lie: (body: Json) => void) {
+  d.rewrite = (path, body) => {
+    if (!isLog(path) || !body.entries.length) return;
+    d.rewrite = null;
+    lie(body);
+  };
+}
+
+const workspace = async (d: Device, ws: string) => (await d.engine.listWorkspaces()).find((w) => w.id === ws)!;
+const verdicts = (d: Device, ws: string) => d.engine.workspaceProblems(ws).serverProblems.map((p: Json) => p.verdict);
+const env = (e: Json) => wire.decode(wire.b64d(e.envelope));
+const append = (body: Json, entry: Json) => body.entries.push({ ...entry, seq: body.entries.at(-1).seq + 1 });
+
+test("an altered change: its signature fails, and it's ignored", opts, async () => {
+  const { earner, ws, reader } = await household();
+  await earner.device.engine.renameWorkspace(ws, "Altered?");
+  lieOnce(reader, (body) => {
+    for (const e of changes(body)) {
+      const ct = wire.b64d(e.ciphertext);
+      ct[0] ^= 1;
+      e.ciphertext = wire.b64e(ct);
+    }
+  });
+  await reader.engine.sync(ws);
+  assert.equal((await workspace(reader, ws)).name, "Home");
+  assert.deepEqual(verdicts(reader, ws), ["bad_signature"]);
+});
+
+test("a change from a device the server made up is ignored", opts, async () => {
+  const { earner, ws, reader } = await household();
+  await earner.device.engine.renameWorkspace(ws, "Real");
+  lieOnce(reader, (body) => {
+    const real = changes(body)[0];
+    const fake = sodium.crypto_sign_keypair();
+    const envelope = wire.encode({ ...env(real), device_id: f.newId(), change_id: f.newId() });
+    const signature = sodium.crypto_sign_detached(wire.changeSigningInput(envelope, wire.b64d(real.nonce), wire.b64d(real.ciphertext)), fake.privateKey);
+    append(body, { ...real, envelope: wire.b64e(envelope), signature: wire.b64e(signature) });
+  });
+  await reader.engine.sync(ws);
+  assert.equal((await workspace(reader, ws)).name, "Real");
+  assert.deepEqual(verdicts(reader, ws), ["device_not_current"]);
+});
+
+test("a member the server inserted: the workspace can't be verified", opts, async () => {
+  const { earner, ws, reader } = await household();
+  await earner.device.engine.renameWorkspace(ws, "Anything");
+  lieOnce(reader, (body) => {
+    const intruder = sodium.crypto_sign_keypair();
+    const signer = env(changes(body)[0]).author as Uint8Array;
+    const join = wire.encode({
+      v: 1, type: "join", workspace_id: wire.fromHex(ws), signer, time: Date.now(), prev: new Uint8Array(32),
+      invite_id: f.newId(), member: f.newId(), identity_pk: intruder.publicKey, exchange_pk: f.random(32), mac: f.random(32),
+    });
+    append(body, { kind: "control", body: wire.b64e(join), signature: wire.b64e(sodium.crypto_sign_detached(wire.controlSigningInput(join), intruder.privateKey)) });
+  });
+  await reader.engine.sync(ws);
+  assert.equal((await workspace(reader, ws)).status, "unverifiable");
+});
+
+test("a join without the invite's secret (an earner's device that skipped the check): can't be verified", opts, async () => {
+  const { earner, joiner, ws } = await household();
+  const outsider = await signedUp("outsider");
+  // The earner's device signs an invite, then a join for someone with a made-up MAC. The server can't tell.
+  const e = earner.device.engine as any;
+  const w = await e.open(ws);
+  const inviteId = f.newId();
+  const epoch = w.state.epoch;
+  await e.postControl(w, () => ({
+    type: "invite",
+    fields: { invite_id: inviteId, role: "viewer", expires: Date.now() + 86400000, secret_box: f.inviteSecretBox(w.key(epoch, e.me()), epoch, w.id, inviteId, f.random(16)) },
+  }));
+  const o = outsider.device.engine as any;
+  await e.post(`workspaces/${f.uuidText(w.id)}/log`, {
+    entries: [w.control(e.me(), "join", {
+      invite_id: inviteId, member: o.account.user_id, identity_pk: sodium.crypto_sign_seed_keypair(o.account.identity_seed).publicKey,
+      exchange_pk: o.me().exchangePk, mac: f.random(32),
+    })],
+  });
+  await joiner.device.engine.sync(ws);
+  const got = await workspace(joiner.device, ws);
+  assert.equal(got.status, "unverifiable");
+  assert.match(got.reason, /without the invite's secret/);
+});
+
+test("a replayed change is ignored", opts, async () => {
+  const { earner, ws, reader } = await household();
+  await earner.device.engine.renameWorkspace(ws, "First");
+  await earner.device.engine.renameWorkspace(ws, "Second");
+  lieOnce(reader, (body) => append(body, changes(body)[0]));
+  await reader.engine.sync(ws);
+  assert.equal((await workspace(reader, ws)).name, "Second", "the old name didn't come back");
+  assert.equal(verdicts(reader, ws).length, 1);
+});
+
+test("a dropped change, with the numbers closed up: the device's next change shows the gap", opts, async () => {
+  const { earner, ws, reader } = await household();
+  // Written offline, so the second hasn't seen the first: only device_seq gives the drop away. (Had it seen it,
+  // seen_seq would: it would point at or past its own new position.)
+  earner.device.offline = true;
+  await earner.device.engine.renameWorkspace(ws, "Dropped");
+  await earner.device.engine.renameWorkspace(ws, "After the drop");
+  earner.device.offline = false;
+  await earner.device.engine.sync(ws);
+  lieOnce(reader, (body) => {
+    const first = body.entries[0].seq;
+    body.entries = body.entries.slice(1).map((e: Json, i: number) => ({ ...e, seq: first + i }));
+  });
+  await reader.engine.sync(ws);
+  assert.equal((await workspace(reader, ws)).name, "Home", "the later change isn't applied either");
+  assert.deepEqual(verdicts(reader, ws), ["device_seq_gap"]);
+});
+
+test("a dropped change, numbers not closed up: the device stops at the gap", opts, async () => {
+  const { earner, ws, reader } = await household();
+  await earner.device.engine.renameWorkspace(ws, "Dropped");
+  await earner.device.engine.renameWorkspace(ws, "After the drop");
+  lieOnce(reader, (body) => body.entries.splice(0, 1));
+  await reader.engine.sync(ws);
+  assert.equal((await workspace(reader, ws)).status, "unverifiable");
+});
+
+test("a key that arrives late (a rotation between reading keys and the log) is fetched again, not called tampering", opts, async () => {
+  const { earner, ws, reader } = await household();
+  await earner.device.engine.reauth(PASSWORD);
+  await earner.device.engine.rotate(ws);
+  await earner.device.engine.renameWorkspace(ws, "After the rotation");
+  let first = true;
+  reader.rewrite = (path, body) => {
+    if (first && /^workspaces\/[0-9a-f-]+\/keys$/.test(path)) {
+      first = false;
+      body.keys = body.keys.filter((k: Json) => k.epoch === 0);
+    }
+  };
+  await reader.engine.sync(ws);
+  const w = await workspace(reader, ws);
+  assert.deepEqual([w.status, w.name], ["ok", "After the rotation"]);
+});
+
+test("after a lie, verifying again rebuilds the workspace from the honest log", opts, async () => {
+  const { earner, ws, reader } = await household();
+  await earner.device.engine.renameWorkspace(ws, "Dropped");
+  await earner.device.engine.renameWorkspace(ws, "Honest");
+  lieOnce(reader, (body) => body.entries.splice(0, 1));
+  await reader.engine.sync(ws);
+  assert.equal((await workspace(reader, ws)).status, "unverifiable");
+  assert.equal(await reader.engine.reverify(ws), "ok");
+  assert.equal((await workspace(reader, ws)).name, "Honest");
+});
+
+test("a planted workspace key: it doesn't match the signed commitment", opts, async () => {
+  const { earner, ws } = await household();
+  const reader = await Device.create();
+  reader.rewrite = (path, body) => {
+    if (!/^workspaces\/[0-9a-f-]+\/keys$/.test(path)) return;
+    const pk = (reader.engine as any).me().exchangePk;
+    for (const k of body.keys) k.sealed = wire.b64e(sodium.crypto_box_seal(f.random(32), pk));
+  };
+  await reader.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "New phone" });
+  const got = await workspace(reader, ws);
+  assert.equal(got.status, "unverifiable");
+  assert.match(got.reason, /doesn't match/);
+});
+
+test("an invite link to a workspace the server made up", opts, async () => {
+  const { earner, ws } = await household();
+  const other = await earner.device.engine.createHousehold("Somewhere else");
+  const link = await earner.device.engine.invite(ws, "viewer");
+  const otherChain = (await (earner.device.engine as any).get(`workspaces/${f.uuidText(wire.fromHex(other))}/invites/${f.uuidText(f.parseInviteLink(await earner.device.engine.invite(other, "viewer")).inviteId)}/chain`)).entries;
+  const invitee = await signedUp("invitee");
+  invitee.device.rewrite = (path, body) => {
+    if (path.endsWith("/chain")) body.entries = otherChain;
+  };
+  await assert.rejects(invitee.device.engine.checkInvite(link), /isn't the workspace the invite link was for/);
+  await assert.rejects(invitee.device.engine.requestJoin(link), /isn't the workspace/);
+});
+
+test("a join request the server made up is never admitted", opts, async () => {
+  const { earner, ws } = await household();
+  const link = await earner.device.engine.invite(ws, "viewer");
+  const outsider = await signedUp("outsider");
+  const o = outsider.device.engine as any;
+  earner.device.rewrite = (path, body) => {
+    if (!path.endsWith("/join-requests")) return;
+    body.requests.push({
+      invite_id: f.uuidText(f.parseInviteLink(link).inviteId), user_id: f.uuidText(o.account.user_id), username: "outsider",
+      identity_pk: wire.b64e(sodium.crypto_sign_seed_keypair(o.account.identity_seed).publicKey), exchange_pk: wire.b64e(o.me().exchangePk), mac: wire.b64e(f.random(32)),
+    });
+  };
+  await earner.device.engine.syncAll();
+  assert.equal((await earner.device.engine.members(ws)).length, 2, "nobody new");
+});
+
+test("pairing: a key the server swapped in doesn't get the master key", opts, async () => {
+  const { device: laptop, username } = await signedUp("owner");
+  const phone = await Device.create();
+  await phone.engine.signIn({ username, password: PASSWORD, deviceName: "Phone" });
+  (phone.engine as any).db.exec("update account set umk = null");
+  await phone.engine.start();
+  const { code } = await phone.engine.startPairing();
+  laptop.rewrite = (path, body) => {
+    if (path === "pairing/waiting") for (const p of body.pairings) p.exchange_pk = wire.b64e(f.random(32));
+  };
+  await assert.rejects(laptop.engine.approveDevice(code), /no new device/);
+});

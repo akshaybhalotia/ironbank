@@ -47,7 +47,7 @@
 
 ## About The Project
 
-> **Status:** in development. The server is built; the app isn't yet. Nothing is released.
+> **Status:** in development. The server and the app's engine (encryption, sync, accounts and membership) are built; its screens aren't yet. Nothing is released.
 
 ironbank keeps a household's money in one place:
 - **Accounts,** reconciled with the bank.
@@ -74,7 +74,7 @@ You run it on your own server. Each workspace is encrypted on its members' devic
 
 ## Getting Started
 
-> The server is built; the app people use isn't yet (it's build step 1c). Until then there's nothing to install for everyday use. These instructions are for trying the server and for development.
+> The app's screens aren't built yet (build step 1c-2). Until then there's nothing to install for everyday use. These instructions are for trying the server and for development.
 
 ### Dependencies
 
@@ -168,17 +168,24 @@ Everything runs in containers built from this checkout.
 
 ```sh
 bin/test                  # the server's tests
-bin/lint                  # Ruff (including its security rules), pip-audit, Django's deployment checks
+bin/npm ci                # the app's packages, into client/node_modules (install scripts off)
+bin/npm test              # the app's unit tests: the shared vectors, in TypeScript
+bin/e2e                   # the real server, then the app's engine (Node) and the app in Chromium, Firefox and WebKit
+bin/lint                  # Ruff (with its security rules), pip-audit, Django's deployment checks, TypeScript, npm audit
 bin/run python3 manage.py makemigrations   # any manage.py command, in the build image
 docker compose up -d --build              # the whole stack, built from source, on http://localhost:3000
 ```
 
 - **Building needs a sign-in** to Docker's hardened-image registry: `docker login dhi.io`, with a Docker Hub access token. On macOS, sign in to Docker Desktop itself first, or the credential isn't saved.
+- **The app** lives in `client/`, in TypeScript: the engine (crypto, sync, accounts) runs in a worker, with SQLite in the browser's private file system. `bin/npm run build` builds it into `client/dist`, which the server serves.
+- **`bin/e2e` pulls Microsoft's Playwright image** the first time, which is large (about 2 GB).
 - **The shared test vectors** in `spec/vectors/` are the contract between server and client. Regenerate them only when the protocol changes, with `bin/run python3 -m tools.make_vectors` and `bin/run python3 -m tools.make_rule_vectors`.
 
 ### Run tests
 
-`bin/test`, as above. It runs the server's tests, including the shared wire and rule vectors, against a real SQLite file. Pass a test label to run part of it: `bin/test workspaces`.
+- **`bin/test`** runs the server's tests, including the shared wire and rule vectors, against a real SQLite file. Pass a test label to run part of it: `bin/test workspaces`.
+- **`bin/npm test`** runs the app's unit tests, including the same vectors.
+- **`bin/e2e`** runs the app against a real server: its engine in Node, including a server that lies about the log, keys and invites, and then the app in three browsers. Extra arguments go to Playwright, for example `bin/e2e --project=webkit`.
 
 <!-- CHANGELOG -->
 

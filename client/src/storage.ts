@@ -1,0 +1,134 @@
+// Local SQLite databases: one for the device (account, keys, unsent changes), one per workspace.
+// Saved ones live in the browser's private file system (OPFS); the rest are in memory: viewers keep no saved copy,
+// and private windows (or Node, in tests) have no private file system.
+
+import sqlite3InitModule, { type Database, type SAHPoolUtil, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
+
+export type Db = Database;
+
+let sqlite3: Promise<Sqlite3Static> | null = null;
+
+export class Storage {
+  private dbs = new Map<string, Db>();
+  private sqlite3: Sqlite3Static;
+  private pool: SAHPoolUtil | null;
+
+  constructor(s: Sqlite3Static, pool: SAHPoolUtil | null) {
+    this.sqlite3 = s;
+    this.pool = pool;
+  }
+
+  get persistent(): boolean {
+    return this.pool !== null;
+  }
+
+  // `saved` asks for the private file system; without one, the database is in memory and gone on reload.
+  async open(name: string, saved: boolean, schema: string[]): Promise<Db> {
+    let db = this.dbs.get(name);
+    if (db) return db;
+    if (saved && this.pool) {
+      // Each database takes two slots: the file and its journal.
+      if (this.pool.getFileCount() + 2 > this.pool.getCapacity()) await this.pool.addCapacity(4);
+      db = new this.pool.OpfsSAHPoolDb(`/${name}.sqlite3`);
+    } else {
+      db = new this.sqlite3.oo1.DB(":memory:");
+    }
+    migrate(db, schema);
+    this.dbs.set(name, db);
+    return db;
+  }
+
+  has(name: string): boolean {
+    return this.dbs.has(name) || (this.pool?.getFileNames().includes(`/${name}.sqlite3`) ?? false);
+  }
+
+  drop(name: string): void {
+    this.dbs.get(name)?.close();
+    this.dbs.delete(name);
+    this.pool?.unlink(`/${name}.sqlite3`);
+  }
+
+  async wipe(): Promise<void> {
+    for (const db of this.dbs.values()) db.close();
+    this.dbs.clear();
+    await this.pool?.wipeFiles();
+  }
+}
+
+// Schemas are lists of steps; user_version counts the steps applied, so a new step is a migration.
+function migrate(db: Db, steps: string[]): void {
+  const version = Number(db.selectValue("pragma user_version"));
+  if (version > steps.length) throw new Error("this saved copy is from a newer version of the app");
+  db.transaction(() => {
+    for (const step of steps.slice(version)) db.exec(step);
+    db.exec(`pragma user_version = ${steps.length}`);
+  });
+}
+
+export async function openStorage(privateFiles: boolean): Promise<Storage> {
+  const s = await (sqlite3 ??= sqlite3InitModule());
+  if (!privateFiles) return new Storage(s, null);
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return new Storage(s, await s.installOpfsSAHPoolVfs({ name: "ironbank" }));
+    } catch {
+      if (attempt === 2) return new Storage(s, null); // refused: e.g. a private window in Safari
+      await new Promise((r) => setTimeout(r, 200)); // or a passing failure: try again before giving up the saved copy
+    }
+  }
+}
+
+// --- schemas (protocol.md, "The device's own storage") ----------------------------------------------------
+
+export const DEVICE_SCHEMA = [
+  `create table account (
+     id integer primary key check (id = 1),
+     user_id blob not null, username text not null,
+     device_id blob not null, device_name text not null, device_sign_seed blob not null, device_exchange_sk blob not null,
+     umk blob, identity_seed blob, exchange_sk blob, notify_sk blob, recovery_code blob  -- null until unlocked
+   );
+   create table workspaces (
+     id blob primary key, kind text not null, saved integer not null,
+     status text not null default 'ok',  -- ok | unverifiable | update_app | gone (no longer listed for this user)
+     reason text, create_hash blob        -- create_hash: from an invite link, checked against the log
+   );
+   create table outbox (
+     id integer primary key, workspace_id blob not null, change_id blob not null, entity_type text not null, entity_id blob not null,
+     action text not null, payload blob not null, seen_seq integer not null, epoch integer not null,
+     client_time integer not null
+   );
+   create table attention (
+     id integer primary key, workspace_id blob not null, code text not null, entity_type text, entity_id blob,
+     action text, payload blob, client_time integer
+   );
+   create table pending_keys (  -- replacing the account's keys (D7): kept until done, so a failure can resume
+     id integer primary key check (id = 1),
+     umk blob not null, identity_seed blob not null, exchange_sk blob not null, notify_sk blob not null, recovery_code blob not null
+   );
+   create table joining (
+     workspace_id blob primary key, invite_id blob not null, create_hash blob not null, requested_at integer not null
+   );`,
+];
+
+export const WORKSPACE_SCHEMA = [
+  `create table meta (k text primary key, v);
+   create table control (seq integer primary key, body blob not null, signature blob not null);
+   create table keys (epoch integer primary key, key blob not null);
+   create table changes (
+     seq integer primary key, change_id blob, author blob, device_id blob, entity_type text,
+     entity_id blob, action text, payload blob, seen_seq integer, epoch integer, client_time integer,
+     verdict text not null  -- accept, or why it was ignored
+   );
+   create index changes_by_id on changes (change_id);
+   create table entities (
+     entity_type text not null, entity_id blob not null, created_seq integer not null,
+     deleted integer not null default 0, conflict integer not null default 0,
+     primary key (entity_type, entity_id)
+   );
+   create table fields (
+     entity_type text not null, entity_id blob not null, field text not null, value blob not null,
+     seq integer not null, device_id blob not null,
+     primary key (entity_type, entity_id, field)
+   );
+   create table device_seqs (device_id blob primary key, last integer not null);`,
+];
