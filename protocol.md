@@ -1,0 +1,527 @@
+# Encryption and sync protocol
+
+How ironbank keeps each workspace's data readable only by its members' devices, and how those devices stay in sync through a server that can't read what it relays.
+
+**Status:** agreed in build step 1a. Nothing is built yet. Product decisions are in `prompt_enhancement.md` → `## Decisions`; this file turns the encryption and sync decisions there into a protocol and, where they didn't work as written, settles them (see [Decisions](#decisions)). `SECURITY.md` will hold the vulnerability-reporting policy and a short summary that links here.
+
+## Contents
+
+- [Decisions](#decisions)
+- [Threat model](#threat-model)
+- [What the server admin can still see and do](#what-the-server-admin-can-still-see-and-do)
+- [Building blocks](#building-blocks)
+- [Keys](#keys)
+- [Signing up and signing in](#signing-up-and-signing-in)
+- [Recovery](#recovery)
+- [Devices](#devices)
+- [The workspace log](#the-workspace-log)
+- [Snapshots](#snapshots)
+- [Key rotation](#key-rotation)
+- [Recurring entries released by the server](#recurring-entries-released-by-the-server)
+- [Push notifications](#push-notifications)
+- [Writing across two workspaces](#writing-across-two-workspaces)
+- [Sessions and sensitive actions](#sessions-and-sensitive-actions)
+- [Limits we document instead of fixing](#limits-we-document-instead-of-fixing)
+- [To verify during the build](#to-verify-during-the-build)
+
+---
+
+## Decisions
+
+Writing the protocol out showed that some decisions in `prompt_enhancement.md` don't work as written, and left a few gaps. These were settled during step 1a. **Where this file and `prompt_enhancement.md` differ, this file wins.**
+
+### D1. An admin who edits the database can't read a workspace
+
+Devices don't take the server's word for who is who. Otherwise one inserted row would be enough: the admin adds their own public key as a "member" or "device", and the next honest device wraps the workspace key for it. Three mechanisms prevent this:
+- **Invite links** carry a secret, and the hash of the workspace's first entry, in the part of the URL the server never receives (the `#` fragment).
+- **New devices** are approved by scanning a QR code from an existing device, or by typing a 24-character code.
+- **Membership, role and device changes** are signed control entries in each workspace's log. Every device checks them from the workspace's creation onwards.
+
+*Not chosen:* trusting the server's list of members and keys. That would have shrunk the promise to "an admin who only looks can't read".
+
+### D2. Pay-from mirrors are written by the account owner's device
+
+A member recording a household spend paid from another member's granted account doesn't hold that member's personal-workspace key.
+- So the account owner's device writes the mirror into their personal workspace the next time it syncs the household.
+- The mirror's entity ID is derived from the household entry's, so it's only ever applied once.
+- Until then, the owner's personal books show the spend as "waiting to sync".
+
+This replaces "the payer's device writes the entry with both workspaces' keys".
+
+### D3. Member shares are written by each member's own device
+
+Each member's device works out their share of each household head from the household data it can already read. It writes that share into their personal workspace, with derived entity IDs as in D2.
+
+*Not chosen:* linked heads as a view only. They'd then be missing from the personal workspace's exports, console and history.
+
+### D4. Push uses two layers of encryption
+
+Web Push's own payload encryption needs P-256 keys, which libsodium doesn't support. So:
+- Each user has a notification key pair. Its public half is in their device certificates; its private half sits on their devices, where the app's background worker can reach it.
+- The device writing a reminder seals the text to each recipient's notification public key with libsodium. That works across members: one member's device can write another member's reminder.
+- The server wraps that ciphertext in standard Web Push encryption and sends it.
+- The background worker decrypts it and shows the notification.
+
+The server and the push service only ever see ciphertext. libsodium stays the only crypto library.
+
+### D5. After a rotation, the rotating device re-signs queued recurring entries
+
+Queued entries have to be re-encrypted under the new key, which means re-signing them.
+- The rotating device signs them as itself.
+- Each entry keeps the recurring rule's ID and original author inside its encrypted content, so history still shows who set the rule up.
+
+### D6. Sensitive actions need the password or a passkey again
+
+Required within the last 5 minutes for:
+- revoking a device;
+- viewing or replacing the recovery code;
+- changing the password;
+- removing a member or changing a role;
+- rotating keys;
+- deleting a workspace.
+
+**Why:** a thief with an unlocked phone can't use the app's own screens to lock the owner out.
+
+**What it isn't:** this is a check by the app and the server, not cryptography. The keys on an unlocked phone are usable without the password.
+
+### D7. Revoking a device asks "lost or stolen?"
+
+- **Yes:**
+  - the user's keys are replaced, with a `replace-keys` entry signed by both the old and the new identity key;
+  - every workspace they're in is rotated, as when a member leaves.
+- **No (just signing out):** nothing is rotated.
+
+### D8. New members see the whole history
+
+New members receive every past workspace key, so they can read the whole history, as existing members can.
+
+*Not chosen:* "current state only". It would have needed a separate kind of snapshot without history, and the balances would still reveal totals.
+
+### D9. Valid join requests are admitted automatically
+
+Only an earner's device can check an invite's secret and pass on the workspace keys (D1). So a new member waits until an earner's device next opens ironbank.
+- That device admits them automatically, with no confirmation step, because creating the invite already was the earner's decision.
+- The invitee sees "Waiting to be let in", and the earners get a push with no details.
+- A request made before the invite expires stays valid for 7 more days.
+
+*Not chosen:* asking an earner to confirm each join. That would add one more check, and one more wait.
+
+### Also agreed
+
+- **Where the protocol lives:** in this file. `SECURITY.md` stays the standard "how to report a vulnerability" file and links here.
+- **Argon2id:** 64 MiB and 3 passes, measured on phones before release, and raised per user later.
+- **Recovery code:** 32 characters, in 8 groups of 4.
+- **Invite links:** expire after 7 days and work once.
+- **v1 limits:** the ones listed under [Limits we document instead of fixing](#limits-we-document-instead-of-fixing).
+
+---
+
+## Threat model
+
+| | Threat | Protected? |
+|---|---|---|
+| T1 | A stolen server disk or leaked backup | **Yes.** The server holds only ciphertext, plus readable metadata (next section) |
+| T2a | The admin *reads* the database, files or traffic | **Yes.** No content, no workspace names, no amounts |
+| T2b | The admin *edits* the database (inserts a member or device, swaps a key, forges a change) | **Yes (D1)**, apart from choosing the order of entries and withholding them (T2c). Devices verify every key and signature |
+| T2c | The admin *drops, delays, reorders or withholds* changes | **Partly** (see Limits). Gaps from one device are detected; a whole withheld branch is not |
+| T3 | The admin changes the code the server sends | **No.** True of every web app with on-device encryption. Only native apps from a separate store would fix it |
+| T4 | Someone on the network | **Yes:** HTTPS is required (only `localhost` is exempt) |
+| T5 | A stolen, unlocked, signed-in phone | **Limited.** The device lock is the protection. With D6 and D7 the owner can contain the damage |
+| T6 | A malicious member | **No.** Members can read their workspace by design. Devices reject invalid changes and the history keeps every edit, but a member can always leak what they can read |
+
+---
+
+## What the server admin can still see and do
+
+**Can see:**
+- usernames;
+- which workspaces exist, who is in each, and each member's role and scopes;
+- for every change: the workspace, row ID, author, device, entity type and action (for example "a spend was edited"), its size and when it happened;
+- when reminders and recurring entries are due (not what they say);
+- device counts, and when each device was last seen;
+- IP addresses and the times people are active;
+- the number and size of encrypted blobs and snapshots.
+
+**Can't see:** amounts, names of anything (workspaces, accounts, heads, people's notes), currencies, balances or splits.
+
+**Can do:**
+- Lock anyone out, or delete anything. It's their server.
+- Reset someone's sign-in. That doesn't unlock their data: they still need a device or their recovery code.
+- Withhold or delay sync (see Limits).
+- Change the code the server sends (T3).
+
+---
+
+## Building blocks
+
+Every primitive comes from libsodium (WebAssembly, sumo build). I checked that each function below is exported by `libsodium-wrappers-sumo` 0.8.4.
+
+| Use | libsodium function | Algorithm |
+|---|---|---|
+| Password stretching | `crypto_pwhash` | Argon2id |
+| Splitting one key into several | `crypto_kdf_derive_from_key` | BLAKE2b |
+| Encrypting data | `crypto_aead_xchacha20poly1305_ietf_*` | XChaCha20-Poly1305 with associated data |
+| Large blobs (snapshots, exports) | `crypto_secretstream_xchacha20poly1305_*` | Streamed XChaCha20-Poly1305 |
+| Wrapping a key for someone's public key | `crypto_box_seal` / `crypto_box_seal_open` | X25519 + XSalsa20-Poly1305 |
+| Signatures | `crypto_sign_detached` / `crypto_sign_verify_detached` | Ed25519 |
+| Hashes, fingerprints, MACs | `crypto_generichash` | BLAKE2b, keyed when it's a MAC |
+
+**Rules:**
+- **Nonces are random:** 24 bytes for XChaCha20, which is large enough that random nonces never collide in practice.
+- **Every signature and MAC starts with a domain label**, such as `ironbank/change/v1`, so a signature made for one purpose can never be reused for another.
+- **Encodings:** bytes go over the network as base64url, and structured data as canonical CBOR (fixed field order, no floats).
+- **Signed bytes are stored and checked exactly as sent.** Nothing is decoded and re-encoded before checking a signature.
+
+---
+
+## Keys
+
+| Key | What it is | Who holds it | Stored on the server as |
+|---|---|---|---|
+| **User master key** (UMK) | Random, 32 bytes. Unlocks everything else the user has | The user's devices | Two locked copies: one by the password key and one by the recovery key. Each device keeps its own copy locally |
+| **User identity key** | Ed25519 key pair. Signs the user's device certificates and membership actions | Private half encrypted with the UMK | Public half in clear; private half encrypted |
+| **User exchange key** | X25519 key pair. Workspace keys are wrapped to it | Private half encrypted with the UMK | Same as above |
+| **Device signing key** | Ed25519 key pair, one per device. Signs every change the device makes | The device only | Public half, plus a certificate signed by the user identity key |
+| **Device exchange key** | X25519 key pair, one per device. Used when approving a new device | The device only | Public half |
+| **Workspace key** | Random, 32 bytes, with an epoch number that goes up on each rotation | Members' devices | One sealed copy per member per epoch, wrapped to that member's exchange key |
+| **Notification key pair** | X25519, per user (D4) | Private half on the user's devices, where the app's background worker can read it | Public half in each `device` entry; private half encrypted with the UMK |
+| **Password key** | Derived from the password (next section). Never stored | Computed on sign-in | Never |
+| **Recovery key** | Derived from the recovery code. Never stored | Computed when the code is used | Never |
+
+**Fingerprint:** BLAKE2b of a user's identity public key and exchange public key, shown as 8 groups of 4 digits. Members can compare fingerprints in person if they want to; D1 makes this optional rather than required.
+
+---
+
+## Signing up and signing in
+
+### The password, split in two
+
+1. **Get the salt.** The device asks the server for the user's salt and Argon2id settings.
+   - For a username that doesn't exist, the server answers with a made-up salt: a keyed hash of the username under a server secret.
+   - Made-up answers look exactly like real ones and are the same every time, so the salt lookup doesn't reveal which usernames exist.
+2. **Stretch the password.** `stretched = Argon2id(password, salt, settings)`, 32 bytes.
+3. **Split it.** `crypto_kdf_derive_from_key` derives:
+   - `auth_key`, with context `ib_auth_` (id 1), which is sent to the server to sign in;
+   - `password_key`, with context `ib_unlck` (id 1), which never leaves the device and unlocks the UMK.
+4. **The server stores a hash of `auth_key`**, using Django's Argon2 password hasher, and checks sign-ins against it. It never sees the password or `password_key`.
+
+**Settings:** Argon2id with 64 MiB of memory and 3 passes, stored per user so they can be raised later. They'll be measured on a mid-range phone before release.
+- The limit is the phone: the libsodium build's memory ceiling appears to be 1 GiB.
+- A user's settings are upgraded the next time they sign in.
+
+**Minimum strength** is checked on the device before sign-up: a strength estimator, plus a list of common passwords. The server can't check it, because it never sees the password.
+
+**What this can't stop:** anyone who has the server's data can try guessing a password offline, at Argon2id's cost per guess. That's why both the minimum strength and Argon2id matter.
+
+### Sign-up
+
+1. **Generate keys.** The device creates the UMK, the user identity and exchange keys, its own device keys and the notification key pair.
+2. **Lock the UMK** with `password_key`, and with the recovery key (from the recovery code, which is shown now and must be confirmed as saved).
+3. **Upload:**
+   - the username, salt and settings, and the `auth_key` (the server keeps only its hash);
+   - the user's public keys, the encrypted private keys and the locked UMK copies;
+   - the device's public keys, and its certificate signed by the identity key.
+4. **Create the personal workspace:** post its `create` entry and this device's `device` entry (see The workspace log).
+
+**Passkeys** are added after sign-up. They sign you in to the server but don't unlock data (no PRF in v1), so a passkey-only user unlocks with a device approval or the recovery code.
+
+---
+
+## Recovery
+
+| Lost | Way back |
+|---|---|
+| This device | Sign in on another device and approve it (Devices), or use the password, or the recovery code |
+| Password, but not devices | From a signed-in device: re-authenticate with a passkey if you have one, then set a new password (D6); or use the recovery code |
+| Every device | Password, or the recovery code |
+| Every device, the password and the recovery code | The personal workspace is gone. For shared workspaces, another member re-invites you as a new identity |
+| Sign-in reset by the admin | The admin can let you sign in again, but your data stays locked until you use a device, your password or the recovery code |
+
+**Recovery code:** 160 random bits, shown as 8 groups of 4 characters (Crockford base32). It's high-entropy, so it's turned into a key with `crypto_kdf_derive_from_key` (context `ib_recov`) instead of Argon2id. libsodium contexts are exactly 8 bytes. Replacing it creates a new code and a new locked copy of the UMK, and deletes the old copy.
+
+**Changing the password:**
+1. The device derives a new `password_key` and `auth_key`.
+2. It re-locks the UMK with the new key.
+3. It uploads the new copy and the new `auth_key`. Both are replaced on the server in one step.
+
+---
+
+## Devices
+
+### Adding a device
+
+**With the password:** sign in. The new device derives `password_key`, unlocks the UMK, makes its own device keys and certifies them with the identity key. No other device is involved.
+
+**With another device** (for passkey-only users, or to avoid typing the password):
+1. **The new device makes its keys and a one-time 120-bit secret.** It shows:
+   - a QR code containing the secret and its exchange public key;
+   - for devices without a camera, the secret alone as a 24-character code (Crockford base32, in groups of 4).
+2. **The new device registers.** It sends the server its exchange public key, with a MAC over that key keyed by the secret.
+3. **An existing device confirms the key without trusting the server.**
+   - **Scanning the QR code:** it reads the new device's public key directly.
+   - **Typing the code:** it fetches the key from the server and checks the MAC with the typed secret.
+   - The server never sees the secret and can't guess 120 bits, so it can't substitute a key of its own.
+4. **The existing device sends the UMK.** It seals the UMK to that key and uploads it, with a MAC under the same secret.
+5. **The new device opens the UMK.** It checks the MAC, opens the UMK, and certifies its own device keys with the identity key.
+
+**Why not a 6-digit code:** a short code can be brute-forced offline by whoever relays the MAC, which is the server. So the typed fallback has to carry the whole secret.
+
+### Device certificates
+
+- **Contents:** a device certificate is a `device` control entry, signed by the user's identity key. It holds the device ID, its signing and exchange public keys, the user's notification public key and a name the user chose (for example "Work laptop").
+- **Fanned out:** the user's device posts it into every workspace they belong to (see The workspace log).
+- **Revocation** is a `revoke-device` entry, posted the same way. Changes from that device are invalid after the point where it appears.
+
+### Data on the device
+
+- **What's stored:** the decrypted SQLite copy, the device keys and the unlocked UMK. They sit in the browser's private file system and IndexedDB, protected by the device's own lock (round 2).
+- **The optional app PIN or passkey prompt** only hides the app until you get past it. Your data isn't encrypted under it.
+- **"Wiped on sign-out or revocation"** is best-effort. A revoked device wipes itself the next time it reaches the server. A device that never comes online again keeps its copy.
+
+---
+
+## The workspace log
+
+Each workspace has **one log**, in one order. It holds two kinds of entries, numbered by the server with a single per-workspace sequence (`seq`):
+- **Control entries** say who may do what: membership, roles, invites, key rotations, and members' device and key events. They're signed and readable, because the server needs them to enforce membership and scopes.
+- **Data changes** are the workspace's content: spends, heads, accounts and so on. They're encrypted and signed.
+
+**Why one log:** whether a change is valid depends on what came before it, such as whether its author was still a member or its device was still trusted. With a single order, "before" means the same thing on every device.
+
+### Control entries
+
+Every control entry is signed with an identity key, under the label `ironbank/control/v1`. It also carries the hash of the previous control entry, so the control entries form a chain inside the log.
+
+| Entry | Contents | Signed by |
+|---|---|---|
+| `create` | Workspace ID, the creator's identity and exchange public keys, the initial roles | The creator |
+| `invite` | Invite ID, offered role, expiry, and the invite secret encrypted with the workspace key | An earner |
+| `join` | The new member's identity and exchange public keys, the invite ID, and a MAC over those keys keyed with the invite secret | The admitting earner |
+| `role` | Member and their new role or scope set | An earner |
+| `remove` / `leave` | Member | An earner, or the member themselves |
+| `rotate` | The new epoch number. The new key, sealed to each member, is stored next to the entry | An earner |
+| `device` | One of the member's device certificates: device ID, signing and exchange public keys, notification public key, name | That member |
+| `revoke-device` | Device ID, and whether it was reported lost or stolen | That member |
+| `replace-keys` | The member's new identity and exchange public keys, signed by both the old and the new identity key (D7) | That member |
+
+**Fanning out:** a user's own events (`device`, `revoke-device`, `replace-keys`) are posted by their device into **every** workspace they belong to. A device's certificate must appear in a workspace's log before that device's changes there are valid.
+
+**The server** checks the structure and that signers hold the required role, and refuses invalid entries.
+
+**Devices check every control entry from `create` onwards.** That covers the signatures, the signer's role at that point, and the MAC on each `join`. They can check the MAC because the invite secret is in the `invite` entry, encrypted with the workspace key.
+
+**If the checks fail,** the workspace shows "can't verify this workspace; the server may have been tampered with" and stops applying changes.
+
+**"At least one active earner"** is enforced in the same way: devices refuse any entry that would leave none, and so does the server.
+
+### Inviting someone (D1)
+
+1. **An earner creates the invite.** Their device makes a random 128-bit secret and posts an `invite` entry. It then builds a link: `https://<server>/join/<invite-id>#<secret>.<create-hash>`.
+   - `create-hash` is the hash of the workspace's `create` entry.
+   - Browsers never send the part after `#` to the server.
+   - The link is shared by any means, such as in person or by message.
+2. **The invitee checks the workspace.** They open the link and sign in or sign up. Their device then:
+   - fetches the workspace's control entries;
+   - checks that they start from a `create` entry with the hash in the link, and that the chain is valid;
+   - checks that it contains this `invite`.
+
+   A workspace the server made up fails this check, so the invitee is never fooled.
+3. **The invitee asks to join.** Their device MACs its identity and exchange public keys with the secret and posts a join request.
+4. **An earner's device admits them automatically (D9).** The first earner's device to open ironbank after the request arrives does this without asking, since an earner already chose to invite this person by creating the link. Any earner's device can do it, because each can decrypt the secret from the `invite` entry. That device:
+   - checks the MAC, which proves the keys came from someone holding the link, not from the server;
+   - posts the `join` entry;
+   - seals the workspace keys to the new member's exchange key, for every past epoch (D8).
+
+**While they wait:**
+- **The invitee sees "Waiting to be let in".** It explains that the request has been sent and an earner's device needs to open ironbank to finish it. The invitee can close the app and come back.
+- **The workspace's earners get a push with no details:** "Someone is waiting to join one of your workspaces." The server knows a request is waiting, but can't name the workspace or the person, since those are encrypted. The app shows the details once it's opened.
+- **Join requests don't go stale.** A request made before the invite expires stays valid for 7 more days, so an earner who opens the app late doesn't break it.
+
+**Limits on the link:** whoever opens an unused link first takes the seat. Invites expire after 7 days and work once.
+
+### Roles and scopes
+
+- **Roles are sets of scopes.** A scope is an entity type and an action, for example `spend:edit`.
+- **The server enforces scopes** on every data change, using the readable envelope.
+- **Devices enforce them as well,** reading the author's role from the control entries before that change in the log. That's the check the server can't fake.
+- **Custom role names are content,** so they're encrypted. Their scope lists are readable, because the server needs them.
+
+### Data changes
+
+```
+change = {
+  envelope:   bytes   # canonical CBOR, readable by the server, signed and bound to the ciphertext
+  ciphertext: bytes   # XChaCha20-Poly1305(workspace key[epoch], nonce, payload, ad = envelope)
+  nonce:      24 bytes
+  signature:  64 bytes  # Ed25519 by the device, over "ironbank/change/v1" ‖ envelope ‖ nonce ‖ ciphertext
+}
+
+envelope = {
+  v:            1          # protocol version
+  rules:        integer    # content-rules version the author's app applied
+  change_id:    UUIDv7     # new for every attempt; the server refuses repeats
+  workspace_id: UUID
+  entity_type:  "spend" | "refund" | "head" | ...
+  entity_id:    UUID       # the row; derived, not random, for recurring occurrences and cross-workspace mirrors
+  action:       "create" | "update" | "delete"
+  author:       user ID
+  device_id:    UUID
+  device_seq:   integer    # +1 for every change this device sends to this workspace; queued changes have none
+  epoch:        integer    # which workspace key encrypted it
+  seen_seq:     integer    # the highest seq the device had applied when it made the change
+  client_time:  timestamp  # shown in history only; never used for ordering or validity
+}
+
+payload = canonical CBOR of the changed fields only, e.g. { "amount_minor": 184250, "head_id": "...", "note": "..." }
+```
+
+**Stored by the server** with each change, outside the signed bytes: `seq`, and the time it arrived.
+
+### Ordering and merging
+
+- **Order:** devices apply entries in `seq` order. Device clocks are never used.
+- **Merging edits:** "last write wins per field" means a field takes its value from the highest-`seq` valid change that set it.
+- **Conflicts:** if two valid changes to one entity set overlapping fields, and neither author had seen the other (`seen_seq` lower than the other's `seq`), the entity is flagged for review, as decided.
+- **Duplicates:** a valid `create` for an entity that already exists is ignored. This is how recurring occurrences and mirrors avoid being applied twice, without reusing change IDs.
+
+### Validity: the same answer on every device
+
+A data change is accepted only if all of these hold, judged by its position in the log:
+1. **Device:** the device's `device` entry appears earlier in the log, with no `revoke-device` for it before this change. The signature checks out against that certificate.
+2. **Author:** the author is a member at this point, and their role has a scope covering `entity_type:action`.
+3. **Epoch:** the epoch was current at `seen_seq`, or is the current one. This lets offline work done before a rotation still land.
+4. **Content:** the change follows the content rules, such as entries that balance or a period that's still open, as they stand after every earlier valid entry.
+
+**Why every device agrees:** each check depends only on earlier entries in the log, never on the device's clock or other local state.
+
+**Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
+
+**Rules versions:**
+- **A newer `rules` number than the app knows:** the device stops applying changes and asks the user to update the app.
+- **The server's minimum:** the server refuses changes whose `rules` is below a configured minimum. Older apps can still read, but must update before writing.
+
+### Detecting tampering by the server
+
+| Server action | Detected? |
+|---|---|
+| Altering a change, its envelope or its signature | Yes: the signature fails |
+| Inserting a change, member or device of its own | Yes: no valid signature from a member, and no `join` matching an invite secret |
+| Replaying an old change | Yes: repeated `change_id` |
+| Dropping one change from a device whose later changes to the same workspace arrive | Yes: a gap in that device's `device_seq`. Shown as "a change from one of this member's devices is missing" |
+| Moving an entry before or after a membership or device event, to change whether it's valid | Partly: it can only pick from orders consistent with each device's `device_seq` and `seen_seq`, but within that it chooses |
+| Withholding everything after some point, or showing different members different histories | Not in v1 (see Limits) |
+
+### Field history
+
+Edit history comes straight from the log: every valid change to an entity, in `seq` order, with its author and device. Deleting an entity is itself a change, so it can be restored.
+
+---
+
+## Snapshots
+
+- **What a snapshot is:**
+  - the full decrypted state of the workspace at a given `seq`, as an SQLite file;
+  - encrypted with the current workspace key using secretstream;
+  - signed by the device that made it, over the hash of the encrypted file and the `seq`.
+- **Who may upload them:** any earner's or spender's device that has applied the log from the start, or from an earlier trusted snapshot. Viewers' devices hold no saved copy, so they never upload.
+- **How a new device uses them:** it downloads the latest snapshot, checks the signature and the uploader's role at that point in the log, and then applies changes after `seq`.
+- **The rest of the log is kept.** The server keeps every change, so history and audits don't depend on snapshots.
+- **Limit:** a new device trusts the snapshot's contents, so a malicious member's device could upload a wrong one. Any device with the full log can check a snapshot by rebuilding the state itself. A "verify this workspace" action does exactly that.
+
+---
+
+## Key rotation
+
+**When it happens:** when a member leaves or is removed, under D7 when a device is reported lost or stolen, and when an earner chooses "rotate now".
+
+1. **An earner's device makes the next epoch's key.** It seals that key to every remaining member's exchange key, and posts a `rotate` entry. Any earner's device can do this, including the removing earner's.
+2. **New changes use the new epoch.**
+3. **Offline work still lands.** Changes encrypted with the old epoch before the author saw the rotation are accepted (rule 3 above). Log entries keep the key they were written with, forever. Only snapshots are re-encrypted, and the next snapshot uses the new epoch.
+4. **Queued recurring entries** are rewritten under the new epoch by the rotating device (D5).
+5. **Old epochs stay readable** to the remaining members. Under D8, new members also receive them.
+
+**The departed member** keeps whatever their devices already had. That can't be prevented, and the app says so when you remove someone.
+
+---
+
+## Recurring entries released by the server
+
+- **When a rule is saved,** the device writes the occurrences due in the next 60 days as ordinary, fully signed and encrypted changes. Each one also has a `release_at` time, in clear.
+- **The server holds them** in a queue. At `release_at` it gives each one its `seq` and appends it to the log, as if it had just arrived.
+- **IDs:** each occurrence's `entity_id` is derived from the rule ID and the due date. Its `change_id` is new, as for any change. If a device posts the occurrence first, while offline, the released copy is a `create` for an entity that already exists, and devices ignore it.
+- **Queued changes have no `device_seq`**, so withdrawn or not-yet-released ones never look like gaps.
+- **Editing or deleting the rule** withdraws its queued items (a signed withdrawal) and queues new ones.
+- **Checking happens at release,** like any other change. A revoked device's queued items are dropped by the server. Any occurrence that turns out invalid at release (for example, its author had left) is ignored by every device. In both cases the next earner's device to sync queues them again under its own name, with new change IDs and the same entity IDs. When a member leaves, the rotation rewrites their queued items before release (D5).
+- **"Confirm first" rules** release a pending item, which a member confirms with a normal change.
+
+---
+
+## Push notifications
+
+**With D4:**
+1. **The device writes reminders ahead of time.** For each reminder and each member who should receive it, it seals the text (for example "Rent ₹42,000.00 due tomorrow") to that member's notification public key.
+2. **The server stores** the ciphertext and the send time.
+3. **At the send time,** the server wraps the ciphertext in standard Web Push encryption for each of the member's subscriptions, and sends it.
+4. **The app's background worker** reads the notification private key from the device's storage, decrypts the text and shows it.
+
+**Constraints:**
+- Browsers require every push to show a visible notification, so no push is ever silent.
+- The payload must fit the push services' limit, which is at least 4 KB. Reminder texts are short.
+
+---
+
+## Writing across two workspaces
+
+- **Pay-from (D2):**
+  1. The household entry is written by whoever records it.
+  2. The account owner's device writes the mirror into their personal workspace when it next syncs.
+  3. The mirror's `entity_id` is derived from the household entry's, so if two of the owner's devices both write it, the second is ignored.
+- **Linked heads and member shares (D3):** each member's own device writes their share into their personal workspace, with derived entity IDs.
+- **Why the mirror is still checkable:** the mirror references the household entry by ID and hash, so a device holding both workspaces can confirm they match.
+
+---
+
+## Sessions and sensitive actions
+
+- **Sessions:**
+  - stored in a server-side session behind an HttpOnly, Secure, SameSite=Lax cookie, with Django's CSRF protection;
+  - renewed quietly when used, and expiring after about 6 months of disuse, as decided.
+- **Sensitive actions (D6):** these need the password or a passkey within the last 5 minutes:
+  - revoking a device;
+  - viewing or replacing the recovery code;
+  - changing the password;
+  - removing a member or changing a role;
+  - rotating keys;
+  - deleting a workspace.
+- **The app lock** (an optional PIN or passkey prompt) only hides the app until you get past it. It doesn't encrypt anything.
+
+---
+
+## Limits we document instead of fixing
+
+1. **The served code (T3).** Whoever runs the server can serve a modified app. This is the honest boundary of any web app with on-device encryption.
+2. **Withholding and split views (T2c).**
+   - The server can stop delivering changes after some point, or show different members different histories.
+   - Devices detect gaps in one device's changes, but not a whole branch being withheld.
+   - A later version could have members' devices compare their latest `seq` and a hash of the log with each other.
+3. **Metadata.** Everything in the "can see" list above.
+4. **A malicious member.** They can read what they have access to, and upload a wrong snapshot (caught by "verify this workspace").
+5. **A stolen, unlocked device.** The device lock is the protection. D6 and D7 limit what a thief can do.
+6. **Offline password guessing.** Anyone with the server's data can guess passwords, at Argon2id's cost per guess. Hence the minimum strength.
+7. **Invite links.** Whoever opens an unused invite link first takes the seat.
+
+---
+
+## To verify during the build
+
+These are things I haven't confirmed yet. Each one gets checked before the code relying on it is merged.
+
+- **Argon2id on a phone:**
+  - time 64 MiB and 3 passes in the libsodium build on a mid-range Android phone and an iPhone, aiming for about 1 s;
+  - confirm the build's memory ceiling, which appears to be 1 GiB from its code.
+- **The app's background worker:**
+  - that it can load libsodium's WebAssembly;
+  - that it can read IndexedDB for the notification private key, in Chrome, Firefox and Safari, including an iPhone home-screen app.
+- **Push payload size:** test across Chrome, Firefox and Safari.
+- **SQLite's WebAssembly build:** confirm it can save to the browser's private file system from a worker in every target browser.
+- **Canonical CBOR:** pick a small library (or write a minimal encoder for our fixed shapes), and test that the server and the client produce identical bytes.
