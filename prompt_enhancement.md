@@ -4,6 +4,8 @@ The decision record for ironbank. It turns `init_prompt.md` and `architecture.md
 
 The Decisions section at the end of this file is the source of truth. The sections before it are the original findings and questions, kept as history. Where they say **open** or **proposed**, or contradict a decision, the Decisions section wins. Everything left for later is listed in `todo.md`.
 
+The encryption and sync protocol is in `protocol.md`. It also settles the encryption and sync decisions here that didn't work as written (pay-from mirrors, member shares, push, and more); where the two differ, `protocol.md` wins.
+
 ## Sources read
 
 - `init_prompt.md`, `architecture.md` (this repo, `main` at `0247a85`)
