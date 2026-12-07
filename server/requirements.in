@@ -8,3 +8,4 @@ cbor2           # canonical CBOR envelopes and control entries
 webauthn        # passkeys (py_webauthn)
 pywebpush       # standard Web Push encryption around our ciphertext
 argon2-cffi     # Django's Argon2 hasher for the sign-in key hash
+whitenoise      # serves the built app (client/dist) with the right headers

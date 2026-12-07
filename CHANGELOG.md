@@ -1,5 +1,11 @@
 - Unreleased
 
+  - The app's engine (build step 1c-1), with no screens yet:
+    - **Encryption** on the device with libsodium, matching the server byte for byte (the shared vectors).
+    - **The workspace log, checked on every device:** a server that alters, inserts, replays or drops entries, or plants keys, is caught.
+    - **Accounts:** sign-up with a recovery code, sign-in, unlocking with the password, another device or the recovery code, and replacing keys after a lost device.
+    - **Workspaces:** households, invite links, automatic admission, roles, removal and key rotation, and display names.
+    - **Sync:** a local SQLite copy in the browser's private file system, offline changes, and live updates, shared by all of a device's tabs.
   - Server, ready for the app (build step 1c):
     - **Accounts:** sign-up (the first account on a fresh install), sign-in with a password or a passkey, and a console-issued sign-in reset.
     - **Workspaces:** encrypted, signed logs; membership and roles signed by earners; invites, with joins admitted automatically.

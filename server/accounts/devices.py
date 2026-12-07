@@ -3,7 +3,6 @@
 import uuid
 from datetime import timedelta
 
-from django.contrib.sessions.models import Session
 from django.utils import timezone
 
 from ironbank import wire
@@ -53,10 +52,7 @@ def revoke(request, device_id):
         raise ApiError(404, "not_found", "No such device.")
     device.revoked_at = timezone.now()
     device.save(update_fields=["revoked_at"])
-    for s in Session.objects.filter(expire_date__gt=timezone.now()):
-        if s.get_decoded().get("device_id") == str(device.id):
-            s.delete()
-    return {"ok": True}
+    return {"ok": True}  # its session ends on its next request, with device_revoked (ironbank.middleware)
 
 
 @api(methods=("POST",))

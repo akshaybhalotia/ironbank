@@ -24,6 +24,20 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - run: bin/test
+      - name: The app's unit tests (wire and rule vectors, formats)
+        run: bin/npm ci --no-audit && bin/npm test
+
+  e2e:
+    # The engine in Node against the real server (including one that lies), then the app in Chromium, Firefox and WebKit.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: dhi.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - run: bin/npm ci --no-audit && bin/e2e
 
   lint:
     runs-on: ubuntu-24.04
@@ -56,6 +70,8 @@ jobs:
         run: |
           curl -fsS http://127.0.0.1:3000/api/v1/health
           curl -fsS http://127.0.0.1:3000/api/v1/setup
+          curl -fsS -D headers.txt http://127.0.0.1:3000/ | grep -q /assets/main.js
+          grep -qi "content-security-policy:.*wasm-unsafe-eval" headers.txt
           docker compose logs web | grep -q '"replicating to"' || { echo "Litestream isn't replicating"; exit 1; }
       - if: failure()
         run: docker compose logs

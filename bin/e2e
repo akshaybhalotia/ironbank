@@ -1,0 +1,28 @@
+#!/bin/sh
+# End-to-end tests against the real server, serving the freshly built app, in one container:
+#  1. the engine in Node (client/test/engine.test.ts), including a server that lies;
+#  2. the app in real browsers: Playwright's image, sharing the server's network, so the app runs on
+#     http://localhost (a secure context, as HTTPS is in production).
+# Extra arguments go to `playwright test`, e.g. bin/e2e --project=webkit
+set -eu
+cd "$(dirname "$0")/.."
+bin/npm run build >/dev/null
+# Playwright's browsers must match its npm package, so the image follows client/package.json.
+playwright=$(sed -n 's/.*"@playwright\/test": "\([^"]*\)".*/\1/p' client/package.json)
+docker build -q --target build -t ironbank-build . >/dev/null
+name="ironbank-e2e-$$"
+docker run -d --rm --name "$name" -v "$PWD":/repo -w /repo/server -e IRONBANK_DATA_DIR=/tmp/data \
+  -e IRONBANK_URL=http://localhost:8000 -e IRONBANK_ALLOW_SIGNUPS=true -e DJANGO_SETTINGS_MODULE=ironbank.settings_e2e \
+  ironbank-build python3 -m ironbank.serve >/dev/null
+trap 'docker rm -f "$name" >/dev/null 2>&1' EXIT
+docker exec "$name" python3 -c "
+import time, urllib.request
+for _ in range(60):
+    try:
+        urllib.request.urlopen('http://localhost:8000/api/v1/health', timeout=2); break
+    except OSError: time.sleep(1)
+else: raise SystemExit('the server did not start')"
+docker run --rm --network "container:$name" -v "$PWD":/repo -w /repo/client -e IRONBANK_TEST_SERVER=http://localhost:8000 \
+  dhi.io/node:24-dev node --test --test-concurrency=1 test/engine.test.ts test/lying-server.test.ts
+docker run --rm --network "container:$name" -v "$PWD":/repo -w /repo/client -e CI="${CI:-}" \
+  "mcr.microsoft.com/playwright:v$playwright-noble" npx playwright test "$@"

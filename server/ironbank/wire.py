@@ -45,7 +45,7 @@ def b64d(text: str) -> bytes:
 
 
 # --- canonical CBOR (RFC 8949 §4.2.1 core deterministic encoding) ----------------------------------------
-# Allowed: maps with text keys, text, byte strings, non-negative and negative integers, booleans, arrays.
+# Allowed: maps with text keys, text, byte strings, integers within ±(2^53 - 1) (exact in JavaScript too), booleans, arrays.
 # No floats, tags, null or indefinite lengths.
 
 
@@ -55,7 +55,7 @@ def _check_types(value, depth=0):
     if isinstance(value, bool) or isinstance(value, (bytes, str)):
         return
     if isinstance(value, int):
-        if not -(2**63) <= value < 2**64:
+        if not -(2**53 - 1) <= value <= 2**53 - 1:
             raise WireError("integer out of range")
         return
     if isinstance(value, list):

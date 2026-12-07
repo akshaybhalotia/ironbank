@@ -13,6 +13,7 @@ from ironbank import wire
 from ironbank.testing import Member
 
 from .models import LogEntry, Workspace
+from .test_permissions import stale_reauth
 
 
 def post(client, path, data):
@@ -175,11 +176,41 @@ class HouseholdTests(TestCase):
         r = self.append(self.cj, self.joiner.change(self.ws, seen_seq=self.last_seq()))
         self.assertIn("role", r.json()["message"])
 
+    def test_viewer_sets_their_own_display_name_only(self):
+        self.admit("viewer")
+        own = self.joiner.change(self.ws, entity_type="profile", entity_id=self.joiner.user_id, seen_seq=self.last_seq())
+        self.assertEqual(self.append(self.cj, own).status_code, 200)
+        other = self.joiner.change(self.ws, entity_type="profile", entity_id=self.earner.user_id, seen_seq=self.last_seq())
+        self.assertEqual(self.append(self.cj, other).json()["reason"], "not_allowed")
+
+    def test_members_lists_usernames_for_members_only(self):
+        self.admit("viewer")
+        got = self.cj.get(f"/api/v1/workspaces/{self.ws}/members").json()["members"]
+        self.assertEqual([m["username"] for m in got], ["household-earner", "household-joiner"])
+        outsider = self.client_class()
+        post(outsider, "signup", Member("household-outsider").signup_payload())
+        self.assertEqual(outsider.get(f"/api/v1/workspaces/{self.ws}/members").status_code, 404)
+
     def test_non_earner_cannot_invite(self):
         self.admit("spender")
         invite = self.joiner.control(self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, secret_box=b"x")
         r = self.append(self.cj, invite)
         self.assertIn("earner", r.json()["message"])
+
+    def test_a_due_rotation_needs_no_fresh_password_check(self):
+        self.admit("viewer")
+        self.joiner.prev[self.ws] = self.earner.prev[self.ws]
+        self.assertEqual(self.append(self.cj, self.joiner.control(self.ws, "leave")).status_code, 200)
+        self.earner.prev[self.ws] = self.joiner.prev[self.ws]
+        stale_reauth(self.ce)
+        key1 = os.urandom(32)
+        wrapped = [{"epoch": 1, "user_id": str(self.earner.user_id), "sealed": self.earner.seal_for(self.earner, key1)}]
+        r = self.append(self.ce, self.earner.rotate_entry(self.ws, 1, key1), wrapped_keys=wrapped)
+        self.assertEqual(r.status_code, 200, "someone left: the rotation is due, and only protects")
+        prev = self.earner.prev[self.ws]
+        r = self.append(self.ce, self.earner.rotate_entry(self.ws, 2, os.urandom(32)))
+        self.assertEqual(r.json()["error"], "reauth_required", "a rotation nobody's leaving made due is a sensitive action (D6)")
+        self.earner.prev[self.ws] = prev
 
     def test_last_earner_cannot_leave(self):
         r = self.append(self.ce, self.earner.control(self.ws, "leave"))

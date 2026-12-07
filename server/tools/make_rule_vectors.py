@@ -11,6 +11,7 @@ import json
 import uuid
 from pathlib import Path
 
+import cbor2
 from nacl import bindings, public, signing
 
 from ironbank import wire
@@ -47,11 +48,12 @@ class Log:
         self.counter += 1
         return self.counter
 
-    def control(self, actor: Actor, entry_type: str, expect="accept", note="", signer_key=None, prev=None, **fields):
+    def control(self, actor: Actor, entry_type: str, expect="accept", note="", signer_key=None, prev=None, raw=False, **fields):
         body = {"v": 1, "type": entry_type, "workspace_id": self.ws, "signer": actor.user_id, "time": T0 + self._next(), **fields}
         if entry_type != "create":
             body["prev"] = prev if prev is not None else self.prev
-        body_bytes = wire.encode(body)
+        # raw: canonical CBOR without wire's type checks, to show what devices and the server refuse
+        body_bytes = cbor2.dumps(body, canonical=True) if raw else wire.encode(body)
         sig = (signer_key or actor.identity).sign(wire.control_signing_input(body_bytes)).signature
         self.entries.append({"kind": "control", "body": body_bytes, "signature": sig})
         self.expect.append(expect)
@@ -78,15 +80,17 @@ class Log:
             actor, "rotate", expect, note, epoch=epoch, key_commitment=wire.key_commitment(self.ws, epoch, key), **kw
         )
 
-    def device(self, actor, **kw):
+    def device(self, actor, expect="accept", note="", name="Work laptop", **kw):
         return self.control(
             actor,
             "device",
+            expect,
+            note,
             device_id=actor.device_id,
             sign_pk=bytes(actor.device_sign.verify_key),
             exchange_pk=bytes(actor.device_exchange.public_key),
             notify_pk=bytes(actor.notify.public_key),
-            name="Work laptop",
+            name=name,
             **kw,
         )
 
@@ -112,12 +116,14 @@ class Log:
         note="",
         entity_type="spend",
         action="create",
+        entity_id=None,
         epoch=None,
         seen_seq=None,
         device_seq=None,
         sign_with=None,
         queued=False,
         tamper=False,
+        extra=None,
     ):
         n = self._next()
         epoch = max(self.keys) if epoch is None else epoch
@@ -127,7 +133,7 @@ class Log:
             "change_id": uuid.UUID(int=0xC0 << 120 | self.n << 32 | n).bytes,
             "workspace_id": self.ws,
             "entity_type": entity_type,
-            "entity_id": uuid.UUID(int=0xE0 << 120 | self.n << 32 | n).bytes,
+            "entity_id": entity_id or uuid.UUID(int=0xE0 << 120 | self.n << 32 | n).bytes,
             "action": action,
             "author": actor.user_id,
             "device_id": actor.device_id,
@@ -135,6 +141,7 @@ class Log:
             "seen_seq": len(self.entries) if seen_seq is None else seen_seq,
             "client_time": T0 + n,
         }
+        env.update(extra or {})
         if not queued:
             last = self.device_seq.get(actor.device_id, 0)
             env["device_seq"] = last + 1 if device_seq is None else device_seq
@@ -354,6 +361,64 @@ def scenarios():
     log = Log(12)
     log.create(earner, "household", "malformed", "a create must commit to the first key")
     done("malformed_create", "A create without its key commitment.", _without_commitment(log, earner))
+
+    log = Log(13)
+    log.create(earner)
+    log.device(earner)
+    log.admit(earner, joiner, "viewer", 131)
+    log.change(joiner, entity_type="profile", entity_id=joiner.user_id, note="a viewer sets their own display name")
+    log.change(joiner, entity_type="profile", action="update", entity_id=joiner.user_id, note="and changes it")
+    log.change(joiner, "not_allowed", entity_type="profile", entity_id=earner.user_id, note="but not someone else's")
+    log.change(earner, "not_allowed", entity_type="profile", entity_id=joiner.user_id, note="nor can an earner set theirs")
+    log.change(
+        joiner,
+        "not_allowed",
+        entity_type="profile",
+        action="delete",
+        entity_id=joiner.user_id,
+        note="names are changed, not deleted",
+    )
+    log.change(earner, entity_type="profile", entity_id=earner.user_id, note="an earner sets their own")
+    log.control(earner, "remove", member=joiner.user_id)
+    log.change(joiner, "not_allowed", entity_type="profile", action="update", entity_id=joiner.user_id, note="not after leaving")
+    done("profiles", "Each member writes only their own display name (entity type profile, entity id = their user id).", log)
+
+    log = Log(14)
+    log.create(earner)
+    log.device(earner, "malformed", "61 characters (emoji): one too many", name="\N{NOTEBOOK}" * 61)
+    log.device(earner, note="60 emoji: lengths count characters, not UTF-16 units", name="\N{NOTEBOOK}" * 60)
+    log.change(earner, "malformed", entity_type="spend\n", note="a trailing newline isn't part of a name")
+    log.control(
+        earner, "define-role", "malformed", role_id=b"\x0e" * 16, scopes=["spend:create\n"], name_box=b"x", note="nor of a scope"
+    )
+    log.control(
+        earner, "invite", invite_id=b"\x0e" * 16, role="viewer", expires=2**53 - 1, secret_box=b"x", note="the largest integer"
+    )
+    log.control(
+        earner,
+        "invite",
+        "malformed",
+        invite_id=b"\x0f" * 16,
+        role="viewer",
+        expires=2**53,
+        secret_box=b"x",
+        raw=True,
+        note="one past it",
+    )
+    log.control(
+        earner,
+        "invite",
+        "malformed",
+        invite_id=b"\x10" * 16,
+        role="viewer",
+        expires=1.0,
+        secret_box=b"x",
+        raw=True,
+        note="a float, even a whole one",
+    )
+    log.control(earner, "rotate", "unknown_version", v=True, epoch=1, key_commitment=b"\0" * 32, note="true isn't version 1")
+    log.change(earner, "unknown_version", extra={"v": True}, note="nor in a change")
+    done("encoding_edges", "Where Python and JavaScript could disagree: text lengths, line ends, integer size, floats.", log)
     return out
 
 

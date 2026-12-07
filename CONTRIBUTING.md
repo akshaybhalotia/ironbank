@@ -44,7 +44,7 @@ suggestion: Description # if you want to suggest a better way to implement a fea
 
 The code should:
 - have meaningful names: `snake_case` in Python, `camelCase` in TypeScript;
-- have no Ruff issues, including its security rules;
+- have no Ruff issues, including its security rules, and no TypeScript errors (`bin/lint` checks both);
 - pass the test suite, with tests for new behaviour;
 - follow Django's conventions for file names, directory names and structure;
 - stay simple: prefer what Django, the standard library and the browser already provide over new dependencies. Security-critical code (crypto, passkeys) always uses a maintained library, never a hand-rolled one;

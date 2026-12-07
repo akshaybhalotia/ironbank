@@ -1,0 +1,378 @@
+// Who may do what in a workspace, worked out from its log: a port of server/workspaces/projection.py.
+// Same checks in the same order, so every device and the server give the same verdict and the same code
+// (spec/vectors/rules-v1.json). Pure: no clocks, no storage. Content rules (rule 4) live elsewhere.
+
+import * as wire from "./wire.ts";
+
+type Bytes = Uint8Array;
+
+const SPEND_SCOPES = ["spend", "refund"].flatMap((e) => ["create", "update", "delete"].map((a) => `${e}:${a}`));
+const ROLE_PRESETS = new Map<string, Set<string>>([
+  ["viewer", new Set()],
+  ["spender", new Set(SPEND_SCOPES)],
+  ["earner", new Set(["*"])],
+]);
+const ACTIONS = ["create", "update", "delete"];
+export const PROFILE = "profile"; // a member's display name here; its entity id is the member's user id
+const ENTITY_TYPE = /^[a-z][a-z_]{0,31}$/;
+const SCOPE = /^[a-z][a-z_]{0,31}:(create|update|delete)$/;
+
+// An entry the protocol doesn't allow at this point in the log. `code` is shared with the server.
+export class Invalid extends Error {
+  code: string;
+  constructor(code: string, message = "") {
+    super(message || code);
+    this.code = code;
+  }
+}
+
+export type Member = { role: string; identityPk: Bytes; exchangePk: Bytes; active: boolean };
+export type DeviceCert = { userId: string; signPk: Bytes; exchangePk: Bytes; notifyPk: Bytes; name: string; revoked: boolean };
+// secretBox and nameBox aren't needed for verdicts; devices keep them to check join MACs and show role names.
+export type Invite = { role: string; expires: number; used: boolean; secretBox: Bytes };
+export type Role = { scopes: Set<string>; nameBox: Bytes };
+
+// Ids are hex strings in maps. Custom roles are named by their id's hex, as on the server.
+export type State = {
+  workspaceId: Bytes;
+  kind: string;
+  owner: string;
+  createHash: Bytes | null;
+  lastHash: Bytes | null;
+  epoch: number;
+  epochSince: [number, number][]; // (first seq, epoch), oldest first
+  members: Map<string, Member>;
+  devices: Map<string, DeviceCert>;
+  invites: Map<string, Invite>;
+  roles: Map<string, Role>;
+  keyCommitments: Map<number, Bytes>;
+  rotationDue: boolean; // someone left, was removed, lost a device or replaced keys since the last rotation
+};
+
+export function emptyState(): State {
+  return {
+    workspaceId: new Uint8Array(),
+    kind: "",
+    owner: "",
+    createHash: null,
+    lastHash: null,
+    epoch: 0,
+    epochSince: [[0, 0]],
+    members: new Map(),
+    devices: new Map(),
+    invites: new Map(),
+    roles: new Map(),
+    keyCommitments: new Map(),
+    rotationDue: false,
+  };
+}
+
+// --- questions devices and the server ask -----------------------------------------------------------------
+
+export function scopes(state: State, userId: string): Set<string> {
+  const m = state.members.get(userId);
+  if (!m || !m.active) return new Set();
+  return ROLE_PRESETS.get(m.role) ?? state.roles.get(m.role)?.scopes ?? new Set();
+}
+
+export function may(state: State, userId: string, entityType: string, action: string): boolean {
+  const s = scopes(state, userId);
+  return s.has("*") || s.has(`${entityType}:${action}`);
+}
+
+export const isMember = (state: State, userId: string) => state.members.get(userId)?.active === true;
+
+export function isEarner(state: State, userId: string): boolean {
+  const m = state.members.get(userId);
+  return !!m && m.active && m.role === "earner";
+}
+
+export function epochAt(state: State, seq: number): number {
+  let current = 0;
+  for (const [since, epoch] of state.epochSince) if (since <= seq) current = epoch;
+  return current;
+}
+
+const activeEarners = (state: State) => [...state.members.values()].filter((m) => m.active && m.role === "earner").length;
+
+// --- reading fields ---------------------------------------------------------------------------------------
+
+const get = (body: wire.Fields, name: string): unknown => (Object.hasOwn(body, name) ? body[name] : undefined);
+
+function bytes(body: wire.Fields, name: string, size: number | null = 32): Bytes {
+  const v = get(body, name);
+  if (!(v instanceof Uint8Array) || (size !== null && v.length !== size)) {
+    throw new Invalid("malformed", size ? `${name} must be ${size} bytes` : `${name} must be bytes`);
+  }
+  return v;
+}
+
+function int(body: wire.Fields, name: string): number {
+  const v = get(body, name);
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 0) throw new Invalid("malformed", `${name} must be a non-negative integer`);
+  return v;
+}
+
+function text(body: wire.Fields, name: string, maxLen: number): string {
+  const v = get(body, name);
+  const len = typeof v === "string" ? [...v].length : 0; // characters (code points), as Python counts them
+  if (typeof v !== "string" || !(0 < len && len <= maxLen)) throw new Invalid("malformed", `${name} must be text of at most ${maxLen} characters`);
+  return v;
+}
+
+const isVersion1 = (body: wire.Fields) => get(body, "v") === 1;
+
+function validRole(state: State, role: string): string {
+  if (ROLE_PRESETS.has(role) || state.roles.has(role)) return role;
+  throw new Invalid("unknown_role", "unknown role");
+}
+
+function decodeOrMalformed(data: Bytes): wire.Fields {
+  try {
+    return wire.decode(data);
+  } catch (e) {
+    if (e instanceof wire.WireError) throw new Invalid("malformed", e.message);
+    throw e;
+  }
+}
+
+// --- control entries --------------------------------------------------------------------------------------
+
+// Apply one control entry at position `seq`. Returns the new state (the old one is untouched), or throws Invalid.
+export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, seq: number): State {
+  const body = decodeOrMalformed(bodyBytes);
+  if (!isVersion1(body)) throw new Invalid("unknown_version", "unknown control version");
+  const kind = get(body, "type");
+  const signer = wire.hex(bytes(body, "signer", 16));
+  int(body, "time");
+  const ws = bytes(body, "workspace_id", 16);
+
+  if (kind === "create") {
+    if (state.lastHash !== null) throw new Invalid("create_not_first", "create must be the first entry");
+    if (Object.hasOwn(body, "prev")) throw new Invalid("malformed", "create has no previous entry");
+    const identityPk = bytes(body, "identity_pk");
+    const exchangePk = bytes(body, "exchange_pk");
+    const wsKind = get(body, "kind");
+    if (wsKind !== "personal" && wsKind !== "household") throw new Invalid("malformed", "kind must be personal or household");
+    if (!wire.verify(identityPk, wire.controlSigningInput(bodyBytes), signature)) throw new Invalid("bad_signature", "bad signature");
+    const commitment = bytes(body, "key_commitment");
+    const hash = wire.controlHash(bodyBytes);
+    return {
+      ...emptyState(),
+      keyCommitments: new Map([[0, commitment]]),
+      workspaceId: ws,
+      kind: wsKind,
+      owner: signer,
+      createHash: hash,
+      lastHash: hash,
+      members: new Map([[signer, { role: "earner", identityPk, exchangePk, active: true }]]),
+    };
+  }
+
+  if (state.lastHash === null) throw new Invalid("create_not_first", "the first entry must be create");
+  if (!wire.equal(ws, state.workspaceId)) throw new Invalid("wrong_workspace", "wrong workspace");
+  const prev = get(body, "prev");
+  if (!(prev instanceof Uint8Array) || !wire.equal(prev, state.lastHash)) {
+    throw new Invalid("prev_mismatch", "prev doesn't match the previous control entry");
+  }
+  const signerMember = state.members.get(signer);
+  if (!signerMember || !signerMember.active) throw new Invalid("not_a_member", "signer isn't a member");
+  if (!wire.verify(signerMember.identityPk, wire.controlSigningInput(bodyBytes), signature)) {
+    throw new Invalid("bad_signature", "bad signature");
+  }
+
+  const members = new Map(state.members);
+  const devices = new Map(state.devices);
+  const invites = new Map(state.invites);
+  const roles = new Map(state.roles);
+  let keyCommitments = state.keyCommitments;
+  let epoch = state.epoch;
+  let epochSince = state.epochSince;
+  let rotationDue = state.rotationDue || kind === "remove" || kind === "leave" || kind === "replace-keys";
+  const personal = state.kind === "personal";
+
+  const requireEarner = () => {
+    if (signerMember.role !== "earner") throw new Invalid("earners_only", "only an earner can do this");
+  };
+
+  if (kind === "invite") {
+    requireEarner();
+    const inviteId = wire.hex(bytes(body, "invite_id", 16));
+    if (invites.has(inviteId)) throw new Invalid("duplicate_id", "invite id already used");
+    const role = validRole(state, text(body, "role", 40));
+    if (personal && role !== "viewer") throw new Invalid("personal_viewers_only", "a personal workspace only takes viewers");
+    const secretBox = bytes(body, "secret_box", null);
+    invites.set(inviteId, { role, expires: int(body, "expires"), used: false, secretBox });
+  } else if (kind === "join") {
+    requireEarner();
+    const inviteId = wire.hex(bytes(body, "invite_id", 16));
+    const invite = invites.get(inviteId);
+    if (!invite || invite.used) throw new Invalid("invite_unusable", "invite missing or already used");
+    const member = wire.hex(bytes(body, "member", 16));
+    if (members.get(member)?.active) throw new Invalid("already_a_member", "already a member");
+    bytes(body, "mac"); // devices check it against the invite secret; the server can't
+    members.set(member, { role: invite.role, identityPk: bytes(body, "identity_pk"), exchangePk: bytes(body, "exchange_pk"), active: true });
+    invites.set(inviteId, { ...invite, used: true });
+  } else if (kind === "role") {
+    requireEarner();
+    const member = wire.hex(bytes(body, "member", 16));
+    const current = members.get(member);
+    if (!current || !current.active) throw new Invalid("not_a_member", "not a member");
+    const role = validRole(state, text(body, "role", 40));
+    if (personal && role !== (member === state.owner ? "earner" : "viewer")) {
+      throw new Invalid("personal_viewers_only", "in a personal workspace the owner is the earner and everyone else a viewer");
+    }
+    members.set(member, { ...current, role });
+  } else if (kind === "define-role") {
+    requireEarner();
+    const roleId = wire.hex(bytes(body, "role_id", 16));
+    if (roles.has(roleId)) throw new Invalid("duplicate_id", "role id already used");
+    const scopeList = get(body, "scopes");
+    if (!Array.isArray(scopeList) || !scopeList.every((s) => typeof s === "string" && SCOPE.test(s))) {
+      throw new Invalid("malformed", "scopes must be entity:action strings");
+    }
+    roles.set(roleId, { scopes: new Set(scopeList as string[]), nameBox: bytes(body, "name_box", null) });
+  } else if (kind === "remove" || kind === "leave") {
+    const member = kind === "leave" ? signer : wire.hex(bytes(body, "member", 16));
+    if (kind === "remove") requireEarner();
+    const current = members.get(member);
+    if (!current || !current.active) throw new Invalid("not_a_member", "not a member");
+    if (personal && member === state.owner) throw new Invalid("owner_stays", "the owner can't leave their personal workspace");
+    members.set(member, { ...current, active: false });
+  } else if (kind === "rotate") {
+    requireEarner();
+    if (int(body, "epoch") !== state.epoch + 1) throw new Invalid("epoch_step", "epoch must go up by one");
+    epoch = state.epoch + 1;
+    epochSince = [...state.epochSince, [seq, epoch]];
+    rotationDue = false;
+    keyCommitments = new Map(state.keyCommitments).set(epoch, bytes(body, "key_commitment"));
+  } else if (kind === "device") {
+    const deviceId = wire.hex(bytes(body, "device_id", 16));
+    if (devices.has(deviceId)) throw new Invalid("duplicate_id", "device already registered");
+    devices.set(deviceId, {
+      userId: signer,
+      signPk: bytes(body, "sign_pk"),
+      exchangePk: bytes(body, "exchange_pk"),
+      notifyPk: bytes(body, "notify_pk"),
+      name: text(body, "name", 60),
+      revoked: false,
+    });
+  } else if (kind === "revoke-device") {
+    const deviceId = wire.hex(bytes(body, "device_id", 16));
+    const cert = devices.get(deviceId);
+    if (!cert || cert.userId !== signer || cert.revoked) throw new Invalid("not_own_device", "not one of the signer's devices");
+    if (typeof get(body, "lost") !== "boolean") throw new Invalid("malformed", "lost must be true or false");
+    devices.set(deviceId, { ...cert, revoked: true });
+    rotationDue ||= get(body, "lost") === true;
+  } else if (kind === "replace-keys") {
+    const identityPk = bytes(body, "identity_pk");
+    const exchangePk = bytes(body, "exchange_pk");
+    const proofInput = wire.replaceKeysProofInput(ws, signerMember.identityPk, identityPk, exchangePk);
+    if (!wire.verify(identityPk, proofInput, bytes(body, "proof", 64))) throw new Invalid("bad_proof", "the new key's proof doesn't verify");
+    members.set(signer, { ...signerMember, identityPk, exchangePk });
+  } else {
+    throw new Invalid("unknown_type", "unknown control entry type");
+  }
+
+  const next: State = { ...state, lastHash: wire.controlHash(bodyBytes), members, devices, invites, roles, epoch, epochSince, keyCommitments, rotationDue };
+  if (activeEarners(next) === 0) throw new Invalid("last_earner", "a workspace must keep at least one earner");
+  return next;
+}
+
+// --- data changes -----------------------------------------------------------------------------------------
+
+export type Change = { envelope: wire.Fields; changeId: Bytes; deviceId: string; author: string; deviceSeq: number | null };
+
+// Rules 1-3 of protocol.md "Validity" for a change at position `seq`. Rule 4 (content) is checked after decrypting.
+export function checkChange(
+  state: State,
+  envelopeBytes: Bytes,
+  nonce: Bytes,
+  ciphertext: Bytes,
+  signature: Bytes,
+  seq: number,
+  lastDeviceSeq: number,
+  queued = false,
+): Change {
+  const env = decodeOrMalformed(envelopeBytes);
+  if (!isVersion1(env)) throw new Invalid("unknown_version", "unknown change version");
+  int(env, "rules");
+  if (!wire.equal(bytes(env, "workspace_id", 16), state.workspaceId)) throw new Invalid("wrong_workspace", "wrong workspace");
+  const changeId = bytes(env, "change_id", 16);
+  const deviceId = wire.hex(bytes(env, "device_id", 16));
+  const author = wire.hex(bytes(env, "author", 16));
+  const entityId = wire.hex(bytes(env, "entity_id", 16));
+  const entityType = get(env, "entity_type");
+  const action = get(env, "action");
+  if (typeof entityType !== "string" || !ENTITY_TYPE.test(entityType) || typeof action !== "string" || !ACTIONS.includes(action)) {
+    throw new Invalid("malformed", "bad entity type or action");
+  }
+  if (nonce.length !== 24 || ciphertext.length < 16) throw new Invalid("malformed", "bad nonce or ciphertext");
+
+  // Rule 1: a current certificate from this author, and a good signature.
+  const cert = state.devices.get(deviceId);
+  if (!cert || cert.revoked || cert.userId !== author) throw new Invalid("device_not_current", "the device isn't a current device of the author");
+  if (!wire.verify(cert.signPk, wire.changeSigningInput(envelopeBytes, nonce, ciphertext), signature)) {
+    throw new Invalid("bad_signature", "bad signature");
+  }
+
+  // Rule 2: a member with the scope. A display name (profile) is written only by its own member, whatever the role.
+  if (entityType === PROFILE) {
+    const own = entityId === author && (action === "create" || action === "update");
+    if (!own || !isMember(state, author)) throw new Invalid("not_allowed", "members set only their own display name");
+  } else if (!may(state, author, entityType, action)) {
+    throw new Invalid("not_allowed", "the author's role doesn't allow this");
+  }
+
+  // Rule 3: the epoch was current when the author last synced, or is current now.
+  const epoch = int(env, "epoch");
+  const seenSeq = int(env, "seen_seq");
+  if (seenSeq >= seq) throw new Invalid("seen_seq_ahead", "seen_seq is ahead of the log");
+  if (epoch !== state.epoch && epoch !== epochAt(state, seenSeq)) throw new Invalid("stale_epoch", "stale key epoch");
+
+  // Per-device counter: no gaps, so a dropped change is noticed. Queued changes have none.
+  let deviceSeq: number | null = null;
+  if (queued) {
+    if (Object.hasOwn(env, "device_seq")) throw new Invalid("malformed", "queued changes have no device_seq");
+  } else {
+    deviceSeq = int(env, "device_seq");
+    if (deviceSeq !== lastDeviceSeq + 1) throw new Invalid("device_seq_gap", "device_seq must go up by one");
+  }
+  int(env, "client_time");
+  return { envelope: env, changeId, deviceId, author, deviceSeq };
+}
+
+// --- judging a whole log, as in the shared vectors --------------------------------------------------------
+
+export type VectorEntry = {
+  kind: "control" | "change";
+  body?: Bytes;
+  envelope?: Bytes;
+  nonce?: Bytes;
+  ciphertext?: Bytes;
+  signature: Bytes;
+  queued?: boolean;
+};
+
+// Invalid entries are ignored and the rest carry on. Returns "accept" or the rejection code per entry.
+export function evaluate(entries: VectorEntry[]): string[] {
+  let state = emptyState();
+  const lastDeviceSeq = new Map<string, number>();
+  return entries.map((e, i) => {
+    const seq = i + 1;
+    try {
+      if (e.kind === "control") {
+        state = applyControl(state, e.body!, e.signature, seq);
+      } else {
+        const id = get(decodeOrMalformed(e.envelope!), "device_id");
+        const device = id instanceof Uint8Array ? wire.hex(id) : "";
+        const change = checkChange(state, e.envelope!, e.nonce!, e.ciphertext!, e.signature, seq, lastDeviceSeq.get(device) ?? 0, e.queued);
+        if (change.deviceSeq !== null) lastDeviceSeq.set(change.deviceId, change.deviceSeq);
+      }
+      return "accept";
+    } catch (err) {
+      if (err instanceof Invalid) return err.code;
+      throw err;
+    }
+  });
+}

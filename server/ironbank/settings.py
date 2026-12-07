@@ -6,6 +6,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from django.core.exceptions import ImproperlyConfigured
+from django.utils.csp import CSP
 
 from . import instance_secrets
 
@@ -61,13 +62,36 @@ INSTALLED_APPS = [
 
 MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
+    "django.middleware.csp.ContentSecurityPolicyMiddleware",
+    "whitenoise.middleware.WhiteNoiseMiddleware",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
     "django.contrib.auth.middleware.AuthenticationMiddleware",
+    "ironbank.middleware.RevokedDevice",
     "ironbank.middleware.RenewSession",
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
+
+# --- the app: built from client/ (bin/npm run build) and served as files --------
+
+# Next to server/ in a checkout; /client/dist in the image.
+CLIENT_DIR = BASE_DIR.parent / "client" / "dist"
+WHITENOISE_ROOT = CLIENT_DIR if CLIENT_DIR.is_dir() else None
+WHITENOISE_INDEX_FILE = True
+STATIC_URL = "/static/"  # unused (the app is served from WHITENOISE_ROOT), but whitenoise needs it set
+
+# Everything comes from this server. WebAssembly (libsodium, SQLite) needs 'wasm-unsafe-eval'; nothing needs eval.
+SECURE_CSP = {
+    "default-src": [CSP.SELF],
+    "script-src": [CSP.SELF, CSP.WASM_UNSAFE_EVAL],
+    "worker-src": [CSP.SELF],
+    "connect-src": [CSP.SELF],
+    "object-src": [CSP.NONE],
+    "base-uri": [CSP.NONE],
+    "form-action": [CSP.SELF],
+    "frame-ancestors": [CSP.NONE],
+}
 
 ROOT_URLCONF = "ironbank.urls"
 ASGI_APPLICATION = "ironbank.asgi.application"

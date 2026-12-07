@@ -2,7 +2,7 @@
 
 How ironbank keeps each workspace's data readable only by its members' devices, and how those devices stay in sync through a server that can't read what it relays.
 
-**Status:** agreed in build step 1a; the server implements it (step 1b). Decisions and changes made while building are recorded in `build.md`, and protocol changes are also written here. Product decisions are in `prompt_enhancement.md` → `## Decisions`; this file turns the encryption and sync decisions there into a protocol and, where they didn't work as written, settles them (see [Decisions](#decisions)). `SECURITY.md` will hold the vulnerability-reporting policy and a short summary that links here.
+**Status:** agreed in build step 1a; the server implements it (step 1b), and so does the app's engine (step 1c-1). Decisions and changes made while building are recorded in `build.md`, and protocol changes are also written here. Product decisions are in `prompt_enhancement.md` → `## Decisions`; this file turns the encryption and sync decisions there into a protocol and, where they didn't work as written, settles them (see [Decisions](#decisions)). `SECURITY.md` will hold the vulnerability-reporting policy and a short summary that links here.
 
 ## Contents
 
@@ -77,7 +77,7 @@ Required within the last 5 minutes for:
 - viewing or replacing the recovery code;
 - changing the password;
 - removing a member or changing a role;
-- rotating keys;
+- rotating keys, unless a rotation is due (see [Key rotation](#key-rotation));
 - deleting a workspace.
 
 **Why:** a thief with an unlocked phone can't use the app's own screens to lock the owner out.
@@ -178,7 +178,7 @@ Every primitive comes from libsodium (WebAssembly, sumo build). I checked that e
 
 | What | Bytes |
 |---|---|
-| Canonical CBOR | RFC 8949 §4.2.1 core deterministic encoding: map keys are text, sorted shortest first then bytewise; shortest-form integers; no floats, tags, null or indefinite lengths. IDs are 16-byte strings, times are integer milliseconds |
+| Canonical CBOR | RFC 8949 §4.2.1 core deterministic encoding: map keys are text, sorted shortest first then bytewise; shortest-form integers, within ±(2⁵³ − 1) so JavaScript reads them exactly; no floats, tags, null or indefinite lengths. `v` is the integer 1, never `true`. IDs are 16-byte strings, times are integer milliseconds. Text lengths count characters (Unicode code points), and names and scopes must match their pattern exactly (no trailing newline) |
 | Password split | `auth_key = kdf(stretched, 1, "ib_auth_")`, `password_key = kdf(stretched, 1, "ib_unlck")`, where `kdf` is `crypto_kdf_derive_from_key` |
 | Recovery key | `kdf(hash("ironbank/recovery/v1" ‖ code_bytes), 1, "ib_recov")`. The code's 32 characters decode to 20 bytes |
 | Control entry | `body` (canonical CBOR with `v`, `type`, `workspace_id`, `signer`, `time`, and `prev` on everything but `create`), signed over `"ironbank/control/v1" ‖ body`. Its hash is `hash("ironbank/control-hash/v1" ‖ body)` |
@@ -189,8 +189,28 @@ Every primitive comes from libsodium (WebAssembly, sumo build). I checked that e
 | Key commitment | `hash("ironbank/key-commitment/v1" ‖ workspace_id ‖ epoch (4 bytes, big-endian) ‖ key)`, carried in `create` (epoch 0) and `rotate` |
 | Snapshot | The uploading device signs `"ironbank/snapshot/v1" ‖ workspace_id ‖ seq (8 bytes, big-endian) ‖ epoch (4 bytes) ‖ hash(encrypted file)` |
 
+### Formats only devices read
+
+The server stores these as opaque bytes. Each box is `nonce (24 random bytes) ‖ XChaCha20-Poly1305(key, nonce, message, ad)`, with a versioned label in the associated data (`ad`), so a box made for one purpose never opens as another.
+
+| What | Bytes |
+|---|---|
+| Locked master key (`umk_by_password`, `umk_by_recovery`) | box(`password_key` or the recovery key, UMK, ad = `"ironbank/umk-by-password/v1"` or `"ironbank/umk-by-recovery/v1"` ‖ user ID) |
+| Key bundle (`private_bundle`) | box(UMK, canonical CBOR `{v: 1, identity_seed, exchange_sk, notify_sk, recovery_code}`, ad = `"ironbank/key-bundle/v1"` ‖ user ID). The identity key is kept as its 32-byte Ed25519 seed |
+| Wrapped workspace key | `crypto_box_seal(key, member's exchange key)`, checked against the key commitment |
+| Invite secret (`secret_box` in `invite`) | epoch (4 bytes, big-endian) ‖ box(workspace key of that epoch, the 16-byte secret, ad = `"ironbank/invite-secret/v1"` ‖ workspace ID ‖ invite ID) |
+| Custom role name (`name_box` in `define-role`) | epoch (4 bytes) ‖ box(workspace key of that epoch, the name in UTF-8, ad = `"ironbank/role-name/v1"` ‖ workspace ID ‖ role ID) |
+| Pairing hand-over (`sealed_umk`) | `crypto_box_seal(UMK, new device's exchange key)`, with the pairing MAC over it |
+| Invite link | `https://<server>/join/<workspace-id>/<invite-id>#<secret>.<create-hash>`: IDs as UUIDs, the rest base64url |
+| Pairing code | Shown as a QR code: `https://<server>/pair#<secret>.<exchange-key>`, base64url. Typed: the 15-byte secret as 24 Crockford base32 characters, in groups of 4 |
+| Change payload | Canonical CBOR of the fields the change sets; `{}` for a delete. Entity types under content rules version 1: `workspace` (entity ID = the workspace's ID; `name`, 1–60 characters, earners) and `profile` (entity ID = the member's user ID; `name`, 1–60 characters; see [Roles and scopes](#roles-and-scopes)) |
+
+**Written down now, built with their features:**
+- **Snapshot file:** the workspace's local SQLite file, as `crypto_secretstream_xchacha20poly1305` under the current workspace key: the 24-byte header, then the file in 64 KiB pieces, the last tagged final. The first piece's associated data is `"ironbank/snapshot-file/v1" ‖ workspace ID ‖ seq (8 bytes) ‖ epoch (4 bytes)`.
+- **Reminder text:** `crypto_box_seal(canonical CBOR {v: 1, title, body}, recipient's notification key)`.
+
 **The contract is in `spec/vectors/`:**
-- **`wire-v1.json`** pins these bytes, from inputs to outputs.
+- **`wire-v1.json`** pins these bytes, from inputs to outputs, including the formats only devices read (`client_formats`, generated independently in Python).
 - **`rules-v1.json`** pins the validity rules: sample logs, and the verdict for every entry.
 
 The server and the client must both pass both files. A change to either file is a protocol change.
@@ -216,6 +236,8 @@ The server and the client must both pass both files. A change to either file is 
 - So `create` and every `rotate` carry a commitment to the key (see Byte layouts), signed with the entry.
 - A device opening a key copy checks it against that commitment, and refuses it if it doesn't match.
 - **The server also limits who stores copies:** only earners store copies for others, nobody replaces another person's existing copy, and each member may replace their own (after replacing their keys, D7).
+
+**The recovery code is kept in the key bundle,** so any unlocked device can show it again, after a fresh password or passkey check (D6).
 
 **Fingerprint:** BLAKE2b of a user's identity public key and exchange public key, shown as 8 groups of 4 digits. Members can compare fingerprints in person if they want to; D1 makes this optional rather than required.
 
@@ -266,7 +288,9 @@ The server and the client must both pass both files. A change to either file is 
 | Every device, the password and the recovery code | The personal workspace is gone. For shared workspaces, another member re-invites you as a new identity |
 | Sign-in reset by the admin | The admin can let you sign in again, but your data stays locked until you use a device, your password or the recovery code |
 
-**Recovery code:** 160 random bits, shown as 8 groups of 4 characters (Crockford base32; case, hyphens and spaces don't matter, and I, L and O read as 1, 1 and 0). It's high-entropy, so it's turned into a key by hashing and `crypto_kdf_derive_from_key` (context `ib_recov`) instead of Argon2id (see Byte layouts). libsodium contexts are exactly 8 bytes. Replacing it creates a new code and a new locked copy of the UMK, and deletes the old copy.
+**Recovery code:** 160 random bits, shown as 8 groups of 4 characters (Crockford base32; case, hyphens and spaces don't matter, and I, L and O read as 1, 1 and 0). It's high-entropy, so it's turned into a key by hashing and `crypto_kdf_derive_from_key` (context `ib_recov`) instead of Argon2id (see Byte layouts). libsodium contexts are exactly 8 bytes. Replacing it creates a new code, a new locked copy of the UMK and a new key bundle holding the new code; the server replaces both in one step.
+
+**Unlocking with it:** the locked recovery copy is returned to any signed-in session of the user, since only the 160-bit code opens it. That's how a user with no device left (signed in with a passkey, or a sign-in reset) unlocks.
 
 **Changing the password:**
 1. The device derives a new `password_key` and `auth_key`.
@@ -300,12 +324,26 @@ The server and the client must both pass both files. A change to either file is 
 - **Contents:** a device certificate is a `device` control entry, signed by the user's identity key. It holds the device ID, its signing and exchange public keys, the user's notification public key and a name the user chose (for example "Work laptop").
 - **Fanned out:** the user's device posts it into every workspace they belong to (see The workspace log).
 - **Revocation** is a `revoke-device` entry, posted the same way. Changes from that device are invalid after the point where it appears.
+- **After a key replacement (D7),** the user's other devices find that their keys no longer match the account's. They lock, and unlock again with the password, the recovery code or another device.
 
 ### Data on the device
 
-- **What's stored:** the decrypted SQLite copy, the device keys and the unlocked UMK. They sit in the browser's private file system and IndexedDB, protected by the device's own lock (round 2).
+- **What's stored:** the decrypted SQLite copy, the device keys and the unlocked UMK. They sit in the browser's private file system, protected by the device's own lock (round 2).
 - **The optional app PIN or passkey prompt** only hides the app until you get past it. Your data isn't encrypted under it.
-- **"Wiped on sign-out or revocation"** is best-effort. A revoked device wipes itself the next time it reaches the server. A device that never comes online again keeps its copy.
+- **Signed out, expired or revoked:**
+  - signing out wipes the copy;
+  - a session that merely expired keeps it: signing in again carries on where it was;
+  - a device revoked from another device hears so (`device_revoked`) on its next request, and wipes itself.
+- **"Wiped" is best-effort.** A device that never comes online again keeps its copy.
+
+### The device's own storage
+
+- **Databases:** SQLite (its official WebAssembly build), through its private-file-system pool.
+  - One database holds the device's account, keys, unsent changes ("the outbox"), its "needs attention" list and pending joins.
+  - Each workspace has its own: its control entries, its keys, every change as decrypted (the history), and the current state of each entity, field by field.
+  - `PRAGMA user_version` counts the schema steps applied, so a new step is a migration.
+- **In memory instead:** viewers' workspaces (viewers keep no saved copy), and everything in a browser that refuses the private file system (Safari's private windows). Those devices rebuild from the log each time, and a private window signs out when closed.
+- **One tab leads:** a Web Lock picks one tab per device to hold the databases and talk to the server, including live updates. Other tabs send it their calls, and the next tab takes over when it closes.
 
 ---
 
@@ -348,7 +386,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 
 ### Inviting someone (D1)
 
-1. **An earner creates the invite.** Their device makes a random 128-bit secret and posts an `invite` entry. It then builds a link: `https://<server>/join/<invite-id>#<secret>.<create-hash>`.
+1. **An earner creates the invite.** Their device makes a random 128-bit secret and posts an `invite` entry. It then builds a link: `https://<server>/join/<workspace-id>/<invite-id>#<secret>.<create-hash>` (see [Formats only devices read](#formats-only-devices-read)).
    - `create-hash` is the hash of the workspace's `create` entry.
    - Browsers never send the part after `#` to the server.
    - The link is shared by any means, such as in person or by message.
@@ -377,6 +415,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 - **The server enforces scopes** on every data change, using the readable envelope.
 - **Devices enforce them as well,** reading the author's role from the control entries before that change in the log. That's the check the server can't fake.
 - **Custom role names are content,** so they're encrypted. Their scope lists are readable, because the server needs them.
+- **Display names:** each member sets their own, in each workspace, as a `profile` entity whose ID is their user ID. Every member may create and update their own, viewers included, and nobody else may, earners included; nobody deletes one. The server and devices both enforce this, as part of rule 2. Devices show the username the server reports only as a fallback, labelled as such, because the server could relabel usernames.
 
 ### Data changes
 
@@ -391,7 +430,7 @@ change = {
 envelope = {
   v:            1          # protocol version
   rules:        integer    # content-rules version the author's app applied
-  change_id:    UUIDv7     # new for every attempt; the server refuses repeats
+  change_id:    UUIDv7     # new for every change, kept if it's resent after a lost answer; the server refuses repeats
   workspace_id: UUID
   entity_type:  "spend" | "refund" | "head" | ...
   entity_id:    UUID       # the row; derived, not random, for recurring occurrences and cross-workspace mirrors
@@ -408,6 +447,10 @@ payload = canonical CBOR of the changed fields only, e.g. { "amount_minor": 1842
 ```
 
 **Stored by the server** with each change, outside the signed bytes: `seq`, and the time it arrived.
+
+**Released recurring entries** are the changes with no `device_seq`; devices judge them as queued.
+
+**Unsent changes** wait in the device's outbox, with the `seen_seq` and epoch of when they were made, and are signed when sent. A change the log already holds (its send's answer was lost) leaves the outbox without being sent again.
 
 ### Ordering and merging
 
@@ -427,6 +470,18 @@ A data change is accepted only if all of these hold, judged by its position in t
 **Why every device agrees:** each check depends only on earlier entries in the log, never on the device's clock or other local state.
 
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
+
+**What a device does when a check fails:**
+- **The workspace stops, as "can't verify this workspace"**, when:
+  - a control entry breaks a rule;
+  - a `join`'s MAC doesn't check against the invite's secret;
+  - a workspace key doesn't match its signed commitment;
+  - `seq` skips a number;
+  - the `create` isn't the one an invite link named.
+- **Ignored, but it keeps its place and is listed as the server misbehaving:** a data change that breaks rules 1 to 3, or repeats a `change_id` already accepted.
+- **Ignored, and listed under "needs attention" on its author's devices:** a change that breaks the content rules (rule 4), or that the server refused when it was sent.
+- **A missing workspace key isn't tampering by itself:** a rotation can land between reading the keys and reading the log, so the device reads the keys again first.
+- **"Verify this workspace"** rebuilds the device's copy from the whole log, for instance after it stopped.
 
 **What the server does with rules 1 to 3:**
 - **It refuses** entries that break them, with a stable code (`not_allowed`, `stale_epoch`, `device_seq_gap`, and so on; the full list is in `rules-v1.json`). So a correct server never stores one.
@@ -471,6 +526,8 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 ## Key rotation
 
 **When it happens:** when a member leaves or is removed, under D7 when a device is reported lost or stolen, and when an earner chooses "rotate now".
+
+**A rotation is due** after a `remove`, `leave`, `replace-keys`, or a `revoke-device` reported lost, until the next `rotate`. Every earner's device makes a due rotation as soon as it syncs, whoever caused it. So when a non-earner leaves or replaces their keys, an earner's device rotates for them. A due rotation needs no fresh password check (D6): it only protects. Choosing "rotate now" is still a sensitive action.
 
 1. **An earner's device makes the next epoch's key.** It seals that key to every remaining member's exchange key, and posts a `rotate` entry. Any earner's device can do this, including the removing earner's.
 2. **New changes use the new epoch.**
@@ -529,7 +586,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
   - viewing or replacing the recovery code;
   - changing the password;
   - removing a member or changing a role;
-  - rotating keys;
+  - rotating keys, unless a rotation is due;
   - deleting a workspace.
 - **The app lock** (an optional PIN or passkey prompt) only hides the app until you get past it. It doesn't encrypt anything.
 
@@ -547,6 +604,8 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 5. **A stolen, unlocked device.** The device lock is the protection. D6 and D7 limit what a thief can do.
 6. **Offline password guessing.** Anyone with the server's data can guess passwords, at Argon2id's cost per guess. Hence the minimum strength.
 7. **Invite links.** Whoever opens an unused invite link first takes the seat.
+8. **A false "revoked".** A server that says a device was revoked makes it wipe its copy, unsent changes included. The account and everything already synced are unaffected. A revoked device has no session left to read the signed `revoke-device` entry with, so it takes the server's word.
+9. **Workspaces the server says you're in.** A device trusts the server's list of the account's workspaces. It verifies each one fully, but a server could build a workspace of its own and admit the account to it with an invite it made itself. Joining by a link is safe, because the link names the workspace.
 
 ---
 
@@ -557,14 +616,17 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 - **Two writers:** the web process and the worker can both append at once, and sequence numbers stay gap-free (tested with two processes on one SQLite file).
 - **Backups:** Litestream captures writes from both processes. A wiped data volume restored from the backup matched, entry for entry.
 
-**Still to check, in the client (step 1c).** Each one gets checked before the code relying on it is merged:
+**Checked in the client (step 1c-1):**
+- **Canonical CBOR in the client:** cborg, with its RFC 8949 options; decoded bytes are type-checked and re-encoded, and must match exactly. The client passes both vector files, and the formats only devices read.
+- **SQLite's WebAssembly build:** it saves to the private file system from a worker in Chromium, Firefox and WebKit (Playwright's builds), with no cross-origin isolation headers. WebKit refuses it in private windows; devices then keep everything in memory.
+- **The app's CSP:** everything loads with `script-src 'self' 'wasm-unsafe-eval'`, nothing needs `eval`, and libsodium's WebAssembly has no slower fallback to slip into.
+- **libsodium in a service worker:** it runs there, under the same CSP, and so does IndexedDB, in all three engines.
+
+**Still to check, on real phones (step 1c-2).** Each one gets checked before the code relying on it is merged:
 
 - **Argon2id on a phone:**
   - time 64 MiB and 3 passes in the libsodium build on a mid-range Android phone and an iPhone, aiming for about 1 s;
   - confirm the build's memory ceiling, which appears to be 1 GiB from its code.
-- **The app's background worker:**
-  - that it can load libsodium's WebAssembly;
-  - that it can read IndexedDB for the notification private key, in Chrome, Firefox and Safari, including an iPhone home-screen app.
+- **The app's background worker** reading the notification private key from IndexedDB on an iPhone home-screen app.
 - **Push payload size:** test across Chrome, Firefox and Safari.
-- **SQLite's WebAssembly build:** confirm it can save to the browser's private file system from a worker in every target browser.
-- **Canonical CBOR in the client:** pick a small library (or write a minimal encoder for our fixed shapes), and pass both vector files.
+- **The private file system in real Safari,** on a Mac and an iPhone (WebKit on Linux isn't Safari).

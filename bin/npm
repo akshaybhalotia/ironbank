@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run npm (or npx, node) for the client in Docker's hardened Node image, with this checkout mounted.
+# Nothing is installed on the host; packages land in client/node_modules. Install scripts never run.
+set -eu
+cd "$(dirname "$0")/.."
+cmd="npm"
+case "${1:-}" in npx|node) cmd="$1"; shift ;; esac
+exec docker run --rm -v "$PWD":/repo -w /repo/client -e npm_config_ignore_scripts=true -e npm_config_update_notifier=false \
+  -e npm_config_fund=false ${RUN_ENV:-} dhi.io/node:24-dev "$cmd" "$@"

@@ -4,9 +4,8 @@ import json
 import uuid
 from pathlib import Path
 
+import cbor2
 from django.test import TestCase
-
-from ironbank import wire
 
 from . import log as wslog
 from . import projection
@@ -36,7 +35,7 @@ class RuleVectorTests(TestCase):
         for scenario in RULES["scenarios"]:
             entries = [decoded(e) for e in scenario["entries"]]
             for e in entries:  # accounts for everyone who appears, so memberships have users to point at
-                fields = wire.decode(e.get("body") or e["envelope"])
+                fields = cbor2.loads(e.get("body") or e["envelope"])  # plain decode: some entries are malformed on purpose
                 for who in (fields.get("signer"), fields.get("member"), fields.get("author")):
                     if who:
                         User.objects.get_or_create(
@@ -53,9 +52,8 @@ class RuleVectorTests(TestCase):
                                 "umk_by_recovery": b"",
                             },
                         )
-            creates = [
-                wire.decode(e["body"]) for e in entries if e["kind"] == "control" and wire.decode(e["body"])["type"] == "create"
-            ]
+            creates = [cbor2.loads(e["body"]) for e in entries if e["kind"] == "control"]
+            creates = [c for c in creates if c.get("type") == "create"]
             ws_id, kind = uuid.UUID(bytes=creates[0]["workspace_id"]), creates[0]["kind"]
             for i, e in enumerate(entries):
                 with self.subTest(scenario=scenario["name"], entry=i + 1, note=scenario["entries"][i]["note"]):

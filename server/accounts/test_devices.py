@@ -58,6 +58,28 @@ class DeviceTests(TestCase):
         self.assertEqual(post(self.laptop, f"devices/{phone_id}/revoke", {}).json()["error"], "reauth_required")
         post(self.laptop, "reauth", {"auth_key": wire.b64e(self.owner.auth_key)})
         self.assertEqual(post(self.laptop, f"devices/{phone_id}/revoke", {}).json(), {"ok": True})
-        self.assertEqual(self.phone.get("/api/v1/me").status_code, 401)
+        # the phone hears it was revoked (so it wipes its copy), unlike a session that merely expired
+        r = self.phone.get("/api/v1/me")
+        self.assertEqual((r.status_code, r.json()["error"]), (401, "device_revoked"))
+        self.assertEqual(self.phone.get("/api/v1/me").json()["error"], "not_signed_in")
         names = [d["name"] for d in self.laptop.get("/api/v1/devices").json()["devices"]]
         self.assertEqual(names, ["Work laptop"])
+        # and signing in again with the revoked device's id says so too
+        signin = {
+            "username": "first-user",
+            "auth_key": wire.b64e(self.owner.auth_key),
+            "device": self.phone_member.device_payload(),
+        }
+        r = post(self.phone, "signin", signin)
+        self.assertEqual((r.status_code, r.json()["error"]), (403, "device_revoked"))
+
+    def test_api_responses_carry_the_csrf_token(self):
+        token = self.laptop.get("/api/v1/me")["X-CSRFToken"]
+        self.assertTrue(token)
+        strict = self.client_class(enforce_csrf_checks=True)
+        self.assertEqual(post(strict, "salt", {"username": "first-user"}).status_code, 403, "no token, no write")
+        token = strict.get("/api/v1/setup")["X-CSRFToken"]
+        r = strict.post(
+            "/api/v1/salt", {"username": "first-user"}, content_type="application/json", headers={"X-CSRFToken": token}
+        )
+        self.assertEqual(r.status_code, 200)

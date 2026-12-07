@@ -1,8 +1,12 @@
 #!/bin/sh
-# Lint, security rules, dependency audit and Django's deployment checks, in the dev image (as CI runs them).
+# Lint, security rules, dependency audits and Django's deployment checks, in containers (as CI runs them).
 set -eu
 cd "$(dirname "$0")/.."
 export TARGET=dev
 bin/run ruff check .
 bin/run pip-audit --strict --no-deps --disable-pip -r requirements.txt  # every package is pinned in the file
 RUN_ENV="-e IRONBANK_URL=https://ironbank.example.test" bin/run python3 manage.py check --deploy --fail-level WARNING
+# The app: types, and known advisories in its npm packages.
+bin/npm ci --no-audit >/dev/null
+bin/npm run typecheck
+bin/npm audit --audit-level=low

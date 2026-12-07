@@ -18,6 +18,7 @@ ROLE_PRESETS = {
     "earner": frozenset({"*"}),
 }
 ACTIONS = ("create", "update", "delete")
+PROFILE = "profile"  # a member's display name in this workspace; its entity id is the member's user id
 ENTITY_TYPE = re.compile(r"^[a-z][a-z_]{0,31}$")
 SCOPE = re.compile(r"^[a-z][a-z_]{0,31}:(create|update|delete)$")
 
@@ -68,6 +69,7 @@ class State:
     invites: dict = field(default_factory=dict)  # invite id -> Invite
     roles: dict = field(default_factory=dict)  # custom role id hex -> frozenset of scopes
     key_commitments: dict = field(default_factory=dict)  # epoch -> commitment; devices check opened keys against it
+    rotation_due: bool = False  # someone left, was removed, lost a device or replaced keys since the last rotation
 
     # --- questions devices and the server ask ---
 
@@ -80,6 +82,10 @@ class State:
     def may(self, user_id: bytes, entity_type: str, action: str) -> bool:
         s = self.scopes(user_id)
         return "*" in s or f"{entity_type}:{action}" in s
+
+    def is_member(self, user_id: bytes) -> bool:
+        m = self.members.get(user_id)
+        return bool(m and m.active)
 
     def is_earner(self, user_id: bytes) -> bool:
         m = self.members.get(user_id)
@@ -97,6 +103,10 @@ class State:
 
 
 # --- control entries -------------------------------------------------------------------------------------
+
+
+def _is_version_1(body: dict) -> bool:
+    return type(body.get("v")) is int and body["v"] == 1  # not True, which Python counts as 1
 
 
 def _bytes(body: dict, name: str, size: int | None = 32) -> bytes:
@@ -132,7 +142,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         body = wire.decode(body_bytes)
     except wire.WireError as e:
         raise Invalid("malformed", str(e)) from e
-    if body.get("v") != 1:
+    if not _is_version_1(body):
         raise Invalid("unknown_version", "unknown control version")
     kind = body.get("type")
     signer = _bytes(body, "signer", 16)
@@ -175,6 +185,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
     members, devices, invites, roles = dict(state.members), dict(state.devices), dict(state.invites), dict(state.roles)
     commitments = state.key_commitments
     epoch, epoch_since = state.epoch, state.epoch_since
+    rotation_due = state.rotation_due or kind in ("remove", "leave", "replace-keys")
     personal = state.kind == "personal"
 
     def require_earner():
@@ -221,7 +232,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         if role_id in roles:
             raise Invalid("duplicate_id", "role id already used")
         scopes = body.get("scopes")
-        if not isinstance(scopes, list) or not all(isinstance(s, str) and SCOPE.match(s) for s in scopes):
+        if not isinstance(scopes, list) or not all(isinstance(s, str) and SCOPE.fullmatch(s) for s in scopes):
             raise Invalid("malformed", "scopes must be entity:action strings")
         _bytes(body, "name_box", None)
         roles[role_id] = frozenset(scopes)
@@ -242,6 +253,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
             raise Invalid("epoch_step", "epoch must go up by one")
         epoch = state.epoch + 1
         epoch_since = state.epoch_since + ((seq, epoch),)
+        rotation_due = False
         commitments = {**state.key_commitments, epoch: _bytes(body, "key_commitment")}
 
     elif kind == "device":
@@ -264,6 +276,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         if not isinstance(body.get("lost"), bool):
             raise Invalid("malformed", "lost must be true or false")
         devices[device_id] = replace(cert, revoked=True)
+        rotation_due = rotation_due or body["lost"]
 
     elif kind == "replace-keys":
         identity_pk, exchange_pk = _bytes(body, "identity_pk"), _bytes(body, "exchange_pk")
@@ -285,6 +298,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         epoch=epoch,
         epoch_since=epoch_since,
         key_commitments=commitments,
+        rotation_due=rotation_due,
     )
     if new.active_earners() == 0:
         raise Invalid("last_earner", "a workspace must keep at least one earner")
@@ -318,15 +332,15 @@ def check_change(
         env = wire.decode(envelope_bytes)
     except wire.WireError as e:
         raise Invalid("malformed", str(e)) from e
-    if env.get("v") != 1:
+    if not _is_version_1(env):
         raise Invalid("unknown_version", "unknown change version")
     _int(env, "rules")
     if _bytes(env, "workspace_id", 16) != state.workspace_id:
         raise Invalid("wrong_workspace", "wrong workspace")
     change_id, device_id, author = _bytes(env, "change_id", 16), _bytes(env, "device_id", 16), _bytes(env, "author", 16)
-    _bytes(env, "entity_id", 16)
+    entity_id = _bytes(env, "entity_id", 16)
     entity_type, action = env.get("entity_type"), env.get("action")
-    if not isinstance(entity_type, str) or not ENTITY_TYPE.match(entity_type) or action not in ACTIONS:
+    if not isinstance(entity_type, str) or not ENTITY_TYPE.fullmatch(entity_type) or action not in ACTIONS:
         raise Invalid("malformed", "bad entity type or action")
     if len(nonce) != 24 or len(ciphertext) < 16:
         raise Invalid("malformed", "bad nonce or ciphertext")
@@ -338,8 +352,12 @@ def check_change(
     if not wire.verify(cert.sign_pk, wire.change_signing_input(envelope_bytes, nonce, ciphertext), signature):
         raise Invalid("bad_signature", "bad signature")
 
-    # Rule 2: a member with the scope.
-    if not state.may(author, entity_type, action):
+    # Rule 2: a member with the scope. A display name (profile) is written only by its own member, whatever the role.
+    if entity_type == PROFILE:
+        own = entity_id == author and action in ("create", "update")
+        if not own or not state.is_member(author):
+            raise Invalid("not_allowed", "members set only their own display name")
+    elif not state.may(author, entity_type, action):
         raise Invalid("not_allowed", "the author's role doesn't allow this")
 
     # Rule 3: the epoch was current when the author last synced, or is current now.
