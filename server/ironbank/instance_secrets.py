@@ -3,6 +3,7 @@
 Losing them loses no data: everyone signs in again and push subscriptions are renewed.
 """
 
+import functools
 import os
 import secrets
 from pathlib import Path
@@ -31,6 +32,7 @@ def secret_key(data_dir: Path) -> str:
     return os.environ.get("DJANGO_SECRET_KEY") or _stored(data_dir, "django_secret_key", lambda: secrets.token_urlsafe(50))
 
 
+@functools.cache  # read on every sign-in attempt with an unknown username
 def salt_key(data_dir: Path) -> bytes:
     """Key for made-up salts, so the salt lookup never reveals which usernames exist (protocol.md)."""
     return bytes.fromhex(_stored(data_dir, "salt_key", lambda: secrets.token_hex(32)))
