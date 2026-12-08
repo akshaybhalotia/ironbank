@@ -1,4 +1,4 @@
-"""Workspace logs: create a household, append entries, read them back, fetch your wrapped keys."""
+"""Workspace logs: create a household, append entries, read them back with your wrapped keys."""
 
 import uuid
 from datetime import timedelta
@@ -94,7 +94,11 @@ def workspace_log(request, workspace_id):
         after = int(request.GET.get("after", "0"))
     except ValueError as e:
         raise ApiError(400, "bad_field", "after must be a number", field="after") from e
-    rows = list(LogEntry.objects.filter(workspace_id=workspace_id, seq__gt=after).order_by("seq")[:PAGE])
+    rows = list(LogEntry.objects.filter(workspace_id=workspace_id, seq__gt=after).order_by("seq")[: PAGE + 1])
+    more = len(rows) > PAGE
+    rows = rows[:PAGE]
+    # The caller's keys, read after the entries: a rotation in this page stored its keys with it, so they're all here.
+    keys = WrappedKey.objects.filter(workspace_id=workspace_id, user=request.user).order_by("epoch")
     out = []
     for r in rows:
         e = {"seq": r.seq, "kind": r.kind, "signature": wire.b64e(bytes(r.signature))}
@@ -105,15 +109,7 @@ def workspace_log(request, workspace_id):
                 envelope=wire.b64e(bytes(r.body)), nonce=wire.b64e(bytes(r.nonce)), ciphertext=wire.b64e(bytes(r.ciphertext))
             )
         out.append(e)
-    last = Workspace.objects.values_list("last_seq", flat=True).get(id=m.workspace_id)
-    return {"entries": out, "last_seq": last, "more": bool(rows) and rows[-1].seq < last}
-
-
-@api()
-def my_keys(request, workspace_id):
-    _membership(request, workspace_id)
-    keys = WrappedKey.objects.filter(workspace_id=workspace_id, user=request.user).order_by("epoch")
-    return {"keys": [{"epoch": k.epoch, "sealed": wire.b64e(bytes(k.sealed))} for k in keys]}
+    return {"entries": out, "more": more, "keys": [{"epoch": k.epoch, "sealed": wire.b64e(bytes(k.sealed))} for k in keys]}
 
 
 @api()

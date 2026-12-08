@@ -149,7 +149,7 @@ class JoinFlowTests(TestCase):
         self.assertEqual(
             self.ci.get(f"/api/v1/workspaces/{self.ws}/invites/{self.invite_id}/request").json()["status"], "admitted"
         )
-        self.assertEqual(self.ci.get(f"/api/v1/workspaces/{self.ws}/keys").json()["keys"][0]["epoch"], 0)
+        self.assertEqual(self.ci.get(f"/api/v1/workspaces/{self.ws}/log").json()["keys"][0]["epoch"], 0)
 
     @mock.patch("push.send.to_user")
     def test_one_request_per_invite(self, to_user):

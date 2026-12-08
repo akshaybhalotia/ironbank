@@ -174,21 +174,19 @@ test("a dropped change, numbers not closed up: the device stops at the gap", opt
   assert.equal((await workspace(reader, ws)).status, "unverifiable");
 });
 
-test("a key that arrives late (a rotation between reading keys and the log) is fetched again, not called tampering", opts, async () => {
+test("a key the server withholds: the workspace can't be verified", opts, async () => {
   const { earner, ws, reader } = await household();
   await earner.device.engine.reauth(PASSWORD);
   await earner.device.engine.rotate(ws);
   await earner.device.engine.renameWorkspace(ws, "After the rotation");
-  let first = true;
-  reader.rewrite = (path, body) => {
-    if (first && /^workspaces\/[0-9a-f-]+\/keys$/.test(path)) {
-      first = false;
-      body.keys = body.keys.filter((k: Json) => k.epoch === 0);
-    }
-  };
+  // Keys come with each log page, read after its entries, so a missing one can't be late: it's withheld.
+  lieOnce(reader, (body) => {
+    body.keys = body.keys.filter((k: Json) => k.epoch === 0);
+  });
   await reader.engine.sync(ws);
   const w = await workspace(reader, ws);
-  assert.deepEqual([w.status, w.name], ["ok", "After the rotation"]);
+  assert.equal(w.status, "unverifiable");
+  assert.match(w.reason, /withholding/);
 });
 
 test("after a lie, verifying again rebuilds the workspace from the honest log", opts, async () => {
