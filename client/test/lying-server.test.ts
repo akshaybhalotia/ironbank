@@ -2,12 +2,11 @@
 // way to the device. Each test is one row of that table, or another lie devices must catch. Needs bin/e2e.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Device, PASSWORD, SERVER, signedUp } from "./helpers.ts";
+import { Device, PASSWORD, household as emptyHousehold, lockedDevice, opts, signedUp } from "./helpers.ts";
 import * as wire from "../src/wire.ts";
 import * as f from "../src/formats.ts";
 import type { Json } from "../src/api.ts";
 
-const opts = { skip: !SERVER && "needs a server: run bin/e2e" };
 await wire.ready;
 const { sodium } = wire;
 
@@ -17,8 +16,7 @@ const changes = (body: Json) => body.entries.filter((e: Json) => e.kind === "cha
 // A household with an earner and a spender, both synced, and a second device of the earner's ("reader") that has
 // read everything honestly. Then the earner's laptop writes, and the server lies once, in the reader's next read.
 async function household() {
-  const earner = await signedUp("earner");
-  const ws = await earner.device.engine.createHousehold("Home");
+  const { earner, ws } = await emptyHousehold();
   const joiner = await signedUp("joiner");
   const link = await earner.device.engine.invite(ws, "spender");
   await joiner.device.engine.requestJoin(link);
@@ -334,10 +332,7 @@ test("weaker password settings from the server are refused before the password i
 
 test("pairing: a key the server swapped in doesn't get the master key", opts, async () => {
   const { device: laptop, username } = await signedUp("owner");
-  const phone = await Device.create();
-  await phone.engine.signIn({ username, password: PASSWORD, deviceName: "Phone" });
-  (phone.engine as any).db.exec("update account set umk = null");
-  await phone.engine.start();
+  const phone = await lockedDevice(username);
   const { code } = await phone.engine.startPairing();
   laptop.rewrite = (path, body) => {
     if (path === "pairing/waiting") for (const p of body.pairings) p.exchange_pk = wire.b64e(f.random(32));

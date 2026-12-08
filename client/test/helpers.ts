@@ -68,10 +68,27 @@ let n = 0;
 export const username = (role: string) => `${role}-${process.pid}-${Date.now() % 100000}-${++n}`;
 export const PASSWORD = "a long enough test passphrase";
 
+export const opts = { skip: !SERVER && "needs a server: run bin/e2e" };
+
 export async function signedUp(role: string): Promise<{ device: Device; username: string; code: string }> {
   const device = await Device.create();
   const name = username(role);
   const code = device.engine.newRecoveryCode();
   await device.engine.signUp({ username: name, password: PASSWORD, deviceName: "Laptop", recoveryCode: code });
   return { device, username: name, code };
+}
+
+export async function household(name = "Home") {
+  const earner = await signedUp("earner");
+  const ws = await earner.device.engine.createHousehold(name);
+  return { earner, ws };
+}
+
+// Another device of the user's, signed in but locked, as after signing in with a passkey: its data needs unlocking.
+export async function lockedDevice(username: string, deviceName = "Phone"): Promise<Device> {
+  const device = await Device.create();
+  await device.engine.signIn({ username, password: PASSWORD, deviceName });
+  (device.engine as any).db.exec("update account set umk = null, identity_seed = null, exchange_sk = null, notify_sk = null, recovery_code = null");
+  await device.engine.start();
+  return device;
 }

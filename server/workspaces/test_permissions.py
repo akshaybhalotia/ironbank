@@ -11,21 +11,11 @@ from django.utils import timezone
 
 from accounts.models import Device, User
 from ironbank import wire
-from ironbank.testing import Member, invite_key
+from ironbank.testing import Member, ms, post, stale_reauth
 from push import tasks as push_tasks
 from push.models import Reminder
 
 from .models import QueuedChange, WrappedKey
-
-
-def post(client, path, data):
-    return client.post(f"/api/v1/{path}", data, content_type="application/json")
-
-
-def stale_reauth(client):
-    session = client.session
-    session["reauth_at"] = time.time() - 3600
-    session.save()
 
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
@@ -36,43 +26,21 @@ class HouseholdPermissionTests(TestCase):
         self.ce, self.cv = self.client_class(), self.client_class()
         post(self.ce, "signup", self.earner.signup_payload())
         post(self.cv, "signup", self.viewer.signup_payload())
-        self.ws = uuid.uuid4()
-        self.key0 = os.urandom(32)
-        self.earner.keys[self.ws] = {0: self.key0}
-        post(
-            self.ce,
-            "workspaces",
-            {
-                "id": str(self.ws),
-                "entries": [self.earner.create_entry(self.ws, "household"), self.earner.device_entry(self.ws)],
-                "wrapped_keys": [self.wrap(self.earner, 0, self.key0)],
-            },
-        )
-        invite_id, secret = uuid.uuid4(), os.urandom(16)
-        invite_pk = bytes(invite_key(secret).verify_key)
-        invite = self.earner.control(self.ws, "invite", invite_id=invite_id.bytes, role="viewer", expires=1, invite_pk=invite_pk)
-        join = self.earner.control(
-            self.ws,
-            "join",
-            invite_id=invite_id.bytes,
-            member=self.viewer.user_id.bytes,
-            identity_pk=bytes(self.viewer.identity.verify_key),
-            exchange_pk=bytes(self.viewer.exchange.public_key),
-            proof=self.viewer.join_proof(self.ws, invite_id, secret),
-        )
-        r = self.log(self.ce, invite, join, wrapped_keys=[self.wrap(self.viewer, 0, self.key0)])
+        self.ws, self.key0 = uuid.uuid4(), os.urandom(32)
+        post(self.ce, "workspaces", self.earner.household_payload(self.ws, self.key0))
+        entries = self.earner.invite_and_join(self.ws, self.viewer, "viewer")
+        r = self.log(self.ce, *entries, wrapped_keys=[self.earner.wrapped(self.viewer, 0, self.key0)])
         assert r.status_code == 200, r.content
         self.viewer.keys[self.ws] = {0: self.key0}
         self.viewer.prev[self.ws] = self.earner.prev[self.ws]
-
-    def wrap(self, member, epoch, key):
-        return {"epoch": epoch, "user_id": str(member.user_id), "sealed": self.earner.seal_for(member, key)}
 
     def log(self, client, *entries, **extra):
         return post(client, f"workspaces/{self.ws}/log", {"entries": list(entries), **extra})
 
     def test_non_earner_cannot_hand_out_keys(self):
-        r = self.log(self.cv, self.viewer.device_entry(self.ws), wrapped_keys=[self.wrap(self.earner, 0, os.urandom(32))])
+        r = self.log(
+            self.cv, self.viewer.device_entry(self.ws), wrapped_keys=[self.earner.wrapped(self.earner, 0, os.urandom(32))]
+        )
         self.assertEqual(r.json()["reason"], "earners_only")
 
     def test_nobody_replaces_someone_elses_key(self):
@@ -80,7 +48,7 @@ class HouseholdPermissionTests(TestCase):
         r = self.log(
             self.ce,
             self.earner.control(self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, invite_pk=bytes(32)),
-            wrapped_keys=[self.wrap(self.viewer, 0, os.urandom(32))],
+            wrapped_keys=[self.earner.wrapped(self.viewer, 0, os.urandom(32))],
         )
         self.assertEqual(r.json()["reason"], "duplicate_id")
         from nacl.public import SealedBox
@@ -94,9 +62,7 @@ class HouseholdPermissionTests(TestCase):
         r = self.log(
             self.cv,
             self.viewer.device_entry(self.ws),
-            wrapped_keys=[
-                {"epoch": 0, "user_id": str(self.viewer.user_id), "sealed": self.viewer.seal_for(self.viewer, self.key0)}
-            ],
+            wrapped_keys=[self.viewer.wrapped(self.viewer, 0, self.key0)],
         )
         self.assertEqual(r.status_code, 200, r.content)
 
@@ -144,7 +110,7 @@ class QueueScopeTests(TestCase):
         post(ca, "signup", a.signup_payload())
         post(cb, "signup", b.signup_payload())
         entry = a.change(a.personal_id, seen_seq=2, queued=True)
-        release = int((timezone.now() + timedelta(days=1)).timestamp() * 1000)
+        release = ms(timezone.now() + timedelta(days=1))
         post(ca, f"workspaces/{a.personal_id}/queue", {"items": [{"release_at": release, "entry": entry}]})
         # someone registers a device with the same id in their own workspace, then revokes it
         b.device_id = a.device_id

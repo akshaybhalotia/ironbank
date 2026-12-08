@@ -1,17 +1,10 @@
 // The engine against the real server (bin/e2e). Skipped when no server is given.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Device, PASSWORD, SERVER, signedUp } from "./helpers.ts";
+import { Device, PASSWORD, household, lockedDevice, opts, signedUp } from "./helpers.ts";
 import * as wire from "../src/wire.ts";
 
-const opts = { skip: !SERVER && "needs a server: run bin/e2e" };
 await wire.ready;
-
-async function household(name = "Home") {
-  const earner = await signedUp("earner");
-  const ws = await earner.device.engine.createHousehold(name);
-  return { earner, ws };
-}
 
 async function join(earner: Device, ws: string, role: string) {
   const joiner = await signedUp("joiner");
@@ -183,11 +176,8 @@ test("a change refused by the server goes to needs attention; the next one still
 test("approving a new device: typed code, and scanned link", opts, async () => {
   const { device: laptop, username } = await signedUp("owner");
   for (const how of ["code", "link"] as const) {
-    const phone = await Device.create();
-    await phone.engine.signIn({ username, password: PASSWORD, deviceName: `Phone ${how}` });
-    // as if signed in with a passkey: the server session exists, the data is still locked
-    (phone.engine as any).db.exec("update account set umk = null, identity_seed = null, exchange_sk = null, notify_sk = null, recovery_code = null");
-    assert.equal(await phone.engine.start(), "locked");
+    const phone = await lockedDevice(username, `Phone ${how}`);
+    assert.equal(phone.engine.status, "locked");
     const shown = await phone.engine.startPairing();
     assert.equal(await phone.engine.checkPairing(), false);
     assert.match(await laptop.engine.approveDevice(how === "code" ? shown.code.toLowerCase() : shown.link), /Phone/);
@@ -199,20 +189,14 @@ test("approving a new device: typed code, and scanned link", opts, async () => {
 
 test("unlocking with the recovery code, and replacing it", opts, async () => {
   const { device: laptop, username, code } = await signedUp("owner");
-  const phone = await Device.create();
-  await phone.engine.signIn({ username, password: PASSWORD, deviceName: "Phone" });
-  (phone.engine as any).db.exec("update account set umk = null");
-  await phone.engine.start();
+  const phone = await lockedDevice(username);
   await assert.rejects(phone.engine.unlockWithRecoveryCode(laptop.engine.newRecoveryCode()), /isn't right/);
   await phone.engine.unlockWithRecoveryCode(code.toLowerCase());
   assert.equal(phone.engine.status, "ready");
 
   await laptop.engine.reauth(PASSWORD);
   const fresh = await laptop.engine.replaceRecoveryCode();
-  const tablet = await Device.create();
-  await tablet.engine.signIn({ username, password: PASSWORD, deviceName: "Tablet" });
-  (tablet.engine as any).db.exec("update account set umk = null");
-  await tablet.engine.start();
+  const tablet = await lockedDevice(username, "Tablet");
   await assert.rejects(tablet.engine.unlockWithRecoveryCode(code), /isn't right/, "the old code no longer works");
   await tablet.engine.unlockWithRecoveryCode(fresh);
   await tablet.engine.reauth(PASSWORD);
@@ -277,10 +261,7 @@ test("a lost-device key replacement that fails halfway finishes when tried again
     assert.deepEqual([w.status, w.name], ["ok", "Finished"]);
   }
   // the recovery code it returned is the one the account now has
-  const phone = await Device.create();
-  await phone.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "Phone" });
-  (phone.engine as any).db.exec("update account set umk = null");
-  await phone.engine.start();
+  const phone = await lockedDevice(earner.username);
   await phone.engine.unlockWithRecoveryCode(code!);
 });
 
