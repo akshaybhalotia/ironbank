@@ -653,9 +653,9 @@ export class Engine {
     if (this.workspaceStatus(hex) !== "ok") return;
     await this.pull(ws);
     if (this.status !== "ready" || this.workspaceStatus(hex) !== "ok" || !ws.state.members.get(this.userHex)?.active) return;
-    // Viewers keep no saved copy. The role comes from the verified log, not the server's word: on a change, the
-    // copy moves (rebuilt from the log).
-    const saved = ws.state.members.get(this.userHex)!.role !== "viewer";
+    // Members who can't write keep no saved copy: viewers, or a custom role with no scopes, as the server judges it
+    // for snapshots. The role comes from the verified log, not the server's word: on a change, the copy moves.
+    const saved = rules.scopes(ws.state, this.userHex).size > 0;
     if (saved !== !!this.db.selectValue("select saved from workspaces where id = ?", [ws.id])) {
       this.workspaces.delete(hex);
       this.storage.drop(`ws-${hex}`);
