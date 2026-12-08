@@ -6,10 +6,12 @@ import uuid
 from datetime import timedelta
 from unittest import mock
 
+from asgiref.sync import sync_to_async
 from django.core.cache import cache
 from django.test import AsyncClient, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
 
+from accounts.models import Device
 from ironbank import wire
 from ironbank.testing import Member, invite_key
 
@@ -256,6 +258,23 @@ class StreamTests(TransactionTestCase):
         self.assertIn("event: seq", frame)
         self.assertIn(str(owner.personal_id), frame)
         self.assertIn('"last_seq": 2', frame)
+
+    def test_a_revoked_device_stream_ends(self):
+        cache.clear()
+        owner = Member("stream-revoked")
+        c = self.client_class()
+        post(c, "signup", owner.signup_payload())
+
+        async def frames_after_revoking():
+            ac = AsyncClient()
+            ac.cookies = c.cookies
+            it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()
+            await asyncio.wait_for(it.__anext__(), 5)  # the opening frame
+            await sync_to_async(Device.objects.filter(id=owner.device_id).update)(revoked_at=timezone.now())
+            with self.assertRaises(StopAsyncIteration):
+                await asyncio.wait_for(it.__anext__(), 5)  # checked again within a poll
+
+        asyncio.run(frames_after_revoking())
 
     def test_needs_sign_in(self):
         async def status():

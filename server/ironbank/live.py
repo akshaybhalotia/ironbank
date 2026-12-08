@@ -1,30 +1,41 @@
 """Live updates over Server-Sent Events: "workspace X now ends at seq N". Never content.
 
-Appends publish through Valkey, so every web process (and the worker's releases) reaches every open device.
-Without REDIS_URL (tests, a bare `manage.py` run) the stream polls the database instead.
+Appends publish through Valkey on a channel per member, so every web process (and the worker's releases) reaches
+the open devices of the workspace's members, and nobody else's. Without REDIS_URL (tests, a bare `manage.py` run)
+the stream polls the database instead.
 """
 
 import asyncio
 import json
 import logging
+import time
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import transaction
 
 log = logging.getLogger(__name__)
-CHANNEL = "ironbank:seq"
+CHANNEL = "ironbank:user:{}"
 HEARTBEAT_SECONDS = 25
+_publisher = None  # per process: one connection pool for every publish
+_subscriber = None  # per process: one pool that every stream's subscription draws from
 
 
-def publish_after_commit(workspace_id, last_seq: int):
+def publish_after_commit(workspace_id, last_seq: int, user_ids):
+    message = json.dumps({"w": str(workspace_id), "s": last_seq})
+
     def send():
+        global _publisher
         if not settings.REDIS_URL:
             return
         import redis
 
         try:
-            redis.Redis.from_url(settings.REDIS_URL).publish(CHANNEL, json.dumps({"w": str(workspace_id), "s": last_seq}))
+            _publisher = _publisher or redis.Redis.from_url(settings.REDIS_URL)
+            with _publisher.pipeline(transaction=False) as p:
+                for user_id in user_ids:
+                    p.publish(CHANNEL.format(user_id), message)
+                p.execute()
         except redis.RedisError:
             log.warning("couldn't publish a live update; devices will catch up on their next sync")
 
@@ -35,8 +46,10 @@ def event(workspace_id, last_seq: int) -> bytes:
     return f"event: seq\ndata: {json.dumps({'workspace_id': str(workspace_id), 'last_seq': last_seq})}\n\n".encode()
 
 
-async def stream(user_id):
-    """Yield SSE frames for the user's workspaces until the client goes away."""
+async def stream(user_id, still_allowed):
+    """Yield SSE frames for the user's workspaces until the client goes away, or `still_allowed()` (checked about
+    every heartbeat) says the session or the device has ended."""
+    global _subscriber
     from workspaces.models import Membership
 
     @sync_to_async
@@ -50,27 +63,29 @@ async def stream(user_id):
     if settings.REDIS_URL:
         import redis.asyncio as aioredis
 
-        client = aioredis.Redis.from_url(settings.REDIS_URL)
-        pubsub = client.pubsub()
-        await pubsub.subscribe(CHANNEL)
+        _subscriber = _subscriber or aioredis.Redis.from_url(settings.REDIS_URL)
+        pubsub = _subscriber.pubsub()
+        await pubsub.subscribe(CHANNEL.format(user_id))
         try:
+            checked = time.monotonic()
             while True:
                 msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=HEARTBEAT_SECONDS)
+                if time.monotonic() - checked >= HEARTBEAT_SECONDS:
+                    if not await still_allowed():
+                        return
+                    checked = time.monotonic()
                 if msg is None:
                     yield b": keep-alive\n\n"
                     continue
                 data = json.loads(msg["data"])
-                if data["w"] not in {str(w) for w in seen}:
-                    seen = await current()  # maybe the user just joined it
-                    if data["w"] not in {str(w) for w in seen}:
-                        continue
                 yield event(data["w"], data["s"])
         finally:
             await pubsub.aclose()
-            await client.aclose()
     else:
         while True:
             await asyncio.sleep(2)
+            if not await still_allowed():
+                return
             now = await current()
             for ws, seq in now.items():
                 if seen.get(ws) != seq:
