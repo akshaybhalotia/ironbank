@@ -264,6 +264,33 @@ test("an invite cancelled while another earner's device was admitting: its retry
   assert.ok(!(await reader.engine.members(ws)).some((m) => m.userId === outsiderId), "not let in");
 });
 
+test("a join request from someone already in: refused, and listing it anyway doesn't hold up a due rotation", opts, async () => {
+  const { earner, joiner, ws } = await household(); // joiner: a spender, already in
+  const link = await earner.device.engine.invite(ws, "viewer");
+  await assert.rejects(joiner.device.engine.requestJoin(link), /already a member/);
+  const third = await signedUp("third");
+  await third.device.engine.requestJoin(await earner.device.engine.invite(ws, "viewer"));
+  await earner.device.engine.syncAll();
+  await third.device.engine.syncAll();
+  await third.device.engine.leave(ws); // a rotation is now due
+  const l = f.parseInviteLink(link);
+  const j = joiner.device.engine as any;
+  const identityPk = sodium.crypto_sign_seed_keypair(j.account.identity_seed).publicKey;
+  const signed = wire.joinSigningInput(l.workspaceId, l.inviteId, identityPk, j.me().exchangePk);
+  const proof = sodium.crypto_sign_detached(signed, sodium.crypto_sign_seed_keypair(wire.inviteSeed(l.secret)).privateKey);
+  const before = earner.device.posts.length; // the third's honest admission was posted already
+  earner.device.rewrite = (path, body) => {
+    if (!path.endsWith("/join-requests")) return;
+    body.requests = [{
+      invite_id: f.uuidText(l.inviteId), user_id: f.uuidText(j.account.user_id), username: "joiner",
+      identity_pk: wire.b64e(identityPk), exchange_pk: wire.b64e(j.me().exchangePk), proof: wire.b64e(proof),
+    }];
+  };
+  await earner.device.engine.syncAll();
+  assert.equal((earner.device.engine as any).workspaces.get(ws).state.epoch, 1, "rotated, despite a request it can't admit");
+  assert.ok(!earner.device.posts.slice(before).some((p) => p.path.endsWith("/log") && p.body.entries.some((x: Json) => x.kind === "control" && wire.decode(wire.b64d(x.body)).type === "join")), "never posted");
+});
+
 test("weaker password settings from the server are refused before the password is used", opts, async () => {
   const { username } = await signedUp("owner");
   for (const weaker of [{ opslimit: 1 }, { memlimit: 8 * 1024 * 1024 }, { salt: wire.b64e(new Uint8Array(8)) }]) {

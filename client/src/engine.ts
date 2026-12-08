@@ -658,12 +658,16 @@ export class Engine {
     if (this.needsProfile.delete(hex)) await this.write(hex, "profile", me.userId, "create", { name: this.account!.username }, false);
     if (rules.isEarner(ws.state, this.userHex)) {
       // Another earner's device may be doing the same: a failure here mustn't hold up this device's own changes.
-      try {
-        if (ws.state.kind === "household") await this.admitWaiting(ws);
-        if (ws.state.rotationDue) await this.rotate(hex, true);
-      } catch (e) {
-        if (!(e instanceof ApiError) || e.code === "device_revoked" || e.code === "not_signed_in") throw e;
-      }
+      const tolerate = async (step: () => Promise<void>) => {
+        try {
+          await step();
+        } catch (e) {
+          if (!(e instanceof ApiError) || e.code === "device_revoked" || e.code === "not_signed_in") throw e;
+        }
+      };
+      // Separately, so a failed admission never holds up a due rotation.
+      if (ws.state.kind === "household") await tolerate(() => this.admitWaiting(ws));
+      if (ws.state.rotationDue) await tolerate(() => this.rotate(hex, true));
     }
     await this.push(ws);
   }
@@ -783,8 +787,10 @@ export class Engine {
       const built = build();
       if (!built) return; // nothing to do any more (another device did it)
       const { type, fields, wrapped } = built;
+      const entry = ws.control(this.me(), type, fields);
+      rules.applyControl(ws.state, wire.b64d(entry.body), wire.b64d(entry.signature), ws.appliedSeq + 1); // throws rules.Invalid: never post what the rules refuse
       try {
-        await this.post(`workspaces/${uuid(ws.id)}/log`, { entries: [ws.control(this.me(), type, fields)], wrapped_keys: wrapped ?? [] });
+        await this.post(`workspaces/${uuid(ws.id)}/log`, { entries: [entry], wrapped_keys: wrapped ?? [] });
         break;
       } catch (e) {
         if (attempt === 0 && e instanceof ApiError && e.data.reason === "prev_mismatch") {
@@ -912,6 +918,9 @@ export class Engine {
           fields: { invite_id: inviteId, member: f.uuidBytes(r.user_id), identity_pk: identityPk, exchange_pk: joinerExchangePk, proof },
           wrapped: [...keys].map(([epoch, key]) => ({ epoch, user_id: r.user_id, sealed: wire.b64e(sodium.crypto_box_seal(key, joinerExchangePk)) })),
         };
+      }).catch((e) => {
+        // One the rules or the server refuse (say, someone already in) is skipped; the others can still be let in.
+        if (!(e instanceof rules.Invalid) && !(e instanceof ApiError && e.code === "entry_rejected")) throw e;
       });
     }
   }
