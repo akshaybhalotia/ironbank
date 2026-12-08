@@ -341,16 +341,42 @@ One commit each, with the reason in its message. Protocol-visible changes are al
   - a device revocation that fails halfway can be retried: the engine keeps a "revoking" row, as it does for replaced keys, and the server marks the device revoked when the signed entry lands;
   - a sync failure is recorded once, in `syncOnce`, for the screens to show, instead of being dropped at each caller;
   - the pairing approval shows the new device's name.
-- **The efficiency pull request, next:**
-  - syncs merge: at most one running and one waiting per workspace, none when it's caught up. Opening the app becomes 1 + W requests in parallel; one edit, 3 requests instead of 9;
-  - the caller's workspace keys come back with the log, which removes the second keys fetch and the race behind a false "withholding" verdict;
-  - join requests are fetched only while an invite is open;
-  - fewer requests for sign-in, `createHousehold` and sign-up; one ranged delete for the outbox;
-  - the server: memberships synced only after control entries, queued items checked and released in batches, one query for wrapped keys, log pages without re-reading the workspace, a cached salt key;
-  - the live stream: a channel per workspace, a shared Redis connection, and membership and revocation re-checked as it runs;
-  - an index for listing a workspace's problems, and follower tabs that don't load libsodium;
-  - pruning: a scheduled clean-up of finished join requests, sign-in resets, sent reminders and expired sessions, and the device's list of changes needing attention.
+- **The efficiency pull request:** done, in the next section, except pruning the device's "needs attention" list, which waits for its screen in 1c-2.
 - **The simplification pull request, after that:** shared rule helpers instead of copies on each side, the repeated helpers on the client, the server and in tests, and dead code. No behaviour changes.
 - **When per-user Argon2 settings arrive:**
   - devices also refuse settings lower than the last ones they saw;
   - `protocol.md` lists, under limits, that different settings show which usernames exist.
+
+### Efficiency (the second pull request)
+
+One commit each, with the reason in its message.
+- **Requests, measured by a new engine test:**
+  - one edit takes 3 requests (read, send, read), down from 6 by reading the old code, plus a whole extra sync when the live update arrived;
+  - catching up takes 1 plus one per workspace, all at once.
+- **How:**
+  - the device's keys come with each page of the log, read after its entries, so the separate keys request and its retry are gone, and a missing key is withheld, not late;
+  - syncs merge: at most one runs and one waits per workspace, and later callers share the waiting one, never the running one;
+  - every workspace syncs at once;
+  - join requests are asked for only while an invite is open;
+  - sign-in, unlocking and pairing reuse the account the server just returned;
+  - a new household's two first changes go in one send;
+  - the outbox is cleared in one statement.
+- **Server:**
+  - wrapped keys are stored with two queries and one bulk insert per batch, not three queries each;
+  - memberships are synced only after control entries;
+  - queueing rebuilds the state once per request;
+  - due recurring items go out in one append per workspace, dropping an invalid one by its index;
+  - log pages fetch one extra row instead of re-reading the workspace;
+  - the salt key is read once per process.
+- **Live updates:**
+  - they're published on a channel per member, to the members before and after the append, from one connection pool per process;
+  - streams share one pool, and end when their session or device does, checked about once a heartbeat.
+  - **Not covered by a test:** the subscribing side needs Redis, which tests don't run. They cover the polling fallback, and what gets published, with Redis mocked.
+- **Also:**
+  - a daily task prunes join requests, sign-in resets and sent reminders 90 days past their use, and expired sessions;
+  - a partial index serves the list of a workspace's problems;
+  - follower tabs load the engine only when they lead. The download is the same, since the build doesn't split code, but they no longer start libsodium or SQLite.
+- **Changed from the plan:**
+  - live updates use a channel per member, not per workspace, so being let in still arrives live, with no membership query per message;
+  - sign-up already took one sync for its one change.
+
