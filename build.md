@@ -352,7 +352,8 @@ One commit each, with the reason in its message. Protocol-visible changes are al
 One commit each, with the reason in its message.
 - **Requests, measured by a new engine test:**
   - one edit takes 3 requests (read, send, read), down from 6 by reading the old code, plus a whole extra sync when the live update arrived;
-  - catching up takes 1 plus one per workspace, all at once.
+  - catching up takes 1 plus one per workspace, all at once;
+  - with live updates on, as in the app, the same: a live update syncs only if the device is still behind once any sync in flight is done.
 - **How:**
   - the device's keys come with each page of the log, read after its entries, so the separate keys request and its retry are gone, and a missing key is withheld, not late;
   - syncs merge: at most one runs and one waits per workspace, and later callers share the waiting one, never the running one;
@@ -371,12 +372,14 @@ One commit each, with the reason in its message.
 - **Live updates:**
   - they're published on a channel per member, to the members before and after the append, from one connection pool per process;
   - streams share one pool, and end when their session or device does, checked about once a heartbeat.
-  - **Not covered by a test:** the subscribing side needs Redis, which tests don't run. They cover the polling fallback, and what gets published, with Redis mocked.
+  - **Tested against real Valkey once, locally:** a test that runs only with `IRONBANK_TEST_REDIS_URL` set (CI doesn't set it) passed against a `valkey/valkey:9` container. It found that streams subscribed after their opening frames, so an append in between went unannounced; they now subscribe first. CI covers the polling fallback, and what gets published, with Redis mocked.
 - **Also:**
   - a daily task prunes join requests, sign-in resets and sent reminders 90 days past their use, and expired sessions;
   - a partial index serves the list of a workspace's problems;
   - follower tabs load the engine only when they lead. The download is the same, since the build doesn't split code, but they no longer start libsodium or SQLite.
 - **Changed from the plan:**
   - live updates use a channel per member, not per workspace, so being let in still arrives live, with no membership query per message;
-  - sign-up already took one sync for its one change.
+  - sign-up already took one sync for its one change;
+  - the separate keys endpoint is gone, since keys come with the log;
+  - pruning keeps rows 90 days past their use; the device's "needs attention" list waits for its 1c-2 screen, where people can dismiss entries.
 
