@@ -342,7 +342,7 @@ One commit each, with the reason in its message. Protocol-visible changes are al
   - a sync failure is recorded once, in `syncOnce`, for the screens to show, instead of being dropped at each caller;
   - the pairing approval shows the new device's name.
 - **The efficiency pull request:** done, in the next section, except pruning the device's "needs attention" list, which waits for its screen in 1c-2.
-- **The simplification pull request, after that:** shared rule helpers instead of copies on each side, the repeated helpers on the client, the server and in tests, and dead code. No behaviour changes.
+- **The simplification pull request, after that:** done, in its section below, with what it held out and why.
 - **When per-user Argon2 settings arrive:**
   - devices also refuse settings lower than the last ones they saw;
   - `protocol.md` lists, under limits, that different settings show which usernames exist.
@@ -382,4 +382,43 @@ One commit each, with the reason in its message.
   - sign-up already took one sync for its one change;
   - the separate keys endpoint is gone, since keys come with the log;
   - pruning keeps rows 90 days past their use; the device's "needs attention" list waits for its 1c-2 screen, where people can dismiss entries.
+
+### Simplification (the third pull request)
+
+No behaviour changes. `protocol.md` and the shared vectors are untouched, both generators write the same vectors again (except the sealed box, which is random on every run), and the tests check what they did before. One small difference: the live stream's "not signed in" answer now has a `message`, like every other error.
+- **Rules:**
+  - who may write a change, with its display-name exception, is one function on the device (`mayWrite`), used by the rules and before an edit is queued;
+  - which device is current is one method on the server (`current_device`), used by the rules and by snapshot uploads;
+  - the server's `evaluate` returns "accept" or the code, as the device's does.
+- **Device:**
+  - one helper each for sealing a workspace key, setting a new password, dropping a local copy, and the account's key fields; the account's identity key is part of `Me`;
+  - control entries are signed in one place, and the four reasons to stop applying the log share one base class;
+  - the engine and the log check whether an entity exists the same way;
+  - the API client reads error answers in one place, and the worker answers its own calls without a nested ternary;
+  - new ids come from `crypto.randomUUID()`;
+  - removed: unused exports, two unused storage methods, and a count of the user's own changes that nothing read.
+- **Server:**
+  - one helper each for the signed-in device, reading an entry from JSON and writing one to JSON, the sign-in reset token's hash, error answers, stored instance secrets (the VAPID key too, in the same file), and Crockford text;
+  - sign-up sets the password the same way as the other paths;
+  - `append` decodes each control body once;
+  - removed: `LogEntry.control_type`, which nothing read (with a migration), and a settings log line that never printed.
+- **Tests:**
+  - on the server: one `post`, `stale_reauth` and `ms`, and `Member` helpers for a sign-in, a new household, an invite and join, and a key handout;
+  - on the client: `opts`, `household` and a locked second device live in `helpers.ts`.
+- **Already done by the earlier pull requests:**
+  - the server stopping at a bad stored control entry;
+  - the queue's rules-version check;
+  - the join MAC and its two checks;
+  - the tab takeover's repeated block;
+  - the efficiency findings.
+- **Held out, with the reason:**
+  - `whoami()` returning hex ids: device ids are dashed everywhere the page sees them (`devices()`, `revokeDevice()`), so hex would swap one mismatch for another;
+  - deriving `has_password` from Django's unusable-password mark: it's the sign-in path, plus a migration, to save one column;
+  - `LogEntry.author` and `received_at`: never read, but worth keeping for looking into problems;
+  - recording "server misbehaved" or "needs attention" where the verdict is made: it needs a schema step and changes what reaches "needs attention", so it goes with that screen in 1c-2;
+  - one function for every check on an entry the server receives: the checks answer 400, 403 and 409 in that order, and merging them would change which answer comes first;
+  - `MIN_RULES_VERSION` stays in settings, next to `MAX_RULES_VERSION`, where tests override them;
+  - `requestJoin` parsing its link twice: parsing is cheap, and passing it along would add a function;
+  - a `currentDevice` on the device and a `may_write` on the server: each would have one caller;
+  - `syncAll` reusing `activeWorkspaces()`: that opens every copy before any sync starts, so one copy that fails to open would stop every workspace's sync, not just its own.
 
