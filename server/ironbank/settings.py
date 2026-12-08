@@ -125,8 +125,9 @@ SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_HTTPONLY = True
 REAUTH_WINDOW_SECONDS = 5 * 60  # sensitive actions (protocol.md, D6)
 # Changes written under an older content-rules version are refused (protocol.md, Rules versions). Raised in code
-# when a release changes the content rules; not a setting.
+# when a release changes the content rules; not a setting. MAX is the newest this release knows (content.ts).
 MIN_RULES_VERSION = 1
+MAX_RULES_VERSION = 1
 ALLOW_SIGNUPS_DEFAULT = os.environ.get("IRONBANK_ALLOW_SIGNUPS", "false").lower() == "true"
 
 # --- queue, cache, background work ----------------------------------------------

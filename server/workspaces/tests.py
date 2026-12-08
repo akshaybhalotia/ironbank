@@ -96,6 +96,13 @@ class LogTests(TestCase):
             r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2))
         self.assertEqual(r.json()["reason"], "rules_too_old")
 
+    def test_unknown_rules_version_refused(self):
+        # A made-up future version would stop every device for good (UpdateApp), so it never gets in.
+        r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2, rules=2**53 - 1))
+        self.assertEqual(r.json()["reason"], "rules_too_new")
+        content = (settings.BASE_DIR.parent / "client" / "src" / "content.ts").read_text()
+        self.assertIn(f"RULES_VERSION = {settings.MAX_RULES_VERSION};", content, "the newest version the app knows")
+
     def test_wrapped_key_returned_untouched(self):
         keys = self.c.get(f"/api/v1/workspaces/{self.ws}/keys").json()["keys"]
         self.assertEqual([k["epoch"] for k in keys], [0])

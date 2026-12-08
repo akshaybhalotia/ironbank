@@ -497,6 +497,7 @@ A data change is accepted only if all of these hold, judged by its position in t
 **Rules versions:**
 - **A newer `rules` number than the app knows:** the device stops applying changes and asks the user to update the app.
 - **The server's minimum:** the server refuses changes whose `rules` is below a configured minimum. Older apps can still read, but must update before writing.
+- **The server's maximum:** the server refuses changes whose `rules` is newer than the app it serves knows (`rules_too_new`). Otherwise a member could write a change with a made-up future version and stop every device for good.
 
 ### Detecting tampering by the server
 
