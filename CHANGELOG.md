@@ -22,6 +22,10 @@
     - a custom role with no scopes keeps no saved copy, like a viewer;
     - approving a device survives another tab taking over;
     - every endpoint reports a refused entry the same way, and malformed input gets a 400, not a 500.
+  - **Faster sync:**
+    - one edit takes 3 requests, and catching up 1 plus one per workspace, all at once;
+    - live updates reach only a workspace's members, and stop when their device is signed out;
+    - finished join requests, reset links, sent reminders and expired sessions are pruned daily.
   - **Leaving a workspace** works when the device is behind.
   - The design system (build step 1c-2, first part), for the screens to be built from:
     - **Tokens:** every colour, font and radius in one file, light and dark, with the twelve accents and 25 group colours.
