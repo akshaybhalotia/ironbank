@@ -8,7 +8,7 @@
     - inviting someone and approving a new device need a recent password check, like removing someone;
     - after a lost device, the password is checked before the account's keys are replaced;
     - one refused admission no longer stops due key rotations;
-    - failed sign-ins lock out an address, not the account, so nobody can lock someone else out;
+    - failed sign-ins are counted per address before the account's own, looser limit, so locking someone out takes many addresses;
     - the server believes a forwarded client address only from proxies on a private network (`IRONBANK_TRUSTED_PROXIES`);
     - a malformed log entry, or one naming another workspace, makes the workspace "can't verify" instead of stuck;
     - the server stops, rather than carrying on with wrong memberships, if a stored control entry ever fails the rules;

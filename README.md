@@ -109,7 +109,7 @@ Passkeys, the offline app, push notifications and the app's on-device storage al
   ```
   The size limit makes the proxy refuse an oversized upload before it reaches the app. Snapshots are at most 200 MB, and the app only checks that after receiving the whole body.
 - **[Tailscale](https://tailscale.com/kb/1312/serve):** `tailscale serve --bg 3000` serves it over HTTPS on your tailnet.
-- **A proxy on another machine:** change the `ports` line in `compose.yaml` to publish on an address that machine can reach. Only do this on a network you trust: the app trusts the proxy's "this was HTTPS" header.
+- **A proxy on another machine:** change the `ports` line in `compose.yaml` to publish on an address that machine can reach. Only do this on a network you trust: the app trusts the proxy's "this was HTTPS" header. If the proxy's address isn't a private one (a tailnet address, say), add it to `IRONBANK_TRUSTED_PROXIES`, or the app sees every client as the proxy, and per-address limits apply to everyone at once.
 
 With an `https://` address in `IRONBANK_URL`, the app marks cookies secure, sends HSTS and redirects plain HTTP. It refuses to start with an `http://` address other than `localhost`.
 
