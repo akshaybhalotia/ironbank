@@ -188,7 +188,9 @@ class HouseholdTests(TestCase):
         c = self.client_class()
         post(c, "signup", member.signup_payload())
         proof = wire.b64e(member.join_proof(self.ws, invite_id, secret))
-        self.assertEqual(post(c, f"workspaces/{self.ws}/invites/{invite_id}/request", {"proof": proof}).json()["status"], "waiting")
+        self.assertEqual(
+            post(c, f"workspaces/{self.ws}/invites/{invite_id}/request", {"proof": proof}).json()["status"], "waiting"
+        )
 
     def test_a_former_member_can_be_let_in_again(self):
         self.admit("spender")
@@ -231,7 +233,9 @@ class HouseholdTests(TestCase):
 
     def test_inviting_needs_a_recent_password_check(self):
         stale_reauth(self.ce)
-        invite = self.earner.control(self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, invite_pk=bytes(32))
+        invite = self.earner.control(
+            self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, invite_pk=bytes(32)
+        )
         self.assertEqual(self.append(self.ce, invite).json()["error"], "reauth_required")
 
     def test_non_earner_cannot_invite(self):

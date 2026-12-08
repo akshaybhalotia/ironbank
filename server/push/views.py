@@ -1,6 +1,5 @@
 import uuid
 
-
 from django.db import transaction
 
 from accounts.models import Device
