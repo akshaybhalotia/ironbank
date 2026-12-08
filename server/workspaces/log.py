@@ -98,8 +98,19 @@ def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_k
             WrappedKey.objects.update_or_create(workspace=workspace, epoch=epoch, user_id=user_id, defaults={"sealed": sealed})
 
 
+def _check_rules_version(envelope: bytes):
+    """protocol.md, Rules versions: too old to write, or newer than any app this server serves (which would stop
+    every device for good)."""
+    rules = wire.decode(envelope).get("rules")
+    if isinstance(rules, int) and rules < settings.MIN_RULES_VERSION:
+        raise projection.Invalid("rules_too_old", "this app is too old to write here; update it")
+    if isinstance(rules, int) and rules > settings.MAX_RULES_VERSION:
+        raise projection.Invalid("rules_too_new", "this server doesn't know that rules version")
+
+
 def check_queued(workspace_id: uuid.UUID, e: Incoming) -> projection.Change:
     """Check a change to be released later as if it were appended now. It's checked again at release."""
+    _check_rules_version(e.body)
     workspace = Workspace.objects.get(id=workspace_id)
     state = current_state(workspace)
     return projection.check_change(
@@ -141,9 +152,8 @@ def append(
                     row.control_type = wire.decode(e.body)["type"]
                     row.author = uuid.UUID(bytes=wire.decode(e.body)["signer"])
                 elif e.kind == LogEntry.CHANGE:
+                    _check_rules_version(e.body)
                     env_fields = wire.decode(e.body)
-                    if isinstance(env_fields.get("rules"), int) and env_fields["rules"] < settings.MIN_RULES_VERSION:
-                        raise projection.Invalid("rules_too_old", "this app is too old to write here; update it")
                     env_device = env_fields.get("device_id", b"")
                     last = device_seqs.get(env_device)
                     if last is None:

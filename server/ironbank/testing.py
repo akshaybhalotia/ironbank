@@ -98,11 +98,12 @@ class Member:
         device_seq=None,
         sign_with=None,
         queued=False,
+        rules=1,
     ) -> dict:
         epoch = max(self.keys[workspace_id]) if epoch is None else epoch
         env = {
             "v": 1,
-            "rules": 1,
+            "rules": rules,
             "change_id": uuid.uuid4().bytes,
             "workspace_id": workspace_id.bytes,
             "entity_type": entity_type,
