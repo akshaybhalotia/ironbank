@@ -25,6 +25,16 @@ async function join(earner: Device, ws: string, role: string) {
   return joiner;
 }
 
+test("one edit takes 3 requests, and catching up 1 plus one per workspace", opts, async () => {
+  const { earner, ws } = await household();
+  earner.device.requests.length = 0;
+  await earner.device.engine.renameWorkspace(ws, "Counted");
+  assert.deepEqual(earner.device.requests, ["GET workspaces/…/log", "POST workspaces/…/log", "GET workspaces/…/log"]);
+  earner.device.requests.length = 0;
+  await earner.device.engine.syncAll(); // the personal workspace and the household
+  assert.deepEqual(earner.device.requests.sort(), ["GET me", "GET workspaces/…/log", "GET workspaces/…/log"]);
+});
+
 test("sign up, then sign in on a second device with the password", opts, async () => {
   const { device: laptop, username, code } = await signedUp("owner");
   const [personal] = await laptop.engine.listWorkspaces();

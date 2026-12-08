@@ -32,6 +32,7 @@ export class Device {
   offline = false;
   failOnce: RegExp | null = null; // the next request to a matching path fails, as if the network dropped
   posts: { path: string; body: Json }[] = []; // what this device sent, to count attempts
+  requests: string[] = []; // every request, as "GET workspaces/…/log" (IDs and queries left out), to count them
 
   private constructor(engine: Engine) {
     this.engine = engine;
@@ -48,6 +49,7 @@ export class Device {
       }
       const path = new URL(url).pathname.replace("/api/v1/", "") + new URL(url).search;
       if (init?.method === "POST") device.posts.push({ path, body: typeof init.body === "string" ? JSON.parse(init.body) : null });
+      device.requests.push(`${init?.method ?? "GET"} ${new URL(url).pathname.replace("/api/v1/", "").replace(/[0-9a-f-]{36}/g, "…")}`);
       const res = await real(url, init);
       const rewrite = device.rewrite;
       if (!rewrite || !res.headers.get("content-type")?.includes("json")) return res;
