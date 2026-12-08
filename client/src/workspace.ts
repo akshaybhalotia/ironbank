@@ -118,31 +118,41 @@ export class Workspace {
   apply(entries: ServerEntry[], me: Me): { mine: number; attention: { code: string; seq: number }[] } {
     const result = { mine: 0, attention: [] as { code: string; seq: number }[] };
     let stop = null as Error | null;
-    this.db.transaction(() => {
-      for (const e of entries) {
-        if (e.seq !== this.appliedSeq + 1) {
-          stop = new Unverifiable(`the log skips from ${this.appliedSeq} to ${e.seq}`);
-          return;
-        }
-        try {
-          if (e.kind === "control") this.applyControl(e);
-          else {
-            const verdict = this.applyChange(e, me);
-            const author = verdict.author && wire.hex(verdict.author) === wire.hex(me.userId);
-            if (author) result.mine++;
-            if (author && verdict.code !== "accept") result.attention.push({ code: verdict.code, seq: e.seq });
-          }
-        } catch (err) {
-          if (err instanceof Unverifiable || err instanceof UpdateApp || err instanceof MissingKey || err instanceof NotSealedToYou) {
-            stop = err;
+    const before = { state: this.state, appliedSeq: this.appliedSeq, deviceSeqs: new Map(this.deviceSeqs) };
+    try {
+      this.db.transaction(() => {
+        for (const e of entries) {
+          if (e.seq !== this.appliedSeq + 1) {
+            stop = new Unverifiable(`the log skips from ${this.appliedSeq} to ${e.seq}`);
             return;
           }
-          throw err;
+          try {
+            if (e.kind === "control") this.applyControl(e);
+            else {
+              const verdict = this.applyChange(e, me);
+              const author = verdict.author && wire.hex(verdict.author) === wire.hex(me.userId);
+              if (author) result.mine++;
+              if (author && verdict.code !== "accept") result.attention.push({ code: verdict.code, seq: e.seq });
+            }
+          } catch (err) {
+            if (err instanceof Unverifiable || err instanceof UpdateApp || err instanceof MissingKey || err instanceof NotSealedToYou) {
+              stop = err;
+              return;
+            }
+            if (err instanceof wire.WireError) {
+              stop = new Unverifiable(`entry ${e.seq} is malformed`); // bad base64 or a missing field
+              return;
+            }
+            throw err;
+          }
+          this.appliedSeq = e.seq;
+          this.setMeta("applied_seq", e.seq);
         }
-        this.appliedSeq = e.seq;
-        this.setMeta("applied_seq", e.seq);
-      }
-    });
+      });
+    } catch (err) {
+      ({ state: this.state, appliedSeq: this.appliedSeq, deviceSeqs: this.deviceSeqs } = before); // the database rolled back
+      throw err;
+    }
     if (stop) throw stop;
     return result;
   }

@@ -113,6 +113,16 @@ test("a join without the invite link's key (an earner's device that skipped the 
   assert.match(got.reason, /bad_proof/);
 });
 
+test("a malformed entry: the workspace can't be verified, rather than stuck", opts, async () => {
+  const { earner, ws, reader } = await household();
+  await earner.device.engine.renameWorkspace(ws, "Next");
+  lieOnce(reader, (body) => {
+    changes(body)[0].envelope = "not base64!";
+  });
+  await reader.engine.sync(ws);
+  assert.equal((await workspace(reader, ws)).status, "unverifiable");
+});
+
 test("a replayed change is ignored", opts, async () => {
   const { earner, ws, reader } = await household();
   await earner.device.engine.renameWorkspace(ws, "First");
