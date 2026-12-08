@@ -220,7 +220,12 @@ export class Engine {
 
   private async stretchFor(username: string, password: string): Promise<{ authKey: Bytes; passwordKey: Bytes }> {
     const s = await this.api.post("salt", { username });
-    const [authKey, passwordKey] = wire.splitPassword(wire.stretchPassword(password, wire.b64d(s.salt), s.opslimit, s.memlimit));
+    const salt = wire.b64d(s.salt);
+    // T2b: a server that lowers these gets a password that's cheap to guess, so never go below protocol.md's minimum.
+    if (salt.length !== 16 || !(s.opslimit >= KDF.opslimit) || !(s.memlimit >= KDF.memlimit)) {
+      throw new Error("the server asked for weaker password settings than ironbank allows; it may have been tampered with");
+    }
+    const [authKey, passwordKey] = wire.splitPassword(wire.stretchPassword(password, salt, s.opslimit, s.memlimit));
     return { authKey, passwordKey };
   }
 
