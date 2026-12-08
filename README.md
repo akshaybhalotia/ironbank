@@ -126,6 +126,7 @@ Put settings in `.env` next to `compose.yaml`. Every setting has a default, so m
 | `VAPID_PRIVATE_KEY` | generated | The push-notification key. Generated once into the data volume if unset; losing it means devices re-subscribe |
 | `DJANGO_TIME_ZONE` | `UTC` | For logs only. Budget periods and due dates use each workspace's own time zone |
 | `DJANGO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
+| `IRONBANK_TRUSTED_PROXIES` | private addresses | Which proxies may say who the client is (`X-Forwarded-For`), as addresses or ranges separated by commas. The default suits a proxy on the same machine or network. Setting your proxy's own address is stricter. The proxy must replace the header, as Caddy does, or the client can make up its address and get past per-address limits |
 | `WEB_CONCURRENCY` | `2` | Web server processes. No hard limit, but going past your CPU cores gains nothing; the app warns on start if you do |
 | `CELERY_WORKER_CONCURRENCY` | `2` | Background-job processes. The jobs are small: 1 or 2 is plenty |
 | `REDIS_URL` | the bundled queue | Set by `compose.yaml` to the `redis` service (Valkey). Override only to use a Redis-compatible server of your own |
