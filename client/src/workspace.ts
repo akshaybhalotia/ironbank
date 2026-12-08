@@ -266,7 +266,7 @@ export class Workspace {
 
   // --- writing --------------------------------------------------------------------------------------------
 
-  control(me: Me, type: string, fields: wire.Fields): Entry {
+  control(me: Me, type: string, fields: wire.Fields): Entry & { kind: "control" } {
     const listed = this.state.members.get(wire.hex(me.userId))?.identityPk;
     const signer = me.nextIdentity && listed && wire.equal(listed, me.nextIdentity.pk) ? me.nextIdentity.sk : me.identitySk;
     const body = wire.encode({
