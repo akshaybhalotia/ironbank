@@ -164,7 +164,11 @@ class JoinFlowTests(TestCase):
 
     @mock.patch("push.send.to_user")
     def test_finished_requests_are_pruned_long_after(self, to_user):
-        post(self.ci, f"workspaces/{self.ws}/invites/{self.invite_id}/request", {"proof": wire.b64e(self.invitee.join_proof(self.ws, self.invite_id, self.secret))})
+        post(
+            self.ci,
+            f"workspaces/{self.ws}/invites/{self.invite_id}/request",
+            {"proof": wire.b64e(self.invitee.join_proof(self.ws, self.invite_id, self.secret))},
+        )
         prune()
         self.assertEqual(JoinRequest.objects.count(), 1, "kept while it can still matter")
         JoinRequest.objects.update(valid_until=timezone.now() - timedelta(days=91))
