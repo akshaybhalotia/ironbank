@@ -1,7 +1,7 @@
 """Workspace logs: create a household, append entries, read them back, fetch your wrapped keys."""
 
 import uuid
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
@@ -12,7 +12,7 @@ from nacl import hashlib as nacl_hashlib
 
 from accounts.views import _entry, require_recent_reauth
 from ironbank import live, wire
-from ironbank.http import ApiError, api, field
+from ironbank.http import ApiError, api, field, from_ms
 from push.tasks import nudge_earners
 
 from . import log as wslog
@@ -147,7 +147,7 @@ def queue(request, workspace_id):
             change = wslog.check_queued(workspace_id, e)
         except (projection.Invalid, wire.WireError) as err:
             raise wslog.Rejected(i, str(err), getattr(err, "code", "malformed")).api_error() from err
-        release_at = datetime.fromtimestamp(field(item, "release_at", int) / 1000, tz=UTC)
+        release_at = from_ms(field(item, "release_at", int))
         if not timezone.now() - timedelta(days=1) < release_at < timezone.now() + MAX_QUEUE_AHEAD:
             raise ApiError(400, "bad_field", "release_at must be within the next year", index=i)
         rows.append(
@@ -245,7 +245,7 @@ def join_request(request, workspace_id, invite_id):
         return {"status": jr.status, "valid_until": int(jr.valid_until.timestamp() * 1000)}
     workspace, invite = _open_invite(workspace_id, invite_id)
     now = timezone.now()
-    expires = datetime.fromtimestamp(invite.expires / 1000, tz=UTC)
+    expires = from_ms(invite.expires)
     if invite.used or expires < now:
         raise ApiError(410, "invite_expired", "This invite has expired, was used or was cancelled. Ask for a new one.")
     proof = field(request.data, "proof", bytes)

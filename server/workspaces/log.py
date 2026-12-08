@@ -172,6 +172,8 @@ def append(
                     _check_rules_version(e.body)
                     env_fields = wire.decode(e.body)
                     env_device = env_fields.get("device_id", b"")
+                    if not isinstance(env_device, bytes):
+                        env_device = b""  # check_change refuses it; it mustn't crash the lookup first
                     last = device_seqs.get(env_device)
                     if last is None:
                         last = (

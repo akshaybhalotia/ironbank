@@ -178,6 +178,18 @@ class HouseholdTests(TestCase):
         with self.assertRaises(wslog.Rejected, msg="a new member gets every epoch's key (D8)"):
             wslog._check_keys_complete(state, [(0, newcomer, b"")], {newcomer.bytes}, False, 0)
 
+    def test_the_largest_expiry_is_no_crash(self):
+        # 2^53-1 ms is a valid integer in an entry (rules-v1.json, encoding_edges), past what datetime holds.
+        invite_id, secret = uuid.uuid4(), os.urandom(16)
+        pk = bytes(invite_key(secret).verify_key)
+        invite = self.earner.control(self.ws, "invite", invite_id=invite_id.bytes, role="viewer", expires=2**53 - 1, invite_pk=pk)
+        self.assertEqual(self.append(self.ce, invite).status_code, 200)
+        member = Member("household-late-expiry")
+        c = self.client_class()
+        post(c, "signup", member.signup_payload())
+        proof = wire.b64e(member.join_proof(self.ws, invite_id, secret))
+        self.assertEqual(post(c, f"workspaces/{self.ws}/invites/{invite_id}/request", {"proof": proof}).json()["status"], "waiting")
+
     def test_a_former_member_can_be_let_in_again(self):
         self.admit("spender")
         r = self.append(self.ce, self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes))

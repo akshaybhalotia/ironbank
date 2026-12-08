@@ -172,7 +172,10 @@ def signup(request):
             dev = Device.objects.create(user=user, **device)
         except IntegrityError as e:
             raise ApiError(409, "conflict", "That device or username is already registered.") from e
-        _check_personal_entries(user, dev, entries)
+        try:
+            _check_personal_entries(user, dev, entries)
+        except wire.WireError as e:
+            raise ApiError(400, "bad_personal_workspace", "The personal workspace's entries are malformed.") from e
         try:
             wslog.append(ws_id, entries, [(0, user.id, wrapped)], create="personal", requester=user.id)
         except wslog.Rejected as e:
