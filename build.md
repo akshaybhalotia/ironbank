@@ -253,6 +253,7 @@ The screens, in two pull requests: first the design system the screens are built
 - For the screens PR, the engine gains:
   - sign-out that sends what's waiting first;
   - the app lock.
+- **Leaving catches up first.** A device that was behind couldn't leave: the server refused its entry as out of date. Tests written for the invite fix found it.
 
 ### Verified
 

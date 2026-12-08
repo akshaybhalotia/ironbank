@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Leaving a workspace** works when the device is behind.
   - The design system (build step 1c-2, first part), for the screens to be built from:
     - **Tokens:** every colour, font and radius in one file, light and dark, with the twelve accents and 25 group colours.
     - **Components:** buttons, forms, password strength, codes, notices, stamps and stickers, lists, panels, and sheets and dialogs, as plain CSS on native elements that works under the app's strict Content Security Policy.

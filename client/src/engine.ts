@@ -942,6 +942,7 @@ export class Engine {
 
   async leave(hex: string): Promise<void> {
     const ws = await this.ws(hex);
+    await this.pull(ws); // the entry names the last control entry it saw, so catch up first
     await this.post(`workspaces/${uuid(ws.id)}/log`, { entries: [ws.control(this.me(), "leave", {})] });
     this.dropWorkspace(hex);
   }
