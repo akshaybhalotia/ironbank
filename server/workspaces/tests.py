@@ -138,6 +138,17 @@ class HouseholdTests(TestCase):
         return post(client, f"workspaces/{self.ws}/log", {"entries": list(entries), **extra})
 
     def admit(self, role="spender"):
+        entries, wrapped = self.invite_and_join(role)
+        r = self.append(self.ce, *entries, wrapped_keys=wrapped)
+        assert r.status_code == 200, r.content
+        self.joiner.keys[self.ws] = {0: self.key0}
+        self.joiner.prev[self.ws] = self.earner.prev[self.ws]
+        r = self.append(self.cj, self.joiner.device_entry(self.ws))
+        assert r.status_code == 200, r.content
+        self.earner.prev[self.ws] = self.joiner.prev[self.ws]
+
+    def invite_and_join(self, role):
+        """An invite, the joiner's join through it, and their epoch-0 key."""
         invite_id, secret = uuid.uuid4(), os.urandom(16)
         invite = self.earner.control(
             self.ws, "invite", invite_id=invite_id.bytes, role=role, expires=1, invite_pk=bytes(invite_key(secret).verify_key)
@@ -151,20 +162,16 @@ class HouseholdTests(TestCase):
             exchange_pk=bytes(self.joiner.exchange.public_key),
             proof=self.joiner.join_proof(self.ws, invite_id, secret),
         )
-        r = self.append(
-            self.ce,
-            invite,
-            join,
-            wrapped_keys=[
-                {"epoch": 0, "user_id": str(self.joiner.user_id), "sealed": self.earner.seal_for(self.joiner, self.key0)}
-            ],
-        )
-        assert r.status_code == 200, r.content
-        self.joiner.keys[self.ws] = {0: self.key0}
-        self.joiner.prev[self.ws] = self.earner.prev[self.ws]
-        r = self.append(self.cj, self.joiner.device_entry(self.ws))
-        assert r.status_code == 200, r.content
-        self.earner.prev[self.ws] = self.joiner.prev[self.ws]
+        wrapped = {"epoch": 0, "user_id": str(self.joiner.user_id), "sealed": self.earner.seal_for(self.joiner, self.key0)}
+        return [invite, join], [wrapped]
+
+    def test_a_former_member_can_be_let_in_again(self):
+        self.admit("spender")
+        r = self.append(self.ce, self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes))
+        self.assertEqual(r.status_code, 200, r.content)
+        entries, wrapped = self.invite_and_join("viewer")
+        r = self.append(self.ce, *entries, wrapped_keys=wrapped)
+        self.assertEqual(r.status_code, 200, "their old copy of the key is replaced, in the batch that lets them in")
 
     def last_seq(self):
         return Workspace.objects.get(id=self.ws).last_seq

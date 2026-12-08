@@ -74,9 +74,10 @@ def _side_effects(workspace: Workspace, entries: list[Incoming]):
             JoinRequest.objects.filter(workspace=workspace, status=JoinRequest.WAITING).update(status=JoinRequest.VOID)
 
 
-def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_keys, requester, index: int):
+def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_keys, requester, index: int, joined: set):
     """Who may store a sealed workspace key for whom. Devices also check every key against the signed commitment
-    in create/rotate (protocol.md), so a planted key is caught; these rules stop members planting or clobbering them."""
+    in create/rotate (protocol.md), so a planted key is caught; these rules stop members planting or clobbering them.
+    `joined`: members (user id bytes) let in by a `join` in this batch."""
     if wrapped_keys and requester is None:
         raise Rejected(index, "keys need a signed-in sender", "not_allowed")
     for epoch, user_id, sealed in wrapped_keys:
@@ -90,9 +91,10 @@ def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_k
             # An earner hands keys to others (create, admit, rotate), but never replaces someone's existing copy.
             if not state.is_earner(requester.bytes):
                 raise Rejected(index, "only earners can hand out workspace keys", "earners_only")
-            if existing.exists():
+            if existing.exists() and user_id.bytes not in joined:
                 raise Rejected(index, "that member already has this key", "duplicate_id")
-            WrappedKey.objects.create(workspace=workspace, epoch=epoch, user_id=user_id, sealed=sealed)
+            # A former member let in again: their old copy is sealed to keys they may no longer have.
+            WrappedKey.objects.update_or_create(workspace=workspace, epoch=epoch, user_id=user_id, defaults={"sealed": sealed})
         else:
             # Your own copy you may replace, e.g. after replacing your keys (D7).
             WrappedKey.objects.update_or_create(workspace=workspace, epoch=epoch, user_id=user_id, defaults={"sealed": sealed})
@@ -188,5 +190,7 @@ def append(
         _sync_memberships(workspace, state)
         _side_effects(workspace, entries)
         live.publish_after_commit(workspace.id, seq)
-        _store_wrapped_keys(workspace, state, wrapped_keys, requester, len(entries))
+        bodies = [wire.decode(e.body) for e in entries if e.kind == LogEntry.CONTROL]
+        joined = {b["member"] for b in bodies if b["type"] == "join"}
+        _store_wrapped_keys(workspace, state, wrapped_keys, requester, len(entries), joined)
     return seqs
