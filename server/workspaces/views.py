@@ -5,7 +5,8 @@ from datetime import UTC, datetime, timedelta
 
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.http import FileResponse, Http404, JsonResponse, StreamingHttpResponse
+from asgiref.sync import sync_to_async
+from django.http import Http404, JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from nacl import hashlib as nacl_hashlib
 
@@ -373,7 +374,16 @@ def snapshot_file(request, workspace_id, seq):
     path = _snapshot_path(workspace_id, seq)
     if not Snapshot.objects.filter(workspace_id=workspace_id, seq=seq).exists() or not path.exists():
         raise Http404
-    return FileResponse(path.open("rb"), content_type="application/octet-stream")
+
+    async def chunks():
+        # An async iterator: under ASGI, Django reads a sync one (FileResponse's) wholly into memory first.
+        with path.open("rb") as f:
+            while chunk := await sync_to_async(f.read)(64 * 1024):
+                yield chunk
+
+    response = StreamingHttpResponse(chunks(), content_type="application/octet-stream")
+    response["Content-Length"] = str(path.stat().st_size)
+    return response
 
 
 # --- live updates ----------------------------------------------------------------------------------------

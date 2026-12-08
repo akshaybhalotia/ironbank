@@ -101,9 +101,13 @@ Passkeys, the offline app, push notifications and the app's on-device storage al
 - **[Caddy](https://caddyserver.com/)** gets a certificate automatically with this in its Caddyfile:
   ```
   ironbank.example.com {
+      request_body {
+          max_size 210MB
+      }
       reverse_proxy 127.0.0.1:3000
   }
   ```
+  The size limit makes the proxy refuse an oversized upload before it reaches the app. Snapshots are at most 200 MB, and the app only checks that after receiving the whole body.
 - **[Tailscale](https://tailscale.com/kb/1312/serve):** `tailscale serve --bg 3000` serves it over HTTPS on your tailnet.
 - **A proxy on another machine:** change the `ports` line in `compose.yaml` to publish on an address that machine can reach. Only do this on a network you trust: the app trusts the proxy's "this was HTTPS" header.
 
