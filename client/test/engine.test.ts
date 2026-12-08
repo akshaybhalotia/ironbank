@@ -35,6 +35,23 @@ test("one edit takes 3 requests, and catching up 1 plus one per workspace", opts
   assert.deepEqual(earner.device.requests.sort(), ["GET me", "GET workspaces/…/log", "GET workspaces/…/log"]);
 });
 
+test("with live updates on, as in the app: opening and an edit cost no more", opts, async () => {
+  const { earner, ws } = await household();
+  const stop = new AbortController();
+  earner.device.requests.length = 0;
+  const listening = earner.device.engine.live(stop.signal).catch(() => {});
+  await earner.device.engine.syncAll(); // opening: the stream's first frames arrive meanwhile
+  await new Promise((r) => setTimeout(r, 500));
+  await earner.device.engine.renameWorkspace(ws, "Counted live");
+  await new Promise((r) => setTimeout(r, 2500)); // the edit's own update comes back (this server polls every 2s)
+  stop.abort();
+  await listening;
+  const counted = earner.device.requests.filter((r) => r !== "GET stream").sort();
+  const opening = ["GET me", "GET workspaces/…/log", "GET workspaces/…/log"];
+  const edit = ["GET workspaces/…/log", "POST workspaces/…/log", "GET workspaces/…/log"];
+  assert.deepEqual(counted, [...opening, ...edit].sort());
+});
+
 test("sign up, then sign in on a second device with the password", opts, async () => {
   const { device: laptop, username, code } = await signedUp("owner");
   const [personal] = await laptop.engine.listWorkspaces();
