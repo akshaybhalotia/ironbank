@@ -210,7 +210,8 @@ class SnapshotTests(TestCase):
         self.assertEqual(self.upload(blob).json(), {"seq": 2})
         meta = self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots").json()["snapshot"]
         self.assertEqual((meta["seq"], meta["size"]), (2, len(blob)))
-        got = b"".join(self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots/2").streaming_content)
+        with self.assertWarns(Warning):  # this sync test client reads it whole; served over ASGI, it streams
+            got = b"".join(self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots/2"))
         self.assertEqual(got, blob)
 
     def test_bad_signature_refused(self):
