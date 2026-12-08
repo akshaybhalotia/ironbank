@@ -139,7 +139,7 @@ Only an earner's device can pass on the workspace keys (D1). So a new member wai
 - which workspaces exist, who is in each, and each member's role and scopes;
 - for every change: the workspace, row ID, author, device, entity type and action (for example "a spend was edited"), its size and when it happened;
 - when reminders and recurring entries are due (not what they say);
-- device counts, and when each device was last seen;
+- each user's devices: how many, their names, and when each was last seen;
 - IP addresses and the times people are active;
 - the number and size of encrypted blobs and snapshots.
 
@@ -552,7 +552,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 - **The server holds them** in a queue. At `release_at` it gives each one its `seq` and appends it to the log, as if it had just arrived.
 - **IDs:** each occurrence's `entity_id` is derived from the rule ID and the due date. Its `change_id` is new, as for any change. If a device posts the occurrence first, while offline, the released copy is a `create` for an entity that already exists, and devices ignore it.
 - **Queued changes have no `device_seq`**, so withdrawn or not-yet-released ones never look like gaps.
-- **Editing or deleting the rule** withdraws its queued items (a signed withdrawal) and queues new ones.
+- **Editing or deleting the rule** withdraws its queued items and queues new ones. Today a withdrawal is a plain request to the server, which could still release a withdrawn item. A signed withdrawal, which every device checks, comes with the recurring-entries client.
 - **Checking happens at release,** like any other change. A revoked device's queued items are dropped by the server. Any occurrence that turns out invalid at release (for example, its author had left) is ignored by every device. In both cases the next earner's device to sync queues them again under its own name, with new change IDs and the same entity IDs. When a member leaves, the rotation rewrites their queued items before release (D5).
 - **"Confirm first" rules** release a pending item, which a member confirms with a normal change.
 
@@ -565,6 +565,8 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 2. **The server stores** the ciphertext and the send time.
 3. **At the send time,** the server wraps the ciphertext in standard Web Push encryption for each of the member's subscriptions, and sends it.
 4. **The app's background worker** reads the notification private key from the device's storage, decrypts the text and shows it.
+
+**Not built yet: signing.** A sealed box doesn't say who sealed it, and notification public keys are readable, so the server could seal a notification of its own ("Your bank needs you to sign in again"). Before push is built, the sealed text will carry the writing member's signature, made with their identity key, and the background worker will check it against the member's key from the workspace's log before showing anything.
 
 **Constraints:**
 - Browsers require every push to show a visible notification, so no push is ever silent.
