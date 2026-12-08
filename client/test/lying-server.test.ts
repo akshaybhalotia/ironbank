@@ -121,6 +121,7 @@ test("a malformed entry: the workspace can't be verified, rather than stuck", op
   });
   await reader.engine.sync(ws);
   assert.equal((await workspace(reader, ws)).status, "unverifiable");
+  await assert.rejects(reader.engine.renameWorkspace(ws, "Queued forever?"), /can't be changed/, "no edits that could never be sent");
 });
 
 test("a replayed change is ignored", opts, async () => {

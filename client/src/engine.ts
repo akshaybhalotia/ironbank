@@ -760,7 +760,7 @@ export class Engine {
 
   // Record a change. It's sent with the next sync, so it works offline (protocol.md, Data changes).
   async write(hex: string, entityType: string, entityId: Bytes, action: "create" | "update" | "delete", fields: wire.Fields, sync = true): Promise<void> {
-    const ws = await this.open(hex);
+    const ws = await this.ws(hex); // not on a workspace that's gone or can't be verified: the change would never be sent
     this.me(); // unlocked
     const allowed = entityType === rules.PROFILE
       ? wire.hex(entityId) === this.userHex && action !== "delete" && rules.isMember(ws.state, this.userHex)
