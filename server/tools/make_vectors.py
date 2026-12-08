@@ -168,11 +168,6 @@ def _aead_box(key: bytes, nonce: bytes, message: bytes, ad: bytes) -> bytes:
     return nonce + bindings.crypto_aead_xchacha20poly1305_ietf_encrypt(message, ad, nonce, key)
 
 
-def _crockford(raw: bytes) -> str:
-    n, chars = int.from_bytes(raw, "big"), len(raw) * 8 // 5
-    return "".join(wire.CROCKFORD[(n >> (5 * i)) & 31] for i in reversed(range(chars)))
-
-
 def client_formats():
     """Formats only devices read (protocol.md, Formats only devices read). The server stores them as opaque bytes."""
     user_id, workspace_id = bytes.fromhex("33" * 16), bytes.fromhex("11" * 16)
@@ -229,13 +224,12 @@ def client_formats():
         "path": "/join/11111111-1111-1111-1111-111111111111/55555555-5555-5555-5555-555555555555",
         "fragment": f"{wire.b64e(secret)}.{wire.b64e(create_hash)}",
     }
-    code = _crockford(pairing_secret)
     out["pairing_link"] = {
         "secret": h(pairing_secret),
         "exchange_pk": h(exchange_pk),
         "path": "/pair",
         "fragment": f"{wire.b64e(pairing_secret)}.{wire.b64e(exchange_pk)}",
-        "code": "-".join(code[i : i + 4] for i in range(0, len(code), 4)),
+        "code": wire.crockford_text(pairing_secret),
     }
     return out
 

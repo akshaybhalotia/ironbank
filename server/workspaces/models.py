@@ -24,7 +24,6 @@ class LogEntry(models.Model):
     received_at = models.DateTimeField(auto_now_add=True)
 
     # Read from the signed bytes, for queries and enforcement.
-    control_type = models.CharField(max_length=16, blank=True)
     change_id = models.UUIDField(null=True, unique=True)
     author = models.UUIDField(null=True)
     device_id = models.UUIDField(null=True)

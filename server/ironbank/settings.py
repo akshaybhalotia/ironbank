@@ -1,6 +1,5 @@
 """Django settings. Every setting a self-hoster can change is read from the environment and documented in the README."""
 
-import logging
 import os
 from pathlib import Path
 from urllib.parse import urlsplit
@@ -166,4 +165,3 @@ LOGGING = {
     "handlers": {"console": {"class": "logging.StreamHandler"}},
     "root": {"handlers": ["console"], "level": LOG_LEVEL},
 }
-logging.getLogger(__name__).debug("settings loaded for %s", IRONBANK_ORIGIN)

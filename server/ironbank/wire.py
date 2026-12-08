@@ -134,12 +134,16 @@ def recovery_code_bytes(code: str) -> bytes:
     return n.to_bytes(20, "big")
 
 
+def crockford_text(raw: bytes) -> str:
+    n, size = int.from_bytes(raw, "big"), len(raw) * 8 // 5
+    chars = "".join(CROCKFORD[(n >> (5 * i)) & 31] for i in reversed(range(size)))
+    return "-".join(chars[i : i + 4] for i in range(0, size, 4))
+
+
 def recovery_code_text(raw: bytes) -> str:
     if len(raw) != 20:
         raise WireError("a recovery code holds 20 bytes")
-    n = int.from_bytes(raw, "big")
-    chars = "".join(CROCKFORD[(n >> (5 * i)) & 31] for i in reversed(range(32)))
-    return "-".join(chars[i : i + 4] for i in range(0, 32, 4))
+    return crockford_text(raw)
 
 
 def recovery_key(code: str) -> bytes:

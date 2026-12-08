@@ -1,6 +1,5 @@
 """Sign-up, sign-in and the account's locked key material (protocol.md, Signing up and signing in)."""
 
-import hashlib
 import hmac
 import re
 import time
@@ -59,21 +58,6 @@ def _set_password(user: User, data, umk_by_password: bytes | None, hashed: str):
     user.kdf_salt, user.kdf_opslimit, user.kdf_memlimit = _kdf(data)
     user.password = hashed
     user.umk_by_password, user.has_password = umk_by_password, True
-
-
-def _entry(data) -> wslog.Incoming:
-    kind = field(data, "kind")
-    if kind == "control":
-        return wslog.Incoming(kind, field(data, "body", bytes), field(data, "signature", bytes))
-    if kind == "change":
-        return wslog.Incoming(
-            kind,
-            field(data, "envelope", bytes),
-            field(data, "signature", bytes),
-            field(data, "nonce", bytes),
-            field(data, "ciphertext", bytes),
-        )
-    raise ApiError(400, "bad_field", "kind must be control or change", field="kind")
 
 
 def _device_for(user: User, device: dict) -> Device:
@@ -141,12 +125,12 @@ def signup(request):
     if User.objects.exists() and not ServerSettings.signups_open():  # checked again under the lock; this one is cheap
         raise ApiError(403, "signups_closed", "Sign-up is closed on this server. Ask its admin to open it.")
     username = _username(d)
-    salt_bytes, opslimit, memlimit = _kdf(d)
+    _kdf(d)  # refuse weak settings before the slow hash
     hashed = _password_hash(d)
     device = _device(d)
     personal = field(d, "personal_workspace", dict)
     ws_id = field(personal, "id", uuid.UUID)
-    entries = [_entry(e) for e in field(personal, "entries", list)]
+    entries = [wslog.incoming(e) for e in field(personal, "entries", list)]
     wrapped = field(personal, "wrapped_key", bytes)
 
     with transaction.atomic():
@@ -158,17 +142,13 @@ def signup(request):
         user = User(
             id=field(d, "user_id", uuid.UUID),
             username=username,
-            kdf_salt=salt_bytes,
-            kdf_opslimit=opslimit,
-            kdf_memlimit=memlimit,
             identity_pk=key32(d, "identity_pk"),
             exchange_pk=key32(d, "exchange_pk"),
             notify_pk=key32(d, "notify_pk"),
             private_bundle=field(d, "private_bundle", bytes),
-            umk_by_password=field(d, "umk_by_password", bytes),
             umk_by_recovery=field(d, "umk_by_recovery", bytes),
         )
-        user.password = hashed
+        _set_password(user, d, field(d, "umk_by_password", bytes), hashed)
         try:
             user.save()
             dev = Device.objects.create(user=user, **device)
@@ -265,7 +245,7 @@ def reset_signin(request):
     """
     d = request.data
     rate_limit("reset-ip", client_ip(request), limit=10, window_seconds=900)
-    token_hash = hashlib.sha256(field(d, "token").encode()).digest()
+    token_hash = SigninReset.digest(field(d, "token"))
     device = _device(d)
     hashed = _password_hash(d)
     with transaction.atomic():

@@ -23,9 +23,9 @@ class RuleVectorTests(TestCase):
     def test_pure_rules_match(self):
         for scenario in RULES["scenarios"]:
             got = projection.evaluate([decoded(e) for e in scenario["entries"]])
-            for i, (entry, (ok, code)) in enumerate(zip(scenario["entries"], got, strict=True)):
+            for i, (entry, code) in enumerate(zip(scenario["entries"], got, strict=True)):
                 with self.subTest(scenario=scenario["name"], entry=i + 1, note=entry["note"]):
-                    self.assertEqual("accept" if ok else code, entry["expect"])
+                    self.assertEqual(code, entry["expect"])
 
     def test_server_append_path_matches(self):
         """Feed each entry to the real append. In the vectors a refused entry still holds its place in the log (as if a

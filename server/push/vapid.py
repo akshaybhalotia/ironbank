@@ -7,23 +7,20 @@ from cryptography.hazmat.primitives import serialization
 from django.conf import settings
 from py_vapid import Vapid02, b64urlencode
 
+from ironbank import instance_secrets
+
+
+def _new_pem() -> str:
+    v = Vapid02()
+    v.generate_keys()
+    return v.private_pem().decode()
+
 
 @functools.cache
 def key() -> Vapid02:
     if os.environ.get("VAPID_PRIVATE_KEY"):
         return Vapid02.from_string(os.environ["VAPID_PRIVATE_KEY"])
-    path = settings.DATA_DIR / "secrets" / "vapid_private.pem"
-    path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
-    if not path.exists():
-        v = Vapid02()
-        v.generate_keys()
-        try:
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            with os.fdopen(fd, "wb") as f:
-                f.write(v.private_pem())
-        except FileExistsError:
-            pass
-    return Vapid02.from_file(str(path))
+    return Vapid02.from_pem(instance_secrets.stored(settings.DATA_DIR, "vapid_private.pem", _new_pem).encode())
 
 
 def public_key() -> str:

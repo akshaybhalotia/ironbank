@@ -1,8 +1,9 @@
 import time
 
 from django.contrib.auth import logout
-from django.http import JsonResponse
 from django.utils import timezone
+
+from .http import ApiError, error_response
 
 RENEW_EVERY = 24 * 3600
 
@@ -22,7 +23,7 @@ class RevokedDevice:
 
             if Device.objects.filter(id=device_id, user=user, revoked_at__isnull=False).exists():
                 logout(request)
-                return JsonResponse({"error": "device_revoked", "message": "This device was signed out."}, status=401)
+                return error_response(ApiError(401, "device_revoked", "This device was signed out."))
         return self.get_response(request)
 
 

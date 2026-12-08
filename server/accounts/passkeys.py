@@ -75,10 +75,7 @@ def _use(passkey: Passkey, credential: dict, challenge: bytes):
 
 
 def _find(credential: dict) -> Passkey:
-    try:
-        raw_id = base64url_to_bytes(field(credential, "rawId"))
-    except ValueError as e:
-        raise ApiError(400, "bad_field", "rawId must be base64url", field="rawId") from e
+    raw_id = field(credential, "rawId", bytes)
     passkey = Passkey.objects.filter(credential_id=raw_id).select_related("user").first()
     if not passkey:
         raise ApiError(401, "passkey_failed", "That passkey isn't registered here.")
