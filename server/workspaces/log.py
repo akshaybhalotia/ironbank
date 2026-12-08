@@ -163,6 +163,7 @@ def append(
         else:
             workspace = Workspace.objects.get(id=workspace_id)
             state = current_state(workspace)
+        before = state
         seq, seqs, device_seqs = workspace.last_seq, [], {}
         for i, e in enumerate(entries):
             seq += 1
@@ -211,7 +212,9 @@ def append(
         if any(e.kind == LogEntry.CONTROL for e in entries):  # only control entries change membership
             _sync_memberships(workspace, state)
         _side_effects(workspace, entries)
-        live.publish_after_commit(workspace.id, seq)
+        # Members before and after: someone removed hears of it, someone admitted hears of it.
+        told = {u for s in (before, state) for u, m in s.members.items() if m.active}
+        live.publish_after_commit(workspace.id, seq, [uuid.UUID(bytes=u) for u in told])
         bodies = [wire.decode(e.body) for e in entries if e.kind == LogEntry.CONTROL]
         joined = {b["member"] for b in bodies if b["type"] == "join"}
         _store_wrapped_keys(workspace, state, wrapped_keys, requester, len(entries), joined)

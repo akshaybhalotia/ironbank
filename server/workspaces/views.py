@@ -10,6 +10,7 @@ from django.http import Http404, JsonResponse, StreamingHttpResponse
 from django.utils import timezone
 from nacl import hashlib as nacl_hashlib
 
+from accounts.models import Device
 from accounts.views import _entry, require_recent_reauth
 from ironbank import live, wire
 from ironbank.http import ApiError, api, field, from_ms
@@ -390,7 +391,15 @@ async def stream(request):
     user = await request.auser()
     if not user.is_authenticated:
         return JsonResponse({"error": "not_signed_in"}, status=401)
-    response = StreamingHttpResponse(live.stream(user.id), content_type="text/event-stream")
+    device_id, session_key = await request.session.aget("device_id"), request.session.session_key
+
+    @sync_to_async
+    def still_allowed():
+        # The middleware checks every request, and a stream is one long request: so it's checked again as it runs.
+        revoked = Device.objects.filter(id=device_id, revoked_at__isnull=False).exists()
+        return request.session.exists(session_key) and not revoked
+
+    response = StreamingHttpResponse(live.stream(user.id, still_allowed), content_type="text/event-stream")
     response["Cache-Control"] = "no-cache"
     response["X-Accel-Buffering"] = "no"  # tell proxies not to buffer the stream
     return response

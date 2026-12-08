@@ -10,7 +10,7 @@ from django.conf import settings
 from django.core.cache import cache
 from django.test import TestCase, TransactionTestCase, override_settings
 
-from ironbank import wire
+from ironbank import live, wire
 from ironbank.testing import Member, invite_key
 
 from . import log as wslog
@@ -169,6 +169,19 @@ class HouseholdTests(TestCase):
         )
         wrapped = {"epoch": 0, "user_id": str(self.joiner.user_id), "sealed": self.earner.seal_for(self.joiner, self.key0)}
         return [invite, join], [wrapped]
+
+    def test_live_updates_go_to_members_only(self):
+        self.admit("spender")
+        live._publisher = None
+        remove = self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes)
+        with mock.patch("redis.Redis.from_url") as from_url, override_settings(REDIS_URL="redis://valkey"):
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.append(self.ce, remove).status_code, 200)
+        live._publisher = None
+        pipe = from_url.return_value.pipeline.return_value.__enter__.return_value
+        channels = sorted(call.args[0] for call in pipe.publish.call_args_list)
+        expected = sorted(f"ironbank:user:{m.user_id}" for m in (self.earner, self.joiner))
+        self.assertEqual(channels, expected, "each member once; the removed one hears of it too")
 
     def test_key_handouts_must_be_complete(self):
         self.admit("spender")
