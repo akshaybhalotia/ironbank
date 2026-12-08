@@ -11,7 +11,7 @@ from django.utils import timezone
 
 from accounts.models import Device, User
 from ironbank import wire
-from ironbank.testing import Member
+from ironbank.testing import Member, invite_key
 from push import tasks as push_tasks
 from push.models import Reminder
 
@@ -48,8 +48,9 @@ class HouseholdPermissionTests(TestCase):
                 "wrapped_keys": [self.wrap(self.earner, 0, self.key0)],
             },
         )
-        invite_id = uuid.uuid4()
-        invite = self.earner.control(self.ws, "invite", invite_id=invite_id.bytes, role="viewer", expires=1, secret_box=b"x")
+        invite_id, secret = uuid.uuid4(), os.urandom(16)
+        invite_pk = bytes(invite_key(secret).verify_key)
+        invite = self.earner.control(self.ws, "invite", invite_id=invite_id.bytes, role="viewer", expires=1, invite_pk=invite_pk)
         join = self.earner.control(
             self.ws,
             "join",
@@ -57,7 +58,7 @@ class HouseholdPermissionTests(TestCase):
             member=self.viewer.user_id.bytes,
             identity_pk=bytes(self.viewer.identity.verify_key),
             exchange_pk=bytes(self.viewer.exchange.public_key),
-            mac=bytes(32),
+            proof=self.viewer.join_proof(self.ws, invite_id, secret),
         )
         r = self.log(self.ce, invite, join, wrapped_keys=[self.wrap(self.viewer, 0, self.key0)])
         assert r.status_code == 200, r.content
@@ -78,7 +79,7 @@ class HouseholdPermissionTests(TestCase):
         self.earner.prev[self.ws] = self.viewer.prev[self.ws]
         r = self.log(
             self.ce,
-            self.earner.control(self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, secret_box=b"x"),
+            self.earner.control(self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, invite_pk=bytes(32)),
             wrapped_keys=[self.wrap(self.viewer, 0, os.urandom(32))],
         )
         self.assertEqual(r.json()["reason"], "duplicate_id")

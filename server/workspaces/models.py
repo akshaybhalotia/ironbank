@@ -85,7 +85,7 @@ class JoinRequest(models.Model):
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="join_requests")
     invite_id = models.UUIDField()
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="join_requests")
-    mac = models.BinaryField(max_length=32)
+    proof = models.BinaryField(max_length=64)  # signed with the invite link's key (protocol.md, Inviting someone)
     status = models.CharField(max_length=8, default=WAITING)
     created_at = models.DateTimeField(auto_now_add=True)
     valid_until = models.DateTimeField()

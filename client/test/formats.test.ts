@@ -34,15 +34,9 @@ test("the key bundle", () => {
   assert.deepEqual(f.openBundle(fromHex(v.umk), fromHex(v.user_id), box), bundle);
 });
 
-test("invite secret and role name boxes", () => {
-  const i = V.invite_secret_box;
-  const keys = new Map([[i.epoch, fromHex(i.workspace_key)]]);
-  const box = f.inviteSecretBox(fromHex(i.workspace_key), i.epoch, fromHex(i.workspace_id), fromHex(i.invite_id), fromHex(i.secret), fromHex(i.nonce));
-  assert.equal(hex(box), i.box);
-  assert.equal(hex(f.openInviteSecretBox(keys, fromHex(i.workspace_id), fromHex(i.invite_id), box)), i.secret);
-  assert.throws(() => f.openInviteSecretBox(new Map(), fromHex(i.workspace_id), fromHex(i.invite_id), box), f.FormatError);
-
+test("role name box", () => {
   const r = V.role_name_box;
+  const keys = new Map([[r.epoch, fromHex(r.workspace_key)]]);
   const rbox = f.roleNameBox(fromHex(r.workspace_key), r.epoch, fromHex(r.workspace_id), fromHex(r.role_id), r.name, fromHex(r.nonce));
   assert.equal(hex(rbox), r.box);
   assert.equal(f.openRoleNameBox(keys, fromHex(r.workspace_id), fromHex(r.role_id), rbox), r.name);

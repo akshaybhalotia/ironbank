@@ -62,9 +62,13 @@ test("control entry: body, hash, signature", () => {
   assert.equal(hex(sodium.crypto_scalarmult_base(fromHex(c.exchange_secret))), c.body_fields.exchange_pk);
 });
 
-test("join and pairing MACs", () => {
-  const j = V.join_mac;
-  assert.equal(hex(w.joinMac(fromHex(j.invite_secret), fromHex(j.identity_pk), fromHex(j.exchange_pk))), j.mac);
+test("join proof and pairing MAC", () => {
+  const j = V.join_proof;
+  const invite = sodium.crypto_sign_seed_keypair(w.inviteSeed(fromHex(j.invite_secret)));
+  assert.equal(hex(invite.publicKey), j.invite_pk);
+  const input = w.joinSigningInput(fromHex(j.workspace_id), fromHex(j.invite_id), fromHex(j.identity_pk), fromHex(j.exchange_pk));
+  assert.equal(hex(input), j.signing_input);
+  assert.equal(hex(sodium.crypto_sign_detached(input, invite.privateKey)), j.proof);
   const p = V.pairing_mac;
   assert.equal(hex(w.pairingMac(fromHex(p.pairing_secret), fromHex(p.payload))), p.mac);
 });

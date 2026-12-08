@@ -123,10 +123,15 @@ class KeyCommitmentTests(SimpleTestCase):
 
 
 class MacTests(SimpleTestCase):
-    def test_join_mac(self):
-        v = VECTORS["join_mac"]
-        got = wire.join_mac(*(bytes.fromhex(v[k]) for k in ("invite_secret", "identity_pk", "exchange_pk")))
-        self.assertEqual(got.hex(), v["mac"])
+    def test_join_proof(self):
+        v = VECTORS["join_proof"]
+        invite_key = signing.SigningKey(wire.invite_seed(bytes.fromhex(v["invite_secret"])))
+        self.assertEqual(bytes(invite_key.verify_key).hex(), v["invite_pk"])
+        signed = wire.join_signing_input(
+            *(bytes.fromhex(v[k]) for k in ("workspace_id", "invite_id", "identity_pk", "exchange_pk"))
+        )
+        self.assertEqual(signed.hex(), v["signing_input"])
+        self.assertEqual(invite_key.sign(signed).signature.hex(), v["proof"])
 
     def test_pairing_mac(self):
         v = VECTORS["pairing_mac"]

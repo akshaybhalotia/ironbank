@@ -99,7 +99,7 @@ New members receive every past workspace key, so they can read the whole history
 
 ### D9. Valid join requests are admitted automatically
 
-Only an earner's device can check an invite's secret and pass on the workspace keys (D1). So a new member waits until an earner's device next opens ironbank.
+Only an earner's device can pass on the workspace keys (D1). So a new member waits until an earner's device next opens ironbank.
 - That device admits them automatically, with no confirmation step, because creating the invite already was the earner's decision.
 - The invitee sees "Waiting to be let in", and the earners get a push with no details.
 - A request made before the invite expires stays valid for 7 more days, unless the invite is cancelled first (see Inviting someone).
@@ -163,7 +163,7 @@ Every primitive comes from libsodium (WebAssembly, sumo build). I checked that e
 | Encrypting data | `crypto_aead_xchacha20poly1305_ietf_*` | XChaCha20-Poly1305 with associated data |
 | Large blobs (snapshots, exports) | `crypto_secretstream_xchacha20poly1305_*` | Streamed XChaCha20-Poly1305 |
 | Wrapping a key for someone's public key | `crypto_box_seal` / `crypto_box_seal_open` | X25519 + XSalsa20-Poly1305 |
-| Signatures | `crypto_sign_detached` / `crypto_sign_verify_detached` | Ed25519 |
+| Signatures | `crypto_sign_seed_keypair` / `crypto_sign_detached` / `crypto_sign_verify_detached` | Ed25519 |
 | Hashes, fingerprints, MACs | `crypto_generichash` | BLAKE2b, keyed when it's a MAC |
 
 **Rules:**
@@ -183,9 +183,10 @@ Every primitive comes from libsodium (WebAssembly, sumo build). I checked that e
 | Recovery key | `kdf(hash("ironbank/recovery/v1" ‖ code_bytes), 1, "ib_recov")`. The code's 32 characters decode to 20 bytes |
 | Control entry | `body` (canonical CBOR with `v`, `type`, `workspace_id`, `signer`, `time`, and `prev` on everything but `create`), signed over `"ironbank/control/v1" ‖ body`. Its hash is `hash("ironbank/control-hash/v1" ‖ body)` |
 | Data change | Signature over `"ironbank/change/v1" ‖ envelope ‖ nonce ‖ ciphertext`; the envelope is the AEAD's associated data |
-| Join MAC | `hash("ironbank/join/v1" ‖ identity_pk ‖ exchange_pk)` keyed with `hash("ironbank/invite-key/v1" ‖ invite_secret)` |
 | Pairing MAC | `hash("ironbank/pairing/v1" ‖ payload)` keyed with `hash("ironbank/pairing-key/v1" ‖ pairing_secret)`. The payload is the new device's exchange key, then the sealed UMK on the way back |
 | Key replacement proof | The new identity key signs `"ironbank/replace-keys/v1" ‖ workspace_id ‖ old_identity_pk ‖ new_identity_pk ‖ new_exchange_pk` |
+| Invite key | The Ed25519 key pair whose seed is `hash("ironbank/invite-key/v1" ‖ invite_secret)`. The `invite` entry carries only its public key, `invite_pk` |
+| Join proof | The invite key signs `"ironbank/join/v1" ‖ workspace_id ‖ invite_id ‖ identity_pk ‖ exchange_pk` |
 | Key commitment | `hash("ironbank/key-commitment/v1" ‖ workspace_id ‖ epoch (4 bytes, big-endian) ‖ key)`, carried in `create` (epoch 0) and `rotate` |
 | Snapshot | The uploading device signs `"ironbank/snapshot/v1" ‖ workspace_id ‖ seq (8 bytes, big-endian) ‖ epoch (4 bytes) ‖ hash(encrypted file)` |
 
@@ -198,7 +199,6 @@ The server stores these as opaque bytes. Each box is `nonce (24 random bytes) �
 | Locked master key (`umk_by_password`, `umk_by_recovery`) | box(`password_key` or the recovery key, UMK, ad = `"ironbank/umk-by-password/v1"` or `"ironbank/umk-by-recovery/v1"` ‖ user ID) |
 | Key bundle (`private_bundle`) | box(UMK, canonical CBOR `{v: 1, identity_seed, exchange_sk, notify_sk, recovery_code}`, ad = `"ironbank/key-bundle/v1"` ‖ user ID). The identity key is kept as its 32-byte Ed25519 seed |
 | Wrapped workspace key | `crypto_box_seal(key, member's exchange key)`, checked against the key commitment |
-| Invite secret (`secret_box` in `invite`) | epoch (4 bytes, big-endian) ‖ box(workspace key of that epoch, the 16-byte secret, ad = `"ironbank/invite-secret/v1"` ‖ workspace ID ‖ invite ID) |
 | Custom role name (`name_box` in `define-role`) | epoch (4 bytes) ‖ box(workspace key of that epoch, the name in UTF-8, ad = `"ironbank/role-name/v1"` ‖ workspace ID ‖ role ID) |
 | Pairing hand-over (`sealed_umk`) | `crypto_box_seal(UMK, new device's exchange key)`, with the pairing MAC over it |
 | Invite link | `https://<server>/join/<workspace-id>/<invite-id>#<secret>.<create-hash>`: IDs as UUIDs, the rest base64url |
@@ -362,8 +362,8 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 | Entry | Contents | Signed by |
 |---|---|---|
 | `create` | Workspace ID, `kind` (`personal` or `household`), the creator's identity and exchange public keys, and the commitment to the first workspace key. The creator is the first earner | The creator |
-| `invite` | Invite ID, offered role, expiry, and the invite secret encrypted with the workspace key. Refused while a rotation is due | An earner |
-| `join` | The new member's identity and exchange public keys, the invite ID, and a MAC over those keys keyed with the invite secret | The admitting earner |
+| `invite` | Invite ID, offered role, expiry, and the invite key's public half (`invite_pk`). The secret it comes from is only in the link | An earner |
+| `join` | The new member's identity and exchange public keys, the invite ID, and the join proof: those keys signed with the invite key | The admitting earner |
 | `role` | Member and their new role: a preset (`viewer`, `spender`, `earner`) or a custom role's ID | An earner |
 | `define-role` | A custom role: its ID, its scopes (`entity:action`), and its name encrypted with the workspace key | An earner |
 | `remove` / `leave` | Member | An earner, or the member themselves |
@@ -378,7 +378,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 
 **A personal workspace** takes viewers only. Its owner stays its earner and can't leave or be removed.
 
-**Devices check every control entry from `create` onwards.** That covers the signatures, the signer's role at that point, and the MAC on each `join`. They can check the MAC because the invite secret is in the `invite` entry, encrypted with the workspace key.
+**Devices check every control entry from `create` onwards.** That covers the signatures, the signer's role at that point, and the proof on each `join`, against the `invite_pk` in its `invite`. The server checks the proof too, since it needs no secret.
 
 **If the checks fail,** the workspace shows "can't verify this workspace; the server may have been tampered with" and stops applying changes.
 
@@ -386,7 +386,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 
 ### Inviting someone (D1)
 
-1. **An earner creates the invite.** Their device makes a random 128-bit secret and posts an `invite` entry. It then builds a link: `https://<server>/join/<workspace-id>/<invite-id>#<secret>.<create-hash>` (see [Formats only devices read](#formats-only-devices-read)).
+1. **An earner creates the invite.** Their device makes a random 128-bit secret, derives the invite key from it, and posts an `invite` entry with only the key's public half. It then builds a link: `https://<server>/join/<workspace-id>/<invite-id>#<secret>.<create-hash>` (see [Formats only devices read](#formats-only-devices-read)).
    - `create-hash` is the hash of the workspace's `create` entry.
    - Browsers never send the part after `#` to the server.
    - The link is shared by any means, such as in person or by message.
@@ -396,10 +396,10 @@ Every control entry is signed with an identity key, under the label `ironbank/co
    - checks that it contains this `invite`.
 
    A workspace the server made up fails this check, so the invitee is never fooled.
-3. **The invitee asks to join.** Their device MACs its identity and exchange public keys with the secret and posts a join request.
-4. **An earner's device admits them automatically (D9).** The first earner's device to open ironbank after the request arrives does this without asking, since an earner already chose to invite this person by creating the link. Any earner's device can do it, because each can decrypt the secret from the `invite` entry. That device:
-   - checks the MAC, which proves the keys came from someone holding the link, not from the server;
-   - posts the `join` entry;
+3. **The invitee asks to join.** Their device derives the invite key from the secret in the link, signs its identity and exchange public keys with it (the join proof), and posts a join request. The server checks the proof, so nobody without the link can take the invite's one request.
+4. **An earner's device admits them automatically (D9).** The first earner's device to open ironbank after the request arrives does this without asking, since an earner already chose to invite this person by creating the link. Any earner's device can do it, since the check needs only the `invite` entry. That device:
+   - checks the proof against `invite_pk`, which shows the keys came from someone holding the link, not from the server or a member;
+   - posts the `join` entry, proof included, so the server and every device check it again;
    - seals the workspace keys to the new member's exchange key, for every past epoch (D8).
 
 **While they wait:**
@@ -407,11 +407,11 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 - **The workspace's earners get a push with no details:** "Someone is waiting to join one of your workspaces." The server knows a request is waiting, but can't name the workspace or the person, since those are encrypted. The app shows the details once it's opened.
 - **Join requests don't go stale.** A request made before the invite expires stays valid for 7 more days, so an earner who opens the app late doesn't break it. The exception is a cancelled invite (next).
 
-**Cancelling open invites:** an invite's secret is encrypted with the workspace key of its time, so anyone who held that key can read it.
-- **So these cancel every open invite:** a `remove`, a `leave`, a `replace-keys`, a `revoke-device` reported lost, and a `rotate`. Without this, a member who was removed, or whoever has a lost device, could read an open invite's secret, ask to join under a new account, and be admitted automatically (D9) with every key (D8), the new one included.
-- **No invite while a rotation is due:** its secret would be under the key the departed member still holds. An earner's device catches up and makes the due rotation before it invites anyone.
+**Only the link holds an invite's secret.** The log has just the invite key's public half, so reading the log, even with every workspace key, doesn't let anyone use an open invite. Whoever made or saw the link still can, so:
+- **These cancel every open invite:** a `remove`, a `leave`, a `replace-keys`, and a `revoke-device` reported lost. Without this, a member who was removed, or whoever has a lost device or a stolen identity key, could use a link they had seen under a new account, and be admitted automatically (D9) with every key (D8), the new one included.
+- **A rotation cancels nothing,** and inviting doesn't wait for a due one: no workspace key protects an invite.
 - **Who's waiting is told:** the server marks waiting requests for a cancelled invite as void, so the invitee sees that it was cancelled. The link stops working.
-- **Every device enforces it,** as a validity rule (`invite_unusable`, `rotation_due`), so an earner's device never admits anyone through a cancelled invite, whatever the server lists.
+- **Every device enforces it,** as a validity rule (`invite_unusable`), so an earner's device never admits anyone through a cancelled invite, whatever the server lists.
 
 **Limits on the link:** whoever opens an unused link first takes the seat. Invites expire after 7 days and work once.
 
@@ -479,8 +479,7 @@ A data change is accepted only if all of these hold, judged by its position in t
 
 **What a device does when a check fails:**
 - **The workspace stops, as "can't verify this workspace"**, when:
-  - a control entry breaks a rule;
-  - a `join`'s MAC doesn't check against the invite's secret;
+  - a control entry breaks a rule, such as a `join` whose proof doesn't verify against its invite's key;
   - a workspace key doesn't match its signed commitment;
   - `seq` skips a number;
   - the `create` isn't the one an invite link named.
@@ -504,7 +503,7 @@ A data change is accepted only if all of these hold, judged by its position in t
 | Server action | Detected? |
 |---|---|
 | Altering a change, its envelope or its signature | Yes: the signature fails |
-| Inserting a change, member or device of its own | Yes: no valid signature from a member, and no `join` matching an invite secret |
+| Inserting a change, member or device of its own | Yes: no valid signature from a member, and no `join` signed with an invite's key |
 | Replaying an old change | Yes: repeated `change_id` |
 | Dropping one change from a device whose later changes to the same workspace arrive | Yes: a gap in that device's `device_seq`. Shown as "a change from one of this member's devices is missing" |
 | Moving an entry before or after a membership or device event, to change whether it's valid | Partly: it can only pick from orders consistent with each device's `device_seq` and `seen_seq`, but within that it chooses |
@@ -533,7 +532,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 
 **When it happens:** when a member leaves or is removed, under D7 when a device is reported lost or stolen, and when an earner chooses "rotate now".
 
-**A rotation is due** after a `remove`, `leave`, `replace-keys`, or a `revoke-device` reported lost, until the next `rotate`. Every earner's device makes a due rotation as soon as it syncs, whoever caused it. So when a non-earner leaves or replaces their keys, an earner's device rotates for them. A due rotation needs no fresh password check (D6): it only protects. Choosing "rotate now" is still a sensitive action. While a rotation is due, nobody can be invited, and the due events cancel any invite that was open (see Inviting someone).
+**A rotation is due** after a `remove`, `leave`, `replace-keys`, or a `revoke-device` reported lost, until the next `rotate`. Every earner's device makes a due rotation as soon as it syncs, whoever caused it. So when a non-earner leaves or replaces their keys, an earner's device rotates for them. A due rotation needs no fresh password check (D6): it only protects. Choosing "rotate now" is still a sensitive action. The events that make a rotation due also cancel any invite that was open (see Inviting someone).
 
 1. **An earner's device makes the next epoch's key.** It seals that key to every remaining member's exchange key, and posts a `rotate` entry. Any earner's device can do this, including the removing earner's.
 2. **New changes use the new epoch.**
@@ -609,7 +608,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 4. **A malicious member.** They can read what they have access to, and upload a wrong snapshot (caught by "verify this workspace").
 5. **A stolen, unlocked device.** The device lock is the protection. D6 and D7 limit what a thief can do.
 6. **Offline password guessing.** Anyone with the server's data can guess passwords, at Argon2id's cost per guess. Hence the minimum strength.
-7. **Invite links.** Whoever opens an unused invite link first takes the seat. A removal, a departure, a lost device, replaced keys or a rotation cancels every open invite, so a departed member can't come back through one.
+7. **Invite links.** Whoever opens an unused invite link first takes the seat. Only the link holds the invite's secret, so nobody can use an open invite from the log, members included. A removal, a departure, a lost device or replaced keys cancels every open invite, so a departed member who saw a link can't come back through it.
 8. **A false "revoked".** A server that says a device was revoked makes it wipe its copy, unsent changes included. The account and everything already synced are unaffected. A revoked device has no session left to read the signed `revoke-device` entry with, so it takes the server's word.
 9. **Workspaces the server says you're in.** A device trusts the server's list of the account's workspaces. It verifies each one fully, but a server could build a workspace of its own and admit the account to it with an invite it made itself. Joining by a link is safe, because the link names the workspace.
 

@@ -125,7 +125,7 @@ export class Workspace {
           return;
         }
         try {
-          if (e.kind === "control") this.applyControl(e, me);
+          if (e.kind === "control") this.applyControl(e);
           else {
             const verdict = this.applyChange(e, me);
             const author = verdict.author && wire.hex(verdict.author) === wire.hex(me.userId);
@@ -147,7 +147,7 @@ export class Workspace {
     return result;
   }
 
-  private applyControl(e: ServerEntry, me: Me): void {
+  private applyControl(e: ServerEntry): void {
     const body = wire.b64d(e.body!);
     const signature = wire.b64d(e.signature);
     let next: rules.State;
@@ -160,20 +160,6 @@ export class Workspace {
     const fields = wire.decode(body);
     if (fields.type === "create" && this.expectedCreateHash && !wire.equal(next.createHash!, this.expectedCreateHash)) {
       throw new Unverifiable("this isn't the workspace the invite link was for");
-    }
-    if (fields.type === "join") {
-      // D1: the joiner's keys must come from someone holding the invite's secret, not from the server.
-      const invite = this.state.invites.get(wire.hex(fields.invite_id as Bytes))!;
-      const boxEpoch = invite.secretBox.length >= 4 ? new DataView(invite.secretBox.buffer, invite.secretBox.byteOffset, 4).getUint32(0) : 0;
-      if (boxEpoch <= this.state.epoch && !this.key(boxEpoch, me)) throw new MissingKey(`no key for epoch ${boxEpoch}`);
-      let secret: Bytes;
-      try {
-        secret = f.openInviteSecretBox(this.keyMap(me), this.id, fields.invite_id as Bytes, invite.secretBox);
-      } catch {
-        throw new Unverifiable(`can't open the secret of the invite used at ${e.seq}`);
-      }
-      const mac = wire.joinMac(secret, fields.identity_pk as Bytes, fields.exchange_pk as Bytes);
-      if (!wire.equal(mac, fields.mac as Bytes)) throw new Unverifiable(`someone joined at ${e.seq} without the invite's secret`);
     }
     this.db.exec({ sql: "insert into control values (?, ?, ?)", bind: [e.seq, body, signature] });
     this.state = next;

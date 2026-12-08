@@ -81,7 +81,7 @@ test("a member the server inserted: the workspace can't be verified", opts, asyn
     const signer = env(changes(body)[0]).author as Uint8Array;
     const join = wire.encode({
       v: 1, type: "join", workspace_id: wire.fromHex(ws), signer, time: Date.now(), prev: new Uint8Array(32),
-      invite_id: f.newId(), member: f.newId(), identity_pk: intruder.publicKey, exchange_pk: f.random(32), mac: f.random(32),
+      invite_id: f.newId(), member: f.newId(), identity_pk: intruder.publicKey, exchange_pk: f.random(32), proof: f.random(64),
     });
     append(body, { kind: "control", body: wire.b64e(join), signature: wire.b64e(sodium.crypto_sign_detached(wire.controlSigningInput(join), intruder.privateKey)) });
   });
@@ -89,29 +89,28 @@ test("a member the server inserted: the workspace can't be verified", opts, asyn
   assert.equal((await workspace(reader, ws)).status, "unverifiable");
 });
 
-test("a join without the invite's secret (an earner's device that skipped the check): can't be verified", opts, async () => {
+test("a join without the invite link's key (an earner's device that skipped the check): refused, and can't be verified", opts, async () => {
   const { earner, joiner, ws } = await household();
   const outsider = await signedUp("outsider");
-  // The earner's device signs an invite, then a join for someone with a made-up MAC. The server can't tell.
+  // The earner's device signs an invite, then a join for someone whose proof isn't from the link.
   const e = earner.device.engine as any;
   const w = await e.open(ws);
   const inviteId = f.newId();
-  const epoch = w.state.epoch;
   await e.postControl(w, () => ({
     type: "invite",
-    fields: { invite_id: inviteId, role: "viewer", expires: Date.now() + 86400000, secret_box: f.inviteSecretBox(w.key(epoch, e.me()), epoch, w.id, inviteId, f.random(16)) },
+    fields: { invite_id: inviteId, role: "viewer", expires: Date.now() + 86400000, invite_pk: sodium.crypto_sign_keypair().publicKey },
   }));
   const o = outsider.device.engine as any;
-  await e.post(`workspaces/${f.uuidText(w.id)}/log`, {
-    entries: [w.control(e.me(), "join", {
-      invite_id: inviteId, member: o.account.user_id, identity_pk: sodium.crypto_sign_seed_keypair(o.account.identity_seed).publicKey,
-      exchange_pk: o.me().exchangePk, mac: f.random(32),
-    })],
+  const join = w.control(e.me(), "join", {
+    invite_id: inviteId, member: o.account.user_id, identity_pk: sodium.crypto_sign_seed_keypair(o.account.identity_seed).publicKey,
+    exchange_pk: o.me().exchangePk, proof: f.random(64),
   });
+  await assert.rejects(e.post(`workspaces/${f.uuidText(w.id)}/log`, { entries: [join] }), /invite link's key/, "the server refuses it");
+  lieOnce(joiner.device, (body) => append(body, join)); // a server that lets it in anyway
   await joiner.device.engine.sync(ws);
   const got = await workspace(joiner.device, ws);
   assert.equal(got.status, "unverifiable");
-  assert.match(got.reason, /without the invite's secret/);
+  assert.match(got.reason, /bad_proof/);
 });
 
 test("a replayed change is ignored", opts, async () => {
@@ -215,7 +214,7 @@ test("a join request the server made up is never admitted", opts, async () => {
     if (!path.endsWith("/join-requests")) return;
     body.requests.push({
       invite_id: f.uuidText(f.parseInviteLink(link).inviteId), user_id: f.uuidText(o.account.user_id), username: "outsider",
-      identity_pk: wire.b64e(sodium.crypto_sign_seed_keypair(o.account.identity_seed).publicKey), exchange_pk: wire.b64e(o.me().exchangePk), mac: wire.b64e(f.random(32)),
+      identity_pk: wire.b64e(sodium.crypto_sign_seed_keypair(o.account.identity_seed).publicKey), exchange_pk: wire.b64e(o.me().exchangePk), proof: wire.b64e(f.random(64)),
     });
   };
   await earner.device.engine.syncAll();

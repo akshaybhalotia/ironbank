@@ -125,13 +125,20 @@ def main():
         "signature": h(identity_key.sign(wire.control_signing_input(body)).signature),
     }
 
-    # Invite join MAC and device pairing MAC
-    invite_secret = seed(5)[:16]
-    vectors["join_mac"] = {
+    # An invite's signing key, from the link's secret, and the join request it signs; then the device pairing MAC
+    invite_secret, invite_id = seed(5)[:16], bytes.fromhex("55" * 16)
+    invite_key = signing.SigningKey(wire.invite_seed(invite_secret))
+    workspace_id = envelope_fields["workspace_id"]
+    join_input = wire.join_signing_input(workspace_id, invite_id, bytes(identity_key.verify_key), bytes(exchange_key.public_key))
+    vectors["join_proof"] = {
         "invite_secret": h(invite_secret),
+        "invite_pk": h(bytes(invite_key.verify_key)),
+        "workspace_id": h(workspace_id),
+        "invite_id": h(invite_id),
         "identity_pk": h(bytes(identity_key.verify_key)),
         "exchange_pk": h(bytes(exchange_key.public_key)),
-        "mac": h(wire.join_mac(invite_secret, bytes(identity_key.verify_key), bytes(exchange_key.public_key))),
+        "signing_input": h(join_input),
+        "proof": h(invite_key.sign(join_input).signature),
     }
     pairing_secret = seed(6)[:15]
     vectors["pairing_mac"] = {
@@ -200,19 +207,6 @@ def client_formats():
         "box": h(_aead_box(umk, nonce, plain, ad)),
     }
 
-    invite_id, secret = bytes.fromhex("55" * 16), seed(28)[:16]
-    ad = b"ironbank/invite-secret/v1" + workspace_id + invite_id
-    out["invite_secret_box"] = {
-        "workspace_id": h(workspace_id),
-        "invite_id": h(invite_id),
-        "epoch": epoch,
-        "workspace_key": h(workspace_key),
-        "secret": h(secret),
-        "nonce": h(nonce),
-        "ad": h(ad),
-        "box": h(epoch.to_bytes(4, "big") + _aead_box(workspace_key, nonce, secret, ad)),
-    }
-
     role_id, role_name = bytes.fromhex("66" * 16), "Bill payer"
     ad = b"ironbank/role-name/v1" + workspace_id + role_id
     out["role_name_box"] = {
@@ -226,7 +220,7 @@ def client_formats():
         "box": h(epoch.to_bytes(4, "big") + _aead_box(workspace_key, nonce, role_name.encode(), ad)),
     }
 
-    create_hash, pairing_secret, exchange_pk = seed(29), seed(30)[:15], seed(31)
+    secret, create_hash, pairing_secret, exchange_pk = seed(28)[:16], seed(29), seed(30)[:15], seed(31)
     out["invite_link"] = {
         "workspace_id": "11111111-1111-1111-1111-111111111111",
         "invite_id": "55555555-5555-5555-5555-555555555555",

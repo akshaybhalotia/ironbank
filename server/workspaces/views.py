@@ -247,12 +247,15 @@ def join_request(request, workspace_id, invite_id):
     expires = datetime.fromtimestamp(invite.expires / 1000, tz=UTC)
     if invite.used or expires < now:
         raise ApiError(410, "invite_expired", "This invite has expired, was used or was cancelled. Ask for a new one.")
-    mac = field(request.data, "mac", bytes)
-    if len(mac) != 32:
-        raise ApiError(400, "bad_field", "mac must be 32 bytes", field="mac")
+    proof = field(request.data, "proof", bytes)
+    user = request.user
+    signed = wire.join_signing_input(workspace.id.bytes, invite_id.bytes, bytes(user.identity_pk), bytes(user.exchange_pk))
+    if len(proof) != 64 or not wire.verify(invite.invite_pk, signed, proof):
+        # Only the link's holder can sign, so nobody else can take the invite's one request.
+        raise ApiError(403, "bad_proof", "This request wasn't made with the invite link.", field="proof")
     try:
         JoinRequest.objects.create(
-            workspace=workspace, invite_id=invite_id, user=request.user, mac=mac, valid_until=expires + JOIN_GRACE
+            workspace=workspace, invite_id=invite_id, user=user, proof=proof, valid_until=expires + JOIN_GRACE
         )
     except IntegrityError as err:
         raise ApiError(409, "already_requested", "Someone has already used this invite.") from err
@@ -262,7 +265,7 @@ def join_request(request, workspace_id, invite_id):
 
 @api()
 def join_requests_waiting(request, workspace_id):
-    """For earners' devices: requests to admit, with the keys they'll check against the invite secret."""
+    """For earners' devices: requests to admit, with the keys and the proof they'll check against the invite."""
     m = _membership(request, workspace_id)
     if m.role != "earner":
         raise ApiError(403, "earners_only", "Only earners can let people in.")
@@ -279,7 +282,7 @@ def join_requests_waiting(request, workspace_id):
                 "username": r.user.username,
                 "identity_pk": wire.b64e(bytes(r.user.identity_pk)),
                 "exchange_pk": wire.b64e(bytes(r.user.exchange_pk)),
-                "mac": wire.b64e(bytes(r.mac)),
+                "proof": wire.b64e(bytes(r.proof)),
             }
             for r in rows
         ]

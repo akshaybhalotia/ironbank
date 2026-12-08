@@ -16,7 +16,7 @@ CHANGE_LABEL = b"ironbank/change/v1"
 CONTROL_LABEL = b"ironbank/control/v1"
 CONTROL_HASH_LABEL = b"ironbank/control-hash/v1"
 INVITE_KEY_LABEL = b"ironbank/invite-key/v1"
-JOIN_MAC_LABEL = b"ironbank/join/v1"
+JOIN_LABEL = b"ironbank/join/v1"
 PAIRING_KEY_LABEL = b"ironbank/pairing-key/v1"
 PAIRING_MAC_LABEL = b"ironbank/pairing/v1"
 REPLACE_KEYS_LABEL = b"ironbank/replace-keys/v1"
@@ -151,9 +151,13 @@ def control_hash(body: bytes) -> bytes:
     return blake2b(CONTROL_HASH_LABEL + body)
 
 
-def join_mac(invite_secret: bytes, identity_pk: bytes, exchange_pk: bytes) -> bytes:
-    key = blake2b(INVITE_KEY_LABEL + invite_secret)
-    return blake2b(JOIN_MAC_LABEL + identity_pk + exchange_pk, key=key)
+def invite_seed(invite_secret: bytes) -> bytes:
+    """The invite's Ed25519 seed. Only the link holds the secret; the log holds just the public key."""
+    return blake2b(INVITE_KEY_LABEL + invite_secret)
+
+
+def join_signing_input(workspace_id: bytes, invite_id: bytes, identity_pk: bytes, exchange_pk: bytes) -> bytes:
+    return JOIN_LABEL + workspace_id + invite_id + identity_pk + exchange_pk
 
 
 def pairing_mac(pairing_secret: bytes, payload: bytes) -> bytes:

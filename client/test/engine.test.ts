@@ -110,7 +110,7 @@ test("a member who leaves: an earner's device rotates without asking for the pas
   assert.equal((await earner.device.engine.listWorkspaces())[1].name, "Rotated");
 });
 
-test("a departure cancels open invites: the invitee is told, the link stops working, and the next invite rotates first", opts, async () => {
+test("a departure cancels open invites: the invitee is told, the link stops working, and a new invite works", opts, async () => {
   const { earner, ws } = await household();
   const spender = await join(earner.device, ws, "spender");
   const link = await earner.device.engine.invite(ws, "viewer");
@@ -119,8 +119,7 @@ test("a departure cancels open invites: the invitee is told, the link stops work
   await spender.device.engine.leave(ws); // the earner's device hasn't seen this yet
   assert.deepEqual((await invitee.device.engine.waitingToJoin()).map((w) => w.cancelled), [true], "told it was cancelled");
   await assert.rejects(invitee.device.engine.requestJoin(link), /used or cancelled/);
-  const fresh = await earner.device.engine.invite(ws, "viewer"); // catches up, rotates, then invites
-  assert.equal((earner.device.engine as any).workspaces.get(ws).state.epoch, 1, "rotated before inviting");
+  const fresh = await earner.device.engine.invite(ws, "viewer");
   await invitee.device.engine.requestJoin(fresh);
   await earner.device.engine.syncAll();
   assert.deepEqual(await invitee.device.engine.waitingToJoin(), [], "let in through the new invite");

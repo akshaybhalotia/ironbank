@@ -10,7 +10,7 @@ from django.core.cache import cache
 from django.test import TestCase, TransactionTestCase, override_settings
 
 from ironbank import wire
-from ironbank.testing import Member
+from ironbank.testing import Member, invite_key
 
 from .models import LogEntry, Workspace
 from .test_permissions import stale_reauth
@@ -133,9 +133,8 @@ class HouseholdTests(TestCase):
     def admit(self, role="spender"):
         invite_id, secret = uuid.uuid4(), os.urandom(16)
         invite = self.earner.control(
-            self.ws, "invite", invite_id=invite_id.bytes, role=role, expires=1, secret_box=os.urandom(56)
+            self.ws, "invite", invite_id=invite_id.bytes, role=role, expires=1, invite_pk=bytes(invite_key(secret).verify_key)
         )
-        mac = wire.join_mac(secret, bytes(self.joiner.identity.verify_key), bytes(self.joiner.exchange.public_key))
         join = self.earner.control(
             self.ws,
             "join",
@@ -143,7 +142,7 @@ class HouseholdTests(TestCase):
             member=self.joiner.user_id.bytes,
             identity_pk=bytes(self.joiner.identity.verify_key),
             exchange_pk=bytes(self.joiner.exchange.public_key),
-            mac=mac,
+            proof=self.joiner.join_proof(self.ws, invite_id, secret),
         )
         r = self.append(
             self.ce,
@@ -193,7 +192,9 @@ class HouseholdTests(TestCase):
 
     def test_non_earner_cannot_invite(self):
         self.admit("spender")
-        invite = self.joiner.control(self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, secret_box=b"x")
+        invite = self.joiner.control(
+            self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, invite_pk=bytes(32)
+        )
         r = self.append(self.cj, invite)
         self.assertIn("earner", r.json()["message"])
 
@@ -252,25 +253,32 @@ class HouseholdTests(TestCase):
 
     def test_a_removal_cancels_open_invites_and_waiting_requests(self):
         self.admit("spender")
-        invite_id, expires = uuid.uuid4(), int(time.time() * 1000) + 86400000
+        invite_id, secret, expires = uuid.uuid4(), os.urandom(16), int(time.time() * 1000) + 86400000
         invite = self.earner.control(
-            self.ws, "invite", invite_id=invite_id.bytes, role="viewer", expires=expires, secret_box=os.urandom(56)
+            self.ws,
+            "invite",
+            invite_id=invite_id.bytes,
+            role="viewer",
+            expires=expires,
+            invite_pk=bytes(invite_key(secret).verify_key),
         )
         self.assertEqual(self.append(self.ce, invite).status_code, 200)
-        waiting = self.client_class()
-        post(waiting, "signup", Member("household-waiting").signup_payload())
+        waiting, waiting_member = self.client_class(), Member("household-waiting")
+        post(waiting, "signup", waiting_member.signup_payload())
         path = f"workspaces/{self.ws}/invites/{invite_id}/request"
-        self.assertEqual(post(waiting, path, {"mac": wire.b64e(os.urandom(32))}).json()["status"], "waiting")
+        proof = wire.b64e(waiting_member.join_proof(self.ws, invite_id, secret))
+        self.assertEqual(post(waiting, path, {"proof": proof}).json()["status"], "waiting")
         r = self.append(self.ce, self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes))
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(waiting.get(f"/api/v1/{path}").json()["status"], "void", "told the invite was cancelled")
-        late = self.client_class()
-        post(late, "signup", Member("household-late").signup_payload())
-        self.assertEqual(post(late, path, {"mac": wire.b64e(os.urandom(32))}).status_code, 410, "the link stops working")
+        late, late_member = self.client_class(), Member("household-late")
+        post(late, "signup", late_member.signup_payload())
+        proof = wire.b64e(late_member.join_proof(self.ws, invite_id, secret))
+        self.assertEqual(post(late, path, {"proof": proof}).status_code, 410, "the link stops working")
         another = self.earner.control(
-            self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=expires, secret_box=os.urandom(56)
+            self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=expires, invite_pk=os.urandom(32)
         )
-        self.assertEqual(self.append(self.ce, another).json()["reason"], "rotation_due", "no invites until the due rotation")
+        self.assertEqual(self.append(self.ce, another).status_code, 200, "a new invite works, rotation due or not")
 
     def test_revoked_device_cannot_write(self):
         self.admit("spender")
@@ -282,7 +290,9 @@ class HouseholdTests(TestCase):
 
     def test_personal_workspace_only_takes_viewers(self):
         personal = self.earner.personal_id
-        invite = self.earner.control(personal, "invite", invite_id=uuid.uuid4().bytes, role="spender", expires=1, secret_box=b"x")
+        invite = self.earner.control(
+            personal, "invite", invite_id=uuid.uuid4().bytes, role="spender", expires=1, invite_pk=bytes(32)
+        )
         r = post(self.ce, f"workspaces/{personal}/log", {"entries": [invite]})
         self.assertIn("viewers", r.json()["message"])
 
