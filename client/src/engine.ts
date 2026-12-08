@@ -40,7 +40,6 @@ export class Engine {
   private workspaces = new Map<string, Workspace>();
   private listeners = new Set<(e: EngineEvent) => void>();
   private reauthAt = 0;
-  private pairing: { id: string; secret: Bytes } | null = null;
   private syncing = new Map<string, Promise<void>>();
   status: Status = "signed_out";
 
@@ -320,20 +319,21 @@ export class Engine {
     const secret = f.random(15);
     const pk = exchangePk(a.device_exchange_sk);
     const r = await this.post("pairing", { exchange_pk: wire.b64e(pk), mac: wire.b64e(wire.pairingMac(secret, pk)) });
-    this.pairing = { id: r.id, secret };
+    this.db.exec({ sql: "insert or replace into pairing values (1, ?, ?)", bind: [r.id, secret] });
     return { link: f.pairingLink(this.origin, { secret, exchangePk: pk }), code: f.pairingCode(secret) };
   }
 
   // On the new device: one check for approval. Returns true once unlocked.
   async checkPairing(): Promise<boolean> {
     const a = this.account!;
-    const p = this.pairing!;
-    const r = await this.get(`pairing/${p.id}`);
+    const p = this.db.selectObject("select pairing_id, secret from pairing") as { pairing_id: string; secret: Bytes } | undefined;
+    if (!p) throw new Error("start approving this device again");
+    const r = await this.get(`pairing/${p.pairing_id}`);
     if (r.status !== "approved") return false;
     const sealed = wire.b64d(r.sealed_umk);
     if (!wire.equal(wire.pairingMac(p.secret, sealed), wire.b64d(r.mac))) throw new Error("the approval didn't come from your other device");
     const umk = sodium.crypto_box_seal_open(sealed, exchangePk(a.device_exchange_sk), a.device_exchange_sk);
-    this.pairing = null;
+    this.db.exec("delete from pairing");
     this.unlock(umk, await this.get("me"));
     await this.syncAll();
     return true;
