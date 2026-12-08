@@ -227,7 +227,7 @@ The screens, in two pull requests: first the design system the screens are built
 | Font for codes | Monaspace Radon, as for amounts |
 | Font files | The projects' own web font files, unmodified, kept in the repo with their licences: Mona Sans v2.0.27 and Monaspace v1.400. Delius comes from its npm package. The npm subsets were dropped: Radon's had no ₹, and both fonts reserve their names |
 | QR code | `uqr`, added with the screens and loaded only on the unlock screen. A light-on-dark code will be tried on real phones, and kept only if both iPhone and Android cameras read it |
-| Approving a device | One step, as the engine does it now; the device's name shows once it's approved |
+| Approving a device | One step, as the engine does it now. The approval screen shows the new device's name as a cue, not a check (changed by the security review, below) |
 | Signing out with changes not yet sent | Send what's waiting first. If something can't be sent, ask before erasing it. This fixes 1c-1's engine, in the screens PR |
 | App lock | Built in 1c-2, as a screen lock, documented as such: it doesn't encrypt what's saved on the device. It unlocks with a 6-digit PIN, or face or fingerprint through a passkey on that device. It locks on opening and after time away, which each device sets (5 minutes by default). After 5 wrong PINs the account password unlocks it and a new PIN is chosen; nothing is erased. Its screens are approved, in the mock-ups |
 | Licence of design assets | AGPL-3.0-or-later, with the code: the icons, illustrations, textures and stylesheets ship inside the app. Documentation and the logo stay CC BY-NC-SA 4.0. This changes the licence decision in `prompt_enhancement.md` |
@@ -292,3 +292,37 @@ The screens, in two pull requests: first the design system the screens are built
   - on the honest path, the waiting invitee is told it was cancelled, the link stops working, and a new invite works;
   - all 100 server tests, 31 client unit tests, 27 engine scenarios and 18 browser tests pass.
 
+## The security review
+
+An external review of `main` at `e4323db` (2026-12-08), read from the code. Its top finding, members using open invites, was fixed by pull request #9, which it reviewed as a proposal. The rest are handled here, in a pull request of their own, before 1c-2's screens.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Order | This pull request first, then one for efficiency, then 1c-2's screens, which build on the faster sync |
+| Inviting and approving a device | Both need a recent password or passkey check (D6), as removing someone does |
+| Failed sign-ins | Counted per username and address (10 per 15 minutes), with a looser limit per username (100 per hour). One person can't lock another out, and guesses spread across addresses are still slowed |
+| Approving a device | Still one step, but the approval screen shows the new device's name |
+
+### Left for later
+
+- **With push notifications:** the reminder text is signed inside the sealed box, so the server can't forge a notification. `protocol.md` has the design.
+- **With the recurring-entries client:** withdrawing a queued item becomes a signed entry the server can't skip. Today it's a plain request, and `protocol.md` says so.
+- **In 1c-2's screens:**
+  - a device revocation that fails halfway can be retried: the engine keeps a "revoking" row, as it does for replaced keys, and the server marks the device revoked when the signed entry lands;
+  - a sync failure is recorded once, in `syncOnce`, for the screens to show, instead of being dropped at each caller;
+  - the pairing approval shows the new device's name.
+- **The efficiency pull request, next:**
+  - syncs merge: at most one running and one waiting per workspace, none when it's caught up. Opening the app becomes 1 + W requests in parallel; one edit, 3 requests instead of 9;
+  - the caller's workspace keys come back with the log, which removes the second keys fetch and the race behind a false "withholding" verdict;
+  - join requests are fetched only while an invite is open;
+  - fewer requests for sign-in, `createHousehold` and sign-up; one ranged delete for the outbox;
+  - the server: memberships synced only after control entries, queued items checked and released in batches, one query for wrapped keys, log pages without re-reading the workspace, a cached salt key;
+  - the live stream: a channel per workspace, a shared Redis connection, and membership and revocation re-checked as it runs;
+  - an index for listing a workspace's problems, and follower tabs that don't load libsodium;
+  - pruning: a scheduled clean-up of finished join requests, sign-in resets, sent reminders and expired sessions, and the device's list of changes needing attention.
+- **The simplification pull request, after that:** shared rule helpers instead of copies on each side, the repeated helpers on the client, the server and in tests, and dead code. No behaviour changes.
+- **When per-user Argon2 settings arrive:**
+  - devices also refuse settings lower than the last ones they saw;
+  - `protocol.md` lists, under limits, that different settings show which usernames exist.
