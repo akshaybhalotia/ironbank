@@ -73,6 +73,7 @@ Queued entries have to be re-encrypted under the new key, which means re-signing
 ### D6. Sensitive actions need the password or a passkey again
 
 Required within the last 5 minutes for:
+- inviting someone, and approving a new device;
 - revoking a device;
 - viewing or replacing the recovery code;
 - changing the password;
@@ -588,6 +589,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
   - stored in a server-side session behind an HttpOnly, Secure, SameSite=Lax cookie, with Django's CSRF protection;
   - renewed quietly when used, and expiring after about 6 months of disuse, as decided.
 - **Sensitive actions (D6):** these need the password or a passkey within the last 5 minutes:
+  - inviting someone, and approving a new device;
   - revoking a device;
   - viewing or replacing the recovery code;
   - changing the password;

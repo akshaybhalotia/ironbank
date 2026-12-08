@@ -40,9 +40,9 @@ def _only_own(request, entries):
             raise ApiError(400, "entry_rejected", "entries must be your own", index=i)
 
 
-# protocol.md, D6: removing a member, changing a role, rotating keys and revoking a device need a recent
+# protocol.md, D6: inviting, removing a member, changing a role, rotating keys and revoking a device need a recent
 # password or passkey check.
-SENSITIVE_CONTROL = {"remove", "role", "define-role", "rotate", "revoke-device", "replace-keys"}
+SENSITIVE_CONTROL = {"invite", "remove", "role", "define-role", "rotate", "revoke-device", "replace-keys"}
 
 
 def _require_reauth_for_sensitive(request, workspace, entries):
