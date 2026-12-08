@@ -1,4 +1,5 @@
 import logging
+from itertools import groupby
 
 from celery import shared_task
 from django.utils import timezone
@@ -16,12 +17,21 @@ def release_due(batch: int = 200) -> int:
     One that's no longer valid (its author left, say) is dropped; the next earner's device re-queues it.
     """
     released = 0
-    for q in QueuedChange.objects.filter(release_at__lte=timezone.now()).order_by("release_at")[:batch]:
-        entry = wslog.Incoming("change", bytes(q.envelope), bytes(q.signature), bytes(q.nonce), bytes(q.ciphertext), queued=True)
-        try:
-            wslog.append(q.workspace_id, [entry])
-            released += 1
-        except wslog.Rejected as e:
-            log.info("dropped a queued change that's no longer valid: %s", e.reason)
-        q.delete()
+    due = QueuedChange.objects.filter(release_at__lte=timezone.now()).order_by("workspace_id", "release_at")[:batch]
+    for workspace_id, group in groupby(due, key=lambda q: q.workspace_id):
+        items = list(group)
+        while items:  # one append per workspace; an invalid item is dropped and the rest tried again
+            entries = [
+                wslog.Incoming("change", bytes(q.envelope), bytes(q.signature), bytes(q.nonce), bytes(q.ciphertext), queued=True)
+                for q in items
+            ]
+            try:
+                wslog.append(workspace_id, entries)
+            except wslog.Rejected as e:
+                log.info("dropped a queued change that's no longer valid: %s", e.reason)
+                items.pop(e.index).delete()
+                continue
+            released += len(items)
+            QueuedChange.objects.filter(id__in=[q.id for q in items]).delete()
+            items = []
     return released
