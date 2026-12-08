@@ -40,7 +40,8 @@ export class Engine {
   private workspaces = new Map<string, Workspace>();
   private listeners = new Set<(e: EngineEvent) => void>();
   private reauthAt = 0;
-  private syncing = new Map<string, Promise<void>>();
+  private running = new Map<string, Promise<void>>(); // per workspace (and "all"): the latest sync
+  private waiting = new Map<string, Promise<void>>(); // per workspace (and "all"): one queued, not yet started
   status: Status = "signed_out";
 
   constructor(api: Api, storage: Storage, origin: string) {
@@ -598,7 +599,8 @@ export class Engine {
   // itself (pending_keys) isn't another device's.
   private lockIfReplaced(me: Json): boolean {
     const a = this.account!;
-    if (!a.umk || this.db.selectValue("select 1 from pending_keys")) return false;
+    if (this.db.selectValue("select 1 from pending_keys")) return false;
+    if (!a.umk) return true; // another workspace's sync, at the same time, just locked it
     const same = wire.equal(signKeys(a.identity_seed!).publicKey, wire.b64d(me.identity_pk)) && wire.equal(exchangePk(a.exchange_sk!), wire.b64d(me.exchange_pk));
     if (same) return false;
     this.saveAccount({ ...a, umk: null, identity_seed: null, exchange_sk: null, notify_sk: null, recovery_code: null });
@@ -619,11 +621,18 @@ export class Engine {
 
   // --- sync ------------------------------------------------------------------------------------------------------
 
-  async syncAll(): Promise<void> {
+  syncAll(): Promise<void> {
+    return this.coalesce("all", () => this.syncAllOnce());
+  }
+
+  private async syncAllOnce(): Promise<void> {
     if (this.status !== "ready") return;
     await this.refresh();
     if (this.status !== "ready") return;
-    for (const r of this.db.selectObjects("select id from workspaces where status = 'ok'")) await this.sync(wire.hex(r.id as Bytes));
+    const rows = this.db.selectObjects("select id from workspaces where status = 'ok'");
+    const results = await Promise.allSettled(rows.map((r) => this.sync(wire.hex(r.id as Bytes)))); // all at once
+    const failed = results.find((r) => r.status === "rejected");
+    if (failed) throw (failed as PromiseRejectedResult).reason;
   }
 
   // "Verify this workspace": rebuild the local copy from the whole log, e.g. after it stopped as unverifiable.
@@ -640,11 +649,21 @@ export class Engine {
     this.dropWorkspace(hex);
   }
 
-  // One sync at a time per workspace; a second request waits for the running one and then runs again.
   sync(hex: string): Promise<void> {
-    const running = this.syncing.get(hex) ?? Promise.resolve();
-    const next = running.catch(() => {}).then(() => this.syncOnce(hex));
-    this.syncing.set(hex, next);
+    return this.coalesce(hex, () => this.syncOnce(hex));
+  }
+
+  // At most one running and one waiting per key. Callers share the waiting one: it hasn't started, so it sees
+  // whatever they did before calling (a change in the outbox, say). Never one that's already running.
+  private coalesce(key: string, run: () => Promise<void>): Promise<void> {
+    const queued = this.waiting.get(key);
+    if (queued) return queued;
+    const next = (this.running.get(key) ?? Promise.resolve()).catch(() => {}).then(() => {
+      this.waiting.delete(key);
+      return run();
+    });
+    this.waiting.set(key, next);
+    this.running.set(key, next);
     return next;
   }
 
@@ -745,7 +764,7 @@ export class Engine {
         }
         throw e;
       }
-      for (const p of items) this.db.exec({ sql: "delete from outbox where id = ?", bind: [p.id] });
+      this.db.exec({ sql: "delete from outbox where workspace_id = ? and id <= ?", bind: [ws.id, items.at(-1)!.id] }); // all sent
       await this.pull(ws);
       return;
     }
@@ -988,8 +1007,8 @@ export class Engine {
         if (event !== "seq") return;
         const hex = wire.hex(f.uuidBytes(data.workspace_id));
         const ws = this.workspaces.get(hex);
-        if (!ws) void this.syncAll().catch(() => {});
-        else if (data.last_seq > ws.appliedSeq) void this.sync(hex).catch(() => {});
+        if (!this.db.selectValue("select 1 from workspaces where id = ?", [wire.fromHex(hex)])) void this.syncAll().catch(() => {}); // new to this device
+        else if (!ws || data.last_seq > ws.appliedSeq) void this.sync(hex).catch(() => {});
       }),
     );
   }
