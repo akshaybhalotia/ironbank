@@ -4,7 +4,7 @@ import asyncio
 import os
 import uuid
 from datetime import timedelta
-from unittest import mock
+from unittest import mock, skipUnless
 
 from asgiref.sync import sync_to_async
 from django.core.cache import cache
@@ -13,7 +13,7 @@ from django.utils import timezone
 
 from accounts.models import Device
 from accounts.tasks import prune
-from ironbank import wire
+from ironbank import live, wire
 from ironbank.testing import Member, invite_key
 
 from . import tasks
@@ -288,6 +288,35 @@ class StreamTests(TransactionTestCase):
                 await asyncio.wait_for(it.__anext__(), 5)  # checked again within a poll
 
         asyncio.run(frames_after_revoking())
+
+    @skipUnless(os.environ.get("IRONBANK_TEST_REDIS_URL"), "needs Valkey: set IRONBANK_TEST_REDIS_URL")
+    def test_with_valkey_an_append_reaches_the_members_stream(self):
+        cache.clear()
+        owner = Member("stream-valkey")
+        c = self.client_class()
+        post(c, "signup", owner.signup_payload())
+        change = owner.change(owner.personal_id, seen_seq=2)
+
+        async def frame_after_appending():
+            ac = AsyncClient()
+            ac.cookies = c.cookies
+            it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()
+            await asyncio.wait_for(it.__anext__(), 5)  # the opening frame
+            await asyncio.sleep(0.2)  # subscribed by now
+            await sync_to_async(post)(c, f"workspaces/{owner.personal_id}/log", {"entries": [change]})
+            frame = ""
+            while not frame.startswith("event:"):  # keep-alives come between events
+                frame = (await asyncio.wait_for(it.__anext__(), 5)).decode()
+            await it.aclose()
+            return frame
+
+        live._publisher = live._subscriber = None
+        try:
+            with override_settings(REDIS_URL=os.environ["IRONBANK_TEST_REDIS_URL"]):
+                frame = asyncio.run(frame_after_appending())
+        finally:
+            live._publisher = live._subscriber = None
+        self.assertIn('"last_seq": 3', frame)
 
     def test_needs_sign_in(self):
         async def status():
