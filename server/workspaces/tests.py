@@ -217,6 +217,10 @@ class HouseholdTests(TestCase):
         self.earner.prev[self.ws] = self.joiner.prev[self.ws]
         stale_reauth(self.ce)
         key1 = os.urandom(32)
+        prev = self.earner.prev[self.ws]
+        two = [self.earner.rotate_entry(self.ws, 1, key1), self.earner.rotate_entry(self.ws, 2, os.urandom(32))]
+        self.assertEqual(self.append(self.ce, *two).json()["error"], "reauth_required", "the second one isn't due")
+        self.earner.prev[self.ws] = prev
         wrapped = [{"epoch": 1, "user_id": str(self.earner.user_id), "sealed": self.earner.seal_for(self.earner, key1)}]
         r = self.append(self.ce, self.earner.rotate_entry(self.ws, 1, key1), wrapped_keys=wrapped)
         self.assertEqual(r.status_code, 200, "someone left: the rotation is due, and only protects")

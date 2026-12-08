@@ -46,12 +46,12 @@ SENSITIVE_CONTROL = {"invite", "remove", "role", "define-role", "rotate", "revok
 
 
 def _require_reauth_for_sensitive(request, workspace, entries):
-    types = {wire.decode(e.body).get("type") for e in entries if e.kind == "control"}
+    types = [wire.decode(e.body).get("type") for e in entries if e.kind == "control"]
     # A rotation that's due (after someone left, was removed or lost a device) only protects, and earners' devices
-    # make it automatically, so it needs no fresh check.
-    if types == {"rotate"} and wslog.current_state(workspace).rotation_due:
+    # make it automatically, so it needs no fresh check. Only one, alone: a second in the batch wouldn't be due.
+    if types == ["rotate"] and wslog.current_state(workspace).rotation_due:
         return
-    if types & SENSITIVE_CONTROL:
+    if SENSITIVE_CONTROL.intersection(types):
         require_recent_reauth(request)
 
 
