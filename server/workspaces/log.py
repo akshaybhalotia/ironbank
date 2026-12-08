@@ -110,6 +110,16 @@ def _check_rules_version(envelope: bytes):
         raise projection.Invalid("rules_too_new", "this server doesn't know that rules version")
 
 
+def _check_keys_complete(state: projection.State, wrapped_keys, joined: set, rotated: bool, index: int):
+    """A new member gets every epoch's key (D8), and a rotation gives every member the new one: else they can't read."""
+    given = {(user_id.bytes, epoch) for epoch, user_id, _ in wrapped_keys}
+    for member in joined:
+        if any((member, epoch) not in given for epoch in range(state.epoch + 1)):
+            raise Rejected(index, "a new member needs every epoch's key", "keys_incomplete")
+    if rotated and any((m, state.epoch) not in given for m, info in state.members.items() if info.active):
+        raise Rejected(index, "a rotation must give every member the new key", "keys_incomplete")
+
+
 def check_queued(workspace_id: uuid.UUID, e: Incoming) -> projection.Change:
     """Check a change to be released later as if it were appended now. It's checked again at release."""
     _check_rules_version(e.body)
@@ -193,4 +203,6 @@ def append(
         bodies = [wire.decode(e.body) for e in entries if e.kind == LogEntry.CONTROL]
         joined = {b["member"] for b in bodies if b["type"] == "join"}
         _store_wrapped_keys(workspace, state, wrapped_keys, requester, len(entries), joined)
+        if requester is not None:
+            _check_keys_complete(state, wrapped_keys, joined, any(b["type"] == "rotate" for b in bodies), len(entries))
     return seqs
