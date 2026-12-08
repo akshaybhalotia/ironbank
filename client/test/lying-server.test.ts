@@ -43,6 +43,19 @@ const verdicts = (d: Device, ws: string) => d.engine.workspaceProblems(ws).serve
 const env = (e: Json) => wire.decode(wire.b64d(e.envelope));
 const append = (body: Json, entry: Json) => body.entries.push({ ...entry, seq: body.entries.at(-1).seq + 1 });
 
+// A join request as the server would list it, signed with the invite's key, as only the link's holder can.
+function listedRequest(secret: Uint8Array, ws: Uint8Array, inviteId: Uint8Array, who: Device): Json {
+  const a = (who.engine as any).account;
+  const exchangePk = (who.engine as any).me().exchangePk;
+  const identityPk = sodium.crypto_sign_seed_keypair(a.identity_seed).publicKey;
+  const signed = wire.joinSigningInput(ws, inviteId, identityPk, exchangePk);
+  const proof = sodium.crypto_sign_detached(signed, sodium.crypto_sign_seed_keypair(wire.inviteSeed(secret)).privateKey);
+  return {
+    invite_id: f.uuidText(inviteId), user_id: f.uuidText(a.user_id), username: "someone",
+    identity_pk: wire.b64e(identityPk), exchange_pk: wire.b64e(exchangePk), proof: wire.b64e(proof),
+  };
+}
+
 test("an altered change: its signature fails, and it's ignored", opts, async () => {
   const { earner, ws, reader } = await household();
   await earner.device.engine.renameWorkspace(ws, "Altered?");
@@ -232,6 +245,23 @@ test("a join request the server made up is never admitted", opts, async () => {
   assert.equal((await earner.device.engine.members(ws)).length, 2, "nobody new");
 });
 
+test("a request for an expired invite that the server lists anyway is never admitted", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine as any;
+  const w = await e.open(ws);
+  const secret = f.random(16);
+  const inviteId = f.newId();
+  const invitePk = sodium.crypto_sign_seed_keypair(wire.inviteSeed(secret)).publicKey;
+  const expires = Date.now() - 8 * 86400000; // past its 7 days of grace for requests
+  await e.postControl(w, () => ({ type: "invite", fields: { invite_id: inviteId, role: "viewer", expires, invite_pk: invitePk } }));
+  const outsider = await signedUp("outsider");
+  earner.device.rewrite = (path, body) => {
+    if (path.endsWith("/join-requests")) body.requests = [listedRequest(secret, w.id, inviteId, outsider.device)];
+  };
+  await earner.device.engine.syncAll();
+  assert.equal((await earner.device.engine.members(ws)).length, 2, "nobody new");
+});
+
 test("an invite a removal cancelled: a request the server keeps listing is never admitted", opts, async () => {
   const { earner, ws } = await household();
   const link = await earner.device.engine.invite(ws, "earner");
@@ -285,17 +315,9 @@ test("a join request from someone already in: refused, and listing it anyway doe
   await third.device.engine.syncAll();
   await third.device.engine.leave(ws); // a rotation is now due
   const l = f.parseInviteLink(link);
-  const j = joiner.device.engine as any;
-  const identityPk = sodium.crypto_sign_seed_keypair(j.account.identity_seed).publicKey;
-  const signed = wire.joinSigningInput(l.workspaceId, l.inviteId, identityPk, j.me().exchangePk);
-  const proof = sodium.crypto_sign_detached(signed, sodium.crypto_sign_seed_keypair(wire.inviteSeed(l.secret)).privateKey);
   const before = earner.device.posts.length; // the third's honest admission was posted already
   earner.device.rewrite = (path, body) => {
-    if (!path.endsWith("/join-requests")) return;
-    body.requests = [{
-      invite_id: f.uuidText(l.inviteId), user_id: f.uuidText(j.account.user_id), username: "joiner",
-      identity_pk: wire.b64e(identityPk), exchange_pk: wire.b64e(j.me().exchangePk), proof: wire.b64e(proof),
-    }];
+    if (path.endsWith("/join-requests")) body.requests = [listedRequest(l.secret, l.workspaceId, l.inviteId, joiner.device)];
   };
   await earner.device.engine.syncAll();
   assert.equal((earner.device.engine as any).workspaces.get(ws).state.epoch, 1, "rotated, despite a request it can't admit");
