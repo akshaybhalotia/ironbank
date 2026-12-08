@@ -14,6 +14,8 @@ type Bytes = Uint8Array;
 
 export const KDF = { opslimit: 3, memlimit: 64 * 1024 * 1024 }; // protocol.md: Argon2id, 64 MiB and 3 passes
 const INVITE_DAYS = 7;
+// Not used, cancelled or past the 7 more days a request made before expiry stays valid.
+const inviteOpen = (i: rules.Invite) => !i.used && Date.now() <= i.expires + INVITE_DAYS * 86400000;
 const REAUTH_MS = 5 * 60 * 1000;
 
 export type Status = "signed_out" | "session_expired" | "locked" | "ready";
@@ -695,7 +697,7 @@ export class Engine {
         }
       };
       // Separately, so a failed admission never holds up a due rotation.
-      if (ws.state.kind === "household") await tolerate(() => this.admitWaiting(ws));
+      if (ws.state.kind === "household" && [...ws.state.invites.values()].some(inviteOpen)) await tolerate(() => this.admitWaiting(ws));
       if (ws.state.rotationDue) await tolerate(() => this.rotate(hex, true));
     }
     await this.push(ws);
@@ -933,7 +935,7 @@ export class Engine {
       // removal may have cancelled the invite.
       await this.postControl(ws, () => {
         const invite = ws.state.invites.get(wire.hex(inviteId));
-        if (!invite || invite.used || Date.now() > invite.expires + INVITE_DAYS * 86400000) return null; // a request made in time stays valid 7 more days
+        if (!invite || !inviteOpen(invite)) return null;
         if (!wire.verify(invite.invitePk, wire.joinSigningInput(ws.id, inviteId, identityPk, joinerExchangePk), proof)) return null; // not from the link
         const keys = ws.allKeys(this.me());
         return {
