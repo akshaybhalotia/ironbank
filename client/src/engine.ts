@@ -658,6 +658,13 @@ export class Engine {
     return this.coalesce(hex, () => this.syncOnce(hex));
   }
 
+  // For a live update: once any sync in flight is done, sync only if this device still lacks entries up to `lastSeq`.
+  // Opening the app, or this device's own send coming back, then costs nothing more.
+  private async syncIfBehind(hex: string, lastSeq: number): Promise<void> {
+    await (this.running.get(hex) ?? Promise.resolve()).catch(() => {});
+    if ((await this.open(hex)).appliedSeq < lastSeq) await this.sync(hex);
+  }
+
   // At most one running and one waiting per key. Callers share the waiting one: it hasn't started, so it sees
   // whatever they did before calling (a change in the outbox, say). Never one that's already running.
   private coalesce(key: string, run: () => Promise<void>): Promise<void> {
@@ -1013,7 +1020,7 @@ export class Engine {
         const hex = wire.hex(f.uuidBytes(data.workspace_id));
         const ws = this.workspaces.get(hex);
         if (!this.db.selectValue("select 1 from workspaces where id = ?", [wire.fromHex(hex)])) void this.syncAll().catch(() => {}); // new to this device
-        else if (!ws || data.last_seq > ws.appliedSeq) void this.sync(hex).catch(() => {});
+        else if (!ws || data.last_seq > ws.appliedSeq) void this.syncIfBehind(hex, data.last_seq).catch(() => {});
       }),
     );
   }
