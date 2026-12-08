@@ -147,6 +147,9 @@ CELERY_BEAT_SCHEDULE = {
 }
 CELERY_TASK_ALWAYS_EAGER = not REDIS_URL  # tests and bare runs: run tasks inline
 WEB_CONCURRENCY = int(os.environ.get("WEB_CONCURRENCY", "2"))
+# Proxies whose X-Forwarded-For is believed; per-address rate limits rest on it. Private ranges cover the README's
+# setup, where the proxy reaches the container through Docker's gateway.
+TRUSTED_PROXIES = os.environ.get("IRONBANK_TRUSTED_PROXIES", "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16,fc00::/7")
 
 # --- misc -----------------------------------------------------------------------
 

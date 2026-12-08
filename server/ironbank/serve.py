@@ -89,7 +89,7 @@ def app():
         port=8000,
         workers=settings.WEB_CONCURRENCY,
         proxy_headers=True,
-        forwarded_allow_ips="*",
+        forwarded_allow_ips=settings.TRUSTED_PROXIES,  # never "*": the leftmost address is the client's to make up
         log_level=settings.LOG_LEVEL.lower(),
     )
 
