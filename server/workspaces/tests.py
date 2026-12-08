@@ -12,6 +12,8 @@ from django.test import TestCase, TransactionTestCase, override_settings
 from ironbank import wire
 from ironbank.testing import Member, invite_key
 
+from . import log as wslog
+from . import projection
 from .models import LogEntry, Workspace
 from .test_permissions import stale_reauth
 
@@ -164,6 +166,17 @@ class HouseholdTests(TestCase):
         )
         wrapped = {"epoch": 0, "user_id": str(self.joiner.user_id), "sealed": self.earner.seal_for(self.joiner, self.key0)}
         return [invite, join], [wrapped]
+
+    def test_key_handouts_must_be_complete(self):
+        self.admit("spender")
+        prev, key1 = self.earner.prev[self.ws], os.urandom(32)
+        only_me = [{"epoch": 1, "user_id": str(self.earner.user_id), "sealed": self.earner.seal_for(self.earner, key1)}]
+        r = self.append(self.ce, self.earner.rotate_entry(self.ws, 1, key1), wrapped_keys=only_me)
+        self.assertEqual(r.json()["reason"], "keys_incomplete", "the spender would be locked out of new changes")
+        self.earner.prev[self.ws] = prev
+        state, newcomer = projection.State(epoch=1), uuid.uuid4()
+        with self.assertRaises(wslog.Rejected, msg="a new member gets every epoch's key (D8)"):
+            wslog._check_keys_complete(state, [(0, newcomer, b"")], {newcomer.bytes}, False, 0)
 
     def test_a_former_member_can_be_let_in_again(self):
         self.admit("spender")
