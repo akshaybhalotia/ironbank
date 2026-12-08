@@ -5,11 +5,7 @@ from django.test import TestCase, override_settings
 
 from accounts.models import ServerSettings, User
 from ironbank import wire
-from ironbank.testing import Member
-
-
-def post(client, path, data):
-    return client.post(f"/api/v1/{path}", data, content_type="application/json")
+from ironbank.testing import Member, post, stale_reauth
 
 
 class SetupAndSignupTests(TestCase):
@@ -89,7 +85,7 @@ class SaltAndSigninTests(TestCase):
         self.assertEqual((a["opslimit"], a["memlimit"]), (real["opslimit"], real["memlimit"]))
 
     def test_signin_right_and_wrong(self):
-        good = {"username": "first-user", "auth_key": wire.b64e(self.owner.auth_key), "device": self.owner.device_payload()}
+        good = self.owner.signin_payload()
         r = post(self.client, "signin", good)
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(r.json()["umk_by_password"], self.signup["umk_by_password"])
@@ -101,7 +97,7 @@ class SaltAndSigninTests(TestCase):
         self.assertEqual(post(self.client_class(), "signin", unknown).json()["error"], "wrong_credentials")
 
     def test_failed_signins_lock_out_an_address_not_the_account(self):
-        bad = {"username": "first-user", "auth_key": wire.b64e(os.urandom(32)), "device": self.owner.device_payload()}
+        bad = {**self.owner.signin_payload(), "auth_key": wire.b64e(os.urandom(32))}
         codes = [post(self.client_class(REMOTE_ADDR="203.0.113.9"), "signin", bad).status_code for _ in range(11)]
         self.assertEqual(codes[:10], [401] * 10)
         self.assertEqual(codes[10], 429)
@@ -114,11 +110,7 @@ class SaltAndSigninTests(TestCase):
 
     def test_reauth(self):
         c = self.client_class()
-        post(
-            c,
-            "signin",
-            {"username": "first-user", "auth_key": wire.b64e(self.owner.auth_key), "device": self.owner.device_payload()},
-        )
+        post(c, "signin", self.owner.signin_payload())
         self.assertEqual(post(c, "reauth", {"auth_key": wire.b64e(os.urandom(32))}).status_code, 401)
         self.assertEqual(post(c, "reauth", {"auth_key": wire.b64e(self.owner.auth_key)}).status_code, 200)
 
@@ -165,17 +157,9 @@ class ConsoleAndResetTests(TestCase):
         self.assertEqual(self.client.get("/api/v1/me").status_code, 200, "still signed in on this device")
 
     def test_password_change_needs_recent_reauth(self):
-        import time as _time
-
         c = self.client_class()
-        post(
-            c,
-            "signin",
-            {"username": "first-user", "auth_key": wire.b64e(self.owner.auth_key), "device": self.owner.device_payload()},
-        )
-        session = c.session
-        session["reauth_at"] = _time.time() - 3600
-        session.save()
+        post(c, "signin", self.owner.signin_payload())
+        stale_reauth(c)
         body = {
             "kdf": {"salt": wire.b64e(os.urandom(16)), "opslimit": 3, "memlimit": 64 * 1024 * 1024},
             "auth_key": wire.b64e(os.urandom(32)),

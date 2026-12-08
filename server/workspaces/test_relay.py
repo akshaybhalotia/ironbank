@@ -14,18 +14,10 @@ from django.utils import timezone
 from accounts.models import Device
 from accounts.tasks import prune
 from ironbank import live, wire
-from ironbank.testing import Member, invite_key
+from ironbank.testing import Member, invite_key, ms, post
 
 from . import tasks
 from .models import JoinRequest, LogEntry, QueuedChange, Workspace
-
-
-def post(client, path, data):
-    return client.post(f"/api/v1/{path}", data, content_type="application/json")
-
-
-def ms(dt):
-    return int(dt.timestamp() * 1000)
 
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
@@ -98,20 +90,8 @@ class JoinFlowTests(TestCase):
         self.ce, self.ci = self.client_class(), self.client_class()
         post(self.ce, "signup", self.earner.signup_payload())
         post(self.ci, "signup", self.invitee.signup_payload())
-        self.ws = uuid.uuid4()
-        self.key0 = os.urandom(32)
-        self.earner.keys[self.ws] = {0: self.key0}
-        post(
-            self.ce,
-            "workspaces",
-            {
-                "id": str(self.ws),
-                "entries": [self.earner.create_entry(self.ws, "household"), self.earner.device_entry(self.ws)],
-                "wrapped_keys": [
-                    {"epoch": 0, "user_id": str(self.earner.user_id), "sealed": self.earner.seal_for(self.earner, self.key0)}
-                ],
-            },
-        )
+        self.ws, self.key0 = uuid.uuid4(), os.urandom(32)
+        post(self.ce, "workspaces", self.earner.household_payload(self.ws, self.key0))
         self.invite_id, self.secret = uuid.uuid4(), os.urandom(16)
         expires = ms(timezone.now() + timedelta(days=7))
         invite_pk = bytes(invite_key(self.secret).verify_key)
@@ -151,9 +131,7 @@ class JoinFlowTests(TestCase):
             f"workspaces/{self.ws}/log",
             {
                 "entries": [join],
-                "wrapped_keys": [
-                    {"epoch": 0, "user_id": req["user_id"], "sealed": self.earner.seal_for(self.invitee, self.key0)}
-                ],
+                "wrapped_keys": [self.earner.wrapped(self.invitee, 0, self.key0)],
             },
         )
         self.assertEqual(r.status_code, 200, r.content)

@@ -1,12 +1,7 @@
 from django.core.cache import cache
 from django.test import TestCase
 
-from ironbank import wire
-from ironbank.testing import Member, SoftAuthenticator
-
-
-def post(client, path, data):
-    return client.post(f"/api/v1/{path}", data, content_type="application/json")
+from ironbank.testing import Member, SoftAuthenticator, post
 
 
 class PasskeyTests(TestCase):
@@ -57,11 +52,7 @@ class PasskeyTests(TestCase):
         self.add_passkey()
         r = post(self.c, "password/remove", {})
         self.assertEqual((r.json()["has_password"], r.json()["umk_by_password"]), (False, None))
-        bad = post(
-            self.client_class(),
-            "signin",
-            {"username": "first-user", "auth_key": wire.b64e(self.owner.auth_key), "device": self.owner.device_payload()},
-        )
+        bad = post(self.client_class(), "signin", self.owner.signin_payload())
         self.assertEqual(bad.json()["error"], "wrong_credentials")
         passkey_id = self.c.get("/api/v1/passkeys").json()["passkeys"][0]["id"]
         self.assertEqual(post(self.c, f"passkeys/{passkey_id}/remove", {}).json()["error"], "last_sign_in_method")

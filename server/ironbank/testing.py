@@ -1,18 +1,34 @@
 """A stand-in for a real device in tests: makes keys, signs control entries and encrypts changes as the client will."""
 
+import hashlib
+import json
 import os
 import time
 import uuid
 
+import cbor2
+from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives.asymmetric import ec
 from nacl import bindings, public, signing
 
 from ironbank import wire
 
-FAST_KDF = {"opslimit": 3, "memlimit": 64 * 1024 * 1024}
+MIN_KDF = {"opslimit": 3, "memlimit": 64 * 1024 * 1024}  # protocol.md's minimum, the cheapest the server takes
 
 
-def b64(b: bytes) -> str:
-    return wire.b64e(b)
+def post(client, path, data):
+    return client.post(f"/api/v1/{path}", data, content_type="application/json")
+
+
+def stale_reauth(client):
+    """The session's last password check is too old for a sensitive action (D6)."""
+    session = client.session
+    session["reauth_at"] = time.time() - 3600
+    session.save()
+
+
+def ms(dt) -> int:
+    return int(dt.timestamp() * 1000)
 
 
 def invite_key(secret: bytes) -> signing.SigningKey:
@@ -54,7 +70,7 @@ class Member:
         body_bytes = wire.encode(body)
         self.prev[workspace_id] = wire.control_hash(body_bytes)
         sig = self.identity.sign(wire.control_signing_input(body_bytes)).signature
-        return {"kind": "control", "body": b64(body_bytes), "signature": b64(sig)}
+        return {"kind": "control", "body": wire.b64e(body_bytes), "signature": wire.b64e(sig)}
 
     def create_entry(self, workspace_id, kind="personal") -> dict:
         return self.control(
@@ -127,10 +143,10 @@ class Member:
         sig = (sign_with or self.device_sign).sign(wire.change_signing_input(envelope, nonce, ciphertext)).signature
         return {
             "kind": "change",
-            "envelope": b64(envelope),
-            "nonce": b64(nonce),
-            "ciphertext": b64(ciphertext),
-            "signature": b64(sig),
+            "envelope": wire.b64e(envelope),
+            "nonce": wire.b64e(nonce),
+            "ciphertext": wire.b64e(ciphertext),
+            "signature": wire.b64e(sig),
         }
 
     def join_proof(self, workspace_id: uuid.UUID, invite_id: uuid.UUID, secret: bytes) -> bytes:
@@ -141,17 +157,47 @@ class Member:
         return invite_key(secret).sign(signed).signature
 
     def seal_for(self, member: Member, key: bytes) -> str:
-        return b64(public.SealedBox(member.exchange.public_key).encrypt(key))
+        return wire.b64e(public.SealedBox(member.exchange.public_key).encrypt(key))
+
+    def wrapped(self, member: Member, epoch: int, key: bytes) -> dict:
+        """A workspace key sealed to `member`, as sent alongside entries."""
+        return {"epoch": epoch, "user_id": str(member.user_id), "sealed": self.seal_for(member, key)}
+
+    def invite_and_join(self, workspace_id: uuid.UUID, joiner: Member, role: str, expires: int = 1) -> list[dict]:
+        """An invite, and `joiner`'s join through it, both signed by this member (an earner)."""
+        invite_id, secret = uuid.uuid4(), os.urandom(16)
+        invite_pk = bytes(invite_key(secret).verify_key)
+        invite = self.control(workspace_id, "invite", invite_id=invite_id.bytes, role=role, expires=expires, invite_pk=invite_pk)
+        join = self.control(
+            workspace_id,
+            "join",
+            invite_id=invite_id.bytes,
+            member=joiner.user_id.bytes,
+            identity_pk=bytes(joiner.identity.verify_key),
+            exchange_pk=bytes(joiner.exchange.public_key),
+            proof=joiner.join_proof(workspace_id, invite_id, secret),
+        )
+        return [invite, join]
 
     # --- requests ---
 
     def device_payload(self) -> dict:
         return {
             "id": str(self.device_id),
-            "sign_pk": b64(bytes(self.device_sign.verify_key)),
-            "exchange_pk": b64(bytes(self.device_exchange.public_key)),
+            "sign_pk": wire.b64e(bytes(self.device_sign.verify_key)),
+            "exchange_pk": wire.b64e(bytes(self.device_exchange.public_key)),
             "name": self.device_name,
         }
+
+    def household_payload(self, workspace_id: uuid.UUID, key: bytes) -> dict:
+        """A new household, with this member as its earner and `key` for epoch 0."""
+        self.keys[workspace_id] = {0: key}
+        entries = [self.create_entry(workspace_id, "household"), self.device_entry(workspace_id)]
+        return {"id": str(workspace_id), "entries": entries, "wrapped_keys": [self.wrapped(self, 0, key)]}
+
+    def signin_payload(self, device: Member | None = None) -> dict:
+        """Signing in with this member's password, from `device` (another Member standing for a second device)."""
+        return {"username": self.username, "auth_key": wire.b64e(self.auth_key), "device": (device or self).device_payload()}
 
     def signup_payload(self, personal_id: uuid.UUID | None = None) -> dict:
         personal_id = personal_id or uuid.uuid4()
@@ -162,14 +208,14 @@ class Member:
         return {
             "user_id": str(self.user_id),
             "username": self.username,
-            "kdf": {"salt": b64(os.urandom(16)), **FAST_KDF},
-            "auth_key": b64(self.auth_key),
-            "identity_pk": b64(bytes(self.identity.verify_key)),
-            "exchange_pk": b64(bytes(self.exchange.public_key)),
-            "notify_pk": b64(bytes(self.notify.public_key)),
-            "private_bundle": b64(os.urandom(120)),
-            "umk_by_password": b64(os.urandom(72)),
-            "umk_by_recovery": b64(os.urandom(72)),
+            "kdf": {"salt": wire.b64e(os.urandom(16)), **MIN_KDF},
+            "auth_key": wire.b64e(self.auth_key),
+            "identity_pk": wire.b64e(bytes(self.identity.verify_key)),
+            "exchange_pk": wire.b64e(bytes(self.exchange.public_key)),
+            "notify_pk": wire.b64e(bytes(self.notify.public_key)),
+            "private_bundle": wire.b64e(os.urandom(120)),
+            "umk_by_password": wire.b64e(os.urandom(72)),
+            "umk_by_recovery": wire.b64e(os.urandom(72)),
             "device": self.device_payload(),
             "personal_workspace": {"id": str(personal_id), "entries": entries, "wrapped_key": self.seal_for(self, key)},
         }
@@ -179,10 +225,6 @@ class SoftAuthenticator:
     """A minimal WebAuthn authenticator (ES256, "none" attestation) for tests."""
 
     def __init__(self, rp_id="localhost", origin="http://localhost:3000"):
-        import hashlib
-
-        from cryptography.hazmat.primitives.asymmetric import ec
-
         self.rp_id, self.origin = rp_id, origin
         self.rp_hash = hashlib.sha256(rp_id.encode()).digest()
         self.key = ec.generate_private_key(ec.SECP256R1())
@@ -190,13 +232,9 @@ class SoftAuthenticator:
         self.count = 0
 
     def _client_data(self, kind, options):
-        import json
-
         return json.dumps({"type": kind, "challenge": options["challenge"], "origin": self.origin, "crossOrigin": False}).encode()
 
     def create(self, options: dict) -> dict:
-        import cbor2
-
         nums = self.key.public_key().public_numbers()
         cose = cbor2.dumps({1: 2, 3: -7, -1: 1, -2: nums.x.to_bytes(32, "big"), -3: nums.y.to_bytes(32, "big")})
         auth_data = (
@@ -209,38 +247,33 @@ class SoftAuthenticator:
             + cose
         )
         attestation = cbor2.dumps({"fmt": "none", "attStmt": {}, "authData": auth_data})
-        cid = b64(self.credential_id)
+        cid = wire.b64e(self.credential_id)
         return {
             "id": cid,
             "rawId": cid,
             "type": "public-key",
             "clientExtensionResults": {},
             "response": {
-                "clientDataJSON": b64(self._client_data("webauthn.create", options)),
-                "attestationObject": b64(attestation),
+                "clientDataJSON": wire.b64e(self._client_data("webauthn.create", options)),
+                "attestationObject": wire.b64e(attestation),
             },
         }
 
     def get(self, options: dict, user_handle: bytes = b"") -> dict:
-        import hashlib
-
-        from cryptography.hazmat.primitives import hashes
-        from cryptography.hazmat.primitives.asymmetric import ec
-
         self.count += 1
         auth_data = self.rp_hash + bytes([0x05]) + self.count.to_bytes(4, "big")
         client_data = self._client_data("webauthn.get", options)
         sig = self.key.sign(auth_data + hashlib.sha256(client_data).digest(), ec.ECDSA(hashes.SHA256()))
-        cid = b64(self.credential_id)
+        cid = wire.b64e(self.credential_id)
         return {
             "id": cid,
             "rawId": cid,
             "type": "public-key",
             "clientExtensionResults": {},
             "response": {
-                "clientDataJSON": b64(client_data),
-                "authenticatorData": b64(auth_data),
-                "signature": b64(sig),
-                "userHandle": b64(user_handle),
+                "clientDataJSON": wire.b64e(client_data),
+                "authenticatorData": wire.b64e(auth_data),
+                "signature": wire.b64e(sig),
+                "userHandle": wire.b64e(user_handle),
             },
         }

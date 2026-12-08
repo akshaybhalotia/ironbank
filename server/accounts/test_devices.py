@@ -5,12 +5,7 @@ from django.core.cache import cache
 from django.test import TestCase
 
 from ironbank import wire
-from ironbank.testing import Member
-from workspaces.test_permissions import stale_reauth
-
-
-def post(client, path, data):
-    return client.post(f"/api/v1/{path}", data, content_type="application/json")
+from ironbank.testing import Member, post, stale_reauth
 
 
 class DeviceTests(TestCase):
@@ -22,11 +17,7 @@ class DeviceTests(TestCase):
         # a second device, signed in with a passkey-style session but data still locked
         self.phone_member = Member("first-user", "Phone")
         self.phone = self.client_class()
-        post(
-            self.phone,
-            "signin",
-            {"username": "first-user", "auth_key": wire.b64e(self.owner.auth_key), "device": self.phone_member.device_payload()},
-        )
+        post(self.phone, "signin", self.owner.signin_payload(self.phone_member))
 
     def test_pairing_relay(self):
         secret = os.urandom(15)
@@ -59,9 +50,7 @@ class DeviceTests(TestCase):
 
     def test_revoke_needs_reauth_and_ends_the_session(self):
         phone_id = self.phone_member.device_id
-        session = self.laptop.session
-        session["reauth_at"] = time.time() - 3600
-        session.save()
+        stale_reauth(self.laptop)
         self.assertEqual(post(self.laptop, f"devices/{phone_id}/revoke", {}).json()["error"], "reauth_required")
         post(self.laptop, "reauth", {"auth_key": wire.b64e(self.owner.auth_key)})
         self.assertEqual(post(self.laptop, f"devices/{phone_id}/revoke", {}).json(), {"ok": True})
@@ -72,12 +61,7 @@ class DeviceTests(TestCase):
         names = [d["name"] for d in self.laptop.get("/api/v1/devices").json()["devices"]]
         self.assertEqual(names, ["Work laptop"])
         # and signing in again with the revoked device's id says so too
-        signin = {
-            "username": "first-user",
-            "auth_key": wire.b64e(self.owner.auth_key),
-            "device": self.phone_member.device_payload(),
-        }
-        r = post(self.phone, "signin", signin)
+        r = post(self.phone, "signin", self.owner.signin_payload(self.phone_member))
         self.assertEqual((r.status_code, r.json()["error"]), (403, "device_revoked"))
 
     def test_api_responses_carry_the_csrf_token(self):

@@ -11,16 +11,11 @@ from django.core.cache import cache
 from django.test import TestCase, TransactionTestCase, override_settings
 
 from ironbank import live, wire
-from ironbank.testing import Member, invite_key
+from ironbank.testing import Member, invite_key, post, stale_reauth
 
 from . import log as wslog
 from . import projection, views
 from .models import LogEntry, Workspace
-from .test_permissions import stale_reauth
-
-
-def post(client, path, data):
-    return client.post(f"/api/v1/{path}", data, content_type="application/json")
 
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
@@ -122,20 +117,8 @@ class HouseholdTests(TestCase):
         self.ce, self.cj = self.client_class(), self.client_class()
         post(self.ce, "signup", self.earner.signup_payload())
         post(self.cj, "signup", self.joiner.signup_payload())
-        self.ws = uuid.uuid4()
-        self.key0 = os.urandom(32)
-        self.earner.keys[self.ws] = {0: self.key0}
-        r = post(
-            self.ce,
-            "workspaces",
-            {
-                "id": str(self.ws),
-                "entries": [self.earner.create_entry(self.ws, "household"), self.earner.device_entry(self.ws)],
-                "wrapped_keys": [
-                    {"epoch": 0, "user_id": str(self.earner.user_id), "sealed": self.earner.seal_for(self.earner, self.key0)}
-                ],
-            },
-        )
+        self.ws, self.key0 = uuid.uuid4(), os.urandom(32)
+        r = post(self.ce, "workspaces", self.earner.household_payload(self.ws, self.key0))
         assert r.status_code == 200, r.content
 
     def append(self, client, *entries, **extra):
@@ -153,21 +136,7 @@ class HouseholdTests(TestCase):
 
     def invite_and_join(self, role):
         """An invite, the joiner's join through it, and their epoch-0 key."""
-        invite_id, secret = uuid.uuid4(), os.urandom(16)
-        invite = self.earner.control(
-            self.ws, "invite", invite_id=invite_id.bytes, role=role, expires=1, invite_pk=bytes(invite_key(secret).verify_key)
-        )
-        join = self.earner.control(
-            self.ws,
-            "join",
-            invite_id=invite_id.bytes,
-            member=self.joiner.user_id.bytes,
-            identity_pk=bytes(self.joiner.identity.verify_key),
-            exchange_pk=bytes(self.joiner.exchange.public_key),
-            proof=self.joiner.join_proof(self.ws, invite_id, secret),
-        )
-        wrapped = {"epoch": 0, "user_id": str(self.joiner.user_id), "sealed": self.earner.seal_for(self.joiner, self.key0)}
-        return [invite, join], [wrapped]
+        return self.earner.invite_and_join(self.ws, self.joiner, role), [self.earner.wrapped(self.joiner, 0, self.key0)]
 
     def test_live_updates_go_to_members_only(self):
         self.admit("spender")
@@ -185,7 +154,7 @@ class HouseholdTests(TestCase):
     def test_key_handouts_must_be_complete(self):
         self.admit("spender")
         prev, key1 = self.earner.prev[self.ws], os.urandom(32)
-        only_me = [{"epoch": 1, "user_id": str(self.earner.user_id), "sealed": self.earner.seal_for(self.earner, key1)}]
+        only_me = [self.earner.wrapped(self.earner, 1, key1)]
         r = self.append(self.ce, self.earner.rotate_entry(self.ws, 1, key1), wrapped_keys=only_me)
         self.assertEqual(r.json()["reason"], "keys_incomplete", "the spender would be locked out of new changes")
         self.earner.prev[self.ws] = prev
@@ -272,7 +241,7 @@ class HouseholdTests(TestCase):
         two = [self.earner.rotate_entry(self.ws, 1, key1), self.earner.rotate_entry(self.ws, 2, os.urandom(32))]
         self.assertEqual(self.append(self.ce, *two).json()["error"], "reauth_required", "the second one isn't due")
         self.earner.prev[self.ws] = prev
-        wrapped = [{"epoch": 1, "user_id": str(self.earner.user_id), "sealed": self.earner.seal_for(self.earner, key1)}]
+        wrapped = [self.earner.wrapped(self.earner, 1, key1)]
         r = self.append(self.ce, self.earner.rotate_entry(self.ws, 1, key1), wrapped_keys=wrapped)
         self.assertEqual(r.status_code, 200, "someone left: the rotation is due, and only protects")
         prev = self.earner.prev[self.ws]
@@ -298,10 +267,7 @@ class HouseholdTests(TestCase):
         r = self.append(
             self.ce,
             self.earner.rotate_entry(self.ws, 1, key1),
-            wrapped_keys=[
-                {"epoch": 1, "user_id": str(u.user_id), "sealed": self.earner.seal_for(u, key1)}
-                for u in (self.earner, self.joiner)
-            ],
+            wrapped_keys=[self.earner.wrapped(u, 1, key1) for u in (self.earner, self.joiner)],
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.earner.keys[self.ws][1] = key1
@@ -393,7 +359,7 @@ for e in entries:
         # the second writer is a second device of the same user, registered in the workspace
         b.user_id, b.identity, b.keys, b.prev = a.user_id, a.identity, a.keys, a.prev
         c = self.client_class()
-        post(c, "signin", {"username": "writer-one", "auth_key": wire.b64e(a.auth_key), "device": a.device_payload()})
+        post(c, "signin", a.signin_payload())
         assert post(c, f"workspaces/{ws}/log", {"entries": [b.device_entry(ws)]}).status_code == 200
         n = 40
         batches = [[x.change(ws, seen_seq=1) for _ in range(n)] for x in (a, b)]

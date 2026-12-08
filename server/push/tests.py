@@ -8,15 +8,10 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from ironbank import wire
-from ironbank.testing import Member
+from ironbank.testing import Member, ms, post
 
 from . import tasks
 from .models import PushSubscription, Reminder
-
-
-def post(client, path, data):
-    return client.post(f"/api/v1/{path}", data, content_type="application/json")
-
 
 SUB = {"endpoint": "https://push.example.test/abc", "keys": {"p256dh": "BPk", "auth": "xyz"}}
 
@@ -49,7 +44,7 @@ class PushTests(TestCase):
                         "id": str(uuid.uuid4()),
                         "workspace_id": str(workspace or self.owner.personal_id),
                         "recipient": str(recipient),
-                        "send_at": int(send_at.timestamp() * 1000),
+                        "send_at": ms(send_at),
                         "sealed": wire.b64e(os.urandom(120)),
                     }
                 ]
