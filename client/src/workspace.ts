@@ -171,6 +171,7 @@ export class Workspace {
     if (fields.type === "create" && this.expectedCreateHash && !wire.equal(next.createHash!, this.expectedCreateHash)) {
       throw new Unverifiable("this isn't the workspace the invite link was for");
     }
+    if (fields.type === "create" && !wire.equal(next.workspaceId, this.id)) throw new Unverifiable("this log belongs to another workspace");
     this.db.exec({ sql: "insert into control values (?, ?, ?)", bind: [e.seq, body, signature] });
     this.state = next;
   }
