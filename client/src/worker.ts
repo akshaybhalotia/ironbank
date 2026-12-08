@@ -2,9 +2,7 @@
 // talks to the server, live updates included. Other tabs' workers pass their page's calls to it over a
 // BroadcastChannel. When the leading tab closes, the lock passes to another tab, which takes over.
 
-import { Api } from "./api.ts";
-import { Engine, type EngineEvent } from "./engine.ts";
-import { openStorage } from "./storage.ts";
+import type { Engine, EngineEvent } from "./engine.ts";
 
 // What pages may call. Everything else on the engine stays inside the worker.
 const CALLS = new Set([
@@ -98,6 +96,8 @@ async function keepLive(c: AbortController): Promise<void> {
 // --- leading ---------------------------------------------------------------------------------------------------
 
 void navigator.locks.request("ironbank-leader", async () => {
+  // Loaded only once this tab leads: a tab that follows never starts libsodium or SQLite.
+  const [{ Api }, { Engine }, { openStorage }] = await Promise.all([import("./api.ts"), import("./engine.ts"), import("./storage.ts")]);
   engine = new Engine(new Api(fetch.bind(globalThis)), await openStorage(true), location.origin);
   await engine.start();
   engine.on((e: EngineEvent) => {
