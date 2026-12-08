@@ -15,6 +15,12 @@ const CALLS = new Set([
   "defineRole", "removeMember", "leave", "rotate", "workspaceProblems", "entity", "syncAll", "reverify", "forgetWorkspace",
 ]);
 
+// Calls safe to run twice. Any other call, sent to a leader that closed before answering, may have run already.
+const SAFE_AGAIN = new Set([
+  "status", "whoami", "needsPassword", "checkPairing", "devices", "listWorkspaces", "attention", "members", "checkInvite",
+  "waitingToJoin", "workspaceProblems", "entity", "syncAll", "visible",
+]);
+
 type Call = { id: string; method: string; args: unknown[] };
 type Reply = { id: string; result?: unknown; error?: { message: string; code?: string } };
 
@@ -27,6 +33,18 @@ const unsent: Call[] = []; // this page's calls, before any leader is known
 const sent = new Map<string, Call>(); // this page's calls, sent to the leader and not yet answered
 
 const toPage = (m: unknown) => self.postMessage(m);
+
+// After a change of leader: calls never sent go out now; sent ones that weren't answered go again only if that's
+// safe. Anything else (an invite, a rotation) is reported, not run twice.
+function resendUnanswered(): void {
+  const lost = [...sent.values()];
+  sent.clear();
+  for (const c of unsent.splice(0)) dispatch(c);
+  for (const c of lost) {
+    if (SAFE_AGAIN.has(c.method)) dispatch(c);
+    else toPage({ id: c.id, error: { message: "Another ironbank tab closed before this finished. Check, then try again.", code: "try_again" } });
+  }
+}
 
 async function answer(c: Call): Promise<Reply> {
   try {
@@ -89,10 +107,7 @@ void navigator.locks.request("ironbank-leader", async () => {
   });
   leader = null;
   channel.postMessage({ leader: tab });
-  // This page's calls: not sent yet, or sent to a leader that closed before answering. Run them here.
-  for (const c of [...unsent, ...sent.values()]) dispatch(c);
-  unsent.length = 0;
-  sent.clear();
+  resendUnanswered(); // this page's calls, now run here
   setVisible(tab, visible);
   return new Promise(() => {}); // lead until the tab closes
 });
@@ -101,8 +116,7 @@ channel.onmessage = async ({ data }) => {
   if (data.hello && engine) channel.postMessage({ leader: tab });
   if (data.leader && !engine && data.leader !== leader) {
     leader = data.leader;
-    for (const c of [...unsent, ...sent.values()]) dispatch(c); // a new leader: (re)send what's unanswered
-    unsent.length = 0;
+    resendUnanswered();
     dispatch({ id: crypto.randomUUID(), method: "visible", args: [tab, visible] });
   }
   if (data.call && engine) channel.postMessage({ reply: await answer(data.call), to: data.from });
