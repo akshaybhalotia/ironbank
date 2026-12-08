@@ -49,39 +49,16 @@ def event(workspace_id, last_seq: int) -> bytes:
 async def stream(user_id, still_allowed):
     """Yield SSE frames for the user's workspaces until the client goes away, or `still_allowed()` (checked about
     every heartbeat) says the session or the device has ended."""
-    global _subscriber
     from workspaces.models import Membership
 
     @sync_to_async
     def current():
         return dict(Membership.objects.filter(user_id=user_id, active=True).values_list("workspace_id", "workspace__last_seq"))
 
-    seen = await current()
-    for ws, seq in seen.items():
-        yield event(ws, seq)
-
-    if settings.REDIS_URL:
-        import redis.asyncio as aioredis
-
-        _subscriber = _subscriber or aioredis.Redis.from_url(settings.REDIS_URL)
-        pubsub = _subscriber.pubsub()
-        await pubsub.subscribe(CHANNEL.format(user_id))
-        try:
-            checked = time.monotonic()
-            while True:
-                msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=HEARTBEAT_SECONDS)
-                if time.monotonic() - checked >= HEARTBEAT_SECONDS:
-                    if not await still_allowed():
-                        return
-                    checked = time.monotonic()
-                if msg is None:
-                    yield b": keep-alive\n\n"
-                    continue
-                data = json.loads(msg["data"])
-                yield event(data["w"], data["s"])
-        finally:
-            await pubsub.aclose()
-    else:
+    if not settings.REDIS_URL:
+        seen = await current()
+        for ws, seq in seen.items():
+            yield event(ws, seq)
         while True:
             await asyncio.sleep(2)
             if not await still_allowed():
@@ -91,3 +68,28 @@ async def stream(user_id, still_allowed):
                 if seen.get(ws) != seq:
                     yield event(ws, seq)
             seen = now
+
+    global _subscriber
+    import redis.asyncio as aioredis
+
+    _subscriber = _subscriber or aioredis.Redis.from_url(settings.REDIS_URL)
+    pubsub = _subscriber.pubsub()
+    try:
+        # Subscribed before the opening frames are read, so an append in between still arrives.
+        await pubsub.subscribe(CHANNEL.format(user_id))
+        for ws, seq in (await current()).items():
+            yield event(ws, seq)
+        checked = time.monotonic()
+        while True:
+            msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=HEARTBEAT_SECONDS)
+            if time.monotonic() - checked >= HEARTBEAT_SECONDS:
+                if not await still_allowed():
+                    return
+                checked = time.monotonic()
+            if msg is None:
+                yield b": keep-alive\n\n"
+                continue
+            data = json.loads(msg["data"])
+            yield event(data["w"], data["s"])
+    finally:
+        await pubsub.aclose()
