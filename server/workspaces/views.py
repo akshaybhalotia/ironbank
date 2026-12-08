@@ -71,7 +71,7 @@ def create_household(request):
     try:
         seqs = wslog.append(ws_id, entries, _wrapped(d), create="household", requester=request.user.id)
     except wslog.Rejected as e:
-        raise ApiError(400, "entry_rejected", e.reason, index=e.index) from e
+        raise e.api_error() from e
     return {"id": str(ws_id), "seqs": seqs}
 
 
@@ -87,7 +87,7 @@ def workspace_log(request, workspace_id):
         try:
             seqs = wslog.append(workspace_id, entries, _wrapped(request.data), requester=request.user.id)
         except wslog.Rejected as e:
-            raise ApiError(409, "entry_rejected", e.reason, index=e.index, reason=e.code) from e
+            raise e.api_error() from e
         return {"seqs": seqs}
     try:
         after = int(request.GET.get("after", "0"))
@@ -145,7 +145,7 @@ def queue(request, workspace_id):
         try:
             change = wslog.check_queued(workspace_id, e)
         except (projection.Invalid, wire.WireError) as err:
-            raise ApiError(409, "entry_rejected", str(err), index=i) from err
+            raise wslog.Rejected(i, str(err), getattr(err, "code", "malformed")).api_error() from err
         release_at = datetime.fromtimestamp(field(item, "release_at", int) / 1000, tz=UTC)
         if not timezone.now() - timedelta(days=1) < release_at < timezone.now() + MAX_QUEUE_AHEAD:
             raise ApiError(400, "bad_field", "release_at must be within the next year", index=i)
