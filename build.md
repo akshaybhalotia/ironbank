@@ -253,6 +253,18 @@ The screens, in two pull requests: first the design system the screens are built
 - For the screens PR, the engine gains:
   - sign-out that sends what's waiting first;
   - the app lock.
+- **Open invites are cancelled** (a protocol change, also in `protocol.md`). This was found while writing the security review brief.
+  - **The gap:** a removed member, or whoever holds a lost device, could decrypt an open invite's secret, ask to join under a new account, and be admitted automatically with every key, the new one included.
+  - **The fix:**
+    - a `remove`, `leave`, `replace-keys`, lost-device `revoke-device` or `rotate` cancels every open invite;
+    - no invite can be made while a rotation is due. An earner's device catches up and rotates first;
+    - waiting requests for a cancelled invite are marked void, so the invitee is told.
+  - **v1's validity rules changed in place,** since no real data exists yet. `invite_unusable` now covers cancelled invites, and `rotation_due` is new. The rule vectors have two new scenarios, now 16 scenarios and 156 entries.
+  - **An earner's device re-checks the invite** against its own verified log on every attempt to admit someone, not against the server's list.
+  - **For the screens:**
+    - a mock-up of the invitee's "this invite was cancelled" state;
+    - a way to dismiss a cancelled request, since only an admission clears it from the device;
+    - the remove, leave and rotate confirmations saying that open invites will be cancelled.
 - **Leaving catches up first.** A device that was behind couldn't leave: the server refused its entry as out of date. Tests written for the invite fix found it.
 
 ### Verified
@@ -266,4 +278,10 @@ The screens, in two pull requests: first the design system the screens are built
   - the dialog opens and closes with Esc.
 - **Everything else still passes:** the 24 engine scenarios against the real server, all 18 browser tests, the client's 29 unit tests, and `bin/lint` (TypeScript, npm audit with 0 vulnerabilities).
 - **Not yet verified:** real Safari and phones. They come with the screens, over Tailscale.
+- **Cancelling open invites:**
+  - the server and the client reach the same verdicts on both new vector scenarios. These cover every cancelling event; refused entries and a device signed out (not lost) cancel nothing, and a fresh invite works;
+  - against a server that keeps listing a request for a cancelled invite, the earner's device admits nobody and seals no keys;
+  - an earner's device that saw the invite open, but not yet the removal, tries once, is refused as out of date, catches up and doesn't try again;
+  - on the honest path, the waiting invitee is told it was cancelled, the link stops working, and the next invite rotates the key first;
+  - all 99 server tests, 31 client unit tests, 27 engine scenarios and 18 browser tests pass.
 

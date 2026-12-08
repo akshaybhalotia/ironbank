@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Security:** open invites are cancelled when a member is removed or leaves, a device is reported lost, keys are replaced, or keys are rotated, and no invite can be made while a rotation is due. Before this, a removed member could rejoin under a new account through an invite left open.
   - **Leaving a workspace** works when the device is behind.
   - The design system (build step 1c-2, first part), for the screens to be built from:
     - **Tokens:** every colour, font and radius in one file, light and dark, with the twelve accents and 25 group colours.

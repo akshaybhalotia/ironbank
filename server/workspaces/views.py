@@ -224,7 +224,7 @@ def invite_chain(request, workspace_id, invite_id):
     """The workspace's control entries, for an invitee to check against the hash in their link before joining."""
     workspace, invite = _open_invite(workspace_id, invite_id)
     if invite.used:
-        raise ApiError(410, "invite_used", "This invite has already been used.")
+        raise ApiError(410, "invite_used", "This invite was used or cancelled. Ask for a new one.")
     rows = workspace.entries.filter(kind=LogEntry.CONTROL).order_by("seq")
     return {
         "entries": [
@@ -246,7 +246,7 @@ def join_request(request, workspace_id, invite_id):
     now = timezone.now()
     expires = datetime.fromtimestamp(invite.expires / 1000, tz=UTC)
     if invite.used or expires < now:
-        raise ApiError(410, "invite_expired", "This invite has expired or was used. Ask for a new one.")
+        raise ApiError(410, "invite_expired", "This invite has expired, was used or was cancelled. Ask for a new one.")
     mac = field(request.data, "mac", bytes)
     if len(mac) != 32:
         raise ApiError(400, "bad_field", "mac must be 32 bytes", field="mac")

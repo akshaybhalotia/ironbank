@@ -69,6 +69,9 @@ def _side_effects(workspace: Workspace, entries: list[Incoming]):
             QueuedChange.objects.filter(
                 workspace=workspace, device_id=uuid.UUID(bytes=body["device_id"]), author=uuid.UUID(bytes=body["signer"])
             ).delete()
+        if body["type"] in ("remove", "leave", "replace-keys", "rotate") or (body["type"] == "revoke-device" and body["lost"]):
+            # The entry cancelled every open invite (projection.py), so nobody waiting can be let in any more.
+            JoinRequest.objects.filter(workspace=workspace, status=JoinRequest.WAITING).update(status=JoinRequest.VOID)
 
 
 def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_keys, requester, index: int):

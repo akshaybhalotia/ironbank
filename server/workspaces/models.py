@@ -80,7 +80,7 @@ class QueuedChange(models.Model):
 class JoinRequest(models.Model):
     """An invitee waiting to be let in. An earner's device admits them by posting a `join` entry (protocol.md, D9)."""
 
-    WAITING, ADMITTED = "waiting", "admitted"
+    WAITING, ADMITTED, VOID = "waiting", "admitted", "void"  # void: the invite was cancelled before anyone let them in
 
     workspace = models.ForeignKey(Workspace, on_delete=models.CASCADE, related_name="join_requests")
     invite_id = models.UUIDField()

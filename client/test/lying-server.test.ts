@@ -222,6 +222,49 @@ test("a join request the server made up is never admitted", opts, async () => {
   assert.equal((await earner.device.engine.members(ws)).length, 2, "nobody new");
 });
 
+test("an invite a removal cancelled: a request the server keeps listing is never admitted", opts, async () => {
+  const { earner, ws } = await household();
+  const link = await earner.device.engine.invite(ws, "earner");
+  const comeback = await signedUp("comeback"); // say, the member about to be removed, with a second account
+  await comeback.device.engine.requestJoin(link);
+  const e = earner.device.engine as any;
+  const listed = (await e.get(`workspaces/${f.uuidText(wire.fromHex(ws))}/join-requests`)).requests;
+  assert.equal(listed.length, 1, "waiting while the invite is open");
+  const spender = (await earner.device.engine.members(ws)).find((m) => m.role === "spender")!;
+  await earner.device.engine.removeMember(ws, spender.userId);
+  earner.device.rewrite = (path, body) => {
+    if (path.endsWith("/join-requests")) body.requests = listed; // the server still says they're waiting
+  };
+  await earner.device.engine.syncAll();
+  const comebackId = wire.hex(f.uuidBytes(comeback.device.engine.whoami()!.userId));
+  assert.ok(!(await earner.device.engine.members(ws)).some((m) => m.userId === comebackId), "not let in, and no keys sealed to them");
+});
+
+test("an invite cancelled while another earner's device was admitting: its retry checks again and admits nobody", opts, async () => {
+  const { earner, ws, reader } = await household();
+  const link = await earner.device.engine.invite(ws, "viewer");
+  const outsider = await signedUp("outsider");
+  await outsider.device.engine.requestJoin(link);
+  const e = earner.device.engine as any;
+  const listed = (await e.get(`workspaces/${f.uuidText(wire.fromHex(ws))}/join-requests`)).requests;
+  const spender = (await earner.device.engine.members(ws)).find((m) => m.role === "spender")!;
+  await earner.device.engine.removeMember(ws, spender.userId); // cancels the invite, then rotates
+  const type = (x: Json) => (x.kind === "control" ? wire.decode(wire.b64d(x.body)).type : null);
+  let withheld = false;
+  reader.rewrite = (path, body) => {
+    if (path.endsWith("/join-requests")) body.requests = listed; // the server still says they're waiting
+    if (!withheld && isLog(path) && body.entries.length) {
+      withheld = true; // the reader's first read shows the invite, but not yet the removal
+      body.entries.splice(body.entries.findIndex((x: Json) => type(x) === "invite") + 1);
+    }
+  };
+  await reader.engine.syncAll();
+  const joins = reader.posts.filter((p) => p.path.endsWith("/log") && p.body.entries.some((x: Json) => type(x) === "join"));
+  assert.equal(joins.length, 1, "one attempt, refused as out of date; the retry saw the removal and stopped");
+  const outsiderId = wire.hex(f.uuidBytes(outsider.device.engine.whoami()!.userId));
+  assert.ok(!(await reader.engine.members(ws)).some((m) => m.userId === outsiderId), "not let in");
+});
+
 test("pairing: a key the server swapped in doesn't get the master key", opts, async () => {
   const { device: laptop, username } = await signedUp("owner");
   const phone = await Device.create();

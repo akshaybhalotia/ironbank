@@ -250,6 +250,28 @@ class HouseholdTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(self.cj.get(f"/api/v1/workspaces/{self.ws}/log").status_code, 404)
 
+    def test_a_removal_cancels_open_invites_and_waiting_requests(self):
+        self.admit("spender")
+        invite_id, expires = uuid.uuid4(), int(time.time() * 1000) + 86400000
+        invite = self.earner.control(
+            self.ws, "invite", invite_id=invite_id.bytes, role="viewer", expires=expires, secret_box=os.urandom(56)
+        )
+        self.assertEqual(self.append(self.ce, invite).status_code, 200)
+        waiting = self.client_class()
+        post(waiting, "signup", Member("household-waiting").signup_payload())
+        path = f"workspaces/{self.ws}/invites/{invite_id}/request"
+        self.assertEqual(post(waiting, path, {"mac": wire.b64e(os.urandom(32))}).json()["status"], "waiting")
+        r = self.append(self.ce, self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(waiting.get(f"/api/v1/{path}").json()["status"], "void", "told the invite was cancelled")
+        late = self.client_class()
+        post(late, "signup", Member("household-late").signup_payload())
+        self.assertEqual(post(late, path, {"mac": wire.b64e(os.urandom(32))}).status_code, 410, "the link stops working")
+        another = self.earner.control(
+            self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=expires, secret_box=os.urandom(56)
+        )
+        self.assertEqual(self.append(self.ce, another).json()["reason"], "rotation_due", "no invites until the due rotation")
+
     def test_revoked_device_cannot_write(self):
         self.admit("spender")
         r = self.append(self.cj, self.joiner.control(self.ws, "revoke-device", device_id=self.joiner.device_id.bytes, lost=False))
