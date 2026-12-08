@@ -305,6 +305,34 @@ An external review of `main` at `e4323db` (2026-12-08), read from the code. Its 
 | Failed sign-ins | Counted per username and address (10 per 15 minutes), with a looser limit per username (100 per hour). One person can't lock another out, and guesses spread across addresses are still slowed |
 | Approving a device | Still one step, but the approval screen shows the new device's name |
 
+### Fixed here
+
+One commit each, with the reason in its message. Protocol-visible changes are also in `protocol.md`.
+- **Security:**
+  - password settings below the minimum are refused;
+  - unknown rules versions are refused (`rules_too_new`);
+  - a refused admission doesn't hold up rotations, and the engine never posts what the rules refuse;
+  - D6 covers inviting and approving a device;
+  - only a lone due rotation skips D6;
+  - the password is checked before replacing keys;
+  - malformed and misdirected logs stop as "can't verify";
+  - the server stops at a stored invalid control entry;
+  - trusted proxies are private addresses, configurable;
+  - sign-in limits are per username and address;
+  - a new leading tab doesn't repeat writes.
+- **Fixes:**
+  - re-admission;
+  - complete key handouts (`keys_incomplete`);
+  - no edits on unverifiable workspaces;
+  - invite expiry checked on the admitting device;
+  - one answer for refused entries;
+  - "viewer" judged by scopes;
+  - streamed snapshot downloads;
+  - Argon2 outside the write lock;
+  - 400s for malformed input;
+  - the pairing secret kept on the device.
+- **Documented:** device names are visible to the server; push reminders will be signed; withdrawals aren't signed yet.
+
 ### Left for later
 
 - **With push notifications:** the reminder text is signed inside the sealed box, so the server can't forge a notification. `protocol.md` has the design.

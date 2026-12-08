@@ -2,6 +2,26 @@
 
   - **Security:** an invite's secret is no longer in the workspace log, only in the link. Before this, any member could use an open invite to seat a second account, in whatever role it offered. Only the link can now ask to join, and the server checks that too.
   - **Security:** open invites are cancelled when a member is removed or leaves, a device is reported lost, or keys are replaced. Before this, a removed member could rejoin under a new account through an invite left open.
+  - **Security, from an external review:**
+    - the app refuses weaker password settings from the server, so a server can't make a password cheap to guess;
+    - a member can no longer freeze a workspace for every device with a made-up future rules version;
+    - inviting someone and approving a new device need a recent password check, like removing someone;
+    - after a lost device, the password is checked before the account's keys are replaced;
+    - one refused admission no longer stops due key rotations;
+    - failed sign-ins lock out an address, not the account, so nobody can lock someone else out;
+    - the server believes a forwarded client address only from proxies on a private network (`IRONBANK_TRUSTED_PROXIES`);
+    - a malformed log entry, or one naming another workspace, makes the workspace "can't verify" instead of stuck;
+    - the server stops, rather than carrying on with wrong memberships, if a stored control entry ever fails the rules;
+    - a tab that takes over never repeats an invite, a rotation or another write.
+  - **Fixes:**
+    - a former member can be let in again;
+    - the server checks that new members and rotations hand out every key;
+    - edits aren't queued on a workspace that's gone or can't be verified;
+    - snapshot downloads are streamed, not read into memory; the README's Caddy example caps uploads;
+    - sign-up and sign-in reset no longer hold the database while hashing the password;
+    - a custom role with no scopes keeps no saved copy, like a viewer;
+    - approving a device survives another tab taking over;
+    - every endpoint reports a refused entry the same way, and malformed input gets a 400, not a 500.
   - **Leaving a workspace** works when the device is behind.
   - The design system (build step 1c-2, first part), for the screens to be built from:
     - **Tokens:** every colour, font and radius in one file, light and dark, with the twelve accents and 25 group colours.
