@@ -6,6 +6,7 @@ from django.test import TestCase
 
 from ironbank import wire
 from ironbank.testing import Member
+from workspaces.test_permissions import stale_reauth
 
 
 def post(client, path, data):
@@ -45,7 +46,13 @@ class DeviceTests(TestCase):
             ],
             "same_device",
         )
-        post(self.laptop, f"pairing/{pid}", {"sealed_umk": wire.b64e(sealed), "mac": wire.b64e(os.urandom(32))})
+        stale_reauth(self.laptop)
+        handover = {"sealed_umk": wire.b64e(sealed), "mac": wire.b64e(os.urandom(32))}
+        self.assertEqual(post(self.laptop, f"pairing/{pid}", handover).json()["error"], "reauth_required", "D6")
+        session = self.laptop.session
+        session["reauth_at"] = time.time()
+        session.save()
+        post(self.laptop, f"pairing/{pid}", handover)
         got = self.phone.get(f"/api/v1/pairing/{pid}").json()
         self.assertEqual((got["status"], wire.b64d(got["sealed_umk"])), ("approved", sealed))
         self.assertEqual(self.phone.get(f"/api/v1/pairing/{pid}").status_code, 404, "collected once")

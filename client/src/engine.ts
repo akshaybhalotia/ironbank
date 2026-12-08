@@ -203,6 +203,7 @@ export class Engine {
       throw e;
     }
     this.saveAccount(account);
+    this.reauthAt = Date.now(); // signing up counts as a password check, on the server too
     this.setStatus("ready");
     await this.addWorkspace(ws, "personal", true, null);
     await this.write(wire.hex(ws), "profile", userId, "create", { name: o.username });
@@ -340,6 +341,7 @@ export class Engine {
 
   // On an existing device: the scanned link or the typed code. Returns the new device's name.
   async approveDevice(scannedOrTyped: string): Promise<string> {
+    this.requireReauth(); // D6
     let secret: Bytes;
     let pk: Bytes | null = null;
     try {
@@ -845,6 +847,7 @@ export class Engine {
   }
 
   async invite(hex: string, role: string): Promise<string> {
+    this.requireReauth(); // D6
     const ws = await this.ws(hex);
     const secret = f.random(16);
     const inviteId = f.newId();

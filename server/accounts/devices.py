@@ -98,6 +98,7 @@ def pairing(request, pairing_id):
     if request.method == "POST":
         if me.id == p.device_id:
             raise ApiError(400, "same_device", "Approve from another of your devices.")
+        require_recent_reauth(request)  # D6: handing over the master key
         p.sealed_umk = field(request.data, "sealed_umk", bytes)
         p.sealed_mac = key32(request.data, "mac")
         p.save(update_fields=["sealed_umk", "sealed_mac"])

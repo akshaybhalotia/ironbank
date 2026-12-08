@@ -197,6 +197,11 @@ class HouseholdTests(TestCase):
         post(outsider, "signup", Member("household-outsider").signup_payload())
         self.assertEqual(outsider.get(f"/api/v1/workspaces/{self.ws}/members").status_code, 404)
 
+    def test_inviting_needs_a_recent_password_check(self):
+        stale_reauth(self.ce)
+        invite = self.earner.control(self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, invite_pk=bytes(32))
+        self.assertEqual(self.append(self.ce, invite).json()["error"], "reauth_required")
+
     def test_non_earner_cannot_invite(self):
         self.admit("spender")
         invite = self.joiner.control(
