@@ -8,6 +8,7 @@ import uuid
 
 from django.conf import settings
 from django.contrib.auth import login, logout, update_session_auth_hash
+from django.contrib.auth.hashers import make_password
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -49,9 +50,14 @@ def _kdf(data) -> tuple[bytes, int, int]:
     return salt_bytes, opslimit, memlimit
 
 
-def _set_password(user: User, data, umk_by_password: bytes | None):
+def _password_hash(data) -> str:
+    """The stored hash of auth_key. Slow on purpose, so it's made before taking the database's write lock."""
+    return make_password(wire.b64e(key32(data, "auth_key")))
+
+
+def _set_password(user: User, data, umk_by_password: bytes | None, hashed: str):
     user.kdf_salt, user.kdf_opslimit, user.kdf_memlimit = _kdf(data)
-    user.set_password(wire.b64e(key32(data, "auth_key")))
+    user.password = hashed
     user.umk_by_password, user.has_password = umk_by_password, True
 
 
@@ -134,7 +140,7 @@ def signup(request):
     rate_limit("signup-ip", client_ip(request), limit=10, window_seconds=3600)
     username = _username(d)
     salt_bytes, opslimit, memlimit = _kdf(d)
-    auth_key = key32(d, "auth_key")
+    hashed = _password_hash(d)
     device = _device(d)
     personal = field(d, "personal_workspace", dict)
     ws_id = field(personal, "id", uuid.UUID)
@@ -160,7 +166,7 @@ def signup(request):
             umk_by_password=field(d, "umk_by_password", bytes),
             umk_by_recovery=field(d, "umk_by_recovery", bytes),
         )
-        user.set_password(wire.b64e(auth_key))
+        user.password = hashed
         try:
             user.save()
             dev = Device.objects.create(user=user, **device)
@@ -252,6 +258,7 @@ def reset_signin(request):
     rate_limit("reset-ip", client_ip(request), limit=10, window_seconds=900)
     token_hash = hashlib.sha256(field(d, "token").encode()).digest()
     device = _device(d)
+    hashed = _password_hash(d)
     with transaction.atomic():
         reset = (
             SigninReset.objects.select_related("user")
@@ -261,7 +268,7 @@ def reset_signin(request):
         if not reset:
             raise ApiError(400, "bad_link", "This link has expired or was already used. Ask the server admin for a new one.")
         user = reset.user
-        _set_password(user, d, None)
+        _set_password(user, d, None, hashed)
         user.save()
         reset.used_at = timezone.now()
         reset.save(update_fields=["used_at"])
@@ -275,7 +282,7 @@ def password(request):
     """Set a new password, with the master key re-locked by the new password key. Needs a recent re-authentication."""
     require_recent_reauth(request)
     user = request.user
-    _set_password(user, request.data, field(request.data, "umk_by_password", bytes))
+    _set_password(user, request.data, field(request.data, "umk_by_password", bytes), _password_hash(request.data))
     user.save()
     update_session_auth_hash(request, user)  # keep this device signed in; other sessions end
     request.session["reauth_at"] = time.time()
