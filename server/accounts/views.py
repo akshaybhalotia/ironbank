@@ -206,8 +206,12 @@ def _check_personal_entries(user: User, device: Device, entries):
 def signin(request):
     d = request.data
     username = _username(d)
-    rate_limit("signin-ip", client_ip(request), limit=30, window_seconds=900)
-    rate_limit("signin-user", username, limit=10, window_seconds=900)
+    ip = client_ip(request)
+    rate_limit("signin-ip", ip, limit=30, window_seconds=900)
+    # Per username and address, so nobody can lock someone else out; the looser per-username limit still slows
+    # guessing spread across addresses.
+    rate_limit("signin-user-ip", f"{username}|{ip}", limit=10, window_seconds=900)
+    rate_limit("signin-user", username, limit=100, window_seconds=3600)
     auth_key = key32(d, "auth_key")
     user = User.objects.filter(username=username).first()
     if user and user.has_password:

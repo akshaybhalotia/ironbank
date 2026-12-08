@@ -100,11 +100,14 @@ class SaltAndSigninTests(TestCase):
         unknown = {**good, "username": "nobody-here"}
         self.assertEqual(post(self.client_class(), "signin", unknown).json()["error"], "wrong_credentials")
 
-    def test_signin_is_rate_limited_per_username(self):
+    def test_failed_signins_lock_out_an_address_not_the_account(self):
         bad = {"username": "first-user", "auth_key": wire.b64e(os.urandom(32)), "device": self.owner.device_payload()}
-        codes = [post(self.client_class(), "signin", bad).status_code for _ in range(11)]
+        codes = [post(self.client_class(REMOTE_ADDR="203.0.113.9"), "signin", bad).status_code for _ in range(11)]
         self.assertEqual(codes[:10], [401] * 10)
         self.assertEqual(codes[10], 429)
+        good = {**bad, "auth_key": wire.b64e(self.owner.auth_key)}
+        r = post(self.client_class(REMOTE_ADDR="198.51.100.7"), "signin", good)
+        self.assertEqual(r.status_code, 200, "the owner, elsewhere, still signs in")
 
     def test_me_needs_a_session(self):
         self.assertEqual(self.client_class().get("/api/v1/me").status_code, 401)
