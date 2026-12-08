@@ -53,7 +53,7 @@ class DeviceCert:
 class Invite:
     role: str
     expires: int
-    used: bool = False
+    used: bool = False  # taken by a join, or cancelled
 
 
 @dataclass(frozen=True)
@@ -194,6 +194,8 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
 
     if kind == "invite":
         require_earner()
+        if state.rotation_due:
+            raise Invalid("rotation_due", "rotate the workspace key before inviting anyone")
         invite_id = _bytes(body, "invite_id", 16)
         if invite_id in invites:
             raise Invalid("duplicate_id", "invite id already used")
@@ -208,7 +210,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         invite_id = _bytes(body, "invite_id", 16)
         invite = invites.get(invite_id)
         if not invite or invite.used:
-            raise Invalid("invite_unusable", "invite missing or already used")
+            raise Invalid("invite_unusable", "invite missing, used or cancelled")
         member = _bytes(body, "member", 16)
         if member in members and members[member].active:
             raise Invalid("already_a_member", "already a member")
@@ -287,6 +289,11 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
 
     else:
         raise Invalid("unknown_type", "unknown control entry type")
+
+    # protocol.md, Inviting someone: these cancel every open invite. Its secret is under a key that a departed member or
+    # a lost device may still hold, so nobody may join through it.
+    if kind in ("remove", "leave", "replace-keys", "rotate") or (kind == "revoke-device" and body["lost"]):
+        invites = {i: replace(v, used=True) for i, v in invites.items()}
 
     new = replace(
         state,

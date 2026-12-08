@@ -834,6 +834,10 @@ export class Engine {
   }
 
   async invite(hex: string, role: string): Promise<string> {
+    // No invites while a rotation is due (protocol.md, Inviting someone): catch up first, so a departure another
+    // device saw is applied, then make the due rotation.
+    await this.sync(hex);
+    await this.rotate(hex, true);
     const ws = await this.ws(hex);
     const secret = f.random(16);
     const inviteId = f.newId();
@@ -869,7 +873,7 @@ export class Engine {
       throw new Error("this isn't the workspace the invite link was for");
     }
     const invite = state.invites.get(wire.hex(l.inviteId));
-    if (!invite || invite.used) throw new Error("this invite has already been used");
+    if (!invite || invite.used) throw new Error("this invite was used or cancelled");
     return { workspaceId: wire.hex(l.workspaceId), kind: state.kind, role: invite.role, roleName: state.roles.has(invite.role) ? "Custom role" : invite.role };
   }
 
@@ -889,7 +893,7 @@ export class Engine {
       const ws = r.workspace_id as Bytes;
       const s = await this.get(`workspaces/${uuid(ws)}/invites/${uuid(r.invite_id as Bytes)}/request`).catch(() => null);
       if (s?.status === "admitted") await this.syncAll();
-      else out.push({ workspaceId: wire.hex(ws), requestedAt: r.requested_at, validUntil: s?.valid_until ?? null });
+      else out.push({ workspaceId: wire.hex(ws), requestedAt: r.requested_at, validUntil: s?.valid_until ?? null, cancelled: s?.status === "void" });
     }
     return out;
   }
@@ -899,23 +903,27 @@ export class Engine {
     const { requests } = await this.get(`workspaces/${uuid(ws.id)}/join-requests`);
     for (const r of requests) {
       const inviteId = f.uuidBytes(r.invite_id);
-      const invite = ws.state.invites.get(wire.hex(inviteId));
-      if (!invite || invite.used) continue;
       const identityPk = wire.b64d(r.identity_pk);
       const joinerExchangePk = wire.b64d(r.exchange_pk);
       const mac = wire.b64d(r.mac);
-      try {
-        const secret = f.openInviteSecretBox(ws.allKeys(this.me()), ws.id, inviteId, invite.secretBox);
-        if (!wire.equal(wire.joinMac(secret, identityPk, joinerExchangePk), mac)) continue; // not from the link's holder
-      } catch {
-        continue;
-      }
-      const keys = ws.allKeys(this.me());
-      await this.postControl(ws, () => ({
-        type: "join",
-        fields: { invite_id: inviteId, member: f.uuidBytes(r.user_id), identity_pk: identityPk, exchange_pk: joinerExchangePk, mac },
-        wrapped: [...keys].map(([epoch, key]) => ({ epoch, user_id: r.user_id, sealed: wire.b64e(sodium.crypto_box_seal(key, joinerExchangePk)) })),
-      }));
+      // Checked on every attempt against this device's own verified log, never the server's list: after a retry, a
+      // removal may have cancelled the invite.
+      await this.postControl(ws, () => {
+        const invite = ws.state.invites.get(wire.hex(inviteId));
+        if (!invite || invite.used) return null;
+        try {
+          const secret = f.openInviteSecretBox(ws.allKeys(this.me()), ws.id, inviteId, invite.secretBox);
+          if (!wire.equal(wire.joinMac(secret, identityPk, joinerExchangePk), mac)) return null; // not from the link's holder
+        } catch {
+          return null;
+        }
+        const keys = ws.allKeys(this.me());
+        return {
+          type: "join",
+          fields: { invite_id: inviteId, member: f.uuidBytes(r.user_id), identity_pk: identityPk, exchange_pk: joinerExchangePk, mac },
+          wrapped: [...keys].map(([epoch, key]) => ({ epoch, user_id: r.user_id, sealed: wire.b64e(sodium.crypto_box_seal(key, joinerExchangePk)) })),
+        };
+      });
     }
   }
 

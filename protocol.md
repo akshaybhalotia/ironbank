@@ -102,7 +102,7 @@ New members receive every past workspace key, so they can read the whole history
 Only an earner's device can check an invite's secret and pass on the workspace keys (D1). So a new member waits until an earner's device next opens ironbank.
 - That device admits them automatically, with no confirmation step, because creating the invite already was the earner's decision.
 - The invitee sees "Waiting to be let in", and the earners get a push with no details.
-- A request made before the invite expires stays valid for 7 more days.
+- A request made before the invite expires stays valid for 7 more days, unless the invite is cancelled first (see Inviting someone).
 
 *Not chosen:* asking an earner to confirm each join. That would add one more check, and one more wait.
 
@@ -362,7 +362,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 | Entry | Contents | Signed by |
 |---|---|---|
 | `create` | Workspace ID, `kind` (`personal` or `household`), the creator's identity and exchange public keys, and the commitment to the first workspace key. The creator is the first earner | The creator |
-| `invite` | Invite ID, offered role, expiry, and the invite secret encrypted with the workspace key | An earner |
+| `invite` | Invite ID, offered role, expiry, and the invite secret encrypted with the workspace key. Refused while a rotation is due | An earner |
 | `join` | The new member's identity and exchange public keys, the invite ID, and a MAC over those keys keyed with the invite secret | The admitting earner |
 | `role` | Member and their new role: a preset (`viewer`, `spender`, `earner`) or a custom role's ID | An earner |
 | `define-role` | A custom role: its ID, its scopes (`entity:action`), and its name encrypted with the workspace key | An earner |
@@ -405,7 +405,13 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 **While they wait:**
 - **The invitee sees "Waiting to be let in".** It explains that the request has been sent and an earner's device needs to open ironbank to finish it. The invitee can close the app and come back.
 - **The workspace's earners get a push with no details:** "Someone is waiting to join one of your workspaces." The server knows a request is waiting, but can't name the workspace or the person, since those are encrypted. The app shows the details once it's opened.
-- **Join requests don't go stale.** A request made before the invite expires stays valid for 7 more days, so an earner who opens the app late doesn't break it.
+- **Join requests don't go stale.** A request made before the invite expires stays valid for 7 more days, so an earner who opens the app late doesn't break it. The exception is a cancelled invite (next).
+
+**Cancelling open invites:** an invite's secret is encrypted with the workspace key of its time, so anyone who held that key can read it.
+- **So these cancel every open invite:** a `remove`, a `leave`, a `replace-keys`, a `revoke-device` reported lost, and a `rotate`. Without this, a member who was removed, or whoever has a lost device, could read an open invite's secret, ask to join under a new account, and be admitted automatically (D9) with every key (D8), the new one included.
+- **No invite while a rotation is due:** its secret would be under the key the departed member still holds. An earner's device catches up and makes the due rotation before it invites anyone.
+- **Who's waiting is told:** the server marks waiting requests for a cancelled invite as void, so the invitee sees that it was cancelled. The link stops working.
+- **Every device enforces it,** as a validity rule (`invite_unusable`, `rotation_due`), so an earner's device never admits anyone through a cancelled invite, whatever the server lists.
 
 **Limits on the link:** whoever opens an unused link first takes the seat. Invites expire after 7 days and work once.
 
@@ -527,7 +533,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 
 **When it happens:** when a member leaves or is removed, under D7 when a device is reported lost or stolen, and when an earner chooses "rotate now".
 
-**A rotation is due** after a `remove`, `leave`, `replace-keys`, or a `revoke-device` reported lost, until the next `rotate`. Every earner's device makes a due rotation as soon as it syncs, whoever caused it. So when a non-earner leaves or replaces their keys, an earner's device rotates for them. A due rotation needs no fresh password check (D6): it only protects. Choosing "rotate now" is still a sensitive action.
+**A rotation is due** after a `remove`, `leave`, `replace-keys`, or a `revoke-device` reported lost, until the next `rotate`. Every earner's device makes a due rotation as soon as it syncs, whoever caused it. So when a non-earner leaves or replaces their keys, an earner's device rotates for them. A due rotation needs no fresh password check (D6): it only protects. Choosing "rotate now" is still a sensitive action. While a rotation is due, nobody can be invited, and the due events cancel any invite that was open (see Inviting someone).
 
 1. **An earner's device makes the next epoch's key.** It seals that key to every remaining member's exchange key, and posts a `rotate` entry. Any earner's device can do this, including the removing earner's.
 2. **New changes use the new epoch.**
@@ -603,7 +609,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 4. **A malicious member.** They can read what they have access to, and upload a wrong snapshot (caught by "verify this workspace").
 5. **A stolen, unlocked device.** The device lock is the protection. D6 and D7 limit what a thief can do.
 6. **Offline password guessing.** Anyone with the server's data can guess passwords, at Argon2id's cost per guess. Hence the minimum strength.
-7. **Invite links.** Whoever opens an unused invite link first takes the seat.
+7. **Invite links.** Whoever opens an unused invite link first takes the seat. A removal, a departure, a lost device, replaced keys or a rotation cancels every open invite, so a departed member can't come back through one.
 8. **A false "revoked".** A server that says a device was revoked makes it wipe its copy, unsent changes included. The account and everything already synced are unaffected. A revoked device has no session left to read the signed `revoke-device` entry with, so it takes the server's word.
 9. **Workspaces the server says you're in.** A device trusts the server's list of the account's workspaces. It verifies each one fully, but a server could build a workspace of its own and admit the account to it with an invite it made itself. Joining by a link is safe, because the link names the workspace.
 

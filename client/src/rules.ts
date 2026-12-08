@@ -29,7 +29,7 @@ export class Invalid extends Error {
 export type Member = { role: string; identityPk: Bytes; exchangePk: Bytes; active: boolean };
 export type DeviceCert = { userId: string; signPk: Bytes; exchangePk: Bytes; notifyPk: Bytes; name: string; revoked: boolean };
 // secretBox and nameBox aren't needed for verdicts; devices keep them to check join MACs and show role names.
-export type Invite = { role: string; expires: number; used: boolean; secretBox: Bytes };
+export type Invite = { role: string; expires: number; used: boolean; secretBox: Bytes }; // used: taken by a join, or cancelled
 export type Role = { scopes: Set<string>; nameBox: Bytes };
 
 // Ids are hex strings in maps. Custom roles are named by their id's hex, as on the server.
@@ -197,6 +197,7 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
 
   if (kind === "invite") {
     requireEarner();
+    if (state.rotationDue) throw new Invalid("rotation_due", "rotate the workspace key before inviting anyone");
     const inviteId = wire.hex(bytes(body, "invite_id", 16));
     if (invites.has(inviteId)) throw new Invalid("duplicate_id", "invite id already used");
     const role = validRole(state, text(body, "role", 40));
@@ -207,7 +208,7 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
     requireEarner();
     const inviteId = wire.hex(bytes(body, "invite_id", 16));
     const invite = invites.get(inviteId);
-    if (!invite || invite.used) throw new Invalid("invite_unusable", "invite missing or already used");
+    if (!invite || invite.used) throw new Invalid("invite_unusable", "invite missing, used or cancelled");
     const member = wire.hex(bytes(body, "member", 16));
     if (members.get(member)?.active) throw new Invalid("already_a_member", "already a member");
     bytes(body, "mac"); // devices check it against the invite secret; the server can't
@@ -272,6 +273,12 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
     members.set(signer, { ...signerMember, identityPk, exchangePk });
   } else {
     throw new Invalid("unknown_type", "unknown control entry type");
+  }
+
+  // protocol.md, Inviting someone: these cancel every open invite. Its secret is under a key that a departed member or
+  // a lost device may still hold, so nobody may join through it.
+  if (kind === "remove" || kind === "leave" || kind === "replace-keys" || kind === "rotate" || (kind === "revoke-device" && get(body, "lost") === true)) {
+    for (const [id, invite] of invites) invites.set(id, { ...invite, used: true });
   }
 
   const next: State = { ...state, lastHash: wire.controlHash(bodyBytes), members, devices, invites, roles, epoch, epochSince, keyCommitments, rotationDue };

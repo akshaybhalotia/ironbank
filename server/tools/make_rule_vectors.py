@@ -94,19 +94,29 @@ class Log:
             **kw,
         )
 
-    def admit(self, earner, joiner, role, invite_n):
+    def invite(self, earner, invite_n, role="viewer", expect="accept", note=""):
         invite_id = uuid.UUID(int=invite_n).bytes
+        return self.control(
+            earner, "invite", expect, note, invite_id=invite_id, role=role, expires=T0 + 7 * 86400000, secret_box=b"\0" * 56
+        )
+
+    def join(self, earner, joiner, invite_n, expect="accept", note=""):
         secret = bytes([invite_n]) * 16
-        self.control(earner, "invite", invite_id=invite_id, role=role, expires=T0 + 7 * 86400000, secret_box=b"\0" * 56)
-        self.control(
+        return self.control(
             earner,
             "join",
-            invite_id=invite_id,
+            expect,
+            note,
+            invite_id=uuid.UUID(int=invite_n).bytes,
             member=joiner.user_id,
             identity_pk=bytes(joiner.identity.verify_key),
             exchange_pk=bytes(joiner.exchange.public_key),
             mac=wire.join_mac(secret, bytes(joiner.identity.verify_key), bytes(joiner.exchange.public_key)),
         )
+
+    def admit(self, earner, joiner, role, invite_n):
+        self.invite(earner, invite_n, role)
+        self.join(earner, joiner, invite_n)
         self.device(joiner)
 
     def change(
@@ -419,6 +429,62 @@ def scenarios():
     log.control(earner, "rotate", "unknown_version", v=True, epoch=1, key_commitment=b"\0" * 32, note="true isn't version 1")
     log.change(earner, "unknown_version", extra={"v": True}, note="nor in a change")
     done("encoding_edges", "Where Python and JavaScript could disagree: text lengths, line ends, integer size, floats.", log)
+
+    # protocol.md, Inviting someone: a removal, a departure, a lost device, replaced keys or a rotation cancels every
+    # open invite, and no invite may be made while a rotation is due.
+    a, b, c = Actor(4), Actor(5), Actor(6)
+    log = Log(15)
+    log.create(earner)
+    log.device(earner)
+    log.admit(earner, joiner, "spender", 151)
+    log.invite(earner, 152, note="an invite left open")
+    log.control(earner, "remove", member=joiner.user_id, note="removing a member cancels it")
+    log.join(earner, a, 152, "invite_unusable", "the removed member can't come back through it")
+    log.invite(earner, 153, expect="rotation_due", note="no new invite while a rotation is due")
+    log.rotate(earner, 1)
+    log.admit(earner, other, "earner", 154)
+    log.invite(earner, 155, note="open when an earner leaves")
+    log.control(other, "leave")
+    log.rotate(earner, 2)
+    log.join(earner, a, 155, "invite_unusable", "cancelled by the leave")
+    log.admit(earner, a, "spender", 156)
+    log.invite(earner, 157, note="open when a device is reported lost")
+    log.control(a, "revoke-device", device_id=a.device_id, lost=True)
+    log.rotate(earner, 3)
+    log.join(earner, b, 157, "invite_unusable", "cancelled by the lost device")
+    log.invite(earner, 158, note="open when keys are replaced")
+    new_identity, new_exchange = signing.SigningKey(b"\x0b" * 32), public.PrivateKey(b"\x0c" * 32)
+    log.control(
+        a,
+        "replace-keys",
+        identity_pk=bytes(new_identity.verify_key),
+        exchange_pk=bytes(new_exchange.public_key),
+        proof=new_identity.sign(
+            wire.replace_keys_proof_input(
+                log.ws, bytes(a.identity.verify_key), bytes(new_identity.verify_key), bytes(new_exchange.public_key)
+            )
+        ).signature,
+    )
+    log.rotate(earner, 4)
+    log.join(earner, b, 158, "invite_unusable", "cancelled by the key replacement")
+    log.invite(earner, 159, note="a fresh invite after all that")
+    log.join(earner, b, 159, note="works")
+    done("invites_cancelled", "Removals, departures, lost devices and replaced keys cancel open invites; new ones work.", log)
+
+    log = Log(16)
+    log.create(earner)
+    log.device(earner)
+    log.admit(earner, joiner, "spender", 161)
+    log.invite(earner, 162, note="open during a rotation")
+    log.rotate(earner, 1, note="rotating cancels it")
+    log.join(earner, c, 162, "invite_unusable", "cancelled by the rotation")
+    log.invite(earner, 163, note="open while things are refused or harmless")
+    log.control(earner, "leave", "last_earner", note="a refused leave cancels nothing")
+    log.rotate(earner, 5, "epoch_step", "a refused rotation cancels nothing")
+    log.control(joiner, "revoke-device", device_id=joiner.device_id, lost=False, note="a device signed out, not lost")
+    log.join(earner, c, 163, note="still open: it works")
+    log.invite(earner, 164, note="no rotation is due, so inviting works")
+    done("invites_kept", "A rotation cancels open invites; refused entries and a device signed out (not lost) don't.", log)
     return out
 
 
@@ -450,7 +516,8 @@ CODES = {
     "unknown_role": "A role that's neither a preset nor a defined custom role",
     "personal_viewers_only": "A personal workspace has its owner as earner and only viewers besides",
     "owner_stays": "A personal workspace's owner can't leave or be removed",
-    "invite_unusable": "Joining with an invite that doesn't exist or was used",
+    "invite_unusable": "Joining with an invite that doesn't exist, was used, or was cancelled",
+    "rotation_due": "Inviting while a key rotation is due",
     "duplicate_id": "An invite, role or device id that's already taken",
     "not_own_device": "Revoking a device that isn't one of the signer's own",
     "epoch_step": "A rotation must raise the epoch by exactly one",
