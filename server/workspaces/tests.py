@@ -14,8 +14,7 @@ from ironbank import live, wire
 from ironbank.testing import Member, invite_key
 
 from . import log as wslog
-from . import views
-from . import projection
+from . import projection, views
 from .models import LogEntry, Workspace
 from .test_permissions import stale_reauth
 
