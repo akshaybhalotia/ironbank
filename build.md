@@ -268,7 +268,7 @@ The screens, in two pull requests: first the design system the screens are built
     - a mock-up of the invitee's "this invite was cancelled" state;
     - a way to dismiss a cancelled request, since only an admission clears it from the device;
     - the remove and leave confirmations saying that open invites will be cancelled;
-    - Members lists open invites with a Cancel button, which needs a `cancel-invite` control entry. There's no "copy link again": only the link holds the secret, so a lost link means a new invite.
+    - Members lists open invites with a Cancel button, which needs a `cancel-invite` control entry (built first: see "Cancelling one invite", below). There's no "copy link again": only the link holds the secret, so a lost link means a new invite.
 - **Leaving catches up first.** A device that was behind couldn't leave: the server refused its entry as out of date. Tests written for the invite fix found it.
 
 ### Verified
@@ -291,6 +291,32 @@ The screens, in two pull requests: first the design system the screens are built
   - an earner's device that saw the invite open, but not yet the removal, tries once, is refused as out of date, catches up and doesn't try again;
   - on the honest path, the waiting invitee is told it was cancelled, the link stops working, and a new invite works;
   - all 100 server tests, 31 client unit tests, 27 engine scenarios and 18 browser tests pass.
+
+### Cancelling one invite
+
+Its own pull request, before the screens, since it changes the protocol.
+
+| Topic | Decision |
+|---|---|
+| When | Its own pull request first, as with the invite fix, then the screens |
+| Who may cancel | In the user's words, "any earner + whoever sent the invite": an earner, or the member who made the invite, even once they're no longer an earner |
+| A fresh password check (D6) | None: cancelling only takes access away |
+
+- **As built:**
+  - a `cancel-invite` control entry carrying the invite ID. Both rule modules check, in this order:
+    1. the invite exists and is still open, or it's refused as `invite_unusable`;
+    2. the signer is an earner or made the invite, or it's refused as `earners_only`.
+
+    It then marks that one invite used;
+  - invites remember who made them, in the state built from the log;
+  - the server turns away a request waiting through that invite, as for the events that cancel every invite;
+  - the engine's `cancelInvite`, with no password check. Listing open invites for Members comes with the screens;
+  - **v1 changed in place again,** since there's no real data. The rule vectors have a new scenario, now 17 scenarios and 176 entries. The descriptions of `invite_unusable` and `earners_only` now cover cancelling.
+- **Verified:**
+  - **The new scenario:** the server and the client reach the same verdicts on it. It covers another earner cancelling, the maker cancelling after being made a spender, a spender cancelling someone else's invite, and cancelling an invite twice, a used one or one that doesn't exist. Other invites stay open;
+  - **A server test:** a cancel sent with an old password check is accepted. It turns away only the request on that invite, and the link stops working;
+  - **An engine scenario:** no password check, the invitee is told, and the other invite still lets them in;
+  - **Everything else passes:** 112 server tests (1 skipped: the Valkey one), 33 unit tests, 34 engine scenarios, ruff and typecheck.
 
 ## The security review
 
