@@ -302,7 +302,7 @@ An external review of `main` at `e4323db` (2026-12-08), read from the code. Its 
 |---|---|
 | Order | This pull request first, then one for efficiency, then 1c-2's screens, which build on the faster sync |
 | Inviting and approving a device | Both need a recent password or passkey check (D6), as removing someone does |
-| Failed sign-ins | Counted per username and address (10 per 15 minutes), with a looser limit per username (100 per hour). One person can't lock another out, and guesses spread across addresses are still slowed |
+| Failed sign-ins | Counted per username and address (10 per 15 minutes), with a looser limit per username (100 per hour). Locking someone out takes many addresses, and guesses spread across them are still slowed |
 | Approving a device | Still one step, but the approval screen shows the new device's name |
 
 ### Fixed here

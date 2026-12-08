@@ -236,7 +236,8 @@ The server and the client must both pass both files. A change to either file is 
 - A sealed box doesn't say who sealed it, so a key copy alone proves nothing: someone who edits the database could plant one.
 - So `create` and every `rotate` carry a commitment to the key (see Byte layouts), signed with the entry.
 - A device opening a key copy checks it against that commitment, and refuses it if it doesn't match.
-- **The server also limits who stores copies:** only earners store copies for others, nobody replaces another person's existing copy, and each member may replace their own (after replacing their keys, D7).
+- **The server also limits who stores copies:** only earners store copies for others, nobody replaces another person's existing copy, and each member may replace their own (after replacing their keys, D7). The one exception: the batch whose `join` lets a former member back in replaces their old copies.
+- **And checks that none are missing:** a batch with a `join` gives the new member every epoch's key (D8), and a `rotate` gives every active member the new one (`keys_incomplete`).
 
 **The recovery code is kept in the key bundle,** so any unlocked device can show it again, after a fresh password or passkey check (D6).
 
@@ -248,7 +249,7 @@ The server and the client must both pass both files. A change to either file is 
 
 ### The password, split in two
 
-1. **Get the salt.** The device asks the server for the user's salt and Argon2id settings.
+1. **Get the salt.** The device asks the server for the user's salt and Argon2id settings. It refuses settings below the minimum (64 MiB, 3 passes, a 16-byte salt): a server that lowered them would get an `auth_key` cheap to guess from.
    - For a username that doesn't exist, the server answers with a made-up salt: a keyed hash of the username under a server secret.
    - Made-up answers look exactly like real ones and are the same every time, so the salt lookup doesn't reveal which usernames exist.
 2. **Stretch the password.** `stretched = Argon2id(password, salt, settings)`, 32 bytes.
@@ -340,11 +341,11 @@ The server and the client must both pass both files. A change to either file is 
 ### The device's own storage
 
 - **Databases:** SQLite (its official WebAssembly build), through its private-file-system pool.
-  - One database holds the device's account, keys, unsent changes ("the outbox"), its "needs attention" list and pending joins.
+  - One database holds the device's account, keys, unsent changes ("the outbox"), its "needs attention" list, pending joins, and a pairing while this device waits to be approved.
   - Each workspace has its own: its control entries, its keys, every change as decrypted (the history), and the current state of each entity, field by field.
   - `PRAGMA user_version` counts the schema steps applied, so a new step is a migration.
-- **In memory instead:** viewers' workspaces (viewers keep no saved copy), and everything in a browser that refuses the private file system (Safari's private windows). Those devices rebuild from the log each time, and a private window signs out when closed.
-- **One tab leads:** a Web Lock picks one tab per device to hold the databases and talk to the server, including live updates. Other tabs send it their calls, and the next tab takes over when it closes.
+- **In memory instead:** workspaces where the member can't write (viewers, or a custom role with no scopes, keep no saved copy), and everything in a browser that refuses the private file system (Safari's private windows). Those devices rebuild from the log each time, and a private window signs out when closed.
+- **One tab leads:** a Web Lock picks one tab per device to hold the databases and talk to the server, including live updates. Other tabs send it their calls, and the next tab takes over when it closes. Calls the old leader may have run before it closed are sent again only if running them twice is harmless; any other, such as an invite, is reported for the person to check and retry.
 
 ---
 
@@ -399,6 +400,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
    A workspace the server made up fails this check, so the invitee is never fooled.
 3. **The invitee asks to join.** Their device derives the invite key from the secret in the link, signs its identity and exchange public keys with it (the join proof), and posts a join request. The server checks the proof, so nobody without the link can take the invite's one request.
 4. **An earner's device admits them automatically (D9).** The first earner's device to open ironbank after the request arrives does this without asking, since an earner already chose to invite this person by creating the link. Any earner's device can do it, since the check needs only the `invite` entry. That device:
+   - checks the invite hasn't expired, allowing the 7 more days a request made in time stays valid;
    - checks the proof against `invite_pk`, which shows the keys came from someone holding the link, not from the server or a member;
    - posts the `join` entry, proof included, so the server and every device check it again;
    - seals the workspace keys to the new member's exchange key, for every past epoch (D8).
@@ -483,7 +485,8 @@ A data change is accepted only if all of these hold, judged by its position in t
   - a control entry breaks a rule, such as a `join` whose proof doesn't verify against its invite's key;
   - a workspace key doesn't match its signed commitment;
   - `seq` skips a number;
-  - the `create` isn't the one an invite link named.
+  - an entry can't be decoded (bad base64, a missing field);
+  - the `create` names another workspace than the one the device asked for, or isn't the one an invite link named.
 - **Ignored, but it keeps its place and is listed as the server misbehaving:** a data change that breaks rules 1 to 3, or repeats a `change_id` already accepted.
 - **Ignored, and listed under "needs attention" on its author's devices:** a change that breaks the content rules (rule 4), or that the server refused when it was sent.
 - **A missing workspace key isn't tampering by itself:** a rotation can land between reading the keys and reading the log, so the device reads the keys again first.
