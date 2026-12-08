@@ -255,7 +255,7 @@ export class Engine {
     } else {
       this.setStatus("locked"); // after a sign-in reset: unlock with another device or the recovery code
     }
-    if (this.status === "ready") await this.syncAll();
+    if (this.status === "ready") await this.syncAll(me);
     return this.status;
   }
 
@@ -304,7 +304,7 @@ export class Engine {
       throw new Error("that recovery code isn't right");
     }
     this.unlock(umk, me);
-    await this.syncAll();
+    await this.syncAll(me);
   }
 
   // After unlocking without the password (device approval, recovery code), a user whose sign-in was reset sets a
@@ -337,8 +337,9 @@ export class Engine {
     if (!wire.equal(wire.pairingMac(p.secret, sealed), wire.b64d(r.mac))) throw new Error("the approval didn't come from your other device");
     const umk = sodium.crypto_box_seal_open(sealed, exchangePk(a.device_exchange_sk), a.device_exchange_sk);
     this.db.exec("delete from pairing");
-    this.unlock(umk, await this.get("me"));
-    await this.syncAll();
+    const me = await this.get("me");
+    this.unlock(umk, me);
+    await this.syncAll(me);
     return true;
   }
 
@@ -559,16 +560,17 @@ export class Engine {
     });
     const hex = wire.hex(id);
     await this.addWorkspace(id, "household", true, null);
-    await this.write(hex, "workspace", id, "create", { name });
-    await this.write(hex, "profile", me.userId, "create", { name: this.account!.username });
+    await this.write(hex, "workspace", id, "create", { name }, false);
+    await this.write(hex, "profile", me.userId, "create", { name: this.account!.username }, false);
+    await this.sync(hex); // both in one send
     return hex;
   }
 
   // The workspace list from the server: add new ones (made on another device, or joined). One no longer listed is
   // kept, marked "gone": the server could be wrong (say, restored from an old backup), and departed members keep
   // what they had anyway.
-  private async refresh(): Promise<void> {
-    const me = await this.get("me");
+  private async refresh(given?: Json): Promise<void> {
+    const me = given ?? (await this.get("me"));
     if (this.lockIfReplaced(me)) return;
     const listed = new Map<string, Json>(me.workspaces.map((w: Json) => [wire.hex(f.uuidBytes(w.id)), w]));
     for (const r of this.db.selectObjects("select id, status, saved from workspaces")) {
@@ -623,13 +625,14 @@ export class Engine {
 
   // --- sync ------------------------------------------------------------------------------------------------------
 
-  syncAll(): Promise<void> {
-    return this.coalesce("all", () => this.syncAllOnce());
+  // `me`: the account as the server just returned it (signing in, unlocking), so it isn't fetched again.
+  syncAll(me?: Json): Promise<void> {
+    return this.coalesce("all", () => this.syncAllOnce(me));
   }
 
-  private async syncAllOnce(): Promise<void> {
+  private async syncAllOnce(me?: Json): Promise<void> {
     if (this.status !== "ready") return;
-    await this.refresh();
+    await this.refresh(me);
     if (this.status !== "ready") return;
     const rows = this.db.selectObjects("select id from workspaces where status = 'ok'");
     const results = await Promise.allSettled(rows.map((r) => this.sync(wire.hex(r.id as Bytes)))); // all at once
