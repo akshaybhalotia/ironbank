@@ -59,7 +59,7 @@ You run it on your own server. Each workspace is encrypted on its members' devic
 **Where the details live:**
 - [`prompt_enhancement.md`](./prompt_enhancement.md): every product and technical decision.
 - [`protocol.md`](./protocol.md): the encryption and sync protocol, and the threat model.
-- [`design.md`](./design.md): how it looks and feels.
+- [`design.md`](./design.md): how it looks and feels, and where the design system lives: tokens, components, assets, the gallery and the mock-ups.
 - [`todo.md`](./todo.md): what's deliberately left for later.
 - [`build.md`](./build.md): decisions and changes made while building.
 
@@ -170,6 +170,7 @@ Everything runs in containers built from this checkout.
 bin/test                  # the server's tests
 bin/npm ci                # the app's packages, into client/node_modules (install scripts off)
 bin/npm test              # the app's unit tests: the shared vectors, in TypeScript
+bin/gallery               # the component gallery on http://localhost:8001/gallery/, rebuilt as you edit
 bin/e2e                   # the real server, then the app's engine (Node) and the app in Chromium, Firefox and WebKit
 bin/lint                  # Ruff (with its security rules), pip-audit, Django's deployment checks, TypeScript, npm audit
 bin/run python3 manage.py makemigrations   # any manage.py command, in the build image
@@ -178,6 +179,7 @@ docker compose up -d --build              # the whole stack, built from source, 
 
 - **Building needs a sign-in** to Docker's hardened-image registry: `docker login dhi.io`, with a Docker Hub access token. On macOS, sign in to Docker Desktop itself first, or the credential isn't saved.
 - **The app** lives in `client/`, in TypeScript: the engine (crypto, sync, accounts) runs in a worker, with SQLite in the browser's private file system. `bin/npm run build` builds it into `client/dist`, which the server serves.
+- **The design system:** colours and fonts live in `client/src/ui/tokens.css`, components in `client/src/ui/base.css`, and icons, illustrations and fonts in `client/assets/`. The gallery shows them all; [`design.md`](./design.md) says how to use and extend them.
 - **`bin/e2e` pulls Microsoft's Playwright image** the first time, which is large (about 2 GB).
 - **The shared test vectors** in `spec/vectors/` are the contract between server and client. Regenerate them only when the protocol changes, with `bin/run python3 -m tools.make_vectors` and `bin/run python3 -m tools.make_rule_vectors`.
 
@@ -224,8 +226,9 @@ Give a ⭐️ if you like this project!
 
 ## License
 
-- **Code** is licensed under the [GNU Affero General Public License v3.0 or later](https://www.gnu.org/licenses/agpl-3.0.html) (AGPL-3.0-or-later); full text in [LICENSE](./LICENSE). You may use, change and host it, including commercially. If you run a modified version for others, you must publish your changes under the same license.
-- **Everything else** (documentation, the logo and design assets) is licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0); full text in [LICENSE-docs](./LICENSE-docs).
+- **Code and design assets** (the app's icons, illustrations, textures and stylesheets, and the mock-ups in `design/`) are licensed under the [GNU Affero General Public License v3.0 or later](https://www.gnu.org/licenses/agpl-3.0.html) (AGPL-3.0-or-later); full text in [LICENSE](./LICENSE). You may use, change and host them, including commercially. If you run a modified version for others, you must publish your changes under the same license.
+- **Everything else** (documentation and the logo) is licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0); full text in [LICENSE-docs](./LICENSE-docs).
+- **The fonts** in `client/assets/fonts` (and Delius, from its npm package) are other people's work under the SIL Open Font License 1.1; see [their README](./client/assets/fonts/README.md).
 
 ## Acknowledgments
 

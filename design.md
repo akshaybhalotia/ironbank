@@ -1,6 +1,32 @@
 # Design
 
-The visual and interaction design for ironbank, settled over several rounds of screen mock-ups. Product and technical decisions are in `prompt_enhancement.md` → `## Decisions`; this file covers how the app looks and feels. Decisions and changes made while building are recorded in `build.md`.
+How ironbank looks, feels and reads, and how to build screens that fit. Product and technical decisions are in `prompt_enhancement.md` → `## Decisions`; decisions made while building are in `build.md`.
+
+## Where the design system lives
+
+| Part | Where | What it holds |
+|---|---|---|
+| Guidelines | This file | The rules and the reasons: feel, colour, layout, components, patterns, writing, accessibility |
+| Tokens | `client/src/ui/tokens.css` | Every colour, font and radius, light and dark. Nothing else in the app writes a colour value |
+| Components | `client/src/ui/base.css`, `client/src/ui/elements.ts` | Plain CSS on native elements, plus `<ib-icon>` and `<ib-illustration>` |
+| Colour names | `client/src/ui/colours.ts` | The names people see for the accents and group colours |
+| Assets | `client/assets/` | Fonts (with their licences), icons, illustrations, and the paper and ink textures |
+| Gallery | `client/gallery.html`; run `bin/gallery` and open http://localhost:8001/gallery/ | Every component in every state, in both themes and all twelve accents, with the HTML to make it |
+| Mock-ups | `design/mockups/index.html`; open the file in a browser | Every screen agreed so far, including screens not built yet, and any awaiting a yes (marked so). Once a screen is built, the app and the gallery are the reference |
+
+**Changing the design:**
+- **A colour, radius or font:** change `tokens.css`, and the rule here if the reason changes. `client/test/tokens.test.ts` checks every accent and group colour stays complete.
+- **A new component:**
+  - its CSS in `base.css`;
+  - an example in the gallery, in each state;
+  - an entry under Components below.
+- **A new screen:** mock it up first, from these components, and agree it before building it.
+- **The app's Content Security Policy** allows no inline styles, inline scripts or `data:` URLs. So:
+  - styles go in CSS files, never in a `style=""` attribute;
+  - textures and images are files;
+  - a value that changes at run time (a bar's width) is set through `element.style`.
+
+  The gallery's end-to-end test (`client/e2e/gallery.spec.ts`) fails on any violation.
 
 ## Feel
 
@@ -15,116 +41,63 @@ The visual and interaction design for ironbank, settled over several rounds of s
 |---|---|---|
 | Headings | Delius | Handwritten. One weight (regular); never faux-bolded |
 | Text | Mona Sans | Variable weight |
-| Amounts | Monaspace Radon | Every amount, everywhere. Tabular figures, right-aligned in lists |
+| Amounts and codes | Monaspace Radon | Every amount, everywhere: tabular figures, right-aligned in lists. Also recovery codes, pairing codes and fingerprints |
 
-- All three are under the SIL Open Font License and ship with the app (no font CDN), so they work offline.
-- Monaspace's licence reserves the name "Radon": ship the files unmodified, or rename any modified build.
-- The handwritten font is for screen titles, day headings in lists ("Today, 7 Dec") and empty-state headlines. Group names, labels and buttons use Mona Sans.
+- All three are under the SIL Open Font License and ship with the app (no font CDN), so they work offline. Sources, versions and checksums are in `client/assets/fonts/README.md`.
+- Mona Sans and Monaspace reserve their names. They're shipped as the projects' own web font files, unmodified; a subset or any other change would have to be renamed.
+- The handwritten font is for screen titles, day headings in lists ("Today, 7 Dec"), section headings in Settings and empty-state headlines. Group names, labels and buttons use Mona Sans.
 - Sentence case everywhere. No all-caps labels.
 
 ## Colour
 
+All values are in `tokens.css`; the gallery shows them as swatches.
+
 ### Light or dark
 
 - Follows the device by default, and switches live when the device does.
-- The user can override it with System, Light or Dark in Settings → Appearance.
+- The user can override it with System, Light or Dark in Settings → Appearance (`data-theme` on `<html>`).
+- Each token holds both values in `light-dark()`, so there's one list, not two.
 
-### Base tokens
+### Base
 
-| Token | Light | Dark | Use |
-|---|---|---|---|
-| `paper` | `#F6F3EC` | `#1B1814` | App background, with grain |
-| `sheet` | `#FFFDF9` | `#26221C` | Raised panels on the paper |
-| `soft` | `#EDE8DD` | `#332E26` | Quiet fills (chips, bar tracks) |
-| `ink` | `#1F1D1A` | `#F4EEE4` | Text |
-| `ink-2` | `#5C5850` | `#B9AFA1` | Secondary text |
-| `line` | `#E4DED2` | `#3A342B` | Borders |
-| `rule` | `#D6E0EE` | `#2F3540` | Faint blue diary ruling |
-| `margin` | `#F0B4AE` | `#6E3B35` | Red diary margin line |
-| `good` | `#12804A` | `#6BDDA2` | Money in, checks that pass |
-| `over` | `#D92D3A` | `#FF8A80` | Overspent, needs attention |
-| `edge` | none | `rgba(255,240,215,.07)` | Panel outline in dark, where shadows don't show |
-| `shade` | `rgba(48,38,20,.26)` | `rgba(0,0,0,.6)` | Shadows |
-
-- **Grain:** a fine SVG noise over `paper`, about 9% opacity in light and 7% in dark.
-- **Dark mode** is a warm near-black, like dark kraft paper, with warm white text.
+- **Paper** is the app's background, with a fine grain (about 9% in light, 7% in dark). **Sheet** is a panel raised on the paper. **Soft** is a quiet fill for chips and bar tracks.
+- **Ink** is text, and **ink-2** secondary text. **Line** is a border; **rule** is the faint blue diary ruling; **margin** is the red diary margin line.
+- **Good** is green, for money in and checks that pass. **Over** is red, for overspending and anything that needs attention.
+- **Dark mode** is a warm near-black, like dark kraft paper, with warm white text. Panels get a faint warm edge there, since shadows don't show.
 
 ### Accent: the user's choice
 
-Twelve colours, all as bright and saturated as marigold. **Marigold is the default.** The accent is used for buttons, links, the selected tab and highlights.
-
-| Colour | Light | Dark |
-|---|---|---|
-| Chilli | `#FF5A3C` | `#FF6E52` |
-| Saffron | `#FF7A1A` | `#FF8A33` |
-| **Marigold** | `#F5A300` | `#FFB23E` |
-| Turmeric | `#F2C200` | `#FFD21F` |
-| Lime | `#8BD12A` | `#9EE03C` |
-| Parrot | `#2FCB6B` | `#3EDB7A` |
-| Mint | `#14C9A0` | `#2ED8B0` |
-| Peacock | `#00B4C8` | `#1CC6D8` |
-| Indigo | `#5B7CFF` | `#7B95FF` |
-| Jamun | `#9D6BFF` | `#A77BFF` |
-| Bougainvillea | `#E048E8` | `#EA63F0` |
-| Rani pink | `#FF4D9D` | `#FF5FA8` |
+Twelve colours, all as bright and saturated as marigold: Chilli, Saffron, **Marigold** (the default), Turmeric, Lime, Parrot, Mint, Peacock, Indigo, Jamun, Bougainvillea and Rani pink. The accent is used for buttons, links, the selected tab and highlights.
 
 Each accent also has:
-- **A text shade** for links and accent-coloured text on light paper, deep enough for AA contrast (Marigold's is `#955800`). In dark mode the accent itself is used.
-- **A soft tint** for chips, the selected command-palette row and highlight panels (Marigold: `#FFEFCF` light, `#422F12` dark).
-- **Dark text on accent buttons** (Marigold: `#2A1A00`), since every accent is bright.
-
-The full values for all twelve are in the mock-up page (see Reference).
+- **A text shade** for links and accent-coloured text on light paper, deep enough for AA contrast. In dark mode the accent itself is used.
+- **A soft tint** for chips, highlight panels and the selected row.
+- **Dark text on accent buttons**, since every accent is bright.
 
 ### Group colours
 
 Each budget group has a colour. It shows on the group's entry icons, its marker and its progress bars, and it stays the same whatever the accent.
 
-- **New groups start neutral:** `#7A746A` on `#ECE8E0` in light mode, `#B9AFA1` on `#332E26` in dark.
-- **Users choose** a colour when they create or edit a group, from neutral plus the 24 below.
+- **New groups start neutral.**
+- **Users choose** a colour when they create or edit a group, from neutral plus 24.
 - **How the 24 were made:**
   - They're spaced evenly around the colour wheel (every 15°) at the same perceived lightness and vividness, so none outshines the others and all of them sit with every accent.
   - Each has a strong shade for icons and bars, and a soft tint behind them.
   - Every strong shade has at least 3:1 contrast against both the paper and its own tint, in both themes, as icons and bars need.
-
-| Colour | Light | Dark |
-|---|---|---|
-| Crimson | `#D63D64` on `#FFE8EB` | `#FD99A9` on `#4D1F28` |
-| Red | `#D94040` on `#FCEAE8` | `#FE9B93` on `#4E201E` |
-| Tomato | `#D44A04` on `#FEE9E2` | `#FF9E7C` on `#4D2213` |
-| Orange | `#BE6308` on `#FDEBDF` | `#FFA15C` on `#4B2506` |
-| Amber | `#AD6F0E` on `#FEEBD6` | `#F7A73B` on `#452902` |
-| Gold | `#9F7808` on `#FCEDCD` | `#E6B22D` on `#3E2D04` |
-| Yellow | `#907F0E` on `#F5F0CE` | `#D1BC32` on `#373105` |
-| Lime | `#7D8711` on `#EDF3D1` | `#B8C546` on `#2F3400` |
-| Leaf | `#5E9000` on `#E5F5D6` | `#9ACD60` on `#24370C` |
-| Green | `#07992A` on `#DDF7DC` | `#78D47C` on `#163918` |
-| Emerald | `#149663` on `#D6F8E4` | `#4ED799` on `#003B24` |
-| Jade | `#0D947B` on `#D0F9ED` | `#1DD8B5` on `#05392F` |
-| Teal | `#10918C` on `#CDF9F5` | `#0FD6CE` on `#063836` |
-| Cyan | `#0A8F9B` on `#CCF8FD` | `#23D2E2` on `#05373C` |
-| Sky | `#128DAA` on `#D6F5FF` | `#1DCEF8` on `#023643` |
-| Azure | `#0689BE` on `#DFF2FD` | `#64C7FC` on `#01354C` |
-| Blue | `#0B81DC` on `#E5F0FC` | `#83C0FF` on `#103252` |
-| Cobalt | `#4575EE` on `#E8EFFC` | `#9ABAFF` on `#1F2F54` |
-| Indigo | `#6D6AEB` on `#EBEDFC` | `#ADB3FD` on `#2A2B53` |
-| Violet | `#8A5FE2` on `#EFECFE` | `#C0ACFD` on `#332850` |
-| Purple | `#A156D1` on `#F5E9FE` | `#D6A0FD` on `#3B254A` |
-| Plum | `#B44DBC` on `#FDE6FE` | `#EB97EF` on `#422344` |
-| Magenta | `#C445A2` on `#FDE7F5` | `#F992D9` on `#47213B` |
-| Pink | `#CF3F84` on `#FDE8EF` | `#FE94BF` on `#4B1F32` |
+- **In code:** the class `g-<name>` (such as `g-violet`) sets `--g` and `--g-bg` for everything inside it.
 
 **Examples:** the mock-ups use Red for Food, Cobalt for Home, Green for Getting around, Amber for Bills and Violet for Long-term.
 
-**Coin yellow** (`#FFC53D`) is for illustrations and the coin sticker only, not for groups.
+**Coin yellow** is for illustrations and the coin sticker only, not for groups.
 
 ## Diary touches
 
 Faint, and only in these places:
-- **Margin line:** a thin red line down the left of list screens (phone) and in the gutter between the sidebar and the content (laptop).
+- **Margin line** (`.margin`): a thin red line down the left of list screens (phone) and in the gutter between the sidebar and the content (laptop).
   - It runs only beside content, never under the top bar or through a button or text.
-  - Centred screens (Add spend, empty states) have none.
-- **Ruling:** faint blue lines between rows in the Log, between heads in a budget group, and between the Books totals.
-- **Ruled note:** the note field in Add spend is written on ruled lines.
+  - Centred screens (Add spend, sign-in, empty states) have none.
+- **Ruling:** faint blue lines between rows in lists (`.list`), between heads in a budget group, and between the Books totals.
+- **Ruled note** (`.ruled`): the note field in Add spend is written on ruled lines.
 
 ## Stamps and stickers
 
@@ -136,7 +109,8 @@ Two kinds, with different jobs.
 - **Examples:**
   - "Balanced", with the date, on a Books check that passes;
   - "Settled" on a paid-up debt between members;
-  - a smaller red "Over" beside an overspent head.
+  - a smaller red "Over" beside an overspent head;
+  - a red "Can't verify" on a workspace whose changes don't check out.
 
 **Stickers celebrate small wins:**
 - **Style:** a die-cut look, with a white border (warm white in dark mode), a lifted shadow and a slight tilt. Some have a small line icon (a marigold flower, a star) above a few handwritten words.
@@ -144,7 +118,7 @@ Two kinds, with different jobs.
 - **Examples:**
   - "On track" by the Log title;
   - "3 months under on eating out";
-  - "₹50k saved" on the corner of the Long-term group (in the final set, this is "Quarter there");
+  - "Quarter there" on the corner of a long-term group;
   - "Fresh page!" on an empty state.
 
 **Placement:** neither may cover text or a button. A stamp can sit on a panel's edge; a sticker can overlap an illustration.
@@ -152,6 +126,7 @@ Two kinds, with different jobs.
 **Rules:**
 - The set of stickers is fixed.
 - Users can switch stickers off in Settings. The setting belongs to the user, so it applies on all their devices. Stamps stay, because they carry status.
+- No sticker on an error, a warning or a sign-in screen.
 
 **The set.** Stickers only ever celebrate; nothing is awarded for spending, and nothing scolds:
 
@@ -180,41 +155,86 @@ Two kinds, with different jobs.
 ## Layout
 
 **Phone:**
-- **Top bar:** the workspace switcher (avatar and name) and an encryption/sync indicator.
+- **Top bar:** the workspace switcher (avatar and name) and an encryption and sync indicator.
 - **Bottom tabs:** Log, Budget, Books, More.
 - **Add spend:** a floating pill above the tabs, which opens a full-height sheet.
 
 **Laptop:**
-- **Sidebar:** the workspace switcher, then the screens with their number keys, then the encryption and sync status at the bottom.
+- **Sidebar:** the workspace switcher, then the screens with their number keys, then Settings and the encryption and sync status at the bottom.
 - **Content:** one calm column, about 640px wide.
 
-**Screens mocked so far:** Log, Budget, Add spend, Books, an empty household, Settings → Appearance (with the stickers switch), Edit group (the colour picker), and the command palette, with stamps and stickers placed on them.
+**Signed out or locked** (landing page, sign-up, sign-in, unlocking): no tabs or sidebar; one centred column under the wordmark.
+
+## Components
+
+The gallery shows each in every state, with its HTML.
+
+| Component | How | Use for | Not for |
+|---|---|---|---|
+| Pill button | `button.pill`, `.quiet`, `.danger`, `.wide` | One main action per screen (`.pill`); the other choices (`.quiet`) | Red (`.danger`) is for one irreversible action only, such as reporting a device lost |
+| Link button | `button.link`, `.danger` | Small actions in a row or a field: Show, Change, View | The main action |
+| Form group | `.group` holding `.field` (label and input) and `.kv` (label and value) rows | Every form and settings list | Lone inputs on paper |
+| Password strength | `.meter` (four segments) and `.strength` (one line) | New passwords, scored by zxcvbn-ts on the device | Passwords being typed to sign in |
+| Tick box, choice, segments | `label.check`, `label.choice`, `.seg`: a native input, drawn by the `<i>` after it | Confirming, picking one of a few (roles), switching a view | Long lists |
+| Swatches | `.swatches` of `label.sw`; `.groups` for group colours | The accent and group colour pickers | Anything that isn't a colour |
+| Code card | `.code`; `.c3` for pairing codes, `.fp` for fingerprints | Recovery codes (groups numbered), pairing codes, fingerprints | Amounts |
+| Code input | `input.code-in`, `.long` | Typing a code or a group of one | Ordinary text |
+| QR tile | `.qr`: always light, so cameras read it in dark mode too. Joins the gallery with the screens, when `uqr` draws the code | The pairing link on a device waiting for approval | Decoration |
+| Notice | `.notice` with a dot: red for something to act on, `.info` (accent) for news | One line of status, with at most one action | Errors that stop a whole screen (use a panel and a stamp) |
+| Waiting line | `.wait` | Something that will happen elsewhere: an approval, being let in | Loading (the top bar says "Checking for changes") |
+| Stamp | `.stamp`, `.warn`, `.over`; `.corner` on a panel's edge | A settled or official status | Decoration |
+| Sticker | `.sticker`, `.round`, `.acc`, `.coin`, `.tint` | The fixed set of small wins | Anything else |
+| List rows | `.list` of `.item` (people, devices), `.entry` (spends), `.ws` (workspaces) | Lists, with faint ruling between rows | Tables of numbers |
+| Face and avatar | `.face` (a person, round), `.face.device`, `.avatar` (a workspace, rounded square) | Who or what a row is about | |
+| Tag | `.tag` | A small fact about a row: "You", "Username", "This one" | Status (use the row's text colour) |
+| Panel | `.panel`; `.matched` for an accent highlight | A block that stands out on the paper | Every block |
+| Sheet and dialog | native `<dialog>`, opened with `showModal()` | A focused task over the current screen: a bottom sheet on a phone, a centred dialog on a laptop | Whole flows (use a screen) |
+| Icon | `<ib-icon name="…">` | Line icons, 20 by 20, in the text colour | Illustrations |
+| Illustration | `<ib-illustration name="…">` | Empty, waiting and success states | More than one per screen |
+
+## Patterns
+
+- **Forms:** labels above values, inside a group. Help goes under the group, not inside it. The main button sits under the form, full width on a phone.
+- **Sensitive actions** (viewing the recovery code, changing a role, signing a device out): a "Confirm it's you" sheet asks for the password or a passkey first, then doesn't ask again for 5 minutes.
+- **Something that can't be undone:** say what happens, including what isn't affected, before the red button.
+- **Errors:** say what went wrong and what to do, in the interface's voice. No apologies. When the problem is the server's, say so and offer the details to pass on.
+- **Waiting on someone else:** say who has to do what, and that it's fine to close the app.
+- **A workspace that's off** (can't be verified, needs a newer app, gone from the server): its row says so in the workspace list, and its screen explains. The others carry on.
+- **Small notices** at the top of a screen: one or two at a time, newest first.
 
 ## Keyboard
 
 - `⌘K` (or `Ctrl K`) opens the command palette. It finds actions ("Add spend to Groceries") and places ("Groceries head"). Matches are underlined in the accent.
-- `N` adds a spend, `P` plans the next period, `1` to `4` switch screens.
+- `N` adds a spend, `P` plans the next period, `I` invites someone (on Members), and `1` to `4` switch screens.
 - In the palette and dialogs: `↑` `↓` to choose, `Enter` to run, `Esc` to close.
 - Every action with a key shows it next to its button or menu item.
 
 ## Illustrations
 
 - **Style:** line art with a 3px ink stroke and round caps, over a soft blob in the accent's tint. Fills come from the group colours and the coin yellow.
-- **Scales:** the Books screen ("Your books balance").
-- **The ironbank safe** with a ₹ coin: empty states, such as a new household.
+- **The set:** the scales (Books: "Your books balance") and the ironbank safe with a ₹ coin (empty and waiting states).
+- **Files:** `client/assets/illustrations`. Parts are coloured by class (`blob`, `ink`, `sheet`, `coin`…), styled in `base.css`, so they follow the theme and accent.
 
-## Words and numbers
+## Writing
 
-- Plain words from the user's side: "Your books balance", "Not yet given to a head", "Transfer, not spend".
-- Amounts always carry their currency symbol. The mock-ups use Indian digit grouping for rupees (`₹1,41,101.50`).
-- Money in is green with a `+`. Overspent amounts are red with a true minus sign (`−₹420.00`).
+- **From the user's side, in plain words:** "Your books balance", "Not yet given to a head", "Transfer, not spend". Name things by what they do for people, not how they're built: "Signed-in devices", not "sessions".
+- **Sentence case,** active voice, no filler.
+- **A button says exactly what happens:** "Report lost and replace keys", not "Confirm". An action keeps its name through the flow.
+- **The interface's voice, not a person's:** no "we", no apologies. Errors say what happened and what to do next.
+- **Say what's unaffected** when something sounds alarming: "What's saved on this phone is as it was before."
+- **Numbers:**
+  - Amounts always carry their currency symbol. Rupees use Indian digit grouping (`₹1,23,456.78`).
+  - Money in is green with a `+`. Overspent amounts are red with a true minus sign (`−₹300.00`).
+  - Codes are shown in groups of four.
+- **In examples and mock-ups,** people are roles ("You", "Partner") and amounts are placeholders.
 
-## Accessibility (baseline, carried over from Meal Planner)
+## Accessibility
 
 - AA contrast for all text, including accent text (hence the separate text shades).
 - Every field has a label, and status messages are announced.
+- Tick boxes, choices and swatches are native inputs, hidden but focusable, so keyboards and screen readers work as usual.
+- A visible keyboard focus everywhere: an accent outline, around the whole row in a form group.
 - Reduced motion is respected.
-- A visible keyboard focus everywhere.
 
 ## Considered and dropped
 
@@ -224,7 +244,6 @@ Two kinds, with different jobs.
 - **Other text font:** Atkinson Hyperlegible.
 - **Heavy ruling,** and a margin line that crossed the top bar and buttons. Stamps came back, used sparingly (see Stamps and stickers).
 - **Earlier accent sets:** muted accents (not enough pop), and a set of yellows and oranges only (too narrow).
-
-## Reference
-
-The final mock-up page (a single HTML file with all screens, both themes and all twelve accents) is kept outside the repo for now.
+- **The fonts' npm packages:** they're subsets (Radon's had no ₹), and both fonts reserve their names.
+- **Storybook or design-token tooling:** large dependency trees for what one gallery page and one CSS file do.
+- **Web components with shadow DOM for the basics:** buttons and fields stay native elements styled by one stylesheet, which the CSP allows and every browser handles the same way.

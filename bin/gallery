@@ -1,0 +1,5 @@
+#!/bin/sh
+# Serve the component gallery (client/gallery.html) at http://localhost:8001/gallery/, rebuilding as files change.
+set -eu
+cd "$(dirname "$0")/.."
+RUN_ENV="-p 127.0.0.1:8001:8001" exec bin/npm run gallery

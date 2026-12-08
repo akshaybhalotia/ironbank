@@ -72,6 +72,10 @@ jobs:
           curl -fsS http://127.0.0.1:3000/api/v1/setup
           curl -fsS -D headers.txt http://127.0.0.1:3000/ | grep -q /assets/main.js
           grep -qi "content-security-policy:.*wasm-unsafe-eval" headers.txt
+          curl -fsS http://127.0.0.1:3000/ | grep -q /assets/app.css
+          font=$(curl -fsS http://127.0.0.1:3000/assets/app.css | grep -o 'MonaspaceRadon-Var-[A-Z0-9]*\.woff2' | head -1)
+          curl -fsS -o /dev/null "http://127.0.0.1:3000/assets/$font"
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/gallery/)" = 404  # the gallery isn't shipped
           docker compose logs web | grep -q '"replicating to"' || { echo "Litestream isn't replicating"; exit 1; }
       - if: failure()
         run: docker compose logs

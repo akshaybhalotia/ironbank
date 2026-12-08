@@ -1,5 +1,10 @@
 - Unreleased
 
+  - The design system (build step 1c-2, first part), for the screens to be built from:
+    - **Tokens:** every colour, font and radius in one file, light and dark, with the twelve accents and 25 group colours.
+    - **Components:** buttons, forms, password strength, codes, notices, stamps and stickers, lists, panels, and sheets and dialogs, as plain CSS on native elements that works under the app's strict Content Security Policy.
+    - **Assets:** the three fonts, served by the app itself, plus icons, illustrations and the paper textures.
+    - **A gallery** of every component in every state (`bin/gallery`), and the agreed screen mock-ups in `design/mockups/`.
   - The app's engine (build step 1c-1), with no screens yet:
     - **Encryption** on the device with libsodium, matching the server byte for byte (the shared vectors).
     - **The workspace log, checked on every device:** a server that alters, inserts, replays or drops entries, or plants keys, is caught.

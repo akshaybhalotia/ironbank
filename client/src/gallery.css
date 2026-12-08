@@ -1,0 +1,37 @@
+/* The gallery page's own layout. Nothing here is part of the app. */
+.g-bar { position: sticky; top: 0; z-index: 9; display: flex; flex-wrap: wrap; gap: 12px 28px; align-items: end; padding: 14px 24px;
+  background: var(--sheet); border-bottom: 1px solid var(--line); }
+.g-bar h1 { margin: 0 8px 4px 0; font: 400 26px/1 var(--hand); color: var(--acc-ink); }
+.g-bar fieldset { border: 0; margin: 0; padding: 0; }
+.g-bar legend { padding: 0; margin-bottom: 4px; font-size: 13px; color: var(--ink-2); }
+.g-bar p { flex-basis: 100%; margin: 0; font-size: 13px; color: var(--ink-2); max-width: 90ch; }
+.g-bar .swatches { grid-template-columns: repeat(12, 26px); gap: 6px; }
+.g-bar .sw { width: 26px; height: 26px; }
+@media (max-width: 600px) { .g-bar { position: static; } .g-bar .swatches { grid-template-columns: repeat(6, 26px); } }
+
+.g-main { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(360px, 100%), 1fr)); gap: 32px; max-width: 1240px; margin: 0 auto; padding: 32px 24px 72px; }
+.g-main section { min-width: 0; }
+.g-main #colour, .g-main #icons { grid-column: 1 / -1; }
+.g-main h2:not(.title) { margin: 0 0 6px; font: 400 26px/1.2 var(--hand); }
+.g-main h3 { margin: 18px 0 8px; font: 600 15px var(--body); color: var(--ink-2); }
+.g-main section > p { margin: 0 0 12px; font-size: 14px; color: var(--ink-2); }
+.g-ex { position: relative; margin-top: 12px; padding: 20px; border: 1px dashed var(--line); border-radius: var(--r-panel); }
+.g-ex.margin { padding-left: 52px; background-position: 34px 0; }
+.g-ex > .panel:first-child, .g-ex > .notice:first-child, .g-ex > .code:first-child, .g-ex > .check:first-child { margin-top: 0; }
+.g-ex .check + .check, .g-ex .check + .group { margin-top: 14px; }
+.g-ex .panel.g-tall { min-height: 64px; margin-top: 30px; }
+.g-ex .panel.g-tall:first-child { margin-top: 14px; }
+.g-stickers { display: flex; flex-wrap: wrap; gap: 18px; align-items: center; }
+.g-stickers .sticker { position: static; }
+.g-row { display: flex; flex-wrap: wrap; gap: 24px; justify-content: center; }
+.g-src { margin-top: 6px; font-size: 13px; }
+.g-src summary { cursor: pointer; color: var(--ink-2); }
+.g-src pre { overflow: auto; margin: 6px 0 0; padding: 12px; border-radius: 12px; background: var(--soft); font: 12px/1.5 var(--mono); white-space: pre; }
+
+.g-tokens, .g-accent-tiles, .g-group-tiles, .g-icons { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.g-tile { display: flex; gap: 10px; align-items: center; font-size: 14px; }
+.g-tile code { font: 12px var(--mono); color: var(--ink-2); }
+.g-chip { flex: none; width: 34px; height: 34px; border-radius: 10px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.12); }
+.g-chip.g-acc { background: var(--acc); }
+.g-chip.g-acc-soft { background: var(--acc-soft); width: 20px; }
+.g-acc-ink { color: var(--acc-ink); font-weight: 600; }
