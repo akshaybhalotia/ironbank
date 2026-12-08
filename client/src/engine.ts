@@ -693,11 +693,10 @@ export class Engine {
 
   private async pull(ws: Workspace): Promise<void> {
     const me = this.me();
-    const fetchKeys = async () => ws.offerKeys((await this.get(`workspaces/${uuid(ws.id)}/keys`)).keys);
-    await fetchKeys();
-    let refetched = false;
     for (;;) {
+      // The caller's keys come with each page, read after its entries: a missing one is withheld, not late.
       const page = await this.get(`workspaces/${uuid(ws.id)}/log?after=${ws.appliedSeq}`);
+      ws.offerKeys(page.keys);
       if (!page.entries.length) break;
       try {
         const r = ws.apply(page.entries, me);
@@ -705,12 +704,6 @@ export class Engine {
           this.db.exec({ sql: "insert into attention (workspace_id, code, client_time) values (?, ?, ?)", bind: [ws.id, a.code, Date.now()] });
         }
       } catch (e) {
-        // A rotation can land between reading the keys and reading the log: read the keys again, once.
-        if (e instanceof MissingKey && !refetched) {
-          refetched = true;
-          await fetchKeys();
-          continue;
-        }
         // Replaced on another device (D7)? Then this device unlocks again; otherwise the key was planted.
         if (e instanceof NotSealedToYou && (await this.keysReplacedElsewhere())) return;
         if (e instanceof MissingKey) this.setWorkspaceStatus(ws.hex, "unverifiable", `${e.message}: the server may be withholding it`);

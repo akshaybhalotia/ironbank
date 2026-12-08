@@ -489,7 +489,7 @@ A data change is accepted only if all of these hold, judged by its position in t
   - the `create` names another workspace than the one the device asked for, or isn't the one an invite link named.
 - **Ignored, but it keeps its place and is listed as the server misbehaving:** a data change that breaks rules 1 to 3, or repeats a `change_id` already accepted.
 - **Ignored, and listed under "needs attention" on its author's devices:** a change that breaks the content rules (rule 4), or that the server refused when it was sent.
-- **A missing workspace key isn't tampering by itself:** a rotation can land between reading the keys and reading the log, so the device reads the keys again first.
+- **A missing workspace key is withheld:** the device's keys come with each page of the log, read after its entries, and a rotation stores its keys with its entry. So a key a page needs is always there unless the server leaves it out, and the workspace stops as "can't verify".
 - **"Verify this workspace"** rebuilds the device's copy from the whole log, for instance after it stopped.
 
 **What the server does with rules 1 to 3:**

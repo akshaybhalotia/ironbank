@@ -4,6 +4,7 @@ import subprocess
 import sys
 import time
 import uuid
+from unittest import mock
 
 from django.conf import settings
 from django.core.cache import cache
@@ -13,6 +14,7 @@ from ironbank import wire
 from ironbank.testing import Member, invite_key
 
 from . import log as wslog
+from . import views
 from . import projection
 from .models import LogEntry, Workspace
 from .test_permissions import stale_reauth
@@ -39,7 +41,9 @@ class LogTests(TestCase):
         r = self.append(self.c, self.ws, change)
         self.assertEqual(r.json(), {"seqs": [3]})
         got = self.c.get(f"/api/v1/workspaces/{self.ws}/log?after=2").json()
-        self.assertEqual(got["last_seq"], 3)
+        self.assertFalse(got["more"])
+        with mock.patch.object(views, "PAGE", 1):
+            self.assertTrue(self.c.get(f"/api/v1/workspaces/{self.ws}/log").json()["more"], "a full page says so")
         entry = got["entries"][0]
         for k in ("envelope", "nonce", "ciphertext", "signature"):
             self.assertEqual(entry[k], change[k])
@@ -82,8 +86,7 @@ class LogTests(TestCase):
         outsider = Member("outsider")
         c = self.client_class()
         post(c, "signup", outsider.signup_payload())
-        self.assertEqual(c.get(f"/api/v1/workspaces/{self.ws}/log").status_code, 404)
-        self.assertEqual(c.get(f"/api/v1/workspaces/{self.ws}/keys").status_code, 404)
+        self.assertEqual(c.get(f"/api/v1/workspaces/{self.ws}/log").status_code, 404, "nor the keys that come with it")
 
     def test_cannot_post_someone_elses_entries(self):
         other = Member("other-user")
@@ -106,7 +109,7 @@ class LogTests(TestCase):
         self.assertIn(f"RULES_VERSION = {settings.MAX_RULES_VERSION};", content, "the newest version the app knows")
 
     def test_wrapped_key_returned_untouched(self):
-        keys = self.c.get(f"/api/v1/workspaces/{self.ws}/keys").json()["keys"]
+        keys = self.c.get(f"/api/v1/workspaces/{self.ws}/log").json()["keys"]
         self.assertEqual([k["epoch"] for k in keys], [0])
 
 
@@ -205,7 +208,7 @@ class HouseholdTests(TestCase):
 
     def test_admitted_member_can_read_and_write_within_role(self):
         self.admit("spender")
-        self.assertEqual(self.cj.get(f"/api/v1/workspaces/{self.ws}/keys").json()["keys"][0]["epoch"], 0)
+        self.assertEqual(self.cj.get(f"/api/v1/workspaces/{self.ws}/log").json()["keys"][0]["epoch"], 0)
         ok = self.append(self.cj, self.joiner.change(self.ws, seen_seq=self.last_seq()))
         self.assertEqual(ok.status_code, 200, ok.content)
         no = self.append(self.cj, self.joiner.change(self.ws, entity_type="income", seen_seq=self.last_seq()))
