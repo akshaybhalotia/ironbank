@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { Device, PASSWORD, household, lockedDevice, opts, signedUp } from "./helpers.ts";
 import * as wire from "../src/wire.ts";
+import * as f from "../src/formats.ts";
 
 await wire.ready;
 
@@ -143,6 +144,21 @@ test("a departure cancels open invites: the invitee is told, the link stops work
   await invitee.device.engine.requestJoin(fresh);
   await earner.device.engine.syncAll();
   assert.deepEqual(await invitee.device.engine.waitingToJoin(), [], "let in through the new invite");
+});
+
+test("cancelling one invite: no password check, its invitee is told, and the other invites stay open", opts, async () => {
+  const { earner, ws } = await household();
+  const link = await earner.device.engine.invite(ws, "spender");
+  const other = await earner.device.engine.invite(ws, "viewer");
+  const invitee = await signedUp("invitee");
+  await invitee.device.engine.requestJoin(link);
+  (earner.device.engine as any).reauthAt = 0; // the password was checked long ago
+  await earner.device.engine.cancelInvite(ws, wire.hex(f.parseInviteLink(link).inviteId));
+  assert.deepEqual((await invitee.device.engine.waitingToJoin()).map((w) => w.cancelled), [true], "told it was cancelled");
+  await assert.rejects(invitee.device.engine.requestJoin(link), /used or cancelled/);
+  await invitee.device.engine.requestJoin(other);
+  await earner.device.engine.syncAll();
+  assert.deepEqual(await invitee.device.engine.waitingToJoin(), [], "let in through the other invite");
 });
 
 test("offline changes wait, then go out with the next sync", opts, async () => {

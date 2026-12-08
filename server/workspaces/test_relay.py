@@ -14,7 +14,7 @@ from django.utils import timezone
 from accounts.models import Device
 from accounts.tasks import prune
 from ironbank import live, wire
-from ironbank.testing import Member, invite_key, ms, post
+from ironbank.testing import Member, invite_key, ms, post, stale_reauth
 
 from . import tasks
 from .models import JoinRequest, LogEntry, QueuedChange, Workspace
@@ -139,6 +139,37 @@ class JoinFlowTests(TestCase):
             self.ci.get(f"/api/v1/workspaces/{self.ws}/invites/{self.invite_id}/request").json()["status"], "admitted"
         )
         self.assertEqual(self.ci.get(f"/api/v1/workspaces/{self.ws}/log").json()["keys"][0]["epoch"], 0)
+
+    @mock.patch("push.send.to_user")
+    def test_cancelling_an_invite_turns_away_only_its_own_request(self, to_user):
+        def ask(client, member, invite_id, secret):
+            proof = member.join_proof(self.ws, invite_id, secret)
+            return post(client, f"workspaces/{self.ws}/invites/{invite_id}/request", {"proof": wire.b64e(proof)})
+
+        def status(client, invite_id):
+            return client.get(f"/api/v1/workspaces/{self.ws}/invites/{invite_id}/request").json()["status"]
+
+        ask(self.ci, self.invitee, self.invite_id, self.secret)
+        someone, cs = Member("someone-else", "Tablet"), self.client_class()
+        post(cs, "signup", someone.signup_payload())
+        second_id, second_secret = uuid.uuid4(), os.urandom(16)
+        second = self.earner.control(
+            self.ws,
+            "invite",
+            invite_id=second_id.bytes,
+            role="viewer",
+            expires=ms(timezone.now() + timedelta(days=7)),
+            invite_pk=bytes(invite_key(second_secret).verify_key),
+        )
+        assert post(self.ce, f"workspaces/{self.ws}/log", {"entries": [second]}).status_code == 200
+        ask(cs, someone, second_id, second_secret)
+
+        stale_reauth(self.ce)  # cancelling only takes access away, so it needs no fresh password check
+        cancel = self.earner.control(self.ws, "cancel-invite", invite_id=self.invite_id.bytes)
+        r = post(self.ce, f"workspaces/{self.ws}/log", {"entries": [cancel]})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual((status(self.ci, self.invite_id), status(cs, second_id)), ("void", "waiting"))
+        self.assertEqual(ask(self.ci, self.invitee, self.invite_id, self.secret).status_code, 410, "its link stops working")
 
     @mock.patch("push.send.to_user")
     def test_finished_requests_are_pruned_long_after(self, to_user):
