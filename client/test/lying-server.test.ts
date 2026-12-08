@@ -204,7 +204,7 @@ test("a planted workspace key: it doesn't match the signed commitment", opts, as
   const { earner, ws } = await household();
   const reader = await Device.create();
   reader.rewrite = (path, body) => {
-    if (!/^workspaces\/[0-9a-f-]+\/keys$/.test(path)) return;
+    if (!isLog(path)) return; // the keys come with the log
     const pk = (reader.engine as any).me().exchangePk;
     for (const k of body.keys) k.sealed = wire.b64e(sodium.crypto_box_seal(f.random(32), pk));
   };
@@ -305,13 +305,13 @@ test("an invite cancelled while another earner's device was admitting: its retry
 
 test("a join request from someone already in: refused, and listing it anyway doesn't hold up a due rotation", opts, async () => {
   const { earner, joiner, ws } = await household(); // joiner: a spender, already in
-  const link = await earner.device.engine.invite(ws, "viewer");
-  await assert.rejects(joiner.device.engine.requestJoin(link), /already a member/);
   const third = await signedUp("third");
   await third.device.engine.requestJoin(await earner.device.engine.invite(ws, "viewer"));
   await earner.device.engine.syncAll();
   await third.device.engine.syncAll();
-  await third.device.engine.leave(ws); // a rotation is now due
+  await third.device.engine.leave(ws); // a rotation is now due (and open invites are cancelled)
+  const link = await earner.device.engine.invite(ws, "viewer"); // open, so the earner's device asks who's waiting
+  await assert.rejects(joiner.device.engine.requestJoin(link), /already a member/);
   const l = f.parseInviteLink(link);
   const before = earner.device.posts.length; // the third's honest admission was posted already
   earner.device.rewrite = (path, body) => {
