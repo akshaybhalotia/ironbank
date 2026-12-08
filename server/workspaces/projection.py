@@ -88,6 +88,11 @@ class State:
         m = self.members.get(user_id)
         return bool(m and m.active)
 
+    def current_device(self, device_id: bytes, user_id: bytes) -> DeviceCert | None:
+        """The device's certificate, if it's one of the user's and not revoked."""
+        cert = self.devices.get(device_id)
+        return cert if cert and not cert.revoked and cert.user_id == user_id else None
+
     def is_earner(self, user_id: bytes) -> bool:
         m = self.members.get(user_id)
         return bool(m and m.active and m.role == "earner")
@@ -355,8 +360,8 @@ def check_change(
         raise Invalid("malformed", "bad nonce or ciphertext")
 
     # Rule 1: a current certificate from this author, and a good signature.
-    cert = state.devices.get(device_id)
-    if not cert or cert.revoked or cert.user_id != author:
+    cert = state.current_device(device_id, author)
+    if not cert:
         raise Invalid("device_not_current", "the device isn't a current device of the author")
     if not wire.verify(cert.sign_pk, wire.change_signing_input(envelope_bytes, nonce, ciphertext), signature):
         raise Invalid("bad_signature", "bad signature")
@@ -389,11 +394,11 @@ def check_change(
     return Change(env, change_id, device_id, author, device_seq)
 
 
-def evaluate(entries) -> list[tuple[bool, str | None]]:
+def evaluate(entries) -> list[str]:
     """Judge a whole log the way a device does: invalid entries are ignored and the rest carry on.
 
     `entries` are dicts as in spec/vectors/rules-v1.json (bytes already decoded): kind, body or envelope/nonce/
-    ciphertext, signature, and queued for released recurring changes. Returns (accepted, code) per entry.
+    ciphertext, signature, and queued for released recurring changes. Returns "accept" or the rejection code per entry.
     """
     state, results, last_device_seq = State(), [], {}
     for seq, e in enumerate(entries, start=1):
@@ -414,11 +419,11 @@ def evaluate(entries) -> list[tuple[bool, str | None]]:
                 )
                 if change.device_seq is not None:
                     last_device_seq[change.device_id] = change.device_seq
-            results.append((True, None))
+            results.append("accept")
         except Invalid as err:
-            results.append((False, err.code))
+            results.append(err.code)
         except wire.WireError:
-            results.append((False, "malformed"))
+            results.append("malformed")
     return results
 
 

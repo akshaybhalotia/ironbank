@@ -8,7 +8,7 @@ from django.db import transaction
 
 from accounts.models import User
 from ironbank import live, wire
-from ironbank.http import ApiError
+from ironbank.http import ApiError, field
 
 from . import projection
 from .models import JoinRequest, LogEntry, Membership, QueuedChange, Workspace, WrappedKey
@@ -22,6 +22,22 @@ class Incoming:
     nonce: bytes | None = None
     ciphertext: bytes | None = None
     queued: bool = False  # a recurring occurrence released by the server: no device_seq
+
+
+def incoming(data) -> Incoming:
+    """An entry as a device sends it (JSON, bytes in base64url)."""
+    kind = field(data, "kind")
+    if kind == "control":
+        return Incoming(kind, field(data, "body", bytes), field(data, "signature", bytes))
+    if kind == "change":
+        return Incoming(
+            kind,
+            field(data, "envelope", bytes),
+            field(data, "signature", bytes),
+            field(data, "nonce", bytes),
+            field(data, "ciphertext", bytes),
+        )
+    raise ApiError(400, "bad_field", "kind must be control or change", field="kind")
 
 
 class Rejected(Exception):
@@ -59,12 +75,9 @@ def _sync_memberships(workspace: Workspace, state: projection.State):
         )
 
 
-def _side_effects(workspace: Workspace, entries: list[Incoming]):
-    """Server bookkeeping that follows from control entries."""
-    for e in entries:
-        if e.kind != LogEntry.CONTROL:
-            continue
-        body = wire.decode(e.body)
+def _side_effects(workspace: Workspace, bodies: list[dict]):
+    """Server bookkeeping that follows from control entries (their decoded bodies)."""
+    for body in bodies:
         if body["type"] == "join":
             JoinRequest.objects.filter(workspace=workspace, invite_id=uuid.UUID(bytes=body["invite_id"])).update(
                 status=JoinRequest.ADMITTED
@@ -90,8 +103,7 @@ def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_k
     have = set(WrappedKey.objects.filter(workspace=workspace, user_id__in=ids).values_list("epoch", "user_id"))
     new = {}
     for epoch, user_id, sealed in wrapped_keys:
-        member = state.members.get(user_id.bytes)
-        if not member or not member.active or epoch > state.epoch:
+        if not state.is_member(user_id.bytes) or epoch > state.epoch:
             raise Rejected(index, "keys can only be wrapped for current members and existing epochs", "not_a_member")
         if user_id not in known:
             raise Rejected(index, "unknown user", "not_a_member")
@@ -164,15 +176,15 @@ def append(
             workspace = Workspace.objects.get(id=workspace_id)
             state = current_state(workspace)
         before = state
-        seq, seqs, device_seqs = workspace.last_seq, [], {}
+        seq, seqs, device_seqs, bodies = workspace.last_seq, [], {}, []
         for i, e in enumerate(entries):
             seq += 1
             row = LogEntry(workspace=workspace, seq=seq, kind=e.kind, body=e.body, signature=e.signature)
             try:
                 if e.kind == LogEntry.CONTROL:
                     state = projection.apply_control(state, e.body, e.signature, seq)
-                    row.control_type = wire.decode(e.body)["type"]
-                    row.author = uuid.UUID(bytes=wire.decode(e.body)["signer"])
+                    bodies.append(wire.decode(e.body))
+                    row.author = uuid.UUID(bytes=bodies[-1]["signer"])
                 elif e.kind == LogEntry.CHANGE:
                     _check_rules_version(e.body)
                     env_fields = wire.decode(e.body)
@@ -209,13 +221,12 @@ def append(
             seqs.append(seq)
         workspace.last_seq = seq
         workspace.save(update_fields=["last_seq"])
-        if any(e.kind == LogEntry.CONTROL for e in entries):  # only control entries change membership
+        if bodies:  # only control entries change membership
             _sync_memberships(workspace, state)
-        _side_effects(workspace, entries)
+        _side_effects(workspace, bodies)
         # Members before and after: someone removed hears of it, someone admitted hears of it.
         told = {u for s in (before, state) for u, m in s.members.items() if m.active}
         live.publish_after_commit(workspace.id, seq, [uuid.UUID(bytes=u) for u in told])
-        bodies = [wire.decode(e.body) for e in entries if e.kind == LogEntry.CONTROL]
         joined = {b["member"] for b in bodies if b["type"] == "join"}
         _store_wrapped_keys(workspace, state, wrapped_keys, requester, len(entries), joined)
         if requester is not None:

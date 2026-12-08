@@ -561,9 +561,8 @@ def main():
         raise SystemExit(f"codes without a case: {sorted(set(CODES) - used)}; cases without a code: {sorted(used - set(CODES))}")
     for name, description, log in built:
         got = projection.evaluate(log.entries)
-        want = [(e == "accept", None if e == "accept" else e) for e in log.expect]
-        if got != want:
-            for i, (g, w, note) in enumerate(zip(got, want, log.notes, strict=True)):
+        if got != log.expect:
+            for i, (g, w, note) in enumerate(zip(got, log.expect, log.notes, strict=True)):
                 if g != w:
                     print(f"{name} #{i + 1} ({note}): expected {w}, Python says {g}")
             raise SystemExit("the rules disagree with the scenario; fix one of them before writing vectors")

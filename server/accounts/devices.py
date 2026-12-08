@@ -14,7 +14,7 @@ from .views import require_recent_reauth
 PAIRING_TTL = timedelta(minutes=10)
 
 
-def _current(request) -> Device:
+def current_device(request) -> Device:
     device = Device.objects.filter(id=request.session.get("device_id"), user=request.user, revoked_at__isnull=True).first()
     if not device:
         raise ApiError(403, "unknown_device", "This device isn't registered. Sign in again.")
@@ -58,7 +58,7 @@ def revoke(request, device_id):
 @api(methods=("POST",))
 def pairing_start(request):
     """The new device (signed in, data still locked) offers its exchange key, MACed with the secret it displays."""
-    device = _current(request)
+    device = current_device(request)
     Pairing.objects.filter(user=request.user, created_at__lt=timezone.now() - PAIRING_TTL).delete()
     p = Pairing.objects.create(
         id=uuid.uuid4(),
@@ -73,7 +73,7 @@ def pairing_start(request):
 @api(methods=("GET",))
 def pairing_waiting(request):
     """For an existing device: pairings to approve. It checks the MAC with the secret the user typed or scanned."""
-    _current(request)
+    current_device(request)
     rows = Pairing.objects.filter(user=request.user, sealed_umk__isnull=True, created_at__gt=timezone.now() - PAIRING_TTL)
     return {
         "pairings": [
@@ -94,7 +94,7 @@ def pairing(request, pairing_id):
     p = Pairing.objects.filter(id=pairing_id, user=request.user, created_at__gt=timezone.now() - PAIRING_TTL).first()
     if not p:
         raise ApiError(404, "not_found", "This approval has expired. Start again on the new device.")
-    me = _current(request)
+    me = current_device(request)
     if request.method == "POST":
         if me.id == p.device_id:
             raise ApiError(400, "same_device", "Approve from another of your devices.")

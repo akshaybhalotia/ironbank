@@ -6,14 +6,14 @@ from datetime import timedelta
 from asgiref.sync import sync_to_async
 from django.conf import settings
 from django.db import IntegrityError, transaction
-from django.http import Http404, JsonResponse, StreamingHttpResponse
+from django.http import Http404, StreamingHttpResponse
 from django.utils import timezone
 from nacl import hashlib as nacl_hashlib
 
 from accounts.models import Device
-from accounts.views import _entry, require_recent_reauth
+from accounts.views import require_recent_reauth
 from ironbank import live, wire
-from ironbank.http import ApiError, api, field, from_ms
+from ironbank.http import ApiError, api, error_response, field, from_ms
 from push.tasks import nudge_earners
 
 from . import log as wslog
@@ -57,6 +57,16 @@ def _require_reauth_for_sensitive(request, workspace, entries):
         require_recent_reauth(request)
 
 
+def _entry_json(kind, signature, body, nonce=None, ciphertext=None) -> dict:
+    """An entry as devices read it: bytes in base64url, and a change's body named envelope."""
+    e = {"kind": kind, "signature": wire.b64e(bytes(signature))}
+    if kind == LogEntry.CONTROL:
+        e["body"] = wire.b64e(bytes(body))
+    else:
+        e.update(envelope=wire.b64e(bytes(body)), nonce=wire.b64e(bytes(nonce)), ciphertext=wire.b64e(bytes(ciphertext)))
+    return e
+
+
 def _wrapped(data):
     out = []
     for w in field(data, "wrapped_keys", list, required=False, default=[]):
@@ -68,7 +78,7 @@ def _wrapped(data):
 def create_household(request):
     d = request.data
     ws_id = field(d, "id", uuid.UUID)
-    entries = [_entry(e) for e in field(d, "entries", list)]
+    entries = [wslog.incoming(e) for e in field(d, "entries", list)]
     _only_own(request, entries)
     try:
         seqs = wslog.append(ws_id, entries, _wrapped(d), create="household", requester=request.user.id)
@@ -81,7 +91,7 @@ def create_household(request):
 def workspace_log(request, workspace_id):
     m = _membership(request, workspace_id)
     if request.method == "POST":
-        entries = [_entry(e) for e in field(request.data, "entries", list)]
+        entries = [wslog.incoming(e) for e in field(request.data, "entries", list)]
         if not entries:
             raise ApiError(400, "missing_field", "entries is empty", field="entries")
         _only_own(request, entries)
@@ -100,16 +110,7 @@ def workspace_log(request, workspace_id):
     rows = rows[:PAGE]
     # The caller's keys, read after the entries: a rotation in this page stored its keys with it, so they're all here.
     keys = WrappedKey.objects.filter(workspace_id=workspace_id, user=request.user).order_by("epoch")
-    out = []
-    for r in rows:
-        e = {"seq": r.seq, "kind": r.kind, "signature": wire.b64e(bytes(r.signature))}
-        if r.kind == LogEntry.CONTROL:
-            e["body"] = wire.b64e(bytes(r.body))
-        else:
-            e.update(
-                envelope=wire.b64e(bytes(r.body)), nonce=wire.b64e(bytes(r.nonce)), ciphertext=wire.b64e(bytes(r.ciphertext))
-            )
-        out.append(e)
+    out = [{"seq": r.seq, **_entry_json(r.kind, r.signature, r.body, r.nonce, r.ciphertext)} for r in rows]
     return {"entries": out, "more": more, "keys": [{"epoch": k.epoch, "sealed": wire.b64e(bytes(k.sealed))} for k in keys]}
 
 
@@ -136,7 +137,7 @@ def queue(request, workspace_id):
     items = field(request.data, "items", list)
     rows = []
     for i, item in enumerate(items):
-        e = _entry(field(item, "entry", dict))
+        e = wslog.incoming(field(item, "entry", dict))
         e.queued = True
         if e.kind != "change":
             raise ApiError(400, "entry_rejected", "only changes can be queued", index=i)
@@ -190,13 +191,7 @@ def queued_list(request, workspace_id):
         "items": [
             {
                 "release_at": int(r.release_at.timestamp() * 1000),
-                "entry": {
-                    "kind": "change",
-                    "envelope": wire.b64e(bytes(r.envelope)),
-                    "nonce": wire.b64e(bytes(r.nonce)),
-                    "ciphertext": wire.b64e(bytes(r.ciphertext)),
-                    "signature": wire.b64e(bytes(r.signature)),
-                },
+                "entry": _entry_json(LogEntry.CHANGE, r.signature, r.envelope, r.nonce, r.ciphertext),
             }
             for r in rows
         ]
@@ -225,12 +220,7 @@ def invite_chain(request, workspace_id, invite_id):
     if invite.used:
         raise ApiError(410, "invite_used", "This invite was used or cancelled. Ask for a new one.")
     rows = workspace.entries.filter(kind=LogEntry.CONTROL).order_by("seq")
-    return {
-        "entries": [
-            {"seq": r.seq, "kind": "control", "body": wire.b64e(bytes(r.body)), "signature": wire.b64e(bytes(r.signature))}
-            for r in rows
-        ]
-    }
+    return {"entries": [{"seq": r.seq, **_entry_json(r.kind, r.signature, r.body)} for r in rows]}
 
 
 @api(methods=("GET", "POST"))
@@ -326,8 +316,8 @@ def snapshots(request, workspace_id):
         raise ApiError(400, "bad_snapshot", "missing or bad snapshot headers") from err
     workspace = m.workspace
     state = wslog.current_state(workspace)
-    cert = state.devices.get(device_id.bytes)
-    if not cert or cert.revoked or cert.user_id != request.user.id.bytes:
+    cert = state.current_device(device_id.bytes, request.user.id.bytes)
+    if not cert:
         raise ApiError(403, "unknown_device", "Snapshots come from one of your current devices.")
     if not state.scopes(request.user.id.bytes):
         raise ApiError(403, "not_allowed", "Viewers keep no saved copy, so they don't upload snapshots.")
@@ -390,7 +380,7 @@ def snapshot_file(request, workspace_id, seq):
 async def stream(request):
     user = await request.auser()
     if not user.is_authenticated:
-        return JsonResponse({"error": "not_signed_in"}, status=401)
+        return error_response(ApiError(401, "not_signed_in"))
     device_id, session_key = await request.session.aget("device_id"), request.session.session_key
 
     @sync_to_async

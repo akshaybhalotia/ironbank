@@ -9,7 +9,7 @@ import secrets
 from pathlib import Path
 
 
-def _stored(data_dir: Path, name: str, make) -> str:
+def stored(data_dir: Path, name: str, make) -> str:
     folder = data_dir / "secrets"
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = folder / name
@@ -29,10 +29,10 @@ def _stored(data_dir: Path, name: str, make) -> str:
 
 
 def secret_key(data_dir: Path) -> str:
-    return os.environ.get("DJANGO_SECRET_KEY") or _stored(data_dir, "django_secret_key", lambda: secrets.token_urlsafe(50))
+    return os.environ.get("DJANGO_SECRET_KEY") or stored(data_dir, "django_secret_key", lambda: secrets.token_urlsafe(50))
 
 
 @functools.cache  # read on every sign-in attempt with an unknown username
 def salt_key(data_dir: Path) -> bytes:
     """Key for made-up salts, so the salt lookup never reveals which usernames exist (protocol.md)."""
-    return bytes.fromhex(_stored(data_dir, "salt_key", lambda: secrets.token_hex(32)))
+    return bytes.fromhex(stored(data_dir, "salt_key", lambda: secrets.token_hex(32)))

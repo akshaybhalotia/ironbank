@@ -2,7 +2,7 @@ import uuid
 
 from django.db import transaction
 
-from accounts.models import Device
+from accounts.devices import current_device
 from ironbank import wire
 from ironbank.http import ApiError, api, field, from_ms
 from workspaces.models import Membership
@@ -13,13 +13,6 @@ from .models import PushSubscription, Reminder
 MAX_SEALED = 2048  # push services take at least 4 KB; base64 and JSON framing fit well within it
 
 
-def _device(request) -> Device:
-    device = Device.objects.filter(id=request.session.get("device_id"), user=request.user, revoked_at__isnull=True).first()
-    if not device:
-        raise ApiError(403, "unknown_device", "This device isn't registered. Sign in again.")
-    return device
-
-
 @api(auth=False)
 def vapid_key(request):
     return {"public_key": vapid.public_key()}
@@ -27,7 +20,7 @@ def vapid_key(request):
 
 @api(methods=("POST", "DELETE"))
 def subscription(request):
-    device = _device(request)
+    device = current_device(request)
     if request.method == "DELETE":
         PushSubscription.objects.filter(device=device).delete()
         return {"ok": True}

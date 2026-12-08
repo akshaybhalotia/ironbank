@@ -1,4 +1,3 @@
-import hashlib
 import secrets
 from datetime import timedelta
 
@@ -24,7 +23,7 @@ class Command(BaseCommand):
             raise CommandError(f"No user called {username!r}.")
         token = secrets.token_urlsafe(32)
         SigninReset.objects.create(
-            user=user, token_hash=hashlib.sha256(token.encode()).digest(), expires_at=timezone.now() + timedelta(hours=24)
+            user=user, token_hash=SigninReset.digest(token), expires_at=timezone.now() + timedelta(hours=24)
         )
         # The token is in the #fragment, so it never reaches server or proxy logs.
         self.stdout.write(f"{settings.IRONBANK_URL}/reset-signin#{token}")
