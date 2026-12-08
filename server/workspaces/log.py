@@ -8,6 +8,7 @@ from django.db import transaction
 
 from accounts.models import User
 from ironbank import live, wire
+from ironbank.http import ApiError
 
 from . import projection
 from .models import JoinRequest, LogEntry, Membership, QueuedChange, Workspace, WrappedKey
@@ -24,9 +25,13 @@ class Incoming:
 
 
 class Rejected(Exception):
-    def __init__(self, index: int, reason: str, code: str = "rejected"):
+    def __init__(self, index: int, reason: str, code: str):
         super().__init__(reason)
         self.index, self.reason, self.code = index, reason, code
+
+    def api_error(self) -> ApiError:
+        """Every endpoint answers a refused entry the same way, so devices can tell refusals apart by `reason`."""
+        return ApiError(409, "entry_rejected", self.reason, index=self.index, reason=self.code)
 
 
 def current_state(workspace: Workspace) -> projection.State:
@@ -148,7 +153,7 @@ def append(
     with transaction.atomic():
         if create:
             if Workspace.objects.filter(id=workspace_id).exists():
-                raise Rejected(0, "workspace already exists")
+                raise Rejected(0, "workspace already exists", "duplicate_id")
             workspace = Workspace.objects.create(id=workspace_id, kind=create)
             state = projection.State()
         else:
@@ -190,9 +195,9 @@ def append(
             except wire.WireError as err:
                 raise Rejected(i, str(err), "malformed") from err
             if create and i == 0 and (state.workspace_id != workspace_id.bytes or state.kind != create):
-                raise Rejected(0, "the create entry doesn't match the workspace")
+                raise Rejected(0, "the create entry doesn't match the workspace", "wrong_workspace")
             if row.change_id and LogEntry.objects.filter(change_id=row.change_id).exists():
-                raise Rejected(i, "change already received")
+                raise Rejected(i, "change already received", "replayed")
             row.save()
             seqs.append(seq)
         workspace.last_seq = seq

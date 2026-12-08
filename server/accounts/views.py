@@ -170,7 +170,7 @@ def signup(request):
         try:
             wslog.append(ws_id, entries, [(0, user.id, wrapped)], create="personal", requester=user.id)
         except wslog.Rejected as e:
-            raise ApiError(400, "entry_rejected", e.reason, index=e.index) from e
+            raise e.api_error() from e
     _sign_in(request, user, dev)
     return _account(user)
 
