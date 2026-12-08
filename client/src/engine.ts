@@ -6,13 +6,13 @@ import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
-import { MissingKey, NotSealedToYou, Unverifiable, UpdateApp, Workspace, type Entry, type Me, type Pending } from "./workspace.ts";
+import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Entry, type Me, type Pending } from "./workspace.ts";
 import { contentProblem } from "./content.ts";
 
 const { sodium } = wire;
 type Bytes = Uint8Array;
 
-export const KDF = { opslimit: 3, memlimit: 64 * 1024 * 1024 }; // protocol.md: Argon2id, 64 MiB and 3 passes
+const KDF = { opslimit: 3, memlimit: 64 * 1024 * 1024 }; // protocol.md: Argon2id, 64 MiB and 3 passes
 const INVITE_DAYS = 7;
 // Not used, cancelled or past the 7 more days a request made before expiry stays valid.
 const inviteOpen = (i: rules.Invite) => !i.used && Date.now() <= i.expires + INVITE_DAYS * 86400000;
@@ -24,14 +24,28 @@ export type EngineEvent =
   | { type: "workspace"; id: string }
   | { type: "workspaces" };
 
-type AccountRow = {
-  user_id: Bytes; username: string; device_id: Bytes; device_name: string; device_sign_seed: Bytes; device_exchange_sk: Bytes;
-  umk: Bytes | null; identity_seed: Bytes | null; exchange_sk: Bytes | null; notify_sk: Bytes | null; recovery_code: Bytes | null;
-};
+type DeviceRow = { device_id: Bytes; device_name: string; device_sign_seed: Bytes; device_exchange_sk: Bytes };
+type AccountKeys = { umk: Bytes | null; identity_seed: Bytes | null; exchange_sk: Bytes | null; notify_sk: Bytes | null; recovery_code: Bytes | null };
+type AccountRow = { user_id: Bytes; username: string } & DeviceRow & AccountKeys;
 
 const signKeys = (seed: Bytes) => sodium.crypto_sign_seed_keypair(seed);
 const exchangePk = (sk: Bytes) => sodium.crypto_scalarmult_base(sk);
 const uuid = (b: Bytes) => f.uuidText(b);
+
+// Signed in but locked: no master key, and none of the keys it opens.
+const LOCKED: AccountKeys = { umk: null, identity_seed: null, exchange_sk: null, notify_sk: null, recovery_code: null };
+const keysOf = (umk: Bytes, b: f.KeyBundle): AccountKeys => ({ umk, identity_seed: b.identitySeed, exchange_sk: b.exchangeSk, notify_sk: b.notifySk, recovery_code: b.recoveryCode });
+const bundleOf = (k: AccountKeys): f.KeyBundle => ({ identitySeed: k.identity_seed!, exchangeSk: k.exchange_sk!, notifySk: k.notify_sk!, recoveryCode: k.recovery_code! });
+
+// A workspace key sealed to a member's exchange key, as the server stores it.
+const wrapKey = (epoch: number, userId: Bytes, key: Bytes, pk: Bytes) => ({ epoch, user_id: uuid(userId), sealed: wire.b64e(sodium.crypto_box_seal(key, pk)) });
+
+// A new password: what the server stores (Argon2 settings, auth key), and the key that locks the master key.
+function newPassword(password: string): { fields: Json; passwordKey: Bytes } {
+  const salt = f.random(16);
+  const [authKey, passwordKey] = wire.splitPassword(wire.stretchPassword(password, salt, KDF.opslimit, KDF.memlimit));
+  return { fields: { kdf: { salt: wire.b64e(salt), ...KDF }, auth_key: wire.b64e(authKey) }, passwordKey };
+}
 
 export class Engine {
   readonly api: Api;
@@ -44,6 +58,7 @@ export class Engine {
   private reauthAt = 0;
   private running = new Map<string, Promise<void>>(); // per workspace (and "all"): the latest sync
   private waiting = new Map<string, Promise<void>>(); // per workspace (and "all"): one queued, not yet started
+  private needsProfile = new Set<string>(); // joined workspaces where this member's display name isn't set yet
   status: Status = "signed_out";
 
   constructor(api: Api, storage: Storage, origin: string) {
@@ -81,13 +96,15 @@ export class Engine {
     if (!a?.umk) throw new Error("locked");
     const pending = this.db.selectObject("select exchange_sk, identity_seed from pending_keys") as { exchange_sk: Bytes; identity_seed: Bytes } | undefined;
     const next = pending && signKeys(pending.identity_seed);
+    const identity = signKeys(a.identity_seed!);
     return {
       nextExchange: pending ? { pk: exchangePk(pending.exchange_sk), sk: pending.exchange_sk } : undefined,
       nextIdentity: next ? { pk: next.publicKey, sk: next.privateKey } : undefined,
       userId: a.user_id,
       deviceId: a.device_id,
       deviceSignSk: signKeys(a.device_sign_seed).privateKey,
-      identitySk: signKeys(a.identity_seed!).privateKey,
+      identityPk: identity.publicKey,
+      identitySk: identity.privateKey,
       exchangePk: exchangePk(a.exchange_sk!),
       exchangeSk: a.exchange_sk!,
     };
@@ -138,12 +155,12 @@ export class Engine {
     return wire.recoveryCodeText(f.random(20));
   }
 
-  private newDevice(name: string) {
-    return { id: f.newId(), name, signSeed: f.random(32), exchangeSk: f.random(32) };
+  private newDevice(name: string): DeviceRow {
+    return { device_id: f.newId(), device_name: name, device_sign_seed: f.random(32), device_exchange_sk: f.random(32) };
   }
 
-  private devicePayload(d: { id: Bytes; name: string; signSeed: Bytes; exchangeSk: Bytes }): Json {
-    return { id: uuid(d.id), name: d.name, sign_pk: wire.b64e(signKeys(d.signSeed).publicKey), exchange_pk: wire.b64e(exchangePk(d.exchangeSk)) };
+  private devicePayload(d: DeviceRow): Json {
+    return { id: uuid(d.device_id), name: d.device_name, sign_pk: wire.b64e(signKeys(d.device_sign_seed).publicKey), exchange_pk: wire.b64e(exchangePk(d.device_exchange_sk)) };
   }
 
   private deviceEntryFields(): wire.Fields {
@@ -172,16 +189,10 @@ export class Engine {
     const device = this.newDevice(o.deviceName);
     const umk = f.random(32);
     const bundle: f.KeyBundle = { identitySeed: f.random(32), exchangeSk: f.random(32), notifySk: f.random(32), recoveryCode: wire.recoveryCodeBytes(o.recoveryCode) };
-    const salt = f.random(16);
-    const [authKey, passwordKey] = wire.splitPassword(wire.stretchPassword(o.password, salt, KDF.opslimit, KDF.memlimit));
-    const account: AccountRow = {
-      user_id: userId, username: o.username, device_id: device.id, device_name: device.name, device_sign_seed: device.signSeed,
-      device_exchange_sk: device.exchangeSk, umk, identity_seed: bundle.identitySeed, exchange_sk: bundle.exchangeSk,
-      notify_sk: bundle.notifySk, recovery_code: bundle.recoveryCode,
-    };
+    const { fields, passwordKey } = newPassword(o.password);
+    const account: AccountRow = { user_id: userId, username: o.username, ...device, ...keysOf(umk, bundle) };
     this.account = account; // in memory only until the server accepts it
     const me = this.me();
-    const identityPk = signKeys(bundle.identitySeed).publicKey;
     const ws = f.newId();
     const key = f.random(32);
     const entries = this.newWorkspaceEntries(me, ws, "personal", key);
@@ -189,16 +200,15 @@ export class Engine {
       await this.api.post("signup", {
         user_id: uuid(userId),
         username: o.username,
-        kdf: { salt: wire.b64e(salt), ...KDF },
-        auth_key: wire.b64e(authKey),
-        identity_pk: wire.b64e(identityPk),
+        ...fields,
+        identity_pk: wire.b64e(me.identityPk),
         exchange_pk: wire.b64e(me.exchangePk),
         notify_pk: wire.b64e(exchangePk(bundle.notifySk)),
         private_bundle: wire.b64e(f.sealBundle(umk, userId, bundle)),
         umk_by_password: wire.b64e(f.lockUmk("password", passwordKey, userId, umk)),
         umk_by_recovery: wire.b64e(f.lockUmk("recovery", wire.recoveryKey(o.recoveryCode), userId, umk)),
         device: this.devicePayload(device),
-        personal_workspace: { id: uuid(ws), entries, wrapped_key: wire.b64e(sodium.crypto_box_seal(key, me.exchangePk)) },
+        personal_workspace: { id: uuid(ws), entries, wrapped_key: wrapKey(0, userId, key, me.exchangePk).sealed },
       });
     } catch (e) {
       this.account = null;
@@ -213,12 +223,10 @@ export class Engine {
 
   // A new workspace's first entries: create, then this device's certificate.
   private newWorkspaceEntries(me: Me, ws: Bytes, kind: string, key: Bytes): Entry[] {
-    const a = this.account!;
-    const sign = (body: Bytes): Entry => ({ kind: "control", body: wire.b64e(body), signature: wire.b64e(sodium.crypto_sign_detached(wire.controlSigningInput(body), me.identitySk)) });
     const base = { v: 1, workspace_id: ws, signer: me.userId, time: Date.now() };
-    const create = wire.encode({ ...base, type: "create", kind, key_commitment: wire.keyCommitment(ws, 0, key), identity_pk: signKeys(a.identity_seed!).publicKey, exchange_pk: me.exchangePk });
+    const create = wire.encode({ ...base, type: "create", kind, key_commitment: wire.keyCommitment(ws, 0, key), identity_pk: me.identityPk, exchange_pk: me.exchangePk });
     const device = wire.encode({ ...base, type: "device", prev: wire.controlHash(create), ...this.deviceEntryFields() });
-    return [sign(create), sign(device)];
+    return [signControl(create, me.identitySk), signControl(device, me.identitySk)];
   }
 
   private async stretchFor(username: string, password: string): Promise<{ authKey: Bytes; passwordKey: Bytes }> {
@@ -238,15 +246,9 @@ export class Engine {
     // Signing in again on this device (its session expired) keeps the device and its saved copy.
     const same = this.account?.username === username;
     if (this.account && !same) await this.wipe();
-    const a = this.account;
-    const device = same && a ? { id: a.device_id, name: a.device_name, signSeed: a.device_sign_seed, exchangeSk: a.device_exchange_sk } : this.newDevice(o.deviceName);
-    const me = await this.call(() => this.api.post("signin", { username, auth_key: wire.b64e(authKey), device: this.devicePayload(device) }));
-    if (!same) {
-      this.saveAccount({
-        user_id: f.uuidBytes(me.user_id), username, device_id: device.id, device_name: device.name, device_sign_seed: device.signSeed,
-        device_exchange_sk: device.exchangeSk, umk: null, identity_seed: null, exchange_sk: null, notify_sk: null, recovery_code: null,
-      });
-    }
+    const device = same ? this.account! : this.newDevice(o.deviceName);
+    const me = await this.post("signin", { username, auth_key: wire.b64e(authKey), device: this.devicePayload(device) });
+    if (!same) this.saveAccount({ ...device, user_id: f.uuidBytes(me.user_id), username, ...LOCKED });
     this.reauthAt = Date.now();
     if (this.account!.umk) {
       this.setStatus("ready");
@@ -265,13 +267,8 @@ export class Engine {
     const token = o.link.slice(o.link.indexOf("#") + 1);
     if (this.account) await this.wipe();
     const device = this.newDevice(o.deviceName);
-    const salt = f.random(16);
-    const [authKey] = wire.splitPassword(wire.stretchPassword(o.password, salt, KDF.opslimit, KDF.memlimit));
-    const me = await this.api.post("reset-signin", { token, kdf: { salt: wire.b64e(salt), ...KDF }, auth_key: wire.b64e(authKey), device: this.devicePayload(device) });
-    this.saveAccount({
-      user_id: f.uuidBytes(me.user_id), username: me.username, device_id: device.id, device_name: device.name, device_sign_seed: device.signSeed,
-      device_exchange_sk: device.exchangeSk, umk: null, identity_seed: null, exchange_sk: null, notify_sk: null, recovery_code: null,
-    });
+    const me = await this.api.post("reset-signin", { token, ...newPassword(o.password).fields, device: this.devicePayload(device) });
+    this.saveAccount({ ...device, user_id: f.uuidBytes(me.user_id), username: me.username, ...LOCKED });
     this.reauthAt = Date.now();
     this.setStatus("locked");
     return this.status;
@@ -291,7 +288,7 @@ export class Engine {
       wire.equal(exchangePk(b.exchangeSk), wire.b64d(me.exchange_pk)) &&
       wire.equal(exchangePk(b.notifySk), wire.b64d(me.notify_pk));
     if (!ok) throw new Error("the account's public keys don't match its private keys");
-    this.saveAccount({ ...a, umk, identity_seed: b.identitySeed, exchange_sk: b.exchangeSk, notify_sk: b.notifySk, recovery_code: b.recoveryCode });
+    this.saveAccount({ ...a, ...keysOf(umk, b) });
     this.setStatus("ready");
   }
 
@@ -385,11 +382,9 @@ export class Engine {
 
   async changePassword(password: string): Promise<void> {
     const a = this.account!;
-    const salt = f.random(16);
-    const [authKey, passwordKey] = wire.splitPassword(wire.stretchPassword(password, salt, KDF.opslimit, KDF.memlimit));
+    const { fields, passwordKey } = newPassword(password);
     await this.post("password", {
-      kdf: { salt: wire.b64e(salt), ...KDF },
-      auth_key: wire.b64e(authKey),
+      ...fields,
       umk_by_password: wire.b64e(f.lockUmk("password", passwordKey, a.user_id, a.umk!)),
     });
     this.reauthAt = Date.now();
@@ -406,7 +401,7 @@ export class Engine {
     const a = this.account!;
     const code = this.newRecoveryCode();
     const raw = wire.recoveryCodeBytes(code);
-    const bundle = { identitySeed: a.identity_seed!, exchangeSk: a.exchange_sk!, notifySk: a.notify_sk!, recoveryCode: raw };
+    const bundle = { ...bundleOf(a), recoveryCode: raw };
     await this.post("recovery", {
       umk_by_recovery: wire.b64e(f.lockUmk("recovery", wire.recoveryKey(code), a.user_id, a.umk!)),
       private_bundle: wire.b64e(f.sealBundle(a.umk!, a.user_id, bundle)),
@@ -461,28 +456,28 @@ export class Engine {
   private async replaceKeys(passwordKey: Bytes | null): Promise<string> {
     const a = this.account!;
     const old = this.me();
-    let p = this.db.selectObject("select * from pending_keys") as { umk: Bytes; identity_seed: Bytes; exchange_sk: Bytes; notify_sk: Bytes; recovery_code: Bytes } | undefined;
+    let p = this.db.selectObject("select umk, identity_seed, exchange_sk, notify_sk, recovery_code from pending_keys") as AccountKeys | undefined;
     if (!p) {
       p = { umk: f.random(32), identity_seed: f.random(32), exchange_sk: f.random(32), notify_sk: f.random(32), recovery_code: f.random(20) };
       this.db.exec({ sql: "insert into pending_keys values (1, ?, ?, ?, ?, ?)", bind: [p.umk, p.identity_seed, p.exchange_sk, p.notify_sk, p.recovery_code] });
     }
-    const umk = p.umk;
-    const code = wire.recoveryCodeText(p.recovery_code);
-    const bundle: f.KeyBundle = { identitySeed: p.identity_seed, exchangeSk: p.exchange_sk, notifySk: p.notify_sk, recoveryCode: p.recovery_code };
+    const umk = p.umk!;
+    const bundle = bundleOf(p);
+    const code = wire.recoveryCodeText(bundle.recoveryCode);
     const identity = signKeys(bundle.identitySeed);
     const newExchangePk = exchangePk(bundle.exchangeSk);
     for (const ws of await this.activeWorkspaces()) {
       await this.pull(ws);
       if (wire.equal(ws.state.members.get(this.userHex)!.identityPk, identity.publicKey)) continue; // done on an earlier run
       const proof = sodium.crypto_sign_detached(
-        wire.replaceKeysProofInput(ws.id, signKeys(a.identity_seed!).publicKey, identity.publicKey, newExchangePk),
+        wire.replaceKeysProofInput(ws.id, old.identityPk, identity.publicKey, newExchangePk),
         identity.privateKey,
       );
       // Every epoch's key, sealed to the new exchange key, worked out after reading the latest log.
       await this.postControl(ws, () => ({
         type: "replace-keys",
         fields: { identity_pk: identity.publicKey, exchange_pk: newExchangePk, proof },
-        wrapped: [...ws.allKeys(old)].map(([epoch, key]) => ({ epoch, user_id: uuid(a.user_id), sealed: wire.b64e(sodium.crypto_box_seal(key, newExchangePk)) })),
+        wrapped: [...ws.allKeys(old)].map(([epoch, key]) => wrapKey(epoch, a.user_id, key, newExchangePk)),
       }));
     }
     await this.post("account/keys", {
@@ -493,7 +488,7 @@ export class Engine {
       umk_by_recovery: wire.b64e(f.lockUmk("recovery", wire.recoveryKey(code), a.user_id, umk)),
       ...(passwordKey && { umk_by_password: wire.b64e(f.lockUmk("password", passwordKey, a.user_id, umk)) }), // none for passkey-only accounts
     });
-    this.saveAccount({ ...a, umk, identity_seed: bundle.identitySeed, exchange_sk: bundle.exchangeSk, notify_sk: bundle.notifySk, recovery_code: bundle.recoveryCode });
+    this.saveAccount({ ...a, ...p });
     this.db.exec("delete from pending_keys");
     await this.syncAll(); // earners' devices (this one included) rotate every workspace
     return code;
@@ -539,14 +534,10 @@ export class Engine {
         reason: r.reason,
         name: (ws.entity("workspace", ws.id)?.fields.name as string) ?? null,
         role: member?.active ? member.role : null,
-        pending: this.pendingCount(hex),
+        pending: Number(this.db.selectValue("select count(*) from outbox where workspace_id = ?", [r.id as Bytes])),
       });
     }
     return out;
-  }
-
-  private pendingCount(hex: string): number {
-    return Number(this.db.selectValue("select count(*) from outbox where workspace_id = ?", [wire.fromHex(hex)]));
   }
 
   async createHousehold(name: string): Promise<string> {
@@ -556,7 +547,7 @@ export class Engine {
     await this.post("workspaces", {
       id: uuid(id),
       entries: this.newWorkspaceEntries(me, id, "household", key),
-      wrapped_keys: [{ epoch: 0, user_id: uuid(me.userId), sealed: wire.b64e(sodium.crypto_box_seal(key, me.exchangePk)) }],
+      wrapped_keys: [wrapKey(0, me.userId, key, me.exchangePk)],
     });
     const hex = wire.hex(id);
     await this.addWorkspace(id, "household", true, null);
@@ -596,8 +587,6 @@ export class Engine {
     this.emit({ type: "workspaces" });
   }
 
-  private needsProfile = new Set<string>();
-
   // Another device replaced the account's keys (D7): this one locks, and unlocks again (password, recovery code or
   // another device) before it can read keys sealed to the new ones. A key replacement this device is making
   // itself (pending_keys) isn't another device's.
@@ -605,20 +594,21 @@ export class Engine {
     const a = this.account!;
     if (this.db.selectValue("select 1 from pending_keys")) return false;
     if (!a.umk) return true; // another workspace's sync, at the same time, just locked it
-    const same = wire.equal(signKeys(a.identity_seed!).publicKey, wire.b64d(me.identity_pk)) && wire.equal(exchangePk(a.exchange_sk!), wire.b64d(me.exchange_pk));
-    if (same) return false;
-    this.saveAccount({ ...a, umk: null, identity_seed: null, exchange_sk: null, notify_sk: null, recovery_code: null });
+    const mine = this.me();
+    if (wire.equal(mine.identityPk, wire.b64d(me.identity_pk)) && wire.equal(mine.exchangePk, wire.b64d(me.exchange_pk))) return false;
+    this.saveAccount({ ...a, ...LOCKED });
     this.setStatus("locked");
     return true;
   }
 
-  private async keysReplacedElsewhere(): Promise<boolean> {
-    return this.lockIfReplaced(await this.get("me"));
+  // The local copy goes; the next open starts it again, empty.
+  private discardCopy(hex: string): void {
+    this.workspaces.delete(hex);
+    this.storage.drop(`ws-${hex}`);
   }
 
   private dropWorkspace(hex: string): void {
-    this.workspaces.delete(hex);
-    this.storage.drop(`ws-${hex}`);
+    this.discardCopy(hex);
     for (const t of ["workspaces", "outbox", "attention"]) this.db.exec({ sql: `delete from ${t} where ${t === "workspaces" ? "id" : "workspace_id"} = ?`, bind: [wire.fromHex(hex)] });
     this.emit({ type: "workspaces" });
   }
@@ -642,8 +632,7 @@ export class Engine {
 
   // "Verify this workspace": rebuild the local copy from the whole log, e.g. after it stopped as unverifiable.
   async reverify(hex: string): Promise<string> {
-    this.workspaces.delete(hex);
-    this.storage.drop(`ws-${hex}`);
+    this.discardCopy(hex);
     this.setWorkspaceStatus(hex, "ok", null);
     await this.sync(hex);
     return this.workspaceStatus(hex);
@@ -683,13 +672,12 @@ export class Engine {
     const ws = await this.open(hex);
     if (this.workspaceStatus(hex) !== "ok") return;
     await this.pull(ws);
-    if (this.status !== "ready" || this.workspaceStatus(hex) !== "ok" || !ws.state.members.get(this.userHex)?.active) return;
+    if (this.status !== "ready" || this.workspaceStatus(hex) !== "ok" || !rules.isMember(ws.state, this.userHex)) return;
     // Members who can't write keep no saved copy: viewers, or a custom role with no scopes, as the server judges it
     // for snapshots. The role comes from the verified log, not the server's word: on a change, the copy moves.
     const saved = rules.scopes(ws.state, this.userHex).size > 0;
     if (saved !== !!this.db.selectValue("select saved from workspaces where id = ?", [ws.id])) {
-      this.workspaces.delete(hex);
-      this.storage.drop(`ws-${hex}`);
+      this.discardCopy(hex);
       this.db.exec({ sql: "update workspaces set saved = ? where id = ?", bind: [saved ? 1 : 0, ws.id] });
       return this.syncOnce(hex);
     }
@@ -730,17 +718,15 @@ export class Engine {
       ws.offerKeys(page.keys);
       if (!page.entries.length) break;
       try {
-        const r = ws.apply(page.entries, me);
-        for (const a of r.attention) {
-          this.db.exec({ sql: "insert into attention (workspace_id, code, client_time) values (?, ?, ?)", bind: [ws.id, a.code, Date.now()] });
+        for (const code of ws.apply(page.entries, me)) {
+          this.db.exec({ sql: "insert into attention (workspace_id, code, client_time) values (?, ?, ?)", bind: [ws.id, code, Date.now()] });
         }
       } catch (e) {
         // Replaced on another device (D7)? Then this device unlocks again; otherwise the key was planted.
-        if (e instanceof NotSealedToYou && (await this.keysReplacedElsewhere())) return;
+        if (e instanceof NotSealedToYou && this.lockIfReplaced(await this.get("me"))) return;
         if (e instanceof MissingKey) this.setWorkspaceStatus(ws.hex, "unverifiable", `${e.message}: the server may be withholding it`);
-        else if (e instanceof NotSealedToYou) this.setWorkspaceStatus(ws.hex, "unverifiable", e.message);
-        else if (e instanceof Unverifiable) this.setWorkspaceStatus(ws.hex, "unverifiable", e.message);
         else if (e instanceof UpdateApp) this.setWorkspaceStatus(ws.hex, "update_app", e.message);
+        else if (e instanceof StopApplying) this.setWorkspaceStatus(ws.hex, "unverifiable", e.message);
         else throw e;
         return;
       }
@@ -786,12 +772,8 @@ export class Engine {
   async write(hex: string, entityType: string, entityId: Bytes, action: "create" | "update" | "delete", fields: wire.Fields, sync = true): Promise<void> {
     const ws = await this.ws(hex); // not on a workspace that's gone or can't be verified: the change would never be sent
     this.me(); // unlocked
-    const allowed = entityType === rules.PROFILE
-      ? wire.hex(entityId) === this.userHex && action !== "delete" && rules.isMember(ws.state, this.userHex)
-      : rules.may(ws.state, this.userHex, entityType, action);
-    if (!allowed) throw new Error("your role doesn't allow this");
-    const existing = ws.entity(entityType, entityId);
-    const problem = contentProblem(hex, entityType, wire.hex(entityId), action, fields, { exists: !!existing, deleted: !!existing?.deleted });
+    if (!rules.mayWrite(ws.state, this.userHex, entityType, wire.hex(entityId), action)) throw new Error("your role doesn't allow this");
+    const problem = contentProblem(hex, entityType, wire.hex(entityId), action, fields, ws.existing(entityType, entityId));
     if (problem) throw new Error(`that change isn't valid (${problem})`);
     this.db.exec({
       sql: "insert into outbox (workspace_id, change_id, entity_type, entity_id, action, payload, seen_seq, epoch, client_time) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -915,8 +897,7 @@ export class Engine {
     await this.checkInvite(link);
     const l = f.parseInviteLink(link);
     const me = this.me();
-    const identityPk = signKeys(this.account!.identity_seed!).publicKey;
-    const proof = sodium.crypto_sign_detached(wire.joinSigningInput(l.workspaceId, l.inviteId, identityPk, me.exchangePk), signKeys(wire.inviteSeed(l.secret)).privateKey);
+    const proof = sodium.crypto_sign_detached(wire.joinSigningInput(l.workspaceId, l.inviteId, me.identityPk, me.exchangePk), signKeys(wire.inviteSeed(l.secret)).privateKey);
     await this.post(`workspaces/${uuid(l.workspaceId)}/invites/${uuid(l.inviteId)}/request`, { proof: wire.b64e(proof) });
     this.db.exec({ sql: "insert or replace into joining values (?, ?, ?, ?)", bind: [l.workspaceId, l.inviteId, l.createHash, Date.now()] });
   }
@@ -938,6 +919,7 @@ export class Engine {
     const { requests } = await this.get(`workspaces/${uuid(ws.id)}/join-requests`);
     for (const r of requests) {
       const inviteId = f.uuidBytes(r.invite_id);
+      const member = f.uuidBytes(r.user_id);
       const identityPk = wire.b64d(r.identity_pk);
       const joinerExchangePk = wire.b64d(r.exchange_pk);
       const proof = wire.b64d(r.proof);
@@ -947,11 +929,10 @@ export class Engine {
         const invite = ws.state.invites.get(wire.hex(inviteId));
         if (!invite || !inviteOpen(invite)) return null;
         if (!wire.verify(invite.invitePk, wire.joinSigningInput(ws.id, inviteId, identityPk, joinerExchangePk), proof)) return null; // not from the link
-        const keys = ws.allKeys(this.me());
         return {
           type: "join",
-          fields: { invite_id: inviteId, member: f.uuidBytes(r.user_id), identity_pk: identityPk, exchange_pk: joinerExchangePk, proof },
-          wrapped: [...keys].map(([epoch, key]) => ({ epoch, user_id: r.user_id, sealed: wire.b64e(sodium.crypto_box_seal(key, joinerExchangePk)) })),
+          fields: { invite_id: inviteId, member, identity_pk: identityPk, exchange_pk: joinerExchangePk, proof },
+          wrapped: [...ws.allKeys(this.me())].map(([epoch, key]) => wrapKey(epoch, member, key, joinerExchangePk)),
         };
       }).catch((e) => {
         // One the rules or the server refuse (say, someone already in) is skipped; the others can still be let in.
@@ -996,7 +977,7 @@ export class Engine {
     await this.postControl(ws, () => {
       if (ifDue && !ws.state.rotationDue) return null;
       const epoch = ws.state.epoch + 1;
-      const wrapped = [...ws.state.members].filter(([, m]) => m.active).map(([id, m]) => ({ epoch, user_id: uuid(wire.fromHex(id)), sealed: wire.b64e(sodium.crypto_box_seal(key, m.exchangePk)) }));
+      const wrapped = [...ws.state.members].filter(([, m]) => m.active).map(([id, m]) => wrapKey(epoch, wire.fromHex(id), key, m.exchangePk));
       return { type: "rotate", fields: { epoch, key_commitment: wire.keyCommitment(ws.id, epoch, key) }, wrapped };
     });
   }

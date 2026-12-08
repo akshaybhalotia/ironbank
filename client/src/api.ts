@@ -16,10 +16,15 @@ export class ApiError extends Error {
   }
 }
 
+async function failure(res: Response): Promise<ApiError> {
+  const data = await res.json().catch(() => ({}));
+  return new ApiError(res.status, data.error || "server_error", data);
+}
+
 export class Api {
   private csrf = "";
   private fetchFn: Fetch;
-  readonly base: string;
+  private base: string;
 
   constructor(fetchFn: Fetch, base = "") {
     this.fetchFn = fetchFn;
@@ -40,9 +45,8 @@ export class Api {
       throw new ApiError(0, "offline");
     }
     this.csrf = res.headers.get("X-CSRFToken") || this.csrf;
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new ApiError(res.status, data.error || "server_error", data);
-    return data;
+    if (!res.ok) throw await failure(res);
+    return res.json().catch(() => ({}));
   }
 
   get = (path: string) => this.request("GET", path);
@@ -51,10 +55,7 @@ export class Api {
   // Server-Sent Events, read from a fetch stream (works in workers and in Node). Calls `onEvent` until aborted.
   async events(signal: AbortSignal, onEvent: (event: string, data: Json) => void): Promise<void> {
     const res = await this.fetchFn(`${this.base}/api/v1/stream`, { credentials: "same-origin", signal });
-    if (!res.ok || !res.body) {
-      const data = await res.json().catch(() => ({}));
-      throw new ApiError(res.status, data.error || "server_error", data);
-    }
+    if (!res.ok || !res.body) throw await failure(res);
     const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
     let buffer = "";
     for (;;) {

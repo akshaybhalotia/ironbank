@@ -92,12 +92,7 @@ export function uuidBytes(s: string): Bytes {
 }
 
 // Random (version 4) ids for users, devices, workspaces, entities, invites and roles.
-export function newId(): Bytes {
-  const b = random(16);
-  b[6] = (b[6] & 0x0f) | 0x40;
-  b[8] = (b[8] & 0x3f) | 0x80;
-  return b;
-}
+export const newId = (): Bytes => uuidBytes(crypto.randomUUID());
 
 // Time-ordered (version 7) ids for change_id, as the envelope asks.
 export function newChangeId(now = Date.now()): Bytes {
@@ -111,7 +106,7 @@ export function newChangeId(now = Date.now()): Bytes {
 
 // --- links: the secret travels after #, which browsers never send to the server ----------------------------
 
-export type InviteLink = { workspaceId: Bytes; inviteId: Bytes; secret: Bytes; createHash: Bytes };
+type InviteLink = { workspaceId: Bytes; inviteId: Bytes; secret: Bytes; createHash: Bytes };
 
 export const inviteLink = (origin: string, l: InviteLink) =>
   `${origin}/join/${uuidText(l.workspaceId)}/${uuidText(l.inviteId)}#${wire.b64e(l.secret)}.${wire.b64e(l.createHash)}`;
@@ -124,7 +119,7 @@ export function parseInviteLink(link: string): InviteLink {
   return l;
 }
 
-export type PairingLink = { secret: Bytes; exchangePk: Bytes };
+type PairingLink = { secret: Bytes; exchangePk: Bytes };
 
 export const pairingLink = (origin: string, p: PairingLink) => `${origin}/pair#${wire.b64e(p.secret)}.${wire.b64e(p.exchangePk)}`;
 

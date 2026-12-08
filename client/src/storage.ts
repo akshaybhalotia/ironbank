@@ -18,10 +18,6 @@ export class Storage {
     this.pool = pool;
   }
 
-  get persistent(): boolean {
-    return this.pool !== null;
-  }
-
   // `saved` asks for the private file system; without one, the database is in memory and gone on reload.
   async open(name: string, saved: boolean, schema: string[]): Promise<Db> {
     let db = this.dbs.get(name);
@@ -36,10 +32,6 @@ export class Storage {
     migrate(db, schema);
     this.dbs.set(name, db);
     return db;
-  }
-
-  has(name: string): boolean {
-    return this.dbs.has(name) || (this.pool?.getFileNames().includes(`/${name}.sqlite3`) ?? false);
   }
 
   drop(name: string): void {

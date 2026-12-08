@@ -10,8 +10,8 @@ export const ready: Promise<void> = sodium.ready;
 const te = new TextEncoder();
 const label = (s: string) => te.encode(s);
 
-export const CHANGE_LABEL = label("ironbank/change/v1");
-export const CONTROL_LABEL = label("ironbank/control/v1");
+const CHANGE_LABEL = label("ironbank/change/v1");
+const CONTROL_LABEL = label("ironbank/control/v1");
 const CONTROL_HASH_LABEL = label("ironbank/control-hash/v1");
 const INVITE_KEY_LABEL = label("ironbank/invite-key/v1");
 const JOIN_LABEL = label("ironbank/join/v1");
@@ -118,7 +118,7 @@ export function blake2b(data: Uint8Array, key: Uint8Array | null = null, size = 
   return sodium.crypto_generichash(size, data, key);
 }
 
-export function kdfDerive(masterKey: Uint8Array, subkeyId: number, context: string, size = 32): Uint8Array {
+function kdfDerive(masterKey: Uint8Array, subkeyId: number, context: string, size = 32): Uint8Array {
   if (masterKey.length !== 32 || context.length !== 8) throw new WireError("kdf needs a 32-byte key and an 8-byte context");
   return sodium.crypto_kdf_derive_from_key(size, subkeyId, context, masterKey);
 }

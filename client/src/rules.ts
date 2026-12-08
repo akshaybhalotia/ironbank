@@ -26,11 +26,11 @@ export class Invalid extends Error {
   }
 }
 
-export type Member = { role: string; identityPk: Bytes; exchangePk: Bytes; active: boolean };
-export type DeviceCert = { userId: string; signPk: Bytes; exchangePk: Bytes; notifyPk: Bytes; name: string; revoked: boolean };
+type Member = { role: string; identityPk: Bytes; exchangePk: Bytes; active: boolean };
+type DeviceCert = { userId: string; signPk: Bytes; exchangePk: Bytes; notifyPk: Bytes; name: string; revoked: boolean };
 // nameBox isn't needed for verdicts; devices keep it to show role names.
 export type Invite = { role: string; expires: number; used: boolean; invitePk: Bytes }; // used: taken by a join, or cancelled
-export type Role = { scopes: Set<string>; nameBox: Bytes };
+type Role = { scopes: Set<string>; nameBox: Bytes };
 
 // Ids are hex strings in maps. Custom roles are named by their id's hex, as on the server.
 export type State = {
@@ -87,7 +87,13 @@ export function isEarner(state: State, userId: string): boolean {
   return !!m && m.active && m.role === "earner";
 }
 
-export function epochAt(state: State, seq: number): number {
+// A display name (profile) is written only by its own member, whatever the role.
+export function mayWrite(state: State, userId: string, entityType: string, entityId: string, action: string): boolean {
+  if (entityType !== PROFILE) return may(state, userId, entityType, action);
+  return entityId === userId && (action === "create" || action === "update") && isMember(state, userId);
+}
+
+function epochAt(state: State, seq: number): number {
   let current = 0;
   for (const [since, epoch] of state.epochSince) if (since <= seq) current = epoch;
   return current;
@@ -325,11 +331,8 @@ export function checkChange(
   }
 
   // Rule 2: a member with the scope. A display name (profile) is written only by its own member, whatever the role.
-  if (entityType === PROFILE) {
-    const own = entityId === author && (action === "create" || action === "update");
-    if (!own || !isMember(state, author)) throw new Invalid("not_allowed", "members set only their own display name");
-  } else if (!may(state, author, entityType, action)) {
-    throw new Invalid("not_allowed", "the author's role doesn't allow this");
+  if (!mayWrite(state, author, entityType, entityId, action)) {
+    throw new Invalid("not_allowed", entityType === PROFILE ? "members set only their own display name" : "the author's role doesn't allow this");
   }
 
   // Rule 3: the epoch was current when the author last synced, or is current now.
