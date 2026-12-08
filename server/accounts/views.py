@@ -138,6 +138,8 @@ def salt(request):
 def signup(request):
     d = request.data
     rate_limit("signup-ip", client_ip(request), limit=10, window_seconds=3600)
+    if User.objects.exists() and not ServerSettings.signups_open():  # checked again under the lock; this one is cheap
+        raise ApiError(403, "signups_closed", "Sign-up is closed on this server. Ask its admin to open it.")
     username = _username(d)
     salt_bytes, opslimit, memlimit = _kdf(d)
     hashed = _password_hash(d)
