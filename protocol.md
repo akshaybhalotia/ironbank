@@ -365,6 +365,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 |---|---|---|
 | `create` | Workspace ID, `kind` (`personal` or `household`), the creator's identity and exchange public keys, and the commitment to the first workspace key. The creator is the first earner | The creator |
 | `invite` | Invite ID, offered role, expiry, and the invite key's public half (`invite_pk`). The secret it comes from is only in the link | An earner |
+| `cancel-invite` | Invite ID | An earner, or the member who made the invite, even once they're no longer an earner |
 | `join` | The new member's identity and exchange public keys, the invite ID, and the join proof: those keys signed with the invite key | The admitting earner |
 | `role` | Member and their new role: a preset (`viewer`, `spender`, `earner`) or a custom role's ID | An earner |
 | `define-role` | A custom role: its ID, its scopes (`entity:action`), and its name encrypted with the workspace key | An earner |
@@ -411,6 +412,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 - **Join requests don't go stale.** A request made before the invite expires stays valid for 7 more days, so an earner who opens the app late doesn't break it. The exception is a cancelled invite (next).
 
 **Only the link holds an invite's secret.** The log has just the invite key's public half, so reading the log, even with every workspace key, doesn't let anyone use an open invite. Whoever made or saw the link still can, so:
+- **A `cancel-invite` cancels one.** Any earner can post it, and so can the member who made the invite, even once they're no longer an earner. Cancelling only takes access away, so it needs no fresh password check (D6). An invite that was used or cancelled can't be cancelled again (`invite_unusable`). A lost link can't be shown again, since only the link holds the secret: cancel it and invite again.
 - **These cancel every open invite:** a `remove`, a `leave`, a `replace-keys`, and a `revoke-device` reported lost. Without this, a member who was removed, or whoever has a lost device or a stolen identity key, could use a link they had seen under a new account, and be admitted automatically (D9) with every key (D8), the new one included.
 - **A rotation cancels nothing,** and inviting doesn't wait for a due one: no workspace key protects an invite.
 - **Who's waiting is told:** the server marks waiting requests for a cancelled invite as void, so the invitee sees that it was cancelled. The link stops working.
@@ -599,7 +601,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
   - viewing or replacing the recovery code;
   - changing the password;
   - removing a member or changing a role;
-  - rotating keys, unless a rotation is due;
+  - rotating keys, unless a rotation is due (cancelling an invite needs no check either: it only takes access away);
   - deleting a workspace.
 - **The app lock** (an optional PIN or passkey prompt) only hides the app until you get past it. It doesn't encrypt anything.
 

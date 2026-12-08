@@ -122,6 +122,9 @@ class Log:
             proof=(proof_key or self.invite_key(invite_n)).sign(signed).signature,
         )
 
+    def cancel(self, actor, invite_n, expect="accept", note=""):
+        return self.control(actor, "cancel-invite", expect, note, invite_id=uuid.UUID(int=invite_n).bytes)
+
     def admit(self, earner, joiner, role, invite_n):
         self.invite(earner, invite_n, role)
         self.join(earner, joiner, invite_n)
@@ -502,6 +505,27 @@ def scenarios():
         "Rotations, refused entries and devices signed out cancel nothing; invites need no rotation first; joins need the link.",
         log,
     )
+
+    # Cancelling one invite: any earner may, and so may whoever made it, even once they're no longer an earner.
+    log = Log(17)
+    log.create(earner)
+    log.device(earner)
+    log.admit(earner, other, "earner", 171)
+    log.invite(earner, 172, note="made by the first earner")
+    log.cancel(other, 172, note="another earner cancels it")
+    log.join(earner, a, 172, "invite_unusable", "a cancelled invite can't be joined")
+    log.cancel(earner, 172, "invite_unusable", "or cancelled again")
+    log.invite(other, 173, note="made by the second earner")
+    log.control(earner, "role", member=other.user_id, role="spender", note="its maker stops being an earner")
+    log.cancel(other, 173, note="and may still cancel their own invite")
+    log.invite(earner, 174, note="made by the first earner")
+    log.cancel(other, 174, "earners_only", "a spender can't cancel someone else's invite")
+    log.invite(earner, 175, note="a second open invite")
+    log.cancel(earner, 174, note="cancelling one invite")
+    log.join(earner, a, 175, note="leaves the others open")
+    log.cancel(earner, 175, "invite_unusable", "a used invite can't be cancelled")
+    log.cancel(earner, 179, "invite_unusable", "nor one that doesn't exist")
+    done("invite_cancelled", "An earner, or whoever made an invite, cancels it; the other invites stay open.", log)
     return out
 
 
@@ -529,11 +553,11 @@ CODES = {
     "bad_proof": "A key replacement's proof doesn't verify with the new key, or a join's with the invite's key",
     "not_a_member": "The signer, author or target isn't a current member",
     "already_a_member": "Joining someone who is already a member",
-    "earners_only": "Only an earner may do this",
+    "earners_only": "Only an earner may do this (whoever made an invite may also cancel it)",
     "unknown_role": "A role that's neither a preset nor a defined custom role",
     "personal_viewers_only": "A personal workspace has its owner as earner and only viewers besides",
     "owner_stays": "A personal workspace's owner can't leave or be removed",
-    "invite_unusable": "Joining with an invite that doesn't exist, was used, or was cancelled",
+    "invite_unusable": "Joining with, or cancelling, an invite that doesn't exist, was used, or was cancelled",
     "duplicate_id": "An invite, role or device id that's already taken",
     "not_own_device": "Revoking a device that isn't one of the signer's own",
     "epoch_step": "A rotation must raise the epoch by exactly one",

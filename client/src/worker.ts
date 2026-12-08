@@ -9,7 +9,7 @@ const CALLS = new Set([
   "status", "setup", "whoami", "newRecoveryCode", "signUp", "signIn", "resetSignIn", "unlockWithRecoveryCode",
   "needsPassword", "startPairing", "checkPairing", "approveDevice", "reauth", "changePassword", "recoveryCode",
   "replaceRecoveryCode", "signOut", "devices", "revokeDevice", "listWorkspaces", "createHousehold", "renameWorkspace",
-  "setDisplayName", "attention", "members", "invite", "checkInvite", "requestJoin", "waitingToJoin", "setRole",
+  "setDisplayName", "attention", "members", "invite", "cancelInvite", "checkInvite", "requestJoin", "waitingToJoin", "setRole",
   "defineRole", "removeMember", "leave", "rotate", "workspaceProblems", "entity", "syncAll", "reverify", "forgetWorkspace",
 ]);
 

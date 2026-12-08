@@ -54,6 +54,7 @@ class Invite:
     role: str
     expires: int
     invite_pk: bytes  # signs the join request; only the link holds its secret
+    by: bytes  # the member who made it, who may cancel it even if no longer an earner
     used: bool = False  # taken by a join, or cancelled
 
 
@@ -206,7 +207,16 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         role = _valid_role(state, _text(body, "role", 40))
         if personal and role != "viewer":
             raise Invalid("personal_viewers_only", "a personal workspace only takes viewers")
-        invites[invite_id] = Invite(role=role, expires=_int(body, "expires"), invite_pk=_bytes(body, "invite_pk"))
+        invites[invite_id] = Invite(role=role, expires=_int(body, "expires"), invite_pk=_bytes(body, "invite_pk"), by=signer)
+
+    elif kind == "cancel-invite":
+        invite_id = _bytes(body, "invite_id", 16)
+        invite = invites.get(invite_id)
+        if not invite or invite.used:
+            raise Invalid("invite_unusable", "invite missing, used or cancelled")
+        if invite.by != signer:
+            require_earner()  # earners cancel any invite; whoever made one, their own
+        invites[invite_id] = replace(invite, used=True)
 
     elif kind == "join":
         require_earner()
