@@ -69,6 +69,14 @@ class QueueTests(TestCase):
         post(self.c, f"workspaces/{self.ws}/log", {"entries": [self.owner.revoke_entry(self.ws)]})
         self.assertEqual(QueuedChange.objects.count(), 0)
 
+    def test_an_invalid_item_doesnt_hold_up_the_rest_of_its_batch(self):
+        self.queue(timezone.now() - timedelta(minutes=2))
+        self.queue(timezone.now() - timedelta(minutes=1))
+        first = QueuedChange.objects.order_by("release_at").first()
+        QueuedChange.objects.filter(pk=first.pk).update(signature=b"\0" * 64)  # released together, in one append
+        self.assertEqual(tasks.release_due(), 1)
+        self.assertEqual(QueuedChange.objects.count(), 0, "the bad one dropped, the good one released")
+
     def test_invalid_at_release_is_dropped(self):
         self.queue(timezone.now() - timedelta(minutes=1))
         # the device is revoked in the log, but its queued item somehow survived: it's checked again at release
