@@ -53,6 +53,7 @@ class DeviceCert:
 class Invite:
     role: str
     expires: int
+    invite_pk: bytes  # signs the join request; only the link holds its secret
     used: bool = False  # taken by a join, or cancelled
 
 
@@ -194,16 +195,13 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
 
     if kind == "invite":
         require_earner()
-        if state.rotation_due:
-            raise Invalid("rotation_due", "rotate the workspace key before inviting anyone")
         invite_id = _bytes(body, "invite_id", 16)
         if invite_id in invites:
             raise Invalid("duplicate_id", "invite id already used")
         role = _valid_role(state, _text(body, "role", 40))
         if personal and role != "viewer":
             raise Invalid("personal_viewers_only", "a personal workspace only takes viewers")
-        _bytes(body, "secret_box", None)
-        invites[invite_id] = Invite(role=role, expires=_int(body, "expires"))
+        invites[invite_id] = Invite(role=role, expires=_int(body, "expires"), invite_pk=_bytes(body, "invite_pk"))
 
     elif kind == "join":
         require_earner()
@@ -214,8 +212,12 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         member = _bytes(body, "member", 16)
         if member in members and members[member].active:
             raise Invalid("already_a_member", "already a member")
-        _bytes(body, "mac")  # devices check it against the invite secret; the server can't
-        members[member] = Member(invite.role, _bytes(body, "identity_pk"), _bytes(body, "exchange_pk"))
+        identity_pk, exchange_pk = _bytes(body, "identity_pk"), _bytes(body, "exchange_pk")
+        if not wire.verify(
+            invite.invite_pk, wire.join_signing_input(ws, invite_id, identity_pk, exchange_pk), _bytes(body, "proof", 64)
+        ):
+            raise Invalid("bad_proof", "the join wasn't signed with the invite link's key")
+        members[member] = Member(invite.role, identity_pk, exchange_pk)
         invites[invite_id] = replace(invite, used=True)
 
     elif kind == "role":
@@ -290,9 +292,9 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
     else:
         raise Invalid("unknown_type", "unknown control entry type")
 
-    # protocol.md, Inviting someone: these cancel every open invite. Its secret is under a key that a departed member or
-    # a lost device may still hold, so nobody may join through it.
-    if kind in ("remove", "leave", "replace-keys", "rotate") or (kind == "revoke-device" and body["lost"]):
+    # protocol.md, Inviting someone: these cancel every open invite. Whoever left, or holds a lost device or the replaced
+    # keys, may have its link.
+    if kind in ("remove", "leave", "replace-keys") or (kind == "revoke-device" and body["lost"]):
         invites = {i: replace(v, used=True) for i, v in invites.items()}
 
     new = replace(

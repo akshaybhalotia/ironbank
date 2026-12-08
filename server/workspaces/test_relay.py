@@ -11,7 +11,7 @@ from django.test import AsyncClient, TestCase, TransactionTestCase, override_set
 from django.utils import timezone
 
 from ironbank import wire
-from ironbank.testing import Member
+from ironbank.testing import Member, invite_key
 
 from . import tasks
 from .models import LogEntry, QueuedChange, Workspace
@@ -103,8 +103,9 @@ class JoinFlowTests(TestCase):
         )
         self.invite_id, self.secret = uuid.uuid4(), os.urandom(16)
         expires = ms(timezone.now() + timedelta(days=7))
+        invite_pk = bytes(invite_key(self.secret).verify_key)
         invite = self.earner.control(
-            self.ws, "invite", invite_id=self.invite_id.bytes, role="spender", expires=expires, secret_box=os.urandom(56)
+            self.ws, "invite", invite_id=self.invite_id.bytes, role="spender", expires=expires, invite_pk=invite_pk
         )
         assert post(self.ce, f"workspaces/{self.ws}/log", {"entries": [invite]}).status_code == 200
 
@@ -113,18 +114,16 @@ class JoinFlowTests(TestCase):
         chain = self.ci.get(f"/api/v1/workspaces/{self.ws}/invites/{self.invite_id}/chain").json()["entries"]
         first = wire.b64d(chain[0]["body"])
         self.assertEqual(wire.decode(first)["type"], "create")  # the invitee compares its hash with the link
-        mac = wire.join_mac(self.secret, bytes(self.invitee.identity.verify_key), bytes(self.invitee.exchange.public_key))
+        proof = self.invitee.join_proof(self.ws, self.invite_id, self.secret)
         with self.captureOnCommitCallbacks(execute=True):
-            r = post(self.ci, f"workspaces/{self.ws}/invites/{self.invite_id}/request", {"mac": wire.b64e(mac)})
+            r = post(self.ci, f"workspaces/{self.ws}/invites/{self.invite_id}/request", {"proof": wire.b64e(proof)})
         self.assertEqual(r.json(), {"status": "waiting"})
         to_user.assert_called_once_with(self.earner.user_id, {"t": "join-waiting"})
 
         waiting = self.ce.get(f"/api/v1/workspaces/{self.ws}/join-requests").json()["requests"]
         self.assertEqual(len(waiting), 1)
         req = waiting[0]
-        self.assertEqual(
-            wire.join_mac(self.secret, wire.b64d(req["identity_pk"]), wire.b64d(req["exchange_pk"])), wire.b64d(req["mac"])
-        )
+        self.assertEqual(wire.b64d(req["proof"]), proof)
         self.assertEqual(self.ci.get(f"/api/v1/workspaces/{self.ws}/join-requests").status_code, 404)  # not a member yet
 
         join = self.earner.control(
@@ -134,7 +133,7 @@ class JoinFlowTests(TestCase):
             member=self.invitee.user_id.bytes,
             identity_pk=wire.b64d(req["identity_pk"]),
             exchange_pk=wire.b64d(req["exchange_pk"]),
-            mac=wire.b64d(req["mac"]),
+            proof=wire.b64d(req["proof"]),
         )
         r = post(
             self.ce,
@@ -154,12 +153,25 @@ class JoinFlowTests(TestCase):
 
     @mock.patch("push.send.to_user")
     def test_one_request_per_invite(self, to_user):
-        mac = wire.b64e(os.urandom(32))
-        post(self.ci, f"workspaces/{self.ws}/invites/{self.invite_id}/request", {"mac": mac})
+        path = f"workspaces/{self.ws}/invites/{self.invite_id}/request"
+        post(self.ci, path, {"proof": wire.b64e(self.invitee.join_proof(self.ws, self.invite_id, self.secret))})
         someone = Member("someone-else")
         c = self.client_class()
         post(c, "signup", someone.signup_payload())
-        self.assertEqual(post(c, f"workspaces/{self.ws}/invites/{self.invite_id}/request", {"mac": mac}).status_code, 409)
+        proof = wire.b64e(someone.join_proof(self.ws, self.invite_id, self.secret))
+        self.assertEqual(post(c, path, {"proof": proof}).status_code, 409)
+
+    @mock.patch("push.send.to_user")
+    def test_only_the_link_can_ask_to_join(self, to_user):
+        # Without the link nobody can sign, a member with every workspace key included: the log holds only the public key.
+        path = f"workspaces/{self.ws}/invites/{self.invite_id}/request"
+        for forged in (os.urandom(64), self.invitee.identity.sign(b"anything").signature):
+            r = post(self.ci, path, {"proof": wire.b64e(forged)})
+            self.assertEqual(r.status_code, 403, r.content)
+            self.assertEqual(r.json()["error"], "bad_proof")
+        to_user.assert_not_called()
+        proof = wire.b64e(self.invitee.join_proof(self.ws, self.invite_id, self.secret))
+        self.assertEqual(post(self.ci, path, {"proof": proof}).json(), {"status": "waiting"}, "the invite is still open")
 
     def test_unknown_invite(self):
         r = self.ci.get(f"/api/v1/workspaces/{self.ws}/invites/{uuid.uuid4()}/chain")

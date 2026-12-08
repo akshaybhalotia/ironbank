@@ -94,24 +94,32 @@ class Log:
             **kw,
         )
 
+    @staticmethod
+    def invite_key(invite_n):
+        """The signing key an invite link's secret gives."""
+        return signing.SigningKey(wire.invite_seed(bytes([invite_n]) * 16))
+
     def invite(self, earner, invite_n, role="viewer", expect="accept", note=""):
         invite_id = uuid.UUID(int=invite_n).bytes
+        invite_pk = bytes(self.invite_key(invite_n).verify_key)
         return self.control(
-            earner, "invite", expect, note, invite_id=invite_id, role=role, expires=T0 + 7 * 86400000, secret_box=b"\0" * 56
+            earner, "invite", expect, note, invite_id=invite_id, role=role, expires=T0 + 7 * 86400000, invite_pk=invite_pk
         )
 
-    def join(self, earner, joiner, invite_n, expect="accept", note=""):
-        secret = bytes([invite_n]) * 16
+    def join(self, earner, joiner, invite_n, expect="accept", note="", proof_key=None):
+        invite_id = uuid.UUID(int=invite_n).bytes
+        identity_pk, exchange_pk = bytes(joiner.identity.verify_key), bytes(joiner.exchange.public_key)
+        signed = wire.join_signing_input(self.ws, invite_id, identity_pk, exchange_pk)
         return self.control(
             earner,
             "join",
             expect,
             note,
-            invite_id=uuid.UUID(int=invite_n).bytes,
+            invite_id=invite_id,
             member=joiner.user_id,
-            identity_pk=bytes(joiner.identity.verify_key),
-            exchange_pk=bytes(joiner.exchange.public_key),
-            mac=wire.join_mac(secret, bytes(joiner.identity.verify_key), bytes(joiner.exchange.public_key)),
+            identity_pk=identity_pk,
+            exchange_pk=exchange_pk,
+            proof=(proof_key or self.invite_key(invite_n)).sign(signed).signature,
         )
 
     def admit(self, earner, joiner, role, invite_n):
@@ -195,7 +203,14 @@ def scenarios():
 
     log = Log(2)
     log.control(
-        earner, "invite", "create_not_first", invite_id=b"\1" * 16, role="viewer", expires=1, secret_box=b"x", prev=b"\0" * 32
+        earner,
+        "invite",
+        "create_not_first",
+        invite_id=b"\1" * 16,
+        role="viewer",
+        expires=1,
+        invite_pk=b"\0" * 32,
+        prev=b"\0" * 32,
     )
     log.create(earner)
     log.create(earner, "household", "create_not_first", "a second create")
@@ -207,7 +222,7 @@ def scenarios():
     log.admit(earner, joiner, "spender", 31)
     log.change(joiner, note="a spender records a spend")
     log.change(joiner, "not_allowed", entity_type="income", note="a spender can't record income")
-    log.control(joiner, "invite", "earners_only", invite_id=b"\2" * 16, role="viewer", expires=1, secret_box=b"x")
+    log.control(joiner, "invite", "earners_only", invite_id=b"\2" * 16, role="viewer", expires=1, invite_pk=b"\0" * 32)
     log.control(earner, "role", member=joiner.user_id, role="viewer")
     log.change(joiner, "not_allowed", note="now a viewer: no writes")
     log.control(earner, "leave", "last_earner", note="the last earner can't leave")
@@ -239,8 +254,8 @@ def scenarios():
     log = Log(6)
     log.create(earner, "personal")
     log.device(earner)
-    log.control(earner, "invite", "personal_viewers_only", invite_id=b"\3" * 16, role="spender", expires=1, secret_box=b"x")
-    log.control(earner, "invite", invite_id=b"\4" * 16, role="viewer", expires=1, secret_box=b"x")
+    log.control(earner, "invite", "personal_viewers_only", invite_id=b"\3" * 16, role="spender", expires=1, invite_pk=b"\0" * 32)
+    log.control(earner, "invite", invite_id=b"\4" * 16, role="viewer", expires=1, invite_pk=b"\0" * 32)
     log.control(earner, "leave", "owner_stays")
     done("personal_workspace", "A personal workspace takes viewers only, and its owner can't leave.", log)
 
@@ -305,16 +320,8 @@ def scenarios():
     log = Log(10)
     log.create(earner, "personal")
     log.device(earner)
-    log.control(earner, "invite", invite_id=b"\5" * 16, role="viewer", expires=1, secret_box=b"x")
-    log.control(
-        earner,
-        "join",
-        invite_id=b"\5" * 16,
-        member=joiner.user_id,
-        identity_pk=bytes(joiner.identity.verify_key),
-        exchange_pk=bytes(joiner.exchange.public_key),
-        mac=b"\0" * 32,
-    )
+    log.invite(earner, 101)
+    log.join(earner, joiner, 101)
     log.control(
         earner,
         "role",
@@ -339,11 +346,11 @@ def scenarios():
         member=joiner.user_id,
         identity_pk=bytes(joiner.identity.verify_key),
         exchange_pk=bytes(joiner.exchange.public_key),
-        mac=b"\0" * 32,
+        proof=b"\0" * 64,
         note="no such invite",
     )
     log.admit(earner, joiner, "spender", 111)
-    log.control(earner, "invite", invite_id=b"\7" * 16, role="viewer", expires=1, secret_box=b"x")
+    log.control(earner, "invite", invite_id=b"\7" * 16, role="viewer", expires=1, invite_pk=b"\0" * 32)
     log.control(
         earner,
         "join",
@@ -352,7 +359,7 @@ def scenarios():
         member=joiner.user_id,
         identity_pk=bytes(joiner.identity.verify_key),
         exchange_pk=bytes(joiner.exchange.public_key),
-        mac=b"\0" * 32,
+        proof=b"\0" * 64,
     )
     log.control(
         earner,
@@ -402,7 +409,13 @@ def scenarios():
         earner, "define-role", "malformed", role_id=b"\x0e" * 16, scopes=["spend:create\n"], name_box=b"x", note="nor of a scope"
     )
     log.control(
-        earner, "invite", invite_id=b"\x0e" * 16, role="viewer", expires=2**53 - 1, secret_box=b"x", note="the largest integer"
+        earner,
+        "invite",
+        invite_id=b"\x0e" * 16,
+        role="viewer",
+        expires=2**53 - 1,
+        invite_pk=b"\0" * 32,
+        note="the largest integer",
     )
     log.control(
         earner,
@@ -411,7 +424,7 @@ def scenarios():
         invite_id=b"\x0f" * 16,
         role="viewer",
         expires=2**53,
-        secret_box=b"x",
+        invite_pk=b"\0" * 32,
         raw=True,
         note="one past it",
     )
@@ -422,7 +435,7 @@ def scenarios():
         invite_id=b"\x10" * 16,
         role="viewer",
         expires=1.0,
-        secret_box=b"x",
+        invite_pk=b"\0" * 32,
         raw=True,
         note="a float, even a whole one",
     )
@@ -430,9 +443,8 @@ def scenarios():
     log.change(earner, "unknown_version", extra={"v": True}, note="nor in a change")
     done("encoding_edges", "Where Python and JavaScript could disagree: text lengths, line ends, integer size, floats.", log)
 
-    # protocol.md, Inviting someone: a removal, a departure, a lost device, replaced keys or a rotation cancels every
-    # open invite, and no invite may be made while a rotation is due.
-    a, b, c = Actor(4), Actor(5), Actor(6)
+    # protocol.md, Inviting someone: a removal, a departure, a lost device or replaced keys cancels every open invite.
+    a, b, c, d = Actor(4), Actor(5), Actor(6), Actor(7)
     log = Log(15)
     log.create(earner)
     log.device(earner)
@@ -440,7 +452,6 @@ def scenarios():
     log.invite(earner, 152, note="an invite left open")
     log.control(earner, "remove", member=joiner.user_id, note="removing a member cancels it")
     log.join(earner, a, 152, "invite_unusable", "the removed member can't come back through it")
-    log.invite(earner, 153, expect="rotation_due", note="no new invite while a rotation is due")
     log.rotate(earner, 1)
     log.admit(earner, other, "earner", 154)
     log.invite(earner, 155, note="open when an earner leaves")
@@ -476,15 +487,21 @@ def scenarios():
     log.device(earner)
     log.admit(earner, joiner, "spender", 161)
     log.invite(earner, 162, note="open during a rotation")
-    log.rotate(earner, 1, note="rotating cancels it")
-    log.join(earner, c, 162, "invite_unusable", "cancelled by the rotation")
+    log.rotate(earner, 1, note="a rotation doesn't cancel it")
+    log.join(earner, d, 162, note="still open after the rotation: it works")
     log.invite(earner, 163, note="open while things are refused or harmless")
     log.control(earner, "leave", "last_earner", note="a refused leave cancels nothing")
     log.rotate(earner, 5, "epoch_step", "a refused rotation cancels nothing")
     log.control(joiner, "revoke-device", device_id=joiner.device_id, lost=False, note="a device signed out, not lost")
-    log.join(earner, c, 163, note="still open: it works")
-    log.invite(earner, 164, note="no rotation is due, so inviting works")
-    done("invites_kept", "A rotation cancels open invites; refused entries and a device signed out (not lost) don't.", log)
+    log.join(earner, c, 163, "bad_proof", "signed by a member's own key, not the link's", proof_key=joiner.identity)
+    log.join(earner, c, 163, note="still open: with the link's key it works")
+    log.control(earner, "remove", member=d.user_id, note="a rotation is now due")
+    log.invite(earner, 164, note="inviting needs no rotation first: the log never holds the secret")
+    done(
+        "invites_kept",
+        "Rotations, refused entries and devices signed out cancel nothing; invites need no rotation first; joins need the link.",
+        log,
+    )
     return out
 
 
@@ -509,7 +526,7 @@ CODES = {
     "wrong_workspace": "The entry names another workspace",
     "prev_mismatch": "A control entry's prev isn't the hash of the previous control entry",
     "bad_signature": "The signature doesn't verify with the signer's current key",
-    "bad_proof": "A key replacement's proof doesn't verify with the new key",
+    "bad_proof": "A key replacement's proof doesn't verify with the new key, or a join's with the invite's key",
     "not_a_member": "The signer, author or target isn't a current member",
     "already_a_member": "Joining someone who is already a member",
     "earners_only": "Only an earner may do this",
@@ -517,7 +534,6 @@ CODES = {
     "personal_viewers_only": "A personal workspace has its owner as earner and only viewers besides",
     "owner_stays": "A personal workspace's owner can't leave or be removed",
     "invite_unusable": "Joining with an invite that doesn't exist, was used, or was cancelled",
-    "rotation_due": "Inviting while a key rotation is due",
     "duplicate_id": "An invite, role or device id that's already taken",
     "not_own_device": "Revoking a device that isn't one of the signer's own",
     "epoch_step": "A rotation must raise the epoch by exactly one",

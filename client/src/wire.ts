@@ -14,7 +14,7 @@ export const CHANGE_LABEL = label("ironbank/change/v1");
 export const CONTROL_LABEL = label("ironbank/control/v1");
 const CONTROL_HASH_LABEL = label("ironbank/control-hash/v1");
 const INVITE_KEY_LABEL = label("ironbank/invite-key/v1");
-const JOIN_MAC_LABEL = label("ironbank/join/v1");
+const JOIN_LABEL = label("ironbank/join/v1");
 const PAIRING_KEY_LABEL = label("ironbank/pairing-key/v1");
 const PAIRING_MAC_LABEL = label("ironbank/pairing/v1");
 const REPLACE_KEYS_LABEL = label("ironbank/replace-keys/v1");
@@ -168,9 +168,11 @@ export function recoveryKey(code: string): Uint8Array {
 
 export const controlHash = (body: Uint8Array) => blake2b(concat(CONTROL_HASH_LABEL, body));
 
-export function joinMac(inviteSecret: Uint8Array, identityPk: Uint8Array, exchangePk: Uint8Array): Uint8Array {
-  return blake2b(concat(JOIN_MAC_LABEL, identityPk, exchangePk), blake2b(concat(INVITE_KEY_LABEL, inviteSecret)));
-}
+// The invite's Ed25519 seed. Only the link holds the secret; the log holds just the public key.
+export const inviteSeed = (inviteSecret: Uint8Array) => blake2b(concat(INVITE_KEY_LABEL, inviteSecret));
+
+export const joinSigningInput = (workspaceId: Uint8Array, inviteId: Uint8Array, identityPk: Uint8Array, exchangePk: Uint8Array) =>
+  concat(JOIN_LABEL, workspaceId, inviteId, identityPk, exchangePk);
 
 export function pairingMac(pairingSecret: Uint8Array, payload: Uint8Array): Uint8Array {
   return blake2b(concat(PAIRING_MAC_LABEL, payload), blake2b(concat(PAIRING_KEY_LABEL, pairingSecret)));

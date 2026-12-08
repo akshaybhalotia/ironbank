@@ -253,18 +253,22 @@ The screens, in two pull requests: first the design system the screens are built
 - For the screens PR, the engine gains:
   - sign-out that sends what's waiting first;
   - the app lock.
-- **Open invites are cancelled** (a protocol change, also in `protocol.md`). This was found while writing the security review brief.
-  - **The gap:** a removed member, or whoever holds a lost device, could decrypt an open invite's secret, ask to join under a new account, and be admitted automatically with every key, the new one included.
+- **Invites: the secret left the log, and open invites are cancelled** (protocol changes, also in `protocol.md`). Found while writing the security review brief.
+  - **The gap:** an invite's secret was in the log, encrypted with the workspace key. So any member, viewers included, could read an open invite's secret and seat a second account of their own in whatever role it offered, earner included, admitted automatically with every key. So could a removed member, or whoever held a lost device.
   - **The fix:**
-    - a `remove`, `leave`, `replace-keys`, lost-device `revoke-device` or `rotate` cancels every open invite;
-    - no invite can be made while a rotation is due. An earner's device catches up and rotates first;
+    - **only the link holds the secret.** The secret gives an Ed25519 invite key; the `invite` entry carries only its public half (`invite_pk`), and the invitee signs their keys with it. That proof replaces the MAC, and the server and every device check it as a validity rule (`bad_proof`);
+    - **the server checks the proof when a request arrives,** so nobody without the link can take an invite's one request. Before, anyone who knew the invite's ID could fill it with junk;
+    - a `remove`, `leave`, `replace-keys` or lost-device `revoke-device` cancels every open invite, since whoever left may have seen the link;
     - waiting requests for a cancelled invite are marked void, so the invitee is told.
-  - **v1's validity rules changed in place,** since no real data exists yet. `invite_unusable` now covers cancelled invites, and `rotation_due` is new. The rule vectors have two new scenarios, now 16 scenarios and 156 entries.
+  - **Dropped:** a first version of this fix also had a rotation cancel open invites, and refused invites while a rotation was due, because the secret was under the workspace key. With the secret out of the log, neither protects anything.
+  - **Not chosen:** sealing the secret to each earner. Viewers' devices and later earners couldn't check joins, and demoting an earner would have had to cancel invites.
+  - **v1 changed in place,** since no real data exists yet. In the wire format, `invite_pk` replaces `secret_box` and `proof` replaces `mac`. In the rules, `invite_unusable` now covers cancelled invites, and `bad_proof` also covers joins. The rule vectors have two new scenarios, now 16 scenarios and 157 entries. `JoinRequest.mac` becomes `proof` (migration 0002).
   - **An earner's device re-checks the invite** against its own verified log on every attempt to admit someone, not against the server's list.
   - **For the screens:**
     - a mock-up of the invitee's "this invite was cancelled" state;
     - a way to dismiss a cancelled request, since only an admission clears it from the device;
-    - the remove, leave and rotate confirmations saying that open invites will be cancelled.
+    - the remove and leave confirmations saying that open invites will be cancelled;
+    - Members lists open invites with a Cancel button, which needs a `cancel-invite` control entry. There's no "copy link again": only the link holds the secret, so a lost link means a new invite.
 - **Leaving catches up first.** A device that was behind couldn't leave: the server refused its entry as out of date. Tests written for the invite fix found it.
 
 ### Verified
@@ -278,10 +282,13 @@ The screens, in two pull requests: first the design system the screens are built
   - the dialog opens and closes with Esc.
 - **Everything else still passes:** the 24 engine scenarios against the real server, all 18 browser tests, the client's 29 unit tests, and `bin/lint` (TypeScript, npm audit with 0 vulnerabilities).
 - **Not yet verified:** real Safari and phones. They come with the screens, over Tailscale.
-- **Cancelling open invites:**
-  - the server and the client reach the same verdicts on both new vector scenarios. These cover every cancelling event; refused entries and a device signed out (not lost) cancel nothing, and a fresh invite works;
+- **Invites:**
+  - the invite key and join proof match byte for byte on both sides (libsodium and PyNaCl derive the same key from the same seed);
+  - a join request not signed with the link's key is refused by the server, and the invite stays open for the real invitee;
+  - a `join` whose proof isn't from the link is refused by the server, and a device shown one by a lying server stops as "can't verify" (`bad_proof`);
+  - the server and the client reach the same verdicts on both new vector scenarios. These cover every cancelling event and a join signed by a member's own key; a rotation, refused entries and a device signed out (not lost) cancel nothing, and inviting while a rotation is due works;
   - against a server that keeps listing a request for a cancelled invite, the earner's device admits nobody and seals no keys;
   - an earner's device that saw the invite open, but not yet the removal, tries once, is refused as out of date, catches up and doesn't try again;
-  - on the honest path, the waiting invitee is told it was cancelled, the link stops working, and the next invite rotates the key first;
-  - all 99 server tests, 31 client unit tests, 27 engine scenarios and 18 browser tests pass.
+  - on the honest path, the waiting invitee is told it was cancelled, the link stops working, and a new invite works;
+  - all 100 server tests, 31 client unit tests, 27 engine scenarios and 18 browser tests pass.
 

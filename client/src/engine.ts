@@ -834,25 +834,13 @@ export class Engine {
   }
 
   async invite(hex: string, role: string): Promise<string> {
-    // No invites while a rotation is due (protocol.md, Inviting someone): catch up first, so a departure another
-    // device saw is applied, then make the due rotation.
-    await this.sync(hex);
-    await this.rotate(hex, true);
     const ws = await this.ws(hex);
     const secret = f.random(16);
     const inviteId = f.newId();
-    await this.postControl(ws, () => {
-      const epoch = ws.state.epoch;
-      return {
-        type: "invite",
-        fields: {
-          invite_id: inviteId,
-          role,
-          expires: Date.now() + INVITE_DAYS * 86400000,
-          secret_box: f.inviteSecretBox(ws.key(epoch, this.me())!, epoch, ws.id, inviteId, secret),
-        },
-      };
-    });
+    await this.postControl(ws, () => ({
+      type: "invite",
+      fields: { invite_id: inviteId, role, expires: Date.now() + INVITE_DAYS * 86400000, invite_pk: signKeys(wire.inviteSeed(secret)).publicKey },
+    }));
     return f.inviteLink(this.origin, { workspaceId: ws.id, inviteId, secret, createHash: ws.state.createHash! });
   }
 
@@ -882,7 +870,8 @@ export class Engine {
     const l = f.parseInviteLink(link);
     const me = this.me();
     const identityPk = signKeys(this.account!.identity_seed!).publicKey;
-    await this.post(`workspaces/${uuid(l.workspaceId)}/invites/${uuid(l.inviteId)}/request`, { mac: wire.b64e(wire.joinMac(l.secret, identityPk, me.exchangePk)) });
+    const proof = sodium.crypto_sign_detached(wire.joinSigningInput(l.workspaceId, l.inviteId, identityPk, me.exchangePk), signKeys(wire.inviteSeed(l.secret)).privateKey);
+    await this.post(`workspaces/${uuid(l.workspaceId)}/invites/${uuid(l.inviteId)}/request`, { proof: wire.b64e(proof) });
     this.db.exec({ sql: "insert or replace into joining values (?, ?, ?, ?)", bind: [l.workspaceId, l.inviteId, l.createHash, Date.now()] });
   }
 
@@ -898,29 +887,24 @@ export class Engine {
     return out;
   }
 
-  // D9: an earner's device admits valid join requests without asking. The MAC proves the keys came from the link.
+  // D9: an earner's device admits valid join requests without asking. The proof shows the keys came from the link.
   private async admitWaiting(ws: Workspace): Promise<void> {
     const { requests } = await this.get(`workspaces/${uuid(ws.id)}/join-requests`);
     for (const r of requests) {
       const inviteId = f.uuidBytes(r.invite_id);
       const identityPk = wire.b64d(r.identity_pk);
       const joinerExchangePk = wire.b64d(r.exchange_pk);
-      const mac = wire.b64d(r.mac);
+      const proof = wire.b64d(r.proof);
       // Checked on every attempt against this device's own verified log, never the server's list: after a retry, a
       // removal may have cancelled the invite.
       await this.postControl(ws, () => {
         const invite = ws.state.invites.get(wire.hex(inviteId));
         if (!invite || invite.used) return null;
-        try {
-          const secret = f.openInviteSecretBox(ws.allKeys(this.me()), ws.id, inviteId, invite.secretBox);
-          if (!wire.equal(wire.joinMac(secret, identityPk, joinerExchangePk), mac)) return null; // not from the link's holder
-        } catch {
-          return null;
-        }
+        if (!wire.verify(invite.invitePk, wire.joinSigningInput(ws.id, inviteId, identityPk, joinerExchangePk), proof)) return null; // not from the link
         const keys = ws.allKeys(this.me());
         return {
           type: "join",
-          fields: { invite_id: inviteId, member: f.uuidBytes(r.user_id), identity_pk: identityPk, exchange_pk: joinerExchangePk, mac },
+          fields: { invite_id: inviteId, member: f.uuidBytes(r.user_id), identity_pk: identityPk, exchange_pk: joinerExchangePk, proof },
           wrapped: [...keys].map(([epoch, key]) => ({ epoch, user_id: r.user_id, sealed: wire.b64e(sodium.crypto_box_seal(key, joinerExchangePk)) })),
         };
       });

@@ -15,6 +15,11 @@ def b64(b: bytes) -> str:
     return wire.b64e(b)
 
 
+def invite_key(secret: bytes) -> signing.SigningKey:
+    """The signing key an invite link's secret gives."""
+    return signing.SigningKey(wire.invite_seed(secret))
+
+
 class Member:
     """One user with one device. Tracks, per workspace, the last control hash and its own device_seq."""
 
@@ -126,6 +131,13 @@ class Member:
             "ciphertext": b64(ciphertext),
             "signature": b64(sig),
         }
+
+    def join_proof(self, workspace_id: uuid.UUID, invite_id: uuid.UUID, secret: bytes) -> bytes:
+        """This member's join request, signed with the invite link's key."""
+        signed = wire.join_signing_input(
+            workspace_id.bytes, invite_id.bytes, bytes(self.identity.verify_key), bytes(self.exchange.public_key)
+        )
+        return invite_key(secret).sign(signed).signature
 
     def seal_for(self, member: Member, key: bytes) -> str:
         return b64(public.SealedBox(member.exchange.public_key).encrypt(key))

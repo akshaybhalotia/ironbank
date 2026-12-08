@@ -67,11 +67,6 @@ function openEpochBox(keys: Map<number, Bytes>, box: Bytes, ad: Bytes): Bytes {
   return aeadOpen(key, box.subarray(4), ad);
 }
 
-const inviteAd = (ws: Bytes, inviteId: Bytes) => wire.concat(te.encode("ironbank/invite-secret/v1"), ws, inviteId);
-export const inviteSecretBox = (key: Bytes, epoch: number, ws: Bytes, inviteId: Bytes, secret: Bytes, nonce?: Bytes) =>
-  epochBox(key, epoch, secret, inviteAd(ws, inviteId), nonce);
-export const openInviteSecretBox = (keys: Map<number, Bytes>, ws: Bytes, inviteId: Bytes, box: Bytes) => openEpochBox(keys, box, inviteAd(ws, inviteId));
-
 const roleAd = (ws: Bytes, roleId: Bytes) => wire.concat(te.encode("ironbank/role-name/v1"), ws, roleId);
 export const roleNameBox = (key: Bytes, epoch: number, ws: Bytes, roleId: Bytes, name: string, nonce?: Bytes) =>
   epochBox(key, epoch, te.encode(name), roleAd(ws, roleId), nonce);
