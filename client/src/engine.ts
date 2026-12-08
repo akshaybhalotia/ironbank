@@ -921,7 +921,7 @@ export class Engine {
       // removal may have cancelled the invite.
       await this.postControl(ws, () => {
         const invite = ws.state.invites.get(wire.hex(inviteId));
-        if (!invite || invite.used) return null;
+        if (!invite || invite.used || Date.now() > invite.expires + INVITE_DAYS * 86400000) return null; // a request made in time stays valid 7 more days
         if (!wire.verify(invite.invitePk, wire.joinSigningInput(ws.id, inviteId, identityPk, joinerExchangePk), proof)) return null; // not from the link
         const keys = ws.allKeys(this.me());
         return {
