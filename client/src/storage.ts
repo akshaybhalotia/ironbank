@@ -108,6 +108,9 @@ export const DEVICE_SCHEMA = [
    create table joining (
      workspace_id blob primary key, invite_id blob not null, create_hash blob not null, requested_at integer not null
    );`,
+  `create table pairing (  -- this device, waiting to be approved: kept, so a tab that takes over can still finish
+     id integer primary key check (id = 1), pairing_id text not null, secret blob not null
+   );`,
 ];
 
 export const WORKSPACE_SCHEMA = [
