@@ -264,6 +264,16 @@ test("an invite cancelled while another earner's device was admitting: its retry
   assert.ok(!(await reader.engine.members(ws)).some((m) => m.userId === outsiderId), "not let in");
 });
 
+test("weaker password settings from the server are refused before the password is used", opts, async () => {
+  const { username } = await signedUp("owner");
+  for (const weaker of [{ opslimit: 1 }, { memlimit: 8 * 1024 * 1024 }, { salt: wire.b64e(new Uint8Array(8)) }]) {
+    const d = await Device.create();
+    d.rewrite = (path, body) => (path === "salt" ? { ...body, ...weaker } : body);
+    await assert.rejects(d.engine.signIn({ username, password: PASSWORD, deviceName: "Phone" }), /weaker password settings/);
+    assert.ok(!d.posts.some((p) => p.path === "signin"), "no auth_key sent");
+  }
+});
+
 test("pairing: a key the server swapped in doesn't get the master key", opts, async () => {
   const { device: laptop, username } = await signedUp("owner");
   const phone = await Device.create();
