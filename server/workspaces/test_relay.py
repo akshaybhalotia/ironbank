@@ -12,11 +12,12 @@ from django.test import AsyncClient, TestCase, TransactionTestCase, override_set
 from django.utils import timezone
 
 from accounts.models import Device
+from accounts.tasks import prune
 from ironbank import wire
 from ironbank.testing import Member, invite_key
 
 from . import tasks
-from .models import LogEntry, QueuedChange, Workspace
+from .models import JoinRequest, LogEntry, QueuedChange, Workspace
 
 
 def post(client, path, data):
@@ -160,6 +161,14 @@ class JoinFlowTests(TestCase):
             self.ci.get(f"/api/v1/workspaces/{self.ws}/invites/{self.invite_id}/request").json()["status"], "admitted"
         )
         self.assertEqual(self.ci.get(f"/api/v1/workspaces/{self.ws}/log").json()["keys"][0]["epoch"], 0)
+
+    @mock.patch("push.send.to_user")
+    def test_finished_requests_are_pruned_long_after(self, to_user):
+        post(self.ci, f"workspaces/{self.ws}/invites/{self.invite_id}/request", {"proof": wire.b64e(self.invitee.join_proof(self.ws, self.invite_id, self.secret))})
+        prune()
+        self.assertEqual(JoinRequest.objects.count(), 1, "kept while it can still matter")
+        JoinRequest.objects.update(valid_until=timezone.now() - timedelta(days=91))
+        self.assertEqual(prune()["join_requests"], 1)
 
     @mock.patch("push.send.to_user")
     def test_one_request_per_invite(self, to_user):
