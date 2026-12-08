@@ -4,7 +4,7 @@
 import * as wire from "./wire.ts";
 import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
-import { contentProblem, RULES_VERSION } from "./content.ts";
+import { RULES_VERSION, contentProblem, type Existing } from "./content.ts";
 import type { Db } from "./storage.ts";
 
 const { sodium } = wire;
@@ -15,6 +15,7 @@ export type Me = {
   userId: Bytes;
   deviceId: Bytes;
   deviceSignSk: Bytes;
+  identityPk: Bytes;
   identitySk: Bytes;
   exchangePk: Bytes;
   exchangeSk: Bytes;
@@ -28,14 +29,22 @@ export type Me = {
 export type ServerEntry = { seq: number; kind: string; signature: string; body?: string; envelope?: string; nonce?: string; ciphertext?: string };
 export type Entry = { kind: "control"; body: string; signature: string } | { kind: "change"; envelope: string; nonce: string; ciphertext: string; signature: string };
 
+// Applying stops at this entry; everything before it is saved.
+export class StopApplying extends Error {}
 // The log broke a rule only the server could have broken, or that devices must refuse: stop applying.
-export class Unverifiable extends Error {}
+export class Unverifiable extends StopApplying {}
 // A change written under content rules newer than this app knows: stop applying until the app is updated.
-export class UpdateApp extends Error {}
-// The key for an epoch isn't here yet (e.g. a rotation landed after the keys were fetched): fetch them again.
-export class MissingKey extends Error {}
+export class UpdateApp extends StopApplying {}
+// No key for an epoch, though each page of the log comes with every key the user has: the server is withholding it.
+export class MissingKey extends StopApplying {}
 // A key copy that doesn't open with this account's keys: the keys were replaced on another device, or it's planted.
-export class NotSealedToYou extends Error {}
+export class NotSealedToYou extends StopApplying {}
+
+export const signControl = (body: Bytes, sk: Bytes): Entry & { kind: "control" } => ({
+  kind: "control",
+  body: wire.b64e(body),
+  signature: wire.b64e(sodium.crypto_sign_detached(wire.controlSigningInput(body), sk)),
+});
 
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
 
@@ -114,9 +123,10 @@ export class Workspace {
 
   // --- applying the log -----------------------------------------------------------------------------------
 
-  // Apply a page of entries in one transaction. Throws Unverifiable or UpdateApp after saving everything before it.
-  apply(entries: ServerEntry[], me: Me): { mine: number; attention: { code: string; seq: number }[] } {
-    const result = { mine: 0, attention: [] as { code: string; seq: number }[] };
+  // Apply a page of entries in one transaction. Returns the codes of this user's changes that didn't take effect.
+  // Throws a StopApplying after saving everything before it.
+  apply(entries: ServerEntry[], me: Me): string[] {
+    const attention: string[] = [];
     let stop = null as Error | null;
     const before = { state: this.state, appliedSeq: this.appliedSeq, deviceSeqs: new Map(this.deviceSeqs) };
     try {
@@ -130,12 +140,10 @@ export class Workspace {
             if (e.kind === "control") this.applyControl(e);
             else {
               const verdict = this.applyChange(e, me);
-              const author = verdict.author && wire.hex(verdict.author) === wire.hex(me.userId);
-              if (author) result.mine++;
-              if (author && verdict.code !== "accept") result.attention.push({ code: verdict.code, seq: e.seq });
+              if (verdict.author && wire.equal(verdict.author, me.userId) && verdict.code !== "accept") attention.push(verdict.code);
             }
           } catch (err) {
-            if (err instanceof Unverifiable || err instanceof UpdateApp || err instanceof MissingKey || err instanceof NotSealedToYou) {
+            if (err instanceof StopApplying) {
               stop = err;
               return;
             }
@@ -154,7 +162,7 @@ export class Workspace {
       throw err;
     }
     if (stop) throw stop;
-    return result;
+    return attention;
   }
 
   private applyControl(e: ServerEntry): void {
@@ -225,12 +233,12 @@ export class Workspace {
     }
     const type = env.entity_type as string;
     const entityId = env.entity_id as Bytes;
-    const row = this.db.selectObject("select deleted from entities where entity_type = ? and entity_id = ?", [type, entityId]);
-    const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, { exists: !!row, deleted: !!row?.deleted });
+    const existing = this.existing(type, entityId);
+    const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, existing);
     if (problem) return record(problem, env, plain);
 
     if (env.action === "create") {
-      if (row) return record("accept", env, plain); // already exists: a duplicate (recurring occurrence, mirror), ignored
+      if (existing.exists) return record("accept", env, plain); // already exists: a duplicate (recurring occurrence, mirror), ignored
       this.db.exec({ sql: "insert into entities (entity_type, entity_id, created_seq) values (?, ?, ?)", bind: [type, entityId, e.seq] });
     }
     if (env.action === "delete") {
@@ -251,6 +259,11 @@ export class Workspace {
   }
 
   // --- reading --------------------------------------------------------------------------------------------
+
+  existing(type: string, id: Bytes): Existing {
+    const row = this.db.selectObject("select deleted from entities where entity_type = ? and entity_id = ?", [type, id]);
+    return { exists: !!row, deleted: !!row?.deleted };
+  }
 
   entity(type: string, id: Bytes): { fields: wire.Fields; deleted: boolean; conflict: boolean } | null {
     const row = this.db.selectObject("select deleted, conflict from entities where entity_type = ? and entity_id = ?", [type, id]);
@@ -280,16 +293,8 @@ export class Workspace {
   control(me: Me, type: string, fields: wire.Fields): Entry & { kind: "control" } {
     const listed = this.state.members.get(wire.hex(me.userId))?.identityPk;
     const signer = me.nextIdentity && listed && wire.equal(listed, me.nextIdentity.pk) ? me.nextIdentity.sk : me.identitySk;
-    const body = wire.encode({
-      v: 1,
-      type,
-      workspace_id: this.id,
-      signer: me.userId,
-      time: Date.now(),
-      ...(type === "create" ? {} : { prev: this.state.lastHash! }),
-      ...fields,
-    });
-    return { kind: "control", body: wire.b64e(body), signature: wire.b64e(sodium.crypto_sign_detached(wire.controlSigningInput(body), signer)) };
+    const body = wire.encode({ v: 1, type, workspace_id: this.id, signer: me.userId, time: Date.now(), prev: this.state.lastHash!, ...fields });
+    return signControl(body, signer);
   }
 
   change(me: Me, p: Pending, deviceSeq: number): Entry {

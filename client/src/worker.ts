@@ -47,8 +47,9 @@ function resendUnanswered(): void {
 async function answer(c: Call): Promise<Reply> {
   try {
     if (!CALLS.has(c.method) && c.method !== "visible") throw new Error(`unknown call ${c.method}`);
-    const result = c.method === "status" ? engine!.status : c.method === "visible" ? setVisible(c.args[0] as string, c.args[1] as boolean) : await (engine as any)[c.method](...c.args);
-    return { id: c.id, result };
+    if (c.method === "status") return { id: c.id, result: engine!.status };
+    if (c.method === "visible") return { id: c.id, result: setVisible(c.args[0] as string, c.args[1] as boolean) };
+    return { id: c.id, result: await (engine as any)[c.method](...c.args) };
   } catch (e: any) {
     return { id: c.id, error: { message: String(e?.message ?? e), code: e?.code } };
   }
