@@ -6,7 +6,7 @@
 # Extra arguments go to `playwright test`, e.g. bin/e2e --project=webkit
 set -eu
 cd "$(dirname "$0")/.."
-bin/npm run build >/dev/null
+bin/npm run build -- --gallery >/dev/null  # the gallery too, so it's tested under the real CSP
 # Playwright's browsers must match its npm package, so the image follows client/package.json.
 playwright=$(sed -n 's/.*"@playwright\/test": "\([^"]*\)".*/\1/p' client/package.json)
 docker build -q --target build -t ironbank-build . >/dev/null

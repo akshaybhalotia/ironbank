@@ -1,0 +1,194 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>ironbank gallery</title>
+    <link rel="stylesheet" href="/assets/app.css">
+    <link rel="stylesheet" href="/assets/gallery.css">
+    <script type="module" src="/assets/gallery.js"></script>
+  </head>
+  <body>
+    <header class="g-bar">
+      <h1>ironbank gallery</h1>
+      <fieldset><legend>Light or dark</legend>
+        <div class="seg">
+          <label><input type="radio" name="g-theme" value="system" checked><span>System</span></label>
+          <label><input type="radio" name="g-theme" value="light"><span>Light</span></label>
+          <label><input type="radio" name="g-theme" value="dark"><span>Dark</span></label>
+        </div>
+      </fieldset>
+      <fieldset><legend id="g-accent-name">Colour: Marigold</legend><div class="swatches g-accents" role="radiogroup" aria-label="Accent colour"></div></fieldset>
+      <p>Every component the app is built from, in every state, with the HTML to make it. design.md says when to use each one. Names are roles; amounts are placeholders.</p>
+    </header>
+
+    <main class="g-main">
+
+      <section id="colour"><h2>Colour</h2>
+        <p>Values live in <code>client/src/ui/tokens.css</code>. Switch the theme and accent above to see them change.</p>
+        <h3>Base</h3><div class="g-tokens" data-tokens="paper sheet soft ink ink-2 line rule margin good over coin"></div>
+        <h3>Accents: buttons, links, the selected tab and highlights</h3><div class="g-accent-tiles"></div>
+        <h3>Group colours: strong shade on its tint</h3><div class="g-group-tiles"></div>
+      </section>
+
+      <section id="type"><h2>Type</h2>
+        <div class="g-ex">
+          <h2 class="title">Delius, for screen titles</h2>
+          <h2 class="title small">The same, in sheets and dialogs</h2>
+          <p class="lede">Mona Sans: the lede under a title.</p>
+          <p class="day">Today, 7 Dec</p>
+          <p>Body text in Mona Sans. Sentence case everywhere.</p>
+          <p class="help">Help under a field: what it's for, or what happens next.</p>
+          <p class="note">A small note under a button.</p>
+          <p><span class="amt">₹1,23,456.78</span> <span class="amt in">+₹500.00</span> <span class="amt over">−₹300.00</span></p>
+          <p>Keys: <kbd>⌘K</kbd> <kbd>N</kbd> <kbd>Esc</kbd></p>
+        </div>
+      </section>
+
+      <section id="buttons"><h2>Buttons</h2>
+        <div class="g-ex">
+          <div class="actions">
+            <button class="pill">Save spend</button>
+            <button class="pill quiet">Cancel</button>
+            <button class="pill">Invite someone <kbd>I</kbd></button>
+            <button class="pill quiet"><ib-icon name="key"></ib-icon>Use a passkey</button>
+            <button class="pill" disabled>Not yet</button>
+          </div>
+          <div class="stack">
+            <button class="pill wide">Approve</button>
+            <button class="pill danger wide">Report lost and replace keys</button>
+          </div>
+          <p class="actions"><button class="link">Show the code again</button> <button class="link danger">Remove from this phone</button></p>
+        </div>
+      </section>
+
+      <section id="forms"><h2>Forms</h2>
+        <div class="g-ex">
+          <div class="group">
+            <label class="field"><span>Username</span><input autocomplete="username" value="yourname"></label>
+            <label class="field"><span>Password</span><span class="line"><input type="password" autocomplete="current-password" value="placeholder"><button class="link" type="button">Show</button></span></label>
+            <div class="kv"><span>Recovery code</span><button class="link">View</button></div>
+          </div>
+          <p class="help">Help sits under the group, not inside it.</p>
+        </div>
+        <div class="g-ex">
+          <div class="group">
+            <label class="field"><span>New password</span><input type="password" autocomplete="new-password" value="placeholder">
+              <span class="meter weak"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="strength">Too easy to guess. Add another word or two.</span></label>
+            <label class="field"><span>New password</span><input type="password" autocomplete="new-password" value="a much longer placeholder">
+              <span class="meter"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span class="strength">Strong. It would take centuries to guess.</span></label>
+          </div>
+        </div>
+        <div class="g-ex">
+          <label class="check"><input type="checkbox" checked><i></i><span>I've saved it somewhere safe, like a password manager or on paper</span></label>
+          <label class="check"><input type="checkbox"><i></i><span>Not ticked yet</span></label>
+          <div class="group">
+            <label class="choice"><input type="radio" name="g-role" checked><i></i><b>Earner</b><small>Everything, including members and income</small></label>
+            <label class="choice"><input type="radio" name="g-role"><i></i><b>Spender</b><small>Spends and refunds</small></label>
+            <label class="choice"><input type="radio" name="g-role"><i></i><b>Viewer</b><small>Sees everything, changes nothing</small></label>
+          </div>
+          <p class="actions"><span class="seg"><label><input type="radio" name="g-seg" checked><span>System</span></label><label><input type="radio" name="g-seg"><span>Light</span></label><label><input type="radio" name="g-seg"><span>Dark</span></label></span></p>
+        </div>
+        <div class="g-ex">
+          <p class="help">Group colour picker: neutral first, then the 24.</p>
+          <div class="swatches groups g-group-picker" role="radiogroup" aria-label="Group colour"></div>
+        </div>
+      </section>
+
+      <section id="codes"><h2>Codes</h2>
+        <div class="g-ex">
+          <div class="code"><b>7KQM<small>1</small></b><b>2XRD<small>2</small></b><b>9FPA<small>3</small></b><b>4WNE<small>4</small></b><b>H3TB<small>5</small></b><b>6CJS<small>6</small></b><b>8VGZ<small>7</small></b><b>5YMR<small>8</small></b></div>
+          <div class="code c3"><b>R4TN</b><b>8KPW</b><b>2HQX</b><b>7MDA</b><b>3FZC</b><b>9BVE</b></div>
+          <div class="code fp"><b>1234</b><b>5678</b><b>9012</b><b>3456</b><b>7890</b><b>1234</b><b>5678</b><b>9012</b></div>
+        </div>
+        <div class="g-ex">
+          <div class="code-pick">
+            <label class="code-label">Group 3<input class="code-in" maxlength="4" value="9FPA"></label>
+            <label class="code-label">Group 6<input class="code-in" maxlength="4"></label>
+          </div>
+          <label class="code-label">Recovery code<input class="code-in long" autocomplete="off" value="7KQM 2XRD 9FPA"></label>
+        </div>
+      </section>
+
+      <section id="notices"><h2>Notices</h2>
+        <div class="g-ex">
+          <div class="notice info"><i></i><p>A new version of ironbank is ready.</p><button class="link">Reload</button></div>
+          <div class="notice"><i></i><p>One change you made offline wasn't allowed any more.</p><button class="link">Review</button></div>
+          <p class="wait"><i></i>Waiting for approval</p>
+          <div class="panel"><p class="ok-line"><ib-icon name="tick"></ib-icon>Invite checked</p></div>
+          <div class="matched"><span class="face device"><ib-icon name="laptop"></ib-icon></span><p><b>Laptop (Firefox)</b><br><span class="dim">Signed in 1 minute ago</span></p></div>
+        </div>
+      </section>
+
+      <section id="stamps"><h2>Stamps and stickers</h2>
+        <div class="g-ex">
+          <div class="panel g-tall"><p>A check that passed.</p><span class="stamp corner">Balanced<small>7 Dec 2026</small></span></div>
+          <div class="panel g-tall"><p>A warning.</p><span class="stamp warn corner">Can't verify</span></div>
+          <div class="panel g-tall"><p>Beside an overspent head.</p><span class="stamp over corner">Over</span></div>
+        </div>
+        <div class="g-ex g-stickers">
+          <span class="sticker round acc"><ib-icon name="flower"></ib-icon>On track</span>
+          <span class="sticker round coin"><ib-icon name="star"></ib-icon>Goal reached</span>
+          <span class="sticker tint g-red">3 months under</span>
+          <span class="sticker acc">Fresh page!</span>
+        </div>
+      </section>
+
+      <section id="lists"><h2>Lists</h2>
+        <div class="g-ex">
+          <div class="list">
+            <div class="item"><span class="face me">Y</span><span><span class="what">You</span><span class="tag">You</span><span class="meta">Earner</span></span><button class="link">Change your name</button></div>
+            <div class="item"><span class="face">P</span><span><span class="what">Partner</span><span class="meta">Earner</span></span><span></span></div>
+            <div class="item"><span class="face">H</span><span><span class="what">housemate_1</span><span class="tag">Username</span><span class="meta">Spender. Hasn't picked a name here yet</span></span><span></span></div>
+          </div>
+        </div>
+        <div class="g-ex">
+          <div class="list">
+            <div class="item"><span class="face device"><ib-icon name="laptop"></ib-icon></span><span><span class="what">Laptop (Firefox)</span><span class="tag">This one</span><span class="meta">Signed in 2 Dec</span></span><span></span></div>
+            <div class="item"><span class="face device"><ib-icon name="phone"></ib-icon></span><span><span class="what">Phone</span><span class="meta">Last used today</span></span><span class="acts"><button class="link">Sign out</button><button class="link danger">Report lost</button></span></div>
+          </div>
+        </div>
+        <div class="g-ex">
+          <div class="ws current"><span class="avatar">H</span><span><span class="what">Home</span><span class="meta">Household</span></span><ib-icon name="tick"></ib-icon></div>
+          <div class="ws"><span class="avatar">P</span><span><span class="what">Parents</span><span class="meta bad">Can't verify. Syncing stopped</span></span><span></span></div>
+          <div class="ws"><span class="avatar">T</span><span><span class="what">Trip</span><span class="meta next">Needs a newer ironbank. Reload to update</span></span><span></span></div>
+          <div class="ws gone"><span class="avatar">O</span><span><span class="what">Previous home</span><span class="meta">Not on the server any more. Your copy is kept</span></span><span></span></div>
+          <div class="ws asked"><span class="avatar">?</span><span><span class="what">A household</span><span class="meta">Asked to join. Waiting to be let in</span></span><span></span></div>
+        </div>
+        <div class="g-ex margin">
+          <p class="day">Today, 7 Dec</p>
+          <div class="list">
+            <div class="entry g-red"><span class="ico"><ib-icon name="cart"></ib-icon></span><span><span class="what">Groceries</span><span class="meta">Joint savings</span></span><span class="amt">₹1,250.00</span></div>
+            <div class="entry g-green"><span class="ico"><ib-icon name="car"></ib-icon></span><span><span class="what">Cabs</span><span class="meta">Partner's card</span></span><span class="amt">₹340.00</span></div>
+            <div class="entry g-red"><span class="ico"><ib-icon name="bowl"></ib-icon></span><span><span class="what">Eating out</span><span class="meta">Refund</span></span><span class="amt in">+₹500.00</span></div>
+            <div class="entry muted"><span class="ico"><ib-icon name="swap"></ib-icon></span><span><span class="what">To Cash in hand</span><span class="meta">Transfer, not spend</span></span><span class="amt dim">₹1,500.00</span></div>
+          </div>
+        </div>
+      </section>
+
+      <section id="overlays"><h2>Sheets and dialogs</h2>
+        <p>One native <code>&lt;dialog&gt;</code>: a sheet from the bottom on a phone, a centred dialog on a laptop. <kbd>Esc</kbd> closes it.</p>
+        <div class="g-ex">
+          <button class="pill" data-open="g-dialog">Open the example</button>
+          <dialog id="g-dialog">
+            <h2 class="title small">Confirm it's you</h2>
+            <p class="dim">Viewing your recovery code needs your password.</p>
+            <div class="group"><label class="field"><span>Password</span><input type="password" autocomplete="current-password"></label></div>
+            <form method="dialog" class="actions"><button class="pill quiet">Cancel <kbd>Esc</kbd></button><button class="pill">Confirm <kbd>Enter</kbd></button></form>
+          </dialog>
+        </div>
+      </section>
+
+      <section id="icons"><h2>Icons</h2>
+        <p>Line icons, 20 by 20, drawn in the text colour. Files: <code>client/assets/icons</code>.</p>
+        <div class="g-icons"></div>
+      </section>
+
+      <section id="illustrations"><h2>Illustrations</h2>
+        <p>Line art over a soft blob in the accent's tint. Files: <code>client/assets/illustrations</code>.</p>
+        <div class="g-ex g-row"><ib-illustration name="safe"></ib-illustration><ib-illustration name="scales"></ib-illustration></div>
+      </section>
+
+    </main>
+  </body>
+</html>

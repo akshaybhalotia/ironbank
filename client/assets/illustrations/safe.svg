@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 160" aria-hidden="true">
+  <path class="blob" fill="#FFEFCF" d="M38 52c10-30 52-40 86-34s58 26 58 58-20 62-62 68-82-6-90-34 0-30 8-58z"/>
+  <g class="ink" fill="none" stroke="#1F1D1A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <rect class="sheet" fill="#FFFDF9" x="56" y="42" width="88" height="84" rx="16"/>
+    <circle class="t-cobalt" fill="#E8EFFC" cx="100" cy="84" r="22"/>
+    <circle class="acc" fill="#F5A300" stroke="#F5A300" cx="100" cy="84" r="5"/>
+    <path d="M100 62v6M100 100v6M78 84h6M116 84h6"/>
+    <path d="M68 126v8M132 126v8"/>
+    <path class="ink-2" stroke="#5C5850" stroke-width="2" d="M84 72c-2 3-2 5 0 7"/>
+    <circle class="coin" fill="#FFC53D" cx="158" cy="40" r="14"/>
+  </g>
+  <text class="glyph" fill="#1F1D1A" x="158" y="46" text-anchor="middle" font-size="17" font-family="Monaspace Radon, monospace">₹</text>
+  <path class="ink-2" fill="none" stroke="#5C5850" stroke-width="2" stroke-linecap="round" d="M150 64c2 4 4 6 8 7M168 60c3 2 4 5 4 8"/>
+</svg>

@@ -1,0 +1,139 @@
+/* ironbank's design tokens: every colour, font and radius the app uses. design.md explains the rules behind them;
+   the gallery (bin/gallery) shows them. Light and dark values sit side by side in light-dark(), and
+   color-scheme picks one: the device's setting, unless Settings → Appearance overrides it with data-theme. */
+
+:root {
+  color-scheme: light dark;
+  --hand: "Delius", cursive;
+  --body: "Mona Sans", system-ui, sans-serif;
+  --mono: "Monaspace Radon", ui-monospace, monospace;
+
+  /* base */
+  --paper: light-dark(#F6F3EC, #1B1814);
+  --sheet: light-dark(#FFFDF9, #26221C);
+  --soft: light-dark(#EDE8DD, #332E26);
+  --ink: light-dark(#1F1D1A, #F4EEE4);
+  --ink-2: light-dark(#5C5850, #B9AFA1);
+  --line: light-dark(#E4DED2, #3A342B);
+  --edge: light-dark(transparent, rgba(255,240,215,.07));
+  --sticker-edge: light-dark(#FFFFFF, #F4EEE4);
+  --rule: light-dark(#D6E0EE, #2F3540);
+  --margin: light-dark(#F0B4AE, #6E3B35);
+  --good: light-dark(#12804A, #6BDDA2);
+  --over: light-dark(#D92D3A, #FF8A80);
+  --shade: light-dark(rgba(48,38,20,.26), rgba(0,0,0,.6));
+  --on-over: light-dark(#FFFFFF, #2B0800);
+  --coin: #FFC53D;
+
+  /* shapes */
+  --r-panel: 20px;
+  --r-group: 18px;
+  --r-notice: 16px;
+  --r-icon: 14px;
+  --r-pill: 999px;
+  --lift: 0 0 0 1px var(--edge), 0 1px 2px var(--shade);
+  --lift-panel: 0 0 0 1px var(--edge), 0 1px 2px var(--shade), 0 8px 24px -18px var(--shade);
+  --lift-float: 0 30px 60px -20px var(--shade);
+
+  /* accent: Marigold unless data-accent says otherwise */
+  --acc: light-dark(#F5A300, #FFB23E);
+  --acc-ink: light-dark(#955800, #FFB23E);
+  --acc-soft: light-dark(#FFEFCF, #422F12);
+  --on-acc: #2A1A00;
+
+  /* group colours: a strong shade (icons, bars) and a soft tint behind it; new groups start neutral */
+  --g-neutral: light-dark(#7A746A, #B9AFA1);
+  --g-neutral-bg: light-dark(#ECE8E0, #332E26);
+  --g-crimson: light-dark(#D63D64, #FD99A9);
+  --g-crimson-bg: light-dark(#FFE8EB, #4D1F28);
+  --g-red: light-dark(#D94040, #FE9B93);
+  --g-red-bg: light-dark(#FCEAE8, #4E201E);
+  --g-tomato: light-dark(#D44A04, #FF9E7C);
+  --g-tomato-bg: light-dark(#FEE9E2, #4D2213);
+  --g-orange: light-dark(#BE6308, #FFA15C);
+  --g-orange-bg: light-dark(#FDEBDF, #4B2506);
+  --g-amber: light-dark(#AD6F0E, #F7A73B);
+  --g-amber-bg: light-dark(#FEEBD6, #452902);
+  --g-gold: light-dark(#9F7808, #E6B22D);
+  --g-gold-bg: light-dark(#FCEDCD, #3E2D04);
+  --g-yellow: light-dark(#907F0E, #D1BC32);
+  --g-yellow-bg: light-dark(#F5F0CE, #373105);
+  --g-lime: light-dark(#7D8711, #B8C546);
+  --g-lime-bg: light-dark(#EDF3D1, #2F3400);
+  --g-leaf: light-dark(#5E9000, #9ACD60);
+  --g-leaf-bg: light-dark(#E5F5D6, #24370C);
+  --g-green: light-dark(#07992A, #78D47C);
+  --g-green-bg: light-dark(#DDF7DC, #163918);
+  --g-emerald: light-dark(#149663, #4ED799);
+  --g-emerald-bg: light-dark(#D6F8E4, #003B24);
+  --g-jade: light-dark(#0D947B, #1DD8B5);
+  --g-jade-bg: light-dark(#D0F9ED, #05392F);
+  --g-teal: light-dark(#10918C, #0FD6CE);
+  --g-teal-bg: light-dark(#CDF9F5, #063836);
+  --g-cyan: light-dark(#0A8F9B, #23D2E2);
+  --g-cyan-bg: light-dark(#CCF8FD, #05373C);
+  --g-sky: light-dark(#128DAA, #1DCEF8);
+  --g-sky-bg: light-dark(#D6F5FF, #023643);
+  --g-azure: light-dark(#0689BE, #64C7FC);
+  --g-azure-bg: light-dark(#DFF2FD, #01354C);
+  --g-blue: light-dark(#0B81DC, #83C0FF);
+  --g-blue-bg: light-dark(#E5F0FC, #103252);
+  --g-cobalt: light-dark(#4575EE, #9ABAFF);
+  --g-cobalt-bg: light-dark(#E8EFFC, #1F2F54);
+  --g-indigo: light-dark(#6D6AEB, #ADB3FD);
+  --g-indigo-bg: light-dark(#EBEDFC, #2A2B53);
+  --g-violet: light-dark(#8A5FE2, #C0ACFD);
+  --g-violet-bg: light-dark(#EFECFE, #332850);
+  --g-purple: light-dark(#A156D1, #D6A0FD);
+  --g-purple-bg: light-dark(#F5E9FE, #3B254A);
+  --g-plum: light-dark(#B44DBC, #EB97EF);
+  --g-plum-bg: light-dark(#FDE6FE, #422344);
+  --g-magenta: light-dark(#C445A2, #F992D9);
+  --g-magenta-bg: light-dark(#FDE7F5, #47213B);
+  --g-pink: light-dark(#CF3F84, #FE94BF);
+  --g-pink-bg: light-dark(#FDE8EF, #4B1F32);
+}
+
+:root[data-theme="light"] { color-scheme: light; }
+:root[data-theme="dark"] { color-scheme: dark; }
+
+/* The twelve accents. Any element can carry data-accent, so a swatch shows its own colour. */
+[data-accent="chilli"] { --acc: light-dark(#FF5A3C, #FF6E52); --acc-ink: light-dark(#BE3215, #FF7A60); --acc-soft: light-dark(#FFE3DC, #46201A); --on-acc: #2B0800; }
+[data-accent="saffron"] { --acc: light-dark(#FF7A1A, #FF8A33); --acc-ink: light-dark(#B34A00, #FF9447); --acc-soft: light-dark(#FFE7D4, #472812); --on-acc: #2B1000; }
+[data-accent="marigold"] { --acc: light-dark(#F5A300, #FFB23E); --acc-ink: light-dark(#955800, #FFB23E); --acc-soft: light-dark(#FFEFCF, #422F12); --on-acc: #2A1A00; }
+[data-accent="turmeric"] { --acc: light-dark(#F2C200, #FFD21F); --acc-ink: light-dark(#806400, #FFD84A); --acc-soft: light-dark(#FFF5CC, #433A10); --on-acc: #262000; }
+[data-accent="lime"] { --acc: light-dark(#8BD12A, #9EE03C); --acc-ink: light-dark(#4A7A0B, #A8E552); --acc-soft: light-dark(#EDF8D9, #2E3D15); --on-acc: #142400; }
+[data-accent="parrot"] { --acc: light-dark(#2FCB6B, #3EDB7A); --acc-ink: light-dark(#1A7F40, #4FE087); --acc-soft: light-dark(#DDF7E6, #173A25); --on-acc: #062812; }
+[data-accent="mint"] { --acc: light-dark(#14C9A0, #2ED8B0); --acc-ink: light-dark(#00806A, #45DDB9); --acc-soft: light-dark(#D7F7EF, #13392F); --on-acc: #00261E; }
+[data-accent="peacock"] { --acc: light-dark(#00B4C8, #1CC6D8); --acc-ink: light-dark(#00788A, #3BD0E0); --acc-soft: light-dark(#D9F6F9, #123A40); --on-acc: #00262B; }
+[data-accent="indigo"] { --acc: light-dark(#5B7CFF, #7B95FF); --acc-ink: light-dark(#3048C7, #8DA3FF); --acc-soft: light-dark(#E4E9FF, #222A4D); --on-acc: #0A1240; }
+[data-accent="jamun"] { --acc: light-dark(#9D6BFF, #A77BFF); --acc-ink: light-dark(#6A3BD6, #B38CFF); --acc-soft: light-dark(#EEE6FF, #2F2350); --on-acc: #170838; }
+[data-accent="bougainvillea"] { --acc: light-dark(#E048E8, #EA63F0); --acc-ink: light-dark(#A0189F, #EF79F3); --acc-soft: light-dark(#FBE1FC, #43183F); --on-acc: #2E0030; }
+[data-accent="rani"] { --acc: light-dark(#FF4D9D, #FF5FA8); --acc-ink: light-dark(#C1186A, #FF6FB1); --acc-soft: light-dark(#FFE1EE, #46182D); --on-acc: #2E0016; }
+
+/* A group's colour, by class: .g-red sets --g and --g-bg for everything inside. */
+.g-neutral { --g: var(--g-neutral); --g-bg: var(--g-neutral-bg); }
+.g-crimson { --g: var(--g-crimson); --g-bg: var(--g-crimson-bg); }
+.g-red { --g: var(--g-red); --g-bg: var(--g-red-bg); }
+.g-tomato { --g: var(--g-tomato); --g-bg: var(--g-tomato-bg); }
+.g-orange { --g: var(--g-orange); --g-bg: var(--g-orange-bg); }
+.g-amber { --g: var(--g-amber); --g-bg: var(--g-amber-bg); }
+.g-gold { --g: var(--g-gold); --g-bg: var(--g-gold-bg); }
+.g-yellow { --g: var(--g-yellow); --g-bg: var(--g-yellow-bg); }
+.g-lime { --g: var(--g-lime); --g-bg: var(--g-lime-bg); }
+.g-leaf { --g: var(--g-leaf); --g-bg: var(--g-leaf-bg); }
+.g-green { --g: var(--g-green); --g-bg: var(--g-green-bg); }
+.g-emerald { --g: var(--g-emerald); --g-bg: var(--g-emerald-bg); }
+.g-jade { --g: var(--g-jade); --g-bg: var(--g-jade-bg); }
+.g-teal { --g: var(--g-teal); --g-bg: var(--g-teal-bg); }
+.g-cyan { --g: var(--g-cyan); --g-bg: var(--g-cyan-bg); }
+.g-sky { --g: var(--g-sky); --g-bg: var(--g-sky-bg); }
+.g-azure { --g: var(--g-azure); --g-bg: var(--g-azure-bg); }
+.g-blue { --g: var(--g-blue); --g-bg: var(--g-blue-bg); }
+.g-cobalt { --g: var(--g-cobalt); --g-bg: var(--g-cobalt-bg); }
+.g-indigo { --g: var(--g-indigo); --g-bg: var(--g-indigo-bg); }
+.g-violet { --g: var(--g-violet); --g-bg: var(--g-violet-bg); }
+.g-purple { --g: var(--g-purple); --g-bg: var(--g-purple-bg); }
+.g-plum { --g: var(--g-plum); --g-bg: var(--g-plum-bg); }
+.g-magenta { --g: var(--g-magenta); --g-bg: var(--g-magenta-bg); }
+.g-pink { --g: var(--g-pink); --g-bg: var(--g-pink-bg); }

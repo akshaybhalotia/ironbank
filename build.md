@@ -201,7 +201,7 @@ These are protocol changes, so they're also written into `protocol.md`.
   - the members list;
   - display names.
 - **Not yet verified:**
-  - **CI:** the new e2e job, and the boot job's check that the app is served under its CSP, run for the first time on the pull request.
+  - **CI** (since verified): the new e2e job and the boot job's CSP check passed on the pull request.
   - **Signing in with a reset link:** the server side is tested, but the app's side needs a link the admin console prints.
   - **Real Safari and iPhones, and Argon2's speed on phones:** these come with the real-phone tests in 1c-2.
 
@@ -213,3 +213,56 @@ These are protocol changes, so they're also written into `protocol.md`.
   - the screens behind `/join`, `/pair` and `/reset-signin`.
 - **In step 4:** queueing recurring entries.
 - **Later (decided in 1c-1):** pinning workspaces. Devices would accept only the ones this account created or joined, recorded as signed content in the personal workspace. This closes limit 9 in protocol.md.
+
+## Step 1c-2: the screens
+
+The screens, in two pull requests: first the design system the screens are built from, then the screens.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Mock-ups of the new screens | Approved as drawn; they're in `design/mockups/` |
+| New design pieces | Approved: text fields, password strength, code cards, tick boxes and choices, the QR tile, sheets and dialogs, red for one action only, list rows and tags, the "Can't verify" stamp, Settings at the foot of the laptop sidebar, and the `I` key |
+| Font for codes | Monaspace Radon, as for amounts |
+| Font files | The projects' own web font files, unmodified, kept in the repo with their licences: Mona Sans v2.0.27 and Monaspace v1.400. Delius comes from its npm package. The npm subsets were dropped: Radon's had no ₹, and both fonts reserve their names |
+| QR code | `uqr`, added with the screens and loaded only on the unlock screen. A light-on-dark code will be tried on real phones, and kept only if both iPhone and Android cameras read it |
+| Approving a device | One step, as the engine does it now; the device's name shows once it's approved |
+| Signing out with changes not yet sent | Send what's waiting first. If something can't be sent, ask before erasing it. This fixes 1c-1's engine, in the screens PR |
+| App lock | Built in 1c-2, as a screen lock, documented as such: it doesn't encrypt what's saved on the device. It unlocks with a 6-digit PIN, or face or fingerprint through a passkey on that device. It locks on opening and after time away, which each device sets (5 minutes by default). After 5 wrong PINs the account password unlocks it and a new PIN is chosen; nothing is erased. Its screens are approved, in the mock-ups |
+| Licence of design assets | AGPL-3.0-or-later, with the code: the icons, illustrations, textures and stylesheets ship inside the app. Documentation and the logo stay CC BY-NC-SA 4.0. This changes the licence decision in `prompt_enhancement.md` |
+| The design system in the repo | Guidelines in `design.md`, values in `tokens.css`, components as CSS, assets as files, a gallery page, and the mock-ups. In examples and mock-ups, people are roles and amounts are placeholders |
+
+### Defaults chosen while building
+
+- **Components are plain CSS on native elements.** Buttons, fields, tick boxes and `<dialog>` keep the browser's keyboard, form and screen-reader behaviour.
+  - Only icons and illustrations are custom elements (`<ib-icon>`, `<ib-illustration>`). They inline the SVG files, so CSS colours them.
+  - Lit arrives with the screens that need it.
+- **Tokens use `light-dark()`:** one list of values. `data-theme` on `<html>` overrides the device's setting. This needs Safari 17.5 (May 2024) or newer; older versions show the app without its colours (accepted).
+- **The CSP is unchanged.** The mock-up's `data:` textures became files, and nothing uses `style=""`.
+- **The gallery** is built only with `--gallery`. `bin/e2e` builds it, so it's tested under the real CSP, and the image never ships it. `bin/gallery` serves it locally.
+- **Sheets and dialogs** are one native `<dialog>`: a bottom sheet below 600px wide, a centred dialog above.
+- **The mock-up page links the app's `tokens.css`,** so their colours can't drift apart. Its own component CSS is unchanged, since those screens were approved as drawn.
+- **Colour values live only in `tokens.css`;** `design.md` keeps the rules. The values were generated from the approved mock-up and `design.md`'s tables, and checked against them.
+- **The fonts weigh about 950 KB in all,** mostly Radon's variable font (796 KB). The service worker will cache them for good.
+
+### Changes to the plan
+
+- Fonts come from the projects' releases, not npm packages (above).
+- `design.md`'s colour tables moved into `tokens.css`, and the old example amount was replaced with a placeholder.
+- For the screens PR, the engine gains:
+  - sign-out that sends what's waiting first;
+  - the app lock.
+
+### Verified
+
+- **Tokens:** two unit tests keep every accent and group colour complete, light and dark.
+- **The mock-up page,** re-pointed at `tokens.css`, renders all 30 screens pixel-identical to before: 120 of 120 screenshots, in light and dark, in two accents. That was checked before people became roles and amounts became placeholders.
+- **The gallery, under the app's real CSP, in Chromium, Firefox and WebKit:**
+  - no CSP violations or console errors;
+  - all three fonts load, and Radon draws ₹;
+  - the paper grain and the stamps' ink texture load, and the stamps paint;
+  - the dialog opens and closes with Esc.
+- **Everything else still passes:** the 24 engine scenarios against the real server, all 18 browser tests, the client's 29 unit tests, and `bin/lint` (TypeScript, npm audit with 0 vulnerabilities).
+- **Not yet verified:** real Safari and phones. They come with the screens, over Tailscale.
+

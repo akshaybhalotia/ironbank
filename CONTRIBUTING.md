@@ -52,7 +52,7 @@ The code should:
 
 ## What should I know before I get started
 
-- **How the project works:** see the [README](./README.md), the decisions in [`prompt_enhancement.md`](./prompt_enhancement.md), the encryption and sync protocol in [`protocol.md`](./protocol.md), and the design in [`design.md`](./design.md).
+- **How the project works:** see the [README](./README.md), the decisions in [`prompt_enhancement.md`](./prompt_enhancement.md), the encryption and sync protocol in [`protocol.md`](./protocol.md), and the design in [`design.md`](./design.md). Screens are built from the design system it describes: run `bin/gallery` to see every component.
 - **The stack:**
   - server: Django, SQLite, Celery with Valkey, Docker;
   - client: TypeScript, Lit and SQLite in WebAssembly;
@@ -91,7 +91,7 @@ Pull requests should have:
 - A description of what was changed/added.
 - An entry under "Unreleased" in [CHANGELOG.md](./CHANGELOG.md) for user-facing changes.
 
-By contributing, you agree that your code is licensed under [AGPL-3.0-or-later](./LICENSE) and your documentation under [CC BY-NC-SA 4.0](./LICENSE-docs), as described in the [README](./README.md#license).
+By contributing, you agree that your code and design assets are licensed under [AGPL-3.0-or-later](./LICENSE) and your documentation under [CC BY-NC-SA 4.0](./LICENSE-docs), as described in the [README](./README.md#license).
 
 You can find inspiration here for a [good commit message](http://tbaggery.com/2008/04/19/a-note-about-git-commit-messages.html).
 

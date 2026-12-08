@@ -1,0 +1,22 @@
+/* The three fonts, served by the app itself so they work offline. Licences: client/assets/fonts/README.md. */
+
+@font-face {
+  font-family: "Delius";
+  src: url("../../node_modules/@fontsource/delius/files/delius-latin-400-normal.woff2") format("woff2");
+  font-weight: 400;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Mona Sans";
+  src: url("../../assets/fonts/MonaSans-VF.woff2") format("woff2");
+  font-weight: 200 900;
+  font-display: swap;
+}
+
+@font-face {
+  font-family: "Monaspace Radon";
+  src: url("../../assets/fonts/MonaspaceRadon-Var.woff2") format("woff2");
+  font-weight: 200 800;
+  font-display: swap;
+}

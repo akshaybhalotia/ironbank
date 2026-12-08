@@ -1,0 +1,1274 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ironbank screen designs</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Delius&display=swap" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@fontsource/monaspace-radon@5.3.0/index.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@fontsource/monaspace-radon@5.3.0/500.css" rel="stylesheet">
+<link href="https://cdn.jsdelivr.net/npm/@fontsource-variable/mona-sans@5.3.0/index.css" rel="stylesheet">
+<link rel="stylesheet" href="../../client/src/ui/tokens.css">
+<style>
+:root {
+  --ink-wear:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='140' height='140'%3E%3Cfilter id='w'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.7' numOctaves='2' seed='3'/%3E%3CfeColorMatrix values='0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 -3 2.1'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23w)'/%3E%3C/svg%3E");
+  --hand: "Delius", cursive;
+  --mono: "Monaspace Radon", ui-monospace, monospace;
+  --body: "Mona Sans Variable", system-ui, sans-serif;
+}
+/* Mock-up only: example group colours by subject, and the paper grain as data: URLs (this page opens from disk).
+   Every other colour comes from the app's tokens.css. */
+:root { --c-food:var(--g-red); --c-food-bg:var(--g-red-bg); --c-home:var(--g-cobalt); --c-home-bg:var(--g-cobalt-bg);
+  --c-move:var(--g-green); --c-move-bg:var(--g-green-bg); --c-bill:var(--g-amber); --c-bill-bg:var(--g-amber-bg);
+  --c-long:var(--g-violet); --c-long-bg:var(--g-violet-bg); --c-none:var(--g-neutral); --c-none-bg:var(--g-neutral-bg); }
+[data-theme="light"] { --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 .35 0 0 0 0 .3 0 0 0 0 .22 0 0 0 .09 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+[data-theme="dark"] { --grain:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='180' height='180'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.85' numOctaves='3' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 .92 0 0 0 0 .8 0 0 0 .07 0'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E"); }
+
+
+* { box-sizing:border-box; }
+body { margin:0; background:var(--paper) var(--grain); color:var(--ink); font:16px/1.5 var(--body); }
+button { font:inherit; color:inherit; }
+
+/* ---------- controls ---------- */
+.bar { position:sticky; top:0; z-index:9; background:var(--sheet); border-bottom:1px solid var(--line);
+  padding:14px 24px; display:flex; flex-wrap:wrap; gap:12px 28px; align-items:end; }
+.bar h1 { font:400 26px/1 var(--hand); margin:0 8px 4px 0; color:var(--acc-ink); }
+.bar fieldset { border:0; margin:0; padding:0; }
+.bar legend, .bar label > span { font-size:13px; color:var(--ink-2); padding:0; margin-bottom:4px; display:block; }
+.seg { display:flex; background:var(--soft); border-radius:999px; padding:3px; }
+.seg input { position:absolute; opacity:0; }
+.seg span { display:block; padding:5px 14px; border-radius:999px; font-size:14px; cursor:pointer; }
+.seg input:checked + span { background:var(--sheet); box-shadow:0 1px 3px var(--shade); font-weight:600; }
+.seg input:focus-visible + span { outline:2px solid var(--acc); }
+.bar select { font:14px var(--body); padding:7px 12px; border:1px solid var(--line); border-radius:999px; background:var(--sheet); color:var(--ink); }
+.swatches { display:grid; grid-template-columns:repeat(12, 26px); gap:6px; }
+.swatches.grid6 { grid-template-columns:repeat(6, 1fr); gap:12px; justify-items:center; }
+.sw { position:relative; display:block; width:26px; height:26px; cursor:pointer; }
+.grid6 .sw { width:36px; height:36px; }
+.sw input { position:absolute; opacity:0; }
+.sw i { position:absolute; inset:0; border-radius:50%; background:var(--c); box-shadow:inset 0 0 0 1px rgba(0,0,0,.12); }
+.sw input:checked + i { box-shadow:0 0 0 2px var(--paper), 0 0 0 4px var(--c); }
+.sw input:checked + i::after { content:""; position:absolute; left:50%; top:46%; width:30%; height:16%; border:solid var(--on); border-width:0 0 2.5px 2.5px; transform:translate(-50%,-50%) rotate(-45deg); }
+.sw input:focus-visible + i { outline:2px solid var(--ink); outline-offset:4px; }
+.note { flex-basis:100%; margin:0; font-size:13px; color:var(--ink-2); max-width:90ch; }
+
+.board { display:flex; flex-wrap:wrap; gap:48px 36px; padding:32px 24px 72px; justify-content:center; }
+figure { margin:0; }
+figcaption { margin-bottom:12px; max-width:640px; }
+figcaption b { display:block; }
+figcaption span { font-size:14px; color:var(--ink-2); }
+
+/* ---------- shared app pieces ---------- */
+.title { font:400 34px/1.15 var(--hand); margin:0; letter-spacing:-.01em; }
+.lede { color:var(--ink-2); margin:4px 0 0; }
+.amt { font-family:var(--mono); font-variant-numeric:tabular-nums; white-space:nowrap; text-align:right; }
+.in { color:var(--good); }
+.over { color:var(--over); }
+.dim-t { color:var(--ink-2); }
+kbd { font:500 12px/1 var(--mono); border:1px solid var(--line); border-bottom-width:2px; border-radius:6px; padding:3px 6px; color:var(--ink-2); background:var(--sheet); }
+.pill { border:0; border-radius:999px; padding:11px 20px; font-weight:600; background:var(--acc); color:var(--on-acc); display:inline-flex; gap:10px; align-items:center; }
+.pill kbd { background:transparent; color:inherit; border-color:currentColor; opacity:.75; }
+.pill.quiet { background:var(--acc-soft); color:var(--acc-ink); }
+.link { background:none; border:0; padding:0; color:var(--acc-ink); font-weight:600; text-decoration:underline; text-underline-offset:3px; }
+
+.notice { display:flex; gap:14px; align-items:center; background:var(--sheet); box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); border-radius:16px; padding:14px 16px; margin-top:14px; }
+.notice .dot { width:10px; height:10px; border-radius:50%; background:var(--over); flex:none; }
+.notice .dot.next { background:var(--acc); }
+.notice p { margin:0; flex:1; font-size:15px; }
+
+.day { font-weight:600; color:var(--ink-2); font-size:14px; margin:28px 0 4px; }
+.entry { display:grid; grid-template-columns:40px 1fr auto; gap:0 14px; align-items:center; padding:12px 0; }
+.entry + .entry { border-top:1px solid var(--line); }
+.ico { width:40px; height:40px; border-radius:14px; background:var(--acc-soft); color:var(--acc-ink); display:grid; place-items:center; }
+.ico svg { width:20px; height:20px; }
+.entry .what { font-weight:600; }
+.entry .meta { font-size:14px; color:var(--ink-2); }
+.entry .amt { font-size:16px; }
+.entry.muted .ico { background:var(--soft); color:var(--ink-2); }
+.entry.muted .what { font-weight:400; color:var(--ink-2); }
+
+.ico.food { background:var(--c-food-bg); color:var(--c-food); }
+.ico.move { background:var(--c-move-bg); color:var(--c-move); }
+.ico.bill { background:var(--c-bill-bg); color:var(--c-bill); }
+.grp h3 { display:flex; align-items:center; gap:8px; }
+.grp h3::before { content:""; width:10px; height:10px; border-radius:50%; background:var(--cat); }
+.grp.food { --cat:var(--c-food); } .grp.home { --cat:var(--c-home); } .grp.long { --cat:var(--c-long); }
+.grp .bar-m i { background:var(--cat); }
+
+/* diary: faint blue ruling, a red margin line */
+.diary { position:relative; }
+.entry + .entry { border-top-color:var(--rule); }
+.diary .entry:last-child { border-bottom:1px solid var(--rule); }
+.day { font:400 19px/1.2 var(--hand); color:var(--ink); margin:26px 0 2px; }
+.ruled { background-image:repeating-linear-gradient(to bottom, transparent 0 31px, var(--rule) 31px 32px); background-position:0 6px; line-height:32px; }
+.fieldset .note-f { display:block; }
+.fieldset .note-f span:last-child { display:block; padding:0 2px; min-height:64px; }
+.eq > span { padding-bottom:6px; border-bottom:1px solid var(--rule); }
+.eq > .total { border-bottom:0; }
+.grp .head + .head { border-top-color:var(--rule); }
+
+/* rubber stamps: status that's official (balanced, settled, over) */
+.stamp { --st:var(--good); position:absolute; font:400 20px/1 var(--hand); color:var(--st); border:3px double var(--st); border-radius:8px;
+  padding:6px 12px 4px; transform:rotate(-9deg); pointer-events:none; white-space:nowrap; opacity:.92;
+  -webkit-mask-image:var(--ink-wear); mask-image:var(--ink-wear); -webkit-mask-size:140px; mask-size:140px; }
+.stamp.over { --st:var(--over); font-size:15px; padding:3px 8px 2px; border-width:2px; border-style:solid; transform:rotate(-6deg); }
+.stamp small { display:block; font:600 10px/1.2 var(--body); letter-spacing:.02em; margin-top:2px; }
+/* stickers: little rewards, die-cut with a white border and a lifted shadow */
+.sticker { position:absolute; display:grid; place-items:center; text-align:center; font:400 14px/1.05 var(--hand); color:var(--ink);
+  background:var(--stk, var(--acc)); border:4px solid var(--sticker-edge); border-radius:999px; padding:10px 14px;
+  box-shadow:0 6px 14px -6px var(--shade), 0 1px 2px var(--shade); transform:rotate(7deg); pointer-events:none; }
+.sticker.round { width:84px; height:84px; padding:6px; border-radius:50%; }
+.sticker svg { width:26px; height:26px; margin-bottom:2px; }
+.sticker.food { --stk:var(--c-food-bg); } .sticker.long { --stk:var(--c-long-bg); } .sticker.coin { --stk:var(--coin); color:#2A1A00; }
+.sticker.acc { --stk:var(--acc); color:var(--on-acc); }
+
+.gsw { display:grid; grid-template-columns:repeat(5, 1fr); gap:10px; justify-items:center; margin:12px 0 4px; }
+.gsw .sw { width:34px; height:34px; }
+[data-theme="dark"] .gsw .sw { --c:var(--cd) !important; }
+.gsw .none i { background:var(--c-none-bg); box-shadow:inset 0 0 0 2px var(--c-none); }
+.preview { display:flex; align-items:center; gap:12px; background:var(--sheet); border-radius:16px; padding:12px 14px; box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); }
+.preview .ico { background:var(--c-long-bg); color:var(--c-long); }
+.preview .bar-m { flex:1; margin:0; }
+.preview .bar-m i { background:var(--c-long); }
+
+/* budget */
+.sum-line { font-size:18px; margin:6px 0 0; }
+.sum-line .amt { font-size:20px; }
+.grp { position:relative; background:var(--sheet); border:0; box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade), 0 8px 24px -18px var(--shade); border-radius:20px; padding:6px 20px; margin-top:18px; }
+.grp h3 { font:600 15px var(--body); color:var(--ink-2); margin:12px 0 2px; }
+.head { position:relative; display:grid; grid-template-columns:1fr auto; gap:2px 16px; padding:12px 0 14px; }
+.head + .head { border-top:1px solid var(--line); }
+.head .what { font-weight:600; }
+.head .kind { font-size:14px; color:var(--ink-2); }
+.head .amt { grid-row:1 / span 2; grid-column:2; align-self:center; font-size:16px; }
+.head .amt small { display:block; font:13px var(--body); color:var(--ink-2); }
+.bar-m { grid-column:1 / -1; height:8px; border-radius:999px; background:var(--soft); margin-top:8px; overflow:hidden; }
+.bar-m i { display:block; height:100%; border-radius:999px; background:var(--acc); }
+.grp .bar-m i.full, .bar-m i.full { background:var(--over); }
+
+/* ---------- desktop frame ---------- */
+.desk { width:1040px; max-width:calc(100vw - 48px); height:660px; background:var(--paper) var(--grain); border:1px solid var(--line); border-radius:18px;
+  overflow:hidden; display:grid; grid-template-columns:232px 1fr; position:relative; box-shadow:0 24px 50px -36px var(--shade); }
+.side { background:color-mix(in srgb, var(--soft) 55%, transparent); padding:18px 14px; display:flex; flex-direction:column; gap:4px; }
+.wsbtn { display:flex; align-items:center; gap:10px; background:var(--sheet); border:1px solid var(--line); border-radius:14px; padding:8px 10px; margin-bottom:14px; text-align:left; }
+.avatar { width:30px; height:30px; border-radius:10px; background:var(--acc); color:var(--on-acc); display:grid; place-items:center; font:400 16px var(--hand); flex:none; }
+.wsbtn small { display:block; color:var(--ink-2); font-size:12px; }
+.nav { display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border-radius:12px; font-size:15px; }
+.nav.on { background:var(--sheet); font-weight:600; box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); }
+.side .grow { flex:1; }
+.side .lock { font-size:12px; color:var(--ink-2); display:flex; gap:6px; align-items:center; padding:0 10px; }
+.main { overflow:auto; padding:34px 48px 40px 64px; background:linear-gradient(var(--margin),var(--margin)) 32px 0 / 1px 100% no-repeat; }
+.main .inner { max-width:640px; margin:0 auto; }
+.head-row { display:flex; justify-content:space-between; align-items:flex-start; gap:20px; }
+
+/* command palette */
+.veil { position:absolute; inset:0; background:var(--shade); }
+.palette { position:absolute; left:50%; top:90px; transform:translateX(-50%); width:560px; background:var(--sheet); border-radius:20px;
+  box-shadow:0 30px 60px -20px var(--shade); border:1px solid var(--line); overflow:hidden; }
+.palette .q { display:flex; align-items:center; gap:10px; padding:16px 20px; border-bottom:1px solid var(--line); font-size:18px; }
+.palette .q svg { width:20px; height:20px; color:var(--ink-2); }
+.caret { display:inline-block; width:2px; height:22px; background:var(--acc); vertical-align:middle; margin-left:1px; }
+.palette .sec { font-size:13px; color:var(--ink-2); padding:12px 20px 4px; }
+.palette .opt { display:flex; justify-content:space-between; align-items:center; padding:10px 20px; margin:0 8px; border-radius:12px; }
+.palette .opt.sel { background:var(--acc-soft); }
+.palette .opt.sel span:first-child { color:var(--acc-ink); font-weight:600; }
+.palette .foot { display:flex; gap:18px; padding:12px 20px; border-top:1px solid var(--line); font-size:13px; color:var(--ink-2); margin-top:8px; }
+.palette mark { background:none; color:inherit; text-decoration:underline; text-decoration-color:var(--acc); text-decoration-thickness:2px; text-underline-offset:3px; }
+
+/* ---------- phone frame ---------- */
+.phone { width:360px; height:740px; background:var(--paper) var(--grain); border:1px solid var(--line); border-radius:32px; overflow:hidden;
+  display:flex; flex-direction:column; position:relative; box-shadow:0 24px 50px -36px var(--shade); }
+.ptop { display:flex; justify-content:space-between; align-items:center; padding:16px 20px 10px; }
+.ptop .wsbtn { margin:0; padding:6px 10px 6px 6px; border-radius:999px; }
+.ptop .avatar { width:28px; height:28px; border-radius:50%; font-size:15px; }
+.ptop .lockico { width:34px; height:34px; border-radius:50%; background:var(--sheet); display:grid; place-items:center; color:var(--ink-2); }
+.pmain { flex:1; overflow:auto; padding:10px 20px 90px 38px; background:linear-gradient(var(--margin),var(--margin)) 24px 0 / 1px 100% no-repeat; }
+.pmain.plain { padding-left:20px; background:none; }
+.pmain, .main { scrollbar-width:none; }
+.pmain::-webkit-scrollbar, .main::-webkit-scrollbar { display:none; }
+.ptabs { position:absolute; left:0; right:0; bottom:0; display:flex; justify-content:space-around; padding:10px 12px 18px; background:var(--paper) var(--grain); border-top:1px solid var(--line); }
+.ptabs span { display:flex; flex-direction:column; align-items:center; font-size:12px; color:var(--ink-2); gap:2px; }
+.ptabs svg { width:22px; height:22px; }
+.ptabs .on { color:var(--acc-ink); font-weight:600; }
+.fab { position:absolute; right:18px; bottom:84px; box-shadow:0 10px 24px -10px var(--shade); }
+
+/* add spend (phone) */
+.amount { text-align:center; margin:18px 0 6px; }
+.amount .amt { font-size:44px; text-align:center; display:block; }
+.amount .cur { color:var(--ink-2); font-size:28px; margin-right:6px; }
+.chips { display:flex; flex-wrap:wrap; gap:8px; justify-content:center; margin:10px 0 18px; }
+.chip { border-radius:999px; padding:7px 14px; background:var(--sheet); box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); font-size:14px; }
+.chip.on { background:var(--acc); color:var(--on-acc); font-weight:600; }
+.fieldset { background:var(--sheet); box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); border-radius:18px; padding:2px 16px; }
+.f { display:flex; justify-content:space-between; gap:12px; padding:12px 0; font-size:15px; }
+.f + .f { border-top:1px solid var(--line); }
+.f span:first-child { color:var(--ink-2); }
+.toggle { width:40px; height:24px; border-radius:999px; background:var(--acc); position:relative; flex:none; }
+.toggle::after { content:""; position:absolute; right:3px; top:3px; width:18px; height:18px; border-radius:50%; background:var(--sheet); }
+.split { display:flex; gap:8px; margin-top:12px; }
+.split div { flex:1; background:var(--sheet); box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); border-radius:16px; padding:10px 12px; font-size:14px; }
+.split .amt { display:block; text-align:left; font-size:16px; margin-top:2px; }
+.save { width:100%; justify-content:center; margin-top:18px; padding:14px; }
+.small-note { font-size:13px; color:var(--ink-2); text-align:center; margin-top:10px; }
+
+/* books */
+.illo { display:block; margin:6px auto 0; }
+.checkbox { position:relative; background:var(--sheet); box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); border-radius:20px; padding:16px 18px; margin-top:16px; }
+.checkbox .ok { display:flex; gap:8px; align-items:center; font-weight:600; color:var(--good); margin-bottom:8px; }
+.eq { display:grid; grid-template-columns:1fr auto; gap:6px 12px; font-size:15px; }
+.eq .total { border-top:1px solid var(--line); padding-top:6px; font-weight:600; }
+.owe { display:flex; justify-content:space-between; align-items:center; gap:12px; margin-top:16px; background:var(--acc-soft); border-radius:20px; padding:14px 16px; }
+.owe p { margin:0; font-size:15px; }
+
+/* empty state */
+.empty { text-align:center; padding:20px 8px 0; }
+.empty .title { margin-top:10px; }
+.empty p { color:var(--ink-2); margin:8px auto 22px; max-width:30ch; }
+.empty .pill { margin:4px; }
+
+/* ---------- new for step 1c ---------- */
+.board-h { flex-basis:100%; text-align:center; margin:20px 0 -16px; }
+.board-h h2 { font:400 30px/1.2 var(--hand); margin:0; }
+.board-h p { margin:6px auto 0; color:var(--ink-2); font-size:15px; max-width:72ch; }
+.mark-s { font:400 21px/1 var(--hand); }
+.pill.wide { width:100%; justify-content:center; padding:14px; margin-top:10px; }
+.pill.danger { background:var(--over); color:var(--on-over); }
+.pill svg { width:18px; height:18px; }
+.link.danger { color:var(--over); }
+.row-c { display:flex; gap:8px; justify-content:center; flex-wrap:wrap; margin-top:12px; }
+.center { text-align:center; }
+.help { font-size:13px; color:var(--ink-2); margin:8px 4px 0; }
+.body-t { font-size:15px; margin:10px 0 0; }
+.body-t.dim-t { font-size:14px; }
+
+/* text fields, stacked inside a .fieldset; .focus shows the keyboard focus */
+.tf { display:block; position:relative; padding:10px 0 11px; }
+.tf + .tf { border-top:1px solid var(--line); }
+.tf > span:first-child { display:block; font-size:13px; color:var(--ink-2); }
+.tf .val { display:flex; justify-content:space-between; align-items:center; gap:12px; font-size:16px; min-height:26px; }
+.tf .val .link { font-size:14px; }
+.tf.focus::after { content:""; position:absolute; inset:3px -9px; border-radius:12px; box-shadow:0 0 0 2px var(--acc); pointer-events:none; }
+.dots { letter-spacing:.14em; }
+.caret.s { height:18px; }
+
+/* password strength (zxcvbn-ts score, 0 to 4) */
+.meter { display:grid; grid-template-columns:repeat(4, 1fr); gap:4px; margin:10px 0 0; }
+.meter i { height:6px; border-radius:999px; background:var(--soft); }
+.meter i.on { background:var(--good); }
+.meter.weak i.on { background:var(--over); }
+.strength { display:block; font-size:13px; font-weight:600; color:var(--good); margin-top:6px; }
+.meter.weak + .strength { color:var(--over); }
+
+/* codes: recovery (8 groups), pairing (6 groups), fingerprints (8 groups of digits) */
+.code { display:grid; grid-template-columns:repeat(4, auto); justify-content:center; gap:14px 18px; margin-top:16px; padding:18px 12px 14px;
+  background:var(--sheet); border-radius:18px; box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); }
+.code.c3 { grid-template-columns:repeat(3, auto); }
+.code b { font:500 21px/1 var(--mono); letter-spacing:.08em; text-align:center; }
+.code small { display:block; font:400 12px/1 var(--body); letter-spacing:0; color:var(--ink-2); margin-top:7px; }
+.code.flat { background:none; box-shadow:none; padding:0; justify-content:start; margin-top:12px; }
+.code.fp b { font-size:17px; letter-spacing:.04em; }
+.cell { display:block; margin-top:6px; padding:12px 14px; background:var(--sheet); border-radius:14px; box-shadow:0 0 0 1px var(--line);
+  font:500 20px/1.2 var(--mono); letter-spacing:.08em; color:var(--ink); text-align:center; }
+.cell.focus { box-shadow:0 0 0 2px var(--acc); }
+.cell.long { text-align:left; font-size:18px; letter-spacing:.05em; }
+.groups { display:flex; gap:14px; justify-content:center; margin-top:18px; }
+.groups label { width:112px; text-align:center; font-size:13px; color:var(--ink-2); }
+.field-l { display:block; font-size:13px; color:var(--ink-2); margin-top:18px; }
+
+/* a box to tick */
+.check { display:flex; gap:12px; align-items:flex-start; margin-top:18px; font-size:15px; }
+.box { position:relative; width:22px; height:22px; border-radius:7px; border:2px solid var(--ink-2); flex:none; margin-top:1px; }
+.box.on { background:var(--acc); border-color:var(--acc); }
+.box.on::after { content:""; position:absolute; left:50%; top:42%; width:10px; height:5px; border:solid var(--on-acc); border-width:0 0 2.5px 2.5px; transform:translate(-50%,-50%) rotate(-45deg); }
+
+/* one-of-several choice (roles) */
+.opt-r { display:grid; grid-template-columns:22px 1fr; gap:0 12px; padding:11px 0; }
+.opt-r + .opt-r { border-top:1px solid var(--line); }
+.radio { grid-row:1 / span 2; width:22px; height:22px; border-radius:50%; border:2px solid var(--ink-2); margin-top:1px; }
+.radio.on { border:7px solid var(--acc); }
+.opt-r b { font-weight:600; }
+.opt-r span:last-child { grid-column:2; font-size:14px; color:var(--ink-2); }
+
+/* QR code: always a light tile, so cameras read it in dark mode too */
+.qr { width:188px; height:188px; margin:18px auto 0; padding:12px; background:#FFFFFF; border-radius:18px; box-shadow:0 0 0 1px var(--line), 0 1px 2px var(--shade); }
+.qr svg { display:block; width:100%; height:100%; }
+.wait { display:flex; gap:8px; align-items:center; justify-content:center; font-size:14px; color:var(--ink-2); margin:16px 0 0; }
+.wait i { width:8px; height:8px; border-radius:50%; background:var(--acc); }
+
+/* people and devices in lists */
+.mem { display:grid; grid-template-columns:40px 1fr auto; gap:0 14px; align-items:center; padding:12px 0; }
+.mem + .mem { border-top:1px solid var(--rule); }
+.diary .mem:last-child { border-bottom:1px solid var(--rule); }
+.face { width:40px; height:40px; border-radius:50%; background:var(--soft); color:var(--ink); display:grid; place-items:center; font:400 18px/1 var(--hand); }
+.face.me { background:var(--acc-soft); color:var(--acc-ink); }
+.face.dev { border-radius:14px; color:var(--ink-2); }
+.face.dev svg { width:20px; height:20px; }
+.mem .what { font-weight:600; }
+.mem .meta { font-size:14px; color:var(--ink-2); }
+.mem .acts { display:flex; gap:16px; font-size:14px; }
+.tag { display:inline-block; font-size:12px; font-weight:400; line-height:1.5; padding:0 8px; border-radius:999px; border:1px solid var(--line); color:var(--ink-2); margin-left:6px; vertical-align:1px; }
+.roles .head { grid-template-columns:1fr auto; }
+.roles .head .amt { font:15px var(--body); color:var(--ink-2); }
+
+/* phone sheet and laptop dialog, over a dimmed screen */
+.psheet { position:absolute; left:0; right:0; bottom:0; max-height:90%; overflow:auto; scrollbar-width:none; padding:24px 20px 24px;
+  background:var(--sheet); border-radius:26px 26px 0 0; box-shadow:0 -12px 30px -12px var(--shade), 0 0 0 1px var(--edge); }
+.psheet::before { content:""; position:absolute; top:9px; left:50%; width:40px; height:4px; margin-left:-20px; border-radius:999px; background:var(--line); }
+.psheet .title, .dialog .title { font-size:28px; }
+.psheet .fieldset, .dialog .fieldset { box-shadow:0 0 0 1px var(--line); }
+figure:has(.phone) figcaption { max-width:360px; }
+.roles h3::before { display:none; }
+.psheet .day { margin-top:18px; }
+.dialog { position:absolute; left:50%; top:70px; transform:translateX(-50%); width:470px; padding:24px 28px 22px; background:var(--sheet); border-radius:20px;
+  border:1px solid var(--line); box-shadow:0 30px 60px -20px var(--shade); }
+.dialog .row-c { justify-content:flex-end; margin-top:18px; }
+.matched { display:flex; gap:12px; align-items:center; margin-top:14px; padding:12px 14px; border-radius:16px; background:var(--acc-soft); }
+.matched p { margin:0; font-size:15px; }
+.ws-row { display:grid; grid-template-columns:34px 1fr auto; gap:0 12px; align-items:center; padding:10px 10px; border-radius:14px; }
+.ws-row .avatar { width:34px; height:34px; }
+.ws-row.cur { background:var(--acc-soft); }
+.ws-row .what { font-weight:600; }
+.ws-row .meta { font-size:14px; color:var(--ink-2); }
+.ws-row .meta.bad { color:var(--over); }
+.ws-row .meta.next { color:var(--acc-ink); }
+.ws-row.gone .avatar { background:var(--soft); color:var(--ink-2); }
+.ws-row.asked .avatar { background:none; border:2px dashed var(--ink-2); color:var(--ink-2); }
+.ok-line { display:flex; gap:8px; align-items:center; margin:0; font-weight:600; color:var(--good); }
+.ok-line svg { width:18px; height:18px; }
+
+/* laptop screens with no sidebar: the landing page, unlocking */
+.desk.solo { grid-template-columns:1fr; }
+.main.plain { background:none; padding:28px 48px; }
+.main.plain .inner { max-width:600px; }
+.solo-top { display:flex; justify-content:space-between; align-items:center; gap:16px; }
+.mark { font:400 26px/1 var(--hand); }
+.pair { display:grid; grid-template-columns:auto 1fr; gap:28px; align-items:center; margin-top:22px; padding:20px 24px;
+  background:var(--sheet); border-radius:20px; box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); }
+.pair .qr { margin:0; width:168px; height:168px; }
+.pair p { margin:0; font-size:15px; }
+.land { overflow:auto; padding:26px 56px 30px; scrollbar-width:none; }
+.land-hero { display:grid; grid-template-columns:1.1fr .9fr; gap:44px; align-items:center; margin-top:44px; }
+.land-hero h2 { font:400 54px/1.04 var(--hand); letter-spacing:-.015em; margin:0; }
+.land-hero .lede { font-size:18px; max-width:40ch; margin-top:16px; }
+.sample { position:relative; padding:4px 22px 16px 46px; border-radius:20px; transform:rotate(1.6deg);
+  background:linear-gradient(var(--margin),var(--margin)) 26px 0 / 1px 100% no-repeat, var(--sheet);
+  box-shadow:0 0 0 1px var(--edge), 0 2px 4px var(--shade), 0 22px 44px -26px var(--shade); }
+.sample .day { margin-top:16px; }
+.points { display:grid; grid-template-columns:repeat(3, 1fr); gap:28px; margin-top:52px; padding-top:22px; border-top:1px solid var(--rule); }
+.points h3 { font:600 16px/1.3 var(--body); margin:0 0 6px; }
+.points p { margin:0; font-size:15px; color:var(--ink-2); }
+.land-foot { margin:30px 0 0; font-size:13px; color:var(--ink-2); }
+
+/* app lock: PIN dots and a number pad */
+.pin { display:flex; gap:14px; justify-content:center; margin-top:22px; }
+.pin i { width:14px; height:14px; border-radius:50%; border:2px solid var(--ink-2); }
+.pin i.on { background:var(--ink); border-color:var(--ink); }
+.keys { display:grid; grid-template-columns:repeat(3, 68px); gap:12px 24px; justify-content:center; margin-top:22px; }
+.keys b { width:68px; height:68px; border-radius:50%; display:grid; place-items:center; font:400 26px/1 var(--body); background:var(--sheet); box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); }
+.keys b.plain { background:none; box-shadow:none; font-size:15px; font-weight:600; color:var(--acc-ink); }
+.keys b svg { width:24px; height:24px; }
+.wrong { text-align:center; color:var(--over); font-size:14px; font-weight:600; margin:14px 0 0; }
+
+@media (max-width:520px) { .phone { width:100%; } .desk { grid-template-columns:1fr; } .side { display:none; } .palette { width:92%; } .dialog { width:92%; } .land-hero, .points, .pair { grid-template-columns:1fr; } }
+</style>
+</head>
+<body data-accent="marigold">
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <defs>
+    <symbol id="lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
+    <symbol id="down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 14l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
+    <symbol id="cart" viewBox="0 0 20 20"><path d="M2.5 3.5h2.2l1.8 9h9l1.6-6.5H6" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/><circle cx="8" cy="16" r="1.3" fill="currentColor"/><circle cx="14.5" cy="16" r="1.3" fill="currentColor"/></symbol>
+    <symbol id="car" viewBox="0 0 20 20"><path d="M3 12.5V10l2-4.5h10L17 10v2.5M3 12.5h14v2H3z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><circle cx="6.5" cy="15" r="1.4" fill="currentColor"/><circle cx="13.5" cy="15" r="1.4" fill="currentColor"/></symbol>
+    <symbol id="bowl" viewBox="0 0 20 20"><path d="M3 10h14a7 7 0 0 1-14 0zM7 6.5c0-1.5 1.2-1.5 1.2-3M11 6.5c0-1.5 1.2-1.5 1.2-3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="bolt" viewBox="0 0 20 20"><path d="M11 2.5L5 11h4.5L8.5 17.5 15 9h-4.5z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></symbol>
+    <symbol id="swap" viewBox="0 0 20 20"><path d="M4 7h11l-3-3M16 13H5l3 3" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="t-log" viewBox="0 0 24 24"><rect x="5" y="4" width="14" height="16" rx="4" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M9 9h6M9 13h6M9 17h3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="t-bud" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M12 4v8l6 5" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
+    <symbol id="t-book" viewBox="0 0 24 24"><path d="M12 5v14M5 9l7-4 7 4M4 13h6l-3-4zM14 13h6l-3-4z" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" stroke-linecap="round"/></symbol>
+    <symbol id="t-more" viewBox="0 0 24 24"><circle cx="6" cy="12" r="1.7" fill="currentColor"/><circle cx="12" cy="12" r="1.7" fill="currentColor"/><circle cx="18" cy="12" r="1.7" fill="currentColor"/></symbol>
+
+    <symbol id="flower" viewBox="0 0 32 32"><g fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"><path d="M16 4c3 3 3 6 0 9-3-3-3-6 0-9zM28 16c-3 3-6 3-9 0 3-3 6-3 9 0zM16 28c-3-3-3-6 0-9 3 3 3 6 0 9zM4 16c3-3 6-3 9 0-3 3-6 3-9 0z"/><circle cx="16" cy="16" r="3"/></g></symbol>
+    <symbol id="star" viewBox="0 0 32 32"><path d="M16 4l3.5 7.5 8 1-6 5.5 1.6 8L16 22l-7.1 4 1.6-8-6-5.5 8-1z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></symbol>
+    <symbol id="d-laptop" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><rect x="4" y="4.5" width="12" height="8.5" rx="1.5"/><path d="M2 15.5h16"/></g></symbol>
+    <symbol id="d-phone" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="6" y="2.5" width="8" height="15" rx="2"/><path d="M9 14.8h2"/></g></symbol>
+    <symbol id="d-tablet" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><rect x="3.5" y="3" width="13" height="14" rx="2"/><path d="M9 14.3h2"/></g></symbol>
+    <symbol id="key" viewBox="0 0 20 20"><g fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="6.5" cy="10" r="3.5"/><path d="M10 10h7.5M14.5 10v3M17.5 10v2.5"/></g></symbol>
+    <symbol id="tick" viewBox="0 0 20 20"><path d="M4 10.5l4 4 8-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></symbol>
+    <symbol id="plus" viewBox="0 0 20 20"><path d="M10 4v12M4 10h12" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></symbol>
+    <!-- illustrations: line art over a soft blob -->
+    <symbol id="illo-safe" viewBox="0 0 200 160">
+      <path d="M38 52c10-30 52-40 86-34s58 26 58 58-20 62-62 68-82-6-90-34 0-30 8-58z" style="fill:var(--acc-soft)"/>
+      <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--ink)">
+        <rect x="56" y="42" width="88" height="84" rx="16" style="fill:var(--sheet)"/>
+        <circle cx="100" cy="84" r="22" style="fill:var(--c-home-bg)"/>
+        <circle cx="100" cy="84" r="5" style="fill:var(--acc);stroke:var(--acc)"/>
+        <path d="M100 62v6M100 100v6M78 84h6M116 84h6"/>
+        <path d="M68 126v8M132 126v8"/>
+        <path d="M84 72c-2 3-2 5 0 7" stroke-width="2" style="stroke:var(--ink-2)"/>
+      </g>
+      <g stroke-width="3" style="stroke:var(--ink);fill:var(--sheet)">
+        <circle cx="158" cy="40" r="14" style="fill:var(--coin)"/>
+      </g>
+      <text x="158" y="46" text-anchor="middle" font-size="17" style="font-family:var(--mono);fill:var(--ink)">₹</text>
+      <path d="M150 64c2 4 4 6 8 7M168 60c3 2 4 5 4 8" fill="none" stroke-width="2" stroke-linecap="round" style="stroke:var(--ink-2)"/>
+    </symbol>
+    <symbol id="illo-scale" viewBox="0 0 200 120">
+      <path d="M30 60c4-26 40-44 76-40s66 18 66 44-30 46-74 46-72-22-68-50z" style="fill:var(--acc-soft)"/>
+      <g fill="none" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" style="stroke:var(--ink)">
+        <path d="M100 26v68M76 98h48M52 38h96"/>
+        <circle cx="100" cy="26" r="5" style="fill:var(--coin)"/>
+        <path d="M52 38l-16 30M52 38l16 30M148 38l-16 30M148 38l16 30"/>
+        <path d="M32 68h40a20 12 0 0 1-40 0z" style="fill:var(--c-move-bg)"/><path d="M128 68h40a20 12 0 0 1-40 0z" style="fill:var(--c-long-bg)"/>
+      </g>
+    </symbol>
+  </defs>
+</svg>
+
+<header class="bar">
+  <h1>ironbank screens</h1>
+  <fieldset><legend>Light or dark</legend>
+    <div class="seg">
+      <label><input type="radio" name="theme" value="system" checked><span>System</span></label>
+      <label><input type="radio" name="theme" value="light"><span>Light</span></label>
+      <label><input type="radio" name="theme" value="dark"><span>Dark</span></label>
+    </div></fieldset>
+  <fieldset><legend id="acc-name">Colour: Marigold</legend>
+    <div class="swatches " role="radiogroup" aria-label="Accent colour"><label class="sw" title="Chilli" style="--c:#FF5A3C;--on:#2B0800"><input type="radio" name="acc" value="chilli" aria-label="Chilli"><i></i></label><label class="sw" title="Saffron" style="--c:#FF7A1A;--on:#2B1000"><input type="radio" name="acc" value="saffron" aria-label="Saffron"><i></i></label><label class="sw" title="Marigold" style="--c:#F5A300;--on:#2A1A00"><input type="radio" name="acc" value="marigold" aria-label="Marigold" checked><i></i></label><label class="sw" title="Turmeric" style="--c:#F2C200;--on:#262000"><input type="radio" name="acc" value="turmeric" aria-label="Turmeric"><i></i></label><label class="sw" title="Lime" style="--c:#8BD12A;--on:#142400"><input type="radio" name="acc" value="lime" aria-label="Lime"><i></i></label><label class="sw" title="Parrot" style="--c:#2FCB6B;--on:#062812"><input type="radio" name="acc" value="parrot" aria-label="Parrot"><i></i></label><label class="sw" title="Mint" style="--c:#14C9A0;--on:#00261E"><input type="radio" name="acc" value="mint" aria-label="Mint"><i></i></label><label class="sw" title="Peacock" style="--c:#00B4C8;--on:#00262B"><input type="radio" name="acc" value="peacock" aria-label="Peacock"><i></i></label><label class="sw" title="Indigo" style="--c:#5B7CFF;--on:#0A1240"><input type="radio" name="acc" value="indigo" aria-label="Indigo"><i></i></label><label class="sw" title="Jamun" style="--c:#9D6BFF;--on:#170838"><input type="radio" name="acc" value="jamun" aria-label="Jamun"><i></i></label><label class="sw" title="Bougainvillea" style="--c:#E048E8;--on:#2E0030"><input type="radio" name="acc" value="bougainvillea" aria-label="Bougainvillea"><i></i></label><label class="sw" title="Rani pink" style="--c:#FF4D9D;--on:#2E0016"><input type="radio" name="acc" value="rani" aria-label="Rani pink"><i></i></label></div>
+  </fieldset>
+  <p class="note">Fonts: Delius for headings, Mona Sans for text, Monaspace Radon for amounts. Every font here is under the SIL Open Font License. Names are roles and amounts are placeholders; only the controls in this bar work.</p>
+</header>
+
+<main class="board">
+
+<div class="board-h"><h2>Agreed before step 1c</h2><p>The first screens: the log, budget, books and settings.</p></div>
+
+<!-- Desktop: log + command palette -->
+<figure>
+  <figcaption><b>Laptop: Log, with the command palette open</b><span>Every action has a key. <kbd>⌘K</kbd> opens the palette, <kbd>N</kbd> adds a spend, and <kbd>1</kbd> to <kbd>4</kbd> switch screens.</span></figcaption>
+  <div class="desk">
+    <aside class="side">
+      <button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button>
+      <span class="nav on">Log <kbd>1</kbd></span>
+      <span class="nav">Budget <kbd>2</kbd></span>
+      <span class="nav">Books <kbd>3</kbd></span>
+      <span class="nav">Members <kbd>4</kbd></span>
+      <span class="grow"></span>
+      <span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span>
+    </aside>
+    <section class="main"><div class="inner">
+      <div class="head-row">
+        <div style="position:relative"><h2 class="title">Log</h2><p class="lede">December period, day 7 of 31</p>
+          <span class="sticker food" style="left:270px;top:-2px">3 months under<br>on eating out</span></div>
+        <button class="pill">Add spend <kbd>N</kbd></button>
+      </div>
+      <div class="notice"><span class="dot"></span><p>One offline change needs a look: Partner's edit to a cab ride arrived after the period closed.</p><button class="link">Review</button></div>
+      <div class="diary">
+      <p class="day">Today, 7 Dec</p>
+      <div class="entry"><span class="ico food"><svg><use href="#cart"/></svg></span><span><span class="what">Groceries</span><br><span class="meta">Weekly vegetables, from Joint savings</span></span><span class="amt">₹1,250.00</span></div>
+      <div class="entry"><span class="ico move"><svg><use href="#car"/></svg></span><span><span class="what">Cabs</span><br><span class="meta">Paid from Partner's credit card</span></span><span class="amt">₹340.00</span></div>
+      <div class="entry"><span class="ico food"><svg><use href="#bowl"/></svg></span><span><span class="what">Eating out</span><br><span class="meta">Refund for a cancelled order</span></span><span class="amt in">+₹500.00</span></div>
+      <p class="day">Yesterday, 6 Dec</p>
+      <div class="entry"><span class="ico food"><svg><use href="#bowl"/></svg></span><span><span class="what">Eating out</span><br><span class="meta">Birthday dinner, from Joint savings</span></span><span class="amt">₹2,800.00</span></div>
+      <div class="entry"><span class="ico bill"><svg><use href="#bolt"/></svg></span><span><span class="what">Electricity</span><br><span class="meta">November bill, from Joint savings</span></span><span class="amt">₹1,900.00</span></div>
+      </div>
+    </div></section>
+    <div class="veil"></div>
+    <div class="palette" role="dialog" aria-label="Command palette">
+      <div class="q"><svg><use href="#search"/></svg><span>gro<span class="caret"></span></span></div>
+      <div class="sec">Actions</div>
+      <div class="opt sel"><span>Add spend to <mark>Gro</mark>ceries</span><kbd>Enter</kbd></div>
+      <div class="opt"><span>Move money into <mark>Gro</mark>ceries</span></div>
+      <div class="sec">Go to</div>
+      <div class="opt"><span><mark>Gro</mark>ceries head</span><span class="amt dim-t">₹4,000.00 left</span></div>
+      <div class="opt"><span><mark>Gro</mark>ceries spends this period</span><span class="dim-t">6 spends</span></div>
+      <div class="foot"><span><kbd>↑</kbd> <kbd>↓</kbd> to choose</span><span><kbd>Enter</kbd> to run</span><span><kbd>Esc</kbd> to close</span></div>
+    </div>
+  </div>
+</figure>
+
+<!-- Desktop: budget -->
+<figure>
+  <figcaption><b>Laptop: Budget</b><span>One calm column. Each group of heads sits in its own panel; long-term heads show what's saved toward their target.</span></figcaption>
+  <div class="desk">
+    <aside class="side">
+      <button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button>
+      <span class="nav">Log <kbd>1</kbd></span>
+      <span class="nav on">Budget <kbd>2</kbd></span>
+      <span class="nav">Books <kbd>3</kbd></span>
+      <span class="nav">Members <kbd>4</kbd></span>
+      <span class="grow"></span>
+      <span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span>
+    </aside>
+    <section class="main"><div class="inner">
+      <div class="head-row">
+        <div><h2 class="title">December budget</h2>
+          <p class="sum-line"><span class="amt">₹60,000.00</span> <span class="dim-t">unspent of</span> <span class="amt">₹75,000.00</span></p></div>
+        <button class="pill quiet">Plan January <kbd>P</kbd></button>
+      </div>
+      <div class="grp food"><h3>Food</h3>
+        <div class="head"><span class="what">Groceries</span><span class="amt">₹4,000.00<small>left of ₹8,000.00</small></span><span class="kind">Monthly</span><span class="bar-m"><i style="width:55%"></i></span></div>
+        <div class="head"><span class="what">Eating out</span><span class="amt over">−₹300.00<small>over ₹3,500.00</small></span><span class="kind">Monthly. January's money repays this first</span><span class="bar-m"><i class="full" style="width:100%"></i></span><span class="stamp over" style="left:96px;top:8px">Over</span></div>
+      </div>
+      <div class="grp home"><h3>Home</h3>
+        <div class="head"><span class="what">Rent</span><span class="amt">₹40,000.00<small>left</small></span><span class="kind">Monthly. Posts by itself on 10 Dec</span><span class="bar-m"><i style="width:0"></i></span></div>
+        <div class="head"><span class="what">Electricity</span><span class="amt">₹600.00<small>left of ₹2,400.00</small></span><span class="kind">Monthly</span><span class="bar-m"><i style="width:85%"></i></span></div>
+      </div>
+      <div class="grp long"><span class="sticker round coin" style="right:-30px;top:-34px"><svg><use href="#star"/></svg>₹50k saved</span><h3>Long-term</h3>
+        <div class="head"><span class="what">Emergency fund</span><span class="amt">₹50,000.00<small>saved of ₹2,50,000.00</small></span><span class="kind">Target by March 2029, ₹7,500.00 a month</span><span class="bar-m"><i style="width:20%"></i></span></div>
+        <div class="head"><span class="what">Laptop</span><span class="amt">₹12,000.00<small>saved of ₹80,000.00</small></span><span class="kind">Every 3 years, ₹2,000.00 a month</span><span class="bar-m"><i style="width:16%"></i></span></div>
+      </div>
+    </div></section>
+  </div>
+</figure>
+
+<!-- Phone: log -->
+<figure>
+  <figcaption><b>Phone: Log</b><span>The same screen, fewer words per row.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico" title="End-to-end encrypted, synced"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain">
+      <div style="position:relative">
+      <h2 class="title">Log</h2>
+      <p class="lede">December, day 7 of 31</p>
+      <span class="sticker round acc" style="right:-6px;top:-6px"><svg><use href="#flower"/></svg>On track</span>
+      </div>
+      <div class="notice"><span class="dot next"></span><p>Rent posts by itself on 10 Dec.</p></div>
+      <div class="diary">
+      <p class="day">Today</p>
+      <div class="entry"><span class="ico food"><svg><use href="#cart"/></svg></span><span><span class="what">Groceries</span><br><span class="meta">Joint savings</span></span><span class="amt">₹1,250.00</span></div>
+      <div class="entry"><span class="ico move"><svg><use href="#car"/></svg></span><span><span class="what">Cabs</span><br><span class="meta">Partner's card</span></span><span class="amt">₹340.00</span></div>
+      <div class="entry"><span class="ico food"><svg><use href="#bowl"/></svg></span><span><span class="what">Eating out</span><br><span class="meta">Refund</span></span><span class="amt in">+₹500.00</span></div>
+      <p class="day">Yesterday</p>
+      <div class="entry"><span class="ico food"><svg><use href="#bowl"/></svg></span><span><span class="what">Eating out</span><br><span class="meta">Joint savings</span></span><span class="amt">₹2,800.00</span></div>
+      <div class="entry muted"><span class="ico"><svg><use href="#swap"/></svg></span><span><span class="what">To Cash in hand</span><br><span class="meta">Transfer, not spend</span></span><span class="amt dim-t">₹1,500.00</span></div>
+      </div>
+    </div>
+    <button class="pill fab">+ Add spend</button>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<!-- Phone: add spend -->
+<figure>
+  <figcaption><b>Phone: Add spend</b><span>Amount first and large. The split is shown, not asked; change it only when needed. Shown offline.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link" style="text-decoration:none">Cancel</button><span class="dim-t" style="font-size:14px">Offline</span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title" style="text-align:center">Add spend</h2>
+      <div class="amount"><span class="amt"><span class="cur">₹</span>1,842.50</span></div>
+      <div class="chips"><span class="chip on">Groceries</span><span class="chip">Eating out</span><span class="chip">Cabs</span><span class="chip">More heads</span></div>
+      <div class="fieldset">
+        <div class="f"><span>From</span><span>Joint savings</span></div>
+        <div class="f"><span>Paid by</span><span>You</span></div>
+        <div class="f"><span>When</span><span>Today</span></div>
+        <div class="f note-f"><span>Note</span><span class="ruled">Weekly vegetables</span></div>
+      </div>
+      <div class="split"><div>You, 60%<span class="amt">₹750.00</span></div><div>Partner, 40%<span class="amt">₹500.00</span></div></div>
+      <button class="pill save">Save spend</button>
+      <p class="small-note">Saved on this phone. It syncs when you're back online.</p>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: books -->
+<figure>
+  <figcaption><b>Phone: Books</b><span>The two checks, in plain words, with an illustration in place of a stamp.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain">
+      <svg class="illo" width="200" height="120"><use href="#illo-scale"/></svg>
+      <h2 class="title" style="text-align:center">Your books balance</h2>
+      <div class="checkbox">
+        <div class="ok">Rupees match</div>
+        <div class="eq">
+          <span>Heads</span><span class="amt">₹1,20,000.00</span>
+          <span>Not yet given to a head</span><span class="amt">₹10,000.00</span>
+          <span class="total">In your accounts</span><span class="amt total">₹1,30,000.00</span>
+        </div>
+        <span class="stamp" style="right:12px;top:-16px;background:var(--sheet)">Balanced<small>7 Dec 2026</small></span>
+      </div>
+      <div class="checkbox">
+        <div class="ok">US dollars match</div>
+        <div class="eq"><span>Heads and accounts</span><span class="amt">$200.00</span></div>
+      </div>
+      <div class="owe"><p>Partner owes you <span class="amt">₹1,000.00</span></p><button class="pill">Settle up</button></div>
+      <div class="owe" style="position:relative;background:var(--sheet);box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade)"><p class="dim-t">November <span class="amt">₹3,000.00</span><br>You and Partner</p>
+        <span class="stamp" style="right:16px;top:14px;font-size:17px">Settled</span></div>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<!-- Phone: empty -->
+<figure>
+  <figcaption><b>Phone: a new household</b><span>Empty screens say what to do next, with the ironbank safe.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Parents<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain plain">
+      <div class="empty" style="position:relative">
+        <span class="sticker acc" style="left:28px;top:30px;transform:rotate(-8deg)">Fresh page!</span>
+        <svg class="illo" width="220" height="176"><use href="#illo-safe"/></svg>
+        <h2 class="title">Nothing logged yet</h2>
+        <p>Add the accounts this household uses, then log the first spend.</p>
+        <button class="pill">Add an account</button><br>
+        <button class="pill quiet">Import from a spreadsheet</button>
+      </div>
+    </div>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<!-- Phone: edit group -->
+<figure>
+  <figcaption><b>Phone: Edit group</b><span>New groups start neutral. Pick from 24 colours that sit with every accent; the icon and bar preview update as you choose.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link" style="text-decoration:none">Cancel</button><button class="link" style="text-decoration:none">Save</button></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">Edit group</h2>
+      <div class="fieldset" style="margin-top:14px">
+        <div class="f"><span>Name</span><span>Long-term</span></div>
+        <div class="f" style="display:block"><span>Colour</span>
+          <div class="gsw" role="radiogroup" aria-label="Group colour"><label class="sw none" title="Neutral (default)" style="--c:var(--c-none);--cd:var(--c-none);--on:var(--c-none)"><input type="radio" name="grp-col" aria-label="Neutral, the default"><i></i></label><label class="sw" title="Crimson" style="--c:#D63D64;--cd:#FD99A9;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Crimson"><i></i></label><label class="sw" title="Red" style="--c:#D94040;--cd:#FE9B93;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Red"><i></i></label><label class="sw" title="Tomato" style="--c:#D44A04;--cd:#FF9E7C;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Tomato"><i></i></label><label class="sw" title="Orange" style="--c:#BE6308;--cd:#FFA15C;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Orange"><i></i></label><label class="sw" title="Amber" style="--c:#AD6F0E;--cd:#F7A73B;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Amber"><i></i></label><label class="sw" title="Gold" style="--c:#9F7808;--cd:#E6B22D;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Gold"><i></i></label><label class="sw" title="Yellow" style="--c:#907F0E;--cd:#D1BC32;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Yellow"><i></i></label><label class="sw" title="Lime" style="--c:#7D8711;--cd:#B8C546;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Lime"><i></i></label><label class="sw" title="Leaf" style="--c:#5E9000;--cd:#9ACD60;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Leaf"><i></i></label><label class="sw" title="Green" style="--c:#07992A;--cd:#78D47C;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Green"><i></i></label><label class="sw" title="Emerald" style="--c:#149663;--cd:#4ED799;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Emerald"><i></i></label><label class="sw" title="Jade" style="--c:#0D947B;--cd:#1DD8B5;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Jade"><i></i></label><label class="sw" title="Teal" style="--c:#10918C;--cd:#0FD6CE;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Teal"><i></i></label><label class="sw" title="Cyan" style="--c:#0A8F9B;--cd:#23D2E2;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Cyan"><i></i></label><label class="sw" title="Sky" style="--c:#128DAA;--cd:#1DCEF8;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Sky"><i></i></label><label class="sw" title="Azure" style="--c:#0689BE;--cd:#64C7FC;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Azure"><i></i></label><label class="sw" title="Blue" style="--c:#0B81DC;--cd:#83C0FF;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Blue"><i></i></label><label class="sw" title="Cobalt" style="--c:#4575EE;--cd:#9ABAFF;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Cobalt"><i></i></label><label class="sw" title="Indigo" style="--c:#6D6AEB;--cd:#ADB3FD;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Indigo"><i></i></label><label class="sw" title="Violet" style="--c:#8A5FE2;--cd:#C0ACFD;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Violet" checked><i></i></label><label class="sw" title="Purple" style="--c:#A156D1;--cd:#D6A0FD;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Purple"><i></i></label><label class="sw" title="Plum" style="--c:#B44DBC;--cd:#EB97EF;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Plum"><i></i></label><label class="sw" title="Magenta" style="--c:#C445A2;--cd:#F992D9;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Magenta"><i></i></label><label class="sw" title="Pink" style="--c:#CF3F84;--cd:#FE94BF;--on:#FFFFFF"><input type="radio" name="grp-col" aria-label="Pink"><i></i></label></div>
+          <p class="small-note" style="text-align:left;margin:8px 0 4px">Violet. The first circle is neutral, the default for new groups.</p></div>
+      </div>
+      <p class="day">Preview</p>
+      <div class="preview"><span class="ico"><svg><use href="#t-bud"/></svg></span><span class="bar-m"><i style="width:40%"></i></span><span class="amt">₹50,000.00</span></div>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: settings -->
+<figure>
+  <figcaption><b>Phone: Settings, appearance</b><span>Light or dark follows the phone until you pick one. Twelve colours; Marigold is the default.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain">
+      <h2 class="title">Settings</h2>
+      <p class="day">Appearance</p>
+      <div class="fieldset">
+        <div class="f" style="align-items:center"><span>Light or dark</span>
+          <div class="seg" style="font-size:13px"><label><input type="radio" name="ph-theme" checked><span>System</span></label><label><input type="radio" name="ph-theme"><span>Light</span></label><label><input type="radio" name="ph-theme"><span>Dark</span></label></div></div>
+        <div class="f" style="display:block"><span>Colour</span>
+          <div style="margin:14px 0 6px"><div class="swatches grid6" role="radiogroup" aria-label="Accent colour"><label class="sw" title="Chilli" style="--c:#FF5A3C;--on:#2B0800"><input type="radio" name="ph-acc" value="chilli" aria-label="Chilli"><i></i></label><label class="sw" title="Saffron" style="--c:#FF7A1A;--on:#2B1000"><input type="radio" name="ph-acc" value="saffron" aria-label="Saffron"><i></i></label><label class="sw" title="Marigold" style="--c:#F5A300;--on:#2A1A00"><input type="radio" name="ph-acc" value="marigold" aria-label="Marigold" checked><i></i></label><label class="sw" title="Turmeric" style="--c:#F2C200;--on:#262000"><input type="radio" name="ph-acc" value="turmeric" aria-label="Turmeric"><i></i></label><label class="sw" title="Lime" style="--c:#8BD12A;--on:#142400"><input type="radio" name="ph-acc" value="lime" aria-label="Lime"><i></i></label><label class="sw" title="Parrot" style="--c:#2FCB6B;--on:#062812"><input type="radio" name="ph-acc" value="parrot" aria-label="Parrot"><i></i></label><label class="sw" title="Mint" style="--c:#14C9A0;--on:#00261E"><input type="radio" name="ph-acc" value="mint" aria-label="Mint"><i></i></label><label class="sw" title="Peacock" style="--c:#00B4C8;--on:#00262B"><input type="radio" name="ph-acc" value="peacock" aria-label="Peacock"><i></i></label><label class="sw" title="Indigo" style="--c:#5B7CFF;--on:#0A1240"><input type="radio" name="ph-acc" value="indigo" aria-label="Indigo"><i></i></label><label class="sw" title="Jamun" style="--c:#9D6BFF;--on:#170838"><input type="radio" name="ph-acc" value="jamun" aria-label="Jamun"><i></i></label><label class="sw" title="Bougainvillea" style="--c:#E048E8;--on:#2E0030"><input type="radio" name="ph-acc" value="bougainvillea" aria-label="Bougainvillea"><i></i></label><label class="sw" title="Rani pink" style="--c:#FF4D9D;--on:#2E0016"><input type="radio" name="ph-acc" value="rani" aria-label="Rani pink"><i></i></label></div></div>
+          <p class="small-note" style="text-align:left;margin:10px 0 2px">Marigold. Used for buttons, links and highlights. Category colours don't change.</p></div>
+      </div>
+      <p class="day">This phone</p>
+      <div class="fieldset">
+        <div class="f"><span>Reminders</span><span>On</span></div>
+        <div class="f" style="align-items:center"><span>Stickers</span><span class="toggle" role="img" aria-label="On"></span></div>
+        <div class="f"><span>Recovery code</span><span>Saved on 2 Dec</span></div>
+        <div class="f"><span>Export your data</span><span style="color:var(--acc-ink);font-weight:600">Due this week</span></div>
+        <div class="f"><span>Signed-in devices</span><span>3</span></div>
+      </div>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<!-- ======================= New for step 1c ======================= -->
+
+<div class="board-h"><h2>Agreed in step 1c: signing up and signing in</h2><p>Codes and addresses are placeholders; money.example stands for your server.</p></div>
+
+<!-- Laptop: landing page -->
+<figure>
+  <figcaption><b>Laptop: the landing page</b><span>What a signed-out visitor sees at the server's address. The server admin can switch it off, and then the address goes straight to sign-in. "Create an account" shows only while sign-ups are open.</span></figcaption>
+  <div class="desk solo">
+    <section class="land">
+      <div class="solo-top"><span class="mark">ironbank</span><button class="link" style="text-decoration:none">Sign in</button></div>
+      <div class="land-hero">
+        <div>
+          <h2>A money diary for your household</h2>
+          <p class="lede">Plan each month's money into heads, log spends as they happen, and see who owes whom. It's encrypted on your own devices before it reaches this server.</p>
+          <div class="row-c" style="justify-content:flex-start;margin-top:26px"><button class="pill">Create an account</button></div>
+        </div>
+        <div class="sample">
+          <p class="day">Today, 7 Dec</p>
+          <div class="entry"><span class="ico food"><svg><use href="#cart"/></svg></span><span><span class="what">Groceries</span><br><span class="meta">Joint savings</span></span><span class="amt">₹1,250.00</span></div>
+          <div class="entry"><span class="ico move"><svg><use href="#car"/></svg></span><span><span class="what">Cabs</span><br><span class="meta">Partner's card</span></span><span class="amt">₹340.00</span></div>
+          <div class="entry"><span class="ico bill"><svg><use href="#bolt"/></svg></span><span><span class="what">Electricity</span><br><span class="meta">November bill</span></span><span class="amt">₹1,900.00</span></div>
+          <span class="stamp" style="right:18px;bottom:-18px;background:var(--sheet)">Balanced<small>7 Dec 2026</small></span>
+        </div>
+      </div>
+      <div class="points">
+        <div><h3>Only your devices can read it</h3><p>Spends, budgets and notes are locked on your phone or laptop. This server keeps them but can't open them.</p></div>
+        <div><h3>Works offline</h3><p>Log a spend with no signal. It syncs when you're back online.</p></div>
+        <div><h3>Free and open source</h3><p>Anyone can read the code, or run a copy on their own server.</p></div>
+      </div>
+      <p class="land-foot">This copy of ironbank runs on money.example, set up by whoever owns that address. <button class="link" style="font-size:13px">About ironbank</button></p>
+    </section>
+  </div>
+</figure>
+
+<!-- Phone: sign up 1 -->
+<figure>
+  <figcaption><b>Phone: Sign up, 1 of 3</b><span>The phone checks the password's strength (zxcvbn-ts), since the server never sees it. The phone's name comes from the browser and can be changed.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><span class="mark-s">ironbank</span><button class="link" style="text-decoration:none">Sign in</button></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">Create your account</h2>
+      <p class="lede">On money.example</p>
+      <div class="fieldset" style="margin-top:18px">
+        <label class="tf"><span>Username</span><span class="val">yourname</span></label>
+        <label class="tf focus"><span>Password</span><span class="val"><span class="dots">••••••••••••••••••••<span class="caret s"></span></span><span class="link">Show</span></span>
+          <span class="meter"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span><span class="strength">Strong. It would take centuries to guess.</span></label>
+        <label class="tf"><span>Name for this phone</span><span class="val">Phone</span></label>
+      </div>
+      <p class="help">Your password never leaves this phone. Nobody can reset it and open your data, not even whoever runs this server. That's what the recovery code on the next page is for.</p>
+      <button class="pill wide" style="margin-top:18px">Next</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: sign up 2 -->
+<figure>
+  <figcaption><b>Phone: Sign up, 2 of 3</b><span>The recovery code can't be skipped. The groups are numbered because the next page asks for two of them.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link" style="text-decoration:none">Back</button><span class="dim-t" style="font-size:14px">2 of 3</span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">Your recovery code</h2>
+      <p class="lede">If you forget your password and have no other device, this code is the only way back to your data.</p>
+      <div class="code">
+        <b>7KQM<small>1</small></b><b>2XRD<small>2</small></b><b>9FPA<small>3</small></b><b>4WNE<small>4</small></b>
+        <b>H3TB<small>5</small></b><b>6CJS<small>6</small></b><b>8VGZ<small>7</small></b><b>5YMR<small>8</small></b>
+      </div>
+      <div class="row-c"><button class="pill quiet">Copy</button><button class="pill quiet">Save as a file</button></div>
+      <div class="check"><span class="box on"></span><span>I've saved it somewhere safe, like a password manager or on paper</span></div>
+      <button class="pill wide" style="margin-top:18px">Next</button>
+      <p class="small-note">You can see it again later, in Settings.</p>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: sign up 3 -->
+<figure>
+  <figcaption><b>Phone: Sign up, 3 of 3</b><span>Two groups, picked at random, prove the code was saved. Then the account and its personal workspace are made, and the app opens on the empty Log.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link" style="text-decoration:none">Back</button><span class="dim-t" style="font-size:14px">3 of 3</span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">Check your code</h2>
+      <p class="lede">Type two groups from your recovery code, to be sure it's saved.</p>
+      <div class="groups"><label>Group 3<span class="cell">9FPA</span></label><label>Group 6<span class="cell focus">6C<span class="caret s"></span></span></label></div>
+      <button class="pill wide" style="margin-top:26px">Finish</button>
+      <p class="center" style="margin-top:14px"><button class="link">Show the code again</button></p>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: sign in -->
+<figure>
+  <figcaption><b>Phone: Sign in</b><span>Shown after a session expired. A device signed out from another one says instead: "This phone was signed out from another of your devices, and what was saved on it was erased." "Forgot your password?" explains the two ways back: a passkey, or a reset link from whoever runs the server.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><span class="mark-s">ironbank</span><span class="dim-t" style="font-size:14px">money.example</span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">Sign in</h2>
+      <div class="notice"><span class="dot next"></span><p>You were signed out after a long time away. What's saved on this phone is still here.</p></div>
+      <div class="fieldset" style="margin-top:16px">
+        <label class="tf"><span>Username</span><span class="val">yourname</span></label>
+        <label class="tf focus"><span>Password</span><span class="val"><span class="dots">••••••••••••<span class="caret s"></span></span><span class="link">Show</span></span></label>
+      </div>
+      <button class="pill wide" style="margin-top:16px">Sign in</button>
+      <button class="pill quiet wide"><svg><use href="#key"/></svg>Sign in with a passkey</button>
+      <p class="center" style="margin:16px 0 0"><button class="link">Forgot your password?</button></p>
+      <p class="small-note">New here? <button class="link">Create an account</button></p>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: reset link -->
+<figure>
+  <figcaption><b>Phone: Sign in with a reset link</b><span>The one-time link the server admin prints from the console. It sets a new password, but data stays locked until a device approves this one or the recovery code is used. Shown with a password that's too weak.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><span class="mark-s">ironbank</span><span class="dim-t" style="font-size:14px">money.example</span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">Choose a new password</h2>
+      <p class="lede">Whoever runs money.example made this link for you. It works once.</p>
+      <div class="fieldset" style="margin-top:18px">
+        <label class="tf focus"><span>New password</span><span class="val"><span class="dots">•••••••••<span class="caret s"></span></span><span class="link">Show</span></span>
+          <span class="meter weak"><i class="on"></i><i class="on"></i><i></i><i></i></span><span class="strength">Too easy to guess. Add another word or two.</span></label>
+        <label class="tf"><span>Name for this phone</span><span class="val">Phone</span></label>
+      </div>
+      <p class="help">Your data stays locked until you approve this phone from another of your devices, or use your recovery code. After that, this password unlocks it too.</p>
+      <button class="pill wide" style="margin-top:18px">Set password and sign in</button>
+    </div>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Unlocking a device, and your devices</h2><p>A password sign-in unlocks straight away. After a passkey sign-in or a reset link, the device is signed in but locked until another device approves it or the recovery code is used.</p></div>
+
+<!-- Laptop: unlock by approval -->
+<figure>
+  <figcaption><b>Laptop: Unlock, waiting for approval</b><span>A phone that's already unlocked scans the code with its camera, or types the code in the app. Typing always works; on an iPhone with ironbank on the Home Screen, the camera opens Safari, which isn't signed in.</span></figcaption>
+  <div class="desk solo">
+    <section class="main plain"><div class="inner">
+      <div class="solo-top"><span class="mark">ironbank</span><span class="dim-t" style="font-size:14px">Signed in as yourname. <button class="link" style="font-size:14px">Sign out</button></span></div>
+      <h2 class="title" style="margin-top:44px">Unlock this laptop</h2>
+      <p class="lede">You're signed in. To open your data here, approve this laptop from a device that's already unlocked.</p>
+      <div class="pair">
+        <div class="qr" data-seed="7" role="img" aria-label="QR code for approving this laptop"></div>
+        <div>
+          <p>Scan this with your phone's camera.</p>
+          <p class="dim-t" style="margin-top:14px">Or, on that device, go to Settings, then Signed-in devices, then Approve a new device, and type:</p>
+          <div class="code c3 flat"><b>R4TN</b><b>8KPW</b><b>2HQX</b><b>7MDA</b><b>3FZC</b><b>9BVE</b></div>
+        </div>
+      </div>
+      <p class="wait"><i></i>Waiting for approval</p>
+      <p class="center" style="margin-top:20px"><button class="link">Use your recovery code instead</button></p>
+    </div></section>
+  </div>
+</figure>
+
+<!-- Phone: unlock with recovery code -->
+<figure>
+  <figcaption><b>Phone: Unlock with the recovery code</b><span>For when no other device is at hand. The code is forgiving about spaces, dashes and case.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link" style="text-decoration:none">Back</button><span class="dim-t" style="font-size:14px">yourname</span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">Unlock with your recovery code</h2>
+      <p class="lede">The 32-character code you saved when you signed up.</p>
+      <label class="field-l">Recovery code<span class="cell long focus">7KQM 2XRD 9FPA 4WNE H3TB 6C<span class="caret s"></span></span></label>
+      <p class="help">Spaces, dashes and capitals don't matter.</p>
+      <button class="pill wide" style="margin-top:22px">Unlock</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: approve, from a scanned code -->
+<figure>
+  <figcaption><b>Phone: Approve a new device</b><span>Opened by scanning the laptop's code. Approving is one step, so the device's name shows once it's approved: "Approved: Laptop (Firefox)".</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link" style="text-decoration:none">Cancel</button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">Approve a new device?</h2>
+      <p class="body-t">A device signed in as yourname is waiting. Approving gives it your key: it can then read everything you can, in every workspace.</p>
+      <p class="body-t dim-t">Only approve a device you're holding or can see. If you didn't just sign in somewhere, don't approve it, and change your password.</p>
+      <button class="pill wide" style="margin-top:22px">Approve</button>
+      <button class="pill quiet wide">Don't approve</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Laptop: devices, approving by typed code -->
+<figure>
+  <figcaption><b>Laptop: Signed-in devices, approving by code</b><span>Settings sits at the foot of the sidebar. The dialog names the device once it's approved. Signing a device out, or reporting it lost, asks for the password first.</span></figcaption>
+  <div class="desk">
+    <aside class="side">
+      <button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button>
+      <span class="nav">Log <kbd>1</kbd></span>
+      <span class="nav">Budget <kbd>2</kbd></span>
+      <span class="nav">Books <kbd>3</kbd></span>
+      <span class="nav">Members <kbd>4</kbd></span>
+      <span class="grow"></span>
+      <span class="nav on" style="margin-bottom:8px">Settings</span>
+      <span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span>
+    </aside>
+    <section class="main"><div class="inner">
+      <div class="head-row">
+        <div><h2 class="title">Signed-in devices</h2><p class="lede">Everywhere you're signed in as yourname</p></div>
+        <button class="pill">Approve a new device</button>
+      </div>
+      <div class="diary" style="margin-top:18px">
+        <div class="mem"><span class="face dev"><svg><use href="#d-laptop"/></svg></span><span><span class="what">Laptop (Firefox)</span><span class="tag">This one</span><br><span class="meta">Signed in 2 Dec</span></span><span></span></div>
+        <div class="mem"><span class="face dev"><svg><use href="#d-phone"/></svg></span><span><span class="what">Phone</span><br><span class="meta">Last used today</span></span><span class="acts"><button class="link">Sign out</button><button class="link danger">Report lost</button></span></div>
+        <div class="mem"><span class="face dev"><svg><use href="#d-tablet"/></svg></span><span><span class="what">Tablet (Safari)</span><br><span class="meta">Waiting for approval, since 1 minute ago</span></span><span class="acts"><button class="link">Sign out</button></span></div>
+        <div class="mem"><span class="face dev"><svg><use href="#d-tablet"/></svg></span><span><span class="what">Old tablet</span><br><span class="meta">Last used 3 months ago</span></span><span class="acts"><button class="link">Sign out</button><button class="link danger">Report lost</button></span></div>
+      </div>
+    </div></section>
+    <div class="veil"></div>
+    <div class="dialog" role="dialog" aria-label="Approve a new device">
+      <h2 class="title">Approve a new device</h2>
+      <p class="body-t dim-t">Type the code shown on the new device.</p>
+      <span class="cell long focus" style="margin-top:14px">R4TN 8KPW 2HQX 7MDA 3FZC 9BVE<span class="caret s"></span></span>
+      <p class="help">Approving gives it your key. It can then read everything you can, in every workspace.</p>
+      <div class="row-c"><button class="pill quiet">Cancel <kbd>Esc</kbd></button><button class="pill">Approve <kbd>Enter</kbd></button></div>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: report lost -->
+<figure>
+  <figcaption><b>Phone: Report a device lost</b><span>"Sign out" alone is for a device you still have: it's signed out, and erases what it saved the next time it connects, including changes it hadn't synced. Reporting it lost also replaces your keys. A new recovery code is shown next, as at sign-up.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain">
+      <h2 class="title">Signed-in devices</h2>
+      <div class="diary" style="margin-top:10px">
+        <div class="mem"><span class="face dev"><svg><use href="#d-phone"/></svg></span><span><span class="what">Phone</span><br><span class="meta">This one</span></span><span></span></div>
+        <div class="mem"><span class="face dev"><svg><use href="#d-tablet"/></svg></span><span><span class="what">Old tablet</span><br><span class="meta">Last used 3 months ago</span></span><span></span></div>
+      </div>
+    </div>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Report Old tablet lost?</h2>
+      <p class="body-t">It's signed out at once. Your keys are replaced, and every workspace you're in gets new keys, so it can't read anything added from now on.</p>
+      <p class="body-t dim-t">What it saved before stays on it. Your other devices will ask you to unlock them again, and you'll get a new recovery code.</p>
+      <div class="fieldset" style="margin-top:14px"><label class="tf focus"><span>Your password, to lock your new keys</span><span class="val"><span class="dots">••••••••••••<span class="caret s"></span></span><span class="link">Show</span></span></label></div>
+      <button class="pill danger wide" style="margin-top:16px">Report lost and replace keys</button>
+      <button class="pill quiet wide">Cancel</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: settings, sign-in and security -->
+<figure>
+  <figcaption><b>Phone: Settings, signing in and safety</b><span>Below Appearance and This phone on the agreed Settings screen. Passkeys sign in but don't unlock data in v1, so the note says what they do.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain">
+      <h2 class="title">Settings</h2>
+      <p class="day">Signing in</p>
+      <div class="fieldset">
+        <div class="f"><span>Username</span><span>yourname</span></div>
+        <div class="f"><span>Password</span><button class="link">Change</button></div>
+        <div class="f"><span style="display:flex;gap:8px;align-items:center;color:var(--ink)"><svg width="18" height="18" style="color:var(--ink-2)"><use href="#key"/></svg>iCloud Keychain</span><span class="dim-t" style="white-space:nowrap">Added 2 Dec</span></div>
+        <div class="f"><button class="link">Add a passkey</button></div>
+      </div>
+      <p class="help">A passkey signs you in. To open your data on a new device, you'll still approve it from another device or use your recovery code.</p>
+      <p class="day">Keeping your data safe</p>
+      <div class="fieldset">
+        <div class="f"><span>Recovery code</span><span style="display:flex;gap:16px"><button class="link">View</button><button class="link">Replace</button></span></div>
+        <div class="f"><span>Signed-in devices</span><span>3</span></div>
+      </div>
+      <button class="pill quiet wide" style="margin-top:18px">Sign out of this phone</button>
+      <p class="small-note">Anything not yet synced is sent first. Then what's saved on this phone is erased; everything synced stays on the server.</p>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<!-- Phone: signing out with unsynced changes -->
+<figure>
+  <figcaption><b>Phone: Signing out with changes not yet synced</b><span>Signing out first sends anything waiting. Only if something can't be sent, offline for example, does it ask before erasing it.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="dim-t" style="font-size:14px">Offline</span></div>
+    <div class="pmain">
+      <h2 class="title">Settings</h2>
+      <p class="day">Keeping your data safe</p>
+      <div class="fieldset"><div class="f"><span>Recovery code</span><span class="link">View</span></div></div>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">2 changes haven't synced</h2>
+      <p class="body-t">They're only on this phone: a spend in Home and one in Personal. Signing out now erases them.</p>
+      <p class="body-t dim-t">Go back online and they'll sync on their own. Then sign out.</p>
+      <button class="pill wide" style="margin-top:18px">Stay signed in</button>
+      <button class="pill danger wide">Sign out and erase them</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: confirm it's you -->
+<figure>
+  <figcaption><b>Phone: Confirm it's you</b><span>Before a sensitive action, such as viewing the recovery code, changing someone's role or signing a device out. Once confirmed, it doesn't ask again for 5 minutes.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain">
+      <h2 class="title">Settings</h2>
+      <p class="day">Keeping your data safe</p>
+      <div class="fieldset"><div class="f"><span>Recovery code</span><span class="link">View</span></div></div>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Confirm it's you</h2>
+      <p class="body-t dim-t">Viewing your recovery code needs your password.</p>
+      <div class="fieldset" style="margin-top:14px"><label class="tf focus"><span>Password</span><span class="val"><span class="dots">••••••••••••<span class="caret s"></span></span><span class="link">Show</span></span></label></div>
+      <button class="pill wide" style="margin-top:16px">Confirm</button>
+      <button class="pill quiet wide"><svg><use href="#key"/></svg>Use a passkey instead</button>
+    </div>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Members and joining</h2><p>Each member picks the name others see in each workspace. Until they do, their username shows, marked as one, because the server could relabel usernames.</p></div>
+
+<!-- Laptop: members -->
+<figure>
+  <figcaption><b>Laptop: Members</b><span>Earners see the invite button and can change roles. Click a member for their role and fingerprint.</span></figcaption>
+  <div class="desk">
+    <aside class="side">
+      <button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button>
+      <span class="nav">Log <kbd>1</kbd></span>
+      <span class="nav">Budget <kbd>2</kbd></span>
+      <span class="nav">Books <kbd>3</kbd></span>
+      <span class="nav on">Members <kbd>4</kbd></span>
+      <span class="grow"></span>
+      <span class="nav" style="margin-bottom:8px">Settings</span>
+      <span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span>
+    </aside>
+    <section class="main"><div class="inner">
+      <div class="head-row">
+        <div><h2 class="title">Members</h2><p class="lede">Home, a household</p></div>
+        <button class="pill">Invite someone <kbd>I</kbd></button>
+      </div>
+      <div class="diary" style="margin-top:14px">
+        <div class="mem"><span class="face me">Y</span><span><span class="what">Your name</span><span class="tag">You</span><br><span class="meta">Earner</span></span><button class="link" style="font-size:14px">Change your name</button></div>
+        <div class="mem"><span class="face">P</span><span><span class="what">Partner</span><br><span class="meta">Earner</span></span><span></span></div>
+        <div class="mem"><span class="face">H</span><span><span class="what">housemate_1</span><span class="tag">Username</span><br><span class="meta">Spender. Hasn't picked a name in Home yet</span></span><span></span></div>
+        <div class="mem"><span class="face">S</span><span><span class="what">Sibling</span><br><span class="meta">Viewer</span></span><span></span></div>
+      </div>
+      <div class="grp roles"><h3>Roles</h3>
+        <div class="head"><span class="what">Earner</span><span class="amt">2 people</span><span class="kind">Everything, including members, roles and income</span></div>
+        <div class="head"><span class="what">Spender</span><span class="amt">1 person</span><span class="kind">Adds, edits and deletes spends and refunds</span></div>
+        <div class="head"><span class="what">Viewer</span><span class="amt">1 person</span><span class="kind">Sees everything, changes nothing</span></div>
+        <div class="head"><span class="what">Adds spends</span><span class="amt">Nobody yet</span><span class="kind">Your own role: adds spends and refunds, can't edit or delete them</span></div>
+        <div class="head"><button class="link" style="justify-self:start">Make a role</button></div>
+      </div>
+    </div></section>
+  </div>
+</figure>
+
+<!-- Phone: invite -->
+<figure>
+  <figcaption><b>Phone: Invite someone</b><span>The role is picked first, from the same list as on a member's page; this is the link it makes. It works for one person, for 7 days.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain">
+      <h2 class="title">Members</h2>
+      <div class="diary" style="margin-top:10px">
+        <div class="mem"><span class="face me">Y</span><span><span class="what">Your name</span><span class="tag">You</span><br><span class="meta">Earner</span></span><span></span></div>
+        <div class="mem"><span class="face">P</span><span><span class="what">Partner</span><br><span class="meta">Earner</span></span><span></span></div>
+      </div>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Invite someone to Home</h2>
+      <div class="fieldset" style="margin-top:14px">
+        <div class="f"><span>Joins as</span><span>Spender <button class="link" style="margin-left:10px">Change</button></span></div>
+        <div class="f" style="display:block"><span>Invite link</span><span class="cell long" style="font:15px/1.4 var(--body);letter-spacing:0;color:var(--ink-2);margin:8px 0 2px">money.example/join/5f1c9a20…</span></div>
+      </div>
+      <div class="row-c" style="margin-top:14px"><button class="pill">Share link</button><button class="pill quiet">Copy</button></div>
+      <p class="help" style="text-align:center">Works for one person until 14 Dec. Send it privately: whoever has it can ask to join. An earner's device lets them in the next time it syncs.</p>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: a member -->
+<figure>
+  <figcaption><b>Phone: A member</b><span>Changing a role asks for the password first. The fingerprint is optional: two people compare it in person to be sure the account is really theirs.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain"><h2 class="title">Members</h2></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+    <div class="veil"></div>
+    <div class="psheet">
+      <div style="display:flex;gap:14px;align-items:center"><span class="face" style="width:48px;height:48px;font-size:22px">P</span><div><h2 class="title">Partner</h2><p class="lede" style="margin:0">Earner in Home</p></div></div>
+      <p class="day">Role</p>
+      <div class="fieldset">
+        <div class="opt-r"><span class="radio on"></span><b>Earner</b><span>Everything, including members and income</span></div>
+        <div class="opt-r"><span class="radio"></span><b>Spender</b><span>Spends and refunds</span></div>
+        <div class="opt-r"><span class="radio"></span><b>Viewer</b><span>Sees everything, changes nothing</span></div>
+        <div class="opt-r"><span class="radio"></span><b>Adds spends</b><span>Your own role</span></div>
+      </div>
+      <p class="day">Fingerprint</p>
+      <div class="code fp"><b>4821</b><b>0937</b><b>5512</b><b>7764</b><b>3308</b><b>1195</b><b>6640</b><b>2873</b></div>
+      <p class="help">Matches what Partner sees under their own name? Then this is really Partner's account.</p>
+      <p style="margin:18px 0 0"><button class="link danger">Remove Partner from Home</button></p>
+      <p class="help">Home then gets new keys, so Partner can't read anything added after.</p>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: join by invite -->
+<figure>
+  <figcaption><b>Phone: Join by invite</b><span>The household's name is encrypted, so it can't show until you're in. "Invite checked" means the invite really belongs to the workspace the link names. Signed out, this page asks you to sign in or sign up first, then comes back.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><span class="mark-s">ironbank</span><span class="dim-t" style="font-size:14px">yourname</span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">Join a household</h2>
+      <div class="checkbox">
+        <p class="ok-line"><svg><use href="#tick"/></svg>Invite checked</p>
+        <p class="body-t">You're invited to join a household as a <b>spender</b>.</p>
+        <p class="body-t dim-t">Spenders add, edit and delete spends and refunds. Everyone in a household sees all of it.</p>
+        <p class="body-t dim-t">You'll see its name and members once you're in.</p>
+      </div>
+      <button class="pill wide" style="margin-top:20px">Ask to join</button>
+      <p class="small-note">Joining as yourname. <button class="link">Not you?</button></p>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: waiting to be let in -->
+<figure>
+  <figcaption><b>Phone: Waiting to be let in</b><span>Nobody has to approve by hand: an earner's device checks the request and lets you in the next time it syncs. The household also shows as waiting in the workspace list.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain plain">
+      <div class="empty">
+        <svg class="illo" width="220" height="176"><use href="#illo-safe"/></svg>
+        <h2 class="title">Waiting to be let in</h2>
+        <p>You asked to join a household as a spender. You'll be let in the next time one of its earners opens ironbank.</p>
+        <p>You can close this. The household appears in your workspaces once you're in.</p>
+        <button class="pill quiet">Back to Personal</button>
+      </div>
+    </div>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Workspaces, and when something's off</h2><p>Every device checks every change the server sends. When something doesn't check out, that workspace stops syncing and says why; the others carry on.</p></div>
+
+<!-- Phone: workspace switcher -->
+<figure>
+  <figcaption><b>Phone: Workspaces</b><span>Opened from the name at the top. Every state a workspace can be in is shown at once here; usually all of them are fine. Anyone can start a household.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain"><h2 class="title">Log</h2></div>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+    <div class="veil"></div>
+    <div class="psheet" style="padding-left:12px;padding-right:12px">
+      <h2 class="title" style="padding:0 8px">Workspaces</h2>
+      <div style="margin-top:10px">
+        <div class="ws-row"><span class="avatar">P</span><span><span class="what">Personal</span><br><span class="meta">Just you</span></span><span></span></div>
+        <div class="ws-row cur"><span class="avatar">H</span><span><span class="what">Home</span><br><span class="meta">Household, with Partner, housemate_1 and Sibling</span></span><svg width="18" height="18" style="color:var(--acc-ink)"><use href="#tick"/></svg></div>
+        <div class="ws-row"><span class="avatar">P</span><span><span class="what">Parents</span><br><span class="meta bad">Can't verify. Syncing stopped</span></span><span></span></div>
+        <div class="ws-row"><span class="avatar">C</span><span><span class="what">Trip</span><br><span class="meta next">Needs a newer ironbank. Reload to update</span></span><span></span></div>
+        <div class="ws-row gone"><span class="avatar">O</span><span><span class="what">Previous home</span><br><span class="meta">Not on the server any more. Your copy is kept</span></span><span></span></div>
+        <div class="ws-row asked"><span class="avatar">?</span><span><span class="what">A household</span><br><span class="meta">Asked to join. Waiting to be let in</span></span><span></span></div>
+      </div>
+      <button class="pill quiet wide" style="margin-top:14px"><svg><use href="#plus"/></svg>New household</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: can't verify -->
+<figure>
+  <figcaption><b>Phone: A workspace that can't be verified</b><span>The saved copy stays readable. "Check again" downloads the log afresh and re-checks it. Removing it only clears this device.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Parents<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain plain" style="padding-bottom:90px">
+      <div class="checkbox" style="margin-top:22px">
+        <span class="stamp" style="--st:var(--over);right:14px;top:-18px;background:var(--sheet)">Can't verify</span>
+        <h2 class="title" style="font-size:28px;margin-top:6px">Syncing Parents stopped</h2>
+        <p class="body-t">The server sent changes to Parents that don't check out. What's saved on this phone is as it was before.</p>
+      </div>
+      <p class="day">What didn't check out</p>
+      <div class="fieldset">
+        <div class="f"><span style="color:var(--ink)">Change 214 was altered after it was signed</span></div>
+        <div class="f"><span style="color:var(--ink)">The log skips from change 214 to 219</span></div>
+      </div>
+      <p class="help">This can mean the server was tampered with, or restored from an old backup. Tell whoever runs money.example, and send them these details.</p>
+      <div class="row-c" style="margin-top:16px"><button class="pill">Check again</button><button class="pill quiet">Copy details</button></div>
+      <p class="center" style="margin:16px 0 0"><button class="link danger">Remove Parents from this phone</button></p>
+    </div>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<!-- Phone: notices -->
+<figure>
+  <figcaption><b>Phone: Small notices</b><span>Stacked here only to show them together; one or two at a time in practice. While the app opens, the top bar reads "Checking for changes" until the first sync.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="dim-t" style="font-size:14px">Checking for changes</span></div>
+    <div class="pmain">
+      <h2 class="title">Log</h2>
+      <div class="notice"><span class="dot next"></span><p>A new version of ironbank is ready.</p><button class="link">Reload</button></div>
+      <div class="notice"><span class="dot"></span><p>Your keys were replaced from another device. Unlock this phone again to keep going.</p><button class="link">Unlock</button></div>
+      <div class="notice"><span class="dot next"></span><p>Offline. Showing what's saved on this phone.</p></div>
+      <div class="notice"><span class="dot next"></span><p>Trip needs a newer ironbank to keep syncing.</p><button class="link">Reload</button></div>
+      <div class="notice"><span class="dot next"></span><p>Add ironbank to your Home Screen to get reminders on this iPhone.</p><button class="link">How</button></div>
+      <div class="notice"><span class="dot"></span><p>One change you made offline wasn't allowed any more.</p><button class="link">Review</button></div>
+    </div>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 1c: app lock</h2><p>Optional, and set on each device. It covers the app until a PIN or your face or fingerprint; it doesn't encrypt what's saved on the device, and Settings says so.</p></div>
+
+<!-- Phone: app lock settings -->
+<figure>
+  <figcaption><b>Phone: Settings, app lock</b><span>Under This phone, since each device has its own lock. "Lock after" is set per device, 5 minutes away by default; the app also locks every time it opens.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain">
+      <h2 class="title">Settings</h2>
+      <p class="day">This phone</p>
+      <div class="fieldset">
+        <div class="f" style="align-items:center"><span>App lock</span><span class="toggle" role="img" aria-label="On"></span></div>
+        <div class="f" style="display:block"><span>Unlock with</span>
+          <div class="opt-r" style="margin-top:6px"><span class="radio on"></span><b>Face or fingerprint</b><span>Through a passkey on this phone. The PIN still works</span></div>
+          <div class="opt-r"><span class="radio"></span><b>PIN only</b><span>6 digits</span></div></div>
+        <div class="f"><span>PIN</span><button class="link">Change</button></div>
+        <div class="f"><span>Lock after</span><span>5 minutes away <button class="link" style="margin-left:8px">Change</button></span></div>
+      </div>
+      <p class="help">The lock covers the app on this phone. It doesn't encrypt what's saved here: that's protected by the phone's own lock.</p>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<!-- Phone: choose a PIN -->
+<figure>
+  <figcaption><b>Phone: Choosing a PIN</b><span>Typed twice; the second time says "Type it again". Turning the lock on asks for the password first.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link" style="text-decoration:none">Cancel</button><span class="dim-t" style="font-size:14px">1 of 2</span></div>
+    <div class="pmain plain center" style="padding-bottom:24px">
+      <h2 class="title" style="margin-top:20px">Choose a PIN</h2>
+      <p class="lede">6 digits, for this phone only.</p>
+      <div class="pin"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i></div>
+      <div class="keys"><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b class="plain"></b><b>0</b><b class="plain">Delete</b></div>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: locked -->
+<figure>
+  <figcaption><b>Phone: Locked</b><span>On opening, and after 5 minutes away. Face or fingerprint is offered first when it's set up; the key at the bottom left asks for it again.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><span class="mark-s">ironbank</span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain plain center" style="padding-bottom:24px">
+      <h2 class="title" style="margin-top:20px">Locked</h2>
+      <p class="lede">Enter your PIN.</p>
+      <div class="pin"><i class="on"></i><i class="on"></i><i></i><i></i><i></i><i></i></div>
+      <p class="wrong">Wrong PIN. 2 tries left, then your password.</p>
+      <div class="keys"><b>1</b><b>2</b><b>3</b><b>4</b><b>5</b><b>6</b><b>7</b><b>8</b><b>9</b><b class="plain"><svg><use href="#key"/></svg></b><b>0</b><b class="plain">Delete</b></div>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: too many wrong PINs -->
+<figure>
+  <figcaption><b>Phone: After 5 wrong PINs</b><span>The password takes over. It unlocks the app and lets you choose a new PIN; nothing is erased.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><span class="mark-s">ironbank</span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title" style="margin-top:20px">Enter your password</h2>
+      <p class="lede">That was 5 wrong PINs. Your account password unlocks the app instead.</p>
+      <div class="fieldset" style="margin-top:18px"><label class="tf focus"><span>Password for yourname</span><span class="val"><span class="dots">••••••••••••<span class="caret s"></span></span><span class="link">Show</span></span></label></div>
+      <button class="pill wide" style="margin-top:18px">Unlock</button>
+      <p class="small-note">You'll choose a new PIN next.</p>
+    </div>
+  </div>
+</figure>
+
+</main>
+
+<script>
+const b = document.body, dark = matchMedia("(prefers-color-scheme: dark)");
+const names = {"chilli": "Chilli", "saffron": "Saffron", "marigold": "Marigold", "turmeric": "Turmeric", "lime": "Lime", "parrot": "Parrot", "mint": "Mint", "peacock": "Peacock", "indigo": "Indigo", "jamun": "Jamun", "bougainvillea": "Bougainvillea", "rani": "Rani pink"};
+let mode = "system";
+const applyTheme = () => { document.documentElement.dataset.theme = mode === "system" ? (dark.matches ? "dark" : "light") : mode; };
+dark.addEventListener("change", applyTheme);
+document.querySelectorAll('input[name="theme"]').forEach(r => r.addEventListener("change", () => { mode = r.value; applyTheme(); }));
+document.querySelectorAll('input[name="acc"]').forEach(r => r.addEventListener("change", () => {
+  b.dataset.accent = r.value;
+  document.getElementById("acc-name").textContent = "Colour: " + names[r.value];
+}));
+applyTheme();
+// A QR-shaped placeholder: three finder squares and seeded random modules. Not a real, scannable code.
+document.querySelectorAll(".qr").forEach(el => {
+  const n = 25;
+  let s = +el.dataset.seed || 1, d = "";
+  const rnd = () => (s = (s * 1103515245 + 12345) % 2147483648) / 2147483648;
+  const finder = (x, y) => x < 8 && y < 8 || x >= n - 8 && y < 8 || x < 8 && y >= n - 8;
+  for (let y = 0; y < n; y++) for (let x = 0; x < n; x++) if (!finder(x, y) && rnd() < .5) d += `M${x} ${y}h1v1h-1z`;
+  for (const [x, y] of [[0, 0], [n - 7, 0], [0, n - 7]]) d += `M${x} ${y}h7v7h-7zM${x + 1} ${y + 1}v5h5v-5zM${x + 2} ${y + 2}h3v3h-3z`;
+  el.innerHTML = `<svg viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges"><path fill="#1F1D1A" fill-rule="evenodd" d="${d}"/></svg>`;
+});
+</script>
+</body>
+</html>

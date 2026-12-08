@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 120" aria-hidden="true">
+  <path class="blob" fill="#FFEFCF" d="M30 60c4-26 40-44 76-40s66 18 66 44-30 46-74 46-72-22-68-50z"/>
+  <g class="ink" fill="none" stroke="#1F1D1A" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M100 26v68M76 98h48M52 38h96"/>
+    <circle class="coin" fill="#FFC53D" cx="100" cy="26" r="5"/>
+    <path d="M52 38l-16 30M52 38l16 30M148 38l-16 30M148 38l16 30"/>
+    <path class="t-green" fill="#DDF7DC" d="M32 68h40a20 12 0 0 1-40 0z"/>
+    <path class="t-violet" fill="#EFECFE" d="M128 68h40a20 12 0 0 1-40 0z"/>
+  </g>
+</svg>
