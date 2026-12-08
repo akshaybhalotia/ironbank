@@ -85,24 +85,29 @@ def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_k
     `joined`: members (user id bytes) let in by a `join` in this batch."""
     if wrapped_keys and requester is None:
         raise Rejected(index, "keys need a signed-in sender", "not_allowed")
+    ids = {user_id for _, user_id, _ in wrapped_keys}
+    known = set(User.objects.filter(id__in=ids).values_list("id", flat=True))
+    have = set(WrappedKey.objects.filter(workspace=workspace, user_id__in=ids).values_list("epoch", "user_id"))
+    new = {}
     for epoch, user_id, sealed in wrapped_keys:
         member = state.members.get(user_id.bytes)
         if not member or not member.active or epoch > state.epoch:
             raise Rejected(index, "keys can only be wrapped for current members and existing epochs", "not_a_member")
-        if not User.objects.filter(id=user_id).exists():
+        if user_id not in known:
             raise Rejected(index, "unknown user", "not_a_member")
-        existing = WrappedKey.objects.filter(workspace=workspace, epoch=epoch, user_id=user_id)
+        held = (epoch, user_id) in have or (epoch, user_id) in new
         if user_id != requester:
-            # An earner hands keys to others (create, admit, rotate), but never replaces someone's existing copy.
+            # An earner hands keys to others (create, admit, rotate), but never replaces someone's existing copy...
             if not state.is_earner(requester.bytes):
                 raise Rejected(index, "only earners can hand out workspace keys", "earners_only")
-            if existing.exists() and user_id.bytes not in joined:
+            if held and user_id.bytes not in joined:
                 raise Rejected(index, "that member already has this key", "duplicate_id")
-            # A former member let in again: their old copy is sealed to keys they may no longer have.
-            WrappedKey.objects.update_or_create(workspace=workspace, epoch=epoch, user_id=user_id, defaults={"sealed": sealed})
+        if (epoch, user_id) in have:
+            # ...except a former member's, let in again; and your own you may replace, e.g. after replacing your keys (D7).
+            WrappedKey.objects.filter(workspace=workspace, epoch=epoch, user_id=user_id).update(sealed=sealed)
         else:
-            # Your own copy you may replace, e.g. after replacing your keys (D7).
-            WrappedKey.objects.update_or_create(workspace=workspace, epoch=epoch, user_id=user_id, defaults={"sealed": sealed})
+            new[epoch, user_id] = WrappedKey(workspace=workspace, epoch=epoch, user_id=user_id, sealed=sealed)
+    WrappedKey.objects.bulk_create(new.values())
 
 
 def _check_rules_version(envelope: bytes):
@@ -125,11 +130,10 @@ def _check_keys_complete(state: projection.State, wrapped_keys, joined: set, rot
         raise Rejected(index, "a rotation must give every member the new key", "keys_incomplete")
 
 
-def check_queued(workspace_id: uuid.UUID, e: Incoming) -> projection.Change:
-    """Check a change to be released later as if it were appended now. It's checked again at release."""
+def check_queued(workspace: Workspace, state: projection.State, e: Incoming) -> projection.Change:
+    """Check a change to be released later as if it were appended now. It's checked again at release. `state` is
+    current_state(workspace), worked out once for the whole batch."""
     _check_rules_version(e.body)
-    workspace = Workspace.objects.get(id=workspace_id)
-    state = current_state(workspace)
     return projection.check_change(
         state, e.body, e.nonce or b"", e.ciphertext or b"", e.signature, workspace.last_seq + 1, 0, queued=True
     )
@@ -204,7 +208,8 @@ def append(
             seqs.append(seq)
         workspace.last_seq = seq
         workspace.save(update_fields=["last_seq"])
-        _sync_memberships(workspace, state)
+        if any(e.kind == LogEntry.CONTROL for e in entries):  # only control entries change membership
+            _sync_memberships(workspace, state)
         _side_effects(workspace, entries)
         live.publish_after_commit(workspace.id, seq)
         bodies = [wire.decode(e.body) for e in entries if e.kind == LogEntry.CONTROL]

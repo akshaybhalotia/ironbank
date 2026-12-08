@@ -130,7 +130,8 @@ MAX_QUEUE_AHEAD = timedelta(days=366)  # devices queue 60 days ahead (protocol.m
 @api(methods=("POST",))
 def queue(request, workspace_id):
     """Queue occurrences of a recurring rule. Each is a fully signed change with no device_seq (protocol.md)."""
-    _membership(request, workspace_id)
+    workspace = _membership(request, workspace_id).workspace
+    state = wslog.current_state(workspace)  # once for the batch, not per item
     items = field(request.data, "items", list)
     rows = []
     for i, item in enumerate(items):
@@ -140,7 +141,7 @@ def queue(request, workspace_id):
             raise ApiError(400, "entry_rejected", "only changes can be queued", index=i)
         _only_own(request, [e])
         try:
-            change = wslog.check_queued(workspace_id, e)
+            change = wslog.check_queued(workspace, state, e)
         except (projection.Invalid, wire.WireError) as err:
             raise wslog.Rejected(i, str(err), getattr(err, "code", "malformed")).api_error() from err
         release_at = from_ms(field(item, "release_at", int))
