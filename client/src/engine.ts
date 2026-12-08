@@ -364,9 +364,15 @@ export class Engine {
   // --- sensitive actions (D6) ----------------------------------------------------------------------------------
 
   async reauth(password: string): Promise<void> {
-    const { authKey } = await this.stretchFor(this.account!.username, password);
+    await this.checkPassword(password);
+  }
+
+  // The password_key, once the server has confirmed the password.
+  private async checkPassword(password: string): Promise<Bytes> {
+    const { authKey, passwordKey } = await this.stretchFor(this.account!.username, password);
     await this.post("reauth", { auth_key: wire.b64e(authKey) });
     this.reauthAt = Date.now();
+    return passwordKey;
   }
 
   private requireReauth(): void {
@@ -430,6 +436,9 @@ export class Engine {
   // the password is needed to lock the new master key; the new recovery code is returned and must be shown.
   // Safe to run again after a failure: what's done is skipped.
   async revokeDevice(deviceId: string, lost: boolean, password?: string): Promise<string | null> {
+    // D7 locks the new master key with the password, so it's checked before anything changes.
+    const passwordKey = lost && password !== undefined ? await this.checkPassword(password) : null;
+    if (lost && !passwordKey && (await this.get("me")).has_password) throw new Error("your password is needed to replace your keys");
     try {
       await this.post(`devices/${deviceId}/revoke`);
     } catch (e) {
@@ -441,11 +450,11 @@ export class Engine {
       const cert = ws.state.devices.get(wire.hex(id));
       if (cert && !cert.revoked) await this.postControl(ws, () => ({ type: "revoke-device", fields: { device_id: id, lost } }));
     }
-    return lost ? this.replaceKeys(password!) : null;
+    return lost ? this.replaceKeys(passwordKey) : null;
   }
 
   // Resumable: the new keys are saved before the first workspace hears of them, and reused if this is run again.
-  private async replaceKeys(password: string): Promise<string> {
+  private async replaceKeys(passwordKey: Bytes | null): Promise<string> {
     const a = this.account!;
     const old = this.me();
     let p = this.db.selectObject("select * from pending_keys") as { umk: Bytes; identity_seed: Bytes; exchange_sk: Bytes; notify_sk: Bytes; recovery_code: Bytes } | undefined;
@@ -472,14 +481,13 @@ export class Engine {
         wrapped: [...ws.allKeys(old)].map(([epoch, key]) => ({ epoch, user_id: uuid(a.user_id), sealed: wire.b64e(sodium.crypto_box_seal(key, newExchangePk)) })),
       }));
     }
-    const { passwordKey } = await this.stretchFor(a.username, password);
     await this.post("account/keys", {
       identity_pk: wire.b64e(identity.publicKey),
       exchange_pk: wire.b64e(newExchangePk),
       notify_pk: wire.b64e(exchangePk(bundle.notifySk)),
       private_bundle: wire.b64e(f.sealBundle(umk, a.user_id, bundle)),
       umk_by_recovery: wire.b64e(f.lockUmk("recovery", wire.recoveryKey(code), a.user_id, umk)),
-      umk_by_password: wire.b64e(f.lockUmk("password", passwordKey, a.user_id, umk)),
+      ...(passwordKey && { umk_by_password: wire.b64e(f.lockUmk("password", passwordKey, a.user_id, umk)) }), // none for passkey-only accounts
     });
     this.saveAccount({ ...a, umk, identity_seed: bundle.identitySeed, exchange_sk: bundle.exchangeSk, notify_sk: bundle.notifySk, recovery_code: bundle.recoveryCode });
     this.db.exec("delete from pending_keys");

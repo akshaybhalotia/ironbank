@@ -237,6 +237,8 @@ test("a lost-device key replacement that fails halfway finishes when tried again
   await tablet.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "Tablet" });
   await earner.device.engine.reauth(PASSWORD);
   const tabletId = (await earner.device.engine.devices()).find((d) => d.name === "Tablet")!.id;
+  await assert.rejects(earner.device.engine.revokeDevice(tabletId, true, "not the password"));
+  assert.ok(!earner.device.posts.some((p) => p.path.endsWith("/revoke")), "a wrong password changes nothing");
   earner.device.failOnce = /\/account\/keys$/;
   await assert.rejects(earner.device.engine.revokeDevice(tabletId, true, PASSWORD), /offline/);
   const code = await earner.device.engine.revokeDevice(tabletId, true, PASSWORD);
