@@ -134,4 +134,5 @@ export const WORKSPACE_SCHEMA = [
      primary key (entity_type, entity_id, field)
    );
    create table device_seqs (device_id blob primary key, last integer not null);`,
+  `create index problems on changes (seq) where verdict <> 'accept';`,
 ];

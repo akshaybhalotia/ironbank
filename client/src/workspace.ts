@@ -267,7 +267,7 @@ export class Workspace {
     return this.db.selectObjects(
       `select seq, verdict, author from changes where verdict in
        ('malformed','unknown_version','wrong_workspace','device_not_current','bad_signature','not_allowed','seen_seq_ahead','stale_epoch','device_seq_gap','replayed')
-       order by seq`,
+       and verdict <> 'accept' order by seq`, // this second term lets SQLite use the problems index
     ) as any;
   }
 
