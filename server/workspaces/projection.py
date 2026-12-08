@@ -422,15 +422,21 @@ def evaluate(entries) -> list[tuple[bool, str | None]]:
     return results
 
 
-def replay(control_entries) -> State:
-    """State after a sequence of (seq, body, signature) control entries. Invalid ones are skipped, as on devices.
+class Damaged(Exception):
+    """A stored control entry fails the rules. A correct server never stores one, so this is corruption or tampering."""
 
-    A correct server never stores an invalid entry; skipping keeps one bad row from wedging the workspace.
+
+def replay(control_entries) -> State:
+    """State after a sequence of (seq, body, signature) control entries.
+
+    An invalid one stops everything, as it does on devices. Skipping it would leave every later entry failing
+    prev_mismatch, and the members it removed counting as members again in the server's checks.
     """
     state = State()
     for seq, body, signature in control_entries:
         try:
             state = apply_control(state, body, signature, seq)
-        except Invalid, wire.WireError:
-            log.warning("skipped an invalid control entry at seq %s", seq)
+        except (Invalid, wire.WireError) as err:
+            log.error("stored control entry at seq %s is invalid: %s", seq, err)
+            raise Damaged(f"control entry {seq} is invalid") from err
     return state

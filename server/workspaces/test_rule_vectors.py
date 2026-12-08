@@ -29,7 +29,8 @@ class RuleVectorTests(TestCase):
 
     def test_server_append_path_matches(self):
         """Feed each entry to the real append. In the vectors a refused entry still holds its place in the log (as if a
-        misbehaving server had stored it), so when the server refuses one, the test stores it raw and carries on."""
+        misbehaving server had stored it), so when the server refuses one, the test stores it raw and carries on. A
+        refused control entry is stored as a change row: the server stops at an invalid stored control entry."""
         from accounts.models import User
 
         for scenario in RULES["scenarios"]:
@@ -73,10 +74,15 @@ class RuleVectorTests(TestCase):
                         LogEntry.objects.create(
                             workspace=ws,
                             seq=ws.last_seq,
-                            kind=e["kind"],
+                            kind=LogEntry.CHANGE,
                             body=body,
                             nonce=e.get("nonce"),
                             ciphertext=e.get("ciphertext"),
                             signature=e["signature"],
                         )
                     self.assertEqual(verdict, scenario["entries"][i]["expect"])
+
+    def test_a_stored_invalid_control_entry_stops_the_server(self):
+        # Skipping it would leave later entries failing prev_mismatch and removed members active again.
+        with self.assertRaises(projection.Damaged):
+            projection.replay([(1, b"not cbor", b"\0" * 64)])
