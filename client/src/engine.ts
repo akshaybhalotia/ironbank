@@ -872,6 +872,12 @@ export class Engine {
     return f.inviteLink(this.origin, { workspaceId: ws.id, inviteId, secret, createHash: ws.state.createHash! });
   }
 
+  // Its link stops working, and a request waiting through it is turned away. No D6 check: it only takes access away.
+  async cancelInvite(hex: string, inviteId: string): Promise<void> {
+    const ws = await this.ws(hex);
+    await this.postControl(ws, () => (ws.state.invites.get(inviteId)?.used === false ? { type: "cancel-invite", fields: { invite_id: wire.fromHex(inviteId) } } : null));
+  }
+
   // The invitee checks the workspace before asking to join: its control entries start from the `create` named in the
   // link and form a valid chain containing this unused invite (protocol.md, Inviting someone).
   async checkInvite(link: string): Promise<{ workspaceId: string; kind: string; role: string; roleName: string }> {

@@ -82,6 +82,10 @@ def _side_effects(workspace: Workspace, bodies: list[dict]):
             JoinRequest.objects.filter(workspace=workspace, invite_id=uuid.UUID(bytes=body["invite_id"])).update(
                 status=JoinRequest.ADMITTED
             )
+        elif body["type"] == "cancel-invite":
+            JoinRequest.objects.filter(
+                workspace=workspace, invite_id=uuid.UUID(bytes=body["invite_id"]), status=JoinRequest.WAITING
+            ).update(status=JoinRequest.VOID)
         elif body["type"] == "revoke-device":
             # protocol.md: a revoked device's queued recurring entries are dropped; another earner's device re-queues them.
             QueuedChange.objects.filter(
