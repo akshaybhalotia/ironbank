@@ -1,11 +1,11 @@
 import uuid
-from datetime import UTC, datetime
+
 
 from django.db import transaction
 
 from accounts.models import Device
 from ironbank import wire
-from ironbank.http import ApiError, api, field
+from ironbank.http import ApiError, api, field, from_ms
 from workspaces.models import Membership
 
 from . import vapid
@@ -68,7 +68,7 @@ def reminders(request):
                     "recipient_id": recipient,
                     "created_by": request.user,
                     "sealed": sealed,
-                    "send_at": datetime.fromtimestamp(send_at / 1000, tz=UTC),
+                    "send_at": from_ms(send_at),
                     "sent_at": None,
                 },
             )

@@ -2,6 +2,7 @@
 
 import json
 import uuid
+from datetime import UTC, datetime
 from functools import wraps
 
 from django.core.cache import cache
@@ -90,6 +91,11 @@ def key32(data: dict, name: str, *, required=True) -> bytes | None:
 
 
 # --- rate limits ---------------------------------------------------------------------------------------------
+
+
+def from_ms(ms: int) -> datetime:
+    """Milliseconds since 1970, clamped to what datetime holds with room to add days: entries may carry any integer."""
+    return datetime.fromtimestamp(min(max(ms, 0), 253_370_764_800_000) / 1000, tz=UTC)
 
 
 def client_ip(request) -> str:
