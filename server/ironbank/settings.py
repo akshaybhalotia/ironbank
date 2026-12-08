@@ -144,6 +144,7 @@ CELERY_BEAT_SCHEDULE_FILENAME = str(DATA_DIR / "celerybeat-schedule")
 CELERY_BEAT_SCHEDULE = {
     "release-queued-changes": {"task": "workspaces.tasks.release_due", "schedule": 10.0},
     "send-due-reminders": {"task": "push.tasks.send_due_reminders", "schedule": 15.0},
+    "prune": {"task": "accounts.tasks.prune", "schedule": 24 * 3600.0},
 }
 CELERY_TASK_ALWAYS_EAGER = not REDIS_URL  # tests and bare runs: run tasks inline
 WEB_CONCURRENCY = int(os.environ.get("WEB_CONCURRENCY", "2"))
