@@ -23,7 +23,8 @@ export type EngineEvent =
   | { type: "status"; status: Status }
   | { type: "online"; online: boolean }
   | { type: "workspace"; id: string }
-  | { type: "workspaces" };
+  | { type: "workspaces" }
+  | { type: "notifications" };
 
 type DeviceRow = { device_id: Bytes; device_name: string; device_sign_seed: Bytes; device_exchange_sk: Bytes };
 type AccountKeys = { umk: Bytes | null; identity_seed: Bytes | null; exchange_sk: Bytes | null; notify_sk: Bytes | null; recovery_code: Bytes | null };
@@ -666,7 +667,10 @@ export class Engine {
       const hex = wire.hex(r.id as Bytes);
       const w = listed.get(hex);
       if (!w) {
-        if (r.status !== "gone") this.setWorkspaceStatus(hex, "gone", "you're no longer a member, or the server lost it");
+        if (r.status !== "gone") {
+          this.setWorkspaceStatus(hex, "gone", "you're no longer a member, or the server lost it");
+          this.notify(`gone:${hex}:${Date.now()}`, "gone", r.id as Bytes, Date.now()); // leaving drops the row first
+        }
         continue;
       }
       if (r.status === "gone") this.setWorkspaceStatus(hex, "ok", null);
@@ -680,8 +684,15 @@ export class Engine {
         sql: "insert into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)",
         bind: [wire.fromHex(hex), w.kind, w.role !== "viewer" ? 1 : 0, (joining?.create_hash as Bytes) ?? null],
       });
-      if (joining) this.needsProfile.add(hex);
+      if (joining) {
+        this.needsProfile.add(hex);
+        this.notify(`let-in:${hex}`, "let-in", wire.fromHex(hex), Date.now());
+      }
     }
+    for (const d of me.waiting_devices ?? []) {
+      if (d.id !== uuid(this.me().deviceId)) this.notify(`device-waiting:${d.pairing}`, "device-waiting", null, Date.parse(d.since), { device: d.id, name: d.name }); // each time it waits
+    }
+    this.db.exec({ sql: "delete from notifications where at < ?", bind: [Date.now() - 90 * 86_400_000] });
     this.emit({ type: "workspaces" });
   }
 
@@ -707,8 +718,86 @@ export class Engine {
 
   private dropWorkspace(hex: string): void {
     this.discardCopy(hex);
-    for (const t of ["workspaces", "outbox", "attention"]) this.db.exec({ sql: `delete from ${t} where ${t === "workspaces" ? "id" : "workspace_id"} = ?`, bind: [wire.fromHex(hex)] });
+    for (const t of ["workspaces", "outbox", "attention", "notifications"]) this.db.exec({ sql: `delete from ${t} where ${t === "workspaces" ? "id" : "workspace_id"} = ?`, bind: [wire.fromHex(hex)] });
     this.emit({ type: "workspaces" });
+  }
+
+  // --- notifications ---------------------------------------------------------------------------------------------
+
+  // Recorded once each (by key), kept 90 days, read or unread on this device only. `at` is when it happened.
+  private notify(key: string, kind: string, workspaceId: Bytes | null, at: number, data: Json = {}, read = false): void {
+    this.db.exec({
+      sql: "insert or ignore into notifications (key, kind, workspace_id, data, at, read) values (?, ?, ?, ?, ?, ?)",
+      bind: [key, kind, workspaceId, JSON.stringify(data), at, read ? 1 : 0],
+    });
+    if (this.db.changes() > 0) this.emit({ type: "notifications" });
+  }
+
+  // From the log: someone joining, this user's role changed by someone else, and another of their devices signed out
+  // (one entry per workspace, so keyed by the device).
+  private noteControl(ws: Workspace, control: { seq: number; body: wire.Fields }[], after: number): void {
+    const me = this.userHex;
+    for (const { seq, body } of control) {
+      if (seq <= after) continue;
+      const signer = wire.hex(body.signer as Bytes);
+      const at = body.time as number;
+      if (body.type === "join" && wire.hex(body.member as Bytes) !== me) {
+        const member = wire.hex(body.member as Bytes);
+        this.notify(`joined:${ws.hex}:${seq}`, "joined", ws.id, at, { member, role: ws.state.invites.get(wire.hex(body.invite_id as Bytes))?.role ?? null });
+      } else if (body.type === "role" && wire.hex(body.member as Bytes) === me && signer !== me) {
+        this.notify(`role:${ws.hex}:${seq}`, "role", ws.id, at, { role: body.role, by: signer });
+      } else if (body.type === "revoke-device" && signer === me) {
+        const device = wire.hex(body.device_id as Bytes);
+        if (device === wire.hex(this.me().deviceId)) continue;
+        const mine = !!this.db.selectValue("select 1 from revoking where device_id = ?", [wire.fromHex(device)]); // this device is doing it: read
+        this.notify(`device-revoked:${device}`, "device-revoked", null, at, { device, name: ws.state.devices.get(device)?.name ?? null, lost: body.lost === true }, mine);
+      }
+    }
+  }
+
+  // Newest first, with names as this device knows them now: a member's own name for their household (or, before
+  // they've set it, their username, when online), and role names.
+  async notifications(): Promise<Json[]> {
+    const rows = this.db.selectObjects("select id, kind, workspace_id, data, at, read from notifications order by at desc, id desc");
+    const open = new Map<string, Workspace | null>();
+    const usernames = new Map<string, Map<string, string>>();
+    const out = [];
+    for (const r of rows) {
+      const hex = r.workspace_id ? wire.hex(r.workspace_id as Bytes) : null;
+      const data = JSON.parse(r.data as string) as Json;
+      // Only households this device holds: never a copy of one it asked to join and wasn't let in to.
+      const held = hex && this.db.selectValue("select 1 from workspaces where id = ?", [r.workspace_id as Bytes]);
+      if (hex && !open.has(hex)) open.set(hex, held ? await this.open(hex).catch(() => null) : null);
+      const ws = hex ? open.get(hex) : null;
+      const name = async (id: string): Promise<string | null> => {
+        const own = ws?.entity("profile", wire.fromHex(id))?.fields.name as string | undefined;
+        if (own || !ws || !hex) return own ?? null;
+        if (!usernames.has(hex)) {
+          const found = new Map<string, string>();
+          for (const m of (await this.get(`workspaces/${uuid(ws.id)}/members`).catch(() => ({ members: [] }))).members) found.set(wire.hex(f.uuidBytes(m.user_id)), m.username);
+          usernames.set(hex, found);
+        }
+        return usernames.get(hex)!.get(id) ?? null;
+      };
+      if (ws && data.member) {
+        data.who = await name(data.member);
+        data.whoIsUsername = !ws.entity("profile", wire.fromHex(data.member)); // labelled: the server could relabel it
+      }
+      if (ws && data.by) data.byName = await name(data.by);
+      if (ws && data.role) data.roleName = this.roleName(ws, data.role);
+      out.push({ id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data });
+    }
+    return out;
+  }
+
+  unreadNotifications(): number {
+    return Number(this.db.selectValue("select count(*) from notifications where read = 0"));
+  }
+
+  // One, or all (no id).
+  markRead(id?: number): void {
+    this.db.exec({ sql: `update notifications set read = 1 where read = 0${id === undefined ? "" : " and id = ?"}`, bind: id === undefined ? [] : [id] });
+    if (this.db.changes() > 0) this.emit({ type: "notifications" });
   }
 
   // --- sync ------------------------------------------------------------------------------------------------------
@@ -829,18 +918,25 @@ export class Engine {
 
   private async pull(ws: Workspace): Promise<void> {
     const me = this.me();
+    // Notifications count entries above where this device's first sync of the workspace ended. Null: this is it.
+    const notified = this.db.selectValue("select notified_seq from workspaces where id = ?", [ws.id]) as number | null | undefined;
+    const counted = Math.max(notified ?? 0, ...ws.serverProblems().map((p) => p.seq)); // problems above it are new
     for (;;) {
       // The caller's keys come with each page, read after its entries: a missing one is withheld, not late.
       const page = await this.get(`workspaces/${uuid(ws.id)}/log?after=${ws.appliedSeq}`);
       ws.offerKeys(page.keys);
       if (!page.entries.length) break;
       try {
-        for (const a of ws.apply(page.entries, me)) {
+        const { attention, control } = ws.apply(page.entries, me);
+        for (const a of attention) {
           this.db.exec({
             sql: "insert into attention (workspace_id, code, entity_type, entity_id, action, payload, client_time) values (?, ?, ?, ?, ?, ?, ?)",
             bind: [ws.id, a.code, a.entityType, a.entityId, a.action, a.payload, a.clientTime],
           });
+          if (notified != null && a.seq > notified) this.notify(`attention:${ws.hex}:${a.seq}`, "didnt-count", ws.id, Date.now(), { code: a.code, entityType: a.entityType, action: a.action });
         }
+        if (notified != null) this.noteControl(ws, control, notified);
+        this.db.exec({ sql: "update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?", bind: [ws.appliedSeq, ws.id] });
       } catch (e) {
         // Replaced on another device (D7)? Then this device unlocks again; otherwise the key was planted.
         if (e instanceof NotSealedToYou && this.lockIfReplaced(await this.get("me"))) return;
@@ -853,6 +949,8 @@ export class Engine {
       this.emit({ type: "workspace", id: ws.hex });
       if (!page.more) break;
     }
+    const found = ws.serverProblems().filter((p) => p.seq > counted);
+    if (notified != null && found.length) this.notify(`server-problem:${ws.hex}:${found.at(-1)!.seq}`, "server-problem", ws.id, Date.now(), { count: found.length });
     // Sent changes that the log now holds (a send whose answer was lost) leave the outbox.
     for (const r of this.db.selectObjects("select id, change_id from outbox where workspace_id = ?", [ws.id])) {
       if (ws.db.selectValue("select 1 from changes where change_id = ?", [r.change_id as Bytes])) this.db.exec({ sql: "delete from outbox where id = ?", bind: [r.id as number] });
@@ -877,6 +975,8 @@ export class Engine {
             sql: "insert into attention (workspace_id, code, entity_type, entity_id, action, payload, client_time) values (?, ?, ?, ?, ?, ?, ?)",
             bind: [ws.id, e.data.reason ?? "refused", bad.entity_type, bad.entity_id, bad.action, bad.payload, bad.client_time],
           });
+          const id = this.db.selectValue("select last_insert_rowid()"); // never in the log, so never read again
+          this.notify(`refused:${id}`, "didnt-count", ws.id, Date.now(), { code: e.data.reason ?? "refused", entityType: bad.entity_type, action: bad.action });
           this.db.exec({ sql: "delete from outbox where id = ?", bind: [bad.id] });
           continue;
         }
@@ -1055,7 +1155,10 @@ export class Engine {
       const ws = r.workspace_id as Bytes;
       const s = await this.get(`workspaces/${uuid(ws)}/invites/${uuid(r.invite_id as Bytes)}/request`).catch(() => null);
       if (s?.status === "admitted") await this.syncAll();
-      else out.push({ workspaceId: wire.hex(ws), requestedAt: r.requested_at, validUntil: s?.valid_until ?? null, cancelled: s?.status === "void" });
+      else {
+        if (s?.status === "void") this.notify(`cancelled:${wire.hex(ws)}:${wire.hex(r.invite_id as Bytes)}`, "cancelled", ws, Date.now());
+        out.push({ workspaceId: wire.hex(ws), requestedAt: r.requested_at, validUntil: s?.valid_until ?? null, cancelled: s?.status === "void" });
+      }
     }
     return out;
   }

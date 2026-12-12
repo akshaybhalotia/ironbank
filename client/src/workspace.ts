@@ -47,7 +47,7 @@ export const signControl = (body: Bytes, sk: Bytes): Entry & { kind: "control" }
 });
 
 // One of this user's changes that didn't count, though the server was right to store it.
-export type Attention = { code: string; entityType: string; entityId: Bytes; action: string; payload: Bytes | null; clientTime: number };
+export type Attention = { seq: number; code: string; entityType: string; entityId: Bytes; action: string; payload: Bytes | null; clientTime: number };
 
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
 
@@ -127,9 +127,11 @@ export class Workspace {
   // --- applying the log -----------------------------------------------------------------------------------
 
   // Apply a page of entries in one transaction. Returns this user's changes that didn't take effect, except those the
-  // server should have refused (they're among serverProblems). Throws a StopApplying after saving everything before it.
-  apply(entries: ServerEntry[], me: Me): Attention[] {
+  // server should have refused (they're among serverProblems), and the control entries applied, for notifications.
+  // Throws a StopApplying after saving everything before it.
+  apply(entries: ServerEntry[], me: Me): { attention: Attention[]; control: { seq: number; body: wire.Fields }[] } {
     const attention: Attention[] = [];
+    const control: { seq: number; body: wire.Fields }[] = [];
     let stop = null as Error | null;
     const before = { state: this.state, appliedSeq: this.appliedSeq, deviceSeqs: new Map(this.deviceSeqs) };
     try {
@@ -140,12 +142,12 @@ export class Workspace {
             return;
           }
           try {
-            if (e.kind === "control") this.applyControl(e);
+            if (e.kind === "control") control.push({ seq: e.seq, body: this.applyControl(e) });
             else {
               const v = this.applyChange(e, me);
               if (v.env && !v.serverFault && v.code !== "accept" && wire.equal(v.env.author as Bytes, me.userId)) {
                 attention.push({
-                  code: v.code, entityType: v.env.entity_type as string, entityId: v.env.entity_id as Bytes, action: v.env.action as string,
+                  seq: e.seq, code: v.code, entityType: v.env.entity_type as string, entityId: v.env.entity_id as Bytes, action: v.env.action as string,
                   payload: v.payload ?? null, clientTime: v.env.client_time as number,
                 });
               }
@@ -170,10 +172,10 @@ export class Workspace {
       throw err;
     }
     if (stop) throw stop;
-    return attention;
+    return { attention, control };
   }
 
-  private applyControl(e: ServerEntry): void {
+  private applyControl(e: ServerEntry): wire.Fields {
     const body = wire.b64d(e.body!);
     const signature = wire.b64d(e.signature);
     let next: rules.State;
@@ -190,6 +192,7 @@ export class Workspace {
     if (fields.type === "create" && !wire.equal(next.workspaceId, this.id)) throw new Unverifiable("this log belongs to another workspace");
     this.db.exec({ sql: "insert into control values (?, ?, ?)", bind: [e.seq, body, signature] });
     this.state = next;
+    return fields;
   }
 
   // serverFault: the change breaks a rule the server checks (rules 1-3, or a replay), so it shouldn't have stored it.

@@ -233,6 +233,60 @@ test("notifications: the server takes this device's push subscription, and signi
   assert.deepEqual(device.requests.slice(before).filter((r) => /push|signout/.test(r)), ["DELETE push/subscription", "POST signout"]);
 });
 
+test("the notifications log: what's recorded, once each, from each workspace's first sync on, and read per device", opts, async () => {
+  const { earner, ws } = await household("Home");
+  const e = earner.device.engine;
+  const kinds = async (d: Device) => (await d.engine.notifications()).map((n) => n.kind);
+  assert.deepEqual(await kinds(earner.device), [], "nothing from before this device's first sync");
+
+  const joiner = await join(earner.device, ws, "spender");
+  const joinerId = (await joiner.device.engine.whoami())!.userId.replace(/-/g, "");
+  await e.syncAll();
+  const [joined] = await e.notifications();
+  assert.deepEqual([joined.kind, joined.workspaceId, joined.member, joined.roleName, joined.read], ["joined", ws, joinerId, "spender", false]);
+  assert.deepEqual(await kinds(joiner.device), ["let-in"], "not their own joining, which came with their first sync");
+
+  await e.reauth(PASSWORD);
+  await e.setRole(ws, joinerId, "viewer");
+  await joiner.device.engine.syncAll(); // a viewer keeps no saved copy: the copy goes, and the log is read again from seq 0
+  const role = (await joiner.device.engine.notifications()).find((n) => n.kind === "role")!;
+  assert.deepEqual([role.roleName, role.by], ["viewer", (await e.whoami())!.userId.replace(/-/g, "")]);
+  assert.deepEqual(await kinds(joiner.device), ["role", "let-in"], "read again, nothing recorded twice");
+  (joiner.device.engine as any).db.exec("delete from notifications"); // as if pruned
+  (joiner.device.engine as any).discardCopy(ws);
+  await joiner.device.engine.syncAll();
+  assert.deepEqual(await kinds(joiner.device), [], "a copy read again from seq 0 records nothing it had passed");
+
+  // the earner's other devices: one waiting for approval, and one signed out (an entry in each workspace, one row)
+  const phone = await lockedDevice(earner.username);
+  await phone.engine.startPairing();
+  await e.syncAll();
+  const waiting = (await e.notifications()).find((n) => n.kind === "device-waiting")!;
+  assert.equal(waiting.name, "Phone");
+  const tablet = await Device.create();
+  await tablet.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "Tablet" });
+  await e.reauth(PASSWORD);
+  await e.revokeDevice((await e.devices()).find((d) => d.name === "Tablet")!.id, false);
+  await e.syncAll();
+  const revoked = (await e.notifications()).filter((n) => n.kind === "device-revoked");
+  assert.deepEqual(revoked.map((n) => [n.name, n.lost, n.read]), [["Tablet", false, true]], "two workspaces, one row; read, since this device did it");
+
+  assert.equal(e.unreadNotifications(), 2);
+  e.markRead(joined.id);
+  assert.equal(e.unreadNotifications(), 1);
+  e.markRead();
+  assert.equal(e.unreadNotifications(), 0, "mark all as read");
+  assert.equal(joiner.device.engine.unreadNotifications(), 0, "read state is per device");
+
+  await e.removeMember(ws, joinerId);
+  await joiner.device.engine.syncAll();
+  assert.deepEqual(await kinds(joiner.device), ["gone"], "removed: the server won't send the entry, so it's seen as gone");
+
+  (e as any).db.exec({ sql: "update notifications set at = ?", bind: [Date.now() - 91 * 86_400_000] });
+  await e.syncAll();
+  assert.deepEqual(await kinds(earner.device), [], "kept 90 days");
+});
+
 test("a change refused by the server goes to needs attention; the next one still lands", opts, async () => {
   const { earner, ws } = await household();
   const joiner = await join(earner.device, ws, "earner");
@@ -245,6 +299,8 @@ test("a change refused by the server goes to needs attention; the next one still
   joiner.device.offline = false;
   await joiner.device.engine.syncAll();
   assert.deepEqual(joiner.device.engine.attention().map((a) => [a.code, a.entity_type, a.action]), [["not_allowed", "workspace", "update"]]);
+  const refused = (await joiner.device.engine.notifications()).filter((n) => n.kind === "didnt-count");
+  assert.deepEqual(refused.map((n) => [n.workspaceId, n.code]), [[ws, "not_allowed"]], "and in the notifications log");
   joiner.device.engine.dismissAttention();
   assert.deepEqual(joiner.device.engine.attention(), [], "dismissed");
   await earner.device.engine.syncAll();
