@@ -165,6 +165,8 @@ Two kinds, with different jobs.
 
 **Signed out or locked** (landing page, sign-up, sign-in, unlocking): no tabs or sidebar; one centred column under the wordmark.
 
+**Where it switches:** the phone layout up to 900px wide, the laptop's sidebar from there; sheets become dialogs from 600px. The frame's CSS is `client/src/ui/layout.css`.
+
 ## Components
 
 The gallery shows each in every state, with its HTML.
@@ -182,6 +184,7 @@ The gallery shows each in every state, with its HTML.
 | QR tile | `.qr`: always light, so cameras read it in dark mode too. Joins the gallery with the screens, when `uqr` draws the code | The pairing link on a device waiting for approval | Decoration |
 | Notice | `.notice` with a dot: red for something to act on, `.info` (accent) for news | One line of status, with at most one action | Errors that stop a whole screen (use a panel and a stamp) |
 | Waiting line | `.wait` | Something that will happen elsewhere: an approval, being let in | Loading (the top bar says "Checking for changes") |
+| PIN pad | `.pin` (six dots) and `.keys` (a number pad of round buttons) | The app lock: choosing and entering a PIN | Any other number entry |
 | Stamp | `.stamp`, `.warn`, `.over`; `.corner` on a panel's edge | A settled or official status | Decoration |
 | Sticker | `.sticker`, `.round`, `.acc`, `.coin`, `.tint` | The fixed set of small wins | Anything else |
 | List rows | `.list` of `.item` (people, devices), `.entry` (spends), `.ws` (workspaces) | Lists, with faint ruling between rows | Tables of numbers |

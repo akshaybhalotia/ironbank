@@ -322,6 +322,98 @@ Its own pull request, before the screens, since it changes the protocol.
   - **An engine scenario:** no password check, the invitee is told, and the other invite still lets them in;
   - **Everything else passes:** 112 server tests (1 skipped: the Valkey one), 33 unit tests, 34 engine scenarios, ruff and typecheck.
 
+### The screens
+
+The screens of step 1, built from the approved mock-ups: the landing page, signing up and in, unlocking, devices, members and joining, workspaces and notices, Settings, passkeys, the app lock and the service worker. Log, Budget and Books show their empty states until step 2.
+
+| Topic | Decision |
+|---|---|
+| Packages | Lit 3.3.3, `uqr` 0.1.3, and zxcvbn-ts 4.3.0 with its common and English word lists, as decided. Each was published more than two weeks before it was pinned; `npm audit` finds nothing |
+| Open invites on Members | Earners see every one. A member who's no longer an earner sees the ones they made, since they may still cancel them |
+| App icon | A placeholder until a logo exists: "ib" in Delius on Marigold, rendered once to PNG at 180, 192 and 512 pixels, in `client/assets/app-icon` |
+| Notifications | In this pull request, as a switch on each device in Settings, as decided |
+
+- **Defaults chosen while building:**
+  - **One element, `<ib-app>`, in the light DOM,** so `app.css` applies. Screens are functions returning Lit templates, grouped by area in `client/src/ui/screens`. A screen's own state lives in `app.view` and resets on navigation. Nothing uses Lit's reactive properties: actions call `requestUpdate()`. That avoids class-field and decorator settings in three toolchains (TypeScript, esbuild and Node's test runner).
+  - **What screens say and check** (wording, the recovery-code check, role descriptions) is in `ui/words.ts`, and the app lock's crypto in `ui/pin.ts`, with no page or engine behind them, so unit tests run them in Node.
+  - **Paths:** the History API. The server answers the app's paths (`/join/…`, `/pair`, `/reset-signin`, `/settings`…) with the app's page; files are served first, and `/api/` and paths with a dot never get it.
+  - **Link secrets** stay in the `#fragment`. A link opened while signed out or locked is kept in `sessionStorage` for that tab, then opened once the app is ready, and each screen removes the secret from the address bar once it has read it.
+  - **Moving on after signing in, up or unlocking** happens where the engine's status changes, before anyone can tap: to the kept link, or the log.
+  - **Icons and illustrations draw their SVG once they're on the page,** not when created. Lit copies its templates with them inside, and children added mid-copy put its values in the wrong places.
+  - **The heavy parts load on first use, through esbuild's code splitting:** password strength (zxcvbn-ts and its word lists, about 840 KB gzipped, on the three password screens) and the QR code (`uqr`, about 5 KB gzipped, on the unlock screen).
+  - **Device names** come from the browser ("Phone", "Laptop (Firefox)"), and can be changed at sign-up.
+  - **The landing page** can be switched off (`IRONBANK_LANDING_PAGE=false`), as its caption says; the address then opens on sign-in. Its "About ironbank" link goes to the source code, which the AGPL asks a running copy to offer.
+  - **The empty log, budget and books** say what will appear there, and that accounts and spends come with the next version. That sentence is a placeholder of mine; step 2 replaces these screens.
+  - **"Confirm it's you":** when the engine or server asks for a recent check, the sheet the action came from comes back afterwards, and the action runs again.
+  - **Keyboard:** `1` to `4` switch screens and `I` invites on Members, except while typing or in a sheet.
+  - **While the app starts,** the wordmark shows instead of a blank page.
+- **Passkeys:** the page runs the browser's prompts, since workers can't, and the engine passes the options and results to the server. A passkey sign-in on a new device leaves it locked until it's approved or the recovery code is used, as protocol.md says. Signing in again on a device whose session expired keeps what it held.
+- **The app lock**, set on each device:
+  - **Kept in the browser's storage for this site:** a 6-digit PIN's PBKDF2 hash (200,000 rounds), how long away before it locks (5 minutes by default), and wrong tries;
+  - **Face or fingerprint:** a passkey made only for the lock, checked on the device against the public key kept at set-up (no server involved, so it works offline);
+  - **After 5 wrong PINs** the account password unlocks it (this needs a connection), then a new PIN is chosen. Nothing is erased;
+  - **Turning it on or off** needs a recent password check. Settings says it doesn't encrypt anything.
+- **The service worker:**
+  - **It keeps 17 of the app's 21 files from the start.** The four left out are the password word lists, which are kept once they're first used;
+  - **every app path opens the kept page,** so the app opens offline. It never touches `/api/`;
+  - **its version is a hash of every file.** A new version waits until "A new version of ironbank is ready. Reload", which moves every tab onto it at once;
+  - **push notifications show built-in text** for the types it knows (`join-waiting`) and nothing else.
+- **Notifications:** a switch in Settings, under This device.
+  - **Turning it on** asks the browser, then registers the device's subscription with the server;
+  - **the device registers it again whenever the app starts,** since after signing in again the server knows it as a new device;
+  - **signing out removes it** from the server first;
+  - **on an iPhone,** the browser offers it only once ironbank is on the Home Screen.
+- **Caching:** built files with a content hash in their name are served as never changing.
+- **Engine additions for the screens:**
+  - signing out sends what's waiting first, and returns anything it couldn't send instead of erasing it;
+  - online or offline, and a failed sync per workspace (offline isn't a failure);
+  - a "revoking" row for unfinished revocations, named from the server's list before revoking;
+  - the device's name before approving, matched by the secret;
+  - open invites, with who made them and when;
+  - roles with their member counts;
+  - dismissing "needs attention" entries and cancelled join requests;
+  - push: the server's key, and saving or removing this device's subscription;
+  - passkey calls.
+- **"Needs attention" and the server's problems** are now told apart where each change is judged: rules 1 to 3 and `replayed` are the server's fault, and content problems and `unreadable` aren't. A change the server can't read can't have been made by it: the author's device signed it. This takes one database step on the device. Entries from reading the log keep what the change was, as entries from sending already did.
+  - **Correction to question 3's background:** before this, only a replayed copy reached both lists. A change failing rules 1 to 3 is skipped before its envelope is read, so it never reached "needs attention".
+- **Server additions:**
+  - the device list says which devices wait for approval, and since when;
+  - a signed `revoke-device` entry signs the device out too, in case the request to do so didn't get through;
+  - the app's paths, the landing-page switch and immutable caching.
+- **Changes to the plan:**
+  - one root element with screens as functions, not an element per screen;
+  - the approve-by-code dialog names the device once the code is complete, and approving still matches by the secret.
+- **Verified:**
+  - **Unit tests, in Node:** wording, usernames, the recovery-code check, roles, devices, the PIN hash, and a face-or-fingerprint passkey's answer: a real P-256 signature, refused for another challenge, a person not verified, a wrong type or changed data;
+  - **Behaviour, the engine against the real server:** signing out with an unsent change, a failed sync noted and cleared, open invites as earners and makers see them, cancelling, forgetting a cancelled request, dismissing, naming a waiting device, an unfinished lost-device report listed and finished, a replayed copy kept out of "needs attention", and signing out removing the push subscription first;
+  - **Functional, the server:** waiting devices, a signed revoke entry signing the device out, the app's paths, and the landing-page switch;
+  - **Through the screens, in browsers under the real CSP:**
+    - signing up and staying signed in;
+    - signing out with an unsent change;
+    - an invite, where the invitee signs up from the link, asks to join and is let in;
+    - cancelling an invite;
+    - a change made offline, refused once the role changed, then reviewed and dismissed;
+    - passkeys, with Chromium's virtual authenticator: adding one, signing in with it on a device that then shows the unlock screen and its QR code, and another device approving it by the typed code, named first;
+    - the app lock;
+    - turning notifications on and off, with the browser's permission and push stubbed;
+    - opening offline once the app has loaded.
+
+    They ran in Chromium locally; CI runs all three browsers, except the passkey, offline and notifications tests, which need Chromium;
+  - **Found by them, and fixed:**
+    - signing out could show "You were signed out after a long time away": a request from the screen, landing between the server ending the session and the device erasing its copy, was taken for an expired session;
+    - Members didn't show someone let in until the screen was opened again: screens that load their own data now load it again after each refresh;
+    - the device list kept "Signing out didn't finish" after the server refused the request, with nothing to finish (found in review; an engine test covers it);
+    - in WebKit, Settings and signing out never settled: asking the browser for the push subscription without notification permission reloads the page. It's asked only once permission is granted;
+  - **Caching, checked on the running server:** a hashed file is served as `immutable` for ten years; the page, `main.js` and `sw.js` for 60 seconds; app paths with `no-cache`; all with the CSP;
+  - **Looked at against the mock-ups,** at phone and laptop widths, in light and dark: the landing page, sign-up's three steps, sign-in, the shell and workspace list, a new household, Members, inviting, joining and waiting, Settings, signed-in devices and approving by code, the app lock (off, choosing a PIN, on, locked), a workspace's status, and changes that didn't count.
+- **Not yet verified:**
+  - real phones over Tailscale, and Safari and Firefox outside CI;
+  - a push alert arriving on a real phone;
+  - **not looked at yet,** since they need a state the walk-through can't make (a tampered log) or weren't opened: "can't verify", reporting a device lost, removing someone, leaving, making a role, and the notices. The unlock screen is reached by the passkey test, but I haven't looked at it;
+  - "Reload" moving every open tab onto a new version;
+  - passkeys with real authenticators, and the app lock's face or fingerprint at all in a browser (its signature check has a unit test). Worth checking on real phones: whether the lock's own passkey shows up among the sign-in passkeys.
+- **Next, in a pull request of its own:** a notifications log on each device, for anyone who leaves notifications off.
+
 ## The security review
 
 An external review of `main` at `e4323db` (2026-12-08), read from the code. Its top finding, members using open invites, was fixed by pull request #9, which it reviewed as a proposal. The rest are handled here, in a pull request of their own, before 1c-2's screens.
@@ -367,7 +459,7 @@ One commit each, with the reason in its message. Protocol-visible changes are al
 
 - **With push notifications:** the reminder text is signed inside the sealed box, so the server can't forge a notification. `protocol.md` has the design.
 - **With the recurring-entries client:** withdrawing a queued item becomes a signed entry the server can't skip. Today it's a plain request, and `protocol.md` says so.
-- **In 1c-2's screens:**
+- **In 1c-2's screens:** done (see "The screens", above):
   - a device revocation that fails halfway can be retried: the engine keeps a "revoking" row, as it does for replaced keys, and the server marks the device revoked when the signed entry lands;
   - a sync failure is recorded once, in `syncOnce`, for the screens to show, instead of being dropped at each caller;
   - the pairing approval shows the new device's name.

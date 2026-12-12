@@ -1,5 +1,10 @@
 - Unreleased
 
+  - **The app's screens, for step 1:** a landing page; signing up, in (with a password or a passkey) and back in with a reset link; unlocking a device by approval or the recovery code; signed-in devices, approving a new one and reporting one lost; households, members, roles, inviting, joining and leaving; what to do when a workspace can't be verified or a change didn't count; Settings; and an optional app lock.
+  - **Works offline, and updates when asked:** the app's files are kept on the device, and a new version waits until you tap Reload.
+  - **Notifications,** switched on per device in Settings. For now there's one kind: someone is waiting to join one of your workspaces.
+  - **Fixes:** signing out sends what's waiting first, and asks before erasing anything it couldn't send. A sign-out or lost-device report that stopped partway can be finished. A failed sync says so.
+
   - **Security:** an invite's secret is no longer in the workspace log, only in the link. Before this, any member could use an open invite to seat a second account, in whatever role it offered. Only the link can now ask to join, and the server checks that too.
   - **Security:** open invites are cancelled when a member is removed or leaves, a device is reported lost, or keys are replaced. Before this, a removed member could rejoin under a new account through an invite left open.
   - **Security, from an external review:**
