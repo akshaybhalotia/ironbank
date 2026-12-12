@@ -1,0 +1,44 @@
+// What the screens share: calling the engine, a few per-device conveniences, and wording helpers.
+import { html, nothing, type TemplateResult } from "lit";
+import { ironbank } from "../ironbank.ts";
+
+export type { Json } from "./words.ts";
+export { day, sentence } from "./words.ts";
+export const call = ironbank.call;
+
+// Saved per device, for convenience only: the app works without them (private windows, cleared storage).
+export const saved = {
+  get(key: string): string | null {
+    try {
+      return localStorage.getItem(`ironbank.${key}`);
+    } catch {
+      return null;
+    }
+  },
+  set(key: string, value: string | null): void {
+    try {
+      if (value === null) localStorage.removeItem(`ironbank.${key}`);
+      else localStorage.setItem(`ironbank.${key}`, value);
+    } catch {
+      // not kept
+    }
+  },
+};
+
+// "phone", "tablet" or "laptop", for "Name for this phone" and the like.
+export function deviceWord(): string {
+  const ua = navigator.userAgent;
+  if (/iPad|Tablet|Android(?!.*Mobile)/i.test(ua)) return "tablet";
+  return /iPhone|Android|Mobile/i.test(ua) ? "phone" : "laptop";
+}
+
+// A first name for this device, which its owner can change: "Phone", or "Laptop (Firefox)".
+export function deviceName(): string {
+  const ua = navigator.userAgent;
+  const browser = /Firefox\//.test(ua) ? "Firefox" : /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+  const word = deviceWord();
+  const name = word.charAt(0).toUpperCase() + word.slice(1);
+  return word === "laptop" && browser ? `${name} (${browser})` : name;
+}
+
+export const error = (message: string): TemplateResult | typeof nothing => (message ? html`<p class="error" role="alert">${message}</p>` : nothing);

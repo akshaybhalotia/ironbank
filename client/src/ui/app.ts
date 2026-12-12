@@ -1,0 +1,187 @@
+// <ib-app>: the whole app. It keeps what every screen needs (who's signed in, the workspaces, where we are), picks the
+// screen for the engine's status and the path, and runs actions. Screens are functions in ./screens that return
+// templates; they keep their own small state in `app.view`, which resets when the path changes.
+import { LitElement, html, nothing, type TemplateResult } from "lit";
+import { ironbank, EngineError } from "../ironbank.ts";
+import type { EngineEvent } from "../engine.ts";
+import { call, saved, sentence, type Json } from "./util.ts";
+import { signedOut, keepLink, takeLink } from "./screens/auth.ts";
+import { locked } from "./screens/unlock.ts";
+import { onKey, shell } from "./screens/shell.ts";
+import { confirmItsYou } from "./screens/sheets.ts";
+
+export class App extends LitElement {
+  status = "starting";
+  setup: Json = {};
+  me: Json | null = null;
+  workspaces: Json[] = [];
+  joining: Json[] = [];
+  current = saved.get("workspace") ?? "";
+  online = true;
+  checking = true; // "Checking for changes", until the first sync after opening
+  path = location.pathname;
+  view: Json = {};
+  error = "";
+  busy = false;
+  sheet: (() => TemplateResult) | null = null;
+  signedOutBecause: "" | "expired" | "revoked" = "";
+  keysReplaced = false; // locked while open: another device replaced the account's keys
+  private refreshing: Promise<void> | null = null;
+  generation = 0; // counts refreshes: a screen that loaded its own data loads it again after each one
+
+  createRenderRoot() {
+    return this; // light DOM, so app.css applies
+  }
+
+  connectedCallback(): void {
+    super.connectedCallback();
+    addEventListener("popstate", () => this.arrive(location.pathname));
+    addEventListener("keydown", (e) => onKey(this, e));
+    ironbank.on((e) => this.onEvent(e));
+    void this.start();
+  }
+
+  private async start(): Promise<void> {
+    [this.setup, this.status] = await Promise.all([call("setup").catch(() => ({})), call("status")]);
+    if (this.status === "ready") await this.refresh();
+    this.requestUpdate();
+    if (this.status === "ready") void call("syncAll").catch(() => {}).finally(() => { this.checking = false; this.requestUpdate(); });
+  }
+
+  private onEvent(e: EngineEvent): void {
+    if (e.type === "status") {
+      const was = this.status;
+      this.status = e.status;
+      if (e.status === "session_expired") this.signedOutBecause = "expired";
+      if (e.status === "signed_out" && was !== "signed_out") this.signedOutBecause = this.view.signingOut ? "" : "revoked";
+      this.keysReplaced = e.status === "locked" && was === "ready";
+      // Signed in, up or unlocked: on to the link that brought them, or the log. Here, before anyone can tap.
+      const fromAuth = ["/signup", "/signin", "/reset-signin", "/unlock/recovery"].includes(this.path);
+      const link = e.status === "ready" ? takeLink() : null;
+      if (e.status === "ready" && (link || fromAuth)) this.go(link ?? "/", true);
+      else if (e.status === "locked" && fromAuth) this.go("/", true);
+      if (e.status === "ready") void this.refresh().then(() => (this.checking = false)); // signing in or up just synced
+      this.requestUpdate();
+    } else if (e.type === "online") {
+      this.online = e.online;
+      this.requestUpdate();
+    } else if (this.status === "ready") {
+      void this.refresh();
+    }
+  }
+
+  // What every screen reads: who's signed in, the workspaces, and requests to join.
+  refresh(): Promise<void> {
+    this.refreshing ??= (async () => {
+      try {
+        [this.me, this.workspaces, this.joining, this.online] = await Promise.all([
+          call("whoami"), call("listWorkspaces"), call("waitingToJoin").catch(() => this.joining), call("isOnline"),
+        ]);
+        if (!this.workspaces.some((w) => w.id === this.current)) this.choose(this.workspaces[0]?.id ?? "");
+        this.generation++;
+      } finally {
+        this.refreshing = null;
+        this.requestUpdate();
+      }
+    })();
+    return this.refreshing;
+  }
+
+  get workspace(): Json | undefined {
+    return this.workspaces.find((w) => w.id === this.current);
+  }
+
+  choose(id: string): void {
+    this.current = id;
+    saved.set("workspace", id || null);
+    this.requestUpdate();
+  }
+
+  // --- moving around -----------------------------------------------------------------------------------------
+
+  // `to` may carry a #fragment, as a join or pairing link does.
+  go(to: string, replace = false): void {
+    const url = new URL(to, location.href);
+    if (url.href !== location.href) history[replace ? "replaceState" : "pushState"](null, "", url);
+    this.arrive(url.pathname);
+  }
+
+  private arrive(path: string): void {
+    this.path = path;
+    this.view = {};
+    this.error = "";
+    this.sheet = null;
+    this.requestUpdate();
+    scrollTo(0, 0);
+  }
+
+  // A link in the app: moves without reloading.
+  link = (e: Event): void => {
+    const a = (e.target as Element).closest("a");
+    if (!a || a.origin !== location.origin || a.target || (e as MouseEvent).metaKey || (e as MouseEvent).ctrlKey) return;
+    e.preventDefault();
+    this.go(a.pathname);
+  };
+
+  // --- actions -----------------------------------------------------------------------------------------------
+
+  // Run an action for a screen: one at a time, its error shown on the screen, and "Confirm it's you" first when the
+  // engine asks for it (D6). Returns whether it worked.
+  async run(fn: () => Promise<unknown>, reason = "This needs your password."): Promise<boolean> {
+    if (this.busy) return false;
+    this.busy = true;
+    this.error = "";
+    this.requestUpdate();
+    try {
+      await fn();
+      return true;
+    } catch (e) {
+      if (e instanceof EngineError && e.code === "reauth_required") {
+        const covered = this.sheet; // a sheet the action came from comes back once it's confirmed
+        this.openSheet(() => confirmItsYou(this, reason, () => {
+          if (covered) this.openSheet(covered);
+          return this.run(fn, reason);
+        }));
+      } else {
+        this.error = sentence(e);
+      }
+      return false;
+    } finally {
+      this.busy = false;
+      this.requestUpdate();
+    }
+  }
+
+  openSheet(sheet: () => TemplateResult): void {
+    this.sheet = sheet;
+    this.error = "";
+    this.requestUpdate();
+  }
+
+  closeSheet(): void {
+    this.sheet = null;
+    this.error = "";
+    this.requestUpdate();
+  }
+
+  // --- drawing -------------------------------------------------------------------------------------------------
+
+  render(): TemplateResult | typeof nothing {
+    if (this.status === "starting") return html`<div class="solo"><div class="solo-top"><span class="mark">ironbank</span></div></div>`; // while the engine starts
+    const screen =
+      this.status === "signed_out" || this.status === "session_expired" ? signedOut(this)
+      : this.status === "locked" ? locked(this)
+      : shell(this);
+    return html`<div @click=${this.link}>${screen}</div><dialog @close=${() => this.sheet && this.closeSheet()} @cancel=${() => this.closeSheet()}>${this.sheet?.() ?? nothing}</dialog>`;
+  }
+
+  updated(): void {
+    const dialog = this.querySelector("dialog");
+    if (!dialog) return;
+    if (this.sheet && !dialog.open) dialog.showModal();
+    if (!this.sheet && dialog.open) dialog.close();
+  }
+}
+
+customElements.define("ib-app", App);
+keepLink();

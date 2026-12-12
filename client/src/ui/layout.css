@@ -1,0 +1,118 @@
+/* The app's frame (design.md, Layout). Signed out or locked: one centred column under the wordmark. Signed in: a top
+   bar and tabs on a phone, a sidebar on a laptop. Components come from base.css. */
+
+ib-app { display: block; min-height: 100dvh; }
+[hidden] { display: none !important; }
+.mark { font: 400 26px/1 var(--hand); color: var(--ink); text-decoration: none; }
+.top-link { text-decoration: none; }
+.visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---------- signed out or locked ---------- */
+.solo { max-width: 520px; margin: 0 auto; padding: 18px 20px 40px; }
+.solo.wide { max-width: 1000px; }
+.solo-top { display: flex; justify-content: space-between; align-items: center; gap: 16px; min-height: 44px; }
+.solo-top .dim { font-size: 14px; }
+.solo > .title { margin-top: 28px; }
+.steps { font-size: 14px; color: var(--ink-2); }
+.error { color: var(--over); font-size: 14px; font-weight: 600; margin: 12px 4px 0; }
+form > .group, .solo > .group, .content .group { margin-top: 18px; }
+form > .check, .code-pick, .solo > .code { margin-top: 18px; }
+form > .pill.wide, .solo .pill.wide { margin-top: 20px; }
+.pill.wide + .pill.wide { margin-top: 10px; }
+.centre { text-align: center; }
+.centre .link + .link { margin-left: 16px; }
+
+/* the landing page */
+.hero { display: grid; gap: 32px; align-items: center; margin-top: 36px; }
+.hero h1 { font: 400 44px/1.04 var(--hand); letter-spacing: -.015em; margin: 0; }
+.hero .lede { font-size: 18px; max-width: 40ch; margin-top: 16px; }
+.hero .actions { justify-content: flex-start; margin-top: 24px; }
+.sample { position: relative; padding: 4px 22px 16px 46px; border-radius: var(--r-panel); transform: rotate(1.6deg);
+  background: linear-gradient(var(--margin), var(--margin)) 26px 0 / 1px 100% no-repeat, var(--sheet); box-shadow: var(--lift-panel); }
+.sample .day { margin-top: 16px; }
+.sample .stamp { right: 18px; bottom: -18px; }
+.points { display: grid; gap: 22px; margin-top: 44px; padding-top: 22px; border-top: 1px solid var(--rule); }
+.points h2 { font: 600 16px/1.3 var(--body); margin: 0 0 6px; }
+.points p { margin: 0; font-size: 15px; color: var(--ink-2); }
+.foot { margin: 30px 0 0; font-size: 13px; color: var(--ink-2); }
+@media (min-width: 900px) {
+  .hero { grid-template-columns: 1.1fr .9fr; gap: 44px; margin-top: 44px; }
+  .hero h1 { font-size: 54px; }
+  .points { grid-template-columns: repeat(3, 1fr); gap: 28px; margin-top: 52px; }
+}
+
+/* unlocking by approval: the QR tile and the typed code side by side, or stacked on a phone */
+.pair { display: grid; gap: 20px; justify-items: center; margin-top: 22px; padding: 20px 24px; background: var(--sheet); border-radius: var(--r-panel); box-shadow: var(--lift-panel); }
+.pair p { margin: 0; font-size: 15px; }
+.pair .dim { margin-top: 14px; }
+@media (min-width: 600px) { .pair { grid-template-columns: auto 1fr; gap: 28px; align-items: center; justify-items: start; } .pair .qr { width: 168px; height: 168px; } }
+
+/* ---------- signed in: the shell ---------- */
+.shell { min-height: 100dvh; }
+.wsbtn { display: flex; align-items: center; gap: 10px; background: var(--sheet); border: 1px solid var(--line); border-radius: 14px; padding: 8px 10px; text-align: left; cursor: pointer; }
+.wsbtn small { display: block; color: var(--ink-2); font-size: 12px; }
+.wsbtn ib-icon svg { width: 16px; height: 16px; }
+.status-line { display: flex; gap: 6px; align-items: center; font-size: 12px; color: var(--ink-2); }
+.status-line ib-icon svg { width: 14px; height: 14px; }
+
+/* phone: a top bar, the content beside a margin line, tabs at the bottom */
+.topbar { position: sticky; top: 0; z-index: 2; display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 14px 16px 10px; background: var(--paper) url("../../assets/textures/grain-light.svg"); }
+.topbar .wsbtn { padding: 6px 10px 6px 6px; border-radius: var(--r-pill); }
+.topbar .wsbtn .avatar { width: 28px; height: 28px; border-radius: 50%; font-size: 15px; }
+.topbar .badge { width: 34px; height: 34px; border-radius: 50%; background: var(--sheet); display: grid; place-items: center; color: var(--ink-2); }
+.topbar .badge ib-icon svg { width: 16px; height: 16px; }
+.content { padding: 8px 20px 110px 38px; background: linear-gradient(var(--margin), var(--margin)) 24px 0 / 1px 100% no-repeat; }
+.content.plain { padding-left: 20px; background: none; }
+.tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; justify-content: space-around; padding: 10px 12px calc(14px + env(safe-area-inset-bottom));
+  background: var(--paper) url("../../assets/textures/grain-light.svg"); border-top: 1px solid var(--line); }
+.tabs a { display: flex; flex-direction: column; align-items: center; gap: 2px; font-size: 12px; color: var(--ink-2); text-decoration: none; }
+.tabs ib-icon svg { width: 22px; height: 22px; }
+.tabs a[aria-current="page"] { color: var(--acc-ink); font-weight: 600; }
+.side { display: none; }
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) :is(.topbar, .tabs) { background-image: url("../../assets/textures/grain-dark.svg"); } }
+:root[data-theme="dark"] :is(.topbar, .tabs) { background-image: url("../../assets/textures/grain-dark.svg"); }
+
+/* laptop: a sidebar, then one calm column */
+@media (min-width: 900px) {
+  .shell { display: grid; grid-template-columns: 250px 1fr; }
+  .topbar, .tabs { display: none; }
+  .side { position: sticky; top: 0; height: 100dvh; display: flex; flex-direction: column; gap: 4px; padding: 18px 14px; background: color-mix(in srgb, var(--soft) 55%, transparent); }
+  .side .wsbtn { margin-bottom: 14px; }
+  .side .wsbtn ib-icon { margin-left: auto; }
+  .side .grow { flex: 1; }
+  .side .status-line { padding: 0 10px; }
+  .nav { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 12px; font-size: 15px; color: var(--ink); text-decoration: none; }
+  .nav[aria-current="page"] { background: var(--sheet); font-weight: 600; box-shadow: var(--lift); }
+  .content { padding: 34px 48px 40px 64px; background-position: 32px 0; }
+  .content > .inner { max-width: 640px; margin: 0 auto; }
+}
+
+/* rows that are buttons (a workspace to switch to) */
+button.ws { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; }
+button.ws.current { background: var(--acc-soft); }
+
+/* a screen's heading row: the title, and its main action on a laptop */
+.head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
+
+/* sheets and dialogs: room between the title, text and form */
+dialog > .title + *, dialog form > .group, dialog > .group { margin-top: 14px; }
+dialog p { margin: 10px 0 0; }
+
+/* small helpers */
+.with-icon { display: inline-flex; gap: 8px; align-items: center; color: var(--ink); }
+.pill.wide ib-icon svg { width: 18px; height: 18px; }
+.error-text { color: var(--over); }
+.kv .acts { display: flex; gap: 16px; }
+.kv select { font: inherit; border: 0; background: none; color: var(--acc-ink); font-weight: 600; text-align: right; }
+.face.asked { background: none; border: 2px dashed var(--ink-2); color: var(--ink-2); }
+.checks { display: flex; gap: 20px; flex-wrap: wrap; margin-top: 6px; }
+.item a.what { color: var(--ink); text-decoration: none; }
+.item a.what:hover { text-decoration: underline; }
+.steps + .title { margin-top: 4px; }
+
+/* empty and waiting states */
+.empty { text-align: center; padding: 20px 8px 0; }
+.empty .title { margin-top: 10px; }
+.empty p { color: var(--ink-2); margin: 8px auto 22px; max-width: 30ch; }
+.content:has(.empty) { padding-left: 20px; background: none; }
