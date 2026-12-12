@@ -3,6 +3,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, deviceWord, error, sentence, type Json } from "../util.ts";
 import { passkeysWork, usePasskey } from "../passkey.ts";
+import { forget } from "../push.ts";
 
 // Before a sensitive action: the password, then the action runs again. Asks again only after 5 minutes.
 export function confirmItsYou(app: App, reason: string, then: () => unknown): TemplateResult {
@@ -46,7 +47,10 @@ export async function signOut(app: App): Promise<void> {
   await app.run(async () => {
     const unsent = (await call("signOut")) as Json[];
     if (unsent.length) app.openSheet(() => unsentSheet(app, unsent));
-    else app.go("/", true);
+    else {
+      await forget().catch(() => {});
+      app.go("/", true);
+    }
   });
 }
 
@@ -55,6 +59,7 @@ function unsentSheet(app: App, unsent: Json[]): TemplateResult {
   const where = [...new Set(unsent.map((u) => names.get(u.workspace_id) ?? "a workspace"))];
   const erase = () => app.run(async () => {
     await call("signOut", true);
+    await forget().catch(() => {});
     app.closeSheet();
     app.go("/", true);
   });
