@@ -414,6 +414,29 @@ The screens of step 1, built from the approved mock-ups: the landing page, signi
   - passkeys with real authenticators, and the app lock's face or fingerprint at all in a browser (its signature check has a unit test). Worth checking on real phones: whether the lock's own passkey shows up among the sign-in passkeys.
 - **Next, in a pull request of its own:** a notifications log on each device, for anyone who leaves notifications off.
 
+### The notifications log
+
+A list on each device of what needs you or happened to you, for anyone who leaves notifications off. Mock-ups: "Agreed in step 1c-2: in-app notifications, built next". Built in its own pull request, after the screens.
+
+| Topic | Decision |
+|---|---|
+| What's in it | Someone joined a household you're in; you were let in; the invite you used was cancelled; a new device of yours is waiting for approval; one of your devices was signed out or reported lost; your role in a household changed; you were removed from one; a change you made didn't count; the server stored a change that doesn't check out. Tapping a row marks it read and opens where it's about, with that household chosen |
+| What isn't | Activity (spends, budgets and other changes) stays in the Log tab and each entry's history, not repeated here. "Someone is waiting to join" isn't a row: the push alert covers it until the first earner's device lets them in, and "joined" follows |
+| Where | A bell with a dot in the phone's top bar; Notifications above Settings in the laptop's sidebar, with the number unread. Notices at the top of screens stay for what's true now. A tapped push alert opens the log |
+| Read and unread | Per device, with "Mark all as read" |
+| Kept | On each device only, from its first sync, for 90 days |
+| Push alerts | Only for these rows, and only those the server can see: control entries are readable (protocol.md), so someone joining, being let in, a cancelled invite, a device waiting, signed out or reported lost, a role change and a removal. Like "someone is waiting to join", each carries built-in text with no names, since names and households are encrypted. Each needs its own push type on the server and its text in the service worker; only `join-waiting` exists today. A change that didn't count and a stored change that doesn't check out are found by the device once it reads the data, so they stay in the app; the second shouldn't come from the server it's about anyway. Never for activity in the Log |
+| A device waiting for approval | The account details the app already fetches also say how many devices wait (a small server change) |
+
+- **Decided for the Log, for the steps that build it:**
+  - it covers everything in each household you're in, including your own changes, since it records what happened, whoever did it;
+  - alerts nobody made, such as a budget going over, are rows in it;
+  - it sends no push alerts.
+- **Open, for when step 2's screens are drawn:**
+  - the Log tab lists spends by their day; to hold edits, deletions and budget alerts it becomes a record of changes by when they happened, or gains one beside the spends;
+  - whether it marks what's new since you last looked;
+  - whether a budget going over, or someone else changing your entry, also makes a notification. The server can't see either, so an alert would be written by the device that made the change and sealed to each member, as reminders are (protocol.md, Push notifications).
+
 ## The security review
 
 An external review of `main` at `e4323db` (2026-12-08), read from the code. Its top finding, members using open invites, was fixed by pull request #9, which it reviewed as a proposal. The rest are handled here, in a pull request of their own, before 1c-2's screens.
