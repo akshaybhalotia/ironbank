@@ -4,6 +4,8 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, deviceWord, type Json } from "../util.ts";
 import { initial, wsName } from "../words.ts";
+import { settings } from "./settings.ts";
+import { approveScanned, devices } from "./devices.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
@@ -14,6 +16,9 @@ const BOOKS: Screen = { title: "Books", key: "3", render: (app) => empty(app, "N
 // The screens of the signed-in app, by path. Later steps fill Log, Budget and Books.
 const ROUTES: [RegExp, Screen][] = [
   [/^\/$/, LOG], [/^\/budget$/, BUDGET], [/^\/books$/, BOOKS],
+  [/^\/settings$/, { title: "Settings", render: settings }],
+  [/^\/settings\/devices$/, { title: "Signed-in devices", render: devices }],
+  [/^\/pair$/, { title: "Approve a new device", render: approveScanned }],
 ];
 const KEYS: Record<string, string> = { "1": "/", "2": "/budget", "3": "/books" };
 

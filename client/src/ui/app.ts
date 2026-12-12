@@ -9,6 +9,7 @@ import { signedOut, keepLink, takeLink } from "./screens/auth.ts";
 import { locked } from "./screens/unlock.ts";
 import { onKey, shell } from "./screens/shell.ts";
 import { confirmItsYou } from "./screens/sheets.ts";
+import { applyAppearance, passwordSheet } from "./screens/settings.ts";
 
 export class App extends LitElement {
   status = "starting";
@@ -26,6 +27,7 @@ export class App extends LitElement {
   sheet: (() => TemplateResult) | null = null;
   signedOutBecause: "" | "expired" | "revoked" = "";
   keysReplaced = false; // locked while open: another device replaced the account's keys
+  private askedPassword = false;
   private refreshing: Promise<void> | null = null;
   generation = 0; // counts refreshes: a screen that loaded its own data loads it again after each one
 
@@ -37,6 +39,7 @@ export class App extends LitElement {
     super.connectedCallback();
     addEventListener("popstate", () => this.arrive(location.pathname));
     addEventListener("keydown", (e) => onKey(this, e));
+    applyAppearance();
     ironbank.on((e) => this.onEvent(e));
     void this.start();
   }
@@ -77,6 +80,11 @@ export class App extends LitElement {
         [this.me, this.workspaces, this.joining, this.online] = await Promise.all([
           call("whoami"), call("listWorkspaces"), call("waitingToJoin").catch(() => this.joining), call("isOnline"),
         ]);
+        // Unlocked after a reset link: its password signs in but can't unlock data until it's set again.
+        if (!this.askedPassword) {
+          this.askedPassword = true;
+          if (await call("needsPassword").catch(() => false)) passwordSheet(this, true);
+        }
         if (!this.workspaces.some((w) => w.id === this.current)) this.choose(this.workspaces[0]?.id ?? "");
         this.generation++;
       } finally {
