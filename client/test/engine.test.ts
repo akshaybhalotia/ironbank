@@ -172,6 +172,67 @@ test("offline changes wait, then go out with the next sync", opts, async () => {
   assert.deepEqual([w.name, w.pending], ["Written offline", 0]);
 });
 
+test("signing out sends what's waiting first, and asks before erasing what it can't send", opts, async () => {
+  const { earner, ws } = await household();
+  earner.device.offline = true;
+  await earner.device.engine.renameWorkspace(ws, "Written offline");
+  assert.equal(earner.device.engine.isOnline(), false);
+  const unsent = await earner.device.engine.signOut();
+  assert.deepEqual(unsent.map((u) => [u.workspace_id, u.entity_type]), [[ws, "workspace"]]);
+  assert.equal(earner.device.engine.status, "ready", "nothing erased without asking");
+  earner.device.offline = false;
+  assert.deepEqual(await earner.device.engine.signOut(), [], "sent, then signed out");
+  assert.equal(earner.device.engine.status, "signed_out");
+  const reader = await Device.create();
+  await reader.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "Reader" });
+  assert.equal((await reader.engine.listWorkspaces()).find((w) => w.id === ws)!.name, "Written offline");
+});
+
+test("a failed sync is noted once, and the next one that works clears it", opts, async () => {
+  const { earner, ws } = await household();
+  earner.device.rewrite = (path) => (path.includes("/log?") ? { entries: null, keys: [] } : undefined); // nonsense
+  await assert.rejects(earner.device.engine.syncAll());
+  const failed = (await earner.device.engine.listWorkspaces()).find((w) => w.id === ws)!;
+  assert.ok(failed.syncFailure, "noted");
+  assert.equal(failed.status, "ok", "a failure isn't a verdict on the workspace");
+  earner.device.rewrite = null;
+  await earner.device.engine.syncAll();
+  assert.equal((await earner.device.engine.listWorkspaces()).find((w) => w.id === ws)!.syncFailure, null);
+});
+
+test("open invites, then forgetting a cancelled request", opts, async () => {
+  const { earner, ws } = await household();
+  const spender = await join(earner.device, ws, "earner");
+  await spender.device.engine.reauth(PASSWORD);
+  const link = await spender.device.engine.invite(ws, "viewer");
+  const spenderId = (await spender.device.engine.whoami())!.userId.replace(/-/g, "");
+  await earner.device.engine.reauth(PASSWORD);
+  await earner.device.engine.setRole(ws, spenderId, "spender");
+  await spender.device.engine.syncAll();
+  const invitee = await signedUp("invitee");
+  await invitee.device.engine.requestJoin(link);
+  const [seen] = await earner.device.engine.openInvites(ws);
+  assert.deepEqual([seen.role, seen.by, seen.waiting, typeof seen.madeAt], ["viewer", spenderId, true, "number"], "earners see every one");
+  const [own] = await spender.device.engine.openInvites(ws);
+  assert.equal(own.id, seen.id, "its maker, no longer an earner, sees it to cancel it");
+  await spender.device.engine.cancelInvite(ws, own.id);
+  await earner.device.engine.syncAll();
+  assert.deepEqual(await earner.device.engine.openInvites(ws), []);
+  assert.deepEqual((await invitee.device.engine.waitingToJoin()).map((w) => w.cancelled), [true]);
+  invitee.device.engine.forgetJoin(ws);
+  assert.deepEqual(await invitee.device.engine.waitingToJoin(), [], "dismissed");
+});
+
+test("notifications: the server takes this device's push subscription, and signing out removes it first", opts, async () => {
+  const { device } = await signedUp("notified");
+  assert.match(await device.engine.pushKey(), /^[A-Za-z0-9_-]{80,}$/, "the server's VAPID key, for the browser to subscribe with");
+  await device.engine.savePushSubscription({ endpoint: "https://push.example.test/ironbank", keys: { p256dh: "BPk", auth: "xyz" } });
+  await assert.rejects(device.engine.savePushSubscription({ endpoint: "http://push.example.test/", keys: { p256dh: "BPk", auth: "xyz" } }), /https/);
+  const before = device.requests.length;
+  await device.engine.signOut();
+  assert.deepEqual(device.requests.slice(before).filter((r) => /push|signout/.test(r)), ["DELETE push/subscription", "POST signout"]);
+});
+
 test("a change refused by the server goes to needs attention; the next one still lands", opts, async () => {
   const { earner, ws } = await household();
   const joiner = await join(earner.device, ws, "earner");
@@ -183,7 +244,9 @@ test("a change refused by the server goes to needs attention; the next one still
   await joiner.device.engine.setDisplayName(ws, "Still allowed").catch(() => {});
   joiner.device.offline = false;
   await joiner.device.engine.syncAll();
-  assert.deepEqual(joiner.device.engine.attention().map((a) => a.code), ["not_allowed"]);
+  assert.deepEqual(joiner.device.engine.attention().map((a) => [a.code, a.entity_type, a.action]), [["not_allowed", "workspace", "update"]]);
+  joiner.device.engine.dismissAttention();
+  assert.deepEqual(joiner.device.engine.attention(), [], "dismissed");
   await earner.device.engine.syncAll();
   const names = (await earner.device.engine.members(ws)).map((m) => m.name);
   assert.ok(names.includes("Still allowed"), "the next change reused the refused one's device_seq");
@@ -196,7 +259,9 @@ test("approving a new device: typed code, and scanned link", opts, async () => {
     assert.equal(phone.engine.status, "locked");
     const shown = await phone.engine.startPairing();
     assert.equal(await phone.engine.checkPairing(), false);
-    assert.match(await laptop.engine.approveDevice(how === "code" ? shown.code.toLowerCase() : shown.link), /Phone/);
+    const typed = how === "code" ? shown.code.toLowerCase() : shown.link;
+    assert.equal(await laptop.engine.waitingDevice(typed), `Phone ${how}`, "named before approving");
+    assert.match(await laptop.engine.approveDevice(typed), /Phone/);
     assert.equal(await phone.engine.checkPairing(), true);
     assert.equal(phone.engine.status, "ready");
   }
@@ -268,8 +333,11 @@ test("a lost-device key replacement that fails halfway finishes when tried again
   assert.ok(!earner.device.posts.some((p) => p.path.endsWith("/revoke")), "a wrong password changes nothing");
   earner.device.failOnce = /\/account\/keys$/;
   await assert.rejects(earner.device.engine.revokeDevice(tabletId, true, PASSWORD), /offline/);
+  const half = (await earner.device.engine.devices()).find((d) => d.name === "Tablet");
+  assert.equal(half?.unfinished, "lost", "listed, to finish, though the server no longer lists it");
   const code = await earner.device.engine.revokeDevice(tabletId, true, PASSWORD);
   assert.ok(code);
+  assert.ok(!(await earner.device.engine.devices()).some((d) => d.name === "Tablet"), "finished");
   await earner.device.engine.renameWorkspace(ws, "Finished");
   for (const d of [earner.device, member.device]) {
     await d.engine.syncAll();
@@ -279,6 +347,17 @@ test("a lost-device key replacement that fails halfway finishes when tried again
   // the recovery code it returned is the one the account now has
   const phone = await lockedDevice(earner.username);
   await phone.engine.unlockWithRecoveryCode(code!);
+});
+
+test("a sign-out the server refuses leaves nothing to finish", opts, async () => {
+  const { device: laptop, username } = await signedUp("owner");
+  const phone = await Device.create();
+  await phone.engine.signIn({ username, password: PASSWORD, deviceName: "Phone" });
+  const phoneId = (await laptop.engine.devices()).find((d) => d.name === "Phone")!.id;
+  laptop.refuseOnce = /\/revoke$/;
+  await assert.rejects(laptop.engine.revokeDevice(phoneId, false), /Confirm your password/);
+  const listed = (await laptop.engine.devices()).find((d) => d.name === "Phone");
+  assert.deepEqual([listed?.unfinished, listed?.id], [undefined, phoneId], "listed as before, with Sign out and Report lost");
 });
 
 test("live updates: another member's change arrives without asking", opts, async () => {

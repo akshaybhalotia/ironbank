@@ -6,17 +6,18 @@ import type { Engine, EngineEvent } from "./engine.ts";
 
 // What pages may call. Everything else on the engine stays inside the worker.
 const CALLS = new Set([
-  "status", "setup", "whoami", "newRecoveryCode", "signUp", "signIn", "resetSignIn", "unlockWithRecoveryCode",
-  "needsPassword", "startPairing", "checkPairing", "approveDevice", "reauth", "changePassword", "recoveryCode",
+  "status", "setup", "whoami", "newRecoveryCode", "signUp", "signIn", "resetSignIn", "passkeyOptions", "passkeys",
+  "addPasskey", "reauthWithPasskey", "signInWithPasskey", "pushKey", "savePushSubscription", "removePushSubscription", "unlockWithRecoveryCode",
+  "needsPassword", "requireRecentCheck", "startPairing", "checkPairing", "waitingDevice", "approveDevice", "reauth", "changePassword", "recoveryCode",
   "replaceRecoveryCode", "signOut", "devices", "revokeDevice", "listWorkspaces", "createHousehold", "renameWorkspace",
-  "setDisplayName", "attention", "members", "invite", "cancelInvite", "checkInvite", "requestJoin", "waitingToJoin", "setRole",
-  "defineRole", "removeMember", "leave", "rotate", "workspaceProblems", "entity", "syncAll", "reverify", "forgetWorkspace",
+  "setDisplayName", "attention", "dismissAttention", "members", "roles", "openInvites", "invite", "cancelInvite", "checkInvite", "requestJoin", "waitingToJoin", "forgetJoin", "setRole",
+  "defineRole", "removeMember", "leave", "rotate", "workspaceProblems", "entity", "syncAll", "reverify", "forgetWorkspace", "isOnline",
 ]);
 
 // Calls safe to run twice. Any other call, sent to a leader that closed before answering, may have run already.
 const SAFE_AGAIN = new Set([
   "status", "whoami", "needsPassword", "checkPairing", "devices", "listWorkspaces", "attention", "members", "checkInvite",
-  "waitingToJoin", "workspaceProblems", "entity", "syncAll", "visible",
+  "waitingToJoin", "workspaceProblems", "entity", "syncAll", "visible", "waitingDevice", "openInvites", "isOnline", "roles", "passkeys", "pushKey", "savePushSubscription",
 ]);
 
 type Call = { id: string; method: string; args: unknown[] };
