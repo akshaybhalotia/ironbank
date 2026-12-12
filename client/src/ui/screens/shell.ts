@@ -141,6 +141,7 @@ function empty(app: App, title: string, line: string): TemplateResult {
 function notices(app: App): TemplateResult | typeof nothing {
   const out: TemplateResult[] = [];
   const w = app.workspace;
+  if (app.updateReady) out.push(html`<div class="notice info"><i></i><p>A new version of ironbank is ready.</p><button class="link" @click=${() => app.updateReady!.postMessage("update")}>Reload</button></div>`);
   if (!app.online) out.push(html`<div class="notice info"><i></i><p>Offline. Showing what's saved on this ${deviceWord()}.</p></div>`);
   if (w?.syncFailure && app.online) out.push(html`<div class="notice info"><i></i><p>Couldn't sync ${wsName(w)}. Trying again in a minute.</p><button class="link" @click=${() => call("syncAll").catch(() => {})}>Try now</button></div>`);
   if (w?.serverProblems) out.push(html`<div class="notice"><i></i><p>The server stored ${w.serverProblems === 1 ? "a change" : `${w.serverProblems} changes`} to ${wsName(w)} that ${w.serverProblems === 1 ? "doesn't" : "don't"} check out.</p><a class="link" href="/workspace">Details</a></div>`);

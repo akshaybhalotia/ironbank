@@ -242,3 +242,18 @@ test("the app lock: a PIN chosen twice, asked for on opening, and a wrong one sa
   await pin(page, "246810");
   await expect(page.locator(".shell")).toBeVisible();
 });
+
+test("offline: once the app has loaded, it opens with no connection", async ({ profile, browserName }) => {
+  test.skip(browserName !== "chromium", "the service worker under Playwright's offline mode is checked in Chromium");
+  const context = await profile();
+  const page = await context.newPage();
+  await page.goto("/signup");
+  await signUp(page, `offline-open-${Date.now() % 1e7}`);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload(); // from now on the service worker serves the app
+  await expect(page.locator(".shell")).toBeVisible();
+  await context.setOffline(true);
+  await page.reload();
+  await expect(page.locator(".shell")).toBeVisible();
+  await expect(page.getByText("Offline. Showing what's saved")).toBeVisible();
+});

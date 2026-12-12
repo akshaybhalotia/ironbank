@@ -78,6 +78,9 @@ MIDDLEWARE = [
 CLIENT_DIR = BASE_DIR.parent / "client" / "dist"
 WHITENOISE_ROOT = CLIENT_DIR if CLIENT_DIR.is_dir() else None
 WHITENOISE_INDEX_FILE = True
+# Built files with a content hash in their name never change, so browsers may keep them for good.
+WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/.+-[A-Z0-9]{8}\.\w+$"
+WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
 STATIC_URL = "/static/"  # unused (the app is served from WHITENOISE_ROOT), but whitenoise needs it set
 
 # Everything comes from this server. WebAssembly (libsodium, SQLite) needs 'wasm-unsafe-eval'; nothing needs eval.
