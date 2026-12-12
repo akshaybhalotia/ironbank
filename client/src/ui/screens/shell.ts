@@ -10,6 +10,7 @@ import { inviteSheet, member, members } from "./members.ts";
 import { join, waitingScreen } from "./join.ts";
 import { changes, workspaceStatus } from "./status.ts";
 import { lockSettings } from "./lock.ts";
+import { notifications } from "./notifications.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
@@ -22,6 +23,7 @@ const MEMBERS: Screen = { title: "Members", key: "4", render: members };
 const ROUTES: [RegExp, Screen][] = [
   [/^\/$/, LOG], [/^\/budget$/, BUDGET], [/^\/books$/, BOOKS], [/^\/members$/, MEMBERS],
   [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],
+  [/^\/notifications$/, { title: "Notifications", render: notifications }],
   [/^\/settings$/, { title: "Settings", render: settings }],
   [/^\/settings\/devices$/, { title: "Signed-in devices", render: devices }],
   [/^\/settings\/lock$/, { title: "App lock", render: lockSettings }],
@@ -54,11 +56,14 @@ export function shell(app: App): TemplateResult {
       ${[["/", LOG], ["/budget", BUDGET], ["/books", BOOKS], ...(w?.kind === "household" ? [["/members", MEMBERS]] : [])].map(([path, s]) =>
         html`<a class="nav" href=${path as string} aria-current=${isCurrent(path as string) ?? nothing}>${(s as Screen).title} <kbd>${(s as Screen).key}</kbd></a>`)}
       <span class="grow"></span>
+      <a class="nav" href="/notifications" aria-current=${isCurrent("/notifications") ?? nothing}>Notifications${app.unread ? html` <span class="count" aria-label="${app.unread} unread">${app.unread}</span>` : nothing}</a>
       <a class="nav" href="/settings" aria-current=${isCurrent("/settings") ?? nothing}>Settings</a>
       <span class="status-line"><ib-icon name="lock"></ib-icon>End-to-end encrypted. ${status}</span>
     </aside>
     <div>
-      <header class="topbar">${switcher(app, false)}${app.online && !app.checking ? html`<span class="badge" title="End-to-end encrypted"><ib-icon name="lock"></ib-icon></span>` : html`<span class="dim">${status}</span>`}</header>
+      <header class="topbar">${switcher(app, false)}<span class="end">
+        <a class="badge bell" href="/notifications" aria-label=${app.unread ? `Notifications, ${app.unread} unread` : "Notifications"}><ib-icon name="bell"></ib-icon>${app.unread ? html`<i></i>` : nothing}</a>
+        ${app.online && !app.checking ? html`<span class="badge" title="End-to-end encrypted"><ib-icon name="lock"></ib-icon></span>` : html`<span class="dim">${status}</span>`}</span></header>
       <main class="content"><div class="inner">${notices(app)}${screen.render(app)}</div></main>
       <nav class="tabs" aria-label="Screens">${TABS.map(([path, label, icon]) => html`<a href=${path} aria-current=${isCurrent(path) ?? nothing}><ib-icon name=${icon}></ib-icon>${label}</a>`)}</nav>
     </div>

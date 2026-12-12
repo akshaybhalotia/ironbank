@@ -78,7 +78,7 @@ function reportLost(app: App, d: Json): void {
 
 const CODE_CHARS = 24; // a 15-byte pairing code, in Crockford base32
 
-function approveByCode(app: App): void {
+export function approveByCode(app: App): void {
   const v: Json = {};
   const typed = async (e: Event) => {
     const code = (e.target as HTMLInputElement).value;

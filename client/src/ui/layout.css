@@ -62,6 +62,10 @@ form > .pill.wide, .solo .pill.wide { margin-top: 20px; }
 .topbar .wsbtn .avatar { width: 28px; height: 28px; border-radius: 50%; font-size: 15px; }
 .topbar .badge { width: 34px; height: 34px; border-radius: 50%; background: var(--sheet); display: grid; place-items: center; color: var(--ink-2); }
 .topbar .badge ib-icon svg { width: 16px; height: 16px; }
+.topbar .end { display: flex; gap: 8px; align-items: center; }
+.topbar .bell { position: relative; color: var(--ink); }
+.topbar .bell ib-icon svg { width: 18px; height: 18px; }
+.topbar .bell i { position: absolute; top: 6px; right: 7px; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); box-shadow: 0 0 0 2px var(--sheet); }
 .content { padding: 8px 20px 110px 38px; background: linear-gradient(var(--margin), var(--margin)) 24px 0 / 1px 100% no-repeat; }
 .content.plain { padding-left: 20px; background: none; }
 .tabs { position: fixed; left: 0; right: 0; bottom: 0; z-index: 2; display: flex; justify-content: space-around; padding: 10px 12px calc(14px + env(safe-area-inset-bottom));
@@ -84,12 +88,23 @@ form > .pill.wide, .solo .pill.wide { margin-top: 20px; }
   .side .status-line { padding: 0 10px; }
   .nav { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-radius: 12px; font-size: 15px; color: var(--ink); text-decoration: none; }
   .nav[aria-current="page"] { background: var(--sheet); font-weight: 600; box-shadow: var(--lift); }
+  .nav .count { font-size: 12px; font-weight: 600; color: var(--on-acc); background: var(--acc); border-radius: var(--r-pill); padding: 1px 8px; }
   .content { padding: 34px 48px 40px 64px; background-position: 32px 0; }
   .content > .inner { max-width: 640px; margin: 0 auto; }
 }
 
 /* rows that are buttons (a workspace to switch to) */
 button.ws { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; }
+
+/* notifications: each row opens where it's about; unread ones are bold, with a dot */
+button.note { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.list > button.note + button.note { border-top: 1px solid var(--rule); }
+.list > button.note:last-child { border-bottom: 1px solid var(--rule); }
+.note .what { font-weight: 400; }
+.note.unread .what { font-weight: 600; }
+.note.unread .what::before { content: ""; display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); margin-right: 8px; vertical-align: 2px; }
+.note .go { font-size: 13px; color: var(--ink-2); }
+.head-row > button.link { margin-top: 12px; white-space: nowrap; }
 button.ws.current { background: var(--acc-soft); }
 
 /* a screen's heading row: the title, and its main action on a laptop */

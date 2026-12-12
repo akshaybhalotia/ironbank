@@ -1,5 +1,6 @@
 // <ib-icon name="cart"> and <ib-illustration name="safe">: the SVG files in client/assets, inlined so the page's CSS
 // colours them (icons take currentColor; illustrations use classes styled in base.css).
+import bell from "../../assets/icons/bell.svg";
 import bolt from "../../assets/icons/bolt.svg";
 import bowl from "../../assets/icons/bowl.svg";
 import car from "../../assets/icons/car.svg";
@@ -24,7 +25,7 @@ import safe from "../../assets/illustrations/safe.svg";
 import scales from "../../assets/illustrations/scales.svg";
 
 export const ICONS: Record<string, string> = {
-  bolt, bowl, car, cart, down, flower, key, laptop, lock, phone, plus, search, star, swap,
+  bell, bolt, bowl, car, cart, down, flower, key, laptop, lock, phone, plus, search, star, swap,
   "tab-books": tabBooks, "tab-budget": tabBudget, "tab-log": tabLog, "tab-more": tabMore, tablet, tick,
 };
 export const ILLUSTRATIONS: Record<string, string> = { safe, scales };
