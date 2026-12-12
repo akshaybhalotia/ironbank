@@ -29,11 +29,16 @@ export const ICONS: Record<string, string> = {
 };
 export const ILLUSTRATIONS: Record<string, string> = { safe, scales };
 
+// Drawn once on the page, not when created: Lit copies its templates with these inside, and children added mid-copy
+// would throw off where it puts its values.
 function svgElement(tag: string, files: Record<string, string>): void {
   customElements.define(tag, class extends HTMLElement {
     static observedAttributes = ["name"];
-    attributeChangedCallback(): void {
+    connectedCallback(): void {
       this.innerHTML = files[this.getAttribute("name") ?? ""] ?? "";
+    }
+    attributeChangedCallback(): void {
+      if (this.isConnected) this.connectedCallback();
     }
   });
 }

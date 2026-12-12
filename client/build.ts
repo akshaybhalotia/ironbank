@@ -21,7 +21,9 @@ const options: esbuild.BuildOptions = {
     { in: "src/main.ts", out: "main" }, { in: "src/worker.ts", out: "worker" }, { in: "src/ui/app.css", out: "app" },
     ...(gallery ? [{ in: "src/gallery.ts", out: "gallery" }] : []),
   ],
-  loader: { ".svg": "file", ".woff2": "file" }, assetNames: "[name]-[hash]", plugins: [svgText],
+  loader: { ".svg": "file", ".woff2": "file" }, assetNames: "[name]-[hash]", chunkNames: "[name]-[hash]", plugins: [svgText],
+  splitting: true, // the QR code and password strength load only on the screens that use them
+  define: { IRONBANK_TEST: String(gallery) }, // the test build (--gallery) also hands the browser tests `ironbank`
 };
 
 await rm(out, { recursive: true, force: true });

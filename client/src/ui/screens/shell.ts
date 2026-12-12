@@ -1,0 +1,116 @@
+// Signed in and unlocked: the frame (top bar and tabs on a phone, sidebar on a laptop), the workspace switcher,
+// notices, and the screen for the path.
+import { html, nothing, type TemplateResult } from "lit";
+import type { App } from "../app.ts";
+import { call, deviceWord, type Json } from "../util.ts";
+import { initial, wsName } from "../words.ts";
+
+type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
+
+const LOG: Screen = { title: "Log", key: "1", render: (app) => empty(app, "Nothing logged yet", "Spends you log appear here, by day.") };
+const BUDGET: Screen = { title: "Budget", key: "2", render: (app) => empty(app, "No budget yet", "Each month's plan, head by head, appears here.") };
+const BOOKS: Screen = { title: "Books", key: "3", render: (app) => empty(app, "No accounts yet", "Accounts and their balances appear here.") };
+
+// The screens of the signed-in app, by path. Later steps fill Log, Budget and Books.
+const ROUTES: [RegExp, Screen][] = [
+  [/^\/$/, LOG], [/^\/budget$/, BUDGET], [/^\/books$/, BOOKS],
+];
+const KEYS: Record<string, string> = { "1": "/", "2": "/budget", "3": "/books" };
+
+// Number keys switch screens (design.md, Keyboard). Not while typing or in a sheet.
+export function onKey(app: App, e: KeyboardEvent): void {
+  if (app.status !== "ready" || app.sheet || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
+  if (KEYS[e.key]) app.go(KEYS[e.key]);
+}
+
+const TABS: [path: string, label: string, icon: string][] = [["/", "Log", "tab-log"], ["/budget", "Budget", "tab-budget"], ["/books", "Books", "tab-books"], ["/settings", "More", "tab-more"]];
+
+export function shell(app: App): TemplateResult {
+  const screen = ROUTES.find(([re]) => re.test(app.path))?.[1] ?? notFound;
+  document.title = screen.title ? `${screen.title} · ironbank` : "ironbank";
+  const status = !app.online ? "Offline" : app.checking ? "Checking for changes" : "Synced";
+  const isCurrent = (path: string) => (app.path === path || (path === "/settings" && app.path.startsWith("/settings")) ? "page" : undefined);
+  return html`<div class="shell">
+    <aside class="side" aria-label="Screens">
+      ${switcher(app, true)}
+      ${[["/", LOG], ["/budget", BUDGET], ["/books", BOOKS]].map(([path, s]) =>
+        html`<a class="nav" href=${path as string} aria-current=${isCurrent(path as string) ?? nothing}>${(s as Screen).title} <kbd>${(s as Screen).key}</kbd></a>`)}
+      <span class="grow"></span>
+      <a class="nav" href="/settings" aria-current=${isCurrent("/settings") ?? nothing}>Settings</a>
+      <span class="status-line"><ib-icon name="lock"></ib-icon>End-to-end encrypted. ${status}</span>
+    </aside>
+    <div>
+      <header class="topbar">${switcher(app, false)}${app.online && !app.checking ? html`<span class="badge" title="End-to-end encrypted"><ib-icon name="lock"></ib-icon></span>` : html`<span class="dim">${status}</span>`}</header>
+      <main class="content"><div class="inner">${notices(app)}${screen.render(app)}</div></main>
+      <nav class="tabs" aria-label="Screens">${TABS.map(([path, label, icon]) => html`<a href=${path} aria-current=${isCurrent(path) ?? nothing}><ib-icon name=${icon}></ib-icon>${label}</a>`)}</nav>
+    </div>
+  </div>`;
+}
+
+const notFound: Screen = { title: "", render: () => html`<h1 class="title">Nothing here</h1><p class="lede">This page doesn't exist. <a class="link" href="/">Go to the log</a></p>` };
+
+function switcher(app: App, laptop: boolean): TemplateResult {
+  const w = app.workspace;
+  const name = wsName(w);
+  return html`<button class="wsbtn" aria-haspopup="dialog" @click=${() => app.openSheet(() => workspacesSheet(app))}>
+    <span class="avatar">${initial(name)}</span>
+    ${laptop ? html`<span>${name}<small>${w?.kind === "household" ? "A household" : "Just you"}</small></span>` : name}
+    <ib-icon name="down"></ib-icon></button>`;
+}
+
+// Every workspace, in whatever state it's in, and requests to join.
+export function workspacesSheet(app: App): TemplateResult {
+  const meta = (w: Json): TemplateResult => {
+    if (w.status === "unverifiable") return html`<span class="meta bad">Can't verify. Syncing stopped</span>`;
+    if (w.status === "update_app") return html`<span class="meta next">Needs a newer ironbank. Reload to update</span>`;
+    if (w.status === "gone") return html`<span class="meta">Not on the server any more. Your copy is kept</span>`;
+    return html`<span class="meta">${w.kind === "personal" ? "Just you" : "A household"}</span>`;
+  };
+  const pick = (w: Json) => {
+    app.choose(w.id);
+    app.closeSheet();
+    app.go("/");
+  };
+  return html`<h2 class="title small">Workspaces</h2>
+    <div class="stack">
+      ${app.workspaces.map((w) => html`<button class="ws ${w.id === app.current ? "current" : ""} ${w.status === "gone" ? "gone" : ""}" @click=${() => pick(w)}>
+        <span class="avatar">${initial(wsName(w))}</span><span><span class="what">${wsName(w)}</span>${meta(w)}</span>${w.id === app.current ? html`<ib-icon name="tick"></ib-icon>` : html`<span></span>`}</button>`)}
+    </div>
+    <div class="actions"><button class="pill quiet wide" @click=${() => newHousehold(app)}><ib-icon name="plus"></ib-icon>New household</button></div>`;
+}
+
+function newHousehold(app: App): void {
+  app.openSheet(() => {
+    const submit = (e: SubmitEvent) => {
+      e.preventDefault();
+      const name = String(new FormData(e.target as HTMLFormElement).get("name")).trim();
+      void app.run(async () => {
+        if (!name) throw new Error("Give the household a name");
+        const id = await call("createHousehold", name);
+        await app.refresh();
+        app.choose(id);
+        app.closeSheet();
+        app.go("/");
+      });
+    };
+    return html`<h2 class="title small">New household</h2>
+      <form @submit=${submit} novalidate>
+        <div class="group"><label class="field"><span>Name</span><input name="name" maxlength="60" required autofocus></label></div>
+        <p class="help">Only its members' devices can read the name. You can invite people once it's made.</p>
+        ${app.error ? html`<p class="error" role="alert">${app.error}</p>` : nothing}
+        <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Make household</button></div>
+      </form>`;
+  });
+}
+
+function empty(app: App, title: string, line: string): TemplateResult {
+  return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">${title}</h1><p>${line}</p>
+    <p>${wsName(app.workspace)} is ready. Accounts and spends come with the next version of ironbank.</p></div>`;
+}
+
+// Small notices at the top of a screen: one or two at a time, newest first.
+function notices(app: App): TemplateResult | typeof nothing {
+  const out: TemplateResult[] = [];
+  if (!app.online) out.push(html`<div class="notice info"><i></i><p>Offline. Showing what's saved on this ${deviceWord()}.</p></div>`);
+  return out.length ? html`${out.slice(0, 2)}` : nothing;
+}

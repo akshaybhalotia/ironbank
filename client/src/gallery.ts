@@ -3,6 +3,7 @@
 import "./gallery.css";
 import { ACCENTS, GROUPS } from "./ui/colours.ts";
 import { ICONS } from "./ui/elements.ts";
+import { qrSvg } from "./ui/lazy.ts";
 
 const root = document.documentElement;
 const el = (tag: string, cls = "", text = "") => Object.assign(document.createElement(tag), { className: cls, textContent: text });
@@ -66,6 +67,9 @@ for (const name of Object.keys(ICONS)) {
   tile.append(icon(name), el("code", "", name));
   document.querySelector(".g-icons")!.append(tile);
 }
+
+// The QR tile, drawn by uqr as on the unlock screen, for a placeholder link.
+void qrSvg("https://money.example/pair#placeholder.placeholder").then((svg) => (document.querySelector(".g-qr")!.innerHTML = svg));
 
 for (const b of document.querySelectorAll<HTMLButtonElement>("[data-open]")) {
   b.onclick = () => document.querySelector<HTMLDialogElement>(`#${b.dataset.open}`)!.showModal();

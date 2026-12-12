@@ -68,7 +68,12 @@ test("a second tab works through the first, and takes over when it closes", asyn
   expect((await call(first, "listWorkspaces")).map((w: any) => w.name)).toContain("From the second tab");
   await first.close();
   await expect.poll(() => call(second, "status")).toBe("ready");
-  await call(second, "renameWorkspace", household, "After the hand-over");
+  // A closing tab's worker can answer for a moment after the tab goes; a write sent to it then comes back as "try
+  // again" (never run twice), so try again, as a person would.
+  await call(second, "renameWorkspace", household, "After the hand-over").catch((e) => {
+    if (!/try again/.test(String(e))) throw e;
+    return call(second, "renameWorkspace", household, "After the hand-over");
+  });
   expect((await call(second, "listWorkspaces")).map((w: any) => w.name)).toContain("After the hand-over");
 });
 

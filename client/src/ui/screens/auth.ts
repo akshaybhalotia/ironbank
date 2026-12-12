@@ -1,0 +1,283 @@
+// Signed out: the landing page, sign-up in three steps, sign-in, and signing in with a reset link.
+import { html, nothing, type TemplateResult } from "lit";
+import type { App } from "../app.ts";
+import { call, deviceName, deviceWord, error } from "../util.ts";
+import { strength } from "../lazy.ts";
+import { codeGroups, groupsMatch, pickGroups, usernameProblem } from "../words.ts";
+
+const KEPT = "ironbank.link";
+
+// A join or pairing link opened while signed out or locked: kept for this tab, then opened once the app is ready.
+// The secret stays in the #fragment, which browsers never send to the server.
+export function keepLink(): void {
+  if (!/^\/(join\/|pair$)/.test(location.pathname)) return;
+  try {
+    sessionStorage.setItem(KEPT, location.pathname + location.hash);
+  } catch {
+    // this tab can still open the link again
+  }
+}
+
+export function takeLink(): string | null {
+  try {
+    const link = sessionStorage.getItem(KEPT);
+    sessionStorage.removeItem(KEPT);
+    return link;
+  } catch {
+    return null;
+  }
+}
+
+const kept = (): boolean => {
+  try {
+    return sessionStorage.getItem(KEPT) !== null;
+  } catch {
+    return false;
+  }
+};
+
+export function top(right: TemplateResult | string = location.host): TemplateResult {
+  return html`<div class="solo-top"><a class="mark" href="/">ironbank</a>${typeof right === "string" ? html`<span class="dim">${right}</span>` : right}</div>`;
+}
+
+export function signedOut(app: App): TemplateResult {
+  if (app.path === "/signup") return signUp(app);
+  if (app.path === "/reset-signin") return resetSignIn(app);
+  const landingFirst = app.path === "/" && app.status === "signed_out" && !app.signedOutBecause && app.setup.landing !== false && !kept();
+  return landingFirst ? landing(app) : signIn(app);
+}
+
+// --- the landing page ------------------------------------------------------------------------------------------
+
+function landing(app: App): TemplateResult {
+  return html`<div class="solo wide">
+    ${top(html`<a class="link top-link" href="/signin">Sign in</a>`)}
+    <div class="hero">
+      <div>
+        <h1>A money diary for your household</h1>
+        <p class="lede">Plan each month's money into heads, log spends as they happen, and see who owes whom. It's encrypted on your own devices before it reaches this server.</p>
+        ${app.setup.signups_open ? html`<div class="actions"><a class="pill" href="/signup">Create an account</a></div>` : nothing}
+      </div>
+      <div class="sample" aria-hidden="true">
+        <p class="day">Today, 7 Dec</p>
+        <div class="entry"><span class="ico"><ib-icon name="cart"></ib-icon></span><span><span class="what">Groceries</span><span class="meta">Joint savings</span></span><span class="amt">₹1,250.00</span></div>
+        <div class="entry"><span class="ico"><ib-icon name="car"></ib-icon></span><span><span class="what">Cabs</span><span class="meta">Partner's card</span></span><span class="amt">₹340.00</span></div>
+        <div class="entry"><span class="ico"><ib-icon name="bolt"></ib-icon></span><span><span class="what">Electricity</span><span class="meta">November bill</span></span><span class="amt">₹1,900.00</span></div>
+        <span class="stamp">Balanced<small>7 Dec 2026</small></span>
+      </div>
+    </div>
+    <div class="points">
+      <div><h2>Only your devices can read it</h2><p>Spends, budgets and notes are locked on your phone or laptop. This server keeps them but can't open them.</p></div>
+      <div><h2>Works offline</h2><p>Log a spend with no signal. It syncs when you're back online.</p></div>
+      <div><h2>Free and open source</h2><p>Anyone can read the code, or run a copy on their own server.</p></div>
+    </div>
+    <p class="foot">This copy of ironbank runs on ${location.host}, set up by whoever owns that address. <a class="link" href="https://github.com/akshaybhalotia/ironbank">About ironbank</a></p>
+  </div>`;
+}
+
+// --- a new password, with its strength ---------------------------------------------------------------------------
+
+function passwordField(app: App, label: string): TemplateResult {
+  const v = app.view;
+  const s = v.strength as { score: number; strong: boolean; line: string } | undefined;
+  const check = async (e: Event) => {
+    const value = (e.target as HTMLInputElement).value;
+    v.typed = value;
+    const result = value ? await strength(value) : undefined;
+    if (v.typed === value) {
+      v.strength = result;
+      app.requestUpdate();
+    }
+  };
+  return html`<label class="field"><span>${label}</span>
+    <span class="line"><input name="password" type=${v.show ? "text" : "password"} autocomplete="new-password" required @input=${check}>
+      <button type="button" class="link" @click=${() => { v.show = !v.show; app.requestUpdate(); }}>${v.show ? "Hide" : "Show"}</button></span>
+    ${s ? html`<span class="meter ${s.strong ? "" : "weak"}" aria-hidden="true">${[0, 1, 2, 3].map((i) => html`<i class=${i < Math.max(1, s.score) ? "on" : ""}></i>`)}</span>
+      <span class="strength" role="status">${s.line}</span>` : nothing}
+  </label>`;
+}
+
+// --- sign-up -----------------------------------------------------------------------------------------------------
+
+function signUp(app: App): TemplateResult {
+  const v = app.view;
+  if (!app.setup.signups_open) return closed();
+  if (v.step === 2) return yourCode(app);
+  if (v.step === 3) return checkCode(app);
+  const next = (e: SubmitEvent) => {
+    e.preventDefault();
+    const form = new FormData(e.target as HTMLFormElement);
+    const username = String(form.get("username")).trim().toLowerCase();
+    const password = String(form.get("password"));
+    const name = String(form.get("deviceName")).trim();
+    void app.run(async () => {
+      if (usernameProblem(username)) throw new Error(usernameProblem(username));
+      if (!(await strength(password)).strong) throw new Error("That password is too easy to guess. Add another word or two");
+      if (!name || name.length > 60) throw new Error(`Give this ${deviceWord()} a name, up to 60 characters`);
+      v.account = { username, password, deviceName: name };
+      v.code ??= await call("newRecoveryCode");
+      v.step = 2;
+    });
+  };
+  return html`<div class="solo">
+    ${top(html`<a class="link top-link" href="/signin">Sign in</a>`)}
+    <h1 class="title">Create your account</h1>
+    <p class="lede">On ${location.host}</p>
+    <form @submit=${next} novalidate>
+      <div class="group">
+        <label class="field"><span>Username</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required .value=${v.account?.username ?? ""}></label>
+        ${passwordField(app, "Password")}
+        <label class="field"><span>Name for this ${deviceWord()}</span><input name="deviceName" required .value=${v.account?.deviceName ?? deviceName()}></label>
+      </div>
+      <p class="help">Your password never leaves this ${deviceWord()}. Nobody can reset it and open your data, not even whoever runs this server. That's what the recovery code on the next page is for.</p>
+      ${error(app.error)}
+      <button class="pill wide" ?disabled=${app.busy}>Next</button>
+    </form>
+  </div>`;
+}
+
+function closed(): TemplateResult {
+  return html`<div class="solo">
+    ${top(html`<a class="link top-link" href="/signin">Sign in</a>`)}
+    <h1 class="title">Sign-up is closed</h1>
+    <p class="lede">Whoever runs ${location.host} has closed sign-up. Ask them to open it, or for an invite from someone already here.</p>
+  </div>`;
+}
+
+function yourCode(app: App): TemplateResult {
+  const v = app.view;
+  const code = v.code as string;
+  const copy = async () => {
+    await navigator.clipboard.writeText(code).then(() => (v.copied = true), () => (v.copied = false));
+    app.requestUpdate();
+  };
+  const file = () => {
+    const text = `ironbank recovery code for ${v.account.username} on ${location.host}\n\n${code}\n`;
+    const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([text], { type: "text/plain" })), download: "ironbank-recovery-code.txt" });
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+  const next = (e: SubmitEvent) => {
+    e.preventDefault();
+    if (!((e.target as HTMLFormElement).elements.namedItem("saved") as HTMLInputElement).checked) {
+      app.error = "Tick the box once the code is saved.";
+      app.requestUpdate();
+      return;
+    }
+    Object.assign(v, { step: 3, ask: pickGroups() });
+    app.error = "";
+    app.requestUpdate();
+  };
+  return html`<div class="solo">
+    ${top(html`<button class="link top-link" @click=${() => { v.step = 1; app.requestUpdate(); }}>Back</button>`)}
+    <p class="steps">2 of 3</p>
+    <h1 class="title">Your recovery code</h1>
+    <p class="lede">If you forget your password and have no other device, this code is the only way back to your data.</p>
+    <div class="code" aria-label="Recovery code">${codeGroups(code).map((g, i) => html`<b>${g}<small>${i + 1}</small></b>`)}</div>
+    <div class="actions"><button class="pill quiet" type="button" @click=${copy}>${v.copied ? "Copied" : "Copy"}</button><button class="pill quiet" type="button" @click=${file}>Save as a file</button></div>
+    <form @submit=${next} novalidate>
+      <label class="check"><input type="checkbox" name="saved"><i></i><span>I've saved it somewhere safe, like a password manager or on paper</span></label>
+      ${error(app.error)}
+      <button class="pill wide">Next</button>
+    </form>
+    <p class="note">You can see it again later, in Settings.</p>
+  </div>`;
+}
+
+function checkCode(app: App): TemplateResult {
+  const v = app.view;
+  const code = v.code as string;
+  const finish = (e: SubmitEvent) => {
+    e.preventDefault();
+    const form = new FormData(e.target as HTMLFormElement);
+    void app.run(async () => {
+      if (!groupsMatch(code, v.ask, (v.ask as number[]).map((i) => String(form.get(`g${i}`))))) throw new Error("Those groups don't match the code. Check them, or show the code again");
+      v.signingUp = true;
+      await call("signUp", { ...v.account, recoveryCode: code });
+    });
+  };
+  return html`<div class="solo">
+    ${top(html`<button class="link top-link" @click=${() => { v.step = 2; app.requestUpdate(); }}>Back</button>`)}
+    <p class="steps">3 of 3</p>
+    <h1 class="title">Check your code</h1>
+    <p class="lede">Type two groups from your recovery code, to be sure it's saved.</p>
+    <form @submit=${finish} novalidate>
+      <div class="code-pick">${(v.ask as number[]).map((i) => html`<label class="code-label">Group ${i + 1}<input class="code-in" name="g${i}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>`)}</div>
+      ${error(app.error)}
+      <button class="pill wide" ?disabled=${app.busy}>${app.busy ? "Making your account…" : "Finish"}</button>
+    </form>
+    <p class="centre"><button class="link" type="button" @click=${() => { v.step = 2; app.requestUpdate(); }}>Show the code again</button></p>
+  </div>`;
+}
+
+// --- sign-in -----------------------------------------------------------------------------------------------------
+
+function signIn(app: App): TemplateResult {
+  const v = app.view;
+  const because =
+    app.signedOutBecause === "expired" ? `You were signed out after a long time away. What's saved on this ${deviceWord()} is still here.`
+    : app.signedOutBecause === "revoked" ? `This ${deviceWord()} was signed out from another of your devices, and what was saved on it was erased.`
+    : kept() ? "Sign in, or create an account, to carry on with the link you opened."
+    : "";
+  const submit = (e: SubmitEvent) => {
+    e.preventDefault();
+    const form = new FormData(e.target as HTMLFormElement);
+    void app.run(async () => {
+      app.signedOutBecause = "";
+      await call("signIn", { username: String(form.get("username")), password: String(form.get("password")), deviceName: deviceName() });
+    });
+  };
+  const forgot = () =>
+    app.openSheet(() => html`<h2 class="title small">Forgot your password?</h2>
+      <p>Your password locks your data, so nobody can reset it and open your data for you. There are two ways back in:</p>
+      <p><b>A passkey,</b> if you added one: sign in with it, then set a new password in Settings.</p>
+      <p><b>A reset link</b> from whoever runs ${location.host}. It signs you in with a new password; then another of your devices, or your recovery code, unlocks your data.</p>
+      <div class="actions"><button class="pill" @click=${() => app.closeSheet()}>OK</button></div>`);
+  return html`<div class="solo">
+    ${top()}
+    <h1 class="title">Sign in</h1>
+    ${because ? html`<p class="lede">${because}</p>` : nothing}
+    <form @submit=${submit} novalidate>
+      <div class="group">
+        <label class="field"><span>Username</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+        <label class="field"><span>Password</span><span class="line"><input name="password" type=${v.show ? "text" : "password"} autocomplete="current-password" required>
+          <button type="button" class="link" @click=${() => { v.show = !v.show; app.requestUpdate(); }}>${v.show ? "Hide" : "Show"}</button></span></label>
+      </div>
+      ${error(app.error)}
+      <button class="pill wide" ?disabled=${app.busy}>${app.busy ? "Signing in…" : "Sign in"}</button>
+    </form>
+    <p class="centre"><button class="link" type="button" @click=${forgot}>Forgot your password?</button></p>
+    ${app.setup.signups_open ? html`<p class="note">New here? <a class="link" href="/signup">Create an account</a></p>` : nothing}
+  </div>`;
+}
+
+// --- a reset link from the server's admin --------------------------------------------------------------------------
+
+function resetSignIn(app: App): TemplateResult {
+  const v = app.view;
+  v.link ??= location.href;
+  if (location.hash) history.replaceState(null, "", "/reset-signin"); // the token isn't left in the address bar
+  const submit = (e: SubmitEvent) => {
+    e.preventDefault();
+    const form = new FormData(e.target as HTMLFormElement);
+    const password = String(form.get("password"));
+    void app.run(async () => {
+      if (!(await strength(password)).strong) throw new Error("That password is too easy to guess. Add another word or two");
+      await call("resetSignIn", { link: v.link, password, deviceName: String(form.get("deviceName")).trim() || deviceName() });
+    });
+  };
+  return html`<div class="solo">
+    ${top()}
+    <h1 class="title">Choose a new password</h1>
+    <p class="lede">Whoever runs ${location.host} made this link for you. It works once.</p>
+    <form @submit=${submit} novalidate>
+      <div class="group">
+        ${passwordField(app, "New password")}
+        <label class="field"><span>Name for this ${deviceWord()}</span><input name="deviceName" required .value=${deviceName()}></label>
+      </div>
+      <p class="help">Your data stays locked until you approve this ${deviceWord()} from another of your devices, or use your recovery code. After that, this password unlocks it too.</p>
+      ${error(app.error)}
+      <button class="pill wide" ?disabled=${app.busy}>Set password and sign in</button>
+    </form>
+  </div>`;
+}

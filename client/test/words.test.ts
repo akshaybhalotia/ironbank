@@ -1,0 +1,65 @@
+// What the screens say and check, in Node: wording, usernames, the recovery-code check, roles and devices.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import * as w from "../src/ui/words.ts";
+
+const NOW = Date.UTC(2026, 11, 8, 12);
+
+test("messages become sentences", () => {
+  assert.equal(w.sentence(new Error("no new device is waiting with that code")), "No new device is waiting with that code.");
+  assert.equal(w.sentence("Already one?"), "Already one?");
+});
+
+test("days: the year only when it isn't this one", () => {
+  assert.equal(w.day(Date.UTC(2026, 11, 7, 12), NOW), "7 Dec");
+  assert.equal(w.day(Date.UTC(2025, 11, 7, 12), NOW), "7 Dec 2025");
+});
+
+test("usernames as the server takes them", () => {
+  for (const ok of ["abc", "owner.1", "a-b_c", "x".repeat(40)]) assert.equal(w.usernameProblem(ok), "", ok);
+  for (const bad of ["ab", "-abc", "Abc", "x".repeat(41), "a b"]) assert.notEqual(w.usernameProblem(bad), "", bad);
+});
+
+test("the recovery-code check forgives case, spaces, and I, L and O", () => {
+  const code = "7KQM-2XRD-9F1A-4WNE-H3TB-6C0S-8VGZ-5YMR";
+  assert.ok(w.groupsMatch(code, [2, 5], ["9fia", " 6co s"]));
+  assert.ok(w.groupsMatch(code, [2, 5], ["9FLA", "6COS"]));
+  assert.ok(!w.groupsMatch(code, [2, 5], ["9F1A", "6C0T"]));
+  assert.ok(!w.groupsMatch(code, [2, 5], ["9F1A"]), "a missing group doesn't match");
+});
+
+test("sign-up asks for two different groups, in order", () => {
+  for (const [a, b] of [[0, 0], [0.99, 0.99], [0.5, 0], [0.3, 0.7]]) {
+    let n = 0;
+    const picks = w.pickGroups(() => [a, b][n++]);
+    assert.equal(picks.length, 2);
+    assert.ok(picks[0] < picks[1] && picks[0] >= 0 && picks[1] <= 7, String(picks));
+  }
+});
+
+test("roles in words", () => {
+  assert.equal(w.roleLabel({ preset: true, name: "spender" }), "Spender");
+  assert.equal(w.describeRole({ id: "viewer", preset: true }), "Sees everything, changes nothing");
+  assert.equal(w.describeRole({ preset: false, scopes: ["spend:create", "refund:create", "refund:update"] }), "Your own role: add spends; add, edit refunds");
+  assert.equal(w.describeRole({ preset: false, scopes: [] }), "Your own role: sees everything, changes nothing");
+});
+
+test("workspaces and devices", () => {
+  assert.equal(w.wsName({ kind: "personal", name: null }), "Personal");
+  assert.equal(w.wsName({ kind: "household", name: "Home" }), "Home");
+  assert.equal(w.initial("  home"), "H");
+  assert.deepEqual(["Phone", "iPad", "Laptop (Firefox)"].map(w.deviceIcon), ["phone", "tablet", "laptop"]);
+  assert.equal(w.since(new Date(NOW - 30_000).toISOString(), NOW), "just now");
+  assert.equal(w.since(new Date(NOW - 5 * 60_000).toISOString(), NOW), "5 minutes ago");
+  assert.equal(w.lastUsed(new Date(NOW - 3600_000).toISOString(), NOW), "Last used today");
+  assert.equal(w.lastUsed(new Date(NOW - 95 * 86400_000).toISOString(), NOW), "Last used 3 months ago");
+});
+
+test("problems and refused changes in words", () => {
+  assert.equal(w.problemLine(214, "bad_signature"), "Change 214 was altered after it was signed.");
+  assert.equal(w.problemLine(3, "something_new"), "Change 3 was refused (something_new).");
+  assert.equal(w.changeTitle({ entity_type: "workspace", action: "update" }, "Home"), "An edit to the household's name in Home");
+  assert.equal(w.changeTitle({ entity_type: "spend", action: "create" }, "Home"), "A spend in Home");
+  assert.equal(w.changeWhy("not_allowed"), "Your role no longer allows this");
+  assert.equal(w.changeWhy("anything_else"), "It wasn't allowed any more");
+});

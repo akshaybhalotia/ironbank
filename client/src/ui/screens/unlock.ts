@@ -1,0 +1,85 @@
+// Signed in but locked (after a passkey sign-in, a reset link, or keys replaced on another device): approve this
+// device from one that's unlocked, or use the recovery code.
+import { html, nothing, type TemplateResult } from "lit";
+import { unsafeSVG } from "lit/directives/unsafe-svg.js";
+import type { App } from "../app.ts";
+import { call, deviceWord, error, sentence } from "../util.ts";
+import { qrSvg } from "../lazy.ts";
+import { top } from "./auth.ts";
+import { signOut } from "./sheets.ts";
+
+export function locked(app: App): TemplateResult {
+  return app.path === "/unlock/recovery" ? recovery(app) : byApproval(app);
+}
+
+const signedInAs = (app: App) =>
+  html`<span class="dim">Signed in as ${app.me?.username ?? "you"}. <button class="link" @click=${() => signOut(app)}>Sign out</button></span>`;
+
+
+function byApproval(app: App): TemplateResult {
+  const v = app.view;
+  if (!v.pairing) {
+    v.pairing = call("startPairing").then(async (p) => {
+      Object.assign(v, p, { qr: await qrSvg(p.link) });
+      app.requestUpdate();
+      void poll(app, v);
+    }, (e) => {
+      app.error = sentence(e);
+      app.requestUpdate();
+    });
+    if (!app.me) void call("whoami").then((me) => { app.me = me; app.requestUpdate(); });
+  }
+  return html`<div class="solo">
+    ${top(signedInAs(app))}
+    <h1 class="title">Unlock this ${deviceWord()}</h1>
+    <p class="lede">You're signed in. To open your data here, approve this ${deviceWord()} from a device that's already unlocked.</p>
+    ${app.keysReplaced ? html`<p class="lede">Your keys were replaced from another device.</p>` : nothing}
+    ${v.code ? html`<div class="pair">
+      <div class="qr" role="img" aria-label="QR code for approving this ${deviceWord()}">${unsafeSVG(v.qr)}</div>
+      <div>
+        <p>Scan this with your phone's camera.</p>
+        <p class="dim">Or, on that device, go to Settings, then Signed-in devices, then Approve a new device, and type:</p>
+        <div class="code c3 flat" aria-label="Approval code">${(v.code as string).split("-").map((g) => html`<b>${g}</b>`)}</div>
+      </div>
+    </div>
+    <p class="wait" role="status"><i></i>Waiting for approval</p>` : nothing}
+    ${error(app.error)}
+    <p class="centre"><a class="link" href="/unlock/recovery">Use your recovery code instead</a></p>
+  </div>`;
+}
+
+// Ask every few seconds whether another device approved this one, while this screen is open.
+async function poll(app: App, v: Record<string, unknown>): Promise<void> {
+  while (app.view === v && app.status === "locked") {
+    await new Promise((r) => setTimeout(r, 3000));
+    if (app.view !== v || document.hidden) continue;
+    try {
+      if (await call("checkPairing")) return; // unlocked: the app moves on
+    } catch (e) {
+      app.error = sentence(e);
+      app.requestUpdate();
+      return;
+    }
+  }
+}
+
+function recovery(app: App): TemplateResult {
+  const submit = (e: SubmitEvent) => {
+    e.preventDefault();
+    const code = String(new FormData(e.target as HTMLFormElement).get("code"));
+    void app.run(async () => {
+      await call("unlockWithRecoveryCode", code);
+    });
+  };
+  return html`<div class="solo">
+    ${top(html`<a class="link top-link" href="/">Back</a>`)}
+    <h1 class="title">Unlock with your recovery code</h1>
+    <p class="lede">The 32-character code you saved when you signed up.</p>
+    <form @submit=${submit} novalidate>
+      <label class="code-label">Recovery code<input class="code-in long" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
+      <p class="help">Spaces, dashes and capitals don't matter.</p>
+      ${error(app.error)}
+      <button class="pill wide" ?disabled=${app.busy}>${app.busy ? "Unlocking…" : "Unlock"}</button>
+    </form>
+  </div>`;
+}
