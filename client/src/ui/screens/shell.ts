@@ -6,26 +6,33 @@ import { call, deviceWord, type Json } from "../util.ts";
 import { initial, wsName } from "../words.ts";
 import { settings } from "./settings.ts";
 import { approveScanned, devices } from "./devices.ts";
+import { inviteSheet, member, members } from "./members.ts";
+import { join, waitingScreen } from "./join.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
 const LOG: Screen = { title: "Log", key: "1", render: (app) => empty(app, "Nothing logged yet", "Spends you log appear here, by day.") };
 const BUDGET: Screen = { title: "Budget", key: "2", render: (app) => empty(app, "No budget yet", "Each month's plan, head by head, appears here.") };
 const BOOKS: Screen = { title: "Books", key: "3", render: (app) => empty(app, "No accounts yet", "Accounts and their balances appear here.") };
+const MEMBERS: Screen = { title: "Members", key: "4", render: members };
 
 // The screens of the signed-in app, by path. Later steps fill Log, Budget and Books.
 const ROUTES: [RegExp, Screen][] = [
-  [/^\/$/, LOG], [/^\/budget$/, BUDGET], [/^\/books$/, BOOKS],
+  [/^\/$/, LOG], [/^\/budget$/, BUDGET], [/^\/books$/, BOOKS], [/^\/members$/, MEMBERS],
+  [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],
   [/^\/settings$/, { title: "Settings", render: settings }],
   [/^\/settings\/devices$/, { title: "Signed-in devices", render: devices }],
   [/^\/pair$/, { title: "Approve a new device", render: approveScanned }],
+  [/^\/join\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/, { title: "Join a household", render: join }],
+  [/^\/waiting\/[0-9a-f]{32}$/, { title: "Waiting to be let in", render: waitingScreen }],
 ];
-const KEYS: Record<string, string> = { "1": "/", "2": "/budget", "3": "/books" };
+const KEYS: Record<string, string> = { "1": "/", "2": "/budget", "3": "/books", "4": "/members" };
 
-// Number keys switch screens (design.md, Keyboard). Not while typing or in a sheet.
+// Number keys switch screens, and I invites someone on Members (design.md, Keyboard). Not while typing or in a sheet.
 export function onKey(app: App, e: KeyboardEvent): void {
   if (app.status !== "ready" || app.sheet || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
-  if (KEYS[e.key]) app.go(KEYS[e.key]);
+  if (KEYS[e.key] && (e.key !== "4" || app.workspace?.kind === "household")) app.go(KEYS[e.key]);
+  else if (e.key.toLowerCase() === "i" && app.path === "/members" && app.workspace?.role === "earner") inviteSheet(app);
 }
 
 const TABS: [path: string, label: string, icon: string][] = [["/", "Log", "tab-log"], ["/budget", "Budget", "tab-budget"], ["/books", "Books", "tab-books"], ["/settings", "More", "tab-more"]];
@@ -33,12 +40,13 @@ const TABS: [path: string, label: string, icon: string][] = [["/", "Log", "tab-l
 export function shell(app: App): TemplateResult {
   const screen = ROUTES.find(([re]) => re.test(app.path))?.[1] ?? notFound;
   document.title = screen.title ? `${screen.title} · ironbank` : "ironbank";
+  const w = app.workspace;
   const status = !app.online ? "Offline" : app.checking ? "Checking for changes" : "Synced";
   const isCurrent = (path: string) => (app.path === path || (path === "/settings" && app.path.startsWith("/settings")) ? "page" : undefined);
   return html`<div class="shell">
     <aside class="side" aria-label="Screens">
       ${switcher(app, true)}
-      ${[["/", LOG], ["/budget", BUDGET], ["/books", BOOKS]].map(([path, s]) =>
+      ${[["/", LOG], ["/budget", BUDGET], ["/books", BOOKS], ...(w?.kind === "household" ? [["/members", MEMBERS]] : [])].map(([path, s]) =>
         html`<a class="nav" href=${path as string} aria-current=${isCurrent(path as string) ?? nothing}>${(s as Screen).title} <kbd>${(s as Screen).key}</kbd></a>`)}
       <span class="grow"></span>
       <a class="nav" href="/settings" aria-current=${isCurrent("/settings") ?? nothing}>Settings</a>
@@ -76,12 +84,23 @@ export function workspacesSheet(app: App): TemplateResult {
     app.closeSheet();
     app.go("/");
   };
+  const open = (j: Json) => {
+    app.closeSheet();
+    app.go(`/waiting/${j.workspaceId}`);
+  };
   return html`<h2 class="title small">Workspaces</h2>
     <div class="stack">
       ${app.workspaces.map((w) => html`<button class="ws ${w.id === app.current ? "current" : ""} ${w.status === "gone" ? "gone" : ""}" @click=${() => pick(w)}>
         <span class="avatar">${initial(wsName(w))}</span><span><span class="what">${wsName(w)}</span>${meta(w)}</span>${w.id === app.current ? html`<ib-icon name="tick"></ib-icon>` : html`<span></span>`}</button>`)}
+      ${app.joining.map((j) => html`<button class="ws asked" @click=${() => open(j)}><span class="avatar">?</span><span><span class="what">A household</span>
+        <span class="meta">${j.cancelled ? "Invite cancelled" : "Asked to join. Waiting to be let in"}</span></span><span></span></button>`)}
     </div>
     <div class="actions"><button class="pill quiet wide" @click=${() => newHousehold(app)}><ib-icon name="plus"></ib-icon>New household</button></div>`;
+}
+
+export async function dismissJoin(app: App, workspaceId: string): Promise<void> {
+  await call("forgetJoin", workspaceId);
+  await app.refresh();
 }
 
 function newHousehold(app: App): void {
