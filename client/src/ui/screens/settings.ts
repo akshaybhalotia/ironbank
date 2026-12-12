@@ -6,6 +6,7 @@ import { call, day, deviceName, deviceWord, error, saved, type Json } from "../u
 import { strength } from "../lazy.ts";
 import { makePasskey, passkeysWork } from "../passkey.ts";
 import { signOut } from "./sheets.ts";
+import { pushState, turnOff, turnOn } from "../push.ts";
 import { wsName } from "../words.ts";
 
 // Theme and accent are per device, kept in this browser.
@@ -27,6 +28,7 @@ export function settings(app: App): TemplateResult {
   if (v.loaded !== app.generation) {
     v.loaded = app.generation;
     void call("devices").then((d) => { v.devices = d; app.requestUpdate(); }, () => {});
+    void pushState().then((p) => { v.push = p; app.requestUpdate(); });
     void call("passkeys").then((p) => { v.passkeys = p; app.requestUpdate(); }, () => {});
   }
   const earner = w?.role === "earner";
@@ -49,8 +51,10 @@ export function settings(app: App): TemplateResult {
     <p class="day">This ${deviceWord()}</p>
     <div class="group">
       <div class="kv"><span>App lock</span><a class="link" href="/settings/lock">${saved.get("lock") ? "On" : "Off"}</a></div>
+      <div class="kv"><span>Notifications</span>${notifications(app)}</div>
       <div class="kv"><span>Signed-in devices</span><a class="link" href="/settings/devices">${v.devices ? (v.devices as Json[]).filter((d) => !d.unfinished).length : "See all"}</a></div>
     </div>
+    <p class="help">Alerts say only that someone is waiting to join one of your households. They never include names or amounts.</p>
     <p class="day">Signing in</p>
     <div class="group">
       <div class="kv"><span>Username</span><span>${app.me?.username}</span></div>
@@ -74,6 +78,19 @@ function addPasskey(app: App): void {
     await call("addPasskey", credential, deviceName());
     app.view.passkeys = await call("passkeys");
   }, "Adding a passkey needs your password.");
+}
+
+// Whether this device gets alerts: on, off, blocked in the browser, or not offered here (an iPhone before Home Screen).
+function notifications(app: App): TemplateResult {
+  const v = app.view;
+  const set = (on: boolean) => app.run(async () => {
+    await (on ? turnOn() : turnOff());
+    v.push = on ? "on" : "off";
+  });
+  if (v.push === "on") return html`<span class="acts"><span>On</span><button class="link" ?disabled=${app.busy} @click=${() => set(false)}>Turn off</button></span>`;
+  if (v.push === "off") return html`<button class="link" ?disabled=${app.busy} @click=${() => set(true)}>Turn on</button>`;
+  if (v.push === "blocked") return html`<span class="dim">Blocked in this browser</span>`;
+  return html`<span class="dim">${/iPhone|iPad/.test(navigator.userAgent) ? "Add ironbank to your Home Screen first" : "Not in this browser"}</span>`;
 }
 
 function renameSheet(app: App): void {

@@ -11,6 +11,7 @@ import { onKey, shell } from "./screens/shell.ts";
 import { confirmItsYou } from "./screens/sheets.ts";
 import { applyAppearance, passwordSheet } from "./screens/settings.ts";
 import { lockedScreen, watchLock } from "./screens/lock.ts";
+import { keepRegistered } from "./push.ts";
 
 export class App extends LitElement {
   status = "starting";
@@ -54,6 +55,7 @@ export class App extends LitElement {
   private async start(): Promise<void> {
     [this.setup, this.status] = await Promise.all([call("setup").catch(() => ({})), call("status")]);
     if (this.status === "ready") await this.refresh();
+    if (this.status === "ready") void keepRegistered();
     this.requestUpdate();
     if (this.status === "ready") void call("syncAll").catch(() => {}).finally(() => { this.checking = false; this.requestUpdate(); });
   }
@@ -71,6 +73,7 @@ export class App extends LitElement {
       if (e.status === "ready" && (link || fromAuth)) this.go(link ?? "/", true);
       else if (e.status === "locked" && fromAuth) this.go("/", true);
       if (e.status === "ready") void this.refresh().then(() => (this.checking = false)); // signing in or up just synced
+      if (e.status === "ready") void keepRegistered();
       this.requestUpdate();
     } else if (e.type === "online") {
       this.online = e.online;

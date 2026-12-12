@@ -257,3 +257,29 @@ test("offline: once the app has loaded, it opens with no connection", async ({ p
   await expect(page.locator(".shell")).toBeVisible();
   await expect(page.getByText("Offline. Showing what's saved")).toBeVisible();
 });
+
+test("notifications: turned on in Settings, the device registers with the server; turned off, it doesn't", async ({ profile, browserName }) => {
+  test.skip(browserName !== "chromium", "standing in for the browser's push service is checked in Chromium");
+  const context = await profile();
+  await context.addInitScript(() => {
+    // Headless browsers have no notification prompt or push service: stand in for both. The server still checks
+    // the subscription.
+    let permission: NotificationPermission = "default";
+    Object.defineProperty(Notification, "permission", { get: () => permission });
+    Notification.requestPermission = async () => (permission = "granted");
+    const keys = { p256dh: "BPk", auth: "xyz" };
+    let current: object | null = null;
+    const sub = { endpoint: "https://push.example.test/ironbank", toJSON: () => ({ endpoint: "https://push.example.test/ironbank", keys }), unsubscribe: async () => ((current = null), true) };
+    PushManager.prototype.subscribe = async () => ((current = sub), sub as unknown as PushSubscription);
+    PushManager.prototype.getSubscription = async () => current as PushSubscription | null;
+  });
+  const page = await context.newPage();
+  await page.goto("/signup");
+  await signUp(page, `notified-${Date.now() % 1e7}`);
+  await page.locator(".side a, .tabs a").filter({ hasText: /^(Settings|More)$/ }).locator("visible=true").click();
+  const row = page.locator(".kv", { hasText: "Notifications" });
+  await row.getByRole("button", { name: "Turn on" }).click();
+  await expect(row).toContainText("On"); // shown once the server took the subscription
+  await row.getByRole("button", { name: "Turn off" }).click();
+  await expect(row.getByRole("button", { name: "Turn on" })).toBeVisible();
+});
