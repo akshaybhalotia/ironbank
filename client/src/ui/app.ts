@@ -10,6 +10,7 @@ import { locked } from "./screens/unlock.ts";
 import { onKey, shell } from "./screens/shell.ts";
 import { confirmItsYou } from "./screens/sheets.ts";
 import { applyAppearance, passwordSheet } from "./screens/settings.ts";
+import { lockedScreen, watchLock } from "./screens/lock.ts";
 
 export class App extends LitElement {
   status = "starting";
@@ -28,6 +29,7 @@ export class App extends LitElement {
   signedOutBecause: "" | "expired" | "revoked" = "";
   keysReplaced = false; // locked while open: another device replaced the account's keys
   attention = 0; // the user's changes that didn't count, for the "Review" notice
+  locked = false; // the app lock (screens/lock.ts) covers everything until it's passed
   private askedPassword = false;
   private retry = 0; // a sync that failed is tried again a minute later
   private refreshing: Promise<void> | null = null;
@@ -42,6 +44,7 @@ export class App extends LitElement {
     addEventListener("popstate", () => this.arrive(location.pathname));
     addEventListener("keydown", (e) => onKey(this, e));
     applyAppearance();
+    watchLock(this);
     ironbank.on((e) => this.onEvent(e));
     void this.start();
   }
@@ -186,6 +189,7 @@ export class App extends LitElement {
     const screen =
       this.status === "signed_out" || this.status === "session_expired" ? signedOut(this)
       : this.status === "locked" ? locked(this)
+      : this.locked ? lockedScreen(this)
       : shell(this);
     return html`<div @click=${this.link}>${screen}</div><dialog @close=${() => this.sheet && this.closeSheet()} @cancel=${() => this.closeSheet()}>${this.sheet?.() ?? nothing}</dialog>`;
   }

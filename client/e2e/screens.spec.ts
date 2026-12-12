@@ -44,6 +44,10 @@ async function household(page: Page, name: string): Promise<void> {
   await expect(page.locator(".wsbtn").locator("visible=true")).toContainText(name);
 }
 
+const pin = async (page: Page, digits: string) => {
+  for (const d of digits) await page.locator(".keys").getByRole("button", { name: d, exact: true }).click();
+};
+
 test("sign up through the screens, and stay signed in", async ({ profile, browserName }) => {
   const page = await (await profile()).newPage();
   const csp: string[] = [];
@@ -214,4 +218,27 @@ test("passkeys: add one, sign in with it, and that device stays locked until ano
   await phone.locator("dialog").getByRole("button", { name: /^Approve/ }).click();
   await expect(phone.getByRole("heading", { name: /^Approved: / })).toBeVisible();
   await expect(laptop.locator(".shell")).toBeVisible({ timeout: 30_000 }); // it unlocks on its own
+});
+
+test("the app lock: a PIN chosen twice, asked for on opening, and a wrong one says how many tries are left", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/signup");
+  await signUp(page, `locked-${browserName}-${Date.now() % 1e7}`);
+  await page.goto("/settings/lock");
+  await page.getByRole("button", { name: "Turn on the app lock" }).click();
+  await page.locator("dialog input[name=password]").fill(PASSWORD); // the reload ended the last check
+  await page.getByRole("button", { name: "Confirm" }).click();
+  await expect(page.getByRole("heading", { name: "Choose a PIN" })).toBeVisible();
+  await pin(page, "246810");
+  await expect(page.getByRole("heading", { name: "Type it again" })).toBeVisible();
+  await pin(page, "246810");
+  await expect(page.getByText("Unlock with")).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole("heading", { name: "Locked" })).toBeVisible();
+  await expect(page.locator(".shell")).toHaveCount(0);
+  await pin(page, "111111");
+  await expect(page.getByRole("alert")).toHaveText("Wrong PIN. 4 tries left, then your password.");
+  await pin(page, "246810");
+  await expect(page.locator(".shell")).toBeVisible();
 });

@@ -9,6 +9,7 @@ import { approveScanned, devices } from "./devices.ts";
 import { inviteSheet, member, members } from "./members.ts";
 import { join, waitingScreen } from "./join.ts";
 import { changes, workspaceStatus } from "./status.ts";
+import { lockSettings } from "./lock.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
@@ -23,6 +24,7 @@ const ROUTES: [RegExp, Screen][] = [
   [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],
   [/^\/settings$/, { title: "Settings", render: settings }],
   [/^\/settings\/devices$/, { title: "Signed-in devices", render: devices }],
+  [/^\/settings\/lock$/, { title: "App lock", render: lockSettings }],
   [/^\/pair$/, { title: "Approve a new device", render: approveScanned }],
   [/^\/join\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/, { title: "Join a household", render: join }],
   [/^\/waiting\/[0-9a-f]{32}$/, { title: "Waiting to be let in", render: waitingScreen }],
