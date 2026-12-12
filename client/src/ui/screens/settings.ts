@@ -48,6 +48,7 @@ export function settings(app: App): TemplateResult {
     </div>
     <p class="day">This ${deviceWord()}</p>
     <div class="group">
+      <div class="kv"><span>App lock</span><a class="link" href="/settings/lock">${saved.get("lock") ? "On" : "Off"}</a></div>
       <div class="kv"><span>Signed-in devices</span><a class="link" href="/settings/devices">${v.devices ? (v.devices as Json[]).filter((d) => !d.unfinished).length : "See all"}</a></div>
     </div>
     <p class="day">Signing in</p>

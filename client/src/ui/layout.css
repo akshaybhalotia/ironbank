@@ -111,6 +111,15 @@ dialog p { margin: 10px 0 0; }
 .item a.what:hover { text-decoration: underline; }
 .steps + .title { margin-top: 4px; }
 
+/* the app lock: PIN dots and a number pad */
+.pin { display: flex; gap: 14px; justify-content: center; margin-top: 22px; }
+.pin i { width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--ink-2); }
+.pin i.on { background: var(--ink); border-color: var(--ink); }
+.keys { display: grid; grid-template-columns: repeat(3, 68px); gap: 12px 24px; justify-content: center; margin-top: 22px; }
+.keys button { width: 68px; height: 68px; border-radius: 50%; display: grid; place-items: center; border: 0; font: 400 26px/1 var(--body); background: var(--sheet); box-shadow: var(--lift); cursor: pointer; }
+.keys button.plain { background: none; box-shadow: none; font-size: 15px; font-weight: 600; color: var(--acc-ink); }
+.keys ib-icon svg { width: 24px; height: 24px; }
+
 /* empty and waiting states */
 .empty { text-align: center; padding: 20px 8px 0; }
 .empty .title { margin-top: 10px; }
