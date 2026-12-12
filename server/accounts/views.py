@@ -103,7 +103,7 @@ def _account(user: User) -> dict:
 def setup(request):
     """What the sign-in screen needs to know. Also sets the CSRF cookie the app sends back on writes."""
     first = not User.objects.exists()
-    return {"first_account": first, "signups_open": first or ServerSettings.signups_open()}
+    return {"first_account": first, "signups_open": first or ServerSettings.signups_open(), "landing": settings.LANDING_PAGE}
 
 
 @api(methods=("POST",), auth=False)

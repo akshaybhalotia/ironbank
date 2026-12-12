@@ -128,6 +128,7 @@ REAUTH_WINDOW_SECONDS = 5 * 60  # sensitive actions (protocol.md, D6)
 MIN_RULES_VERSION = 1
 MAX_RULES_VERSION = 1
 ALLOW_SIGNUPS_DEFAULT = os.environ.get("IRONBANK_ALLOW_SIGNUPS", "false").lower() == "true"
+LANDING_PAGE = os.environ.get("IRONBANK_LANDING_PAGE", "true").lower() == "true"  # off: the address opens on sign-in
 
 # --- queue, cache, background work ----------------------------------------------
 
