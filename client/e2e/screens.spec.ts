@@ -35,6 +35,15 @@ async function signUp(page: Page, username: string): Promise<void> {
   await expect(page.locator(".shell")).toBeVisible({ timeout: 60_000 });
 }
 
+// A household of one, made through the workspace list.
+async function household(page: Page, name: string): Promise<void> {
+  await page.locator(".side .wsbtn, .topbar .wsbtn").locator("visible=true").click();
+  await page.getByRole("button", { name: "New household" }).click();
+  await page.locator("dialog").getByLabel("Name").fill(name);
+  await page.getByRole("button", { name: "Make household" }).click();
+  await expect(page.locator(".wsbtn").locator("visible=true")).toContainText(name);
+}
+
 test("sign up through the screens, and stay signed in", async ({ profile, browserName }) => {
   const page = await (await profile()).newPage();
   const csp: string[] = [];
@@ -46,4 +55,23 @@ test("sign up through the screens, and stay signed in", async ({ profile, browse
   await page.reload();
   await expect(page.getByRole("heading", { name: "Nothing logged yet" })).toBeVisible();
   expect(csp).toEqual([]);
+});
+
+test("signing out with a change that couldn't be sent asks first, and erases nothing until told", async ({ profile, browserName }) => {
+  const context = await profile();
+  const page = await context.newPage();
+  await page.goto("/signup");
+  await signUp(page, `offline-${browserName}-${Date.now() % 1e7}`);
+  await household(page, "Home");
+  await context.setOffline(true);
+  await page.locator(".side a, .tabs a").filter({ hasText: /^(Settings|More)$/ }).locator("visible=true").click();
+  await page.locator(".kv").getByRole("button", { name: "Home" }).click();
+  await page.locator("dialog").getByLabel("Name").fill("Renamed offline");
+  await page.getByRole("button", { name: "Save" }).click();
+  await page.getByRole("button", { name: /^Sign out of this/ }).click();
+  await expect(page.getByRole("heading", { name: "1 change hasn't synced" })).toBeVisible();
+  await page.getByRole("button", { name: "Stay signed in" }).click();
+  await context.setOffline(false);
+  await page.getByRole("button", { name: /^Sign out of this/ }).click();
+  await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible(); // sent first, then signed out
 });

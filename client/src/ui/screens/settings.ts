@@ -1,0 +1,133 @@
+// Settings: the workspace, appearance, this device, signing in, keeping data safe, and signing out.
+import { html, nothing, type TemplateResult } from "lit";
+import type { App } from "../app.ts";
+import { ACCENTS, DEFAULT_ACCENT } from "../colours.ts";
+import { call, deviceWord, error, saved, type Json } from "../util.ts";
+import { strength } from "../lazy.ts";
+import { signOut } from "./sheets.ts";
+import { wsName } from "../words.ts";
+
+// Theme and accent are per device, kept in this browser.
+export function applyAppearance(): void {
+  const root = document.documentElement;
+  const theme = saved.get("theme");
+  if (theme === "light" || theme === "dark") root.dataset.theme = theme;
+  else delete root.dataset.theme;
+  root.dataset.accent = saved.get("accent") ?? DEFAULT_ACCENT;
+}
+
+export function settings(app: App): TemplateResult {
+  const w = app.workspace;
+  const accent = saved.get("accent") ?? DEFAULT_ACCENT;
+  const theme = saved.get("theme") ?? "system";
+  const setTheme = (t: string) => { saved.set("theme", t === "system" ? null : t); applyAppearance(); app.requestUpdate(); };
+  const setAccent = (a: string) => { saved.set("accent", a); applyAppearance(); app.requestUpdate(); };
+  const v = app.view;
+  if (v.loaded !== app.generation) {
+    v.loaded = app.generation;
+    void call("devices").then((d) => { v.devices = d; app.requestUpdate(); }, () => {});
+  }
+  const earner = w?.role === "earner";
+  return html`<h1 class="title">Settings</h1>
+    ${w?.kind === "household" ? html`<p class="day">${wsName(w)}</p>
+      <div class="group">
+        <div class="kv"><span>Name</span>${earner ? html`<button class="link" @click=${() => renameSheet(app)}>${wsName(w)}</button>` : html`<span>${wsName(w)}</span>`}</div>
+      </div>` : nothing}
+    <p class="day">Appearance</p>
+    <div class="group">
+      <div class="kv"><span>Light or dark</span>
+        <div class="seg" role="radiogroup" aria-label="Light or dark">${[["system", "System"], ["light", "Light"], ["dark", "Dark"]].map(([id, label]) =>
+          html`<label><input type="radio" name="theme" .checked=${theme === id} @change=${() => setTheme(id)}><span>${label}</span></label>`)}</div></div>
+      <div class="field"><span>Colour</span>
+        <div class="swatches stack" role="radiogroup" aria-label="Accent colour">${ACCENTS.map(([id, name]) =>
+          html`<label class="sw" data-accent=${id} title=${name}><input type="radio" name="accent" aria-label=${name} .checked=${accent === id} @change=${() => setAccent(id)}><i></i></label>`)}</div>
+        <p class="help">${ACCENTS.find(([id]) => id === accent)?.[1]}. Used for buttons, links and highlights. Category colours don't change.</p></div>
+    </div>
+    <p class="day">This ${deviceWord()}</p>
+    <div class="group">
+      <div class="kv"><span>Signed-in devices</span><a class="link" href="/settings/devices">${v.devices ? (v.devices as Json[]).filter((d) => !d.unfinished).length : "See all"}</a></div>
+    </div>
+    <p class="day">Signing in</p>
+    <div class="group">
+      <div class="kv"><span>Username</span><span>${app.me?.username}</span></div>
+      <div class="kv"><span>Password</span><button class="link" @click=${() => passwordSheet(app, false)}>Change</button></div>
+    </div>
+    <p class="day">Keeping your data safe</p>
+    <div class="group">
+      <div class="kv"><span>Recovery code</span><span class="acts"><button class="link" @click=${() => showCode(app, false)}>View</button> <button class="link" @click=${() => showCode(app, true)}>Replace</button></span></div>
+    </div>
+    ${error(app.error)}
+    <button class="pill quiet wide" ?disabled=${app.busy} @click=${() => signOut(app)}>Sign out of this ${deviceWord()}</button>
+    <p class="note">Anything not yet synced is sent first. Then what's saved on this ${deviceWord()} is erased; everything synced stays on the server.</p>`;
+}
+
+function renameSheet(app: App): void {
+  app.openSheet(() => {
+    const submit = (e: SubmitEvent) => {
+      e.preventDefault();
+      const name = String(new FormData(e.target as HTMLFormElement).get("name")).trim();
+      void app.run(async () => {
+        if (!name) throw new Error("Give it a name");
+        await call("renameWorkspace", app.current, name);
+        app.closeSheet();
+      });
+    };
+    return html`<h2 class="title small">Rename ${wsName(app.workspace)}</h2>
+      <form @submit=${submit} novalidate>
+        <div class="group"><label class="field"><span>Name</span><input name="name" maxlength="60" required .value=${wsName(app.workspace)}></label></div>
+        <p class="help">Only its members' devices can read the name.</p>
+        ${error(app.error)}
+        <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div>
+      </form>`;
+  });
+}
+
+// A new password: from Settings, or after unlocking when a reset link set one that doesn't unlock data yet.
+export function passwordSheet(app: App, again: boolean): void {
+  const v: Json = {};
+  app.openSheet(() => {
+    const check = async (e: Event) => {
+      const value = (e.target as HTMLInputElement).value;
+      v.typed = value;
+      const s = value ? await strength(value) : undefined;
+      if (v.typed === value) { v.strength = s; app.requestUpdate(); }
+    };
+    const submit = (e: SubmitEvent) => {
+      e.preventDefault();
+      const password = String(new FormData(e.target as HTMLFormElement).get("password"));
+      void app.run(async () => {
+        if (!(await strength(password)).strong) throw new Error("That password is too easy to guess. Add another word or two");
+        await call("changePassword", password);
+        app.closeSheet();
+      }, "Changing your password needs your current one.");
+    };
+    const s = v.strength as Json | undefined;
+    return html`<h2 class="title small">${again ? "Set your password again" : "Change your password"}</h2>
+      ${again ? html`<p class="dim">The reset link's password signs you in, but can't unlock your data. Set it again now, and it will.</p>` : nothing}
+      <form @submit=${submit} novalidate>
+        <div class="group"><label class="field"><span>New password</span><input name="password" type="password" autocomplete="new-password" required @input=${check}>
+          ${s ? html`<span class="meter ${s.strong ? "" : "weak"}" aria-hidden="true">${[0, 1, 2, 3].map((i) => html`<i class=${i < Math.max(1, s.score) ? "on" : ""}></i>`)}</span><span class="strength" role="status">${s.line}</span>` : nothing}</label></div>
+        <p class="help">It never leaves this ${deviceWord()}, and nobody can reset it and open your data.</p>
+        ${error(app.error)}
+        <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>${again ? "Later" : "Cancel"}</button><button class="pill" ?disabled=${app.busy}>Save password</button></div>
+      </form>`;
+  });
+}
+
+// The recovery code: shown after a password check, or replaced by a new one that must be saved.
+function showCode(app: App, replace: boolean): void {
+  void app.run(async () => {
+    const code = (await call(replace ? "replaceRecoveryCode" : "recoveryCode")) as string;
+    app.openSheet(() => codeSheet(app, code, replace ? "Your new recovery code" : "Your recovery code", replace));
+  }, replace ? "Replacing your recovery code needs your password." : "Viewing your recovery code needs your password.");
+}
+
+export function codeSheet(app: App, code: string, title: string, mustSave: boolean): TemplateResult {
+  const v = (app.view.codeSheet ??= {}) as Json;
+  return html`<h2 class="title small">${title}</h2>
+    <p class="dim">${mustSave ? "The old one no longer works. Save this one where you'd look if you lost every device." : "If you forget your password and have no other device, this code is the only way back to your data."}</p>
+    <div class="code" aria-label="Recovery code">${code.split("-").map((g, i) => html`<b>${g}<small>${i + 1}</small></b>`)}</div>
+    <div class="actions"><button class="pill quiet" @click=${() => navigator.clipboard.writeText(code).then(() => { v.copied = true; app.requestUpdate(); }, () => {})}>${v.copied ? "Copied" : "Copy"}</button></div>
+    ${mustSave ? html`<label class="check stack"><input type="checkbox" @change=${(e: Event) => { v.saved = (e.target as HTMLInputElement).checked; app.requestUpdate(); }}><i></i><span>I've saved it somewhere safe</span></label>` : nothing}
+    <div class="actions"><button class="pill" ?disabled=${mustSave && !v.saved} @click=${() => { app.view.codeSheet = undefined; app.closeSheet(); }}>Done</button></div>`;
+}
