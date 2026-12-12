@@ -47,7 +47,7 @@
 
 ## About The Project
 
-> **Status:** in development. The server and the app's engine (encryption, sync, accounts and membership) are built; its screens aren't yet. Nothing is released.
+> **Status:** in development. Step 1 is built: the server, the app's engine and its screens for accounts, devices, households and members. Accounts, budgets and spends come next. Nothing is released.
 
 ironbank keeps a household's money in one place:
 - **Accounts,** reconciled with the bank.
@@ -74,7 +74,13 @@ You run it on your own server. Each workspace is encrypted on its members' devic
 
 ## Getting Started
 
-> The app's screens aren't built yet (build step 1c-2). Until then there's nothing to install for everyday use. These instructions are for trying the server and for development.
+> Step 1 lets you sign up, make a household, invite people and manage your devices; money comes with step 2. These instructions are for trying it and for development.
+
+**On each device:**
+- **Passkeys** sign you in. To open your data on a new device, approve it from another of your devices, or use your recovery code.
+- **The app lock** (Settings → App lock) covers the app with a PIN, or your face or fingerprint, on opening and after time away. It doesn't encrypt what's saved on the device; the device's own lock does that.
+- **Notifications** are switched on per device, in Settings. On an iPhone, add ironbank to the Home Screen first: the browser offers them only there.
+- **Updates:** when a new version is out, the app says so; Reload moves every open tab onto it.
 
 ### Dependencies
 
