@@ -341,7 +341,8 @@ The server and the client must both pass both files. A change to either file is 
 ### The device's own storage
 
 - **Databases:** SQLite (its official WebAssembly build), through its private-file-system pool.
-  - One database holds the device's account, keys, unsent changes ("the outbox"), its "needs attention" list, pending joins, and a pairing while this device waits to be approved.
+  - One database holds the device's account, keys, unsent changes ("the outbox"), its "needs attention" list, pending joins, a pairing while this device waits to be approved, and its notifications.
+  - **Notifications** are kept on each device for 90 days, read or unread there. They're recorded from what the device applies above where its first sync of each workspace ended, so a new device starts empty and a copy read again from the start records nothing twice.
   - Each workspace has its own: its control entries, its keys, every change as decrypted (the history), and the current state of each entity, field by field.
   - `PRAGMA user_version` counts the schema steps applied, so a new step is a migration.
 - **In memory instead:** workspaces where the member can't write (viewers, or a custom role with no scopes, keep no saved copy), and everything in a browser that refuses the private file system (Safari's private windows). Those devices rebuild from the log each time, and a private window signs out when closed.
@@ -572,6 +573,21 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 4. **The app's background worker** reads the notification private key from the device's storage, decrypts the text and shows it.
 
 **Not built yet: signing.** A sealed box doesn't say who sealed it, and notification public keys are readable, so the server could seal a notification of its own ("Your bank needs you to sign in again"). Before push is built, the sealed text will carry the writing member's signature, made with their identity key, and the background worker will check it against the member's key from the workspace's log before showing anything.
+
+**Alerts for what the server can see.** Control entries, devices and join requests are readable to the server, so it sends these itself, as a type with no other content. The app's background worker shows fixed text for each, and a general text ("Something changed in ironbank") for a type it doesn't know, since an app that hasn't reloaded may meet a newer server's types. Each is sent once its change commits:
+
+| Type | When | To |
+|---|---|---|
+| `join-waiting` | Someone asks to join | The workspace's earners |
+| `member-joined` | A `join` lands | The workspace's other members |
+| `let-in` | A `join` lands | Whoever was let in |
+| `invite-cancelled` | A waiting request is voided (`cancel-invite`, or an entry that cancels every open invite) | Whoever asked |
+| `device-waiting` | A new device starts waiting for approval | The account |
+| `device-signed-out` | A device is revoked, by request or signed entry, whichever lands first | The account |
+| `role-changed` | A `role` entry, signed by someone else | That member |
+| `removed` | A `remove` entry | That member |
+
+What only a device can see after decrypting (a change that didn't count, a stored change that doesn't check out) gets no alert: the device notes it when it next syncs.
 
 **Constraints:**
 - Browsers require every push to show a visible notification, so no push is ever silent.

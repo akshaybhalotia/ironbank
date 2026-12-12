@@ -79,7 +79,7 @@ You run it on your own server. Each workspace is encrypted on its members' devic
 **On each device:**
 - **Passkeys** sign you in. To open your data on a new device, approve it from another of your devices, or use your recovery code.
 - **The app lock** (Settings → App lock) covers the app with a PIN, or your face or fingerprint, on opening and after time away. It doesn't encrypt what's saved on the device; the device's own lock does that.
-- **Notifications** are switched on per device, in Settings. On an iPhone, add ironbank to the Home Screen first: the browser offers them only there.
+- **Notifications** are switched on per device, in Settings. On an iPhone, add ironbank to the Home Screen first: the browser offers them only there. Alerts never name anyone; the bell (phone) or Notifications (laptop) lists the details, alerts on or off.
 - **Updates:** when a new version is out, the app says so; Reload moves every open tab onto it.
 
 ### Dependencies
