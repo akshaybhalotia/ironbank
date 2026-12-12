@@ -25,6 +25,11 @@ def current_device(request) -> Device:
 def devices(request):
     current = request.session.get("device_id")
     rows = Device.objects.filter(user=request.user, revoked_at__isnull=True).order_by("created_at")
+    waiting = dict(  # devices waiting for approval, and since when
+        Pairing.objects.filter(user=request.user, sealed_umk__isnull=True, created_at__gt=timezone.now() - PAIRING_TTL)
+        .order_by("created_at")
+        .values_list("device_id", "created_at")
+    )
     return {
         "devices": [
             {
@@ -33,6 +38,7 @@ def devices(request):
                 "created_at": d.created_at.isoformat(),
                 "last_seen_at": d.last_seen_at.isoformat(),
                 "this_device": str(d.id) == current,
+                "waiting_since": waiting[d.id].isoformat() if d.id in waiting else None,
             }
             for d in rows
         ]
