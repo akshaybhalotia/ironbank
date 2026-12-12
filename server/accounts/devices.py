@@ -1,17 +1,17 @@
 """Signed-in devices: list, revoke, and the pairing relay for approving a new device."""
 
 import uuid
-from datetime import timedelta
 
 from django.utils import timezone
 
 from ironbank import wire
 from ironbank.http import ApiError, api, field, key32
+from push import alerts
 
 from .models import Device, Pairing
 from .views import require_recent_reauth
 
-PAIRING_TTL = timedelta(minutes=10)
+PAIRING_TTL = Pairing.TTL
 
 
 def current_device(request) -> Device:
@@ -25,11 +25,7 @@ def current_device(request) -> Device:
 def devices(request):
     current = request.session.get("device_id")
     rows = Device.objects.filter(user=request.user, revoked_at__isnull=True).order_by("created_at")
-    waiting = dict(  # devices waiting for approval, and since when
-        Pairing.objects.filter(user=request.user, sealed_umk__isnull=True, created_at__gt=timezone.now() - PAIRING_TTL)
-        .order_by("created_at")
-        .values_list("device_id", "created_at")
-    )
+    waiting = dict(Pairing.waiting(request.user).values_list("device_id", "created_at"))  # and since when
     return {
         "devices": [
             {
@@ -58,6 +54,8 @@ def revoke(request, device_id):
         raise ApiError(404, "not_found", "No such device.")
     device.revoked_at = timezone.now()
     device.save(update_fields=["revoked_at"])
+    # Once (the signed entries find it signed out), and not to the device doing it.
+    alerts.after_commit("device-signed-out", [request.user.id], except_device=request.session.get("device_id"))
     return {"ok": True}  # its session ends on its next request, with device_revoked (ironbank.middleware)
 
 
@@ -73,6 +71,7 @@ def pairing_start(request):
         exchange_pk=key32(request.data, "exchange_pk"),
         mac=key32(request.data, "mac"),
     )
+    alerts.after_commit("device-waiting", [request.user.id])  # the new device has no subscription yet
     return {"id": str(p.id)}
 
 

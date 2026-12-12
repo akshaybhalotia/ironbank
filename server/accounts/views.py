@@ -17,7 +17,7 @@ from ironbank.http import ApiError, api, client_ip, field, key32, rate_limit
 from workspaces import log as wslog
 from workspaces.models import Membership
 
-from .models import Device, ServerSettings, SigninReset, User
+from .models import Device, Pairing, ServerSettings, SigninReset, User
 
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,39}$")
 MIN_OPSLIMIT, MIN_MEMLIMIT = 3, 64 * 1024 * 1024  # protocol.md: Argon2id, 64 MiB and 3 passes
@@ -94,6 +94,11 @@ def _account(user: User) -> dict:
             for m in Membership.objects.filter(user=user, active=True)
             .select_related("workspace")
             .order_by("workspace__created_at")
+        ],
+        # For the other devices' notifications (the app fetches this on every sync).
+        "waiting_devices": [
+            {"id": str(p.device_id), "pairing": str(p.id), "name": p.device.name, "since": p.created_at.isoformat()}
+            for p in Pairing.waiting(user).select_related("device")
         ],
     }
 

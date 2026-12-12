@@ -313,6 +313,45 @@ class HouseholdTests(TestCase):
         )
         self.assertEqual(self.append(self.ce, another).status_code, 200, "a new invite works, rotation due or not")
 
+    def alerts(self, act):
+        """The alerts `act` sends once committed, as sorted (user id, type) pairs."""
+        with mock.patch("push.send.to_user") as to_user, self.captureOnCommitCallbacks(execute=True):
+            act()
+        return sorted((str(c.args[0]), c.args[1]["t"]) for c in to_user.call_args_list)
+
+    def waiting_request(self):
+        """An open invite, and someone who asked to join through it: their user id and the invite's id."""
+        invite_id, secret = uuid.uuid4(), os.urandom(16)
+        invite = self.earner.control(
+            self.ws,
+            "invite",
+            invite_id=invite_id.bytes,
+            role="viewer",
+            expires=int(time.time() * 1000) + 86400000,
+            invite_pk=bytes(invite_key(secret).verify_key),
+        )
+        self.assertEqual(self.append(self.ce, invite).status_code, 200)
+        client, member = self.client_class(), Member(f"household-asker-{invite_id.hex[:6]}")
+        post(client, "signup", member.signup_payload())
+        proof = wire.b64e(member.join_proof(self.ws, invite_id, secret))
+        r = post(client, f"workspaces/{self.ws}/invites/{invite_id}/request", {"proof": proof})
+        self.assertEqual(r.json()["status"], "waiting")
+        return str(member.user_id), invite_id
+
+    def test_alerts_go_to_whoever_each_entry_is_about(self):
+        """Fixed text only, since the server can't name anyone (protocol.md, Push notifications)."""
+        earner, joiner = str(self.earner.user_id), str(self.joiner.user_id)
+        self.assertEqual(self.alerts(lambda: self.admit("spender")), sorted([(earner, "member-joined"), (joiner, "let-in")]))
+        role = self.earner.control(self.ws, "role", member=self.joiner.user_id.bytes, role="viewer")
+        self.assertEqual(self.alerts(lambda: self.append(self.ce, role)), [(joiner, "role-changed")])
+        asker, invite_id = self.waiting_request()
+        cancel = self.earner.control(self.ws, "cancel-invite", invite_id=invite_id.bytes)
+        self.assertEqual(self.alerts(lambda: self.append(self.ce, cancel)), [(asker, "invite-cancelled")])
+        asker, _ = self.waiting_request()
+        remove = self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes)
+        sent = self.alerts(lambda: self.append(self.ce, remove))
+        self.assertEqual(sent, sorted([(joiner, "removed"), (asker, "invite-cancelled")]))
+
     def test_revoked_device_cannot_write(self):
         self.admit("spender")
         r = self.append(self.cj, self.joiner.control(self.ws, "revoke-device", device_id=self.joiner.device_id.bytes, lost=False))
