@@ -1,0 +1,190 @@
+// Members of a household: who's in it and their roles, open invites, one member's page, and inviting, removing,
+// leaving, renaming yourself and making a role.
+import { html, nothing, type TemplateResult } from "lit";
+import type { App } from "../app.ts";
+import { call, day, error, type Json, sentence } from "../util.ts";
+import { ACTIONS, KINDS, PRESETS, describeRole, roleLabel, wsName } from "../words.ts";
+
+async function load(app: App): Promise<void> {
+  const v = app.view;
+  try {
+    [v.members, v.roles, v.invites] = await Promise.all([call("members", app.current), call("roles", app.current), call("openInvites", app.current)]);
+  } catch (e) {
+    app.error = sentence(e);
+  }
+  app.requestUpdate();
+}
+
+const isEarner = (app: App) => app.workspace?.role === "earner";
+
+export function members(app: App): TemplateResult {
+  const v = app.view;
+  if (app.workspace?.kind !== "household") return html`<h1 class="title">Members</h1><p class="lede">Personal is just you. Start a household from the workspace list to share one.</p>`;
+  if (v.loaded !== app.generation) {
+    v.loaded = app.generation;
+    void load(app);
+  }
+  const people = (v.members ?? []) as Json[];
+  const roles = (v.roles ?? []) as Json[];
+  const invites = (v.invites ?? []) as Json[];
+  const nameOf = (id: string) => (id === app.me?.userId?.replace(/-/g, "") ? "you" : people.find((m) => m.userId === id)?.name ?? "a former member");
+  return html`<div class="head-row">
+      <div><h1 class="title">Members</h1><p class="lede">${wsName(app.workspace)}, a household</p></div>
+      ${isEarner(app) ? html`<button class="pill" @click=${() => inviteSheet(app)}>Invite someone <kbd>I</kbd></button>` : nothing}
+    </div>
+    <div class="list stack">${people.map((m) => html`<div class="item">
+      <span class="face ${m.me ? "me" : ""}">${(m.name ?? "?").charAt(0).toUpperCase()}</span>
+      <span>${m.me ? html`<span class="what">${m.name}</span><span class="tag">You</span>` : html`<a class="what" href="/members/${m.userId}">${m.name}</a>`}${m.nameIsUsername ? html`<span class="tag">Username</span>` : nothing}
+        <span class="meta">${roleLabel(roles.find((r) => r.id === m.role) ?? { preset: true, name: m.roleName })}${m.nameIsUsername ? `. Hasn't picked a name in ${wsName(app.workspace)} yet` : ""}</span></span>
+      ${m.me ? html`<span class="acts"><button class="link" @click=${() => nameSheet(app, m)}>Change your name</button><button class="link" @click=${() => leaveSheet(app, invites.length)}>Leave</button></span>` : html`<span></span>`}
+    </div>`)}</div>
+    ${invites.length ? html`<p class="day">Open invites</p>
+      <div class="list">${invites.map((i) => html`<div class="item"><span class="face asked">?</span>
+        <span><span class="what">Joins as ${roleLabel(roles.find((r) => r.id === i.role) ?? { preset: true, name: i.role })}</span>
+          <span class="meta">${i.waiting ? "Someone is waiting to be let in" : `Made by ${nameOf(i.by)}${i.madeAt ? ` on ${day(i.madeAt)}` : ""}. Works until ${day(i.expires)}`}</span></span>
+        <button class="link" @click=${() => cancelInvite(app, i.id)}>Cancel</button></div>`)}</div>` : nothing}
+    <p class="day">Roles</p>
+    <div class="group">${roles.map((r) => html`<div class="kv"><span><b>${roleLabel(r)}</b><br><span class="dim">${describeRole(r)}</span></span><span class="dim">${r.members === 0 ? "Nobody yet" : r.members === 1 ? "1 person" : `${r.members} people`}</span></div>`)}
+      ${isEarner(app) ? html`<div class="kv"><button class="link" @click=${() => roleSheet(app)}>Make a role</button></div>` : nothing}</div>
+    ${error(app.error)}`;
+}
+
+function cancelInvite(app: App, id: string): void {
+  void app.run(async () => {
+    await call("cancelInvite", app.current, id);
+    await load(app);
+  });
+}
+
+// --- one member ------------------------------------------------------------------------------------------------
+
+export function member(app: App): TemplateResult {
+  const v = app.view;
+  const id = app.path.split("/")[2];
+  if (v.loaded !== app.generation) {
+    v.loaded = app.generation;
+    void load(app);
+  }
+  const m = ((v.members ?? []) as Json[]).find((x) => x.userId === id);
+  if (!m) return v.members ? html`<h1 class="title">Not a member</h1><p class="lede">They're no longer in ${wsName(app.workspace)}. <a class="link" href="/members">Members</a></p>` : html``;
+  const roles = (v.roles ?? []) as Json[];
+  const setRole = (role: string) => app.run(async () => {
+    await call("setRole", app.current, id, role);
+    await load(app);
+  }, "Changing someone's role needs your password.");
+  return html`<h1 class="title">${m.name}</h1>
+    <p class="lede">${roleLabel(roles.find((r) => r.id === m.role) ?? { preset: true, name: m.role })} in ${wsName(app.workspace)}</p>
+    <p class="day">Role</p>
+    <div class="group" role="radiogroup" aria-label="Role">${roles.map((r) => html`<label class="choice"><input type="radio" name="role" .checked=${m.role === r.id} ?disabled=${!isEarner(app) || app.busy} @change=${() => setRole(r.id)}><i></i><b>${roleLabel(r)}</b><small>${r.preset ? PRESETS[r.id] : describeRole(r).replace("Your own role: ", "")}</small></label>`)}</div>
+    <p class="day">Fingerprint</p>
+    <div class="code fp" aria-label="Fingerprint">${(m.fingerprint as string).split(" ").map((g) => html`<b>${g}</b>`)}</div>
+    <p class="help">Matches what ${m.name} sees under their own name? Then this is really ${m.name}'s account.</p>
+    ${error(app.error)}
+    ${isEarner(app) ? html`<p class="stack"><button class="link danger" @click=${() => removeSheet(app, m, ((v.invites ?? []) as Json[]).length)}>Remove ${m.name} from ${wsName(app.workspace)}</button></p>
+      <p class="help">${wsName(app.workspace)} then gets new keys, so ${m.name} can't read anything added after.</p>` : nothing}`;
+}
+
+const invitesLine = (app: App, open: number) =>
+  open ? html`<p class="dim">${wsName(app.workspace)}'s ${open === 1 ? "open invite is" : `${open} open invites are`} cancelled too. Invite again anyone still waiting.</p>` : nothing;
+
+function removeSheet(app: App, m: Json, open: number): void {
+  const remove = () => app.run(async () => {
+    await call("removeMember", app.current, m.userId);
+    app.closeSheet();
+    app.go("/members");
+  }, "Removing someone needs your password.");
+  app.openSheet(() => html`<h2 class="title small">Remove ${m.name} from ${wsName(app.workspace)}?</h2>
+    <p>${wsName(app.workspace)} gets new keys, so ${m.name} can't read anything added from now on. What ${m.name}'s devices saved before stays on them.</p>
+    ${invitesLine(app, open)}
+    ${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill danger" ?disabled=${app.busy} @click=${remove}>Remove ${m.name}</button></div>`);
+}
+
+function leaveSheet(app: App, open: number): void {
+  const name = wsName(app.workspace);
+  const leave = () => app.run(async () => {
+    await call("leave", app.current);
+    app.closeSheet();
+    await app.refresh();
+    app.go("/");
+  });
+  app.openSheet(() => html`<h2 class="title small">Leave ${name}?</h2>
+    <p>${name} goes from all your devices, and you won't see anything added to it after. To come back, you'd need a new invite.</p>
+    ${open ? html`<p class="dim">${name}'s open invites are cancelled, since you may have seen the links.</p>` : nothing}
+    ${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Stay</button><button class="pill danger" ?disabled=${app.busy} @click=${leave}>Leave ${name}</button></div>`);
+}
+
+function nameSheet(app: App, m: Json): void {
+  app.openSheet(() => {
+    const submit = (e: SubmitEvent) => {
+      e.preventDefault();
+      const name = String(new FormData(e.target as HTMLFormElement).get("name")).trim();
+      void app.run(async () => {
+        if (!name) throw new Error("Pick a name");
+        await call("setDisplayName", app.current, name);
+        app.closeSheet();
+        await load(app);
+      });
+    };
+    return html`<h2 class="title small">Your name in ${wsName(app.workspace)}</h2>
+      <form @submit=${submit} novalidate>
+        <div class="group"><label class="field"><span>Name others see</span><input name="name" maxlength="60" required .value=${m.nameIsUsername ? "" : m.name}></label></div>
+        <p class="help">Only members' devices can read it. Until you pick one, they see your username.</p>
+        ${error(app.error)}
+        <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div>
+      </form>`;
+  });
+}
+
+// --- inviting --------------------------------------------------------------------------------------------------------
+
+export function inviteSheet(app: App): void {
+  const v: Json = { role: "spender" };
+  const make = (e: SubmitEvent) => {
+    e.preventDefault();
+    void app.run(async () => {
+      v.link = await call("invite", app.current, v.role);
+      v.until = Date.now() + 7 * 86400000;
+    }, "Inviting someone needs your password.");
+  };
+  const share = () => (navigator.share ? navigator.share({ title: `Join ${wsName(app.workspace)} on ironbank`, url: v.link }).catch(() => {}) : copy());
+  const copy = () => navigator.clipboard.writeText(v.link).then(() => { v.copied = true; app.requestUpdate(); }, () => {});
+  void call("roles", app.current).then((r) => { v.roles = r; app.requestUpdate(); });
+  app.openSheet(() => v.link ? html`<h2 class="title small">Invite someone to ${wsName(app.workspace)}</h2>
+      <div class="group"><div class="kv"><span>Joins as</span><span>${roleLabel(((v.roles ?? []) as Json[]).find((r) => r.id === v.role) ?? { preset: true, name: v.role })}</span></div>
+        <label class="field"><span>Invite link</span><input readonly .value=${v.link} @focus=${(e: Event) => (e.target as HTMLInputElement).select()}></label></div>
+      <div class="actions"><button class="pill" @click=${share}>Share link</button><button class="pill quiet" @click=${copy}>${v.copied ? "Copied" : "Copy"}</button></div>
+      <p class="help">Works for one person until ${day(v.until)}. Send it privately: whoever has it can ask to join. An earner's device lets them in the next time it syncs. Lost the link? Cancel this invite under Members and make a new one.</p>
+      <div class="actions"><button class="pill quiet" @click=${() => { app.closeSheet(); app.view.loaded = -1; app.requestUpdate(); }}>Done</button></div>`
+    : html`<h2 class="title small">Invite someone to ${wsName(app.workspace)}</h2>
+      <form @submit=${make} novalidate>
+        <p class="day">Joins as</p>
+        <div class="group" role="radiogroup" aria-label="Role">${((v.roles ?? []) as Json[]).map((r) => html`<label class="choice"><input type="radio" name="role" .checked=${v.role === r.id} @change=${() => (v.role = r.id)}><i></i><b>${roleLabel(r)}</b><small>${r.preset ? PRESETS[r.id] : describeRole(r).replace("Your own role: ", "")}</small></label>`)}</div>
+        ${error(app.error)}
+        <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Make invite link</button></div>
+      </form>`);
+}
+
+function roleSheet(app: App): void {
+  const submit = (e: SubmitEvent) => {
+    e.preventDefault();
+    const form = new FormData(e.target as HTMLFormElement);
+    const name = String(form.get("name")).trim();
+    const scopes = form.getAll("scope").map(String);
+    void app.run(async () => {
+      if (!name) throw new Error("Give the role a name");
+      await call("defineRole", app.current, name, scopes);
+      app.closeSheet();
+      await load(app);
+    }, "Making a role needs your password.");
+  };
+  app.openSheet(() => html`<h2 class="title small">Make a role</h2>
+    <form @submit=${submit} novalidate>
+      <div class="group"><label class="field"><span>Name</span><input name="name" maxlength="40" required autofocus></label></div>
+      ${KINDS.map(([entity, label]) => html`<p class="day">${label}</p><div class="checks">${ACTIONS.map(([action, l]) => html`<label class="check"><input type="checkbox" name="scope" value="${entity}:${action}"><i></i><span>${l}</span></label>`)}</div>`)}
+      <p class="help">With nothing ticked, it works like Viewer: its members' devices keep no saved copy.</p>
+      ${error(app.error)}
+      <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Make role</button></div>
+    </form>`);
+}

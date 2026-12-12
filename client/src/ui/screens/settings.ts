@@ -32,6 +32,7 @@ export function settings(app: App): TemplateResult {
     ${w?.kind === "household" ? html`<p class="day">${wsName(w)}</p>
       <div class="group">
         <div class="kv"><span>Name</span>${earner ? html`<button class="link" @click=${() => renameSheet(app)}>${wsName(w)}</button>` : html`<span>${wsName(w)}</span>`}</div>
+        <div class="kv"><span>Members</span><a class="link" href="/members">See all</a></div>
       </div>` : nothing}
     <p class="day">Appearance</p>
     <div class="group">

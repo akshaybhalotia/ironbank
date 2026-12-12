@@ -75,3 +75,52 @@ test("signing out with a change that couldn't be sent asks first, and erases not
   await page.getByRole("button", { name: /^Sign out of this/ }).click();
   await expect(page.getByRole("link", { name: "Sign in" })).toBeVisible(); // sent first, then signed out
 });
+
+test("an invite: the invitee signs up from the link, asks to join, and is let in", async ({ profile, browserName }) => {
+  const earner = await (await profile()).newPage();
+  await earner.goto("/signup");
+  await signUp(earner, `earner-${browserName}-${Date.now() % 1e7}`);
+  await earner.locator(".side .wsbtn, .topbar .wsbtn").locator("visible=true").click();
+  await earner.getByRole("button", { name: "New household" }).click();
+  await earner.locator("dialog").getByLabel("Name").fill("Home");
+  await earner.getByRole("button", { name: "Make household" }).click();
+  await expect(earner.locator(".wsbtn").locator("visible=true")).toContainText("Home");
+  await earner.goto("/members");
+  await earner.getByRole("button", { name: /Invite someone/ }).click();
+  await earner.locator("dialog label.choice", { hasText: "Spender" }).click();
+  await earner.getByRole("button", { name: "Make invite link" }).click();
+  await expect(earner.getByRole("heading", { name: "Confirm it's you" })).toBeVisible(); // the reload ended the last check
+  await earner.locator("dialog input[name=password]").fill(PASSWORD);
+  await earner.getByRole("button", { name: "Confirm" }).click();
+  const link = await earner.locator("dialog input[readonly]").inputValue();
+
+  const invitee = await (await profile()).newPage();
+  await invitee.goto(link);
+  await expect(invitee.getByText("carry on with the link you opened")).toBeVisible();
+  await invitee.getByRole("link", { name: "Create an account" }).click();
+  await signUp(invitee, `invitee-${browserName}-${Date.now() % 1e7}`);
+  await expect(invitee.getByText("Invite checked")).toBeVisible();
+  await invitee.getByRole("button", { name: "Ask to join" }).click();
+  await expect(invitee.getByRole("heading", { name: "Waiting to be let in" })).toBeVisible();
+
+  await earner.reload(); // opening the app syncs, and an earner's device lets them in
+  await expect(earner.locator(".item a.what")).toHaveCount(1, { timeout: 30_000 }); // the new member, in the members list
+  await expect(earner.getByText("Open invites")).toHaveCount(0, { timeout: 30_000 });
+});
+
+test("cancelling an invite: it leaves Members' open invites, and its link stops working", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/signup");
+  await signUp(page, `canceller-${browserName}-${Date.now() % 1e7}`);
+  await household(page, "Home");
+  await page.keyboard.press("4"); // Members
+  await page.keyboard.press("i"); // Invite someone
+  await page.getByRole("button", { name: "Make invite link" }).click();
+  const link = await page.locator("dialog input[readonly]").inputValue();
+  await page.getByRole("button", { name: "Done" }).click();
+  await expect(page.getByText("Joins as Spender")).toBeVisible();
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(page.getByText("Open invites")).toHaveCount(0);
+  await page.goto(link);
+  await expect(page.getByRole("heading", { name: "This invite doesn't work any more" })).toBeVisible();
+});
