@@ -403,7 +403,7 @@ The screens of step 1, built from the approved mock-ups: the landing page, signi
     - signing out could show "You were signed out after a long time away": a request from the screen, landing between the server ending the session and the device erasing its copy, was taken for an expired session;
     - Members didn't show someone let in until the screen was opened again: screens that load their own data now load it again after each refresh;
     - the device list kept "Signing out didn't finish" after the server refused the request, with nothing to finish (found in review; an engine test covers it);
-    - in WebKit, Settings and signing out never settled: asking the browser for the push subscription without notification permission reloads the page. It's asked only once permission is granted;
+    - in the test browser's WebKit (Playwright's build), Settings and signing out never settled: asking the browser for the push subscription without notification permission reloaded the page. It's asked only once permission is granted;
   - **Caching, checked on the running server:** a hashed file is served as `immutable` for ten years; the page, `main.js` and `sw.js` for 60 seconds; app paths with `no-cache`; all with the CSP;
   - **Looked at against the mock-ups,** at phone and laptop widths, in light and dark: the landing page, sign-up's three steps, sign-in, the shell and workspace list, a new household, Members, inviting, joining and waiting, Settings, signed-in devices and approving by code, the app lock (off, choosing a PIN, on, locked), a workspace's status, and changes that didn't count.
 - **Not yet verified:**
@@ -425,8 +425,9 @@ A list on each device of what needs you or happened to you, for anyone who leave
 | Where | A bell with a dot in the phone's top bar; Notifications above Settings in the laptop's sidebar, with the number unread. Notices at the top of screens stay for what's true now. A tapped push alert opens the log |
 | Read and unread | Per device, with "Mark all as read" |
 | Kept | On each device only, from its first sync, for 90 days |
-| Push alerts | Only for these rows, and only those the server can see: control entries are readable (protocol.md), so someone joining, being let in, a cancelled invite, a device waiting, signed out or reported lost, a role change and a removal. Like "someone is waiting to join", each carries built-in text with no names, since names and households are encrypted. Each needs its own push type on the server and its text in the service worker; only `join-waiting` exists today. A change that didn't count and a stored change that doesn't check out are found by the device once it reads the data, so they stay in the app; the second shouldn't come from the server it's about anyway. Never for activity in the Log |
-| A device waiting for approval | The account details the app already fetches also say how many devices wait (a small server change) |
+| Push alerts | Only for these rows, and only those the server can see: control entries are readable (protocol.md), so someone joining, being let in, a cancelled invite, a device waiting, signed out or reported lost, a role change and a removal. Like "someone is waiting to join", each carries built-in text with no names, since names and households are encrypted. A change that didn't count and a stored change that doesn't check out are found by the device once it reads the data, so they stay in the app; the second shouldn't come from the server it's about anyway. Never for activity in the Log |
+| Alert texts | As listed in protocol.md (Push notifications), approved. A type the app doesn't know shows "Something changed in ironbank. Open it to see what.": an app that hasn't reloaded can meet a newer server's types, and browsers require something to be shown |
+| A device waiting for approval | The account details the app already fetches (`me`) list this account's devices waiting for approval, with their names |
 
 - **Decided for the Log, for the steps that build it:**
   - it covers everything in each household you're in, including your own changes, since it records what happened, whoever did it;
@@ -436,6 +437,35 @@ A list on each device of what needs you or happened to you, for anyone who leave
   - the Log tab lists spends by their day; to hold edits, deletions and budget alerts it becomes a record of changes by when they happened, or gains one beside the spends;
   - whether it marks what's new since you last looked;
   - whether a budget going over, or someone else changing your entry, also makes a notification. The server can't see either, so an alert would be written by the device that made the change and sealed to each member, as reminders are (protocol.md, Push notifications).
+- **As built:**
+  - **On the device:** a `notifications` table in its database, one row per event, made idempotent by a key. Each workspace's log counts only above `notified_seq`, set when this device's first sync of it ends. So a new device starts empty, and a copy read again from seq 0 (a role change to viewer discards it) records nothing, even after the 90-day prune.
+  - **Where each row comes from:**
+    - **someone joining, your role changed by someone else, and another of your devices signed out:** the control entries a sync applies. A sign-out writes an entry into every workspace, so that row is keyed by the device. The device that did it records the row as read;
+    - **you were let in, and a device waiting:** the account details. A device waiting again (its pairing expired, say) is a new row;
+    - **a cancelled invite:** the join request's status;
+    - **a change that didn't count:** when it lands in "needs attention", keyed by its place in the log, or by its row when the server refused it on sending;
+    - **a stored change that doesn't check out:** one row per sync that finds any above the mark.
+  - **"You were removed"** is "You're no longer a member of …": the server won't send a removed member the `remove` entry, so it's recorded when the household goes missing from their list. Leaving on another device, or the server losing it, would do the same, and the row says so. Leaving drops the household's row on the device that left, so it isn't recorded there.
+  - **Names are filled in when the list is read:** a member's own name for the household, else their username while online (labelled, as on Members, since the server could relabel it), and role names. The list never opens a copy of a household this device doesn't hold.
+  - **Tapping a row** marks it read, chooses its household and opens its place. A device waiting opens Signed-in devices, with Approve already open while that device still waits. A row whose target has gone opens the place as it is now.
+  - **On the server:** each alert is sent once its change commits, through the task queue, like `join-waiting`. A device signed out alerts once, whether the request or a signed entry gets there first, and not to the device that did it.
+  - **Asking for the push subscription:** callers at the same moment share one ask, and a flag in the tab's storage spans it. A flag found when the page loads means the last ask reloaded it (as the test browser's WebKit did without permission), so that tab stops asking. The worst case is one reload and the switch showing off for that tab, not a loop.
+- **Verified:**
+  - **Unit:** each row's wording and where it opens, and Today, Yesterday or the day;
+  - **Behaviour, the engine against the real server:**
+    - each kind recorded once: someone joining, let in, a role change, a device waiting and a device signed out (one row for two workspaces), removed, a change that didn't count, and a stored change that doesn't check out (the lying-server test);
+    - nothing from before the first sync;
+    - nothing recorded twice when a copy is read again from seq 0, even after the rows are gone: a role change, and (the lying-server test) a stored change that doesn't check out;
+    - read one, read all, and read state per device;
+    - kept 90 days;
+  - **Functional, the server:** who gets each alert (and nobody else), a device signed out alerting once across the request and the entries and not to the device doing it, and `me` listing waiting devices;
+  - **Through the screens:**
+    - when someone joins, the earner's unread count shows, their row opens the member's page and the count clears. The invitee's says they were let in, and "Mark all as read" clears it. Chromium and WebKit locally; CI runs all three browsers;
+    - with notifications on, the app reopened on Settings still shows them on, though registering again and the switch ask at once (Chromium, standing in for push). This test fails without the shared ask;
+  - **Looked at,** at laptop and phone widths, in light and dark: the sidebar's count, the bell's dot, the list, and the list once read.
+- **Not yet verified:**
+  - an alert arriving on a real phone, and tapping it;
+  - **on a real iPhone with notifications on:** close and reopen ironbank, then open Settings. The test browser's WebKit can't be given the permission. If asking reloads the page there too, the guard stops it after one reload, and Settings shows notifications as off for that visit.
 
 ## The security review
 
