@@ -10,6 +10,7 @@ from django.utils import timezone
 from accounts.models import Device, User
 from ironbank import live, wire
 from ironbank.http import ApiError, field
+from push import alerts
 
 from . import projection
 from .models import JoinRequest, LogEntry, Membership, QueuedChange, Workspace, WrappedKey
@@ -76,26 +77,43 @@ def _sync_memberships(workspace: Workspace, state: projection.State):
         )
 
 
-def _side_effects(workspace: Workspace, bodies: list[dict]):
-    """Server bookkeeping that follows from control entries (their decoded bodies)."""
+def _side_effects(workspace: Workspace, state: projection.State, bodies: list[dict], device: str | None):
+    """Server bookkeeping that follows from control entries (their decoded bodies), and the alerts the server can send
+    about them. `state` is after the entries; `device` sent them."""
     for body in bodies:
         if body["type"] == "join":
             JoinRequest.objects.filter(workspace=workspace, invite_id=uuid.UUID(bytes=body["invite_id"])).update(
                 status=JoinRequest.ADMITTED
             )
+            alerts.after_commit("let-in", [uuid.UUID(bytes=body["member"])])
+            others = [uuid.UUID(bytes=u) for u, m in state.members.items() if m.active and u != body["member"]]
+            alerts.after_commit("member-joined", others)
         elif body["type"] == "cancel-invite":
-            JoinRequest.objects.filter(
-                workspace=workspace, invite_id=uuid.UUID(bytes=body["invite_id"]), status=JoinRequest.WAITING
-            ).update(status=JoinRequest.VOID)
+            _void(
+                JoinRequest.objects.filter(
+                    workspace=workspace, invite_id=uuid.UUID(bytes=body["invite_id"]), status=JoinRequest.WAITING
+                )
+            )
         elif body["type"] == "revoke-device":
             device_id, signer = uuid.UUID(bytes=body["device_id"]), uuid.UUID(bytes=body["signer"])
             # protocol.md: a revoked device's queued recurring entries are dropped; another earner's device re-queues them.
             QueuedChange.objects.filter(workspace=workspace, device_id=device_id, author=signer).delete()
-            # Signed out, as if by POST devices/<id>/revoke, which may not have got through.
-            Device.objects.filter(id=device_id, user_id=signer, revoked_at__isnull=True).update(revoked_at=timezone.now())
+            # Signed out, as if by POST devices/<id>/revoke, which may not have got through. One alert, whichever is first.
+            if Device.objects.filter(id=device_id, user_id=signer, revoked_at__isnull=True).update(revoked_at=timezone.now()):
+                alerts.after_commit("device-signed-out", [signer], except_device=device)
+        elif body["type"] == "role" and body["member"] != body["signer"]:
+            alerts.after_commit("role-changed", [uuid.UUID(bytes=body["member"])])
+        elif body["type"] == "remove":
+            alerts.after_commit("removed", [uuid.UUID(bytes=body["member"])])
         if body["type"] in ("remove", "leave", "replace-keys") or (body["type"] == "revoke-device" and body["lost"]):
             # The entry cancelled every open invite (projection.py), so nobody waiting can be let in any more.
-            JoinRequest.objects.filter(workspace=workspace, status=JoinRequest.WAITING).update(status=JoinRequest.VOID)
+            _void(JoinRequest.objects.filter(workspace=workspace, status=JoinRequest.WAITING))
+
+
+def _void(requests):
+    """Void waiting join requests, telling whoever asked."""
+    alerts.after_commit("invite-cancelled", requests.values_list("user_id", flat=True))
+    requests.update(status=JoinRequest.VOID)
 
 
 def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_keys, requester, index: int, joined: set):
@@ -164,12 +182,14 @@ def append(
     *,
     create: str | None = None,
     requester: uuid.UUID | None = None,
+    device: str | None = None,
 ) -> list[int]:
     """Check and append entries in order, all or nothing. Returns their seqs.
 
     `create` is the workspace kind when these entries create the workspace. `wrapped_keys` are
     (epoch, user_id, sealed) tuples stored alongside, e.g. the keys sealed to a member being admitted.
-    `requester` is the signed-in user sending them (None for the worker's releases, which carry no keys).
+    `requester` is the signed-in user sending them (None for the worker's releases, which carry no keys), and
+    `device` their device, which alerts skip.
     """
     # IMMEDIATE transactions (settings) take SQLite's write lock up front, so seq stays gap-free across processes.
     with transaction.atomic():
@@ -229,7 +249,7 @@ def append(
         workspace.save(update_fields=["last_seq"])
         if bodies:  # only control entries change membership
             _sync_memberships(workspace, state)
-        _side_effects(workspace, bodies)
+        _side_effects(workspace, state, bodies, device)
         # Members before and after: someone removed hears of it, someone admitted hears of it.
         told = {u for s in (before, state) for u, m in s.members.items() if m.active}
         live.publish_after_commit(workspace.id, seq, [uuid.UUID(bytes=u) for u in told])

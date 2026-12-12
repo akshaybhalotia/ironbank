@@ -1,5 +1,6 @@
 import os
 import time
+from unittest import mock
 
 from django.core.cache import cache
 from django.test import TestCase
@@ -54,6 +55,38 @@ class DeviceTests(TestCase):
         listed = {d["name"]: d["waiting_since"] for d in self.laptop.get("/api/v1/devices").json()["devices"]}
         self.assertIsNone(listed["Work laptop"])
         self.assertIsNotNone(listed["Phone"])
+
+    def alerts(self, act):
+        """The alerts `act` sends once committed, as (user id, type, device left out) triples."""
+        with mock.patch("push.send.to_user") as to_user, self.captureOnCommitCallbacks(execute=True):
+            act()
+        return [(str(c.args[0]), c.args[1]["t"], c.kwargs.get("except_device")) for c in to_user.call_args_list]
+
+    def test_a_waiting_device_is_listed_for_the_other_devices_and_alerts_them(self):
+        exchange_pk = bytes(self.phone_member.device_exchange.public_key)
+        start = lambda: post(self.phone, "pairing", {"exchange_pk": wire.b64e(exchange_pk), "mac": wire.b64e(os.urandom(32))})  # noqa: E731
+        self.assertEqual(self.alerts(start), [(str(self.owner.user_id), "device-waiting", None)])
+        waiting = self.laptop.get("/api/v1/me").json()["waiting_devices"]
+        self.assertEqual([(w["id"], w["name"]) for w in waiting], [(str(self.phone_member.device_id), "Phone")])
+        self.assertTrue(waiting[0]["pairing"], "each wait is its own notification")
+
+    def test_signing_a_device_out_alerts_once(self):
+        """The request and the signed entries each sign it out; only the first alerts, and not the device doing it."""
+        ws, phone = self.owner.personal_id, self.phone_member
+        post(self.laptop, "reauth", {"auth_key": wire.b64e(self.owner.auth_key)})
+        sent = self.alerts(lambda: post(self.laptop, f"devices/{phone.device_id}/revoke", {}))
+        self.assertEqual(sent, [(str(self.owner.user_id), "device-signed-out", str(self.owner.device_id))])
+        cert = self.owner.control(
+            ws,
+            "device",
+            device_id=phone.device_id.bytes,
+            sign_pk=bytes(phone.device_sign.verify_key),
+            exchange_pk=bytes(phone.device_exchange.public_key),
+            notify_pk=bytes(phone.notify.public_key),
+            name="Phone",
+        )
+        revoke = self.owner.control(ws, "revoke-device", device_id=phone.device_id.bytes, lost=False)
+        self.assertEqual(self.alerts(lambda: post(self.laptop, f"workspaces/{ws}/log", {"entries": [cert, revoke]})), [])
 
     def test_a_signed_revoke_entry_signs_the_device_out_too(self):
         """Even if POST devices/<id>/revoke didn't get through first."""

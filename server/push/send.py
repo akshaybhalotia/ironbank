@@ -11,10 +11,13 @@ from .models import PushSubscription
 log = logging.getLogger(__name__)
 
 
-def to_user(user_id, payload: dict, ttl: int = 24 * 3600) -> int:
-    """Send to every current device of a user. Returns how many went out. Gone subscriptions are removed."""
+def to_user(user_id, payload: dict, ttl: int = 24 * 3600, except_device=None) -> int:
+    """Send to every current device of a user (but `except_device`). Returns how many went out. Gone subscriptions are
+    removed."""
     sent = 0
-    subs = PushSubscription.objects.filter(device__user_id=user_id, device__revoked_at__isnull=True)
+    subs = PushSubscription.objects.filter(device__user_id=user_id, device__revoked_at__isnull=True).exclude(
+        device_id=except_device
+    )
     for sub in subs:
         try:
             webpush(

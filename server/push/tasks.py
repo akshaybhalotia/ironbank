@@ -6,6 +6,7 @@ from django.utils import timezone
 from workspaces.models import Membership
 
 from . import send
+from .alerts import alert  # noqa: F401  (registered with the worker, which imports tasks modules)
 from .models import Reminder
 from .views import payload
 

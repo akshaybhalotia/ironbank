@@ -81,7 +81,9 @@ def create_household(request):
     entries = [wslog.incoming(e) for e in field(d, "entries", list)]
     _only_own(request, entries)
     try:
-        seqs = wslog.append(ws_id, entries, _wrapped(d), create="household", requester=request.user.id)
+        seqs = wslog.append(
+            ws_id, entries, _wrapped(d), create="household", requester=request.user.id, device=request.session.get("device_id")
+        )
     except wslog.Rejected as e:
         raise e.api_error() from e
     return {"id": str(ws_id), "seqs": seqs}
@@ -97,7 +99,9 @@ def workspace_log(request, workspace_id):
         _only_own(request, entries)
         _require_reauth_for_sensitive(request, m.workspace, entries)
         try:
-            seqs = wslog.append(workspace_id, entries, _wrapped(request.data), requester=request.user.id)
+            seqs = wslog.append(
+                workspace_id, entries, _wrapped(request.data), requester=request.user.id, device=request.session.get("device_id")
+            )
         except wslog.Rejected as e:
             raise e.api_error() from e
         return {"seqs": seqs}

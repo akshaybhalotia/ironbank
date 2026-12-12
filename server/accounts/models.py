@@ -1,9 +1,11 @@
 import hashlib
 import uuid
+from datetime import timedelta
 
 from django.conf import settings
 from django.contrib.auth.base_user import AbstractBaseUser, BaseUserManager
 from django.db import models
+from django.utils import timezone
 
 
 class UserManager(BaseUserManager):
@@ -83,6 +85,8 @@ class SigninReset(models.Model):
 class Pairing(models.Model):
     """Relay for approving a new device from an existing one (protocol.md, Adding a device). Opaque to the server."""
 
+    TTL = timedelta(minutes=10)
+
     id = models.UUIDField(primary_key=True)
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="pairings")
     device = models.ForeignKey(Device, on_delete=models.CASCADE)  # the new, still-locked device
@@ -91,6 +95,13 @@ class Pairing(models.Model):
     sealed_umk = models.BinaryField(null=True)
     sealed_mac = models.BinaryField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    @classmethod
+    def waiting(cls, user):
+        """The user's new devices waiting for approval, oldest first."""
+        return cls.objects.filter(
+            user=user, sealed_umk__isnull=True, created_at__gt=timezone.now() - cls.TTL, device__revoked_at__isnull=True
+        ).order_by("created_at")
 
 
 class Passkey(models.Model):
