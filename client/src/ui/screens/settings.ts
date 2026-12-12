@@ -2,8 +2,9 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { ACCENTS, DEFAULT_ACCENT } from "../colours.ts";
-import { call, deviceWord, error, saved, type Json } from "../util.ts";
+import { call, day, deviceName, deviceWord, error, saved, type Json } from "../util.ts";
 import { strength } from "../lazy.ts";
+import { makePasskey, passkeysWork } from "../passkey.ts";
 import { signOut } from "./sheets.ts";
 import { wsName } from "../words.ts";
 
@@ -26,6 +27,7 @@ export function settings(app: App): TemplateResult {
   if (v.loaded !== app.generation) {
     v.loaded = app.generation;
     void call("devices").then((d) => { v.devices = d; app.requestUpdate(); }, () => {});
+    void call("passkeys").then((p) => { v.passkeys = p; app.requestUpdate(); }, () => {});
   }
   const earner = w?.role === "earner";
   return html`<h1 class="title">Settings</h1>
@@ -52,7 +54,10 @@ export function settings(app: App): TemplateResult {
     <div class="group">
       <div class="kv"><span>Username</span><span>${app.me?.username}</span></div>
       <div class="kv"><span>Password</span><button class="link" @click=${() => passwordSheet(app, false)}>Change</button></div>
+      ${((v.passkeys ?? []) as Json[]).map((p) => html`<div class="kv"><span class="with-icon"><ib-icon name="key"></ib-icon>${p.name}</span><span class="dim">Added ${day(Date.parse(p.created_at))}</span></div>`)}
+      ${passkeysWork() ? html`<div class="kv"><button class="link" ?disabled=${app.busy} @click=${() => addPasskey(app)}>Add a passkey</button></div>` : nothing}
     </div>
+    <p class="help">A passkey signs you in. To open your data on a new device, you'll still approve it from another device or use your recovery code.</p>
     <p class="day">Keeping your data safe</p>
     <div class="group">
       <div class="kv"><span>Recovery code</span><span class="acts"><button class="link" @click=${() => showCode(app, false)}>View</button> <button class="link" @click=${() => showCode(app, true)}>Replace</button></span></div>
@@ -60,6 +65,14 @@ export function settings(app: App): TemplateResult {
     ${error(app.error)}
     <button class="pill quiet wide" ?disabled=${app.busy} @click=${() => signOut(app)}>Sign out of this ${deviceWord()}</button>
     <p class="note">Anything not yet synced is sent first. Then what's saved on this ${deviceWord()} is erased; everything synced stays on the server.</p>`;
+}
+
+function addPasskey(app: App): void {
+  void app.run(async () => {
+    const credential = await makePasskey(await call("passkeyOptions", "register"));
+    await call("addPasskey", credential, deviceName());
+    app.view.passkeys = await call("passkeys");
+  }, "Adding a passkey needs your password.");
 }
 
 function renameSheet(app: App): void {

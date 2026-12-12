@@ -174,3 +174,44 @@ test("a change that didn't count: made offline, refused once the role changed, r
   await joiner.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(joiner.getByRole("heading", { name: "Nothing to review" })).toBeVisible();
 });
+
+test("passkeys: add one, sign in with it, and that device stays locked until another approves it by code", async ({ profile, browserName }) => {
+  test.skip(browserName !== "chromium", "the virtual authenticator needs Chromium's DevTools protocol");
+  const laptopContext = await profile();
+  const laptop = await laptopContext.newPage();
+  const cdp = await laptopContext.newCDPSession(laptop);
+  await cdp.send("WebAuthn.enable");
+  await cdp.send("WebAuthn.addVirtualAuthenticator", {
+    options: { protocol: "ctap2", transport: "internal", hasResidentKey: true, hasUserVerification: true, isUserVerified: true, automaticPresenceSimulation: true },
+  });
+  const username = `passkey-${Date.now() % 1e7}`;
+  await laptop.goto("/signup");
+  await signUp(laptop, username);
+  await laptop.locator(".side a, .tabs a").filter({ hasText: /^(Settings|More)$/ }).locator("visible=true").click();
+  await laptop.getByRole("button", { name: "Add a passkey" }).click();
+  await expect(laptop.locator(".kv", { hasText: "Added" })).toBeVisible();
+
+  const phone = await (await profile()).newPage(); // another device, signed in with the password
+  await phone.goto("/signin");
+  await phone.getByLabel("Username").fill(username);
+  await phone.locator("input[name=password]").fill(PASSWORD);
+  await phone.getByRole("button", { name: "Sign in", exact: true }).click();
+  await expect(phone.locator(".shell")).toBeVisible();
+
+  await laptop.getByRole("button", { name: /^Sign out of this/ }).click();
+  await laptop.getByRole("link", { name: "Sign in" }).click();
+  await laptop.getByRole("button", { name: "Sign in with a passkey" }).click();
+  await expect(laptop.getByRole("heading", { name: /^Unlock this/ })).toBeVisible(); // a passkey signs in, but doesn't unlock
+  await expect(laptop.locator(".qr svg")).toBeVisible();
+  const code = (await laptop.locator(".pair .code b").allInnerTexts()).join(" ");
+
+  await phone.locator(".side a, .tabs a").filter({ hasText: /^(Settings|More)$/ }).locator("visible=true").click();
+  await phone.locator(".kv a[href='/settings/devices']").click();
+  await expect(phone.getByText("Waiting for approval")).toBeVisible();
+  await phone.getByRole("button", { name: "Approve a new device" }).click();
+  await phone.locator("dialog .code-in").fill(code);
+  await expect(phone.locator("dialog .matched")).toContainText("is waiting");
+  await phone.locator("dialog").getByRole("button", { name: /^Approve/ }).click();
+  await expect(phone.getByRole("heading", { name: /^Approved: / })).toBeVisible();
+  await expect(laptop.locator(".shell")).toBeVisible({ timeout: 30_000 }); // it unlocks on its own
+});
