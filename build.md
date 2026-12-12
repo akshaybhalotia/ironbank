@@ -232,6 +232,10 @@ The screens, in two pull requests: first the design system the screens are built
 | App lock | Built in 1c-2, as a screen lock, documented as such: it doesn't encrypt what's saved on the device. It unlocks with a 6-digit PIN, or face or fingerprint through a passkey on that device. It locks on opening and after time away, which each device sets (5 minutes by default). After 5 wrong PINs the account password unlocks it and a new PIN is chosen; nothing is erased. Its screens are approved, in the mock-ups |
 | Licence of design assets | AGPL-3.0-or-later, with the code: the icons, illustrations, textures and stylesheets ship inside the app. Documentation and the logo stay CC BY-NC-SA 4.0. This changes the licence decision in `prompt_enhancement.md` |
 | The design system in the repo | Guidelines in `design.md`, values in `tokens.css`, components as CSS, assets as files, a gallery page, and the mock-ups. In examples and mock-ups, people are roles and amounts are placeholders |
+| Screens since the security review | Approved as drawn, in `design/mockups/`: open invites on Members with Cancel, and Leave; the remove and leave confirmations; an invite that doesn't work any more; a cancelled request with Dismiss; a sign-out that didn't finish, with Finish; changes that didn't count; Make a role; and notices for a failed sync and an expired session |
+| The device's name when approving | Shown before you tap Approve, still in one tap. The typed-code dialog names the device once the code is complete |
+| "Changes that didn't count" | Only changes that were fairly refused: sends the server refused, and changes devices can't apply. A change the server should have refused shows only as a server problem, through a notice that opens "What didn't check out". The device records which case it is when it judges the change (one database step) |
+| Cancelling one invite | Its own pull request first (see "Cancelling one invite") |
 
 ### Defaults chosen while building
 

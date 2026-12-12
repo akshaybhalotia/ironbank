@@ -838,7 +838,7 @@ figure:has(.phone) figcaption { max-width:360px; }
 
 <!-- Phone: approve, from a scanned code -->
 <figure>
-  <figcaption><b>Phone: Approve a new device</b><span>Opened by scanning the laptop's code. Approving is one step, so the device's name shows once it's approved: "Approved: Laptop (Firefox)".</span></figcaption>
+  <figcaption><b>Phone: Approve a new device</b><span>Opened by scanning the laptop's code. Replaced by "Approve a new device, named first", below: the name now shows before approving.</span></figcaption>
   <div class="phone">
     <div class="ptop"><button class="link" style="text-decoration:none">Cancel</button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
     <div class="pmain plain" style="padding-bottom:24px">
@@ -1242,6 +1242,207 @@ figure:has(.phone) figcaption { max-width:360px; }
       <button class="pill wide" style="margin-top:18px">Unlock</button>
       <p class="small-note">You'll choose a new PIN next.</p>
     </div>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 1c-2: changes since the security review</h2><p>New and changed screens for the invite fix and the security review. Where one changes a screen above, its caption says so.</p></div>
+
+<!-- Laptop: members, with open invites -->
+<figure>
+  <figcaption><b>Laptop: Members, with open invites</b><span>Changed. Earners see the invites nobody has used yet, who made them and until when. Cancelling one stops its link working, and turns away a request already waiting through it. There's no "copy the link again": only the link holds its secret, so a lost link means cancelling and inviting again. Your own row gains "Leave".</span></figcaption>
+  <div class="desk">
+    <aside class="side">
+      <button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button>
+      <span class="nav">Log <kbd>1</kbd></span>
+      <span class="nav">Budget <kbd>2</kbd></span>
+      <span class="nav">Books <kbd>3</kbd></span>
+      <span class="nav on">Members <kbd>4</kbd></span>
+      <span class="grow"></span>
+      <span class="nav" style="margin-bottom:8px">Settings</span>
+      <span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span>
+    </aside>
+    <section class="main"><div class="inner">
+      <div class="head-row">
+        <div><h2 class="title">Members</h2><p class="lede">Home, a household</p></div>
+        <button class="pill">Invite someone <kbd>I</kbd></button>
+      </div>
+      <div class="diary" style="margin-top:14px">
+        <div class="mem"><span class="face me">Y</span><span><span class="what">Your name</span><span class="tag">You</span><br><span class="meta">Earner</span></span><span class="acts"><button class="link">Change your name</button><button class="link">Leave</button></span></div>
+        <div class="mem"><span class="face">P</span><span><span class="what">Partner</span><br><span class="meta">Earner</span></span><span></span></div>
+        <div class="mem"><span class="face">H</span><span><span class="what">housemate_1</span><span class="tag">Username</span><br><span class="meta">Spender. Hasn't picked a name in Home yet</span></span><span></span></div>
+      </div>
+      <p class="day">Open invites</p>
+      <div class="diary">
+        <div class="mem"><span class="face" style="background:none;border:2px dashed var(--ink-2);color:var(--ink-2)">?</span><span><span class="what">Joins as Spender</span><br><span class="meta">Made by you on 7 Dec. Works until 14 Dec</span></span><span class="acts"><button class="link">Cancel</button></span></div>
+        <div class="mem"><span class="face" style="background:none;border:2px dashed var(--ink-2);color:var(--ink-2)">?</span><span><span class="what">Joins as Viewer</span><br><span class="meta">Made by Partner on 6 Dec. Someone is waiting to be let in</span></span><span class="acts"><button class="link">Cancel</button></span></div>
+      </div>
+    </div></section>
+  </div>
+</figure>
+
+<!-- Phone: remove someone -->
+<figure>
+  <figcaption><b>Phone: Remove someone</b><span>New: the red link on a member's page opens this. It asks for the password first, as now. Removing someone also cancels the household's open invites, since they may have seen the links.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain"><h2 class="title">Partner</h2><p class="lede">Earner in Home</p></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Remove Partner from Home?</h2>
+      <p class="body-t">Home gets new keys, so Partner can't read anything added from now on. What Partner's devices saved before stays on them.</p>
+      <p class="body-t dim-t">Home's 2 open invites are cancelled too. Invite again anyone still waiting.</p>
+      <button class="pill danger wide" style="margin-top:18px">Remove Partner</button>
+      <button class="pill quiet wide">Cancel</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: leave -->
+<figure>
+  <figcaption><b>Phone: Leave a household</b><span>New: from "Leave" on your own row in Members. Personal can't be left. The last earner can't leave either: the rules keep at least one, so they make someone else an earner first.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain"><h2 class="title">Members</h2></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Leave Home?</h2>
+      <p class="body-t">Home goes from all your devices, and you won't see anything added to it after. To come back, you'd need a new invite.</p>
+      <p class="body-t dim-t">Home's open invites are cancelled, since you may have seen the links.</p>
+      <button class="pill danger wide" style="margin-top:18px">Leave Home</button>
+      <button class="pill quiet wide">Stay</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: invite doesn't work -->
+<figure>
+  <figcaption><b>Phone: An invite that doesn't work any more</b><span>New: opening a link that was used, cancelled or has expired. The app can't tell which: the server says only that it's closed.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><span class="mark-s">ironbank</span><span class="dim-t" style="font-size:14px">yourname</span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">This invite doesn't work any more</h2>
+      <p class="body-t">It was used, cancelled, or it ran out after 7 days. Ask whoever sent it for a new one.</p>
+      <p class="body-t dim-t">Invites are cancelled when someone leaves a household or is removed, in case they saw the link.</p>
+      <button class="pill quiet wide" style="margin-top:22px">Back to Personal</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: waiting, then cancelled -->
+<figure>
+  <figcaption><b>Phone: Waiting, then the invite is cancelled</b><span>New: until now only being let in cleared a request from the device. The workspace list shows it too, as "Invite cancelled", with the same Dismiss.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain plain">
+      <div class="empty">
+        <svg class="illo" width="220" height="176"><use href="#illo-safe"/></svg>
+        <h2 class="title">The invite was cancelled</h2>
+        <p>Nobody let you in before the household cancelled the invite you used. Ask whoever sent it for a new one.</p>
+        <button class="pill quiet">Dismiss</button>
+      </div>
+    </div>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<!-- Phone: approve, naming the device -->
+<figure>
+  <figcaption><b>Phone: Approve a new device, named first</b><span>Replaces "Approve a new device" above: the name shows before you tap Approve, and it's still one tap. The typed-code dialog on a laptop names it once the code is complete. The new device chose its own name, so it's a cue, not proof.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link" style="text-decoration:none">Cancel</button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain plain" style="padding-bottom:24px">
+      <h2 class="title">Approve a new device?</h2>
+      <div class="diary" style="margin-top:12px">
+        <div class="mem"><span class="face dev"><svg><use href="#d-laptop"/></svg></span><span><span class="what">Laptop (Firefox)</span><br><span class="meta">Signed in as yourname, 1 minute ago</span></span><span></span></div>
+      </div>
+      <p class="body-t" style="margin-top:14px">Approving gives it your key: it can then read everything you can, in every workspace.</p>
+      <p class="body-t dim-t">Only approve a device you're holding or can see. If you didn't just sign in somewhere, don't approve it, and change your password.</p>
+      <button class="pill wide" style="margin-top:22px">Approve</button>
+      <button class="pill quiet wide">Don't approve</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Laptop: devices, a sign-out that didn't finish -->
+<figure>
+  <figcaption><b>Laptop: Signed-in devices, a sign-out that didn't finish</b><span>Changed. Signing a device out, or reporting it lost, is written into every workspace. If that stops partway (offline, say), the row says so until it's done, and "Finish" picks up where it stopped without making new keys twice.</span></figcaption>
+  <div class="desk">
+    <aside class="side">
+      <button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button>
+      <span class="nav">Log <kbd>1</kbd></span>
+      <span class="nav">Budget <kbd>2</kbd></span>
+      <span class="nav">Books <kbd>3</kbd></span>
+      <span class="nav">Members <kbd>4</kbd></span>
+      <span class="grow"></span>
+      <span class="nav on" style="margin-bottom:8px">Settings</span>
+      <span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Offline</span>
+    </aside>
+    <section class="main"><div class="inner">
+      <div class="head-row">
+        <div><h2 class="title">Signed-in devices</h2><p class="lede">Everywhere you're signed in as yourname</p></div>
+        <button class="pill">Approve a new device</button>
+      </div>
+      <div class="diary" style="margin-top:18px">
+        <div class="mem"><span class="face dev"><svg><use href="#d-laptop"/></svg></span><span><span class="what">Laptop (Firefox)</span><span class="tag">This one</span><br><span class="meta">Signed in 2 Dec</span></span><span></span></div>
+        <div class="mem"><span class="face dev"><svg><use href="#d-phone"/></svg></span><span><span class="what">Phone</span><br><span class="meta">Last used today</span></span><span class="acts"><button class="link">Sign out</button><button class="link danger">Report lost</button></span></div>
+        <div class="mem"><span class="face dev"><svg><use href="#d-tablet"/></svg></span><span><span class="what">Old tablet</span><br><span class="meta" style="color:var(--over)">Reported lost. Not finished in Trip yet</span></span><span class="acts"><button class="link">Finish</button></span></div>
+      </div>
+    </div></section>
+  </div>
+</figure>
+
+<!-- Phone: needs attention -->
+<figure>
+  <figcaption><b>Phone: Changes that didn't count</b><span>New: opened from the "Review" notice. Each one says what it was and why it didn't count, and it isn't kept anywhere else. Dismissing removes it from this phone. A change the server shouldn't have stored isn't listed here: a notice, "The server stored a change to Home that doesn't check out", opens the "What didn't check out" list instead.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link" style="text-decoration:none">Back</button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain">
+      <h2 class="title">Changes that didn't count</h2>
+      <p class="lede">You made these offline. By the time they synced, they weren't allowed any more.</p>
+      <div class="diary" style="margin-top:10px">
+        <div class="mem"><span class="face">H</span><span><span class="what">A spend in Home</span><br><span class="meta">Added 3 Dec. Your role no longer lets you add spends</span></span><button class="link" style="font-size:14px">Dismiss</button></div>
+        <div class="mem"><span class="face">C</span><span><span class="what">An edit to a refund in Trip</span><br><span class="meta">Made 4 Dec. That refund was deleted on another device first</span></span><button class="link" style="font-size:14px">Dismiss</button></div>
+      </div>
+      <button class="pill quiet wide" style="margin-top:18px">Dismiss all</button>
+    </div>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<!-- Phone: make a role -->
+<figure>
+  <figcaption><b>Phone: Make a role</b><span>Never drawn before: "Make a role" under Roles, for earners. Spends and refunds are all there is so far; other kinds join the list as they're built. The name is encrypted; the server sees only what the role may do.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain"><h2 class="title">Members</h2></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Make a role</h2>
+      <div class="fieldset" style="margin-top:14px"><label class="tf focus"><span>Name</span><span class="val">Adds spends<span class="caret s"></span></span></label></div>
+      <p class="day">Spends</p>
+      <div style="display:flex;gap:20px"><div class="check" style="margin-top:6px"><span class="box on"></span><span>Add</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Edit</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Delete</span></div></div>
+      <p class="day">Refunds</p>
+      <div style="display:flex;gap:20px"><div class="check" style="margin-top:6px"><span class="box on"></span><span>Add</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Edit</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Delete</span></div></div>
+      <p class="help">With nothing ticked, it works like Viewer: its members' devices keep no saved copy.</p>
+      <button class="pill wide" style="margin-top:16px">Make role</button>
+    </div>
+  </div>
+</figure>
+
+<!-- Phone: more notices -->
+<figure>
+  <figcaption><b>Phone: More small notices</b><span>New: a sync that fails is noted once and retried, instead of failing quietly; and an expired session asks you to sign in again, keeping what's on the phone.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
+    <div class="pmain">
+      <h2 class="title">Log</h2>
+      <div class="notice"><span class="dot next"></span><p>Couldn't sync Home: the server didn't answer. Trying again in a minute.</p><button class="link">Try now</button></div>
+      <div class="notice"><span class="dot next"></span><p>You've been signed out. Sign in again; nothing on this phone is lost.</p><button class="link">Sign in</button></div>
+    </div>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
   </div>
 </figure>
 
