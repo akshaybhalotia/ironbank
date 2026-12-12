@@ -48,6 +48,30 @@ class DeviceTests(TestCase):
         self.assertEqual((got["status"], wire.b64d(got["sealed_umk"])), ("approved", sealed))
         self.assertEqual(self.phone.get(f"/api/v1/pairing/{pid}").status_code, 404, "collected once")
 
+    def test_a_device_waiting_for_approval_says_so(self):
+        exchange_pk = bytes(self.phone_member.device_exchange.public_key)
+        post(self.phone, "pairing", {"exchange_pk": wire.b64e(exchange_pk), "mac": wire.b64e(os.urandom(32))})
+        listed = {d["name"]: d["waiting_since"] for d in self.laptop.get("/api/v1/devices").json()["devices"]}
+        self.assertIsNone(listed["Work laptop"])
+        self.assertIsNotNone(listed["Phone"])
+
+    def test_a_signed_revoke_entry_signs_the_device_out_too(self):
+        """Even if POST devices/<id>/revoke didn't get through first."""
+        ws, phone = self.owner.personal_id, self.phone_member
+        cert = self.owner.control(
+            ws,
+            "device",
+            device_id=phone.device_id.bytes,
+            sign_pk=bytes(phone.device_sign.verify_key),
+            exchange_pk=bytes(phone.device_exchange.public_key),
+            notify_pk=bytes(phone.notify.public_key),
+            name="Phone",
+        )
+        revoke = self.owner.control(ws, "revoke-device", device_id=phone.device_id.bytes, lost=False)
+        r = post(self.laptop, f"workspaces/{ws}/log", {"entries": [cert, revoke]})
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(self.phone.get("/api/v1/me").json()["error"], "device_revoked")
+
     def test_revoke_needs_reauth_and_ends_the_session(self):
         phone_id = self.phone_member.device_id
         stale_reauth(self.laptop)

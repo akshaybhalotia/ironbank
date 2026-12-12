@@ -5,8 +5,9 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.db import transaction
+from django.utils import timezone
 
-from accounts.models import User
+from accounts.models import Device, User
 from ironbank import live, wire
 from ironbank.http import ApiError, field
 
@@ -87,10 +88,11 @@ def _side_effects(workspace: Workspace, bodies: list[dict]):
                 workspace=workspace, invite_id=uuid.UUID(bytes=body["invite_id"]), status=JoinRequest.WAITING
             ).update(status=JoinRequest.VOID)
         elif body["type"] == "revoke-device":
+            device_id, signer = uuid.UUID(bytes=body["device_id"]), uuid.UUID(bytes=body["signer"])
             # protocol.md: a revoked device's queued recurring entries are dropped; another earner's device re-queues them.
-            QueuedChange.objects.filter(
-                workspace=workspace, device_id=uuid.UUID(bytes=body["device_id"]), author=uuid.UUID(bytes=body["signer"])
-            ).delete()
+            QueuedChange.objects.filter(workspace=workspace, device_id=device_id, author=signer).delete()
+            # Signed out, as if by POST devices/<id>/revoke, which may not have got through.
+            Device.objects.filter(id=device_id, user_id=signer, revoked_at__isnull=True).update(revoked_at=timezone.now())
         if body["type"] in ("remove", "leave", "replace-keys") or (body["type"] == "revoke-device" and body["lost"]):
             # The entry cancelled every open invite (projection.py), so nobody waiting can be let in any more.
             JoinRequest.objects.filter(workspace=workspace, status=JoinRequest.WAITING).update(status=JoinRequest.VOID)

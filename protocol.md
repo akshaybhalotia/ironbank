@@ -325,7 +325,7 @@ The server and the client must both pass both files. A change to either file is 
 
 - **Contents:** a device certificate is a `device` control entry, signed by the user's identity key. It holds the device ID, its signing and exchange public keys, the user's notification public key and a name the user chose (for example "Work laptop").
 - **Fanned out:** the user's device posts it into every workspace they belong to (see The workspace log).
-- **Revocation** is a `revoke-device` entry, posted the same way. Changes from that device are invalid after the point where it appears.
+- **Revocation** is a `revoke-device` entry, posted the same way. Changes from that device are invalid after the point where it appears. The server also signs the device out when the entry lands, in case the device's own request to do so didn't get through.
 - **After a key replacement (D7),** the user's other devices find that their keys no longer match the account's. They lock, and unlock again with the password, the recovery code or another device.
 
 ### Data on the device
