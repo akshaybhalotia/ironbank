@@ -30,6 +30,7 @@ export class App extends LitElement {
   keysReplaced = false; // locked while open: another device replaced the account's keys
   attention = 0; // the user's changes that didn't count, for the "Review" notice
   locked = false; // the app lock (screens/lock.ts) covers everything until it's passed
+  updateReady: ServiceWorker | null = null; // a new version, waiting for Reload
   private askedPassword = false;
   private retry = 0; // a sync that failed is tried again a minute later
   private refreshing: Promise<void> | null = null;
@@ -45,6 +46,7 @@ export class App extends LitElement {
     addEventListener("keydown", (e) => onKey(this, e));
     applyAppearance();
     watchLock(this);
+    void this.serviceWorker();
     ironbank.on((e) => this.onEvent(e));
     void this.start();
   }
@@ -76,6 +78,24 @@ export class App extends LitElement {
     } else if (this.status === "ready") {
       void this.refresh();
     }
+  }
+
+  // The service worker keeps the app's files on the device. A new version waits, and the notice's Reload moves every
+  // tab onto it at once.
+  private async serviceWorker(): Promise<void> {
+    if (!("serviceWorker" in navigator)) return;
+    const reg = await navigator.serviceWorker.register("/sw.js").catch(() => null);
+    if (!reg) return;
+    const check = () => {
+      if (reg.waiting && navigator.serviceWorker.controller) {
+        this.updateReady = reg.waiting;
+        this.requestUpdate();
+      }
+    };
+    reg.addEventListener("updatefound", () => reg.installing?.addEventListener("statechange", check));
+    navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
+    document.addEventListener("visibilitychange", () => !document.hidden && reg.update().catch(() => {}));
+    check();
   }
 
   // What every screen reads: who's signed in, the workspaces, and requests to join.

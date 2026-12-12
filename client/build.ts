@@ -2,7 +2,8 @@
 //   --gallery  also builds the component gallery into dist/gallery/ (bin/e2e tests it; the image never ships it)
 //   --serve    then serves dist/ on port 8001 and rebuilds on every change, the HTML included (bin/gallery)
 import * as esbuild from "esbuild";
-import { cp, readFile, rm } from "node:fs/promises";
+import { createHash } from "node:crypto";
+import { cp, readFile, readdir, rm } from "node:fs/promises";
 
 const out = "dist";
 const gallery = process.argv.includes("--gallery") || process.argv.includes("--serve");
@@ -21,15 +22,26 @@ const options: esbuild.BuildOptions = {
     { in: "src/main.ts", out: "main" }, { in: "src/worker.ts", out: "worker" }, { in: "src/ui/app.css", out: "app" },
     ...(gallery ? [{ in: "src/gallery.ts", out: "gallery" }] : []),
   ],
-  loader: { ".svg": "file", ".woff2": "file" }, assetNames: "[name]-[hash]", chunkNames: "[name]-[hash]", plugins: [svgText],
+  loader: { ".svg": "file", ".woff2": "file" }, assetNames: "[name]-[hash]", chunkNames: "[name]-[hash]", plugins: [svgText], metafile: true,
   splitting: true, // the QR code and password strength load only on the screens that use them
   define: { IRONBANK_TEST: String(gallery) }, // the test build (--gallery) also hands the browser tests `ironbank`
 };
 
 await rm(out, { recursive: true, force: true });
-await esbuild.build(options);
+const { metafile } = await esbuild.build(options);
 await cp("node_modules/@sqlite.org/sqlite-wasm/dist/sqlite3.wasm", `${out}/assets/sqlite3.wasm`);
 await cp("index.html", `${out}/index.html`);
+await cp("manifest.webmanifest", `${out}/manifest.webmanifest`); // installing to a Home Screen, with a placeholder icon
+await cp("assets/app-icon", `${out}/icons`, { recursive: true });
+
+// The service worker: kept files are everything but the password word lists (they load on first use), and its
+// version is a hash of every file, so any change makes a new version that waits for Reload.
+const lazy = new Set(Object.entries(metafile!.outputs).filter(([, o]) => Object.keys(o.inputs).some((i) => i.includes("@zxcvbn-ts"))).map(([p]) => p.replace(`${out}/`, "/")));
+const files = (await readdir(`${out}/assets`)).map((f) => `/assets/${f}`).filter((f) => !f.endsWith(".map") && !f.includes("/gallery") && !lazy.has(f));
+const hash = createHash("sha256");
+for (const f of [...(await readdir(`${out}/assets`)).map((f) => `/assets/${f}`).sort(), "/index.html"]) hash.update(f).update(await readFile(out + f));
+await esbuild.build({ entryPoints: ["src/sw.ts"], outfile: `${out}/sw.js`, bundle: true, minify: true, target: "es2023", logLevel: "warning",
+  define: { VERSION: JSON.stringify(hash.digest("hex").slice(0, 16)), FILES: JSON.stringify(files) } });
 if (gallery) await cp("gallery.html", `${out}/gallery/index.html`);
 
 if (process.argv.includes("--serve")) {
