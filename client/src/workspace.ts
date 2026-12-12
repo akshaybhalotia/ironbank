@@ -46,6 +46,9 @@ export const signControl = (body: Bytes, sk: Bytes): Entry & { kind: "control" }
   signature: wire.b64e(sodium.crypto_sign_detached(wire.controlSigningInput(body), sk)),
 });
 
+// One of this user's changes that didn't count, though the server was right to store it.
+export type Attention = { code: string; entityType: string; entityId: Bytes; action: string; payload: Bytes | null; clientTime: number };
+
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
 
 export class Workspace {
@@ -123,10 +126,10 @@ export class Workspace {
 
   // --- applying the log -----------------------------------------------------------------------------------
 
-  // Apply a page of entries in one transaction. Returns the codes of this user's changes that didn't take effect.
-  // Throws a StopApplying after saving everything before it.
-  apply(entries: ServerEntry[], me: Me): string[] {
-    const attention: string[] = [];
+  // Apply a page of entries in one transaction. Returns this user's changes that didn't take effect, except those the
+  // server should have refused (they're among serverProblems). Throws a StopApplying after saving everything before it.
+  apply(entries: ServerEntry[], me: Me): Attention[] {
+    const attention: Attention[] = [];
     let stop = null as Error | null;
     const before = { state: this.state, appliedSeq: this.appliedSeq, deviceSeqs: new Map(this.deviceSeqs) };
     try {
@@ -139,8 +142,13 @@ export class Workspace {
           try {
             if (e.kind === "control") this.applyControl(e);
             else {
-              const verdict = this.applyChange(e, me);
-              if (verdict.author && wire.equal(verdict.author, me.userId) && verdict.code !== "accept") attention.push(verdict.code);
+              const v = this.applyChange(e, me);
+              if (v.env && !v.serverFault && v.code !== "accept" && wire.equal(v.env.author as Bytes, me.userId)) {
+                attention.push({
+                  code: v.code, entityType: v.env.entity_type as string, entityId: v.env.entity_id as Bytes, action: v.env.action as string,
+                  payload: v.payload ?? null, clientTime: v.env.client_time as number,
+                });
+              }
             }
           } catch (err) {
             if (err instanceof StopApplying) {
@@ -184,20 +192,22 @@ export class Workspace {
     this.state = next;
   }
 
-  private applyChange(e: ServerEntry, me: Me): { code: string; author?: Bytes } {
+  // serverFault: the change breaks a rule the server checks (rules 1-3, or a replay), so it shouldn't have stored it.
+  private applyChange(e: ServerEntry, me: Me): { code: string; env?: wire.Fields; payload?: Bytes; serverFault: boolean } {
     const envelope = wire.b64d(e.envelope!);
     const nonce = wire.b64d(e.nonce!);
     const ciphertext = wire.b64d(e.ciphertext!);
-    const record = (code: string, env?: wire.Fields, payload?: Bytes) => {
+    const record = (code: string, env?: wire.Fields, payload?: Bytes, serverFault = false) => {
       this.db.exec({
-        sql: "insert into changes values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+        sql: `insert into changes (seq, change_id, author, device_id, entity_type, entity_id, action, payload, seen_seq, epoch,
+              client_time, verdict, server_fault) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         bind: [
           e.seq, (env?.change_id as Bytes) ?? null, (env?.author as Bytes) ?? null, (env?.device_id as Bytes) ?? null,
           (env?.entity_type as string) ?? null, (env?.entity_id as Bytes) ?? null, (env?.action as string) ?? null, payload ?? null,
-          (env?.seen_seq as number) ?? null, (env?.epoch as number) ?? null, (env?.client_time as number) ?? null, code,
+          (env?.seen_seq as number) ?? null, (env?.epoch as number) ?? null, (env?.client_time as number) ?? null, code, serverFault ? 1 : 0,
         ],
       });
-      return { code, author: env?.author as Bytes | undefined };
+      return { code, env, payload, serverFault };
     };
 
     // Rules 1-3. A correct server never stores a change that breaks them; if one appears, skip it (it keeps its seq).
@@ -207,12 +217,12 @@ export class Workspace {
       const device = env.device_id instanceof Uint8Array ? wire.hex(env.device_id) : "";
       change = rules.checkChange(this.state, envelope, nonce, ciphertext, wire.b64d(e.signature), e.seq, this.deviceSeqs.get(device) ?? 0, !Object.hasOwn(env, "device_seq"));
     } catch (err) {
-      if (err instanceof rules.Invalid || err instanceof wire.WireError) return record(err instanceof rules.Invalid ? err.code : "malformed");
+      if (err instanceof rules.Invalid || err instanceof wire.WireError) return record(err instanceof rules.Invalid ? err.code : "malformed", undefined, undefined, true);
       throw err;
     }
     const env = change.envelope;
     if (this.db.selectValue("select 1 from changes where change_id = ? and verdict = 'accept'", [change.changeId])) {
-      return record("replayed", env);
+      return record("replayed", env, undefined, true);
     }
     if ((env.rules as number) > RULES_VERSION) throw new UpdateApp("a change follows content rules this app doesn't know yet");
     const key = this.key(env.epoch as number, me);
@@ -229,7 +239,7 @@ export class Workspace {
       plain = f.aeadOpen(key, wire.concat(nonce, ciphertext), envelope);
       payload = wire.decode(plain);
     } catch {
-      return record("unreadable", env);
+      return record("unreadable", env); // signed by the author's device, so not the server's doing
     }
     const type = env.entity_type as string;
     const entityId = env.entity_id as Bytes;
@@ -277,11 +287,7 @@ export class Workspace {
 
   // Changes the server stored but that broke rules 1-3: it misbehaved (protocol.md, Detecting tampering).
   serverProblems(): { seq: number; verdict: string; author: Bytes | null }[] {
-    return this.db.selectObjects(
-      `select seq, verdict, author from changes where verdict in
-       ('malformed','unknown_version','wrong_workspace','device_not_current','bad_signature','not_allowed','seen_seq_ahead','stale_epoch','device_seq_gap','replayed')
-       and verdict <> 'accept' order by seq`, // this second term lets SQLite use the problems index
-    ) as any;
+    return this.db.selectObjects("select seq, verdict, author from changes where server_fault = 1 order by seq") as any;
   }
 
   lastDeviceSeq(deviceId: Bytes): number {

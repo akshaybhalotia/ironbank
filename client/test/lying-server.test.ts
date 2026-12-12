@@ -143,6 +143,7 @@ test("a replayed change is ignored", opts, async () => {
   await reader.engine.sync(ws);
   assert.equal((await workspace(reader, ws)).name, "Second", "the old name didn't come back");
   assert.equal(verdicts(reader, ws).length, 1);
+  assert.deepEqual(reader.engine.attention(), [], "the user's own change, but not theirs to redo: it's only a server problem");
 });
 
 test("a dropped change, with the numbers closed up: the device's next change shows the gap", opts, async () => {

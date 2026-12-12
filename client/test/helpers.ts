@@ -31,6 +31,7 @@ export class Device {
   rewrite: Rewrite | null = null;
   offline = false;
   failOnce: RegExp | null = null; // the next request to a matching path fails, as if the network dropped
+  refuseOnce: RegExp | null = null; // the next request to a matching path is refused, as for a stale password check
   posts: { path: string; body: Json }[] = []; // what this device sent, to count attempts
   requests: string[] = []; // every request, as "GET workspaces/…/log" (IDs and queries left out), to count them
 
@@ -46,6 +47,10 @@ export class Device {
       if (device.failOnce?.test(new URL(url).pathname)) {
         device.failOnce = null;
         throw new TypeError("network dropped");
+      }
+      if (device.refuseOnce?.test(new URL(url).pathname)) {
+        device.refuseOnce = null;
+        return Response.json({ error: "reauth_required", message: "Confirm your password first." }, { status: 403 });
       }
       const path = new URL(url).pathname.replace("/api/v1/", "") + new URL(url).search;
       if (init?.method === "POST") device.posts.push({ path, body: typeof init.body === "string" ? JSON.parse(init.body) : null });

@@ -21,6 +21,7 @@ const REAUTH_MS = 5 * 60 * 1000;
 export type Status = "signed_out" | "session_expired" | "locked" | "ready";
 export type EngineEvent =
   | { type: "status"; status: Status }
+  | { type: "online"; online: boolean }
   | { type: "workspace"; id: string }
   | { type: "workspaces" };
 
@@ -59,6 +60,8 @@ export class Engine {
   private running = new Map<string, Promise<void>>(); // per workspace (and "all"): the latest sync
   private waiting = new Map<string, Promise<void>>(); // per workspace (and "all"): one queued, not yet started
   private needsProfile = new Set<string>(); // joined workspaces where this member's display name isn't set yet
+  private failures = new Map<string, string>(); // workspace hex -> why its last sync failed, until one works
+  online = true;
   status: Status = "signed_out";
 
   constructor(api: Api, storage: Storage, origin: string) {
@@ -129,10 +132,19 @@ export class Engine {
 
   // --- requests, with the session's state --------------------------------------------------------------------
 
+  private setOnline(online: boolean): void {
+    if (online === this.online) return;
+    this.online = online;
+    this.emit({ type: "online", online });
+  }
+
   private async call<T>(fn: () => Promise<T>): Promise<T> {
     try {
-      return await fn();
+      const result = await fn();
+      this.setOnline(true);
+      return result;
     } catch (e) {
+      if (e instanceof ApiError) this.setOnline(e.code !== "offline");
       if (e instanceof ApiError && e.code === "device_revoked") {
         await this.wipe(); // revoked from another device: this copy goes (protocol.md, Data on the device)
         throw e;
@@ -261,6 +273,52 @@ export class Engine {
     return this.status;
   }
 
+  // --- passkeys: the page runs the browser's prompt (it can't run in a worker) and hands the result back ---------
+
+  async passkeyOptions(kind: "register" | "signin" | "reauth"): Promise<Json> {
+    return kind === "signin" ? this.api.post("passkeys/signin/options") : this.post(`passkeys/${kind}/options`);
+  }
+
+  async passkeys(): Promise<Json[]> {
+    return (await this.get("passkeys")).passkeys;
+  }
+
+  async addPasskey(credential: Json, name: string): Promise<void> {
+    await this.post("passkeys/register", { credential, name });
+  }
+
+  async reauthWithPasskey(credential: Json): Promise<void> {
+    await this.post("passkeys/reauth", { credential });
+    this.reauthAt = Date.now();
+  }
+
+  // --- push: the page subscribes in the browser; the server keeps one subscription per device ---------------
+
+  async pushKey(): Promise<string> {
+    return (await this.get("push/key")).public_key;
+  }
+
+  async savePushSubscription(subscription: Json): Promise<void> {
+    await this.post("push/subscription", { endpoint: subscription.endpoint, keys: subscription.keys });
+  }
+
+  async removePushSubscription(): Promise<void> {
+    await this.call(() => this.api.request("DELETE", "push/subscription"));
+  }
+
+  // A passkey signs in but doesn't unlock data (protocol.md): a new device stays locked until approved or the recovery
+  // code is used. Signing in again on this device (its session expired) keeps it as it was.
+  async signInWithPasskey(credential: Json, deviceName: string): Promise<Status> {
+    const a = this.account;
+    const device = a ?? this.newDevice(deviceName);
+    const me = await this.post("passkeys/signin", { credential, device: this.devicePayload(device) });
+    if (!a) this.saveAccount({ ...device, user_id: f.uuidBytes(me.user_id), username: me.username, ...LOCKED });
+    this.reauthAt = Date.now();
+    this.setStatus(this.account!.umk ? "ready" : "locked");
+    if (this.status === "ready") await this.syncAll(me);
+    return this.status;
+  }
+
   // The one-time link the server admin printed (`reset_signin`): sets a new password and signs in, but data stays
   // locked until a device approval or the recovery code; then changePassword() locks the master key with it.
   async resetSignIn(o: { link: string; password: string; deviceName: string }): Promise<Status> {
@@ -341,8 +399,21 @@ export class Engine {
   }
 
   // On an existing device: the scanned link or the typed code. Returns the new device's name.
+  // Its name, to show before approving. The new device chose it, so it's a cue, not a check.
+  async waitingDevice(scannedOrTyped: string): Promise<string> {
+    return (await this.waitingPairing(scannedOrTyped)).match.device_name;
+  }
+
   async approveDevice(scannedOrTyped: string): Promise<string> {
     this.requireReauth(); // D6
+    const { match, secret } = await this.waitingPairing(scannedOrTyped);
+    const sealed = sodium.crypto_box_seal(this.account!.umk!, wire.b64d(match.exchange_pk));
+    await this.post(`pairing/${match.id}`, { sealed_umk: wire.b64e(sealed), mac: wire.b64e(wire.pairingMac(secret, sealed)) });
+    return match.device_name;
+  }
+
+  // The waiting device the link or code points to, matched by its secret, never by anything the page passes.
+  private async waitingPairing(scannedOrTyped: string): Promise<{ match: Json; secret: Bytes }> {
     let secret: Bytes;
     let pk: Bytes | null = null;
     try {
@@ -357,9 +428,7 @@ export class Engine {
       return (!pk || wire.equal(pk, key)) && wire.equal(wire.pairingMac(secret, key), wire.b64d(p.mac));
     });
     if (!match) throw new Error("no new device is waiting with that code");
-    const sealed = sodium.crypto_box_seal(this.account!.umk!, wire.b64d(match.exchange_pk));
-    await this.post(`pairing/${match.id}`, { sealed_umk: wire.b64e(sealed), mac: wire.b64e(wire.pairingMac(secret, sealed)) });
-    return match.device_name;
+    return { match, secret };
   }
 
   // --- sensitive actions (D6) ----------------------------------------------------------------------------------
@@ -374,6 +443,11 @@ export class Engine {
     await this.post("reauth", { auth_key: wire.b64e(authKey) });
     this.reauthAt = Date.now();
     return passwordKey;
+  }
+
+  // For the page's own sensitive steps, such as turning the app lock on or off.
+  requireRecentCheck(): void {
+    this.requireReauth();
   }
 
   private requireReauth(): void {
@@ -412,9 +486,17 @@ export class Engine {
 
   // --- signing out and wiping --------------------------------------------------------------------------------
 
-  async signOut(): Promise<void> {
+  // Sends what's waiting first. What still can't be sent (offline, say) is returned, and nothing is erased unless
+  // `erase` is set: the page asks first.
+  async signOut(erase = false): Promise<Json[]> {
+    if (this.status === "ready") await this.syncAll().catch(() => {});
+    const unsent = this.db.selectObjects("select workspace_id, entity_type, action from outbox order by id");
+    if (unsent.length && !erase) return unsent.map((r) => ({ ...r, workspace_id: wire.hex(r.workspace_id as Bytes) }));
+    await this.removePushSubscription().catch(() => {}); // no alerts to a browser nobody is signed in on
     await this.api.post("signout").catch(() => {});
+    this.account = null; // a request still in flight now finds no session: it's signed out, not "session expired"
     await this.wipe();
+    return [];
   }
 
   async wipe(): Promise<void> {
@@ -427,8 +509,11 @@ export class Engine {
 
   // --- devices -----------------------------------------------------------------------------------------------
 
+  // The server's list, and any revocation this device started but didn't finish (the server no longer lists those).
   async devices(): Promise<Json[]> {
-    return (await this.get("devices")).devices;
+    const unfinished = this.db.selectObjects("select device_id, name, lost from revoking").map((r) => ({ id: uuid(r.device_id as Bytes), name: r.name, unfinished: r.lost ? "lost" : "signed_out" }));
+    const listed = (await this.get("devices")).devices.filter((d: Json) => !unfinished.some((u) => u.id === d.id));
+    return [...listed, ...unfinished];
   }
 
   // Revoke another of your devices (after reauth). Lost or stolen: the account's keys are replaced too (D7), and
@@ -438,18 +523,29 @@ export class Engine {
     // D7 locks the new master key with the password, so it's checked before anything changes.
     const passwordKey = lost && password !== undefined ? await this.checkPassword(password) : null;
     if (lost && !passwordKey && (await this.get("me")).has_password) throw new Error("your password is needed to replace your keys");
+    // Listed, with Finish, until every step is done. Named while the server still lists it; a retry keeps that name.
+    const id = f.uuidBytes(deviceId);
+    const name = (await this.get("devices")).devices.find((d: Json) => d.id === deviceId)?.name ?? "A device";
+    this.db.exec({ sql: "insert into revoking values (?, ?, ?) on conflict (device_id) do update set lost = max(lost, excluded.lost)", bind: [id, name, lost ? 1 : 0] });
     try {
       await this.post(`devices/${deviceId}/revoke`);
     } catch (e) {
-      if (!(e instanceof ApiError && e.status === 404)) throw e; // already revoked, on an earlier try
+      if (e instanceof ApiError && e.status === 404) {
+        // already revoked, on an earlier try
+      } else {
+        // Refused (say, the password check is stale): nothing happened, so nothing to finish. Offline, it stays listed.
+        if (e instanceof ApiError && e.status !== 0) this.db.exec({ sql: "delete from revoking where device_id = ?", bind: [id] });
+        throw e;
+      }
     }
-    const id = f.uuidBytes(deviceId);
     for (const ws of await this.activeWorkspaces()) {
       await this.pull(ws); // its certificate may have arrived since this device last read the log
       const cert = ws.state.devices.get(wire.hex(id));
       if (cert && !cert.revoked) await this.postControl(ws, () => ({ type: "revoke-device", fields: { device_id: id, lost } }));
     }
-    return lost ? this.replaceKeys(passwordKey) : null;
+    const code = lost ? await this.replaceKeys(passwordKey) : null;
+    this.db.exec({ sql: "delete from revoking where device_id = ?", bind: [id] });
+    return code;
   }
 
   // Resumable: the new keys are saved before the first workspace hears of them, and reused if this is run again.
@@ -535,6 +631,8 @@ export class Engine {
         name: (ws.entity("workspace", ws.id)?.fields.name as string) ?? null,
         role: member?.active ? member.role : null,
         pending: Number(this.db.selectValue("select count(*) from outbox where workspace_id = ?", [r.id as Bytes])),
+        syncFailure: this.failures.get(hex) ?? null,
+        serverProblems: ws.serverProblems().length,
       });
     }
     return out;
@@ -644,7 +742,26 @@ export class Engine {
   }
 
   sync(hex: string): Promise<void> {
-    return this.coalesce(hex, () => this.syncOnce(hex));
+    return this.coalesce(hex, () => this.noteFailure(hex, () => this.syncOnce(hex)));
+  }
+
+  isOnline(): boolean {
+    return this.online;
+  }
+
+  // A failed sync is noted once, here, for the screens; the next one that works clears it. Being offline, signed out or
+  // revoked isn't a failure of this workspace.
+  private async noteFailure(hex: string, run: () => Promise<void>): Promise<void> {
+    try {
+      await run();
+      if (this.failures.delete(hex)) this.emit({ type: "workspace", id: hex });
+    } catch (e) {
+      if (!(e instanceof ApiError && ["offline", "not_signed_in", "device_revoked"].includes(e.code))) {
+        this.failures.set(hex, e instanceof Error ? e.message : String(e));
+        this.emit({ type: "workspace", id: hex });
+      }
+      throw e;
+    }
   }
 
   // For a live update: once any sync in flight is done, sync only if this device still lacks entries up to `lastSeq`.
@@ -718,8 +835,11 @@ export class Engine {
       ws.offerKeys(page.keys);
       if (!page.entries.length) break;
       try {
-        for (const code of ws.apply(page.entries, me)) {
-          this.db.exec({ sql: "insert into attention (workspace_id, code, client_time) values (?, ?, ?)", bind: [ws.id, code, Date.now()] });
+        for (const a of ws.apply(page.entries, me)) {
+          this.db.exec({
+            sql: "insert into attention (workspace_id, code, entity_type, entity_id, action, payload, client_time) values (?, ?, ?, ?, ?, ?, ?)",
+            bind: [ws.id, a.code, a.entityType, a.entityId, a.action, a.payload, a.clientTime],
+          });
         }
       } catch (e) {
         // Replaced on another device (D7)? Then this device unlocks again; otherwise the key was planted.
@@ -795,6 +915,12 @@ export class Engine {
     return this.db.selectObjects("select id, workspace_id, code, entity_type, action, client_time from attention order by id").map((r) => ({ ...r, workspace_id: wire.hex(r.workspace_id as Bytes) }));
   }
 
+  // Dismiss one entry in "needs attention", or all of them.
+  dismissAttention(id?: number): void {
+    if (id === undefined) this.db.exec("delete from attention");
+    else this.db.exec({ sql: "delete from attention where id = ?", bind: [id] });
+  }
+
   // --- control entries -------------------------------------------------------------------------------------------
 
   // Membership changes are online only. Another earner may have just added an entry: then sync and sign again.
@@ -848,6 +974,15 @@ export class Engine {
       });
     }
     return out;
+  }
+
+  // The presets, then the workspace's own roles, with what each may do and how many members have it.
+  async roles(hex: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    const count = (role: string) => [...ws.state.members.values()].filter((m) => m.active && m.role === role).length;
+    const presets = ["earner", "spender", "viewer"].map((id) => ({ id, name: id, preset: true, members: count(id) }));
+    const custom = [...ws.state.roles].map(([id, r]) => ({ id, name: this.roleName(ws, id), preset: false, scopes: [...r.scopes], members: count(id) }));
+    return [...presets, ...custom];
   }
 
   private roleName(ws: Workspace, role: string): string {
@@ -908,6 +1043,11 @@ export class Engine {
     this.db.exec({ sql: "insert or replace into joining values (?, ?, ?, ?)", bind: [l.workspaceId, l.inviteId, l.createHash, Date.now()] });
   }
 
+  // Forget a request to join, e.g. after its invite was cancelled: only being let in clears one otherwise.
+  forgetJoin(hex: string): void {
+    this.db.exec({ sql: "delete from joining where workspace_id = ?", bind: [wire.fromHex(hex)] });
+  }
+
   // Requests still waiting to be let in ("Waiting to be let in"). Admitted ones become workspaces on the next sync.
   async waitingToJoin(): Promise<Json[]> {
     const out = [];
@@ -945,6 +1085,28 @@ export class Engine {
         if (!(e instanceof rules.Invalid) && !(e instanceof ApiError && e.code === "entry_rejected")) throw e;
       });
     }
+  }
+
+  // For Members: earners see every open invite, and others the ones they made (they may still cancel those). An
+  // expired one shows only while someone who asked in time is waiting.
+  async openInvites(hex: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    const earner = rules.isEarner(ws.state, this.userHex);
+    const open = [...ws.state.invites].filter(([, i]) => inviteOpen(i) && (earner || i.by === this.userHex));
+    if (!open.length) return [];
+    const made = new Map<string, number>(); // when each invite's entry was signed
+    for (const r of ws.db.selectObjects("select body from control")) {
+      const b = wire.decode(r.body as Bytes);
+      if (b.type === "invite") made.set(wire.hex(b.invite_id as Bytes), b.time as number);
+    }
+    let waiting = new Set<string>();
+    if (earner) {
+      const requests = await this.get(`workspaces/${uuid(ws.id)}/join-requests`).then((r) => r.requests, () => []); // offline: none shown
+      waiting = new Set(requests.map((r: Json) => wire.hex(f.uuidBytes(r.invite_id))));
+    }
+    return open
+      .filter(([id, i]) => Date.now() <= i.expires || waiting.has(id))
+      .map(([id, i]) => ({ id, role: i.role, roleName: this.roleName(ws, i.role), by: i.by, madeAt: made.get(id) ?? null, expires: i.expires, waiting: waiting.has(id) }));
   }
 
   async setRole(hex: string, userId: string, role: string): Promise<void> {

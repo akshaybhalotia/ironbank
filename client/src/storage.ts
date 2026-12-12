@@ -103,6 +103,9 @@ export const DEVICE_SCHEMA = [
   `create table pairing (  -- this device, waiting to be approved: kept, so a tab that takes over can still finish
      id integer primary key check (id = 1), pairing_id text not null, secret blob not null
    );`,
+  `create table revoking (  -- a device being signed out or reported lost, until every step is done
+     device_id blob primary key, name text not null, lost integer not null
+   );`,
 ];
 
 export const WORKSPACE_SCHEMA = [
@@ -127,4 +130,10 @@ export const WORKSPACE_SCHEMA = [
    );
    create table device_seqs (device_id blob primary key, last integer not null);`,
   `create index problems on changes (seq) where verdict <> 'accept';`,
+  // Which ignored changes the server should have refused, recorded when each is judged (before: a list of codes).
+  `alter table changes add column server_fault integer not null default 0;
+   update changes set server_fault = 1 where verdict in ('malformed', 'unknown_version', 'wrong_workspace',
+     'device_not_current', 'bad_signature', 'not_allowed', 'seen_seq_ahead', 'stale_epoch', 'device_seq_gap', 'replayed');
+   drop index problems;
+   create index problems on changes (seq) where server_fault = 1;`,
 ];
