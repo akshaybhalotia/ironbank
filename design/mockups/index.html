@@ -308,6 +308,10 @@ kbd { font:500 12px/1 var(--mono); border:1px solid var(--line); border-bottom-w
 .mem .what { font-weight:600; }
 .mem .meta { font-size:14px; color:var(--ink-2); }
 .mem .acts { display:flex; gap:16px; font-size:14px; }
+.nd { width:8px; height:8px; border-radius:50%; background:var(--acc); display:inline-block; margin-right:8px; vertical-align:2px; }
+.nd.ring { background:none; box-shadow:inset 0 0 0 1.5px var(--ink-2); }
+.mem .read { font-weight:400; }
+.belldot { position:absolute; top:6px; right:7px; width:8px; height:8px; border-radius:50%; background:var(--acc); box-shadow:0 0 0 2px var(--sheet); }
 .tag { display:inline-block; font-size:12px; font-weight:400; line-height:1.5; padding:0 8px; border-radius:999px; border:1px solid var(--line); color:var(--ink-2); margin-left:6px; vertical-align:1px; }
 .roles .head { grid-template-columns:1fr auto; }
 .roles .head .amt { font:15px var(--body); color:var(--ink-2); }
@@ -378,6 +382,7 @@ figure:has(.phone) figcaption { max-width:360px; }
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
   <defs>
+    <symbol id="bell" viewBox="0 0 20 20"><path d="M5 14.5V9a5 5 0 0 1 10 0v5.5l1.5 1.5h-13z" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/><path d="M8.2 17.5a2 2 0 0 0 3.6 0" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></symbol>
     <symbol id="lock" viewBox="0 0 16 16"><rect x="3" y="7" width="10" height="7" rx="2.5" fill="none" stroke="currentColor" stroke-width="1.6"/><path d="M5.5 7V5.2a2.5 2.5 0 0 1 5 0V7" fill="none" stroke="currentColor" stroke-width="1.6"/></symbol>
     <symbol id="down" viewBox="0 0 16 16"><path d="M4 6l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></symbol>
     <symbol id="search" viewBox="0 0 20 20"><circle cx="9" cy="9" r="6" fill="none" stroke="currentColor" stroke-width="1.8"/><path d="M14 14l4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></symbol>
@@ -1443,6 +1448,63 @@ figure:has(.phone) figcaption { max-width:360px; }
       <div class="notice"><span class="dot next"></span><p>You've been signed out. Sign in again; nothing on this phone is lost.</p><button class="link">Sign in</button></div>
     </div>
     <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 1c-2: in-app notifications, built next</h2><p>A log on each device of what needs you or happened to you, for anyone who doesn't turn on notifications. Unread ones carry a dot; tapping one opens where it's about. Activity stays in the Log.</p></div>
+
+<!-- Phone: notifications -->
+<figure>
+  <figcaption><b>Phone: Notifications</b><span>New: the bell in the top bar, with a dot while anything is unread. Newest first, by day. Tapping a row marks it read and opens where it's about, with that household chosen: a member's page, Signed-in devices with Approve open, or Changes that didn't count.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span style="display:flex;gap:8px"><span class="lockico" style="position:relative;color:var(--ink)"><svg width="18" height="18"><use href="#bell"/></svg><i class="belldot"></i></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain">
+      <div class="head-row"><h2 class="title">Notifications</h2><button class="link" style="margin-top:12px;font-size:14px;white-space:nowrap">Mark all as read</button></div>
+      <p class="day">Today</p>
+      <div class="diary">
+        <div class="mem"><span class="face" style="background:var(--acc-soft);color:var(--acc-ink)">J</span><span><span class="what"><i class="nd"></i>housemate_1 joined Home as Spender</span><br><span class="meta">10:42. Check their role and fingerprint</span></span><span class="dim-t" style="font-size:13px">Members</span></div>
+        <div class="mem"><span class="face" style="background:var(--acc-soft);color:var(--acc-ink)">T</span><span><span class="what"><i class="nd"></i>A new device is waiting: Tablet (Safari)</span><br><span class="meta">9:15. Approve it with the code it shows</span></span><span class="dim-t" style="font-size:13px">Devices</span></div>
+      </div>
+      <p class="day">Yesterday</p>
+      <div class="diary">
+        <div class="mem"><span class="face">C</span><span><span class="what read">Your role in Trip is now Viewer</span><br><span class="meta">Changed by Partner</span></span><span class="dim-t" style="font-size:13px">Members</span></div>
+        <div class="mem"><span class="face">H</span><span><span class="what read">A change you made offline didn't count</span><br><span class="meta">In Home. Your role no longer allowed it</span></span><span class="dim-t" style="font-size:13px">Review</span></div>
+        <div class="mem"><span class="face">O</span><span><span class="what read">Old tablet was signed out</span><br><span class="meta">From your phone</span></span><span class="dim-t" style="font-size:13px">Devices</span></div>
+      </div>
+    </div>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<!-- Laptop: notifications -->
+<figure>
+  <figcaption><b>Laptop: Notifications</b><span>New: in the sidebar above Settings, with the number unread. The same rows as on the phone. (N stays the key for adding a spend.)</span></figcaption>
+  <div class="desk">
+    <aside class="side">
+      <button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button>
+      <span class="nav">Log <kbd>1</kbd></span>
+      <span class="nav">Budget <kbd>2</kbd></span>
+      <span class="nav">Books <kbd>3</kbd></span>
+      <span class="nav">Members <kbd>4</kbd></span>
+      <span class="grow"></span>
+      <span class="nav on">Notifications <span style="font-size:12px;font-weight:600;color:var(--on-acc);background:var(--acc);border-radius:999px;padding:1px 8px">2</span></span>
+      <span class="nav" style="margin-bottom:8px">Settings</span>
+      <span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span>
+    </aside>
+    <section class="main"><div class="inner">
+      <div class="head-row"><div><h2 class="title">Notifications</h2><p class="lede">On this laptop. Kept for 90 days</p></div><button class="link" style="margin-top:12px">Mark all as read</button></div>
+      <p class="day">Today</p>
+      <div class="diary">
+        <div class="mem"><span class="face" style="background:var(--acc-soft);color:var(--acc-ink)">J</span><span><span class="what"><i class="nd"></i>housemate_1 joined Home as Spender</span><br><span class="meta">10:42. Check their role and fingerprint</span></span><span class="dim-t" style="font-size:13px">Members</span></div>
+        <div class="mem"><span class="face" style="background:var(--acc-soft);color:var(--acc-ink)">T</span><span><span class="what"><i class="nd"></i>A new device is waiting: Tablet (Safari)</span><br><span class="meta">9:15. Approve it with the code it shows</span></span><span class="dim-t" style="font-size:13px">Devices</span></div>
+      </div>
+      <p class="day">Yesterday</p>
+      <div class="diary">
+        <div class="mem"><span class="face">C</span><span><span class="what read">Your role in Trip is now Viewer</span><br><span class="meta">Changed by Partner</span></span><span class="dim-t" style="font-size:13px">Members</span></div>
+        <div class="mem"><span class="face">H</span><span><span class="what read">A change you made offline didn't count</span><br><span class="meta">In Home. Your role no longer allowed it</span></span><span class="dim-t" style="font-size:13px">Review</span></div>
+        <div class="mem"><span class="face">O</span><span><span class="what read">Old tablet was signed out</span><br><span class="meta">From your phone</span></span><span class="dim-t" style="font-size:13px">Devices</span></div>
+      </div>
+    </div></section>
   </div>
 </figure>
 
