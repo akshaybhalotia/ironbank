@@ -3,6 +3,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, deviceName, deviceWord, error } from "../util.ts";
 import { strength } from "../lazy.ts";
+import { passkeysWork, usePasskey } from "../passkey.ts";
 import { codeGroups, groupsMatch, pickGroups, usernameProblem } from "../words.ts";
 
 const KEPT = "ironbank.link";
@@ -245,10 +246,19 @@ function signIn(app: App): TemplateResult {
       </div>
       ${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy}>${app.busy ? "Signing in…" : "Sign in"}</button>
+      ${passkeysWork() ? html`<button type="button" class="pill quiet wide" ?disabled=${app.busy} @click=${() => passkeySignIn(app)}><ib-icon name="key"></ib-icon>Sign in with a passkey</button>` : nothing}
     </form>
     <p class="centre"><button class="link" type="button" @click=${forgot}>Forgot your password?</button></p>
     ${app.setup.signups_open ? html`<p class="note">New here? <a class="link" href="/signup">Create an account</a></p>` : nothing}
   </div>`;
+}
+
+function passkeySignIn(app: App): void {
+  void app.run(async () => {
+    app.signedOutBecause = "";
+    const credential = await usePasskey(await call("passkeyOptions", "signin"));
+    await call("signInWithPasskey", credential, deviceName());
+  });
 }
 
 // --- a reset link from the server's admin --------------------------------------------------------------------------

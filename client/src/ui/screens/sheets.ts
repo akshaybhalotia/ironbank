@@ -2,6 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, deviceWord, error, sentence, type Json } from "../util.ts";
+import { passkeysWork, usePasskey } from "../passkey.ts";
 
 // Before a sensitive action: the password, then the action runs again. Asks again only after 5 minutes.
 export function confirmItsYou(app: App, reason: string, then: () => unknown): TemplateResult {
@@ -27,6 +28,7 @@ export function confirmItsYou(app: App, reason: string, then: () => unknown): Te
     const password = String(new FormData(e.target as HTMLFormElement).get("password"));
     void confirm(() => call("reauth", password));
   };
+  const passkey = () => confirm(async () => call("reauthWithPasskey", await usePasskey(await call("passkeyOptions", "reauth"))));
   return html`<h2 class="title small">Confirm it's you</h2>
     <p class="dim">${reason}</p>
     <form @submit=${submit} novalidate>
@@ -34,6 +36,7 @@ export function confirmItsYou(app: App, reason: string, then: () => unknown): Te
         <button type="button" class="link" @click=${() => { v.show = !v.show; app.requestUpdate(); }}>${v.show ? "Hide" : "Show"}</button></span></label></div>
       ${error(v.error ?? "")}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${v.busy}>Confirm</button></div>
+      ${passkeysWork() ? html`<p class="centre"><button type="button" class="link" ?disabled=${v.busy} @click=${passkey}>Use a passkey instead</button></p>` : nothing}
     </form>`;
 }
 
