@@ -8,6 +8,7 @@ import { settings } from "./settings.ts";
 import { approveScanned, devices } from "./devices.ts";
 import { inviteSheet, member, members } from "./members.ts";
 import { join, waitingScreen } from "./join.ts";
+import { changes, workspaceStatus } from "./status.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
@@ -25,6 +26,8 @@ const ROUTES: [RegExp, Screen][] = [
   [/^\/pair$/, { title: "Approve a new device", render: approveScanned }],
   [/^\/join\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/, { title: "Join a household", render: join }],
   [/^\/waiting\/[0-9a-f]{32}$/, { title: "Waiting to be let in", render: waitingScreen }],
+  [/^\/workspace$/, { title: "Workspace", render: workspaceStatus }],
+  [/^\/changes$/, { title: "Changes that didn't count", render: changes }],
 ];
 const KEYS: Record<string, string> = { "1": "/", "2": "/budget", "3": "/books", "4": "/members" };
 
@@ -82,7 +85,7 @@ export function workspacesSheet(app: App): TemplateResult {
   const pick = (w: Json) => {
     app.choose(w.id);
     app.closeSheet();
-    app.go("/");
+    app.go(w.status === "ok" ? "/" : "/workspace");
   };
   const open = (j: Json) => {
     app.closeSheet();
@@ -135,6 +138,11 @@ function empty(app: App, title: string, line: string): TemplateResult {
 // Small notices at the top of a screen: one or two at a time, newest first.
 function notices(app: App): TemplateResult | typeof nothing {
   const out: TemplateResult[] = [];
+  const w = app.workspace;
   if (!app.online) out.push(html`<div class="notice info"><i></i><p>Offline. Showing what's saved on this ${deviceWord()}.</p></div>`);
+  if (w?.syncFailure && app.online) out.push(html`<div class="notice info"><i></i><p>Couldn't sync ${wsName(w)}. Trying again in a minute.</p><button class="link" @click=${() => call("syncAll").catch(() => {})}>Try now</button></div>`);
+  if (w?.serverProblems) out.push(html`<div class="notice"><i></i><p>The server stored ${w.serverProblems === 1 ? "a change" : `${w.serverProblems} changes`} to ${wsName(w)} that ${w.serverProblems === 1 ? "doesn't" : "don't"} check out.</p><a class="link" href="/workspace">Details</a></div>`);
+  if (app.attention) out.push(html`<div class="notice"><i></i><p>${app.attention === 1 ? "One change you made offline wasn't allowed any more." : `${app.attention} changes you made offline weren't allowed any more.`}</p><a class="link" href="/changes">Review</a></div>`);
+  if (w?.status === "update_app") out.push(html`<div class="notice info"><i></i><p>${wsName(w)} needs a newer ironbank to keep syncing.</p><button class="link" @click=${() => location.reload()}>Reload</button></div>`);
   return out.length ? html`${out.slice(0, 2)}` : nothing;
 }

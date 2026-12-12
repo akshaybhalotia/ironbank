@@ -27,7 +27,9 @@ export class App extends LitElement {
   sheet: (() => TemplateResult) | null = null;
   signedOutBecause: "" | "expired" | "revoked" = "";
   keysReplaced = false; // locked while open: another device replaced the account's keys
+  attention = 0; // the user's changes that didn't count, for the "Review" notice
   private askedPassword = false;
+  private retry = 0; // a sync that failed is tried again a minute later
   private refreshing: Promise<void> | null = null;
   generation = 0; // counts refreshes: a screen that loaded its own data loads it again after each one
 
@@ -77,9 +79,14 @@ export class App extends LitElement {
   refresh(): Promise<void> {
     this.refreshing ??= (async () => {
       try {
-        [this.me, this.workspaces, this.joining, this.online] = await Promise.all([
-          call("whoami"), call("listWorkspaces"), call("waitingToJoin").catch(() => this.joining), call("isOnline"),
+        let attention: Json[];
+        [this.me, this.workspaces, this.joining, this.online, attention] = await Promise.all([
+          call("whoami"), call("listWorkspaces"), call("waitingToJoin").catch(() => this.joining), call("isOnline"), call("attention"),
         ]);
+        this.attention = attention.length;
+        if (this.workspaces.some((w) => w.syncFailure) && !this.retry) {
+          this.retry = window.setTimeout(() => { this.retry = 0; void call("syncAll").catch(() => {}); }, 60_000);
+        }
         // Unlocked after a reset link: its password signs in but can't unlock data until it's set again.
         if (!this.askedPassword) {
           this.askedPassword = true;
