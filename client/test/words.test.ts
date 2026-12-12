@@ -1,4 +1,4 @@
-// What the screens say and check, in Node: wording, usernames, the recovery-code check, roles and devices.
+// What the screens say and check, in Node: wording, usernames, the recovery-code check, roles, devices and notifications.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as w from "../src/ui/words.ts";
@@ -62,4 +62,25 @@ test("problems and refused changes in words", () => {
   assert.equal(w.changeTitle({ entity_type: "spend", action: "create" }, "Home"), "A spend in Home");
   assert.equal(w.changeWhy("not_allowed"), "Your role no longer allows this");
   assert.equal(w.changeWhy("anything_else"), "It wasn't allowed any more");
+});
+
+test("notifications in words, and where each one opens", () => {
+  assert.equal(w.dayLabel(NOW - 60_000, NOW), "Today");
+  assert.equal(w.dayLabel(NOW - 86_400_000, NOW), "Yesterday");
+  assert.equal(w.dayLabel(NOW - 3 * 86_400_000, NOW), w.day(NOW - 3 * 86_400_000, NOW));
+  const member = "ab".repeat(16);
+  const row = (n: Record<string, unknown>) => w.noteRow(n, "Home");
+  assert.deepEqual(row({ kind: "joined", who: "Housemate", member, roleName: "spender" }), {
+    what: "Housemate joined Home as Spender", meta: "Check their role and fingerprint", path: `/members/${member}`, label: "Members",
+  });
+  assert.equal(row({ kind: "joined", member, roleName: "Groceries only" }).what, "Someone new joined Home as Groceries only", "a custom role keeps its name");
+  assert.equal(row({ kind: "role", roleName: "viewer", byName: "Partner" }).what, "Your role in Home is now Viewer");
+  assert.equal(row({ kind: "role", roleName: "viewer", byName: "Partner" }).meta, "Changed by Partner");
+  assert.equal(row({ kind: "cancelled", workspaceId: member }).path, `/waiting/${member}`);
+  assert.deepEqual([row({ kind: "device-waiting", name: "Tablet (Safari)" }).what, row({ kind: "device-waiting" }).path], ["A new device is waiting: Tablet (Safari)", "/settings/devices"]);
+  assert.equal(row({ kind: "device-revoked", name: "Old phone", lost: true }).what, "Old phone was reported lost");
+  assert.equal(row({ kind: "didnt-count", code: "not_allowed" }).meta, "In Home. Your role no longer allows this");
+  assert.equal(row({ kind: "server-problem", count: 2 }).what, "The server stored 2 changes to Home that don't check out");
+  assert.deepEqual([row({ kind: "gone" }).path, row({ kind: "let-in" }).path], ["/workspace", "/"]);
+  assert.equal(row({ kind: "from-a-newer-version" }).what, "Something changed");
 });

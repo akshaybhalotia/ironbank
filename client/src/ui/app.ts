@@ -30,6 +30,7 @@ export class App extends LitElement {
   signedOutBecause: "" | "expired" | "revoked" = "";
   keysReplaced = false; // locked while open: another device replaced the account's keys
   attention = 0; // the user's changes that didn't count, for the "Review" notice
+  unread = 0; // notifications not yet read on this device: the bell's dot and the sidebar's number
   locked = false; // the app lock (screens/lock.ts) covers everything until it's passed
   updateReady: ServiceWorker | null = null; // a new version, waiting for Reload
   private askedPassword = false;
@@ -97,6 +98,7 @@ export class App extends LitElement {
     };
     reg.addEventListener("updatefound", () => reg.installing?.addEventListener("statechange", check));
     navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
+    navigator.serviceWorker.addEventListener("message", (e) => e.data === "open-notifications" && this.go("/notifications")); // an alert tapped
     document.addEventListener("visibilitychange", () => !document.hidden && reg.update().catch(() => {}));
     check();
   }
@@ -106,8 +108,9 @@ export class App extends LitElement {
     this.refreshing ??= (async () => {
       try {
         let attention: Json[];
-        [this.me, this.workspaces, this.joining, this.online, attention] = await Promise.all([
+        [this.me, this.workspaces, this.joining, this.online, attention, this.unread] = await Promise.all([
           call("whoami"), call("listWorkspaces"), call("waitingToJoin").catch(() => this.joining), call("isOnline"), call("attention"),
+          call("unreadNotifications"),
         ]);
         this.attention = attention.length;
         if (this.workspaces.some((w) => w.syncFailure) && !this.retry) {

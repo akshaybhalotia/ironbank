@@ -110,6 +110,20 @@ test("an invite: the invitee signs up from the link, asks to join, and is let in
   await earner.reload(); // opening the app syncs, and an earner's device lets them in
   await expect(earner.locator(".item a.what")).toHaveCount(1, { timeout: 30_000 }); // the new member, in the members list
   await expect(earner.getByText("Open invites")).toHaveCount(0, { timeout: 30_000 });
+
+  // Notifications: the earner's says who joined, unread, and opens their page; the invitee's says they were let in.
+  const unread = earner.locator(".side .count, .topbar .bell i").locator("visible=true");
+  await expect(unread).toHaveCount(1);
+  await earner.locator(".side a[href='/notifications'], .topbar a.bell").locator("visible=true").click();
+  await expect(earner.locator("button.note.unread")).toContainText("joined Home as Spender");
+  await earner.locator("button.note.unread").click();
+  await expect(earner).toHaveURL(/\/members\/[0-9a-f]{32}$/);
+  await expect(unread).toHaveCount(0);
+  await invitee.goto("/notifications");
+  await expect(invitee.locator("button.note.unread")).toContainText("You were let in to Home", { timeout: 30_000 });
+  await invitee.getByRole("button", { name: "Mark all as read" }).click();
+  await expect(invitee.locator("button.note.unread")).toHaveCount(0);
+  await expect(invitee.locator("button.note")).toHaveCount(1);
 });
 
 test("cancelling an invite: it leaves Members' open invites, and its link stops working", async ({ profile, browserName }) => {
@@ -258,20 +272,20 @@ test("offline: once the app has loaded, it opens with no connection", async ({ p
   await expect(page.getByText("Offline. Showing what's saved")).toBeVisible();
 });
 
-test("notifications: turned on in Settings, the device registers with the server; turned off, it doesn't", async ({ profile, browserName }) => {
+test("notifications: turned on in Settings, the device registers with the server, still on when reopened; turned off, it doesn't", async ({ profile, browserName }) => {
   test.skip(browserName !== "chromium", "standing in for the browser's push service is checked in Chromium");
   const context = await profile();
   await context.addInitScript(() => {
-    // Headless browsers have no notification prompt or push service: stand in for both. The server still checks
-    // the subscription.
-    let permission: NotificationPermission = "default";
-    Object.defineProperty(Notification, "permission", { get: () => permission });
-    Notification.requestPermission = async () => (permission = "granted");
+    // Headless browsers have no notification prompt or push service: stand in for both, kept across reloads as a
+    // browser keeps them. The server still checks the subscription. Answers are slow, so opening the app on
+    // Settings asks twice at once (registering again, and the switch).
+    const kept = (k: string, v?: string | null) => (v === undefined ? localStorage.getItem(k) : v === null ? localStorage.removeItem(k) : localStorage.setItem(k, v));
+    Object.defineProperty(Notification, "permission", { get: () => kept("stub-permission") ?? "default" });
+    Notification.requestPermission = async () => (kept("stub-permission", "granted"), "granted");
     const keys = { p256dh: "BPk", auth: "xyz" };
-    let current: object | null = null;
-    const sub = { endpoint: "https://push.example.test/ironbank", toJSON: () => ({ endpoint: "https://push.example.test/ironbank", keys }), unsubscribe: async () => ((current = null), true) };
-    PushManager.prototype.subscribe = async () => ((current = sub), sub as unknown as PushSubscription);
-    PushManager.prototype.getSubscription = async () => current as PushSubscription | null;
+    const sub = { endpoint: "https://push.example.test/ironbank", toJSON: () => ({ endpoint: "https://push.example.test/ironbank", keys }), unsubscribe: async () => (kept("stub-sub", null), true) };
+    PushManager.prototype.subscribe = async () => (kept("stub-sub", "1"), sub as unknown as PushSubscription);
+    PushManager.prototype.getSubscription = () => new Promise((r) => setTimeout(() => r(kept("stub-sub") ? (sub as unknown as PushSubscription) : null), 300));
   });
   const page = await context.newPage();
   await page.goto("/signup");
@@ -280,6 +294,8 @@ test("notifications: turned on in Settings, the device registers with the server
   const row = page.locator(".kv", { hasText: "Notifications" });
   await row.getByRole("button", { name: "Turn on" }).click();
   await expect(row).toContainText("On"); // shown once the server took the subscription
+  await page.reload();
+  await expect(row.getByRole("button", { name: "Turn off" })).toBeVisible();
   await row.getByRole("button", { name: "Turn off" }).click();
   await expect(row.getByRole("button", { name: "Turn on" })).toBeVisible();
 });

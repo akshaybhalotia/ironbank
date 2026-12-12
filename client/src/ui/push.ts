@@ -12,10 +12,25 @@ async function registration(): Promise<ServiceWorkerRegistration | null> {
   return navigator.serviceWorker.ready;
 }
 
-// Asked only with permission: without it there's none to find, and asking makes WebKit reload the page.
-async function subscription(): Promise<PushSubscription | null> {
-  if (typeof Notification === "undefined" || Notification.permission !== "granted") return null;
-  return (await (await registration())?.pushManager.getSubscription()) ?? null;
+// Asked only with permission: without it there's none to find, and asking made the test browser's WebKit reload the
+// page. A flag in the tab's storage spans each ask; found at load, the last ask reloaded the page, so this tab stops
+// asking rather than loop. Callers at the same time share one ask.
+const ASKING = "asking-push";
+const quietly = <T>(f: () => T, otherwise: T): T => { try { return f(); } catch { return otherwise; } }; // no storage
+const reloadedWhileAsking = quietly(() => sessionStorage.getItem(ASKING) !== null, false);
+let asking: Promise<PushSubscription | null> | null = null;
+
+function subscription(): Promise<PushSubscription | null> {
+  if (typeof Notification === "undefined" || Notification.permission !== "granted" || reloadedWhileAsking) return Promise.resolve(null);
+  return (asking ??= (async () => {
+    quietly(() => sessionStorage.setItem(ASKING, "1"), undefined);
+    try {
+      return (await (await registration())?.pushManager.getSubscription()) ?? null;
+    } finally {
+      quietly(() => sessionStorage.removeItem(ASKING), undefined);
+      asking = null;
+    }
+  })());
 }
 
 export async function pushState(): Promise<PushState> {

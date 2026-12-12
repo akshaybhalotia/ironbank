@@ -121,3 +121,44 @@ export function changeTitle(a: Json, workspace: string): string {
 }
 
 export const changeWhy = (code: string): string => WHY[code] ?? "It wasn't allowed any more";
+
+// --- notifications -------------------------------------------------------------------------------------------------
+
+// "Today", "Yesterday", or the day.
+export function dayLabel(ms: number, now = Date.now()): string {
+  const midnight = new Date(now).setHours(0, 0, 0, 0);
+  if (ms >= midnight) return "Today";
+  if (ms >= new Date(midnight).setDate(new Date(midnight).getDate() - 1)) return "Yesterday";
+  return day(ms, now);
+}
+
+const PRESET_NAMES = new Set(["earner", "spender", "viewer"]);
+const roleWord = (name: string): string => (PRESET_NAMES.has(name) ? name.charAt(0).toUpperCase() + name.slice(1) : name);
+
+// One notification: what it says, a second line, where tapping it goes, and that place's name.
+export type NoteRow = { what: string; meta: string; path: string; label: string };
+
+export function noteRow(n: Json, household: string): NoteRow {
+  switch (n.kind) {
+    case "joined":
+      return { what: `${n.who ?? "Someone new"} joined ${household}${n.roleName ? ` as ${roleWord(n.roleName)}` : ""}`, meta: "Check their role and fingerprint", path: `/members/${n.member}`, label: "Members" };
+    case "let-in":
+      return { what: `You were let in to ${household}`, meta: "", path: "/", label: "Open" };
+    case "cancelled":
+      return { what: "The invite you used was cancelled", meta: "Ask whoever sent it for a new one", path: `/waiting/${n.workspaceId}`, label: "Details" };
+    case "device-waiting":
+      return { what: `A new device is waiting: ${n.name ?? "unnamed"}`, meta: "Approve it with the code it shows", path: "/settings/devices", label: "Devices" };
+    case "device-revoked":
+      return { what: `${n.name ?? "One of your devices"} was ${n.lost ? "reported lost" : "signed out"}`, meta: "It can't sync any more", path: "/settings/devices", label: "Devices" };
+    case "role":
+      return { what: `Your role in ${household} is now ${roleWord(n.roleName ?? n.role)}`, meta: n.byName ? `Changed by ${n.byName}` : "", path: "/members", label: "Members" };
+    case "gone":
+      return { what: `You're no longer a member of ${household}`, meta: "You left on another device, were removed, or the server lost it. Your copy is kept", path: "/workspace", label: "Details" };
+    case "didnt-count":
+      return { what: "A change you made didn't count", meta: `In ${household}. ${changeWhy(n.code)}`, path: "/changes", label: "Review" };
+    case "server-problem":
+      return { what: `The server stored ${n.count === 1 ? "a change" : `${n.count} changes`} to ${household} that ${n.count === 1 ? "doesn't" : "don't"} check out`, meta: "", path: "/workspace", label: "Details" };
+    default:
+      return { what: "Something changed", meta: "", path: "/", label: "" }; // a kind from a newer version
+  }
+}
