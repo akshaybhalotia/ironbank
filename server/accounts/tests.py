@@ -14,7 +14,7 @@ class SetupAndSignupTests(TestCase):
 
     def test_fresh_install_offers_the_first_account(self):
         r = self.client.get("/api/v1/setup")
-        self.assertEqual(r.json(), {"first_account": True, "signups_open": True})
+        self.assertEqual(r.json(), {"first_account": True, "signups_open": True, "landing": True})
         self.assertIn("csrftoken", r.cookies)
 
     def test_first_account_then_signups_follow_the_setting(self):
