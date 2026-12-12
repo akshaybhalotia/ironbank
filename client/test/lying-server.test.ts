@@ -144,6 +144,14 @@ test("a replayed change is ignored", opts, async () => {
   assert.equal((await workspace(reader, ws)).name, "Second", "the old name didn't come back");
   assert.equal(verdicts(reader, ws).length, 1);
   assert.deepEqual(reader.engine.attention(), [], "the user's own change, but not theirs to redo: it's only a server problem");
+  const noted = (await reader.engine.notifications()).filter((n: Json) => n.kind === "server-problem");
+  assert.deepEqual(noted.map((n: Json) => [n.workspaceId, n.count]), [[ws, 1]], "one notification for what the sync found");
+  (reader.engine as any).db.exec("delete from notifications"); // as if pruned
+  (reader.engine as any).discardCopy(ws);
+  lieOnce(reader, (body) => append(body, changes(body)[0])); // the same lie, read again from seq 0
+  await reader.engine.sync(ws);
+  assert.equal(verdicts(reader, ws).length, 1);
+  assert.deepEqual(await reader.engine.notifications(), [], "a copy read again records nothing it had passed");
 });
 
 test("a dropped change, with the numbers closed up: the device's next change shows the gap", opts, async () => {

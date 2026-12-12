@@ -106,6 +106,14 @@ export const DEVICE_SCHEMA = [
   `create table revoking (  -- a device being signed out or reported lost, until every step is done
      device_id blob primary key, name text not null, lost integer not null
    );`,
+  // Notifications: what needs this user or happened to them, on this device only. `key` makes recording idempotent.
+  // A workspace's log entries count only above notified_seq, set by its first sync, so old history and a copy that
+  // starts again from seq 0 record nothing.
+  `create table notifications (
+     id integer primary key, key text not null unique, kind text not null, workspace_id blob, data text not null,
+     at integer not null, read integer not null default 0
+   );
+   alter table workspaces add column notified_seq integer;`,
 ];
 
 export const WORKSPACE_SCHEMA = [
