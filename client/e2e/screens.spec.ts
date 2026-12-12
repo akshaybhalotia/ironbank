@@ -124,3 +124,53 @@ test("cancelling an invite: it leaves Members' open invites, and its link stops 
   await page.goto(link);
   await expect(page.getByRole("heading", { name: "This invite doesn't work any more" })).toBeVisible();
 });
+
+test("a change that didn't count: made offline, refused once the role changed, reviewed and dismissed", async ({ profile, browserName }) => {
+  const earner = await (await profile()).newPage();
+  await earner.goto("/signup");
+  await signUp(earner, `demoter-${browserName}-${Date.now() % 1e7}`);
+  await household(earner, "Home");
+  await earner.keyboard.press("4");
+  await earner.keyboard.press("i");
+  await earner.locator("dialog label.choice", { hasText: "Earner" }).click();
+  await earner.getByRole("button", { name: "Make invite link" }).click();
+  const link = await earner.locator("dialog input[readonly]").inputValue();
+  await earner.getByRole("button", { name: "Done" }).click();
+
+  const joinerContext = await profile();
+  const joiner = await joinerContext.newPage();
+  await joiner.goto(link);
+  await joiner.getByRole("link", { name: "Create an account" }).click();
+  await signUp(joiner, `demoted-${browserName}-${Date.now() % 1e7}`);
+  await joiner.getByRole("button", { name: "Ask to join" }).click();
+  await expect(joiner.getByRole("heading", { name: "Waiting to be let in" })).toBeVisible();
+  await earner.reload(); // the earner's device lets them in
+  await expect(earner.locator(".item a.what")).toHaveCount(1, { timeout: 30_000 }); // the new member, in the members list
+
+  await joiner.goto("/");
+  await joiner.locator(".wsbtn").locator("visible=true").click();
+  await joiner.locator("dialog .ws", { hasText: "Home" }).click();
+  await joinerContext.setOffline(true);
+  await joiner.locator(".side a, .tabs a").filter({ hasText: /^(Settings|More)$/ }).locator("visible=true").click();
+  await joiner.locator(".kv").getByRole("button", { name: "Home" }).click();
+  await joiner.locator("dialog").getByLabel("Name").fill("Renamed offline");
+  await joiner.getByRole("button", { name: "Save" }).click();
+
+  await earner.locator(".item a.what").first().click(); // the joiner's page
+  await earner.locator("label.choice", { hasText: "Viewer" }).click();
+  const asked = earner.locator("dialog[open] input[name=password]"); // only if the last password check is too old
+  if (await asked.waitFor({ timeout: 3000 }).then(() => true, () => false)) {
+    await asked.fill(PASSWORD);
+    await earner.getByRole("button", { name: "Confirm" }).click();
+  }
+  await expect(earner.locator(".lede")).toContainText("Viewer");
+
+  await joinerContext.setOffline(false);
+  await joiner.reload();
+  await expect(joiner.getByText("One change you made offline wasn't allowed any more.")).toBeVisible({ timeout: 30_000 });
+  await joiner.getByRole("link", { name: "Review" }).click();
+  await expect(joiner.locator(".item")).toContainText("An edit to the household's name in Home");
+  await expect(joiner.locator(".item")).toContainText("Your role no longer allows this");
+  await joiner.getByRole("button", { name: "Dismiss", exact: true }).click();
+  await expect(joiner.getByRole("heading", { name: "Nothing to review" })).toBeVisible();
+});
