@@ -8,11 +8,11 @@ import { cp, readFile, readdir, rm } from "node:fs/promises";
 const out = "dist";
 const gallery = process.argv.includes("--gallery") || process.argv.includes("--serve");
 
-// Icons and illustrations are inlined as text (ui/elements.ts); other SVGs, used from CSS, are files.
+// Icons (Lucide's, and ours) and illustrations are inlined as text (ui/elements.ts); other SVGs, used from CSS, are files.
 const svgText: esbuild.Plugin = {
   name: "svg-text",
   setup(b) {
-    b.onLoad({ filter: /assets[\\/](icons|illustrations)[\\/][^\\/]+\.svg$/ }, async (a) => ({ contents: await readFile(a.path, "utf8"), loader: "text" }));
+    b.onLoad({ filter: /(assets[\\/](icons|illustrations)|lucide-static[\\/]icons)[\\/][^\\/]+\.svg$/ }, async (a) => ({ contents: await readFile(a.path, "utf8"), loader: "text" }));
   },
 };
 
