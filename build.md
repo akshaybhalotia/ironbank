@@ -700,3 +700,42 @@ Accounts and what moves between them, in five pull requests, each merged before 
 - **Once in CI, then passing:** Firefox's "a second tab works through the first" failed with "this workspace can't be changed right now", during the hand-over between tabs. It's untouched here and passed on the other runs: likely a race in the hand-over (a hypothesis). Watch for it.
 - **On a real phone:** the Add button above the tabs, and the currency picker's list.
 
+
+## Tooling: uv and ty
+
+A pull request of its own, alongside step 2.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| The server's packages | uv, in place of pip. `server/pyproject.toml` lists them, and `server/uv.lock` pins every one with its hashes |
+| The server's types | ty, run by `bin/lint` and CI. Chosen over mypy: in one trial run on this code, mypy with its Django plugin reported fields the models have, such as `Device.user_id`, and ty didn't. Why mypy did wasn't looked into |
+| The app's tests | Type-checked too, with Node's types (`@types/node`) |
+
+### Defaults chosen while building
+
+- **uv comes from Docker's hardened image** (`dhi.io/uv`), like Python and Node, and only the build stages have it. It installs into `/venv` with the image's own Python, compiled up front as pip did, since the runtime image never writes bytecode.
+- **The lock keeps the versions pip had:** the move upgraded nothing. ty 1.4.0 and django-stubs 6.1.3 are new, and pip-audit and the packages it needed are gone.
+- **Audits:** `uv audit` replaces pip-audit and now covers the checks' own packages too. uv marks the command experimental; uv's version is pinned, so it only changes when we upgrade uv.
+- **What ty found:** no bugs that could happen, but places where the types didn't say what the code guarantees.
+  - `key32` allowed a missing key that no caller asked for. It's gone, so the function always returns 32 bytes.
+  - Sign-in checks for the user next to the password result, and collecting a pairing waits for both its saved halves, so the types follow what the code already relied on.
+  - A workspace's log entries are queried through `LogEntry` directly, since ty doesn't follow reverse relations yet.
+  - Marked with `ty: ignore` and a reason: a field added by `.annotate()`, the user's UUID primary key, a change entry's nonce and ciphertext, and the test client's streaming responses.
+- **The app's test files:** `client/tsconfig.test.json` adds Node's types for `test/` and `e2e/` only, so the app's own code still can't use Node's APIs. It also reads the app's declarations for `.svg` and `.css` imports, for tests that reach them.
+
+### Verified
+
+- **Locally:**
+  - ty, Ruff and `uv audit` pass on the dev image built from the lock;
+  - `uv audit` fails on findings: a lock pinned to an old Django exited 1, with 51 known vulnerabilities;
+  - `bin/run uv add` adds a package to `pyproject.toml` and pins it in `uv.lock`;
+  - 119 server tests (1 skipped: the Valkey one);
+  - both typechecks: a type error in a test file is caught, and the app's own code doesn't see Node's types;
+  - merged with step 2's first pull request, after one fix there: its packages install and both typechecks pass. Only this file conflicts.
+- **In CI** (PR #17, before rebasing onto step 2's first pull request):
+  - lint: Ruff, ty, `uv audit` (56 packages, none with known vulnerabilities) and both typechecks;
+  - the server's tests;
+  - the boot job: the runtime image starts with the packages uv installed;
+  - 40 engine and lying-server tests, and 39 browser tests (the usual 6 skipped).
