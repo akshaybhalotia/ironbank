@@ -71,6 +71,23 @@
           </div>
           <p class="help">Help sits under the group, not inside it.</p>
         </div>
+        <h3>Chips: one of a few, as pills (an account's type)</h3>
+        <div class="g-ex">
+          <div class="chips" role="radiogroup" aria-label="Type">
+            <label><input type="radio" name="g-chip" checked><span>Savings</span></label>
+            <label><input type="radio" name="g-chip"><span>Credit card</span></label>
+            <label><input type="radio" name="g-chip"><span>Cash</span></label>
+            <label><input type="radio" name="g-chip"><span>Your own type</span></label>
+          </div>
+        </div>
+        <h3>Search: a field, and matches underlined in the accent</h3>
+        <div class="g-ex">
+          <label class="search"><ib-icon name="search"></ib-icon><input type="search" aria-label="Find a currency" value="dol"></label>
+          <div class="curlist">
+            <button type="button"><span>Australian <mark>dol</mark>lar</span><span class="dim">A$ AUD</span></button>
+            <button type="button"><span>US <mark>dol</mark>lar</span><span class="dim">$ USD</span></button>
+          </div>
+        </div>
         <div class="g-ex">
           <div class="group">
             <label class="field"><span>New password</span><input type="password" autocomplete="new-password" value="placeholder">
@@ -166,6 +183,32 @@
             <div class="entry g-red"><span class="ico"><ib-icon name="bowl"></ib-icon></span><span><span class="what">Eating out</span><span class="meta">Refund</span></span><span class="amt in">+₹500.00</span></div>
             <div class="entry muted"><span class="ico"><ib-icon name="swap"></ib-icon></span><span><span class="what">To Cash in hand</span><span class="meta">Transfer, not spend</span></span><span class="amt dim">₹1,500.00</span></div>
           </div>
+        </div>
+        <h3>Accounts in Books: by currency, held and owed apart, with totals; closed ones faded</h3>
+        <div class="g-ex margin">
+          <h2 class="day">Indian rupees</h2>
+          <h3 class="sub-h">Held</h3>
+          <div class="list">
+            <a class="entry" href="#lists"><span class="ico neutral"><ib-icon name="bank"></ib-icon></span><span><span class="what">Joint savings</span><span class="meta">Savings</span></span><span class="amt">₹1,20,000.00</span></a>
+            <a class="entry" href="#lists"><span class="ico neutral"><ib-icon name="cash"></ib-icon></span><span><span class="what">Cash in hand</span><span class="meta">Cash</span></span><span class="amt">₹4,160.00</span></a>
+          </div>
+          <h3 class="sub-h">Owed</h3>
+          <div class="list">
+            <a class="entry" href="#lists"><span class="ico neutral"><ib-icon name="card"></ib-icon></span><span><span class="what">Home card</span><span class="meta">Credit card</span></span><span class="amt">₹12,400.00</span></a>
+          </div>
+          <div class="totals"><span>Held</span><span class="amt">₹1,24,160.00</span><span>Owed</span><span class="amt">₹12,400.00</span></div>
+          <h2 class="day">Closed</h2>
+          <div class="list faded">
+            <a class="entry" href="#lists"><span class="ico neutral"><ib-icon name="wallet"></ib-icon></span><span><span class="what">Old wallet</span><span class="meta">Wallet. Closed 10 Dec</span></span><span class="amt">₹0.00</span></a>
+          </div>
+        </div>
+        <h3>An account's page: back to Books, the balance, and actions at the foot</h3>
+        <div class="g-ex margin">
+          <a class="back" href="#lists"><ib-icon name="back"></ib-icon>Books</a>
+          <h2 class="title">Joint savings</h2>
+          <p class="lede">Savings, in Indian rupees</p>
+          <p class="big-amt">₹1,20,000.00</p>
+          <p class="foot-links"><button class="link">Edit account</button><button class="link">Close account</button><button class="link danger">Delete account</button></p>
         </div>
       </section>
 

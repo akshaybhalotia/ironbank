@@ -247,7 +247,7 @@ export class Workspace {
     const type = env.entity_type as string;
     const entityId = env.entity_id as Bytes;
     const existing = this.existing(type, entityId);
-    const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, existing);
+    const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, existing, env.rules as number);
     if (problem) return record(problem, env, plain);
 
     if (env.action === "create") {
@@ -274,8 +274,8 @@ export class Workspace {
   // --- reading --------------------------------------------------------------------------------------------
 
   existing(type: string, id: Bytes): Existing {
-    const row = this.db.selectObject("select deleted from entities where entity_type = ? and entity_id = ?", [type, id]);
-    return { exists: !!row, deleted: !!row?.deleted };
+    const e = this.entity(type, id);
+    return { exists: !!e, deleted: !!e?.deleted, fields: e?.fields };
   }
 
   entity(type: string, id: Bytes): { fields: wire.Fields; deleted: boolean; conflict: boolean } | null {
@@ -286,6 +286,18 @@ export class Workspace {
       fields[r.field as string] = wire.decode(r.value as Bytes).v;
     }
     return { fields, deleted: !!row.deleted, conflict: !!row.conflict };
+  }
+
+  // When a field was last set: its change's own time, as the author's device gave it.
+  fieldTime(type: string, id: Bytes, field: string): number | null {
+    const t = this.db.selectValue("select c.client_time from fields f join changes c on c.seq = f.seq where f.entity_type = ? and f.entity_id = ? and f.field = ?", [type, id, field]);
+    return (t as number) ?? null;
+  }
+
+  // Every entity of a type that isn't deleted, oldest first.
+  entities(type: string): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
+    const rows = this.db.selectObjects("select entity_id from entities where entity_type = ? and deleted = 0 order by created_seq", [type]);
+    return rows.map((r) => ({ id: r.entity_id as Bytes, ...this.entity(type, r.entity_id as Bytes)! }));
   }
 
   // Changes the server stored but that broke rules 1-3: it misbehaved (protocol.md, Detecting tampering).

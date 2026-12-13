@@ -42,6 +42,9 @@ async function household(page: Page, name: string): Promise<void> {
   await page.locator("dialog").getByLabel("Name").fill(name);
   await page.getByRole("button", { name: "Make household" }).click();
   await expect(page.locator(".wsbtn").locator("visible=true")).toContainText(name);
+  await expect(page.locator("dialog").getByRole("heading", { name: `${name}'s main currency` })).toBeVisible(); // asked when it's made
+  await page.locator("dialog").getByRole("button", { name: /^Use / }).click();
+  await expect(page.locator("dialog")).toBeHidden();
 }
 
 const pin = async (page: Page, digits: string) => {
@@ -298,4 +301,61 @@ test("notifications: turned on in Settings, the device registers with the server
   await expect(row.getByRole("button", { name: "Turn off" })).toBeVisible();
   await row.getByRole("button", { name: "Turn off" }).click();
   await expect(row.getByRole("button", { name: "Turn on" })).toBeVisible();
+});
+
+test("accounts: the first asks for the main currency; Books groups and totals them; closing only at zero; deleting", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `books-${browserName}-${Date.now() % 1e7}`);
+  await page.goto("/books");
+  const dialog = page.locator("dialog");
+  await page.getByRole("button", { name: "Add an account" }).click();
+
+  await expect(dialog.getByRole("heading", { name: /main currency$/ })).toBeVisible();
+  await expect(dialog).toContainText("Picked from this browser's region.");
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+
+  await expect(dialog.getByRole("heading", { name: "Add an account" })).toBeVisible();
+  await dialog.getByLabel("Name").fill("Joint savings");
+  await dialog.getByLabel("Balance on the day you start").fill("1,20,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Indian rupees" })).toBeVisible();
+  await expect(page.locator(".totals")).toContainText("₹1,20,000.00");
+
+  await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+  await dialog.getByText("Credit card").click();
+  await dialog.getByLabel("Name").fill("Home card");
+  await dialog.getByLabel("Owed on that day").fill("12,400");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("heading", { name: "Owed" })).toBeVisible();
+  await expect(page.locator(".totals")).toContainText("₹12,400.00");
+
+  await page.getByRole("link", { name: /Joint savings/ }).click();
+  await expect(page.locator(".big-amt")).toHaveText("₹1,20,000.00");
+  await page.getByRole("button", { name: "Close account" }).click();
+  await expect(dialog).toContainText("Only an account at ₹0.00 can be closed");
+  await expect(dialog.getByRole("button", { name: "Close account" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Keep it open" }).click();
+
+  await page.getByRole("button", { name: "Edit account" }).click();
+  await dialog.getByLabel("Balance on the day you start").fill("0");
+  await dialog.getByRole("button", { name: "Save changes" }).click();
+  await expect(page.locator(".big-amt")).toHaveText("₹0.00");
+  await page.getByRole("button", { name: "Close account" }).click();
+  await dialog.getByRole("button", { name: "Close account" }).click();
+  await expect(page.locator(".lede")).toContainText("Closed");
+  await page.getByRole("button", { name: "Reopen account" }).click();
+  await expect(page.locator(".lede")).not.toContainText("Closed");
+
+  await page.getByRole("button", { name: "Delete account" }).click();
+  await dialog.getByRole("button", { name: "Delete account" }).click();
+  await expect(page).toHaveURL(/\/books$/);
+  await expect(page.getByRole("link", { name: /Joint savings/ })).toHaveCount(0);
+  await expect(page.getByRole("link", { name: /Home card/ })).toBeVisible();
 });

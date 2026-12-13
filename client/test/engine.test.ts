@@ -434,3 +434,40 @@ test("live updates: another member's change arrives without asking", opts, async
   stop.abort();
   await listening;
 });
+
+test("accounts: an earner adds, edits, closes, reopens and deletes them; others see it; spenders and offline devices can't", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  const day = "2026-12-01";
+  const personal = (await e.listWorkspaces()).find((w) => w.kind === "personal")!;
+  await e.setMainCurrency(personal.id, "USD"); // no record of its own yet: this makes one
+  assert.deepEqual([(await e.listWorkspaces()).find((w) => w.id === personal.id)!.currency, personal.name], ["USD", null]);
+  await e.setMainCurrency(ws, "INR");
+  const savings = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 12000000, opened: day });
+  await e.addAccount(ws, { name: "Home card", type: "card", currency: "INR", opening: -1240000, opened: day });
+  const gold = await e.addAccount(ws, { name: "Gold coins", type: "own", own_type: "Gold", owed: false, currency: "INR", opening: 6000000, opened: day });
+  assert.deepEqual((await e.accounts(ws)).map((a) => [a.name, a.side, a.balance, a.minor]), [
+    ["Joint savings", "held", 12000000, 2], ["Home card", "owed", -1240000, 2], ["Gold coins", "held", 6000000, 2],
+  ]);
+
+  await assert.rejects(e.closeAccount(ws, savings), /zero balance/);
+  await e.editAccount(ws, savings, { name: "Old savings", opening: 0 });
+  await e.closeAccount(ws, savings);
+  await assert.rejects(e.editAccount(ws, savings, { currency: "USD" }), /fixed_field/, "the currency never changes");
+
+  const spender = await join(earner.device, ws, "spender");
+  const s = spender.device.engine;
+  await s.syncAll();
+  assert.equal((await s.listWorkspaces()).find((w) => w.id === ws)!.currency, "INR");
+  assert.deepEqual((await s.accounts(ws)).map((a) => [a.name, a.closed]), [["Old savings", true], ["Home card", false], ["Gold coins", false]]);
+  await assert.rejects(s.addAccount(ws, { name: "Mine", type: "cash", currency: "INR", opening: 0, opened: day }), /role doesn't allow/);
+
+  await e.reopenAccount(ws, savings);
+  await e.deleteAccount(ws, gold);
+  await s.syncAll();
+  assert.deepEqual((await s.accounts(ws)).map((a) => [a.name, a.closed]), [["Old savings", false], ["Home card", false]]);
+
+  earner.device.offline = true;
+  await e.syncAll().catch(() => {}); // the engine notices
+  await assert.rejects(e.addAccount(ws, { name: "Cash", type: "cash", currency: "INR", opening: 0, opened: day }), (err: any) => err.code === "offline");
+});

@@ -84,3 +84,24 @@ test("notifications in words, and where each one opens", () => {
   assert.deepEqual([row({ kind: "gone" }).path, row({ kind: "let-in" }).path], ["/workspace", "/"]);
   assert.equal(row({ kind: "from-a-newer-version" }).what, "Something changed");
 });
+
+test("search ranks exact matches, then word starts, then the rest", () => {
+  const { matchRank } = w;
+  assert.equal(matchRank("usd", "USD"), 0);
+  assert.equal(matchRank("dol", "US dollar"), 1);
+  assert.equal(matchRank("sav", "Joint savings"), 1);
+  assert.equal(matchRank("ollar", "US dollar"), 2);
+  assert.equal(matchRank("e", "é"), null, "accents count");
+  assert.equal(matchRank("कि", "का"), null, "so do vowel signs");
+  assert.equal(matchRank("वेत", "दिसंबर का वेतन"), 1, "any script");
+  assert.equal(matchRank(" ", "anything"), null);
+});
+
+test("an account's type, side and start day", () => {
+  const { typeLabel, owes, isoDay, todayIso } = w;
+  assert.equal(typeLabel({ type: "pf" }), "Provident fund");
+  assert.equal(typeLabel({ type: "own", own_type: "Gold" }), "Gold");
+  assert.deepEqual([owes("card", false), owes("own", true), owes("own", false), owes("savings", true)], [true, true, false, false]);
+  assert.equal(isoDay("2026-12-01", new Date(2026, 11, 13).getTime()), "1 Dec");
+  assert.equal(todayIso(new Date(2026, 0, 5)), "2026-01-05");
+});
