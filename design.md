@@ -10,7 +10,7 @@ How ironbank looks, feels and reads, and how to build screens that fit. Product 
 | Tokens | `client/src/ui/tokens.css` | Every colour, font and radius, light and dark. Nothing else in the app writes a colour value |
 | Components | `client/src/ui/base.css`, `client/src/ui/elements.ts` | Plain CSS on native elements, plus `<ib-icon>` and `<ib-illustration>` |
 | Colour names | `client/src/ui/colours.ts` | The names people see for the accents and group colours |
-| Assets | `client/assets/` | Fonts (with their licences), icons, illustrations, and the paper and ink textures |
+| Assets | `client/assets/`, and npm `lucide-static` | Fonts and icons (each with their licences), illustrations, and the paper and ink textures. The icons are Lucide's, but the marigold |
 | Gallery | `client/gallery.html`; run `bin/gallery` and open http://localhost:8001/gallery/ | Every component in every state, in both themes and all twelve accents, with the HTML to make it |
 | Mock-ups | `design/mockups/index.html`; open the file in a browser | Every screen agreed so far, including screens not built yet, and any awaiting a yes (marked so). Once a screen is built, the app and the gallery are the reference |
 
@@ -189,11 +189,19 @@ The gallery shows each in every state, with its HTML.
 | Stamp | `.stamp`, `.warn`, `.over`; `.corner` on a panel's edge | A settled or official status | Decoration |
 | Sticker | `.sticker`, `.round`, `.acc`, `.coin`, `.tint` | The fixed set of small wins | Anything else |
 | List rows | `.list` of `.item` (people, devices), `.entry` (spends), `.ws` (workspaces) | Lists, with faint ruling between rows | Tables of numbers |
+| Account rows | `.list` of `a.entry` with `.ico.neutral`, under a currency (`.day`) and `.sub-h` (Held, Owed); `.list.faded` for closed ones | Books | Entries (use `.entry` with a group colour) |
+| Totals | `.totals` | A currency's held and owed totals in Books | One amount (use `.big-amt`) |
+| Big amount | `.big-amt` | An account's balance on its page | Rows |
+| Back link | `a.back`, with the back icon | A page under a tab, back to the tab's screen | The tabs themselves |
+| Foot links | `.foot-links` of `button.link` | A page's quieter actions at its foot: Edit, Close, Delete | The main action |
+| Add | `.pill.fab` above the tabs on a phone; `.pill.add` in the heading row on a laptop | Adding from a list screen | More than one per screen |
+| Chips | `.chips` of `label` > native radio + `span` | Picking one of a few, as pills: an account's type | Long lists (use search) |
+| Search | `label.search` (icon and input); matches in `<mark>`, underlined in the accent | Finding one of many: a currency, and the Log from PR 2 | Picking from a few (use chips) |
 | Face and avatar | `.face` (a person, round), `.face.device`, `.avatar` (a workspace, rounded square) | Who or what a row is about | |
 | Tag | `.tag` | A small fact about a row: "You", "Username", "This one" | Status (use the row's text colour) |
 | Panel | `.panel`; `.matched` for an accent highlight | A block that stands out on the paper | Every block |
 | Sheet and dialog | native `<dialog>`, opened with `showModal()` | A focused task over the current screen: a bottom sheet on a phone, a centred dialog on a laptop | Whole flows (use a screen) |
-| Icon | `<ib-icon name="…">` | Line icons, 20 by 20, in the text colour | Illustrations |
+| Icon | `<ib-icon name="…">` | Lucide's line icons (`client/assets/icons/README.md`), 20 by 20, in the text colour | Illustrations |
 | Illustration | `<ib-illustration name="…">` | Empty, waiting and success states | More than one per screen |
 
 ## Patterns
@@ -209,7 +217,7 @@ The gallery shows each in every state, with its HTML.
 ## Keyboard
 
 - `⌘K` (or `Ctrl K`) opens the command palette. It finds actions ("Add spend to Groceries") and places ("Groceries head"). Matches are underlined in the accent.
-- `N` adds a spend, `P` plans the next period, `I` invites someone (on Members), and `1` to `4` switch screens.
+- `N` adds a spend, `P` plans the next period, `I` invites someone (on Members), and `1` to `4` switch screens. Until spends arrive, `N` on Books adds an account.
 - `/` searches the Log.
 - In the palette and dialogs: `↑` `↓` to choose, `Enter` to run, `Esc` to close.
 - Every action with a key shows it next to its button or menu item.
@@ -255,6 +263,7 @@ Starting with a loan's burndown. Drawn as SVG, with no chart library.
 - **Other handwritten fonts:** Patrick Hand, Kalam, Caveat, Architects Daughter, Playpen Sans, Shantell Sans, Mali and Gaegu.
 - **Other amount fonts:** IBM Plex Mono, JetBrains Mono, Fira Mono and Space Mono.
 - **Other text font:** Atkinson Hyperlegible.
+- **Drawing our own icons:** Lucide's open-licence set has the same line and weight, and covers what's coming (accounts, loans, charts). Only the marigold stays ours.
 - **Fonts for other scripts:** Baloo 2 beside Delius, and Anek or Noto Sans beside Mona Sans. The device's own fonts are good enough, and ship nothing.
 - **Heavy ruling,** and a margin line that crossed the top bar and buttons. Stamps came back, used sparingly (see Stamps and stickers).
 - **Earlier accent sets:** muted accents (not enough pop), and a set of yellows and oranges only (too narrow).

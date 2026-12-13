@@ -47,7 +47,7 @@
 
 ## About The Project
 
-> **Status:** in development. Step 1 is built: the server, the app's engine and its screens for accounts, devices, households and members. Accounts, budgets and spends come next. Nothing is released.
+> **Status:** in development. Step 1 is built: the server, the app's engine and its screens for accounts, devices, households and members. Step 2 is under way: Books has accounts and each workspace's main currency; transfers, the Log, reconciling and loans come next. Nothing is released.
 
 ironbank keeps a household's money in one place:
 - **Accounts,** reconciled with the bank.
@@ -74,7 +74,7 @@ You run it on your own server. Each workspace is encrypted on its members' devic
 
 ## Getting Started
 
-> Step 1 lets you sign up, make a household, invite people and manage your devices; money comes with step 2. These instructions are for trying it and for development.
+> So far you can sign up, make a household, invite people, manage your devices, and add accounts with their balances. These instructions are for trying it and for development.
 
 **On each device:**
 - **Passkeys** sign you in. To open your data on a new device, approve it from another of your devices, or use your recovery code.
@@ -191,7 +191,7 @@ docker compose up -d --build              # the whole stack, built from source, 
 
 - **Building needs a sign-in** to Docker's hardened-image registry: `docker login dhi.io`, with a Docker Hub access token. On macOS, sign in to Docker Desktop itself first, or the credential isn't saved.
 - **The app** lives in `client/`, in TypeScript: the engine (crypto, sync, accounts) runs in a worker, with SQLite in the browser's private file system. `bin/npm run build` builds it into `client/dist`, which the server serves.
-- **The design system:** colours and fonts live in `client/src/ui/tokens.css`, components in `client/src/ui/base.css`, and icons, illustrations and fonts in `client/assets/`. The gallery shows them all; [`design.md`](./design.md) says how to use and extend them.
+- **The design system:** colours and fonts live in `client/src/ui/tokens.css`, components in `client/src/ui/base.css`, and illustrations and fonts in `client/assets/`, with the icons (Lucide's, from npm). The gallery shows them all; [`design.md`](./design.md) says how to use and extend them.
 - **`bin/e2e` pulls Microsoft's Playwright image** the first time, which is large (about 2 GB).
 - **The shared test vectors** in `spec/vectors/` are the contract between server and client. Regenerate them only when the protocol changes, with `bin/run python3 -m tools.make_vectors` and `bin/run python3 -m tools.make_rule_vectors`.
 
@@ -213,8 +213,8 @@ We use [SemVer](https://semver.org/) for versioning. For the versions available,
 
 The build order:
 1. Workspaces, sign-in, members and roles, the sync engine and the app shell.
-2. Accounts, double-entry, reconciliation and import.
-3. Heads, budgets, ledgers, splits and the income check.
+2. Accounts, transfers, income, reconciliation and loans.
+3. Heads, budgets, spends and refunds, import, ledgers, splits and the income check.
 4. Recurring entries, history, debts and reminders.
 5. Budget models.
 6. Views, analysis, exports and the SQL console.
@@ -241,6 +241,7 @@ Give a ⭐️ if you like this project!
 - **Code and design assets** (the app's icons, illustrations, textures and stylesheets, and the mock-ups in `design/`) are licensed under the [GNU Affero General Public License v3.0 or later](https://www.gnu.org/licenses/agpl-3.0.html) (AGPL-3.0-or-later); full text in [LICENSE](./LICENSE). You may use, change and host them, including commercially. If you run a modified version for others, you must publish your changes under the same license.
 - **Everything else** (documentation and the logo) is licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0); full text in [LICENSE-docs](./LICENSE-docs).
 - **The fonts** in `client/assets/fonts` (and Delius, from its npm package) are other people's work under the SIL Open Font License 1.1; see [their README](./client/assets/fonts/README.md).
+- **The icons** are [Lucide](https://lucide.dev)'s, from the npm package `lucide-static`, under the ISC licence; see [their README](./client/assets/icons/README.md).
 
 ## Acknowledgments
 

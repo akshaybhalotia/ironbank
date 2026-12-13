@@ -610,7 +610,7 @@ Accounts and what moves between them, in five pull requests, each merged before 
 | Fees, interest charged, cashback and investment losses | Spends and refunds on a head, like any other: a fee, interest charged or a loss is a spend, and cashback a refund. An investment gain is income. They come in step 3, with spends. Transfers and card payments still aren't spend. A correction is the one exception: nobody knows what its money was for, so it comes from money not yet given to a head |
 | Who records what | Spenders also record transfers, since a transfer changes no budget. Earners keep accounts, income, opening balances and reconciling. Earners add loans, as with every account; a part-payment is a transfer, so anyone who records transfers can record one, spenders included. Who records EMIs comes with them in step 3 |
 | Adding | One Add button (`N` on a laptop) opens a list of every kind you may add, the account itself last; a spender sees Transfer only. From step 3, Spend and Refund join the top and the button reads "Add spend" again |
-| Closing an account | Only at a zero balance: move the money out first. A closed account keeps its entries and history, leaves the lists you pick from, and can be reopened from Books |
+| Closing an account | Only at a zero balance: move the money out first. Every device enforces it, so a closed account never holds money. A closed account keeps its entries and history, leaves the lists you pick from, and can be reopened from Books |
 | Income | Goes into an account, and records whose income it is, for step 3's income check per member |
 | Account types | All of the plan's types now: savings, current, credit card, cash, wallet, deposit, provident fund, mutual fund, loans taken and given, and your own types. Credit cards and loans show what's owed. Card cycles, statement dates and due-date reminders come in step 4 |
 | Loans | Taken or given, each an account with an amount, rate, tenure and first EMI. The app works out each EMI's principal and interest, which can be adjusted, and draws what's left over time, planned against actual. Recording EMIs comes in step 3, since an EMI's interest is a spend on a head, and step 4 posts them by themselves. In step 2 a loan has its schedule, its chart and part-payments, which are transfers. A loan can be given to anyone, by a typed name; money lent within a household stays a debt between members (step 4). An EMI will be one entry holding both amounts, saved whole and shown as one line. A loan already running starts from what's owed on the day it's added (from the schedule, and editable); the chart's real line starts that day and the plan line covers the whole loan. A loan given sits under Held |
@@ -634,11 +634,69 @@ Accounts and what moves between them, in five pull requests, each merged before 
 - **The Log:** the agreed Log (spends under the day they happened) becomes one list of changes, newest first.
 - **Filters and search:** filters on the Log, and full-text search (not in the plan before), come in step 2 rather than with step 6's views. Saved views stay in step 6.
 
+### Defaults chosen while building
+
+- **Amounts** are whole numbers of a currency's smallest unit (paise), never fractions. Each account saves its currency's decimal places (`minor`, from the browser) when it's made, so every device reads its amounts the same way, even if browsers' currency data differs later.
+- **Balances are signed as held:** a card owing ₹12,400.00 has an opening balance of −1240000. Books shows what's owed as a positive amount under Owed.
+- **Account types** are stored as keys (`savings`, `card`, `pf` and so on). Your own type is `own`, with its name in `own_type` and its side in `owed`. Cards are owed; loans join in PR 4.
+- **Dates** without a time (the day an account starts from) are `YYYY-MM-DD` text.
+- **A personal workspace's record:** a personal workspace has no `workspace` record (it has no name) until its main currency is set, which creates one. So from version 2 a workspace's `name` is optional; version 1 still requires it.
+- **A change is judged by the rules version it carries,** not the app's newest. Otherwise a change stamped version 1 that holds an account would be refused by a version 1 app and accepted by a version 2 one, for good.
+- **The currency and its decimal places can't change** after an account is made (`fixed_field`). For another currency, add an account.
+- **Closing at a zero balance is a content rule** (`not_zero`), checked by every device (asked 2026-12-13: enforce it everywhere). A close is refused unless the balance is zero, and so is changing a closed account's balance. When two people change one account at once, the log's order decides, and every device refuses the same one. Under version 2 the balance is the opening balance; from PR 2, devices keep a running balance per account as they apply changes, so the rule stays cheap.
+- **The region's currency** comes from the browser's locale: its region's own code (`IN` → `INR`), or the euro for the euro countries. Where there's no single match, nothing is pre-filled.
+- **Names and symbols** of currencies come from the browser's currency data, in English: "Indian rupee", "US dollars", "₹", "A$". Rupees use Indian grouping; others use international grouping.
+- **Account calls need a connection:** they're refused offline, before anything is queued. A change already sent when the connection drops stays queued and goes out with the next sync, rather than being lost or made twice.
+
 ### To check while building
 
 - **The rules version before the role check.** A device checks a change's role (rule 2) before its rules version, so an app that hasn't updated would skip a change a newer role allows (a spender's transfer) as the server misbehaving, instead of asking to be updated. The first PR checks the version first.
 - **Every PR that adds entity types or scopes raises the content-rules version** and the rule vectors. Otherwise an app from the PR before would judge the new types `unknown_entity_type` for good.
+- **A PR that makes an existing rule stricter** can't rely on the version a change carries, since a tampered app could claim an older one and be judged by looser rules. Either raise the server's `MIN_RULES_VERSION` to the new version, so older-labelled writes are refused (old apps can still read), or apply the stricter rule whatever version a change carries. The second is safe only when the rule depends on things only newer apps can make: PR 2's "no deleting an account with entries" is one, since an older app stops at the first entry it can't read. Version 2 only adds rules, so nothing needs it yet.
 - **The alert for a changed entry:** the server keeps each change's envelope, but has no column for its entity, so finding who made an entry needs one. It can't check content rules, so it may alert for a change that devices then ignore.
 - **The grant's writer:** any member may grant an account, so a grant written by a spender or viewer needs an own-only rule, like a member's display name. Test the rules-version fix against that case too.
-- **Text lengths:** name and note fields check their length the way devices do (in code points). The browser's `maxlength` counts an emoji as two, so it refuses names the rule allows.
+- **Text lengths:** name and note fields check their length the way devices do (in code points). The browser's `maxlength` counts an emoji as two, so it refuses names the rule allows. Done in PR 1 for account, household and display names; notes come with PR 2.
+- **A new action** (beyond create, update and delete) would read as `malformed` on older apps, since `checkChange` checks actions before the rules version. A PR that adds one moves that check after the version check first.
 - **The burndown's colours** go through the chart palette check before PR 4 merges.
+
+### PR 1: accounts and the main currency (as built)
+
+- **The rules-version fix:** `checkChange` checks a change's `rules` right after its signature (rule 1) and before the author's role (rule 2), throwing `NewerRules`, which a workspace turns into "update the app". The shared vectors are unchanged.
+- **Content rules version 2** (`client/src/content.ts`):
+  - a change is judged by the version it carries;
+  - fields can be optional or fixed;
+  - `workspace` gains an optional `currency`;
+  - `account` is new, with closing only at a zero balance (`not_zero`).
+  - `MAX_RULES_VERSION` is 2 on the server.
+- **Engine:** `setMainCurrency`, `accounts`, `addAccount`, `editAccount`, `closeAccount`, `reopenAccount` and `deleteAccount`. All need a connection. `listWorkspaces` gives each workspace's main currency. Money helpers are in `client/src/money.ts`.
+- **Screens** (`client/src/ui/screens/books.ts`): as agreed in "Agreed in step 2, part 1" and its continuation.
+  - **Books:** by currency, held and owed, with totals and closed accounts at the foot.
+  - **An account's page.**
+  - **Adding, editing, closing, reopening and deleting** an account.
+  - **The currency picker.**
+  - **The main currency,** asked before the first account and when a household is made.
+  - **Add:** until PR 2, it opens "Add an account" directly. `N` does too, on Books.
+- **Icons:** Lucide's, from npm `lucide-static` 1.91.0, but the marigold (`client/assets/icons/README.md`).
+
+**Verified:**
+- **Locally,** in capped containers:
+  - the typecheck outside the screens;
+  - unit tests: content rules, money, the rule vectors, wire and wording;
+  - the server's rules-version tests and its rule vectors.
+- **In CI** (PR #16):
+  - lint, with the full typecheck;
+  - the server's tests;
+  - 42 engine and lying-server tests, including accounts across devices, a spender refused, offline refused, a personal workspace's main currency, and a newer change asking to update;
+  - 42 browser tests in Chromium, Firefox and WebKit, including the accounts flow and a household asking for its main currency. The usual 6 are skipped where the browser can't run them.
+- **Found by CI and fixed:**
+  - a personal workspace had no record to hold its main currency;
+  - the main currency's sheet relied on a refresh that could already be under way.
+- **Found by CI, fixed here, and older than this pull request:** WebKit's "live updates reach another signed-in device" failed twice, once here and once on a branch from `main`, at the second device's sign-in, with an error that had no message. The likely cause: requests a new device sends together before it has a CSRF token.
+  - The app asks for `setup` as it opens, and signing in asks for it too, for its first token. Sent together without a cookie, each gets its own CSRF cookie. The browser keeps one cookie, the app keeps the token from the other response, and the next POST is refused with Django's HTML 403, which the app reports as `server_error`.
+  - Reproduced against the server: two first requests got different cookies, and a cookie from one with the token from the other was refused with a 403. CI's logs didn't keep the server's side, so the link to those two failures is a likely cause, not a proven one. `bin/e2e` now prints the server's errors when a run fails.
+  - Fixed in the app: until a response brings a token, its requests go one at a time. A unit test holds it, and fails on the old code.
+
+**Not yet verified:**
+- **Once in CI, then passing:** Firefox's "a second tab works through the first" failed with "this workspace can't be changed right now", during the hand-over between tabs. It's untouched here and passed on the other runs: likely a race in the hand-over (a hypothesis). Watch for it.
+- **On a real phone:** the Add button above the tabs, and the currency picker's list.
+
