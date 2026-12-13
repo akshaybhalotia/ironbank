@@ -1,17 +1,21 @@
-# Build stage: Docker's hardened Python image with pip, used for installing and for tests.
+# uv installs the server's packages from server/uv.lock. Only the build stages have it.
+FROM dhi.io/uv:0.13.13 AS uv
+
+# Build stage: Docker's hardened Python image, with uv, used for installing and for tests.
 FROM dhi.io/python:3.14-dev AS build
+COPY --from=uv /usr/local/bin/uv /usr/local/bin/uv
+# The image's own Python, into /venv; compiled up front, as the runtime image never writes bytecode.
+ENV UV_PROJECT_ENVIRONMENT=/venv VIRTUAL_ENV=/venv UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 WORKDIR /app
-COPY server/requirements.txt .
-RUN python3 -m venv /venv \
- && /venv/bin/pip install --no-cache-dir --disable-pip-version-check -r requirements.txt \
+COPY server/pyproject.toml server/uv.lock ./
+RUN uv sync --locked --no-dev \
  && mkdir -p /data /backup
 COPY server/ /app/
 ENV PATH=/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
 # Checks (lint, audit): the build stage plus dev tools. Used by bin/lint and CI, never shipped.
 FROM build AS dev
-COPY server/requirements-dev.txt /tmp/
-RUN /venv/bin/pip install --no-cache-dir --disable-pip-version-check -r /tmp/requirements-dev.txt
+RUN uv sync --locked
 
 # The app (client/): built with Docker's hardened Node image; only the built files reach the runtime image.
 FROM dhi.io/node:24-dev AS client
