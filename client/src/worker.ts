@@ -13,13 +13,14 @@ const CALLS = new Set([
   "setDisplayName", "attention", "dismissAttention", "members", "roles", "openInvites", "invite", "cancelInvite", "checkInvite", "requestJoin", "waitingToJoin", "forgetJoin", "setRole",
   "defineRole", "removeMember", "leave", "rotate", "workspaceProblems", "entity", "syncAll", "reverify", "forgetWorkspace", "isOnline",
   "notifications", "unreadNotifications", "markRead",
+  "setMainCurrency", "accounts", "addAccount", "editAccount", "closeAccount", "reopenAccount", "deleteAccount",
 ]);
 
 // Calls safe to run twice. Any other call, sent to a leader that closed before answering, may have run already.
 const SAFE_AGAIN = new Set([
   "status", "whoami", "needsPassword", "checkPairing", "devices", "listWorkspaces", "attention", "members", "checkInvite",
   "waitingToJoin", "workspaceProblems", "entity", "syncAll", "visible", "waitingDevice", "openInvites", "isOnline", "roles", "passkeys", "pushKey", "savePushSubscription",
-  "notifications", "unreadNotifications", "markRead",
+  "notifications", "unreadNotifications", "markRead", "accounts",
 ]);
 
 type Call = { id: string; method: string; args: unknown[] };

@@ -105,11 +105,12 @@ const PROBLEMS: Record<string, string> = {
 export const problemLine = (seq: number, verdict: string): string => `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
 // One of your changes that didn't count: what it was, and why.
-const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", spend: "a spend", refund: "a refund" };
+const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", account: "an account", spend: "a spend", refund: "a refund" };
 const WHY: Record<string, string> = {
   not_allowed: "Your role no longer allows this",
   no_such_entity: "It was deleted on another device first",
   not_deletable: "That can't be deleted",
+  not_zero: "Its balance wasn't zero by then",
   stale_epoch: "The household's keys changed before it synced",
   unreadable: "It couldn't be read",
 };
@@ -161,4 +162,31 @@ export function noteRow(n: Json, household: string): NoteRow {
     default:
       return { what: "Something changed", meta: "", path: "/", label: "" }; // a kind from a newer version
   }
+}
+
+// --- accounts (build.md, Step 2) -------------------------------------------------------------------------------------
+
+// An account's types as Add an account offers them: key, label, icon. Loans join in PR 4.
+export const ACCOUNT_TYPES: [key: string, label: string, icon: string][] = [
+  ["savings", "Savings", "bank"], ["current", "Current", "bank"], ["card", "Credit card", "card"], ["cash", "Cash", "cash"],
+  ["wallet", "Wallet", "wallet"], ["deposit", "Deposit", "bank"], ["pf", "Provident fund", "bank"], ["mf", "Mutual fund", "bank"],
+  ["own", "Your own type", "bank"],
+];
+export const typeLabel = (a: Json): string => (a.type === "own" ? a.own_type ?? "Other" : ACCOUNT_TYPES.find((t) => t[0] === a.type)?.[1] ?? a.type);
+export const typeIcon = (a: Json): string => ACCOUNT_TYPES.find((t) => t[0] === a.type)?.[2] ?? "bank";
+export const owes = (type: string, owed: boolean): boolean => type === "card" || (type === "own" && owed);
+
+// "2026-12-01", a day without a time, as "1 Dec".
+export const isoDay = (iso: string, now = Date.now()): string => day(new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getTime(), now);
+export const todayIso = (d = new Date()): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+
+// How well text matches what someone typed, as search ranks it: 0 exact, 1 a word starts with it, 2 it's inside, else
+// null. Case doesn't count; accents and vowel signs do.
+export function matchRank(query: string, text: string): 0 | 1 | 2 | null {
+  const q = query.trim().toLowerCase();
+  const t = text.toLowerCase();
+  if (!q) return null;
+  if (t === q) return 0;
+  if (t.split(/[\s\p{P}]+/u).some((w) => w.startsWith(q))) return 1;
+  return t.includes(q) ? 2 : null;
 }

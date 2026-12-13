@@ -7,7 +7,8 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Entry, type Me, type Pending } from "./workspace.ts";
-import { contentProblem } from "./content.ts";
+import { RULES_VERSION, contentProblem } from "./content.ts";
+import { minorUnits, type Side } from "./money.ts";
 
 const { sodium } = wire;
 type Bytes = Uint8Array;
@@ -630,6 +631,7 @@ export class Engine {
         status: r.status,
         reason: r.reason,
         name: (ws.entity("workspace", ws.id)?.fields.name as string) ?? null,
+        currency: (ws.entity("workspace", ws.id)?.fields.currency as string) ?? null, // the main currency, once set
         role: member?.active ? member.role : null,
         pending: Number(this.db.selectValue("select count(*) from outbox where workspace_id = ?", [r.id as Bytes])),
         syncFailure: this.failures.get(hex) ?? null,
@@ -993,7 +995,7 @@ export class Engine {
     const ws = await this.ws(hex); // not on a workspace that's gone or can't be verified: the change would never be sent
     this.me(); // unlocked
     if (!rules.mayWrite(ws.state, this.userHex, entityType, wire.hex(entityId), action)) throw new Error("your role doesn't allow this");
-    const problem = contentProblem(hex, entityType, wire.hex(entityId), action, fields, ws.existing(entityType, entityId));
+    const problem = contentProblem(hex, entityType, wire.hex(entityId), action, fields, ws.existing(entityType, entityId), RULES_VERSION);
     if (problem) throw new Error(`that change isn't valid (${problem})`);
     this.db.exec({
       sql: "insert into outbox (workspace_id, change_id, entity_type, entity_id, action, payload, seen_seq, epoch, client_time) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1009,6 +1011,61 @@ export class Engine {
 
   setDisplayName(hex: string, name: string): Promise<void> {
     return this.write(hex, "profile", this.account!.user_id, "update", { name });
+  }
+
+  // --- accounts (build.md, Step 2) ---------------------------------------------------------------------------------
+  // Everything here needs a connection; only spends and refunds work offline.
+
+  private needOnline(): void {
+    if (!this.online) throw new ApiError(0, "offline");
+  }
+
+  // A personal workspace has no record of its own until this makes one (it has no name).
+  async setMainCurrency(hex: string, currency: string): Promise<void> {
+    this.needOnline();
+    const ws = await this.open(hex);
+    await this.write(hex, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", { currency });
+  }
+
+  // Oldest first. balance is in the currency's smallest unit, signed as held; side says where Books totals it.
+  async accounts(hex: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    return ws.entities("account").map(({ id, fields: a }) => {
+      const side: Side = a.type === "card" || (a.type === "own" && a.owed === true) ? "owed" : "held";
+      const closedAt = a.closed === true ? ws.fieldTime("account", id, "closed") : null;
+      return { id: wire.hex(id), ...a, closed: a.closed === true, closedAt, side, balance: a.opening, hasEntries: false }; // ponytail: opening only until entries (PR 2)
+    });
+  }
+
+  // a: name, type, own_type and owed (for your own type), currency, opening (signed as held) and opened.
+  async addAccount(hex: string, a: wire.Fields): Promise<string> {
+    this.needOnline();
+    const id = f.newId();
+    await this.write(hex, "account", id, "create", { ...a, minor: minorUnits(a.currency as string) });
+    return wire.hex(id);
+  }
+
+  editAccount(hex: string, id: string, changes: wire.Fields): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "account", wire.fromHex(id), "update", changes);
+  }
+
+  // Only at a zero balance. Every device checks it too (not_zero); asking first gives a plainer error.
+  async closeAccount(hex: string, id: string): Promise<void> {
+    const a = (await this.accounts(hex)).find((x) => x.id === id);
+    if (!a) throw new Error("no such account");
+    if (a.balance !== 0) throw new Error("only an account at a zero balance can be closed");
+    await this.editAccount(hex, id, { closed: true });
+  }
+
+  reopenAccount(hex: string, id: string): Promise<void> {
+    return this.editAccount(hex, id, { closed: false });
+  }
+
+  // Only while it has no entries; under rules version 2 none has any.
+  deleteAccount(hex: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "account", wire.fromHex(id), "delete", {});
   }
 
   attention(): Json[] {

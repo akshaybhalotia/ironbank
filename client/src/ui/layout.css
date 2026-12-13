@@ -96,6 +96,11 @@ form > .pill.wide, .solo .pill.wide { margin-top: 20px; }
 /* rows that are buttons (a workspace to switch to) */
 button.ws { width: 100%; border: 0; background: none; text-align: left; cursor: pointer; }
 
+/* Add: a floating pill above the tabs on a phone; a button in the heading row on a laptop */
+.fab { position: fixed; right: 18px; bottom: calc(80px + env(safe-area-inset-bottom)); z-index: 2; box-shadow: 0 10px 24px -10px var(--shade); }
+.head-row .pill.add { display: none; }
+@media (min-width: 900px) { .fab { display: none; } .head-row .pill.add { display: inline-flex; } }
+
 /* notifications: each row opens where it's about; unread ones are bold, with a dot */
 button.note { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
 .list > button.note + button.note { border-top: 1px solid var(--rule); }

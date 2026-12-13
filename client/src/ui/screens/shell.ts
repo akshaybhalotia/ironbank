@@ -11,17 +11,19 @@ import { join, waitingScreen } from "./join.ts";
 import { changes, workspaceStatus } from "./status.ts";
 import { lockSettings } from "./lock.ts";
 import { notifications } from "./notifications.ts";
+import { account, books, mainCurrencySheet, startAdding } from "./books.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
 const LOG: Screen = { title: "Log", key: "1", render: (app) => empty(app, "Nothing logged yet", "Spends you log appear here, by day.") };
 const BUDGET: Screen = { title: "Budget", key: "2", render: (app) => empty(app, "No budget yet", "Each month's plan, head by head, appears here.") };
-const BOOKS: Screen = { title: "Books", key: "3", render: (app) => empty(app, "No accounts yet", "Accounts and their balances appear here.") };
+const BOOKS: Screen = { title: "Books", key: "3", render: books };
 const MEMBERS: Screen = { title: "Members", key: "4", render: members };
 
 // The screens of the signed-in app, by path. Later steps fill Log, Budget and Books.
 const ROUTES: [RegExp, Screen][] = [
   [/^\/$/, LOG], [/^\/budget$/, BUDGET], [/^\/books$/, BOOKS], [/^\/members$/, MEMBERS],
+  [/^\/books\/[0-9a-f]{32}$/, { title: "Books", render: account }],
   [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],
   [/^\/notifications$/, { title: "Notifications", render: notifications }],
   [/^\/settings$/, { title: "Settings", render: settings }],
@@ -35,11 +37,13 @@ const ROUTES: [RegExp, Screen][] = [
 ];
 const KEYS: Record<string, string> = { "1": "/", "2": "/budget", "3": "/books", "4": "/members" };
 
-// Number keys switch screens, and I invites someone on Members (design.md, Keyboard). Not while typing or in a sheet.
+// Number keys switch screens, I invites someone on Members and N adds an account on Books (design.md, Keyboard).
+// Not while typing or in a sheet.
 export function onKey(app: App, e: KeyboardEvent): void {
   if (app.status !== "ready" || app.sheet || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
   if (KEYS[e.key] && (e.key !== "4" || app.workspace?.kind === "household")) app.go(KEYS[e.key]);
   else if (e.key.toLowerCase() === "i" && app.path === "/members" && app.workspace?.role === "earner") inviteSheet(app);
+  else if (e.key.toLowerCase() === "n" && app.path === "/books" && app.workspace?.role === "earner") startAdding(app);
 }
 
 const TABS: [path: string, label: string, icon: string][] = [["/", "Log", "tab-log"], ["/budget", "Budget", "tab-budget"], ["/books", "Books", "tab-books"], ["/settings", "More", "tab-more"]];
@@ -49,7 +53,7 @@ export function shell(app: App): TemplateResult {
   document.title = screen.title ? `${screen.title} · ironbank` : "ironbank";
   const w = app.workspace;
   const status = !app.online ? "Offline" : app.checking ? "Checking for changes" : "Synced";
-  const isCurrent = (path: string) => (app.path === path || (path === "/settings" && app.path.startsWith("/settings")) ? "page" : undefined);
+  const isCurrent = (path: string) => (app.path === path || (["/settings", "/books"].includes(path) && app.path.startsWith(`${path}/`)) ? "page" : undefined);
   return html`<div class="shell">
     <aside class="side" aria-label="Screens">
       ${switcher(app, true)}
@@ -120,16 +124,17 @@ function newHousehold(app: App): void {
       const name = String(new FormData(e.target as HTMLFormElement).get("name")).trim();
       void app.run(async () => {
         if (!name) throw new Error("Give the household a name");
+        if ([...name].length > 60) throw new Error("Keep the name to 60 characters");
         const id = await call("createHousehold", name);
         await app.refresh();
         app.choose(id);
-        app.closeSheet();
         app.go("/");
+        mainCurrencySheet(app); // asked when it's made, pre-filled from the personal workspace's
       });
     };
     return html`<h2 class="title small">New household</h2>
       <form @submit=${submit} novalidate>
-        <div class="group"><label class="field"><span>Name</span><input name="name" maxlength="60" required autofocus></label></div>
+        <div class="group"><label class="field"><span>Name</span><input name="name" required autofocus></label></div>
         <p class="help">Only its members' devices can read the name. You can invite people once it's made.</p>
         ${app.error ? html`<p class="error" role="alert">${app.error}</p>` : nothing}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Make household</button></div>
@@ -139,7 +144,7 @@ function newHousehold(app: App): void {
 
 function empty(app: App, title: string, line: string): TemplateResult {
   return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">${title}</h1><p>${line}</p>
-    <p>${wsName(app.workspace)} is ready. Accounts and spends come with the next version of ironbank.</p></div>`;
+    <p>${wsName(app.workspace)} is ready. Spends come with a later version of ironbank.</p></div>`;
 }
 
 // Small notices at the top of a screen: one or two at a time, newest first.

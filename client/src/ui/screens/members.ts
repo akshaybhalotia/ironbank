@@ -122,6 +122,7 @@ function nameSheet(app: App, m: Json): void {
       const name = String(new FormData(e.target as HTMLFormElement).get("name")).trim();
       void app.run(async () => {
         if (!name) throw new Error("Pick a name");
+        if ([...name].length > 60) throw new Error("Keep the name to 60 characters");
         await call("setDisplayName", app.current, name);
         app.closeSheet();
         await load(app);
@@ -129,7 +130,7 @@ function nameSheet(app: App, m: Json): void {
     };
     return html`<h2 class="title small">Your name in ${wsName(app.workspace)}</h2>
       <form @submit=${submit} novalidate>
-        <div class="group"><label class="field"><span>Name others see</span><input name="name" maxlength="60" required .value=${m.nameIsUsername ? "" : m.name}></label></div>
+        <div class="group"><label class="field"><span>Name others see</span><input name="name" required .value=${m.nameIsUsername ? "" : m.name}></label></div>
         <p class="help">Only members' devices can read it. Until you pick one, they see your username.</p>
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div>
