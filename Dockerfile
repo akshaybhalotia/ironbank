@@ -26,7 +26,7 @@ COPY client/ ./
 RUN npm run build
 
 # Litestream (continuous SQLite replication), copied from its official image.
-FROM litestream/litestream:0.5.19 AS litestream
+FROM litestream/litestream:0.5.20 AS litestream
 
 # Runtime: the minimal hardened image (no shell, no package manager), as a non-root user.
 FROM dhi.io/python:3.14 AS runtime
