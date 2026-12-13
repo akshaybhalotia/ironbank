@@ -597,3 +597,48 @@ No behaviour changes. `protocol.md` and the shared vectors are untouched, both g
   - a `currentDevice` on the device and a `may_write` on the server: each would have one caller;
   - `syncAll` reusing `activeWorkspaces()`: that opens every copy before any sync starts, so one copy that fails to open would stop every workspace's sync, not just its own.
 
+
+## Step 2: accounts
+
+Accounts and what moves between them, in five pull requests, each merged before the next starts. Spends, refunds and import move to step 3, with heads.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| What step 2 covers | Accounts with opening balances, transfers, corrections and reconciling, plus income (including interest credited and investment gains). Spends, refunds and import come in step 3, with heads |
+| Fees, interest charged, cashback and investment losses | Spends and refunds on a head, like any other: a fee, interest charged or a loss is a spend, and cashback a refund. An investment gain is income. They come in step 3, with spends. Transfers and card payments still aren't spend. A correction is the one exception: nobody knows what its money was for, so it comes from money not yet given to a head |
+| Who records what | Spenders also record transfers, since a transfer changes no budget. Earners keep accounts, income, opening balances and reconciling. Earners add loans, as with every account; a part-payment is a transfer, so anyone who records transfers can record one, spenders included. Who records EMIs comes with them in step 3 |
+| Adding | One Add button (`N` on a laptop) opens a list of every kind you may add, the account itself last; a spender sees Transfer only. From step 3, Spend and Refund join the top and the button reads "Add spend" again |
+| Closing an account | Only at a zero balance: move the money out first. A closed account keeps its entries and history, leaves the lists you pick from, and can be reopened from Books |
+| Income | Goes into an account, and records whose income it is, for step 3's income check per member |
+| Account types | All of the plan's types now: savings, current, credit card, cash, wallet, deposit, provident fund, mutual fund, loans taken and given, and your own types. Credit cards and loans show what's owed. Card cycles, statement dates and due-date reminders come in step 4 |
+| Loans | Taken or given, each an account with an amount, rate, tenure and first EMI. The app works out each EMI's principal and interest, which can be adjusted, and draws what's left over time, planned against actual. Recording EMIs comes in step 3, since an EMI's interest is a spend on a head, and step 4 posts them by themselves. In step 2 a loan has its schedule, its chart and part-payments, which are transfers. A loan can be given to anyone, by a typed name; money lent within a household stays a debt between members (step 4). An EMI will be one entry holding both amounts, saved whole and shown as one line. A loan already running starts from what's owed on the day it's added (from the schedule, and editable); the chart's real line starts that day and the plan line covers the whole loan. A loan given sits under Held |
+| A member's account a household can use | In step 2: the member grants it, and the household records transfers with it, such as topping up the joint account. Anyone in the household who records transfers may use it, spenders included; viewers record nothing. Any member may grant one, viewers included, for their own accounts only. The owner's books get a "Moved to Home" entry: money out of their account that's neither spend nor a transfer between their own accounts; how it counts toward their share comes with member shares in step 3. Paying spends from it comes in step 3 |
+| Offline | Only spends and refunds work offline, so everything new in step 2 needs a connection |
+| A workspace's main currency | Asked when first needed: when a workspace without one gets its first account, and when a household is made (pre-filled from the personal workspace). The personal workspace's is pre-filled from the browser's region |
+| Reconciling | Tick off entries since the account last balanced; the app points at likely causes (an entry for exactly the difference, one for half of it, a possible duplicate, one dated after the statement). A difference nobody finds can be recorded as a correction, shown as one and not counted as spend. Editing an entry from before the account last balanced is allowed, and the account shows "Changed since it balanced" |
+| The Log | One list of everything that happened, newest first, with each entry's own date on its row. A dot marks what others did since you last opened it on this device. It holds everything in the household: entries, accounts, reconciling, members and roles; devices stay out, since they belong to an account. Filters by kind, account and person, and full-text search from one letter, in any script: exact matches first, then those with a word that starts with it, then those that contain it, newest first within each. Search covers notes, account names, people's names, kinds, and amounts by their digits ("590" finds ₹590.00). Case doesn't count; accents and vowel signs do. It runs on the device, so it works offline and the server never sees it |
+| A correction, later | Its account's page says it includes one, with the amount and date, and the next reconcile lists it, so it can be deleted once the cause turns up |
+| Someone else changes or deletes your entry | Also a notification, with a phone alert. The server sees who made an entry and who changed it, not what changed, so the alert says only that one of your entries changed: "Someone changed one of your entries. Open ironbank to see which.", or "deleted". "Your entry" is one you added; accounts and reconciling send none |
+| A budget going over (step 3) | In the Log only |
+| How it's stored | Content rules version 2. Accounts are their own records; one with entries is closed, not deleted, and one with none can be deleted, from the first PR. Each entry is one change whose type is its kind, so the server keeps enforcing who may write what. Both sides of an entry are worked out on the device, never stored apart. Changing an entry's kind replaces it, pointing back to the old one |
+| Pull requests | 1. The rules-version fix, content rules 2, accounts and the main currency. 2. Transfers, income and corrections, the Log with its filters and search, and the alert. 3. Reconciling. 4. Loans. 5. A member's account a household can use |
+| Screens | Agreed on 2026-12-13, in `design/mockups/` under "Agreed in step 2". New components join `design.md` as each pull request builds them |
+| Other scripts | Characters our fonts lack come from the device's own fonts: Delius and Mona Sans are Latin only, and Delius also lacks ₹ and most accented letters. No companion fonts |
+
+### Changes to the plan
+
+- **Build order:** spends, refunds and import move from step 2 to step 3, so step 2 is accounts only. Loans' EMI split and burndown come in step 2 rather than step 4; recording EMIs comes in step 3.
+- **Fees, interest and cashback count:** the plan said they aren't counted as spend. They're now spends and refunds on a head, recorded from step 3, so every rupee that leaves comes from a head.
+- **The Log:** the agreed Log (spends under the day they happened) becomes one list of changes, newest first.
+- **Filters and search:** filters on the Log, and full-text search (not in the plan before), come in step 2 rather than with step 6's views. Saved views stay in step 6.
+
+### To check while building
+
+- **The rules version before the role check.** A device checks a change's role (rule 2) before its rules version, so an app that hasn't updated would skip a change a newer role allows (a spender's transfer) as the server misbehaving, instead of asking to be updated. The first PR checks the version first.
+- **Every PR that adds entity types or scopes raises the content-rules version** and the rule vectors. Otherwise an app from the PR before would judge the new types `unknown_entity_type` for good.
+- **The alert for a changed entry:** the server keeps each change's envelope, but has no column for its entity, so finding who made an entry needs one. It can't check content rules, so it may alert for a change that devices then ignore.
+- **The grant's writer:** any member may grant an account, so a grant written by a spender or viewer needs an own-only rule, like a member's display name. Test the rules-version fix against that case too.
+- **Text lengths:** name and note fields check their length the way devices do (in code points). The browser's `maxlength` counts an emoji as two, so it refuses names the rule allows.
+- **The burndown's colours** go through the chart palette check before PR 4 merges.
