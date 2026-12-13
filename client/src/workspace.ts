@@ -218,8 +218,9 @@ export class Workspace {
     try {
       const env = wire.decode(envelope);
       const device = env.device_id instanceof Uint8Array ? wire.hex(env.device_id) : "";
-      change = rules.checkChange(this.state, envelope, nonce, ciphertext, wire.b64d(e.signature), e.seq, this.deviceSeqs.get(device) ?? 0, !Object.hasOwn(env, "device_seq"));
+      change = rules.checkChange(this.state, envelope, nonce, ciphertext, wire.b64d(e.signature), e.seq, this.deviceSeqs.get(device) ?? 0, !Object.hasOwn(env, "device_seq"), RULES_VERSION);
     } catch (err) {
+      if (err instanceof rules.NewerRules) throw new UpdateApp(err.message);
       if (err instanceof rules.Invalid || err instanceof wire.WireError) return record(err instanceof rules.Invalid ? err.code : "malformed", undefined, undefined, true);
       throw err;
     }
@@ -227,7 +228,6 @@ export class Workspace {
     if (this.db.selectValue("select 1 from changes where change_id = ? and verdict = 'accept'", [change.changeId])) {
       return record("replayed", env, undefined, true);
     }
-    if ((env.rules as number) > RULES_VERSION) throw new UpdateApp("a change follows content rules this app doesn't know yet");
     const key = this.key(env.epoch as number, me);
     if (!key) throw new MissingKey(`no key for epoch ${env.epoch}`);
     if (change.deviceSeq !== null) {
