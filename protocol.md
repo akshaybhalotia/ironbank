@@ -503,6 +503,8 @@ A data change is accepted only if all of these hold, judged by its position in t
 
 **Rules versions:**
 - **A newer `rules` number than the app knows:** the device stops applying changes and asks the user to update the app.
+  - **It checks this right after rule 1 and before rule 2.** Newer rules may give a role more scopes, so an app that checked the role first would take a newer change for the server misbehaving and skip it for good.
+  - **After rule 1,** so only a change a member's device really signed can stop a device. The server can't stall a workspace with a made-up one.
 - **The server's minimum:** the server refuses changes whose `rules` is below a configured minimum. Older apps can still read, but must update before writing.
 - **The server's maximum:** the server refuses changes whose `rules` is newer than the app it serves knows (`rules_too_new`). Otherwise a member could write a change with a made-up future version and stop every device for good.
 

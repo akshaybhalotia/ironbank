@@ -6,6 +6,7 @@ import { Device, PASSWORD, household as emptyHousehold, lockedDevice, opts, sign
 import * as wire from "../src/wire.ts";
 import * as f from "../src/formats.ts";
 import type { Json } from "../src/api.ts";
+import { RULES_VERSION } from "../src/content.ts";
 
 await wire.ready;
 const { sodium } = wire;
@@ -152,6 +153,29 @@ test("a replayed change is ignored", opts, async () => {
   await reader.engine.sync(ws);
   assert.equal(verdicts(reader, ws).length, 1);
   assert.deepEqual(await reader.engine.notifications(), [], "a copy read again records nothing it had passed");
+});
+
+// Not a lie: a spender's change under newer rules (which gave spenders more), reaching a device that hasn't updated.
+test("a change under newer rules that this app's roles don't allow: it asks to update, and doesn't blame the server", opts, async () => {
+  const { earner, joiner, ws, reader } = await household();
+  await earner.device.engine.renameWorkspace(ws, "Before the newer change"); // a page for the lie to ride on
+  const j = joiner.device.engine as any;
+  const me = j.me();
+  const w = await j.open(ws);
+  lieOnce(reader, (body) => {
+    const envelope = wire.encode({
+      v: 1, rules: RULES_VERSION + 1, change_id: f.newChangeId(), workspace_id: w.id, entity_type: "transfer", entity_id: f.newId(),
+      action: "create", author: me.userId, device_id: me.deviceId, device_seq: w.lastDeviceSeq(me.deviceId) + 1, epoch: w.state.epoch,
+      seen_seq: body.entries.at(-1).seq, client_time: Date.now(),
+    });
+    const box = f.aeadBox(w.key(w.state.epoch, me), wire.encode({}), envelope);
+    const [nonce, ciphertext] = [box.subarray(0, 24), box.subarray(24)];
+    const signature = sodium.crypto_sign_detached(wire.changeSigningInput(envelope, nonce, ciphertext), me.deviceSignSk);
+    append(body, { kind: "change", envelope: wire.b64e(envelope), nonce: wire.b64e(nonce), ciphertext: wire.b64e(ciphertext), signature: wire.b64e(signature) });
+  });
+  await reader.engine.sync(ws);
+  assert.equal((await workspace(reader, ws)).status, "update_app");
+  assert.deepEqual(verdicts(reader, ws), [], "a role this app doesn't know yet isn't the server misbehaving");
 });
 
 test("a dropped change, with the numbers closed up: the device's next change shows the gap", opts, async () => {

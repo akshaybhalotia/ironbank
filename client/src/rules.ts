@@ -26,6 +26,9 @@ export class Invalid extends Error {
   }
 }
 
+// A genuine change under content rules newer than the caller knows: not a verdict, the app is out of date.
+export class NewerRules extends Error {}
+
 type Member = { role: string; identityPk: Bytes; exchangePk: Bytes; active: boolean };
 type DeviceCert = { userId: string; signPk: Bytes; exchangePk: Bytes; notifyPk: Bytes; name: string; revoked: boolean };
 // nameBox isn't needed for verdicts; devices keep it to show role names.
@@ -314,10 +317,11 @@ export function checkChange(
   seq: number,
   lastDeviceSeq: number,
   queued = false,
+  knownRules = Infinity,
 ): Change {
   const env = decodeOrMalformed(envelopeBytes);
   if (!isVersion1(env)) throw new Invalid("unknown_version", "unknown change version");
-  int(env, "rules");
+  const rulesVersion = int(env, "rules");
   if (!wire.equal(bytes(env, "workspace_id", 16), state.workspaceId)) throw new Invalid("wrong_workspace", "wrong workspace");
   const changeId = bytes(env, "change_id", 16);
   const deviceId = wire.hex(bytes(env, "device_id", 16));
@@ -336,6 +340,8 @@ export function checkChange(
   if (!wire.verify(cert.signPk, wire.changeSigningInput(envelopeBytes, nonce, ciphertext), signature)) {
     throw new Invalid("bad_signature", "bad signature");
   }
+  // Before rule 2: newer rules may give a role more scopes. After rule 1, so only a member's change can stop a device.
+  if (rulesVersion > knownRules) throw new NewerRules("a change follows content rules this app doesn't know yet");
 
   // Rule 2: a member with the scope. A display name (profile) is written only by its own member, whatever the role.
   if (!mayWrite(state, author, entityType, entityId, action)) {
