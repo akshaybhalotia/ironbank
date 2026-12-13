@@ -25,5 +25,5 @@ class Command(BaseCommand):
         for w in Workspace.objects.annotate(member_count=Count("memberships", filter=Q(memberships__active=True))).order_by(
             "created_at"
         ):
-            self.stdout.write(f"  {w.id}  {w.kind:<9}  members {w.member_count}  entries {w.last_seq}")
+            self.stdout.write(f"  {w.id}  {w.kind:<9}  members {w.member_count}  entries {w.last_seq}")  # ty: ignore[missing-attribute]: annotated above
         self.stdout.write(f"Total log entries: {LogEntry.objects.count()}")

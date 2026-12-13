@@ -110,7 +110,7 @@ def pairing(request, pairing_id):
         return {"ok": True}
     if me.id != p.device_id:
         raise ApiError(403, "not_this_device", "Only the new device collects this.")
-    if p.sealed_umk is None:
+    if p.sealed_umk is None or p.sealed_mac is None:
         return {"status": "waiting"}
     out = {"status": "approved", "sealed_umk": wire.b64e(bytes(p.sealed_umk)), "mac": wire.b64e(bytes(p.sealed_mac))}
     p.delete()  # collected once

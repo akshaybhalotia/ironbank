@@ -63,7 +63,7 @@ def _entry_json(kind, signature, body, nonce=None, ciphertext=None) -> dict:
     if kind == LogEntry.CONTROL:
         e["body"] = wire.b64e(bytes(body))
     else:
-        e.update(envelope=wire.b64e(bytes(body)), nonce=wire.b64e(bytes(nonce)), ciphertext=wire.b64e(bytes(ciphertext)))
+        e.update(envelope=wire.b64e(bytes(body)), nonce=wire.b64e(bytes(nonce)), ciphertext=wire.b64e(bytes(ciphertext)))  # ty: ignore[invalid-argument-type]: changes always have both
     return e
 
 

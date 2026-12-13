@@ -174,7 +174,7 @@ def client_formats():
     umk, password_key, recovery_key = seed(20), seed(21), seed(22)
     workspace_key, epoch = seed(23), 2
     nonce = bytes(range(100, 124))
-    out = {"note": "Every box is nonce (24 bytes) ‖ XChaCha20-Poly1305 ciphertext, with the associated data shown."}
+    out: dict = {"note": "Every box is nonce (24 bytes) ‖ XChaCha20-Poly1305 ciphertext, with the associated data shown."}
 
     for name, key, label in (
         ("umk_by_password", password_key, b"ironbank/umk-by-password/v1"),
