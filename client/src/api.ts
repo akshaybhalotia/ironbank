@@ -23,6 +23,7 @@ async function failure(res: Response): Promise<ApiError> {
 
 export class Api {
   private csrf = "";
+  private queue: Promise<unknown> = Promise.resolve();
   private fetchFn: Fetch;
   private base: string;
 
@@ -32,7 +33,18 @@ export class Api {
   }
 
   async request(method: string, path: string, body?: Json): Promise<Json> {
-    if (method !== "GET" && !this.csrf) await this.request("GET", "setup");
+    if (this.csrf) return this.send(method, path, body);
+    // No token yet: one request at a time until a response brings one. Sent together, cookie-less requests each get
+    // their own CSRF cookie, and the token kept could belong to a different one than the browser kept.
+    const turn = this.queue.then(async () => {
+      if (method !== "GET" && !this.csrf) await this.send("GET", "setup");
+      return this.send(method, path, body);
+    });
+    this.queue = turn.catch(() => {});
+    return turn;
+  }
+
+  private async send(method: string, path: string, body?: Json): Promise<Json> {
     let res: Response;
     try {
       res = await this.fetchFn(`${this.base}/api/v1/${path}`, {
