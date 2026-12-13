@@ -184,7 +184,7 @@ bin/npm ci                # the app's packages, into client/node_modules (instal
 bin/npm test              # the app's unit tests: the shared vectors, in TypeScript
 bin/gallery               # the component gallery on http://localhost:8001/gallery/, rebuilt as you edit
 bin/e2e                   # the real server, then the app's engine (Node) and the app in Chromium, Firefox and WebKit
-bin/lint                  # Ruff (with its security rules), uv audit, Django's deployment checks, TypeScript, npm audit
+bin/lint                  # Ruff (with its security rules), ty, uv audit, Django's deployment checks, TypeScript (the app and its tests), npm audit
 bin/run python3 manage.py makemigrations   # any manage.py command, in the build image
 bin/run uv add <package>                   # a server package, into server/pyproject.toml, pinned in server/uv.lock
 docker compose up -d --build              # the whole stack, built from source, on http://localhost:3000

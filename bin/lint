@@ -1,9 +1,10 @@
 #!/bin/sh
-# Lint, security rules, dependency audits and Django's deployment checks, in containers (as CI runs them).
+# Lint, types, security rules, dependency audits and Django's deployment checks, in containers (as CI runs them).
 set -eu
 cd "$(dirname "$0")/.."
 export TARGET=dev
 bin/run ruff check .
+bin/run ty check
 bin/run uv audit --locked --preview-features audit-command  # every locked package, the checks' own included; experimental in uv 0.13
 RUN_ENV="-e IRONBANK_URL=https://ironbank.example.test" bin/run python3 manage.py check --deploy --fail-level WARNING
 # The app: types, and known advisories in its npm packages.

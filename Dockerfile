@@ -13,7 +13,7 @@ RUN uv sync --locked --no-dev \
 COPY server/ /app/
 ENV PATH=/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
 
-# Checks (lint, audit): the build stage plus dev tools. Used by bin/lint and CI, never shipped.
+# Checks (lint, types, audit): the build stage plus dev tools. Used by bin/lint and CI, never shipped.
 FROM build AS dev
 RUN uv sync --locked
 

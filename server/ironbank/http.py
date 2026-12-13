@@ -83,9 +83,9 @@ def field(data: dict, name: str, kind=str, *, required=True, default=None):
     return value
 
 
-def key32(data: dict, name: str, *, required=True) -> bytes | None:
-    value = field(data, name, bytes, required=required)
-    if value is not None and len(value) != 32:
+def key32(data: dict, name: str) -> bytes:
+    value = field(data, name, bytes)
+    if len(value) != 32:
         raise ApiError(400, "bad_field", f"{name} must be 32 bytes", field=name)
     return value
 

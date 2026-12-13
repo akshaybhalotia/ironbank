@@ -67,7 +67,7 @@ class QueueTests(TestCase):
     def test_an_invalid_item_doesnt_hold_up_the_rest_of_its_batch(self):
         self.queue(timezone.now() - timedelta(minutes=2))
         self.queue(timezone.now() - timedelta(minutes=1))
-        first = QueuedChange.objects.order_by("release_at").first()
+        first = QueuedChange.objects.earliest("release_at")
         QueuedChange.objects.filter(pk=first.pk).update(signature=b"\0" * 64)  # released together, in one append
         self.assertEqual(tasks.release_due(), 1)
         self.assertEqual(QueuedChange.objects.count(), 0, "the bad one dropped, the good one released")
@@ -271,7 +271,7 @@ class StreamTests(TransactionTestCase):
             ac.cookies = c.cookies
             r = await ac.get("/api/v1/stream")
             self.assertEqual(r["Content-Type"], "text/event-stream")
-            it = r.streaming_content.__aiter__()
+            it = r.streaming_content.__aiter__()  # ty: ignore[missing-attribute]: the test client is typed without streaming responses
             frame = await asyncio.wait_for(it.__anext__(), 5)
             await it.aclose()
             return frame.decode()
@@ -290,7 +290,7 @@ class StreamTests(TransactionTestCase):
         async def frames_after_revoking():
             ac = AsyncClient()
             ac.cookies = c.cookies
-            it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()
+            it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()  # ty: ignore[missing-attribute]
             await asyncio.wait_for(it.__anext__(), 5)  # the opening frame
             await sync_to_async(Device.objects.filter(id=owner.device_id).update)(revoked_at=timezone.now())
             with self.assertRaises(StopAsyncIteration):
@@ -309,7 +309,7 @@ class StreamTests(TransactionTestCase):
         async def frame_after_appending():
             ac = AsyncClient()
             ac.cookies = c.cookies
-            it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()
+            it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()  # ty: ignore[missing-attribute]
             await asyncio.wait_for(it.__anext__(), 5)  # the opening frame
             await asyncio.sleep(0.2)  # subscribed by now
             await sync_to_async(post)(c, f"workspaces/{owner.personal_id}/log", {"entries": [change]})

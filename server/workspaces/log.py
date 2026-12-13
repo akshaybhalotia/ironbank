@@ -54,13 +54,17 @@ class Rejected(Exception):
 
 def current_state(workspace: Workspace) -> projection.State:
     # ponytail: replays every control entry on each append; control entries are few. Cache per workspace if they grow.
-    rows = workspace.entries.filter(kind=LogEntry.CONTROL).order_by("seq").values_list("seq", "body", "signature")
+    rows = (
+        LogEntry.objects.filter(workspace=workspace, kind=LogEntry.CONTROL)
+        .order_by("seq")
+        .values_list("seq", "body", "signature")
+    )
     return projection.replay((seq, bytes(body), bytes(sig)) for seq, body, sig in rows)
 
 
 def _last_device_seq(workspace: Workspace, device_id: bytes) -> int:
     row = (
-        workspace.entries.filter(device_id=uuid.UUID(bytes=device_id), device_seq__isnull=False)
+        LogEntry.objects.filter(workspace=workspace, device_id=uuid.UUID(bytes=device_id), device_seq__isnull=False)
         .order_by("-device_seq")
         .values_list("device_seq", flat=True)
         .first()

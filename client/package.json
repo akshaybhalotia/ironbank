@@ -8,7 +8,7 @@
   },
   "scripts": {
     "test": "node --test 'test/**/*.test.ts'",
-    "typecheck": "tsc --noEmit",
+    "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.test.json",
     "build": "node build.ts",
     "gallery": "node build.ts --serve"
   },
@@ -26,6 +26,7 @@
   },
   "devDependencies": {
     "@playwright/test": "1.65.2",
+    "@types/node": "24.19.5",
     "esbuild": "0.28.2",
     "typescript": "7.0.2"
   }

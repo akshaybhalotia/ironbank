@@ -209,7 +209,7 @@ def signin(request):
     else:
         User().set_password(wire.b64e(auth_key))  # same hashing cost, so timing doesn't reveal which usernames exist
         ok = False
-    if not ok:
+    if not (user and ok):
         raise ApiError(401, "wrong_credentials", "That username and password don't match.")
     _sign_in(request, user, _device_for(user, _device(d)))
     return _account(user)

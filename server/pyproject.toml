@@ -20,6 +20,8 @@ dependencies = [
 [dependency-groups]
 dev = [
     "ruff",          # lint, including its security (Bandit) rules
+    "ty",            # type checks
+    "django-stubs",  # Django's types, which ty reads for models and querysets
 ]
 
 [tool.ruff]
@@ -37,3 +39,6 @@ select = ["E", "W", "F", "I", "B", "UP", "S"]
 "ironbank/testing.py" = ["S101"]
 # Scenario scripts read best one step per line, several statements to a line.
 "tools/make_rule_vectors.py" = ["E702"]
+
+[tool.ty.src]
+exclude = ["**/migrations/"]
