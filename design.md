@@ -47,6 +47,7 @@ How ironbank looks, feels and reads, and how to build screens that fit. Product 
 - Mona Sans and Monaspace reserve their names. They're shipped as the projects' own web font files, unmodified; a subset or any other change would have to be renamed.
 - The handwritten font is for screen titles, day headings in lists ("Today, 7 Dec"), section headings in Settings and empty-state headlines. Group names, labels and buttons use Mona Sans.
 - Sentence case everywhere. No all-caps labels.
+- **Other scripts** come from the device's own fonts. Delius and Mona Sans are Latin only, and Delius also lacks ₹ and most accented letters, so a Hindi name or a "Ł" shows in the phone's or laptop's font. Names and notes take any script.
 
 ## Colour
 
@@ -209,8 +210,17 @@ The gallery shows each in every state, with its HTML.
 
 - `⌘K` (or `Ctrl K`) opens the command palette. It finds actions ("Add spend to Groceries") and places ("Groceries head"). Matches are underlined in the accent.
 - `N` adds a spend, `P` plans the next period, `I` invites someone (on Members), and `1` to `4` switch screens.
+- `/` searches the Log.
 - In the palette and dialogs: `↑` `↓` to choose, `Enter` to run, `Esc` to close.
 - Every action with a key shows it next to its button or menu item.
+
+## Charts
+
+Starting with a loan's burndown. Drawn as SVG, with no chart library.
+- **Lines:** a plan is dashed in ink-2; what really happened is solid in the accent's text shade. Grid lines are faint.
+- **Saying what it shows:** one line of text above the chart says the answer ("₹52,295.00 ahead of plan"). A legend, plus one label on the line itself, so colour is never the only cue.
+- **The numbers:** pointing at the chart shows that point's numbers, and "Show the numbers" opens them as a table.
+- **Colours** go through the dataviz palette check, in both themes, before a chart ships.
 
 ## Illustrations
 
@@ -245,6 +255,7 @@ The gallery shows each in every state, with its HTML.
 - **Other handwritten fonts:** Patrick Hand, Kalam, Caveat, Architects Daughter, Playpen Sans, Shantell Sans, Mali and Gaegu.
 - **Other amount fonts:** IBM Plex Mono, JetBrains Mono, Fira Mono and Space Mono.
 - **Other text font:** Atkinson Hyperlegible.
+- **Fonts for other scripts:** Baloo 2 beside Delius, and Anek or Noto Sans beside Mona Sans. The device's own fonts are good enough, and ship nothing.
 - **Heavy ruling,** and a margin line that crossed the top bar and buttons. Stamps came back, used sparingly (see Stamps and stickers).
 - **Earlier accent sets:** muted accents (not enough pop), and a set of yellows and oranges only (too narrow).
 - **The fonts' npm packages:** they're subsets (Radon's had no ₹), and both fonts reserve their names.
