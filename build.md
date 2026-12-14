@@ -61,7 +61,7 @@ Where this file and those differ, the later entry here wins. Changes to the prot
 - `bin/test`, `bin/lint` and `bin/run` run everything in containers; nothing is installed on the host.
 - Building locally needs a sign-in to `dhi.io`. On macOS, sign in to Docker Desktop itself first, or the credential isn't saved.
 
-**CI needs two repository secrets,** `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`, added under both Actions and Dependabot secrets.
+**CI needs two repository secrets,** `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`, added under both Actions and Dependabot secrets. Dependabot uses them through `registries:` in `.github/dependabot.yml`, to sign in to `dhi.io`. Without that, its updates for the hardened images failed from 2026-12-07.
 
 ### Verified
 
