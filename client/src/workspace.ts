@@ -347,8 +347,19 @@ export class Workspace {
 
   // Every entity of a type that isn't deleted, oldest first.
   entities(type: string): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
-    const rows = this.db.selectObjects("select entity_id from entities where entity_type = ? and deleted = 0 order by created_seq", [type]);
-    return rows.map((r) => ({ id: r.entity_id as Bytes, ...this.entity(type, r.entity_id as Bytes)! }));
+    const out = new Map<string, { id: Bytes; fields: wire.Fields; deleted: false; conflict: boolean }>();
+    const rows = this.db.selectObjects(
+      `select e.entity_id, e.conflict, f.field, f.value from entities e left join fields f on f.entity_type = e.entity_type and f.entity_id = e.entity_id
+       where e.entity_type = ? and e.deleted = 0 order by e.created_seq`,
+      [type],
+    );
+    for (const r of rows) {
+      const k = wire.hex(r.entity_id as Bytes);
+      let e = out.get(k);
+      if (!e) out.set(k, (e = { id: r.entity_id as Bytes, fields: {}, deleted: false, conflict: !!r.conflict }));
+      if (r.field != null) e.fields[r.field as string] = wire.decode(r.value as Bytes).v;
+    }
+    return [...out.values()];
   }
 
   // Live transfers and income, oldest first.
@@ -358,7 +369,8 @@ export class Workspace {
 
   // ponytail: every question reads all live entries; a running total per account if workspaces grow large.
   context(): Context {
-    const on = (a: Bytes) => this.liveEntries().flatMap((e) => effects(e.type, e.fields).filter(([x]) => wire.equal(x, a)).map(([, n]) => ({ n, date: e.fields.date as string })));
+    let live: ReturnType<Workspace["liveEntries"]> | null = null; // once per context: each change gets a new one
+    const on = (a: Bytes) => (live ??= this.liveEntries()).flatMap((e) => effects(e.type, e.fields).filter(([x]) => wire.equal(x, a)).map(([, n]) => ({ n, date: e.fields.date as string })));
     return {
       account: (id) => this.entity("account", id),
       moved: (a) => on(a).reduce((sum, x) => sum + x.n, 0),
