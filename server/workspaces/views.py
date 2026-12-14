@@ -12,7 +12,7 @@ from nacl import hashlib as nacl_hashlib
 
 from accounts.devices import current_device
 from accounts.models import Device
-from accounts.views import require_recent_reauth
+from accounts.views import recently_reauthed, require_recent_reauth
 from ironbank import live, wire
 from ironbank.http import ApiError, api, error_response, field, from_ms
 from push.tasks import nudge_earners
@@ -53,21 +53,6 @@ def _only_own(request, entries):
             raise ApiError(400, "entry_rejected", "a device certifies only itself", index=i)
 
 
-# protocol.md, D6: inviting, removing a member, changing a role, rotating keys and revoking a device need a recent
-# password or passkey check.
-SENSITIVE_CONTROL = {"invite", "remove", "role", "define-role", "rotate", "revoke-device", "replace-keys"}
-
-
-def _require_reauth_for_sensitive(request, workspace, entries):
-    types = [wire.decode(e.body).get("type") for e in entries if e.kind == "control"]
-    # A rotation that's due (after someone left, was removed or lost a device) only protects, and earners' devices
-    # make it automatically, so it needs no fresh check. Only one, alone: a second in the batch wouldn't be due.
-    if types == ["rotate"] and wslog.current_state(workspace).rotation_due:
-        return
-    if SENSITIVE_CONTROL.intersection(types):
-        require_recent_reauth(request)
-
-
 def _entry_json(kind, signature, body, nonce=None, ciphertext=None) -> dict:
     """An entry as devices read it: bytes in base64url, and a change's body named envelope."""
     e = {"kind": kind, "signature": wire.b64e(bytes(signature))}
@@ -102,17 +87,24 @@ def create_household(request):
 
 @api(methods=("GET", "POST"))
 def workspace_log(request, workspace_id):
-    m = _membership(request, workspace_id)
+    _membership(request, workspace_id)
     if request.method == "POST":
         entries = [wslog.incoming(e) for e in field(request.data, "entries", list)]
         if not entries:
             raise ApiError(400, "missing_field", "entries is empty", field="entries")
         _only_own(request, entries)
-        _require_reauth_for_sensitive(request, m.workspace, entries)
         try:
             seqs = wslog.append(
-                workspace_id, entries, _wrapped(request.data), requester=request.user.id, device=request.session.get("device_id")
+                workspace_id,
+                entries,
+                _wrapped(request.data),
+                requester=request.user.id,
+                device=request.session.get("device_id"),
+                reauthed=recently_reauthed(request),
             )
+        except wslog.ReauthRequired:
+            require_recent_reauth(request)  # raises reauth_required
+            raise
         except wslog.Rejected as e:
             raise e.api_error() from e
         return {"seqs": seqs}

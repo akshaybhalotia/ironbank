@@ -231,8 +231,12 @@ def reauth(request):
     return {"ok": True}
 
 
+def recently_reauthed(request) -> bool:
+    return time.time() - request.session.get("reauth_at", 0) <= settings.REAUTH_WINDOW_SECONDS
+
+
 def require_recent_reauth(request):
-    if time.time() - request.session.get("reauth_at", 0) > settings.REAUTH_WINDOW_SECONDS:
+    if not recently_reauthed(request):
         raise ApiError(403, "reauth_required", "Confirm your password first.")
 
 
