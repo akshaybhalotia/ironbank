@@ -620,6 +620,8 @@ Accounts and what moves between them, in five pull requests, each merged before 
 | Reconciling | Tick off entries since the account last balanced; the app points at likely causes (an entry for exactly the difference, one for half of it, a possible duplicate, one dated after the statement). A difference nobody finds can be recorded as a correction, shown as one and not counted as spend. Editing an entry from before the account last balanced is allowed, and the account shows "Changed since it balanced" |
 | The Log | One list of everything that happened, newest first, with each entry's own date on its row. A dot marks what others did since you last opened it on this device. It holds everything in the household: entries, accounts, reconciling, members and roles; devices stay out, since they belong to an account. Filters by kind, account and person, and full-text search from one letter, in any script: exact matches first, then those with a word that starts with it, then those that contain it, newest first within each. Search covers notes, account names, people's names, kinds, and amounts by their digits ("590" finds ₹590.00). Case doesn't count; accents and vowel signs do. It runs on the device, so it works offline and the server never sees it |
 | A correction, later | Its account's page says it includes one, with the amount and date, and the next reconcile lists it, so it can be deleted once the cause turns up |
+| Entries before an account starts | Not allowed, and every device checks it: an entry can't be dated before the starting day of an account it touches, and an account's starting day can't move past its earliest entry. The starting day itself counts, since the starting balance is read from a statement or the bank's app that day. The date picker starts there (asked 2026-12-14) |
+| A long Log | The newest 100 rows, with "Show older" for 100 more. Search and the filters cover everything (asked 2026-12-14) |
 | Someone else changes or deletes your entry | Also a notification, with a phone alert. The server sees who made an entry and who changed it, not what changed, so the alert says only that one of your entries changed: "Someone changed one of your entries. Open ironbank to see which.", or "deleted". "Your entry" is one you added; accounts and reconciling send none |
 | A budget going over (step 3) | In the Log only |
 | How it's stored | Content rules version 2. Accounts are their own records; one with entries is closed, not deleted, and one with none can be deleted, from the first PR. Each entry is one change whose type is its kind, so the server keeps enforcing who may write what. Both sides of an entry are worked out on the device, never stored apart. Changing an entry's kind replaces it, pointing back to the old one |
@@ -633,6 +635,7 @@ Accounts and what moves between them, in five pull requests, each merged before 
 - **Fees, interest and cashback count:** the plan said they aren't counted as spend. They're now spends and refunds on a head, recorded from step 3, so every rupee that leaves comes from a head.
 - **The Log:** the agreed Log (spends under the day they happened) becomes one list of changes, newest first.
 - **Filters and search:** filters on the Log, and full-text search (not in the plan before), come in step 2 rather than with step 6's views. Saved views stay in step 6.
+- **Corrections move to PR 3,** with reconciling, the only way to make one (asked 2026-12-14). PR 2 is transfers, income, the Log and the alert.
 
 ### Defaults chosen while building
 
@@ -647,15 +650,25 @@ Accounts and what moves between them, in five pull requests, each merged before 
 - **The region's currency** comes from the browser's locale: its region's own code (`IN` → `INR`), or the euro for the euro countries. Where there's no single match, nothing is pre-filled.
 - **Names and symbols** of currencies come from the browser's currency data, in English: "Indian rupee", "US dollars", "₹", "A$". Rupees use Indian grouping; others use international grouping.
 - **Account calls need a connection:** they're refused offline, before anything is queued. A change already sent when the connection drops stays queued and goes out with the next sync, rather than being lost or made twice.
+- **Entries (PR 2):**
+  - a transfer's second amount (`amount_to`) is there only when the two accounts' currencies differ. 0 means none, since a field can't be removed once set and the wire format has no null;
+  - notes take up to 200 characters, counted in code points like names, and an empty note clears one;
+  - income records whose it is; that's checked against the members only when it's set, so a member who later leaves keeps their income, and it can still be edited.
+- **Balances are worked out, never stored:** the starting balance plus the account's live entries, each time Books, an account's page or a close needs one. A cached total could drift apart between devices for good.
+- **Who added an entry** is the author of its first accepted change on devices, and of its first stored change on the server, which keeps each change's `entity_id` for this. It decides "your entry" for the alert and the notification.
+- **The Log** is built on the device from every accepted change plus members joining, leaving, being removed and changing role. Rows are in the log's order, newest first, and each day heading comes from when the change was made. The dot counts from where this device last showed the Log. Names are each member's own; where someone hasn't set one, the server's username is shown with its "Username" tag, as in Members. Display-name changes stay out of the Log.
+- **Not in PR 2:**
+  - re-judging changes an older app marked as server problems (PR 1's note): an app from before PR 1's fix stops at the first earner's version 2 change, and every transfer comes after one, since its accounts must exist first;
+  - changing an entry's kind: it isn't drawn, so delete the entry and add it again.
 
 ### To check while building
 
 - **The rules version before the role check.** A device checks a change's role (rule 2) before its rules version, so an app that hasn't updated would skip a change a newer role allows (a spender's transfer) as the server misbehaving, instead of asking to be updated. The first PR checks the version first.
 - **Every PR that adds entity types or scopes raises the content-rules version** and the rule vectors. Otherwise an app from the PR before would judge the new types `unknown_entity_type` for good.
 - **A PR that makes an existing rule stricter** can't rely on the version a change carries, since a tampered app could claim an older one and be judged by looser rules. Either raise the server's `MIN_RULES_VERSION` to the new version, so older-labelled writes are refused (old apps can still read), or apply the stricter rule whatever version a change carries. The second is safe only when the rule depends on things only newer apps can make: PR 2's "no deleting an account with entries" is one, since an older app stops at the first entry it can't read. Version 2 only adds rules, so nothing needs it yet.
-- **The alert for a changed entry:** the server keeps each change's envelope, but has no column for its entity, so finding who made an entry needs one. It can't check content rules, so it may alert for a change that devices then ignore.
+- **The alert for a changed entry:** done in PR 2. The server keeps each change's `entity_id` (a migration fills it in for changes already stored), and the earliest change for an entity names who added it. It can't check content rules, so it may alert for a change that devices then ignore.
 - **The grant's writer:** any member may grant an account, so a grant written by a spender or viewer needs an own-only rule, like a member's display name. Test the rules-version fix against that case too.
-- **Text lengths:** name and note fields check their length the way devices do (in code points). The browser's `maxlength` counts an emoji as two, so it refuses names the rule allows. Done in PR 1 for account, household and display names; notes come with PR 2.
+- **Text lengths:** name and note fields check their length the way devices do (in code points). The browser's `maxlength` counts an emoji as two, so it refuses names the rule allows. Done in PR 1 for account, household and display names, and in PR 2 for notes.
 - **A new action** (beyond create, update and delete) would read as `malformed` on older apps, since `checkChange` checks actions before the rules version. A PR that adds one moves that check after the version check first.
 - **The burndown's colours** go through the chart palette check before PR 4 merges.
 
@@ -700,6 +713,54 @@ Accounts and what moves between them, in five pull requests, each merged before 
 - **Once in CI, then passing:** Firefox's "a second tab works through the first" failed with "this workspace can't be changed right now", during the hand-over between tabs. It's untouched here and passed on the other runs: likely a race in the hand-over (a hypothesis). Watch for it.
 - **On a real phone:** the Add button above the tabs, and the currency picker's list.
 
+
+### PR 2: transfers, income, the Log and the alert (as built)
+
+- **Content rules version 3** (`client/src/content.ts`):
+  - `transfer` and `income` are new;
+  - each entry is judged against the accounts as its place in the log finds them, through a context the workspace's copy provides;
+  - an account's rules move into one check on the account as the change leaves it, covering delete too;
+  - the account rules that depend on entries hold whatever version a change carries;
+  - `MAX_RULES_VERSION` is 3 on the server.
+- **Roles:** the spender preset gains transfers, on the server and on devices, so the rule vectors gained "a spender records a transfer". "Make a role" offers Transfers.
+- **Engine:**
+  - `addEntry`, `editEntry` and `deleteEntry`, for transfers and income, all needing a connection;
+  - `accountEntries`, `log` and `markLogSeen`;
+  - real balances in `accounts`;
+  - `listWorkspaces` gives what this user may write (`scopes`), so Add offers only that;
+  - a notification when someone else changes or deletes your entry, naming it.
+- **Server:** each change's `entity_id` (migration `0004`), and the `entry-changed` and `entry-deleted` alerts.
+- **Screens,** as agreed in "Agreed in step 2, part 2" and its continuation:
+  - **Add:** the list, offering only what your role may add. `N` opens it on Log and Books;
+  - **Transfer and Income:** one currency or two, editing and deleting;
+  - **an account's page:** its entries by date, with the starting balance as the oldest row, and Add with the account filled in;
+  - **the Log:** day headings, the dot, three filters, search (`/` on a laptop), and Show older;
+  - **Notifications:** the new rows, opening the Log at that change.
+- **Wording added while building,** agreed 2026-12-14:
+  - the spender role mentions transfers, in Members and when joining;
+  - Log rows for members: "Now Viewer, changed by you", "Left", "Removed by you";
+  - deleting income: "Its account's balance changes back";
+  - Add's Account line is "A new place money sits" until loans arrive;
+  - names the server supplied show "(username)" in pickers;
+  - on a phone, the forms open as sheets and the Log shows its three filters; Log rows use the shorter wording on a laptop too;
+  - the notice for changes that didn't count: "One of your changes wasn't allowed any more."
+
+**Verified (locally, in capped containers):**
+- the typecheck, including the test files;
+- unit tests: content rules version 3, including the stricter account rules against version 2 changes;
+- the server's tests for the rules version and the vectors, the alert, and the migration on a database that already had changes;
+- Ruff and ty;
+- the gallery's new pieces, in light and dark.
+
+**In CI** (PR #24):
+- lint, with the typecheck of the app and its tests, Ruff, ty and `uv audit`;
+- the server's tests, including the alert and the migration;
+- 43 engine and lying-server tests, including entries across devices: a spender's transfer, an earner's income, two currencies, refusals (before the start, the same account, a closed account, an account with entries), edits and deletes that notify whoever added the entry, the Log's rows, and a repeated create the Log ignores;
+- 45 browser tests in Chromium, Firefox and WebKit, including a transfer and income from Add, the Log's search and a filter, and an account's page. The usual 6 are skipped where the browser can't run them.
+- **Found by CI and fixed:** the engine test assumed a household's maker has no display name; making a household signs one.
+
+**Not yet verified:**
+- on a real phone: the Add list, the amount field, and the Log's filters.
 
 ## Tooling: uv and ty
 

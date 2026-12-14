@@ -196,7 +196,11 @@ The gallery shows each in every state, with its HTML.
 | Foot links | `.foot-links` of `button.link` | A page's quieter actions at its foot: Edit, Close, Delete | The main action |
 | Add | `.pill.fab` above the tabs on a phone; `.pill.add` in the heading row on a laptop | Adding from a list screen | More than one per screen |
 | Chips | `.chips` of `label` > native radio + `span` | Picking one of a few, as pills: an account's type | Long lists (use search) |
-| Search | `label.search` (icon and input); matches in `<mark>`, underlined in the accent | Finding one of many: a currency, and the Log from PR 2 | Picking from a few (use chips) |
+| Search | `label.search` (icon and input); matches in `<mark>`, underlined in the accent | Finding one of many: a currency, and the Log | Picking from a few (use chips) |
+| Add list | `.list.kinds` of `button.item`, each with `.ico.neutral`, its name and a one-line `.meta` | Add: every kind the role may add, the account itself last | Actions on one thing (use foot links) |
+| Entry amount | `label.amount-field` with `.cur` and `input.amt-big`, in Monaspace | The first field of a transfer or income | Amounts in a list (use `.amt`) |
+| Log rows | `.item.log-row` (a `button` when it opens an entry): `.face`, the entry, then what happened and who, and `.amt`; `.nd` for what's new, `.gone-amt` for a deleted entry's amount, `.tag` for a username | The Log | Lists of things that aren't changes (use `.list`) |
+| Filters | `.findbar`: the search, then `select.fchip`s (kind, account, person) | Narrowing the Log | Choosing a value in a form (use a field) |
 | Face and avatar | `.face` (a person, round), `.face.device`, `.avatar` (a workspace, rounded square) | Who or what a row is about | |
 | Tag | `.tag` | A small fact about a row: "You", "Username", "This one" | Status (use the row's text colour) |
 | Panel | `.panel`; `.matched` for an accent highlight | A block that stands out on the paper | Every block |
@@ -217,7 +221,7 @@ The gallery shows each in every state, with its HTML.
 ## Keyboard
 
 - `⌘K` (or `Ctrl K`) opens the command palette. It finds actions ("Add spend to Groceries") and places ("Groceries head"). Matches are underlined in the accent.
-- `N` adds a spend, `P` plans the next period, `I` invites someone (on Members), and `1` to `4` switch screens. Until spends arrive, `N` on Books adds an account.
+- `N` adds a spend, `P` plans the next period, `I` invites someone (on Members), and `1` to `4` switch screens. Until spends arrive, `N` on Log and Books opens the Add list.
 - `/` searches the Log.
 - In the palette and dialogs: `↑` `↓` to choose, `Enter` to run, `Esc` to close.
 - Every action with a key shows it next to its button or menu item.

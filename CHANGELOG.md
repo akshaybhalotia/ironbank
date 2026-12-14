@@ -1,5 +1,8 @@
 - Unreleased
 
+  - **Transfers and income, the second part of step 2:** Add lists what your role may add. Transfers move money between two accounts, in one currency or two, and spenders can record them; income goes into an account and records whose it is. Each can be edited or deleted, and an account's page lists its entries. An account with entries can't be deleted, and a closed one takes no entries.
+  - **The Log:** everything in a workspace, newest first, with a dot for what others did since you last looked. Filter by kind, account and person, and search from one letter, in any script, on the device.
+  - **Someone else changes or deletes your entry:** a notification names it, and a phone alert says only that one of your entries changed, since the server can't read which.
   - **Accounts, the first part of step 2:** Books lists a workspace's accounts by currency, held and owed apart, with totals. Add one with its balance on the day you start, in any currency the browser knows; edit, close at a zero balance, reopen, or delete one that has no entries; name your own types. Each workspace picks its main currency when it's first needed. Accounts need a connection.
   - **Icons are Lucide's** (ISC), from npm, but the marigold.
   - **Fix:** an app that hasn't updated now asks to be updated when a change under newer rules arrives, instead of taking it for the server misbehaving. It checks the rules version before the author's role.

@@ -47,7 +47,7 @@
 
 ## About The Project
 
-> **Status:** in development. Step 1 is built: the server, the app's engine and its screens for accounts, devices, households and members. Step 2 is under way: Books has accounts and each workspace's main currency; transfers, the Log, reconciling and loans come next. Nothing is released.
+> **Status:** in development. Step 1 is built: the server, the app's engine and its screens for accounts, devices, households and members. Step 2 is under way: Books has accounts and each workspace's main currency, with transfers and income between them, and the Log lists everything with filters and search; reconciling, loans and a member's account a household can use come next. Nothing is released.
 
 ironbank keeps a household's money in one place:
 - **Accounts,** reconciled with the bank.
