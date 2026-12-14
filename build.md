@@ -800,3 +800,20 @@ A pull request of its own, alongside step 2.
   - the server's tests;
   - the boot job: the runtime image starts with the packages uv installed;
   - 40 engine and lying-server tests, and 39 browser tests (the usual 6 skipped).
+
+## Python 3.15 and Node 26
+
+A pull request of its own, taking Dependabot's #20 and #23 together (asked 2026-12-14: upgrade now).
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Python | 3.15, in the build and runtime images. `requires-python` and Ruff's `target-version` follow. Django supports 3.15 from 6.1.3; we're on 6.1.4 |
+| Node | 26 everywhere: the Dockerfile's app build, `bin/npm`, `bin/e2e` and `engines`, with `@types/node` 26, so the app is built, typed and tested on the same Node. Dependabot had moved only the Dockerfile |
+| With them | Litestream 0.5.20 (bug fixes to compaction, restore in follow mode and the WAL across restarts), Delius 5.3.1 and Playwright 1.66.0 |
+
+### Verified
+
+- **The lock:** the same versions; only the Python 3.14 wheels left `server/uv.lock`.
+- **Locally, on the new images:** `bin/lint` in full (Ruff, ty, `uv audit`, Django's deployment checks, both typechecks, npm audit), 121 server tests (1 skipped: the Valkey one), and 68 of the app's unit tests (the 43 skipped need a server, and run in CI).
