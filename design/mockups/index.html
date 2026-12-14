@@ -463,6 +463,23 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 .tip .amt { color:var(--ink); }
 .chart > .link { font-size:14px; margin-top:6px; }
 .next-t { color: var(--acc-ink); }
+
+/* step 2, part 4, continued */
+.toggle.off { background:var(--line); }
+.toggle.off::after { right:auto; left:3px; }
+.f.tog { align-items:center; }
+.sel { display:inline-flex; align-items:center; gap:2px; margin-left:8px; padding:1px 6px 1px 10px; border-radius:999px; background:var(--soft); font-size:14px; color:var(--ink); }
+.chart-t { margin:0 0 8px; font-size:14px; color:var(--ink-2); }
+.numbers { max-height:480px; overflow:auto; margin-top:8px; }
+.numbers table { border-collapse:collapse; width:100%; font-size:12px; }
+.numbers th { position:sticky; top:0; background:var(--sheet); text-align:right; font-weight:600; color:var(--ink-2); padding:6px 5px; border-bottom:1px solid var(--line); }
+.numbers td { text-align:right; font-family:var(--mono); padding:6px 5px; border-bottom:1px solid var(--rule); white-space:nowrap; }
+.numbers th:nth-child(-n+2), .numbers td:nth-child(-n+2) { text-align:left; }
+.numbers td:nth-child(2) { font-family:var(--body); }
+.numbers tr.now-r td { background:var(--acc-soft); }
+.row-l.wrap { flex-wrap:wrap; }
+.row-l.wrap .pill, .pill.nw { white-space:nowrap; }
+.phone.tall { height:auto; min-height:740px; }
 </style>
 </head>
 <body data-accent="marigold">
@@ -2509,6 +2526,166 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
     </div>
   </div>
 </figure>
+<div class="board-h"><h2>Agreed in step 2, part 4, continued</h2><p>What the fourth pull request also needs, with your answers (2026-12-14): a loan's page before EMIs can be recorded, its numbers as a table, the form with how often EMIs fall due and the rate's period, a loan already running with the lender's EMI, changing the terms from an EMI you pick, and a loan with no EMIs. Amounts are worked out to the paisa. The two loan types are already drawn in part 1's "Add an account".</p></div>
+<figure>
+  <figcaption><b>Phone: a loan's page, before EMIs can be recorded</b><span>Until step 3 records EMIs, what's left falls only with part-payments, so the solid line stays flat between them, and nothing says "paid" or "ahead" (question 1). The text says what the part-payments did, from the plan. "Record a part-payment" opens Transfer with Car loan filled in, for anyone who records transfers; on a loan given it reads "Record money back" (question 5). The next EMI's split comes from the plan, with the part-payments taken off.</span></figcaption>
+  <div class="phone tall">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain">
+      <span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span>
+      <h2 class="title">Car loan</h2>
+      <p class="lede">Loan taken. 9.00% a year, 60 EMIs of ₹12,455.01 from Jan 2026</p>
+      <p class="big-amt">₹5,50,000.00 <span class="big-sub">left</span></p>
+      <div class="row-l wrap"><button class="pill">Record a part-payment</button><button class="pill quiet">Reconcile</button></div>
+      <p class="body-t">12 of 60 EMIs due so far. A ₹50,000.00 part-payment in June brings the last EMI to Jul 2030, five months early.</p>
+      <div class="chart">
+        <p class="chart-t">EMIs can't be recorded yet, so this line moves only with part-payments.</p>
+        <div class="legend"><span><i class="k-act"></i>Left to pay</span><span><i class="k-plan"></i>Planned</span></div>
+        <div class="plot"><svg class="burn" viewBox="0 0 340 200" role="img" aria-label="What's left of Car loan, planned against recorded"><g class="grid"><path d="M66 172.0H330" /><path d="M66 118.7H330" /><path d="M66 65.3H330" /><path d="M66 12.0H330" /></g><g class="axis"><text x="60" y="176.0" text-anchor="end">₹0</text><text x="60" y="122.7" text-anchor="end">₹2,00,000</text><text x="60" y="69.3" text-anchor="end">₹4,00,000</text><text x="60" y="16.0" text-anchor="end">₹6,00,000</text><text x="66.0" y="192" text-anchor="start">Jan 2026</text><text x="171.6" y="192" text-anchor="middle">2028</text><text x="330.0" y="192" text-anchor="end">Dec 2030</text></g><path class="plan" d="M66.0 12.0 L70.4 14.1 L74.8 16.3 L79.2 18.4 L83.6 20.6 L88.0 22.8 L92.4 25.0 L96.8 27.2 L101.2 29.4 L105.6 31.7 L110.0 33.9 L114.4 36.2 L118.8 38.5 L123.2 40.9 L127.6 43.2 L132.0 45.5 L136.4 47.9 L140.8 50.3 L145.2 52.7 L149.6 55.1 L154.0 57.6 L158.4 60.1 L162.8 62.5 L167.2 65.0 L171.6 67.6 L176.0 70.1 L180.4 72.6 L184.8 75.2 L189.2 77.8 L193.6 80.4 L198.0 83.1 L202.4 85.7 L206.8 88.4 L211.2 91.1 L215.6 93.8 L220.0 96.5 L224.4 99.3 L228.8 102.1 L233.2 104.9 L237.6 107.7 L242.0 110.5 L246.4 113.4 L250.8 116.3 L255.2 119.2 L259.6 122.1 L264.0 125.0 L268.4 128.0 L272.8 131.0 L277.2 134.0 L281.6 137.1 L286.0 140.1 L290.4 143.2 L294.8 146.3 L299.2 149.4 L303.6 152.6 L308.0 155.8 L312.4 159.0 L316.8 162.2 L321.2 165.4 L325.6 168.7 L330.0 172.0"/><path class="actual" d="M66.0 12.0 L70.4 12.0 L74.8 12.0 L79.2 12.0 L83.6 12.0 L88.0 12.0 L92.4 12.0 L96.8 25.3 L101.2 25.3 L105.6 25.3 L110.0 25.3 L114.4 25.3 L118.8 25.3"/><circle class="now" cx="118.8" cy="25.3" r="4.5"/><text class="dl" x="265.6" y="114.1">Planned</text></svg></div>
+        <button class="link">Show the numbers</button>
+      </div>
+      <div class="fieldset" style="margin-top:16px">
+        <div class="f"><span>Next EMI, 5 Jan</span><span class="amt">₹12,455.01</span></div>
+        <div class="f"><span>Principal, then interest</span><span class="amt">₹9,093.44 + ₹3,361.57</span></div>
+      </div>
+      <p class="day">20 Jun</p>
+      <div class="diary"><div class="entry"><span class="ico neutral"><svg><use href="#swap"/></svg></span><span><span class="what">From Savings</span><br><span class="meta">Transfer, not spend. By you</span></span><span class="amt ">₹50,000.00</span></div></div>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: "Show the numbers"</b><span>The chart's numbers as a table, one row per EMI, all 60 of them; it scrolls. The plan's EMI, principal, interest and what it leaves, then what's actually left on that day, up to today. Today's row is marked. On a phone the table scrolls sideways, with the first two columns kept in view.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">P</span><span>Personal<small>Just you</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner">
+      <div class="head-row"><div><h2 class="title">Car loan</h2><p class="lede">Loan taken. 9.00% a year, 60 EMIs of ₹12,455.01 from Jan 2026</p></div><button class="pill nw">Record a part-payment</button></div>
+      <div class="chart">
+        <p class="chart-t">EMIs can't be recorded yet, so this line moves only with part-payments.</p>
+        <button class="link">Hide the numbers</button>
+        <div class="numbers"><table>
+          <thead><tr><th>EMI</th><th>Due</th><th>Amount</th><th>Principal</th><th>Interest</th><th>Planned left</th><th>Left</th></tr></thead>
+          <tbody><tr><td>1</td><td>5 Jan 2026</td><td>₹12,455.01</td><td>₹7,955.01</td><td>₹4,500.00</td><td>₹5,92,044.99</td><td>₹6,00,000.00</td></tr><tr><td>2</td><td>5 Feb 2026</td><td>₹12,455.01</td><td>₹8,014.67</td><td>₹4,440.34</td><td>₹5,84,030.32</td><td>₹6,00,000.00</td></tr><tr><td>3</td><td>5 Mar 2026</td><td>₹12,455.01</td><td>₹8,074.78</td><td>₹4,380.23</td><td>₹5,75,955.54</td><td>₹6,00,000.00</td></tr><tr><td>4</td><td>5 Apr 2026</td><td>₹12,455.01</td><td>₹8,135.34</td><td>₹4,319.67</td><td>₹5,67,820.20</td><td>₹6,00,000.00</td></tr><tr><td>5</td><td>5 May 2026</td><td>₹12,455.01</td><td>₹8,196.36</td><td>₹4,258.65</td><td>₹5,59,623.84</td><td>₹6,00,000.00</td></tr><tr><td>6</td><td>5 Jun 2026</td><td>₹12,455.01</td><td>₹8,257.83</td><td>₹4,197.18</td><td>₹5,51,366.01</td><td>₹6,00,000.00</td></tr><tr><td>7</td><td>5 Jul 2026</td><td>₹12,455.01</td><td>₹8,319.76</td><td>₹4,135.25</td><td>₹5,43,046.25</td><td>₹5,50,000.00</td></tr><tr><td>8</td><td>5 Aug 2026</td><td>₹12,455.01</td><td>₹8,382.16</td><td>₹4,072.85</td><td>₹5,34,664.09</td><td>₹5,50,000.00</td></tr><tr><td>9</td><td>5 Sep 2026</td><td>₹12,455.01</td><td>₹8,445.03</td><td>₹4,009.98</td><td>₹5,26,219.06</td><td>₹5,50,000.00</td></tr><tr><td>10</td><td>5 Oct 2026</td><td>₹12,455.01</td><td>₹8,508.37</td><td>₹3,946.64</td><td>₹5,17,710.69</td><td>₹5,50,000.00</td></tr><tr><td>11</td><td>5 Nov 2026</td><td>₹12,455.01</td><td>₹8,572.18</td><td>₹3,882.83</td><td>₹5,09,138.51</td><td>₹5,50,000.00</td></tr><tr class="now-r"><td>12</td><td>5 Dec 2026</td><td>₹12,455.01</td><td>₹8,636.47</td><td>₹3,818.54</td><td>₹5,00,502.04</td><td>₹5,50,000.00</td></tr><tr><td>13</td><td>5 Jan 2027</td><td>₹12,455.01</td><td>₹8,701.24</td><td>₹3,753.77</td><td>₹4,91,800.80</td><td><span class="dim-t">–</span></td></tr></tbody>
+        </table></div>
+      </div>
+    </div></section>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: adding a loan, with how often and the rate's period</b><span>Your note (question 7): how often EMIs fall due, the rate's period, and the tenure's unit, each a choice beside its number. The defaults are every month, a year and months; the number of EMIs is the tenure divided by how often, and must come out whole. When the rate's period and the EMI's differ, a choice says how one becomes the other (question 8): in proportion by default, or compounded (0.7207% a month for 9% a year). "Paid back in EMIs" is on; off, the loan has no schedule (question 3). "EMI" is the word whatever the period (question 9).</span></figcaption>
+  <div class="phone tall">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain">
+      <h2 class="title center">Add a loan taken</h2>
+      <div class="fieldset" style="margin-top:16px">
+        <label class="tf"><span>Name</span><span class="val">Car loan</span></label>
+        <label class="tf"><span>Amount borrowed</span><span class="val amt-l">₹6,00,000.00</span></label>
+        <div class="f tog"><span>Paid back in EMIs</span><span class="toggle" role="img" aria-label="On"></span></div>
+        <label class="tf"><span>Rate</span><span class="val">9.00%<span class="sel">a year<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>An EMI every</span><span class="val">1<span class="sel">month<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>Tenure</span><span class="val">5<span class="sel">years<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>First EMI</span><span class="val">5 Jan 2026</span></label>
+        <label class="tf"><span>Owed on the day you start</span><span class="val amt-l">₹6,00,000.00</span></label>
+        <label class="tf"><span>That day</span><span class="val">1 Jan 2026</span></label>
+      </div>
+      <p class="sub-h">From a yearly rate to a monthly EMI</p>
+      <div class="seg side-seg"><label><input type="radio" name="l-split" checked><span>In proportion</span></label><label><input type="radio" name="l-split"><span>Compounded</span></label></div>
+      <p class="help">9.00% a year is 0.75% a month, as most lenders in India work it out.</p>
+      <div class="matched"><p>60 EMIs of <b class="amt">₹12,455.01</b>, every month, from the rate and tenure. <button class="link">Change</button></p></div>
+      <button class="pill save">Add loan</button>
+    </div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a loan already running, with the lender's EMI</b><span>Added on 1 Dec 2026, four years in. "Change" turned the EMI into a field: the rate and tenure give ₹34,712.93, the lender charges ₹34,714.00, and the plan follows what you type. "Owed on the day you start" comes from the plan: what's left after the 56 EMIs due before that day. Change it to match the lender's statement. The chart's real line starts on 1 Dec 2026; the plan covers the whole loan.</span></figcaption>
+  <div class="phone tall">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain">
+      <h2 class="title center">Add a loan taken</h2>
+      <div class="fieldset" style="margin-top:16px">
+        <label class="tf"><span>Name</span><span class="val">Home loan</span></label>
+        <label class="tf"><span>Amount borrowed</span><span class="val amt-l">₹40,00,000.00</span></label>
+        <label class="tf"><span>Rate</span><span class="val">8.50%<span class="sel">a year<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>An EMI every</span><span class="val">1<span class="sel">month<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>Tenure</span><span class="val">20<span class="sel">years<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>First EMI</span><span class="val">5 Apr 2022</span></label>
+        <label class="tf focus"><span>EMI</span><span class="val amt-l">₹34,714.00</span></label>
+      </div>
+      <p class="help">From the rate and tenure: ₹34,712.93. Type the lender's, and the plan follows it.</p>
+      <div class="fieldset" style="margin-top:12px">
+        <label class="tf"><span>Owed on the day you start</span><span class="val amt-l">₹35,63,307.84</span></label>
+        <label class="tf"><span>That day</span><span class="val">1 Dec 2026</span></label>
+      </div>
+      <p class="help">From the schedule. Change it to match the lender's statement.</p>
+      <div class="matched"><p>240 EMIs; the last, ₹34,043.06, on 5 Mar 2042.</p></div>
+      <button class="pill save">Add loan</button>
+    </div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: changing the terms from an EMI</b><span>From Edit on the loan's page (question 4). The new terms apply from the EMI you pick, starting from what the plan leaves then; earlier EMIs keep the old terms. The EMI is filled in to keep the last one on 5 Mar 2042; type the lender's instead, and the end moves. Picking the first EMI corrects the terms from the start. The Log shows the change, with the old terms.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span><h2 class="title">Home loan</h2><p class="big-amt">₹35,63,307.84</p></div>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Change the terms</h2>
+      <div class="fieldset" style="margin-top:14px">
+        <label class="tf"><span>From the EMI on</span><span class="val">5 Jan 2027<span class="sel">58 of 240<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <div class="f"><span>Left then, from the plan</span><span class="amt">₹35,53,833.94</span></div>
+        <label class="tf focus"><span>Rate</span><span class="val">8.75%<span class="sel">a year<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>An EMI every</span><span class="val">1<span class="sel">month<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>EMI</span><span class="val amt-l">₹35,237.14</span></label>
+      </div>
+      <p class="help">Keeps the last EMI on 5 Mar 2042. Type the lender's EMI instead, and the end moves.</p>
+      <button class="pill wide">Change terms</button>
+    </div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: adding a loan given, with no EMIs</b><span>Loan given, with "Lent to" (any name you type) above the amount; the name fills in from it until you change it. "Paid back in EMIs" is off, so the terms are hidden and the loan has no schedule (question 3). On, it's the same form as a loan taken.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain">
+      <h2 class="title center">Add a loan given</h2>
+      <div class="fieldset" style="margin-top:16px">
+        <label class="tf"><span>Lent to</span><span class="val">Friend</span></label>
+        <label class="tf"><span>Name</span><span class="val">Lent to Friend</span></label>
+        <label class="tf"><span>Amount lent</span><span class="val amt-l">₹40,000.00</span></label>
+        <div class="f tog"><span>Paid back in EMIs</span><span class="toggle off" role="img" aria-label="Off"></span></div>
+        <label class="tf"><span>Owed to you on the day you start</span><span class="val amt-l">₹40,000.00</span></label>
+        <label class="tf"><span>That day</span><span class="val">2 Nov 2026</span></label>
+      </div>
+      <button class="pill save">Add loan</button>
+    </div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a loan with no schedule</b><span>What's left and its entries, like any account, with no plan and no chart. Money back is a transfer out of the loan; "Record money back" opens Transfer with it filled in. Edit can add EMIs later.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain">
+      <span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span>
+      <h2 class="title">Lent to Friend</h2>
+      <p class="lede">Loan given to Friend. No schedule. Not reconciled yet</p>
+      <p class="big-amt">₹25,000.00 <span class="big-sub">left</span></p>
+      <div class="row-l wrap"><button class="pill">Record money back</button><button class="pill quiet">Reconcile</button></div>
+      <p class="small-note">No EMIs, so there's no plan to chart. Edit can add them.</p>
+      <p class="day">1 Dec</p>
+      <div class="diary"><div class="entry"><span class="ico neutral"><svg><use href="#swap"/></svg></span><span><span class="what">To Savings</span><br><span class="meta">Transfer, not spend. By you</span></span><span class="amt ">₹15,000.00</span></div></div>
+      <p class="day">2 Nov</p>
+      <div class="diary"><div class="entry"><span class="ico neutral"><svg><use href="#loan"/></svg></span><span><span class="what">Starting balance</span><br><span class="meta">Its history starts here</span></span><span class="amt ">₹40,000.00</span></div></div>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
 <div class="board-h"><h2>Agreed in step 2, part 5: a member's account Home can use</h2><p>A member lets a household use one of their personal accounts. The household sees only its name and what it records with it. In step 2 that's transfers, like topping up the joint account; paying spends from it comes in step 3.</p></div>
 <figure>
   <figcaption><b>Phone: letting Home use an account</b><span>From the account's page in your personal workspace. Any member can do this, for their own accounts only.</span></figcaption>
