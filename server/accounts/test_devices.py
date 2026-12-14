@@ -110,7 +110,9 @@ class DeviceTests(TestCase):
             name="Phone",
         )
         revoke = self.owner.control(ws, "revoke-device", device_id=phone.device_id.bytes, lost=False)
-        self.assertEqual(post(self.phone, f"workspaces/{ws}/log", {"entries": [cert]}).status_code, 200, "a device certifies itself")
+        self.assertEqual(
+            post(self.phone, f"workspaces/{ws}/log", {"entries": [cert]}).status_code, 200, "a device certifies itself"
+        )
         r = post(self.laptop, f"workspaces/{ws}/log", {"entries": [revoke]})
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(self.phone.get("/api/v1/me").json()["error"], "device_revoked")

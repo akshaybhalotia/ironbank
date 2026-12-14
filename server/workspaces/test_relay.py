@@ -315,12 +315,12 @@ class StreamTests(TransactionTestCase):
                 c = self.client_class()
                 post(c, "signup", owner.signup_payload())
 
-                async def frames_after_ending():
+                async def frames_after_ending(c=c, end=end, owner=owner):
                     ac = AsyncClient()
                     ac.cookies = c.cookies
                     it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()  # ty: ignore[missing-attribute]
                     await asyncio.wait_for(it.__anext__(), 5)  # the opening frame
-                    await sync_to_async(end)(owner)  # noqa: B023: awaited within this pass of the loop
+                    await sync_to_async(end)(owner)
                     with self.assertRaises(StopAsyncIteration):
                         await asyncio.wait_for(it.__anext__(), 5)  # checked again within a poll
 
