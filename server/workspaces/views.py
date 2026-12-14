@@ -1,10 +1,12 @@
 """Workspace logs: create a household, append entries, read them back with your wrapped keys."""
 
 import uuid
+from types import SimpleNamespace
 from datetime import timedelta
 
 from asgiref.sync import sync_to_async
 from django.conf import settings
+from django.contrib.auth import get_user
 from django.db import IntegrityError, transaction
 from django.http import Http404, StreamingHttpResponse
 from django.utils import timezone
@@ -392,9 +394,11 @@ async def stream(request):
 
     @sync_to_async
     def still_allowed():
-        # The middleware checks every request, and a stream is one long request: so it's checked again as it runs.
+        # The middleware checks every request, and a stream is one long request: so it's checked again as it runs. The
+        # session is read afresh: signed out, expired, or ended by a password change elsewhere.
+        now = get_user(SimpleNamespace(session=type(request.session)(session_key)))
         revoked = Device.objects.filter(id=device_id, revoked_at__isnull=False).exists()
-        return request.session.exists(session_key) and not revoked
+        return now.is_authenticated and now.pk == user.pk and not revoked
 
     response = StreamingHttpResponse(live.stream(user.id, still_allowed), content_type="text/event-stream")
     response["Cache-Control"] = "no-cache"
