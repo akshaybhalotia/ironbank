@@ -622,6 +622,10 @@ Accounts and what moves between them, in five pull requests, each merged before 
 | A correction, later | Its account's page says it includes one, with the amount and date, and the next reconcile lists it, so it can be deleted once the cause turns up |
 | Entries before an account starts | Not allowed, and every device checks it: an entry can't be dated before the starting day of an account it touches, and an account's starting day can't move past its earliest entry. The starting day itself counts, since the starting balance is read from a statement or the bank's app that day. The date picker starts there (asked 2026-12-14) |
 | A long Log | The newest 100 rows, with "Show older" for 100 more. Search and the filters cover everything (asked 2026-12-14) |
+| An unfinished reconcile | Its ticks are kept on this device until it balances; nothing is shared before then (asked 2026-12-14) |
+| Undoing a reconcile | Not in PR 3: a reconcile can't be undone, and the next one takes over from it (asked 2026-12-14) |
+| Corrections and alerts | Someone else deleting your correction sends no alert: it's part of reconciling, which sends none. The Log's dot shows it (asked 2026-12-14) |
+| Changing a correction | Delete only: it's the difference on the day, so changing it means reconciling again (asked 2026-12-14) |
 | Someone else changes or deletes your entry | Also a notification, with a phone alert. The server sees who made an entry and who changed it, not what changed, so the alert says only that one of your entries changed: "Someone changed one of your entries. Open ironbank to see which.", or "deleted". "Your entry" is one you added; accounts and reconciling send none |
 | A budget going over (step 3) | In the Log only |
 | How it's stored | Content rules version 2. Accounts are their own records; one with entries is closed, not deleted, and one with none can be deleted, from the first PR. Each entry is one change whose type is its kind, so the server keeps enforcing who may write what. Both sides of an entry are worked out on the device, never stored apart. Changing an entry's kind replaces it, pointing back to the old one |
@@ -710,7 +714,7 @@ Accounts and what moves between them, in five pull requests, each merged before 
   - Fixed in the app: until a response brings a token, its requests go one at a time. A unit test holds it, and fails on the old code.
 
 **Not yet verified:**
-- **Once in CI, then passing:** Firefox's "a second tab works through the first" failed with "this workspace can't be changed right now", during the hand-over between tabs. It's untouched here and passed on the other runs: likely a race in the hand-over (a hypothesis). Watch for it.
+- **Once in CI, then passing:** Firefox's "a second tab works through the first" failed with "this workspace can't be changed right now", during the hand-over between tabs. It's untouched here and passed on the other runs: likely a race in the hand-over (a hypothesis). Watch for it. **Found in PR 3:** not the hand-over, but a refresh taking a just-made household for gone; fixed there.
 - **On a real phone:** the Add button above the tabs, and the currency picker's list.
 
 
@@ -761,6 +765,39 @@ Accounts and what moves between them, in five pull requests, each merged before 
 
 **Not yet verified:**
 - on a real phone: the Add list, the amount field, and the Log's filters.
+
+### PR 3: reconciling and corrections (as built)
+
+- **Content rules version 4** (`client/src/content.ts`): `correction` (fixed fields, deleted rather than changed) and `reconcile` (fixed, never deleted; its ticked entries must be live and on its account). `MAX_RULES_VERSION` is 4. Earners already have every scope.
+- **How reconciling works:**
+  - a reconcile is saved only once it balances, with the statement's day, the bank's balance and the entries ticked;
+  - the next one starts from the starting balance plus every entry ticked so far, as ironbank holds them now, so an edit to an old entry shows as a difference;
+  - an entry left unticked (not on that statement yet) shows up next time;
+  - "Changed since it balanced" means the last reconcile's numbers no longer add up, or an entry dated before its statement's day was added afterwards. It's worked out on read;
+  - the next reconcile names what changed: each ticked entry edited or deleted since (by what it adds to the account, with who and when), each entry dated before the statement but added afterwards, and a changed starting balance. When those changes are exactly the difference, it says so, so a mistaken edit isn't covered with a correction (asked 2026-12-14);
+  - saving drops ticks for entries no longer on the account, and re-checks that it still balances; recording a correction saves the reconcile with it;
+  - the likely causes, most particular first: an entry dated after the statement for the difference, a duplicate, an entry for exactly the difference (tick or untick it), and one for half of it the other way round (`client/src/reconcile.ts`, unit-tested).
+- **Engine:** `reconcileView`, `saveReconcile`, `saveReconcileDraft` (a device table, `reconcile_drafts`), and each account's `balancedOn`, `changedSince` and `corrections`. Corrections go through `addEntry` and `deleteEntry`.
+- **Screens,** as agreed in "Agreed in step 2, part 3" and its continuation: Reconcile (a route under the account), Balanced, recording and deleting a correction, each account's status in Books and on its page, and reconciles and corrections in the Log.
+- **Wording added while building,** agreed 2026-12-14: the likely causes the drawings didn't show (a duplicate, exactly the difference either way, half of it), corrections when the bank shows less and for a card or loan, the "Changed since it balanced" panel, "Corrections" in the Log's filter, and the small lines; and the behaviour that a correction saves its reconcile, an entry ticked stays ticked, and the bank's day and balance are typed into the summary card.
+
+**Verified (locally, in capped containers):**
+- the typecheck, including the test files;
+- unit tests: content rules version 4, and the reconcile maths and likely causes;
+- the server's tests for the rules version;
+- the gallery's reconcile pieces, in light and dark.
+
+**Found by CI, fixed here, and older than this pull request:** Chromium's "a second tab works through the first" failed with "this workspace can't be changed right now", as Firefox's had once in PR 1. The cause, read in the code and reproduced by an engine test that fails on the old code: a refresh of the workspace list that asked just before a household was made, and heard back just after, took the new household for gone, so its name and the maker's display name were refused. A refresh now skips workspaces this device added after it asked for its list.
+
+**In CI** (PR #26):
+- lint, with the typecheck of the app and its tests, Ruff, ty and `uv audit`;
+- the server's tests;
+- 45 engine and lying-server tests, including reconciling (a first reconcile, the next one's starting point, "Changed since it balanced" and the changes it names, corrections, stale ticks dropped, a spender refused) and the refresh race;
+- 48 browser tests in Chromium, Firefox and WebKit, including reconciling to balanced and a correction recorded and deleted. The usual 6 are skipped where the browser can't run them.
+- **Found by CI and fixed:** an inline style the app's CSP blocks (the gallery test caught it), and a change's kind overwritten by an income entry's own.
+
+**Not yet verified:**
+- on a real phone: ticking, and typing the bank's balance.
 
 ## Tooling: uv and ty
 

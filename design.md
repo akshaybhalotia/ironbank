@@ -201,6 +201,11 @@ The gallery shows each in every state, with its HTML.
 | Entry amount | `label.amount-field` with `.cur` and `input.amt-big`, in Monaspace | The first field of a transfer or income | Amounts in a list (use `.amt`) |
 | Log rows | `.item.log-row` (a `button` when it opens an entry): `.face`, the entry, then what happened and who, and `.amt`; `.nd` for what's new, `.gone-amt` for a deleted entry's amount, `.tag` for a username | The Log | Lists of things that aren't changes (use `.list`) |
 | Filters | `.findbar`: the search, then `select.fchip`s (kind, account, person) | Narrowing the Log | Choosing a value in a form (use a field) |
+| Reconcile summary | `.rec-sum`: what the bank says (a date and an amount), the base plus what's ticked, and Apart (`.amt.over` until it's zero) | The top of a reconcile | Totals in Books (use `.totals`) |
+| Likely cause | `.cause`, in the accent tint, with one `button.link` action | One cause or note that needs a look: a reconcile's likely cause, an account's correction | Errors (use `.error`) |
+| Tick rows | `label.check.tickrow` (native checkbox, the entry and its date, and `.amt`); `.muted` after the statement | Ticking entries off a statement | Settings (use `.check`) |
+| Balanced | `.balanced` with a `.stamp` and `.eq` rows | When a reconcile's two figures agree | Other confirmations |
+| Accent status | `.next-t` | "Changed since it balanced", in an account's line | Errors or warnings |
 | Face and avatar | `.face` (a person, round), `.face.device`, `.avatar` (a workspace, rounded square) | Who or what a row is about | |
 | Tag | `.tag` | A small fact about a row: "You", "Username", "This one" | Status (use the row's text colour) |
 | Panel | `.panel`; `.matched` for an accent highlight | A block that stands out on the paper | Every block |
