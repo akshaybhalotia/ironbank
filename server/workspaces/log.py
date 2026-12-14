@@ -56,9 +56,9 @@ def incoming(data) -> Incoming:
     raise ApiError(400, "bad_field", "kind must be control or change", field="kind")
 
 
-# protocol.md, D6: inviting, removing a member, changing a role, rotating keys and revoking a device need a recent
-# password or passkey check.
-SENSITIVE_CONTROL = {"invite", "remove", "role", "define-role", "rotate", "revoke-device", "replace-keys"}
+# protocol.md, D6: inviting, removing a member, leaving, changing a role, rotating keys and revoking a device need a
+# recent password or passkey check.
+SENSITIVE_CONTROL = {"invite", "remove", "leave", "role", "define-role", "rotate", "revoke-device", "replace-keys"}
 
 
 class ReauthRequired(Exception):

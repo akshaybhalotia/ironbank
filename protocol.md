@@ -77,7 +77,7 @@ Required within the last 5 minutes for:
 - revoking a device;
 - viewing or replacing the recovery code;
 - changing the password;
-- removing a member or changing a role;
+- removing a member, leaving a shared workspace (since 2026-12-14), or changing a role;
 - rotating keys, unless a rotation is due (see [Key rotation](#key-rotation));
 - deleting a workspace.
 
@@ -622,7 +622,7 @@ What only a device can see after decrypting (a change that didn't count, a store
   - revoking a device;
   - viewing or replacing the recovery code;
   - changing the password;
-  - removing a member or changing a role;
+  - removing a member, leaving a shared workspace, or changing a role;
   - rotating keys, unless a rotation is due (cancelling an invite needs no check either: it only takes access away);
   - deleting a workspace.
 - **The app lock** (an optional PIN or passkey prompt) only hides the app until you get past it. It doesn't encrypt anything.
