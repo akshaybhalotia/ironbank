@@ -49,3 +49,24 @@ test("an entity's history is read through its index, not a scan of every change"
   for (const q of seen) assert.match(JSON.stringify(select(`explain query plan ${q}`, ["transfer", id, 1].slice(0, (q.match(/\?/g) ?? []).length))), /USING INDEX changes_by_entity/, q);
 });
 
+test("entities: one query per type, with each one's fields, oldest first, and none deleted", async () => {
+  const db = (await (await openStorage(false)).open("ws-entities", false, WORKSPACE_SCHEMA)) as any;
+  const ws = new Workspace(new Uint8Array(16), db, null);
+  const put = (n: number, seq: number, deleted: number, fields: wire.Fields) => {
+    const id = new Uint8Array(16).fill(n);
+    db.exec({ sql: "insert into entities (entity_type, entity_id, created_seq, deleted) values ('account', ?, ?, ?)", bind: [id, seq, deleted] });
+    for (const [k, v] of Object.entries(fields)) {
+      db.exec({ sql: "insert into fields (entity_type, entity_id, field, value, seq, device_id) values ('account', ?, ?, ?, ?, ?)", bind: [id, k, wire.encode({ v }), seq, id] });
+    }
+  };
+  put(2, 5, 0, { name: "Later", opening: 7 });
+  put(1, 3, 0, {});
+  put(3, 4, 1, { name: "Gone" });
+  const select = db.selectObjects.bind(db);
+  let calls = 0;
+  db.selectObjects = (...a: unknown[]) => (calls++, select(...a));
+  db.selectObject = () => assert.fail("one entity at a time");
+  assert.deepEqual(ws.entities("account").map((e) => [e.id[0], e.fields]), [[1, {}], [2, { name: "Later", opening: 7 }]]);
+  assert.equal(calls, 1);
+});
+
