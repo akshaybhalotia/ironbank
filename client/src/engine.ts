@@ -594,9 +594,14 @@ export class Engine {
 
   // --- workspaces --------------------------------------------------------------------------------------------
 
+  // Workspaces this device added, by when: a refresh only takes for gone those it had before it asked for its list.
+  private adds = 0;
+  private addedAt = new Map<string, number>();
+
   private async addWorkspace(id: Bytes, kind: string, saved: boolean, createHash: Bytes | null): Promise<Workspace> {
     const hex = wire.hex(id);
     this.db.exec({ sql: "insert or ignore into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)", bind: [id, kind, saved ? 1 : 0, createHash] });
+    this.addedAt.set(hex, ++this.adds);
     this.emit({ type: "workspaces" });
     const ws = await this.open(hex);
     await this.sync(hex);
@@ -662,7 +667,9 @@ export class Engine {
   // The workspace list from the server: add new ones (made on another device, or joined). One no longer listed is
   // kept, marked "gone": the server could be wrong (say, restored from an old backup), and departed members keep
   // what they had anyway.
-  private async refresh(given?: Json): Promise<void> {
+  // asOf: how many workspaces this device had added when the list was asked for. One added since can't be in it yet:
+  // a household made while a refresh was under way was taken for gone, and its first changes refused.
+  private async refresh(given?: Json, asOf = this.adds): Promise<void> {
     const me = given ?? (await this.get("me"));
     if (this.lockIfReplaced(me)) return;
     const listed = new Map<string, Json>(me.workspaces.map((w: Json) => [wire.hex(f.uuidBytes(w.id)), w]));
@@ -670,6 +677,7 @@ export class Engine {
       const hex = wire.hex(r.id as Bytes);
       const w = listed.get(hex);
       if (!w) {
+        if ((this.addedAt.get(hex) ?? 0) > asOf) continue;
         if (r.status !== "gone") {
           this.setWorkspaceStatus(hex, "gone", "you're no longer a member, or the server lost it");
           this.notify(`gone:${hex}:${Date.now()}`, "gone", r.id as Bytes, Date.now()); // leaving drops the row first
