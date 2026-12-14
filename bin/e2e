@@ -24,6 +24,6 @@ for _ in range(60):
     except OSError: time.sleep(1)
 else: raise SystemExit('the server did not start')"
 docker run --rm --network "container:$name" -v "$PWD":/repo -w /repo/client -e IRONBANK_TEST_SERVER=http://localhost:8000 \
-  dhi.io/node:24-dev node --test --test-concurrency=1 test/engine.test.ts test/lying-server.test.ts
+  dhi.io/node:26-dev node --test --test-concurrency=1 test/engine.test.ts test/lying-server.test.ts
 docker run --rm --network "container:$name" -v "$PWD":/repo -w /repo/client -e CI="${CI:-}" \
   "mcr.microsoft.com/playwright:v$playwright-noble" npx playwright test "$@"
