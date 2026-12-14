@@ -443,21 +443,35 @@ figure:has(.phone) figcaption { max-width:360px; }
 .search kbd { margin-left:auto; }
 .fchip { display:inline-flex; align-items:center; gap:4px; padding:7px 12px; border-radius:999px; background:var(--sheet); box-shadow:0 0 0 1px var(--line); font-size:14px; }
 mark.hit { background:none; color:inherit; text-decoration:underline; text-decoration-color:var(--acc); text-decoration-thickness:2px; text-underline-offset:3px; }
-/* the burndown: the plan dashed in ink-2, what's left solid in the accent's text shade; hairline grid */
+/* the burndown: what's left solid in the accent's text shade, the plan dashed in its partner; hairline grid */
 .chart { margin-top:16px; padding:14px 16px 12px; background:var(--sheet); border-radius:20px; box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade); }
 .legend { display:flex; gap:18px; font-size:13px; color:var(--ink-2); }
 .legend span { display:inline-flex; align-items:center; gap:6px; }
 .legend i { display:inline-block; width:18px; height:0; border-top:2px solid var(--acc-ink); }
-.legend i.k-plan { border-top:2px dashed var(--ink-2); }
+.legend i.k-plan { border-top:2px dashed var(--acc-pair); }
 .plot { position:relative; margin-top:6px; }
 .burn { display:block; width:100%; height:auto; overflow:visible; }
 .burn .grid path { stroke:var(--line); stroke-width:1; }
 .burn .axis text { font:11px var(--mono); fill:var(--ink-2); }
-.burn .plan { fill:none; stroke:var(--ink-2); stroke-width:2; stroke-dasharray:5 4; }
+.burn .plan { fill:none; stroke:var(--acc-pair); stroke-width:2; stroke-dasharray:5 4; }
 .burn .actual { fill:none; stroke:var(--acc-ink); stroke-width:2; stroke-linejoin:round; }
 .burn .cross { stroke:var(--ink-2); stroke-width:1; opacity:.5; }
 .burn .now { fill:var(--acc-ink); stroke:var(--sheet); stroke-width:2; }
 .burn .dl { font:12px var(--body); fill:var(--ink-2); }
+.chart-foot { display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px 16px; margin-top:6px; }
+.chart-foot .link { white-space:nowrap; }
+.dots { display:grid; grid-template-columns:repeat(6, 30px); gap:12px 14px; margin-top:12px; }
+.dots .sw { width:30px; height:30px; }
+.dots .sw i { background:var(--acc); }
+.dots .sw input:checked + i { box-shadow:0 0 0 2px var(--sheet), 0 0 0 4px var(--acc); }
+.pick { display:grid; grid-template-columns:repeat(2, 260px); gap:14px; }
+.pick .chart { margin:0; padding:10px 14px; }
+.pick .on-l { color-scheme:light; } .pick .on-d { color-scheme:dark; }
+.pick ul { list-style:none; margin:0; padding:0; display:grid; gap:6px; }
+.pick li { display:grid; grid-template-columns:110px 34px 34px; align-items:center; gap:10px; font-size:13px; }
+.pick li b { font-weight:600; color:var(--ink); }
+.pick li i { display:block; height:0; border-top:2px solid var(--acc-ink); }
+.pick li i.k-plan { border-top-style:dashed; border-top-color:var(--acc-pair); }
 .tip { position:absolute; display:grid; gap:1px; padding:8px 10px; font-size:13px; background:var(--sheet); border-radius:12px; box-shadow:0 0 0 1px var(--line), 0 8px 20px -10px var(--shade); }
 .tip span { display:flex; justify-content:space-between; gap:12px; color:var(--ink-2); }
 .tip .amt { color:var(--ink); }
@@ -2432,7 +2446,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 
 <div class="board-h"><h2>Agreed in step 2, part 4: loans</h2><p>A loan taken or given is an account with a rate and tenure. ironbank works out each EMI's split and draws what's left over time. Recording EMIs comes in step 3, since an EMI's interest is a spend on a head, and step 4 makes them post by themselves. In step 2 a loan has its schedule, its chart, and part-payments, which are transfers. Shown in a personal workspace.</p></div>
 <figure>
-  <figcaption><b>Phone: Personal Books, with loans</b><span>A loan given sits under Held: it's money coming back to you, owed by whoever you lent it to. A loan taken sits under Owed. Each opens its own page.</span></figcaption>
+  <figcaption><b>Phone: Personal Books, with loans</b><span>A loan given sits under Held: it's money coming back to you, owed by whoever you lent it to. A loan taken sits under Owed. Each opens its own page. <b class="inline">Replaced in step 2:</b> until step 3 records EMIs, a loan's line says how many are due so far, not paid (agreed in step 2, part 4, continued).</span></figcaption>
   <div class="phone">
     <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
     <div class="pmain">
@@ -2456,7 +2470,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 </figure>
 
 <figure>
-  <figcaption><b>Phone: adding a loan</b><span>Loan taken, chosen in Add an account; the form then needs the loan's terms. The EMI is worked out from the rate and tenure. This loan starts in ironbank, so what's owed on the first day is the amount borrowed. For one already running, that field comes from the schedule (change it to match the lender), and the chart starts on the day it was added. Loan given is the same form, with "Lent to" (any name you type) above the amount.</span></figcaption>
+  <figcaption><b>Phone: adding a loan</b><span>Loan taken, chosen in Add an account; the form then needs the loan's terms. The EMI is worked out from the rate and tenure. This loan starts in ironbank, so what's owed on the first day is the amount borrowed. For one already running, that field comes from the schedule (change it to match the lender), and the chart starts on the day it was added. Loan given is the same form, with "Lent to" (any name you type) above the amount. <b class="inline">Replaced in step 2:</b> by "adding a loan, with how often and the rate's period" (agreed in step 2, part 4, continued).</span></figcaption>
   <div class="phone">
     <div class="ptop"><button class="link">Cancel</button></div>
     <div class="pmain plain">
@@ -2477,7 +2491,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 </figure>
 
 <figure>
-  <figcaption><b>Laptop: a loan, with its burndown</b><span>This loan started in ironbank on 1 Jan 2026, so its whole year shows. New: the first chart. One line of text says what it shows; the dashed line is the plan, the solid one what's actually left. Pointing at the line shows that month's numbers, and "Show the numbers" opens them all as a table. A part-payment is a transfer into the loan. "Record an EMI" and the line's monthly steps arrive with step 3; in step 2 the line moves with part-payments.</span></figcaption>
+  <figcaption><b>Laptop: a loan, with its burndown</b><span>This loan started in ironbank on 1 Jan 2026, so its whole year shows. New: the first chart. One line of text says what it shows; the dashed line is the plan, the solid one what's actually left. Pointing at the line shows that month's numbers, and "Show the numbers" opens them all as a table. A part-payment is a transfer into the loan. "Record an EMI" and the line's monthly steps arrive with step 3; in step 2 the line moves with part-payments. <b class="inline">Replaced in step 2:</b> by "a loan's page, before EMIs can be recorded" and "Show the numbers" (agreed in step 2, part 4, continued).</span></figcaption>
   <div class="desk">
     <aside class="side"><button class="wsbtn"><span class="avatar">P</span><span>Personal<small>Just you</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
     <section class="main"><div class="inner">
@@ -2684,6 +2698,101 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
     </div>
     <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
   </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 2, part 4: EMIs added later, and Edit (2026-12-14)</h2><p>Questions 12 to 15 in the build checklist: adding EMIs worked out on what's left or on the amount, what Edit says when the amount changes, and the starting balance following the amount.</p></div>
+<figure>
+  <figcaption><b>Phone: adding EMIs, worked out on what's left</b><span>Your answer to question 12: both, and you choose. The choice shows only when what's left differs from the amount lent. "What's left" is the default: the ₹25,000.00 left on the day you add them, 1 Jan 2027, so 10 EMIs of ₹2,500.00 end in Oct 2027, as agreed with Friend. Only money back after that day counts as early; an entry dated on or before it, added later, shows as ahead of or behind the plan. Offered only while the first EMI is still to come. "The amount lent" works them out on ₹40,000.00, as if they were agreed when you lent it: 10 EMIs of ₹4,000.00, with the ₹15,000.00 back counted as paid early, so the page says Jul 2027, three months early. On a loan taken it reads "The amount borrowed".</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span><h2 class="title">Lent to Friend</h2><p class="big-amt">₹25,000.00 <span class="big-sub">left</span></p></div>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Add EMIs</h2>
+      <div class="fieldset" style="margin-top:14px">
+        <label class="tf"><span>Rate</span><span class="val">0.00%<span class="sel">a month<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>An EMI every</span><span class="val">1<span class="sel">month<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>Tenure</span><span class="val">10<span class="sel">months<svg width="14" height="14"><use href="#down"/></svg></span></span></label>
+        <label class="tf"><span>First EMI</span><span class="val">5 Jan 2027</span></label>
+      </div>
+      <p class="sub-h">Work the EMIs out on</p>
+      <div class="seg side-seg"><label><input type="radio" name="l-base" checked><span>What's left</span></label><label><input type="radio" name="l-base"><span>The amount lent</span></label></div>
+      <p class="help">₹25,000.00, what's left today.</p>
+      <div class="matched"><p>10 EMIs of <b class="amt">₹2,500.00</b>, every month, from the rate and tenure. <button class="link">Change</button></p></div>
+      <button class="pill wide">Add EMIs</button>
+    </div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Edit, after changing the amount borrowed</b><span>Question 14, first wording: on a loan whose EMIs are worked out on the amount, every EMI is worked out again, each set of terms ending where it did, and a lender's EMI that was typed is dropped (your 11b). "Owed on the day you start" follows the amount while it's still what the old terms gave, as when adding a loan (question 15).</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span><h2 class="title">Car loan</h2><p class="big-amt">₹5,50,000.00 <span class="big-sub">left</span></p></div>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Edit account</h2>
+      <div class="fieldset" style="margin-top:14px">
+        <label class="tf"><span>Name</span><span class="val">Car loan</span></label>
+        <label class="tf focus"><span>Amount borrowed</span><span class="val amt-l">₹6,50,000.00</span></label>
+        <label class="tf"><span>First EMI</span><span class="val">5 Jan 2026</span></label>
+        <label class="tf"><span>Owed on the day you start</span><span class="val amt-l">₹6,50,000.00</span></label>
+        <label class="tf"><span>That day</span><span class="val">1 Jan 2026</span></label>
+        <div class="f"><span>Currency</span><span>Indian rupee</span></div>
+      </div>
+      <p class="help">The EMIs will be worked out again from this amount, still ending on the same day.</p>
+      <p class="foot-links" style="margin:10px 0 0"><button class="link">Change the terms</button></p>
+      <button class="pill wide">Save</button>
+    </div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Edit, on EMIs worked out on what was left</b><span>Question 14, second wording. Changing the amount lent changes what was left only through "Owed to you on the day you start", which follows it here (question 15), so what was left on 1 Jan 2027, the day the EMIs were added, is now ₹27,000.00, and the EMIs are worked out again on that, still ending in Oct 2027. A change that leaves what was left alone, like the name, shows no line.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span><h2 class="title">Lent to Friend</h2><p class="big-amt">₹27,000.00 <span class="big-sub">left</span></p></div>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Edit account</h2>
+      <div class="fieldset" style="margin-top:14px">
+        <label class="tf"><span>Lent to</span><span class="val">Friend</span></label>
+        <label class="tf"><span>Name</span><span class="val">Lent to Friend</span></label>
+        <label class="tf focus"><span>Amount lent</span><span class="val amt-l">₹42,000.00</span></label>
+        <label class="tf"><span>First EMI</span><span class="val">5 Jan 2027</span></label>
+        <label class="tf"><span>Owed to you on the day you start</span><span class="val amt-l">₹42,000.00</span></label>
+        <label class="tf"><span>That day</span><span class="val">2 Nov 2026</span></label>
+      </div>
+      <p class="help">The EMIs will be worked out again on what was left on 1 Jan 2027, now ₹27,000.00, still ending on the same day.</p>
+      <button class="pill wide">Save</button>
+    </div>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 2, part 4: a chart's colour, from dots, with its partners (2026-12-14)</h2><p>Pick one of the app's 12 accents for a loan's chart, from dots under \"Show the numbers\"; it's kept on the device, for each loan. The plan is dashed in the accent's partner: a colour worked out for it, at middling lightness, as far from it as the colour checks allow, in light and in dark. It starts on your accent, with its partner.</p></div>
+<figure>
+  <figcaption><b>Phone: picked from dots</b><span>Twelve plain dots under "Show the numbers", like the accent picker in Settings. Indigo is picked here; the plan is in its partner, an orange.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain">
+      <span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span>
+      <h2 class="title">Car loan</h2>
+      <p class="lede">Loan taken. 9.00% a year, 60 EMIs of ₹12,455.01 from Jan 2026</p>
+      <p class="big-amt">₹5,50,000.00 <span class="big-sub">left</span></p>
+      <div class="chart">
+        <p class="chart-t">EMIs can't be recorded yet, so this line moves only with part-payments.</p>
+        <div class="legend" data-accent="indigo"><span><i class="k-act"></i>Left to pay</span><span><i class="k-plan"></i>Planned</span></div>
+        <div class="plot"><svg class="burn" data-accent="indigo" viewBox="0 0 340 200" role="img" aria-label="What's left of Car loan, planned against recorded"><g class="grid"><path d="M66 172.0H330" /><path d="M66 118.7H330" /><path d="M66 65.3H330" /><path d="M66 12.0H330" /></g><g class="axis"><text x="60" y="176.0" text-anchor="end">₹0</text><text x="60" y="122.7" text-anchor="end">₹2,00,000</text><text x="60" y="69.3" text-anchor="end">₹4,00,000</text><text x="60" y="16.0" text-anchor="end">₹6,00,000</text><text x="66.0" y="192" text-anchor="start">Jan 2026</text><text x="171.6" y="192" text-anchor="middle">2028</text><text x="330.0" y="192" text-anchor="end">Dec 2030</text></g><path class="plan" d="M66.0 12.0 L70.4 14.1 L74.8 16.3 L79.2 18.4 L83.6 20.6 L88.0 22.8 L92.4 25.0 L96.8 27.2 L101.2 29.4 L105.6 31.7 L110.0 33.9 L114.4 36.2 L118.8 38.5 L123.2 40.9 L127.6 43.2 L132.0 45.5 L136.4 47.9 L140.8 50.3 L145.2 52.7 L149.6 55.1 L154.0 57.6 L158.4 60.1 L162.8 62.5 L167.2 65.0 L171.6 67.6 L176.0 70.1 L180.4 72.6 L184.8 75.2 L189.2 77.8 L193.6 80.4 L198.0 83.1 L202.4 85.7 L206.8 88.4 L211.2 91.1 L215.6 93.8 L220.0 96.5 L224.4 99.3 L228.8 102.1 L233.2 104.9 L237.6 107.7 L242.0 110.5 L246.4 113.4 L250.8 116.3 L255.2 119.2 L259.6 122.1 L264.0 125.0 L268.4 128.0 L272.8 131.0 L277.2 134.0 L281.6 137.1 L286.0 140.1 L290.4 143.2 L294.8 146.3 L299.2 149.4 L303.6 152.6 L308.0 155.8 L312.4 159.0 L316.8 162.2 L321.2 165.4 L325.6 168.7 L330.0 172.0"/><path class="actual" d="M66.0 12.0 L70.4 12.0 L74.8 12.0 L79.2 12.0 L83.6 12.0 L88.0 12.0 L92.4 12.0 L96.8 25.3 L101.2 25.3 L105.6 25.3 L110.0 25.3 L114.4 25.3 L118.8 25.3"/><circle class="now" cx="118.8" cy="25.3" r="4.5"/><text class="dl" x="265.6" y="114.1">Planned</text></svg></div>
+        <div class="chart-foot"><button class="link">Show the numbers</button></div><div class="dots" role="radiogroup" aria-label="The chart's colour"><label class="sw" data-accent="chilli" title="Chilli"><input type="radio" name="chart-dot" aria-label="Chilli"><i></i></label><label class="sw" data-accent="saffron" title="Saffron"><input type="radio" name="chart-dot" aria-label="Saffron"><i></i></label><label class="sw" data-accent="marigold" title="Marigold"><input type="radio" name="chart-dot" aria-label="Marigold"><i></i></label><label class="sw" data-accent="turmeric" title="Turmeric"><input type="radio" name="chart-dot" aria-label="Turmeric"><i></i></label><label class="sw" data-accent="lime" title="Lime"><input type="radio" name="chart-dot" aria-label="Lime"><i></i></label><label class="sw" data-accent="parrot" title="Parrot"><input type="radio" name="chart-dot" aria-label="Parrot"><i></i></label><label class="sw" data-accent="mint" title="Mint"><input type="radio" name="chart-dot" aria-label="Mint"><i></i></label><label class="sw" data-accent="peacock" title="Peacock"><input type="radio" name="chart-dot" aria-label="Peacock"><i></i></label><label class="sw" data-accent="indigo" title="Indigo"><input type="radio" name="chart-dot" aria-label="Indigo" checked><i></i></label><label class="sw" data-accent="jamun" title="Jamun"><input type="radio" name="chart-dot" aria-label="Jamun"><i></i></label><label class="sw" data-accent="bougainvillea" title="Bougainvillea"><input type="radio" name="chart-dot" aria-label="Bougainvillea"><i></i></label><label class="sw" data-accent="rani" title="Rani pink"><input type="radio" name="chart-dot" aria-label="Rani pink"><i></i></label></div>
+      </div>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>The 12, each with its partner</b><span>What's left solid, the plan dashed. Each pair passes the palette tool's checks for lines in both themes: separation for normal vision and all three kinds of colour blindness, and contrast. The closest is Rani pink in dark, at 18.0, against a target of 8.</span></figcaption>
+  <div class="pick"><div class="chart on-l"><p class="chart-t">In light</p><ul><li data-accent="chilli"><b>Chilli</b><i></i><i class="k-plan"></i></li><li data-accent="saffron"><b>Saffron</b><i></i><i class="k-plan"></i></li><li data-accent="marigold"><b>Marigold</b><i></i><i class="k-plan"></i></li><li data-accent="turmeric"><b>Turmeric</b><i></i><i class="k-plan"></i></li><li data-accent="lime"><b>Lime</b><i></i><i class="k-plan"></i></li><li data-accent="parrot"><b>Parrot</b><i></i><i class="k-plan"></i></li><li data-accent="mint"><b>Mint</b><i></i><i class="k-plan"></i></li><li data-accent="peacock"><b>Peacock</b><i></i><i class="k-plan"></i></li><li data-accent="indigo"><b>Indigo</b><i></i><i class="k-plan"></i></li><li data-accent="jamun"><b>Jamun</b><i></i><i class="k-plan"></i></li><li data-accent="bougainvillea"><b>Bougainvillea</b><i></i><i class="k-plan"></i></li><li data-accent="rani"><b>Rani pink</b><i></i><i class="k-plan"></i></li></ul></div><div class="chart on-d"><p class="chart-t">In dark</p><ul><li data-accent="chilli"><b>Chilli</b><i></i><i class="k-plan"></i></li><li data-accent="saffron"><b>Saffron</b><i></i><i class="k-plan"></i></li><li data-accent="marigold"><b>Marigold</b><i></i><i class="k-plan"></i></li><li data-accent="turmeric"><b>Turmeric</b><i></i><i class="k-plan"></i></li><li data-accent="lime"><b>Lime</b><i></i><i class="k-plan"></i></li><li data-accent="parrot"><b>Parrot</b><i></i><i class="k-plan"></i></li><li data-accent="mint"><b>Mint</b><i></i><i class="k-plan"></i></li><li data-accent="peacock"><b>Peacock</b><i></i><i class="k-plan"></i></li><li data-accent="indigo"><b>Indigo</b><i></i><i class="k-plan"></i></li><li data-accent="jamun"><b>Jamun</b><i></i><i class="k-plan"></i></li><li data-accent="bougainvillea"><b>Bougainvillea</b><i></i><i class="k-plan"></i></li><li data-accent="rani"><b>Rani pink</b><i></i><i class="k-plan"></i></li></ul></div></div>
 </figure>
 
 <div class="board-h"><h2>Agreed in step 2, part 5: a member's account Home can use</h2><p>A member lets a household use one of their personal accounts. The household sees only its name and what it records with it. In step 2 that's transfers, like topping up the joint account; paying spends from it comes in step 3.</p></div>

@@ -24,7 +24,7 @@ export function addList(app: App, addAccount: () => void, account?: Json): void 
       ${may(app, "income") ? html`<button class="item" @click=${pick(() => entrySheet(app, "income", undefined, account))}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>
         <span><span class="what">Income</span><span class="meta">Salary, interest the bank credited, or a gain when an investment pays out</span></span><span></span></button>` : nothing}
       ${may(app, "account") && !account ? html`<button class="item" @click=${pick(addAccount)}><span class="ico neutral"><ib-icon name="bank"></ib-icon></span>
-        <span><span class="what">Account</span><span class="meta">A new place money sits</span></span><span></span></button>` : nothing}
+        <span><span class="what">Account</span><span class="meta">A new place money sits, or a loan</span></span><span></span></button>` : nothing}
     </div>
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button></div>`);
 }
@@ -33,8 +33,8 @@ const amountText = (units: number, a: Json) => formatAmount(units, a.currency, a
 const later = (x: string, y: string) => (x > y ? x : y);
 
 // A transfer or income: added (no e), or opened to edit (e with byName, as the Log and an account's page have it).
-// `preset`: the account it starts from.
-export async function entrySheet(app: App, type: "transfer" | "income", e?: Json, preset?: Json): Promise<void> {
+// `preset`: the account it starts from, or with `into`, the one it goes to (a part-payment into a loan).
+export async function entrySheet(app: App, type: "transfer" | "income", e?: Json, preset?: Json, into = false): Promise<void> {
   const [all, members] = await Promise.all([
     call("accounts", app.current) as Promise<Json[]>,
     app.workspace?.kind === "household" && type === "income" ? (call("members", app.current) as Promise<Json[]>) : Promise.resolve([]),
@@ -43,11 +43,11 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
   const byId = (id: string) => all.find((a) => a.id === id);
   const me = meHex(app);
   const transfer = type === "transfer";
-  const first = preset?.id ?? open[0]?.id ?? "";
+  const first = (into ? open.find((a) => a.id !== preset?.id)?.id : preset?.id) ?? open[0]?.id ?? "";
   const v: Json = e
     ? { amount: amountText(e.amount, byId(transfer ? e.from : e.account) ?? { currency: "XXX", minor: 2 }), from: e.from, to: e.to, account: e.account,
         amountTo: e.amount_to ? amountText(e.amount_to, byId(e.to)!) : "", kind: e.kind, whose: e.whose, date: e.date, note: e.note ?? "" }
-    : { amount: "", from: first, to: open.find((a) => a.id !== first)?.id ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: todayIso(), note: "" };
+    : { amount: "", from: first, to: (into ? preset?.id : open.find((a) => a.id !== first)?.id) ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: todayIso(), note: "" };
   const set = (k: string) => (ev: Event) => { v[k] = (ev.target as HTMLInputElement).value; app.requestUpdate(); };
   const words = transfer ? "transfer" : "income";
   const save = (ev: SubmitEvent) => {

@@ -68,7 +68,7 @@ export function reconcile(app: App): TemplateResult {
   return html`<a class="back" href="/books/${a.id}"><ib-icon name="back"></ib-icon>${a.name}</a>
     <h1 class="title">Reconcile</h1>
     <div class="rec-sum">
-      <label for="rec-date">${owed ? "The bank says you owe, on" : "The bank says, on"} <input id="rec-date" type="date" .value=${v.date} min=${rec.since} @input=${set("date")}></label>
+      <label for="rec-date">${a.type === "loan_taken" ? "The lender says you owe, on" : a.type === "loan_given" ? `${a.lent_to ? `${a.lent_to} owes` : "What's owed to"} you, on` : owed ? "The bank says you owe, on" : "The bank says, on"} <input id="rec-date" type="date" .value=${v.date} min=${rec.since} @input=${set("date")}></label>
       <input class="amt amt-in" inputmode="decimal" aria-label="What the bank says" placeholder=${formatAmount(0, a.currency, a.minor)} .value=${v.bank} @input=${set("bank")}>
       <span>${since}, plus ticked</span><span class="amt">${money(rec.base + entries.filter((e) => e.ticked).reduce((s, e) => s + e.moved, 0))}</span>
       <b>Apart</b><b class="amt ${diff ? "over" : ""}">${diff === null ? "" : formatAmount(Math.abs(diff), a.currency, a.minor)}</b>

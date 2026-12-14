@@ -15,6 +15,7 @@ import moneyIn from "lucide-static/icons/banknote-arrow-down.svg";
 import key from "lucide-static/icons/key-round.svg";
 import laptop from "lucide-static/icons/laptop.svg";
 import lock from "lucide-static/icons/lock.svg";
+import loan from "lucide-static/icons/hand-coins.svg";
 import phone from "lucide-static/icons/smartphone.svg";
 import plus from "lucide-static/icons/plus.svg";
 import search from "lucide-static/icons/search.svg";
@@ -32,7 +33,7 @@ import safe from "../../assets/illustrations/safe.svg";
 import scales from "../../assets/illustrations/scales.svg";
 
 export const ICONS: Record<string, string> = {
-  back, bank, bell, bolt, bowl, car, card, cart, cash, down, flower, in: moneyIn, key, laptop, lock, phone, plus, search, star, swap,
+  back, bank, bell, bolt, bowl, car, card, cart, cash, down, flower, in: moneyIn, key, laptop, loan, lock, phone, plus, search, star, swap,
   "tab-books": tabBooks, "tab-budget": tabBudget, "tab-log": tabLog, "tab-more": tabMore, tablet, tick, wallet,
 };
 export const ILLUSTRATIONS: Record<string, string> = { safe, scales };

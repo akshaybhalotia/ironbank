@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Loans, the fourth part of step 2:** add a loan taken or given, with or without EMIs. Pick the rate's period, how often EMIs fall due and the tenure's unit; the app works out each EMI's principal and interest to the paisa, or follows the lender's EMI. A loan's page shows what's left, a burndown of the plan against what's recorded, every EMI as a table, and the next EMI's split. Pick the chart's colour for each loan; its plan line takes a matching partner colour, checked for colour blindness in light and dark. Record a part-payment (or money back) from the page, and change the terms from any EMI. EMIs added later can be worked out on what's left that day. A loan already running starts from what's owed on the day it's added. Recording EMIs comes with step 3.
   - **Fix:** a household made while the app was refreshing its list could be taken for gone, losing its name and showing "You're no longer a member".
   - **Reconciling, the third part of step 2:** type what the bank says on a day, tick the entries the statement shows, and see how far apart they are, with the likely cause. Save it once they agree; a difference nobody finds becomes a correction, which can be deleted if the cause turns up. Books and each account's page say when it last balanced, or that it changed since.
   - **Runs on Python 3.15 and Node 26,** with Litestream 0.5.20.

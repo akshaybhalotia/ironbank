@@ -8,6 +8,7 @@ import { dayLabel, incomeKind, initial, isoDay, matchRank, roleLabel, todayIso, 
 import { currencyName, formatAmount } from "../../money.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { startAdding } from "./books.ts";
+import { termsChange } from "./loans.ts";
 
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
@@ -141,6 +142,7 @@ function describe(r: Json, accounts: Map<string, Json>, who: (id: string) => str
     if (r.action === "create") out.meta = `Account, added by ${by}`;
     else if (r.action === "delete") out.meta = `Deleted by ${by}`;
     else if (r.changed.includes("closed")) out.meta = f.closed ? `Closed by ${by}` : `Reopened by ${by}`;
+    else if (r.changed.includes("terms")) out.meta = termsChange(by, r.was.terms, f.terms, f);
     else out.meta = `Account changed by ${by}`;
   } else if (r.type === "workspace") {
     const home = wsName(app.workspace);

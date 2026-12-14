@@ -6,6 +6,8 @@ import { call, day, error, type Json, sentence } from "../util.ts";
 import { ACCOUNT_TYPES, dayLabel, entryTitle, isoDay, matchRank, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
+import { fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
+import { rebase, reworkEmis } from "../../loan.ts";
 import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals } from "../../money.ts";
 
 async function load(app: App): Promise<void> {
@@ -39,7 +41,7 @@ const status = (a: Json, never = "Not reconciled yet") => {
   return s === "changed" ? html`. <span class="next-t">Changed since it balanced</span>` : s === "balanced" ? `. Balanced ${isoDay(a.balancedOn)}` : never ? `. ${never}` : "";
 };
 const row = (a: Json) => html`<a class="entry" href="/books/${a.id}"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
-  <span><span class="what">${a.name}</span><span class="meta">${typeLabel(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : status(a)}</span></span>
+  <span><span class="what">${a.name}</span><span class="meta">${isLoan(a) ? loanMeta(a) : typeLabel(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : isLoan(a) ? status(a, "") : status(a)}</span></span>
   <span class="amt">${money(a)}</span></a>`;
 
 export function books(app: App): TemplateResult {
@@ -92,13 +94,18 @@ export function account(app: App): TemplateResult {
   const reconciling = !a.closed && may(app, "reconcile");
   const lede = a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : reconcileStatus(a) === "balanced" ? `. Last balanced ${isoDay(a.balancedOn)}` : status(a, "");
   const corrections = (a.corrections ?? []) as Json[];
+  const loan = isLoan(a);
+  // A part-payment goes into a loan taken; money back comes out of a loan given.
+  const partPayment = loan && !a.closed && may(app, "transfer") ? () => void entrySheet(app, "transfer", undefined, a, a.type === "loan_taken") : null;
   return html`<a class="back" href="/books"><ib-icon name="back"></ib-icon>Books</a>
     <h1 class="title">${a.name}</h1>
-    <p class="lede">${typeLabel(a)}, in ${currencyName(a.currency, true)}${lede}</p>
-    <p class="big-amt">${money(a)}</p>
+    ${loan ? loanHead(app, a, entries, lede, partPayment,
+        reconciling ? html`<a class="pill ${partPayment ? "quiet" : ""}" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing)
+      : html`<p class="lede">${typeLabel(a)}, in ${currencyName(a.currency, true)}${lede}</p>
+    <p class="big-amt">${money(a)}</p>`}
     ${corrections.map((c) => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && a.side !== "owed" ? "in" : ""}">${signedMoney(a, c.amount)}</span> on ${isoDay(c.date)}, when the cause wasn't found. If it turns up, delete the correction and reconcile again.</p>
       <button class="link" @click=${() => document.getElementById(`entry-${c.id}`)?.scrollIntoView({ block: "center" })}>See the correction</button></div>`)}
-    ${reconciling || adding ? html`<p class="row-l">${reconciling ? html`<a class="pill" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing}
+    ${!loan && (reconciling || adding) ? html`<p class="row-l">${reconciling ? html`<a class="pill" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing}
       ${adding ? html`<button class="pill ${reconciling ? "quiet" : ""}" @click=${() => addList(app, () => {}, a)}>Add</button>` : nothing}</p>` : nothing}
     ${a.closed && canEdit(app) ? html`<p class="row-l"><button class="pill quiet" ?disabled=${app.busy || !app.online} @click=${reopen}>Reopen account</button></p>${offline(app, "Accounts")}` : nothing}
     ${[...days].map(([date, list]) => html`<p class="day">${isoDay(date)}</p><div class="list">${list.map((e) => entryRow(app, a, e))}</div>`)}
@@ -177,8 +184,11 @@ export function startAdding(app: App): void {
 // main: the workspace's main currency, when it was set a moment ago and the app hasn't read it back yet.
 function accountSheet(app: App, a?: Json, main = app.workspace?.currency as string): void {
   const v: Json = a
-    ? { type: a.type, own_type: a.own_type ?? "", owed: a.owed === true, name: a.name, currency: a.currency, amount: plain(a), opened: a.opened }
+    ? { type: a.type, own_type: a.own_type ?? "", owed: a.owed === true, name: a.name, currency: a.currency, amount: plain(a), opened: a.opened,
+        lent_to: a.lent_to ?? "", principal: a.principal ? plainUnits(a, a.principal) : "", first_emi: a.first_emi ?? "",
+        follows: isLoan(a) && Math.abs(a.opening) === openingFor(a, a.principal, a.opened), amountTouched: false, entries: null }
     : { type: "savings", own_type: "", owed: false, name: "", currency: main, amount: "", opened: todayIso() };
+  const loans: Record<string, Json> = { loan_taken: { ...loanDraft("loan_taken"), type: "loan_taken" }, loan_given: { ...loanDraft("loan_given"), type: "loan_given" } };
   // Types named before are chips like the others (agreed); "Your own type" names a new one.
   const owns = new Map<string, boolean>();
   for (const x of (app.view.accounts ?? []) as Json[]) if (x.type === "own" && x.own_type && !owns.has(x.own_type)) owns.set(x.own_type, x.owed === true);
@@ -201,6 +211,36 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
       if ([...String(v.own_type).trim()].length > 30) throw new Error("Keep the type to 30 characters");
       if (!v.opened) throw new Error("Pick the day its balance is from");
       const minor = a ? a.minor : minorUnits(v.currency);
+      if (isLoan(v)) {
+        if (a) {
+          const units = parseAmount(String(v.principal || ""), minor);
+          if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${formatAmount(60000000, a.currency, 2).replace(/[^\d,.]/g, "")}`);
+          const owed = parseAmount(String(v.amount || "0"), minor);
+          if (owed === null) throw new Error(`Type what's owed as a number, like ${formatAmount(60000000, a.currency, 2).replace(/[^\d,.]/g, "")}`);
+          const lent = String(v.lent_to).trim();
+          if ([...lent].length > 60) throw new Error("Keep the name to 60 characters");
+          const fields: Json = { name, principal: units, opening: owes(v.type, false) ? -owed : owed, opened: v.opened };
+          if (a.type === "loan_given" && (lent || a.lent_to)) fields.lent_to = lent || a.lent_to;
+          if (a.first_emi && v.first_emi) fields.first_emi = v.first_emi;
+          const base = a.emi_base_on as string | undefined;
+          if (base && v.opened > base) throw new Error(`That day has to be on or before ${fullDay(base)}, when the EMIs were added`);
+          if (base && fields.first_emi <= base) throw new Error(`The first EMI has to be after ${fullDay(base)}, when the EMIs were added`);
+          const changed = Object.fromEntries(Object.entries(fields).filter(([k, x]) => a[k] !== x));
+          const l = loanOf(a);
+          if (l && !base && changed.principal !== undefined) changed.terms = reworkEmis({ ...l, first_emi: fields.first_emi ?? l.first_emi }, units); // 11b
+          if (l && base && changed.opening !== undefined) { // 14a
+            const entries = (v.entries ?? await call("accountEntries", app.current, a.id)) as Json[];
+            const r = rebase({ ...l, first_emi: fields.first_emi ?? l.first_emi }, owedAt({ ...a, opening: fields.opening }, entries, base));
+            if (!r) throw new Error(`Nothing was left on ${fullDay(base)} to work the EMIs out on`);
+            Object.assign(changed, r);
+          }
+          if (Object.keys(changed).length) await call("editAccount", app.current, a.id, changed);
+        } else {
+          await call("addAccount", app.current, { name, type: v.type, opened: v.opened, currency: v.currency, ...loanSave(loans[v.type], { currency: v.currency, minor }) });
+        }
+        app.closeSheet();
+        return;
+      }
       const units = parseAmount(String(v.amount || "0"), minor);
       if (units === null) throw new Error(`Type the balance as a number, like ${formatAmount(12000000, v.currency, 2).replace(/[^\d,.]/g, "")}`);
       const fields: Json = { name, type: v.type, opening: owes(v.type, v.owed) ? -units : units, opened: v.opened };
@@ -216,32 +256,69 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
   };
   const render = (): TemplateResult => {
     const owed = owes(v.type, v.owed);
-    return html`<h2 class="title small">${a ? "Edit account" : "Add an account"}</h2>
+    const loan = isLoan(v);
+    const currencyRow = a ? nothing : html`<div class="field"><span>Currency</span><span class="line"><span>${currencyLabel(v.currency)}</span>
+      <button type="button" class="link" @click=${() => pickCurrency(app, (c) => { v.currency = c; app.openSheet(render); }, () => app.openSheet(render))}>Change</button></span></div>`;
+    const title = a ? "Edit account" : loan ? (v.type === "loan_taken" ? "Add a loan taken" : "Add a loan given") : "Add an account";
+    // A loan stays the loan it was, and an account doesn't become one: editing offers neither.
+    const types = ACCOUNT_TYPES.filter(([key]) => key !== "own" && !(a && isLoan({ type: key })));
+    return html`<h2 class="title small">${title}</h2>
       <form @submit=${save} novalidate>
-        <div class="chips" role="radiogroup" aria-label="Type">${ACCOUNT_TYPES.filter(([key]) => key !== "own").map(([key, label]) =>
+        ${a && loan ? loanEdit(app, a, v, set) : html`
+        <div class="chips" role="radiogroup" aria-label="Type">${types.map(([key, label]) =>
           html`<label><input type="radio" name="type" .checked=${v.type === key} @change=${() => pick(key)}><span>${label}</span></label>`)}
           ${[...owns.keys()].map((own) => html`<label><input type="radio" name="type" .checked=${v.type === "own" && !v.naming && v.own_type === own} @change=${() => pick("own", own)}><span>${own}</span></label>`)}
           <label><input type="radio" name="type" .checked=${v.naming} @change=${() => pick("own")}><span>Your own type</span></label></div>
+        ${loan ? loanFields(app, v, loans[v.type], { currency: v.currency, minor: minorUnits(v.currency) }, set, currencyRow) : html`
         ${v.naming ? html`<div class="group"><label class="field"><span>Type</span><input .value=${v.own_type} @input=${set("own_type")} required></label></div>
           <div class="seg own-side" role="radiogroup" aria-label="Held or owed">
             <label><input type="radio" name="side" .checked=${!v.owed} @change=${() => { v.owed = false; app.requestUpdate(); }}><span>Money you hold</span></label>
             <label><input type="radio" name="side" .checked=${v.owed} @change=${() => { v.owed = true; app.requestUpdate(); }}><span>Money you owe</span></label></div>` : nothing}
         <div class="group">
           <label class="field"><span>Name</span><input .value=${v.name} @input=${set("name")} required ?autofocus=${!a}></label>
-          ${a ? nothing : html`<div class="field"><span>Currency</span><span class="line"><span>${currencyLabel(v.currency)}</span>
-            <button type="button" class="link" @click=${() => pickCurrency(app, (c) => { v.currency = c; app.openSheet(render); }, () => app.openSheet(render))}>Change</button></span></div>`}
+          ${currencyRow}
           <label class="field"><span>${owed ? "Owed on that day" : "Balance on the day you start"}</span><input class="amt-in" inputmode="decimal" .value=${v.amount} @input=${set("amount")} placeholder=${formatAmount(0, v.currency, a ? a.minor : minorUnits(v.currency))}></label>
           <label class="field"><span>That day</span><input type="date" .value=${v.opened} @input=${set("opened")} required></label>
           ${a ? html`<div class="field ro"><span>Currency</span><span class="line">${currencyLabel(a.currency)}</span></div>` : nothing}
         </div>
-        <p class="help">${a ? "The currency can't change. For another, add an account." : "Take it from a statement or the bank's app."}</p>
+        <p class="help">${a ? "The currency can't change. For another, add an account." : "Take it from a statement or the bank's app."}</p>`}`}
         ${offline(app, "Accounts")}${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
-          <button class="pill" ?disabled=${app.busy || !app.online}>${a ? "Save changes" : "Add account"}</button></div>
+          <button class="pill" ?disabled=${app.busy || !app.online}>${a ? "Save changes" : loan ? "Add loan" : "Add account"}</button></div>
+        ${a && loan ? html`<p class="foot-links"><button type="button" class="link" @click=${() => termsSheet(app, a, () => app.openSheet(render))}>${a.terms?.length ? "Change the terms" : "Add EMIs"}</button></p>` : nothing}
       </form>`;
   };
   app.openSheet(render);
 }
+
+// A loan's own fields when editing it: who it was lent to, the amount, the first EMI's day, and what was owed at the start.
+// Its terms change in their own sheet, from an EMI on.
+function loanEdit(app: App, a: Json, v: Json, set: (k: string) => (e: Event) => void): TemplateResult {
+  const given = a.type === "loan_given";
+  const base = a.emi_base_on as string | undefined;
+  const upd = (k: string) => (e: Event) => { set(k)(e); if (k === "amount") v.amountTouched = true; app.requestUpdate(); };
+  const P = parseAmount(String(v.principal || ""), a.minor);
+  if (base && v.entries === null) { v.entries = undefined; void call("accountEntries", app.current, a.id).then((rows: Json[]) => { v.entries = rows; app.requestUpdate(); }, () => {}); }
+  // Q15: the starting balance follows a new amount while it's what the old terms gave.
+  if (v.follows && !v.amountTouched && P && P > 0) v.amount = P === a.principal ? plain(a) : plainUnits(a, openingFor(a, P, v.opened, v.first_emi || a.first_emi));
+  const owedNow = parseAmount(String(v.amount || "0"), a.minor);
+  const leftThen = base && v.entries && owedNow !== null && owedNow !== Math.abs(a.opening)
+    ? owedAt({ ...a, opening: (a.side === "owed" ? -1 : 1) * owedNow }, v.entries as Json[], base) : null;
+  return html`<div class="group">
+      ${given ? html`<label class="field"><span>Lent to</span><input .value=${v.lent_to} @input=${set("lent_to")}></label>` : nothing}
+      <label class="field"><span>Name</span><input .value=${v.name} @input=${set("name")} required></label>
+      <label class="field"><span>${given ? "Amount lent" : "Amount borrowed"}</span><input class="amt-in" inputmode="decimal" .value=${v.principal} @input=${upd("principal")}></label>
+      ${a.first_emi ? html`<label class="field"><span>First EMI</span><input type="date" min=${base ?? nothing} .value=${v.first_emi} @input=${upd("first_emi")}></label>` : nothing}
+      <label class="field"><span>${given ? "Owed to you on the day you start" : "Owed on the day you start"}</span><input class="amt-in" inputmode="decimal" .value=${v.amount} @input=${upd("amount")}></label>
+      <label class="field"><span>That day</span><input type="date" max=${base ?? nothing} .value=${v.opened} @input=${upd("opened")} required></label>
+      <div class="field ro"><span>Currency</span><span class="line">${currencyLabel(a.currency)}</span></div>
+    </div>
+    ${a.terms?.length && !base && P !== a.principal ? html`<p class="help">The EMIs will be worked out again from this amount, still ending on the same day.</p>` : nothing}
+    ${leftThen !== null && leftThen > 0 ? html`<p class="help">The EMIs will be worked out again on what was left on ${fullDay(base!)}, now ${formatAmount(leftThen, a.currency, a.minor)}, still ending on the same day.</p>` : nothing}`;
+}
+
+// An amount as it would be typed: digits and separators only.
+const plainUnits = (a: Json, units: number) => formatAmount(units, a.currency, a.minor).replace(/[^\d,.]/g, "");
 
 // The opening balance as it was typed: positive, owed or held.
 function plain(a: Json): string {

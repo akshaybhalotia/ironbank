@@ -3,11 +3,12 @@
 // raise it whenever these rules change (and MIN_RULES_VERSION on the server when old apps must stop writing).
 
 import type { Fields, Value } from "./wire.ts";
+import { MAX_EMIS, UNITS } from "./loan.ts";
 
-export const RULES_VERSION = 4;
+export const RULES_VERSION = 5;
 
 type Bytes = Uint8Array;
-type FieldRule = (v: Value) => boolean;
+type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
 const text = (max: number): FieldRule => (v) => typeof v === "string" && v.trim().length > 0 && [...v].length <= max;
 const note: FieldRule = (v) => typeof v === "string" && [...v].length <= 200; // "" clears it
 const bool: FieldRule = (v) => typeof v === "boolean";
@@ -28,7 +29,29 @@ const date: FieldRule = (v) => {
 
 // An account's fixed types; "own" is one the user named (own_type), held or owed (owed). A new type needs a new version.
 export const ACCOUNT_TYPES = ["savings", "current", "card", "cash", "wallet", "deposit", "pf", "mf", "own"];
-const accountType: FieldRule = (v) => typeof v === "string" && ACCOUNT_TYPES.includes(v);
+export const LOAN_TYPES = ["loan_taken", "loan_given"]; // from version 5
+const accountType: FieldRule = (v, rules) => typeof v === "string" && (ACCOUNT_TYPES.includes(v) || (rules >= 5 && LOAN_TYPES.includes(v)));
+const whole = (min: number, max: number): FieldRule => (v) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+const unit = oneOf(UNITS);
+// A loan's terms (loan.ts, Segment): one set from each EMI it changed at, the first from EMI 1. Shape and ranges only:
+// the plan copes with anything these allow.
+const SEGMENT: Record<string, FieldRule> = {
+  from: whole(1, MAX_EMIS), rate: whole(0, 100_000_000), rate_per: unit, every: whole(1, 1000), every_unit: unit,
+  split: oneOf(["p", "c"]), emi: positive, emis: whole(1, MAX_EMIS),
+};
+const segment = (v: Value, rules: number): boolean => {
+  if (typeof v !== "object" || v === null || Array.isArray(v) || v instanceof Uint8Array) return false;
+  const keys = Object.keys(v);
+  const compound = v.split === "c";
+  if (keys.length !== Object.keys(SEGMENT).length + (compound ? 1 : 0)) return false;
+  if (compound && !whole(0, 1e14)(v.period_rate, rules)) return false;
+  return keys.every((k) => k === "period_rate" ? compound : Object.hasOwn(SEGMENT, k) && SEGMENT[k](v[k], rules));
+};
+const terms: FieldRule = (v, rules) => {
+  if (!Array.isArray(v) || v.length > 100 || !v.every((s) => segment(s, rules))) return false;
+  const t = v as { from: number; emis: number }[];
+  return t.every((s, i) => (i === 0 ? s.from === 1 : s.from > t[i - 1].from && s.from < t[i - 1].from + t[i - 1].emis));
+};
 export const INCOME_KINDS = ["salary", "interest", "gain", "other"];
 
 // since: the rules version that brought it. optional: a create may leave it out (a number: from that version on).
@@ -106,12 +129,26 @@ const ENTITIES: Record<string, EntityRule> = {
       opening: { rule: amount }, // signed as held: a card owing 100 is -100
       opened: { rule: date },
       closed: { rule: bool, optional: true },
+      // A loan's (version 5): who it was lent to (a loan given), the amount borrowed or lent, the first EMI's day, and its
+      // terms ([]: no schedule).
+      lent_to: { rule: text(60), since: 5, optional: true },
+      principal: { rule: positive, since: 5, optional: true },
+      first_emi: { rule: date, since: 5, optional: true },
+      terms: { rule: terms, since: 5, optional: true },
+      emi_base: { rule: positive, since: 5, optional: true }, // what was left when the EMIs were added, if they're worked out on it (12b)
+      emi_base_on: { rule: date, since: 5, optional: true },
     },
     deletable: true, // only while it has no entries
     // Closed only at a zero balance, and kept there; its starting day stays on or before its first entry.
-    check: (a, _was, id, ctx) => {
+    check: (a, was, id, ctx) => {
       if (!a) return ctx.firstEntry(id) ? "has_entries" : null;
       if (a.type === "own" && a.own_type === undefined) return "missing_field";
+      const loan = LOAN_TYPES.includes(a.type as string);
+      if (was && a.type !== was.type && (loan || LOAN_TYPES.includes(was.type as string))) return "bad_field"; // a loan stays the loan it was
+      if (!loan && ["lent_to", "principal", "first_emi", "terms", "emi_base", "emi_base_on"].some((k) => k in a)) return "bad_field";
+      if (a.lent_to !== undefined && a.type !== "loan_given") return "bad_field";
+      if (loan && (a.principal === undefined || ((a.terms as Value[] | undefined)?.length && a.first_emi === undefined))) return "missing_field";
+      if (loan && (a.emi_base === undefined) !== (a.emi_base_on === undefined)) return "missing_field";
       if (a.closed === true && (a.opening as number) + ctx.moved(id) !== 0) return "not_zero";
       const first = ctx.firstEntry(id);
       return first && (a.opened as string) > first ? "has_entries" : null;
@@ -123,7 +160,7 @@ const ENTITIES: Record<string, EntityRule> = {
       from: { rule: ref },
       to: { rule: ref },
       amount: { rule: positive }, // in from's currency
-      amount_to: { rule: (v) => v === 0 || positive(v), optional: true }, // in to's, only when the two differ; 0: none (a field stays once set)
+      amount_to: { rule: (v, r) => v === 0 || positive(v, r), optional: true }, // in to's, only when the two differ; 0: none (a field stays once set)
       date: { rule: date },
       note: { rule: note, optional: true },
     },
@@ -200,7 +237,7 @@ export function contentProblem(
   const fields = Object.entries(rule.fields).filter(([, f]) => (f.since ?? rule.since) <= rules);
   const known = new Map(fields);
   const names = Object.keys(payload);
-  if (names.some((n) => !known.has(n) || !known.get(n)!.rule(payload[n]))) return "bad_field";
+  if (names.some((n) => !known.has(n) || !known.get(n)!.rule(payload[n], rules))) return "bad_field";
   const id = hexBytes(entityIdHex);
   if (action === "create") {
     const optional = (f: Field) => f.optional === true || (typeof f.optional === "number" && rules >= f.optional);
