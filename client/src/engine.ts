@@ -514,6 +514,7 @@ export class Engine {
     this.workspaces.clear();
     this.account = null;
     this.lastMe = null;
+    this.copied.clear();
     this.db = await this.storage.open("device", true, DEVICE_SCHEMA);
     this.setStatus("signed_out");
   }
@@ -1303,11 +1304,14 @@ export class Engine {
 
   // Writes, changes and deletes the copies of a household's transfers with your accounts in your personal books, so they
   // match it (D2). A copy that can't be written (its account closed) waits; the next sync tries again.
+  private copied = new Map<string, string>(); // per household: both logs' seqs at its last pass that changed nothing
   private async copyMoves(home: Workspace): Promise<void> {
     const mine = ((home.entity("profile", this.account!.user_id)?.fields.accounts ?? []) as wire.Fields[]).map((x) => x.id as Bytes);
     const personal = this.personalHex();
     if (!mine.length || !personal) return;
     const ps = await this.open(personal);
+    const at = `${home.appliedSeq}:${ps.appliedSeq}`; // the copies follow from these two logs alone
+    if (this.copied.get(home.hex) === at) return;
     const umk = this.account!.umk!;
     const where = (home.entity("workspace", home.id)?.fields.name as string) ?? "A household";
     const want = new Map<string, { id: Bytes; fields: wire.Fields }>(); // by entry and account: a key replacement (D7) changes the UMK, not the copies
@@ -1325,12 +1329,13 @@ export class Engine {
       }
     }
     let wrote = false;
+    let failed = false;
     const put = async (id: Bytes, action: "create" | "update" | "delete", fields: wire.Fields) => {
       try {
         await this.write(personal, "moved", id, action, fields, false);
         wrote = true;
       } catch {
-        // stays waiting, e.g. on an account closed since
+        failed = true; // stays waiting, e.g. on an account closed since
       }
     };
     // Not twice: copies written but not yet sent wait for their sync.
@@ -1349,6 +1354,7 @@ export class Engine {
       if (Object.keys(diff).length) await put(c.id, "update", diff);
     }
     for (const w of want.values()) if (!unsent.has(wire.hex(w.id)) && !ps.existing("moved", w.id).exists) await put(w.id, "create", w.fields);
+    if (!wrote && !failed) this.copied.set(home.hex, at);
     if (wrote) await this.sync(personal).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
   }
 
