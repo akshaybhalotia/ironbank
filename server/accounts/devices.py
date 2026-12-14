@@ -11,7 +11,6 @@ from push import alerts
 from .models import Device, Pairing
 from .views import require_recent_reauth
 
-PAIRING_TTL = Pairing.TTL
 
 
 def current_device(request) -> Device:
@@ -63,7 +62,7 @@ def revoke(request, device_id):
 def pairing_start(request):
     """The new device (signed in, data still locked) offers its exchange key, MACed with the secret it displays."""
     device = current_device(request)
-    Pairing.objects.filter(user=request.user, created_at__lt=timezone.now() - PAIRING_TTL).delete()
+    Pairing.objects.filter(user=request.user, created_at__lt=timezone.now() - Pairing.TTL).delete()
     p = Pairing.objects.create(
         id=uuid.uuid4(),
         user=request.user,
@@ -79,7 +78,7 @@ def pairing_start(request):
 def pairing_waiting(request):
     """For an existing device: pairings to approve. It checks the MAC with the secret the user typed or scanned."""
     current_device(request)
-    rows = Pairing.objects.filter(user=request.user, sealed_umk__isnull=True, created_at__gt=timezone.now() - PAIRING_TTL)
+    rows = Pairing.waiting(request.user)  # not from a device signed out since
     return {
         "pairings": [
             {
@@ -96,7 +95,7 @@ def pairing_waiting(request):
 @api(methods=("GET", "POST"))
 def pairing(request, pairing_id):
     """POST (existing device): hand over the master key, sealed to the new device. GET (new device): collect it."""
-    p = Pairing.objects.filter(id=pairing_id, user=request.user, created_at__gt=timezone.now() - PAIRING_TTL).first()
+    p = Pairing.objects.filter(id=pairing_id, user=request.user, created_at__gt=timezone.now() - Pairing.TTL).first()
     if not p:
         raise ApiError(404, "not_found", "This approval has expired. Start again on the new device.")
     me = current_device(request)
