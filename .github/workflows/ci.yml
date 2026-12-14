@@ -77,6 +77,10 @@ jobs:
           curl -fsS -o /dev/null "http://127.0.0.1:3000/assets/$font"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/gallery/)" = 404  # the gallery isn't shipped
           docker compose logs web | grep -q '"replicating to"' || { echo "Litestream isn't replicating"; exit 1; }
+          # Docker's port publishing reaches the app from its gateway, which the default trusts to name the client
+          docker network inspect ironbank_default -f 'gateway: {{range .IPAM.Config}}{{.Gateway}}{{end}}'
+          curl -fsS -H 'X-Forwarded-For: 203.0.113.9' http://127.0.0.1:3000/api/v1/health
+          docker compose logs web | grep -q '203.0.113.9' || { echo "the proxy's X-Forwarded-For isn't trusted"; exit 1; }
       - if: failure()
         run: docker compose logs
       - if: always()

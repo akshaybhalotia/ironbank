@@ -115,7 +115,7 @@ Passkeys, the offline app, push notifications and the app's on-device storage al
   ```
   The size limit makes the proxy refuse an oversized upload before it reaches the app. Snapshots are at most 200 MB, and the app only checks that after receiving the whole body.
 - **[Tailscale](https://tailscale.com/kb/1312/serve):** `tailscale serve --bg 3000` serves it over HTTPS on your tailnet.
-- **A proxy on another machine:** change the `ports` line in `compose.yaml` to publish on an address that machine can reach. Only do this on a network you trust: the app trusts the proxy's "this was HTTPS" header. If the proxy's address isn't a private one (a tailnet address, say), add it to `IRONBANK_TRUSTED_PROXIES`, or the app sees every client as the proxy, and per-address limits apply to everyone at once.
+- **A proxy on another machine:** change the `ports` line in `compose.yaml` to publish on an address that machine can reach. Only do this on a network you trust: the app trusts the proxy's "this was HTTPS" header. If the app sees the proxy at an address outside `IRONBANK_TRUSTED_PROXIES`' default (Docker run without its userland proxy shows the real one), add it there, or the app sees every client as the proxy, and per-address limits apply to everyone at once.
 
 With an `https://` address in `IRONBANK_URL`, the app marks cookies secure, sends HSTS and redirects plain HTTP. It refuses to start with an `http://` address other than `localhost`.
 
@@ -137,7 +137,7 @@ Put settings in `.env` next to `compose.yaml`. Every setting has a default, so m
 | `VAPID_PRIVATE_KEY` | generated | The push-notification key. Generated once into the data volume if unset; losing it means devices re-subscribe |
 | `DJANGO_TIME_ZONE` | `UTC` | For logs only. Budget periods and due dates use each workspace's own time zone |
 | `DJANGO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
-| `IRONBANK_TRUSTED_PROXIES` | private addresses | Which proxies may say who the client is (`X-Forwarded-For`), as addresses or ranges separated by commas. The default suits a proxy on the same machine or network. Setting your proxy's own address is stricter. The proxy must replace the header, as Caddy does, or the client can make up its address and get past per-address limits |
+| `IRONBANK_TRUSTED_PROXIES` | loopback and `172.16.0.0/12` | Which proxies may say who the client is (`X-Forwarded-For`), as addresses or ranges separated by commas. The default suits a proxy on the same machine, which reaches the app through Docker's gateway, in Docker's default networks; it doesn't trust a home network. If your Docker uses other ranges, add its gateway. The proxy must replace the header, as Caddy does, or the client can make up its address and get past per-address limits |
 | `WEB_CONCURRENCY` | `2` | Web server processes. No hard limit, but going past your CPU cores gains nothing; the app warns on start if you do |
 | `CELERY_WORKER_CONCURRENCY` | `2` | Background-job processes. The jobs are small: 1 or 2 is plenty |
 | `REDIS_URL` | the bundled queue | Set by `compose.yaml` to the `redis` service (Valkey). Override only to use a Redis-compatible server of your own |

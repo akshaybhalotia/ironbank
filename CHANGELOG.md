@@ -27,7 +27,7 @@
     - after a lost device, the password is checked before the account's keys are replaced;
     - one refused admission no longer stops due key rotations;
     - failed sign-ins are counted per address before the account's own, looser limit, so locking someone out takes many addresses;
-    - the server believes a forwarded client address only from proxies on a private network (`IRONBANK_TRUSTED_PROXIES`);
+    - the server believes a forwarded client address only from loopback and Docker's own networks, where a proxy on the same machine reaches it, not from the whole home network (`IRONBANK_TRUSTED_PROXIES`);
     - a malformed log entry, or one naming another workspace, makes the workspace "can't verify" instead of stuck;
     - the server stops, rather than carrying on with wrong memberships, if a stored control entry ever fails the rules;
     - a tab that takes over never repeats an invite, a rotation or another write.
