@@ -6,10 +6,10 @@ import * as wire from "./wire.ts";
 
 type Bytes = Uint8Array;
 
-const SPEND_SCOPES = ["spend", "refund"].flatMap((e) => ["create", "update", "delete"].map((a) => `${e}:${a}`));
+const SPENDER_SCOPES = ["spend", "refund", "transfer"].flatMap((e) => ["create", "update", "delete"].map((a) => `${e}:${a}`));
 const ROLE_PRESETS = new Map<string, Set<string>>([
   ["viewer", new Set()],
-  ["spender", new Set(SPEND_SCOPES)],
+  ["spender", new Set(SPENDER_SCOPES)],
   ["earner", new Set(["*"])],
 ]);
 const ACTIONS = ["create", "update", "delete"];

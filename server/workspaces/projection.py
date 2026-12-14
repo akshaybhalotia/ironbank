@@ -14,7 +14,7 @@ log = logging.getLogger(__name__)
 
 ROLE_PRESETS = {
     "viewer": frozenset(),
-    "spender": frozenset(f"{e}:{a}" for e in ("spend", "refund") for a in ("create", "update", "delete")),
+    "spender": frozenset(f"{e}:{a}" for e in ("spend", "refund", "transfer") for a in ("create", "update", "delete")),
     "earner": frozenset({"*"}),
 }
 ACTIONS = ("create", "update", "delete")

@@ -4,14 +4,19 @@
 
 import type { Fields, Value } from "./wire.ts";
 
-export const RULES_VERSION = 2;
+export const RULES_VERSION = 3;
 
+type Bytes = Uint8Array;
 type FieldRule = (v: Value) => boolean;
 const text = (max: number): FieldRule => (v) => typeof v === "string" && v.trim().length > 0 && [...v].length <= max;
+const note: FieldRule = (v) => typeof v === "string" && [...v].length <= 200; // "" clears it
 const bool: FieldRule = (v) => typeof v === "boolean";
 const currency: FieldRule = (v) => typeof v === "string" && /^[A-Z]{3}$/.test(v);
 const minor: FieldRule = (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3;
 const amount: FieldRule = (v) => Number.isSafeInteger(v); // in the currency's smallest unit
+const positive: FieldRule = (v) => Number.isSafeInteger(v) && (v as number) > 0;
+const ref: FieldRule = (v) => v instanceof Uint8Array && v.length === 16; // another entity's id, or a user's
+const oneOf = (keys: string[]): FieldRule => (v) => typeof v === "string" && keys.includes(v);
 const date: FieldRule = (v) => {
   const m = typeof v === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   if (!m) return false;
@@ -22,17 +27,58 @@ const date: FieldRule = (v) => {
 // An account's fixed types; "own" is one the user named (own_type), held or owed (owed). A new type needs a new version.
 export const ACCOUNT_TYPES = ["savings", "current", "card", "cash", "wallet", "deposit", "pf", "mf", "own"];
 const accountType: FieldRule = (v) => typeof v === "string" && ACCOUNT_TYPES.includes(v);
+export const INCOME_KINDS = ["salary", "interest", "gain", "other"];
 
 // since: the rules version that brought it. optional: a create may leave it out (a number: from that version on).
 // fixed: set at create, never changed.
 type Field = { rule: FieldRule; since?: number; optional?: boolean | number; fixed?: boolean };
+
+// The rest of the workspace as this change finds it (the log applies in seq order), for rules across entities.
+export type Context = {
+  account(id: Bytes): { fields: Fields; deleted: boolean } | null;
+  moved(account: Bytes): number; // what its live entries add to its starting balance
+  firstEntry(account: Bytes): string | null; // the earliest date of its live entries
+  isMember(user: Bytes): boolean;
+};
+const NO_CONTEXT: Context = { account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false };
 
 type EntityRule = {
   since: number;
   fields: Record<string, Field>;
   deletable: boolean;
   entityIdIs?: "workspace"; // the entity id must be the workspace's own id
-  whole?: (f: Fields) => string | null; // a rule on the entity as a create or update leaves it
+  // On the entity as a change leaves it (now; null once deleted) and as it found it (was; null on create).
+  check?: (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields) => string | null;
+};
+
+// The accounts an entry touches, and what it adds to each.
+export function effects(type: string, e: Fields): [Bytes, number][] {
+  if (type === "transfer") return [[e.from as Bytes, -(e.amount as number)], [e.to as Bytes, ((e.amount_to as number) || e.amount) as number]];
+  if (type === "income") return [[e.account as Bytes, e.amount as number]];
+  return [];
+}
+const sameId = (a: Bytes, b: Bytes) => a.length === b.length && a.every((x, i) => x === b[i]);
+
+// Entries (transfers and income) on open accounts only, dated from each account's starting day.
+// Stricter account rules depend on entries, which only version 3 apps make, so they hold whatever version a change carries.
+const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: Bytes, ctx: Context, sent: Fields): string | null => {
+  for (const [a] of was ? effects(type, was) : []) if (ctx.account(a)?.fields.closed === true) return "account_closed"; // its balance would change
+  if (!now) return null;
+  if (type === "transfer" && sameId(now.from as Bytes, now.to as Bytes)) return "same_account";
+  const accounts = effects(type, now).map(([a]) => ctx.account(a));
+  for (const a of accounts) {
+    if (!a || a.deleted) return "no_account";
+    if (a.fields.closed === true) return "account_closed";
+    if ((now.date as string) < (a.fields.opened as string)) return "before_start";
+  }
+  if (type === "transfer") {
+    const same = accounts[0]!.fields.currency === accounts[1]!.fields.currency;
+    const second = ((now.amount_to as number) ?? 0) > 0;
+    if (same && second) return "bad_field"; // nothing is converted: one currency, one amount
+    if (!same && !second) return "missing_field";
+  }
+  if (type === "income" && (!was || "whose" in sent) && !ctx.isMember(now.whose as Bytes)) return "not_member";
+  return null;
 };
 
 // Who may write each type is rule 2 (scopes; profile: only its member).
@@ -58,9 +104,41 @@ const ENTITIES: Record<string, EntityRule> = {
       opened: { rule: date },
       closed: { rule: bool, optional: true },
     },
-    deletable: true, // version 2 has no entries, so every account is empty
-    // Closed only at a zero balance, and kept there. Under version 2 the balance is the opening balance.
-    whole: (a) => (a.type === "own" && a.own_type === undefined ? "missing_field" : a.closed === true && a.opening !== 0 ? "not_zero" : null),
+    deletable: true, // only while it has no entries
+    // Closed only at a zero balance, and kept there; its starting day stays on or before its first entry.
+    check: (a, _was, id, ctx) => {
+      if (!a) return ctx.firstEntry(id) ? "has_entries" : null;
+      if (a.type === "own" && a.own_type === undefined) return "missing_field";
+      if (a.closed === true && (a.opening as number) + ctx.moved(id) !== 0) return "not_zero";
+      const first = ctx.firstEntry(id);
+      return first && (a.opened as string) > first ? "has_entries" : null;
+    },
+  },
+  transfer: {
+    since: 3,
+    fields: {
+      from: { rule: ref },
+      to: { rule: ref },
+      amount: { rule: positive }, // in from's currency
+      amount_to: { rule: (v) => v === 0 || positive(v), optional: true }, // in to's, only when the two differ; 0: none (a field stays once set)
+      date: { rule: date },
+      note: { rule: note, optional: true },
+    },
+    deletable: true,
+    check: entry("transfer"),
+  },
+  income: {
+    since: 3,
+    fields: {
+      account: { rule: ref },
+      amount: { rule: positive },
+      kind: { rule: oneOf(INCOME_KINDS) },
+      whose: { rule: ref }, // a member's user id
+      date: { rule: date },
+      note: { rule: note, optional: true },
+    },
+    deletable: true,
+    check: entry("income"),
   },
 };
 
@@ -76,6 +154,7 @@ export function contentProblem(
   payload: Fields,
   existing: Existing,
   rules: number,
+  ctx: Context = NO_CONTEXT,
 ): string | null {
   const rule = Object.hasOwn(ENTITIES, entityType) ? ENTITIES[entityType] : null;
   if (!rule || rule.since > rules) return "unknown_entity_type";
@@ -84,17 +163,22 @@ export function contentProblem(
   const known = new Map(fields);
   const names = Object.keys(payload);
   if (names.some((n) => !known.has(n) || !known.get(n)!.rule(payload[n]))) return "bad_field";
+  const id = hexBytes(entityIdHex);
   if (action === "create") {
     const optional = (f: Field) => f.optional === true || (typeof f.optional === "number" && rules >= f.optional);
     if (fields.some(([n, f]) => !optional(f) && !names.includes(n))) return "missing_field";
-    return rule.whole?.(payload) ?? null; // a create for an entity that already exists is valid and ignored
+    return rule.check?.(payload, null, id, ctx, payload) ?? null; // valid, but ignored if the entity already exists
   }
   if (!existing.exists || existing.deleted) return "no_such_entity";
+  const was = existing.fields ?? {};
   if (action === "update") {
     if (names.some((n) => known.get(n)!.fixed)) return "fixed_field";
     if (!names.length) return "nothing_to_change";
-    return rule.whole?.({ ...existing.fields, ...payload }) ?? null;
+    return rule.check?.({ ...was, ...payload }, was, id, ctx, payload) ?? null;
   }
   if (!rule.deletable) return "not_deletable";
-  return names.length ? "bad_field" : null;
+  if (names.length) return "bad_field";
+  return rule.check?.(null, was, id, ctx, payload) ?? null;
 }
+
+const hexBytes = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));

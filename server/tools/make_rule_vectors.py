@@ -224,6 +224,7 @@ def scenarios():
     log.device(earner)
     log.admit(earner, joiner, "spender", 31)
     log.change(joiner, note="a spender records a spend")
+    log.change(joiner, entity_type="transfer", note="a spender records a transfer")
     log.change(joiner, "not_allowed", entity_type="income", note="a spender can't record income")
     log.control(joiner, "invite", "earners_only", invite_id=b"\2" * 16, role="viewer", expires=1, invite_pk=b"\0" * 32)
     log.control(earner, "role", member=joiner.user_id, role="viewer")
