@@ -689,17 +689,19 @@ export class Engine {
       if (r.status === "gone") this.setWorkspaceStatus(hex, "ok", null);
     }
     for (const [hex, w] of listed) {
-      if (this.db.selectValue("select 1 from workspaces where id = ?", [wire.fromHex(hex)])) continue;
-      const joining = this.db.selectObject("select create_hash from joining where workspace_id = ?", [wire.fromHex(hex)]);
+      // Let in: new here, or a former member back in a workspace this device still holds, marked gone.
+      const joining = this.db.selectObject("select invite_id, create_hash from joining where workspace_id = ?", [wire.fromHex(hex)]);
       this.db.exec({ sql: "delete from joining where workspace_id = ?", bind: [wire.fromHex(hex)] });
-      // Viewers keep no saved copy (prompt_enhancement.md, Decisions).
-      this.db.exec({
-        sql: "insert into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)",
-        bind: [wire.fromHex(hex), w.kind, w.role !== "viewer" ? 1 : 0, (joining?.create_hash as Bytes) ?? null],
-      });
+      if (!this.db.selectValue("select 1 from workspaces where id = ?", [wire.fromHex(hex)])) {
+        // Viewers keep no saved copy (prompt_enhancement.md, Decisions).
+        this.db.exec({
+          sql: "insert into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)",
+          bind: [wire.fromHex(hex), w.kind, w.role !== "viewer" ? 1 : 0, (joining?.create_hash as Bytes) ?? null],
+        });
+      }
       if (joining) {
         this.needsProfile.add(hex);
-        this.notify(`let-in:${hex}`, "let-in", wire.fromHex(hex), Date.now());
+        this.notify(`let-in:${hex}:${wire.hex(joining.invite_id as Bytes)}`, "let-in", wire.fromHex(hex), Date.now());
       }
     }
     for (const d of me.waiting_devices ?? []) {
@@ -910,7 +912,7 @@ export class Engine {
     const me = this.me();
     // A device's certificate must be in the log before its changes count (protocol.md, Control entries).
     if (!ws.state.devices.has(wire.hex(me.deviceId))) await this.postControl(ws, () => ({ type: "device", fields: this.deviceEntryFields() }));
-    if (this.needsProfile.delete(hex)) await this.write(hex, "profile", me.userId, "create", { name: this.account!.username }, false);
+    if (this.needsProfile.delete(hex) && !ws.entity("profile", me.userId)) await this.write(hex, "profile", me.userId, "create", { name: this.account!.username }, false); // kept from before, if let back in
     if (rules.isEarner(ws.state, this.userHex)) {
       // Another earner's device may be doing the same: a failure here mustn't hold up this device's own changes.
       const tolerate = async (step: () => Promise<void>) => {
