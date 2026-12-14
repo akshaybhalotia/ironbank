@@ -14,6 +14,7 @@ const { sodium } = wire;
 type Bytes = Uint8Array;
 
 const KDF = { opslimit: 3, memlimit: 64 * 1024 * 1024 }; // protocol.md: Argon2id, 64 MiB and 3 passes
+const KDF_MAX = { opslimit: 10, memlimit: 1024 * 1024 * 1024 }; // more would hang the device
 const INVITE_DAYS = 7;
 // Not used, cancelled or past the 7 more days a request made before expiry stays valid.
 const inviteOpen = (i: rules.Invite) => !i.used && Date.now() <= i.expires + INVITE_DAYS * 86400000;
@@ -246,9 +247,11 @@ export class Engine {
   private async stretchFor(username: string, password: string): Promise<{ authKey: Bytes; passwordKey: Bytes }> {
     const s = await this.api.post("salt", { username });
     const salt = wire.b64d(s.salt);
-    // T2b: a server that lowers these gets a password that's cheap to guess, so never go below protocol.md's minimum.
-    if (salt.length !== 16 || !(s.opslimit >= KDF.opslimit) || !(s.memlimit >= KDF.memlimit)) {
-      throw new Error("the server asked for weaker password settings than ironbank allows; it may have been tampered with");
+    // T2b: a server that lowers these gets a password that's cheap to guess, so never go below protocol.md's minimum;
+    // one that raises them far enough hangs the device.
+    const within = (k: "opslimit" | "memlimit") => s[k] >= KDF[k] && s[k] <= KDF_MAX[k];
+    if (salt.length !== 16 || !within("opslimit") || !within("memlimit")) {
+      throw new Error("the server asked for password settings ironbank doesn't allow; it may have been tampered with");
     }
     const [authKey, passwordKey] = wire.splitPassword(wire.stretchPassword(password, salt, s.opslimit, s.memlimit));
     return { authKey, passwordKey };
