@@ -120,6 +120,22 @@ test("custom roles, a manual rotation and a password change", opts, async () => 
   assert.equal(await phone.engine.signIn({ username: earner.username, password: "a different long passphrase", deviceName: "Phone" }), "ready");
 });
 
+test("a former member let back in: their copy comes back, and nothing is left waiting", opts, async () => {
+  const { earner, ws } = await household("Home");
+  const joiner = await join(earner.device, ws, "spender");
+  await earner.device.engine.reauth(PASSWORD);
+  await earner.device.engine.removeMember(ws, (await joiner.device.engine.whoami())!.userId.replace(/-/g, ""));
+  await joiner.device.engine.syncAll();
+  assert.equal((await joiner.device.engine.listWorkspaces()).find((w) => w.id === ws)!.status, "gone");
+  await joiner.device.engine.requestJoin(await earner.device.engine.invite(ws, "viewer"));
+  await earner.device.engine.syncAll(); // let in again (D9)
+  await joiner.device.engine.syncAll();
+  const back = (await joiner.device.engine.listWorkspaces()).find((w) => w.id === ws)!;
+  assert.deepEqual([back.status, back.role], ["ok", "viewer"]);
+  assert.deepEqual(await joiner.device.engine.waitingToJoin(), [], "not waiting any more");
+  assert.equal((await joiner.device.engine.notifications()).filter((n) => n.kind === "let-in").length, 2, "told each time");
+});
+
 test("a member who leaves: an earner's device rotates without asking for the password", opts, async () => {
   const { earner, ws } = await household();
   const joiner = await join(earner.device, ws, "viewer");
