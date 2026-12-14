@@ -50,18 +50,25 @@ export function lockedScreen(app: App): TemplateResult {
     void passkeyUnlock(app, lock);
   }
   const press = async (k: string) => {
+    if (v.checking) return; // one try at a time, each counted
     if (k === "del") v.pin = v.pin.slice(0, -1);
     else if (v.pin.length < 6) v.pin += k;
     app.requestUpdate();
     if (v.pin.length < 6) return;
-    if ((await pinHash(v.pin, unb64(lock.salt))) === lock.hash) {
-      store({ ...lock, wrong: 0 });
-      unlock(app);
-    } else {
-      store({ ...lock, wrong: lock.wrong + 1 });
-      v.pin = "";
-      v.wrong = MAX_WRONG - lock.wrong - 1;
-      app.requestUpdate();
+    v.checking = true;
+    const now = lockSetting()!;
+    store({ ...now, wrong: now.wrong + 1 }); // counted before the check, and cleared if it's right
+    try {
+      if ((await pinHash(v.pin, unb64(now.salt))) === now.hash) {
+        store({ ...lockSetting()!, wrong: 0 });
+        unlock(app);
+      } else {
+        v.pin = "";
+        v.wrong = MAX_WRONG - now.wrong - 1;
+        app.requestUpdate();
+      }
+    } finally {
+      v.checking = false;
     }
   };
   return html`<div class="solo centre">
@@ -175,6 +182,10 @@ export function lockSettings(app: App): TemplateResult {
     await call("requireRecentCheck");
     store(null);
   }, "Turning the lock off needs your password.");
+  const changePin = () => app.run(async () => {
+    await call("requireRecentCheck");
+    v.choosing = { pin: "" };
+  }, "Changing the PIN needs your password.");
   const note = html`<p class="help">The lock covers the app on this ${deviceWord()}. It doesn't encrypt what's saved here: that's protected by the ${deviceWord()}'s own lock.</p>`;
   if (!lock) {
     return html`<h1 class="title">App lock</h1>
@@ -189,7 +200,7 @@ export function lockSettings(app: App): TemplateResult {
       <label class="choice"><input type="radio" name="with" .checked=${!lock.credential} @change=${() => usePasskey(false)}><i></i><b>PIN only</b><small>6 digits</small></label>
     </div>
     <div class="group stack">
-      <div class="kv"><span>PIN</span><button class="link" @click=${() => { v.choosing = { pin: "" }; app.requestUpdate(); }}>Change</button></div>
+      <div class="kv"><span>PIN</span><button class="link" ?disabled=${app.busy} @click=${changePin}>Change</button></div>
       <div class="kv"><span>Lock after</span><select aria-label="Lock after" @change=${(e: Event) => setAfter(Number((e.target as HTMLSelectElement).value))}>${AFTER.map(([m, label]) => html`<option value=${m} ?selected=${lock.after === m}>${label} away</option>`)}</select></div>
     </div>
     ${note}${error(app.error)}

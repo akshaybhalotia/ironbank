@@ -237,7 +237,7 @@ test("passkeys: add one, sign in with it, and that device stays locked until ano
   await expect(laptop.locator(".shell")).toBeVisible({ timeout: 30_000 }); // it unlocks on its own
 });
 
-test("the app lock: a PIN chosen twice, asked for on opening, and a wrong one says how many tries are left", async ({ profile, browserName }) => {
+test("the app lock: a PIN chosen twice, asked for on opening, a wrong one says how many tries are left, changing it asks for the password, and locking closes an open sheet", async ({ profile, browserName }) => {
   const page = await (await profile()).newPage();
   await page.goto("/signup");
   await signUp(page, `locked-${browserName}-${Date.now() % 1e7}`);
@@ -256,6 +256,23 @@ test("the app lock: a PIN chosen twice, asked for on opening, and a wrong one sa
   await expect(page.locator(".shell")).toHaveCount(0);
   await pin(page, "111111");
   await expect(page.getByRole("alert")).toHaveText("Wrong PIN. 4 tries left, then your password.");
+  await pin(page, "246810");
+  await expect(page.locator(".shell")).toBeVisible();
+
+  await page.getByRole("button", { name: "Change" }).click();
+  await expect(page.locator("dialog input[name=password]")).toBeVisible(); // changing the PIN asks for the password too
+  await page.evaluate(() => { // away for longer than the lock waits, with that sheet open
+    const hidden = (v: boolean) => {
+      Object.defineProperty(document, "hidden", { configurable: true, get: () => v });
+      document.dispatchEvent(new Event("visibilitychange"));
+    };
+    hidden(true);
+    const now = Date.now();
+    Date.now = () => now + 60 * 60000;
+    hidden(false);
+  });
+  await expect(page.getByRole("heading", { name: "Locked" })).toBeVisible();
+  await expect(page.locator("dialog")).toBeHidden(); // nothing stays open on top of the lock
   await pin(page, "246810");
   await expect(page.locator(".shell")).toBeVisible();
 });

@@ -217,14 +217,14 @@ export class App extends LitElement {
       : this.status === "locked" ? locked(this)
       : this.locked ? lockedScreen(this)
       : shell(this);
-    return html`<div @click=${this.link}>${screen}</div><dialog @close=${() => this.sheet && this.closeSheet()} @cancel=${() => this.closeSheet()}>${this.sheet?.() ?? nothing}</dialog>`;
+    return html`<div @click=${this.link}>${screen}</div><dialog @close=${() => this.sheet && this.closeSheet()} @cancel=${() => this.closeSheet()}>${(!this.locked && this.sheet?.()) || nothing}</dialog>`;
   }
 
   updated(): void {
     const dialog = this.querySelector("dialog");
     if (!dialog) return;
-    if (this.sheet && !dialog.open) dialog.showModal();
-    if (!this.sheet && dialog.open) dialog.close();
+    if (this.sheet && !this.locked && !dialog.open) dialog.showModal();
+    if ((!this.sheet || this.locked) && dialog.open) dialog.close(); // locking closes it: nothing shows on top of the lock
   }
 }
 
