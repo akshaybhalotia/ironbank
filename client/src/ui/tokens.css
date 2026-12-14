@@ -39,6 +39,7 @@
   --acc: light-dark(#F5A300, #FFB23E);
   --acc-ink: light-dark(#955800, #FFB23E);
   --acc-soft: light-dark(#FFEFCF, #422F12);
+  --acc-pair: light-dark(#0395FE, #0271C2); /* a chart's second line, checked against --acc-ink (build.md) */
   --on-acc: #2A1A00;
 
   /* group colours: a strong shade (icons, bars) and a soft tint behind it; new groups start neutral */
@@ -98,18 +99,18 @@
 :root[data-theme="dark"] { color-scheme: dark; }
 
 /* The twelve accents. Any element can carry data-accent, so a swatch shows its own colour. */
-[data-accent="chilli"] { --acc: light-dark(#FF5A3C, #FF6E52); --acc-ink: light-dark(#BE3215, #FF7A60); --acc-soft: light-dark(#FFE3DC, #46201A); --on-acc: #2B0800; }
-[data-accent="saffron"] { --acc: light-dark(#FF7A1A, #FF8A33); --acc-ink: light-dark(#B34A00, #FF9447); --acc-soft: light-dark(#FFE7D4, #472812); --on-acc: #2B1000; }
-[data-accent="marigold"] { --acc: light-dark(#F5A300, #FFB23E); --acc-ink: light-dark(#955800, #FFB23E); --acc-soft: light-dark(#FFEFCF, #422F12); --on-acc: #2A1A00; }
-[data-accent="turmeric"] { --acc: light-dark(#F2C200, #FFD21F); --acc-ink: light-dark(#806400, #FFD84A); --acc-soft: light-dark(#FFF5CC, #433A10); --on-acc: #262000; }
-[data-accent="lime"] { --acc: light-dark(#8BD12A, #9EE03C); --acc-ink: light-dark(#4A7A0B, #A8E552); --acc-soft: light-dark(#EDF8D9, #2E3D15); --on-acc: #142400; }
-[data-accent="parrot"] { --acc: light-dark(#2FCB6B, #3EDB7A); --acc-ink: light-dark(#1A7F40, #4FE087); --acc-soft: light-dark(#DDF7E6, #173A25); --on-acc: #062812; }
-[data-accent="mint"] { --acc: light-dark(#14C9A0, #2ED8B0); --acc-ink: light-dark(#00806A, #45DDB9); --acc-soft: light-dark(#D7F7EF, #13392F); --on-acc: #00261E; }
-[data-accent="peacock"] { --acc: light-dark(#00B4C8, #1CC6D8); --acc-ink: light-dark(#00788A, #3BD0E0); --acc-soft: light-dark(#D9F6F9, #123A40); --on-acc: #00262B; }
-[data-accent="indigo"] { --acc: light-dark(#5B7CFF, #7B95FF); --acc-ink: light-dark(#3048C7, #8DA3FF); --acc-soft: light-dark(#E4E9FF, #222A4D); --on-acc: #0A1240; }
-[data-accent="jamun"] { --acc: light-dark(#9D6BFF, #A77BFF); --acc-ink: light-dark(#6A3BD6, #B38CFF); --acc-soft: light-dark(#EEE6FF, #2F2350); --on-acc: #170838; }
-[data-accent="bougainvillea"] { --acc: light-dark(#E048E8, #EA63F0); --acc-ink: light-dark(#A0189F, #EF79F3); --acc-soft: light-dark(#FBE1FC, #43183F); --on-acc: #2E0030; }
-[data-accent="rani"] { --acc: light-dark(#FF4D9D, #FF5FA8); --acc-ink: light-dark(#C1186A, #FF6FB1); --acc-soft: light-dark(#FFE1EE, #46182D); --on-acc: #2E0016; }
+[data-accent="chilli"] { --acc: light-dark(#FF5A3C, #FF6E52); --acc-ink: light-dark(#BE3215, #FF7A60); --acc-soft: light-dark(#FFE3DC, #46201A); --on-acc: #2B0800; --acc-pair: light-dark(#8D80FF, #6B55DF); }
+[data-accent="saffron"] { --acc: light-dark(#FF7A1A, #FF8A33); --acc-ink: light-dark(#B34A00, #FF9447); --acc-soft: light-dark(#FFE7D4, #472812); --on-acc: #2B1000; --acc-pair: light-dark(#6483FF, #4761E4); }
+[data-accent="marigold"] { --acc: light-dark(#F5A300, #FFB23E); --acc-ink: light-dark(#955800, #FFB23E); --acc-soft: light-dark(#FFEFCF, #422F12); --on-acc: #2A1A00; --acc-pair: light-dark(#0395FE, #0271C2); }
+[data-accent="turmeric"] { --acc: light-dark(#F2C200, #FFD21F); --acc-ink: light-dark(#806400, #FFD84A); --acc-soft: light-dark(#FFF5CC, #433A10); --on-acc: #262000; --acc-pair: light-dark(#0395FE, #0271C2); }
+[data-accent="lime"] { --acc: light-dark(#8BD12A, #9EE03C); --acc-ink: light-dark(#4A7A0B, #A8E552); --acc-soft: light-dark(#EDF8D9, #2E3D15); --on-acc: #142400; --acc-pair: light-dark(#DD64D5, #B139AB); }
+[data-accent="parrot"] { --acc: light-dark(#2FCB6B, #3EDB7A); --acc-ink: light-dark(#1A7F40, #4FE087); --acc-soft: light-dark(#DDF7E6, #173A25); --on-acc: #062812; --acc-pair: light-dark(#C56AEB, #9F43C3); }
+[data-accent="mint"] { --acc: light-dark(#14C9A0, #2ED8B0); --acc-ink: light-dark(#00806A, #45DDB9); --acc-soft: light-dark(#D7F7EF, #13392F); --on-acc: #00261E; --acc-pair: light-dark(#BE6DF2, #9847CA); }
+[data-accent="peacock"] { --acc: light-dark(#00B4C8, #1CC6D8); --acc-ink: light-dark(#00788A, #3BD0E0); --acc-soft: light-dark(#D9F6F9, #123A40); --on-acc: #00262B; --acc-pair: light-dark(#A69306, #7B6C01); }
+[data-accent="indigo"] { --acc: light-dark(#5B7CFF, #7B95FF); --acc-ink: light-dark(#3048C7, #8DA3FF); --acc-soft: light-dark(#E4E9FF, #222A4D); --on-acc: #0A1240; --acc-pair: light-dark(#EB7007, #B15204); }
+[data-accent="jamun"] { --acc: light-dark(#9D6BFF, #A77BFF); --acc-ink: light-dark(#6A3BD6, #B38CFF); --acc-soft: light-dark(#EEE6FF, #2F2350); --on-acc: #170838; --acc-pair: light-dark(#FA5D36, #CE3401); }
+[data-accent="bougainvillea"] { --acc: light-dark(#E048E8, #EA63F0); --acc-ink: light-dark(#A0189F, #EF79F3); --acc-soft: light-dark(#FBE1FC, #43183F); --on-acc: #2E0030; --acc-pair: light-dark(#57A606, #3E7B00); }
+[data-accent="rani"] { --acc: light-dark(#FF4D9D, #FF5FA8); --acc-ink: light-dark(#C1186A, #FF6FB1); --acc-soft: light-dark(#FFE1EE, #46182D); --on-acc: #2E0016; --acc-pair: light-dark(#C56AEB, #9F43C3); }
 
 /* A group's colour, by class: .g-red sets --g and --g-bg for everything inside. */
 .g-neutral { --g: var(--g-neutral); --g-bg: var(--g-neutral-bg); }

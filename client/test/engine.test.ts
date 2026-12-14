@@ -472,6 +472,40 @@ test("accounts: an earner adds, edits, closes, reopens and deletes them; others 
   await assert.rejects(e.addAccount(ws, { name: "Cash", type: "cash", currency: "INR", opening: 0, opened: day }), (err: any) => err.code === "offline");
 });
 
+test("loans: one taken and one given, with terms; a part-payment; the terms changed from an EMI; a loan stays a loan", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  await e.setMainCurrency(ws, "INR");
+  const terms = [{ from: 1, rate: 90000, rate_per: "y", every: 1, every_unit: "m", split: "p", emi: 1245501, emis: 60 }];
+  const savings = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 100000000, opened: "2026-01-01" });
+  const car = await e.addAccount(ws, { name: "Car loan", type: "loan_taken", currency: "INR", opening: -60000000, opened: "2026-01-01",
+    principal: 60000000, first_emi: "2026-01-05", terms });
+  const lent = await e.addAccount(ws, { name: "Lent to Friend", type: "loan_given", lent_to: "Friend", currency: "INR", opening: 5000000, opened: "2026-01-01",
+    principal: 5000000, terms: [] });
+  await assert.rejects(e.addAccount(ws, { name: "No amount", type: "loan_taken", currency: "INR", opening: 0, opened: "2026-01-01", terms: [] }), /missing_field/);
+  await assert.rejects(e.addAccount(ws, { name: "Who", type: "loan_taken", lent_to: "Friend", currency: "INR", opening: 0, opened: "2026-01-01", principal: 1 }), /bad_field/);
+  await assert.rejects(e.addAccount(ws, { name: "Cash", type: "cash", currency: "INR", opening: 0, opened: "2026-01-01", principal: 1 }), /bad_field/);
+
+  await e.addEntry(ws, "transfer", { from: savings, to: car, amount: 5000000, date: "2026-06-20" }); // a part-payment
+  await e.addEntry(ws, "transfer", { from: lent, to: savings, amount: 1000000, date: "2026-07-01" }); // money back
+  assert.deepEqual((await e.accounts(ws)).map((a) => [a.name, a.side, a.balance]), [
+    ["Joint savings", "held", 96000000], ["Car loan", "owed", -55000000], ["Lent to Friend", "held", 4000000],
+  ]);
+  assert.deepEqual((await e.accountEntries(ws, car)).map((x: any) => [x.date, x.moved]), [["2026-06-20", 5000000]]);
+
+  const changed = [terms[0], { from: 13, rate: 87500, rate_per: "y", every: 1, every_unit: "m", split: "p", emi: 1230000, emis: 48 }];
+  await e.editAccount(ws, car, { terms: changed });
+  await assert.rejects(e.editAccount(ws, car, { type: "loan_given" }), /bad_field/, "a loan stays the loan it was");
+  await assert.rejects(e.editAccount(ws, savings, { type: "loan_taken", principal: 1 }), /bad_field/, "an account doesn't become a loan");
+  await assert.rejects(e.editAccount(ws, car, { terms: [{ ...terms[0], from: 2 }] }), /bad_field/, "the first terms start at EMI 1");
+
+  const other = await join(earner.device, ws, "earner");
+  await other.device.engine.syncAll();
+  const seen = (await other.device.engine.accounts(ws)).find((a) => a.id === car)!;
+  assert.deepEqual([seen.principal, seen.first_emi, seen.terms], [60000000, "2026-01-05", changed]);
+  assert.equal((await other.device.engine.accounts(ws)).find((a) => a.id === lent)!.lent_to, "Friend");
+});
+
 test("entries: a spender's transfer, an earner's income, edits and deletes others see and are told of; closed accounts and accounts with entries", opts, async () => {
   const { earner, ws } = await household();
   const e = earner.device.engine;

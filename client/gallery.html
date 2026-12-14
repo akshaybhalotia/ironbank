@@ -215,7 +215,7 @@
           <div class="list kinds">
             <button class="item"><span class="ico neutral"><ib-icon name="swap"></ib-icon></span><span><span class="what">Transfer</span><span class="meta">Between two of Home's accounts: paying the card, cash from an ATM</span></span><span></span></button>
             <button class="item"><span class="ico neutral"><ib-icon name="in"></ib-icon></span><span><span class="what">Income</span><span class="meta">Salary, interest the bank credited, or a gain when an investment pays out</span></span><span></span></button>
-            <button class="item"><span class="ico neutral"><ib-icon name="bank"></ib-icon></span><span><span class="what">Account</span><span class="meta">A new place money sits</span></span><span></span></button>
+            <button class="item"><span class="ico neutral"><ib-icon name="bank"></ib-icon></span><span><span class="what">Account</span><span class="meta">A new place money sits, or a loan</span></span><span></span></button>
           </div>
         </div>
         <h3>An entry's amount: first and large, as typed</h3>
@@ -259,6 +259,40 @@
           <div class="balanced"><span class="stamp">Balanced<small>12 Dec 2026</small></span>
             <h2 class="title">Joint savings balances</h2>
             <div class="eq"><span>The bank says</span><span class="amt">₹1,97,112.00</span><span>ironbank says</span><span class="amt">₹1,97,112.00</span></div></div>
+        </div>
+        <h3>A loan's terms: a switch, and a unit picked beside each number</h3>
+        <div class="g-ex">
+          <div class="group">
+            <label class="field switch"><span>Paid back in EMIs</span><input type="checkbox" role="switch" checked><i></i></label>
+            <div class="field"><span>Rate</span><span class="line"><input inputmode="decimal" aria-label="Rate, in percent" value="9.00">
+              <select class="unit" aria-label="The rate's period"><option>a month</option><option selected>a year</option></select></span></div>
+            <div class="field"><span>Tenure</span><span class="line"><input inputmode="numeric" aria-label="Tenure" value="5">
+              <select class="unit" aria-label="The tenure's unit"><option>months</option><option selected>years</option></select></span></div>
+          </div>
+        </div>
+        <h3>A loan's page: what's left, and the burndown, the plan dashed and what's left solid, with its numbers as a table</h3>
+        <div class="g-ex margin">
+          <p class="lede">Loan taken. 9.00% a year, 60 EMIs of ₹12,455.01 from Jan 2026</p>
+          <p class="big-amt">₹5,50,000.00 <span class="big-sub">left</span></p>
+          <div class="chart">
+            <p class="chart-t">EMIs can't be recorded yet, so this line moves only with part-payments.</p>
+            <div class="legend" data-accent="indigo"><span><i class="k-act"></i>Left to pay</span><span><i class="k-plan"></i>Planned</span></div>
+            <svg class="burn" data-accent="indigo" viewBox="0 0 600 220" role="img" aria-label="A burndown">
+              <g class="grid"><path d="M84 192H590"/><path d="M84 132H590"/><path d="M84 72H590"/><path d="M84 12H590"/></g>
+              <g class="axis"><text x="78" y="196" text-anchor="end">₹0</text><text x="78" y="16" text-anchor="end">₹6,00,000</text>
+                <text x="84" y="212">Jan 2026</text><text x="590" y="212" text-anchor="end">Dec 2030</text></g>
+              <path class="plan" d="M84 12 L250 70 L420 125 L590 192"/>
+              <path class="actual" d="M84 12 L130 12 L130 27 L180 27"/>
+              <circle class="now" cx="180" cy="27" r="4.5"/>
+              <g class="tip" transform="translate(190 16)"><rect width="172" height="58" rx="10"/><text x="10" y="17" class="tip-h">5 Dec 2026</text>
+                <text x="10" y="35">Left</text><text x="162" y="35" text-anchor="end" class="tip-n">₹5,50,000</text>
+                <text x="10" y="51">Planned</text><text x="162" y="51" text-anchor="end" class="tip-n">₹5,00,502.04</text></g>
+            </svg>
+            <div class="swatches" role="radiogroup" aria-label="The chart's colour"><label class="sw" data-accent="chilli" title="Chilli"><input type="radio" name="g-chart-colour" aria-label="Chilli"><i></i></label><label class="sw" data-accent="saffron" title="Saffron"><input type="radio" name="g-chart-colour" aria-label="Saffron"><i></i></label><label class="sw" data-accent="marigold" title="Marigold"><input type="radio" name="g-chart-colour" aria-label="Marigold"><i></i></label><label class="sw" data-accent="turmeric" title="Turmeric"><input type="radio" name="g-chart-colour" aria-label="Turmeric"><i></i></label><label class="sw" data-accent="lime" title="Lime"><input type="radio" name="g-chart-colour" aria-label="Lime"><i></i></label><label class="sw" data-accent="parrot" title="Parrot"><input type="radio" name="g-chart-colour" aria-label="Parrot"><i></i></label><label class="sw" data-accent="mint" title="Mint"><input type="radio" name="g-chart-colour" aria-label="Mint"><i></i></label><label class="sw" data-accent="peacock" title="Peacock"><input type="radio" name="g-chart-colour" aria-label="Peacock"><i></i></label><label class="sw" data-accent="indigo" title="Indigo"><input type="radio" name="g-chart-colour" aria-label="Indigo" checked><i></i></label><label class="sw" data-accent="jamun" title="Jamun"><input type="radio" name="g-chart-colour" aria-label="Jamun"><i></i></label><label class="sw" data-accent="bougainvillea" title="Bougainvillea"><input type="radio" name="g-chart-colour" aria-label="Bougainvillea"><i></i></label><label class="sw" data-accent="rani" title="Rani pink"><input type="radio" name="g-chart-colour" aria-label="Rani pink"><i></i></label></div>
+            <div class="numbers"><table><thead><tr><th>EMI</th><th>Due</th><th>Amount</th><th>Principal</th><th>Interest</th><th>Planned left</th><th>Left</th></tr></thead>
+              <tbody><tr class="now-r"><td>12</td><td>5 Dec 2026</td><td>₹12,455.01</td><td>₹8,636.47</td><td>₹3,818.54</td><td>₹5,00,502.04</td><td>₹5,50,000.00</td></tr>
+                <tr><td>13</td><td>5 Jan 2027</td><td>₹12,455.01</td><td>₹8,701.24</td><td>₹3,753.77</td><td>₹4,91,800.80</td><td><span class="dim">–</span></td></tr></tbody></table></div>
+          </div>
         </div>
       </section>
 

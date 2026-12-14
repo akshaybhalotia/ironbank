@@ -1051,7 +1051,7 @@ export class Engine {
     const moved = new Map<string, number>();
     for (const e of live) for (const [a, n] of effects(e.type, e.fields)) moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
     return ws.entities("account").map(({ id, fields: a }) => {
-      const side: Side = a.type === "card" || (a.type === "own" && a.owed === true) ? "owed" : "held";
+      const side: Side = a.type === "card" || a.type === "loan_taken" || (a.type === "own" && a.owed === true) ? "owed" : "held";
       const closedAt = a.closed === true ? ws.fieldTime("account", id, "closed") : null;
       const k = wire.hex(id);
       const r = this.reconciled(ws, id, a.opening as number, live, reconciles);
@@ -1158,7 +1158,8 @@ export class Engine {
     this.saveReconcileDraft(hex, accountId, null);
   }
 
-  // a: name, type, own_type and owed (for your own type), currency, opening (signed as held) and opened.
+  // a: name, type, own_type and owed (for your own type), currency, opening (signed as held) and opened. A loan's too:
+  // lent_to, principal, first_emi and terms (loan.ts).
   async addAccount(hex: string, a: wire.Fields): Promise<string> {
     this.needOnline();
     const id = f.newId();

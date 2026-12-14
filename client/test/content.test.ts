@@ -25,7 +25,7 @@ test("an account: created with every required field, under version 2", () => {
 
 test("an account's fields are checked", () => {
   const bad: [string, Fields[string]][] = [
-    ["name", ""], ["name", "x".repeat(61)], ["type", "loan_taken"], ["type", "Savings"], ["currency", "inr"], ["currency", "RUPEE"],
+    ["name", ""], ["name", "x".repeat(61)], ["type", "loan"], ["type", "Savings"], ["currency", "inr"], ["currency", "RUPEE"],
     ["minor", 4], ["minor", -1], ["minor", 1.5 as any], ["opening", 2 ** 53], ["opening", "100"], ["opened", "2026-02-30"],
     ["opened", "1-12-2026"], ["closed", 1], ["owed", "yes"], ["own_type", "y".repeat(31)], ["nickname", "x"],
   ];
@@ -226,3 +226,58 @@ test("an account whose only entry is a correction still has entries", () => {
   const cash = { ...there, fields: { ...account, name: "Cash in hand", opening: 0 } };
   assert.equal(v3("account", "delete", {}, cash, ctx([[CASH, 4000, "2026-12-12"]]), RULES_VERSION, "02".repeat(16)), "has_entries");
 });
+
+// --- loans (version 5) ---
+
+const segment: Fields = { from: 1, rate: 90000, rate_per: "y", every: 1, every_unit: "m", split: "p", emi: 1245501, emis: 60 };
+const loan: Fields = { ...account, name: "Car loan", type: "loan_taken", opening: -60000000, principal: 60000000, first_emi: "2026-01-05", terms: [segment] };
+const without = (f: Fields, ...names: string[]) => Object.fromEntries(Object.entries(f).filter(([k]) => !names.includes(k)));
+
+test("a loan: version 5's account types, with their terms", () => {
+  assert.equal(check("account", "create", loan), null);
+  assert.equal(check("account", "create", { ...loan, type: "loan_given", lent_to: "Friend", opening: 4000000, principal: 4000000, terms: [] }), null, "no schedule");
+  assert.equal(check("account", "create", without({ ...loan, type: "loan_given" }, "first_emi", "terms")), null, "no terms at all");
+  assert.equal(check("account", "create", { ...loan, terms: [{ ...segment, split: "c", period_rate: 7207323316 }] }), null, "compounded");
+  assert.equal(check("account", "create", { ...loan, terms: [segment, { ...segment, from: 58, rate: 87500, emis: 183 }] }), null, "changed from the 58th");
+  assert.equal(check("account", "create", { ...loan, emi_base: 2500000, emi_base_on: "2027-01-01" }), null, "EMIs worked out from what was left");
+  assert.equal(check("account", "create", { ...loan, emi_base: 2500000 }), "missing_field", "the amount needs its day");
+  assert.equal(check("account", "create", { ...loan, emi_base_on: "2027-01-01" }), "missing_field");
+  assert.equal(check("account", "create", without(loan, "principal")), "missing_field");
+  assert.equal(check("account", "create", without(loan, "first_emi")), "missing_field", "terms need the first EMI's day");
+});
+
+test("a change carrying version 4 knows no loans", () => {
+  assert.equal(check("account", "create", { ...account, type: "loan_taken" }, none, 4), "bad_field");
+  assert.equal(check("account", "create", loan, none, 4), "bad_field");
+  assert.equal(check("account", "update", { principal: 1 }, { ...there, fields: account }, 4), "bad_field");
+  assert.equal(check("account", "update", { emi_base: 1 }, { ...there, fields: loan }, 4), "bad_field");
+});
+
+test("a loan's fields are checked", () => {
+  const bad: Fields[] = [
+    { lent_to: "Friend" }, // only on a loan given
+    { principal: 0 }, { emi_base: 0, emi_base_on: "2027-01-01" }, { emi_base: 1, emi_base_on: "2027-02-30" }, { first_emi: "2026-02-30" }, { terms: {} as any }, { terms: [[1]] as any },
+    { terms: [{ ...segment, from: 2 }] }, { terms: [segment, { ...segment, from: 1 }] }, { terms: [segment, { ...segment, from: 61 }] },
+    { terms: [{ ...segment, extra: 1 }] }, { terms: [without(segment, "emis")] }, { terms: [{ ...segment, period_rate: 1 }] },
+    { terms: [{ ...segment, split: "c" }] }, { terms: [{ ...segment, rate: -1 }] }, { terms: [{ ...segment, every: 0 }] },
+    { terms: [{ ...segment, every_unit: "q" }] }, { terms: [{ ...segment, emis: 0 }] }, { terms: [{ ...segment, emi: 0 }] },
+    { terms: Array.from({ length: 101 }, (_, i) => ({ ...segment, from: i + 1, emis: 200 })) },
+  ];
+  for (const f of bad) assert.equal(check("account", "create", { ...loan, ...f }), "bad_field", JSON.stringify(f));
+  assert.equal(check("account", "create", { ...account, principal: 100 }), "bad_field", "loan fields on a savings account");
+  assert.equal(check("account", "create", { ...account, terms: [] }), "bad_field");
+  assert.equal(check("account", "create", { ...account, emi_base: 100 }), "bad_field");
+  assert.equal(check("account", "create", { ...account, emi_base_on: "2027-01-01" }), "bad_field");
+});
+
+test("a loan stays the loan it was, and its terms can change", () => {
+  const was = { ...there, fields: loan };
+  assert.equal(check("account", "update", { terms: [segment, { ...segment, from: 13, emi: 1300000, emis: 48 }] }, was), null);
+  assert.equal(check("account", "update", { terms: [] }, was), null, "no schedule any more");
+  assert.equal(check("account", "update", { type: "loan_given" }, was), "bad_field");
+  assert.equal(check("account", "update", { type: "savings" }, was), "bad_field");
+  assert.equal(check("account", "update", { type: "loan_taken", principal: 100 }, { ...there, fields: account }), "bad_field", "a savings account doesn't become a loan");
+  // Whatever version a change claims: an older app can't turn a loan into something else either.
+  for (const rules of [2, 3, 4]) assert.equal(check("account", "update", { type: "savings" }, was, rules), "bad_field", `version ${rules}`);
+});
+

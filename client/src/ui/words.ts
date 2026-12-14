@@ -179,15 +179,15 @@ export function noteRow(n: Json, household: string): NoteRow {
 
 // --- accounts (build.md, Step 2) -------------------------------------------------------------------------------------
 
-// An account's types as Add an account offers them: key, label, icon. Loans join in PR 4.
+// An account's types as Add an account offers them: key, label, icon.
 export const ACCOUNT_TYPES: [key: string, label: string, icon: string][] = [
   ["savings", "Savings", "bank"], ["current", "Current", "bank"], ["card", "Credit card", "card"], ["cash", "Cash", "cash"],
   ["wallet", "Wallet", "wallet"], ["deposit", "Deposit", "bank"], ["pf", "Provident fund", "bank"], ["mf", "Mutual fund", "bank"],
-  ["own", "Your own type", "bank"],
+  ["loan_taken", "Loan taken", "loan"], ["loan_given", "Loan given", "loan"], ["own", "Your own type", "bank"],
 ];
 export const typeLabel = (a: Json): string => (a.type === "own" ? a.own_type ?? "Other" : ACCOUNT_TYPES.find((t) => t[0] === a.type)?.[1] ?? a.type);
 export const typeIcon = (a: Json): string => ACCOUNT_TYPES.find((t) => t[0] === a.type)?.[2] ?? "bank";
-export const owes = (type: string, owed: boolean): boolean => type === "card" || (type === "own" && owed);
+export const owes = (type: string, owed: boolean): boolean => type === "card" || type === "loan_taken" || (type === "own" && owed);
 
 // "2026-12-01", a day without a time, as "1 Dec".
 export const isoDay = (iso: string, now = Date.now()): string => day(new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getTime(), now);

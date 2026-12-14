@@ -613,7 +613,7 @@ Accounts and what moves between them, in five pull requests, each merged before 
 | Closing an account | Only at a zero balance: move the money out first. Every device enforces it, so a closed account never holds money. A closed account keeps its entries and history, leaves the lists you pick from, and can be reopened from Books |
 | Income | Goes into an account, and records whose income it is, for step 3's income check per member |
 | Account types | All of the plan's types now: savings, current, credit card, cash, wallet, deposit, provident fund, mutual fund, loans taken and given, and your own types. Credit cards and loans show what's owed. Card cycles, statement dates and due-date reminders come in step 4 |
-| Loans | Taken or given, each an account with an amount, rate, tenure and first EMI. The app works out each EMI's principal and interest, which can be adjusted, and draws what's left over time, planned against actual. Recording EMIs comes in step 3, since an EMI's interest is a spend on a head, and step 4 posts them by themselves. In step 2 a loan has its schedule, its chart and part-payments, which are transfers. A loan can be given to anyone, by a typed name; money lent within a household stays a debt between members (step 4). An EMI will be one entry holding both amounts, saved whole and shown as one line. A loan already running starts from what's owed on the day it's added (from the schedule, and editable); the chart's real line starts that day and the plan line covers the whole loan. A loan given sits under Held |
+| Loans | Taken or given, each an account with an amount and, if it's paid back in EMIs, a schedule: a rate a day, week, month or year; an EMI every so many days, weeks, months or years; a tenure in any of those, which must make a whole number of EMIs; and the first EMI's day. A schedule is optional (asked 2026-12-14). A rate becomes an EMI's in proportion (365 days a year) by default, or compounded if picked. The app works out each EMI's principal and interest to the paisa; the EMI can be typed to match the lender's, and the plan follows it. New terms apply from an EMI you pick, starting from what the plan leaves then; earlier EMIs keep the old ones. "EMI" is the word whatever the period. The chart draws what's left over time, planned against recorded: until step 3, what's left moves only with recorded entries, so nothing says "paid" or "ahead". Recording EMIs comes in step 3, since an EMI's interest is a spend on a head, and step 4 posts them by themselves. In step 2 a loan has its schedule, its chart and part-payments, which are transfers, recorded from the loan's page ("Record a part-payment", or "Record money back" on a loan given). A loan can be given to anyone, by a typed name; money lent within a household stays a debt between members (step 4). An EMI will be one entry holding both amounts, saved whole and shown as one line. A loan already running starts from what's owed on the day it's added (from the schedule, and editable); the chart's real line starts that day and the plan line covers the whole loan. A loan given sits under Held |
 | A member's account a household can use | In step 2: the member grants it, and the household records transfers with it, such as topping up the joint account. Anyone in the household who records transfers may use it, spenders included; viewers record nothing. Any member may grant one, viewers included, for their own accounts only. The owner's books get a "Moved to Home" entry: money out of their account that's neither spend nor a transfer between their own accounts; how it counts toward their share comes with member shares in step 3. Paying spends from it comes in step 3 |
 | Offline | Only spends and refunds work offline, so everything new in step 2 needs a connection |
 | A workspace's main currency | Asked when first needed: when a workspace without one gets its first account, and when a household is made (pre-filled from the personal workspace). The personal workspace's is pre-filled from the browser's region |
@@ -645,7 +645,7 @@ Accounts and what moves between them, in five pull requests, each merged before 
 
 - **Amounts** are whole numbers of a currency's smallest unit (paise), never fractions. Each account saves its currency's decimal places (`minor`, from the browser) when it's made, so every device reads its amounts the same way, even if browsers' currency data differs later.
 - **Balances are signed as held:** a card owing ₹12,400.00 has an opening balance of −1240000. Books shows what's owed as a positive amount under Owed.
-- **Account types** are stored as keys (`savings`, `card`, `pf` and so on). Your own type is `own`, with its name in `own_type` and its side in `owed`. Cards are owed; loans join in PR 4.
+- **Account types** are stored as keys (`savings`, `card`, `pf` and so on). Your own type is `own`, with its name in `own_type` and its side in `owed`. Cards and loans taken are owed; a loan given is held (`loan_taken`, `loan_given`).
 - **Dates** without a time (the day an account starts from) are `YYYY-MM-DD` text.
 - **A personal workspace's record:** a personal workspace has no `workspace` record (it has no name) until its main currency is set, which creates one. So from version 2 a workspace's `name` is optional; version 1 still requires it.
 - **A change is judged by the rules version it carries,** not the app's newest. Otherwise a change stamped version 1 that holds an account would be refused by a version 1 app and accepted by a version 2 one, for good.
@@ -674,7 +674,7 @@ Accounts and what moves between them, in five pull requests, each merged before 
 - **The grant's writer:** any member may grant an account, so a grant written by a spender or viewer needs an own-only rule, like a member's display name. Test the rules-version fix against that case too.
 - **Text lengths:** name and note fields check their length the way devices do (in code points). The browser's `maxlength` counts an emoji as two, so it refuses names the rule allows. Done in PR 1 for account, household and display names, and in PR 2 for notes.
 - **A new action** (beyond create, update and delete) would read as `malformed` on older apps, since `checkChange` checks actions before the rules version. A PR that adds one moves that check after the version check first.
-- **The burndown's colours** go through the chart palette check before PR 4 merges.
+- **The burndown's colours** go through the chart palette check before PR 4 merges. Run 2026-12-14 for all 12 accents in both themes, on the sheet colour. Of its checks, three apply to a solid line against a dashed neutral: colour-blind separation, the normal-vision floor and contrast. The drawn pair (the accent's text colour, and the secondary ink for the plan) fails the normal-vision floor in 9 of the 24 and colour-blind separation in 2. With the main ink for the plan, all 24 pass all three. Two checks are for categorical fills and are set aside: the chroma floor, which any neutral fails, and the lightness band, which every accent's dark-theme text colour misses (they're lighter, for contrast as text) whatever the plan's colour, and the main ink misses in light. **Chosen 2026-12-14:** the main ink, still dashed. Then replaced the same day: the plan takes the accent's partner (see "A chart's colour" under PR 4).
 
 ### PR 1: accounts and the main currency (as built)
 
@@ -798,6 +798,68 @@ Accounts and what moves between them, in five pull requests, each merged before 
 
 **Not yet verified:**
 - on a real phone: ticking, and typing the bank's balance.
+
+### PR 4: loans (as built)
+
+- **Content rules version 5** (`client/src/content.ts`): the two loan types and their fields (see `protocol.md`). A field's rule now gets the version the change carries, so the account's type can widen at version 5. `MAX_RULES_VERSION` is 5. The rule vectors cover roles and scopes, so they're unchanged. The account check that keeps a loan a loan holds whatever version a change carries, since only version 5 apps make loans; a content test pins it for versions 2 to 4.
+- **The maths** (`client/src/loan.ts`, unit-tested against exact values worked out separately):
+  - amounts in paise; each EMI's interest is rounded half up, in whole numbers, so every device gets the same;
+  - in proportion: the yearly, monthly, weekly or daily rate scaled by the two periods, with a month as 365/12 days; compounded: the rate per EMI, worked out once and stored with the terms;
+  - the EMI is worked out once and stored; the last EMI of the last terms clears what's left;
+  - months that are too short for the first EMI's day fall on their last day, and go back to it after;
+  - "Change the terms" keeps the last EMI's day unless an EMI is typed, then counts the EMIs to clear what's left.
+  - terms the rules allow but no form makes (an EMI every 1,000 years, 36,500 of them) end the plan at year 9999 rather than break Books; dates use `setUTCFullYear`, since `Date.UTC` reads years 0–99 as 1900–1999.
+- **What's left, against the plan:** the plan starts one period before the first EMI, from the amount borrowed; the recorded line starts on the loan's starting day, from what was owed then. A projection takes the plan from that day with what was owed then, less every recorded entry, which gives the next EMI's split and "brings the last EMI to …".
+- **EMIs worked out on what was left** (question 12, answered 2026-12-14: both ways, the user picks). Such a loan stores `emi_base` and `emi_base_on`: what was left on the day its EMIs were added. The plan starts from that amount, and the projection starts on that day from what the entries say was left then, counting only later entries. So an entry dated on or before that day, recorded later, moves the plan's end, not the EMIs. Unit-tested with a loan given of ₹40,000.00, ₹15,000.00 back, then 10 EMIs on the ₹25,000.00 left. The plan line starts on that day. The page's "brings the last EMI to …" counts a late entry too, as a total, since the day it was recorded isn't kept. The sheets load the loan's entries themselves, so what's left never comes from a stale list.
+- **Engine:** a loan taken is owed. No new calls: a loan is an account, and the plan is worked out on the device from its fields and entries.
+- **Screens,** as agreed in "Agreed in step 2, part 4" and its continuation (`client/src/ui/screens/loans.ts`):
+  - **Books:** a loan's line says how many EMIs are due so far, "No schedule", or "Paid off" / "Paid back";
+  - **a loan's page:** what's left, "Record a part-payment" or "Record money back" (Transfer with the loan filled in), the EMIs due so far and what part-payments did, the burndown with its tooltip (pointer or arrow keys), "Show the numbers", the chart's colour from twelve dots, and the next EMI's split;
+  - **adding a loan:** "Lent to" for a loan given, the amount, "Paid back in EMIs", the rate, how often, the tenure and the first EMI, the in-proportion or compounded choice when the periods differ, the EMI with "Change", and what was owed on the starting day, filled in from the schedule until it's typed;
+  - **editing a loan:** its own fields, with no type to pick, and "Change the terms" (or "Add EMIs" on a loan with none). A new amount works every EMI out again, each set of terms still ending where it did, and drops a lender's EMI that was typed (asked 2026-12-14); the form says so. "Owed on the day you start" follows a new amount while it's still what the old terms gave (asked 2026-12-14, question 15). On EMIs worked out on what was left, a new starting balance works them out again on what was left that day, and the form says so; "That day" can't move past the day the EMIs were added, nor the first EMI to it or before;
+  - **adding EMIs to a loan with none:** "Work the EMIs out on": what's left today (the default) or the amount, shown while the first EMI is still to come and what's left differs from the amount (asked 2026-12-14, question 15);
+  - **Reconcile:** "The lender says you owe, on" and "Friend owes you, on"; **the Log:** "Loan's terms changed by …".
+  - **Add:** the Account line reads "A new place money sits, or a loan", as drawn in part 1.
+- **Wording and behaviour added while building,** agreed 2026-12-14: as listed in the build checklist's question 11 (refused type changes, projections from the starting day's balance, the defaults, editing a loan, the chart's keys, Books keeping a loan's reconcile status, and the new lines and errors), except that a new amount works the EMIs out again.
+
+**Verified (locally, in capped containers):**
+- the typecheck outside the screens' lit types;
+- unit tests: content rules version 5 (including the loan rule against versions 2 to 4), and the loan maths against exact values, month ends, other periods, a change of terms, and the rules' limits;
+- the server's workspace tests, including the rules version;
+- the gallery's loan pieces from the source CSS, in light and dark, at phone and laptop widths, including the table's kept columns when scrolled. Found and fixed: the tooltip was too narrow for long amounts;
+- the palette check (see "To check while building").
+
+**In CI** (PR #27, run on 9816772):
+- lint, with the typecheck of the app and its tests;
+- 121 server tests and 90 unit tests;
+- 46 engine and lying-server tests, including loans taken and given, a part-payment and money back, changed terms another member sees, and loans refused (no amount, "Lent to" on a loan taken, loan fields on cash, a type change, terms not starting at EMI 1);
+- 51 browser tests in Chromium, Firefox and WebKit, including adding a loan with EMIs, a part-payment from its page, the chart's tooltip by keyboard, "Show the numbers", changing the terms, the Log's line, a new amount with the starting balance following it, and a loan given with money back, then EMIs on what's left, then Edit on them. The usual 6 are skipped where the browser can't run them.
+- **Found by CI and fixed:** the browser test looked for the Log at `/log`; it's at `/`.
+
+**Not yet verified:**
+- on a real phone: the loan form, the chart's tooltip by touch, and the table's kept columns.
+
+**A chart's colour** (checklist question 16, answered 2026-12-14). Three fixed palettes were turned down, then a partner from the 12 accents and a plan in the main ink. Agreed: twelve plain dots under the chart pick one of the accents for that loan's chart, kept on the device. The plan is dashed in that accent's partner (`--acc-pair` in `tokens.css`), from any colours, with the accents preferred for the pick. Each partner keeps one hue in both themes, at OKLCH lightness 0.45 to 0.85, as far from the accent's text shade as the checks allow. Searched in 5° steps, then run through the palette tool against the light sheet (#FFFDF9) and the dark one (#26221C). Held to the three checks that apply to lines, as the default always was: separation for normal vision and all three kinds of colour blindness, and contrast. Every pair passes all three in both themes. The lowest separation per pair (full reports in the design folder):
+
+| Accent | Partner, light / dark | Lowest, light | Lowest, dark |
+|---|---|---|---|
+| Chilli | #8D80FF / #6B55DF | 30.3 (tritan) | 27.8 (protan) |
+| Saffron | #6483FF / #4761E4 | 31.3 (tritan) | 31.4 (tritan) |
+| Marigold | #0395FE / #0271C2 | 28.8 (tritan) | 31.7 (tritan) |
+| Turmeric | #0395FE / #0271C2 | 24.9 (tritan) | 35.4 (tritan) |
+| Lime | #DD64D5 / #B139AB | 24.4 (deutan) | 35.8 (tritan) |
+| Parrot | #C56AEB / #9F43C3 | 23.8 (deutan) | 33.0 (deutan) |
+| Mint | #BE6DF2 / #9847CA | 20.1 (deutan) | 30.2 (deutan) |
+| Peacock | #A69306 / #7B6C01 | 19.3 (tritan) | 29.8 (deutan) |
+| Indigo | #EB7007 / #B15204 | 32.2 (protan) | 30.1 (deutan) |
+| Jamun | #FA5D36 / #CE3401 | 30.1 (protan) | 27.7 (tritan) |
+| Bougainvillea | #57A606 / #3E7B00 | 27.0 (deutan) | 29.8 (protan) |
+| Rani pink | #C56AEB / #9F43C3 | 19.3 (tritan) | 18.0 (protan) |
+
+The partners were agreed as listed (2026-12-14, question 17).
+
+The three error lines on EMIs worked out on what was left were agreed as written (2026-12-14).
+
 
 ## Tooling: uv and ty
 

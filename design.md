@@ -74,6 +74,7 @@ Each accent also has:
 - **A text shade** for links and accent-coloured text on light paper, deep enough for AA contrast. In dark mode the accent itself is used.
 - **A soft tint** for chips, highlight panels and the selected row.
 - **Dark text on accent buttons**, since every accent is bright.
+- **A partner** (`--acc-pair`) for a chart's second line: a colour at middling lightness, as far from the text shade as the colour checks allow, in light and in dark.
 
 ### Group colours
 
@@ -179,6 +180,8 @@ The gallery shows each in every state, with its HTML.
 | Form group | `.group` holding `.field` (label and input) and `.kv` (label and value) rows | Every form and settings list | Lone inputs on paper |
 | Password strength | `.meter` (four segments) and `.strength` (one line) | New passwords, scored by zxcvbn-ts on the device | Passwords being typed to sign in |
 | Tick box, choice, segments | `label.check`, `label.choice`, `.seg`: a native input, drawn by the `<i>` after it | Confirming, picking one of a few (roles), switching a view | Long lists |
+| Switch | `label.field.switch`: a native checkbox with `role="switch"`, drawn by the `<i>` after it | A setting that shows or hides part of a form: "Paid back in EMIs" | Agreeing to something (use a tick box) |
+| Unit picker | `select.unit` beside a number, in a field's `.line` | The unit of the number before it: a rate's period, how often, a tenure | Choosing between things (use chips) |
 | Swatches | `.swatches` of `label.sw`; `.groups` for group colours | The accent and group colour pickers | Anything that isn't a colour |
 | Code card | `.code`; `.c3` for pairing codes, `.fp` for fingerprints | Recovery codes (groups numbered), pairing codes, fingerprints | Amounts |
 | Code input | `input.code-in`, `.long` | Typing a code or a group of one | Ordinary text |
@@ -191,7 +194,7 @@ The gallery shows each in every state, with its HTML.
 | List rows | `.list` of `.item` (people, devices), `.entry` (spends), `.ws` (workspaces) | Lists, with faint ruling between rows | Tables of numbers |
 | Account rows | `.list` of `a.entry` with `.ico.neutral`, under a currency (`.day`) and `.sub-h` (Held, Owed); `.list.faded` for closed ones | Books | Entries (use `.entry` with a group colour) |
 | Totals | `.totals` | A currency's held and owed totals in Books | One amount (use `.big-amt`) |
-| Big amount | `.big-amt` | An account's balance on its page | Rows |
+| Big amount | `.big-amt`, with `.big-sub` for a word after it ("left") | An account's balance on its page | Rows |
 | Back link | `a.back`, with the back icon | A page under a tab, back to the tab's screen | The tabs themselves |
 | Foot links | `.foot-links` of `button.link` | A page's quieter actions at its foot: Edit, Close, Delete | The main action |
 | Add | `.pill.fab` above the tabs on a phone; `.pill.add` in the heading row on a laptop | Adding from a list screen | More than one per screen |
@@ -234,9 +237,11 @@ The gallery shows each in every state, with its HTML.
 ## Charts
 
 Starting with a loan's burndown. Drawn as SVG, with no chart library.
-- **Lines:** a plan is dashed in ink-2; what really happened is solid in the accent's text shade. Grid lines are faint.
-- **Saying what it shows:** one line of text above the chart says the answer ("₹52,295.00 ahead of plan"). A legend, plus one label on the line itself, so colour is never the only cue.
-- **The numbers:** pointing at the chart shows that point's numbers, and "Show the numbers" opens them as a table.
+- **Lines:** what really happened is solid in the accent's text shade; a plan is dashed in its partner. Grid lines are faint.
+- **A chart's colour:** twelve plain dots under the chart, like the accent picker, pick one of the accents for that chart; it starts on yours. Kept on the device, for each loan (agreed 2026-12-14). The picked accent is set on the chart's plot and legend (`data-accent`), so its text shade and partner apply there and links keep yours.
+- **Saying what it shows:** the sentence above the chart says what the numbers mean ("12 of 60 EMIs due so far. A ₹50,000.00 part-payment in June brings the last EMI to Jul 2030, five months early."), and one line in the card says what the chart can't show yet. A legend, plus one label on the line itself, so colour is never the only cue. Until step 3 records EMIs, nothing says "paid" or "ahead".
+- **The numbers:** pointing at the chart, or the arrow keys once it has focus, shows that EMI's numbers in a tooltip drawn in the SVG (the CSP allows no inline styles). "Show the numbers" opens them all as a table (`.numbers`), today's row marked; on a phone its first two columns stay in view.
+- **Size:** drawn for the width it opens at, 600 by 220 on a laptop and 340 by 200 on a phone, scaled to fit.
 - **Colours** go through the dataviz palette check, in both themes, before a chart ships.
 
 ## Illustrations
