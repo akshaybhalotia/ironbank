@@ -91,6 +91,10 @@ test("a household: invite, join, names, roles, removal and rotation", opts, asyn
   await earner.device.engine.syncAll();
   const names = (await earner.device.engine.members(ws)).map((m) => m.name).sort();
   assert.deepEqual(names, [earner.username, "The other one"].sort());
+  await earner.device.engine.setDisplayName(ws, "The first one");
+  earner.device.requests.length = 0;
+  const named = (await earner.device.engine.members(ws)).map((m) => m.name).sort();
+  assert.deepEqual([named, earner.device.requests], [["The first one", "The other one"], []], "everyone named: no usernames fetched");
 
   // a spender can't rename the workspace, and the device says so before the server would
   await assert.rejects(joiner.device.engine.renameWorkspace(ws, "Mine now"), /role doesn't allow/);

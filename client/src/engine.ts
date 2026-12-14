@@ -1548,8 +1548,9 @@ export class Engine {
   async members(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
     const usernames = new Map<string, string>();
+    const unnamed = [...ws.state.members].some(([id, m]) => m.active && !ws.entity("profile", wire.fromHex(id))?.fields.name);
     try {
-      for (const m of (await this.get(`workspaces/${uuid(ws.id)}/members`)).members) usernames.set(wire.hex(f.uuidBytes(m.user_id)), m.username);
+      if (unnamed) for (const m of (await this.get(`workspaces/${uuid(ws.id)}/members`)).members) usernames.set(wire.hex(f.uuidBytes(m.user_id)), m.username);
     } catch {
       // offline: names come from the workspace alone
     }
