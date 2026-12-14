@@ -937,6 +937,32 @@ One commit each, with the reason in its message. Protocol-visible changes are al
 - Leaving: "Leaving {name} needs your password."
 - Password settings above the ceiling: "the server asked for password settings ironbank doesn't allow; it may have been tampered with"
 
+### Efficiency (the second review's second pull request)
+
+One commit each, with the reason in its message.
+- **Requests, measured by engine tests:**
+  - catching up with nothing new emits no event, so the open screen doesn't load again;
+  - signing in, with a pass queued as the worker queues it, makes no `GET me`;
+  - signing up makes 3 requests after the sign-up itself, down from 5;
+  - listing a household where everyone has a name makes none;
+  - a push subscription the server already has isn't sent again.
+- **Opening the app:** the page and the worker share one pass (`catchUp`). `needsPassword` reads the account the last sync fetched. `GET setup` runs only while signed out. The push subscription is sent only when the browser's has changed, or daily, since the server drops one the push service calls gone. The signed-out screens wait for `GET setup`.
+- **On the device:**
+  - an index on changes by entity, so an entity's history isn't a scan of the whole workspace;
+  - the open screen loads again only for an event about its own workspace (or the list, or notifications), except a personal account's list of households using it, which loads after any refresh; the engine announces the list only when it changed; a refresh asked for during one waits for a single rerun after it;
+  - copying a household's transfers is skipped while neither log has moved since a pass that changed nothing;
+  - a type's entities in one query, and live entries once per content check;
+  - number and date formatters made once, the currency list once, and the Log's row words once per load;
+  - usernames fetched only for a member without a display name;
+  - replacing keys after a lost device doesn't read each log again.
+- **Held out, with the reason:**
+  - correct-and-balance keeps two syncs: the reconcile can only tick the correction once it's applied (`bad_tick`);
+  - sharing an account still reads the household before writing, since the whole list is written back;
+  - a new household still reads its log before its first writes, which the role check needs;
+  - each refresh still asks the server about each request to join that's waiting: there are rarely any;
+  - the device's "needs attention" list isn't pruned: an item stays until it's dismissed (chosen 2026-12-15);
+  - the review's low-value items (C.1.10).
+
 ## Tooling: uv and ty
 
 A pull request of its own, alongside step 2.
