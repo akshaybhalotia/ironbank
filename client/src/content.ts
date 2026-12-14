@@ -4,7 +4,7 @@
 
 import type { Fields, Value } from "./wire.ts";
 
-export const RULES_VERSION = 3;
+export const RULES_VERSION = 4;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value) => boolean;
@@ -17,6 +17,8 @@ const amount: FieldRule = (v) => Number.isSafeInteger(v); // in the currency's s
 const positive: FieldRule = (v) => Number.isSafeInteger(v) && (v as number) > 0;
 const ref: FieldRule = (v) => v instanceof Uint8Array && v.length === 16; // another entity's id, or a user's
 const oneOf = (keys: string[]): FieldRule => (v) => typeof v === "string" && keys.includes(v);
+const nonZero: FieldRule = (v) => Number.isSafeInteger(v) && v !== 0;
+const refs: FieldRule = (v) => Array.isArray(v) && v.length <= 100000 && v.every(ref);
 const date: FieldRule = (v) => {
   const m = typeof v === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   if (!m) return false;
@@ -39,8 +41,9 @@ export type Context = {
   moved(account: Bytes): number; // what its live entries add to its starting balance
   firstEntry(account: Bytes): string | null; // the earliest date of its live entries
   isMember(user: Bytes): boolean;
+  entry(id: Bytes): { type: string; fields: Fields } | null; // a live transfer, income or correction
 };
-const NO_CONTEXT: Context = { account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false };
+const NO_CONTEXT: Context = { account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null };
 
 type EntityRule = {
   since: number;
@@ -54,12 +57,12 @@ type EntityRule = {
 // The accounts an entry touches, and what it adds to each.
 export function effects(type: string, e: Fields): [Bytes, number][] {
   if (type === "transfer") return [[e.from as Bytes, -(e.amount as number)], [e.to as Bytes, ((e.amount_to as number) || e.amount) as number]];
-  if (type === "income") return [[e.account as Bytes, e.amount as number]];
+  if (type === "income" || type === "correction") return [[e.account as Bytes, e.amount as number]];
   return [];
 }
 const sameId = (a: Bytes, b: Bytes) => a.length === b.length && a.every((x, i) => x === b[i]);
 
-// Entries (transfers and income) on open accounts only, dated from each account's starting day.
+// Entries (transfers, income and corrections) on open accounts only, dated from each account's starting day.
 // Stricter account rules depend on entries, which only version 3 apps make, so they hold whatever version a change carries.
 const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: Bytes, ctx: Context, sent: Fields): string | null => {
   for (const [a] of was ? effects(type, was) : []) if (ctx.account(a)?.fields.closed === true) return "account_closed"; // its balance would change
@@ -139,6 +142,41 @@ const ENTITIES: Record<string, EntityRule> = {
     },
     deletable: true,
     check: entry("income"),
+  },
+  // A difference nobody could find, recorded while reconciling: signed as held, never changed, deleted if the cause turns up.
+  correction: {
+    since: 4,
+    fields: {
+      account: { rule: ref, fixed: true },
+      amount: { rule: nonZero, fixed: true },
+      date: { rule: date, fixed: true },
+      note: { rule: note, optional: true, fixed: true },
+    },
+    deletable: true,
+    check: entry("correction"),
+  },
+  // An account that balanced: the statement's day, the bank's balance (signed as held) and the entries it ticked. Kept as is.
+  reconcile: {
+    since: 4,
+    fields: {
+      account: { rule: ref, fixed: true },
+      date: { rule: date, fixed: true },
+      balance: { rule: amount, fixed: true },
+      ticked: { rule: refs, fixed: true },
+    },
+    deletable: false,
+    check: (r, _was, _id, ctx) => {
+      if (!r) return null;
+      const a = ctx.account(r.account as Bytes);
+      if (!a || a.deleted) return "no_account";
+      if (a.fields.closed === true) return "account_closed";
+      if ((r.date as string) < (a.fields.opened as string)) return "before_start";
+      for (const t of r.ticked as Bytes[]) {
+        const e = ctx.entry(t);
+        if (!e || !effects(e.type, e.fields).some(([x]) => sameId(x, r.account as Bytes))) return "bad_tick";
+      }
+      return null;
+    },
   },
 };
 
