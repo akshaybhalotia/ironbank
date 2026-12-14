@@ -828,6 +828,9 @@ export class Engine {
     if (this.status !== "ready") return;
     const rows = this.db.selectObjects("select id from workspaces where status = 'ok'");
     const results = await Promise.allSettled(rows.map((r) => this.sync(wire.hex(r.id as Bytes)))); // all at once
+    // A household's sync may have written copies into the personal workspace after its own sync had pushed: send them.
+    const unsent = this.db.selectObjects("select distinct workspace_id from outbox").map((r) => wire.hex(r.workspace_id as Bytes));
+    results.push(...(await Promise.allSettled(unsent.map((hex) => this.sync(hex)))));
     const failed = results.find((r) => r.status === "rejected");
     if (failed) throw (failed as PromiseRejectedResult).reason;
   }
@@ -920,6 +923,7 @@ export class Engine {
       if (ws.state.rotationDue) await tolerate(() => this.rotate(hex, true));
     }
     await this.push(ws);
+    if (ws.state.kind === "household") await this.copyMoves(ws);
   }
 
   private workspaceStatus(hex: string): string {
@@ -944,6 +948,7 @@ export class Engine {
       try {
         const { attention, control, touched } = ws.apply(page.entries, me);
         for (const a of attention) {
+          if (a.entityType === "moved") continue; // a copy is worked out again from the household; nothing to do
           this.db.exec({
             sql: "insert into attention (workspace_id, code, entity_type, entity_id, action, payload, client_time) values (?, ?, ?, ?, ?, ?, ?)",
             bind: [ws.id, a.code, a.entityType, a.entityId, a.action, a.payload, a.clientTime],
@@ -1167,26 +1172,178 @@ export class Engine {
     return wire.hex(id);
   }
 
-  editAccount(hex: string, id: string, changes: wire.Fields): Promise<void> {
+  async editAccount(hex: string, id: string, changes: wire.Fields): Promise<void> {
     this.needOnline();
+    // A household that can use it sees its name and starting day: those go there first, since Home may refuse the day.
+    const follow = Object.fromEntries(Object.entries(changes).filter(([k]) => k === "name" || k === "opened"));
+    if (hex === this.personalHex() && Object.keys(follow).length) for (const h of await this.sharing(id)) if (h.listed) await this.setShared(h.id, id, follow);
     return this.write(hex, "account", wire.fromHex(id), "update", changes);
   }
 
-  // Only at a zero balance. Every device checks it too (not_zero); asking first gives a plainer error.
+  // Only at a zero balance. Every device checks it too (not_zero); asking first gives a plainer error. Closing stops any
+  // household using it (5a), after copying what it recorded up to then.
   async closeAccount(hex: string, id: string): Promise<void> {
-    const a = (await this.accounts(hex)).find((x) => x.id === id);
-    if (!a) throw new Error("no such account");
-    if (a.balance !== 0) throw new Error("only an account at a zero balance can be closed");
+    this.needOnline();
+    const zero = async () => {
+      const a = (await this.accounts(hex)).find((x) => x.id === id);
+      if (!a) throw new Error("no such account");
+      if (a.balance !== 0) throw new Error("only an account at a zero balance can be closed");
+    };
+    await zero();
+    if (hex === this.personalHex()) for (const h of await this.sharing(id)) if (h.uses) await this.setShared(h.id, id, { stopped: true });
+    await zero(); // a copy written on stopping may have moved it
     await this.editAccount(hex, id, { closed: true });
+  }
+
+  // --- a member's account a household can use (build.md, Step 2; protocol.md, D2) ------------------------------------
+  // Listed on the member's own profile in the household, which only they can write. The household sees its name, currency
+  // and starting day; the owner's devices copy each transfer with it into their personal books.
+
+  private personalHex(): string | null {
+    const id = this.db.selectValue("select id from workspaces where kind = 'personal' and status = 'ok'") as Bytes | undefined;
+    return id ? wire.hex(id) : null;
+  }
+
+  // How a household names a member's account: "Partner's Savings", or "Your Savings".
+  private memberLabel(ws: Workspace, owner: Bytes, name: string): string {
+    if (wire.hex(owner) === this.userHex) return `Your ${name}`;
+    return `${(ws.entity("profile", owner)?.fields.name as string) ?? "A member"}'s ${name}`;
+  }
+
+  private accountName(ws: Workspace, id: Bytes): string | null {
+    const own = ws.entity("account", id)?.fields.name as string | undefined;
+    if (own !== undefined) return own;
+    const m = ws.context().member(id);
+    return m ? this.memberLabel(ws, m.owner, m.fields.name as string) : null;
+  }
+
+  // The members' accounts a household can use, oldest first. No balance: the household can't see one.
+  async memberAccounts(hex: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    const live = ws.liveEntries();
+    return ws.entities("profile").flatMap((p) => ((p.fields.accounts ?? []) as wire.Fields[]).map((x) => {
+      const owner = wire.hex(p.id);
+      return {
+        id: wire.hex(x.id as Bytes), name: x.name, label: this.memberLabel(ws, p.id, x.name as string), currency: x.currency, minor: x.minor, opened: x.opened,
+        owner, ownerName: (p.fields.name as string) ?? null, mine: owner === this.userHex, member: true, stopped: x.stopped === true,
+        closed: x.stopped === true || ws.state.members.get(owner)?.active !== true,
+        hasEntries: live.some((e) => effects(e.type, e.fields).some(([a]) => wire.equal(a, x.id as Bytes))),
+      };
+    }));
+  }
+
+  // Each household you're in, and whether it lists this personal account (listed), can use it now (uses), and whether
+  // its last sync failed, so copies may be waiting.
+  async sharing(accountId: string): Promise<Json[]> {
+    const id = wire.fromHex(accountId);
+    const out = [];
+    for (const r of this.db.selectObjects("select id from workspaces where kind = 'household' and status = 'ok' order by rowid")) {
+      const hex = wire.hex(r.id as Bytes);
+      const ws = await this.open(hex);
+      if (!rules.isMember(ws.state, this.userHex)) continue;
+      const x = ((ws.entity("profile", this.account!.user_id)?.fields.accounts ?? []) as wire.Fields[]).find((y) => wire.equal(y.id as Bytes, id));
+      out.push({ id: hex, name: (ws.entity("workspace", ws.id)?.fields.name as string) ?? null, listed: !!x, uses: !!x && x.stopped !== true, waiting: this.failures.has(hex) });
+    }
+    return out;
+  }
+
+  // Let a household use one of your personal accounts (stopped: false), or stop (true).
+  async shareAccount(homeHex: string, accountId: string, stopped = false): Promise<void> {
+    this.needOnline();
+    const personal = this.personalHex();
+    const a = personal ? (await this.open(personal)).entity("account", wire.fromHex(accountId)) : null;
+    if (!a || a.deleted || (a.fields.closed === true && !stopped)) throw new Error("no such account");
+    await this.setShared(homeHex, accountId, { name: a.fields.name, currency: a.fields.currency, minor: a.fields.minor, opened: a.fields.opened, stopped });
+  }
+
+  // Changes this account's entry on your profile in a household, adding it if it's new. Stopping copies what came before.
+  private async setShared(homeHex: string, accountId: string, changes: wire.Fields): Promise<void> {
+    const home = await this.ws(homeHex);
+    await this.pull(home); // the whole list is written back: start from the latest
+    const me = this.account!.user_id;
+    const id = wire.fromHex(accountId);
+    const profile = home.entity("profile", me);
+    const items = ((profile?.fields.accounts ?? []) as wire.Fields[]).slice();
+    const at = items.findIndex((x) => wire.equal(x.id as Bytes, id));
+    if (at >= 0 && Object.entries(changes).every(([k, v]) => items[at][k] === v)) return;
+    if (at < 0) items.push({ id, ...changes } as wire.Fields);
+    else items[at] = { ...items[at], ...changes };
+    await this.write(homeHex, "profile", me, profile ? "update" : "create", profile ? { accounts: items } : { name: this.account!.username, accounts: items });
+    if (changes.stopped === true) await this.copyMoves(home);
+  }
+
+  // Writes, changes and deletes the copies of a household's transfers with your accounts in your personal books, so they
+  // match it (D2). A copy that can't be written (its account closed) waits; the next sync tries again.
+  private async copyMoves(home: Workspace): Promise<void> {
+    const mine = ((home.entity("profile", this.account!.user_id)?.fields.accounts ?? []) as wire.Fields[]).map((x) => x.id as Bytes);
+    const personal = this.personalHex();
+    if (!mine.length || !personal) return;
+    const ps = await this.open(personal);
+    const umk = this.account!.umk!;
+    const where = (home.entity("workspace", home.id)?.fields.name as string) ?? "A household";
+    const want = new Map<string, { id: Bytes; fields: wire.Fields }>(); // by entry and account: a key replacement (D7) changes the UMK, not the copies
+    for (const e of home.liveEntries()) {
+      if (e.type !== "transfer") continue;
+      for (const [a, n] of effects(e.type, e.fields)) {
+        if (!mine.some((m) => wire.equal(m, a))) continue;
+        const other = (wire.equal(a, e.fields.from as Bytes) ? e.fields.to : e.fields.from) as Bytes;
+        const by = home.creator("transfer", e.id)!.author;
+        const byName = home.entity("profile", by)?.fields.name as string | undefined;
+        want.set(`${wire.hex(e.id)}:${wire.hex(a)}`, { id: f.copyId(umk, home.id, e.id, this.namedSince(home, e.id, a)), fields: {
+          account: a, amount: n, date: e.fields.date, household: home.id, entry: e.id, where, other: this.accountName(home, other) ?? "An account", recorded_by: by,
+          ...(byName ? { recorded_by_name: byName } : {}),
+        } });
+      }
+    }
+    let wrote = false;
+    const put = async (id: Bytes, action: "create" | "update" | "delete", fields: wire.Fields) => {
+      try {
+        await this.write(personal, "moved", id, action, fields, false);
+        wrote = true;
+      } catch {
+        // stays waiting, e.g. on an account closed since
+      }
+    };
+    // Not twice: copies written but not yet sent wait for their sync.
+    const unsent = new Set(this.db.selectObjects("select entity_id from outbox where workspace_id = ? and entity_type = 'moved'", [ps.id]).map((r) => wire.hex(r.entity_id as Bytes)));
+    for (const c of ps.entities("moved")) {
+      if (!wire.equal(c.fields.household as Bytes, home.id) || unsent.has(wire.hex(c.id))) continue;
+      const k = `${wire.hex(c.fields.entry as Bytes)}:${wire.hex(c.fields.account as Bytes)}`;
+      const w = want.get(k);
+      want.delete(k);
+      if (!w) {
+        await put(c.id, "delete", {});
+        continue;
+      }
+      const same = (x: wire.Value, y: wire.Value) => (x instanceof Uint8Array && y instanceof Uint8Array ? wire.equal(x, y) : x === y);
+      const diff = Object.fromEntries(Object.entries(w.fields).filter(([n, v]) => !["account", "household", "entry"].includes(n) && !same(c.fields[n], v)));
+      if (Object.keys(diff).length) await put(c.id, "update", diff);
+    }
+    for (const w of want.values()) if (!unsent.has(wire.hex(w.id)) && !ps.existing("moved", w.id).exists) await put(w.id, "create", w.fields);
+    if (wrote) await this.sync(personal).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+  }
+
+  // The seq of the change from which a household transfer has named this account, replaying its changes.
+  private namedSince(home: Workspace, entry: Bytes, account: Bytes): number {
+    let fields: wire.Fields = {};
+    let since = 0;
+    const names = (x: wire.Fields) => !!x.from && effects("transfer", x).some(([a]) => wire.equal(a, account));
+    for (const c of home.db.selectObjects("select seq, payload from changes where entity_type = 'transfer' and entity_id = ? and verdict = 'accept' order by seq", [entry])) {
+      const was = names(fields);
+      fields = { ...fields, ...(c.payload ? wire.decode(c.payload as Bytes) : {}) };
+      if (!was && names(fields)) since = c.seq as number;
+    }
+    return since;
   }
 
   reopenAccount(hex: string, id: string): Promise<void> {
     return this.editAccount(hex, id, { closed: false });
   }
 
-  // Only while it has no entries (has_entries).
-  deleteAccount(hex: string, id: string): Promise<void> {
+  // Only while it has no entries (has_entries). Any household using it stops first, as on closing.
+  async deleteAccount(hex: string, id: string): Promise<void> {
     this.needOnline();
+    if (hex === this.personalHex()) for (const h of await this.sharing(id)) if (h.uses) await this.setShared(h.id, id, { stopped: true });
     return this.write(hex, "account", wire.fromHex(id), "delete", {});
   }
 
@@ -1235,7 +1392,7 @@ export class Engine {
   private entryJson(ws: Workspace, type: string, id: Bytes): Json {
     const e = ws.entity(type, id);
     const made = ws.creator(type, id);
-    const name = (k: string) => (e?.fields[k] ? ((ws.entity("account", e.fields[k] as Bytes)?.fields.name as string) ?? null) : undefined);
+    const name = (k: string) => (e?.fields[k] ? this.accountName(ws, e.fields[k] as Bytes) : undefined);
     return {
       type, id: wire.hex(id), ...idsOut(e?.fields ?? {}), deleted: !!e?.deleted, by: made ? wire.hex(made.author) : null, at: made?.at ?? null, seq: made?.seq ?? 0,
       fromName: name("from"), toName: name("to"), accountName: name("account"),
@@ -1253,11 +1410,20 @@ export class Engine {
     const rows: Json[] = [];
     for (const c of ws.db.selectObjects("select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' order by seq")) {
       const type = c.entity_type as string;
-      if (type === "profile") continue; // display names change in Members
       const key = `${type}:${wire.hex(c.entity_id as Bytes)}`;
       if (c.action === "create" && now.has(key)) continue; // a create for one that exists is accepted but ignored
       const sent = c.payload ? wire.decode(c.payload as Bytes) : {};
       const before = now.get(key) ?? {};
+      if (type === "profile") {
+        // Display names change in Members. A shared account gets rows when it's shared, stopped or renamed.
+        now.set(key, { ...before, ...sent });
+        for (const x of (sent.accounts ?? []) as wire.Fields[]) {
+          const b = ((before.accounts ?? []) as wire.Fields[]).find((y) => wire.equal(y.id as Bytes, x.id as Bytes));
+          const action = !b || (b.stopped && !x.stopped) ? "share" : !b.stopped && x.stopped ? "stop" : b.name !== x.name ? "rename" : null;
+          if (action) rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type: "shared", id: wire.hex(x.id as Bytes), action, fields: { name: x.name }, was: b ? { name: b.name } : {}, changed: [] });
+        }
+        continue;
+      }
       const was = c.action === "update" ? Object.fromEntries(Object.keys(sent).filter((k) => k in before).map((k) => [k, before[k]])) : {};
       const after = { ...before, ...sent };
       now.set(key, after);
@@ -1529,6 +1695,7 @@ export class Engine {
   async leave(hex: string): Promise<void> {
     const ws = await this.ws(hex);
     await this.pull(ws); // the entry names the last control entry it saw, so catch up first
+    await this.copyMoves(ws); // every copy of what it recorded with your accounts, before you lose sight of it
     await this.post(`workspaces/${uuid(ws.id)}/log`, { entries: [ws.control(this.me(), "leave", {})] });
     this.dropWorkspace(hex);
   }

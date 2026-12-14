@@ -5,7 +5,7 @@
 import type { Fields, Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
 
-export const RULES_VERSION = 5;
+export const RULES_VERSION = 6;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -53,6 +53,12 @@ const terms: FieldRule = (v, rules) => {
   return t.every((s, i) => (i === 0 ? s.from === 1 : s.from > t[i - 1].from && s.from < t[i - 1].from + t[i - 1].emis));
 };
 export const INCOME_KINDS = ["salary", "interest", "gain", "other"];
+// The accounts a member lets a household use (version 6), on their profile: each id is their personal account's.
+const SHARED: Record<string, FieldRule> = { id: ref, name: text(60), currency, minor, opened: date, stopped: bool };
+const shared: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100 && v.every((x) =>
+  typeof x === "object" && x !== null && !Array.isArray(x) && !(x instanceof Uint8Array)
+  && Object.keys(x).length === Object.keys(SHARED).length && Object.keys(x).every((k) => Object.hasOwn(SHARED, k) && SHARED[k](x[k], rules)))
+  && new Set(v.map((x) => hexOf((x as Fields).id as Bytes))).size === v.length;
 
 // since: the rules version that brought it. optional: a create may leave it out (a number: from that version on).
 // fixed: set at create, never changed.
@@ -65,8 +71,9 @@ export type Context = {
   firstEntry(account: Bytes): string | null; // the earliest date of its live entries
   isMember(user: Bytes): boolean;
   entry(id: Bytes): { type: string; fields: Fields } | null; // a live transfer, income or correction
+  member(id: Bytes): { owner: Bytes; fields: Fields } | null; // a member's account the household can use (version 6)
 };
-const NO_CONTEXT: Context = { account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null };
+const NO_CONTEXT: Context = { account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null };
 
 type EntityRule = {
   since: number;
@@ -80,23 +87,33 @@ type EntityRule = {
 // The accounts an entry touches, and what it adds to each.
 export function effects(type: string, e: Fields): [Bytes, number][] {
   if (type === "transfer") return [[e.from as Bytes, -(e.amount as number)], [e.to as Bytes, ((e.amount_to as number) || e.amount) as number]];
-  if (type === "income" || type === "correction") return [[e.account as Bytes, e.amount as number]];
+  if (type === "income" || type === "correction" || type === "moved") return [[e.account as Bytes, e.amount as number]];
   return [];
 }
 const sameId = (a: Bytes, b: Bytes) => a.length === b.length && a.every((x, i) => x === b[i]);
+const hexOf = (b: Bytes) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+
+// An account an entry names: the workspace's own, or a member's (closed once they stop, or aren't a member).
+function find(ctx: Context, id: Bytes): { fields: Fields; deleted: boolean; member?: true } | null {
+  const m = ctx.member(id);
+  if (!m) return ctx.account(id);
+  return { fields: { ...m.fields, closed: m.fields.stopped === true || !ctx.isMember(m.owner) }, deleted: false, member: true };
+}
 
 // Entries (transfers, income and corrections) on open accounts only, dated from each account's starting day.
 // Stricter account rules depend on entries, which only version 3 apps make, so they hold whatever version a change carries.
 const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: Bytes, ctx: Context, sent: Fields): string | null => {
-  for (const [a] of was ? effects(type, was) : []) if (ctx.account(a)?.fields.closed === true) return "account_closed"; // its balance would change
+  for (const [a] of was ? effects(type, was) : []) if (find(ctx, a)?.fields.closed === true) return "account_closed"; // its balance would change
   if (!now) return null;
   if (type === "transfer" && sameId(now.from as Bytes, now.to as Bytes)) return "same_account";
-  const accounts = effects(type, now).map(([a]) => ctx.account(a));
+  const accounts = effects(type, now).map(([a]) => find(ctx, a));
   for (const a of accounts) {
     if (!a || a.deleted) return "no_account";
     if (a.fields.closed === true) return "account_closed";
     if ((now.date as string) < (a.fields.opened as string)) return "before_start";
   }
+  // A member's account takes transfers only, with one of the household's own accounts on the other side.
+  if (accounts.some((a) => a!.member) && (type !== "transfer" || accounts.every((a) => a!.member))) return "member_account";
   if (type === "transfer") {
     const same = accounts[0]!.fields.currency === accounts[1]!.fields.currency;
     const second = ((now.amount_to as number) ?? 0) > 0;
@@ -116,7 +133,25 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: false,
     entityIdIs: "workspace",
   },
-  profile: { since: 1, fields: { name: { rule: text(60) } }, deletable: false },
+  profile: {
+    since: 1,
+    fields: { name: { rule: text(60) }, accounts: { rule: shared, since: 6, optional: true } },
+    deletable: false,
+    // A shared account stays listed (stopped, not removed) in its currency; its starting day stays on or before Home's first entry with it.
+    check: (p, was, id, ctx) => {
+      const items = (p?.accounts ?? []) as Fields[];
+      const before = new Map(((was?.accounts ?? []) as Fields[]).map((x) => [hexOf(x.id as Bytes), x]));
+      const now = new Map(items.map((x) => [hexOf(x.id as Bytes), x]));
+      for (const [k, x] of before) if (now.get(k)?.currency !== x.currency || now.get(k)?.minor !== x.minor) return "fixed_field";
+      for (const x of items) {
+        const theirs = ctx.member(x.id as Bytes);
+        if (!before.has(hexOf(x.id as Bytes)) && (ctx.account(x.id as Bytes) || (theirs && !sameId(theirs.owner, id)))) return "bad_field";
+        const first = ctx.firstEntry(x.id as Bytes);
+        if (first && (x.opened as string) > first) return "has_entries";
+      }
+      return null;
+    },
+  },
   account: {
     since: 2,
     fields: {
@@ -191,6 +226,24 @@ const ENTITIES: Record<string, EntityRule> = {
     },
     deletable: true,
     check: entry("correction"),
+  },
+  // A member's copy, in their personal workspace, of a household transfer with their account (version 6; protocol.md, D2).
+  // Signed as held; where, other and recorded_by_name say what the household called things then.
+  moved: {
+    since: 6,
+    fields: {
+      account: { rule: ref, fixed: true },
+      amount: { rule: nonZero },
+      date: { rule: date },
+      household: { rule: ref, fixed: true },
+      entry: { rule: ref, fixed: true },
+      where: { rule: text(60) },
+      other: { rule: text(60) },
+      recorded_by: { rule: ref },
+      recorded_by_name: { rule: text(60), optional: true },
+    },
+    deletable: true,
+    check: entry("moved"),
   },
   // An account that balanced: the statement's day, the bank's balance (signed as held) and the entries it ticked. Kept as is.
   reconcile: {

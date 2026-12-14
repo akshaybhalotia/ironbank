@@ -35,11 +35,14 @@ const later = (x: string, y: string) => (x > y ? x : y);
 // A transfer or income: added (no e), or opened to edit (e with byName, as the Log and an account's page have it).
 // `preset`: the account it starts from, or with `into`, the one it goes to (a part-payment into a loan).
 export async function entrySheet(app: App, type: "transfer" | "income", e?: Json, preset?: Json, into = false): Promise<void> {
-  const [all, members] = await Promise.all([
+  const household = app.workspace?.kind === "household";
+  const [own, members, shared] = await Promise.all([
     call("accounts", app.current) as Promise<Json[]>,
-    app.workspace?.kind === "household" && type === "income" ? (call("members", app.current) as Promise<Json[]>) : Promise.resolve([]),
-  ]).catch(() => [[], []] as [Json[], Json[]]);
-  const open = all.filter((a) => !a.closed);
+    household && type === "income" ? (call("members", app.current) as Promise<Json[]>) : Promise.resolve([]),
+    household && type === "transfer" ? (call("memberAccounts", app.current) as Promise<Json[]>) : Promise.resolve([]),
+  ]).catch(() => [[], [], []] as [Json[], Json[], Json[]]);
+  const all: Json[] = [...own, ...shared.map((m) => ({ ...m, name: m.label, itemName: m.name }))]; // members' accounts by what Home calls them
+  const open = own.filter((a) => !a.closed);
   const byId = (id: string) => all.find((a) => a.id === id);
   const me = meHex(app);
   const transfer = type === "transfer";
@@ -47,8 +50,14 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
   const v: Json = e
     ? { amount: amountText(e.amount, byId(transfer ? e.from : e.account) ?? { currency: "XXX", minor: 2 }), from: e.from, to: e.to, account: e.account,
         amountTo: e.amount_to ? amountText(e.amount_to, byId(e.to)!) : "", kind: e.kind, whose: e.whose, date: e.date, note: e.note ?? "" }
-    : { amount: "", from: first, to: (into ? preset?.id : open.find((a) => a.id !== first)?.id) ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: todayIso(), note: "" };
-  const set = (k: string) => (ev: Event) => { v[k] = (ev.target as HTMLInputElement).value; app.requestUpdate(); };
+    : { amount: "", from: first, to: (into ? preset?.id : open.find((a) => a.id !== first)?.id ?? open[0]?.id) ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: todayIso(), note: "" };
+  const set = (k: string) => (ev: Event) => {
+    v[k] = (ev.target as HTMLInputElement).value;
+    // Two members' accounts can't face each other: the other side goes back to one of Home's own.
+    const other = k === "from" ? "to" : k === "to" ? "from" : null;
+    if (other && byId(v[k])?.member && byId(v[other])?.member) v[other] = open[0]?.id ?? "";
+    app.requestUpdate();
+  };
   const words = transfer ? "transfer" : "income";
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
@@ -78,38 +87,58 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
       app.closeSheet();
     });
   };
-  const options = (selected: string) => open.concat(e ? all.filter((a) => a.closed && a.id === selected) : []).map((a) =>
-    html`<option value=${a.id} ?selected=${a.id === selected}>${a.name}</option>`);
+  // A member's account sits in a group of its own, and never faces another: one side is always Home's own.
+  const option = (selected: string) => (a: Json) => html`<option value=${a.id} ?selected=${a.id === selected}>${a.name}</option>`;
+  const offered = (selected: string, other?: string) => ({
+    mine: open.concat(e ? own.filter((a) => a.closed && a.id === selected) : []),
+    theirs: byId(other ?? "")?.member ? [] : all.filter((a) => a.member && (!a.closed || a.id === selected)),
+  });
+  const options = (selected: string, other?: string) => {
+    const { mine, theirs } = offered(selected, other);
+    return theirs.length ? html`<optgroup label="${wsName(app.workspace)}'s accounts">${mine.map(option(selected))}</optgroup><optgroup label="Members' accounts">${theirs.map(option(selected))}</optgroup>` : mine.map(option(selected));
+  };
   const render = (): TemplateResult => {
+    // What's picked is always what's shown: a side whose pick isn't offered takes its first option.
+    if (transfer) for (const [k, other] of [["from", "to"], ["to", "from"]]) {
+      const { mine, theirs } = offered(v[k], v[other]);
+      if (![...mine, ...theirs].some((a) => a.id === v[k])) v[k] = mine[0]?.id ?? "";
+    }
     const out = byId(transfer ? v.from : v.account);
     const into = transfer ? byId(v.to) : null;
     const two = !!(out && into && out.currency !== into.currency);
     const min = [out, into].filter(Boolean).map((a) => a!.opened as string).reduce(later, "");
     const by = e?.by ? (e.by === me ? "you" : e.byName ?? "someone") : null;
-    return html`<h2 class="title small">${e ? `Edit ${words}` : transfer ? "Transfer" : "Income"}</h2>
-      <form @submit=${save} novalidate>
+    // An entry with a member's account Home can't use any more stays as it is (4a).
+    const locked = e ? [out, into].find((a) => a?.member && a.closed) : undefined;
+    const home = wsName(app.workspace);
+    const lockedWhy = !locked ? "" : !locked.stopped ? `${locked.ownerName ?? "Its owner"} isn't in ${home} any more`
+      : locked.mine ? `You stopped letting ${home} use your ${locked.itemName}` : `${locked.ownerName ?? "Its owner"} stopped letting ${home} use their ${locked.itemName}`;
+    return html`<h2 class="title small">${locked ? "Transfer" : e ? `Edit ${words}` : transfer ? "Transfer" : "Income"}</h2>
+      <form @submit=${save} novalidate><fieldset class="bare" ?disabled=${!!locked}>
         <label class="amount-field"><span class="cur">${transfer ? "" : "+"}${out ? currencySymbol(out.currency) : ""}</span>
           <input class="amt-big" inputmode="decimal" aria-label=${two ? `Out of ${out!.name}` : "Amount"} .value=${v.amount} @input=${set("amount")} placeholder="0.00" ?autofocus=${!e}></label>
         ${transfer ? nothing : html`<div class="chips" role="radiogroup" aria-label="Kind">${INCOME_KINDS.map(([key, label]) =>
           html`<label><input type="radio" name="kind" .checked=${v.kind === key} @change=${() => { v.kind = key; app.requestUpdate(); }}><span>${label}</span></label>`)}</div>`}
         <div class="group">
           ${transfer
-            ? html`<label class="field"><span>From</span><select @change=${set("from")}>${options(v.from)}</select></label>
-              <label class="field"><span>To</span><select @change=${set("to")}>${options(v.to)}</select></label>
+            ? html`<label class="field"><span>From</span><select @change=${set("from")}>${options(v.from, v.to)}</select></label>
+              <label class="field"><span>To</span><select @change=${set("to")}>${options(v.to, v.from)}</select></label>
               ${two ? html`<label class="field"><span>Into ${into!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountTo} @input=${set("amountTo")} placeholder=${formatAmount(0, into!.currency, into!.minor)}></label>` : nothing}`
             : html`<label class="field"><span>Into</span><select @change=${set("account")}>${options(v.account)}</select></label>
               ${members.length > 1 ? html`<label class="field"><span>Whose</span><select @change=${set("whose")}>${members.map((m) =>
                 html`<option value=${m.userId} ?selected=${m.userId === v.whose}>${m.me ? "Yours" : `${m.name ?? "A member"}${m.nameIsUsername && m.name ? " (username)" : ""}`}</option>`)}</select></label>` : nothing}`}
           <label class="field"><span>When</span><input type="date" .value=${v.date} min=${min || nothing} @input=${set("date")} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
-        </div>
+        </div></fieldset>
         ${two ? html`<p class="help">The accounts are in different currencies, so both amounts are asked.</p>` : nothing}
         ${e && by ? html`<p class="help">Added by ${by}, ${day(e.at)}${e.byIsUsername && e.by !== me ? html`<span class="tag">Username</span>` : nothing}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
         ${app.online ? nothing : html`<p class="help">${transfer ? "You're offline. Transfers need a connection: save this one when you're back." : "You're offline. Income needs a connection: save it when you're back."}</p>`}
+        ${locked ? html`<p class="help">${lockedWhy}, so this transfer can't change.</p>` : nothing}
         ${error(app.error)}
-        <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
-          <button class="pill" ?disabled=${app.busy || !app.online}>${e ? "Save changes" : transfer ? "Save transfer" : "Save income"}</button></div>
-        ${e && may(app, type, "delete") ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() => deleteSheet(app, type, e, render)}>Delete ${words}</button></p>` : nothing}
+        ${locked ? html`<div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>`
+          : html`<div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
+          <button class="pill" ?disabled=${app.busy || !app.online}>${e ? "Save changes" : transfer ? "Save transfer" : "Save income"}</button></div>`}
+        ${e && !locked && may(app, type, "delete") ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() => deleteSheet(app, type, e, render)}>Delete ${words}</button></p>` : nothing}
       </form>`;
   };
   app.openSheet(render);

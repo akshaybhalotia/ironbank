@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, sentence } from "../util.ts";
-import { ACCOUNT_TYPES, dayLabel, entryTitle, isoDay, matchRank, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
+import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
@@ -12,7 +12,8 @@ import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, par
 
 async function load(app: App): Promise<void> {
   try {
-    app.view.accounts = await call("accounts", app.current);
+    const household = app.workspace?.kind === "household";
+    [app.view.accounts, app.view.members] = await Promise.all([call("accounts", app.current), household ? call("memberAccounts", app.current) : []]);
   } catch (e) {
     app.error = sentence(e);
   }
@@ -44,11 +45,21 @@ const row = (a: Json) => html`<a class="entry" href="/books/${a.id}"><span class
   <span><span class="what">${a.name}</span><span class="meta">${isLoan(a) ? loanMeta(a) : typeLabel(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : isLoan(a) ? status(a, "") : status(a)}</span></span>
   <span class="amt">${money(a)}</span></a>`;
 
+// A member's account Home can use: whose, and no balance, since Home can't see one.
+const stoppedLine = (app: App, m: Json) => {
+  const home = wsName(app.workspace);
+  return !m.stopped ? `${m.ownerName ?? "Its owner"} isn't in ${home} any more` : `${m.mine ? "You" : m.ownerName ?? "Its owner"} stopped letting ${home} use it`;
+};
+const memberRow = (app: App, m: Json) => html`<a class="entry" href="/books/${m.id}"><span class="face ${m.mine ? "me" : ""}">${initial(m.mine ? "Y" : m.ownerName ?? "?")}</span>
+  <span><span class="what">${m.label}</span><span class="meta">${m.closed ? stoppedLine(app, m) : `${wsName(app.workspace)} sees only what it records with it`}</span></span>
+  <span class="amt dim">–</span></a>`;
+
 export function books(app: App): TemplateResult {
   const all = accounts(app);
   if (!all) return html`${error(app.error)}`;
+  const members = (app.view.members ?? []) as Json[];
   const add = () => addList(app, () => startAdding(app));
-  if (!all.length) {
+  if (!all.length && !members.length) {
     return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">No accounts yet</h1><p>Accounts and their balances appear here.</p>
       ${canEdit(app) ? html`<p><button class="pill" @click=${() => startAdding(app)}>Add an account</button></p>` : nothing}${error(app.error)}</div>`;
   }
@@ -69,7 +80,9 @@ export function books(app: App): TemplateResult {
         ${owed.length ? html`<h3 class="sub-h">Owed</h3><div class="list">${owed.map(row)}</div>` : nothing}
         <div class="totals"><span>Held</span><span class="amt">${formatAmount(t.held, c, t.minor)}</span><span>Owed</span><span class="amt">${formatAmount(t.owed, c, t.minor)}</span></div>`;
     })}
-    ${closed.length ? html`<h2 class="day">Closed</h2><div class="list faded">${closed.map(row)}</div>` : nothing}
+    ${members.some((m) => !m.closed) ? html`<h3 class="sub-h">Members' accounts ${wsName(app.workspace)} can use</h3>
+      <div class="list">${members.filter((m) => !m.closed).map((m) => memberRow(app, m))}</div>` : nothing}
+    ${closed.length || members.some((m) => m.closed) ? html`<h2 class="day">Closed</h2><div class="list faded">${closed.map(row)}${members.filter((m) => m.closed).map((m) => memberRow(app, m))}</div>` : nothing}
     ${error(app.error)}
     ${mayAdd(app) ? html`<button class="pill fab" @click=${add}><ib-icon name="plus"></ib-icon>Add</button>` : nothing}`;
 }
@@ -80,19 +93,24 @@ export function account(app: App): TemplateResult {
   const all = accounts(app);
   if (!all) return html`${error(app.error)}`;
   const a = all.find((x) => x.id === app.path.split("/")[2]);
+  const m = ((app.view.members ?? []) as Json[]).find((x) => x.id === app.path.split("/")[2]);
+  if (!a && m) return memberPage(app, m);
   if (!a) return html`<h1 class="title">Not in Books</h1><p class="lede">This account isn't in ${wsName(app.workspace)} any more. <a class="link" href="/books">Books</a></p>`;
   const reopen = () => app.run(() => call("reopenAccount", app.current, a.id));
   const v = app.view;
-  if (v.entriesFor !== `${a.id}:${app.generation}`) {
-    v.entriesFor = `${a.id}:${app.generation}`;
-    void call("accountEntries", app.current, a.id).then((rows: Json[]) => { v.entries = rows; app.requestUpdate(); }, (e: unknown) => { app.error = sentence(e); app.requestUpdate(); });
+  const { entries, days } = entriesOf(app, a.id);
+  const personal = app.workspace?.kind === "personal";
+  if (personal && v.sharingFor !== `${a.id}:${app.generation}`) {
+    v.sharingFor = `${a.id}:${app.generation}`;
+    void call("sharing", a.id).then((rows: Json[]) => { v.sharing = rows; app.requestUpdate(); }, () => {});
   }
-  const entries = (v.entries ?? []) as Json[];
-  const days = new Map<string, Json[]>();
-  for (const e of entries) days.set(e.date, [...(days.get(e.date) ?? []), e]);
+  const sharing = (personal ? v.sharing ?? [] : []) as Json[];
+  const using = sharing.filter((h) => h.uses);
+  const shareNote = using.length ? `. ${list(using.map((h) => h.name ?? "A household"))} can use it` : "";
   const adding = !a.closed && (may(app, "transfer") || may(app, "income"));
   const reconciling = !a.closed && may(app, "reconcile");
-  const lede = a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : reconcileStatus(a) === "balanced" ? `. Last balanced ${isoDay(a.balancedOn)}` : status(a, "");
+  const ledeWas = a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : reconcileStatus(a) === "balanced" ? `. Last balanced ${isoDay(a.balancedOn)}` : status(a, "");
+  const lede = shareNote ? html`${ledeWas}${shareNote}` : ledeWas;
   const corrections = (a.corrections ?? []) as Json[];
   const loan = isLoan(a);
   // A part-payment goes into a loan taken; money back comes out of a loan given.
@@ -112,10 +130,107 @@ export function account(app: App): TemplateResult {
     <p class="day">${isoDay(a.opened)}</p>
     <div class="list"><div class="entry"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
       <span><span class="what">Starting balance</span><span class="meta">Its history starts here</span></span><span class="amt">${money(a, a.opening)}</span></div></div>
+    ${using.filter((h) => h.waiting).map((h) => html`<p class="help">Waiting to sync ${h.name ?? "a household"}</p>`)}
     ${canEdit(app) && !a.closed ? html`<p class="foot-links"><button class="link" @click=${() => accountSheet(app, a)}>Edit account</button>
-      <button class="link" @click=${() => closeSheet(app, a)}>Close account</button>
-      ${a.hasEntries ? nothing : html`<button class="link danger" @click=${() => deleteSheet(app, a)}>Delete account</button>`}</p>` : nothing}
+      <button class="link" @click=${() => closeSheet(app, a, using)}>Close account</button>
+      ${a.hasEntries ? nothing : html`<button class="link danger" @click=${() => deleteSheet(app, a)}>Delete account</button>`}
+      ${sharing.some((h) => !h.uses) ? html`<button class="link" @click=${() => shareSheet(app, a, sharing)}>Let ${sharing.length === 1 ? sharing[0].name ?? "a household" : "a household"} use it</button>` : nothing}
+      ${using.map((h) => html`<button class="link" @click=${() => stopSheet(app, a, h)}>Stop letting ${h.name ?? "a household"} use it</button>`)}</p>` : nothing}
     ${error(app.error)}`;
+}
+
+// An account's entries, newest first by their own date, grouped by day.
+function entriesOf(app: App, id: string): { entries: Json[]; days: Map<string, Json[]> } {
+  const v = app.view;
+  if (v.entriesFor !== `${id}:${app.generation}`) {
+    v.entriesFor = `${id}:${app.generation}`;
+    void call("accountEntries", app.current, id).then((rows: Json[]) => { v.entries = rows; app.requestUpdate(); }, (e: unknown) => { app.error = sentence(e); app.requestUpdate(); });
+  }
+  const entries = (v.entries ?? []) as Json[];
+  const days = new Map<string, Json[]>();
+  for (const e of entries) days.set(e.date, [...(days.get(e.date) ?? []), e]);
+  return { entries, days };
+}
+
+const list = (names: string[]) => new Intl.ListFormat("en-GB", { type: "conjunction" }).format(names);
+
+// A member's account, in Home: what Home recorded with it, and no balance, starting balance or reconcile (build.md, Step 2).
+function memberPage(app: App, m: Json): TemplateResult {
+  const { days } = entriesOf(app, m.id);
+  const home = wsName(app.workspace);
+  const a = { ...m, name: m.label, side: "held", balancedSeq: 0 };
+  return html`<a class="back" href="/books"><ib-icon name="back"></ib-icon>Books</a>
+    <h1 class="title">${m.label}</h1>
+    <p class="lede">${m.mine ? "Yours" : `${m.ownerName ?? "A member"}'s`}, in ${currencyName(m.currency, true)}. ${m.closed ? stoppedLine(app, m) : `${home} sees only what it records with it`}</p>
+    ${!m.closed && may(app, "transfer") ? html`<p class="row-l"><button class="pill" @click=${() => void entrySheet(app, "transfer", undefined, a)}>Add</button></p>` : nothing}
+    ${[...days].map(([date, list]) => html`<p class="day">${isoDay(date)}</p><div class="list">${list.map((e) => entryRow(app, a, e))}</div>`)}
+    <p class="help">${home} can record with it from ${fullDay(m.opened)}, when it starts.</p>
+    ${error(app.error)}`;
+}
+
+// Letting a household use one of your personal accounts (build.md, Step 2): with more than one, the sheet asks which.
+function shareSheet(app: App, a: Json, sharing: Json[]): void {
+  const v = { pick: sharing.find((h) => !h.uses)!.id as string };
+  const share = () => app.run(async () => {
+    await call("shareAccount", v.pick, a.id);
+    app.closeSheet();
+    app.view.sharingFor = null;
+  });
+  app.openSheet(() => {
+    const h = wsName(sharing.find((x) => x.id === v.pick));
+    return html`<h2 class="title small">${sharing.length > 1 ? `Let a household use ${a.name}?` : `Let ${h} use ${a.name}?`}</h2>
+      ${sharing.length > 1 ? html`<div class="group" role="radiogroup" aria-label="Household">${sharing.map((x) => html`<label class="choice"><input type="radio" name="household"
+        .checked=${v.pick === x.id} ?disabled=${x.uses} @change=${() => { v.pick = x.id; app.requestUpdate(); }}><i></i><b>${wsName(x)}</b><small>${x.uses ? "Can already use it" : "Can't use it yet"}</small></label>`)}</div>` : nothing}
+      <div class="group">
+        <div class="kvb"><b>${h} sees</b><span>Its name, currency and starting day, and what ${h} records with it</span></div>
+        <div class="kvb"><b>${h} doesn't see</b><span>Its balance, or anything else in your books</span></div>
+        <div class="kvb"><b>${h} can</b><span>Move money with it either way, like topping up a joint account or paying you back. Anyone in ${h} who records transfers can, spenders included. From step 3, pay spends from it too</span></div>
+      </div>
+      <p class="help">You can stop this any time. What ${h} already recorded stays.</p>
+      ${offline(app, "Accounts")}${error(app.error)}
+      <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
+        <button class="pill" ?disabled=${app.busy || !app.online} @click=${share}>Let ${h} use it</button></div>`;
+  });
+}
+
+function stopSheet(app: App, a: Json, h: Json): void {
+  const name = h.name ?? "the household";
+  const stop = () => app.run(async () => {
+    await call("shareAccount", h.id, a.id, true);
+    app.closeSheet();
+    app.view.sharingFor = null;
+  });
+  app.openSheet(() => html`<h2 class="title small">Stop letting ${name} use ${a.name}?</h2>
+    <p>${name} can't record anything new with it. What ${name} already recorded stays, in ${name} and in your books.</p>
+    ${offline(app, "Accounts")}${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
+      <button class="pill" ?disabled=${app.busy || !app.online} @click=${stop}>Stop letting ${name} use it</button></div>`);
+}
+
+// Your copy of a household transfer with your account: it changes only there (7a).
+function copySheet(app: App, a: Json, e: Json): void {
+  const where = e.where as string;
+  const home = (app.workspaces as Json[]).find((w) => w.id === e.household && w.status === "ok" && w.role);
+  const can = !!home && (home.scopes as string[]).some((x) => x === "*" || x === "transfer:update");
+  const go = () => app.run(async () => {
+    app.closeSheet();
+    app.choose(e.household);
+    app.go(`/books/${a.id}`);
+    const it = can ? ((await call("accountEntries", e.household, a.id)) as Json[]).find((r) => r.id === e.entry) : null;
+    if (it) void entrySheet(app, "transfer", it);
+  });
+  const recorder = e.recorded_by === meHex(app) ? "you" : e.recorded_by_name ?? "someone";
+  app.openSheet(() => html`<h2 class="title small">${e.moved < 0 ? "Moved to" : "Moved from"} ${where}</h2>
+    <p class="big-amt">${formatAmount(Math.abs(e.moved), a.currency, a.minor)}</p>
+    <div class="group">
+      <div class="kvb"><b>${e.moved < 0 ? "Into" : "From"}</b><span>${e.other}, in ${where}</span></div>
+      <div class="kvb"><b>When</b><span>${isoDay(e.date)}</span></div>
+      <div class="kvb"><b>Recorded</b><span>In ${where} by ${recorder}</span></div>
+    </div>
+    <p class="help">It's copied from ${where}, so it changes only there.</p>
+    ${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button>
+      ${home ? html`<button class="pill" @click=${go}>${can ? `Change it in ${where}` : `See it in ${where}`}</button>` : nothing}</div>`);
 }
 
 const signedMoney = (a: Json, units: number) => `${units > 0 ? "+" : ""}${formatAmount(Math.abs(units), a.currency, a.minor)}`;
@@ -129,6 +244,13 @@ function entryRow(app: App, a: Json, e: Json): TemplateResult {
   const isChanged = !!a.balancedSeq && e.changedSeq > a.balancedSeq;
   const tag = (isChanged ? e.changedBy !== me && e.changedByIsUsername : e.by && e.by !== me && e.byIsUsername) ? html`<span class="tag">Username</span>` : nothing;
   const changed = isChanged ? `. Changed by ${who(e.changedBy, e.changedByName)} ${dayLabel(e.changedAt).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase()).replace(/^(\d)/, "on $1")}` : "";
+  if (e.type === "moved") {
+    const recorder = e.recorded_by === me ? "you" : e.recorded_by_name ?? "someone";
+    const copy = html`<span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
+      <span><span class="what">${entryTitle(e)}</span><span class="meta">${e.moved < 0 ? "Into" : "From"} ${e.other}. Recorded in ${e.where} by ${recorder}</span></span>
+      <span class="amt ${e.moved > 0 ? "in" : ""}">${signedMoney(a, e.moved)}</span>`;
+    return html`<button class="entry" @click=${() => copySheet(app, a, e)}>${copy}</button>`;
+  }
   const meta = e.type === "transfer" ? `Transfer${changed ? "" : ", not spend"}${changed || by}`
     : e.type === "correction" ? `${e.note || "The cause wasn't found"}${by}`
     : `Income${e.whose === me ? ", yours" : ""}${changed || by}`;
@@ -140,18 +262,19 @@ function entryRow(app: App, a: Json, e: Json): TemplateResult {
       ? html`<button class="entry" id="entry-${e.id}" @click=${() => deleteCorrection(app, a, { id: e.id, amount: e.moved })}>${inner}</button>`
       : html`<div class="entry" id="entry-${e.id}">${inner}</div>`;
   }
-  return !a.closed && may(app, e.type, "update")
+  return (!a.closed || a.member) && may(app, e.type, "update") // a stopped member's account: it opens to read
     ? html`<button class="entry" @click=${() => void entrySheet(app, e.type, e)}>${inner}</button>`
     : html`<div class="entry">${inner}</div>`;
 }
 
-function closeSheet(app: App, a: Json): void {
+function closeSheet(app: App, a: Json, using: Json[] = []): void {
   const close = () => app.run(async () => {
     await call("closeAccount", app.current, a.id);
     app.closeSheet();
   });
   app.openSheet(() => html`<h2 class="title small">Close ${a.name}?</h2>
     <p>It leaves the lists you pick from. Its entries and their history stay, and so does everything about it in the Log.</p>
+    ${using.length ? html`<p>${list(using.map((h) => h.name ?? "A household"))} can't use it after this.</p>` : nothing}
     ${a.balance === 0 ? html`<p class="dim">Its balance is ${money(a)}. You can reopen it from Books.</p>`
       : html`<p class="dim">Its balance is ${money(a)}. Only an account at ${formatAmount(0, a.currency, a.minor)} can be closed: move the money out first.</p>`}
     ${offline(app, "Accounts")}${error(app.error)}

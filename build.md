@@ -865,6 +865,31 @@ The partners were agreed as listed (2026-12-14, question 17).
 The three error lines on EMIs worked out on what was left were agreed as written (2026-12-14).
 
 
+### PR 5: a member's account a household can use (as built)
+
+- **Content rules version 6** (`client/src/content.ts`): a member's `profile` lists the accounts they let the household use (`accounts`), and the personal workspace takes `moved`, the owner's copy. `MAX_RULES_VERSION` is 6 on the server.
+- **Why the profile:** the server already lets only a member write their own profile, whatever their role, so viewers can share their accounts and nobody can share someone else's. No server change. Each entry's ID is the member's personal account's; it's inside the encrypted payload, so the server never sees it.
+- **Rules:** a member's account is found like an account. It's closed once stopped or once its owner isn't a member, so new entries and changes to old ones are refused (4a). Dates start from its own starting day (3b). It takes transfers only, with one of Home's own accounts on the other side (`member_account`). A listed account is never removed, and its currency stays; its starting day can't move past Home's first entry with it.
+- **Copies (protocol.md, D2):** after each sync of a household, the owner's device works out a copy of every transfer with their accounts and writes, changes or deletes copies in their personal workspace to match. A copy's ID is keyed with the UMK and the seq from which the entry named the account. A copy that can't be written (its account closed since) waits for the next sync. A refused copy, such as a second device's delete, goes to nobody's attention. Leaving a household makes every copy first; stopping does too.
+- **Following the account:** renaming it or moving its starting day changes the household's entry first (Home may refuse the day). Closing it checks the balance, stops every household using it, copies what came before, checks again, then closes.
+- **Engine:** `memberAccounts`, `sharing` and `shareAccount`; `accountEntries` and the Log name a member's account as Home does ("Partner's Savings", "Your Savings"). The Log gives sharing, stopping and renaming rows of their own (`shared`), and a copy reads "Copied from Home. Recorded by Partner".
+- **Screens,** as agreed in "Agreed in step 2, part 5" and its continuation: Books and a member's account page in the household; the transfer form's two groups; an old entry opened read-only; your account's page with who can use it, the links to let a household use it or stop, "Waiting to sync Home" when that household's last sync failed, and the copies, each opening to "Change it in Home" or "See it in Home".
+- **Wording added while building** (not drawn): a refused change's reason, "A member's account can only take transfers with the household's own accounts"; for an entry whose member has left, "Partner isn't in Home any more, so this transfer can't change." (and the same line on Books for their account); a copy's Log rows when Home changes or deletes the entry, "Changed in Home" and "Deleted in Home". The sharing sheet says "like topping up a joint account" where the drawing named Joint savings, and a copy's "Recorded" line has no date, since the copy doesn't know when Home recorded it. Agreed as written (2026-12-14).
+
+**Verified (locally, in capped containers):**
+- the typecheck of the app (the test files' typecheck didn't run here: the container lacks Node's types, so CI is its first run);
+- 94 unit tests in 12 files, all passing: content rules version 6 and a copy's ID among them. The engine and lying-server tests need the server and run in CI;
+- the gallery's new pieces, in light.
+
+**In CI** (PR #28, run on 5ac1393):
+- lint, with the typecheck of the app and its tests;
+- 121 server tests and 94 unit tests;
+- 47 engine and lying-server tests, including a viewer letting Home use their Savings, transfers either way copied on two devices, an edit moving a copy off and back, a rename followed into Home, a starting day refused past Home's first entry, and stopping, with new and changed entries refused after;
+- 54 browser tests in Chromium, Firefox and WebKit, including letting Home use your Savings, topping up Joint savings with it in Home, the copy on your account's page, and stopping. 6 skipped, as before: passkeys, offline and notifications in Firefox and WebKit.
+
+**Not yet verified:**
+- on a real phone: the sharing sheet and the grouped account picker.
+
 ## Tooling: uv and ty
 
 A pull request of its own, alongside step 2.

@@ -65,3 +65,10 @@ test("ids", () => {
   assert.equal(f.uuidText(c).slice(0, 13), "01a229f1-2800");
   assert.equal(f.uuidText(c)[14], "7");
 });
+
+test("a copy's id: fixed for the same household entry, since and UMK; another of any is another id", () => {
+  const [umk, home, entry] = [new Uint8Array(32).fill(7), new Uint8Array(16).fill(1), new Uint8Array(16).fill(2)];
+  assert.equal(w.hex(f.copyId(umk, home, entry, 5)), "692f3b5fdc86a82a9eb6b9d902b073c9"); // pinned: every device must derive it alike
+  assert.equal(w.hex(f.copyId(umk, home, entry, 6)), "83a967a1a7f7a3d5f73e7553d196dd61");
+  assert.equal(w.hex(f.copyId(new Uint8Array(32).fill(8), home, entry, 5)), "72614574c54283a1dba4120aa1462e06");
+});

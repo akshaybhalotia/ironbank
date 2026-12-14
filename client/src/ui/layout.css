@@ -15,7 +15,7 @@ ib-app { display: block; min-height: 100dvh; }
 .solo > .title { margin-top: 28px; }
 .steps { font-size: 14px; color: var(--ink-2); }
 .error { color: var(--over); font-size: 14px; font-weight: 600; margin: 12px 4px 0; }
-form > .group, .solo > .group, .content .group { margin-top: 18px; }
+form > .group, form > .bare > .group, .solo > .group, .content .group { margin-top: 18px; }
 form > .check, .code-pick, .solo > .code { margin-top: 18px; }
 form > .pill.wide, .solo .pill.wide { margin-top: 20px; }
 .pill.wide + .pill.wide { margin-top: 10px; }
@@ -116,7 +116,7 @@ button.ws.current { background: var(--acc-soft); }
 .head-row { display: flex; justify-content: space-between; align-items: flex-start; gap: 20px; }
 
 /* sheets and dialogs: room between the title, text and form */
-dialog > .title + *, dialog form > .group, dialog > .group { margin-top: 14px; }
+dialog > .title + *, dialog form > .group, dialog form > .bare > .group, dialog > .group { margin-top: 14px; }
 dialog p { margin: 10px 0 0; }
 
 /* small helpers */

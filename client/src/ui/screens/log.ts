@@ -12,13 +12,14 @@ import { termsChange } from "./loans.ts";
 
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
-  ["", "All kinds", []], ["transfer", "Transfers", ["transfer"]], ["income", "Income", ["income"]], ["correction", "Corrections", ["correction"]],
-  ["account", "Accounts", ["account", "workspace", "reconcile"]], ["member", "Members", ["member"]],
+  ["", "All kinds", []], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["correction", "Corrections", ["correction"]],
+  ["account", "Accounts", ["account", "workspace", "reconcile", "shared"]], ["member", "Members", ["member"]],
 ];
 
 async function load(app: App): Promise<void> {
   try {
-    const [log, accounts] = await Promise.all([call("log", app.current), call("accounts", app.current)]);
+    const [log, own, members] = await Promise.all([call("log", app.current), call("accounts", app.current), call("memberAccounts", app.current)]);
+    const accounts = [...own, ...members.map((m: Json) => ({ ...m, name: m.label }))]; // members' accounts by what Home calls them
     Object.assign(app.view, { log, accounts, seen: app.view.seen ?? log.seen });
     void call("markLogSeen", app.current, log.applied); // the dot stays for this visit, then clears
   } catch (e) {
@@ -50,7 +51,7 @@ export function log(app: App): TemplateResult {
   const types = KIND_FILTERS.find((k) => k[0] === v.kind)![2];
   const people = [...new Set(rows.map((r) => r.by))];
   let list = rows.filter((r) => said.get(r)!.meta && (!types.length || types.includes(r.type))
-    && (!v.account || [r.fields?.from, r.fields?.to, r.fields?.account, r.type === "account" ? r.id : null].includes(v.account))
+    && (!v.account || [r.fields?.from, r.fields?.to, r.fields?.account, r.type === "account" || r.type === "shared" ? r.id : null].includes(v.account))
     && (!v.person || r.by === v.person || r.member === v.person));
   const q = String(v.q).trim();
   if (q) {
@@ -121,7 +122,7 @@ function describe(r: Json, accounts: Map<string, Json>, who: (id: string) => str
   if (r.type === "transfer" || r.type === "income") {
     const transfer = r.type === "transfer";
     const from = accounts.get(transfer ? f.from : f.account);
-    out.title = transfer ? `To ${name(f.to)}` : incomeKind(f.kind);
+    out.title = transfer ? (accounts.get(f.from)?.member ? `From ${name(f.from)}` : `To ${name(f.to)}`) : incomeKind(f.kind);
     out.amount = `${transfer ? "" : "+"}${money(f.amount, from)}`;
     out.cls = r.action === "delete" ? "gone-amt" : transfer ? "" : "in";
     const kind = transfer ? "Transfer" : "Income";
@@ -144,6 +145,20 @@ function describe(r: Json, accounts: Map<string, Json>, who: (id: string) => str
     else if (r.changed.includes("closed")) out.meta = f.closed ? `Closed by ${by}` : `Reopened by ${by}`;
     else if (r.changed.includes("terms")) out.meta = termsChange(by, r.was.terms, f.terms, f);
     else out.meta = `Account changed by ${by}`;
+  } else if (r.type === "shared") {
+    // A member's account Home can use: only its owner shares, stops or renames it.
+    const home = wsName(app.workspace);
+    const By = by === "you" ? "You" : by;
+    out.title = accounts.get(r.id)?.name ?? `${by === "you" ? "Your" : `${by}'s`} ${f.name}`;
+    out.meta = r.action === "share" ? `${By} let ${home} use it` : r.action === "stop" ? `${By} stopped letting ${home} use it` : `Renamed by ${by}. Was ${r.was.name}`;
+  } else if (r.type === "moved") {
+    // The owner's copy of a household transfer: written by their own device, so it says who recorded it there.
+    const a = accounts.get(f.account);
+    out.title = `${f.amount < 0 ? "Moved to" : "Moved from"} ${f.where}`;
+    out.amount = `${f.amount > 0 ? "+" : ""}${money(Math.abs(f.amount), a)}`;
+    out.cls = r.action === "delete" ? "gone-amt" : f.amount > 0 ? "in" : "";
+    const recorder = f.recorded_by === meHex(app) ? "you" : f.recorded_by_name ?? "someone";
+    out.meta = r.action === "create" ? `Copied from ${f.where}. Recorded by ${recorder}` : r.action === "delete" ? `Deleted in ${f.where}` : `Changed in ${f.where}`;
   } else if (r.type === "workspace") {
     const home = wsName(app.workspace);
     out.title = home;

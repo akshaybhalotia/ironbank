@@ -606,3 +606,67 @@ test("loans: one taken with EMIs; a part-payment from its page; the chart and it
   await expect(friend.first()).toContainText("Loan's terms changed by you, from EMI 1. Was 0.00% a year, ₹2,500.00 every month");
   await expect(friend.nth(1)).toContainText("EMIs added by you");
 });
+
+test("a member's account: let Home use your Savings, top up Joint savings with it in Home, and your books show it moved", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `members-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  const to = async (name: string) => {
+    await page.locator(".wsbtn").locator("visible=true").click();
+    await page.locator("dialog .ws", { hasText: name }).click();
+    await page.goto("/books");
+  };
+  const addSavings = async (name: string, balance: string) => {
+    await dialog.getByText("Savings", { exact: true }).click();
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByLabel("Balance on the day you start").fill(balance);
+    await dialog.getByRole("button", { name: "Add account" }).click();
+    await expect(dialog).toBeHidden();
+  };
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await addSavings("Savings", "1,40,300");
+  await household(page, "Home");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await addSavings("Joint savings", "0");
+
+  await to("Personal");
+  await page.getByRole("link", { name: /Savings/ }).click();
+  await page.getByRole("button", { name: "Let Home use it" }).click();
+  await expect(dialog.getByRole("heading", { name: "Let Home use Savings?" })).toBeVisible();
+  await expect(dialog).toContainText("Its name, currency and starting day, and what Home records with it");
+  await dialog.getByRole("button", { name: "Let Home use it" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("p.lede").first()).toContainText("Home can use it");
+
+  await to("Home");
+  await expect(page.locator(".entry", { hasText: "Your Savings" })).toContainText("Home sees only what it records with it");
+  await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Transfer/ }).click();
+  await dialog.getByLabel("Amount").fill("25,000");
+  await dialog.getByLabel("From").selectOption({ label: "Your Savings" }); // To is already Joint savings, Home's only account
+  await expect(dialog.getByLabel("To")).toHaveValue(/./);
+  await dialog.getByRole("button", { name: "Save transfer" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".totals")).toContainText("₹25,000.00");
+
+  await to("Personal");
+  await page.getByRole("link", { name: /Savings/ }).click();
+  await expect(page.locator(".entry", { hasText: "Moved to Home" })).toContainText("Into Joint savings. Recorded in Home by you", { timeout: 30_000 });
+  await expect(page.locator(".big-amt")).toHaveText("₹1,15,300.00");
+  await page.locator(".entry", { hasText: "Moved to Home" }).click();
+  await expect(dialog).toContainText("It's copied from Home, so it changes only there.");
+  await dialog.getByRole("button", { name: "Close", exact: true }).click();
+  await page.getByRole("button", { name: "Stop letting Home use it" }).click();
+  await dialog.getByRole("button", { name: "Stop letting Home use it" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByRole("button", { name: "Let Home use it" })).toBeVisible();
+});
+
