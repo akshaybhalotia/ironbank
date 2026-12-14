@@ -1,7 +1,7 @@
 [project]
 name = "ironbank-server"
 version = "0"  # the release tag is the version; this project is never built as a package
-requires-python = ">=3.14"
+requires-python = ">=3.15"
 # Top-level dependencies; uv.lock pins the full set.
 dependencies = [
     "django",         # the server
@@ -26,7 +26,7 @@ dev = [
 
 [tool.ruff]
 line-length = 130
-target-version = "py314"
+target-version = "py315"
 extend-exclude = ["*/migrations/*"]
 
 [tool.ruff.lint]
