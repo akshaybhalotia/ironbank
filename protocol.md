@@ -249,7 +249,7 @@ The server and the client must both pass both files. A change to either file is 
 
 ### The password, split in two
 
-1. **Get the salt.** The device asks the server for the user's salt and Argon2id settings. It refuses settings below the minimum (64 MiB, 3 passes, a 16-byte salt): a server that lowered them would get an `auth_key` cheap to guess from.
+1. **Get the salt.** The device asks the server for the user's salt and Argon2id settings. It refuses settings below the minimum (64 MiB, 3 passes, a 16-byte salt): a server that lowered them would get an `auth_key` cheap to guess from. It also refuses more than 1 GiB or 10 passes, which would hang the device (added 2026-12-14).
    - For a username that doesn't exist, the server answers with a made-up salt: a keyed hash of the username under a server secret.
    - Made-up answers look exactly like real ones and are the same every time, so the salt lookup doesn't reveal which usernames exist.
 2. **Stretch the password.** `stretched = Argon2id(password, salt, settings)`, 32 bytes.

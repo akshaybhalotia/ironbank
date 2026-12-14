@@ -353,12 +353,13 @@ test("a join request from someone already in: refused, and listing it anyway doe
   assert.ok(!earner.device.posts.slice(before).some((p) => p.path.endsWith("/log") && p.body.entries.some((x: Json) => x.kind === "control" && wire.decode(wire.b64d(x.body)).type === "join")), "never posted");
 });
 
-test("weaker password settings from the server are refused before the password is used", opts, async () => {
+test("password settings from the server that are too weak, or too heavy, are refused before the password is used", opts, async () => {
   const { username } = await signedUp("owner");
-  for (const weaker of [{ opslimit: 1 }, { memlimit: 8 * 1024 * 1024 }, { salt: wire.b64e(new Uint8Array(8)) }]) {
+  const settings = [{ opslimit: 1 }, { memlimit: 8 * 1024 * 1024 }, { salt: wire.b64e(new Uint8Array(8)) }, { opslimit: 11 }, { memlimit: 2 * 1024 ** 3 }];
+  for (const weaker of settings) {
     const d = await Device.create();
     d.rewrite = (path, body) => (path === "salt" ? { ...body, ...weaker } : body);
-    await assert.rejects(d.engine.signIn({ username, password: PASSWORD, deviceName: "Phone" }), /weaker password settings/);
+    await assert.rejects(d.engine.signIn({ username, password: PASSWORD, deviceName: "Phone" }), /password settings ironbank doesn't allow/);
     assert.ok(!d.posts.some((p) => p.path === "signin"), "no auth_key sent");
   }
 });
