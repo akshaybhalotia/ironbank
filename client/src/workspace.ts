@@ -51,7 +51,7 @@ export type Attention = { seq: number; code: string; entityType: string; entityI
 
 // An accepted change by someone else to an entry this user added.
 export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number };
-export const ENTRY_TYPES = ["transfer", "income", "correction"]; // what moves an account's balance
+export const ENTRY_TYPES = ["transfer", "income", "correction", "moved"]; // what moves an account's balance
 const YOUR_ENTRY_TYPES = ["transfer", "income"]; // someone else changing yours tells you; corrections are reconciling's
 
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
@@ -355,6 +355,10 @@ export class Workspace {
       moved: (a) => on(a).reduce((sum, x) => sum + x.n, 0),
       firstEntry: (a) => on(a).map((x) => x.date).sort()[0] ?? null,
       isMember: (u) => this.state.members.get(wire.hex(u))?.active === true,
+      member: (id) => {
+        for (const p of this.entities("profile")) for (const x of (p.fields.accounts ?? []) as wire.Fields[]) if (wire.equal(x.id as Bytes, id)) return { owner: p.id, fields: x };
+        return null;
+      },
       entry: (id) => {
         for (const type of ENTRY_TYPES) {
           const e = this.entity(type, id);

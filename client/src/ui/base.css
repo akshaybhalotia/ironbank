@@ -331,3 +331,9 @@ dialog .actions { justify-content: flex-end; }
   dialog .actions { flex-direction: column-reverse; }
   dialog .actions .pill { width: 100%; padding: 14px; }
 }
+/* a form's fields, read-only together when the entry can't change */
+fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0; }
+/* a label over its value, in a group */
+.kvb { display: grid; gap: 2px; padding: 11px 0; font-size: 15px; }
+.kvb b { font-weight: 600; }
+.kvb span { color: var(--ink-2); font-size: 14px; }

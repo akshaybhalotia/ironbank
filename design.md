@@ -197,6 +197,9 @@ The gallery shows each in every state, with its HTML.
 | Big amount | `.big-amt`, with `.big-sub` for a word after it ("left") | An account's balance on its page | Rows |
 | Back link | `a.back`, with the back icon | A page under a tab, back to the tab's screen | The tabs themselves |
 | Foot links | `.foot-links` of `button.link` | A page's quieter actions at its foot: Edit, Close, Delete | The main action |
+| Member's account rows | `.list` of `a.entry` with a `.face` (`.me` for yours) and a dimmed dash for the amount, under `.sub-h` "Members' accounts Home can use"; stopped ones under Closed | A member's account in a household's Books, which has no balance there | The household's own accounts |
+| Label over value | `.group` of `.kvb` (`b` then `span`) | What a sheet explains in a few labelled lines: what Home sees, where a copy came from | Editable fields (use `.field`) |
+| Read-only form | `fieldset.bare` around a form's fields, `disabled` | An entry that can't change any more, opened to read | Hiding a form |
 | Add | `.pill.fab` above the tabs on a phone; `.pill.add` in the heading row on a laptop | Adding from a list screen | More than one per screen |
 | Chips | `.chips` of `label` > native radio + `span` | Picking one of a few, as pills: an account's type | Long lists (use search) |
 | Search | `label.search` (icon and input); matches in `<mark>`, underlined in the accent | Finding one of many: a currency, and the Log | Picking from a few (use chips) |

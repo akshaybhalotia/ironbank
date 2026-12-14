@@ -105,7 +105,7 @@ const PROBLEMS: Record<string, string> = {
 export const problemLine = (seq: number, verdict: string): string => `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
 // One of your changes that didn't count: what it was, and why.
-const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile" };
+const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household" };
 const WHY: Record<string, string> = {
   not_allowed: "Your role no longer allows this",
   no_such_entity: "It was deleted on another device first",
@@ -117,6 +117,7 @@ const WHY: Record<string, string> = {
   same_account: "Both sides were the same account",
   not_member: "It named someone who wasn't a member",
   before_start: "It was dated before its account starts",
+  member_account: "A member's account can only take transfers with the household's own accounts",
   bad_tick: "It ticked an entry that wasn't on that account",
   stale_epoch: "The household's keys changed before it synced",
   unreadable: "It couldn't be read",
@@ -223,6 +224,7 @@ export const reconcileStatus = (a: Json): "changed" | "balanced" | "never" => (a
 // What an entry is called in a reconcile or on an account's page.
 export function entryTitle(e: Json): string {
   if (e.type === "income") return incomeKind(e.kind);
+  if (e.type === "moved") return `${e.moved < 0 ? "Moved to" : "Moved from"} ${e.where}`; // a copy of a household's transfer
   if (e.type === "correction") return "Correction";
   return e.moved < 0 ? `To ${e.toName ?? "an account"}` : `From ${e.fromName ?? "an account"}`;
 }

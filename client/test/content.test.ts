@@ -96,8 +96,9 @@ function ctx(entries: [Uint8Array, number, string][] = []): Context {
     account: (id) => ACCOUNTS.get(id[0]) ?? null,
     moved: (a) => on(a).reduce((s, [, n]) => s + n, 0),
     firstEntry: (a) => on(a).map(([, , d]) => d).sort()[0] ?? null,
-    isMember: (u) => u[0] === ME[0],
+    isMember: (u) => u[0] === ME[0] || u[0] === PARTNER[0],
     entry: (id) => ENTRIES.get(id[0]) ?? null,
+    member: (id) => MEMBERS.get(id[0]) ?? null,
   };
 }
 // Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
@@ -281,3 +282,71 @@ test("a loan stays the loan it was, and its terms can change", () => {
   for (const rules of [2, 3, 4]) assert.equal(check("account", "update", { type: "savings" }, was, rules), "bad_field", `version ${rules}`);
 });
 
+
+
+// --- version 6: a member's account a household can use, and the owner's copy -------------------------------------
+
+const PARTNER = acct(12);
+const [P_SAV, P_CARD, L_SAV, MINE] = [20, 21, 22, 23].map(acct);
+const item = (id: Uint8Array, more: Fields = {}): Fields => ({ id, name: "Savings", currency: "INR", minor: 2, opened: "2026-12-05", stopped: false, ...more });
+// Partner's Savings (20) and stopped Card (21), a former member's Savings (22), and your own in dollars (23).
+const MEMBERS = new Map<number, { owner: Uint8Array; fields: Fields }>([
+  [20, { owner: PARTNER, fields: item(P_SAV) }],
+  [21, { owner: PARTNER, fields: item(P_CARD, { name: "Card", stopped: true }) }],
+  [22, { owner: LEFT, fields: item(L_SAV) }],
+  [23, { owner: ME, fields: item(MINE, { currency: "USD" }) }],
+]);
+const ME_HEX = "06".repeat(16);
+
+test("a member's account takes transfers either way, with one of the household's own on the other side", () => {
+  const t: Fields = { from: P_SAV, to: SAV, amount: 2500000, date: "2026-12-14" };
+  assert.equal(v3("transfer", "create", t), null);
+  assert.equal(v3("transfer", "create", { ...t, from: SAV, to: P_SAV }), null, "paying a member back");
+  assert.equal(v3("transfer", "create", { ...t, date: "2026-12-05" }), null, "from the account's own starting day");
+  assert.equal(v3("transfer", "create", { ...t, date: "2026-12-04" }), "before_start");
+  assert.equal(v3("transfer", "create", { ...t, to: MINE }), "member_account", "two members' accounts");
+  assert.equal(v3("transfer", "create", { ...t, from: MINE, to: SAV }), "missing_field", "two currencies: both amounts");
+  assert.equal(v3("transfer", "create", { ...t, from: P_CARD }), "account_closed", "stopped");
+  assert.equal(v3("transfer", "create", { ...t, from: L_SAV }), "account_closed", "its owner isn't a member");
+  assert.equal(v3("income", "create", { ...income, account: P_SAV }), "member_account");
+  assert.equal(v3("correction", "create", { account: P_SAV, amount: 100, date: "2026-12-14" }), "member_account");
+  assert.equal(v3("reconcile", "create", { account: P_SAV, date: "2026-12-14", balance: 0, ticked: [] }), "no_account");
+  const onStopped = { ...there, fields: { ...t, from: P_CARD } };
+  assert.equal(v3("transfer", "update", { note: "x" }, onStopped), "account_closed", "kept as it is once stopped");
+  assert.equal(v3("transfer", "delete", {}, onStopped), "account_closed");
+});
+
+test("a member's shared accounts: listed on their profile, stopped rather than removed", () => {
+  const mine = (items: Fields[], existing: Existing = none, c = ctx(), rules = RULES_VERSION) =>
+    v3("profile", existing.exists ? "update" : "create", existing.exists ? { accounts: items } : { name: "You", accounts: items }, existing, c, rules, ME_HEX);
+  const listed = { ...there, fields: { name: "You", accounts: [item(MINE, { currency: "USD" })] } };
+  assert.equal(mine([item(MINE, { currency: "USD" })]), null);
+  assert.equal(mine([item(MINE)], none, ctx(), 5), "bad_field", "version 5 knows no shared accounts");
+  assert.equal(mine([{ ...item(MINE), extra: 1 }]), "bad_field");
+  const { stopped: _, ...noStopped } = item(MINE);
+  assert.equal(mine([noStopped]), "bad_field");
+  assert.equal(mine([item(acct(40)), item(acct(40))]), "bad_field", "each once");
+  assert.equal(mine([item(SAV)]), "bad_field", "not one of the household's own accounts");
+  assert.equal(mine([item(P_SAV)]), "bad_field", "not another member's");
+  assert.equal(mine([item(MINE, { currency: "USD", stopped: true, name: "Salary account" })], listed), null, "stopped, renamed");
+  assert.equal(mine([], listed), "fixed_field", "never removed");
+  assert.equal(mine([item(MINE, { currency: "INR" })], listed), "fixed_field", "its currency stays");
+  const used = ctx([[MINE, -500, "2026-12-20"]]);
+  assert.equal(mine([item(MINE, { currency: "USD", opened: "2026-12-20" })], listed, used), null);
+  assert.equal(mine([item(MINE, { currency: "USD", opened: "2026-12-21" })], listed, used), "has_entries", "not past Home's first entry with it");
+});
+
+test("the owner's copy: on one of their open accounts, signed as held, from its starting day", () => {
+  const copy: Fields = { account: SAV, amount: -2500000, date: "2026-12-14", household: acct(30), entry: acct(31), where: "Home", other: "Joint savings", recorded_by: PARTNER, recorded_by_name: "Partner" };
+  assert.equal(v3("moved", "create", copy), null);
+  const { recorded_by_name: _, ...unnamed } = copy;
+  assert.equal(v3("moved", "create", unnamed), null, "who recorded it may have no name");
+  assert.equal(v3("moved", "create", { ...copy, amount: 0 }), "bad_field");
+  assert.equal(v3("moved", "create", { ...copy, date: "2026-11-30" }), "before_start");
+  assert.equal(v3("moved", "create", { ...copy, account: OLD }), "account_closed");
+  assert.equal(v3("moved", "create", { ...copy, account: P_SAV }), "member_account");
+  assert.equal(v3("moved", "create", copy, none, ctx(), 5), "unknown_entity_type");
+  assert.equal(v3("moved", "update", { amount: -2400000, date: "2026-12-13" }, { ...there, fields: copy }), null);
+  assert.equal(v3("moved", "update", { entry: acct(32) }, { ...there, fields: copy }), "fixed_field");
+  assert.deepEqual(effects("moved", copy), [[SAV, -2500000]]);
+});

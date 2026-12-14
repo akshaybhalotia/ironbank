@@ -624,6 +624,60 @@ test("reconciling: a first reconcile, the next one's starting point, changed sin
   assert.equal((await s.reconcileView(ws, savings)).draft, null, "and only this one");
 });
 
+test("a member's account: a viewer lets Home use it, transfers either way are copied into their books on each device, and it stops", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  await e.setMainCurrency(ws, "INR");
+  const joint = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 0, opened: "2026-12-01" });
+  const cash = await e.addAccount(ws, { name: "Cash in hand", type: "cash", currency: "INR", opening: 0, opened: "2026-12-01" });
+  const viewer = await join(earner.device, ws, "viewer");
+  const v = viewer.device.engine;
+  await v.syncAll();
+  const vp = (await v.listWorkspaces()).find((w) => w.kind === "personal")!.id as string;
+  await v.setMainCurrency(vp, "INR");
+  const sav = await v.addAccount(vp, { name: "Savings", type: "savings", currency: "INR", opening: 20000000, opened: "2026-11-01" });
+
+  await v.shareAccount(ws, sav); // viewers too: it's their own profile
+  await e.syncAll();
+  const listed = await e.memberAccounts(ws);
+  assert.deepEqual(listed.map((m) => [m.id, m.label, m.currency, m.opened, m.closed]), [[sav, `${viewer.username}'s Savings`, "INR", "2026-11-01", false]]);
+  const t1 = await e.addEntry(ws, "transfer", { from: sav, to: joint, amount: 2500000, date: "2026-12-14" });
+  const t2 = await e.addEntry(ws, "transfer", { from: joint, to: sav, amount: 300000, date: "2026-12-02" });
+  await assert.rejects(e.addEntry(ws, "transfer", { from: sav, to: joint, amount: 100, date: "2026-10-31" }), /before_start/, "from the account's own starting day");
+  await assert.rejects(e.addEntry(ws, "income", { account: sav, amount: 100, kind: "other", whose: (e.whoami()!.userId as string).replaceAll("-", ""), date: "2026-12-14" }), /member_account/);
+  assert.deepEqual((await e.accounts(ws)).map((a) => a.balance), [2200000, 0], "Home's own accounts; the member's has no balance here");
+
+  const second = await Device.create(); // the viewer's other device
+  await second.engine.signIn({ username: viewer.username, password: PASSWORD, deviceName: "Phone" });
+  await Promise.all([v.syncAll(), second.engine.syncAll()]); // both copy; the second create is ignored
+  await v.syncAll();
+  const copies = async () => (await v.accountEntries(vp, sav)).map((r) => [r.type, r.moved, r.date, r.where, r.other]);
+  assert.deepEqual(await copies(), [["moved", -2500000, "2026-12-14", "Home", "Joint savings"], ["moved", 300000, "2026-12-02", "Home", "Joint savings"]]);
+  const balance = async () => (await v.accounts(vp)).find((a) => a.id === sav)!.balance;
+  assert.equal(await balance(), 17800000);
+  assert.equal((await v.attention()).length, 0, "a refused duplicate needs nobody's attention");
+
+  await e.editEntry(ws, "transfer", t1, { amount: 2400000 });
+  await e.editEntry(ws, "transfer", t2, { to: cash }); // off the member's account: the copy goes
+  await v.syncAll();
+  assert.deepEqual((await copies()).map((c) => c[1]), [-2400000]);
+  await e.editEntry(ws, "transfer", t2, { to: sav }); // and back: a new copy
+  await v.syncAll();
+  assert.deepEqual((await copies()).map((c) => c[1]), [-2400000, 300000]);
+  assert.equal(await balance(), 17900000);
+
+  await v.editAccount(vp, sav, { name: "Salary account" }); // the name follows into Home
+  await assert.rejects(v.editAccount(vp, sav, { opened: "2026-12-10" }), /has_entries/, "not past Home's first entry with it");
+  await v.shareAccount(ws, sav, true);
+  await e.syncAll();
+  assert.deepEqual((await e.memberAccounts(ws)).map((m) => [m.label, m.closed]), [[`${viewer.username}'s Salary account`, true]]);
+  await assert.rejects(e.addEntry(ws, "transfer", { from: sav, to: joint, amount: 100, date: "2026-12-14" }), /account_closed/);
+  await assert.rejects(e.editEntry(ws, "transfer", t1, { note: "x" }), /account_closed/, "kept as it is once stopped");
+  const shared = (await e.log(ws)).rows.filter((r: any) => r.type === "shared").map((r: any) => r.action);
+  assert.deepEqual(shared, ["stop", "rename", "share"]);
+  assert.deepEqual((await v.sharing(sav)).map((h) => [h.name, h.listed, h.uses]), [["Home", true, false]]);
+});
+
 test("a household made while a refresh is under way isn't taken for gone", opts, async () => {
   const { device } = await signedUp("racer");
   const e = device.engine as any;
