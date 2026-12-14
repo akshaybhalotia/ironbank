@@ -11,7 +11,8 @@ import { startAdding } from "./books.ts";
 
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
-  ["", "All kinds", []], ["transfer", "Transfers", ["transfer"]], ["income", "Income", ["income"]], ["account", "Accounts", ["account", "workspace"]], ["member", "Members", ["member"]],
+  ["", "All kinds", []], ["transfer", "Transfers", ["transfer"]], ["income", "Income", ["income"]], ["correction", "Corrections", ["correction"]],
+  ["account", "Accounts", ["account", "workspace", "reconcile"]], ["member", "Members", ["member"]],
 ];
 
 async function load(app: App): Promise<void> {
@@ -126,6 +127,15 @@ function describe(r: Json, accounts: Map<string, Json>, who: (id: string) => str
     out.meta = r.action === "create" ? `${kind}, added by ${by}` : r.action === "delete" ? `${kind}, deleted by ${by}` : `Changed by ${by}`;
     if (r.action === "update" && r.was.amount !== undefined) out.meta += `. Was ${transfer ? "" : "+"}${money(r.was.amount, from)}`;
     out.meta += dated;
+  } else if (r.type === "correction") {
+    const a = accounts.get(f.account);
+    out.title = name(f.account);
+    out.amount = `${f.amount > 0 ? "+" : "−"}${money(Math.abs(f.amount), a)}`;
+    out.cls = r.action === "delete" ? "gone-amt" : f.amount > 0 ? "in" : "";
+    out.meta = (r.action === "delete" ? `Correction, deleted by ${by}` : `Correction, by ${by}`) + dated;
+  } else if (r.type === "reconcile") {
+    out.title = name(f.account);
+    out.meta = `Reconciled by ${by}: balanced on ${isoDay(f.date)}`;
   } else if (r.type === "account") {
     out.title = f.name;
     if (r.action === "create") out.meta = `Account, added by ${by}`;

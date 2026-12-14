@@ -524,3 +524,68 @@ test("entries: a spender's transfer, an earner's income, edits and deletes other
   assert.deepEqual((await e.accountEntries(ws, savings)).map((r) => [r.type, r.moved, r.date]), [["transfer", -1670000, "2026-12-12"], ["income", 8500000, "2026-12-09"]]);
   assert.equal((await e.notifications()).filter((n) => n.kind.startsWith("entry-")).length, 0, "your own changes tell nobody");
 });
+
+test("reconciling: a first reconcile, the next one's starting point, changed since it balanced, corrections, and a spender refused", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  await e.setMainCurrency(ws, "INR");
+  const day = "2026-12-01";
+  const savings = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 12000000, opened: day });
+  const cash = await e.addAccount(ws, { name: "Cash in hand", type: "cash", currency: "INR", opening: 0, opened: day });
+  const me = (e.whoami()!.userId as string).replaceAll("-", "");
+  const salary = await e.addEntry(ws, "income", { account: savings, amount: 8500000, kind: "salary", whose: me, date: "2026-12-09" });
+  const t = await e.addEntry(ws, "transfer", { from: savings, to: cash, amount: 150000, date: "2026-12-13" });
+  const status = async (id: string) => (({ balancedOn, changedSince, corrections }) => ({ balancedOn, changedSince, corrections: corrections.length }))((await e.accounts(ws)).find((a) => a.id === id)!);
+
+  let view = await e.reconcileView(ws, savings);
+  assert.deepEqual([view.base, view.first, view.since, view.entries.map((x: any) => x.id)], [12000000, true, day, [salary, t]], "first: from the starting balance");
+  assert.deepEqual(await status(savings), { balancedOn: null, changedSince: false, corrections: 0 });
+  await e.saveReconcile(ws, savings, { date: "2026-12-12", balance: 20500000, ticked: [salary] });
+  assert.deepEqual(await status(savings), { balancedOn: "2026-12-12", changedSince: false, corrections: 0 });
+  view = await e.reconcileView(ws, savings);
+  assert.deepEqual([view.base, view.first, view.since, view.entries.map((x: any) => x.id)], [20500000, false, "2026-12-12", [t]], "next: from what was ticked");
+  await e.editEntry(ws, "income", salary, { amount: 8600000 });
+  assert.equal((await status(savings)).changedSince, true, "a ticked entry changed");
+  view = await e.reconcileView(ws, savings);
+  assert.equal(view.base, 20600000, "and the next reconcile counts the change");
+  assert.deepEqual(view.changed.map((c: any) => [c.change, c.id, c.was, c.now, c.by]), [["edited", salary, 8500000, 8600000, me]], "and names it");
+  assert.equal(view.changedTotal, 100000);
+
+  const corr = await e.addEntry(ws, "correction", { account: cash, amount: 4000, date: "2026-12-14" });
+  await e.saveReconcile(ws, cash, { date: "2026-12-14", balance: 154000, ticked: [t, corr] });
+  assert.deepEqual(await status(cash), { balancedOn: "2026-12-14", changedSince: false, corrections: 1 });
+  await assert.rejects(e.editEntry(ws, "correction", corr, { amount: 5000 }), /fixed_field/, "delete it and reconcile again");
+  // Every device refuses a tick for an entry on another account (bad_tick); saveReconcile drops such ticks before it gets there.
+  await assert.rejects(e.write(ws, "reconcile", f.newId(), "create", { account: wire.fromHex(savings), date: "2026-12-15", balance: 0, ticked: [wire.fromHex(corr)] }), /bad_tick/);
+  await assert.rejects(e.deleteAccount(ws, cash), /has_entries/);
+
+  const spender = await join(earner.device, ws, "spender");
+  const s = spender.device.engine;
+  await s.syncAll();
+  assert.equal((await s.accounts(ws)).find((a) => a.id === cash)!.balancedOn, "2026-12-14", "another device sees it");
+  await assert.rejects(s.saveReconcile(ws, cash, { date: "2026-12-15", balance: 154000, ticked: [] }), /role doesn't allow/);
+  await assert.rejects(s.addEntry(ws, "correction", { account: cash, amount: 100, date: "2026-12-15" }), /role doesn't allow/);
+
+  await e.deleteEntry(ws, "correction", corr);
+  assert.deepEqual(await status(cash), { balancedOn: "2026-12-14", changedSince: true, corrections: 0 }, "apart again");
+  const rows = (await e.log(ws)).rows;
+  assert.ok(rows.some((r: any) => r.type === "reconcile" && r.fields.account === cash));
+  assert.deepEqual(rows.filter((r: any) => r.type === "correction").map((r: any) => r.action), ["delete", "create"]);
+  assert.equal((await s.notifications()).filter((n: any) => n.kind.startsWith("entry-")).length, 0, "corrections send no alert");
+
+  // Saving drops ticks for entries no longer there, and re-checks that it still balances as things are now.
+  const gone = await e.addEntry(ws, "transfer", { from: savings, to: cash, amount: 1000, date: "2026-12-15" });
+  await e.deleteEntry(ws, "transfer", gone);
+  await assert.rejects(e.saveReconcile(ws, savings, { date: "2026-12-16", balance: 1, ticked: [t, gone] }), /doesn't balance any more/);
+  await e.saveReconcile(ws, savings, { date: "2026-12-16", balance: 20600000 - 150000, ticked: [t, gone] });
+  assert.deepEqual(await status(savings), { balancedOn: "2026-12-16", changedSince: false, corrections: 0 });
+  // An entry added later on the statement's own day doesn't count as a change; one dated before it does.
+  await e.addEntry(ws, "transfer", { from: savings, to: cash, amount: 500, date: "2026-12-16" });
+  assert.equal((await status(savings)).changedSince, false, "same day: it may come on the next statement");
+  await e.addEntry(ws, "transfer", { from: savings, to: cash, amount: 500, date: "2026-12-15" });
+  assert.equal((await status(savings)).changedSince, true, "dated before the statement, added after");
+
+  e.saveReconcileDraft(ws, savings, { date: "2026-12-20", bank: "2,06,000", ticks: [t] });
+  assert.deepEqual((await e.reconcileView(ws, savings)).draft, { date: "2026-12-20", bank: "2,06,000", ticks: [t] }, "kept on this device");
+  assert.equal((await s.reconcileView(ws, savings)).draft, null, "and only this one");
+});

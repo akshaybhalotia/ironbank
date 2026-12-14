@@ -105,7 +105,7 @@ const PROBLEMS: Record<string, string> = {
 export const problemLine = (seq: number, verdict: string): string => `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
 // One of your changes that didn't count: what it was, and why.
-const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income" };
+const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile" };
 const WHY: Record<string, string> = {
   not_allowed: "Your role no longer allows this",
   no_such_entity: "It was deleted on another device first",
@@ -117,6 +117,7 @@ const WHY: Record<string, string> = {
   same_account: "Both sides were the same account",
   not_member: "It named someone who wasn't a member",
   before_start: "It was dated before its account starts",
+  bad_tick: "It ticked an entry that wasn't on that account",
   stale_epoch: "The household's keys changed before it synced",
   unreadable: "It couldn't be read",
 };
@@ -212,4 +213,16 @@ export const incomeKind = (key: string): string => INCOME_KINDS.find((k) => k[0]
 export function entrySummary(e: Json): string {
   const what = e.type === "income" ? `${incomeKind(e.kind)} into ${e.accountName ?? "an account"}` : `${e.fromName ?? "An account"} to ${e.toName ?? "an account"}`;
   return e.date ? `${what}, dated ${isoDay(e.date)}` : what;
+}
+
+// --- reconciling (build.md, Step 2) ------------------------------------------------------------------------------
+
+// An account's line: "Balanced 7 Dec", "Changed since it balanced" (shown in the accent), or not yet.
+export const reconcileStatus = (a: Json): "changed" | "balanced" | "never" => (a.changedSince ? "changed" : a.balancedOn ? "balanced" : "never");
+
+// What an entry is called in a reconcile or on an account's page.
+export function entryTitle(e: Json): string {
+  if (e.type === "income") return incomeKind(e.kind);
+  if (e.type === "correction") return "Correction";
+  return e.moved < 0 ? `To ${e.toName ?? "an account"}` : `From ${e.fromName ?? "an account"}`;
 }

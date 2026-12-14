@@ -235,6 +235,26 @@ button.item, button.entry { width: 100%; border: 0; background: none; font: inhe
 .gone-amt { text-decoration: line-through; color: var(--ink-2); }
 .log-row + .log-row { border-top: 1px solid var(--rule); }
 
+/* ---------- reconciling ---------- */
+.next-t { color: var(--acc-ink); }
+.rec-sum { display: grid; grid-template-columns: 1fr auto; gap: 8px 12px; margin-top: 14px; padding: 12px 16px; border-radius: var(--r-notice); background: var(--sheet); box-shadow: var(--lift); font-size: 15px; }
+.rec-sum > :nth-child(-n+4) { padding-bottom: 8px; border-bottom: 1px solid var(--rule); }
+.rec-sum input { width: 100%; border: 0; padding: 0; background: transparent; color: inherit; font: inherit; text-align: right; outline: none; }
+.rec-sum input:focus-visible { box-shadow: 0 2px 0 var(--acc); }
+.rec-sum input.amt { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+.rec-sum input[type="date"] { display: block; width: auto; text-align: left; }
+.cause { margin-top: 14px; padding: 12px 14px; border-radius: var(--r-notice); background: var(--acc-soft); font-size: 14px; }
+.cause p { margin: 2px 0 6px; }
+.cause .amt { white-space: nowrap; }
+label.check.tickrow { display: grid; grid-template-columns: 22px 1fr auto; gap: 0 12px; align-items: center; padding: 11px 0; }
+.tickrow + .tickrow { border-top: 1px solid var(--rule); }
+.tickrow.muted { color: var(--ink-2); }
+.tickrow .dim { font-size: 14px; }
+.balanced { position: relative; margin-top: 16px; padding: 16px 18px; border-radius: var(--r-notice); background: var(--sheet); box-shadow: var(--lift); text-align: left; }
+.balanced .title { margin: 4px 96px 10px 0; }
+.balanced .stamp { right: -6px; top: -16px; transform: rotate(6deg); }
+.eq { display: grid; grid-template-columns: 1fr auto; gap: 6px 12px; font-size: 15px; }
+
 /* ---------- panels ---------- */
 .panel { position: relative; margin-top: 16px; padding: 16px 18px; border-radius: var(--r-panel); background: var(--sheet); box-shadow: var(--lift-panel); }
 .panel > h3 { margin: 0 0 4px; font: 600 15px var(--body); color: var(--ink-2); }
