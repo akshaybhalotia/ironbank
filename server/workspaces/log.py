@@ -56,6 +56,15 @@ def incoming(data) -> Incoming:
     raise ApiError(400, "bad_field", "kind must be control or change", field="kind")
 
 
+# protocol.md, D6: inviting, removing a member, changing a role, rotating keys and revoking a device need a recent
+# password or passkey check.
+SENSITIVE_CONTROL = {"invite", "remove", "role", "define-role", "rotate", "revoke-device", "replace-keys"}
+
+
+class ReauthRequired(Exception):
+    """A D6 entry from someone without a recent password or passkey check."""
+
+
 class Rejected(Exception):
     def __init__(self, index: int, reason: str, code: str):
         super().__init__(reason)
@@ -201,13 +210,15 @@ def append(
     create: str | None = None,
     requester: uuid.UUID | None = None,
     device: str | None = None,
+    reauthed: bool = True,
 ) -> list[int]:
     """Check and append entries in order, all or nothing. Returns their seqs.
 
     `create` is the workspace kind when these entries create the workspace. `wrapped_keys` are
     (epoch, user_id, sealed) tuples stored alongside, e.g. the keys sealed to a member being admitted.
     `requester` is the signed-in user sending them (None for the worker's releases, which carry no keys), and
-    `device` their device, which alerts skip.
+    `device` their device, which alerts skip. Without a recent check (`reauthed` False), a D6 entry raises
+    ReauthRequired, except a rotation that's due on the state just before it.
     """
     # IMMEDIATE transactions (settings) take SQLite's write lock up front, so seq stays gap-free across processes.
     with transaction.atomic():
@@ -226,6 +237,10 @@ def append(
             row = LogEntry(workspace=workspace, seq=seq, kind=e.kind, body=e.body, signature=e.signature)
             try:
                 if e.kind == LogEntry.CONTROL:
+                    kind = wire.decode(e.body).get("type")
+                    # A due rotation only protects, and earners' devices make it unasked. Judged here, under the lock.
+                    if not reauthed and kind in SENSITIVE_CONTROL and not (kind == "rotate" and state.rotation_due):
+                        raise ReauthRequired()
                     state = projection.apply_control(state, e.body, e.signature, seq)
                     bodies.append(wire.decode(e.body))
                     row.author = uuid.UUID(bytes=bodies[-1]["signer"])
