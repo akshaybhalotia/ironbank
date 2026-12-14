@@ -244,7 +244,8 @@ def append(
                 if e.kind == LogEntry.CONTROL:
                     kind = wire.decode(e.body).get("type")
                     # A due rotation only protects, and earners' devices make it unasked. Judged here, under the lock.
-                    if not reauthed and kind in SENSITIVE_CONTROL and not (kind == "rotate" and state.rotation_due):
+                    sensitive = isinstance(kind, str) and kind in SENSITIVE_CONTROL  # any other type is refused below
+                    if not reauthed and sensitive and not (kind == "rotate" and state.rotation_due):
                         raise ReauthRequired()
                     state = projection.apply_control(state, e.body, e.signature, seq)
                     bodies.append(wire.decode(e.body))
