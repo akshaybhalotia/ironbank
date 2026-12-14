@@ -200,23 +200,20 @@ test("a failed sync is noted once, and the next one that works clears it", opts,
   assert.equal((await earner.device.engine.listWorkspaces()).find((w) => w.id === ws)!.syncFailure, null);
 });
 
-test("open invites, then forgetting a cancelled request", opts, async () => {
+test("open invites; moving their maker off earner cancels them, then forgetting the cancelled request", opts, async () => {
   const { earner, ws } = await household();
-  const spender = await join(earner.device, ws, "earner");
-  await spender.device.engine.reauth(PASSWORD);
-  const link = await spender.device.engine.invite(ws, "viewer");
-  const spenderId = (await spender.device.engine.whoami())!.userId.replace(/-/g, "");
-  await earner.device.engine.reauth(PASSWORD);
-  await earner.device.engine.setRole(ws, spenderId, "spender");
-  await spender.device.engine.syncAll();
+  const second = await join(earner.device, ws, "earner");
+  await second.device.engine.reauth(PASSWORD);
+  const link = await second.device.engine.invite(ws, "earner");
+  const secondId = (await second.device.engine.whoami())!.userId.replace(/-/g, "");
   const invitee = await signedUp("invitee");
   await invitee.device.engine.requestJoin(link);
-  const [seen] = await earner.device.engine.openInvites(ws);
-  assert.deepEqual([seen.role, seen.by, seen.waiting, typeof seen.madeAt], ["viewer", spenderId, true, "number"], "earners see every one");
-  const [own] = await spender.device.engine.openInvites(ws);
-  assert.equal(own.id, seen.id, "its maker, no longer an earner, sees it to cancel it");
-  await spender.device.engine.cancelInvite(ws, own.id);
-  await earner.device.engine.syncAll();
+  const [seen] = await second.device.engine.openInvites(ws); // no sync first: it would let the invitee in
+  assert.deepEqual([seen.role, seen.by, seen.waiting, typeof seen.madeAt], ["earner", secondId, true, "number"]);
+  await earner.device.engine.reauth(PASSWORD);
+  await earner.device.engine.setRole(ws, secondId, "spender");
+  await second.device.engine.syncAll();
+  assert.deepEqual(await second.device.engine.openInvites(ws), [], "the link they saw no longer works");
   assert.deepEqual(await earner.device.engine.openInvites(ws), []);
   assert.deepEqual((await invitee.device.engine.waitingToJoin()).map((w) => w.cancelled), [true]);
   invitee.device.engine.forgetJoin(ws);

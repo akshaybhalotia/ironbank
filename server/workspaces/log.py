@@ -95,9 +95,18 @@ def _sync_memberships(workspace: Workspace, state: projection.State):
         )
 
 
-def _side_effects(workspace: Workspace, state: projection.State, bodies: list[dict], device: str | None):
+def _side_effects(workspace: Workspace, before: projection.State, state: projection.State, bodies: list[dict], device: str | None):
     """Server bookkeeping that follows from control entries (their decoded bodies), and the alerts the server can send
-    about them. `state` is after the entries; `device` sent them."""
+    about them. `before` and `state` are before and after the entries; `device` sent them."""
+    # Invites the entries cancelled (projection.py decides which), so nobody waiting on them can be let in any more.
+    joined = {b["invite_id"] for b in bodies if b["type"] == "join"}
+    cancelled = [i for i, v in state.invites.items() if v.used and i not in joined and not before.invites.get(i, v).used]
+    if cancelled:
+        _void(
+            JoinRequest.objects.filter(
+                workspace=workspace, invite_id__in=[uuid.UUID(bytes=i) for i in cancelled], status=JoinRequest.WAITING
+            )
+        )
     for body in bodies:
         if body["type"] == "join":
             JoinRequest.objects.filter(workspace=workspace, invite_id=uuid.UUID(bytes=body["invite_id"])).update(
@@ -106,12 +115,6 @@ def _side_effects(workspace: Workspace, state: projection.State, bodies: list[di
             alerts.after_commit("let-in", [uuid.UUID(bytes=body["member"])])
             others = [uuid.UUID(bytes=u) for u, m in state.members.items() if m.active and u != body["member"]]
             alerts.after_commit("member-joined", others)
-        elif body["type"] == "cancel-invite":
-            _void(
-                JoinRequest.objects.filter(
-                    workspace=workspace, invite_id=uuid.UUID(bytes=body["invite_id"]), status=JoinRequest.WAITING
-                )
-            )
         elif body["type"] == "revoke-device":
             device_id, signer = uuid.UUID(bytes=body["device_id"]), uuid.UUID(bytes=body["signer"])
             # protocol.md: a revoked device's queued recurring entries are dropped; another earner's device re-queues them.
@@ -123,9 +126,6 @@ def _side_effects(workspace: Workspace, state: projection.State, bodies: list[di
             alerts.after_commit("role-changed", [uuid.UUID(bytes=body["member"])])
         elif body["type"] == "remove":
             alerts.after_commit("removed", [uuid.UUID(bytes=body["member"])])
-        if body["type"] in ("remove", "leave", "replace-keys") or (body["type"] == "revoke-device" and body["lost"]):
-            # The entry cancelled every open invite (projection.py), so nobody waiting can be let in any more.
-            _void(JoinRequest.objects.filter(workspace=workspace, status=JoinRequest.WAITING))
 
 
 def _void(requests):
@@ -270,7 +270,7 @@ def append(
         workspace.save(update_fields=["last_seq"])
         if bodies:  # only control entries change membership
             _sync_memberships(workspace, state)
-        _side_effects(workspace, state, bodies, device)
+        _side_effects(workspace, before, state, bodies, device)
         # Members before and after: someone removed hears of it, someone admitted hears of it.
         told = {u for s in (before, state) for u, m in s.members.items() if m.active}
         live.publish_after_commit(workspace.id, seq, [uuid.UUID(bytes=u) for u in told])
