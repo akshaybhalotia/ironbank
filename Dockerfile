@@ -2,7 +2,7 @@
 FROM dhi.io/uv:0.13.13 AS uv
 
 # Build stage: Docker's hardened Python image, with uv, used for installing and for tests.
-FROM dhi.io/python:3.14-dev AS build
+FROM dhi.io/python:3.15-dev AS build
 COPY --from=uv /usr/local/bin/uv /usr/local/bin/uv
 # The image's own Python, into /venv; compiled up front, as the runtime image never writes bytecode.
 ENV UV_PROJECT_ENVIRONMENT=/venv VIRTUAL_ENV=/venv UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
@@ -18,7 +18,7 @@ FROM build AS dev
 RUN uv sync --locked
 
 # The app (client/): built with Docker's hardened Node image; only the built files reach the runtime image.
-FROM dhi.io/node:24-dev AS client
+FROM dhi.io/node:26-dev AS client
 WORKDIR /client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
@@ -26,10 +26,10 @@ COPY client/ ./
 RUN npm run build
 
 # Litestream (continuous SQLite replication), copied from its official image.
-FROM litestream/litestream:0.5.19 AS litestream
+FROM litestream/litestream:0.5.20 AS litestream
 
 # Runtime: the minimal hardened image (no shell, no package manager), as a non-root user.
-FROM dhi.io/python:3.14 AS runtime
+FROM dhi.io/python:3.15 AS runtime
 COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
 COPY --from=build /venv /venv
 COPY --from=build /app /app
