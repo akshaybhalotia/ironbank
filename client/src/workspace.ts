@@ -192,15 +192,24 @@ export class Workspace {
     return { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number };
   }
 
-  // An entity's fields as they stood at seq (its accepted changes up to then), and whether it was live then.
+  // An entity's accepted changes that took effect, up to seq: a create after the first is accepted but ignored, even
+  // once the entity is deleted, as apply() does.
+  applied(type: string, id: Bytes, seq = Number.MAX_SAFE_INTEGER): { seq: number; action: string; fields: wire.Fields }[] {
+    const out = [];
+    for (const c of this.db.selectObjects("select seq, action, payload from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq <= ? order by seq", [type, id, seq])) {
+      if (c.action === "create" && out.length) continue;
+      out.push({ seq: c.seq as number, action: c.action as string, fields: c.payload ? wire.decode(c.payload as Bytes) : {} });
+    }
+    return out;
+  }
+
+  // An entity's fields as they stood at seq, and whether it was live then.
   fieldsAt(type: string, id: Bytes, seq: number): { fields: wire.Fields; live: boolean } {
     let fields: wire.Fields = {};
     let live = false;
-    for (const c of this.db.selectObjects("select action, payload from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq <= ? order by seq", [type, id, seq])) {
-      if (c.action === "create" && live) continue; // a create for one that exists is ignored
-      if (c.action === "delete") live = false;
-      else live = true;
-      fields = { ...fields, ...(c.payload ? wire.decode(c.payload as Bytes) : {}) };
+    for (const c of this.applied(type, id, seq)) {
+      live = c.action !== "delete";
+      fields = { ...fields, ...c.fields };
     }
     return { fields, live };
   }

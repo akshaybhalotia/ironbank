@@ -1335,10 +1335,10 @@ export class Engine {
     let fields: wire.Fields = {};
     let since = 0;
     const names = (x: wire.Fields) => !!x.from && effects("transfer", x).some(([a]) => wire.equal(a, account));
-    for (const c of home.db.selectObjects("select seq, payload from changes where entity_type = 'transfer' and entity_id = ? and verdict = 'accept' order by seq", [entry])) {
+    for (const c of home.applied("transfer", entry)) {
       const was = names(fields);
-      fields = { ...fields, ...(c.payload ? wire.decode(c.payload as Bytes) : {}) };
-      if (!was && names(fields)) since = c.seq as number;
+      fields = { ...fields, ...c.fields };
+      if (!was && names(fields)) since = c.seq;
     }
     return since;
   }

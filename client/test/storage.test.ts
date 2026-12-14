@@ -19,3 +19,17 @@ test("listing a workspace's problems uses its index, not a scan of every change"
   ws.serverProblems();
   assert.match(JSON.stringify(select(`explain query plan ${sql}`)), /USING INDEX problems/);
 });
+
+test("history: a create after an entity's first is ignored, even once it's deleted, as when it was applied", async () => {
+  const db = (await (await openStorage(false)).open("ws-history", false, WORKSPACE_SCHEMA)) as any;
+  const ws = new Workspace(new Uint8Array(16), db, null);
+  const id = new Uint8Array(16).fill(1);
+  const change = (seq: number, action: string, fields: wire.Fields) =>
+    db.exec({ sql: "insert into changes (seq, entity_type, entity_id, action, payload, verdict) values (?, 'moved', ?, ?, ?, 'accept')", bind: [seq, id, action, wire.encode(fields)] });
+  change(1, "create", { amount: 5 });
+  change(2, "delete", {});
+  change(3, "create", { amount: 7 }); // a stale device writing the same copy again
+  assert.deepEqual(ws.fieldsAt("moved", id, 3), { fields: { amount: 5 }, live: false });
+  assert.deepEqual(ws.applied("moved", id).map((c) => c.action), ["create", "delete"]);
+});
+
