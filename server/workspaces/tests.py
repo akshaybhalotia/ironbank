@@ -352,6 +352,23 @@ class HouseholdTests(TestCase):
         sent = self.alerts(lambda: self.append(self.ce, remove))
         self.assertEqual(sent, sorted([(joiner, "removed"), (asker, "invite-cancelled")]))
 
+    def test_changing_someone_elses_entry_alerts_whoever_added_it(self):
+        """Without saying which entry: the server can't read them (build.md, Step 2). Spenders may now write transfers."""
+        self.admit("spender")
+        earner, entry = str(self.earner.user_id), uuid.uuid4()
+
+        def send(client, member, action, entity_type="transfer", entity_id=entry):
+            change = member.change(self.ws, entity_type=entity_type, action=action, entity_id=entity_id, seen_seq=self.last_seq())
+            self.assertEqual(self.append(client, change).status_code, 200)
+
+        self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "create")), [])
+        self.assertEqual(self.alerts(lambda: send(self.cj, self.joiner, "update")), [(earner, "entry-changed")])
+        self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "update")), [], "their own change")
+        account = uuid.uuid4()
+        self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "create", "account", account)), [])
+        self.assertEqual(self.alerts(lambda: send(self.cj, self.joiner, "delete")), [(earner, "entry-deleted")])
+        self.assertEqual(LogEntry.objects.filter(workspace_id=self.ws, entity_id=entry).count(), 4)
+
     def test_revoked_device_cannot_write(self):
         self.admit("spender")
         r = self.append(self.cj, self.joiner.control(self.ws, "revoke-device", device_id=self.joiner.device_id.bytes, lost=False))

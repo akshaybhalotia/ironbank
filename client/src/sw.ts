@@ -45,6 +45,8 @@ const TEXTS: Record<string, string> = {
   "device-signed-out": "One of your devices was signed out.",
   "role-changed": "Your role in one of your households changed.",
   removed: "You were removed from one of your households.",
+  "entry-changed": "Someone changed one of your entries. Open ironbank to see which.",
+  "entry-deleted": "Someone deleted one of your entries. Open ironbank to see which.",
 };
 // A type from a newer server: browsers require something to be shown.
 const GENERAL = "Something changed in ironbank. Open it to see what.";
