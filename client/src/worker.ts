@@ -11,7 +11,7 @@ const CALLS = new Set([
   "needsPassword", "requireRecentCheck", "startPairing", "checkPairing", "waitingDevice", "approveDevice", "reauth", "changePassword", "recoveryCode",
   "replaceRecoveryCode", "signOut", "devices", "revokeDevice", "listWorkspaces", "createHousehold", "renameWorkspace",
   "setDisplayName", "attention", "dismissAttention", "members", "roles", "openInvites", "invite", "cancelInvite", "checkInvite", "requestJoin", "waitingToJoin", "forgetJoin", "setRole",
-  "defineRole", "removeMember", "leave", "rotate", "workspaceProblems", "entity", "syncAll", "reverify", "forgetWorkspace", "isOnline",
+  "defineRole", "removeMember", "leave", "rotate", "workspaceProblems", "entity", "syncAll", "catchUp", "reverify", "forgetWorkspace", "isOnline",
   "notifications", "unreadNotifications", "markRead",
   "setMainCurrency", "accounts", "addAccount", "editAccount", "closeAccount", "reopenAccount", "deleteAccount",
   "addEntry", "editEntry", "deleteEntry", "accountEntries", "log", "markLogSeen", "reconcileView", "saveReconcileDraft", "saveReconcile",
@@ -21,7 +21,7 @@ const CALLS = new Set([
 // Calls safe to run twice. Any other call, sent to a leader that closed before answering, may have run already.
 const SAFE_AGAIN = new Set([
   "status", "whoami", "needsPassword", "checkPairing", "devices", "listWorkspaces", "attention", "members", "checkInvite",
-  "waitingToJoin", "workspaceProblems", "entity", "syncAll", "visible", "waitingDevice", "openInvites", "isOnline", "roles", "passkeys", "pushKey", "savePushSubscription",
+  "waitingToJoin", "workspaceProblems", "entity", "syncAll", "catchUp", "visible", "waitingDevice", "openInvites", "isOnline", "roles", "passkeys", "pushKey", "savePushSubscription",
   "notifications", "unreadNotifications", "markRead", "accounts", "accountEntries", "log", "markLogSeen", "reconcileView", "saveReconcileDraft",
   "memberAccounts", "sharing",
 ]);
@@ -86,7 +86,7 @@ function setVisible(fromTab: string, isVisible: boolean): void {
 function updateLive(): void {
   const wanted = visibleTabs.size > 0 && engine?.status === "ready";
   if (wanted && !live) {
-    void engine!.syncAll().catch(() => {}); // on open or wake: catch up first
+    void engine!.catchUp().catch(() => {}); // on open or wake: catch up first
     void keepLive((live = new AbortController()));
   } else if (!wanted && live) {
     live.abort();

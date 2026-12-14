@@ -57,11 +57,30 @@ export class App extends LitElement {
   }
 
   private async start(): Promise<void> {
-    [this.setup, this.status] = await Promise.all([call("setup").catch(() => ({})), call("status")]);
+    this.status = await call("status");
+    if (this.status !== "ready") await this.loadSetup();
     if (this.status === "ready") await this.refresh();
     if (this.status === "ready") void keepRegistered();
     this.requestUpdate();
-    if (this.status === "ready") void call("syncAll").catch(() => {}).finally(() => { this.checking = false; this.requestUpdate(); });
+    if (this.status === "ready") void call("catchUp").catch(() => {}).finally(() => { this.checking = false; this.requestUpdate(); void this.askPassword(); });
+  }
+
+  // Read only by the signed-out screens, so not fetched on every open. They wait for it.
+  private setupAsked = false;
+  private setupLoaded = false;
+  private async loadSetup(): Promise<void> {
+    if (this.setupAsked) return;
+    this.setupAsked = true;
+    this.setup = await call("setup").catch(() => ({}));
+    this.setupLoaded = true;
+    this.requestUpdate();
+  }
+
+  // Unlocked after a reset link: its password signs in but can't unlock data until it's set again.
+  private async askPassword(): Promise<void> {
+    if (this.askedPassword) return;
+    this.askedPassword = true;
+    if (await call("needsPassword").catch(() => false)) passwordSheet(this, true);
   }
 
   private onEvent(e: EngineEvent): void {
@@ -76,7 +95,8 @@ export class App extends LitElement {
       const link = e.status === "ready" ? takeLink() : null;
       if (e.status === "ready" && (link || fromAuth)) this.go(link ?? "/", true);
       else if (e.status === "locked" && fromAuth) this.go("/", true);
-      if (e.status === "ready") void this.refresh().then(() => (this.checking = false)); // signing in or up just synced
+      if (e.status === "ready") void this.refresh().then(() => { this.checking = false; void this.askPassword(); }); // signing in or up just synced
+      else void this.loadSetup();
       if (e.status === "ready") void keepRegistered();
       this.requestUpdate();
     } else if (e.type === "online") {
@@ -123,11 +143,6 @@ export class App extends LitElement {
         this.attention = attention.length;
         if (this.workspaces.some((w) => w.syncFailure) && !this.retry) {
           this.retry = window.setTimeout(() => { this.retry = 0; void call("syncAll").catch(() => {}); }, 60_000);
-        }
-        // Unlocked after a reset link: its password signs in but can't unlock data until it's set again.
-        if (!this.askedPassword) {
-          this.askedPassword = true;
-          if (await call("needsPassword").catch(() => false)) passwordSheet(this, true);
         }
         if (!this.workspaces.some((w) => w.id === this.current)) {
           this.choose(this.workspaces[0]?.id ?? "");
@@ -223,7 +238,7 @@ export class App extends LitElement {
   // --- drawing -------------------------------------------------------------------------------------------------
 
   render(): TemplateResult | typeof nothing {
-    if (this.status === "starting") return html`<div class="solo"><div class="solo-top"><span class="mark">ironbank</span></div></div>`; // while the engine starts
+    if (this.status === "starting" || (!this.setupLoaded && (this.status === "signed_out" || this.status === "session_expired"))) return html`<div class="solo"><div class="solo-top"><span class="mark">ironbank</span></div></div>`; // while the engine starts
     const screen =
       this.status === "signed_out" || this.status === "session_expired" ? signedOut(this)
       : this.status === "locked" ? locked(this)

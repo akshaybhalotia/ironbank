@@ -49,6 +49,15 @@ test("with live updates on, as in the app: opening and an edit cost no more", op
   assert.deepEqual(counted, [...opening, ...edit].sort());
 });
 
+test("signing in, as in the app: the account it fetched serves the pass the worker starts, and the password question", opts, async () => {
+  const { username } = await signedUp("again");
+  const phone = await Device.create();
+  phone.engine.on((e) => e.type === "status" && e.status === "ready" && void phone.engine.catchUp().catch(() => {})); // as worker.ts does
+  await phone.engine.signIn({ username, password: PASSWORD, deviceName: "Phone" });
+  assert.equal(await phone.engine.needsPassword(), false);
+  assert.deepEqual(phone.requests.filter((r) => r === "GET me"), [], "no GET me: sign-in's answer is the account");
+});
+
 test("sign up, then sign in on a second device with the password", opts, async () => {
   const { device: laptop, username, code } = await signedUp("owner");
   const [personal] = await laptop.engine.listWorkspaces();
@@ -243,6 +252,9 @@ test("notifications: the server takes this device's push subscription, and signi
   const { device } = await signedUp("notified");
   assert.match(await device.engine.pushKey(), /^[A-Za-z0-9_-]{80,}$/, "the server's VAPID key, for the browser to subscribe with");
   await device.engine.savePushSubscription({ endpoint: "https://push.example.test/ironbank", keys: { p256dh: "BPk", auth: "xyz" } });
+  const sent = device.requests.length;
+  await device.engine.savePushSubscription({ endpoint: "https://push.example.test/ironbank", keys: { p256dh: "BPk", auth: "xyz" } });
+  assert.equal(device.requests.length, sent, "the same one again, as on each open, isn't sent");
   await assert.rejects(device.engine.savePushSubscription({ endpoint: "http://push.example.test/", keys: { p256dh: "BPk", auth: "xyz" } }), /https/);
   const before = device.requests.length;
   await device.engine.signOut();
