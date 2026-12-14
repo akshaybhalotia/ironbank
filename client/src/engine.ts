@@ -211,8 +211,9 @@ export class Engine {
     const ws = f.newId();
     const key = f.random(32);
     const entries = this.newWorkspaceEntries(me, ws, "personal", key);
+    let given: Json;
     try {
-      await this.api.post("signup", {
+      given = await this.api.post("signup", {
         user_id: uuid(userId),
         username: o.username,
         ...fields,
@@ -231,9 +232,10 @@ export class Engine {
     }
     this.saveAccount(account);
     this.reauthAt = Date.now(); // signing up counts as a password check, on the server too
+    await this.addWorkspace(ws, "personal", true, null, false);
+    this.needsProfile.add(wire.hex(ws)); // written in its first sync, and sent with it
     this.setStatus("ready");
-    await this.addWorkspace(ws, "personal", true, null);
-    await this.write(wire.hex(ws), "profile", userId, "create", { name: o.username });
+    await this.syncAll(given); // one pass, with sign-up's answer for the account
   }
 
   // A new workspace's first entries: create, then this device's certificate.
@@ -610,13 +612,13 @@ export class Engine {
   private adds = 0;
   private addedAt = new Map<string, number>();
 
-  private async addWorkspace(id: Bytes, kind: string, saved: boolean, createHash: Bytes | null): Promise<Workspace> {
+  private async addWorkspace(id: Bytes, kind: string, saved: boolean, createHash: Bytes | null, sync = true): Promise<Workspace> {
     const hex = wire.hex(id);
     this.db.exec({ sql: "insert or ignore into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)", bind: [id, kind, saved ? 1 : 0, createHash] });
     this.addedAt.set(hex, ++this.adds);
     this.emit({ type: "workspaces" });
     const ws = await this.open(hex);
-    await this.sync(hex);
+    if (sync) await this.sync(hex);
     return ws;
   }
 
@@ -851,9 +853,9 @@ export class Engine {
   }
 
   private async syncAllOnce(): Promise<void> {
-    if (this.status !== "ready") return;
-    const me = this.freshMe ?? undefined;
+    const me = this.freshMe ?? undefined; // taken even if this pass stops here, so a later one can't use it stale
     this.freshMe = null;
+    if (this.status !== "ready") return;
     await this.refresh(me);
     if (this.status !== "ready") return;
     const rows = this.db.selectObjects("select id from workspaces where status = 'ok'");

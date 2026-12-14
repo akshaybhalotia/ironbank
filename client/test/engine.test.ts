@@ -1,7 +1,7 @@
 // The engine against the real server (bin/e2e). Skipped when no server is given.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Device, PASSWORD, household, lockedDevice, opts, signedUp } from "./helpers.ts";
+import { Device, PASSWORD, household, lockedDevice, opts, signedUp, username } from "./helpers.ts";
 import * as wire from "../src/wire.ts";
 import * as f from "../src/formats.ts";
 
@@ -56,6 +56,16 @@ test("signing in, as in the app: the account it fetched serves the pass the work
   await phone.engine.signIn({ username, password: PASSWORD, deviceName: "Phone" });
   assert.equal(await phone.engine.needsPassword(), false);
   assert.deepEqual(phone.requests.filter((r) => r === "GET me"), [], "no GET me: sign-in's answer is the account");
+});
+
+test("signing up, as in the app: one pass, which sends the display name", opts, async () => {
+  const device = await Device.create();
+  device.engine.on((e) => e.type === "status" && e.status === "ready" && void device.engine.catchUp().catch(() => {})); // as worker.ts does
+  const name = username("new");
+  await device.engine.signUp({ username: name, password: PASSWORD, deviceName: "Laptop", recoveryCode: device.engine.newRecoveryCode() });
+  assert.deepEqual(device.requests, ["GET setup", "POST signup", "GET workspaces/…/log", "POST workspaces/…/log", "GET workspaces/…/log"]);
+  const [personal] = await device.engine.listWorkspaces();
+  assert.deepEqual((await device.engine.members(personal.id)).map((m) => [m.name, m.nameIsUsername]), [[name, false]], "the profile went out with it");
 });
 
 test("sign up, then sign in on a second device with the password", opts, async () => {
