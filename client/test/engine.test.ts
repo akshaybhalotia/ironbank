@@ -471,3 +471,56 @@ test("accounts: an earner adds, edits, closes, reopens and deletes them; others 
   await e.syncAll().catch(() => {}); // the engine notices
   await assert.rejects(e.addAccount(ws, { name: "Cash", type: "cash", currency: "INR", opening: 0, opened: day }), (err: any) => err.code === "offline");
 });
+
+test("entries: a spender's transfer, an earner's income, edits and deletes others see and are told of; closed accounts and accounts with entries", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  const day = "2026-12-01";
+  await e.setMainCurrency(ws, "INR");
+  const savings = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 12000000, opened: day });
+  const cash = await e.addAccount(ws, { name: "Cash in hand", type: "cash", currency: "INR", opening: 0, opened: day });
+  const travel = await e.addAccount(ws, { name: "Travel card", type: "wallet", currency: "USD", opening: 0, opened: day });
+  const spender = await join(earner.device, ws, "spender");
+  const s = spender.device.engine;
+  await s.syncAll();
+  const hex = (x: Record<string, any> | null) => (x!.userId as string).replaceAll("-", "");
+  const [earnerId, spenderId] = [hex(e.whoami()), hex(s.whoami())];
+
+  const t = await s.addEntry(ws, "transfer", { from: savings, to: cash, amount: 150000, date: "2026-12-13", note: "For the week" });
+  await assert.rejects(s.addEntry(ws, "income", { account: savings, amount: 100, kind: "salary", whose: spenderId, date: "2026-12-13" }), /role doesn't allow/);
+  await e.syncAll();
+  await e.addEntry(ws, "income", { account: savings, amount: 8500000, kind: "salary", whose: earnerId, date: "2026-12-09" });
+  await assert.rejects(e.addEntry(ws, "transfer", { from: savings, to: travel, amount: 1670000, date: "2026-12-12" }), /missing_field/, "two currencies: both amounts");
+  await e.addEntry(ws, "transfer", { from: savings, to: travel, amount: 1670000, amount_to: 20000, date: "2026-12-12" });
+  await assert.rejects(e.addEntry(ws, "transfer", { from: savings, to: cash, amount: 100, date: "2026-11-30" }), /before_start/);
+  await assert.rejects(e.addEntry(ws, "transfer", { from: cash, to: cash, amount: 100, date: "2026-12-13" }), /same_account/);
+  const balances = async (engine: typeof e) => (await engine.accounts(ws)).map((a) => [a.name, a.balance, a.hasEntries]);
+  assert.deepEqual(await balances(e), [["Joint savings", 18680000, true], ["Cash in hand", 150000, true], ["Travel card", 20000, true]]);
+  await assert.rejects(e.deleteAccount(ws, cash), /has_entries/);
+  await assert.rejects(e.closeAccount(ws, cash), /zero balance/);
+
+  await e.editEntry(ws, "transfer", t, { amount: 200000 });
+  await s.syncAll();
+  const changed = (await s.notifications()).find((n) => n.kind === "entry-changed");
+  assert.deepEqual([changed?.entityType, changed?.by, changed?.entry.fromName, changed?.entry.toName], ["transfer", earnerId, "Joint savings", "Cash in hand"]);
+  const log = await s.log(ws);
+  assert.deepEqual([log.rows[0].type, log.rows[0].action, log.rows[0].was.amount, log.rows[0].fields.amount, log.rows[0].addedBy], ["transfer", "update", 150000, 200000, spenderId]);
+  assert.ok(log.rows.some((r: any) => r.type === "member" && r.action === "join" && r.member === spenderId && r.role === "spender"));
+  assert.deepEqual(log.names[earnerId], { name: e.whoami()!.username, username: false }, "their own name, signed when they made the household");
+
+  // A create for an entry that already exists is accepted but ignored, by devices and the Log alike.
+  await s.write(ws, "transfer", wire.fromHex(t), "create", { from: wire.fromHex(cash), to: wire.fromHex(savings), amount: 99, date: "2026-12-13" });
+  await e.syncAll();
+  const again = (await e.log(ws)).rows.filter((r: any) => r.id === t);
+  assert.deepEqual(again.map((r: any) => r.action), ["update", "create"], "the second create isn't a row");
+  assert.equal(again[0].now.amount, 200000, "and doesn't change what the entry opens with");
+
+  await e.deleteEntry(ws, "transfer", t);
+  await s.syncAll();
+  assert.ok((await s.notifications()).some((n) => n.kind === "entry-deleted"));
+  assert.deepEqual(await balances(s), [["Joint savings", 18830000, true], ["Cash in hand", 0, false], ["Travel card", 20000, true]]);
+  await e.closeAccount(ws, cash);
+  await assert.rejects(e.addEntry(ws, "transfer", { from: savings, to: cash, amount: 100, date: "2026-12-14" }), /account_closed/);
+  assert.deepEqual((await e.accountEntries(ws, savings)).map((r) => [r.type, r.moved, r.date]), [["transfer", -1670000, "2026-12-12"], ["income", 8500000, "2026-12-09"]]);
+  assert.equal((await e.notifications()).filter((n) => n.kind.startsWith("entry-")).length, 0, "your own changes tell nobody");
+});

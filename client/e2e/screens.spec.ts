@@ -58,9 +58,9 @@ test("sign up through the screens, and stay signed in", async ({ profile, browse
   await page.goto("/");
   await page.getByRole("link", { name: "Create an account" }).click();
   await signUp(page, `owner-${browserName}-${Date.now() % 1e7}`);
-  await expect(page.getByRole("heading", { name: "Nothing logged yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing here yet" })).toBeVisible();
   await page.reload();
-  await expect(page.getByRole("heading", { name: "Nothing logged yet" })).toBeVisible();
+  await expect(page.getByRole("heading", { name: "Nothing here yet" })).toBeVisible();
   expect(csp).toEqual([]);
 });
 
@@ -188,7 +188,7 @@ test("a change that didn't count: made offline, refused once the role changed, r
 
   await joinerContext.setOffline(false);
   await joiner.reload();
-  await expect(joiner.getByText("One change you made offline wasn't allowed any more.")).toBeVisible({ timeout: 30_000 });
+  await expect(joiner.getByText("One of your changes wasn't allowed any more.")).toBeVisible({ timeout: 30_000 });
   await joiner.getByRole("link", { name: "Review" }).click();
   await expect(joiner.locator(".item")).toContainText("An edit to the household's name in Home");
   await expect(joiner.locator(".item")).toContainText("Your role no longer allows this");
@@ -328,6 +328,7 @@ test("accounts: the first asks for the main currency; Books groups and totals th
   await expect(page.locator(".totals")).toContainText("₹1,20,000.00");
 
   await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Account/ }).click();
   await dialog.getByText("Credit card").click();
   await dialog.getByLabel("Name").fill("Home card");
   await dialog.getByLabel("Owed on that day").fill("12,400");
@@ -359,3 +360,67 @@ test("accounts: the first asks for the main currency; Books groups and totals th
   await expect(page.getByRole("link", { name: /Joint savings/ })).toHaveCount(0);
   await expect(page.getByRole("link", { name: /Home card/ })).toBeVisible();
 });
+
+test("entries: a transfer and income from Add; the Log finds them by search and filter; an account's page lists them", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `entries-${browserName}-${Date.now() % 1e7}`);
+  await page.goto("/books");
+  const dialog = page.locator("dialog");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  for (const [name, balance] of [["Joint savings", "1,20,000"], ["Cash in hand", "0"]]) {
+    if (name !== "Joint savings") {
+      await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+      await dialog.getByRole("button", { name: /^Account/ }).click();
+    }
+    await dialog.getByText(name === "Cash in hand" ? "Cash" : "Savings", { exact: true }).click();
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByLabel("Balance on the day you start").fill(balance);
+    await dialog.getByRole("button", { name: "Add account" }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Transfer/ }).click();
+  await dialog.getByLabel("Amount").fill("1,500");
+  await dialog.getByLabel("From").selectOption({ label: "Joint savings" });
+  await dialog.getByLabel("To").selectOption({ label: "Cash in hand" });
+  await dialog.getByLabel("Note").fill("For the week");
+  await dialog.getByRole("button", { name: "Save transfer" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Income/ }).click();
+  await dialog.getByLabel("Amount").fill("312");
+  await dialog.getByText("Interest", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Save income" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".totals")).toContainText("₹1,20,312.00");
+
+  await page.goto("/");
+  await expect(page.locator(".log-row").first()).toContainText("Interest");
+  await expect(page.locator(".log-row", { hasText: "To Cash in hand" })).toContainText("₹1,500.00");
+  await page.getByLabel("Search the Log").fill("week");
+  await expect(page.getByRole("status")).toHaveText("1 found");
+  await expect(page.locator(".log-row")).toHaveCount(1);
+  await page.getByLabel("Search the Log").fill("");
+  await page.getByLabel("Kind").selectOption({ label: "Income" });
+  await expect(page.locator(".log-row")).toHaveCount(1);
+  await expect(page.locator(".log-row")).toContainText("+₹312.00");
+
+  await page.goto("/books");
+  await page.getByRole("link", { name: /Cash in hand/ }).click();
+  await expect(page.locator(".big-amt")).toHaveText("₹1,500.00");
+  await expect(page.locator(".entry", { hasText: "From Joint savings" })).toContainText("+₹1,500.00");
+  await page.locator(".entry", { hasText: "From Joint savings" }).click();
+  await expect(dialog.getByRole("heading", { name: "Edit transfer" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Delete transfer" }).click();
+  await dialog.getByRole("button", { name: "Delete transfer" }).click();
+  await expect(page.locator(".big-amt")).toHaveText("₹0.00");
+});
+

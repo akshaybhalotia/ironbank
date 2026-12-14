@@ -37,6 +37,6 @@ function row(app: App, n: Json): TemplateResult {
     if (n.kind === "device-waiting" && (await call("devices").catch(() => [])).some((d: Json) => d.id === n.device && d.waiting_since)) approveByCode(app);
   };
   return html`<button class="item note ${n.read ? "" : "unread"}" @click=${open}>${face}
-    <span><span class="what">${n.read ? nothing : html`<span class="visually-hidden">Unread: </span>`}${r.what}</span>${n.who && n.whoIsUsername ? html`<span class="tag">Username</span>` : nothing}<span class="meta">${r.meta ? `${time}. ${r.meta}` : time}</span></span>
+    <span><span class="what">${n.read ? nothing : html`<span class="visually-hidden">Unread: </span>`}${r.what}</span>${(n.who && n.whoIsUsername) || (n.byName && n.byIsUsername) ? html`<span class="tag">Username</span>` : nothing}<span class="meta">${r.meta ? `${time}. ${r.meta}` : time}</span></span>
     <span class="go">${r.label}</span></button>`;
 }

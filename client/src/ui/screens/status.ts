@@ -73,7 +73,7 @@ export function changes(app: App): TemplateResult {
   });
   if (v.items && !items.length) return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Nothing to review</h1><p>Every change you made counted.</p><a class="pill quiet" href="/">Back</a></div>`;
   return html`<h1 class="title">Changes that didn't count</h1>
-    <p class="lede">You made these offline. By the time they synced, they weren't allowed any more.</p>
+    <p class="lede">By the time these reached the others, they weren't allowed any more.</p>
     <div class="list stack">${items.map((a) => html`<div class="item"><span class="face">${(names.get(a.workspace_id) ?? "?").charAt(0)}</span>
       <span><span class="what">${changeTitle(a, names.get(a.workspace_id) ?? "a workspace")}</span>
         <span class="meta">${a.action === "create" ? "Added" : "Made"} ${a.client_time ? day(a.client_time) : ""}. ${changeWhy(a.code)}</span></span>

@@ -12,10 +12,12 @@ import { changes, workspaceStatus } from "./status.ts";
 import { lockSettings } from "./lock.ts";
 import { notifications } from "./notifications.ts";
 import { account, books, mainCurrencySheet, startAdding } from "./books.ts";
+import { addList, mayAdd } from "./entries.ts";
+import { log } from "./log.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
-const LOG: Screen = { title: "Log", key: "1", render: (app) => empty(app, "Nothing logged yet", "Spends you log appear here, by day.") };
+const LOG: Screen = { title: "Log", key: "1", render: log };
 const BUDGET: Screen = { title: "Budget", key: "2", render: (app) => empty(app, "No budget yet", "Each month's plan, head by head, appears here.") };
 const BOOKS: Screen = { title: "Books", key: "3", render: books };
 const MEMBERS: Screen = { title: "Members", key: "4", render: members };
@@ -37,13 +39,18 @@ const ROUTES: [RegExp, Screen][] = [
 ];
 const KEYS: Record<string, string> = { "1": "/", "2": "/budget", "3": "/books", "4": "/members" };
 
-// Number keys switch screens, I invites someone on Members and N adds an account on Books (design.md, Keyboard).
+// Number keys switch screens, I invites someone on Members, N opens Add on Log and Books, and / searches the Log
+// (design.md, Keyboard).
 // Not while typing or in a sheet.
 export function onKey(app: App, e: KeyboardEvent): void {
   if (app.status !== "ready" || app.sheet || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
   if (KEYS[e.key] && (e.key !== "4" || app.workspace?.kind === "household")) app.go(KEYS[e.key]);
   else if (e.key.toLowerCase() === "i" && app.path === "/members" && app.workspace?.role === "earner") inviteSheet(app);
-  else if (e.key.toLowerCase() === "n" && app.path === "/books" && app.workspace?.role === "earner") startAdding(app);
+  else if (e.key.toLowerCase() === "n" && ["/", "/books"].includes(app.path) && mayAdd(app)) addList(app, () => startAdding(app));
+  else if (e.key === "/" && app.path === "/") {
+    e.preventDefault();
+    document.querySelector<HTMLInputElement>("#log-search")?.focus();
+  }
 }
 
 const TABS: [path: string, label: string, icon: string][] = [["/", "Log", "tab-log"], ["/budget", "Budget", "tab-budget"], ["/books", "Books", "tab-books"], ["/settings", "More", "tab-more"]];
@@ -155,7 +162,7 @@ function notices(app: App): TemplateResult | typeof nothing {
   if (!app.online) out.push(html`<div class="notice info"><i></i><p>Offline. Showing what's saved on this ${deviceWord()}.</p></div>`);
   if (w?.syncFailure && app.online) out.push(html`<div class="notice info"><i></i><p>Couldn't sync ${wsName(w)}. Trying again in a minute.</p><button class="link" @click=${() => call("syncAll").catch(() => {})}>Try now</button></div>`);
   if (w?.serverProblems) out.push(html`<div class="notice"><i></i><p>The server stored ${w.serverProblems === 1 ? "a change" : `${w.serverProblems} changes`} to ${wsName(w)} that ${w.serverProblems === 1 ? "doesn't" : "don't"} check out.</p><a class="link" href="/workspace">Details</a></div>`);
-  if (app.attention) out.push(html`<div class="notice"><i></i><p>${app.attention === 1 ? "One change you made offline wasn't allowed any more." : `${app.attention} changes you made offline weren't allowed any more.`}</p><a class="link" href="/changes">Review</a></div>`);
+  if (app.attention) out.push(html`<div class="notice"><i></i><p>${app.attention === 1 ? "One of your changes wasn't allowed any more." : `${app.attention} of your changes weren't allowed any more.`}</p><a class="link" href="/changes">Review</a></div>`);
   if (w?.status === "update_app") out.push(html`<div class="notice info"><i></i><p>${wsName(w)} needs a newer ironbank to keep syncing.</p><button class="link" @click=${() => location.reload()}>Reload</button></div>`);
   return out.length ? html`${out.slice(0, 2)}` : nothing;
 }
