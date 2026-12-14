@@ -72,6 +72,19 @@ class QueueTests(TestCase):
         self.assertEqual(tasks.release_due(), 1)
         self.assertEqual(QueuedChange.objects.count(), 0, "the bad one dropped, the good one released")
 
+    def test_a_damaged_workspace_doesnt_hold_up_the_others(self):
+        other, c = Member("queue-other"), self.client_class()
+        post(c, "signup", other.signup_payload())
+        for m, client in ((self.owner, self.c), (other, c)):
+            entry = m.change(m.personal_id, seen_seq=2, queued=True)
+            item = {"release_at": ms(timezone.now() - timedelta(minutes=1)), "entry": entry}
+            self.assertEqual(post(client, f"workspaces/{m.personal_id}/queue", {"items": [item]}).json(), {"queued": 1})
+        damaged = min(self.ws, other.personal_id)  # released first
+        LogEntry.objects.filter(workspace_id=damaged, seq=1).update(body=b"not cbor")
+        with self.assertLogs("workspaces.tasks", "ERROR"):
+            self.assertEqual(tasks.release_due(), 1)
+        self.assertEqual(QueuedChange.objects.filter(workspace_id=damaged).count(), 1, "kept, for when it's mended")
+
     def test_invalid_at_release_is_dropped(self):
         self.queue(timezone.now() - timedelta(minutes=1))
         # the device is revoked in the log, but its queued item somehow survived: it's checked again at release

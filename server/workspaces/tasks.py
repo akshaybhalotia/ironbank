@@ -5,6 +5,7 @@ from celery import shared_task
 from django.utils import timezone
 
 from . import log as wslog
+from . import projection
 from .models import QueuedChange
 
 log = logging.getLogger(__name__)
@@ -31,6 +32,9 @@ def release_due(batch: int = 200) -> int:
                 log.info("dropped a queued change that's no longer valid: %s", e.reason)
                 items.pop(e.index).delete()
                 continue
+            except projection.Damaged:
+                log.exception("workspace %s is damaged; its queued changes wait", workspace_id)
+                break  # the other workspaces' releases go on
             released += len(items)
             QueuedChange.objects.filter(id__in=[q.id for q in items]).delete()
             items = []
