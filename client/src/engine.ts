@@ -578,8 +578,7 @@ export class Engine {
     const code = wire.recoveryCodeText(bundle.recoveryCode);
     const identity = signKeys(bundle.identitySeed);
     const newExchangePk = exchangePk(bundle.exchangeSk);
-    for (const ws of await this.activeWorkspaces()) {
-      await this.pull(ws);
+    for (const ws of await this.activeWorkspaces()) { // each just read by revokeDevice, its only caller
       if (wire.equal(ws.state.members.get(this.userHex)!.identityPk, identity.publicKey)) continue; // done on an earlier run
       const proof = sodium.crypto_sign_detached(
         wire.replaceKeysProofInput(ws.id, old.identityPk, identity.publicKey, newExchangePk),
