@@ -249,7 +249,9 @@ def join_request(request, workspace_id, invite_id):
     user = request.user
     if Membership.objects.filter(workspace=workspace, user=user, active=True).exists():
         raise ApiError(409, "already_a_member", "You're already a member of this workspace.")
-    signed = wire.join_signing_input(workspace.id.bytes, invite_id.bytes, bytes(user.identity_pk), bytes(user.exchange_pk))
+    signed = wire.join_signing_input(
+        workspace.id.bytes, invite_id.bytes, user.id.bytes, bytes(user.identity_pk), bytes(user.exchange_pk)
+    )
     if len(proof) != 64 or not wire.verify(invite.invite_pk, signed, proof):
         # Only the link's holder can sign, so nobody else can take the invite's one request.
         raise ApiError(403, "bad_proof", "This request wasn't made with the invite link.", field="proof")

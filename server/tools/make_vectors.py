@@ -129,12 +129,14 @@ def main():
     invite_secret, invite_id = seed(5)[:16], bytes.fromhex("55" * 16)
     invite_key = signing.SigningKey(wire.invite_seed(invite_secret))
     workspace_id = envelope_fields["workspace_id"]
-    join_input = wire.join_signing_input(workspace_id, invite_id, bytes(identity_key.verify_key), bytes(exchange_key.public_key))
+    member = envelope_fields["author"]
+    join_input = wire.join_signing_input(workspace_id, invite_id, member, bytes(identity_key.verify_key), bytes(exchange_key.public_key))
     vectors["join_proof"] = {
         "invite_secret": h(invite_secret),
         "invite_pk": h(bytes(invite_key.verify_key)),
         "workspace_id": h(workspace_id),
         "invite_id": h(invite_id),
+        "member": h(member),
         "identity_pk": h(bytes(identity_key.verify_key)),
         "exchange_pk": h(bytes(exchange_key.public_key)),
         "signing_input": h(join_input),

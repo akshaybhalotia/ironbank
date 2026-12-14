@@ -171,8 +171,8 @@ export const controlHash = (body: Uint8Array) => blake2b(concat(CONTROL_HASH_LAB
 // The invite's Ed25519 seed. Only the link holds the secret; the log holds just the public key.
 export const inviteSeed = (inviteSecret: Uint8Array) => blake2b(concat(INVITE_KEY_LABEL, inviteSecret));
 
-export const joinSigningInput = (workspaceId: Uint8Array, inviteId: Uint8Array, identityPk: Uint8Array, exchangePk: Uint8Array) =>
-  concat(JOIN_LABEL, workspaceId, inviteId, identityPk, exchangePk);
+export const joinSigningInput = (workspaceId: Uint8Array, inviteId: Uint8Array, member: Uint8Array, identityPk: Uint8Array, exchangePk: Uint8Array) =>
+  concat(JOIN_LABEL, workspaceId, inviteId, member, identityPk, exchangePk);
 
 export function pairingMac(pairingSecret: Uint8Array, payload: Uint8Array): Uint8Array {
   return blake2b(concat(PAIRING_MAC_LABEL, payload), blake2b(concat(PAIRING_KEY_LABEL, pairingSecret)));

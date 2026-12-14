@@ -1601,7 +1601,7 @@ export class Engine {
     await this.checkInvite(link);
     const l = f.parseInviteLink(link);
     const me = this.me();
-    const proof = sodium.crypto_sign_detached(wire.joinSigningInput(l.workspaceId, l.inviteId, me.identityPk, me.exchangePk), signKeys(wire.inviteSeed(l.secret)).privateKey);
+    const proof = sodium.crypto_sign_detached(wire.joinSigningInput(l.workspaceId, l.inviteId, me.userId, me.identityPk, me.exchangePk), signKeys(wire.inviteSeed(l.secret)).privateKey);
     await this.post(`workspaces/${uuid(l.workspaceId)}/invites/${uuid(l.inviteId)}/request`, { proof: wire.b64e(proof) });
     this.db.exec({ sql: "insert or replace into joining values (?, ?, ?, ?)", bind: [l.workspaceId, l.inviteId, l.createHash, Date.now()] });
   }
@@ -1640,7 +1640,7 @@ export class Engine {
       await this.postControl(ws, () => {
         const invite = ws.state.invites.get(wire.hex(inviteId));
         if (!invite || !inviteOpen(invite)) return null;
-        if (!wire.verify(invite.invitePk, wire.joinSigningInput(ws.id, inviteId, identityPk, joinerExchangePk), proof)) return null; // not from the link
+        if (!wire.verify(invite.invitePk, wire.joinSigningInput(ws.id, inviteId, member, identityPk, joinerExchangePk), proof)) return null; // not from the link
         return {
           type: "join",
           fields: { invite_id: inviteId, member, identity_pk: identityPk, exchange_pk: joinerExchangePk, proof },

@@ -66,7 +66,7 @@ test("join proof and pairing MAC", () => {
   const j = V.join_proof;
   const invite = sodium.crypto_sign_seed_keypair(w.inviteSeed(fromHex(j.invite_secret)));
   assert.equal(hex(invite.publicKey), j.invite_pk);
-  const input = w.joinSigningInput(fromHex(j.workspace_id), fromHex(j.invite_id), fromHex(j.identity_pk), fromHex(j.exchange_pk));
+  const input = w.joinSigningInput(fromHex(j.workspace_id), fromHex(j.invite_id), fromHex(j.member), fromHex(j.identity_pk), fromHex(j.exchange_pk));
   assert.equal(hex(input), j.signing_input);
   assert.equal(hex(sodium.crypto_sign_detached(input, invite.privateKey)), j.proof);
   const p = V.pairing_mac;
