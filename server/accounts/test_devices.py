@@ -4,7 +4,9 @@ from unittest import mock
 
 from django.core.cache import cache
 from django.test import TestCase
+from django.utils import timezone
 
+from accounts.models import Device
 from ironbank import wire
 from ironbank.testing import Member, post, stale_reauth
 
@@ -48,6 +50,13 @@ class DeviceTests(TestCase):
         got = self.phone.get(f"/api/v1/pairing/{pid}").json()
         self.assertEqual((got["status"], wire.b64d(got["sealed_umk"])), ("approved", sealed))
         self.assertEqual(self.phone.get(f"/api/v1/pairing/{pid}").status_code, 404, "collected once")
+
+    def test_a_signed_out_devices_pairing_isnt_offered(self):
+        exchange_pk = bytes(self.phone_member.device_exchange.public_key)
+        mac = wire.b64e(wire.pairing_mac(os.urandom(15), exchange_pk))
+        post(self.phone, "pairing", {"exchange_pk": wire.b64e(exchange_pk), "mac": mac})
+        Device.objects.filter(id=self.phone_member.device_id).update(revoked_at=timezone.now())
+        self.assertEqual(self.laptop.get("/api/v1/pairing/waiting").json()["pairings"], [])
 
     def test_a_device_waiting_for_approval_says_so(self):
         exchange_pk = bytes(self.phone_member.device_exchange.public_key)
