@@ -33,3 +33,19 @@ test("history: a create after an entity's first is ignored, even once it's delet
   assert.deepEqual(ws.applied("moved", id).map((c) => c.action), ["create", "delete"]);
 });
 
+test("an entity's history is read through its index, not a scan of every change", async () => {
+  const db = (await (await openStorage(false)).open("ws-plan", false, WORKSPACE_SCHEMA)) as any;
+  const ws = new Workspace(new Uint8Array(16), db, null);
+  const select = db.selectObjects.bind(db);
+  const selectOne = db.selectObject.bind(db);
+  const seen: string[] = [];
+  db.selectObjects = (q: string, ...rest: unknown[]) => (seen.push(q), select(q, ...rest));
+  db.selectObject = (q: string, ...rest: unknown[]) => (seen.push(q), selectOne(q, ...rest));
+  const id = new Uint8Array(16);
+  ws.creator("transfer", id);
+  ws.lastChangeAfter("transfer", id, 0);
+  ws.fieldsAt("transfer", id, 1);
+  assert.equal(seen.length, 3);
+  for (const q of seen) assert.match(JSON.stringify(select(`explain query plan ${q}`, ["transfer", id, 1].slice(0, (q.match(/\?/g) ?? []).length))), /USING INDEX changes_by_entity/, q);
+});
+
