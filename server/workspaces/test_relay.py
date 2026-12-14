@@ -7,6 +7,8 @@ from datetime import timedelta
 from unittest import mock, skipUnless
 
 from asgiref.sync import sync_to_async
+from django.contrib.auth import get_user_model
+from django.contrib.sessions.models import Session
 from django.core.cache import cache
 from django.test import AsyncClient, TestCase, TransactionTestCase, override_settings
 from django.utils import timezone
@@ -294,22 +296,35 @@ class StreamTests(TransactionTestCase):
         self.assertIn(str(owner.personal_id), frame)
         self.assertIn('"last_seq": 2', frame)
 
-    def test_a_revoked_device_stream_ends(self):
-        cache.clear()
-        owner = Member("stream-revoked")
-        c = self.client_class()
-        post(c, "signup", owner.signup_payload())
+    def test_the_stream_ends_with_its_device_or_session(self):
+        def revoke(owner):
+            Device.objects.filter(id=owner.device_id).update(revoked_at=timezone.now())
 
-        async def frames_after_revoking():
-            ac = AsyncClient()
-            ac.cookies = c.cookies
-            it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()  # ty: ignore[missing-attribute]
-            await asyncio.wait_for(it.__anext__(), 5)  # the opening frame
-            await sync_to_async(Device.objects.filter(id=owner.device_id).update)(revoked_at=timezone.now())
-            with self.assertRaises(StopAsyncIteration):
-                await asyncio.wait_for(it.__anext__(), 5)  # checked again within a poll
+        def expire(owner):
+            Session.objects.update(expire_date=timezone.now() - timedelta(seconds=1))
 
-        asyncio.run(frames_after_revoking())
+        def change_password(owner):  # as from another device: other sessions end
+            user = get_user_model().objects.get(id=owner.user_id)
+            user.set_password("changed elsewhere")
+            user.save()
+
+        for end in (revoke, expire, change_password):
+            with self.subTest(end.__name__):
+                cache.clear()
+                owner = Member(f"stream-{end.__name__.replace('_', '-')}")
+                c = self.client_class()
+                post(c, "signup", owner.signup_payload())
+
+                async def frames_after_ending():
+                    ac = AsyncClient()
+                    ac.cookies = c.cookies
+                    it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()  # ty: ignore[missing-attribute]
+                    await asyncio.wait_for(it.__anext__(), 5)  # the opening frame
+                    await sync_to_async(end)(owner)  # noqa: B023: awaited within this pass of the loop
+                    with self.assertRaises(StopAsyncIteration):
+                        await asyncio.wait_for(it.__anext__(), 5)  # checked again within a poll
+
+                asyncio.run(frames_after_ending())
 
     @skipUnless(os.environ.get("IRONBANK_TEST_REDIS_URL"), "needs Valkey: set IRONBANK_TEST_REDIS_URL")
     def test_with_valkey_an_append_reaches_the_members_stream(self):
