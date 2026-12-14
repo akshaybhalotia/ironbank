@@ -46,8 +46,13 @@ export function log(app: App): TemplateResult {
   }
   const accounts = new Map((v.accounts as Json[]).map((a) => [a.id, a]));
   const who = (id: string) => (id === me ? "you" : names[id]?.name ?? "someone");
-  const words = (r: Json) => describe(r, accounts, who, v.log.roles, app);
-  const said = new Map(rows.map((r) => [r, words(r)]));
+  if (v.saidFor !== v.log) { // each row's words once per load, not on every keystroke
+    v.saidFor = v.log;
+    v.said = new Map(rows.map((r) => [r, describe(r, accounts, who, v.log.roles, app)]));
+    v.searchable = new Map();
+  }
+  const said = v.said as Map<Json, Words>;
+  const searchable = (r: Json): string[] => v.searchable.get(r) ?? v.searchable.set(r, searchWords(r, said.get(r)!, accounts, names)).get(r);
   const types = KIND_FILTERS.find((k) => k[0] === v.kind)![2];
   const people = [...new Set(rows.map((r) => r.by))];
   let list = rows.filter((r) => said.get(r)!.meta && (!types.length || types.includes(r.type))
@@ -55,7 +60,7 @@ export function log(app: App): TemplateResult {
     && (!v.person || r.by === v.person || r.member === v.person));
   const q = String(v.q).trim();
   if (q) {
-    const ranked = list.map((r) => ({ r, rank: Math.min(...searchWords(r, said.get(r)!, accounts, names).map((w) => matchRank(q, w) ?? 9)) })).filter((x) => x.rank < 9);
+    const ranked = list.map((r) => ({ r, rank: Math.min(...searchable(r).map((w) => matchRank(q, w) ?? 9)) })).filter((x) => x.rank < 9);
     list = ranked.sort((a, b) => a.rank - b.rank || b.r.seq - a.r.seq).map((x) => x.r);
   }
   // Opened at one change (from a notification): far enough down to show it, then scrolled to it.
