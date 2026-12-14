@@ -97,8 +97,15 @@ function ctx(entries: [Uint8Array, number, string][] = []): Context {
     moved: (a) => on(a).reduce((s, [, n]) => s + n, 0),
     firstEntry: (a) => on(a).map(([, , d]) => d).sort()[0] ?? null,
     isMember: (u) => u[0] === ME[0],
+    entry: (id) => ENTRIES.get(id[0]) ?? null,
   };
 }
+// Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
+const ENTRIES = new Map<number, { type: string; fields: Fields }>([
+  [8, { type: "transfer", fields: { from: acct(1), to: acct(2), amount: 150000, date: "2026-12-13" } }],
+  [9, { type: "income", fields: { account: acct(1), amount: 31200, kind: "interest", whose: acct(6), date: "2026-12-11" } }],
+  [10, { type: "correction", fields: { account: acct(2), amount: 4000, date: "2026-12-12" } }],
+]);
 const v3 = (type: string, action: string, payload: Fields, existing: Existing = none, c = ctx(), rules = RULES_VERSION, entity = ID) =>
   contentProblem(WS, type, entity, action, payload, existing, rules, c);
 const SAV_HEX = "01".repeat(16);
@@ -180,4 +187,42 @@ test("what an entry adds to each account", () => {
   assert.deepEqual(effects("transfer", { ...transfer, amount_to: 0 }), [[SAV, -150000], [CASH, 150000]]);
   assert.deepEqual(effects("income", income), [[SAV, 8500000]]);
   assert.deepEqual(effects("account", account), []);
+});
+
+// --- version 4: corrections and reconciles -------------------------------------------------------------------
+
+const correction: Fields = { account: CASH, amount: 4000, date: "2026-12-12" };
+
+test("a correction: more or less money on an open account, from its starting day, never changed", () => {
+  assert.equal(v3("correction", "create", correction), null);
+  assert.equal(v3("correction", "create", { ...correction, amount: -4000, note: "Couldn't find it" }), null, "less money");
+  assert.equal(v3("correction", "create", { ...correction, amount: 0 }), "bad_field");
+  assert.equal(v3("correction", "create", { ...correction, account: OLD }), "account_closed");
+  assert.equal(v3("correction", "create", { ...correction, date: "2026-11-30" }), "before_start");
+  assert.equal(v3("correction", "create", correction, none, ctx(), 3), "unknown_entity_type", "version 3 knows none");
+  const there3 = { ...there, fields: correction };
+  assert.equal(v3("correction", "update", { amount: 5000 }, there3), "fixed_field", "delete it and reconcile again");
+  assert.equal(v3("correction", "delete", {}, there3), null);
+  assert.deepEqual(effects("correction", { ...correction, amount: -4000 }), [[CASH, -4000]]);
+});
+
+test("a reconcile: an open account, the entries it ticked on that account, kept as it is", () => {
+  const reconcile: Fields = { account: SAV, date: "2026-12-12", balance: 12031200, ticked: [acct(9)] };
+  assert.equal(v3("reconcile", "create", reconcile), null);
+  assert.equal(v3("reconcile", "create", { ...reconcile, ticked: [] }), null, "nothing to tick");
+  assert.equal(v3("reconcile", "create", { ...reconcile, ticked: [acct(9), acct(8)] }), null, "a transfer out of it counts");
+  assert.equal(v3("reconcile", "create", { ...reconcile, ticked: [acct(10)] }), "bad_tick", "a correction on another account");
+  assert.equal(v3("reconcile", "create", { ...reconcile, ticked: [acct(11)] }), "bad_tick", "no such entry");
+  assert.equal(v3("reconcile", "create", { ...reconcile, ticked: ["x" as any] }), "bad_field");
+  assert.equal(v3("reconcile", "create", { ...reconcile, account: OLD }), "account_closed");
+  assert.equal(v3("reconcile", "create", { ...reconcile, date: "2026-11-01" }), "before_start");
+  assert.equal(v3("reconcile", "create", reconcile, none, ctx(), 3), "unknown_entity_type");
+  const kept = { ...there, fields: reconcile };
+  assert.equal(v3("reconcile", "update", { balance: 1 }, kept), "fixed_field");
+  assert.equal(v3("reconcile", "delete", {}, kept), "not_deletable");
+});
+
+test("an account whose only entry is a correction still has entries", () => {
+  const cash = { ...there, fields: { ...account, name: "Cash in hand", opening: 0 } };
+  assert.equal(v3("account", "delete", {}, cash, ctx([[CASH, 4000, "2026-12-12"]]), RULES_VERSION, "02".repeat(16)), "has_entries");
 });

@@ -51,7 +51,8 @@ export type Attention = { seq: number; code: string; entityType: string; entityI
 
 // An accepted change by someone else to an entry this user added.
 export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number };
-export const ENTRY_TYPES = ["transfer", "income"];
+export const ENTRY_TYPES = ["transfer", "income", "correction"]; // what moves an account's balance
+const YOUR_ENTRY_TYPES = ["transfer", "income"]; // someone else changing yours tells you; corrections are reconciling's
 
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
 
@@ -185,7 +186,7 @@ export class Workspace {
   // Someone else changed or deleted an entry this user added (build.md, Step 2: "your entry").
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
     const type = env.entity_type as string;
-    if (!ENTRY_TYPES.includes(type) || env.action === "create" || wire.equal(env.author as Bytes, me.userId)) return null;
+    if (!YOUR_ENTRY_TYPES.includes(type) || env.action === "create" || wire.equal(env.author as Bytes, me.userId)) return null;
     const made = this.creator(type, env.entity_id as Bytes);
     if (!made || !wire.equal(made.author, me.userId)) return null;
     return { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number };
@@ -335,6 +336,13 @@ export class Workspace {
       moved: (a) => on(a).reduce((sum, x) => sum + x.n, 0),
       firstEntry: (a) => on(a).map((x) => x.date).sort()[0] ?? null,
       isMember: (u) => this.state.members.get(wire.hex(u))?.active === true,
+      entry: (id) => {
+        for (const type of ENTRY_TYPES) {
+          const e = this.entity(type, id);
+          if (e && !e.deleted) return { type, fields: e.fields };
+        }
+        return null;
+      },
     };
   }
 
