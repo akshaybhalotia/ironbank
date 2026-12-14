@@ -589,3 +589,16 @@ test("reconciling: a first reconcile, the next one's starting point, changed sin
   assert.deepEqual((await e.reconcileView(ws, savings)).draft, { date: "2026-12-20", bank: "2,06,000", ticks: [t] }, "kept on this device");
   assert.equal((await s.reconcileView(ws, savings)).draft, null, "and only this one");
 });
+
+test("a household made while a refresh is under way isn't taken for gone", opts, async () => {
+  const { device } = await signedUp("racer");
+  const e = device.engine as any;
+  const asOf = e.adds; // the refresh asks for its list here...
+  const stale = await e.get("me");
+  const ws = await e.createHousehold("Home"); // ...the household is made...
+  await e.refresh(stale, asOf); // ...and the list, without it, arrives after
+  assert.equal((await e.listWorkspaces()).find((w: any) => w.id === ws).status, "ok");
+  assert.equal((await e.notifications()).filter((n: any) => n.kind === "gone").length, 0, "no false 'no longer a member'");
+  await e.renameWorkspace(ws, "Still ours");
+  assert.ok((await e.listWorkspaces()).some((w: any) => w.name === "Still ours"));
+});
