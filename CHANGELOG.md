@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Faster:** opening the app makes the requests it needs and loads the screen once; an account's entries and the Log stay quick as a workspace grows; signing up and in fetch less.
   - **Security, from a second external review:**
     - moving someone off earner cancels open invites, so a demoted earner can't use a link they saw;
     - a device can add only itself, so an unlocked phone can't plant a device that outlasts "report lost";
