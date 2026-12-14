@@ -192,6 +192,25 @@ export class Workspace {
     return { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number };
   }
 
+  // An entity's fields as they stood at seq (its accepted changes up to then), and whether it was live then.
+  fieldsAt(type: string, id: Bytes, seq: number): { fields: wire.Fields; live: boolean } {
+    let fields: wire.Fields = {};
+    let live = false;
+    for (const c of this.db.selectObjects("select action, payload from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq <= ? order by seq", [type, id, seq])) {
+      if (c.action === "create" && live) continue; // a create for one that exists is ignored
+      if (c.action === "delete") live = false;
+      else live = true;
+      fields = { ...fields, ...(c.payload ? wire.decode(c.payload as Bytes) : {}) };
+    }
+    return { fields, live };
+  }
+
+  // The last accepted change to an entity after seq: who made it, when, and what it did.
+  lastChangeAfter(type: string, id: Bytes, seq: number): { author: Bytes; at: number; action: string; seq: number } | null {
+    const r = this.db.selectObject("select author, client_time, action, seq from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq > ? and action <> 'create' order by seq desc limit 1", [type, id, seq]);
+    return r ? { author: r.author as Bytes, at: r.client_time as number, action: r.action as string, seq: r.seq as number } : null;
+  }
+
   // Who added an entity, and when, from its accepted create.
   creator(type: string, id: Bytes): { author: Bytes; at: number; seq: number } | null {
     const r = this.db.selectObject("select author, client_time, seq from changes where entity_type = ? and entity_id = ? and action = 'create' and verdict = 'accept' order by seq limit 1", [type, id]);

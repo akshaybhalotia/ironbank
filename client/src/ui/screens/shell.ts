@@ -14,6 +14,7 @@ import { notifications } from "./notifications.ts";
 import { account, books, mainCurrencySheet, startAdding } from "./books.ts";
 import { addList, mayAdd } from "./entries.ts";
 import { log } from "./log.ts";
+import { reconcile } from "./reconcile.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
@@ -26,6 +27,7 @@ const MEMBERS: Screen = { title: "Members", key: "4", render: members };
 const ROUTES: [RegExp, Screen][] = [
   [/^\/$/, LOG], [/^\/budget$/, BUDGET], [/^\/books$/, BOOKS], [/^\/members$/, MEMBERS],
   [/^\/books\/[0-9a-f]{32}$/, { title: "Books", render: account }],
+  [/^\/books\/[0-9a-f]{32}\/reconcile$/, { title: "Reconcile", render: reconcile }],
   [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],
   [/^\/notifications$/, { title: "Notifications", render: notifications }],
   [/^\/settings$/, { title: "Settings", render: settings }],

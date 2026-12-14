@@ -3,7 +3,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, sentence } from "../util.ts";
-import { ACCOUNT_TYPES, incomeKind, isoDay, matchRank, owes, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
+import { ACCOUNT_TYPES, dayLabel, entryTitle, isoDay, matchRank, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
+import { deleteCorrection } from "./reconcile.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals } from "../../money.ts";
 
@@ -32,8 +33,13 @@ export const currencyLabel = (c: string) => `${cap(currencyName(c))} (${currency
 const money = (a: Json, units: number = a.balance) => formatAmount(a.side === "owed" ? -units : units, a.currency, a.minor);
 const offline = (app: App, what: string) => (app.online ? nothing : html`<p class="help">You're offline. ${what} need a connection: try again when you're back.</p>`);
 
+// Its type, then whether it last matched the bank: balanced on a day, changed since (in the accent), or not yet.
+const status = (a: Json, never = "Not reconciled yet") => {
+  const s = reconcileStatus(a);
+  return s === "changed" ? html`. <span class="next-t">Changed since it balanced</span>` : s === "balanced" ? `. Balanced ${isoDay(a.balancedOn)}` : never ? `. ${never}` : "";
+};
 const row = (a: Json) => html`<a class="entry" href="/books/${a.id}"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
-  <span><span class="what">${a.name}</span><span class="meta">${typeLabel(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : ""}</span></span>
+  <span><span class="what">${a.name}</span><span class="meta">${typeLabel(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : status(a)}</span></span>
   <span class="amt">${money(a)}</span></a>`;
 
 export function books(app: App): TemplateResult {
@@ -83,11 +89,17 @@ export function account(app: App): TemplateResult {
   const days = new Map<string, Json[]>();
   for (const e of entries) days.set(e.date, [...(days.get(e.date) ?? []), e]);
   const adding = !a.closed && (may(app, "transfer") || may(app, "income"));
+  const reconciling = !a.closed && may(app, "reconcile");
+  const lede = a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : reconcileStatus(a) === "balanced" ? `. Last balanced ${isoDay(a.balancedOn)}` : status(a, "");
+  const corrections = (a.corrections ?? []) as Json[];
   return html`<a class="back" href="/books"><ib-icon name="back"></ib-icon>Books</a>
     <h1 class="title">${a.name}</h1>
-    <p class="lede">${typeLabel(a)}, in ${currencyName(a.currency, true)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : ""}</p>
+    <p class="lede">${typeLabel(a)}, in ${currencyName(a.currency, true)}${lede}</p>
     <p class="big-amt">${money(a)}</p>
-    ${adding ? html`<p class="row-l"><button class="pill" @click=${() => addList(app, () => {}, a)}>Add</button></p>` : nothing}
+    ${corrections.map((c) => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && a.side !== "owed" ? "in" : ""}">${signedMoney(a, c.amount)}</span> on ${isoDay(c.date)}, when the cause wasn't found. If it turns up, delete the correction and reconcile again.</p>
+      <button class="link" @click=${() => document.getElementById(`entry-${c.id}`)?.scrollIntoView({ block: "center" })}>See the correction</button></div>`)}
+    ${reconciling || adding ? html`<p class="row-l">${reconciling ? html`<a class="pill" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing}
+      ${adding ? html`<button class="pill ${reconciling ? "quiet" : ""}" @click=${() => addList(app, () => {}, a)}>Add</button>` : nothing}</p>` : nothing}
     ${a.closed && canEdit(app) ? html`<p class="row-l"><button class="pill quiet" ?disabled=${app.busy || !app.online} @click=${reopen}>Reopen account</button></p>${offline(app, "Accounts")}` : nothing}
     ${[...days].map(([date, list]) => html`<p class="day">${isoDay(date)}</p><div class="list">${list.map((e) => entryRow(app, a, e))}</div>`)}
     <p class="day">${isoDay(a.opened)}</p>
@@ -99,17 +111,28 @@ export function account(app: App): TemplateResult {
     ${error(app.error)}`;
 }
 
-// One entry on an account's page: what it was, and what it added to this account. Tapping opens it, if your role may edit it.
+const signedMoney = (a: Json, units: number) => `${units > 0 ? "+" : ""}${formatAmount(Math.abs(units), a.currency, a.minor)}`;
+
+// One entry on an account's page: what it was, and what it added to this account. Tapping opens it, if your role may edit
+// it; a correction opens only to be deleted. An entry changed since the account balanced says who changed it, and when.
 function entryRow(app: App, a: Json, e: Json): TemplateResult {
   const me = meHex(app);
-  const transfer = e.type === "transfer";
-  const title = transfer ? (e.moved < 0 ? `To ${e.toName ?? "an account"}` : `From ${e.fromName ?? "an account"}`) : incomeKind(e.kind);
+  const who = (id: string, name: string | null) => (id === me ? "you" : name ?? "someone");
   const by = e.by && e.by !== me ? `. By ${e.byName ?? "someone"}` : "";
-  const tag = e.by && e.by !== me && e.byIsUsername ? html`<span class="tag">Username</span>` : nothing;
-  const meta = transfer ? `Transfer, not spend${by}` : `Income${e.whose === me ? ", yours" : ""}${by}`;
-  const amount = html`<span class="amt ${e.moved > 0 ? "in" : ""}">${e.moved > 0 ? "+" : ""}${formatAmount(Math.abs(e.moved), a.currency, a.minor)}</span>`;
-  const inner = html`<span class="ico neutral"><ib-icon name=${transfer ? "swap" : "in"}></ib-icon></span>
-    <span><span class="what">${title}</span>${tag}<span class="meta">${meta}${e.note ? `. ${e.note}` : ""}</span></span>${amount}`;
+  const isChanged = !!a.balancedSeq && e.changedSeq > a.balancedSeq;
+  const tag = (isChanged ? e.changedBy !== me && e.changedByIsUsername : e.by && e.by !== me && e.byIsUsername) ? html`<span class="tag">Username</span>` : nothing;
+  const changed = isChanged ? `. Changed by ${who(e.changedBy, e.changedByName)} ${dayLabel(e.changedAt).replace(/^(Today|Yesterday)$/, (d) => d.toLowerCase()).replace(/^(\d)/, "on $1")}` : "";
+  const meta = e.type === "transfer" ? `Transfer${changed ? "" : ", not spend"}${changed || by}`
+    : e.type === "correction" ? `${e.note || "The cause wasn't found"}${by}`
+    : `Income${e.whose === me ? ", yours" : ""}${changed || by}`;
+  const amount = html`<span class="amt ${e.moved > 0 ? "in" : ""}">${signedMoney(a, e.moved)}</span>`;
+  const inner = html`<span class="ico neutral"><ib-icon name=${e.type === "transfer" ? "swap" : e.type === "correction" ? "tick" : "in"}></ib-icon></span>
+    <span><span class="what">${entryTitle(e)}</span>${tag}<span class="meta">${meta}${e.note && e.type !== "correction" ? `. ${e.note}` : ""}</span></span>${amount}`;
+  if (e.type === "correction") {
+    return !a.closed && may(app, "correction", "delete")
+      ? html`<button class="entry" id="entry-${e.id}" @click=${() => deleteCorrection(app, a, { id: e.id, amount: e.moved })}>${inner}</button>`
+      : html`<div class="entry" id="entry-${e.id}">${inner}</div>`;
+  }
   return !a.closed && may(app, e.type, "update")
     ? html`<button class="entry" @click=${() => void entrySheet(app, e.type, e)}>${inner}</button>`
     : html`<div class="entry">${inner}</div>`;

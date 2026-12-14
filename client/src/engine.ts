@@ -1038,14 +1038,116 @@ export class Engine {
   // Oldest first. balance is in the currency's smallest unit, signed as held; side says where Books totals it.
   async accounts(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
+    const live = ws.liveEntries();
+    const reconciles = ws.entities("reconcile");
     const moved = new Map<string, number>();
-    for (const e of ws.liveEntries()) for (const [a, n] of effects(e.type, e.fields)) moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
+    for (const e of live) for (const [a, n] of effects(e.type, e.fields)) moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
     return ws.entities("account").map(({ id, fields: a }) => {
       const side: Side = a.type === "card" || (a.type === "own" && a.owed === true) ? "owed" : "held";
       const closedAt = a.closed === true ? ws.fieldTime("account", id, "closed") : null;
       const k = wire.hex(id);
-      return { id: k, ...a, closed: a.closed === true, closedAt, side, balance: (a.opening as number) + (moved.get(k) ?? 0), hasEntries: moved.has(k) };
+      const r = this.reconciled(ws, id, a.opening as number, live, reconciles);
+      return {
+        id: k, ...a, closed: a.closed === true, closedAt, side, balance: (a.opening as number) + (moved.get(k) ?? 0), hasEntries: moved.has(k),
+        balancedOn: r.balancedOn, balancedSeq: r.balancedSeq, changedSince: r.changedSince, corrections: r.corrections,
+      };
     });
+  }
+
+  // Where an account stands against the bank (build.md, Step 2: Reconciling), worked out each time, never stored.
+  // base: its starting balance plus every entry a reconcile ticked, as they are now, so a later edit shows as a difference.
+  // ponytail: reads every reconcile and entry per account; keep a per-account index if workspaces grow large.
+  private reconciled(ws: Workspace, account: Bytes, opening: number, live: { type: string; id: Bytes; fields: wire.Fields }[], reconciles = ws.entities("reconcile")) {
+    const mine = reconciles.filter((r) => wire.equal(r.fields.account as Bytes, account));
+    const ticked = new Set(mine.flatMap((r) => (r.fields.ticked as Bytes[]).map((x) => wire.hex(x))));
+    const on = live.flatMap((e) => effects(e.type, e.fields).filter(([a]) => wire.equal(a, account)).map(([, n]) => ({ e, n })));
+    const base = opening + on.filter((x) => ticked.has(wire.hex(x.e.id))).reduce((sum, x) => sum + x.n, 0);
+    const last = mine.at(-1);
+    let changedSince = false;
+    if (last) {
+      // Its numbers no longer add up, or an entry dated before its statement's day was added afterwards.
+      const lastSeq = ws.creator("reconcile", last.id)?.seq ?? 0;
+      changedSince = base !== last.fields.balance
+        || on.some((x) => !ticked.has(wire.hex(x.e.id)) && (x.e.fields.date as string) < (last.fields.date as string) && (ws.creator(x.e.type, x.e.id)?.seq ?? 0) > lastSeq);
+    }
+    const corrections = on.filter((x) => x.e.type === "correction").map((x) => ({ id: wire.hex(x.e.id), amount: x.n, date: x.e.fields.date as string, note: (x.e.fields.note as string) ?? "" }));
+    return { base, ticked, on, balancedOn: (last?.fields.date as string) ?? null, balancedSeq: last ? (ws.creator("reconcile", last.id)?.seq ?? 0) : 0, changedSince, corrections };
+  }
+
+  // A reconcile's starting point: the base, since when, the entries not yet ticked (oldest first), the account's
+  // corrections for the top, and the ticks this device kept from last time (1a).
+  async reconcileView(hex: string, accountId: string): Promise<Json> {
+    const ws = await this.open(hex);
+    const id = wire.fromHex(accountId);
+    const a = ws.entity("account", id);
+    if (!a || a.deleted) throw new Error("no such account");
+    const r = this.reconciled(ws, id, a.fields.opening as number, ws.liveEntries());
+    const entries = r.on.filter((x) => !r.ticked.has(wire.hex(x.e.id))).map((x): Json => ({ ...this.entryJson(ws, x.e.type, x.e.id), moved: x.n }))
+      .sort((p, q) => p.date.localeCompare(q.date) || p.seq - q.seq);
+    const draft = this.db.selectValue("select data from reconcile_drafts where workspace_id = ? and account_id = ?", [ws.id, id]);
+    const changed = r.balancedSeq ? this.changedSince(ws, id, r) : [];
+    const names = await this.nameMap(hex, ws, new Set(changed.map((c) => c.by).filter(Boolean)));
+    for (const c of changed) Object.assign(c, { byName: names[c.by]?.name ?? null, byIsUsername: !!names[c.by]?.username });
+    return {
+      base: r.base, since: r.balancedOn ?? a.fields.opened, first: !r.balancedOn, entries, corrections: r.corrections, draft: draft ? JSON.parse(draft as string) : null,
+      changed, changedTotal: changed.filter((c) => c.change !== "added").reduce((sum, c) => sum + c.now - c.was, 0),
+    };
+  }
+
+  // What changed since the account last balanced, so a reconcile can name it: ticked entries edited or deleted since (by
+  // what they add to the account), entries dated before its statement but added afterwards, and the starting balance.
+  private changedSince(ws: Workspace, account: Bytes, r: ReturnType<Engine["reconciled"]>): Json[] {
+    const seq = r.balancedSeq;
+    const on = (type: string, f: wire.Fields) => effects(type, f).filter(([x]) => wire.equal(x, account)).reduce((sum, [, n]) => sum + n, 0);
+    const out: Json[] = [];
+    for (const idHex of r.ticked) {
+      const id = wire.fromHex(idHex);
+      const type = ENTRY_TYPES.find((t) => ws.entity(t, id));
+      if (!type) continue;
+      const then = ws.fieldsAt(type, id, seq);
+      const now = ws.entity(type, id)!;
+      const was = then.live ? on(type, then.fields) : 0;
+      const is = now.deleted ? 0 : on(type, now.fields);
+      const change = ws.lastChangeAfter(type, id, seq);
+      if (was === is || !change) continue;
+      out.push({ ...this.entryJson(ws, type, id), change: now.deleted ? "deleted" : "edited", moved: was || is, was, now: is, by: wire.hex(change.author), at: change.at });
+    }
+    for (const x of r.on) {
+      const made = ws.creator(x.e.type, x.e.id);
+      if (r.ticked.has(wire.hex(x.e.id)) || !made || made.seq <= seq || (x.e.fields.date as string) >= (r.balancedOn as string)) continue;
+      out.push({ ...this.entryJson(ws, x.e.type, x.e.id), change: "added", moved: x.n, was: 0, now: x.n, by: wire.hex(made.author), at: made.at });
+    }
+    const opening = (s: number) => ws.fieldsAt("account", account, s).fields.opening as number;
+    const nowOpening = ws.entity("account", account)!.fields.opening as number;
+    if (opening(seq) !== nowOpening) {
+      const c = ws.db.selectObjects("select author, client_time, payload from changes where entity_type = 'account' and entity_id = ? and verdict = 'accept' and seq > ? order by seq desc", [account, seq])
+        .find((row) => "opening" in wire.decode(row.payload as Bytes));
+      out.push({ change: "opening", was: opening(seq), now: nowOpening, by: c ? wire.hex(c.author as Bytes) : null, at: (c?.client_time as number) ?? null });
+    }
+    return out;
+  }
+
+  // Ticks kept on this device until the reconcile balances (null: forget them).
+  saveReconcileDraft(hex: string, accountId: string, data: Json | null): void {
+    const key = [wire.fromHex(hex), wire.fromHex(accountId)];
+    if (data) this.db.exec({ sql: "insert or replace into reconcile_drafts values (?, ?, ?)", bind: [...key, JSON.stringify(data)] });
+    else this.db.exec({ sql: "delete from reconcile_drafts where workspace_id = ? and account_id = ?", bind: key });
+  }
+
+  // Saved once the two agree: the statement's day, the bank's balance (signed as held) and the entries ticked. Ticks for
+  // entries no longer on the account (deleted, or moved off since) are dropped, and it must still balance as things are now.
+  async saveReconcile(hex: string, accountId: string, r: { date: string; balance: number; ticked: string[] }): Promise<void> {
+    this.needOnline();
+    const ws = await this.open(hex);
+    const id = wire.fromHex(accountId);
+    const a = ws.entity("account", id);
+    if (!a || a.deleted) throw new Error("no such account");
+    const now = this.reconciled(ws, id, a.fields.opening as number, ws.liveEntries());
+    const open = new Map(now.on.filter((x) => !now.ticked.has(wire.hex(x.e.id))).map((x) => [wire.hex(x.e.id), x.n]));
+    const ticked = [...new Set(r.ticked)].filter((t) => open.has(t));
+    if (now.base + ticked.reduce((sum, t) => sum + open.get(t)!, 0) !== r.balance) throw new Error("it doesn't balance any more: look at it again");
+    await this.write(hex, "reconcile", f.newId(), "create", { account: id, date: r.date, balance: r.balance, ticked: ticked.map((x) => wire.fromHex(x)) });
+    this.saveReconcileDraft(hex, accountId, null);
   }
 
   // a: name, type, own_type and owed (for your own type), currency, opening (signed as held) and opened.
@@ -1079,9 +1181,10 @@ export class Engine {
     return this.write(hex, "account", wire.fromHex(id), "delete", {});
   }
 
-  // --- entries: transfers and income ---------------------------------------------------------------------------
+  // --- entries: transfers, income and corrections ----------------------------------------------------------------
   // A transfer: from, to, amount (in from's units), amount_to (in to's, when the currencies differ), date, note.
-  // Income: account, amount, kind, whose, date, note. Ids come and go as hex.
+  // Income: account, amount, kind, whose, date, note. A correction: account, amount (signed as held), date, note; delete only.
+  // Ids come and go as hex.
 
   async addEntry(hex: string, type: string, fields: wire.Fields): Promise<string> {
     this.needOnline();
@@ -1107,8 +1210,16 @@ export class Engine {
     const rows = ws.liveEntries()
       .flatMap((e): Json[] => effects(e.type, e.fields).filter(([a]) => wire.equal(a, account)).map(([, n]) => ({ ...this.entryJson(ws, e.type, e.id), moved: n })))
       .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
-    const names = await this.nameMap(hex, ws, new Set(rows.map((r) => r.by).filter(Boolean)));
-    return rows.map((r) => ({ ...r, byName: names[r.by]?.name ?? null, byIsUsername: !!names[r.by]?.username }));
+    // Its last edit, so an entry changed since the account balanced can say who changed it, and when.
+    for (const r of rows) {
+      const c = ws.db.selectObject("select seq, author, client_time from changes where entity_type = ? and entity_id = ? and action = 'update' and verdict = 'accept' order by seq desc limit 1", [r.type, wire.fromHex(r.id)]);
+      if (c) Object.assign(r, { changedSeq: c.seq, changedBy: wire.hex(c.author as Bytes), changedAt: c.client_time });
+    }
+    const names = await this.nameMap(hex, ws, new Set(rows.flatMap((r) => [r.by, r.changedBy]).filter(Boolean)));
+    return rows.map((r) => ({
+      ...r, byName: names[r.by]?.name ?? null, byIsUsername: !!names[r.by]?.username,
+      changedByName: names[r.changedBy]?.name ?? null, changedByIsUsername: !!names[r.changedBy]?.username,
+    }));
   }
 
   // An entry as the screens read it: ids as hex, with who added it and when. A deleted one keeps its last fields.

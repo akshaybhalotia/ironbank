@@ -424,3 +424,52 @@ test("entries: a transfer and income from Add; the Log finds them by search and 
   await expect(page.locator(".big-amt")).toHaveText("₹0.00");
 });
 
+
+test("reconciling: tick to balanced and save it; a difference nobody finds becomes a correction, which can be deleted", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `reconcile-${browserName}-${Date.now() % 1e7}`);
+  await page.goto("/books");
+  const dialog = page.locator("dialog");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByLabel("Name").fill("Joint savings");
+  await dialog.getByLabel("Balance on the day you start").fill("1,20,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".entry", { hasText: "Joint savings" })).toContainText("Not reconciled yet");
+  await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Income/ }).click();
+  await dialog.getByLabel("Amount").fill("312");
+  await dialog.getByText("Interest", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Save income" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("link", { name: /Joint savings/ }).click();
+  await page.getByRole("link", { name: "Reconcile" }).click();
+  await page.getByLabel("What the bank says").fill("1,20,312");
+  await expect(page.getByRole("status")).toContainText("₹312.00 apart");
+  await page.locator(".tickrow", { hasText: "Interest" }).click();
+  await expect(page.getByRole("status")).toHaveText("1 ticked. It balances.");
+  await page.getByRole("button", { name: "Save as balanced" }).click();
+  await expect(page.getByRole("heading", { name: "Joint savings balances" })).toBeVisible();
+  await page.getByRole("link", { name: "Back to Joint savings" }).click();
+  await expect(page.locator(".lede")).toContainText("Last balanced");
+
+  await page.getByRole("link", { name: "Reconcile" }).click();
+  await page.getByLabel("What the bank says").fill("1,20,352");
+  await expect(page.getByRole("status")).toContainText("No entries since it balanced");
+  await page.getByRole("button", { name: "Can't find it? Record a correction" }).click();
+  await expect(dialog).toContainText("Joint savings has ₹40.00 more than ironbank counts");
+  await dialog.getByRole("button", { name: "Record correction" }).click();
+  await expect(page.getByRole("heading", { name: "Joint savings balances" })).toBeVisible(); // recorded and saved together
+  await page.getByRole("link", { name: "Back to Joint savings" }).click();
+  await expect(page.locator(".cause")).toContainText("Includes a correction");
+  await page.locator(".entry", { hasText: "Correction" }).click();
+  await dialog.getByRole("button", { name: "Delete correction" }).click();
+  await expect(page.locator(".lede")).toContainText("Changed since it balanced");
+});
