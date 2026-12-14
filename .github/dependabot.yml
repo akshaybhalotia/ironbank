@@ -1,5 +1,12 @@
 # Weekly, grouped update pull requests. Never merged automatically.
 version: 2
+# Docker's hardened images (dhi.io) need a sign-in: the same Docker Hub token CI uses.
+registries:
+  dhi:
+    type: docker-registry
+    url: https://dhi.io
+    username: ${{secrets.DOCKERHUB_USERNAME}}
+    password: ${{secrets.DOCKERHUB_TOKEN}}
 updates:
   - package-ecosystem: uv
     directory: /server
@@ -17,6 +24,7 @@ updates:
         patterns: ["*"]
   - package-ecosystem: docker
     directory: /
+    registries: [dhi]
     schedule:
       interval: weekly
     groups:
