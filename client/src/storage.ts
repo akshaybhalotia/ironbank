@@ -148,4 +148,5 @@ export const WORKSPACE_SCHEMA = [
      'device_not_current', 'bad_signature', 'not_allowed', 'seen_seq_ahead', 'stale_epoch', 'device_seq_gap', 'replayed');
    drop index problems;
    create index problems on changes (seq) where server_fault = 1;`,
+  `create index changes_by_entity on changes (entity_type, entity_id, seq);`,
 ];
