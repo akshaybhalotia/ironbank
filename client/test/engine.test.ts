@@ -388,6 +388,9 @@ test("a lost-device key replacement that fails halfway finishes when tried again
   await assert.rejects(earner.device.engine.revokeDevice(tabletId, true, PASSWORD), /offline/);
   const half = (await earner.device.engine.devices()).find((d) => d.name === "Tablet");
   assert.equal(half?.unfinished, "lost", "listed, to finish, though the server no longer lists it");
+  earner.device.refuseOnce = /\/revoke$/;
+  await assert.rejects(earner.device.engine.revokeDevice(tabletId, true, PASSWORD), /Confirm your password/);
+  assert.equal((await earner.device.engine.devices()).find((d) => d.name === "Tablet")?.unfinished, "lost", "a refused retry keeps it");
   const code = await earner.device.engine.revokeDevice(tabletId, true, PASSWORD);
   assert.ok(code);
   assert.ok(!(await earner.device.engine.devices()).some((d) => d.name === "Tablet"), "finished");
