@@ -404,6 +404,9 @@ class HouseholdTests(TestCase):
         self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "create", "account", account)), [])
         self.assertEqual(self.alerts(lambda: send(self.cj, self.joiner, "delete")), [(earner, "entry-deleted")])
         self.assertEqual(LogEntry.objects.filter(workspace_id=self.ws, entity_id=entry).count(), 4)
+        profile = self.earner.user_id  # a profile's id is its member's user id
+        self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "create", "profile", profile)), [])
+        self.assertEqual(self.alerts(lambda: send(self.cj, self.joiner, "update", entity_id=profile)), [], "not an entry of theirs")
 
     def test_revoked_device_cannot_write(self):
         self.admit("spender")

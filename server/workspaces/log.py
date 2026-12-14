@@ -33,10 +33,15 @@ def _alert_entry_owner(workspace, state, row, env) -> None:
     """Someone changed or deleted another member's entry: tell whoever added it, without saying which."""
     if env.get("entity_type") not in ENTRY_TYPES or env.get("action") not in ("update", "delete"):
         return
-    first = LogEntry.objects.filter(workspace=workspace, entity_id=row.entity_id).order_by("seq").values_list("author", flat=True)
-    owner = first.first()
-    member = state.members.get(owner.bytes) if owner else None
-    if owner and owner != row.author and member and member.active:
+    first = LogEntry.objects.filter(workspace=workspace, entity_id=row.entity_id).order_by("seq").values_list("author", "body").first()
+    if not first:
+        return
+    owner, body = first
+    made = wire.decode(bytes(body))
+    if (made.get("entity_type"), made.get("action")) != (env["entity_type"], "create"):
+        return  # another entity's id, such as a member's profile: nobody's entry
+    member = state.members.get(owner.bytes)
+    if owner != row.author and member and member.active:
         alerts.after_commit("entry-deleted" if env["action"] == "delete" else "entry-changed", [owner])
 
 
