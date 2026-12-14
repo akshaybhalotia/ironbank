@@ -10,10 +10,11 @@ export function sentence(e: unknown): string {
 }
 
 // "7 Dec", or "7 Dec 2025" when it isn't this year.
+const DAY = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short" });
+const DAY_YEAR = new Intl.DateTimeFormat("en-GB", { day: "numeric", month: "short", year: "numeric" });
 export function day(ms: number, now = Date.now()): string {
   const d = new Date(ms);
-  const opts: Intl.DateTimeFormatOptions = { day: "numeric", month: "short", ...(d.getFullYear() !== new Date(now).getFullYear() && { year: "numeric" }) };
-  return d.toLocaleDateString("en-GB", opts);
+  return (d.getFullYear() !== new Date(now).getFullYear() ? DAY_YEAR : DAY).format(d);
 }
 
 // --- accounts and codes ----------------------------------------------------------------------------------------

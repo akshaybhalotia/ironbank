@@ -1,12 +1,21 @@
 // Money: amounts are whole numbers of a currency's smallest unit (paise for rupees), as accounts store them.
 // Names, symbols and decimal places come from the browser's own currency data.
 
+// Formatters are slow to make and a screen formats hundreds of amounts, so each is made once.
+const made = new Map<string, Intl.NumberFormat>();
+const numbers = (locale: string, o: Intl.NumberFormatOptions): Intl.NumberFormat => {
+  const k = locale + JSON.stringify(o);
+  let n = made.get(k);
+  if (!n) made.set(k, (n = new Intl.NumberFormat(locale, o)));
+  return n;
+};
+
 // Decimal places, saved with each account so every device reads its amounts the same way.
 export const minorUnits = (currency: string): number =>
-  new Intl.NumberFormat("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
+  numbers("en", { style: "currency", currency }).resolvedOptions().maximumFractionDigits ?? 2;
 
 const part = (currency: string, display: "name" | "symbol", n: number) =>
-  new Intl.NumberFormat("en", { style: "currency", currency, currencyDisplay: display, maximumFractionDigits: 0 })
+  numbers("en", { style: "currency", currency, currencyDisplay: display, maximumFractionDigits: 0 })
     .formatToParts(n).find((p) => p.type === "currency")!.value;
 
 // "Indian rupee", "US dollars", "₹", "A$".
@@ -15,7 +24,7 @@ export const currencySymbol = (currency: string) => part(currency, "symbol", 1);
 
 // "₹1,20,000.00": rupees in Indian grouping, others in international grouping. A true minus sign.
 export function formatAmount(units: number, currency: string, minor: number): string {
-  const n = new Intl.NumberFormat(currency === "INR" ? "en-IN" : "en", { style: "currency", currency, minimumFractionDigits: minor, maximumFractionDigits: minor });
+  const n = numbers(currency === "INR" ? "en-IN" : "en", { style: "currency", currency, minimumFractionDigits: minor, maximumFractionDigits: minor });
   return n.format(units / 10 ** minor).replace("-", "−");
 }
 
@@ -30,8 +39,14 @@ export function parseAmount(text: string, minor: number): number | null {
 }
 
 // The currencies the browser knows, less historic ones ("Sierra Leonean Leone (1964—2022)"): some browsers list those.
-export const currencies = (): string[] =>
-  Intl.supportedValuesOf("currency").filter((c) => !(new Intl.DisplayNames(["en"], { type: "currency" }).of(c) ?? "").includes("("));
+let known: string[] | null = null;
+export function currencies(): string[] {
+  if (!known) {
+    const names = new Intl.DisplayNames(["en"], { type: "currency" });
+    known = Intl.supportedValuesOf("currency").filter((c) => !(names.of(c) ?? "").includes("("));
+  }
+  return known;
+}
 
 const EURO = new Set("AD AT BE BG CY DE EE ES FI FR GR HR IE IT LT LU LV MC ME MT NL PT SI SK SM VA XK".split(" "));
 
