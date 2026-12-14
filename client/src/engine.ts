@@ -527,6 +527,7 @@ export class Engine {
     if (lost && !passwordKey && (await this.get("me")).has_password) throw new Error("your password is needed to replace your keys");
     // Listed, with Finish, until every step is done. Named while the server still lists it; a retry keeps that name.
     const id = f.uuidBytes(deviceId);
+    const retry = !!this.db.selectValue("select 1 from revoking where device_id = ?", [id]);
     const name = (await this.get("devices")).devices.find((d: Json) => d.id === deviceId)?.name ?? "A device";
     this.db.exec({ sql: "insert into revoking values (?, ?, ?) on conflict (device_id) do update set lost = max(lost, excluded.lost)", bind: [id, name, lost ? 1 : 0] });
     try {
@@ -535,8 +536,9 @@ export class Engine {
       if (e instanceof ApiError && e.status === 404) {
         // already revoked, on an earlier try
       } else {
-        // Refused (say, the password check is stale): nothing happened, so nothing to finish. Offline, it stays listed.
-        if (e instanceof ApiError && e.status !== 0) this.db.exec({ sql: "delete from revoking where device_id = ?", bind: [id] });
+        // Refused on a first try (say, the password check is stale): nothing happened, so nothing to finish. A retry, a
+        // server error or no connection stays listed: an earlier try may have got through.
+        if (!retry && e instanceof ApiError && e.status >= 400 && e.status < 500) this.db.exec({ sql: "delete from revoking where device_id = ?", bind: [id] });
         throw e;
       }
     }
