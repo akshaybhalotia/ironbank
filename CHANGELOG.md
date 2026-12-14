@@ -1,5 +1,16 @@
 - Unreleased
 
+  - **Security, from a second external review:**
+    - moving someone off earner cancels open invites, so a demoted earner can't use a link they saw;
+    - a device can add only itself, so an unlocked phone can't plant a device that outlasts "report lost";
+    - locking the app closes what was open on top, such as the recovery code or an invite link; every PIN try counts, and changing the PIN asks for the password;
+    - leaving a household asks for the password;
+    - a live connection ends when its session does, such as after a password change;
+    - only a change to your own entry alerts you;
+    - a join request names the account joining, so a server can't hand it to another;
+    - the app refuses password settings heavy enough to hang the device;
+    - a device signed out while waiting for approval is no longer offered for it.
+  - **Fixes:** a sign-out refused on a retry stays listed to finish; one damaged workspace no longer holds up the others' queued changes; someone let back into a household no longer stays "Waiting to be let in"; reconciling no longer counts a deleted entry as back when a device wrote it again.
   - **A member's account a household can use, the fifth part of step 2:** let a household use one of your personal accounts, from its page. The household sees its name, currency and starting day, never its balance, and anyone there who records transfers can move money with it either way, such as topping up the joint account. Your devices copy each one into your books as "Moved to Home" or "Moved from Home", kept in step with the household's entry. Stopping, or closing the account, keeps what was recorded and lets nothing new in.
   - **Loans, the fourth part of step 2:** add a loan taken or given, with or without EMIs. Pick the rate's period, how often EMIs fall due and the tenure's unit; the app works out each EMI's principal and interest to the paisa, or follows the lender's EMI. A loan's page shows what's left, a burndown of the plan against what's recorded, every EMI as a table, and the next EMI's split. Pick the chart's colour for each loan; its plan line takes a matching partner colour, checked for colour blindness in light and dark. Record a part-payment (or money back) from the page, and change the terms from any EMI. EMIs added later can be worked out on what's left that day. A loan already running starts from what's owed on the day it's added. Recording EMIs comes with step 3.
   - **Fix:** a household made while the app was refreshing its list could be taken for gone, losing its name and showing "You're no longer a member".

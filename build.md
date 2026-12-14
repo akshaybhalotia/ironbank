@@ -890,6 +890,53 @@ The three error lines on EMIs worked out on what was left were agreed as written
 **Not yet verified:**
 - on a real phone: the sharing sheet and the grouped account picker.
 
+## The second security review
+
+An external review of `main` at `f4386f7` (2026-12-14), read from the code. Its fixes are in one pull request; then one for efficiency, then one for simplification, then step 3.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Order | The fixes first, then efficiency, then simplification, then step 3 |
+| Moving someone off earner | Cancels every open invite, as a removal does, so a demoted earner can't use a link they saw |
+| Cancelling an invite | Earners only. Whoever made the invite can no longer cancel it as a non-earner (step 1's rule): with every open invite cancelled when someone leaves earner, the rule only mattered for that moment. Chosen 2026-12-14 |
+| A device's certificate and changes | The server takes a `device` entry, and a change's `device_id`, only for the session's own device, so an unlocked phone can't plant another device's key |
+| Changing the PIN | Needs a recent password check, as turning the lock on or off does |
+| Leaving a shared workspace | Needs a recent password check (D6) |
+| Trusted proxies | Loopback and `172.16.0.0/12` (Docker's default networks), where a proxy on the same machine reaches the app through Docker's gateway. CI checks that Docker's published port shows the gateway as the client and the app believes its `X-Forwarded-For` |
+| Pairings from a signed-out device | Not offered for approval |
+
+### Fixed here
+
+One commit each, with the reason in its message. Protocol-visible changes are also in `protocol.md`, and the join proof's in the shared vectors.
+- **Security:**
+  - moving an earner off earner cancels open invites;
+  - a device certifies, and posts changes for, only itself;
+  - the app lock closes an open sheet, counts every PIN try (one at a time, counted before the check) and asks for the password before a PIN change;
+  - leaving needs a recent password check;
+  - the password check for each control entry is judged under the write lock, so two requests at once can't get a rotation that isn't due past it;
+  - only someone's own entry's change alerts them;
+  - a live stream ends when its session does: signed out, expired or after a password change;
+  - the join proof names the joiner's user ID;
+  - the app refuses password settings above 10 passes or 1 GiB;
+  - trusted proxies are loopback and Docker's networks;
+  - a signed-out device's pairing isn't offered.
+- **Fixes:**
+  - a refused retry of a device sign-out stays listed to finish;
+  - one damaged workspace no longer stops every other workspace's releases;
+  - a former member let back in is no longer left waiting;
+  - a control entry whose type isn't text is refused, not a 500;
+  - an ignored create no longer brings a deleted entry back when reconciling reads history.
+- **v1 changed in place again,** since there's no real data. The join proof's signed input gains the joiner's user ID, and the rule vectors gain a `bad_proof` case for a proof made for another account (17 scenarios, 180 entries). A log written before this, with a join in it, no longer verifies; nor does one where a non-earner cancelled an invite they made, or someone joined through an invite left open when its maker moved off earner.
+- **Documented in `protocol.md`:** the reminder format is unsigned until push is built; sign-in limits can keep one username out of password sign-in for an hour; sign-up says whether a username is taken.
+
+### Wording
+
+- Changing the PIN: "Changing the PIN needs your password."
+- Leaving: "Leaving {name} needs your password."
+- Password settings above the ceiling: "the server asked for password settings ironbank doesn't allow; it may have been tampered with"
+
 ## Tooling: uv and ty
 
 A pull request of its own, alongside step 2.

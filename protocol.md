@@ -208,7 +208,7 @@ The server stores these as opaque bytes. Each box is `nonce (24 random bytes) �
 
 **Written down now, built with their features:**
 - **Snapshot file:** the workspace's local SQLite file, as `crypto_secretstream_xchacha20poly1305` under the current workspace key: the 24-byte header, then the file in 64 KiB pieces, the last tagged final. The first piece's associated data is `"ironbank/snapshot-file/v1" ‖ workspace ID ‖ seq (8 bytes) ‖ epoch (4 bytes)`.
-- **Reminder text:** `crypto_box_seal(canonical CBOR {v: 1, title, body}, recipient's notification key)`.
+- **Reminder text:** `crypto_box_seal(canonical CBOR {v: 1, title, body}, recipient's notification key)`. Unsigned as written: it gains a signature before push is built (see Push notifications, "Not built yet: signing").
 
 **The contract is in `spec/vectors/`:**
 - **`wire-v1.json`** pins these bytes, from inputs to outputs, including the formats only devices read (`client_formats`, generated independently in Python).
@@ -325,7 +325,7 @@ The server and the client must both pass both files. A change to either file is 
 
 - **Contents:** a device certificate is a `device` control entry, signed by the user's identity key. It holds the device ID, its signing and exchange public keys, the user's notification public key and a name the user chose (for example "Work laptop").
 - **Fanned out:** the user's device posts it into every workspace they belong to (see The workspace log).
-- **Only for itself:** the server takes a `device` entry only from the device it certifies (its ID and keys must match the signed-in device's), and a change only from the device named in its envelope. Without this, someone with an unlocked phone could certify a key of their own, queue changes signed with it, and have them released after the phone was reported lost (changed 2026-12-14). Devices don't check this: a lying server can still post such entries, as it can withhold or reorder them.
+- **Only for itself:** the server takes a `device` entry only from the device it certifies (its ID and keys must match the signed-in device's), and a change only from the device named in its envelope (since 2026-12-14). Without this, someone with an unlocked phone could certify a key of their own, queue changes signed with it, and have them released after the phone was reported lost (changed 2026-12-14). Devices don't check this: a lying server can still post such entries, as it can withhold or reorder them.
 - **Revocation** is a `revoke-device` entry, posted the same way. Changes from that device are invalid after the point where it appears. The server also signs the device out when the entry lands, in case the device's own request to do so didn't get through.
 - **After a key replacement (D7),** the user's other devices find that their keys no longer match the account's. They lock, and unlock again with the password, the recovery code or another device.
 
@@ -415,7 +415,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 
 **Only the link holds an invite's secret.** The log has just the invite key's public half, so reading the log, even with every workspace key, doesn't let anyone use an open invite. Whoever made or saw the link still can, so:
 - **A `cancel-invite` cancels one.** Any earner can post it. (Until 2026-12-14 the member who made the invite could too, once no longer an earner; moving them off earner now cancels it first.) Cancelling only takes access away, so it needs no fresh password check (D6). An invite that was used or cancelled can't be cancelled again (`invite_unusable`). A lost link can't be shown again, since only the link holds the secret: cancel it and invite again.
-- **These cancel every open invite:** a `remove`, a `leave`, a `role` that moves an earner to another role, a `replace-keys`, and a `revoke-device` reported lost. Without this, a member who was removed or stopped being an earner, or whoever has a lost device or a stolen identity key, could use a link they had seen under a new account, and be admitted automatically (D9) with every key (D8), the new one included.
+- **These cancel every open invite:** a `remove`, a `leave`, a `role` that moves an earner to another role (since 2026-12-14), a `replace-keys`, and a `revoke-device` reported lost. Without this, a member who was removed or stopped being an earner, or whoever has a lost device or a stolen identity key, could use a link they had seen under a new account, and be admitted automatically (D9) with every key (D8), the new one included.
 - **A rotation cancels nothing,** and inviting doesn't wait for a due one: no workspace key protects an invite.
 - **Who's waiting is told:** the server marks waiting requests for a cancelled invite as void, so the invitee sees that it was cancelled. The link stops working.
 - **Every device enforces it,** as a validity rule (`invite_unusable`), so an earner's device never admits anyone through a cancelled invite, whatever the server lists.
@@ -640,9 +640,10 @@ What only a device can see after decrypting (a change that didn't count, a store
 4. **A malicious member.** They can read what they have access to, and upload a wrong snapshot (caught by "verify this workspace").
 5. **A stolen, unlocked device.** The device lock is the protection. D6 and D7 limit what a thief can do.
 6. **Offline password guessing.** Anyone with the server's data can guess passwords, at Argon2id's cost per guess. Hence the minimum strength.
-7. **Invite links.** Whoever opens an unused invite link first takes the seat. Only the link holds the invite's secret, so nobody can use an open invite from the log, members included. A removal, a departure, a lost device or replaced keys cancels every open invite, so a departed member who saw a link can't come back through it.
+7. **Invite links.** Whoever opens an unused invite link first takes the seat. Only the link holds the invite's secret, so nobody can use an open invite from the log, members included. A removal, a departure, a move off earner, a lost device or replaced keys cancels every open invite, so a departed or demoted member who saw a link can't come back through it.
 8. **A false "revoked".** A server that says a device was revoked makes it wipe its copy, unsent changes included. The account and everything already synced are unaffected. A revoked device has no session left to read the signed `revoke-device` entry with, so it takes the server's word.
 9. **Workspaces the server says you're in.** A device trusts the server's list of the account's workspaces. It verifies each one fully, but a server could build a workspace of its own and admit the account to it with an invite it made itself. Joining by a link is safe, because the link names the workspace.
+10. **Sign-in limits and usernames.** Password sign-in attempts are limited per username and address, and per username, so a few addresses can keep one username out of password sign-in for an hour; a passkey still works. While sign-ups are open, signing up says whether a username is taken.
 
 ---
 
