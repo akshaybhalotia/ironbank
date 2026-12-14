@@ -304,11 +304,16 @@ export class Engine {
   }
 
   async savePushSubscription(subscription: Json): Promise<void> {
-    await this.post("push/subscription", { endpoint: subscription.endpoint, keys: subscription.keys });
+    // Again when the browser's changed, and daily anyway: the server drops one the push service calls gone.
+    const sent = JSON.stringify({ endpoint: subscription.endpoint, keys: subscription.keys });
+    if (this.db.selectValue("select 1 from push_sent where subscription = ? and at > ?", [sent, Date.now() - 86_400_000])) return;
+    await this.post("push/subscription", JSON.parse(sent));
+    this.db.exec({ sql: "insert or replace into push_sent values (1, ?, ?)", bind: [sent, Date.now()] });
   }
 
   async removePushSubscription(): Promise<void> {
     await this.call(() => this.api.request("DELETE", "push/subscription"));
+    this.db.exec("delete from push_sent");
   }
 
   // A passkey signs in but doesn't unlock data (protocol.md): a new device stays locked until approved or the recovery
@@ -370,7 +375,7 @@ export class Engine {
   // After unlocking without the password (device approval, recovery code), a user whose sign-in was reset sets a
   // password again, so it unlocks data too.
   async needsPassword(): Promise<boolean> {
-    const me = await this.get("me");
+    const me = this.lastMe ?? (await this.get("me")); // the sync's, when there's been one
     return me.has_password && !me.umk_by_password;
   }
 
@@ -508,6 +513,7 @@ export class Engine {
     await this.storage.wipe();
     this.workspaces.clear();
     this.account = null;
+    this.lastMe = null;
     this.db = await this.storage.open("device", true, DEVICE_SCHEMA);
     this.setStatus("signed_out");
   }
@@ -674,8 +680,9 @@ export class Engine {
   // what they had anyway.
   // asOf: how many workspaces this device had added when the list was asked for. One added since can't be in it yet:
   // a household made while a refresh was under way was taken for gone, and its first changes refused.
+  private lastMe: Json | null = null;
   private async refresh(given?: Json, asOf = this.adds): Promise<void> {
-    const me = given ?? (await this.get("me"));
+    const me = (this.lastMe = given ?? (await this.get("me")));
     if (this.lockIfReplaced(me)) return;
     const listed = new Map<string, Json>(me.workspaces.map((w: Json) => [wire.hex(f.uuidBytes(w.id)), w]));
     let changed = false; // the list itself: a status change announces its own workspace
@@ -828,12 +835,24 @@ export class Engine {
   // --- sync ------------------------------------------------------------------------------------------------------
 
   // `me`: the account as the server just returned it (signing in, unlocking), so it isn't fetched again.
+  // A `me` just fetched (signing in or unlocking) serves the next pass, even one queued without it: becoming ready
+  // has the worker queue one before the caller gets here.
+  private freshMe: Json | null = null;
   syncAll(me?: Json): Promise<void> {
-    return this.coalesce("all", () => this.syncAllOnce(me));
+    if (me) this.freshMe = me;
+    return this.coalesce("all", () => this.syncAllOnce());
   }
 
-  private async syncAllOnce(me?: Json): Promise<void> {
+  // Opening or waking: one pass, which the worker and the page share. syncAll would queue a second one after it.
+  private catchingUp: Promise<void> | null = null;
+  catchUp(): Promise<void> {
+    return (this.catchingUp ??= this.syncAll().finally(() => (this.catchingUp = null)));
+  }
+
+  private async syncAllOnce(): Promise<void> {
     if (this.status !== "ready") return;
+    const me = this.freshMe ?? undefined;
+    this.freshMe = null;
     await this.refresh(me);
     if (this.status !== "ready") return;
     const rows = this.db.selectObjects("select id from workspaces where status = 'ok'");

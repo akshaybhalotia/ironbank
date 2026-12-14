@@ -118,6 +118,8 @@ export const DEVICE_SCHEMA = [
   `alter table workspaces add column log_seen integer not null default 0;`,
   // A reconcile left before it balanced: its ticks, on this device only (build.md, Step 2).
   `create table reconcile_drafts (workspace_id blob not null, account_id blob not null, data text not null, primary key (workspace_id, account_id));`,
+  // The push subscription last sent, and when, so opening the app doesn't send it each time.
+  `create table push_sent (id integer primary key check (id = 1), subscription text not null, at integer not null);`,
 ];
 
 export const WORKSPACE_SCHEMA = [
