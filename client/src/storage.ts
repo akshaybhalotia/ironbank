@@ -114,6 +114,8 @@ export const DEVICE_SCHEMA = [
      at integer not null, read integer not null default 0
    );
    alter table workspaces add column notified_seq integer;`,
+  // The Log's dot: what others did above the seq this device last showed the Log at.
+  `alter table workspaces add column log_seen integer not null default 0;`,
 ];
 
 export const WORKSPACE_SCHEMA = [

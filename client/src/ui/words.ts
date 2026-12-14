@@ -48,10 +48,10 @@ export const initial = (name: string): string => name.trim().charAt(0).toUpperCa
 
 export const PRESETS: Record<string, string> = {
   earner: "Everything, including members, roles and income",
-  spender: "Adds, edits and deletes spends and refunds",
+  spender: "Adds, edits and deletes spends, refunds and transfers",
   viewer: "Sees everything, changes nothing",
 };
-export const KINDS: [entity: string, label: string][] = [["spend", "Spends"], ["refund", "Refunds"]];
+export const KINDS: [entity: string, label: string][] = [["spend", "Spends"], ["refund", "Refunds"], ["transfer", "Transfers"]];
 export const ACTIONS: [action: string, label: string][] = [["create", "Add"], ["update", "Edit"], ["delete", "Delete"]];
 
 export const roleLabel = (r: Json): string => (r.preset ? r.name.charAt(0).toUpperCase() + r.name.slice(1) : r.name);
@@ -105,12 +105,18 @@ const PROBLEMS: Record<string, string> = {
 export const problemLine = (seq: number, verdict: string): string => `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
 // One of your changes that didn't count: what it was, and why.
-const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", account: "an account", spend: "a spend", refund: "a refund" };
+const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income" };
 const WHY: Record<string, string> = {
   not_allowed: "Your role no longer allows this",
   no_such_entity: "It was deleted on another device first",
   not_deletable: "That can't be deleted",
   not_zero: "Its balance wasn't zero by then",
+  account_closed: "Its account was closed by then",
+  no_account: "Its account was gone by then",
+  has_entries: "That account had entries by then",
+  same_account: "Both sides were the same account",
+  not_member: "It named someone who wasn't a member",
+  before_start: "It was dated before its account starts",
   stale_epoch: "The household's keys changed before it synced",
   unreadable: "It couldn't be read",
 };
@@ -157,6 +163,12 @@ export function noteRow(n: Json, household: string): NoteRow {
       return { what: `You're no longer a member of ${household}`, meta: "You left on another device, were removed, or the server lost it. Your copy is kept", path: "/workspace", label: "Details" };
     case "didnt-count":
       return { what: "A change you made didn't count", meta: `In ${household}. ${changeWhy(n.code)}`, path: "/changes", label: "Review" };
+    case "entry-changed":
+    case "entry-deleted":
+      return {
+        what: `${n.byName ?? "Someone"} ${n.kind === "entry-deleted" ? "deleted" : "changed"} your ${n.entityType === "income" ? "income" : "transfer"}`,
+        meta: n.entry ? `In ${household}: ${entrySummary(n.entry)}.` : `In ${household}.`, path: n.seq ? `/#log-${n.seq}` : "/", label: "Log",
+      };
     case "server-problem":
       return { what: `The server stored ${n.count === 1 ? "a change" : `${n.count} changes`} to ${household} that ${n.count === 1 ? "doesn't" : "don't"} check out`, meta: "", path: "/workspace", label: "Details" };
     default:
@@ -189,4 +201,15 @@ export function matchRank(query: string, text: string): 0 | 1 | 2 | null {
   if (t === q) return 0;
   if (t.split(/[\s\p{P}]+/u).some((w) => w.startsWith(q))) return 1;
   return t.includes(q) ? 2 : null;
+}
+
+// --- entries (build.md, Step 2) -------------------------------------------------------------------------------------
+
+export const INCOME_KINDS: [key: string, label: string][] = [["salary", "Salary"], ["interest", "Interest"], ["gain", "Investment gain"], ["other", "Other"]];
+export const incomeKind = (key: string): string => INCOME_KINDS.find((k) => k[0] === key)?.[1] ?? "Income";
+
+// "Joint savings to Travel card, dated 12 Dec", or "Interest into Joint savings, dated 11 Dec".
+export function entrySummary(e: Json): string {
+  const what = e.type === "income" ? `${incomeKind(e.kind)} into ${e.accountName ?? "an account"}` : `${e.fromName ?? "An account"} to ${e.toName ?? "an account"}`;
+  return e.date ? `${what}, dated ${isoDay(e.date)}` : what;
 }

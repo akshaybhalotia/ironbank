@@ -6,8 +6,8 @@ import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
-import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Entry, type Me, type Pending } from "./workspace.ts";
-import { RULES_VERSION, contentProblem } from "./content.ts";
+import { ENTRY_TYPES, MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Entry, type Me, type Pending } from "./workspace.ts";
+import { RULES_VERSION, contentProblem, effects } from "./content.ts";
 import { minorUnits, type Side } from "./money.ts";
 
 const { sodium } = wire;
@@ -633,6 +633,7 @@ export class Engine {
         name: (ws.entity("workspace", ws.id)?.fields.name as string) ?? null,
         currency: (ws.entity("workspace", ws.id)?.fields.currency as string) ?? null, // the main currency, once set
         role: member?.active ? member.role : null,
+        scopes: member?.active ? [...rules.scopes(ws.state, this.userHex)] : [], // what this user may write here
         pending: Number(this.db.selectValue("select count(*) from outbox where workspace_id = ?", [r.id as Bytes])),
         syncFailure: this.failures.get(hex) ?? null,
         serverProblems: ws.serverProblems().length,
@@ -785,7 +786,11 @@ export class Engine {
         data.who = await name(data.member);
         data.whoIsUsername = !ws.entity("profile", wire.fromHex(data.member)); // labelled: the server could relabel it
       }
-      if (ws && data.by) data.byName = await name(data.by);
+      if (ws && data.by) {
+        data.byName = await name(data.by);
+        data.byIsUsername = !!data.byName && !ws.entity("profile", wire.fromHex(data.by)); // labelled, as above
+      }
+      if (ws && data.entity) data.entry = this.entryJson(ws, data.entityType, wire.fromHex(data.entity));
       if (ws && data.role) data.roleName = this.roleName(ws, data.role);
       out.push({ id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data });
     }
@@ -929,7 +934,7 @@ export class Engine {
       ws.offerKeys(page.keys);
       if (!page.entries.length) break;
       try {
-        const { attention, control } = ws.apply(page.entries, me);
+        const { attention, control, touched } = ws.apply(page.entries, me);
         for (const a of attention) {
           this.db.exec({
             sql: "insert into attention (workspace_id, code, entity_type, entity_id, action, payload, client_time) values (?, ?, ?, ?, ?, ?, ?)",
@@ -938,6 +943,9 @@ export class Engine {
           if (notified != null && a.seq > notified) this.notify(`attention:${ws.hex}:${a.seq}`, "didnt-count", ws.id, Date.now(), { code: a.code, entityType: a.entityType, action: a.action });
         }
         if (notified != null) this.noteControl(ws, control, notified);
+        for (const c of touched) {
+          if (notified != null && c.seq > notified) this.notify(`entry:${ws.hex}:${c.seq}`, c.action === "delete" ? "entry-deleted" : "entry-changed", ws.id, c.at, { entityType: c.type, entity: wire.hex(c.id), by: wire.hex(c.author), seq: c.seq });
+        }
         this.db.exec({ sql: "update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?", bind: [ws.appliedSeq, ws.id] });
       } catch (e) {
         // Replaced on another device (D7)? Then this device unlocks again; otherwise the key was planted.
@@ -995,7 +1003,7 @@ export class Engine {
     const ws = await this.ws(hex); // not on a workspace that's gone or can't be verified: the change would never be sent
     this.me(); // unlocked
     if (!rules.mayWrite(ws.state, this.userHex, entityType, wire.hex(entityId), action)) throw new Error("your role doesn't allow this");
-    const problem = contentProblem(hex, entityType, wire.hex(entityId), action, fields, ws.existing(entityType, entityId), RULES_VERSION);
+    const problem = contentProblem(hex, entityType, wire.hex(entityId), action, fields, ws.existing(entityType, entityId), RULES_VERSION, ws.context());
     if (problem) throw new Error(`that change isn't valid (${problem})`);
     this.db.exec({
       sql: "insert into outbox (workspace_id, change_id, entity_type, entity_id, action, payload, seen_seq, epoch, client_time) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
@@ -1030,10 +1038,13 @@ export class Engine {
   // Oldest first. balance is in the currency's smallest unit, signed as held; side says where Books totals it.
   async accounts(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
+    const moved = new Map<string, number>();
+    for (const e of ws.liveEntries()) for (const [a, n] of effects(e.type, e.fields)) moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
     return ws.entities("account").map(({ id, fields: a }) => {
       const side: Side = a.type === "card" || (a.type === "own" && a.owed === true) ? "owed" : "held";
       const closedAt = a.closed === true ? ws.fieldTime("account", id, "closed") : null;
-      return { id: wire.hex(id), ...a, closed: a.closed === true, closedAt, side, balance: a.opening, hasEntries: false }; // ponytail: opening only until entries (PR 2)
+      const k = wire.hex(id);
+      return { id: k, ...a, closed: a.closed === true, closedAt, side, balance: (a.opening as number) + (moved.get(k) ?? 0), hasEntries: moved.has(k) };
     });
   }
 
@@ -1062,10 +1073,115 @@ export class Engine {
     return this.editAccount(hex, id, { closed: false });
   }
 
-  // Only while it has no entries; under rules version 2 none has any.
+  // Only while it has no entries (has_entries).
   deleteAccount(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, "account", wire.fromHex(id), "delete", {});
+  }
+
+  // --- entries: transfers and income ---------------------------------------------------------------------------
+  // A transfer: from, to, amount (in from's units), amount_to (in to's, when the currencies differ), date, note.
+  // Income: account, amount, kind, whose, date, note. Ids come and go as hex.
+
+  async addEntry(hex: string, type: string, fields: wire.Fields): Promise<string> {
+    this.needOnline();
+    const id = f.newId();
+    await this.write(hex, entryType(type), id, "create", idsIn(fields));
+    return wire.hex(id);
+  }
+
+  editEntry(hex: string, type: string, id: string, changes: wire.Fields): Promise<void> {
+    this.needOnline();
+    return this.write(hex, entryType(type), wire.fromHex(id), "update", idsIn(changes));
+  }
+
+  deleteEntry(hex: string, type: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, entryType(type), wire.fromHex(id), "delete", {});
+  }
+
+  // An account's entries, newest first by their own date, with what each added to it.
+  async accountEntries(hex: string, accountId: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    const account = wire.fromHex(accountId);
+    const rows = ws.liveEntries()
+      .flatMap((e): Json[] => effects(e.type, e.fields).filter(([a]) => wire.equal(a, account)).map(([, n]) => ({ ...this.entryJson(ws, e.type, e.id), moved: n })))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
+    const names = await this.nameMap(hex, ws, new Set(rows.map((r) => r.by).filter(Boolean)));
+    return rows.map((r) => ({ ...r, byName: names[r.by]?.name ?? null, byIsUsername: !!names[r.by]?.username }));
+  }
+
+  // An entry as the screens read it: ids as hex, with who added it and when. A deleted one keeps its last fields.
+  private entryJson(ws: Workspace, type: string, id: Bytes): Json {
+    const e = ws.entity(type, id);
+    const made = ws.creator(type, id);
+    const name = (k: string) => (e?.fields[k] ? ((ws.entity("account", e.fields[k] as Bytes)?.fields.name as string) ?? null) : undefined);
+    return {
+      type, id: wire.hex(id), ...idsOut(e?.fields ?? {}), deleted: !!e?.deleted, by: made ? wire.hex(made.author) : null, at: made?.at ?? null, seq: made?.seq ?? 0,
+      fromName: name("from"), toName: name("to"), accountName: name("account"),
+    };
+  }
+
+  // The Log (build.md, Step 2): each accepted change, and members joining, leaving and changing role, newest first.
+  // A change's row carries the entity as it left it, and what the fields it set were before. The screens word, filter
+  // and search the rows. ponytail: every row at once; page here if logs grow past a few thousand rows.
+  async log(hex: string): Promise<Json> {
+    const ws = await this.open(hex);
+    const now = new Map<string, wire.Fields>(); // entity key -> its fields so far
+    const made = new Map<string, { by: string; at: number }>(); // entity key -> who added it, and when
+    const gone = new Set<string>();
+    const rows: Json[] = [];
+    for (const c of ws.db.selectObjects("select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' order by seq")) {
+      const type = c.entity_type as string;
+      if (type === "profile") continue; // display names change in Members
+      const key = `${type}:${wire.hex(c.entity_id as Bytes)}`;
+      if (c.action === "create" && now.has(key)) continue; // a create for one that exists is accepted but ignored
+      const sent = c.payload ? wire.decode(c.payload as Bytes) : {};
+      const before = now.get(key) ?? {};
+      const was = c.action === "update" ? Object.fromEntries(Object.keys(sent).filter((k) => k in before).map((k) => [k, before[k]])) : {};
+      const after = { ...before, ...sent };
+      now.set(key, after);
+      if (c.action === "create" && !made.has(key)) made.set(key, { by: wire.hex(c.author as Bytes), at: c.client_time as number });
+      if (c.action === "delete") gone.add(key);
+      rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: idsOut(after), was: idsOut(was), changed: Object.keys(sent), key });
+    }
+    // An entry's rows open it as it is now, with who added it.
+    for (const r of rows) {
+      if (!ENTRY_TYPES.includes(r.type)) continue;
+      Object.assign(r, { now: idsOut(now.get(r.key)!), gone: gone.has(r.key), addedBy: made.get(r.key)?.by ?? null, addedAt: made.get(r.key)?.at ?? null });
+    }
+    for (const r of ws.db.selectObjects("select seq, body from control order by seq")) {
+      const b = wire.decode(r.body as Bytes);
+      if (!["join", "role", "leave", "remove"].includes(b.type as string)) continue;
+      const member = b.type === "leave" ? b.signer : b.member;
+      const role = b.type === "join" ? (ws.state.invites.get(wire.hex(b.invite_id as Bytes))?.role ?? null) : b.type === "role" ? (b.role as string) : null;
+      rows.push({ seq: r.seq, at: b.time, by: wire.hex(b.signer as Bytes), type: "member", action: b.type, member: wire.hex(member as Bytes), role });
+    }
+    rows.sort((a, b) => b.seq - a.seq);
+    const ids = new Set(rows.flatMap((r) => [r.by, r.member, r.fields?.whose].filter(Boolean)));
+    const names = await this.nameMap(hex, ws, ids);
+    const roles: Json = {};
+    for (const r of rows) if (r.role) roles[r.role] = this.roleName(ws, r.role);
+    const seen = Number(this.db.selectValue("select log_seen from workspaces where id = ?", [ws.id]) ?? 0) || ws.appliedSeq; // never shown: nothing's new
+    return { rows, names, roles, seen, applied: ws.appliedSeq };
+  }
+
+  // A member's own name, signed in the log; else the server's username for them, flagged, since the server could swap those.
+  private async nameMap(hex: string, ws: Workspace, ids: Iterable<string>): Promise<Json> {
+    const names: Json = {};
+    const own = (id: string) => ws.entity("profile", wire.fromHex(id))?.fields.name as string | undefined;
+    const missing = [...ids].some((id) => !own(id));
+    const usernames = new Map(missing ? (await this.members(hex).catch(() => [])).filter((m: Json) => m.nameIsUsername && m.name).map((m: Json) => [m.userId, m.name]) : []);
+    for (const id of ids) {
+      const own = ws.entity("profile", wire.fromHex(id))?.fields.name as string | undefined;
+      names[id] = own ? { name: own, username: false } : { name: usernames.get(id) ?? null, username: usernames.has(id) };
+    }
+    return names;
+  }
+
+  // The Log was shown up to seq: rows above it get the dot next time.
+  markLogSeen(hex: string, seq: number): void {
+    this.db.exec({ sql: "update workspaces set log_seen = max(log_seen, ?) where id = ?", bind: [seq, wire.fromHex(hex)] });
   }
 
   attention(): Json[] {
@@ -1333,4 +1449,13 @@ export class Engine {
       }),
     );
   }
+}
+
+// Ids in entries' fields: hex from the screens, bytes in the log.
+const ID_FIELDS = ["from", "to", "account", "whose"];
+const idsIn = (x: wire.Fields): wire.Fields => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, ID_FIELDS.includes(k) ? wire.fromHex(v as string) : v]));
+const idsOut = (x: wire.Fields): Json => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v instanceof Uint8Array ? wire.hex(v) : v]));
+function entryType(type: string): string {
+  if (!ENTRY_TYPES.includes(type)) throw new Error("not an entry");
+  return type;
 }

@@ -1,0 +1,130 @@
+// Entries: the Add list, and adding, editing and deleting a transfer or income (build.md, Step 2). All need a connection.
+import { html, nothing, type TemplateResult } from "lit";
+import type { App } from "../app.ts";
+import { call, day, error, type Json } from "../util.ts";
+import { INCOME_KINDS, isoDay, todayIso, wsName } from "../words.ts";
+import { currencySymbol, formatAmount, parseAmount } from "../../money.ts";
+
+// What this user's role lets them write here.
+export const may = (app: App, type: string, action = "create"): boolean => {
+  const s = (app.workspace?.scopes ?? []) as string[];
+  return s.includes("*") || s.includes(`${type}:${action}`);
+};
+export const mayAdd = (app: App): boolean => may(app, "transfer") || may(app, "income") || may(app, "account");
+// This user's id as the engine writes ids: hex, no dashes.
+export const meHex = (app: App): string | null => (app.me?.userId as string | undefined)?.replaceAll("-", "") ?? null;
+
+// Add, or N on a laptop: every kind this role may add, the account itself last. From an account's page, with it filled in.
+export function addList(app: App, addAccount: () => void, account?: Json): void {
+  const pick = (go: () => void) => () => go();
+  app.openSheet(() => html`<h2 class="title small">Add</h2>
+    <div class="list kinds">
+      ${may(app, "transfer") ? html`<button class="item" @click=${pick(() => entrySheet(app, "transfer", undefined, account))}><span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
+        <span><span class="what">Transfer</span><span class="meta">Between two of ${wsName(app.workspace)}'s accounts: paying the card, cash from an ATM</span></span><span></span></button>` : nothing}
+      ${may(app, "income") ? html`<button class="item" @click=${pick(() => entrySheet(app, "income", undefined, account))}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>
+        <span><span class="what">Income</span><span class="meta">Salary, interest the bank credited, or a gain when an investment pays out</span></span><span></span></button>` : nothing}
+      ${may(app, "account") && !account ? html`<button class="item" @click=${pick(addAccount)}><span class="ico neutral"><ib-icon name="bank"></ib-icon></span>
+        <span><span class="what">Account</span><span class="meta">A new place money sits</span></span><span></span></button>` : nothing}
+    </div>
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button></div>`);
+}
+
+const amountText = (units: number, a: Json) => formatAmount(units, a.currency, a.minor).replace(/[^\d,.]/g, "");
+const later = (x: string, y: string) => (x > y ? x : y);
+
+// A transfer or income: added (no e), or opened to edit (e with byName, as the Log and an account's page have it).
+// `preset`: the account it starts from.
+export async function entrySheet(app: App, type: "transfer" | "income", e?: Json, preset?: Json): Promise<void> {
+  const [all, members] = await Promise.all([
+    call("accounts", app.current) as Promise<Json[]>,
+    app.workspace?.kind === "household" && type === "income" ? (call("members", app.current) as Promise<Json[]>) : Promise.resolve([]),
+  ]).catch(() => [[], []] as [Json[], Json[]]);
+  const open = all.filter((a) => !a.closed);
+  const byId = (id: string) => all.find((a) => a.id === id);
+  const me = meHex(app);
+  const transfer = type === "transfer";
+  const first = preset?.id ?? open[0]?.id ?? "";
+  const v: Json = e
+    ? { amount: amountText(e.amount, byId(transfer ? e.from : e.account) ?? { currency: "XXX", minor: 2 }), from: e.from, to: e.to, account: e.account,
+        amountTo: e.amount_to ? amountText(e.amount_to, byId(e.to)!) : "", kind: e.kind, whose: e.whose, date: e.date, note: e.note ?? "" }
+    : { amount: "", from: first, to: open.find((a) => a.id !== first)?.id ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: todayIso(), note: "" };
+  const set = (k: string) => (ev: Event) => { v[k] = (ev.target as HTMLInputElement).value; app.requestUpdate(); };
+  const words = transfer ? "transfer" : "income";
+  const save = (ev: SubmitEvent) => {
+    ev.preventDefault();
+    void app.run(async () => {
+      const out = byId(transfer ? v.from : v.account);
+      const into = transfer ? byId(v.to) : null;
+      if (transfer && (!out || !into || v.from === v.to)) throw new Error("Pick two different accounts");
+      if (!out) throw new Error("Pick an account");
+      const units = parseAmount(String(v.amount), out.minor);
+      if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${amountText(150000, out)}`);
+      const two = transfer && into!.currency !== out.currency;
+      const unitsTo = two ? parseAmount(String(v.amountTo), into!.minor) : null;
+      if (two && (!unitsTo || unitsTo <= 0)) throw new Error("Type both amounts");
+      for (const a of [out, into].filter(Boolean) as Json[]) if (v.date < a.opened) throw new Error(`Pick a day from ${isoDay(a.opened)}, when ${a.name} starts`);
+      const note = String(v.note).trim();
+      if ([...note].length > 200) throw new Error("Keep the note to 200 characters");
+      const fields: Json = transfer
+        ? { from: v.from, to: v.to, amount: units, date: v.date, ...(two ? { amount_to: unitsTo } : e?.amount_to ? { amount_to: 0 } : {}) }
+        : { account: v.account, amount: units, kind: v.kind, whose: v.whose ?? me, date: v.date };
+      if (note || e?.note) fields.note = note;
+      if (e) {
+        const changed = Object.fromEntries(Object.entries(fields).filter(([k, x]) => (e[k] ?? (k === "note" ? "" : undefined)) !== x));
+        if (Object.keys(changed).length) await call("editEntry", app.current, type, e.id, changed);
+      } else {
+        await call("addEntry", app.current, type, fields);
+      }
+      app.closeSheet();
+    });
+  };
+  const options = (selected: string) => open.concat(e ? all.filter((a) => a.closed && a.id === selected) : []).map((a) =>
+    html`<option value=${a.id} ?selected=${a.id === selected}>${a.name}</option>`);
+  const render = (): TemplateResult => {
+    const out = byId(transfer ? v.from : v.account);
+    const into = transfer ? byId(v.to) : null;
+    const two = !!(out && into && out.currency !== into.currency);
+    const min = [out, into].filter(Boolean).map((a) => a!.opened as string).reduce(later, "");
+    const by = e?.by ? (e.by === me ? "you" : e.byName ?? "someone") : null;
+    return html`<h2 class="title small">${e ? `Edit ${words}` : transfer ? "Transfer" : "Income"}</h2>
+      <form @submit=${save} novalidate>
+        <label class="amount-field"><span class="cur">${transfer ? "" : "+"}${out ? currencySymbol(out.currency) : ""}</span>
+          <input class="amt-big" inputmode="decimal" aria-label=${two ? `Out of ${out!.name}` : "Amount"} .value=${v.amount} @input=${set("amount")} placeholder="0.00" ?autofocus=${!e}></label>
+        ${transfer ? nothing : html`<div class="chips" role="radiogroup" aria-label="Kind">${INCOME_KINDS.map(([key, label]) =>
+          html`<label><input type="radio" name="kind" .checked=${v.kind === key} @change=${() => { v.kind = key; app.requestUpdate(); }}><span>${label}</span></label>`)}</div>`}
+        <div class="group">
+          ${transfer
+            ? html`<label class="field"><span>From</span><select @change=${set("from")}>${options(v.from)}</select></label>
+              <label class="field"><span>To</span><select @change=${set("to")}>${options(v.to)}</select></label>
+              ${two ? html`<label class="field"><span>Into ${into!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountTo} @input=${set("amountTo")} placeholder=${formatAmount(0, into!.currency, into!.minor)}></label>` : nothing}`
+            : html`<label class="field"><span>Into</span><select @change=${set("account")}>${options(v.account)}</select></label>
+              ${members.length > 1 ? html`<label class="field"><span>Whose</span><select @change=${set("whose")}>${members.map((m) =>
+                html`<option value=${m.userId} ?selected=${m.userId === v.whose}>${m.me ? "Yours" : `${m.name ?? "A member"}${m.nameIsUsername && m.name ? " (username)" : ""}`}</option>`)}</select></label>` : nothing}`}
+          <label class="field"><span>When</span><input type="date" .value=${v.date} min=${min || nothing} @input=${set("date")} required></label>
+          <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
+        </div>
+        ${two ? html`<p class="help">The accounts are in different currencies, so both amounts are asked.</p>` : nothing}
+        ${e && by ? html`<p class="help">Added by ${by}, ${day(e.at)}${e.byIsUsername && e.by !== me ? html`<span class="tag">Username</span>` : nothing}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
+        ${app.online ? nothing : html`<p class="help">${transfer ? "You're offline. Transfers need a connection: save this one when you're back." : "You're offline. Income needs a connection: save it when you're back."}</p>`}
+        ${error(app.error)}
+        <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
+          <button class="pill" ?disabled=${app.busy || !app.online}>${e ? "Save changes" : transfer ? "Save transfer" : "Save income"}</button></div>
+        ${e && may(app, type, "delete") ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() => deleteSheet(app, type, e, render)}>Delete ${words}</button></p>` : nothing}
+      </form>`;
+  };
+  app.openSheet(render);
+}
+
+function deleteSheet(app: App, type: string, e: Json, back: () => TemplateResult): void {
+  const transfer = type === "transfer";
+  const remove = () => app.run(async () => {
+    await call("deleteEntry", app.current, type, e.id);
+    app.closeSheet();
+  });
+  app.openSheet(() => html`<h2 class="title small">Delete this ${transfer ? "transfer" : "income"}?</h2>
+    <p>${transfer ? "Both accounts' balances change back." : "Its account's balance changes back."} The Log keeps a row saying who deleted it.</p>
+    ${app.online ? nothing : html`<p class="help">You're offline. ${transfer ? "Transfers need" : "Income needs"} a connection: try again when you're back.</p>`}
+    ${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(back)}>Keep it</button>
+      <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Delete ${transfer ? "transfer" : "income"}</button></div>`);
+}

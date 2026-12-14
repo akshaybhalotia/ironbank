@@ -3,7 +3,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, sentence } from "../util.ts";
-import { ACCOUNT_TYPES, isoDay, matchRank, owes, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
+import { ACCOUNT_TYPES, incomeKind, isoDay, matchRank, owes, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
+import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals } from "../../money.ts";
 
 async function load(app: App): Promise<void> {
@@ -38,10 +39,10 @@ const row = (a: Json) => html`<a class="entry" href="/books/${a.id}"><span class
 export function books(app: App): TemplateResult {
   const all = accounts(app);
   if (!all) return html`${error(app.error)}`;
-  const add = () => startAdding(app);
+  const add = () => addList(app, () => startAdding(app));
   if (!all.length) {
     return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">No accounts yet</h1><p>Accounts and their balances appear here.</p>
-      ${canEdit(app) ? html`<p><button class="pill" @click=${add}>Add an account</button></p>` : nothing}${error(app.error)}</div>`;
+      ${canEdit(app) ? html`<p><button class="pill" @click=${() => startAdding(app)}>Add an account</button></p>` : nothing}${error(app.error)}</div>`;
   }
   const open = all.filter((a) => !a.closed);
   const closed = all.filter((a) => a.closed);
@@ -50,7 +51,7 @@ export function books(app: App): TemplateResult {
   const currencies = [...new Set(open.map((a) => a.currency as string))].sort(order);
   const sums = totals(open as any);
   return html`<div class="head-row"><div><h1 class="title">Books</h1><p class="lede">What ${wsName(app.workspace)} holds and owes</p></div>
-      ${canEdit(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>Add <kbd>N</kbd></button>` : nothing}</div>
+      ${mayAdd(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>Add <kbd>N</kbd></button>` : nothing}</div>
     ${currencies.map((c) => {
       const held = open.filter((a) => a.currency === c && a.side === "held");
       const owed = open.filter((a) => a.currency === c && a.side === "owed");
@@ -62,7 +63,7 @@ export function books(app: App): TemplateResult {
     })}
     ${closed.length ? html`<h2 class="day">Closed</h2><div class="list faded">${closed.map(row)}</div>` : nothing}
     ${error(app.error)}
-    ${canEdit(app) ? html`<button class="pill fab" @click=${add}><ib-icon name="plus"></ib-icon>Add</button>` : nothing}`;
+    ${mayAdd(app) ? html`<button class="pill fab" @click=${add}><ib-icon name="plus"></ib-icon>Add</button>` : nothing}`;
 }
 
 // --- one account ---------------------------------------------------------------------------------------------------
@@ -73,11 +74,22 @@ export function account(app: App): TemplateResult {
   const a = all.find((x) => x.id === app.path.split("/")[2]);
   if (!a) return html`<h1 class="title">Not in Books</h1><p class="lede">This account isn't in ${wsName(app.workspace)} any more. <a class="link" href="/books">Books</a></p>`;
   const reopen = () => app.run(() => call("reopenAccount", app.current, a.id));
+  const v = app.view;
+  if (v.entriesFor !== `${a.id}:${app.generation}`) {
+    v.entriesFor = `${a.id}:${app.generation}`;
+    void call("accountEntries", app.current, a.id).then((rows: Json[]) => { v.entries = rows; app.requestUpdate(); }, (e: unknown) => { app.error = sentence(e); app.requestUpdate(); });
+  }
+  const entries = (v.entries ?? []) as Json[];
+  const days = new Map<string, Json[]>();
+  for (const e of entries) days.set(e.date, [...(days.get(e.date) ?? []), e]);
+  const adding = !a.closed && (may(app, "transfer") || may(app, "income"));
   return html`<a class="back" href="/books"><ib-icon name="back"></ib-icon>Books</a>
     <h1 class="title">${a.name}</h1>
     <p class="lede">${typeLabel(a)}, in ${currencyName(a.currency, true)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : ""}</p>
     <p class="big-amt">${money(a)}</p>
+    ${adding ? html`<p class="row-l"><button class="pill" @click=${() => addList(app, () => {}, a)}>Add</button></p>` : nothing}
     ${a.closed && canEdit(app) ? html`<p class="row-l"><button class="pill quiet" ?disabled=${app.busy || !app.online} @click=${reopen}>Reopen account</button></p>${offline(app, "Accounts")}` : nothing}
+    ${[...days].map(([date, list]) => html`<p class="day">${isoDay(date)}</p><div class="list">${list.map((e) => entryRow(app, a, e))}</div>`)}
     <p class="day">${isoDay(a.opened)}</p>
     <div class="list"><div class="entry"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
       <span><span class="what">Starting balance</span><span class="meta">Its history starts here</span></span><span class="amt">${money(a, a.opening)}</span></div></div>
@@ -85,6 +97,22 @@ export function account(app: App): TemplateResult {
       <button class="link" @click=${() => closeSheet(app, a)}>Close account</button>
       ${a.hasEntries ? nothing : html`<button class="link danger" @click=${() => deleteSheet(app, a)}>Delete account</button>`}</p>` : nothing}
     ${error(app.error)}`;
+}
+
+// One entry on an account's page: what it was, and what it added to this account. Tapping opens it, if your role may edit it.
+function entryRow(app: App, a: Json, e: Json): TemplateResult {
+  const me = meHex(app);
+  const transfer = e.type === "transfer";
+  const title = transfer ? (e.moved < 0 ? `To ${e.toName ?? "an account"}` : `From ${e.fromName ?? "an account"}`) : incomeKind(e.kind);
+  const by = e.by && e.by !== me ? `. By ${e.byName ?? "someone"}` : "";
+  const tag = e.by && e.by !== me && e.byIsUsername ? html`<span class="tag">Username</span>` : nothing;
+  const meta = transfer ? `Transfer, not spend${by}` : `Income${e.whose === me ? ", yours" : ""}${by}`;
+  const amount = html`<span class="amt ${e.moved > 0 ? "in" : ""}">${e.moved > 0 ? "+" : ""}${formatAmount(Math.abs(e.moved), a.currency, a.minor)}</span>`;
+  const inner = html`<span class="ico neutral"><ib-icon name=${transfer ? "swap" : "in"}></ib-icon></span>
+    <span><span class="what">${title}</span>${tag}<span class="meta">${meta}${e.note ? `. ${e.note}` : ""}</span></span>${amount}`;
+  return !a.closed && may(app, e.type, "update")
+    ? html`<button class="entry" @click=${() => void entrySheet(app, e.type, e)}>${inner}</button>`
+    : html`<div class="entry">${inner}</div>`;
 }
 
 function closeSheet(app: App, a: Json): void {

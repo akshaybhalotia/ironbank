@@ -133,7 +133,7 @@
       <section id="notices"><h2>Notices</h2>
         <div class="g-ex">
           <div class="notice info"><i></i><p>A new version of ironbank is ready.</p><button class="link">Reload</button></div>
-          <div class="notice"><i></i><p>One change you made offline wasn't allowed any more.</p><button class="link">Review</button></div>
+          <div class="notice"><i></i><p>One of your changes wasn't allowed any more.</p><button class="link">Review</button></div>
           <p class="wait"><i></i>Waiting for approval</p>
           <div class="panel"><p class="ok-line"><ib-icon name="tick"></ib-icon>Invite checked</p></div>
           <div class="matched"><span class="face device"><ib-icon name="laptop"></ib-icon></span><p><b>Laptop (Firefox)</b><br><span class="dim">Signed in 1 minute ago</span></p></div>
@@ -209,6 +209,34 @@
           <p class="lede">Savings, in Indian rupees</p>
           <p class="big-amt">₹1,20,000.00</p>
           <p class="foot-links"><button class="link">Edit account</button><button class="link">Close account</button><button class="link danger">Delete account</button></p>
+        </div>
+        <h3>Add: each kind this role may add, with its icon and a line, the account itself last</h3>
+        <div class="g-ex">
+          <div class="list kinds">
+            <button class="item"><span class="ico neutral"><ib-icon name="swap"></ib-icon></span><span><span class="what">Transfer</span><span class="meta">Between two of Home's accounts: paying the card, cash from an ATM</span></span><span></span></button>
+            <button class="item"><span class="ico neutral"><ib-icon name="in"></ib-icon></span><span><span class="what">Income</span><span class="meta">Salary, interest the bank credited, or a gain when an investment pays out</span></span><span></span></button>
+            <button class="item"><span class="ico neutral"><ib-icon name="bank"></ib-icon></span><span><span class="what">Account</span><span class="meta">A new place money sits</span></span><span></span></button>
+          </div>
+        </div>
+        <h3>An entry's amount: first and large, as typed</h3>
+        <div class="g-ex">
+          <label class="amount-field"><span class="cur">₹</span><input class="amt-big" inputmode="decimal" aria-label="Amount" value="1,500.00"></label>
+        </div>
+        <h3>The Log: search and three filters, a dot for what's new, a username tagged, a deleted entry's amount struck through</h3>
+        <div class="g-ex margin">
+          <div class="findbar">
+            <label class="search"><ib-icon name="search"></ib-icon><input type="search" aria-label="Search the Log" placeholder="Search the Log"><kbd>/</kbd></label>
+            <select class="fchip" aria-label="Kind"><option>All kinds</option></select>
+            <select class="fchip" aria-label="Account"><option>All accounts</option></select>
+            <select class="fchip" aria-label="Person"><option>Everyone</option></select>
+          </div>
+          <p class="day">Today</p>
+          <button class="item log-row"><span class="face">P</span><span><span class="what"><i class="nd" aria-label="New"></i>To Cash in hand</span><span class="meta">Transfer, added by Partner. Note: For the <mark>week</mark></span></span><span class="amt">₹1,500.00</span></button>
+          <button class="item log-row"><span class="face">H</span><span><span class="what"><i class="nd" aria-label="New"></i>To Travel card</span><span class="tag">Username</span><span class="meta">Changed by housemate_1. Was ₹16,500.00</span></span><span class="amt">₹16,700.00</span></button>
+          <p class="day">Yesterday</p>
+          <div class="item log-row"><span class="face me">Y</span><span><span class="what">From Cash in hand</span><span class="meta">Transfer, deleted by you</span></span><span class="amt gone-amt">₹2,000.00</span></div>
+          <div class="item log-row"><span class="face me">Y</span><span><span class="what">Interest</span><span class="meta">Income, added by you</span></span><span class="amt in">+₹312.00</span></div>
+          <p><button class="pill quiet wide">Show older</button></p>
         </div>
       </section>
 

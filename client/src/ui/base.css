@@ -63,6 +63,7 @@ dialog .group { box-shadow: 0 0 0 1px var(--line); }
 .field .line { display: flex; align-items: center; gap: 12px; }
 .field input { flex: 1; min-width: 0; display: block; width: 100%; border: 0; margin: 0; padding: 2px 0 0; background: transparent; font-size: 16px; line-height: 26px; outline: none; }
 .field input[type="password"] { letter-spacing: .14em; }
+.field select { flex: 1; min-width: 0; width: 100%; border: 0; margin: 0; padding: 2px 0 0; background: transparent; color: inherit; font-size: 16px; line-height: 26px; outline: none; }
 .field .link { font-size: 14px; }
 .field:focus-within::after { content: ""; position: absolute; inset: 3px -9px; border-radius: 12px; box-shadow: 0 0 0 2px var(--acc); pointer-events: none; }
 .kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; font-size: 15px; }
@@ -213,6 +214,26 @@ mark { background: none; color: inherit; text-decoration: underline 2px var(--ac
 .curlist { max-height: 50dvh; overflow-y: auto; margin-top: 8px; }
 .curlist button { display: flex; justify-content: space-between; gap: 12px; width: 100%; padding: 11px 4px; border: 0; background: none; color: inherit; font: inherit; text-align: left; cursor: pointer; }
 .curlist button + button { border-top: 1px solid var(--rule); }
+
+/* ---------- entries and the Log ---------- */
+/* rows that open something: transfers and income on an account's page and in the Log, the Add list's kinds */
+button.item, button.entry { width: 100%; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.list > button + *, .list > * + button { border-top: 1px solid var(--rule); }
+.list > button:last-child { border-bottom: 1px solid var(--rule); }
+.kinds .item .meta { line-height: 1.35; }
+/* the amount, first and large, as typed (Monaspace) */
+.amount-field { display: flex; align-items: baseline; justify-content: center; gap: 6px; margin: 10px 0 6px; }
+.amount-field .cur { font: 500 22px/1 var(--mono); color: var(--ink-2); }
+.amt-big { width: 9ch; min-width: 0; border: 0; padding: 0; background: transparent; color: inherit; font: 500 34px/1.2 var(--mono); font-variant-numeric: tabular-nums; text-align: left; outline: none; }
+.amt-big:focus-visible { box-shadow: 0 2px 0 var(--acc); }
+/* the Log: search and three filters, a dot for what's new, a deleted entry's amount struck through */
+.findbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 14px 0 4px; }
+.findbar .search { flex: 1 1 240px; margin-top: 0; }
+.findbar .search kbd { font-size: 12px; color: var(--ink-2); }
+.fchip { padding: 8px 12px; border: 0; border-radius: var(--r-pill); background: var(--sheet); box-shadow: 0 0 0 1px var(--line); color: inherit; font: inherit; font-size: 14px; }
+.nd { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: var(--acc); margin-right: 8px; vertical-align: 2px; }
+.gone-amt { text-decoration: line-through; color: var(--ink-2); }
+.log-row + .log-row { border-top: 1px solid var(--rule); }
 
 /* ---------- panels ---------- */
 .panel { position: relative; margin-top: 16px; padding: 16px 18px; border-radius: var(--r-panel); background: var(--sheet); box-shadow: var(--lift-panel); }
