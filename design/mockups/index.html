@@ -462,6 +462,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 .tip span { display:flex; justify-content:space-between; gap:12px; color:var(--ink-2); }
 .tip .amt { color:var(--ink); }
 .chart > .link { font-size:14px; margin-top:6px; }
+.next-t { color: var(--acc-ink); }
 </style>
 </head>
 <body data-accent="marigold">
@@ -2306,6 +2307,112 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
     <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
   </div>
 </figure>
+<div class="board-h"><h2>Agreed in step 2, part 3, continued</h2><p>What the third pull request also needs: the first reconcile, one with a correction from last time, nothing to tick, deleting a correction, and "Changed since it balanced".</p></div>
+<figure>
+  <figcaption><b>Phone: the first reconcile</b><span>An account never reconciled counts from its starting balance, and lists every entry since then. Ticks are kept on this device if you leave before it balances; nothing is shared until it does.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain">
+      <span class="back"><svg width="16" height="16"><use href="#back"/></svg>Joint savings</span>
+      <h2 class="title">Reconcile</h2>
+      <div class="fieldset" style="margin-top:12px">
+        <div class="f"><span>The bank says, on 12 Dec</span><span class="amt">₹1,88,612.00</span></div>
+        <div class="f"><span>Started 1 Dec, plus ticked</span><span class="amt">₹2,05,312.00</span></div>
+        <div class="f"><b>Apart</b><b class="amt over">₹16,700.00</b></div>
+      </div>
+      <p class="sub-h">Since it started on 1 Dec</p>
+      <div class="diary">
+        <div class="tickrow"><i class="box on"></i><span>Salary <span class="dim-t">9 Dec</span></span><span class="amt in">+₹85,000.00</span></div>
+        <div class="tickrow"><i class="box on"></i><span>Interest <span class="dim-t">11 Dec</span></span><span class="amt in">+₹312.00</span></div>
+        <div class="tickrow"><i class="box"></i><span>To Travel card <span class="dim-t">12 Dec</span></span><span class="amt ">₹16,700.00</span></div>
+      </div>
+      <p class="help">2 of 3 ticked, ₹16,700.00 apart.</p>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: reconciling with a correction from last time</b><span>A correction stays at the top of every reconcile until it's deleted, where you'd look when the account is off. It was ticked when it was recorded, so it already counts. If the cause has turned up, delete it here and tick the real entry instead.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain">
+      <span class="back"><svg width="16" height="16"><use href="#back"/></svg>Cash in hand</span>
+      <h2 class="title">Reconcile</h2>
+      <div class="fieldset" style="margin-top:12px">
+        <div class="f"><span>The bank says, on 20 Dec</span><span class="amt">₹4,200.00</span></div>
+        <div class="f"><span>Balanced 12 Dec, plus ticked</span><span class="amt">₹4,200.00</span></div>
+        <div class="f"><b>Apart</b><b class="amt">₹0.00</b></div>
+      </div>
+      <div class="cause"><b>Includes a correction</b><p><span class="amt in">+₹40.00</span> on 12 Dec, when the cause wasn't found. If it's turned up, delete the correction and tick the real entry.</p><button class="link">Delete the correction</button></div>
+      <p class="sub-h">Since it balanced on 12 Dec</p>
+      <div class="diary">
+        <div class="tickrow"><i class="box on"></i><span>From Joint savings <span class="dim-t">14 Dec</span></span><span class="amt in">+₹1,500.00</span></div>
+        <div class="tickrow"><i class="box on"></i><span>To Home card <span class="dim-t">18 Dec</span></span><span class="amt ">₹1,500.00</span></div>
+      </div>
+      <p class="help">Both ticked. It balances.</p>
+      <button class="pill wide">Save as balanced</button>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: nothing to tick</b><span>No entries since it last balanced. If the bank still says something different, the cause is older: "Changed since it balanced" would have said so, or the bank has an entry ironbank doesn't.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain">
+      <span class="back"><svg width="16" height="16"><use href="#back"/></svg>Fixed deposit</span>
+      <h2 class="title">Reconcile</h2>
+      <div class="fieldset" style="margin-top:12px">
+        <div class="f"><span>The bank says, on 12 Dec</span><span class="amt">₹2,00,000.00</span></div>
+        <div class="f"><span>Balanced 1 Dec, plus ticked</span><span class="amt">₹2,00,000.00</span></div>
+        <div class="f"><b>Apart</b><b class="amt">₹0.00</b></div>
+      </div>
+      <p class="help">No entries since it balanced on 1 Dec.</p>
+      <button class="pill wide">Save as balanced</button>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: deleting a correction</b><span>From the account's page or the reconcile. Red, as for other deletes. The account goes back to being that much apart, so it says to reconcile again. Earners only; needs a connection.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span><h2 class="title">Cash in hand</h2><p class="big-amt">₹4,200.00</p></div>
+    <div class="veil"></div>
+    <div class="psheet">
+      <h2 class="title">Delete this correction?</h2>
+      <p class="body-t">Cash in hand will be ₹40.00 apart again. Reconcile it once you've found the cause.</p>
+      <div class="row-c"><button class="pill quiet">Keep it</button><button class="pill danger">Delete correction</button></div>
+    </div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: changed since it balanced</b><span>An entry it ticked was changed or deleted, the starting balance changed, or an entry dated before it was added later. Books and the account's page say so in the accent until it's reconciled again; the reconcile then counts the change.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain">
+      <span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span>
+      <h2 class="title">Home card</h2>
+      <p class="lede">Credit card, in Indian rupees. <span class="next-t">Changed since it balanced</span></p>
+      <p class="big-amt">₹12,400.00</p>
+      <div class="row-l"><button class="pill">Reconcile</button><button class="pill quiet">Add</button></div>
+      <p class="day">10 Dec</p>
+      <div class="diary">
+        <div class="entry"><span class="ico neutral"><svg><use href="#swap"/></svg></span><span><span class="what">From Joint savings</span><br><span class="meta">Transfer. Changed by Partner today</span></span><span class="amt in">+₹6,000.00</span></div>
+      </div>
+      <p class="day">1 Dec</p>
+      <div class="diary">
+        <div class="entry"><span class="ico neutral"><svg><use href="#card"/></svg></span><span><span class="what">Starting balance</span><br><span class="meta">Its history starts here</span></span><span class="amt">₹18,400.00</span></div>
+      </div>
+    </div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
 <div class="board-h"><h2>Agreed in step 2, part 4: loans</h2><p>A loan taken or given is an account with a rate and tenure. ironbank works out each EMI's split and draws what's left over time. Recording EMIs comes in step 3, since an EMI's interest is a spend on a head, and step 4 makes them post by themselves. In step 2 a loan has its schedule, its chart, and part-payments, which are transfers. Shown in a personal workspace.</p></div>
 <figure>
   <figcaption><b>Phone: Personal Books, with loans</b><span>A loan given sits under Held: it's money coming back to you, owed by whoever you lent it to. A loan taken sits under Owed. Each opens its own page.</span></figcaption>
