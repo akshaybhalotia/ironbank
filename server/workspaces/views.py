@@ -10,6 +10,7 @@ from django.http import Http404, StreamingHttpResponse
 from django.utils import timezone
 from nacl import hashlib as nacl_hashlib
 
+from accounts.devices import current_device
 from accounts.models import Device
 from accounts.views import require_recent_reauth
 from ironbank import live, wire
@@ -31,8 +32,10 @@ def _membership(request, workspace_id) -> Membership:
 
 
 def _only_own(request, entries):
-    """Entries are signed, but each request may only carry the signed-in user's own entries."""
+    """Entries are signed, but each request may only carry the signed-in user's own entries, from this device: a key
+    certified from a stolen phone would otherwise outlive reporting it lost (protocol.md, D7)."""
     me = request.user.id.bytes
+    device = current_device(request)
     for i, e in enumerate(entries):
         try:
             body = wire.decode(e.body)
@@ -40,6 +43,14 @@ def _only_own(request, entries):
             raise ApiError(400, "entry_rejected", str(err), index=i) from err
         if body.get("signer" if e.kind == "control" else "author") != me:
             raise ApiError(400, "entry_rejected", "entries must be your own", index=i)
+        if e.kind == "change" and body.get("device_id") != device.id.bytes:
+            raise ApiError(400, "entry_rejected", "changes must come from this device", index=i)
+        if e.kind == "control" and body.get("type") == "device" and (body.get("device_id"), body.get("sign_pk"), body.get("exchange_pk")) != (
+            device.id.bytes,
+            bytes(device.sign_pk),
+            bytes(device.exchange_pk),
+        ):
+            raise ApiError(400, "entry_rejected", "a device certifies only itself", index=i)
 
 
 # protocol.md, D6: inviting, removing a member, changing a role, rotating keys and revoking a device need a recent

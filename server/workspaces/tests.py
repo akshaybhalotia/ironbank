@@ -90,6 +90,13 @@ class LogTests(TestCase):
         r = self.append(self.c, self.ws, other.change(self.ws, seen_seq=2))
         self.assertEqual(r.json()["message"], "entries must be your own")
 
+    def test_entries_come_from_this_device(self):
+        self.owner.device_id = uuid.uuid4()  # a key certified elsewhere, say from a stolen phone
+        r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2))
+        self.assertEqual(r.json()["message"], "changes must come from this device")
+        r = self.append(self.c, self.ws, self.owner.device_entry(self.ws))
+        self.assertEqual(r.json()["message"], "a device certifies only itself")
+
     def test_too_old_rules_version_refused(self):
         with override_settings(MIN_RULES_VERSION=2):
             r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2))
@@ -437,7 +444,7 @@ for e in entries:
         # the second writer is a second device of the same user, registered in the workspace
         b.user_id, b.identity, b.keys, b.prev = a.user_id, a.identity, a.keys, a.prev
         c = self.client_class()
-        post(c, "signin", a.signin_payload())
+        post(c, "signin", a.signin_payload(device=b))
         assert post(c, f"workspaces/{ws}/log", {"entries": [b.device_entry(ws)]}).status_code == 200
         n = 40
         batches = [[x.change(ws, seen_seq=1) for _ in range(n)] for x in (a, b)]
