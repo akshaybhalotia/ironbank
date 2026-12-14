@@ -36,7 +36,10 @@ export class App extends LitElement {
   private askedPassword = false;
   private retry = 0; // a sync that failed is tried again a minute later
   private refreshing: Promise<void> | null = null;
+  private queued: Promise<void> | null = null;
+  private reload = false;
   generation = 0; // counts refreshes: a screen that loaded its own data loads it again after each one
+  refreshes = 0; // every refresh, whichever workspace it was for: for what a screen reads from other workspaces
 
   createRenderRoot() {
     return this; // light DOM, so app.css applies
@@ -80,7 +83,7 @@ export class App extends LitElement {
       this.online = e.online;
       this.requestUpdate();
     } else if (this.status === "ready") {
-      void this.refresh();
+      void this.refresh(e.type !== "workspace" || e.id === this.current); // another workspace's sync leaves this screen be
     }
   }
 
@@ -103,9 +106,14 @@ export class App extends LitElement {
     check();
   }
 
-  // What every screen reads: who's signed in, the workspaces, and requests to join.
-  refresh(): Promise<void> {
-    this.refreshing ??= (async () => {
+  // What every screen reads: who's signed in, the workspaces, and requests to join. A call during a refresh waits for
+  // one more after it, which takes in whatever arrived meanwhile; `reload` has the open screen load its data again.
+  refresh(reload = true): Promise<void> {
+    this.reload ||= reload;
+    if (this.refreshing) return (this.queued ??= this.refreshing.catch(() => {}).then(() => { this.queued = null; return this.refresh(false); }));
+    this.refreshing = (async () => {
+      let bump = this.reload;
+      this.reload = false;
       try {
         let attention: Json[];
         [this.me, this.workspaces, this.joining, this.online, attention, this.unread] = await Promise.all([
@@ -121,8 +129,12 @@ export class App extends LitElement {
           this.askedPassword = true;
           if (await call("needsPassword").catch(() => false)) passwordSheet(this, true);
         }
-        if (!this.workspaces.some((w) => w.id === this.current)) this.choose(this.workspaces[0]?.id ?? "");
-        this.generation++;
+        if (!this.workspaces.some((w) => w.id === this.current)) {
+          this.choose(this.workspaces[0]?.id ?? "");
+          bump = true;
+        }
+        if (bump) this.generation++;
+        this.refreshes++;
       } finally {
         this.refreshing = null;
         this.requestUpdate();

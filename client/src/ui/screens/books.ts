@@ -100,8 +100,8 @@ export function account(app: App): TemplateResult {
   const v = app.view;
   const { entries, days } = entriesOf(app, a.id);
   const personal = app.workspace?.kind === "personal";
-  if (personal && v.sharingFor !== `${a.id}:${app.generation}`) {
-    v.sharingFor = `${a.id}:${app.generation}`;
+  if (personal && v.sharingFor !== `${a.id}:${app.refreshes}`) { // set in the households, so after any refresh
+    v.sharingFor = `${a.id}:${app.refreshes}`;
     void call("sharing", a.id).then((rows: Json[]) => { v.sharing = rows; app.requestUpdate(); }, () => {});
   }
   const sharing = (personal ? v.sharing ?? [] : []) as Json[];

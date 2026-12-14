@@ -25,8 +25,11 @@ test("one edit takes 3 requests, and catching up 1 plus one per workspace", opts
   await earner.device.engine.renameWorkspace(ws, "Counted");
   assert.deepEqual(earner.device.requests, ["GET workspaces/…/log", "POST workspaces/…/log", "GET workspaces/…/log"]);
   earner.device.requests.length = 0;
+  const events: string[] = [];
+  earner.device.engine.on((e) => events.push(e.type));
   await earner.device.engine.syncAll(); // the personal workspace and the household
   assert.deepEqual(earner.device.requests.sort(), ["GET me", "GET workspaces/…/log", "GET workspaces/…/log"]);
+  assert.deepEqual(events, [], "nothing new: nothing for the screens to load again");
 });
 
 test("with live updates on, as in the app: opening and an edit cost no more", opts, async () => {

@@ -678,6 +678,7 @@ export class Engine {
     const me = given ?? (await this.get("me"));
     if (this.lockIfReplaced(me)) return;
     const listed = new Map<string, Json>(me.workspaces.map((w: Json) => [wire.hex(f.uuidBytes(w.id)), w]));
+    let changed = false; // the list itself: a status change announces its own workspace
     for (const r of this.db.selectObjects("select id, status, saved from workspaces")) {
       const hex = wire.hex(r.id as Bytes);
       const w = listed.get(hex);
@@ -695,7 +696,9 @@ export class Engine {
       // Let in: new here, or a former member back in a workspace this device still holds, marked gone.
       const joining = this.db.selectObject("select invite_id, create_hash from joining where workspace_id = ?", [wire.fromHex(hex)]);
       this.db.exec({ sql: "delete from joining where workspace_id = ?", bind: [wire.fromHex(hex)] });
+      changed ||= this.db.changes() > 0;
       if (!this.db.selectValue("select 1 from workspaces where id = ?", [wire.fromHex(hex)])) {
+        changed = true;
         // Viewers keep no saved copy (prompt_enhancement.md, Decisions).
         this.db.exec({
           sql: "insert into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)",
@@ -711,7 +714,7 @@ export class Engine {
       if (d.id !== uuid(this.me().deviceId)) this.notify(`device-waiting:${d.pairing}`, "device-waiting", null, Date.parse(d.since), { device: d.id, name: d.name }); // each time it waits
     }
     this.db.exec({ sql: "delete from notifications where at < ?", bind: [Date.now() - 90 * 86_400_000] });
-    this.emit({ type: "workspaces" });
+    if (changed) this.emit({ type: "workspaces" });
   }
 
   // Another device replaced the account's keys (D7): this one locks, and unlocks again (password, recovery code or
