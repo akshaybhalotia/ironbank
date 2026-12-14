@@ -1,5 +1,7 @@
 - Unreleased
 
+  - **Fix:** a household made while the app was refreshing its list could be taken for gone, losing its name and showing "You're no longer a member".
+  - **Reconciling, the third part of step 2:** type what the bank says on a day, tick the entries the statement shows, and see how far apart they are, with the likely cause. Save it once they agree; a difference nobody finds becomes a correction, which can be deleted if the cause turns up. Books and each account's page say when it last balanced, or that it changed since.
   - **Runs on Python 3.15 and Node 26,** with Litestream 0.5.20.
   - **Transfers and income, the second part of step 2:** Add lists what your role may add. Transfers move money between two accounts, in one currency or two, and spenders can record them; income goes into an account and records whose it is. Each can be edited or deleted, and an account's page lists its entries. An account with entries can't be deleted, and a closed one takes no entries.
   - **The Log:** everything in a workspace, newest first, with a dot for what others did since you last looked. Filter by kind, account and person, and search from one letter, in any script, on the device.
