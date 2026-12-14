@@ -106,17 +106,17 @@ class Log:
             earner, "invite", expect, note, invite_id=invite_id, role=role, expires=T0 + 7 * 86400000, invite_pk=invite_pk
         )
 
-    def join(self, earner, joiner, invite_n, expect="accept", note="", proof_key=None):
+    def join(self, earner, joiner, invite_n, expect="accept", note="", proof_key=None, as_member=None):
         invite_id = uuid.UUID(int=invite_n).bytes
         identity_pk, exchange_pk = bytes(joiner.identity.verify_key), bytes(joiner.exchange.public_key)
-        signed = wire.join_signing_input(self.ws, invite_id, identity_pk, exchange_pk)
+        signed = wire.join_signing_input(self.ws, invite_id, joiner.user_id, identity_pk, exchange_pk)
         return self.control(
             earner,
             "join",
             expect,
             note,
             invite_id=invite_id,
-            member=joiner.user_id,
+            member=(as_member or joiner).user_id,
             identity_pk=identity_pk,
             exchange_pk=exchange_pk,
             proof=(proof_key or self.invite_key(invite_n)).sign(signed).signature,
@@ -498,6 +498,7 @@ def scenarios():
     log.rotate(earner, 5, "epoch_step", "a refused rotation cancels nothing")
     log.control(joiner, "revoke-device", device_id=joiner.device_id, lost=False, note="a device signed out, not lost")
     log.join(earner, c, 163, "bad_proof", "signed by a member's own key, not the link's", proof_key=joiner.identity)
+    log.join(earner, c, 163, "bad_proof", "the link's key, but made for another account", as_member=b)
     log.join(earner, c, 163, note="still open: with the link's key it works")
     log.control(earner, "remove", member=d.user_id, note="a rotation is now due")
     log.invite(earner, 164, note="inviting needs no rotation first: the log never holds the secret")

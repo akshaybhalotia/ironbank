@@ -228,7 +228,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
             raise Invalid("already_a_member", "already a member")
         identity_pk, exchange_pk = _bytes(body, "identity_pk"), _bytes(body, "exchange_pk")
         if not wire.verify(
-            invite.invite_pk, wire.join_signing_input(ws, invite_id, identity_pk, exchange_pk), _bytes(body, "proof", 64)
+            invite.invite_pk, wire.join_signing_input(ws, invite_id, member, identity_pk, exchange_pk), _bytes(body, "proof", 64)
         ):
             raise Invalid("bad_proof", "the join wasn't signed with the invite link's key")
         members[member] = Member(invite.role, identity_pk, exchange_pk)

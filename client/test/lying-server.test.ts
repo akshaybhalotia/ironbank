@@ -47,7 +47,7 @@ function listedRequest(secret: Uint8Array, ws: Uint8Array, inviteId: Uint8Array,
   const a = (who.engine as any).account;
   const exchangePk = (who.engine as any).me().exchangePk;
   const identityPk = sodium.crypto_sign_seed_keypair(a.identity_seed).publicKey;
-  const signed = wire.joinSigningInput(ws, inviteId, identityPk, exchangePk);
+  const signed = wire.joinSigningInput(ws, inviteId, a.user_id, identityPk, exchangePk);
   const proof = sodium.crypto_sign_detached(signed, sodium.crypto_sign_seed_keypair(wire.inviteSeed(secret)).privateKey);
   return {
     invite_id: f.uuidText(inviteId), user_id: f.uuidText(a.user_id), username: "someone",

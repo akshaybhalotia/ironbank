@@ -187,7 +187,7 @@ Every primitive comes from libsodium (WebAssembly, sumo build). I checked that e
 | Pairing MAC | `hash("ironbank/pairing/v1" ‖ payload)` keyed with `hash("ironbank/pairing-key/v1" ‖ pairing_secret)`. The payload is the new device's exchange key, then the sealed UMK on the way back |
 | Key replacement proof | The new identity key signs `"ironbank/replace-keys/v1" ‖ workspace_id ‖ old_identity_pk ‖ new_identity_pk ‖ new_exchange_pk` |
 | Invite key | The Ed25519 key pair whose seed is `hash("ironbank/invite-key/v1" ‖ invite_secret)`. The `invite` entry carries only its public key, `invite_pk` |
-| Join proof | The invite key signs `"ironbank/join/v1" ‖ workspace_id ‖ invite_id ‖ identity_pk ‖ exchange_pk` |
+| Join proof | The invite key signs `"ironbank/join/v1" ‖ workspace_id ‖ invite_id ‖ user_id ‖ identity_pk ‖ exchange_pk`, where `user_id` is the joiner's (the `join` entry's `member`), so a server can't list the request under another account (added 2026-12-14) |
 | Key commitment | `hash("ironbank/key-commitment/v1" ‖ workspace_id ‖ epoch (4 bytes, big-endian) ‖ key)`, carried in `create` (epoch 0) and `rotate` |
 | Snapshot | The uploading device signs `"ironbank/snapshot/v1" ‖ workspace_id ‖ seq (8 bytes, big-endian) ‖ epoch (4 bytes) ‖ hash(encrypted file)` |
 
@@ -368,7 +368,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 | `create` | Workspace ID, `kind` (`personal` or `household`), the creator's identity and exchange public keys, and the commitment to the first workspace key. The creator is the first earner | The creator |
 | `invite` | Invite ID, offered role, expiry, and the invite key's public half (`invite_pk`). The secret it comes from is only in the link | An earner |
 | `cancel-invite` | Invite ID | An earner |
-| `join` | The new member's identity and exchange public keys, the invite ID, and the join proof: those keys signed with the invite key | The admitting earner |
+| `join` | The new member's user ID, identity and exchange public keys, the invite ID, and the join proof: those signed with the invite key | The admitting earner |
 | `role` | Member and their new role: a preset (`viewer`, `spender`, `earner`) or a custom role's ID | An earner |
 | `define-role` | A custom role: its ID, its scopes (`entity:action`), and its name encrypted with the workspace key | An earner |
 | `remove` / `leave` | Member | An earner, or the member themselves |
@@ -401,7 +401,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
    - checks that it contains this `invite`.
 
    A workspace the server made up fails this check, so the invitee is never fooled.
-3. **The invitee asks to join.** Their device derives the invite key from the secret in the link, signs its identity and exchange public keys with it (the join proof), and posts a join request. The server checks the proof, so nobody without the link can take the invite's one request.
+3. **The invitee asks to join.** Their device derives the invite key from the secret in the link, signs its user ID and its identity and exchange public keys with it (the join proof), and posts a join request. The server checks the proof, so nobody without the link can take the invite's one request.
 4. **An earner's device admits them automatically (D9).** The first earner's device to open ironbank after the request arrives does this without asking, since an earner already chose to invite this person by creating the link. Any earner's device can do it, since the check needs only the `invite` entry. That device:
    - checks the invite hasn't expired, allowing the 7 more days a request made in time stays valid;
    - checks the proof against `invite_pk`, which shows the keys came from someone holding the link, not from the server or a member;

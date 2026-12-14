@@ -128,7 +128,7 @@ class MacTests(SimpleTestCase):
         invite_key = signing.SigningKey(wire.invite_seed(bytes.fromhex(v["invite_secret"])))
         self.assertEqual(bytes(invite_key.verify_key).hex(), v["invite_pk"])
         signed = wire.join_signing_input(
-            *(bytes.fromhex(v[k]) for k in ("workspace_id", "invite_id", "identity_pk", "exchange_pk"))
+            *(bytes.fromhex(v[k]) for k in ("workspace_id", "invite_id", "member", "identity_pk", "exchange_pk"))
         )
         self.assertEqual(signed.hex(), v["signing_input"])
         self.assertEqual(invite_key.sign(signed).signature.hex(), v["proof"])

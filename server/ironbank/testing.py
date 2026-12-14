@@ -152,7 +152,7 @@ class Member:
     def join_proof(self, workspace_id: uuid.UUID, invite_id: uuid.UUID, secret: bytes) -> bytes:
         """This member's join request, signed with the invite link's key."""
         signed = wire.join_signing_input(
-            workspace_id.bytes, invite_id.bytes, bytes(self.identity.verify_key), bytes(self.exchange.public_key)
+            workspace_id.bytes, invite_id.bytes, self.user_id.bytes, bytes(self.identity.verify_key), bytes(self.exchange.public_key)
         )
         return invite_key(secret).sign(signed).signature
 

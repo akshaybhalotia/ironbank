@@ -228,7 +228,7 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
     if (members.get(member)?.active) throw new Invalid("already_a_member", "already a member");
     const identityPk = bytes(body, "identity_pk");
     const exchangePk = bytes(body, "exchange_pk");
-    const input = wire.joinSigningInput(ws, wire.fromHex(inviteId), identityPk, exchangePk);
+    const input = wire.joinSigningInput(ws, wire.fromHex(inviteId), wire.fromHex(member), identityPk, exchangePk);
     if (!wire.verify(invite.invitePk, input, bytes(body, "proof", 64))) throw new Invalid("bad_proof", "the join wasn't signed with the invite link's key");
     members.set(member, { role: invite.role, identityPk, exchangePk, active: true });
     invites.set(inviteId, { ...invite, used: true });
