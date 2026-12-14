@@ -507,7 +507,7 @@ def scenarios():
         log,
     )
 
-    # Cancelling one invite: any earner may, and so may whoever made it, even once they're no longer an earner.
+    # Cancelling one invite: any earner may. Moving an earner off earner cancels every open invite, as leaving does.
     log = Log(17)
     log.create(earner)
     log.device(earner)
@@ -517,16 +517,18 @@ def scenarios():
     log.join(earner, a, 172, "invite_unusable", "a cancelled invite can't be joined")
     log.cancel(earner, 172, "invite_unusable", "or cancelled again")
     log.invite(other, 173, note="made by the second earner")
-    log.control(earner, "role", member=other.user_id, role="spender", note="its maker stops being an earner")
-    log.cancel(other, 173, note="and may still cancel their own invite")
+    log.control(earner, "role", member=other.user_id, role="spender", note="its maker stops being an earner: open invites are cancelled")
+    log.join(earner, a, 173, "invite_unusable", "so the link they saw can't be used")
+    log.cancel(other, 173, "invite_unusable", "and there's nothing left to cancel")
     log.invite(earner, 174, note="made by the first earner")
-    log.cancel(other, 174, "earners_only", "a spender can't cancel someone else's invite")
+    log.control(earner, "role", member=other.user_id, role="viewer", note="between other roles cancels nothing")
+    log.cancel(other, 174, "earners_only", "a viewer can't cancel an invite")
     log.invite(earner, 175, note="a second open invite")
     log.cancel(earner, 174, note="cancelling one invite")
     log.join(earner, a, 175, note="leaves the others open")
     log.cancel(earner, 175, "invite_unusable", "a used invite can't be cancelled")
     log.cancel(earner, 179, "invite_unusable", "nor one that doesn't exist")
-    done("invite_cancelled", "An earner, or whoever made an invite, cancels it; the other invites stay open.", log)
+    done("invite_cancelled", "An earner cancels one invite, the others staying open; moving an earner off earner cancels them all.", log)
     return out
 
 
@@ -554,7 +556,7 @@ CODES = {
     "bad_proof": "A key replacement's proof doesn't verify with the new key, or a join's with the invite's key",
     "not_a_member": "The signer, author or target isn't a current member",
     "already_a_member": "Joining someone who is already a member",
-    "earners_only": "Only an earner may do this (whoever made an invite may also cancel it)",
+    "earners_only": "Only an earner may do this",
     "unknown_role": "A role that's neither a preset nor a defined custom role",
     "personal_viewers_only": "A personal workspace has its owner as earner and only viewers besides",
     "owner_stays": "A personal workspace's owner can't leave or be removed",

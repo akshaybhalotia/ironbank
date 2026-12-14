@@ -284,6 +284,28 @@ class HouseholdTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(self.cj.get(f"/api/v1/workspaces/{self.ws}/log").status_code, 404)
 
+    def test_a_demotion_cancels_the_invites_and_waiting_requests(self):
+        self.admit("earner")
+        invite_id, secret = uuid.uuid4(), os.urandom(16)
+        invite = self.joiner.control(
+            self.ws,
+            "invite",
+            invite_id=invite_id.bytes,
+            role="earner",
+            expires=int(time.time() * 1000) + 86400000,
+            invite_pk=bytes(invite_key(secret).verify_key),
+        )
+        self.assertEqual(self.append(self.cj, invite).status_code, 200)
+        self.earner.prev[self.ws] = self.joiner.prev[self.ws]
+        waiting, waiting_member = self.client_class(), Member("household-second")
+        post(waiting, "signup", waiting_member.signup_payload())
+        path = f"workspaces/{self.ws}/invites/{invite_id}/request"
+        proof = wire.b64e(waiting_member.join_proof(self.ws, invite_id, secret))
+        self.assertEqual(post(waiting, path, {"proof": proof}).json()["status"], "waiting")
+        r = self.append(self.ce, self.earner.control(self.ws, "role", member=self.joiner.user_id.bytes, role="viewer"))
+        self.assertEqual(r.status_code, 200, r.content)
+        self.assertEqual(waiting.get(f"/api/v1/{path}").json()["status"], "void", "the link they saw can't bring them back")
+
     def test_a_removal_cancels_open_invites_and_waiting_requests(self):
         self.admit("spender")
         invite_id, secret, expires = uuid.uuid4(), os.urandom(16), int(time.time() * 1000) + 86400000

@@ -1649,26 +1649,22 @@ export class Engine {
     }
   }
 
-  // For Members: earners see every open invite, and others the ones they made (they may still cancel those). An
-  // expired one shows only while someone who asked in time is waiting.
+  // For Members: earners see every open invite (stopping being one cancels them all). An expired one shows only while
+  // someone who asked in time is waiting.
   async openInvites(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
-    const earner = rules.isEarner(ws.state, this.userHex);
-    const open = [...ws.state.invites].filter(([, i]) => inviteOpen(i) && (earner || i.by === this.userHex));
+    const open = rules.isEarner(ws.state, this.userHex) ? [...ws.state.invites].filter(([, i]) => inviteOpen(i)) : [];
     if (!open.length) return [];
-    const made = new Map<string, number>(); // when each invite's entry was signed
+    const made = new Map<string, Json>(); // who signed each invite's entry, and when
     for (const r of ws.db.selectObjects("select body from control")) {
       const b = wire.decode(r.body as Bytes);
-      if (b.type === "invite") made.set(wire.hex(b.invite_id as Bytes), b.time as number);
+      if (b.type === "invite") made.set(wire.hex(b.invite_id as Bytes), { by: wire.hex(b.signer as Bytes), at: b.time });
     }
-    let waiting = new Set<string>();
-    if (earner) {
-      const requests = await this.get(`workspaces/${uuid(ws.id)}/join-requests`).then((r) => r.requests, () => []); // offline: none shown
-      waiting = new Set(requests.map((r: Json) => wire.hex(f.uuidBytes(r.invite_id))));
-    }
+    const requests = await this.get(`workspaces/${uuid(ws.id)}/join-requests`).then((r) => r.requests, () => []); // offline: none shown
+    const waiting = new Set<string>(requests.map((r: Json) => wire.hex(f.uuidBytes(r.invite_id))));
     return open
       .filter(([id, i]) => Date.now() <= i.expires || waiting.has(id))
-      .map(([id, i]) => ({ id, role: i.role, roleName: this.roleName(ws, i.role), by: i.by, madeAt: made.get(id) ?? null, expires: i.expires, waiting: waiting.has(id) }));
+      .map(([id, i]) => ({ id, role: i.role, roleName: this.roleName(ws, i.role), by: made.get(id)?.by ?? null, madeAt: made.get(id)?.at ?? null, expires: i.expires, waiting: waiting.has(id) }));
   }
 
   async setRole(hex: string, userId: string, role: string): Promise<void> {

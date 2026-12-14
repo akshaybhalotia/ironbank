@@ -54,7 +54,6 @@ class Invite:
     role: str
     expires: int
     invite_pk: bytes  # signs the join request; only the link holds its secret
-    by: bytes  # the member who made it, who may cancel it even if no longer an earner
     used: bool = False  # taken by a join, or cancelled
 
 
@@ -194,6 +193,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
     epoch, epoch_since = state.epoch, state.epoch_since
     rotation_due = state.rotation_due or kind in ("remove", "leave", "replace-keys")
     personal = state.kind == "personal"
+    off_earner = False  # a role entry moved an earner off earner
 
     def require_earner():
         if signer_member.role != "earner":
@@ -207,15 +207,14 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         role = _valid_role(state, _text(body, "role", 40))
         if personal and role != "viewer":
             raise Invalid("personal_viewers_only", "a personal workspace only takes viewers")
-        invites[invite_id] = Invite(role=role, expires=_int(body, "expires"), invite_pk=_bytes(body, "invite_pk"), by=signer)
+        invites[invite_id] = Invite(role=role, expires=_int(body, "expires"), invite_pk=_bytes(body, "invite_pk"))
 
     elif kind == "cancel-invite":
         invite_id = _bytes(body, "invite_id", 16)
         invite = invites.get(invite_id)
         if not invite or invite.used:
             raise Invalid("invite_unusable", "invite missing, used or cancelled")
-        if invite.by != signer:
-            require_earner()  # earners cancel any invite; whoever made one, their own
+        require_earner()
         invites[invite_id] = replace(invite, used=True)
 
     elif kind == "join":
@@ -243,6 +242,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         role = _valid_role(state, _text(body, "role", 40))
         if personal and role != ("earner" if member == state.owner else "viewer"):
             raise Invalid("personal_viewers_only", "in a personal workspace the owner is the earner and everyone else a viewer")
+        off_earner = members[member].role == "earner" and role != "earner"
         members[member] = replace(members[member], role=role)
 
     elif kind == "define-role":
@@ -307,9 +307,9 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
     else:
         raise Invalid("unknown_type", "unknown control entry type")
 
-    # protocol.md, Inviting someone: these cancel every open invite. Whoever left, or holds a lost device or the replaced
-    # keys, may have its link.
-    if kind in ("remove", "leave", "replace-keys") or (kind == "revoke-device" and body["lost"]):
+    # protocol.md, Inviting someone: these cancel every open invite. Whoever left or stopped being an earner, or holds a
+    # lost device or the replaced keys, may have its link.
+    if off_earner or kind in ("remove", "leave", "replace-keys") or (kind == "revoke-device" and body["lost"]):
         invites = {i: replace(v, used=True) for i, v in invites.items()}
 
     new = replace(

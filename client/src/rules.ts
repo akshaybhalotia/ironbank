@@ -32,8 +32,8 @@ export class NewerRules extends Error {}
 type Member = { role: string; identityPk: Bytes; exchangePk: Bytes; active: boolean };
 type DeviceCert = { userId: string; signPk: Bytes; exchangePk: Bytes; notifyPk: Bytes; name: string; revoked: boolean };
 // nameBox isn't needed for verdicts; devices keep it to show role names.
-// used: taken by a join, or cancelled. by: the member who made it, who may cancel it even if no longer an earner.
-export type Invite = { role: string; expires: number; used: boolean; invitePk: Bytes; by: string };
+// used: taken by a join, or cancelled.
+export type Invite = { role: string; expires: number; used: boolean; invitePk: Bytes };
 type Role = { scopes: Set<string>; nameBox: Bytes };
 
 // Ids are hex strings in maps. Custom roles are named by their id's hex, as on the server.
@@ -200,6 +200,7 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
   let epochSince = state.epochSince;
   let rotationDue = state.rotationDue || kind === "remove" || kind === "leave" || kind === "replace-keys";
   const personal = state.kind === "personal";
+  let offEarner = false; // a role entry moved an earner off earner
 
   const requireEarner = () => {
     if (signerMember.role !== "earner") throw new Invalid("earners_only", "only an earner can do this");
@@ -211,12 +212,12 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
     if (invites.has(inviteId)) throw new Invalid("duplicate_id", "invite id already used");
     const role = validRole(state, text(body, "role", 40));
     if (personal && role !== "viewer") throw new Invalid("personal_viewers_only", "a personal workspace only takes viewers");
-    invites.set(inviteId, { role, expires: int(body, "expires"), used: false, invitePk: bytes(body, "invite_pk"), by: signer });
+    invites.set(inviteId, { role, expires: int(body, "expires"), used: false, invitePk: bytes(body, "invite_pk") });
   } else if (kind === "cancel-invite") {
     const inviteId = wire.hex(bytes(body, "invite_id", 16));
     const invite = invites.get(inviteId);
     if (!invite || invite.used) throw new Invalid("invite_unusable", "invite missing, used or cancelled");
-    if (invite.by !== signer) requireEarner(); // earners cancel any invite; whoever made one, their own
+    requireEarner();
     invites.set(inviteId, { ...invite, used: true });
   } else if (kind === "join") {
     requireEarner();
@@ -241,6 +242,7 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
       throw new Invalid("personal_viewers_only", "in a personal workspace the owner is the earner and everyone else a viewer");
     }
     members.set(member, { ...current, role });
+    offEarner = current.role === "earner" && role !== "earner";
   } else if (kind === "define-role") {
     requireEarner();
     const roleId = wire.hex(bytes(body, "role_id", 16));
@@ -292,9 +294,9 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
     throw new Invalid("unknown_type", "unknown control entry type");
   }
 
-  // protocol.md, Inviting someone: these cancel every open invite. Whoever left, or holds a lost device or the replaced
-  // keys, may have its link.
-  if (kind === "remove" || kind === "leave" || kind === "replace-keys" || (kind === "revoke-device" && get(body, "lost") === true)) {
+  // protocol.md, Inviting someone: these cancel every open invite. Whoever left or stopped being an earner, or holds a
+  // lost device or the replaced keys, may have its link.
+  if (offEarner || kind === "remove" || kind === "leave" || kind === "replace-keys" || (kind === "revoke-device" && get(body, "lost") === true)) {
     for (const [id, invite] of invites) invites.set(id, { ...invite, used: true });
   }
 
