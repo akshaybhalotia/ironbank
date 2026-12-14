@@ -256,6 +256,11 @@ class HouseholdTests(TestCase):
         self.assertEqual(r.json()["error"], "reauth_required", "a rotation nobody's leaving made due is a sensitive action (D6)")
         self.earner.prev[self.ws] = prev
 
+    def test_a_type_that_isnt_text_is_refused_not_a_crash(self):
+        stale_reauth(self.ce)
+        r = self.append(self.ce, self.earner.control(self.ws, ["rotate"]))
+        self.assertEqual((r.status_code, r.json()["reason"]), (409, "unknown_type"))
+
     def test_leaving_needs_a_fresh_password_check(self):
         self.admit("viewer")
         self.joiner.prev[self.ws] = self.earner.prev[self.ws]
