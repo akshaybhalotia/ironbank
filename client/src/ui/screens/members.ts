@@ -107,7 +107,7 @@ function leaveSheet(app: App, open: number): void {
     app.closeSheet();
     await app.refresh();
     app.go("/");
-  });
+  }, `Leaving ${name} needs your password.`);
   app.openSheet(() => html`<h2 class="title small">Leave ${name}?</h2>
     <p>${name} goes from all your devices, and you won't see anything added to it after. To come back, you'd need a new invite.</p>
     ${open ? html`<p class="dim">${name}'s open invites are cancelled, since you may have seen the links.</p>` : nothing}

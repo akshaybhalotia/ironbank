@@ -256,6 +256,13 @@ class HouseholdTests(TestCase):
         self.assertEqual(r.json()["error"], "reauth_required", "a rotation nobody's leaving made due is a sensitive action (D6)")
         self.earner.prev[self.ws] = prev
 
+    def test_leaving_needs_a_fresh_password_check(self):
+        self.admit("viewer")
+        self.joiner.prev[self.ws] = self.earner.prev[self.ws]
+        stale_reauth(self.cj)
+        r = self.append(self.cj, self.joiner.control(self.ws, "leave"))
+        self.assertEqual(r.json()["error"], "reauth_required", "a thief with an unlocked phone can't make you leave (D6)")
+
     def test_last_earner_cannot_leave(self):
         r = self.append(self.ce, self.earner.control(self.ws, "leave"))
         self.assertIn("at least one earner", r.json()["message"])
