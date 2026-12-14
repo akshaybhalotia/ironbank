@@ -12,7 +12,6 @@ from .models import Device, Pairing
 from .views import require_recent_reauth
 
 
-
 def current_device(request) -> Device:
     device = Device.objects.filter(id=request.session.get("device_id"), user=request.user, revoked_at__isnull=True).first()
     if not device:

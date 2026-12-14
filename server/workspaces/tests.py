@@ -258,7 +258,7 @@ class HouseholdTests(TestCase):
 
     def test_a_type_that_isnt_text_is_refused_not_a_crash(self):
         stale_reauth(self.ce)
-        r = self.append(self.ce, self.earner.control(self.ws, ["rotate"]))
+        r = self.append(self.ce, self.earner.control(self.ws, ["rotate"]))  # ty: ignore[invalid-argument-type]: malformed on purpose
         self.assertEqual((r.status_code, r.json()["reason"]), (409, "unknown_type"))
 
     def test_leaving_needs_a_fresh_password_check(self):
@@ -411,7 +411,9 @@ class HouseholdTests(TestCase):
         self.assertEqual(LogEntry.objects.filter(workspace_id=self.ws, entity_id=entry).count(), 4)
         profile = self.earner.user_id  # a profile's id is its member's user id
         self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "create", "profile", profile)), [])
-        self.assertEqual(self.alerts(lambda: send(self.cj, self.joiner, "update", entity_id=profile)), [], "not an entry of theirs")
+        self.assertEqual(
+            self.alerts(lambda: send(self.cj, self.joiner, "update", entity_id=profile)), [], "not an entry of theirs"
+        )
 
     def test_revoked_device_cannot_write(self):
         self.admit("spender")

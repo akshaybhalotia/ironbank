@@ -33,7 +33,12 @@ def _alert_entry_owner(workspace, state, row, env) -> None:
     """Someone changed or deleted another member's entry: tell whoever added it, without saying which."""
     if env.get("entity_type") not in ENTRY_TYPES or env.get("action") not in ("update", "delete"):
         return
-    first = LogEntry.objects.filter(workspace=workspace, entity_id=row.entity_id).order_by("seq").values_list("author", "body").first()
+    first = (
+        LogEntry.objects.filter(workspace=workspace, entity_id=row.entity_id)
+        .order_by("seq")
+        .values_list("author", "body")
+        .first()
+    )
     if not first:
         return
     owner, body = first
@@ -109,7 +114,9 @@ def _sync_memberships(workspace: Workspace, state: projection.State):
         )
 
 
-def _side_effects(workspace: Workspace, before: projection.State, state: projection.State, bodies: list[dict], device: str | None):
+def _side_effects(
+    workspace: Workspace, before: projection.State, state: projection.State, bodies: list[dict], device: str | None
+):
     """Server bookkeeping that follows from control entries (their decoded bodies), and the alerts the server can send
     about them. `before` and `state` are before and after the entries; `device` sent them."""
     # Invites the entries cancelled (projection.py decides which), so nobody waiting on them can be let in any more.
