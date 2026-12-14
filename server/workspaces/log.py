@@ -15,6 +15,9 @@ from push import alerts
 from . import projection
 from .models import JoinRequest, LogEntry, Membership, QueuedChange, Workspace, WrappedKey
 
+# Kinds whose changes count as someone's entry: changing or deleting another member's sends them an alert.
+ENTRY_TYPES = ("transfer", "income")
+
 
 @dataclass
 class Incoming:
@@ -24,6 +27,17 @@ class Incoming:
     nonce: bytes | None = None
     ciphertext: bytes | None = None
     queued: bool = False  # a recurring occurrence released by the server: no device_seq
+
+
+def _alert_entry_owner(workspace, state, row, env) -> None:
+    """Someone changed or deleted another member's entry: tell whoever added it, without saying which."""
+    if env.get("entity_type") not in ENTRY_TYPES or env.get("action") not in ("update", "delete"):
+        return
+    first = LogEntry.objects.filter(workspace=workspace, entity_id=row.entity_id).order_by("seq").values_list("author", flat=True)
+    owner = first.first()
+    member = state.members.get(owner.bytes) if owner else None
+    if owner and owner != row.author and member and member.active:
+        alerts.after_commit("entry-deleted" if env["action"] == "delete" else "entry-changed", [owner])
 
 
 def incoming(data) -> Incoming:
@@ -237,6 +251,7 @@ def append(
                     row.change_id = uuid.UUID(bytes=change.change_id)
                     row.author, row.device_id = uuid.UUID(bytes=change.author), uuid.UUID(bytes=change.device_id)
                     row.device_seq = change.device_seq
+                    row.entity_id = uuid.UUID(bytes=env_fields["entity_id"])
                 else:
                     raise projection.Invalid("malformed", "unknown entry kind")
             except projection.Invalid as err:
@@ -249,6 +264,8 @@ def append(
                 raise Rejected(i, "change already received", "replayed")
             row.save()
             seqs.append(seq)
+            if e.kind == LogEntry.CHANGE:
+                _alert_entry_owner(workspace, state, row, env_fields)
         workspace.last_seq = seq
         workspace.save(update_fields=["last_seq"])
         if bodies:  # only control entries change membership

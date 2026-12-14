@@ -28,12 +28,14 @@ class LogEntry(models.Model):
     author = models.UUIDField(null=True)
     device_id = models.UUIDField(null=True)
     device_seq = models.PositiveBigIntegerField(null=True)
+    entity_id = models.UUIDField(null=True)  # a change's: its first change names who added it, for alerts
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["workspace", "seq"], name="one_entry_per_seq")]
         indexes = [
             models.Index(fields=["workspace", "kind", "seq"]),
             models.Index(fields=["workspace", "device_id", "device_seq"]),
+            models.Index(fields=["workspace", "entity_id", "seq"]),
         ]
 
 
