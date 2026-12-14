@@ -1,7 +1,7 @@
 // Content rules (rule 4): each change judged by the rules version it carries.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RULES_VERSION, contentProblem, type Existing } from "../src/content.ts";
+import { RULES_VERSION, contentProblem, effects, type Context, type Existing } from "../src/content.ts";
 import type { Fields } from "../src/wire.ts";
 
 const WS = "00".repeat(16);
@@ -76,4 +76,108 @@ test("a deleted account takes no more changes, and your own type needs its name"
   assert.equal(check("account", "create", { ...account, type: "own" }), "missing_field");
   assert.equal(check("account", "update", { type: "own" }, { ...there, fields: account }), "missing_field");
   assert.equal(check("account", "update", { type: "own" }, { ...there, fields: { ...account, own_type: "Gold" } }), null, "named in an earlier change");
+});
+
+// --- version 3: transfers and income, judged against the accounts as each change finds them -------------------
+
+const acct = (n: number) => new Uint8Array(16).fill(n);
+const [SAV, CASH, TRAVEL, OLD, GONE, ME, LEFT] = [1, 2, 3, 4, 5, 6, 7].map(acct);
+const ACCOUNTS = new Map<number, { fields: Fields; deleted: boolean }>([
+  [1, { fields: account, deleted: false }],
+  [2, { fields: { ...account, name: "Cash in hand", type: "cash" }, deleted: false }],
+  [3, { fields: { ...account, name: "Travel card", currency: "USD" }, deleted: false }],
+  [4, { fields: { ...account, name: "Old savings", opening: 0, closed: true }, deleted: false }],
+  [5, { fields: account, deleted: true }],
+]);
+// entries: [account, amount, date] already on the books.
+function ctx(entries: [Uint8Array, number, string][] = []): Context {
+  const on = (a: Uint8Array) => entries.filter(([x]) => x[0] === a[0]);
+  return {
+    account: (id) => ACCOUNTS.get(id[0]) ?? null,
+    moved: (a) => on(a).reduce((s, [, n]) => s + n, 0),
+    firstEntry: (a) => on(a).map(([, , d]) => d).sort()[0] ?? null,
+    isMember: (u) => u[0] === ME[0],
+  };
+}
+const v3 = (type: string, action: string, payload: Fields, existing: Existing = none, c = ctx(), rules = RULES_VERSION, entity = ID) =>
+  contentProblem(WS, type, entity, action, payload, existing, rules, c);
+const SAV_HEX = "01".repeat(16);
+
+const transfer: Fields = { from: SAV, to: CASH, amount: 150000, date: "2026-12-13", note: "For the week" };
+const income: Fields = { account: SAV, amount: 8500000, kind: "salary", whose: ME, date: "2026-12-09" };
+
+test("a transfer: between two open accounts, from their starting day, one amount for one currency", () => {
+  assert.equal(v3("transfer", "create", transfer), null);
+  assert.equal(v3("transfer", "create", { ...transfer, note: "" }), null, "a note can be empty");
+  assert.equal(v3("transfer", "create", { ...transfer, note: "वेतन 🙂".repeat(28) + "ab" }), null, "200 code points, any script");
+  assert.equal(v3("transfer", "create", { ...transfer, note: "x".repeat(201) }), "bad_field");
+  assert.equal(v3("transfer", "create", { ...transfer, to: SAV }), "same_account");
+  assert.equal(v3("transfer", "create", { ...transfer, amount_to: 150000 }), "bad_field", "nothing is converted");
+  assert.equal(v3("transfer", "create", { ...transfer, to: TRAVEL }), "missing_field", "two currencies: both amounts");
+  assert.equal(v3("transfer", "create", { ...transfer, to: TRAVEL, amount_to: 20000 }), null);
+  assert.equal(v3("transfer", "create", { ...transfer, date: "2026-11-30" }), "before_start");
+  assert.equal(v3("transfer", "create", { ...transfer, date: "2026-12-01" }), null, "the starting day itself counts");
+  assert.equal(v3("transfer", "create", { ...transfer, to: OLD }), "account_closed");
+  assert.equal(v3("transfer", "create", { ...transfer, to: GONE }), "no_account");
+  assert.equal(v3("transfer", "create", { ...transfer, to: acct(9) }), "no_account");
+  for (const [name, value] of [["amount", 0], ["amount", -5], ["amount", 1.5], ["from", new Uint8Array(15)], ["date", "13 Dec"], ["fee", 1]] as const) {
+    assert.equal(v3("transfer", "create", { ...transfer, [name]: value }), "bad_field", `${name}: ${value}`);
+  }
+  for (const name of ["from", "to", "amount", "date"]) {
+    const { [name]: _, ...rest } = transfer;
+    assert.equal(v3("transfer", "create", rest), "missing_field", name);
+  }
+});
+
+test("a change carrying version 2 knows no transfers or income", () => {
+  assert.equal(v3("transfer", "create", transfer, none, ctx(), 2), "unknown_entity_type");
+  assert.equal(v3("income", "create", income, none, ctx(), 2), "unknown_entity_type");
+});
+
+test("an entry is checked as the change leaves it, and an entry on a closed account can't change", () => {
+  const existing = { ...there, fields: transfer };
+  assert.equal(v3("transfer", "update", { note: "Groceries" }, existing), null);
+  assert.equal(v3("transfer", "update", { to: TRAVEL }, existing), "missing_field", "moved to another currency: a second amount");
+  assert.equal(v3("transfer", "update", { to: TRAVEL, amount_to: 20000 }, existing), null);
+  const twoCurrencies = { ...there, fields: { ...transfer, to: TRAVEL, amount_to: 20000 } };
+  assert.equal(v3("transfer", "update", { to: CASH }, twoCurrencies), "bad_field", "back to one currency, the second amount must go");
+  assert.equal(v3("transfer", "update", { to: CASH, amount_to: 0 }, twoCurrencies), null);
+  const onClosed = { ...there, fields: { ...transfer, to: OLD } };
+  assert.equal(v3("transfer", "update", { note: "x" }, onClosed), "account_closed");
+  assert.equal(v3("transfer", "update", { to: CASH }, onClosed), "account_closed", "not even moving it off");
+  assert.equal(v3("transfer", "delete", {}, onClosed), "account_closed");
+  assert.equal(v3("transfer", "delete", {}, existing), null);
+  assert.equal(v3("transfer", "delete", {}, none), "no_such_entity");
+});
+
+test("income: into an open account, whose is a member when it's set", () => {
+  assert.equal(v3("income", "create", income), null);
+  assert.equal(v3("income", "create", { ...income, whose: LEFT }), "not_member");
+  assert.equal(v3("income", "create", { ...income, kind: "bonus" }), "bad_field");
+  assert.equal(v3("income", "create", { ...income, account: OLD }), "account_closed");
+  const theirs = { ...there, fields: { ...income, whose: LEFT } };
+  assert.equal(v3("income", "update", { amount: 9000000 }, theirs), null, "a member who has since left keeps their income");
+  assert.equal(v3("income", "update", { whose: LEFT }, theirs), "not_member", "but can't be named again");
+});
+
+test("account rules that depend on entries hold whatever version a change carries", () => {
+  const entries = ctx([[SAV, -150000, "2026-12-13"], [SAV, 150000, "2026-12-14"]]);
+  const sav = { ...there, fields: account };
+  for (const rules of [2, 3]) {
+    assert.equal(v3("account", "delete", {}, sav, entries, rules, SAV_HEX), "has_entries", `version ${rules}`);
+    assert.equal(v3("account", "delete", {}, sav, ctx(), rules, SAV_HEX), null, `no entries, version ${rules}`);
+    assert.equal(v3("account", "update", { opened: "2026-12-14" }, sav, entries, rules, SAV_HEX), "has_entries", `starting day past an entry, version ${rules}`);
+    assert.equal(v3("account", "update", { opened: "2026-12-13" }, sav, entries, rules, SAV_HEX), null, `on the first entry's day, version ${rules}`);
+    const zeroStart = { ...there, fields: { ...account, opening: 0 } };
+    assert.equal(v3("account", "update", { closed: true }, zeroStart, ctx([[SAV, 5000, "2026-12-13"]]), rules, SAV_HEX), "not_zero", `the whole balance, version ${rules}`);
+    assert.equal(v3("account", "update", { closed: true }, { ...there, fields: { ...account, opening: 150000 } }, ctx([[SAV, -150000, "2026-12-13"]]), rules, SAV_HEX), null, `moved out to zero, version ${rules}`);
+  }
+});
+
+test("what an entry adds to each account", () => {
+  assert.deepEqual(effects("transfer", transfer), [[SAV, -150000], [CASH, 150000]]);
+  assert.deepEqual(effects("transfer", { ...transfer, to: TRAVEL, amount_to: 20000 }), [[SAV, -150000], [TRAVEL, 20000]]);
+  assert.deepEqual(effects("transfer", { ...transfer, amount_to: 0 }), [[SAV, -150000], [CASH, 150000]]);
+  assert.deepEqual(effects("income", income), [[SAV, 8500000]]);
+  assert.deepEqual(effects("account", account), []);
 });

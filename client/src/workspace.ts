@@ -4,7 +4,7 @@
 import * as wire from "./wire.ts";
 import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
-import { RULES_VERSION, contentProblem, type Existing } from "./content.ts";
+import { RULES_VERSION, contentProblem, effects, type Context, type Existing } from "./content.ts";
 import type { Db } from "./storage.ts";
 
 const { sodium } = wire;
@@ -48,6 +48,10 @@ export const signControl = (body: Bytes, sk: Bytes): Entry & { kind: "control" }
 
 // One of this user's changes that didn't count, though the server was right to store it.
 export type Attention = { seq: number; code: string; entityType: string; entityId: Bytes; action: string; payload: Bytes | null; clientTime: number };
+
+// An accepted change by someone else to an entry this user added.
+export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number };
+export const ENTRY_TYPES = ["transfer", "income"];
 
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
 
@@ -129,9 +133,10 @@ export class Workspace {
   // Apply a page of entries in one transaction. Returns this user's changes that didn't take effect, except those the
   // server should have refused (they're among serverProblems), and the control entries applied, for notifications.
   // Throws a StopApplying after saving everything before it.
-  apply(entries: ServerEntry[], me: Me): { attention: Attention[]; control: { seq: number; body: wire.Fields }[] } {
+  apply(entries: ServerEntry[], me: Me): { attention: Attention[]; control: { seq: number; body: wire.Fields }[]; touched: Touched[] } {
     const attention: Attention[] = [];
     const control: { seq: number; body: wire.Fields }[] = [];
+    const touched: Touched[] = [];
     let stop = null as Error | null;
     const before = { state: this.state, appliedSeq: this.appliedSeq, deviceSeqs: new Map(this.deviceSeqs) };
     try {
@@ -151,6 +156,8 @@ export class Workspace {
                   payload: v.payload ?? null, clientTime: v.env.client_time as number,
                 });
               }
+              const t = v.env && v.code === "accept" ? this.touchedMine(e.seq, v.env, me) : null;
+              if (t) touched.push(t);
             }
           } catch (err) {
             if (err instanceof StopApplying) {
@@ -172,7 +179,22 @@ export class Workspace {
       throw err;
     }
     if (stop) throw stop;
-    return { attention, control };
+    return { attention, control, touched };
+  }
+
+  // Someone else changed or deleted an entry this user added (build.md, Step 2: "your entry").
+  private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
+    const type = env.entity_type as string;
+    if (!ENTRY_TYPES.includes(type) || env.action === "create" || wire.equal(env.author as Bytes, me.userId)) return null;
+    const made = this.creator(type, env.entity_id as Bytes);
+    if (!made || !wire.equal(made.author, me.userId)) return null;
+    return { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number };
+  }
+
+  // Who added an entity, and when, from its accepted create.
+  creator(type: string, id: Bytes): { author: Bytes; at: number; seq: number } | null {
+    const r = this.db.selectObject("select author, client_time, seq from changes where entity_type = ? and entity_id = ? and action = 'create' and verdict = 'accept' order by seq limit 1", [type, id]);
+    return r ? { author: r.author as Bytes, at: r.client_time as number, seq: r.seq as number } : null;
   }
 
   private applyControl(e: ServerEntry): wire.Fields {
@@ -247,7 +269,7 @@ export class Workspace {
     const type = env.entity_type as string;
     const entityId = env.entity_id as Bytes;
     const existing = this.existing(type, entityId);
-    const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, existing, env.rules as number);
+    const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, existing, env.rules as number, this.context());
     if (problem) return record(problem, env, plain);
 
     if (env.action === "create") {
@@ -298,6 +320,22 @@ export class Workspace {
   entities(type: string): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
     const rows = this.db.selectObjects("select entity_id from entities where entity_type = ? and deleted = 0 order by created_seq", [type]);
     return rows.map((r) => ({ id: r.entity_id as Bytes, ...this.entity(type, r.entity_id as Bytes)! }));
+  }
+
+  // Live transfers and income, oldest first.
+  liveEntries(): { type: string; id: Bytes; fields: wire.Fields }[] {
+    return ENTRY_TYPES.flatMap((type) => this.entities(type).map((e) => ({ type, ...e })));
+  }
+
+  // ponytail: every question reads all live entries; a running total per account if workspaces grow large.
+  context(): Context {
+    const on = (a: Bytes) => this.liveEntries().flatMap((e) => effects(e.type, e.fields).filter(([x]) => wire.equal(x, a)).map(([, n]) => ({ n, date: e.fields.date as string })));
+    return {
+      account: (id) => this.entity("account", id),
+      moved: (a) => on(a).reduce((sum, x) => sum + x.n, 0),
+      firstEntry: (a) => on(a).map((x) => x.date).sort()[0] ?? null,
+      isMember: (u) => this.state.members.get(wire.hex(u))?.active === true,
+    };
   }
 
   // Changes the server stored but that broke rules 1-3: it misbehaved (protocol.md, Detecting tampering).
