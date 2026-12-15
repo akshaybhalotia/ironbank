@@ -2,7 +2,7 @@
 // face-or-fingerprint passkey's answer, checked against the public key kept when the lock was set up.
 export const b64 = (b: ArrayBuffer | Uint8Array): string => btoa(String.fromCharCode(...new Uint8Array(b)));
 export const unb64 = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s), (c) => c.charCodeAt(0));
-const b64url = (b: Uint8Array) => b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+export const b64url = (b: Uint8Array) => b64(b).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 
 // PBKDF2, 200,000 rounds: a screen lock's PIN, not a key to anything.
 export async function pinHash(pin: string, salt: Uint8Array<ArrayBuffer>): Promise<string> {

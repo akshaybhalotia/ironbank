@@ -2,7 +2,7 @@
 // reopening and deleting one, picking a currency, and the workspace's main currency (build.md, Step 2).
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json, loadOnce, sentence } from "../util.ts";
+import { call, day, error, type Json, loadOnce, marked, sentence } from "../util.ts";
 import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addList, entrySheet, isEarner, may, mayAdd, meHex } from "./entries.ts";
@@ -453,10 +453,6 @@ function pickCurrency(app: App, done: (c: string) => void, back: () => void): vo
   const all = currencies().map((c) => ({ c, name: cap(currencyName(c)), symbol: currencySymbol(c) }));
   const main = app.workspace?.currency;
   const v = { q: "" };
-  const marked = (text: string, q: string) => {
-    const i = text.toLowerCase().indexOf(q.trim().toLowerCase());
-    return q.trim() && i >= 0 ? html`${text.slice(0, i)}<mark>${text.slice(i, i + q.trim().length)}</mark>${text.slice(i + q.trim().length)}` : text;
-  };
   app.openSheet(() => {
     const q = v.q;
     const ranked = q.trim()

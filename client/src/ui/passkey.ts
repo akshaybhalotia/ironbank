@@ -1,9 +1,10 @@
 // The browser's passkey prompts, on the page (workers can't run them). Options come from the server through the
 // engine as JSON, with bytes in base64url; the results go back the same way.
 import type { Json } from "./util.ts";
+import { b64url } from "./pin.ts";
 
 const bytes = (s: string): Uint8Array<ArrayBuffer> => Uint8Array.from(atob(s.replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
-const text = (b: ArrayBuffer | null): string | null => (b ? btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "") : null);
+const text = (b: ArrayBuffer | null): string | null => (b ? b64url(new Uint8Array(b)) : null);
 
 export const passkeysWork = (): boolean => typeof PublicKeyCredential !== "undefined";
 

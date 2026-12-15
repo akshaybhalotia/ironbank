@@ -3,7 +3,7 @@
 // exact matches, then word starts, then the rest, newest first in each. It all runs on the device.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, error, type Json, loadOnce, sentence } from "../util.ts";
+import { call, error, type Json, loadOnce, marked, sentence } from "../util.ts";
 import { dayLabel, incomeKind, initial, isPreset, isoDay, matchRank, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
 import { currencyName, formatAmount } from "../../money.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
@@ -109,11 +109,6 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
 }
 
 // Underlines what was searched for, as Currency does.
-function marked(text: string, q: string): TemplateResult | string {
-  const i = q ? text.toLowerCase().indexOf(q.toLowerCase()) : -1;
-  return i >= 0 ? html`${text.slice(0, i)}<mark>${text.slice(i, i + q.length)}</mark>${text.slice(i + q.length)}` : text;
-}
-
 const money = (units: number, a: Json | undefined) => (a ? formatAmount(units, a.currency, a.minor) : "");
 
 // A row's words: the entry first, then what happened to it and who did it.
