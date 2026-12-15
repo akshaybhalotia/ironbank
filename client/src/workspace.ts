@@ -341,10 +341,10 @@ export class Workspace {
     return { fields, deleted: !!row.deleted, conflict: !!row.conflict };
   }
 
-  // When a field was last set: its change's own time, as the author's device gave it.
-  fieldTime(type: string, id: Bytes, field: string): number | null {
-    const t = this.db.selectValue("select c.client_time from fields f join changes c on c.seq = f.seq where f.entity_type = ? and f.entity_id = ? and f.field = ?", [type, id, field]);
-    return (t as number) ?? null;
+  // Who last set a field, and when: its change's own time, as the author's device gave it.
+  fieldChange(type: string, id: Bytes, field: string): { author: Bytes; at: number } | null {
+    const r = this.db.selectObject("select c.author, c.client_time from fields f join changes c on c.seq = f.seq where f.entity_type = ? and f.entity_id = ? and f.field = ?", [type, id, field]);
+    return r ? { author: r.author as Bytes, at: r.client_time as number } : null;
   }
 
   // Every entity of a type that isn't deleted, oldest first.

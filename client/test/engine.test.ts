@@ -631,6 +631,10 @@ test("reconciling: a first reconcile, the next one's starting point, changed sin
   assert.equal(view.base, 20600000, "and the next reconcile counts the change");
   assert.deepEqual(view.changed.map((c: any) => [c.change, c.id, c.was, c.now, c.by]), [["edited", salary, 8500000, 8600000, me]], "and names it");
   assert.equal(view.changedTotal, 100000);
+  await e.editAccount(ws, savings, { opening: 12100000 });
+  view = await e.reconcileView(ws, savings);
+  assert.deepEqual(view.changed.filter((c: any) => c.change === "opening").map((c: any) => [c.was, c.now, c.by]), [[12000000, 12100000, me]], "a changed starting balance names who changed it");
+  await e.editAccount(ws, savings, { opening: 12000000 });
 
   const corr = await e.addEntry(ws, "correction", { account: cash, amount: 4000, date: "2026-12-14" });
   await e.saveReconcile(ws, cash, { date: "2026-12-14", balance: 154000, ticked: [t, corr] });

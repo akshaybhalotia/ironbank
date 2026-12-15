@@ -1085,7 +1085,7 @@ export class Engine {
     for (const e of live) for (const [a, n] of effects(e.type, e.fields)) moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
     return ws.entities("account").map(({ id, fields: a }) => {
       const side: Side = owes(a.type as string, a.owed === true) ? "owed" : "held";
-      const closedAt = a.closed === true ? ws.fieldTime("account", id, "closed") : null;
+      const closedAt = a.closed === true ? (ws.fieldChange("account", id, "closed")?.at ?? null) : null;
       const k = wire.hex(id);
       const r = this.reconciled(ws, id, a.opening as number, live, reconciles);
       return {
@@ -1161,9 +1161,8 @@ export class Engine {
     const opening = (s: number) => ws.fieldsAt("account", account, s).fields.opening as number;
     const nowOpening = ws.entity("account", account)!.fields.opening as number;
     if (opening(seq) !== nowOpening) {
-      const c = ws.db.selectObjects("select author, client_time, payload from changes where entity_type = 'account' and entity_id = ? and verdict = 'accept' and seq > ? order by seq desc", [account, seq])
-        .find((row) => "opening" in wire.decode(row.payload as Bytes));
-      out.push({ change: "opening", was: opening(seq), now: nowOpening, by: c ? wire.hex(c.author as Bytes) : null, at: (c?.client_time as number) ?? null });
+      const c = ws.fieldChange("account", account, "opening"); // set after seq: it differs from then
+      out.push({ change: "opening", was: opening(seq), now: nowOpening, by: c ? wire.hex(c.author) : null, at: c?.at ?? null });
     }
     return out;
   }
