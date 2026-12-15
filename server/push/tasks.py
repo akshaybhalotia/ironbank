@@ -26,12 +26,3 @@ def send_due_reminders(batch: int = 200) -> int:
             send.to_user(reminder.recipient_id, payload(reminder))
             sent += 1
     return sent
-
-
-@shared_task
-def nudge_earners(workspace_id: str):
-    """Someone is waiting to join: tell the workspace's earners, without naming anyone (protocol.md, D9)."""
-    for user_id in Membership.objects.filter(workspace_id=workspace_id, active=True, role="earner").values_list(
-        "user_id", flat=True
-    ):
-        send.to_user(user_id, {"t": "join-waiting"})

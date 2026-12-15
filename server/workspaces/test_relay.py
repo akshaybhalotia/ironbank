@@ -124,7 +124,7 @@ class JoinFlowTests(TestCase):
         with self.captureOnCommitCallbacks(execute=True):
             r = post(self.ci, f"workspaces/{self.ws}/invites/{self.invite_id}/request", {"proof": wire.b64e(proof)})
         self.assertEqual(r.json(), {"status": "waiting"})
-        to_user.assert_called_once_with(self.earner.user_id, {"t": "join-waiting"})
+        to_user.assert_called_once_with(str(self.earner.user_id), {"t": "join-waiting"}, except_device=None)
 
         waiting = self.ce.get(f"/api/v1/workspaces/{self.ws}/join-requests").json()["requests"]
         self.assertEqual(len(waiting), 1)

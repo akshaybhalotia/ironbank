@@ -16,7 +16,7 @@ from accounts.models import Device
 from accounts.views import recently_reauthed, require_recent_reauth
 from ironbank import live, wire
 from ironbank.http import ApiError, api, error_response, field, from_ms
-from push.tasks import nudge_earners
+from push import alerts
 
 from . import log as wslog
 from . import projection
@@ -265,7 +265,8 @@ def join_request(request, workspace_id, invite_id):
         )
     except IntegrityError as err:
         raise ApiError(409, "already_requested", "Someone has already used this invite.") from err
-    transaction.on_commit(lambda: nudge_earners.delay(str(workspace.id)))
+    earners = Membership.objects.filter(workspace=workspace, active=True, role="earner").values_list("user_id", flat=True)
+    alerts.after_commit("join-waiting", earners)  # tell the earners, without naming anyone (protocol.md, D9)
     return {"status": JoinRequest.WAITING}
 
 
