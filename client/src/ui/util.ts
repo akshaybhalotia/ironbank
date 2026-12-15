@@ -53,4 +53,10 @@ export function deviceName(): string {
 export const showToggle = (v: Json, app: { requestUpdate(): void }): TemplateResult =>
   html`<button type="button" class="link" @click=${() => { v.show = !v.show; app.requestUpdate(); }}>${v.show ? "Hide" : "Show"}</button>`;
 
+// The first place text contains what was searched for, marked; the text as it is otherwise.
+export function marked(text: string, q: string): TemplateResult | string {
+  const i = text.toLowerCase().indexOf(q.trim().toLowerCase());
+  return q.trim() && i >= 0 ? html`${text.slice(0, i)}<mark>${text.slice(i, i + q.trim().length)}</mark>${text.slice(i + q.trim().length)}` : text;
+}
+
 export const error = (message: string): TemplateResult | typeof nothing => (message ? html`<p class="error" role="alert">${message}</p>` : nothing);
