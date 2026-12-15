@@ -265,9 +265,8 @@ export class Workspace {
     // Rules 1-3. A correct server never stores a change that breaks them; if one appears, skip it (it keeps its seq).
     let change: rules.Change;
     try {
-      const env = wire.decode(envelope);
-      const device = env.device_id instanceof Uint8Array ? wire.hex(env.device_id) : "";
-      change = rules.checkChange(this.state, envelope, nonce, ciphertext, wire.b64d(e.signature), e.seq, this.deviceSeqs.get(device) ?? 0, !Object.hasOwn(env, "device_seq"), RULES_VERSION);
+      const queued = !Object.hasOwn(wire.decode(envelope), "device_seq");
+      change = rules.checkChange(this.state, envelope, nonce, ciphertext, wire.b64d(e.signature), e.seq, (d) => this.deviceSeqs.get(d) ?? 0, queued, RULES_VERSION);
     } catch (err) {
       if (err instanceof rules.NewerRules) throw new UpdateApp(err.message);
       if (err instanceof rules.Invalid || err instanceof wire.WireError) return record(err instanceof rules.Invalid ? err.code : "malformed", undefined, undefined, true);

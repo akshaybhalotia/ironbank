@@ -6,6 +6,7 @@ device and the server reach the same answer. Content rules (balances, open perio
 
 import logging
 import re
+from collections.abc import Callable
 from dataclasses import dataclass, field, replace
 
 from ironbank import wire
@@ -351,7 +352,7 @@ def check_change(
     ciphertext: bytes,
     signature: bytes,
     seq: int,
-    last_device_seq: int,
+    last_device_seq: Callable[[bytes], int],
     queued: bool = False,
 ) -> Change:
     """Rules 1-3 of protocol.md "Validity" for a change at position `seq`. Rule 4 (content) is for devices."""
@@ -401,7 +402,7 @@ def check_change(
         device_seq = None
     else:
         device_seq = _int(env, "device_seq")
-        if device_seq != last_device_seq + 1:
+        if device_seq != last_device_seq(device_id) + 1:
             raise Invalid("device_seq_gap", "device_seq must go up by one")
     _int(env, "client_time")
     return Change(env, change_id, device_id, author, device_seq)
@@ -419,7 +420,6 @@ def evaluate(entries) -> list[str]:
             if e["kind"] == "control":
                 state = apply_control(state, e["body"], e["signature"], seq)
             else:
-                device = wire.decode(e["envelope"]).get("device_id", b"")
                 change = check_change(
                     state,
                     e["envelope"],
@@ -427,7 +427,7 @@ def evaluate(entries) -> list[str]:
                     e["ciphertext"],
                     e["signature"],
                     seq,
-                    last_device_seq.get(device, 0),
+                    lambda device: last_device_seq.get(device, 0),
                     queued=e.get("queued", False),
                 )
                 if change.device_seq is not None:
