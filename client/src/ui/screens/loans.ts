@@ -287,14 +287,14 @@ const unitSelect = (app: App, v: Json, k: string, label: (u: Unit) => string, ar
     ${UNITS.map((u) => html`<option value=${u} ?selected=${v[k] === u}>${label(u)}</option>`)}</select>`;
 
 // Rate, how often and tenure, with the first EMI's day; shared by the add form and "Add EMIs".
-function termsFields(app: App, v: Json, set: (k: string) => (e: Event) => void, tenure = true): TemplateResult {
+function termsFields(app: App, v: Json, set: (k: string) => (e: Event) => void): TemplateResult {
   return html`<div class="field"><span>Rate</span><span class="line"><input inputmode="decimal" aria-label="Rate, in percent" .value=${v.rate} @input=${set("rate")} placeholder="9.00">
       ${unitSelect(app, v, "rate_per", per, "The rate's period")}</span></div>
     <div class="field"><span>An EMI every</span><span class="line"><input inputmode="numeric" aria-label="An EMI every" .value=${v.every} @input=${set("every")}>
       ${unitSelect(app, v, "every_unit", (u) => (Number(v.every) === 1 ? UNIT[u][0] : UNIT[u][1]), "How often")}</span></div>
-    ${tenure ? html`<div class="field"><span>Tenure</span><span class="line"><input inputmode="numeric" aria-label="Tenure" .value=${v.tenure} @input=${set("tenure")} placeholder="5">
+    <div class="field"><span>Tenure</span><span class="line"><input inputmode="numeric" aria-label="Tenure" .value=${v.tenure} @input=${set("tenure")} placeholder="5">
       ${unitSelect(app, v, "tenure_unit", (u) => (Number(v.tenure) === 1 ? UNIT[u][0] : UNIT[u][1]), "The tenure's unit")}</span></div>
-    <label class="field"><span>First EMI</span><input type="date" .value=${v.first_emi} @input=${set("first_emi")} required></label>` : nothing}`;
+    <label class="field"><span>First EMI</span><input type="date" .value=${v.first_emi} @input=${set("first_emi")} required></label>`;
 }
 
 // The lender's EMI, once "Change" opened it, under the terms.
