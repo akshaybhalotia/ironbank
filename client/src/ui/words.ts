@@ -55,6 +55,7 @@ export const PRESETS: Record<string, string> = {
 export const KINDS: [entity: string, label: string][] = [["spend", "Spends"], ["refund", "Refunds"], ["transfer", "Transfers"]];
 export const ACTIONS: [action: string, label: string][] = [["create", "Add"], ["update", "Edit"], ["delete", "Delete"]];
 
+export const isPreset = (role: string): boolean => Object.hasOwn(PRESETS, role);
 export const roleLabel = (r: Json): string => (r.preset ? r.name.charAt(0).toUpperCase() + r.name.slice(1) : r.name);
 
 // What a role may do, in words: a preset's line, or a custom role's scopes.
@@ -142,8 +143,7 @@ export function dayLabel(ms: number, now = Date.now()): string {
   return day(ms, now);
 }
 
-const PRESET_NAMES = new Set(["earner", "spender", "viewer"]);
-const roleWord = (name: string): string => (PRESET_NAMES.has(name) ? name.charAt(0).toUpperCase() + name.slice(1) : name);
+const roleWord = (name: string): string => roleLabel({ preset: isPreset(name), name });
 
 // One notification: what it says, a second line, where tapping it goes, and that place's name.
 export type NoteRow = { what: string; meta: string; path: string; label: string };
