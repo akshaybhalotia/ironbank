@@ -161,7 +161,7 @@ export function lockSettings(app: App): TemplateResult {
   const v = app.view;
   if (v.choosing) return choosePin(app);
   const turnOn = () => app.run(async () => {
-    await call("requireRecentCheck");
+    await call("requireReauth");
     v.choosing = { pin: "" };
   }, "Turning the lock on needs your password.");
   const usePasskey = async (on: boolean) => {
@@ -179,11 +179,11 @@ export function lockSettings(app: App): TemplateResult {
   };
   const setAfter = (minutes: number) => { if (lock) store({ ...lock, after: minutes }); app.requestUpdate(); };
   const turnOff = () => app.run(async () => {
-    await call("requireRecentCheck");
+    await call("requireReauth");
     store(null);
   }, "Turning the lock off needs your password.");
   const changePin = () => app.run(async () => {
-    await call("requireRecentCheck");
+    await call("requireReauth");
     v.choosing = { pin: "" };
   }, "Changing the PIN needs your password.");
   const note = html`<p class="help">The lock covers the app on this ${deviceWord()}. It doesn't encrypt what's saved here: that's protected by the ${deviceWord()}'s own lock.</p>`;
