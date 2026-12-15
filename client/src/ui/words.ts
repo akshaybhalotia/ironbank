@@ -189,7 +189,9 @@ export const ACCOUNT_TYPES: [key: string, label: string, icon: string][] = [
 ];
 export const typeLabel = (a: Json): string => (a.type === "own" ? a.own_type ?? "Other" : ACCOUNT_TYPES.find((t) => t[0] === a.type)?.[1] ?? a.type);
 export const typeIcon = (a: Json): string => ACCOUNT_TYPES.find((t) => t[0] === a.type)?.[2] ?? "bank";
-export const owes = (type: string, owed: boolean): boolean => type === "card" || type === "loan_taken" || (type === "own" && owed);
+export { owes } from "../content.ts";
+// What turns an account's balance (signed as held) into what Books shows: owed accounts show what's owed.
+export const owedSign = (a: Json): 1 | -1 => (a.side === "owed" ? -1 : 1);
 
 // "2026-12-01", a day without a time, as "1 Dec".
 export const isoDay = (iso: string, now = Date.now()): string => day(new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getTime(), now);

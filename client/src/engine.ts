@@ -7,7 +7,7 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { ENTRY_TYPES, MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Entry, type Me, type Pending } from "./workspace.ts";
-import { RULES_VERSION, contentProblem, effects } from "./content.ts";
+import { RULES_VERSION, contentProblem, effects, owes } from "./content.ts";
 import { minorUnits, type Side } from "./money.ts";
 
 const { sodium } = wire;
@@ -1087,7 +1087,7 @@ export class Engine {
     const moved = new Map<string, number>();
     for (const e of live) for (const [a, n] of effects(e.type, e.fields)) moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
     return ws.entities("account").map(({ id, fields: a }) => {
-      const side: Side = a.type === "card" || a.type === "loan_taken" || (a.type === "own" && a.owed === true) ? "owed" : "held";
+      const side: Side = owes(a.type as string, a.owed === true) ? "owed" : "held";
       const closedAt = a.closed === true ? ws.fieldTime("account", id, "closed") : null;
       const k = wire.hex(id);
       const r = this.reconciled(ws, id, a.opening as number, live, reconciles);

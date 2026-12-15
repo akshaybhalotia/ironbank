@@ -30,6 +30,8 @@ const date: FieldRule = (v) => {
 // An account's fixed types; "own" is one the user named (own_type), held or owed (owed). A new type needs a new version.
 export const ACCOUNT_TYPES = ["savings", "current", "card", "cash", "wallet", "deposit", "pf", "mf", "own"];
 export const LOAN_TYPES = ["loan_taken", "loan_given"]; // from version 5
+// Accounts Books counts as owed: cards, loans taken, and your own type when marked owed.
+export const owes = (type: string, owed: boolean): boolean => type === "card" || type === "loan_taken" || (type === "own" && owed);
 const accountType: FieldRule = (v, rules) => typeof v === "string" && (ACCOUNT_TYPES.includes(v) || (rules >= 5 && LOAN_TYPES.includes(v)));
 const whole = (min: number, max: number): FieldRule => (v) => Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
 const unit = oneOf(UNITS);

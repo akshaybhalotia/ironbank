@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, sentence } from "../util.ts";
-import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
+import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, owedSign, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
@@ -33,7 +33,7 @@ const canEdit = (app: App) => app.workspace?.role === "earner";
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const currencyLabel = (c: string) => `${cap(currencyName(c))} (${currencySymbol(c)})`;
 // What's owed shows as a positive amount.
-const money = (a: Json, units: number = a.balance) => formatAmount(a.side === "owed" ? -units : units, a.currency, a.minor);
+const money = (a: Json, units: number = a.balance) => formatAmount(owedSign(a) * units, a.currency, a.minor);
 const offline = (app: App, what: string) => (app.online ? nothing : html`<p class="help">You're offline. ${what} need a connection: try again when you're back.</p>`);
 
 // Its type, then whether it last matched the bank: balanced on a day, changed since (in the accent), or not yet.
@@ -426,7 +426,7 @@ function loanEdit(app: App, a: Json, v: Json, set: (k: string) => (e: Event) => 
   if (v.follows && !v.amountTouched && P && P > 0) v.amount = P === a.principal ? plain(a) : plainUnits(a, openingFor(a, P, v.opened, v.first_emi || a.first_emi));
   const owedNow = parseAmount(String(v.amount || "0"), a.minor);
   const leftThen = base && v.entries && owedNow !== null && owedNow !== Math.abs(a.opening)
-    ? owedAt({ ...a, opening: (a.side === "owed" ? -1 : 1) * owedNow }, v.entries as Json[], base) : null;
+    ? owedAt({ ...a, opening: owedSign(a) * owedNow }, v.entries as Json[], base) : null;
   return html`<div class="group">
       ${given ? html`<label class="field"><span>Lent to</span><input .value=${v.lent_to} @input=${set("lent_to")}></label>` : nothing}
       <label class="field"><span>Name</span><input .value=${v.name} @input=${set("name")} required></label>
@@ -445,7 +445,7 @@ const plainUnits = (a: Json, units: number) => formatAmount(units, a.currency, a
 
 // The opening balance as it was typed: positive, owed or held.
 function plain(a: Json): string {
-  const units = a.side === "owed" ? -a.opening : a.opening;
+  const units = owedSign(a) * a.opening;
   return formatAmount(units, a.currency, a.minor).replace(/[^\d,.−]/g, "");
 }
 
