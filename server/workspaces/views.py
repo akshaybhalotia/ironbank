@@ -405,8 +405,7 @@ async def stream(request):
         fresh = HttpRequest()
         fresh.session = type(request.session)(session_key)
         now = get_user(fresh)
-        revoked = Device.objects.filter(id=device_id, revoked_at__isnull=False).exists()
-        return now.is_authenticated and now.pk == user.pk and not revoked
+        return now.is_authenticated and now.pk == user.pk and not Device.revoked(user, device_id)
 
     response = StreamingHttpResponse(live.stream(user.id, still_allowed), content_type="text/event-stream")
     response["Cache-Control"] = "no-cache"
