@@ -14,9 +14,7 @@ export class FormatError extends Error {}
 // A household transfer's copy in its member's personal books (protocol.md, D2): keyed with their UMK, so only their devices
 // link the two. since: the seq from which the transfer last named their account, so a copy deleted and needed again is new.
 export function copyId(umk: Bytes, household: Bytes, entry: Bytes, since: number): Bytes {
-  const n = new Uint8Array(8);
-  new DataView(n.buffer).setBigUint64(0, BigInt(since));
-  return sodium.crypto_generichash(16, wire.concat(household, entry, n), sodium.crypto_kdf_derive_from_key(32, 1, "ib_copy_", umk));
+  return sodium.crypto_generichash(16, wire.concat(household, entry, wire.u64be(since)), wire.kdfDerive(umk, 1, "ib_copy_"));
 }
 
 export const random = (n: number) => sodium.randombytes_buf(n);

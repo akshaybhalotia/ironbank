@@ -118,7 +118,7 @@ export function blake2b(data: Uint8Array, key: Uint8Array | null = null, size = 
   return sodium.crypto_generichash(size, data, key);
 }
 
-function kdfDerive(masterKey: Uint8Array, subkeyId: number, context: string, size = 32): Uint8Array {
+export function kdfDerive(masterKey: Uint8Array, subkeyId: number, context: string, size = 32): Uint8Array {
   if (masterKey.length !== 32 || context.length !== 8) throw new WireError("kdf needs a 32-byte key and an 8-byte context");
   return sodium.crypto_kdf_derive_from_key(size, subkeyId, context, masterKey);
 }
