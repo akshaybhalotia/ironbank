@@ -18,6 +18,9 @@ ROLE_PRESETS = {
     "earner": frozenset({"*"}),
 }
 ACTIONS = ("create", "update", "delete")
+# Entry kinds whose author is told when someone else changes or deletes one (protocol.md, Push notifications). The
+# rule vectors carry it, so the app's list is checked against it.
+ALERTED_ENTRY_TYPES = ("transfer", "income")
 PROFILE = "profile"  # a member's display name in this workspace; its entity id is the member's user id
 ENTITY_TYPE = re.compile(r"^[a-z][a-z_]{0,31}$")
 SCOPE = re.compile(r"^[a-z][a-z_]{0,31}:(create|update|delete)$")
