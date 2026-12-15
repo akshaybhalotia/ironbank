@@ -5,6 +5,7 @@ import type { App } from "../app.ts";
 import { call, day, error, type Json, loadOnce, sentence } from "../util.ts";
 import { ACTIONS, KINDS, PRESETS, describeRole, roleLabel, wsName } from "../words.ts";
 import { NAME_MAX } from "../../content.ts";
+import { isEarner, meHex } from "./entries.ts";
 
 async function load(app: App): Promise<void> {
   const v = app.view;
@@ -16,7 +17,6 @@ async function load(app: App): Promise<void> {
   app.requestUpdate();
 }
 
-const isEarner = (app: App) => app.workspace?.role === "earner";
 
 export function members(app: App): TemplateResult {
   const v = app.view;
@@ -25,7 +25,7 @@ export function members(app: App): TemplateResult {
   const people = (v.members ?? []) as Json[];
   const roles = (v.roles ?? []) as Json[];
   const invites = (v.invites ?? []) as Json[];
-  const nameOf = (id: string) => (id === app.me?.userId?.replace(/-/g, "") ? "you" : people.find((m) => m.userId === id)?.name ?? "a former member");
+  const nameOf = (id: string) => (id === meHex(app) ? "you" : people.find((m) => m.userId === id)?.name ?? "a former member");
   return html`<div class="head-row">
       <div><h1 class="title">Members</h1><p class="lede">${wsName(app.workspace)}, a household</p></div>
       ${isEarner(app) ? html`<button class="pill" @click=${() => inviteSheet(app)}>Invite someone <kbd>I</kbd></button>` : nothing}

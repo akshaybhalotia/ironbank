@@ -7,6 +7,7 @@ import { call, deviceWord, error, sentence } from "../util.ts";
 import { qrSvg } from "../lazy.ts";
 import { top } from "./auth.ts";
 import { signOut } from "./sheets.ts";
+import { codeGroups } from "../words.ts";
 
 export function locked(app: App): TemplateResult {
   return app.path === "/unlock/recovery" ? recovery(app) : byApproval(app);
@@ -39,7 +40,7 @@ function byApproval(app: App): TemplateResult {
       <div>
         <p>Scan this with your phone's camera.</p>
         <p class="dim">Or, on that device, go to Settings, then Signed-in devices, then Approve a new device, and type:</p>
-        <div class="code c3 flat" aria-label="Approval code">${(v.code as string).split("-").map((g) => html`<b>${g}</b>`)}</div>
+        <div class="code c3 flat" aria-label="Approval code">${codeGroups(v.code as string).map((g) => html`<b>${g}</b>`)}</div>
       </div>
     </div>
     <p class="wait" role="status"><i></i>Waiting for approval</p>` : nothing}
