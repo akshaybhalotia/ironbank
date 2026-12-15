@@ -49,4 +49,8 @@ export function deviceName(): string {
   return word === "laptop" && browser ? `${name} (${browser})` : name;
 }
 
+// Shows or hides the password typed into the field beside it (v.show).
+export const showToggle = (v: Json, app: { requestUpdate(): void }): TemplateResult =>
+  html`<button type="button" class="link" @click=${() => { v.show = !v.show; app.requestUpdate(); }}>${v.show ? "Hide" : "Show"}</button>`;
+
 export const error = (message: string): TemplateResult | typeof nothing => (message ? html`<p class="error" role="alert">${message}</p>` : nothing);

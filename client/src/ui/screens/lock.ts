@@ -3,7 +3,7 @@
 // is protected by the device's own lock, and Settings says so. After 5 wrong PINs the account password takes over.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, deviceWord, error, saved, sentence, type Json } from "../util.ts";
+import { call, deviceWord, error, saved, sentence, showToggle, type Json } from "../util.ts";
 import { assertionOk, b64, pinHash, unb64 } from "../pin.ts";
 
 type Lock = { salt: string; hash: string; after: number; wrong: number; credential?: string; publicKey?: string };
@@ -117,7 +117,7 @@ function passwordInstead(app: App, v: Json): TemplateResult {
     <p class="lede">That was 5 wrong PINs. Your account password unlocks the app instead.</p>
     <form @submit=${submit} novalidate>
       <div class="group"><label class="field"><span>Password for ${app.me?.username}</span><span class="line"><input name="password" type=${v.show ? "text" : "password"} autocomplete="current-password" required autofocus>
-        <button type="button" class="link" @click=${() => { v.show = !v.show; app.requestUpdate(); }}>${v.show ? "Hide" : "Show"}</button></span></label></div>
+        ${showToggle(v, app)}</span></label></div>
       ${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy}>Unlock</button>
     </form>
