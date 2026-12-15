@@ -225,22 +225,31 @@ export function loanDraft(type: string): Json {
 
 type Worked = { seg?: Segment; P: number | null; n: number | null; computed?: number; problem?: string };
 
+// The rate and how often, as typed, as a segment's terms; or what's wrong with them.
+type Terms = Omit<Segment, "from" | "emi" | "emis">;
+function termsFrom(v: Json): { terms: Terms; problem?: undefined } | { terms?: undefined; problem: string } {
+  const rate = parseAmount(String(v.rate || "").replace("%", ""), 4);
+  const every = Number(v.every);
+  if (rate === null || rate < 0 || rate > 100_000_000) return { problem: "Type the rate as a number, like 9.00" };
+  if (!Number.isInteger(every) || every < 1 || every > 1000) return { problem: "Type how often as a whole number, like 1" };
+  const base = { rate, rate_per: v.rate_per as Unit, every, every_unit: v.every_unit as Unit, split: v.split as "p" | "c" };
+  return { terms: v.split === "c" ? { ...base, period_rate: compounded(rate, base.rate_per, every, base.every_unit) } : base };
+}
+
 // The terms as typed, worked out: the EMI from the rate and tenure, or the one typed after "Change".
 function worked(v: Json, minor: number): Worked {
   const P = parseAmount(String(v.principal || ""), minor);
-  const rate = parseAmount(String(v.rate || "").replace("%", ""), 4);
+  const t = termsFrom(v);
+  if (t.problem !== undefined) return { P, n: null, problem: t.problem };
+  const { terms } = t;
   const tenure = Number(v.tenure);
-  const every = Number(v.every);
-  if (rate === null || rate < 0 || rate > 100_000_000) return { P, n: null, problem: "Type the rate as a number, like 9.00" };
-  if (!Number.isInteger(every) || every < 1 || every > 1000) return { P, n: null, problem: "Type how often as a whole number, like 1" };
+  const every = terms.every;
   if (!Number.isInteger(tenure) || tenure < 1) return { P, n: null, problem: "Type the tenure as a whole number, like 5" };
   const n = emiCount(tenure, v.tenure_unit, every, v.every_unit);
   const tu = UNIT[v.tenure_unit as Unit];
   if (n === null) return { P, n, problem: `${tenure} ${tenure === 1 ? tu[0] : tu[1]} isn't a whole number of EMIs ${everyText(every, v.every_unit)}` };
   const days = tenure * ({ d: 1, w: 7, m: 365 / 12, y: 365 } as Record<Unit, number>)[v.tenure_unit as Unit];
   if (n > MAX_EMIS || days > 36500) return { P, n: null, problem: "Keep the tenure to 100 years" };
-  const base = { rate, rate_per: v.rate_per as Unit, every, every_unit: v.every_unit as Unit, split: v.split as "p" | "c" };
-  const terms = v.split === "c" ? { ...base, period_rate: compounded(rate, base.rate_per, every, base.every_unit) } : base;
   const computed = P && P > 0 ? emiFor(P, periodRate(terms), n) : undefined;
   const emi = v.emiOpen ? parseAmount(String(v.emi || ""), minor) : computed;
   if (!emi || emi <= 0) return { P, n, computed, problem: v.emiOpen ? "Type the EMI as a number" : undefined };
@@ -414,15 +423,11 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
       if (w.problem || !w.seg) return { problem: w.problem ?? "Check the loan's terms" };
       return { terms: [w.seg], first: v.first_emi };
     }
-    const rate = parseAmount(String(v.rate || "").replace("%", ""), 4);
-    const every = Number(v.every);
-    if (rate === null || rate < 0 || rate > 100_000_000) return { problem: "Type the rate as a number, like 9.00" };
-    if (!Number.isInteger(every) || every < 1 || every > 1000) return { problem: "Type how often as a whole number, like 1" };
-    const t = { rate, rate_per: v.rate_per as Unit, every, every_unit: v.every_unit as Unit, split: v.split as "p" | "c" };
-    const terms = v.split === "c" ? { ...t, period_rate: compounded(rate, t.rate_per, every, t.every_unit) } : t;
+    const t = termsFrom(v);
+    if (t.problem !== undefined) return { problem: t.problem };
     const emi = v.emiTouched ? parseAmount(String(v.emi || ""), a.minor) : undefined;
     if (v.emiTouched && (!emi || emi <= 0)) return { problem: "Type the EMI as a number" };
-    return { terms: changeTerms(l, Number(v.from), terms, emi ?? undefined) };
+    return { terms: changeTerms(l, Number(v.from), t.terms, emi ?? undefined) };
   };
   const save = () => app.run(async () => {
     const r = result();
