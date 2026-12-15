@@ -1008,6 +1008,15 @@ One commit each, with the reason in its message. Nothing anyone sees changes, ap
   - `adds`' counter (C.3.10): `max(rowid)` repeats once the highest row is deleted, since `workspaces` has no AUTOINCREMENT, and doesn't move when a workspace is added again;
   - `copyMoves`' skip of unsent copies (C.3.10): `existing()` reads applied entities, not the outbox, so it's needed.
 
+### The held-out simplifications (the second review's fourth pull request)
+
+The five chosen on 2026-12-15 from the items above that could change behaviour, one commit each:
+- Books' account buttons and the household's name ask `may()` for the action the engine writes: `account:create`, `account:update` (closing and reopening are edits), `account:delete` and `workspace:update`. Members keeps `isEarner`, since the rules make its changes earners-only by role. Two gaps no role this app makes can reach: the first account in a workspace with no main currency also writes the `workspace` record, and Delete sits with the edit links, so it needs `account:update` too;
+- Record correction, Add EMIs and Change terms say why their button is off while offline;
+- `syncAll` makes one pass;
+- `INVITE_DAYS` lives in `content.ts`, for the engine and the invite sheet;
+- the join proof's length is left to `wire.verify`, and the relay test sends a short and a long proof.
+
 ## Tooling: uv and ty
 
 A pull request of its own, alongside step 2.
