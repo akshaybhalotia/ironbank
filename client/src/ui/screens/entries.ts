@@ -3,7 +3,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json } from "../util.ts";
 import { INCOME_KINDS, isoDay, todayIso, wsName } from "../words.ts";
-import { currencySymbol, formatAmount, parseAmount } from "../../money.ts";
+import { currencySymbol, formatAmount, parseAmount, typedAmount } from "../../money.ts";
 import { NOTE_MAX } from "../../content.ts";
 
 // What this user's role lets them write here.
@@ -30,7 +30,6 @@ export function addList(app: App, addAccount: () => void, account?: Json): void 
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button></div>`);
 }
 
-const amountText = (units: number, a: Json) => formatAmount(units, a.currency, a.minor).replace(/[^\d,.]/g, "");
 const later = (x: string, y: string) => (x > y ? x : y);
 
 // A transfer or income: added (no e), or opened to edit (e with byName, as the Log and an account's page have it).
@@ -49,8 +48,8 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
   const transfer = type === "transfer";
   const first = (into ? open.find((a) => a.id !== preset?.id)?.id : preset?.id) ?? open[0]?.id ?? "";
   const v: Json = e
-    ? { amount: amountText(e.amount, byId(transfer ? e.from : e.account) ?? { currency: "XXX", minor: 2 }), from: e.from, to: e.to, account: e.account,
-        amountTo: e.amount_to ? amountText(e.amount_to, byId(e.to)!) : "", kind: e.kind, whose: e.whose, date: e.date, note: e.note ?? "" }
+    ? { amount: typedAmount(e.amount, byId(transfer ? e.from : e.account) ?? { currency: "XXX", minor: 2 }), from: e.from, to: e.to, account: e.account,
+        amountTo: e.amount_to ? typedAmount(e.amount_to, byId(e.to)!) : "", kind: e.kind, whose: e.whose, date: e.date, note: e.note ?? "" }
     : { amount: "", from: first, to: (into ? preset?.id : open.find((a) => a.id !== first)?.id ?? open[0]?.id) ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: todayIso(), note: "" };
   const set = (k: string) => (ev: Event) => {
     v[k] = (ev.target as HTMLInputElement).value;
@@ -68,7 +67,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
       if (transfer && (!out || !into || v.from === v.to)) throw new Error("Pick two different accounts");
       if (!out) throw new Error("Pick an account");
       const units = parseAmount(String(v.amount), out.minor);
-      if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${amountText(150000, out)}`);
+      if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${typedAmount(150000, out)}`);
       const two = transfer && into!.currency !== out.currency;
       const unitsTo = two ? parseAmount(String(v.amountTo), into!.minor) : null;
       if (two && (!unitsTo || unitsTo <= 0)) throw new Error("Type both amounts");

@@ -6,7 +6,7 @@ import { call, error, type Json, saved } from "../util.ts";
 import { ACCENTS, DEFAULT_ACCENT } from "../colours.ts";
 import { isoDay, owedSign, todayIso } from "../words.ts";
 import { LOAN_TYPES, NAME_MAX } from "../../content.ts";
-import { formatAmount, parseAmount } from "../../money.ts";
+import { formatAmount, parseAmount, typedAmount } from "../../money.ts";
 import {
   changeTerms, compounded, fromBase, reworkEmis, emiCount, emiFor, interest, leftBefore, type Loan, type Paid, MAX_EMIS, periodRate, plan, planStart, type Row, type Segment, type Unit, UNITS,
 } from "../../loan.ts";
@@ -25,7 +25,6 @@ export const rateText = (r: number): string => `${(r / 10000).toFixed(4).replace
 const monYear = (iso: string) => `${MON[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
 export const fullDay = (iso: string): string => `${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
 const money = (a: Json, units: number) => formatAmount(units, a.currency, a.minor);
-const typed = (units: number, a: Json) => money(a, units).replace(/[^\d,.]/g, "");
 
 // The loan as loan.ts reads it, or null when it has no schedule (3a).
 // Its EMIs are worked out on emi_base when that was what was left (12b).
@@ -302,7 +301,7 @@ function emiSummary(app: App, v: Json, a: Json, w: Worked, first: string): Templ
   const s = w.seg;
   if (!v.emiOpen) {
     return html`<div class="cause"><p>${w.n} EMIs${s ? html` of <b class="amt">${money(a, s.emi)}</b>` : nothing}, ${everyText(Number(v.every), v.every_unit)}, from the rate and tenure.
-      <button type="button" class="link" @click=${() => { v.emiOpen = true; v.emi = s ? typed(s.emi, a) : ""; app.requestUpdate(); }}>Change</button></p></div>`;
+      <button type="button" class="link" @click=${() => { v.emiOpen = true; v.emi = s ? typedAmount(s.emi, a) : ""; app.requestUpdate(); }}>Change</button></p></div>`;
   }
   const rows = s && w.P ? plan({ principal: w.P, first_emi: first, terms: [s] }) : [];
   return rows.length ? html`<div class="cause"><p>${rows.length} EMIs; the last, ${money(a, rows.at(-1)!.emi)}, on ${fullDay(rows.at(-1)!.date)}.</p></div>` : nothing;
@@ -333,7 +332,7 @@ export function loanFields(app: App, v: Json, loan: Json, a: Json, set: (k: stri
   const given = loan.type === "loan_given";
   const w = loan.emis ? worked(loan, a.minor) : { P: parseAmount(String(loan.principal || ""), a.minor), n: null };
   const auto = autoOpening(loan, w, v.opened);
-  if (!loan.openingTouched) loan.opening = auto === null ? "" : typed(auto, a);
+  if (!loan.openingTouched) loan.opening = auto === null ? "" : typedAmount(auto, a);
   const running = loan.emis && w.seg && v.opened > loan.first_emi;
   const setL = (k: string) => (e: Event) => { loan[k] = (e.target as HTMLInputElement).value; if (k === "opening") loan.openingTouched = true; app.requestUpdate(); };
   const lentTo = (e: Event) => {
@@ -369,7 +368,7 @@ function autoOpening(loan: Json, w: Worked, opened: string): number | null {
 export function loanSave(loan: Json, a: Json): Json {
   const given = loan.type === "loan_given";
   const P = parseAmount(String(loan.principal || ""), a.minor);
-  if (!P || P <= 0) throw new Error(`Type the amount as a number, like ${typed(60000000, a)}`);
+  if (!P || P <= 0) throw new Error(`Type the amount as a number, like ${typedAmount(60000000, a)}`);
   const lent = String(loan.lent_to ?? "").trim();
   if ([...lent].length > NAME_MAX) throw new Error(`Keep the name to ${NAME_MAX} characters`);
   const out: Json = { principal: P };
@@ -385,7 +384,7 @@ export function loanSave(loan: Json, a: Json): Json {
     out.terms = [];
   }
   const owed = parseAmount(String(loan.opening || ""), a.minor);
-  if (owed === null) throw new Error(`Type what's owed as a number, like ${typed(60000000, a)}`);
+  if (owed === null) throw new Error(`Type what's owed as a number, like ${typedAmount(60000000, a)}`);
   out.opening = given ? owed : -owed;
   return out;
 }
@@ -406,7 +405,7 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
   const v: Json = cur
     ? { from: next, rate: rateText(cur.rate).replace("%", ""), rate_per: cur.rate_per, every: String(cur.every), every_unit: cur.every_unit, split: cur.split, emi: "", emiTouched: false }
     : { ...loanDraft("loan_taken"), emis: true, first_emi: a.first_emi ?? today, base: "left" };
-  const draft = () => { if (!l) v.principal = typed(onLeft() ? leftToday : a.principal, a); return v; };
+  const draft = () => { if (!l) v.principal = typedAmount(onLeft() ? leftToday : a.principal, a); return v; };
   const set = (k: string) => (e: Event) => { v[k] = (e.target as HTMLInputElement | HTMLSelectElement).value; if (k === "emi") v.emiTouched = true; app.requestUpdate(); };
   // The new terms as they stand, and the plan they make.
   const result = (): { terms?: Segment[]; first?: string; problem?: string } => {
@@ -453,7 +452,7 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
     const from = Number(v.from);
     const left = from > 1 ? (rows[from - 2]?.left ?? 0) : l.principal;
     const seg = r.terms?.at(-1);
-    if (seg && !v.emiTouched) v.emi = typed(seg.emi, a);
+    if (seg && !v.emiTouched) v.emi = typedAmount(seg.emi, a);
     const after = r.terms ? plan({ ...l, terms: r.terms }) : [];
     const end = after.at(-1)?.date;
     return html`<h2 class="title small">Change the terms</h2>

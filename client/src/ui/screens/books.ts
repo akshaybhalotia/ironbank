@@ -8,7 +8,7 @@ import { deleteCorrection } from "./reconcile.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
 import { rebase, reworkEmis } from "../../loan.ts";
-import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals } from "../../money.ts";
+import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals, typedAmount } from "../../money.ts";
 import { NAME_MAX, TYPE_MAX } from "../../content.ts";
 
 async function load(app: App): Promise<void> {
@@ -309,7 +309,7 @@ export function startAdding(app: App): void {
 function accountSheet(app: App, a?: Json, main = app.workspace?.currency as string): void {
   const v: Json = a
     ? { type: a.type, own_type: a.own_type ?? "", owed: a.owed === true, name: a.name, currency: a.currency, amount: plain(a), opened: a.opened,
-        lent_to: a.lent_to ?? "", principal: a.principal ? plainUnits(a, a.principal) : "", first_emi: a.first_emi ?? "",
+        lent_to: a.lent_to ?? "", principal: a.principal ? typedAmount(a.principal, a) : "", first_emi: a.first_emi ?? "",
         follows: isLoan(a) && Math.abs(a.opening) === openingFor(a, a.principal, a.opened), amountTouched: false, entries: null }
     : { type: "savings", own_type: "", owed: false, name: "", currency: main, amount: "", opened: todayIso() };
   const loans: Record<string, Json> = { loan_taken: { ...loanDraft("loan_taken"), type: "loan_taken" }, loan_given: { ...loanDraft("loan_given"), type: "loan_given" } };
@@ -424,7 +424,7 @@ function loanEdit(app: App, a: Json, v: Json, set: (k: string) => (e: Event) => 
   const P = parseAmount(String(v.principal || ""), a.minor);
   if (base && v.entries === null) { v.entries = undefined; void call("accountEntries", app.current, a.id).then((rows: Json[]) => { v.entries = rows; app.requestUpdate(); }, () => {}); }
   // Q15: the starting balance follows a new amount while it's what the old terms gave.
-  if (v.follows && !v.amountTouched && P && P > 0) v.amount = P === a.principal ? plain(a) : plainUnits(a, openingFor(a, P, v.opened, v.first_emi || a.first_emi));
+  if (v.follows && !v.amountTouched && P && P > 0) v.amount = P === a.principal ? plain(a) : typedAmount(openingFor(a, P, v.opened, v.first_emi || a.first_emi), a);
   const owedNow = parseAmount(String(v.amount || "0"), a.minor);
   const leftThen = base && v.entries && owedNow !== null && owedNow !== Math.abs(a.opening)
     ? owedAt({ ...a, opening: owedSign(a) * owedNow }, v.entries as Json[], base) : null;
@@ -442,7 +442,6 @@ function loanEdit(app: App, a: Json, v: Json, set: (k: string) => (e: Event) => 
 }
 
 // An amount as it would be typed: digits and separators only.
-const plainUnits = (a: Json, units: number) => formatAmount(units, a.currency, a.minor).replace(/[^\d,.]/g, "");
 
 // The opening balance as it was typed: positive, owed or held.
 function plain(a: Json): string {

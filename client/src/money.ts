@@ -28,6 +28,9 @@ export function formatAmount(units: number, currency: string, minor: number): st
   return n.format(units / 10 ** minor).replace("-", "−");
 }
 
+// An amount as someone would type it: digits and separators, no symbol or sign.
+export const typedAmount = (units: number, a: Record<string, any>): string => formatAmount(units, a.currency, a.minor).replace(/[^\d,.]/g, "");
+
 // What someone typed ("1,20,000.5", "₹ 300") as whole units, or null. No floats: digits are joined as text.
 export function parseAmount(text: string, minor: number): number | null {
   const t = text.replace(/[\s,]/g, "").replace(/^[^\d.−-]+/, "");
