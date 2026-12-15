@@ -1,8 +1,8 @@
 // Signed out: the landing page, sign-up in three steps, sign-in, and signing in with a reset link.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, deviceName, deviceWord, error } from "../util.ts";
-import { strength } from "../lazy.ts";
+import { call, deviceName, deviceWord, error, showToggle } from "../util.ts";
+import { strength, type Strength } from "../lazy.ts";
 import { passkeysWork, usePasskey } from "../passkey.ts";
 import { codeGroups, groupsMatch, pickGroups, usernameProblem } from "../words.ts";
 
@@ -80,7 +80,7 @@ function landing(app: App): TemplateResult {
 
 function passwordField(app: App, label: string): TemplateResult {
   const v = app.view;
-  const s = v.strength as { score: number; strong: boolean; line: string } | undefined;
+  const s = v.strength as Strength | undefined;
   const check = async (e: Event) => {
     const value = (e.target as HTMLInputElement).value;
     v.typed = value;
@@ -92,7 +92,7 @@ function passwordField(app: App, label: string): TemplateResult {
   };
   return html`<label class="field"><span>${label}</span>
     <span class="line"><input name="password" type=${v.show ? "text" : "password"} autocomplete="new-password" required @input=${check}>
-      <button type="button" class="link" @click=${() => { v.show = !v.show; app.requestUpdate(); }}>${v.show ? "Hide" : "Show"}</button></span>
+      ${showToggle(v, app)}</span>
     ${s ? html`<span class="meter ${s.strong ? "" : "weak"}" aria-hidden="true">${[0, 1, 2, 3].map((i) => html`<i class=${i < Math.max(1, s.score) ? "on" : ""}></i>`)}</span>
       <span class="strength" role="status">${s.line}</span>` : nothing}
   </label>`;
@@ -242,7 +242,7 @@ function signIn(app: App): TemplateResult {
       <div class="group">
         <label class="field"><span>Username</span><input name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
         <label class="field"><span>Password</span><span class="line"><input name="password" type=${v.show ? "text" : "password"} autocomplete="current-password" required>
-          <button type="button" class="link" @click=${() => { v.show = !v.show; app.requestUpdate(); }}>${v.show ? "Hide" : "Show"}</button></span></label>
+          ${showToggle(v, app)}</span></label>
       </div>
       ${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy}>${app.busy ? "Signing in…" : "Sign in"}</button>

@@ -1,7 +1,7 @@
 // Sheets more than one screen opens: "Confirm it's you" (D6) and signing out.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, deviceWord, error, sentence, type Json } from "../util.ts";
+import { call, deviceWord, error, sentence, showToggle, type Json } from "../util.ts";
 import { passkeysWork, usePasskey } from "../passkey.ts";
 import { forget } from "../push.ts";
 
@@ -34,7 +34,7 @@ export function confirmItsYou(app: App, reason: string, then: () => unknown): Te
     <p class="dim">${reason}</p>
     <form @submit=${submit} novalidate>
       <div class="group"><label class="field"><span>Password</span><span class="line"><input name="password" type=${v.show ? "text" : "password"} autocomplete="current-password" required autofocus>
-        <button type="button" class="link" @click=${() => { v.show = !v.show; app.requestUpdate(); }}>${v.show ? "Hide" : "Show"}</button></span></label></div>
+        ${showToggle(v, app)}</span></label></div>
       ${error(v.error ?? "")}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${v.busy}>Confirm</button></div>
       ${passkeysWork() ? html`<p class="centre"><button type="button" class="link" ?disabled=${v.busy} @click=${passkey}>Use a passkey instead</button></p>` : nothing}
