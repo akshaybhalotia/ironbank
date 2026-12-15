@@ -23,7 +23,7 @@ const SAFE_AGAIN = new Set([
   "status", "whoami", "needsPassword", "checkPairing", "devices", "listWorkspaces", "attention", "members", "checkInvite",
   "waitingToJoin", "workspaceProblems", "entity", "syncAll", "catchUp", "visible", "waitingDevice", "openInvites", "isOnline", "roles", "passkeys", "pushKey", "savePushSubscription",
   "notifications", "unreadNotifications", "markRead", "accounts", "accountEntries", "log", "markLogSeen", "reconcileView", "saveReconcileDraft",
-  "memberAccounts", "sharing",
+  "memberAccounts", "sharing", "setup", "newRecoveryCode", "requireReauth", "forgetJoin", "dismissAttention",
 ]);
 
 type Call = { id: string; method: string; args: unknown[] };
