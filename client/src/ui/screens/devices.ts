@@ -2,16 +2,13 @@
 // reporting one lost, and finishing either if it stopped partway.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json, sentence } from "../util.ts";
+import { call, day, error, type Json, loadOnce, sentence } from "../util.ts";
 import { deviceIcon as icon, lastUsed, since } from "../words.ts";
 import { codeSheet } from "./settings.ts";
 
 export function devices(app: App): TemplateResult {
   const v = app.view;
-  if (v.loaded !== app.generation) {
-    v.loaded = app.generation;
-    void load(app);
-  }
+  loadOnce(v, app, () => void load(app));
   const list = (v.devices ?? []) as Json[];
   return html`<div class="head-row">
       <div><h1 class="title">Signed-in devices</h1><p class="lede">Everywhere you're signed in as ${app.me?.username}</p></div>

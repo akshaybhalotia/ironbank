@@ -2,16 +2,13 @@
 // Each row opens where it's about, with its household chosen. Activity (spends and budgets) is in the Log, not here.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, deviceWord, type Json } from "../util.ts";
+import { call, deviceWord, type Json, loadOnce } from "../util.ts";
 import { dayLabel, deviceIcon, initial, noteRow, wsName } from "../words.ts";
 import { approveByCode } from "./devices.ts";
 
 export function notifications(app: App): TemplateResult {
   const v = app.view;
-  if (v.loaded !== app.generation) {
-    v.loaded = app.generation;
-    void call("notifications").then((rows) => { v.rows = rows; app.requestUpdate(); }, () => {});
-  }
+  loadOnce(v, app, () => void call("notifications").then((rows) => { v.rows = rows; app.requestUpdate(); }, () => {}));
   const rows = (v.rows ?? []) as Json[];
   const days = new Map<string, Json[]>();
   for (const n of rows) days.set(dayLabel(n.at), [...(days.get(dayLabel(n.at)) ?? []), n]);

@@ -3,7 +3,7 @@
 // exact matches, then word starts, then the rest, newest first in each. It all runs on the device.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, error, type Json, sentence } from "../util.ts";
+import { call, error, type Json, loadOnce, sentence } from "../util.ts";
 import { dayLabel, incomeKind, initial, isoDay, matchRank, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
 import { currencyName, formatAmount } from "../../money.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
@@ -30,11 +30,10 @@ async function load(app: App): Promise<void> {
 
 export function log(app: App): TemplateResult {
   const v = app.view;
-  if (v.loaded !== app.generation) {
-    v.loaded = app.generation;
+  loadOnce(v, app, () => {
     Object.assign(v, { q: v.q ?? "", kind: v.kind ?? "", account: v.account ?? "", person: v.person ?? "", shown: v.shown ?? PAGE });
     void load(app);
-  }
+  });
   if (!v.log) return html`${error(app.error)}`;
   const me = meHex(app);
   const { rows, names } = v.log as { rows: Json[]; names: Json };

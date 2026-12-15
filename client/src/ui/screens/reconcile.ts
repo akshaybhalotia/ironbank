@@ -3,7 +3,7 @@
 // needs a connection. Ticks are kept on this device until it balances (asked: 1a).
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, error, type Json, sentence } from "../util.ts";
+import { call, error, type Json, loadOnce, sentence } from "../util.ts";
 import { dayLabel, entryTitle, isoDay, owedSign, todayIso } from "../words.ts";
 import { meHex } from "./entries.ts";
 import { formatAmount, parseAmount, typedAmount } from "../../money.ts";
@@ -33,10 +33,7 @@ async function load(app: App): Promise<void> {
 
 export function reconcile(app: App): TemplateResult {
   const v = app.view;
-  if (v.loaded !== app.generation) {
-    v.loaded = app.generation;
-    void load(app);
-  }
+  loadOnce(v, app, () => void load(app));
   const a = v.account as Json | undefined;
   if (!v.rec || !a) return html`${error(app.error)}`;
   if (v.saved) return balanced(app, a, v.saved);

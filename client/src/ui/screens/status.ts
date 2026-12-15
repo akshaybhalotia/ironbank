@@ -2,17 +2,14 @@
 // with a workspace that still syncs, and your own changes that didn't count.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, sentence, type Json } from "../util.ts";
+import { call, day, error, type Json, loadOnce, sentence } from "../util.ts";
 import { changeTitle, changeWhy, problemLine, wsName } from "../words.ts";
 
 export function workspaceStatus(app: App): TemplateResult {
   const w = app.workspace;
   const v = app.view;
   if (!w) return html``;
-  if (v.loaded !== app.generation) {
-    v.loaded = app.generation;
-    void call("workspaceProblems", w.id).then((p) => { v.problems = p; app.requestUpdate(); });
-  }
+  loadOnce(v, app, () => void call("workspaceProblems", w.id).then((p) => { v.problems = p; app.requestUpdate(); }));
   const problems = ((v.problems?.serverProblems ?? []) as Json[]).map((p) => problemLine(p.seq, p.verdict));
   const name = wsName(w);
   const details = [w.reason ? sentence(w.reason) : "", ...problems].filter(Boolean);
@@ -60,10 +57,7 @@ export function workspaceStatus(app: App): TemplateResult {
 
 export function changes(app: App): TemplateResult {
   const v = app.view;
-  if (v.loaded !== app.generation) {
-    v.loaded = app.generation;
-    void call("attention").then((a) => { v.items = a; app.requestUpdate(); });
-  }
+  loadOnce(v, app, () => void call("attention").then((a) => { v.items = a; app.requestUpdate(); }));
   const items = (v.items ?? []) as Json[];
   const names = new Map(app.workspaces.map((w) => [w.id, wsName(w)]));
   const dismiss = (id?: number) => app.run(async () => {

@@ -1,10 +1,18 @@
 // What the screens share: calling the engine, a few per-device conveniences, and wording helpers.
 import { html, nothing, type TemplateResult } from "lit";
 import { ironbank } from "../ironbank.ts";
+import type { Json } from "./words.ts";
 
 export type { Json } from "./words.ts";
 export { day, sentence } from "./words.ts";
 export const call = ironbank.call;
+
+// A screen's load, run once each time the screens reload (app.generation). Each load handles its own failure.
+export function loadOnce(v: Json, app: { generation: number }, load: () => void): void {
+  if (v.loaded === app.generation) return;
+  v.loaded = app.generation;
+  load();
+}
 
 // Saved per device, for convenience only: the app works without them (private windows, cleared storage).
 export const saved = {

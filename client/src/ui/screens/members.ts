@@ -2,7 +2,7 @@
 // leaving, renaming yourself and making a role.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json, sentence } from "../util.ts";
+import { call, day, error, type Json, loadOnce, sentence } from "../util.ts";
 import { ACTIONS, KINDS, PRESETS, describeRole, roleLabel, wsName } from "../words.ts";
 import { NAME_MAX } from "../../content.ts";
 
@@ -21,10 +21,7 @@ const isEarner = (app: App) => app.workspace?.role === "earner";
 export function members(app: App): TemplateResult {
   const v = app.view;
   if (app.workspace?.kind !== "household") return html`<h1 class="title">Members</h1><p class="lede">Personal is just you. Start a household from the workspace list to share one.</p>`;
-  if (v.loaded !== app.generation) {
-    v.loaded = app.generation;
-    void load(app);
-  }
+  loadOnce(v, app, () => void load(app));
   const people = (v.members ?? []) as Json[];
   const roles = (v.roles ?? []) as Json[];
   const invites = (v.invites ?? []) as Json[];
@@ -62,10 +59,7 @@ function cancelInvite(app: App, id: string): void {
 export function member(app: App): TemplateResult {
   const v = app.view;
   const id = app.path.split("/")[2];
-  if (v.loaded !== app.generation) {
-    v.loaded = app.generation;
-    void load(app);
-  }
+  loadOnce(v, app, () => void load(app));
   const m = ((v.members ?? []) as Json[]).find((x) => x.userId === id);
   if (!m) return v.members ? html`<h1 class="title">Not a member</h1><p class="lede">They're no longer in ${wsName(app.workspace)}. <a class="link" href="/members">Members</a></p>` : html``;
   const roles = (v.roles ?? []) as Json[];
