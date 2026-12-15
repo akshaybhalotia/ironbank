@@ -1,7 +1,7 @@
 // Entries: the Add list, and adding, editing and deleting a transfer or income (build.md, Step 2). All need a connection.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json } from "../util.ts";
+import { call, day, error, type Json, offline } from "../util.ts";
 import { INCOME_KINDS, isoDay, todayIso, wsName } from "../words.ts";
 import { currencySymbol, formatAmount, parseAmount, typedAmount } from "../../money.ts";
 import { NOTE_MAX } from "../../content.ts";
@@ -153,7 +153,7 @@ function deleteSheet(app: App, type: string, e: Json, back: () => TemplateResult
   });
   app.openSheet(() => html`<h2 class="title small">Delete this ${transfer ? "transfer" : "income"}?</h2>
     <p>${transfer ? "Both accounts' balances change back." : "Its account's balance changes back."} The Log keeps a row saying who deleted it.</p>
-    ${app.online ? nothing : html`<p class="help">You're offline. ${transfer ? "Transfers need" : "Income needs"} a connection: try again when you're back.</p>`}
+    ${offline(app, transfer ? "Transfers need" : "Income needs")}
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(back)}>Keep it</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Delete ${transfer ? "transfer" : "income"}</button></div>`);

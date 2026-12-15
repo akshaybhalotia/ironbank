@@ -63,4 +63,8 @@ export function marked(text: string, q: string): TemplateResult | string {
 export const copyText = (v: Json, app: { requestUpdate(): void }, text: string): Promise<void> =>
   navigator.clipboard.writeText(text).then(() => { v.copied = true; app.requestUpdate(); }, () => {});
 
+// Under a form that needs the server: "You're offline. Accounts need a connection: …". needs: the subject and its verb.
+export const offline = (app: { online: boolean }, needs: string): TemplateResult | typeof nothing =>
+  app.online ? nothing : html`<p class="help">You're offline. ${needs} a connection: try again when you're back.</p>`;
+
 export const error = (message: string): TemplateResult | typeof nothing => (message ? html`<p class="error" role="alert">${message}</p>` : nothing);
