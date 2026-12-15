@@ -2,7 +2,7 @@
 // from an EMI. The maths is in loan.ts; until step 3 records EMIs, what's left moves only with part-payments (1a).
 import { html, nothing, svg, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, error, type Json, saved } from "../util.ts";
+import { call, error, type Json, offline, saved } from "../util.ts";
 import { ACCENTS, DEFAULT_ACCENT } from "../colours.ts";
 import { isoDay, owedSign, todayIso } from "../words.ts";
 import { LOAN_TYPES, NAME_MAX } from "../../content.ts";
@@ -450,7 +450,7 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
         ${baseChoice(app, v, a, leftToday, today)}
         ${splitChoice(app, v)}
         ${emiSummary(app, v, a, w, v.first_emi)}
-        ${error(r.problem && (v.rate || v.tenure) ? r.problem : "")}${error(app.error)}
+        ${error(r.problem && (v.rate || v.tenure) ? r.problem : "")}${offline(app, "Loans need")}${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${back}>Back</button>
           <button class="pill" ?disabled=${app.busy || !app.online} @click=${save}>Add EMIs</button></div>`;
     }
@@ -473,7 +473,7 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
       </div>
       ${splitChoice(app, v)}
       ${end ? html`<p class="help">${v.emiTouched ? `The last EMI moves to ${fullDay(end)}.` : `Keeps the last EMI on ${fullDay(end)}. Type the lender's EMI instead, and the end moves.`}</p>` : nothing}
-      ${error(r.problem ?? "")}${error(app.error)}
+      ${error(r.problem ?? "")}${offline(app, "Loans need")}${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${back}>Back</button>
         <button class="pill" ?disabled=${app.busy || !app.online || !!r.problem} @click=${save}>Change terms</button></div>`;
   };

@@ -144,7 +144,7 @@ function correctionSheet(app: App, a: Json, diff: number, bank: number, v: Json)
   app.openSheet(() => html`<h2 class="title small">Record a correction of ${amount}?</h2>
     <p>${line}</p>
     <p class="dim">It shows in the Log as a correction and isn't counted as spend. If you find the cause later, delete it and reconcile again.</p>
-    ${error(app.error)}
+    ${offline(app, "Reconciling needs")}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep looking</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${record}>Record correction</button></div>`);
 }
