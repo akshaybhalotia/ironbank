@@ -1,23 +1,11 @@
 // The engine against the real server (bin/e2e). Skipped when no server is given.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Device, PASSWORD, household, lockedDevice, opts, signedUp, username } from "./helpers.ts";
+import { Device, PASSWORD, household, join, lockedDevice, opts, signedUp, username } from "./helpers.ts";
 import * as wire from "../src/wire.ts";
 import * as f from "../src/formats.ts";
 
 await wire.ready;
-
-async function join(earner: Device, ws: string, role: string) {
-  const joiner = await signedUp("joiner");
-  const link = await earner.engine.invite(ws, role);
-  const checked = await joiner.device.engine.checkInvite(link);
-  assert.deepEqual([checked.workspaceId, checked.role], [ws, role]);
-  await joiner.device.engine.requestJoin(link);
-  assert.equal((await joiner.device.engine.waitingToJoin()).length, 1, "waiting to be let in");
-  await earner.engine.syncAll(); // the earner's device admits them (D9)
-  assert.deepEqual(await joiner.device.engine.waitingToJoin(), [], "let in");
-  return joiner;
-}
 
 test("one edit takes 3 requests, and catching up 1 plus one per workspace", opts, async () => {
   const { earner, ws } = await household();

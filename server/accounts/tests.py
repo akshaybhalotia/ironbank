@@ -5,7 +5,7 @@ from django.test import TestCase, override_settings
 
 from accounts.models import ServerSettings, User
 from ironbank import wire
-from ironbank.testing import Member, post, stale_reauth
+from ironbank.testing import MIN_KDF, Member, post, stale_reauth
 
 
 class SetupAndSignupTests(TestCase):
@@ -112,7 +112,7 @@ class SaltAndSigninTests(TestCase):
         c = self.client_class()
         post(c, "signin", self.owner.signin_payload())
         self.assertEqual(post(c, "reauth", {"auth_key": wire.b64e(os.urandom(32))}).status_code, 401)
-        self.assertEqual(post(c, "reauth", {"auth_key": wire.b64e(self.owner.auth_key)}).status_code, 200)
+        self.assertEqual(self.owner.reauth(c).status_code, 200)
 
 
 class ConsoleAndResetTests(TestCase):
@@ -142,7 +142,7 @@ class ConsoleAndResetTests(TestCase):
         new_key = os.urandom(32)
         payload = {
             "token": token,
-            "kdf": {"salt": wire.b64e(os.urandom(16)), "opslimit": 3, "memlimit": 64 * 1024 * 1024},
+            "kdf": {"salt": wire.b64e(os.urandom(16)), **MIN_KDF},
             "auth_key": wire.b64e(new_key),
             "device": Member("first-user", "New phone").device_payload(),
         }
@@ -161,7 +161,7 @@ class ConsoleAndResetTests(TestCase):
         post(c, "signin", self.owner.signin_payload())
         stale_reauth(c)
         body = {
-            "kdf": {"salt": wire.b64e(os.urandom(16)), "opslimit": 3, "memlimit": 64 * 1024 * 1024},
+            "kdf": {"salt": wire.b64e(os.urandom(16)), **MIN_KDF},
             "auth_key": wire.b64e(os.urandom(32)),
             "umk_by_password": wire.b64e(os.urandom(72)),
         }

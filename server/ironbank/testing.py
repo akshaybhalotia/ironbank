@@ -203,6 +203,10 @@ class Member:
         """Signing in with this member's password, from `device` (another Member standing for a second device)."""
         return {"username": self.username, "auth_key": wire.b64e(self.auth_key), "device": (device or self).device_payload()}
 
+    def reauth(self, client):
+        """Confirm this member's password on `client`, as sensitive actions need (D6)."""
+        return post(client, "reauth", {"auth_key": wire.b64e(self.auth_key)})
+
     def signup_payload(self, personal_id: uuid.UUID | None = None) -> dict:
         personal_id = personal_id or uuid.uuid4()
         self.personal_id = personal_id

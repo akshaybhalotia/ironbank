@@ -1,22 +1,12 @@
 // The app through its screens, in real browsers under the real CSP: signing up and out, joining a household by
 // invite, cancelling an invite, a change that didn't count, passkeys and approving a device, the app lock, and
 // opening offline.
-// Persistent profiles, as people use (see app.spec.ts).
-import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+// Persistent profiles, as people use (see profile.ts).
+import { expect, type Page } from "@playwright/test";
+import { test } from "./profile.ts";
 
 const PASSWORD = "a long enough test passphrase, with more words";
 
-const test = base.extend<{ profile: () => Promise<BrowserContext> }>({
-  profile: async ({ playwright, browserName }, use, info) => {
-    const opened: BrowserContext[] = [];
-    await use(async () => {
-      const c = await playwright[browserName].launchPersistentContext(info.outputPath(`profile-${opened.length}`), { baseURL: "http://localhost:8000" });
-      opened.push(c);
-      return c;
-    });
-    for (const c of opened) await c.close();
-  },
-});
 test.setTimeout(120_000);
 
 // Sign-up's three steps, from its first page: the account, the recovery code, then two groups of it.

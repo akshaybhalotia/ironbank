@@ -82,7 +82,7 @@ class DeviceTests(TestCase):
     def test_signing_a_device_out_alerts_once(self):
         """The request and the signed entries each sign it out; only the first alerts, and not the device doing it."""
         ws, phone = self.owner.personal_id, self.phone_member
-        post(self.laptop, "reauth", {"auth_key": wire.b64e(self.owner.auth_key)})
+        self.owner.reauth(self.laptop)
         sent = self.alerts(lambda: post(self.laptop, f"devices/{phone.device_id}/revoke", {}))
         self.assertEqual(sent, [(str(self.owner.user_id), "device-signed-out", str(self.owner.device_id))])
         cert = self.owner.control(
@@ -121,7 +121,7 @@ class DeviceTests(TestCase):
         phone_id = self.phone_member.device_id
         stale_reauth(self.laptop)
         self.assertEqual(post(self.laptop, f"devices/{phone_id}/revoke", {}).json()["error"], "reauth_required")
-        post(self.laptop, "reauth", {"auth_key": wire.b64e(self.owner.auth_key)})
+        self.owner.reauth(self.laptop)
         self.assertEqual(post(self.laptop, f"devices/{phone_id}/revoke", {}).json(), {"ok": True})
         # the phone hears it was revoked (so it wipes its copy), unlike a session that merely expired
         r = self.phone.get("/api/v1/me")
