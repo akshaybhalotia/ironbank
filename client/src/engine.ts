@@ -457,12 +457,8 @@ export class Engine {
     return passwordKey;
   }
 
-  // For the page's own sensitive steps, such as turning the app lock on or off.
-  requireRecentCheck(): void {
-    this.requireReauth();
-  }
-
-  private requireReauth(): void {
+  // Also for the page's own sensitive steps, such as turning the app lock on or off.
+  requireReauth(): void {
     if (Date.now() - this.reauthAt > REAUTH_MS) throw new ApiError(403, "reauth_required", { message: "Confirm your password first." });
   }
 
@@ -643,13 +639,14 @@ export class Engine {
       const hex = wire.hex(r.id as Bytes);
       const ws = await this.open(hex);
       const member = ws.state.members.get(this.userHex);
+      const own = ws.entity("workspace", ws.id)?.fields;
       out.push({
         id: hex,
         kind: r.kind,
         status: r.status,
         reason: r.reason,
-        name: (ws.entity("workspace", ws.id)?.fields.name as string) ?? null,
-        currency: (ws.entity("workspace", ws.id)?.fields.currency as string) ?? null, // the main currency, once set
+        name: (own?.name as string) ?? null,
+        currency: (own?.currency as string) ?? null, // the main currency, once set
         role: member?.active ? member.role : null,
         scopes: member?.active ? [...rules.scopes(ws.state, this.userHex)] : [], // what this user may write here
         pending: Number(this.db.selectValue("select count(*) from outbox where workspace_id = ?", [r.id as Bytes])),
@@ -1105,14 +1102,14 @@ export class Engine {
     const base = opening + on.filter((x) => ticked.has(wire.hex(x.e.id))).reduce((sum, x) => sum + x.n, 0);
     const last = mine.at(-1);
     let changedSince = false;
+    const lastSeq = last ? (ws.creator("reconcile", last.id)?.seq ?? 0) : 0;
     if (last) {
       // Its numbers no longer add up, or an entry dated before its statement's day was added afterwards.
-      const lastSeq = ws.creator("reconcile", last.id)?.seq ?? 0;
       changedSince = base !== last.fields.balance
         || on.some((x) => !ticked.has(wire.hex(x.e.id)) && (x.e.fields.date as string) < (last.fields.date as string) && (ws.creator(x.e.type, x.e.id)?.seq ?? 0) > lastSeq);
     }
     const corrections = on.filter((x) => x.e.type === "correction").map((x) => ({ id: wire.hex(x.e.id), amount: x.n, date: x.e.fields.date as string, note: (x.e.fields.note as string) ?? "" }));
-    return { base, ticked, on, balancedOn: (last?.fields.date as string) ?? null, balancedSeq: last ? (ws.creator("reconcile", last.id)?.seq ?? 0) : 0, changedSince, corrections };
+    return { base, ticked, on, balancedOn: (last?.fields.date as string) ?? null, balancedSeq: lastSeq, changedSince, corrections };
   }
 
   // A reconcile's starting point: the base, since when, the entries not yet ticked (oldest first), the account's

@@ -8,7 +8,7 @@ import type { Engine, EngineEvent } from "./engine.ts";
 const CALLS = new Set([
   "status", "setup", "whoami", "newRecoveryCode", "signUp", "signIn", "resetSignIn", "passkeyOptions", "passkeys",
   "addPasskey", "reauthWithPasskey", "signInWithPasskey", "pushKey", "savePushSubscription", "removePushSubscription", "unlockWithRecoveryCode",
-  "needsPassword", "requireRecentCheck", "startPairing", "checkPairing", "waitingDevice", "approveDevice", "reauth", "changePassword", "recoveryCode",
+  "needsPassword", "requireReauth", "startPairing", "checkPairing", "waitingDevice", "approveDevice", "reauth", "changePassword", "recoveryCode",
   "replaceRecoveryCode", "signOut", "devices", "revokeDevice", "listWorkspaces", "createHousehold", "renameWorkspace",
   "setDisplayName", "attention", "dismissAttention", "members", "roles", "openInvites", "invite", "cancelInvite", "checkInvite", "requestJoin", "waitingToJoin", "forgetJoin", "setRole",
   "defineRole", "removeMember", "leave", "rotate", "workspaceProblems", "entity", "syncAll", "catchUp", "reverify", "forgetWorkspace", "isOnline",
