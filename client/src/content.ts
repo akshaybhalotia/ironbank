@@ -100,11 +100,14 @@ export function effects(type: string, e: Fields): [Bytes, number][] {
 const sameId = (a: Bytes, b: Bytes) => a.length === b.length && a.every((x, i) => x === b[i]);
 const hexOf = (b: Bytes) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
 
-// An account an entry names: the workspace's own, or a member's (closed once they stop, or aren't a member).
+// A member's account is closed to the household once they stop sharing it, or aren't a member.
+export const memberAccountClosed = (fields: Fields, ownerIsMember: boolean): boolean => fields.stopped === true || !ownerIsMember;
+
+// An account an entry names: the workspace's own, or a member's.
 function find(ctx: Context, id: Bytes): { fields: Fields; deleted: boolean; member?: true } | null {
   const m = ctx.member(id);
   if (!m) return ctx.account(id);
-  return { fields: { ...m.fields, closed: m.fields.stopped === true || !ctx.isMember(m.owner) }, deleted: false, member: true };
+  return { fields: { ...m.fields, closed: memberAccountClosed(m.fields, ctx.isMember(m.owner)) }, deleted: false, member: true };
 }
 
 // Entries (transfers, income and corrections) on open accounts only, dated from each account's starting day.
