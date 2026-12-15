@@ -7,7 +7,7 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Entry, type Me, type Pending } from "./workspace.ts";
-import { ENTRY_TYPES, RULES_VERSION, contentProblem, effects, owes } from "./content.ts";
+import { ENTRY_TYPES, RULES_VERSION, contentProblem, effects, memberAccountClosed, owes } from "./content.ts";
 import { minorUnits, type Side } from "./money.ts";
 
 const { sodium } = wire;
@@ -1257,7 +1257,7 @@ export class Engine {
       return {
         id: wire.hex(x.id as Bytes), name: x.name, label: this.memberLabel(ws, p.id, x.name as string), currency: x.currency, minor: x.minor, opened: x.opened,
         owner, ownerName: (p.fields.name as string) ?? null, mine: owner === this.userHex, member: true, stopped: x.stopped === true,
-        closed: x.stopped === true || ws.state.members.get(owner)?.active !== true,
+        closed: memberAccountClosed(x, ws.state.members.get(owner)?.active === true),
         hasEntries: live.some((e) => effects(e.type, e.fields).some(([a]) => wire.equal(a, x.id as Bytes))),
       };
     }));
