@@ -7,7 +7,8 @@ import { strength } from "../lazy.ts";
 import { makePasskey, passkeysWork } from "../passkey.ts";
 import { signOut } from "./sheets.ts";
 import { pushState, turnOff, turnOn } from "../push.ts";
-import { wsName } from "../words.ts";
+import { codeGroups, wsName } from "../words.ts";
+import { isEarner } from "./entries.ts";
 import { NAME_MAX } from "../../content.ts";
 
 // Theme and accent are per device, kept in this browser.
@@ -31,7 +32,7 @@ export function settings(app: App): TemplateResult {
     void pushState().then((p) => { v.push = p; app.requestUpdate(); });
     void call("passkeys").then((p) => { v.passkeys = p; app.requestUpdate(); }, () => {});
   });
-  const earner = w?.role === "earner";
+  const earner = isEarner(app);
   return html`<h1 class="title">Settings</h1>
     ${w?.kind === "household" ? html`<p class="day">${wsName(w)}</p>
       <div class="group">
@@ -158,7 +159,7 @@ export function codeSheet(app: App, code: string, title: string, mustSave: boole
   const v = (app.view.codeSheet ??= {}) as Json;
   return html`<h2 class="title small">${title}</h2>
     <p class="dim">${mustSave ? "The old one no longer works. Save this one where you'd look if you lost every device." : "If you forget your password and have no other device, this code is the only way back to your data."}</p>
-    <div class="code" aria-label="Recovery code">${code.split("-").map((g, i) => html`<b>${g}<small>${i + 1}</small></b>`)}</div>
+    <div class="code" aria-label="Recovery code">${codeGroups(code).map((g, i) => html`<b>${g}<small>${i + 1}</small></b>`)}</div>
     <div class="actions"><button class="pill quiet" @click=${() => navigator.clipboard.writeText(code).then(() => { v.copied = true; app.requestUpdate(); }, () => {})}>${v.copied ? "Copied" : "Copy"}</button></div>
     ${mustSave ? html`<label class="check stack"><input type="checkbox" @change=${(e: Event) => { v.saved = (e.target as HTMLInputElement).checked; app.requestUpdate(); }}><i></i><span>I've saved it somewhere safe</span></label>` : nothing}
     <div class="actions"><button class="pill" ?disabled=${mustSave && !v.saved} @click=${() => { app.view.codeSheet = undefined; app.closeSheet(); }}>Done</button></div>`;

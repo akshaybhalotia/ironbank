@@ -11,20 +11,21 @@ export const may = (app: App, type: string, action = "create"): boolean => {
   const s = (app.workspace?.scopes ?? []) as string[];
   return s.includes("*") || s.includes(`${type}:${action}`);
 };
+// The earner preset: it manages members and, on Books, the accounts.
+export const isEarner = (app: App): boolean => app.workspace?.role === "earner";
 export const mayAdd = (app: App): boolean => may(app, "transfer") || may(app, "income") || may(app, "account");
 // This user's id as the engine writes ids: hex, no dashes.
 export const meHex = (app: App): string | null => (app.me?.userId as string | undefined)?.replaceAll("-", "") ?? null;
 
 // Add, or N on a laptop: every kind this role may add, the account itself last. From an account's page, with it filled in.
 export function addList(app: App, addAccount: () => void, account?: Json): void {
-  const pick = (go: () => void) => () => go();
   app.openSheet(() => html`<h2 class="title small">Add</h2>
     <div class="list kinds">
-      ${may(app, "transfer") ? html`<button class="item" @click=${pick(() => entrySheet(app, "transfer", undefined, account))}><span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
+      ${may(app, "transfer") ? html`<button class="item" @click=${() => entrySheet(app, "transfer", undefined, account)}><span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
         <span><span class="what">Transfer</span><span class="meta">Between two of ${wsName(app.workspace)}'s accounts: paying the card, cash from an ATM</span></span><span></span></button>` : nothing}
-      ${may(app, "income") ? html`<button class="item" @click=${pick(() => entrySheet(app, "income", undefined, account))}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>
+      ${may(app, "income") ? html`<button class="item" @click=${() => entrySheet(app, "income", undefined, account)}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>
         <span><span class="what">Income</span><span class="meta">Salary, interest the bank credited, or a gain when an investment pays out</span></span><span></span></button>` : nothing}
-      ${may(app, "account") && !account ? html`<button class="item" @click=${pick(addAccount)}><span class="ico neutral"><ib-icon name="bank"></ib-icon></span>
+      ${may(app, "account") && !account ? html`<button class="item" @click=${() => addAccount()}><span class="ico neutral"><ib-icon name="bank"></ib-icon></span>
         <span><span class="what">Account</span><span class="meta">A new place money sits, or a loan</span></span><span></span></button>` : nothing}
     </div>
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button></div>`);

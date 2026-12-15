@@ -2,7 +2,7 @@
 // notices, and the screen for the path.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, deviceWord, type Json } from "../util.ts";
+import { call, deviceWord, error, type Json } from "../util.ts";
 import { initial, wsName } from "../words.ts";
 import { settings } from "./settings.ts";
 import { approveScanned, devices } from "./devices.ts";
@@ -12,7 +12,7 @@ import { changes, workspaceStatus } from "./status.ts";
 import { lockSettings } from "./lock.ts";
 import { notifications } from "./notifications.ts";
 import { account, books, mainCurrencySheet, startAdding } from "./books.ts";
-import { addList, mayAdd } from "./entries.ts";
+import { addList, isEarner, mayAdd } from "./entries.ts";
 import { log } from "./log.ts";
 import { reconcile } from "./reconcile.ts";
 import { NAME_MAX } from "../../content.ts";
@@ -52,7 +52,7 @@ export function onKey(app: App, e: KeyboardEvent): void {
   if (app.status !== "ready" || app.sheet || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
   const main = mainFor(app).find(([, s]) => s.key === e.key);
   if (main) app.go(main[0]);
-  else if (e.key.toLowerCase() === "i" && app.path === "/members" && app.workspace?.role === "earner") inviteSheet(app);
+  else if (e.key.toLowerCase() === "i" && app.path === "/members" && isEarner(app)) inviteSheet(app);
   else if (e.key.toLowerCase() === "n" && ["/", "/books"].includes(app.path) && mayAdd(app)) addList(app, () => startAdding(app));
   else if (e.key === "/" && app.path === "/") {
     e.preventDefault();
@@ -148,7 +148,7 @@ function newHousehold(app: App): void {
       <form @submit=${submit} novalidate>
         <div class="group"><label class="field"><span>Name</span><input name="name" required autofocus></label></div>
         <p class="help">Only its members' devices can read the name. You can invite people once it's made.</p>
-        ${app.error ? html`<p class="error" role="alert">${app.error}</p>` : nothing}
+        ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Make household</button></div>
       </form>`;
   });
