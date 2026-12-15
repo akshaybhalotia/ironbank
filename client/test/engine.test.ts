@@ -286,6 +286,7 @@ test("the notifications log: what's recorded, once each, from each workspace's f
   await e.syncAll();
   const [joined] = await e.notifications();
   assert.deepEqual([joined.kind, joined.workspaceId, joined.member, joined.roleName, joined.read], ["joined", ws, joinerId, "spender", false]);
+  assert.equal(joined.who, (await joiner.device.engine.whoami())!.username, "named, from their profile or the server's list");
   assert.deepEqual(await kinds(joiner.device), ["let-in"], "not their own joining, which came with their first sync");
 
   await e.reauth(PASSWORD);
@@ -582,6 +583,7 @@ test("entries: a spender's transfer, an earner's income, edits and deletes other
   await s.syncAll();
   const changed = (await s.notifications()).find((n) => n.kind === "entry-changed");
   assert.deepEqual([changed?.entityType, changed?.by, changed?.entry.fromName, changed?.entry.toName], ["transfer", earnerId, "Joint savings", "Cash in hand"]);
+  assert.deepEqual([changed?.byName, changed?.byIsUsername], [e.whoami()!.username, false], "their own signed name");
   const log = await s.log(ws);
   assert.deepEqual([log.rows[0].type, log.rows[0].action, log.rows[0].was.amount, log.rows[0].fields.amount, log.rows[0].addedBy], ["transfer", "update", 150000, 200000, spenderId]);
   assert.ok(log.rows.some((r: any) => r.type === "member" && r.action === "join" && r.member === spenderId && r.role === "spender"));

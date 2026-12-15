@@ -790,38 +790,33 @@ export class Engine {
   async notifications(): Promise<Json[]> {
     const rows = this.db.selectObjects("select id, kind, workspace_id, data, at, read from notifications order by at desc, id desc");
     const open = new Map<string, Workspace | null>();
-    const usernames = new Map<string, Map<string, string>>();
-    const out = [];
+    const ids = new Map<string, Set<string>>(); // the people each held workspace's notifications name
+    const parsed = [];
     for (const r of rows) {
       const hex = r.workspace_id ? wire.hex(r.workspace_id as Bytes) : null;
       const data = JSON.parse(r.data as string) as Json;
       // Only households this device holds: never a copy of one it asked to join and wasn't let in to.
       const held = hex && this.db.selectValue("select 1 from workspaces where id = ?", [r.workspace_id as Bytes]);
       if (hex && !open.has(hex)) open.set(hex, held ? await this.open(hex).catch(() => null) : null);
+      if (hex && open.get(hex)) for (const id of [data.member, data.by]) if (id) ids.set(hex, (ids.get(hex) ?? new Set()).add(id));
+      parsed.push({ r, hex, data });
+    }
+    const names = new Map<string, Json>();
+    for (const [hex, people] of ids) names.set(hex, await this.nameMap(hex, open.get(hex)!, people));
+    return parsed.map(({ r, hex, data }) => {
       const ws = hex ? open.get(hex) : null;
-      const name = async (id: string): Promise<string | null> => {
-        const own = ws?.entity("profile", wire.fromHex(id))?.fields.name as string | undefined;
-        if (own || !ws || !hex) return own ?? null;
-        if (!usernames.has(hex)) {
-          const found = new Map<string, string>();
-          for (const m of (await this.get(`workspaces/${uuid(ws.id)}/members`).catch(() => ({ members: [] }))).members) found.set(wire.hex(f.uuidBytes(m.user_id)), m.username);
-          usernames.set(hex, found);
-        }
-        return usernames.get(hex)!.get(id) ?? null;
-      };
       if (ws && data.member) {
-        data.who = await name(data.member);
+        data.who = names.get(hex!)![data.member].name;
         data.whoIsUsername = !ws.entity("profile", wire.fromHex(data.member)); // labelled: the server could relabel it
       }
       if (ws && data.by) {
-        data.byName = await name(data.by);
+        data.byName = names.get(hex!)![data.by].name;
         data.byIsUsername = !!data.byName && !ws.entity("profile", wire.fromHex(data.by)); // labelled, as above
       }
       if (ws && data.entity) data.entry = this.entryJson(ws, data.entityType, wire.fromHex(data.entity));
       if (ws && data.role) data.roleName = this.roleName(ws, data.role);
-      out.push({ id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data });
-    }
-    return out;
+      return { id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data };
+    });
   }
 
   unreadNotifications(): number {
@@ -1495,8 +1490,8 @@ export class Engine {
     const missing = [...ids].some((id) => !own(id));
     const usernames = new Map(missing ? (await this.members(hex).catch(() => [])).filter((m: Json) => m.nameIsUsername && m.name).map((m: Json) => [m.userId, m.name]) : []);
     for (const id of ids) {
-      const own = ws.entity("profile", wire.fromHex(id))?.fields.name as string | undefined;
-      names[id] = own ? { name: own, username: false } : { name: usernames.get(id) ?? null, username: usernames.has(id) };
+      const shown = own(id);
+      names[id] = shown ? { name: shown, username: false } : { name: usernames.get(id) ?? null, username: usernames.has(id) };
     }
     return names;
   }
