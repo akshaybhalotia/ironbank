@@ -2,7 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { ACCENTS, DEFAULT_ACCENT } from "../colours.ts";
-import { call, day, deviceName, deviceWord, error, saved, type Json } from "../util.ts";
+import { call, day, deviceName, deviceWord, error, type Json, loadOnce, saved } from "../util.ts";
 import { strength } from "../lazy.ts";
 import { makePasskey, passkeysWork } from "../passkey.ts";
 import { signOut } from "./sheets.ts";
@@ -26,12 +26,11 @@ export function settings(app: App): TemplateResult {
   const setTheme = (t: string) => { saved.set("theme", t === "system" ? null : t); applyAppearance(); app.requestUpdate(); };
   const setAccent = (a: string) => { saved.set("accent", a); applyAppearance(); app.requestUpdate(); };
   const v = app.view;
-  if (v.loaded !== app.generation) {
-    v.loaded = app.generation;
+  loadOnce(v, app, () => {
     void call("devices").then((d) => { v.devices = d; app.requestUpdate(); }, () => {});
     void pushState().then((p) => { v.push = p; app.requestUpdate(); });
     void call("passkeys").then((p) => { v.passkeys = p; app.requestUpdate(); }, () => {});
-  }
+  });
   const earner = w?.role === "earner";
   return html`<h1 class="title">Settings</h1>
     ${w?.kind === "household" ? html`<p class="day">${wsName(w)}</p>

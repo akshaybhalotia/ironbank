@@ -2,7 +2,7 @@
 // reopening and deleting one, picking a currency, and the workspace's main currency (build.md, Step 2).
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json, sentence } from "../util.ts";
+import { call, day, error, type Json, loadOnce, sentence } from "../util.ts";
 import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
@@ -23,10 +23,7 @@ async function load(app: App): Promise<void> {
 
 function accounts(app: App): Json[] | undefined {
   const v = app.view;
-  if (v.loaded !== app.generation) {
-    v.loaded = app.generation;
-    void load(app);
-  }
+  loadOnce(v, app, () => void load(app));
   return v.accounts;
 }
 
