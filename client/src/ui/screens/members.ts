@@ -4,6 +4,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, sentence } from "../util.ts";
 import { ACTIONS, KINDS, PRESETS, describeRole, roleLabel, wsName } from "../words.ts";
+import { NAME_MAX } from "../../content.ts";
 
 async function load(app: App): Promise<void> {
   const v = app.view;
@@ -122,7 +123,7 @@ function nameSheet(app: App, m: Json): void {
       const name = String(new FormData(e.target as HTMLFormElement).get("name")).trim();
       void app.run(async () => {
         if (!name) throw new Error("Pick a name");
-        if ([...name].length > 60) throw new Error("Keep the name to 60 characters");
+        if ([...name].length > NAME_MAX) throw new Error(`Keep the name to ${NAME_MAX} characters`);
         await call("setDisplayName", app.current, name);
         app.closeSheet();
         await load(app);

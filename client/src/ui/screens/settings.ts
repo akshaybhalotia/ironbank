@@ -8,6 +8,7 @@ import { makePasskey, passkeysWork } from "../passkey.ts";
 import { signOut } from "./sheets.ts";
 import { pushState, turnOff, turnOn } from "../push.ts";
 import { wsName } from "../words.ts";
+import { NAME_MAX } from "../../content.ts";
 
 // Theme and accent are per device, kept in this browser.
 export function applyAppearance(): void {
@@ -106,7 +107,7 @@ function renameSheet(app: App): void {
     };
     return html`<h2 class="title small">Rename ${wsName(app.workspace)}</h2>
       <form @submit=${submit} novalidate>
-        <div class="group"><label class="field"><span>Name</span><input name="name" maxlength="60" required .value=${wsName(app.workspace)}></label></div>
+        <div class="group"><label class="field"><span>Name</span><input name="name" maxlength=${NAME_MAX} required .value=${wsName(app.workspace)}></label></div>
         <p class="help">Only its members' devices can read the name.</p>
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div>

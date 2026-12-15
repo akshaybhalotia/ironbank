@@ -9,6 +9,7 @@ import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
 import { rebase, reworkEmis } from "../../loan.ts";
 import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals } from "../../money.ts";
+import { NAME_MAX, TYPE_MAX } from "../../content.ts";
 
 async function load(app: App): Promise<void> {
   try {
@@ -329,9 +330,9 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
     void app.run(async () => {
       const name = String(v.name).trim();
       if (!name) throw new Error("Give the account a name");
-      if ([...name].length > 60) throw new Error("Keep the name to 60 characters");
+      if ([...name].length > NAME_MAX) throw new Error(`Keep the name to ${NAME_MAX} characters`);
       if (v.type === "own" && !String(v.own_type).trim()) throw new Error("Name your type");
-      if ([...String(v.own_type).trim()].length > 30) throw new Error("Keep the type to 30 characters");
+      if ([...String(v.own_type).trim()].length > TYPE_MAX) throw new Error(`Keep the type to ${TYPE_MAX} characters`);
       if (!v.opened) throw new Error("Pick the day its balance is from");
       const minor = a ? a.minor : minorUnits(v.currency);
       if (isLoan(v)) {
@@ -341,7 +342,7 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
           const owed = parseAmount(String(v.amount || "0"), minor);
           if (owed === null) throw new Error(`Type what's owed as a number, like ${formatAmount(60000000, a.currency, 2).replace(/[^\d,.]/g, "")}`);
           const lent = String(v.lent_to).trim();
-          if ([...lent].length > 60) throw new Error("Keep the name to 60 characters");
+          if ([...lent].length > NAME_MAX) throw new Error(`Keep the name to ${NAME_MAX} characters`);
           const fields: Json = { name, principal: units, opening: owes(v.type, false) ? -owed : owed, opened: v.opened };
           if (a.type === "loan_given" && (lent || a.lent_to)) fields.lent_to = lent || a.lent_to;
           if (a.first_emi && v.first_emi) fields.first_emi = v.first_emi;
