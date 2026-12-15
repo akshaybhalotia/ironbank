@@ -1,7 +1,7 @@
 - Unreleased
 
   - **Faster:** opening the app makes the requests it needs and loads the screen once; an account's entries and the Log stay quick as a workspace grows; signing up and in fetch less.
-  - **Fixes:** an account's example amount ("like 6,00,000.00") uses its currency's own decimals; when the tab running the app closes, a step that's safe to repeat, such as making a new recovery code or dismissing a "needs attention" item, carries on in another open tab instead of asking you to try again; recording a correction, adding EMIs and changing a loan's terms say they need a connection when you're offline, rather than only turning the button off.
+  - **Fixes:** an account's example amount ("like 6,00,000.00") uses its currency's own decimals; when the tab running the app closes, a step that's safe to repeat, such as making a new recovery code or dismissing a "needs attention" item, carries on in another open tab instead of asking you to try again; recording a correction, adding EMIs and changing a loan's terms say they need a connection when you're offline, rather than only turning the button off; opening the reconcile page by its address, in a role that can't reconcile, says so instead of showing buttons that then fail.
   - **Security, from a second external review:**
     - moving someone off earner cancels open invites, so a demoted earner can't use a link they saw;
     - a device can add only itself, so an unlocked phone can't plant a device that outlasts "report lost";
