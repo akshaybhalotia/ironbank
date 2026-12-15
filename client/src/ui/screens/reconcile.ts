@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, loadOnce, offline, sentence } from "../util.ts";
 import { dayLabel, entryTitle, isoDay, owedSign, todayIso } from "../words.ts";
-import { meHex } from "./entries.ts";
+import { may, meHex } from "./entries.ts";
 import { formatAmount, parseAmount, typedAmount } from "../../money.ts";
 import { apart, likelyCause, type Cause, type Tickable } from "../../reconcile.ts";
 import { entrySheet } from "./entries.ts";
@@ -32,6 +32,9 @@ async function load(app: App): Promise<void> {
 }
 
 export function reconcile(app: App): TemplateResult {
+  // Opened by its address, past the button only roles that may see; told once the workspace is known.
+  if (app.workspace && !may(app, "reconcile")) return html`<a class="back" href="/books"><ib-icon name="back"></ib-icon>Books</a>
+    <h1 class="title">Reconcile</h1><p class="lede">Your role can't reconcile accounts.</p>`;
   const v = app.view;
   loadOnce(v, app, () => void load(app));
   const a = v.account as Json | undefined;

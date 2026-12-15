@@ -136,7 +136,7 @@ test("cancelling an invite: it leaves Members' open invites, and its link stops 
   await expect(page.getByRole("heading", { name: "This invite doesn't work any more" })).toBeVisible();
 });
 
-test("a change that didn't count: made offline, refused once the role changed, reviewed and dismissed", async ({ profile, browserName }) => {
+test("a change that didn't count: made offline, refused once the role changed, reviewed and dismissed; the reconcile page then says the role can't", async ({ profile, browserName }) => {
   const earner = await (await profile()).newPage();
   await earner.goto("/signup");
   await signUp(earner, `demoter-${browserName}-${Date.now() % 1e7}`);
@@ -184,6 +184,9 @@ test("a change that didn't count: made offline, refused once the role changed, r
   await expect(joiner.locator(".item")).toContainText("Your role no longer allows this");
   await joiner.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(joiner.getByRole("heading", { name: "Nothing to review" })).toBeVisible();
+
+  await joiner.goto(`/books/${"0".repeat(32)}/reconcile`); // by its address: a viewer is told, whatever the account
+  await expect(joiner.getByText("Your role can't reconcile accounts.")).toBeVisible({ timeout: 30_000 });
 });
 
 test("passkeys: add one, sign in with it, and that device stays locked until another approves it by code", async ({ profile, browserName }) => {

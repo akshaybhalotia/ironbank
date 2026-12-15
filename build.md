@@ -1017,6 +1017,10 @@ The five chosen on 2026-12-15 from the items above that could change behaviour, 
 - `INVITE_DAYS` lives in `content.ts`, for the engine and the invite sheet;
 - the join proof's length is left to `wire.verify`, and the relay test sends a short and a long proof.
 
+### Reconcile by its address (a fix after the held-out simplifications)
+
+Loans and reconcile were then checked the same way (asked 2026-12-15). Loans need nothing: Add EMIs and Change the terms open from Edit account, which asks `account:update`, and the part-payment asks `transfer:create`. Reconcile's button asks `reconcile:create`, but its address opened the page to any role, with Save as balanced, Record a correction and Delete the correction, which the engine and the server then refused. The page now says "Your role can't reconcile accounts." instead, once the workspace is known, so an earner's page doesn't flash it while loading.
+
 ## Tooling: uv and ty
 
 A pull request of its own, alongside step 2.
