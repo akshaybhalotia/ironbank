@@ -21,7 +21,7 @@ class RevokedDevice:
         if device_id:
             from accounts.models import Device
 
-            if Device.objects.filter(id=device_id, user=user, revoked_at__isnull=False).exists():
+            if Device.revoked(user, device_id):
                 logout(request)
                 return error_response(ApiError(401, "device_revoked", "This device was signed out."))
         return self.get_response(request)

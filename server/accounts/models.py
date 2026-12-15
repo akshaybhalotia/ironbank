@@ -54,6 +54,10 @@ class Device(models.Model):
     last_seen_at = models.DateTimeField(auto_now=True)
     revoked_at = models.DateTimeField(null=True)
 
+    @classmethod
+    def revoked(cls, user, device_id) -> bool:
+        return cls.objects.filter(id=device_id, user=user, revoked_at__isnull=False).exists()
+
 
 class ServerSettings(models.Model):
     """Settings the server admin changes from the console. One row."""
