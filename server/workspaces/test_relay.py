@@ -212,7 +212,7 @@ class JoinFlowTests(TestCase):
     def test_only_the_link_can_ask_to_join(self, to_user):
         # Without the link nobody can sign, a member with every workspace key included: the log holds only the public key.
         path = f"workspaces/{self.ws}/invites/{self.invite_id}/request"
-        for forged in (os.urandom(64), self.invitee.identity.sign(b"anything").signature):
+        for forged in (os.urandom(64), os.urandom(63), os.urandom(65), self.invitee.identity.sign(b"anything").signature):
             r = post(self.ci, path, {"proof": wire.b64e(forged)})
             self.assertEqual(r.status_code, 403, r.content)
             self.assertEqual(r.json()["error"], "bad_proof")
