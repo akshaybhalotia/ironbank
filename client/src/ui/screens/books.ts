@@ -5,7 +5,7 @@ import type { App } from "../app.ts";
 import { call, day, error, type Json, loadOnce, marked, offline, sentence } from "../util.ts";
 import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
-import { addList, entrySheet, isEarner, may, mayAdd, meHex } from "./entries.ts";
+import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
 import { rebase, reworkEmis } from "../../loan.ts";
 import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals, typedAmount } from "../../money.ts";
@@ -57,7 +57,7 @@ export function books(app: App): TemplateResult {
   const add = () => addList(app, () => startAdding(app));
   if (!all.length && !members.length) {
     return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">No accounts yet</h1><p>Accounts and their balances appear here.</p>
-      ${isEarner(app) ? html`<p><button class="pill" @click=${() => startAdding(app)}>Add an account</button></p>` : nothing}${error(app.error)}</div>`;
+      ${may(app, "account") ? html`<p><button class="pill" @click=${() => startAdding(app)}>Add an account</button></p>` : nothing}${error(app.error)}</div>`;
   }
   const open = all.filter((a) => !a.closed);
   const closed = all.filter((a) => a.closed);
@@ -121,15 +121,15 @@ export function account(app: App): TemplateResult {
       <button class="link" @click=${() => document.getElementById(`entry-${c.id}`)?.scrollIntoView({ block: "center" })}>See the correction</button></div>`)}
     ${!loan && (reconciling || adding) ? html`<p class="row-l">${reconciling ? html`<a class="pill" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing}
       ${adding ? html`<button class="pill ${reconciling ? "quiet" : ""}" @click=${() => addList(app, () => {}, a)}>Add</button>` : nothing}</p>` : nothing}
-    ${a.closed && isEarner(app) ? html`<p class="row-l"><button class="pill quiet" ?disabled=${app.busy || !app.online} @click=${reopen}>Reopen account</button></p>${offline(app, "Accounts need")}` : nothing}
+    ${a.closed && may(app, "account", "update") ? html`<p class="row-l"><button class="pill quiet" ?disabled=${app.busy || !app.online} @click=${reopen}>Reopen account</button></p>${offline(app, "Accounts need")}` : nothing}
     ${[...days].map(([date, list]) => html`<p class="day">${isoDay(date)}</p><div class="list">${list.map((e) => entryRow(app, a, e))}</div>`)}
     <p class="day">${isoDay(a.opened)}</p>
     <div class="list"><div class="entry"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
       <span><span class="what">Starting balance</span><span class="meta">Its history starts here</span></span><span class="amt">${money(a, a.opening)}</span></div></div>
     ${using.filter((h) => h.waiting).map((h) => html`<p class="help">Waiting to sync ${h.name ?? "a household"}</p>`)}
-    ${isEarner(app) && !a.closed ? html`<p class="foot-links"><button class="link" @click=${() => accountSheet(app, a)}>Edit account</button>
+    ${may(app, "account", "update") && !a.closed ? html`<p class="foot-links"><button class="link" @click=${() => accountSheet(app, a)}>Edit account</button>
       <button class="link" @click=${() => closeSheet(app, a, using)}>Close account</button>
-      ${a.hasEntries ? nothing : html`<button class="link danger" @click=${() => deleteSheet(app, a)}>Delete account</button>`}
+      ${a.hasEntries || !may(app, "account", "delete") ? nothing : html`<button class="link danger" @click=${() => deleteSheet(app, a)}>Delete account</button>`}
       ${sharing.some((h) => !h.uses) ? html`<button class="link" @click=${() => shareSheet(app, a, sharing)}>Let ${sharing.length === 1 ? sharing[0].name ?? "a household" : "a household"} use it</button>` : nothing}
       ${using.map((h) => html`<button class="link" @click=${() => stopSheet(app, a, h)}>Stop letting ${h.name ?? "a household"} use it</button>`)}</p>` : nothing}
     ${error(app.error)}`;

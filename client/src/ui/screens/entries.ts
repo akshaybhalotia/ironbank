@@ -11,7 +11,7 @@ export const may = (app: App, type: string, action = "create"): boolean => {
   const s = (app.workspace?.scopes ?? []) as string[];
   return s.includes("*") || s.includes(`${type}:${action}`);
 };
-// The earner preset: it manages members and, on Books, the accounts.
+// The earner preset: it manages members, which the rules decide by role, not scope.
 export const isEarner = (app: App): boolean => app.workspace?.role === "earner";
 export const mayAdd = (app: App): boolean => may(app, "transfer") || may(app, "income") || may(app, "account");
 // This user's id as the engine writes ids: hex, no dashes.
