@@ -2,7 +2,7 @@
 // with a workspace that still syncs, and your own changes that didn't count.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json, loadOnce, sentence } from "../util.ts";
+import { call, copyText, day, error, type Json, loadOnce, sentence } from "../util.ts";
 import { changeTitle, changeWhy, problemLine, wsName } from "../words.ts";
 
 export function workspaceStatus(app: App): TemplateResult {
@@ -13,7 +13,7 @@ export function workspaceStatus(app: App): TemplateResult {
   const problems = ((v.problems?.serverProblems ?? []) as Json[]).map((p) => problemLine(p.seq, p.verdict));
   const name = wsName(w);
   const details = [w.reason ? sentence(w.reason) : "", ...problems].filter(Boolean);
-  const copy = () => navigator.clipboard.writeText(`ironbank on ${location.host}, workspace ${w.id}:\n${details.join("\n")}`).then(() => { v.copied = true; app.requestUpdate(); }, () => {});
+  const copy = () => copyText(v, app, `ironbank on ${location.host}, workspace ${w.id}:\n${details.join("\n")}`);
   const check = () => app.run(async () => {
     await call("reverify", w.id);
     await app.refresh();

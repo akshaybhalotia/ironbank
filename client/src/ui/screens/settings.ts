@@ -2,7 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { ACCENTS, DEFAULT_ACCENT } from "../colours.ts";
-import { call, day, deviceName, deviceWord, error, type Json, loadOnce, saved } from "../util.ts";
+import { call, copyText, day, deviceName, deviceWord, error, type Json, loadOnce, saved } from "../util.ts";
 import { strength } from "../lazy.ts";
 import { makePasskey, passkeysWork } from "../passkey.ts";
 import { signOut } from "./sheets.ts";
@@ -160,7 +160,7 @@ export function codeSheet(app: App, code: string, title: string, mustSave: boole
   return html`<h2 class="title small">${title}</h2>
     <p class="dim">${mustSave ? "The old one no longer works. Save this one where you'd look if you lost every device." : "If you forget your password and have no other device, this code is the only way back to your data."}</p>
     <div class="code" aria-label="Recovery code">${codeGroups(code).map((g, i) => html`<b>${g}<small>${i + 1}</small></b>`)}</div>
-    <div class="actions"><button class="pill quiet" @click=${() => navigator.clipboard.writeText(code).then(() => { v.copied = true; app.requestUpdate(); }, () => {})}>${v.copied ? "Copied" : "Copy"}</button></div>
+    <div class="actions"><button class="pill quiet" @click=${() => copyText(v, app, code)}>${v.copied ? "Copied" : "Copy"}</button></div>
     ${mustSave ? html`<label class="check stack"><input type="checkbox" @change=${(e: Event) => { v.saved = (e.target as HTMLInputElement).checked; app.requestUpdate(); }}><i></i><span>I've saved it somewhere safe</span></label>` : nothing}
     <div class="actions"><button class="pill" ?disabled=${mustSave && !v.saved} @click=${() => { app.view.codeSheet = undefined; app.closeSheet(); }}>Done</button></div>`;
 }
