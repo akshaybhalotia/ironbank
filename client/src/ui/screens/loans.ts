@@ -5,7 +5,7 @@ import type { App } from "../app.ts";
 import { call, error, type Json, saved } from "../util.ts";
 import { ACCENTS, DEFAULT_ACCENT } from "../colours.ts";
 import { isoDay, owedSign, todayIso } from "../words.ts";
-import { LOAN_TYPES } from "../../content.ts";
+import { LOAN_TYPES, NAME_MAX } from "../../content.ts";
 import { formatAmount, parseAmount } from "../../money.ts";
 import {
   changeTerms, compounded, fromBase, reworkEmis, emiCount, emiFor, interest, leftBefore, type Loan, type Paid, MAX_EMIS, periodRate, plan, planStart, type Row, type Segment, type Unit, UNITS,
@@ -371,7 +371,7 @@ export function loanSave(loan: Json, a: Json): Json {
   const P = parseAmount(String(loan.principal || ""), a.minor);
   if (!P || P <= 0) throw new Error(`Type the amount as a number, like ${typed(60000000, a)}`);
   const lent = String(loan.lent_to ?? "").trim();
-  if ([...lent].length > 60) throw new Error("Keep the name to 60 characters");
+  if ([...lent].length > NAME_MAX) throw new Error(`Keep the name to ${NAME_MAX} characters`);
   const out: Json = { principal: P };
   if (given && lent) out.lent_to = lent;
   if (loan.emis) {

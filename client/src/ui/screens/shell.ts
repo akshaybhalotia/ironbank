@@ -15,6 +15,7 @@ import { account, books, mainCurrencySheet, startAdding } from "./books.ts";
 import { addList, mayAdd } from "./entries.ts";
 import { log } from "./log.ts";
 import { reconcile } from "./reconcile.ts";
+import { NAME_MAX } from "../../content.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
@@ -133,7 +134,7 @@ function newHousehold(app: App): void {
       const name = String(new FormData(e.target as HTMLFormElement).get("name")).trim();
       void app.run(async () => {
         if (!name) throw new Error("Give the household a name");
-        if ([...name].length > 60) throw new Error("Keep the name to 60 characters");
+        if ([...name].length > NAME_MAX) throw new Error(`Keep the name to ${NAME_MAX} characters`);
         const id = await call("createHousehold", name);
         await app.refresh();
         app.choose(id);

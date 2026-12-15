@@ -4,6 +4,7 @@ import type { App } from "../app.ts";
 import { call, day, error, type Json } from "../util.ts";
 import { INCOME_KINDS, isoDay, todayIso, wsName } from "../words.ts";
 import { currencySymbol, formatAmount, parseAmount } from "../../money.ts";
+import { NOTE_MAX } from "../../content.ts";
 
 // What this user's role lets them write here.
 export const may = (app: App, type: string, action = "create"): boolean => {
@@ -73,7 +74,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
       if (two && (!unitsTo || unitsTo <= 0)) throw new Error("Type both amounts");
       for (const a of [out, into].filter(Boolean) as Json[]) if (v.date < a.opened) throw new Error(`Pick a day from ${isoDay(a.opened)}, when ${a.name} starts`);
       const note = String(v.note).trim();
-      if ([...note].length > 200) throw new Error("Keep the note to 200 characters");
+      if ([...note].length > NOTE_MAX) throw new Error(`Keep the note to ${NOTE_MAX} characters`);
       const fields: Json = transfer
         ? { from: v.from, to: v.to, amount: units, date: v.date, ...(two ? { amount_to: unitsTo } : e?.amount_to ? { amount_to: 0 } : {}) }
         : { account: v.account, amount: units, kind: v.kind, whose: v.whose ?? me, date: v.date };

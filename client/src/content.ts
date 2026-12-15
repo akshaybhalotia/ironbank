@@ -9,8 +9,13 @@ export const RULES_VERSION = 6;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
+// The length limits a screen checks before writing, with its own wording.
+export const NAME_MAX = 60;
+export const TYPE_MAX = 30;
+export const NOTE_MAX = 200;
+
 const text = (max: number): FieldRule => (v) => typeof v === "string" && v.trim().length > 0 && [...v].length <= max;
-const note: FieldRule = (v) => typeof v === "string" && [...v].length <= 200; // "" clears it
+const note: FieldRule = (v) => typeof v === "string" && [...v].length <= NOTE_MAX; // "" clears it
 const bool: FieldRule = (v) => typeof v === "boolean";
 const currency: FieldRule = (v) => typeof v === "string" && /^[A-Z]{3}$/.test(v);
 const minor: FieldRule = (v) => Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3;
@@ -56,7 +61,7 @@ const terms: FieldRule = (v, rules) => {
 };
 export const INCOME_KINDS = ["salary", "interest", "gain", "other"];
 // The accounts a member lets a household use (version 6), on their profile: each id is their personal account's.
-const SHARED: Record<string, FieldRule> = { id: ref, name: text(60), currency, minor, opened: date, stopped: bool };
+const SHARED: Record<string, FieldRule> = { id: ref, name: text(NAME_MAX), currency, minor, opened: date, stopped: bool };
 const shared: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100 && v.every((x) =>
   typeof x === "object" && x !== null && !Array.isArray(x) && !(x instanceof Uint8Array)
   && Object.keys(x).length === Object.keys(SHARED).length && Object.keys(x).every((k) => Object.hasOwn(SHARED, k) && SHARED[k](x[k], rules)))
@@ -139,13 +144,13 @@ const ENTITIES: Record<string, EntityRule> = {
   workspace: {
     since: 1,
     // From version 2 a workspace's record can be made with just its main currency: a personal workspace has no name.
-    fields: { name: { rule: text(60), optional: 2 }, currency: { rule: currency, since: 2, optional: true } },
+    fields: { name: { rule: text(NAME_MAX), optional: 2 }, currency: { rule: currency, since: 2, optional: true } },
     deletable: false,
     entityIdIs: "workspace",
   },
   profile: {
     since: 1,
-    fields: { name: { rule: text(60) }, accounts: { rule: shared, since: 6, optional: true } },
+    fields: { name: { rule: text(NAME_MAX) }, accounts: { rule: shared, since: 6, optional: true } },
     deletable: false,
     // A shared account stays listed (stopped, not removed) in its currency; its starting day stays on or before Home's first entry with it.
     check: (p, was, id, ctx) => {
@@ -165,9 +170,9 @@ const ENTITIES: Record<string, EntityRule> = {
   account: {
     since: 2,
     fields: {
-      name: { rule: text(60) },
+      name: { rule: text(NAME_MAX) },
       type: { rule: accountType },
-      own_type: { rule: text(30), optional: true },
+      own_type: { rule: text(TYPE_MAX), optional: true },
       owed: { rule: bool, optional: true },
       currency: { rule: currency, fixed: true },
       minor: { rule: minor, fixed: true },
@@ -176,7 +181,7 @@ const ENTITIES: Record<string, EntityRule> = {
       closed: { rule: bool, optional: true },
       // A loan's (version 5): who it was lent to (a loan given), the amount borrowed or lent, the first EMI's day, and its
       // terms ([]: no schedule).
-      lent_to: { rule: text(60), since: 5, optional: true },
+      lent_to: { rule: text(NAME_MAX), since: 5, optional: true },
       principal: { rule: positive, since: 5, optional: true },
       first_emi: { rule: date, since: 5, optional: true },
       terms: { rule: terms, since: 5, optional: true },
@@ -247,10 +252,10 @@ const ENTITIES: Record<string, EntityRule> = {
       date: { rule: date },
       household: { rule: ref, fixed: true },
       entry: { rule: ref, fixed: true },
-      where: { rule: text(60) },
-      other: { rule: text(60) },
+      where: { rule: text(NAME_MAX) },
+      other: { rule: text(NAME_MAX) },
       recorded_by: { rule: ref },
-      recorded_by_name: { rule: text(60), optional: true },
+      recorded_by_name: { rule: text(NAME_MAX), optional: true },
     },
     deletable: true,
     check: entry("moved"),
