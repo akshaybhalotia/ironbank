@@ -1411,8 +1411,8 @@ export class Engine {
       .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
     // Its last edit, so an entry changed since the account balanced can say who changed it, and when.
     for (const r of rows) {
-      const c = ws.db.selectObject("select seq, author, client_time from changes where entity_type = ? and entity_id = ? and action = 'update' and verdict = 'accept' order by seq desc limit 1", [r.type, wire.fromHex(r.id)]);
-      if (c) Object.assign(r, { changedSeq: c.seq, changedBy: wire.hex(c.author as Bytes), changedAt: c.client_time });
+      const c = ws.lastChangeAfter(r.type, wire.fromHex(r.id), 0); // a live entry's last is an update: a delete would end it
+      if (c) Object.assign(r, { changedSeq: c.seq, changedBy: wire.hex(c.author), changedAt: c.at });
     }
     const names = await this.nameMap(hex, ws, new Set(rows.flatMap((r) => [r.by, r.changedBy]).filter(Boolean)));
     return rows.map((r) => ({
