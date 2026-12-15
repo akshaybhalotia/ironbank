@@ -326,6 +326,11 @@ export class Workspace {
     return { exists: !!e, deleted: !!e?.deleted, fields: e?.fields };
   }
 
+  // The personal accounts a member lets this household use: their profile's list, if they have one.
+  profileAccounts(userId: Bytes): wire.Fields[] {
+    return (this.entity("profile", userId)?.fields.accounts ?? []) as wire.Fields[];
+  }
+
   entity(type: string, id: Bytes): { fields: wire.Fields; deleted: boolean; conflict: boolean } | null {
     const row = this.db.selectObject("select deleted, conflict from entities where entity_type = ? and entity_id = ?", [type, id]);
     if (!row) return null;

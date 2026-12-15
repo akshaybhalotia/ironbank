@@ -1269,7 +1269,7 @@ export class Engine {
       const hex = wire.hex(r.id as Bytes);
       const ws = await this.open(hex);
       if (!rules.isMember(ws.state, this.userHex)) continue;
-      const x = ((ws.entity("profile", this.account!.user_id)?.fields.accounts ?? []) as wire.Fields[]).find((y) => wire.equal(y.id as Bytes, id));
+      const x = ws.profileAccounts(this.account!.user_id).find((y) => wire.equal(y.id as Bytes, id));
       out.push({ id: hex, name: (ws.entity("workspace", ws.id)?.fields.name as string) ?? null, listed: !!x, uses: !!x && x.stopped !== true, waiting: this.failures.has(hex) });
     }
     return out;
@@ -1291,7 +1291,7 @@ export class Engine {
     const me = this.account!.user_id;
     const id = wire.fromHex(accountId);
     const profile = home.entity("profile", me);
-    const items = ((profile?.fields.accounts ?? []) as wire.Fields[]).slice();
+    const items = home.profileAccounts(me).slice();
     const at = items.findIndex((x) => wire.equal(x.id as Bytes, id));
     if (at >= 0 && Object.entries(changes).every(([k, v]) => items[at][k] === v)) return;
     if (at < 0) items.push({ id, ...changes } as wire.Fields);
@@ -1304,7 +1304,7 @@ export class Engine {
   // match it (D2). A copy that can't be written (its account closed) waits; the next sync tries again.
   private copied = new Map<string, string>(); // per household: both logs' seqs at its last pass that changed nothing
   private async copyMoves(home: Workspace): Promise<void> {
-    const mine = ((home.entity("profile", this.account!.user_id)?.fields.accounts ?? []) as wire.Fields[]).map((x) => x.id as Bytes);
+    const mine = home.profileAccounts(this.account!.user_id).map((x) => x.id as Bytes);
     const personal = this.personalHex();
     if (!mine.length || !personal) return;
     const ps = await this.open(personal);
