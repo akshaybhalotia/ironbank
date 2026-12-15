@@ -1,23 +1,13 @@
 // The engine in real browsers, under the app's real CSP, through the page's `ironbank` handle (no screens yet).
 // Most tests use a persistent profile, as people do: Playwright's default contexts are ephemeral, like private
 // windows, where WebKit refuses the private file system.
-import { test as base, expect, type BrowserContext, type Page } from "@playwright/test";
+import { expect, type Page } from "@playwright/test";
+import { test } from "./profile.ts";
 
 declare const ironbank: { call: (method: string, ...args: unknown[]) => Promise<any> };
 
 const PASSWORD = "a long enough test passphrase";
 
-const test = base.extend<{ profile: () => Promise<BrowserContext> }>({
-  profile: async ({ playwright, browserName }, use, info) => {
-    const opened: BrowserContext[] = [];
-    await use(async () => {
-      const c = await playwright[browserName].launchPersistentContext(info.outputPath(`profile-${opened.length}`), { baseURL: "http://localhost:8000" });
-      opened.push(c);
-      return c;
-    });
-    for (const c of opened) await c.close();
-  },
-});
 test.setTimeout(90_000);
 
 async function open(page: Page): Promise<void> {

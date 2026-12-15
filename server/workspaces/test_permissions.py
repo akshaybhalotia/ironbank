@@ -71,7 +71,7 @@ class HouseholdPermissionTests(TestCase):
         stale_reauth(self.ce)
         remove = self.earner.control(self.ws, "remove", member=self.viewer.user_id.bytes)
         self.assertEqual(self.log(self.ce, remove).json()["error"], "reauth_required")
-        post(self.ce, "reauth", {"auth_key": wire.b64e(self.earner.auth_key)})
+        self.earner.reauth(self.ce)
         self.assertEqual(self.log(self.ce, remove).status_code, 200)
 
     def test_reminders_stop_for_people_who_left(self):
@@ -144,7 +144,7 @@ class AccountKeyTests(TestCase):
         stale_reauth(c)
         new_code = {"umk_by_recovery": wire.b64e(b"r" * 72), "private_bundle": wire.b64e(b"b" * 120)}
         self.assertEqual(post(c, "recovery", new_code).json()["error"], "reauth_required")
-        post(c, "reauth", {"auth_key": wire.b64e(owner.auth_key)})
+        owner.reauth(c)
         self.assertEqual(post(c, "recovery", new_code).json(), {"ok": True})
         me = c.get("/api/v1/me").json()
         self.assertEqual((me["umk_by_recovery"], me["private_bundle"]), (new_code["umk_by_recovery"], new_code["private_bundle"]))

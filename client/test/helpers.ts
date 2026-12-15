@@ -1,4 +1,5 @@
 // Engines in Node against a real server (bin/e2e starts one): each with its own cookies and in-memory storage.
+import assert from "node:assert/strict";
 import { Api, type Fetch, type Json } from "../src/api.ts";
 import { Engine } from "../src/engine.ts";
 import { openStorage } from "../src/storage.ts";
@@ -87,6 +88,19 @@ export async function household(name = "Home") {
   const earner = await signedUp("earner");
   const ws = await earner.device.engine.createHousehold(name);
   return { earner, ws };
+}
+
+// Someone new joins with an invite to `role`, and the earner's device lets them in.
+export async function join(earner: Device, ws: string, role: string) {
+  const joiner = await signedUp("joiner");
+  const link = await earner.engine.invite(ws, role);
+  const checked = await joiner.device.engine.checkInvite(link);
+  assert.deepEqual([checked.workspaceId, checked.role], [ws, role]);
+  await joiner.device.engine.requestJoin(link);
+  assert.equal((await joiner.device.engine.waitingToJoin()).length, 1, "waiting to be let in");
+  await earner.engine.syncAll(); // the earner's device admits them (D9)
+  assert.deepEqual(await joiner.device.engine.waitingToJoin(), [], "let in");
+  return joiner;
 }
 
 // Another device of the user's, signed in but locked, as after signing in with a passkey: its data needs unlocking.

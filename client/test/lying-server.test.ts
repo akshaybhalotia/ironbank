@@ -2,7 +2,7 @@
 // way to the device. Each test is one row of that table, or another lie devices must catch. Needs bin/e2e.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { Device, PASSWORD, household as emptyHousehold, lockedDevice, opts, signedUp } from "./helpers.ts";
+import { Device, PASSWORD, household as emptyHousehold, join, lockedDevice, opts, signedUp } from "./helpers.ts";
 import * as wire from "../src/wire.ts";
 import * as f from "../src/formats.ts";
 import type { Json } from "../src/api.ts";
@@ -18,10 +18,7 @@ const changes = (body: Json) => body.entries.filter((e: Json) => e.kind === "cha
 // read everything honestly. Then the earner's laptop writes, and the server lies once, in the reader's next read.
 async function household() {
   const { earner, ws } = await emptyHousehold();
-  const joiner = await signedUp("joiner");
-  const link = await earner.device.engine.invite(ws, "spender");
-  await joiner.device.engine.requestJoin(link);
-  await earner.device.engine.syncAll();
+  const joiner = await join(earner.device, ws, "spender");
   await joiner.device.engine.syncAll();
   const reader = await Device.create();
   await reader.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "Second laptop" });
