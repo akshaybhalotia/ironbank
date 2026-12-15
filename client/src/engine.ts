@@ -7,7 +7,7 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
-import { ENTRY_TYPES, RULES_VERSION, contentProblem, effects, memberAccountClosed, owes } from "./content.ts";
+import { ENTRY_TYPES, INVITE_DAYS, RULES_VERSION, contentProblem, effects, memberAccountClosed, owes } from "./content.ts";
 import { minorUnits, type Side } from "./money.ts";
 
 const { sodium } = wire;
@@ -15,7 +15,6 @@ type Bytes = Uint8Array;
 
 const KDF = { opslimit: 3, memlimit: 64 * 1024 * 1024 }; // protocol.md: Argon2id, 64 MiB and 3 passes
 const KDF_MAX = { opslimit: 10, memlimit: 1024 * 1024 * 1024 }; // more would hang the device
-const INVITE_DAYS = 7;
 // Not used, cancelled or past the 7 more days a request made before expiry stays valid.
 const inviteOpen = (i: rules.Invite) => !i.used && Date.now() <= i.expires + INVITE_DAYS * 86400000;
 const REAUTH_MS = 5 * 60 * 1000;

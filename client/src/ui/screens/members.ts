@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, copyText, day, error, type Json, loadOnce, sentence } from "../util.ts";
 import { ACTIONS, KINDS, PRESETS, describeRole, roleLabel, wsName } from "../words.ts";
-import { NAME_MAX } from "../../content.ts";
+import { INVITE_DAYS, NAME_MAX } from "../../content.ts";
 import { isEarner, meHex } from "./entries.ts";
 
 async function load(app: App): Promise<void> {
@@ -141,7 +141,7 @@ export function inviteSheet(app: App): void {
     e.preventDefault();
     void app.run(async () => {
       v.link = await call("invite", app.current, v.role);
-      v.until = Date.now() + 7 * 86400000;
+      v.until = Date.now() + INVITE_DAYS * 86400000;
     }, "Inviting someone needs your password.");
   };
   const share = () => (navigator.share ? navigator.share({ title: `Join ${wsName(app.workspace)} on ironbank`, url: v.link }).catch(() => {}) : copy());
