@@ -317,7 +317,7 @@ export function checkChange(
   ciphertext: Bytes,
   signature: Bytes,
   seq: number,
-  lastDeviceSeq: number,
+  lastDeviceSeq: (deviceId: string) => number,
   queued = false,
   knownRules = Infinity,
 ): Change {
@@ -362,7 +362,7 @@ export function checkChange(
     if (Object.hasOwn(env, "device_seq")) throw new Invalid("malformed", "queued changes have no device_seq");
   } else {
     deviceSeq = int(env, "device_seq");
-    if (deviceSeq !== lastDeviceSeq + 1) throw new Invalid("device_seq_gap", "device_seq must go up by one");
+    if (deviceSeq !== lastDeviceSeq(deviceId) + 1) throw new Invalid("device_seq_gap", "device_seq must go up by one");
   }
   int(env, "client_time");
   return { envelope: env, changeId, deviceId, author, deviceSeq };
@@ -390,9 +390,7 @@ export function evaluate(entries: VectorEntry[]): string[] {
       if (e.kind === "control") {
         state = applyControl(state, e.body!, e.signature, seq);
       } else {
-        const id = get(decodeOrMalformed(e.envelope!), "device_id");
-        const device = id instanceof Uint8Array ? wire.hex(id) : "";
-        const change = checkChange(state, e.envelope!, e.nonce!, e.ciphertext!, e.signature, seq, lastDeviceSeq.get(device) ?? 0, e.queued);
+        const change = checkChange(state, e.envelope!, e.nonce!, e.ciphertext!, e.signature, seq, (d) => lastDeviceSeq.get(d) ?? 0, e.queued);
         if (change.deviceSeq !== null) lastDeviceSeq.set(change.deviceId, change.deviceSeq);
       }
       return "accept";

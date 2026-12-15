@@ -207,7 +207,7 @@ def check_queued(workspace: Workspace, state: projection.State, e: Incoming) -> 
     current_state(workspace), worked out once for the whole batch."""
     _check_rules_version(e.body)
     return projection.check_change(
-        state, e.body, e.nonce or b"", e.ciphertext or b"", e.signature, workspace.last_seq + 1, 0, queued=True
+        state, e.body, e.nonce or b"", e.ciphertext or b"", e.signature, workspace.last_seq + 1, lambda _: 0, queued=True
     )
 
 
@@ -256,19 +256,15 @@ def append(
                     row.author = uuid.UUID(bytes=bodies[-1]["signer"])
                 elif e.kind == LogEntry.CHANGE:
                     _check_rules_version(e.body)
-                    env_fields = wire.decode(e.body)
-                    env_device = env_fields.get("device_id", b"")
-                    if not isinstance(env_device, bytes):
-                        env_device = b""  # check_change refuses it; it mustn't crash the lookup first
-                    last = device_seqs.get(env_device)
-                    if last is None:
-                        last = (
-                            _last_device_seq(workspace, env_device)
-                            if isinstance(env_device, bytes) and len(env_device) == 16
-                            else 0
-                        )
                     change = projection.check_change(
-                        state, e.body, e.nonce or b"", e.ciphertext or b"", e.signature, seq, last, queued=e.queued
+                        state,
+                        e.body,
+                        e.nonce or b"",
+                        e.ciphertext or b"",
+                        e.signature,
+                        seq,
+                        lambda d: device_seqs[d] if d in device_seqs else _last_device_seq(workspace, d),
+                        queued=e.queued,
                     )
                     if not e.queued:
                         device_seqs[change.device_id] = change.device_seq
@@ -276,7 +272,7 @@ def append(
                     row.change_id = uuid.UUID(bytes=change.change_id)
                     row.author, row.device_id = uuid.UUID(bytes=change.author), uuid.UUID(bytes=change.device_id)
                     row.device_seq = change.device_seq
-                    row.entity_id = uuid.UUID(bytes=env_fields["entity_id"])
+                    row.entity_id = uuid.UUID(bytes=change.envelope["entity_id"])
                 else:
                     raise projection.Invalid("malformed", "unknown entry kind")
             except projection.Invalid as err:
@@ -290,7 +286,7 @@ def append(
             row.save()
             seqs.append(seq)
             if e.kind == LogEntry.CHANGE:
-                _alert_entry_owner(workspace, state, row, env_fields)
+                _alert_entry_owner(workspace, state, row, change.envelope)
         workspace.last_seq = seq
         workspace.save(update_fields=["last_seq"])
         if bodies:  # only control entries change membership
