@@ -338,9 +338,9 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
       if (isLoan(v)) {
         if (a) {
           const units = parseAmount(String(v.principal || ""), minor);
-          if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${formatAmount(60000000, a.currency, 2).replace(/[^\d,.]/g, "")}`);
+          if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${typedAmount(60000000, a)}`);
           const owed = parseAmount(String(v.amount || "0"), minor);
-          if (owed === null) throw new Error(`Type what's owed as a number, like ${formatAmount(60000000, a.currency, 2).replace(/[^\d,.]/g, "")}`);
+          if (owed === null) throw new Error(`Type what's owed as a number, like ${typedAmount(60000000, a)}`);
           const lent = String(v.lent_to).trim();
           if ([...lent].length > NAME_MAX) throw new Error(`Keep the name to ${NAME_MAX} characters`);
           const fields: Json = { name, principal: units, opening: owes(v.type, false) ? -owed : owed, opened: v.opened };
@@ -366,7 +366,7 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
         return;
       }
       const units = parseAmount(String(v.amount || "0"), minor);
-      if (units === null) throw new Error(`Type the balance as a number, like ${formatAmount(12000000, v.currency, 2).replace(/[^\d,.]/g, "")}`);
+      if (units === null) throw new Error(`Type the balance as a number, like ${typedAmount(12000000, { currency: v.currency, minor })}`);
       const fields: Json = { name, type: v.type, opening: owes(v.type, v.owed) ? -units : units, opened: v.opened };
       if (v.type === "own") Object.assign(fields, { own_type: String(v.own_type).trim(), owed: v.owed });
       if (a) {
