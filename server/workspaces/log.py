@@ -15,9 +15,6 @@ from push import alerts
 from . import projection
 from .models import JoinRequest, LogEntry, Membership, QueuedChange, Workspace, WrappedKey
 
-# Kinds whose changes count as someone's entry: changing or deleting another member's sends them an alert.
-ENTRY_TYPES = ("transfer", "income")
-
 
 @dataclass
 class Incoming:
@@ -31,7 +28,7 @@ class Incoming:
 
 def _alert_entry_owner(workspace, state, row, env) -> None:
     """Someone changed or deleted another member's entry: tell whoever added it, without saying which."""
-    if env.get("entity_type") not in ENTRY_TYPES or env.get("action") not in ("update", "delete"):
+    if env.get("entity_type") not in projection.ALERTED_ENTRY_TYPES or env.get("action") not in ("update", "delete"):
         return
     first = (
         LogEntry.objects.filter(workspace=workspace, entity_id=row.entity_id)

@@ -1,4 +1,8 @@
 {
+ "alerted_entry_types": [
+  "transfer",
+  "income"
+ ],
  "codes": {
   "malformed": "Bytes or fields that don't follow the format (missing, wrong size or type, non-canonical CBOR)",
   "unknown_version": "A protocol version this code doesn't know",

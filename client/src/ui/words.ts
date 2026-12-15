@@ -190,6 +190,8 @@ export const ACCOUNT_TYPES: [key: string, label: string, icon: string][] = [
 export const typeLabel = (a: Json): string => (a.type === "own" ? a.own_type ?? "Other" : ACCOUNT_TYPES.find((t) => t[0] === a.type)?.[1] ?? a.type);
 export const typeIcon = (a: Json): string => ACCOUNT_TYPES.find((t) => t[0] === a.type)?.[2] ?? "bank";
 export { owes } from "../content.ts";
+// A copy of a household's transfer, by which way it moved this account's money.
+export const movedTitle = (amount: number, where: string): string => `${amount < 0 ? "Moved to" : "Moved from"} ${where}`;
 // What turns an account's balance (signed as held) into what Books shows: owed accounts show what's owed.
 export const owedSign = (a: Json): 1 | -1 => (a.side === "owed" ? -1 : 1);
 
@@ -227,7 +229,7 @@ export const reconcileStatus = (a: Json): "changed" | "balanced" | "never" => (a
 // What an entry is called in a reconcile or on an account's page.
 export function entryTitle(e: Json): string {
   if (e.type === "income") return incomeKind(e.kind);
-  if (e.type === "moved") return `${e.moved < 0 ? "Moved to" : "Moved from"} ${e.where}`; // a copy of a household's transfer
+  if (e.type === "moved") return movedTitle(e.moved, e.where); // a copy of a household's transfer
   if (e.type === "correction") return "Correction";
   return e.moved < 0 ? `To ${e.toName ?? "an account"}` : `From ${e.fromName ?? "an account"}`;
 }

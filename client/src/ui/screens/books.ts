@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, sentence } from "../util.ts";
-import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, owedSign, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
+import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
@@ -220,7 +220,7 @@ function copySheet(app: App, a: Json, e: Json): void {
     if (it) void entrySheet(app, "transfer", it);
   });
   const recorder = e.recorded_by === meHex(app) ? "you" : e.recorded_by_name ?? "someone";
-  app.openSheet(() => html`<h2 class="title small">${e.moved < 0 ? "Moved to" : "Moved from"} ${where}</h2>
+  app.openSheet(() => html`<h2 class="title small">${movedTitle(e.moved, where)}</h2>
     <p class="big-amt">${formatAmount(Math.abs(e.moved), a.currency, a.minor)}</p>
     <div class="group">
       <div class="kvb"><b>${e.moved < 0 ? "Into" : "From"}</b><span>${e.other}, in ${where}</span></div>

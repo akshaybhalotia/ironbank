@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, sentence } from "../util.ts";
-import { dayLabel, incomeKind, initial, isoDay, matchRank, roleLabel, todayIso, wsName } from "../words.ts";
+import { dayLabel, incomeKind, initial, isoDay, matchRank, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
 import { currencyName, formatAmount } from "../../money.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { startAdding } from "./books.ts";
@@ -159,7 +159,7 @@ function describe(r: Json, accounts: Map<string, Json>, who: (id: string) => str
   } else if (r.type === "moved") {
     // The owner's copy of a household transfer: written by their own device, so it says who recorded it there.
     const a = accounts.get(f.account);
-    out.title = `${f.amount < 0 ? "Moved to" : "Moved from"} ${f.where}`;
+    out.title = movedTitle(f.amount, f.where);
     out.amount = `${f.amount > 0 ? "+" : ""}${money(Math.abs(f.amount), a)}`;
     out.cls = r.action === "delete" ? "gone-amt" : f.amount > 0 ? "in" : "";
     const recorder = f.recorded_by === meHex(app) ? "you" : f.recorded_by_name ?? "someone";

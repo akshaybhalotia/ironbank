@@ -86,6 +86,11 @@ type EntityRule = {
   check?: (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields) => string | null;
 };
 
+// Entries: what moves an account's balance, each one covered by effects(). Of them, those a member adds by hand: someone
+// else changing one tells whoever added it, the server's alert too (protocol.md, Push notifications; the rule vectors).
+export const ENTRY_TYPES = ["transfer", "income", "correction", "moved"];
+export const ALERTED_ENTRY_TYPES = ["transfer", "income"];
+
 // The accounts an entry touches, and what it adds to each.
 export function effects(type: string, e: Fields): [Bytes, number][] {
   if (type === "transfer") return [[e.from as Bytes, -(e.amount as number)], [e.to as Bytes, ((e.amount_to as number) || e.amount) as number]];

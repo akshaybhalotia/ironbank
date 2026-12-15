@@ -4,7 +4,7 @@
 import * as wire from "./wire.ts";
 import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
-import { RULES_VERSION, contentProblem, effects, type Context, type Existing } from "./content.ts";
+import { ALERTED_ENTRY_TYPES, ENTRY_TYPES, RULES_VERSION, contentProblem, effects, type Context, type Existing } from "./content.ts";
 import type { Db } from "./storage.ts";
 
 const { sodium } = wire;
@@ -51,8 +51,6 @@ export type Attention = { seq: number; code: string; entityType: string; entityI
 
 // An accepted change by someone else to an entry this user added.
 export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number };
-export const ENTRY_TYPES = ["transfer", "income", "correction", "moved"]; // what moves an account's balance
-const YOUR_ENTRY_TYPES = ["transfer", "income"]; // someone else changing yours tells you; corrections are reconciling's
 
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
 
@@ -186,7 +184,7 @@ export class Workspace {
   // Someone else changed or deleted an entry this user added (build.md, Step 2: "your entry").
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
     const type = env.entity_type as string;
-    if (!YOUR_ENTRY_TYPES.includes(type) || env.action === "create" || wire.equal(env.author as Bytes, me.userId)) return null;
+    if (!ALERTED_ENTRY_TYPES.includes(type) || env.action === "create" || wire.equal(env.author as Bytes, me.userId)) return null;
     const made = this.creator(type, env.entity_id as Bytes);
     if (!made || !wire.equal(made.author, me.userId)) return null;
     return { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number };

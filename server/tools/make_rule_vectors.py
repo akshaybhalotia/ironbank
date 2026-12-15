@@ -582,6 +582,7 @@ CODES = {
 
 def main():
     data = {
+        "alerted_entry_types": list(projection.ALERTED_ENTRY_TYPES),
         "codes": CODES,
         "format": "ironbank rule vectors v1",
         "note": "Bytes are hex. Apply entries in order with seq = index + 1; an invalid entry is ignored and the rest "

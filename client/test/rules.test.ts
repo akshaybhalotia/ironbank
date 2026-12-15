@@ -4,10 +4,15 @@ import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { ready, fromHex } from "../src/wire.ts";
 import { evaluate, type VectorEntry } from "../src/rules.ts";
+import { ALERTED_ENTRY_TYPES } from "../src/content.ts";
 
 const RULES = JSON.parse(readFileSync(new URL("../../spec/vectors/rules-v1.json", import.meta.url), "utf8"));
 const BYTE_FIELDS = ["body", "envelope", "nonce", "ciphertext", "signature"];
 await ready;
+
+test("the entry kinds whose author is alerted are the server's", () => {
+  assert.deepEqual(ALERTED_ENTRY_TYPES, RULES.alerted_entry_types);
+});
 
 for (const scenario of RULES.scenarios) {
   test(scenario.name, () => {
