@@ -6,7 +6,7 @@ import type { App } from "../app.ts";
 import { call, error, type Json, sentence } from "../util.ts";
 import { dayLabel, entryTitle, isoDay, owedSign, todayIso } from "../words.ts";
 import { meHex } from "./entries.ts";
-import { formatAmount, parseAmount } from "../../money.ts";
+import { formatAmount, parseAmount, typedAmount } from "../../money.ts";
 import { apart, likelyCause, type Cause, type Tickable } from "../../reconcile.ts";
 import { entrySheet } from "./entries.ts";
 
@@ -59,7 +59,7 @@ export function reconcile(app: App): TemplateResult {
   const row = (e: Json, muted = false) => html`<label class="check tickrow ${muted ? "muted" : ""}"><input type="checkbox" .checked=${v.ticks.has(e.id)} @change=${() => toggle(e.id)}><i></i>
     <span>${entryTitle(e)} <span class="dim">${isoDay(e.date)}</span></span><span class="amt ${e.moved > 0 && !owed ? "in" : ""}">${signed(e.moved)}</span></label>`;
   const save = () => app.run(async () => {
-    if (bank === null) throw new Error(`Type the balance as a number, like ${formatAmount(19711200, a.currency, a.minor).replace(/[^\d,.]/g, "")}`);
+    if (bank === null) throw new Error(`Type the balance as a number, like ${typedAmount(19711200, a)}`);
     if (!rec.first && v.date < rec.since) throw new Error(`Pick a day from ${isoDay(rec.since)}, when it last balanced`);
     await call("saveReconcile", app.current, a.id, { date: v.date, balance: bank, ticked: [...v.ticks] });
     v.saved = { date: v.date, bank };
