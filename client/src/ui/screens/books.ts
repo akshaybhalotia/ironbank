@@ -2,7 +2,7 @@
 // reopening and deleting one, picking a currency, and the workspace's main currency (build.md, Step 2).
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json, loadOnce, marked, sentence } from "../util.ts";
+import { call, day, error, type Json, loadOnce, marked, offline, sentence } from "../util.ts";
 import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addList, entrySheet, isEarner, may, mayAdd, meHex } from "./entries.ts";
@@ -31,7 +31,6 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export const currencyLabel = (c: string) => `${cap(currencyName(c))} (${currencySymbol(c)})`;
 // What's owed shows as a positive amount.
 const money = (a: Json, units: number = a.balance) => formatAmount(owedSign(a) * units, a.currency, a.minor);
-const offline = (app: App, what: string) => (app.online ? nothing : html`<p class="help">You're offline. ${what} need a connection: try again when you're back.</p>`);
 
 // Its type, then whether it last matched the bank: balanced on a day, changed since (in the accent), or not yet.
 const status = (a: Json, never = "Not reconciled yet") => {
@@ -122,7 +121,7 @@ export function account(app: App): TemplateResult {
       <button class="link" @click=${() => document.getElementById(`entry-${c.id}`)?.scrollIntoView({ block: "center" })}>See the correction</button></div>`)}
     ${!loan && (reconciling || adding) ? html`<p class="row-l">${reconciling ? html`<a class="pill" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing}
       ${adding ? html`<button class="pill ${reconciling ? "quiet" : ""}" @click=${() => addList(app, () => {}, a)}>Add</button>` : nothing}</p>` : nothing}
-    ${a.closed && isEarner(app) ? html`<p class="row-l"><button class="pill quiet" ?disabled=${app.busy || !app.online} @click=${reopen}>Reopen account</button></p>${offline(app, "Accounts")}` : nothing}
+    ${a.closed && isEarner(app) ? html`<p class="row-l"><button class="pill quiet" ?disabled=${app.busy || !app.online} @click=${reopen}>Reopen account</button></p>${offline(app, "Accounts need")}` : nothing}
     ${[...days].map(([date, list]) => html`<p class="day">${isoDay(date)}</p><div class="list">${list.map((e) => entryRow(app, a, e))}</div>`)}
     <p class="day">${isoDay(a.opened)}</p>
     <div class="list"><div class="entry"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
@@ -184,7 +183,7 @@ function shareSheet(app: App, a: Json, sharing: Json[]): void {
         <div class="kvb"><b>${h} can</b><span>Move money with it either way, like topping up a joint account or paying you back. Anyone in ${h} who records transfers can, spenders included. From step 3, pay spends from it too</span></div>
       </div>
       <p class="help">You can stop this any time. What ${h} already recorded stays.</p>
-      ${offline(app, "Accounts")}${error(app.error)}
+      ${offline(app, "Accounts need")}${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
         <button class="pill" ?disabled=${app.busy || !app.online} @click=${share}>Let ${h} use it</button></div>`;
   });
@@ -199,7 +198,7 @@ function stopSheet(app: App, a: Json, h: Json): void {
   });
   app.openSheet(() => html`<h2 class="title small">Stop letting ${name} use ${a.name}?</h2>
     <p>${name} can't record anything new with it. What ${name} already recorded stays, in ${name} and in your books.</p>
-    ${offline(app, "Accounts")}${error(app.error)}
+    ${offline(app, "Accounts need")}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${stop}>Stop letting ${name} use it</button></div>`);
 }
@@ -274,7 +273,7 @@ function closeSheet(app: App, a: Json, using: Json[] = []): void {
     ${using.length ? html`<p>${list(using.map((h) => h.name ?? "A household"))} can't use it after this.</p>` : nothing}
     ${a.balance === 0 ? html`<p class="dim">Its balance is ${money(a)}. You can reopen it from Books.</p>`
       : html`<p class="dim">Its balance is ${money(a)}. Only an account at ${formatAmount(0, a.currency, a.minor)} can be closed: move the money out first.</p>`}
-    ${offline(app, "Accounts")}${error(app.error)}
+    ${offline(app, "Accounts need")}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it open</button>
       <button class="pill" ?disabled=${app.busy || !app.online || a.balance !== 0} @click=${close}>Close account</button></div>`);
 }
@@ -288,7 +287,7 @@ function deleteSheet(app: App, a: Json): void {
   app.openSheet(() => html`<h2 class="title small">Delete ${a.name}?</h2>
     <p>It has no entries, so nothing else changes. It leaves Books for good.</p>
     <p class="dim">The Log keeps a line saying it was added and deleted.</p>
-    ${offline(app, "Accounts")}${error(app.error)}
+    ${offline(app, "Accounts need")}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Delete account</button></div>`);
 }
@@ -402,7 +401,7 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
           ${a ? html`<div class="field ro"><span>Currency</span><span class="line">${currencyLabel(a.currency)}</span></div>` : nothing}
         </div>
         <p class="help">${a ? "The currency can't change. For another, add an account." : "Take it from a statement or the bank's app."}</p>`}`}
-        ${offline(app, "Accounts")}${error(app.error)}
+        ${offline(app, "Accounts need")}${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy || !app.online}>${a ? "Save changes" : loan ? "Add loan" : "Add account"}</button></div>
         ${a && loan ? html`<p class="foot-links"><button type="button" class="link" @click=${() => termsSheet(app, a, () => app.openSheet(render))}>${a.terms?.length ? "Change the terms" : "Add EMIs"}</button></p>` : nothing}
@@ -484,7 +483,7 @@ export function mainCurrencySheet(app: App, then?: (main: string) => void): void
     <div class="group"><div class="field"><span>Main currency</span><span class="line"><span>${v.currency ? currencyLabel(v.currency) : "None picked yet"}</span>
       <button type="button" class="link" @click=${() => pickCurrency(app, (c) => { v.currency = c; v.changed = true; app.openSheet(render); }, () => app.openSheet(render))}>${v.currency ? "Change" : "Pick one"}</button></span></div></div>
     ${v.currency && !v.changed ? html`<p class="help">${fromPersonal ? `The same as ${wsName(personal)}'s.` : "Picked from this browser's region."}</p>` : nothing}
-    ${offline(app, "Accounts")}${error(app.error)}
+    ${offline(app, "Accounts need")}${error(app.error)}
     <div class="actions"><button class="pill wide" ?disabled=${!v.currency || app.busy || !app.online} @click=${use}>${v.currency ? `Use ${currencyName(v.currency)}` : "Use it"}</button></div>`;
   app.openSheet(render);
 }

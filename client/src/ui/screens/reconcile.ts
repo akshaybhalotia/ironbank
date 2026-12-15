@@ -3,7 +3,7 @@
 // needs a connection. Ticks are kept on this device until it balances (asked: 1a).
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, error, type Json, loadOnce, sentence } from "../util.ts";
+import { call, error, type Json, loadOnce, offline, sentence } from "../util.ts";
 import { dayLabel, entryTitle, isoDay, owedSign, todayIso } from "../words.ts";
 import { meHex } from "./entries.ts";
 import { formatAmount, parseAmount, typedAmount } from "../../money.ts";
@@ -77,7 +77,7 @@ export function reconcile(app: App): TemplateResult {
     ${upTo.length ? html`<p class="sub-h">${rec.first ? `Since it started on ${isoDay(rec.since)}` : `Since it balanced on ${isoDay(rec.since)}`}</p><div class="list">${upTo.map((e) => row(e))}</div>` : nothing}
     ${after.length ? html`<p class="sub-h">After the statement</p><div class="list">${after.map((e) => row(e, true))}</div>` : nothing}
     <p class="help" role="status">${countLine(upTo.length, ticked, diff, rec, a)}${diff ? html` <button class="link" @click=${() => correctionSheet(app, a, diff, bank!, v)}>Can't find it? Record a correction</button>` : nothing}</p>
-    ${app.online ? nothing : html`<p class="help">You're offline. Reconciling needs a connection: try again when you're back.</p>`}
+    ${offline(app, "Reconciling needs")}
     ${error(app.error)}
     ${diff === 0 ? html`<button class="pill wide" ?disabled=${app.busy || !app.online} @click=${save}>Save as balanced</button>` : nothing}`;
 }
@@ -157,7 +157,7 @@ export function deleteCorrection(app: App, a: Json, c: Json): void {
   });
   app.openSheet(() => html`<h2 class="title small">Delete this correction?</h2>
     <p>${a.name} will be ${formatAmount(Math.abs(c.amount), a.currency, a.minor)} apart again. Reconcile it once you've found the cause.</p>
-    ${app.online ? nothing : html`<p class="help">You're offline. Reconciling needs a connection: try again when you're back.</p>`}
+    ${offline(app, "Reconciling needs")}
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Delete correction</button></div>`);
