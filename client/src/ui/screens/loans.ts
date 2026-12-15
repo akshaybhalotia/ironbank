@@ -4,13 +4,14 @@ import { html, nothing, svg, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, saved } from "../util.ts";
 import { ACCENTS, DEFAULT_ACCENT } from "../colours.ts";
-import { isoDay, todayIso } from "../words.ts";
+import { isoDay, owedSign, todayIso } from "../words.ts";
+import { LOAN_TYPES } from "../../content.ts";
 import { formatAmount, parseAmount } from "../../money.ts";
 import {
   changeTerms, compounded, fromBase, reworkEmis, emiCount, emiFor, interest, leftBefore, type Loan, type Paid, MAX_EMIS, periodRate, plan, planStart, type Row, type Segment, type Unit, UNITS,
 } from "../../loan.ts";
 
-export const isLoan = (a: Json): boolean => a.type === "loan_taken" || a.type === "loan_given";
+export const isLoan = (a: Json): boolean => LOAN_TYPES.includes(a.type);
 const UNIT: Record<Unit, [one: string, many: string, adj: string]> = { d: ["day", "days", "daily"], w: ["week", "weeks", "weekly"], m: ["month", "months", "monthly"], y: ["year", "years", "yearly"] };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
@@ -29,7 +30,6 @@ const typed = (units: number, a: Json) => money(a, units).replace(/[^\d,.]/g, ""
 // The loan as loan.ts reads it, or null when it has no schedule (3a).
 // Its EMIs are worked out on emi_base when that was what was left (12b).
 export const loanOf = (a: Json): Loan | null => (a.terms?.length && a.first_emi ? { principal: a.emi_base ?? a.principal, first_emi: a.first_emi, terms: a.terms } : null);
-const owedSign = (a: Json) => (a.side === "owed" ? -1 : 1);
 const owedOpening = (a: Json) => owedSign(a) * a.opening;
 // What was owed at the end of a day, from the starting balance and the entries recorded so far.
 export const owedAt = (a: Json, entries: Json[], day: string) => owedSign(a) * (a.opening + entries.filter((e) => e.date <= day).reduce((sum, e) => sum + e.moved, 0));

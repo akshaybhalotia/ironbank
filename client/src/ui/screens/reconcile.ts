@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, sentence } from "../util.ts";
-import { dayLabel, entryTitle, isoDay, todayIso } from "../words.ts";
+import { dayLabel, entryTitle, isoDay, owedSign, todayIso } from "../words.ts";
 import { meHex } from "./entries.ts";
 import { formatAmount, parseAmount } from "../../money.ts";
 import { apart, likelyCause, type Cause, type Tickable } from "../../reconcile.ts";
@@ -167,7 +167,7 @@ export function deleteCorrection(app: App, a: Json, c: Json): void {
 }
 
 function balanced(app: App, a: Json, s: Json): TemplateResult {
-  const money = formatAmount(a.side === "owed" ? -s.bank : s.bank, a.currency, a.minor);
+  const money = formatAmount(owedSign(a) * s.bank, a.currency, a.minor);
   return html`<div class="empty">
     <ib-illustration name="scales"></ib-illustration>
     <div class="balanced"><span class="stamp">Balanced<small>${new Date(+s.date.slice(0, 4), +s.date.slice(5, 7) - 1, +s.date.slice(8, 10)).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })}</small></span>
