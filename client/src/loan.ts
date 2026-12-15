@@ -122,13 +122,16 @@ export function leftBefore(l: Loan, day: string): number {
   return before.length ? before.at(-1)!.left : l.principal;
 }
 
+// What's left just before EMI `from`, by the plan's rows: the principal before the first.
+export const leftAt = (l: Pick<Loan, "principal">, rows: Row[], from: number): number => (from > 1 ? (rows[from - 2]?.left ?? 0) : l.principal);
+
 // New terms from EMI `from` on (4b): those before it kept, those from it on replaced. The EMI keeps the plan's end
 // unless one is given; then the terms run until it clears what's left, which moves the end.
 export function changeTerms(l: Loan, from: number, t: Omit<Segment, "from" | "emi" | "emis">, emi?: number): Segment[] {
   const before = l.terms.filter((s) => s.from < from);
   const rows = plan(l);
   const lastK = l.terms.at(-1)!.from + l.terms.at(-1)!.emis - 1;
-  const left = from > 1 ? (rows[from - 2]?.left ?? 0) : l.principal;
+  const left = leftAt(l, rows, from);
   const keep = Math.max(1, lastK - from + 1);
   const seg: Segment = { ...t, from, emi: emi ?? emiFor(left, periodRate(t), keep), emis: keep };
   if (emi !== undefined) seg.emis = emisToClear(left, seg);
