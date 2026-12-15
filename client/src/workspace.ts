@@ -377,7 +377,7 @@ export class Workspace {
       account: (id) => this.entity("account", id),
       moved: (a) => on(a).reduce((sum, x) => sum + x.n, 0),
       firstEntry: (a) => on(a).map((x) => x.date).sort()[0] ?? null,
-      isMember: (u) => this.state.members.get(wire.hex(u))?.active === true,
+      isMember: (u) => rules.isMember(this.state, wire.hex(u)),
       member: (id) => {
         for (const p of this.entities("profile")) for (const x of (p.fields.accounts ?? []) as wire.Fields[]) if (wire.equal(x.id as Bytes, id)) return { owner: p.id, fields: x };
         return null;
