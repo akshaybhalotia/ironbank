@@ -963,6 +963,51 @@ One commit each, with the reason in its message.
   - the device's "needs attention" list isn't pruned: an item stays until it's dismissed (chosen 2026-12-15);
   - the review's low-value items (C.1.10).
 
+### Simplification (the second review's third pull request)
+
+One commit each, with the reason in its message. Nothing anyone sees changes, apart from the fixes below. Tests change only where the commit says so.
+- **Rules written once (C.2):**
+  - which accounts are owed (`owes()`), and the sign their balance shows with (`owedSign()`);
+  - the entry kinds sit beside `effects()`; the kinds whose author is alerted are in the rule vectors, and a test checks the app's list against the server's (the vectors are otherwise unchanged);
+  - when a member's account is closed to the household;
+  - `check_change` and `checkChange` look up a device's last seq themselves, so no caller decodes the envelope for it;
+  - `ApiError.endsSession`, and one `Device.revoked()` query;
+  - the screens' length limits come from `content.ts`.
+- **The engine (C.3):** notifications name people through `nameMap`, once per workspace; one `recordAttention()`; `Workspace.profileAccounts()`; `lastChangeAfter` and `fieldChange` in place of hand-written queries; `copyId` through `wire.ts`; the page calls `requireReauth` itself; membership through `rules.isMember`.
+- **The screens (C.4):** `typedAmount()`, `loadOnce()`, `leftAt()`, `termsFrom()`, one table of the main screens, `isPreset()`, `showToggle()`, `marked()`, `copyText()`, `offline()` and `isEarner()`; and the helpers some screens had bypassed.
+- **The server (C.5):** the join-waiting alert goes through `alerts.after_commit`.
+- **Tests (C.6):** `Member.reauth()` and `MIN_KDF` on the server; a shared `join()`, and one persistent-profile fixture for the browser tests.
+- **Fixed on the way:**
+  - an account sheet's example amounts had two decimals whatever the currency;
+  - a reconcile could credit a change to an account's starting balance to a duplicate create of the account, which every device ignores;
+  - a new leading tab now resends five calls that are safe to repeat, rather than asking to try again.
+- **Done since it was held out:** recording a server's misbehaviour where the verdict is made, which the first review's simplification left for 1c-2, was built then (`changes.server_fault`, 8b7af75).
+- **Evaluated one by one (chosen 2026-12-15),** since each could change behaviour:
+  - done in the next pull request:
+    - write permission by scopes, not role name, for Books' account buttons and the household's name (C.2.9). It's the same for every role this app makes, since the role sheet offers only spends, refunds and transfers, and the Add list already asks by scope;
+    - the offline line on the three sheets that turned their button off without saying why: Record correction, Add EMIs and Change terms (from C.3.8);
+    - `syncAll`'s second outbox pass goes (C.3.10): `copyMoves` already sends the copies it writes, so all it added was a second try for a workspace whose sync failed with changes unsent, which the minute's retry still sends;
+    - the invite lifetime comes from `content.ts`, for both the engine and the invite sheet (C.2.12);
+    - the join proof's length check goes (C.5.3): `wire.verify` already refuses a proof of the wrong length, so the answer is still 403 `bad_proof`;
+  - left out:
+    - a connection check inside `write()` (C.3.8): renaming the household and setting a display name are step 1 changes, which queue offline, and only step 2's calls need a connection (its Offline decision). The account reads need their own check anyway;
+    - sync retries in the engine (C.3.9): the engine also runs only while a tab is open, so the gain is one retry a minute in place of one per tab, against a timer that must stop on signing out and locking;
+    - `whoami()` returning plain hex: device ids are dashed wherever the page sees them, so it would mix forms; `meHex` is the one conversion.
+- **Held out: each would change what someone sees or does:**
+  - one new-password field for sign-up and Settings (C.4.5): the one in Settings has no Show/Hide;
+  - the screens leaving length checks to the rules (the rest of C.2.1): a refusal already reaches the page with its `code`, but the screens check first and say it their own way;
+  - `wsName` where a screen writes its own fallback (C.4.7): "a household" in lower case for the sheet's list, and "Personal" when there's no workspace, where `wsName` says "A household";
+  - `initial()` on Members (C.4.7): a blank name would show "?" where it shows nothing.
+- **Held out: the fix costs more than the copy, or isn't one:**
+  - the stop-sharing line on closing and deleting (C.3.2), the reconcile's account lookup and the locked-account save (C.3.11);
+  - the loan edit inside its click handler (C.4.1): moving it removes no copy;
+  - the role fallbacks on Members and the join screen's role words (C.4.4), which differ;
+  - the two own-plus-members account lists, the PIN digits, "you / their name / someone", and exports used only in their own file (C.4.7);
+  - "changed by X on DATE" (C.4.7): the reconcile's two lines already share `who()` and `when()`;
+  - `error()` for the app lock's two messages (C.4.7): each is built from a condition, so the helper adds a line;
+  - `adds`' counter (C.3.10): `max(rowid)` repeats once the highest row is deleted, since `workspaces` has no AUTOINCREMENT, and doesn't move when a workspace is added again;
+  - `copyMoves`' skip of unsent copies (C.3.10): `existing()` reads applied entities, not the outbox, so it's needed.
+
 ## Tooling: uv and ty
 
 A pull request of its own, alongside step 2.
