@@ -2,7 +2,7 @@
 // leaving, renaming yourself and making a role.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json, loadOnce, sentence } from "../util.ts";
+import { call, copyText, day, error, type Json, loadOnce, sentence } from "../util.ts";
 import { ACTIONS, KINDS, PRESETS, describeRole, roleLabel, wsName } from "../words.ts";
 import { NAME_MAX } from "../../content.ts";
 import { isEarner, meHex } from "./entries.ts";
@@ -145,7 +145,7 @@ export function inviteSheet(app: App): void {
     }, "Inviting someone needs your password.");
   };
   const share = () => (navigator.share ? navigator.share({ title: `Join ${wsName(app.workspace)} on ironbank`, url: v.link }).catch(() => {}) : copy());
-  const copy = () => navigator.clipboard.writeText(v.link).then(() => { v.copied = true; app.requestUpdate(); }, () => {});
+  const copy = () => copyText(v, app, v.link);
   void call("roles", app.current).then((r) => { v.roles = r; app.requestUpdate(); });
   app.openSheet(() => v.link ? html`<h2 class="title small">Invite someone to ${wsName(app.workspace)}</h2>
       <div class="group"><div class="kv"><span>Joins as</span><span>${roleLabel(((v.roles ?? []) as Json[]).find((r) => r.id === v.role) ?? { preset: true, name: v.role })}</span></div>

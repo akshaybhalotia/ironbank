@@ -59,4 +59,8 @@ export function marked(text: string, q: string): TemplateResult | string {
   return q.trim() && i >= 0 ? html`${text.slice(0, i)}<mark>${text.slice(i, i + q.trim().length)}</mark>${text.slice(i + q.trim().length)}` : text;
 }
 
+// Copies text, and says so on the button that did it (v.copied).
+export const copyText = (v: Json, app: { requestUpdate(): void }, text: string): Promise<void> =>
+  navigator.clipboard.writeText(text).then(() => { v.copied = true; app.requestUpdate(); }, () => {});
+
 export const error = (message: string): TemplateResult | typeof nothing => (message ? html`<p class="error" role="alert">${message}</p>` : nothing);
