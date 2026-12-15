@@ -19,14 +19,18 @@ import { NAME_MAX } from "../../content.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
-const LOG: Screen = { title: "Log", key: "1", render: log };
-const BUDGET: Screen = { title: "Budget", key: "2", render: (app) => empty(app, "No budget yet", "Each month's plan, head by head, appears here.") };
-const BOOKS: Screen = { title: "Books", key: "3", render: books };
-const MEMBERS: Screen = { title: "Members", key: "4", render: members };
+// The main screens, by path, with the number key that opens each. Members is only a household's.
+const MAIN: [path: string, screen: Screen][] = [
+  ["/", { title: "Log", key: "1", render: log }],
+  ["/budget", { title: "Budget", key: "2", render: (app) => empty(app, "No budget yet", "Each month's plan, head by head, appears here.") }],
+  ["/books", { title: "Books", key: "3", render: books }],
+  ["/members", { title: "Members", key: "4", render: members }],
+];
+const mainFor = (app: App) => MAIN.filter(([path]) => path !== "/members" || app.workspace?.kind === "household");
 
 // The screens of the signed-in app, by path. Later steps fill Log, Budget and Books.
 const ROUTES: [RegExp, Screen][] = [
-  [/^\/$/, LOG], [/^\/budget$/, BUDGET], [/^\/books$/, BOOKS], [/^\/members$/, MEMBERS],
+  ...MAIN.map(([path, s]): [RegExp, Screen] => [new RegExp(`^${path}$`), s]),
   [/^\/books\/[0-9a-f]{32}$/, { title: "Books", render: account }],
   [/^\/books\/[0-9a-f]{32}\/reconcile$/, { title: "Reconcile", render: reconcile }],
   [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],
@@ -40,14 +44,14 @@ const ROUTES: [RegExp, Screen][] = [
   [/^\/workspace$/, { title: "Workspace", render: workspaceStatus }],
   [/^\/changes$/, { title: "Changes that didn't count", render: changes }],
 ];
-const KEYS: Record<string, string> = { "1": "/", "2": "/budget", "3": "/books", "4": "/members" };
 
 // Number keys switch screens, I invites someone on Members, N opens Add on Log and Books, and / searches the Log
 // (design.md, Keyboard).
 // Not while typing or in a sheet.
 export function onKey(app: App, e: KeyboardEvent): void {
   if (app.status !== "ready" || app.sheet || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
-  if (KEYS[e.key] && (e.key !== "4" || app.workspace?.kind === "household")) app.go(KEYS[e.key]);
+  const main = mainFor(app).find(([, s]) => s.key === e.key);
+  if (main) app.go(main[0]);
   else if (e.key.toLowerCase() === "i" && app.path === "/members" && app.workspace?.role === "earner") inviteSheet(app);
   else if (e.key.toLowerCase() === "n" && ["/", "/books"].includes(app.path) && mayAdd(app)) addList(app, () => startAdding(app));
   else if (e.key === "/" && app.path === "/") {
@@ -61,14 +65,12 @@ const TABS: [path: string, label: string, icon: string][] = [["/", "Log", "tab-l
 export function shell(app: App): TemplateResult {
   const screen = ROUTES.find(([re]) => re.test(app.path))?.[1] ?? notFound;
   document.title = screen.title ? `${screen.title} · ironbank` : "ironbank";
-  const w = app.workspace;
   const status = !app.online ? "Offline" : app.checking ? "Checking for changes" : "Synced";
   const isCurrent = (path: string) => (app.path === path || (["/settings", "/books"].includes(path) && app.path.startsWith(`${path}/`)) ? "page" : undefined);
   return html`<div class="shell">
     <aside class="side" aria-label="Screens">
       ${switcher(app, true)}
-      ${[["/", LOG], ["/budget", BUDGET], ["/books", BOOKS], ...(w?.kind === "household" ? [["/members", MEMBERS]] : [])].map(([path, s]) =>
-        html`<a class="nav" href=${path as string} aria-current=${isCurrent(path as string) ?? nothing}>${(s as Screen).title} <kbd>${(s as Screen).key}</kbd></a>`)}
+      ${mainFor(app).map(([path, s]) => html`<a class="nav" href=${path} aria-current=${isCurrent(path) ?? nothing}>${s.title} <kbd>${s.key}</kbd></a>`)}
       <span class="grow"></span>
       <a class="nav" href="/notifications" aria-current=${isCurrent("/notifications") ?? nothing}>Notifications${app.unread ? html` <span class="count" aria-label="${app.unread} unread">${app.unread}</span>` : nothing}</a>
       <a class="nav" href="/settings" aria-current=${isCurrent("/settings") ?? nothing}>Settings</a>
