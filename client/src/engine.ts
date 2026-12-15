@@ -894,7 +894,7 @@ export class Engine {
       await run();
       if (this.failures.delete(hex)) this.emit({ type: "workspace", id: hex });
     } catch (e) {
-      if (!(e instanceof ApiError && ["offline", "not_signed_in", "device_revoked"].includes(e.code))) {
+      if (!(e instanceof ApiError && (e.code === "offline" || e.endsSession))) {
         this.failures.set(hex, e instanceof Error ? e.message : String(e));
         this.emit({ type: "workspace", id: hex });
       }
@@ -946,7 +946,7 @@ export class Engine {
         try {
           await step();
         } catch (e) {
-          if (!(e instanceof ApiError) || e.code === "device_revoked" || e.code === "not_signed_in") throw e;
+          if (!(e instanceof ApiError) || e.endsSession) throw e;
         }
       };
       // Separately, so a failed admission never holds up a due rotation.

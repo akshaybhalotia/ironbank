@@ -14,6 +14,10 @@ export class ApiError extends Error {
     this.code = code;
     this.data = data;
   }
+  // Signed out or revoked: about the session, not the request.
+  get endsSession(): boolean {
+    return this.code === "not_signed_in" || this.code === "device_revoked";
+  }
 }
 
 async function failure(res: Response): Promise<ApiError> {
