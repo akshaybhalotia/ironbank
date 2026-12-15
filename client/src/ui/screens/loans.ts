@@ -8,7 +8,7 @@ import { isoDay, owedSign, todayIso } from "../words.ts";
 import { LOAN_TYPES, NAME_MAX } from "../../content.ts";
 import { formatAmount, parseAmount, typedAmount } from "../../money.ts";
 import {
-  changeTerms, compounded, fromBase, reworkEmis, emiCount, emiFor, interest, leftBefore, type Loan, type Paid, MAX_EMIS, periodRate, plan, planStart, type Row, type Segment, type Unit, UNITS,
+  changeTerms, compounded, fromBase, reworkEmis, emiCount, emiFor, interest, leftAt, leftBefore, type Loan, type Paid, MAX_EMIS, periodRate, plan, planStart, type Row, type Segment, type Unit, UNITS,
 } from "../../loan.ts";
 
 export const isLoan = (a: Json): boolean => LOAN_TYPES.includes(a.type);
@@ -429,7 +429,7 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
     if (r.problem || !r.terms) throw new Error(r.problem ?? "Check the loan's terms");
     const seg = r.terms.at(-1)!;
     const base = onLeft();
-    const left = l ? (Number(v.from) > 1 ? rows[Number(v.from) - 2]?.left ?? 0 : l.principal) : base ? leftToday : a.principal;
+    const left = l ? leftAt(l, rows, Number(v.from)) : base ? leftToday : a.principal;
     const small = tooSmall(a, seg, left);
     if (small) throw new Error(small);
     await call("editAccount", app.current, a.id, { terms: r.terms, ...(r.first && r.first !== a.first_emi ? { first_emi: r.first } : {}),
@@ -450,7 +450,7 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
           <button class="pill" ?disabled=${app.busy || !app.online} @click=${save}>Add EMIs</button></div>`;
     }
     const from = Number(v.from);
-    const left = from > 1 ? (rows[from - 2]?.left ?? 0) : l.principal;
+    const left = leftAt(l, rows, from);
     const seg = r.terms?.at(-1);
     if (seg && !v.emiTouched) v.emi = typedAmount(seg.emi, a);
     const after = r.terms ? plan({ ...l, terms: r.terms }) : [];
