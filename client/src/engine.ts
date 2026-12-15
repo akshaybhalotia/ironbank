@@ -6,7 +6,7 @@ import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
-import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Entry, type Me, type Pending } from "./workspace.ts";
+import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
 import { ENTRY_TYPES, RULES_VERSION, contentProblem, effects, memberAccountClosed, owes } from "./content.ts";
 import { minorUnits, type Side } from "./money.ts";
 
@@ -755,6 +755,16 @@ export class Engine {
   // --- notifications ---------------------------------------------------------------------------------------------
 
   // Recorded once each (by key), kept 90 days, read or unread on this device only. `at` is when it happened.
+  // A change that didn't count: kept for "needs attention", and told once in the notifications under key, if any.
+  private recordAttention(ws: Workspace, a: Omit<Attention, "seq">, key: (id: number) => string | null): void {
+    this.db.exec({
+      sql: "insert into attention (workspace_id, code, entity_type, entity_id, action, payload, client_time) values (?, ?, ?, ?, ?, ?, ?)",
+      bind: [ws.id, a.code, a.entityType, a.entityId, a.action, a.payload, a.clientTime],
+    });
+    const k = key(Number(this.db.selectValue("select last_insert_rowid()")));
+    if (k) this.notify(k, "didnt-count", ws.id, Date.now(), { code: a.code, entityType: a.entityType, action: a.action });
+  }
+
   private notify(key: string, kind: string, workspaceId: Bytes | null, at: number, data: Json = {}, read = false): void {
     this.db.exec({
       sql: "insert or ignore into notifications (key, kind, workspace_id, data, at, read) values (?, ?, ?, ?, ?, ?)",
@@ -975,11 +985,7 @@ export class Engine {
         const { attention, control, touched } = ws.apply(page.entries, me);
         for (const a of attention) {
           if (a.entityType === "moved") continue; // a copy is worked out again from the household; nothing to do
-          this.db.exec({
-            sql: "insert into attention (workspace_id, code, entity_type, entity_id, action, payload, client_time) values (?, ?, ?, ?, ?, ?, ?)",
-            bind: [ws.id, a.code, a.entityType, a.entityId, a.action, a.payload, a.clientTime],
-          });
-          if (notified != null && a.seq > notified) this.notify(`attention:${ws.hex}:${a.seq}`, "didnt-count", ws.id, Date.now(), { code: a.code, entityType: a.entityType, action: a.action });
+          this.recordAttention(ws, a, () => (notified != null && a.seq > notified ? `attention:${ws.hex}:${a.seq}` : null));
         }
         if (notified != null) this.noteControl(ws, control, notified);
         for (const c of touched) {
@@ -1020,12 +1026,8 @@ export class Engine {
         if (e instanceof ApiError && e.code === "entry_rejected" && typeof e.data.index === "number" && items[e.data.index]) {
           const bad = items[e.data.index];
           if (e.data.reason === "rules_too_old") return this.setWorkspaceStatus(ws.hex, "update_app", e.message);
-          this.db.exec({
-            sql: "insert into attention (workspace_id, code, entity_type, entity_id, action, payload, client_time) values (?, ?, ?, ?, ?, ?, ?)",
-            bind: [ws.id, e.data.reason ?? "refused", bad.entity_type, bad.entity_id, bad.action, bad.payload, bad.client_time],
-          });
-          const id = this.db.selectValue("select last_insert_rowid()"); // never in the log, so never read again
-          this.notify(`refused:${id}`, "didnt-count", ws.id, Date.now(), { code: e.data.reason ?? "refused", entityType: bad.entity_type, action: bad.action });
+          const refused = { code: e.data.reason ?? "refused", entityType: bad.entity_type, entityId: bad.entity_id, action: bad.action, payload: bad.payload, clientTime: bad.client_time };
+          this.recordAttention(ws, refused, (id) => `refused:${id}`); // never in the log, so never read again
           this.db.exec({ sql: "delete from outbox where id = ?", bind: [bad.id] });
           continue;
         }
