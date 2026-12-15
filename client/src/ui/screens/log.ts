@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, loadOnce, sentence } from "../util.ts";
-import { dayLabel, incomeKind, initial, isoDay, matchRank, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
+import { dayLabel, incomeKind, initial, isPreset, isoDay, matchRank, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
 import { currencyName, formatAmount } from "../../money.ts";
 import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { startAdding } from "./books.ts";
@@ -171,7 +171,7 @@ function describe(r: Json, accounts: Map<string, Json>, who: (id: string) => str
     // else: a household being made says nothing here, and stays out
   } else if (r.type === "member") {
     out.title = who(r.member) === "you" ? "You" : who(r.member);
-    const role = r.role ? roleLabel({ preset: ["earner", "spender", "viewer"].includes(r.role), name: roles[r.role] ?? r.role }) : "";
+    const role = r.role ? roleLabel({ preset: isPreset(r.role), name: roles[r.role] ?? r.role }) : "";
     out.meta = r.action === "join" ? `Joined as ${role}` : r.action === "role" ? `Now ${role}, changed by ${by}` : r.action === "leave" ? "Left" : `Removed by ${by}`;
   }
   return out;
