@@ -861,9 +861,6 @@ export class Engine {
     if (this.status !== "ready") return;
     const rows = this.db.selectObjects("select id from workspaces where status = 'ok'");
     const results = await Promise.allSettled(rows.map((r) => this.sync(wire.hex(r.id as Bytes)))); // all at once
-    // A household's sync may have written copies into the personal workspace after its own sync had pushed: send them.
-    const unsent = this.db.selectObjects("select distinct workspace_id from outbox").map((r) => wire.hex(r.workspace_id as Bytes));
-    results.push(...(await Promise.allSettled(unsent.map((hex) => this.sync(hex)))));
     const failed = results.find((r) => r.status === "rejected");
     if (failed) throw (failed as PromiseRejectedResult).reason;
   }
