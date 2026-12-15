@@ -13,6 +13,8 @@ type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the
 export const NAME_MAX = 60;
 export const TYPE_MAX = 30;
 export const NOTE_MAX = 200;
+// How long an invite link works, as the engine writes it and the invite sheet shows it.
+export const INVITE_DAYS = 7;
 
 const text = (max: number): FieldRule => (v) => typeof v === "string" && v.trim().length > 0 && [...v].length <= max;
 const note: FieldRule = (v) => typeof v === "string" && [...v].length <= NOTE_MAX; // "" clears it
