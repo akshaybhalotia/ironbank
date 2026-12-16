@@ -109,7 +109,7 @@ Two kinds, with different jobs.
 - **Style:** Delius in a double border, rotated a few degrees, with a worn-ink texture.
 - **Colour:** green for good news, red for a warning.
 - **Examples:**
-  - "Balanced", with the date, on a Books check that passes;
+  - "Balanced", with the date, on a reconcile that agrees, and on Books when every account matches its statement;
   - "Settled" on a paid-up debt between members;
   - a smaller red "Over" beside an overspent head;
   - a red "Can't verify" on a workspace whose changes don't check out.
@@ -231,7 +231,7 @@ The gallery shows each in every state, with its HTML.
 
 ## Keyboard
 
-- `⌘K` (or `Ctrl K`) opens the command palette. It finds actions ("Add spend to Groceries") and places ("Groceries head"). Matches are underlined in the accent.
+- `⌘K` (or `Ctrl K`) opens the command palette. It finds actions ("Add spend to Groceries") and places ("Groceries budget head"). Matches are underlined in the accent.
 - `N` adds a spend, `P` plans the next period, `I` invites someone (on Members), and `1` to `4` switch screens. Until spends arrive, `N` on Log and Books opens the Add list.
 - `/` searches the Log.
 - In the palette and dialogs: `↑` `↓` to choose, `Enter` to run, `Esc` to close.
@@ -255,7 +255,7 @@ Starting with a loan's burndown. Drawn as SVG, with no chart library.
 
 ## Writing
 
-- **From the user's side, in plain words:** "Your books balance", "Not yet given to a head", "Transfer, not spend". Name things by what they do for people, not how they're built: "Signed-in devices", not "sessions".
+- **From the user's side, in plain words:** "Every account matches its statement", "Not yet given to a budget head", "Transfer, not spend". Name things by what they do for people, not how they're built: "Signed-in devices", not "sessions".
 - **Sentence case,** active voice, no filler.
 - **A button says exactly what happens:** "Report lost and replace keys", not "Confirm". An action keeps its name through the flow.
 - **The interface's voice, not a person's:** no "we", no apologies. Errors say what happened and what to do next.
