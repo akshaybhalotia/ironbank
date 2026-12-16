@@ -410,12 +410,13 @@ figure:has(.phone) figcaption { max-width:360px; }
 .amt-l { font-family:var(--mono); }
 .veil + .psheet, .veil + .dialog { z-index:2; }
 .kinds { margin-top:8px; }
-.kind { display:grid; grid-template-columns:40px 1fr; gap:0 14px; align-items:center; padding:11px 0; }
-.kind + .kind { border-top:1px solid var(--line); }
-.kind span span { font-size:14px; color:var(--ink-2); }
+.kinds .kind { display:grid; grid-template-columns:40px 1fr; gap:0 14px; align-items:center; padding:11px 0; }
+.kinds .kind + .kind { border-top:1px solid var(--line); }
+.kinds .kind span span { font-size:14px; color:var(--ink-2); }
 .off-tag { font-size:13px; font-weight:600; color:var(--ink-2); background:var(--soft); border-radius:999px; padding:2px 10px; }
 .pill.off { opacity:.45; }
 .seg.mid { width:max-content; margin:14px auto 0; }
+.seg.tight span { padding:5px 9px; font-size:13px; }
 .gone-amt { text-decoration:line-through; color:var(--ink-2); }
 .mem .amt { font-size:15px; }
 .banner { position:absolute; left:10px; right:10px; top:10px; z-index:3; display:grid; gap:2px; padding:10px 14px 12px; border-radius:20px; font-size:14px;
@@ -580,7 +581,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 
 <!-- Desktop: log + command palette -->
 <figure>
-  <figcaption><b>Laptop: Log, with the command palette open</b><span>Every action has a key. <kbd>⌘K</kbd> opens the palette, <kbd>N</kbd> adds a spend, and <kbd>1</kbd> to <kbd>4</kbd> switch screens. <b class="inline">Replaced in step 2:</b> the Log becomes a list of changes (agreed in step 2, part 2).</span></figcaption>
+  <figcaption><b>Laptop: Log, with the command palette open</b><span>Every action has a key. <kbd>⌘K</kbd> opens the palette, <kbd>N</kbd> adds a spend, and <kbd>1</kbd> to <kbd>4</kbd> switch screens. <b class="inline">Replaced in step 2:</b> the Log becomes a list of changes (agreed in step 2, part 2). <b class="inline">In step 3:</b> ended periods stay open, so its notice about a change arriving after the period closed goes too.</span></figcaption>
   <div class="desk">
     <aside class="side">
       <button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button>
@@ -615,7 +616,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
       <div class="opt sel"><span>Add spend to <mark>Gro</mark>ceries</span><kbd>Enter</kbd></div>
       <div class="opt"><span>Move money into <mark>Gro</mark>ceries</span></div>
       <div class="sec">Go to</div>
-      <div class="opt"><span><mark>Gro</mark>ceries head</span><span class="amt dim-t">₹4,000.00 left</span></div>
+      <div class="opt"><span><mark>Gro</mark>ceries budget head</span><span class="amt dim-t">₹4,000.00 left</span></div>
       <div class="opt"><span><mark>Gro</mark>ceries spends this period</span><span class="dim-t">6 spends</span></div>
       <div class="foot"><span><kbd>↑</kbd> <kbd>↓</kbd> to choose</span><span><kbd>Enter</kbd> to run</span><span><kbd>Esc</kbd> to close</span></div>
     </div>
@@ -624,7 +625,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 
 <!-- Desktop: budget -->
 <figure>
-  <figcaption><b>Laptop: Budget</b><span>One calm column. Each group of heads sits in its own panel; long-term heads show what's saved toward their target.</span></figcaption>
+  <figcaption><b>Laptop: Budget</b><span>One calm column. Each group of heads sits in its own panel; long-term heads show what's saved toward their target. <b class="inline">Replaced in step 3:</b> redrawn in step 3, part 2.</span></figcaption>
   <div class="desk">
     <aside class="side">
       <button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button>
@@ -686,7 +687,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 
 <!-- Phone: add spend -->
 <figure>
-  <figcaption><b>Phone: Add spend</b><span>Amount first and large. The split is shown, not asked; change it only when needed. Shown offline.</span></figcaption>
+  <figcaption><b>Phone: Add spend</b><span>Amount first and large. The split is shown, not asked; change it only when needed. Shown offline. <b class="inline">Replaced in step 3:</b> redrawn in step 3, part 1, without "Paid by" and the split until step 4.</span></figcaption>
   <div class="phone">
     <div class="ptop"><button class="link" style="text-decoration:none">Cancel</button><span class="dim-t" style="font-size:14px">Offline</span></div>
     <div class="pmain plain" style="padding-bottom:24px">
@@ -708,7 +709,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 
 <!-- Phone: books -->
 <figure>
-  <figcaption><b>Phone: Books</b><span>The two checks, in plain words, with an illustration in place of a stamp.</span></figcaption>
+  <figcaption><b>Phone: Books</b><span>The two checks, in plain words, with an illustration in place of a stamp. <b class="inline">In step 3:</b> "Rupees match" and its Balanced stamp go. The sum joins step 2's Books, shown plainly, and Balanced marks reconciling (step 3, part 1). Debts and Settle up wait for step 4.</span></figcaption>
   <div class="phone">
     <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></div>
     <div class="pmain">
@@ -717,15 +718,15 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
       <div class="checkbox">
         <div class="ok">Rupees match</div>
         <div class="eq">
-          <span>Heads</span><span class="amt">₹1,20,000.00</span>
-          <span>Not yet given to a head</span><span class="amt">₹10,000.00</span>
+          <span>Budget heads</span><span class="amt">₹1,20,000.00</span>
+          <span>Not yet given to a budget head</span><span class="amt">₹10,000.00</span>
           <span class="total">In your accounts</span><span class="amt total">₹1,30,000.00</span>
         </div>
         <span class="stamp" style="right:12px;top:-16px;background:var(--sheet)">Balanced<small>7 Dec 2026</small></span>
       </div>
       <div class="checkbox">
         <div class="ok">US dollars match</div>
-        <div class="eq"><span>Heads and accounts</span><span class="amt">$200.00</span></div>
+        <div class="eq"><span>Budget heads and accounts</span><span class="amt">$200.00</span></div>
       </div>
       <div class="owe"><p>Partner owes you <span class="amt">₹1,000.00</span></p><button class="pill">Settle up</button></div>
       <div class="owe" style="position:relative;background:var(--sheet);box-shadow:0 0 0 1px var(--edge), 0 1px 2px var(--shade)"><p class="dim-t">November <span class="amt">₹3,000.00</span><br>You and Partner</p>
@@ -814,7 +815,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
       <div class="land-hero">
         <div>
           <h2>A money diary for your household</h2>
-          <p class="lede">Plan each month's money into heads, log spends as they happen, and see who owes whom. It's encrypted on your own devices before it reaches this server.</p>
+          <p class="lede">Plan each month's money into budget heads, log spends as they happen, and see who owes whom. It's encrypted on your own devices before it reaches this server.</p>
           <div class="row-c" style="justify-content:flex-start;margin-top:26px"><button class="pill">Create an account</button></div>
         </div>
         <div class="sample">
@@ -2491,7 +2492,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 </figure>
 
 <figure>
-  <figcaption><b>Laptop: a loan, with its burndown</b><span>This loan started in ironbank on 1 Jan 2026, so its whole year shows. New: the first chart. One line of text says what it shows; the dashed line is the plan, the solid one what's actually left. Pointing at the line shows that month's numbers, and "Show the numbers" opens them all as a table. A part-payment is a transfer into the loan. "Record an EMI" and the line's monthly steps arrive with step 3; in step 2 the line moves with part-payments. <b class="inline">Replaced in step 2:</b> by "a loan's page, before EMIs can be recorded" and "Show the numbers" (agreed in step 2, part 4, continued).</span></figcaption>
+  <figcaption><b>Laptop: a loan, with its burndown</b><span>This loan started in ironbank on 1 Jan 2026, so its whole year shows. New: the first chart. One line of text says what it shows; the dashed line is the plan, the solid one what's actually left. Pointing at the line shows that month's numbers, and "Show the numbers" opens them all as a table. A part-payment is a transfer into the loan. "Record an EMI" and the line's monthly steps arrive with step 3; in step 2 the line moves with part-payments. <b class="inline">Replaced in step 2:</b> by "a loan's page, before EMIs can be recorded" and "Show the numbers" (agreed in step 2, part 4, continued). <b class="inline">Returns in step 3:</b> once EMIs are recorded (step 3, part 6).</span></figcaption>
   <div class="desk">
     <aside class="side"><button class="wsbtn"><span class="avatar">P</span><span>Personal<small>Just you</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
     <section class="main"><div class="inner">
@@ -2542,7 +2543,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 </figure>
 <div class="board-h"><h2>Agreed in step 2, part 4, continued</h2><p>What the fourth pull request also needs, with your answers (2026-12-14): a loan's page before EMIs can be recorded, its numbers as a table, the form with how often EMIs fall due and the rate's period, a loan already running with the lender's EMI, changing the terms from an EMI you pick, and a loan with no EMIs. Amounts are worked out to the paisa. The two loan types are already drawn in part 1's "Add an account".</p></div>
 <figure>
-  <figcaption><b>Phone: a loan's page, before EMIs can be recorded</b><span>Until step 3 records EMIs, what's left falls only with part-payments, so the solid line stays flat between them, and nothing says "paid" or "ahead" (question 1). The text says what the part-payments did, from the plan. "Record a part-payment" opens Transfer with Car loan filled in, for anyone who records transfers; on a loan given it reads "Record money back" (question 5). The next EMI's split comes from the plan, with the part-payments taken off.</span></figcaption>
+  <figcaption><b>Phone: a loan's page, before EMIs can be recorded</b><span>Until step 3 records EMIs, what's left falls only with part-payments, so the solid line stays flat between them, and nothing says "paid" or "ahead" (question 1). The text says what the part-payments did, from the plan. "Record a part-payment" opens Transfer with Car loan filled in, for anyone who records transfers; on a loan given it reads "Record money back" (question 5). The next EMI's split comes from the plan, with the part-payments taken off. <b class="inline">Replaced in step 3:</b> by "a loan, with EMIs recorded" (step 3, part 6).</span></figcaption>
   <div class="phone tall">
     <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
     <div class="pmain">
@@ -3043,6 +3044,574 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
     </div>
     <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add</button>
     <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+
+<div class="board-h"><h2>Agreed in step 3, part 1: heads and spends</h2><p>Heads in groups, spends and refunds on them, moving money between heads, and Books' sum, with what's left to reconcile above it. Each head's form has every field from the start, so a head is complete before anything is recorded against it; its money each period arrives with part 2. Spends and refunds work offline; everything else needs a connection.</p></div>
+
+<figure>
+  <figcaption><b>Phone: Budget, nothing yet</b><span>Before Home has any heads. With the first head, an earner also picks the day Home's month starts and how Home shares its heads; those forms are drawn in parts 2 and 4, and come with this pull request. A spender sees the same words, without the buttons.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><div class="empty"><h2 class="title" style="text-wrap:balance">No budget heads yet</h2><p>Budget heads are what Home's money is for: rent, groceries, a holiday. Add one, and its group with it.</p><button class="pill">Add a budget head</button></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Add a budget head</b><span>Earners only, and it needs a connection. Every field is here from the start. Home's shares are filled in from Home's ratio (part 4), to keep or change for this head. Until a spend, refund or move names it, it can still be changed or deleted; after that, changes come with a later version of ironbank.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Add a budget head</h2><div class="fieldset"><div class="f"><span>Name</span><span class="">Groceries</span></div><div class="f"><span>Group</span><span class="">Food</span></div><div class="f"><span>Currency</span><span class="">Indian rupee</span></div></div><p class="sub-h">How often</p><div class="seg mid tight"><label><input type="radio" name="hd-kind" checked><span>Monthly</span></label><label><input type="radio" name="hd-kind"><span>Yearly</span></label><label><input type="radio" name="hd-kind"><span>Every few years</span></label><label><input type="radio" name="hd-kind"><span>Target</span></label></div><div class="fieldset" style="margin-top:14px"><div class="f"><span>A month</span><span class="amt">₹8,000.00</span></div></div><p class="sub-h">Shared in Home</p><div class="split"><div>You, 60%<span class="amt">₹4,800.00</span></div><div>Partner, 40%<span class="amt">₹3,200.00</span></div></div><p class="help">From Home's ratio. <button class="link">Change for this head</button></p><button class="pill save">Add budget head</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Add a budget head, a target</b><span>A target saves toward an amount by a date. Its monthly amount is worked out again each period from what's still to save. Yearly and every few years ask for the amount and spread it monthly.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Add a budget head</h2><div class="fieldset"><div class="f"><span>Name</span><span class="">Holiday</span></div><div class="f"><span>Group</span><span class="">Long-term</span></div><div class="f"><span>Currency</span><span class="">Indian rupee</span></div></div><p class="sub-h">How often</p><div class="seg mid tight"><label><input type="radio" name="hd-kind2"><span>Monthly</span></label><label><input type="radio" name="hd-kind2"><span>Yearly</span></label><label><input type="radio" name="hd-kind2"><span>Every few years</span></label><label><input type="radio" name="hd-kind2" checked><span>Target</span></label></div><div class="fieldset" style="margin-top:14px"><div class="f"><span>Save</span><span class="amt">₹1,20,000.00</span></div><div class="f"><span>By</span><span class="">November 2027</span></div></div><p class="help">₹10,000.00 a month for now, worked out again each month from what's left to save.</p><button class="pill save">Add budget head</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a head just added</b><span>Nothing recorded against it yet, so Edit and Delete are still here. The first spend, refund or move that names it takes them away. Until months start (part 2), a head gets money only when an earner moves some in.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Budget</span><h2 class="title">Groceries</h2><p class="lede">Food. Monthly, ₹8,000.00</p><p class="big-amt">₹0.00 <span class="big-sub">left</span></p><p class="help">Nothing in it yet. Move money in to start using it.</p><p class="foot-links"><button class="link">Edit budget head</button><button class="link danger">Delete budget head</button></p></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Add</b><span>The button reads Add spend again, and opens the list. Spend and Refund come first. Move between budget heads is for earners. EMIs are recorded from a loan's page (part 6).</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Books</h2></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Add</h2><div class="kinds"><div class="kind"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><b>Spend</b><br><span>Money out, from a budget head: shopping, bills, fees and interest charged</span></span></div><div class="kind"><span class="ico neutral"><svg><use href="#in"/></svg></span><span><b>Refund</b><br><span>Money back to a budget head: a return, or cashback</span></span></div><div class="kind"><span class="ico neutral"><svg><use href="#swap"/></svg></span><span><b>Move between budget heads</b><br><span>Give a head more, or take some back</span></span></div><div class="kind"><span class="ico neutral"><svg><use href="#swap"/></svg></span><span><b>Transfer</b><br><span>Between two of Home's accounts: paying the card, cash from an ATM</span></span></div><div class="kind"><span class="ico neutral"><svg><use href="#in"/></svg></span><span><b>Income</b><br><span>Salary, interest the bank credited, or a gain when an investment pays out</span></span></div><div class="kind"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><b>Account</b><br><span>A new place money sits, or a loan</span></span></div></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Add, for a spender</b><span>A spender records spends, refunds and transfers, and EMIs from a loan's page.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Log</h2></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Add</h2><div class="kinds"><div class="kind"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><b>Spend</b><br><span>Money out, from a budget head: shopping, bills, fees and interest charged</span></span></div><div class="kind"><span class="ico neutral"><svg><use href="#in"/></svg></span><span><b>Refund</b><br><span>Money back to a budget head: a return, or cashback</span></span></div><div class="kind"><span class="ico neutral"><svg><use href="#swap"/></svg></span><span><b>Transfer</b><br><span>Between two of Home's accounts: paying the card, cash from an ATM</span></span></div></div></div>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Add spend</b><span><b class="inline">Replaces the first agreed Add spend.</b> Amount first, then the head, the account it came from, when, and a note. "Paid by" and the split come back with debts between members in step 4; the account already says who paid. Spends work offline: saved on the phone, sent when it's back online.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button><span class="off-tag">Offline</span></div>
+    <div class="pmain plain"><h2 class="title center">Add spend</h2><div class="amount"><span class="amt "><span class="cur">₹</span>1,842.50</span></div><div class="chips"><span class="chip on">Groceries</span><span class="chip">Eating out</span><span class="chip">Cabs</span><span class="chip">More heads</span></div><div class="fieldset"><div class="f"><span>From</span><span class="">Joint savings</span></div><div class="f"><span>When</span><span class="">Today</span></div><div class="f note-f"><span>Note</span><span class="ruled">Weekly vegetables</span></div></div><button class="pill save">Save spend</button><p class="small-note">Saved on this phone. It syncs when you're back online.</p></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Refund</b><span>Money back into an account, and back to a head. Cashback is a refund to the head you pick. Works offline, like a spend.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Refund</h2><div class="amount"><span class="amt in"><span class="cur">+₹</span>500.00</span></div><div class="chips"><span class="chip on">Eating out</span><span class="chip">Groceries</span><span class="chip">Cabs</span><span class="chip">More heads</span></div><div class="fieldset"><div class="f"><span>Into</span><span class="">Home card</span></div><div class="f"><span>When</span><span class="">Today</span></div><div class="f note-f"><span>Note</span><span class="ruled">Cancelled order</span></div></div><button class="pill save">Save refund</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: a spend in another currency</b><span>From a dollar card on a rupee head: both amounts, as the card and the head show them. Nothing is converted, and no rate is stored.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav on">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">Log</h2></div></section>
+    <div class="veil"></div>
+    <div class="dialog"><h2 class="title">Add spend</h2><div class="fieldset" style="margin-top:14px"><div class="f"><span>Out of Travel card</span><span class="amt">$42.00</span></div><div class="f"><span>From Eating out</span><span class="amt">₹3,520.00</span></div><div class="f"><span>When</span><span class="">12 Dec</span></div><div class="f"><span>Note</span><span class="">Dinner on the trip</span></div></div><p class="help">The card and the budget head are in different currencies, so both amounts are asked.</p><div class="row-c"><button class="pill quiet">Cancel</button><button class="pill">Save spend</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Move between budget heads</b><span>Earners only, and it needs a connection. From "Not yet given to a budget head" or another head, into a head, at any time. It shows in the Log.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Move between budget heads</h2><div class="amount"><span class="amt "><span class="cur">₹</span>2,000.00</span></div><div class="fieldset"><div class="f"><span>From</span><span class="">Not yet given to a budget head</span></div><div class="f"><span>Into</span><span class="">Eating out</span></div><div class="f"><span>When</span><span class="">Today</span></div><div class="f note-f"><span>Note</span><span class="ruled">Birthday month</span></div></div><button class="pill save">Move money</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a head, once it's used</b><span>As this pull request has it: what was moved in, what went out, then its entries. Part 2 adds each month's lines. An earner can change its group; other changes come with a later version, and until then, money moves in or out. A spender sees the same, without Move money or Change group.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Budget</span><h2 class="title">Groceries</h2><p class="lede">Food. Monthly, ₹8,000.00</p><p class="big-amt">₹4,000.00 <span class="big-sub">left</span></p><div class="fieldset"><div class="f"><span>Moved in</span><span class="amt">₹8,000.00</span></div><div class="f"><span>Spent</span><span class="amt">₹4,500.00</span></div><div class="f"><span>Refunded</span><span class="amt in">+₹500.00</span></div></div><p class="row-l"><button class="pill quiet">Move money</button></p><p class="small-note"><button class="link">Change group</button> Other changes come with a later version of ironbank.</p><p class="day">Today</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Weekly vegetables</span><br><span class="meta">From Joint savings</span></span><span class="amt ">₹1,250.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#in"/></svg></span><span><span class="what">Refund</span><br><span class="meta">Into Home card. Spoilt milk</span></span><span class="amt in">+₹500.00</span></div></div><p class="day">3 Dec</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Monthly stock-up</span><br><span class="meta">From Home card</span></span><span class="amt ">₹3,250.00</span></div></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Budget, before months start</b><span>This pull request's Budget: each head and what it has, with no month line. Months, and each head's money when one starts, come with part 2. A spender sees it without Add a budget head.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Budget</h2><p class="row-l"><button class="pill quiet">Add a budget head</button></p><div class="grp food"><h3>Food</h3><div class="head"><span class="what">Groceries</span><span class="amt">₹4,000.00<small>left</small></span><span class="kind">Monthly, ₹8,000.00</span><span class="bar-m"><i style="width:50%"></i></span></div><div class="head"><span class="what">Eating out</span><span class="amt">₹1,500.00<small>left</small></span><span class="kind">Monthly, ₹3,500.00</span><span class="bar-m"><i style="width:43%"></i></span></div></div><div class="grp home"><h3>Home</h3><div class="head"><span class="what">Rent</span><span class="amt">₹0.00<small>left</small></span><span class="kind">Monthly, ₹40,000.00</span><span class="bar-m"><i style="width:0%"></i></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Books, with what's left to reconcile</b><span>Whether the entries are right is what reconciling says, so the top line counts the accounts not checked against their statements since they last changed; their rows say which. Below it, the sum: every entry moves both sides, so heads plus what's not yet given to a head always equals what the accounts hold, counting each loan from the day it was added. It's shown plainly, with no badge, for each currency. Debts between members wait for step 4.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Books</h2><p class="lede">What Home holds and owes</p><div class="notice"><span class="dot next"></span><p>2 accounts to reconcile.</p><button class="link">Show them</button></div><div class="checkbox"><div class="eq"><span>Budget heads</span><span class="amt">₹67,700.00</span><span>Not yet given to a budget head</span><span class="amt">₹3,21,212.00</span><span class="total">In your accounts</span><span class="amt total">₹3,88,912.00</span></div></div><p class="sec-h"><span>Rupees</span></p><p class="sub-h">Held</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><span class="what">Joint savings</span><br><span class="meta">Savings. Balanced 7 Dec</span></span><span class="amt ">₹1,97,112.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#cash"/></svg></span><span><span class="what">Cash in hand</span><br><span class="meta">Cash</span></span><span class="amt ">₹4,200.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><span class="what">Fixed deposit</span><br><span class="meta">Deposit. Not reconciled yet</span></span><span class="amt ">₹2,00,000.00</span></div></div><p class="sub-h">Owed</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#card"/></svg></span><span><span class="what">Home card</span><br><span class="meta">Credit card. Changed since it balanced</span></span><span class="amt ">₹12,400.00</span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Books, every account reconciled</b><span>The green line and the Balanced stamp belong to reconciling: every account with a statement balanced, and none has changed since. The stamp's date is the last reconcile. Cash has no statement, so it isn't counted.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Books</h2><p class="lede">What Home holds and owes</p><div class="checkbox" style="min-height:88px"><div class="ok" style="max-width:55%">Every account matches its statement</div><span class="stamp" style="right:16px;top:20px">Balanced<small>14 Dec 2026</small></span></div><div class="checkbox"><div class="eq"><span>Budget heads</span><span class="amt">₹67,700.00</span><span>Not yet given to a budget head</span><span class="amt">₹3,21,212.00</span><span class="total">In your accounts</span><span class="amt total">₹3,88,912.00</span></div></div><p class="sec-h"><span>Rupees</span></p><p class="sub-h">Held</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><span class="what">Joint savings</span><br><span class="meta">Savings. Balanced 14 Dec</span></span><span class="amt ">₹1,97,112.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#cash"/></svg></span><span><span class="what">Cash in hand</span><br><span class="meta">Cash</span></span><span class="amt ">₹4,200.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><span class="what">Fixed deposit</span><br><span class="meta">Deposit. Balanced 12 Dec</span></span><span class="amt ">₹2,00,000.00</span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Books, when heads have more than the accounts</b><span>The one time the sum speaks up: heads were given more than the accounts hold, so "Not yet given to a budget head" is below zero. Income still to come may cover it; otherwise move money back out of a head.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Books</h2><p class="lede">What you hold and owe</p><div class="checkbox"><div class="ok" style="color:var(--over)">Budget heads have more than your accounts</div><div class="eq"><span>Budget heads</span><span class="amt">₹45,000.00</span><span>Not yet given to a budget head</span><span class="amt over">−₹5,000.00</span><span class="total">In your accounts</span><span class="amt total">₹40,000.00</span></div><p class="help">Budget heads were given ₹5,000.00 more than your accounts hold. Income still to come may cover it, or move money back from a head.</p></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Log, with spends</b><span>Spends, refunds and moves join the Log as rows like any other. A head going over is a row nobody made, in the Log only. The Log's filters gain Head.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Log</h2><p class="lede">Everything in Home, newest first</p><div class="findbar"><label class="search"><svg width="18" height="18"><use href="#search"/></svg><span class="dim-t">Search the Log</span></label><span class="fchip">Filter<svg width="16" height="16"><use href="#down"/></svg></span></div><p class="day">Today</p><div class="diary"><div class="mem"><span class="face">P</span><span><span class="what"><i class="nd"></i>Groceries</span><br><span class="meta">Spend, added by Partner. From Joint savings</span></span><span class="amt ">₹1,250.00</span></div><div class="mem"><span class="face">!</span><span><span class="what read">Eating out</span><br><span class="meta">Went over by ₹300.00</span></span><span class="amt "></span></div><div class="mem"><span class="face me">Y</span><span><span class="what read">Eating out</span><br><span class="meta">Refund, added by you. Into Home card</span></span><span class="amt in">+₹500.00</span></div></div><p class="day">Yesterday</p><div class="diary"><div class="mem"><span class="face me">Y</span><span><span class="what read">Into Eating out</span><br><span class="meta">Moved by you, from Not yet given to a budget head</span></span><span class="amt ">₹2,000.00</span></div><div class="mem"><span class="face me">Y</span><span><span class="what read">Groceries</span><br><span class="meta">Budget head, added by you. Monthly, ₹8,000.00</span></span><span class="amt "></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+
+<div class="board-h"><h2>Agreed in step 3, part 1, continued</h2><p>The screens part 1 didn't draw, which its pull request also needs: editing and deleting spends, moves and budget heads, picking a group and a budget head, another day for the month, the Log's budget head filter, and two states of Books.</p></div>
+
+<figure>
+  <figcaption><b>Phone: Edit spend</b><span>Tapping a spend, in the Log or on a budget head's page, opens it to edit, if your role lets you: the same form, filled in. Works offline, like adding. A refund is the same, as Edit refund and Delete refund.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Edit spend</h2><div class="amount"><span class="amt "><span class="cur">₹</span>1,250.00</span></div><div class="chips"><span class="chip on">Groceries</span><span class="chip">Eating out</span><span class="chip">Cabs</span><span class="chip">More heads</span></div><div class="fieldset"><div class="f"><span>From</span><span class="">Joint savings</span></div><div class="f"><span>When</span><span class="">13 Dec</span></div><div class="f note-f"><span>Note</span><span class="ruled">Weekly vegetables</span></div></div><p class="small-note">Added by Partner, 13 Dec</p><button class="pill save">Save changes</button><p class="foot-links"><button class="link">Delete spend</button></p></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: deleting a spend</b><span>Red, as for transfers. Its account and its budget head go back; the Log keeps the row, with the amount struck through. Works offline.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Edit spend</h2><div class="amount"><span class="amt "><span class="cur">₹</span>1,250.00</span></div></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Delete this spend?</h2><p class="body-t">Its account and its budget head change back. The Log keeps a row saying who deleted it.</p><div class="row-c"><button class="pill quiet">Keep it</button><button class="pill danger">Delete spend</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: deleting a move</b><span>A move can't be changed, only deleted and made again. Tapping one in the Log or on a budget head's page shows it, with Delete move for earners. Needs a connection.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Close</button></div>
+    <div class="pmain plain"><h2 class="title center">Into Eating out</h2><div class="amount"><span class="amt "><span class="cur">₹</span>2,000.00</span></div><div class="fieldset"><div class="f"><span>From</span><span class="">Not yet given to a budget head</span></div><div class="f"><span>When</span><span class="">15 Dec</span></div></div><p class="small-note">Moved by you, 15 Dec</p></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Delete this move?</h2><p class="body-t">The money goes back where it came from. The Log keeps a row saying who deleted it.</p><div class="row-c"><button class="pill quiet">Keep it</button><button class="pill danger">Delete move</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Edit budget head</b><span>Only while nothing is recorded against it: Edit budget head on its page opens the same form, filled in. Its currency can't change. Earners only, and it needs a connection.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Edit budget head</h2><div class="fieldset"><div class="f"><span>Name</span><span class="">Groceries</span></div><div class="f"><span>Group</span><span class="">Food</span></div><div class="f"><span>Currency</span><span class="dim-t">Indian rupee</span></div></div><p class="sub-h">How often</p><div class="seg mid tight"><label><input type="radio" name="hd-kind3" checked><span>Monthly</span></label><label><input type="radio" name="hd-kind3"><span>Yearly</span></label><label><input type="radio" name="hd-kind3"><span>Every few years</span></label><label><input type="radio" name="hd-kind3"><span>Target</span></label></div><div class="fieldset" style="margin-top:14px"><div class="f"><span>A month</span><span class="amt">₹8,000.00</span></div></div><button class="pill save">Save changes</button><p class="foot-links"><button class="link">Delete budget head</button></p></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: deleting a budget head</b><span>Red, as for everything else that goes. Nothing can be in it yet, so nothing else changes.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Budget</span><h2 class="title">Groceries</h2><p class="lede">Food. Monthly, ₹8,000.00</p><p class="big-amt">₹0.00 <span class="big-sub">left</span></p></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Delete this budget head?</h2><p class="body-t">Nothing is recorded against it, so nothing else changes. The Log keeps a row saying who deleted it.</p><div class="row-c"><button class="pill quiet">Keep it</button><button class="pill danger">Delete budget head</button></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: picking a group</b><span>Group, in the budget head's form, lists the groups. New group opens the agreed Edit group form, titled New group, and comes back with it picked.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Add a budget head</h2><div class="fieldset"><div class="f"><span>Name</span><span class="">Groceries</span></div><div class="f"><span>Group</span><span class="">Food</span></div></div></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Group</h2><div class="fieldset" style="margin-top:14px"><div class="f"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-food);margin-right:8px"></i>Food</span><span class="">✓</span></div><div class="f"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-home);margin-right:8px"></i>Home</span><span class=""></span></div><div class="f"><span><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-long);margin-right:8px"></i>Long-term</span><span class=""></span></div></div><p class="row-l"><button class="pill quiet">New group</button></p></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Budget, with groups to edit</b><span>Earners see Edit beside each group's name. It opens Edit group, with Delete group at its foot while no budget head is in it. A group's name and colour can change at any time.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Budget</h2><p class="row-l"><button class="pill quiet">Add a budget head</button></p><div class="grp food"><h3>Food<button class="link" style="margin-left:auto;font-size:14px">Edit</button></h3><div class="head"><span class="what">Groceries</span><span class="amt">₹4,000.00<small>left</small></span><span class="kind">Monthly, ₹8,000.00</span><span class="bar-m"><i style="width:50%"></i></span></div></div><div class="grp home"><h3>Home<button class="link" style="margin-left:auto;font-size:14px">Edit</button></h3><div class="head"><span class="what">Rent</span><span class="amt">₹0.00<small>left</small></span><span class="kind">Monthly, ₹40,000.00</span><span class="bar-m"><i style="width:0%"></i></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: More heads</b><span>Behind the chips: every budget head, by group, with what each has left. The chips are the ones used most lately.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Add spend</h2><div class="amount"><span class="amt "><span class="cur">₹</span>1,842.50</span></div><div class="chips"><span class="chip">Groceries</span><span class="chip">Eating out</span><span class="chip">Cabs</span><span class="chip on">More heads</span></div></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Pick a budget head</h2><p class="day"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-food);margin-right:8px"></i>Food</p><div class="fieldset"><div class="f"><span>Groceries</span><span class="amt">₹4,000.00 left</span></div><div class="f"><span>Eating out</span><span class="amt">₹1,500.00 left</span></div></div><p class="day"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-home);margin-right:8px"></i>Home</p><div class="fieldset"><div class="f"><span>Rent</span><span class="amt">₹0.00 left</span></div><div class="f"><span>Electricity</span><span class="amt">₹2,500.00 left</span></div></div><p class="day"><i style="display:inline-block;width:10px;height:10px;border-radius:50%;background:var(--c-long);margin-right:8px"></i>Long-term</p><div class="fieldset"><div class="f"><span>Emergency fund</span><span class="amt">₹47,500.00</span></div></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: the day Home's month starts, another day</b><span>Another day asks for any day from the 1st to the 31st. A month without that day starts on its last.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">When does Home's month start?</h2><p class="help">Usually the day the salary lands. Each budget head gets its money on that day every month.</p><div class="chips"><span class="chip">1st</span><span class="chip">5th</span><span class="chip">10th</span><span class="chip">25th</span><span class="chip on">Another day</span></div><div class="fieldset"><div class="f"><span>Day</span><span class="">31st</span></div></div><p class="help">In months without a 31st, it starts on the last day: 30 April, and 28 or 29 February.</p><button class="pill save">Start on the 31st</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Log, by budget head</b><span>A fourth filter after kind, account and person. It's the phone's own list: All budget heads, then each by group. Here, Groceries: its spends, refunds, moves and its own row.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Log</h2><p class="lede">Everything in Home, newest first</p><div class="findbar" style="flex-wrap:wrap"><label class="search"><svg width="18" height="18"><use href="#search"/></svg><span class="dim-t">Search the Log</span></label><span class="fchip">All kinds<svg width="16" height="16"><use href="#down"/></svg></span><span class="fchip">All accounts<svg width="16" height="16"><use href="#down"/></svg></span><span class="fchip">Everyone<svg width="16" height="16"><use href="#down"/></svg></span><span class="fchip" style="box-shadow:0 0 0 2px var(--acc)">Groceries<svg width="16" height="16"><use href="#down"/></svg></span></div><p class="day">Today</p><div class="diary"><div class="mem"><span class="face">P</span><span><span class="what"><i class="nd"></i>Groceries</span><br><span class="meta">Spend, added by Partner. From Joint savings</span></span><span class="amt ">₹1,250.00</span></div></div><p class="day">Yesterday</p><div class="diary"><div class="mem"><span class="face me">Y</span><span><span class="what read">Into Groceries</span><br><span class="meta">Moved by you, from Not yet given to a budget head</span></span><span class="amt ">₹8,000.00</span></div><div class="mem"><span class="face me">Y</span><span><span class="what read">Groceries</span><br><span class="meta">Budget head, added by you. Monthly, ₹8,000.00</span></span><span class="amt "></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Books, for someone who can't reconcile</b><span>The same count, said as a fact rather than a task, without Show them: an earner reconciles.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Books</h2><p class="lede">What Home holds and owes</p><div class="notice"><span class="dot" style="background:var(--ink-2)"></span><p>2 accounts not reconciled yet.</p></div><div class="checkbox"><div class="eq"><span>Budget heads</span><span class="amt">₹67,700.00</span><span>Not yet given to a budget head</span><span class="amt">₹3,21,212.00</span><span class="total">In your accounts</span><span class="amt total">₹3,88,912.00</span></div></div><p class="sec-h"><span>Rupees</span></p><p class="sub-h">Held</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><span class="what">Joint savings</span><br><span class="meta">Savings. Balanced 7 Dec</span></span><span class="amt ">₹1,97,112.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><span class="what">Fixed deposit</span><br><span class="meta">Deposit. Not reconciled yet</span></span><span class="amt ">₹2,00,000.00</span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Books, with a loan</b><span>A loan already running when it's added starts at what's owed, which would put "Not yet given to a budget head" far below zero. So the sum counts each loan from the day it was added: Car loan came in at ₹4,83,911.00 on 1 Sep, and the ₹26,676.00 paid off since counts. That's why "In your accounts" isn't held less owed here.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Books</h2><p class="lede">What you hold and owe</p><div class="checkbox"><div class="eq"><span>Budget heads</span><span class="amt">₹62,700.00</span><span>Not yet given to a budget head</span><span class="amt">₹75,636.00</span><span class="total">In your accounts</span><span class="amt total">₹1,38,336.00</span></div><p class="help">Loans count from the day they were added.</p></div><p class="sub-h">Held</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><span class="what">Salary account</span><br><span class="meta">Savings</span></span><span class="amt ">₹1,20,000.00</span></div></div><p class="sub-h">Owed</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#card"/></svg></span><span><span class="what">Credit card</span><br><span class="meta">Credit card</span></span><span class="amt ">₹8,340.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#loan"/></svg></span><span><span class="what">Car loan</span><br><span class="meta">Loan taken</span></span><span class="amt ">₹4,57,235.00</span></div></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 3, part 2: periods and the Budget</h2><p>Each workspace's month starts on a day it picks, once. At each start every head gets its money, worked out on every device; a deficit is repaid first, and money left stays in its head. A head added during a month gets that month's whole amount. An entry dated in a month that has ended can still be added or changed.</p></div>
+
+<figure>
+  <figcaption><b>Phone: the day Home's month starts</b><span>Asked once, by an earner, with Home's first head. A month runs from that day to the day before it next month. A rule, such as the last working day, and starting one by hand come with a later version of ironbank.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">When does Home's month start?</h2><p class="help">Usually the day the salary lands. Each budget head gets its money on that day every month.</p><div class="chips"><span class="chip on">1st</span><span class="chip">5th</span><span class="chip">10th</span><span class="chip">25th</span><span class="chip">Another day</span></div><button class="pill save">Start on the 1st</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: setting it once</b><span>Each value that's set once asks before it's saved: the day the month starts, expected income (part 3) and Home's ratio (part 4).</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Budget</h2></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Start Home's month on the 1st?</h2><p>Every budget head gets its money on the 1st. You can't change this until a later version of ironbank.</p><div class="row-c"><button class="pill quiet">Back</button><button class="pill">Start on the 1st</button></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: Budget</b><span><b class="inline">Replaces the first agreed Budget.</b> One calm column, each group in its panel. A head over says the next month repays it first. Long-term heads show what's saved toward their target. "Plan January" and <kbd>P</kbd> come with a later version, and stickers with their own pull request (part 8).</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav on">Budget <kbd>2</kbd></span><span class="nav">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><div class="head-row"><div><h2 class="title">December budget</h2><p class="sum-line"><span class="amt">₹6,200.00</span> <span class="dim-t">left of</span> <span class="amt">₹54,000.00</span> <span class="dim-t">this month. Day 16 of 31</span></p></div><button class="pill quiet nw">Add a budget head</button></div><div class="grp food"><h3>Food</h3><div class="head"><span class="what">Groceries</span><span class="amt">₹4,000.00<small>left of ₹8,000.00</small></span><span class="kind">Monthly</span><span class="bar-m"><i style="width:50%"></i></span></div><div class="head"><span class="what">Eating out</span><span class="amt over">−₹300.00<small>over ₹3,500.00</small></span><span class="kind">Monthly. January's money repays this first</span><span class="bar-m"><i class="full" style="width:100%"></i></span><span class="stamp over" style="left:96px;top:8px">Over</span></div></div><div class="grp home"><h3>Home</h3><div class="head"><span class="what">Rent</span><span class="amt">₹0.00<small>left of ₹40,000.00</small></span><span class="kind">Monthly</span><span class="bar-m"><i style="width:100%"></i></span></div><div class="head"><span class="what">Electricity</span><span class="amt">₹2,500.00<small>left of ₹2,500.00</small></span><span class="kind">Monthly</span><span class="bar-m"><i style="width:0%"></i></span></div></div><div class="grp long"><h3>Long-term</h3><div class="head"><span class="what">Emergency fund</span><span class="amt">₹47,500.00<small>saved of ₹2,50,000.00</small></span><span class="kind">Target by March 2029, ₹7,500.00 a month</span><span class="bar-m"><i style="width:19%"></i></span></div><div class="head"><span class="what">Laptop</span><span class="amt">₹14,000.00<small>saved of ₹72,000.00</small></span><span class="kind">Every 3 years, ₹2,000.00 a month</span><span class="bar-m"><i style="width:19%"></i></span></div></div></div></section>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Budget</b><span>The same, fewer words per row. A spender sees it without Add a budget head.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">December</h2><p class="lede"><span class="amt">₹6,200.00</span> left of <span class="amt">₹54,000.00</span>. Day 16 of 31</p><div class="grp food"><h3>Food</h3><div class="head"><span class="what">Groceries</span><span class="amt">₹4,000.00<small>left</small></span><span class="kind">of ₹8,000.00</span><span class="bar-m"><i style="width:50%"></i></span></div><div class="head"><span class="what">Eating out</span><span class="amt over">−₹300.00<small>over</small></span><span class="kind">of ₹3,500.00</span><span class="bar-m"><i class="full" style="width:100%"></i></span></div></div><div class="grp long"><h3>Long-term</h3><div class="head"><span class="what">Emergency fund</span><span class="amt">₹47,500.00<small>saved</small></span><span class="kind">of ₹2,50,000.00</span><span class="bar-m"><i style="width:19%"></i></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a head over, into the next month</b><span>Its page lists each month. January's money repays December's ₹300.00 first, so January starts at ₹3,200.00.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Budget</span><h2 class="title">Eating out</h2><p class="lede">Food. Monthly, ₹3,500.00</p><p class="big-amt">₹3,200.00 <span class="big-sub">left</span></p><p class="sub-h">January</p><div class="fieldset"><div class="f"><span>Carried over from December</span><span class="amt over">−₹300.00</span></div><div class="f"><span>Given for January</span><span class="amt">₹3,500.00</span></div><div class="f"><span>Spent</span><span class="amt">₹0.00</span></div></div><p class="sub-h">December</p><div class="fieldset"><div class="f"><span>Carried over from November</span><span class="amt">₹200.00</span></div><div class="f"><span>Given for December</span><span class="amt">₹3,500.00</span></div><div class="f"><span>Moved in</span><span class="amt">₹2,000.00</span></div><div class="f"><span>Spent</span><span class="amt">₹6,500.00</span></div><div class="f"><span>Refunded</span><span class="amt in">+₹500.00</span></div></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 3, part 3: income</h2><p>Each member's expected income, set once. Each month, expected income less what heads get leaves the leftover, which stays in "Not yet given to a budget head". Actual income is shown against what was expected. In Home, a member's income is what they hand to Home.</p></div>
+
+<figure>
+  <figcaption><b>Phone: expected income</b><span>In your own books you set yours; in Home an earner's are worked out (below). Asked once, with a confirm, like the month's day. Changing it comes with a later version of ironbank.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Your expected income</h2><div class="amount"><span class="amt "><span class="cur">₹</span>1,20,000.00</span></div><div class="fieldset"><div class="f"><span>Each month, from</span><span class="">1 Dec</span></div></div><p class="help">Used for the income check: what you expect, less what budget heads get, is your leftover.</p><button class="pill save">Save expected income</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: the income check</b><span>At the top of your Budget. It runs on expected income, so the month's plan can be checked before the money arrives; what's come in so far sits under it.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">December</h2><div class="checkbox"><div class="ok">Your income adds up</div><div class="eq"><span>Expected income</span><span class="amt">₹1,20,000.00</span><span>Given to budget heads</span><span class="amt">₹52,000.00</span><span class="total">Leftover</span><span class="amt total">₹68,000.00</span></div><p class="help">Came in so far: ₹1,20,000.00, on 1 Dec.</p></div><div class="grp home"><h3>Households</h3><div class="head"><span class="what">Home</span><span class="amt">₹2,760.00<small>to hand over</small></span><span class="kind">Your 60%</span><span class="bar-m"><i style="width:93%"></i></span></div></div><div class="grp food"><h3>Everyday</h3><div class="head"><span class="what">Clothes</span><span class="amt">₹1,800.00<small>left of ₹3,000.00</small></span><span class="kind">Monthly</span><span class="bar-m"><i style="width:40%"></i></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a month's leftover</b><span>When a month ends, its leftover is shown, and you say which account holds it. Later closes it, and it's asked again each time Budget opens, until it's answered. It stays in "Not yet given to a budget head". If the money needs to move, record the transfer yourself.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Budget</h2></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">November's leftover</h2><div class="amount"><span class="amt "><span class="cur">₹</span>68,000.00</span></div><p>Which account holds it?</p><div class="chips"><span class="chip">Salary account</span><span class="chip on">Savings</span><span class="chip">Liquid fund</span></div><div class="row-c"><button class="pill quiet">Later</button><button class="pill">Save</button></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: what each member hands to Home</b><span>Home's income check. Each member is expected to hand over their share of what Home's heads get this month, worked out from the ratio. Handed over counts money moved in from an account they let Home use, Home's spends paid from one, and income in Home marked as theirs.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">December</h2><div class="checkbox"><div class="ok" style="color:var(--ink)">Handed to Home this month</div><div class="eq"><span>You<br><span class="dim-t">60%, of ₹38,100.00</span></span><span class="amt">₹35,340.00</span><span>Partner<br><span class="dim-t">40%, of ₹25,400.00</span></span><span class="amt">₹25,400.00</span></div><p class="help">You have ₹2,760.00 to go.</p></div><div class="grp food"><h3>Food</h3><div class="head"><span class="what">Groceries</span><span class="amt">₹4,000.00<small>left</small></span><span class="kind">of ₹8,000.00</span><span class="bar-m"><i style="width:50%"></i></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 3, part 4: Home and its members</h2><p>Home's heads are shared by one ratio, which a head can override. Your share shows in your own books as one head for Home: what you've set aside for Home, less what you've handed over. Home's spends can be paid from an account a member lets Home use.</p></div>
+
+<figure>
+  <figcaption><b>Phone: Home's ratio</b><span>An earner sets it once, with Home's first head, and confirms. Each head can have its own when it's added. Shares are rounded so they add up exactly.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">How Home shares its budget heads</h2><div class="fieldset"><div class="f"><span>You</span><span class="amt">60%</span></div><div class="f"><span>Partner</span><span class="amt">40%</span></div></div><p class="help">Adds up to 100%. Each head can have its own when it's added.</p><button class="pill save">Save the ratio</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: someone joins Home</b><span>The ratio is asked again when a member joins or leaves. The new one applies from the next month; until then the old one holds, and someone new has no share yet. Earners see the notice.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><div class="notice"><span class="dot next"></span><p>Housemate joined Home. Set how Home's budget heads are shared from January.</p><button class="link">Set</button></div><h2 class="title">December</h2><div class="grp food"><h3>Food</h3><div class="head"><span class="what">Groceries</span><span class="amt">₹4,000.00<small>left</small></span><span class="kind">of ₹8,000.00</span><span class="bar-m"><i style="width:50%"></i></span></div></div></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Shares from January</h2><div class="fieldset"><div class="f"><span>You</span><span class="amt">50%</span></div><div class="f"><span>Partner</span><span class="amt">30%</span></div><div class="f"><span>Housemate</span><span class="amt">20%</span></div></div><p class="help">Until then, You 60% and Partner 40%.</p><div class="row-c"><button class="pill quiet">Later</button><button class="pill">Save from January</button></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: your Budget, with Home</b><span>One head for Home in your own books. Each month your share of all Home's heads goes into it, from your income. Money you move to Home, and Home's spends paid from your account, come out of it. What's left is set aside, not yet handed over. The income check above it is drawn in part 3.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">December</h2><p class="lede">Day 16 of 31</p><div class="grp home"><h3>Households</h3><div class="head"><span class="what">Home</span><span class="amt">₹2,760.00<small>to hand over</small></span><span class="kind">Your 60%</span><span class="bar-m"><i style="width:93%"></i></span></div></div><div class="grp food"><h3>Everyday</h3><div class="head"><span class="what">Clothes</span><span class="amt">₹1,800.00<small>left of ₹3,000.00</small></span><span class="kind">Monthly</span><span class="bar-m"><i style="width:40%"></i></span></div><div class="head"><span class="what">Phone</span><span class="amt">₹900.00<small>left of ₹900.00</small></span><span class="kind">Monthly</span><span class="bar-m"><i style="width:0%"></i></span></div></div><div class="grp long"><h3>Long-term</h3><div class="head"><span class="what">Travel fund</span><span class="amt">₹60,000.00<small>saved of ₹1,20,000.00</small></span><span class="kind">Target by June 2027, ₹10,000.00 a month</span><span class="bar-m"><i style="width:50%"></i></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: the Home head</b><span>Your share of each Home head this month, and what you've handed over. A move to Home isn't for any one head, so it comes out of this one.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Budget</span><h2 class="title">Home</h2><p class="lede">Your 60% of Home's budget heads</p><p class="big-amt">₹2,760.00 <span class="big-sub">to hand over</span></p><p class="sub-h">Your share this month</p><div class="fieldset"><div class="f"><span>Rent</span><span class="amt">₹24,000.00</span></div><div class="f"><span>Groceries</span><span class="amt">₹4,800.00</span></div><div class="f"><span>Eating out</span><span class="amt">₹2,100.00</span></div><div class="f"><span>Electricity</span><span class="amt">₹1,500.00</span></div><div class="f"><span>Emergency fund</span><span class="amt">₹4,500.00</span></div><div class="f"><span>Laptop</span><span class="amt">₹1,200.00</span></div><div class="f"><b>All of it</b><b class="amt">₹38,100.00</b></div></div><p class="sub-h">Handed over</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#swap"/></svg></span><span><span class="what">Moved to Home</span><br><span class="meta">From Salary account, 2 Dec</span></span><span class="amt ">₹35,000.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Cabs, paid for Home</span><br><span class="meta">From your Credit card, 7 Dec</span></span><span class="amt ">₹340.00</span></div></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a Home spend from a member's card</b><span>Anyone in Home who records spends can pay from an account a member lets Home use. It counts as that member's: money handed to Home.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Add spend</h2><div class="amount"><span class="amt "><span class="cur">₹</span>340.00</span></div><div class="chips"><span class="chip on">Cabs</span><span class="chip">Groceries</span><span class="chip">Eating out</span><span class="chip">More heads</span></div><div class="fieldset"><div class="f"><span>From</span><span class="">Partner's Credit card</span></div><div class="f"><span>When</span><span class="">Today</span></div></div><p class="help">Partner's own card, so this counts as Partner's: handed to Home.</p><button class="pill save">Save spend</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: the owner's copy</b><span>In your own books. Your device copies it from Home, as it does "Moved to Home", out of your Home head. It can't be changed here: "Change it in Home" opens Home's entry.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span><h2 class="title">Credit card</h2><p class="lede">Credit card</p><p class="big-amt">₹8,340.00 <span class="big-sub">owed</span></p><p class="day">7 Dec</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Cabs, paid for Home</span><br><span class="meta">Out of your budget head for Home. Recorded in Home by Partner</span></span><span class="amt ">₹340.00</span></div></div></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Cabs, paid for Home</h2><p>Partner recorded it in Home, from your Credit card. It comes out of your budget head for Home.</p><div class="row-c"><button class="pill quiet">Close</button><button class="pill">Change it in Home</button></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 3, part 5: where long-term money sits</h2><p>Each long-term head says which accounts hold its money, and how much. Each month the Budget asks you to move its new money there. The check shows where what's held differs from what's saved. Earners only.</p></div>
+
+<figure>
+  <figcaption><b>Phone: a long-term head, and where it's held</b><span>What's saved, then the accounts holding it. When they match, it says so; when they don't, it says by how much.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Budget</span><h2 class="title">Emergency fund</h2><p class="lede">Long-term. Target by March 2029, ₹7,500.00 a month</p><p class="big-amt">₹47,500.00 <span class="big-sub">saved</span></p><p class="help">Of ₹2,50,000.00, 19% there.</p><p class="sub-h">Held in</p><div class="fieldset"><div class="f"><span>Liquid fund</span><span class="amt">₹40,000.00</span></div><div class="f"><span>Joint savings</span><span class="amt">₹7,500.00</span></div><div class="f"><b>Held</b><b class="amt">₹47,500.00</b></div></div><p class="help">Matches what's saved.</p><p class="foot-links"><button class="link">Add where it's held</button><button class="link">Move money</button></p></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: long-term money to move</b><span>When a month starts, each long-term head's new money, and where it goes. Record transfer opens Transfer filled in: the amount, into that account, and from the account you used last time. Recording it adds to what that account holds for the head. Not now keeps it listed until the month ends.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">January</h2><p class="sub-h">Long-term money to move</p><div class="fieldset"><div class="f" style="flex-wrap:wrap;align-items:center"><span style="flex:1 1 60%">Emergency fund<br><span class="dim-t"><span class="amt">₹7,500.00</span> into Liquid fund</span></span><button class="pill quiet nw">Record transfer</button></div><div class="f" style="flex-wrap:wrap;align-items:center"><span style="flex:1 1 60%">Laptop<br><span class="dim-t"><span class="amt">₹2,000.00</span> into Laptop deposit</span></span><button class="pill quiet nw">Record transfer</button></div></div><p class="help"><button class="link">Not now</button></p><div class="grp long"><h3>Long-term</h3><div class="head"><span class="what">Laptop</span><span class="amt">₹16,000.00<small>saved of ₹72,000.00</small></span><span class="kind">₹2,000.00 not moved yet</span><span class="bar-m"><i style="width:22%"></i></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 3, part 6: recording EMIs</h2><p>The agreed "recording an EMI" form, from a loan's page. Anyone who records spends and transfers can, spenders included. With EMIs recorded, the first laptop drawing of a loan (step 2, part 4) returns: EMIs paid, ahead of plan, and Record an EMI.</p></div>
+
+<figure>
+  <figcaption><b>Phone: a loan, with EMIs recorded</b><span>What's left falls with each EMI, so the solid line steps down month by month. An EMI not recorded by the day after it's due is named; nothing is assumed paid.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span><h2 class="title">Car loan</h2><p class="lede">Loan taken. 9.00% a year, 60 EMIs of ₹12,455.00 from Jan 2026</p><p class="big-amt">₹4,57,235.00 <span class="big-sub">left</span></p><div class="row-l wrap" style="align-items:center"><button class="pill">Record an EMI</button><button class="link">Record a part-payment</button><button class="link">Reconcile</button></div><div class="notice"><span class="dot "></span><p>The EMI due 5 Dec isn't recorded yet.</p><button class="link">Record it</button></div><p class="body-t">11 of 60 EMIs paid. A ₹50,000.00 part-payment in June puts you ₹51,903.00 ahead of plan.</p><div class="chart"><div class="legend"><span><i class="k-act"></i>Left to pay</span><span><i class="k-plan"></i>Planned</span></div><div class="plot"><svg class="burn" viewBox="0 0 340 200" role="img" aria-label="What's left of Car loan, planned against recorded"><g class="grid"><path d="M66 172.0H330" /><path d="M66 118.7H330" /><path d="M66 65.3H330" /><path d="M66 12.0H330" /></g><g class="axis"><text x="60" y="176.0" text-anchor="end">₹0</text><text x="60" y="122.7" text-anchor="end">₹2,00,000</text><text x="60" y="69.3" text-anchor="end">₹4,00,000</text><text x="60" y="16.0" text-anchor="end">₹6,00,000</text><text x="66.0" y="192" text-anchor="start">Jan 2026</text><text x="171.6" y="192" text-anchor="middle">2028</text><text x="330.0" y="192" text-anchor="end">Dec 2030</text></g><path class="plan" d="M66.0 12.0 L70.4 14.1 L74.8 16.3 L79.2 18.4 L83.6 20.6 L88.0 22.8 L92.4 25.0 L96.8 27.2 L101.2 29.4 L105.6 31.7 L110.0 33.9 L114.4 36.2 L118.8 38.5 L123.2 40.9 L127.6 43.2 L132.0 45.5 L136.4 47.9 L140.8 50.3 L145.2 52.7 L149.6 55.1 L154.0 57.6 L158.4 60.1 L162.8 62.5 L167.2 65.0 L171.6 67.6 L176.0 70.1 L180.4 72.6 L184.8 75.2 L189.2 77.8 L193.6 80.4 L198.0 83.1 L202.4 85.7 L206.8 88.4 L211.2 91.1 L215.6 93.8 L220.0 96.5 L224.4 99.3 L228.8 102.1 L233.2 104.9 L237.6 107.7 L242.0 110.5 L246.4 113.4 L250.8 116.3 L255.2 119.2 L259.6 122.1 L264.0 125.0 L268.4 128.0 L272.8 131.0 L277.2 134.0 L281.6 137.1 L286.0 140.1 L290.4 143.2 L294.8 146.3 L299.2 149.4 L303.6 152.6 L308.0 155.8 L312.4 159.0 L316.8 162.2 L321.2 165.4 L325.6 168.7 L330.0 172.0"/><path class="actual" d="M66.0 12.0 H70.4 V14.1 H74.8 V16.3 H79.2 V18.4 H83.6 V20.6 H88.0 V22.8 H92.4 V38.3 H96.8 V40.6 H101.2 V43.0 H105.6 V45.3 H110.0 V47.7 H114.4 V50.1 H116.6"/><circle class="now" cx="116.6" cy="50.1" r="4.5"/><text class="dl" x="265.6" y="114.1">Planned</text></svg></div><button class="link">Show the numbers</button></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: an EMI received</b><span>On a loan given, the same form records an EMI coming back: the principal lowers what's owed to you, and the interest is income.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">EMI from Cousin</h2><div class="amount"><span class="amt in"><span class="cur">+₹</span>5,000.00</span></div><div class="fieldset"><div class="f"><span>Into</span><span class="">Savings</span></div><div class="f"><span>When</span><span class="">10 Jan</span></div></div><div class="fieldset" style="margin-top:12px"><div class="f"><span>Principal</span><span class="amt">₹4,600.00</span></div><div class="f"><span>Interest, as income</span><span class="amt">₹400.00</span></div></div><p class="small-note">Worked out from the rate. <button class="link">Change split</button></p><button class="pill save">Save EMI</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: an EMI in the books</b><span>One line, as the statement shows it, on the account it was paid from and on the loan.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Books</span><h2 class="title">Savings</h2><p class="big-amt">₹1,42,300.00</p><p class="day">5 Jan</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#loan"/></svg></span><span><span class="what">EMI, Car loan</span><br><span class="meta">Principal ₹9,093.00. Interest ₹3,362.00, from Loan interest</span></span><span class="amt ">₹12,455.00</span></div></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: an EMI recorded as a transfer</b><span>Before step 3 an EMI could only be recorded as a transfer into the loan. "This was an EMI" turns it into one, asking for the head its interest comes out of.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title center">Transfer</h2><div class="amount"><span class="amt "><span class="cur">₹</span>12,455.00</span></div><div class="fieldset"><div class="f"><span>From</span><span class="">Savings</span></div><div class="f"><span>To</span><span class="">Car loan</span></div><div class="f"><span>When</span><span class="">5 Nov</span></div></div><button class="pill save">Save changes</button><p class="foot-links"><button class="link">This was an EMI</button><button class="link danger">Delete transfer</button></p></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Make a role, with EMIs</b><span>EMIs join Spends, Refunds and Transfers. Heads, moves, expected income and where long-term money sits stay with earners, so they aren't offered. Spender gains Add, Edit and Delete for EMIs.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Members</h2></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Make a role</h2><div class="fieldset" style="margin-top:14px"><label class="tf focus"><span>Name</span><span class="val">Pays the loan<span class="caret s"></span></span></label></div><p class="day">Spends</p><div style="display:flex;gap:20px"><div class="check" style="margin-top:6px"><span class="box on"></span><span>Add</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Edit</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Delete</span></div></div><p class="day">Refunds</p><div style="display:flex;gap:20px"><div class="check" style="margin-top:6px"><span class="box on"></span><span>Add</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Edit</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Delete</span></div></div><p class="day">Transfers</p><div style="display:flex;gap:20px"><div class="check" style="margin-top:6px"><span class="box on"></span><span>Add</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Edit</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Delete</span></div></div><p class="day">EMIs</p><div style="display:flex;gap:20px"><div class="check" style="margin-top:6px"><span class="box on"></span><span>Add</span></div><div class="check" style="margin-top:6px"><span class="box on"></span><span>Edit</span></div><div class="check" style="margin-top:6px"><span class="box"></span><span>Delete</span></div></div><button class="pill wide" style="margin-top:16px">Make role</button></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 3, part 7: import</h2><p>From ironbank's template or any bank's CSV, matched once per account. Likely duplicates are flagged, never dropped; the two halves of a transfer are offered as one; rows without a head wait in a list. "Undo this import" removes what nobody has changed. Needs a connection.</p></div>
+
+<figure>
+  <figcaption><b>Laptop: Import</b><span>Pick the accounts, then download the template or bring a bank's file. With several accounts, the template has an account column.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">Books</h2></div></section>
+    <div class="veil"></div>
+    <div class="dialog"><h2 class="title">Import</h2><p class="sub-h">Into</p><div class="chips left"><span class="chip on">Joint savings</span><span class="chip">Home card</span><span class="chip">Cash in hand</span></div><p class="help">Drop a bank's CSV here, or use ironbank's template.</p><div class="row-c"><button class="pill quiet">Download the template</button><button class="pill">Choose a file</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: matching a bank's columns</b><span>The first time a bank's file comes in for an account, say which column is which. It's remembered for that account.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">Books</h2></div></section>
+    <div class="veil"></div>
+    <div class="dialog"><h2 class="title">Joint savings: which column is which?</h2><div class="fieldset" style="margin-top:14px"><div class="f"><span>Date</span><span class="">Txn Date</span></div><div class="f"><span>Money out</span><span class="">Withdrawal Amt.</span></div><div class="f"><span>Money in</span><span class="">Deposit Amt.</span></div><div class="f"><span>Note</span><span class="">Narration</span></div></div><p class="help">3 Dec, Monthly stock-up, ₹3,250.00 out. Does that look right?</p><div class="row-c"><button class="pill quiet">Back</button><button class="pill">Next</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: checking before saving</b><span>Each row gets a kind and a head; money out comes in as a spend and money in as income, unless you change it. Likely duplicates (the same account and amount within 3 days) are flagged to keep or skip. A pair across two accounts is offered as one transfer.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">Books</h2></div></section>
+    <div class="veil"></div>
+    <div class="dialog"><h2 class="title">42 rows from Joint savings</h2><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Monthly stock-up</span><br><span class="meta">3 Dec. Spend, Groceries</span></span><span class="amt ">₹3,250.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Food delivery</span><br><span class="meta">5 Dec. Spend, no budget head yet</span></span><span class="amt ">₹640.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Weekly vegetables</span><br><span class="meta">6 Dec. Maybe already in: ₹1,250.00 on 5 Dec. Keep or skip?</span></span><span class="amt ">₹1,250.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#swap"/></svg></span><span><span class="what">Card payment</span><br><span class="meta">8 Dec. Also on Home card: join them as one transfer?</span></span><span class="amt ">₹12,400.00</span></div></div><div class="row-c"><button class="pill quiet">Cancel</button><button class="pill">Save 42 entries</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: imported spends without a head</b><span>Rows saved without a head come out of "Not yet given to a budget head" until each gets one. Budget lists them until they do.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><div class="notice"><span class="dot next"></span><p>12 imported spends need a budget head.</p><button class="link">Give them heads</button></div><h2 class="title">Needs a budget head</h2><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Food delivery</span><br><span class="meta">5 Dec. From Joint savings</span></span><span class="amt ">₹640.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Online order</span><br><span class="meta">9 Dec. From Home card</span></span><span class="amt ">₹1,299.00</span></div></div><div class="chips"><span class="chip">Eating out</span><span class="chip">Groceries</span><span class="chip">More heads</span></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: undoing an import</b><span>From the import's row in the Log. It removes the entries nobody has changed since, and lists the ones that were changed, which stay.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav on">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">Log</h2></div></section>
+    <div class="veil"></div>
+    <div class="dialog"><h2 class="title">Undo this import?</h2><p>40 of its 42 entries go. These 2 were changed since, so they stay:</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Monthly stock-up</span><br><span class="meta">Changed by Partner</span></span><span class="amt ">₹3,250.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Food delivery</span><br><span class="meta">Given a budget head by you</span></span><span class="amt ">₹640.00</span></div></div><div class="row-c"><button class="pill quiet">Keep it</button><button class="pill danger">Undo the import</button></div></div>
+  </div>
+</figure>
+
+<div class="board-h"><h2>Agreed in step 3, part 8: stickers</h2><p>The agreed set, in their own pull request after the others. Each waits for what it celebrates: All square with debts (step 4), Backed up with exports. A switch in Settings turns them off on all your devices; stamps stay.</p></div>
+
+<figure>
+  <figcaption><b>Phone: Log, with On track</b><span>By the Log's title while spending so far this month is at or below the expected pace. Fresh page! shows on the first day of a month, First entry after a new workspace's first spend, and Loan paid off on the loan's page. Each stays until the month ends.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><div style="position:relative"><h2 class="title">Log</h2><span class="sticker acc" style="left:84px;top:-6px;transform:rotate(-4deg)">On track</span></div><p class="lede">Everything in Personal, newest first</p><p class="day">Today</p><div class="diary"><div class="mem"><span class="face me">Y</span><span><span class="what read">Clothes</span><br><span class="meta">Spend, added by you. From Credit card</span></span><span class="amt ">₹1,200.00</span></div><div class="mem"><span class="face me">Y</span><span><span class="what read">Moved to Home</span><br><span class="meta">From Salary account</span></span><span class="amt ">₹35,000.00</span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Budget, with stickers</b><span>On a head: Came in under when a month ends with money left, and 3, 6 or 12 months under. On a long-term group's corner: a quarter, halfway or three-quarters there, and Goal reached. None covers text or a button.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">December</h2><div class="grp food"><span class="sticker round food" style="right:-14px;top:-26px"><svg><use href="#star"/></svg>3 months under</span><h3>Food</h3><div class="head"><span class="what">Groceries</span><span class="amt">₹4,000.00<small>left</small></span><span class="kind">of ₹8,000.00</span><span class="bar-m"><i style="width:50%"></i></span></div></div><div class="grp long"><span class="sticker round long" style="right:-14px;top:-26px"><svg><use href="#flower"/></svg>Halfway there</span><h3>Long-term</h3><div class="head"><span class="what">Travel fund</span><span class="amt">₹60,000.00<small>saved</small></span><span class="kind">of ₹1,20,000.00</span><span class="bar-m"><i style="width:50%"></i></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span class="on"><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: Settings, stickers</b><span>The switch is the user's, so it applies on all their devices.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">P</span>Personal<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><h2 class="title">Settings</h2><p class="sec-h"><span>Appearance</span></p><div class="fieldset"><div class="f" style="align-items:center"><span>Stickers</span><span class="toggle" role="img" aria-label="On"></span></div></div><p class="help">Small celebrations, like On track and Goal reached. Stamps such as Balanced and Over stay either way.</p></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
   </div>
 </figure>
 
