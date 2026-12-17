@@ -483,6 +483,8 @@ A data change is accepted only if all of these hold, judged by its position in t
 
 **Why every device agrees:** each check depends only on earlier entries in the log, never on the device's clock or other local state.
 
+**Content rules version 7 (2026-12-17)** adds the types `group`, `head` and `move`, which earners keep, and `spend` and `refund`, which spenders record too. A spend or refund carries `amount_head` when its account's and its head's currencies differ. The workspace's record gains `month_day`, set once: an update may add it while it's absent, and nothing changes it after; and `ratio`, which only grows, each entry a day and every member's share out of 10,000. The rules themselves are in `client/src/content.ts`.
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**
@@ -590,7 +592,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 | `device-signed-out` | A device is revoked, by request or signed entry, whichever lands first | The account |
 | `role-changed` | A `role` entry, signed by someone else | That member |
 | `removed` | A `remove` entry | That member |
-| `entry-changed` | An update to a `transfer` or `income`, by someone other than whoever added it (the author of the entity's first change) | Whoever added it, while still a member |
+| `entry-changed` | An update to a `transfer`, `income`, `spend` or `refund` (the last two since 2026-12-17), by someone other than whoever added it (the author of the entity's first change) | Whoever added it, while still a member |
 | `entry-deleted` | A delete of one, likewise | Whoever added it, while still a member |
 
 What only a device can see after decrypting (a change that didn't count, a stored change that doesn't check out) gets no alert: the device notes it when it next syncs. The server can't check content rules, so `entry-changed` and `entry-deleted` can come for a change that devices then refuse; the text says only that one of your entries changed, and the device's notification says which.

@@ -7,7 +7,7 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
-import { ENTRY_TYPES, INVITE_DAYS, RULES_VERSION, contentProblem, effects, memberAccountClosed, owes } from "./content.ts";
+import { ENTRY_TYPES, INVITE_DAYS, LOAN_TYPES, RULES_VERSION, contentProblem, effects, headEffects, memberAccountClosed, owes } from "./content.ts";
 import { minorUnits, type Side } from "./money.ts";
 
 const { sodium } = wire;
@@ -623,6 +623,8 @@ export class Engine {
     if (!row) throw new Error("no such workspace on this device");
     const db = await this.storage.open(`ws-${hex}`, !!row.saved, WORKSPACE_SCHEMA);
     ws = new Workspace(wire.fromHex(hex), db, (row.create_hash as Bytes) ?? null);
+    const id = ws.id;
+    ws.pending = () => this.db.selectObjects("select * from outbox where workspace_id = ? order by id", [id]) as unknown as Pending[];
     this.workspaces.set(hex, ws);
     return ws;
   }
@@ -978,6 +980,7 @@ export class Engine {
         const { attention, control, touched } = ws.apply(page.entries, me);
         for (const a of attention) {
           if (a.entityType === "moved") continue; // a copy is worked out again from the household; nothing to do
+          if (a.code === "no_such_entity" && !ws.entity(a.entityType, a.entityId)) continue; // an edit queued behind a refused create: one row is enough
           this.recordAttention(ws, a, () => (notified != null && a.seq > notified ? `attention:${ws.hex}:${a.seq}` : null));
         }
         if (notified != null) this.noteControl(ws, control, notified);
@@ -1021,13 +1024,13 @@ export class Engine {
           if (e.data.reason === "rules_too_old") return this.setWorkspaceStatus(ws.hex, "update_app", e.message);
           const refused = { code: e.data.reason ?? "refused", entityType: bad.entity_type, entityId: bad.entity_id, action: bad.action, payload: bad.payload, clientTime: bad.client_time };
           this.recordAttention(ws, refused, (id) => `refused:${id}`); // never in the log, so never read again
-          this.db.exec({ sql: "delete from outbox where id = ?", bind: [bad.id] });
+          // Its edits and delete, queued behind it, go too: one row for it in "Changes that didn't count".
+          this.db.exec({ sql: "delete from outbox where workspace_id = ? and entity_type = ? and entity_id = ? and id >= ?", bind: [ws.id, bad.entity_type, bad.entity_id, bad.id] });
           continue;
         }
         throw e;
       }
-      this.db.exec({ sql: "delete from outbox where workspace_id = ? and id <= ?", bind: [ws.id, items.at(-1)!.id] }); // all sent
-      await this.pull(ws);
+      await this.pull(ws); // sent: each leaves the outbox once the log holds it, so a pull that fails doesn't lose it
       return;
     }
   }
@@ -1372,26 +1375,134 @@ export class Engine {
     return this.write(hex, "account", wire.fromHex(id), "delete", {});
   }
 
-  // --- entries: transfers, income and corrections ----------------------------------------------------------------
+  // --- entries: transfers, income, corrections, spends and refunds ------------------------------------------------
   // A transfer: from, to, amount (in from's units), amount_to (in to's, when the currencies differ), date, note.
   // Income: account, amount, kind, whose, date, note. A correction: account, amount (signed as held), date, note; delete only.
-  // Ids come and go as hex.
+  // A spend or refund: account, head, amount (in the account's units), amount_head (in the head's, when they differ), date, note.
+  // Ids come and go as hex. Only spends and refunds work offline.
 
   async addEntry(hex: string, type: string, fields: wire.Fields): Promise<string> {
-    this.needOnline();
+    if (!OFFLINE.includes(type)) this.needOnline();
     const id = f.newId();
     await this.write(hex, entryType(type), id, "create", idsIn(fields));
     return wire.hex(id);
   }
 
   editEntry(hex: string, type: string, id: string, changes: wire.Fields): Promise<void> {
-    this.needOnline();
+    if (!OFFLINE.includes(type)) this.needOnline();
     return this.write(hex, entryType(type), wire.fromHex(id), "update", idsIn(changes));
   }
 
   deleteEntry(hex: string, type: string, id: string): Promise<void> {
-    this.needOnline();
+    if (!OFFLINE.includes(type)) this.needOnline();
     return this.write(hex, entryType(type), wire.fromHex(id), "delete", {});
+  }
+
+  // --- budget heads (build.md, Step 3) -------------------------------------------------------------------------------
+  // Groups, heads, moves, the month's day and Home's ratio need a connection. Ids come and go as hex.
+
+  async addGroup(hex: string, name: string, colour: string): Promise<string> {
+    this.needOnline();
+    const id = f.newId();
+    await this.write(hex, "group", id, "create", { name, colour });
+    return wire.hex(id);
+  }
+
+  editGroup(hex: string, id: string, changes: { name?: string; colour?: string }): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "group", wire.fromHex(id), "update", changes);
+  }
+
+  deleteGroup(hex: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "group", wire.fromHex(id), "delete", {});
+  }
+
+  // h: name, group, currency, kind, then amount; every; or target and by; shares as [{member, part}] to override Home's ratio.
+  async addHead(hex: string, h: wire.Fields): Promise<string> {
+    this.needOnline();
+    const id = f.newId();
+    await this.write(hex, "head", id, "create", { ...headIn(h), minor: minorUnits(h.currency as string) });
+    return wire.hex(id);
+  }
+
+  // A new kind clears what no longer applies: a field can't be removed, only set to none.
+  editHead(hex: string, id: string, changes: wire.Fields): Promise<void> {
+    this.needOnline();
+    const none: wire.Fields = changes.kind !== undefined ? { amount: 0, every: 0, target: 0, by: "" } : {};
+    return this.write(hex, "head", wire.fromHex(id), "update", headIn({ ...none, ...changes }));
+  }
+
+  deleteHead(hex: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "head", wire.fromHex(id), "delete", {});
+  }
+
+  // m: from and to (heads, or left out for "Not yet given to a budget head"), amount, date, note. Never changed: deleted and made again.
+  async addMove(hex: string, m: wire.Fields): Promise<string> {
+    this.needOnline();
+    const id = f.newId();
+    await this.write(hex, "move", id, "create", idsIn(m));
+    return wire.hex(id);
+  }
+
+  deleteMove(hex: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "move", wire.fromHex(id), "delete", {});
+  }
+
+  // Set once, with a confirm on the screen. A personal workspace may have no record of its own yet.
+  async setMonthDay(hex: string, day: number): Promise<void> {
+    this.needOnline();
+    const ws = await this.open(hex);
+    await this.write(hex, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", { month_day: day });
+  }
+
+  // Home's ratio from a day (today, on the screen): shares as [{member, part}] over every member, parts adding up to 10,000.
+  async setRatio(hex: string, from: string, shares: wire.Fields[]): Promise<void> {
+    this.needOnline();
+    const ws = await this.open(hex);
+    const ratio = (ws.entity("workspace", ws.id)?.fields.ratio ?? []) as wire.Fields[];
+    await this.write(hex, "workspace", ws.id, "update", { ratio: [...ratio, { from, shares: sharesIn(shares) }] });
+  }
+
+  // Budget: groups with their heads, oldest first, each head with what moved in and out and what it has, in its own units.
+  // Books' sum per currency: what the accounts hold (each loan from the day it was added: 1a), the heads, and what's left.
+  async budget(hex: string): Promise<Json> {
+    const ws = await this.open(hex);
+    const live = ws.liveEntries();
+    const flows = new Map<string, { movedIn: number; spent: number; refunded: number }>();
+    for (const e of [...live, ...ws.entities("move").map((m) => ({ type: "move", ...m }))]) {
+      for (const [h, n] of headEffects(e.type, e.fields)) {
+        const k = wire.hex(h);
+        const x = flows.get(k) ?? { movedIn: 0, spent: 0, refunded: 0 };
+        if (e.type === "move") x.movedIn += n;
+        else if (e.type === "spend") x.spent -= n;
+        else x.refunded += n;
+        flows.set(k, x);
+      }
+    }
+    const heads = ws.entities("head").map(({ id, fields }): Json => {
+      const x = flows.get(wire.hex(id)) ?? { movedIn: 0, spent: 0, refunded: 0 };
+      return { id: wire.hex(id), ...headOut(fields), ...x, balance: x.movedIn - x.spent + x.refunded, used: flows.has(wire.hex(id)) };
+    });
+    const sums: Json = {};
+    const sum = (c: string) => (sums[c] ??= { inAccounts: 0, heads: 0, notYetGiven: 0, loans: false });
+    const moved = new Map<string, number>();
+    for (const e of live) for (const [a, n] of effects(e.type, e.fields)) moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
+    for (const { id, fields: a } of ws.entities("account")) {
+      const loan = LOAN_TYPES.includes(a.type as string);
+      sum(a.currency as string).inAccounts += (loan ? 0 : (a.opening as number)) + (moved.get(wire.hex(id)) ?? 0);
+      if (loan) sum(a.currency as string).loans = true;
+    }
+    for (const h of heads) sum(h.currency).heads += h.balance;
+    for (const x of Object.values(sums) as Json[]) x.notYetGiven = x.inAccounts - x.heads;
+    const groups = ws.entities("group").map(({ id, fields }) => ({ id: wire.hex(id), ...fields, heads: heads.filter((h) => h.group === wire.hex(id)) }));
+    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    // The heads of your own latest spends and refunds, newest first; unsent ones (no creator yet) are yours and newest.
+    const made = live.filter((e) => e.type === "spend" || e.type === "refund").map((e) => ({ head: wire.hex(e.fields.head as Bytes), c: ws.creator(e.type, e.id) }));
+    const recent = [...new Set(made.filter(({ c }) => !c || wire.hex(c.author) === this.userHex).sort((a, b) => (b.c?.seq ?? Infinity) - (a.c?.seq ?? Infinity)).map((x) => x.head))];
+    return { groups, heads, sums, recent, monthDay: w.month_day ?? null, ratio: ((w.ratio ?? []) as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })) };
   }
 
   // An account's entries, newest first by their own date, with what each added to it.
@@ -1413,14 +1524,27 @@ export class Engine {
     }));
   }
 
+  // A budget head's spends, refunds and moves, newest first by their own date, with what each added to it.
+  async headEntries(hex: string, headId: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    const head = wire.fromHex(headId);
+    const rows = [...ws.liveEntries(), ...ws.entities("move").map((m) => ({ type: "move", ...m }))]
+      .flatMap((e): Json[] => headEffects(e.type, e.fields).filter(([h]) => wire.equal(h, head)).map(([, n]) => ({ ...this.entryJson(ws, e.type, e.id), moved: n })))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
+    const names = await this.nameMap(hex, ws, new Set(rows.map((r) => r.by).filter(Boolean)));
+    return rows.map((r) => ({ ...r, byName: names[r.by]?.name ?? null, byIsUsername: !!names[r.by]?.username }));
+  }
+
   // An entry as the screens read it: ids as hex, with who added it and when. A deleted one keeps its last fields.
   private entryJson(ws: Workspace, type: string, id: Bytes): Json {
     const e = ws.entity(type, id);
     const made = ws.creator(type, id);
     const name = (k: string) => (e?.fields[k] ? this.accountName(ws, e.fields[k] as Bytes) : undefined);
+    const head = (k: string) => (e?.fields[k] ? ((ws.entity("head", e.fields[k] as Bytes)?.fields.name as string) ?? null) : undefined);
     return {
       type, id: wire.hex(id), ...idsOut(e?.fields ?? {}), deleted: !!e?.deleted, by: made ? wire.hex(made.author) : null, at: made?.at ?? null, seq: made?.seq ?? 0,
-      fromName: name("from"), toName: name("to"), accountName: name("account"),
+      fromName: type === "move" ? head("from") : name("from"), toName: type === "move" ? head("to") : name("to"), accountName: name("account"), headName: head("head"),
+      unsent: !!e?.pending,
     };
   }
 
@@ -1433,7 +1557,11 @@ export class Engine {
     const made = new Map<string, { by: string; at: number }>(); // entity key -> who added it, and when
     const gone = new Set<string>();
     const rows: Json[] = [];
-    for (const c of ws.db.selectObjects("select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' order by seq")) {
+    const sentRows = ws.db.selectObjects("select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' order by seq");
+    // This device's unsent changes follow, as if sent, with "Not sent yet" in place of who made them (build.md, Offline).
+    const unsentRows = ws.unsent().map((p, i) => ({ seq: ws.appliedSeq + i + 1, author: this.me().userId, entity_type: p.entity_type, entity_id: p.entity_id, action: p.action, payload: p.payload, client_time: p.client_time, unsent: true }));
+    const has = new Map<string, number>(); // head -> what it has, change by change, for the "went over" rows (7a)
+    for (const c of [...sentRows, ...unsentRows] as Json[]) {
       const type = c.entity_type as string;
       const key = `${type}:${wire.hex(c.entity_id as Bytes)}`;
       if (c.action === "create" && now.has(key)) continue; // a create for one that exists is accepted but ignored
@@ -1453,8 +1581,17 @@ export class Engine {
       const after = { ...before, ...sent };
       now.set(key, after);
       if (c.action === "create" && !made.has(key)) made.set(key, { by: wire.hex(c.author as Bytes), at: c.client_time as number });
+      rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: idsOut(after), was: idsOut(was), changed: Object.keys(sent), key, unsent: !!c.unsent });
+      // A budget head that drops below zero gets a row nobody made, just above the change that took it there.
+      const delta = new Map<string, number>();
+      for (const [h, n] of c.action === "create" ? [] : headEffects(type, before)) delta.set(wire.hex(h), (delta.get(wire.hex(h)) ?? 0) - n);
+      for (const [h, n] of c.action === "delete" ? [] : headEffects(type, after)) delta.set(wire.hex(h), (delta.get(wire.hex(h)) ?? 0) + n);
+      for (const [h, n] of delta) {
+        const then = has.get(h) ?? 0;
+        has.set(h, then + n);
+        if (then >= 0 && then + n < 0) rows.push({ seq: c.seq + 0.5, at: c.client_time, by: null, type: "over", id: h, action: "over", fields: { head: h, amount: -(then + n) }, changed: [], unsent: !!c.unsent });
+      }
       if (c.action === "delete") gone.add(key);
-      rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: idsOut(after), was: idsOut(was), changed: Object.keys(sent), key });
     }
     // An entry's rows open it as it is now, with who added it.
     for (const r of rows) {
@@ -1760,8 +1897,14 @@ export class Engine {
   }
 }
 
+const OFFLINE = ["spend", "refund"];
+
 // Ids in entries' fields: hex from the screens, bytes in the log.
-const ID_FIELDS = ["from", "to", "account", "whose"];
+const ID_FIELDS = ["from", "to", "account", "whose", "head", "group"];
+const sharesIn = (x: wire.Fields[]) => x.map((s) => ({ member: wire.fromHex(s.member as string), part: s.part }));
+const sharesOut = (x: wire.Fields[]) => x.map((s) => ({ member: wire.hex(s.member as Bytes), part: s.part }));
+const headIn = (h: wire.Fields): wire.Fields => ({ ...idsIn(h), ...(h.shares ? { shares: sharesIn(h.shares as wire.Fields[]) } : {}) });
+const headOut = (h: wire.Fields): Json => ({ ...idsOut(h), ...(h.shares ? { shares: sharesOut(h.shares as wire.Fields[]) } : {}) });
 const idsIn = (x: wire.Fields): wire.Fields => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, ID_FIELDS.includes(k) ? wire.fromHex(v as string) : v]));
 const idsOut = (x: wire.Fields): Json => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v instanceof Uint8Array ? wire.hex(v) : v]));
 function entryType(type: string): string {

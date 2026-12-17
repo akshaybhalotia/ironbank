@@ -1,26 +1,27 @@
 // The Log (build.md, Step 2): everything in a workspace, newest first, as this device holds it. A dot marks what others
-// did since the Log was last shown here. Filters by kind, account and person, and search from one letter, in any script:
+// did since the Log was last shown here. Filters by kind, account, person and budget head, and search from one letter, in any script:
 // exact matches, then word starts, then the rest, newest first in each. It all runs on the device.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, loadOnce, marked, sentence } from "../util.ts";
-import { dayLabel, incomeKind, initial, isPreset, isoDay, matchRank, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
+import { dayLabel, incomeKind, initial, isPreset, isoDay, kindLine, matchRank, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
 import { currencyName, formatAmount } from "../../money.ts";
-import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
+import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
+import { moveSheet, ordinal, spendSheet } from "./budget.ts";
 import { startAdding } from "./books.ts";
 import { termsChange } from "./loans.ts";
 
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
-  ["", "All kinds", []], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["correction", "Corrections", ["correction"]],
+  ["", "All kinds", []], ["spend", "Spends", ["spend"]], ["refund", "Refunds", ["refund"]], ["move", "Moves", ["move"]], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["correction", "Corrections", ["correction"]],
   ["account", "Accounts", ["account", "workspace", "reconcile", "shared"]], ["member", "Members", ["member"]],
 ];
 
 async function load(app: App): Promise<void> {
   try {
-    const [log, own, members] = await Promise.all([call("log", app.current), call("accounts", app.current), call("memberAccounts", app.current)]);
+    const [log, own, members, budget] = await Promise.all([call("log", app.current), call("accounts", app.current), call("memberAccounts", app.current), call("budget", app.current)]);
     const accounts = [...own, ...members.map((m: Json) => ({ ...m, name: m.label }))]; // members' accounts by what Home calls them
-    Object.assign(app.view, { log, accounts, seen: app.view.seen ?? log.seen });
+    Object.assign(app.view, { log, accounts, budget, seen: app.view.seen ?? log.seen });
     void call("markLogSeen", app.current, log.applied); // the dot stays for this visit, then clears
   } catch (e) {
     app.error = sentence(e);
@@ -31,32 +32,35 @@ async function load(app: App): Promise<void> {
 export function log(app: App): TemplateResult {
   const v = app.view;
   loadOnce(v, app, () => {
-    Object.assign(v, { q: v.q ?? "", kind: v.kind ?? "", account: v.account ?? "", person: v.person ?? "", shown: v.shown ?? PAGE });
+    Object.assign(v, { q: v.q ?? "", kind: v.kind ?? "", account: v.account ?? "", person: v.person ?? "", head: v.head ?? "", shown: v.shown ?? PAGE });
     void load(app);
   });
   if (!v.log) return html`${error(app.error)}`;
   const me = meHex(app);
   const { rows, names } = v.log as { rows: Json[]; names: Json };
   const add = () => addList(app, () => startAdding(app));
-  const fab = mayAdd(app) ? html`<button class="pill fab" @click=${add}><ib-icon name="plus"></ib-icon>Add</button>` : nothing;
+  const fab = mayAdd(app) ? html`<button class="pill fab" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)}</button>` : nothing;
   if (!rows.length) {
     return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Nothing here yet</h1>
       <p>What anyone in ${wsName(app.workspace)} adds or changes shows up here.</p>${error(app.error)}</div>${fab}`;
   }
   const accounts = new Map((v.accounts as Json[]).map((a) => [a.id, a]));
+  const heads = new Map(((v.budget?.heads ?? []) as Json[]).map((h) => [h.id, h]));
+  const groups = (v.budget?.groups ?? []) as Json[];
   const who = (id: string) => (id === me ? "you" : names[id]?.name ?? "someone");
   if (v.saidFor !== v.log) { // each row's words once per load, not on every keystroke
     v.saidFor = v.log;
-    v.said = new Map(rows.map((r) => [r, describe(r, accounts, who, v.log.roles, app)]));
+    v.said = new Map(rows.map((r) => [r, describe(r, accounts, heads, who, v.log.roles, app)]));
     v.searchable = new Map();
   }
   const said = v.said as Map<Json, Words>;
-  const searchable = (r: Json): string[] => v.searchable.get(r) ?? v.searchable.set(r, searchWords(r, said.get(r)!, accounts, names)).get(r);
+  const searchable = (r: Json): string[] => v.searchable.get(r) ?? v.searchable.set(r, searchWords(r, said.get(r)!, accounts, heads, names)).get(r);
   const types = KIND_FILTERS.find((k) => k[0] === v.kind)![2];
   const people = [...new Set(rows.map((r) => r.by))];
   let list = rows.filter((r) => said.get(r)!.meta && (!types.length || types.includes(r.type))
     && (!v.account || [r.fields?.from, r.fields?.to, r.fields?.account, r.type === "account" || r.type === "shared" ? r.id : null].includes(v.account))
-    && (!v.person || r.by === v.person || r.member === v.person));
+    && (!v.person || r.by === v.person || r.member === v.person)
+    && (!v.head || [r.fields?.head, r.type === "move" ? r.fields?.from : null, r.type === "move" ? r.fields?.to : null, r.type === "head" ? r.id : null].includes(v.head)));
   const q = String(v.q).trim();
   if (q) {
     const ranked = list.map((r) => ({ r, rank: Math.min(...searchable(r).map((w) => matchRank(q, w) ?? 9)) })).filter((x) => x.rank < 9);
@@ -74,12 +78,14 @@ export function log(app: App): TemplateResult {
   const set = (k: string) => (e: Event) => { v[k] = (e.target as HTMLInputElement).value; v.shown = PAGE; app.requestUpdate(); };
   let last = "";
   return html`<div class="head-row"><div><h1 class="title">Log</h1><p class="lede">Everything in ${wsName(app.workspace)}, newest first</p></div>
-      ${mayAdd(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>Add <kbd>N</kbd></button>` : nothing}</div>
+      ${mayAdd(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)} <kbd>N</kbd></button>` : nothing}</div>
     <div class="findbar">
       <label class="search"><ib-icon name="search"></ib-icon><input id="log-search" type="search" aria-label="Search the Log" placeholder="Search the Log" .value=${v.q} @input=${set("q")}><kbd>/</kbd></label>
       <select class="fchip" aria-label="Kind" @change=${set("kind")}>${KIND_FILTERS.map(([key, label]) => html`<option value=${key} ?selected=${v.kind === key}>${label}</option>`)}</select>
       <select class="fchip" aria-label="Account" @change=${set("account")}><option value="">All accounts</option>${[...accounts.values()].map((a) => html`<option value=${a.id} ?selected=${v.account === a.id}>${a.name}</option>`)}</select>
-      <select class="fchip" aria-label="Person" @change=${set("person")}><option value="">Everyone</option>${people.map((p) => html`<option value=${p} ?selected=${v.person === p}>${p === me ? "You" : `${names[p]?.name ?? "A member"}${names[p]?.username ? " (username)" : ""}`}</option>`)}</select>
+      <select class="fchip" aria-label="Person" @change=${set("person")}><option value="">Everyone</option>${people.filter(Boolean).map((p) => html`<option value=${p} ?selected=${v.person === p}>${p === me ? "You" : `${names[p]?.name ?? "A member"}${names[p]?.username ? " (username)" : ""}`}</option>`)}</select>
+      ${groups.some((g) => g.heads.length) ? html`<select class="fchip" aria-label="Budget head" @change=${set("head")}><option value="">All budget heads</option>${groups.filter((g) => g.heads.length).map((g) => html`<optgroup label=${g.name}>
+        ${(g.heads as Json[]).map((h) => html`<option value=${h.id} ?selected=${v.head === h.id}>${h.name}</option>`)}</optgroup>`)}</select>` : nothing}
     </div>
     ${q ? html`<p class="help" role="status">${list.length ? `${list.length} found` : "Nothing found"}</p>` : nothing}
     ${shown.map((r) => {
@@ -95,11 +101,13 @@ export function log(app: App): TemplateResult {
 type Words = { title: string; meta: string; amount: string; cls: string; note: string };
 
 function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, names: Json, q: string): TemplateResult {
-  const face = r.type === "member" ? (names[r.member]?.name ?? "?") : r.by === me ? "Y" : (names[r.by]?.name ?? "?");
+  const face = r.type === "over" ? "!" : r.type === "member" ? (names[r.member]?.name ?? "?") : r.by === me ? "Y" : (names[r.by]?.name ?? "?");
   const tagged = [r.type === "member" ? r.member : null, r.by].some((id) => id && id !== me && names[id]?.username); // a name the server supplied
-  const live = ["transfer", "income"].includes(r.type) && r.action !== "delete" && !r.gone;
+  const live = ["transfer", "income", "spend", "refund"].includes(r.type) && r.action !== "delete" && !r.gone;
+  const opened = { ...r.now, id: r.id, by: r.addedBy, at: r.addedAt, byName: names[r.addedBy]?.name, byIsUsername: names[r.addedBy]?.username, unsent: r.unsent && r.action === "create" };
   const edit = live && may(app, r.type, "update")
-    ? () => void entrySheet(app, r.type, { ...r.now, id: r.id, by: r.addedBy, at: r.addedAt, byName: names[r.addedBy]?.name, byIsUsername: names[r.addedBy]?.username })
+    ? () => void (r.type === "spend" || r.type === "refund" ? spendSheet(app, r.type, opened) : entrySheet(app, r.type, opened))
+    : r.type === "move" && r.action === "create" && !r.gone && !r.unsent ? () => void moveSheet(app, { ...r.fields, id: r.id, by: r.by, at: r.at, byName: names[r.by]?.name })
     : null;
   const inner = html`<span class="face ${r.by === me ? "me" : ""}">${initial(face)}</span>
     <span><span class="what">${dot ? html`<i class="nd" aria-label="New"></i>` : nothing}${marked(w.title, q)}</span>${tagged ? html`<span class="tag">Username</span>` : nothing}
@@ -112,9 +120,10 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
 const money = (units: number, a: Json | undefined) => (a ? formatAmount(units, a.currency, a.minor) : "");
 
 // A row's words: the entry first, then what happened to it and who did it.
-function describe(r: Json, accounts: Map<string, Json>, who: (id: string) => string, roles: Json, app: App): Words {
+function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>, who: (id: string) => string, roles: Json, app: App): Words {
   const f = r.fields ?? {};
   const by = who(r.by);
+  const headName = (id: string) => heads.get(id)?.name ?? "A budget head";
   const out: Words = { title: "", meta: "", amount: "", cls: "", note: f.note ?? "" };
   const dated = f.date && f.date !== todayIso(new Date(r.at)) ? `. Dated ${isoDay(f.date)}` : "";
   const name = (id: string) => accounts.get(id)?.name ?? "An account";
@@ -128,6 +137,36 @@ function describe(r: Json, accounts: Map<string, Json>, who: (id: string) => str
     out.meta = r.action === "create" ? `${kind}, added by ${by}` : r.action === "delete" ? `${kind}, deleted by ${by}` : `Changed by ${by}`;
     if (r.action === "update" && r.was.amount !== undefined) out.meta += `. Was ${transfer ? "" : "+"}${money(r.was.amount, from)}`;
     out.meta += dated;
+  } else if (r.type === "spend" || r.type === "refund") {
+    const spend = r.type === "spend";
+    const a = accounts.get(f.account);
+    const kind = spend ? "Spend" : "Refund";
+    out.title = headName(f.head);
+    out.amount = `${spend ? "" : "+"}${money(f.amount, a)}`;
+    out.cls = r.action === "delete" ? "gone-amt" : spend ? "" : "in";
+    out.meta = r.unsent ? (r.action === "create" ? "Not sent yet" : r.action === "delete" ? `${kind}, deleted, not sent yet` : "Changed, not sent yet")
+      : r.action === "create" ? `${kind}, added by ${by}` : r.action === "delete" ? `${kind}, deleted by ${by}` : `Changed by ${by}`;
+    if (r.action === "update" && r.was.amount !== undefined) out.meta += `. Was ${spend ? "" : "+"}${money(r.was.amount, a)}`;
+    out.meta += `. ${spend ? "From" : "Into"} ${name(f.account)}${dated}`;
+  } else if (r.type === "move") {
+    const h = heads.get(f.to ?? f.from);
+    out.title = f.to ? `Into ${headName(f.to)}` : `Out of ${headName(f.from)}`;
+    out.amount = money(f.amount, h);
+    out.cls = r.action === "delete" ? "gone-amt" : "";
+    const other = f.to ? (f.from ? headName(f.from) : "Not yet given to a budget head") : "Not yet given to a budget head";
+    out.meta = r.action === "delete" ? `Move, deleted by ${by}` : `Moved by ${by}, ${f.to ? "from" : "to"} ${other}`;
+    out.meta += dated;
+  } else if (r.type === "head") {
+    out.title = f.name;
+    out.meta = r.action === "create" ? `Budget head, added by ${by}. ${kindLine(heads.get(r.id) ?? f)}`
+      : r.action === "delete" ? `Budget head, deleted by ${by}` : `Budget head, changed by ${by}`;
+  } else if (r.type === "group") {
+    out.title = f.name;
+    out.meta = r.action === "create" ? `Group, added by ${by}` : r.action === "delete" ? `Group, deleted by ${by}` : `Group, changed by ${by}`;
+  } else if (r.type === "over") {
+    const h = heads.get(f.head);
+    out.title = headName(f.head);
+    out.meta = `Went over by ${money(f.amount, h)}`;
   } else if (r.type === "correction") {
     const a = accounts.get(f.account);
     out.title = name(f.account);
@@ -163,6 +202,8 @@ function describe(r: Json, accounts: Map<string, Json>, who: (id: string) => str
     out.title = home;
     if (r.action === "update" && r.was.name !== undefined && r.changed.includes("name")) out.meta = `${home} renamed by ${by}: was ${r.was.name}`;
     else if (r.changed.includes("currency")) out.meta = `Main currency set to ${currencyName(f.currency, true)}, by ${by}`;
+    else if (r.changed.includes("month_day")) out.meta = `Month set to start on the ${ordinal(f.month_day)}, by ${by}`;
+    else if (r.changed.includes("ratio")) out.meta = `Ratio set by ${by}`;
     // else: a household being made says nothing here, and stays out
   } else if (r.type === "member") {
     out.title = who(r.member) === "you" ? "You" : who(r.member);
@@ -173,9 +214,10 @@ function describe(r: Json, accounts: Map<string, Json>, who: (id: string) => str
 }
 
 // What search looks through: the row's words, its note, account and people's names, its kind, and amounts by digits.
-function searchWords(r: Json, w: Words, accounts: Map<string, Json>, names: Json): string[] {
+function searchWords(r: Json, w: Words, accounts: Map<string, Json>, heads: Map<string, Json>, names: Json): string[] {
   const f = r.fields ?? {};
+  const headNames = [f.head, r.type === "move" ? f.from : null, r.type === "move" ? f.to : null].filter(Boolean).map((id) => heads.get(id)?.name ?? "");
   const ids = [f.from, f.to, f.account, r.type === "account" ? r.id : null].filter(Boolean);
-  return [w.title, w.meta, w.note, ...ids.map((id) => accounts.get(id)?.name ?? ""), names[r.by]?.name ?? "", names[r.member]?.name ?? "",
+  return [w.title, w.meta, w.note, ...ids.map((id) => accounts.get(id)?.name ?? ""), ...headNames, names[r.by]?.name ?? "", names[r.member]?.name ?? "",
     r.type, w.amount.replace(/[^\d.]/g, ""), f.amount_to ? String(f.amount_to) : ""].filter(Boolean);
 }

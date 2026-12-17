@@ -131,6 +131,7 @@ dialog .code { box-shadow: 0 0 0 1px var(--line); }
 .notice { display: flex; gap: 14px; align-items: center; margin-top: 14px; padding: 14px 16px; border-radius: var(--r-notice); background: var(--sheet); box-shadow: var(--lift); }
 .notice > i { flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--over); }
 .notice.info > i { background: var(--acc); }
+.notice.quiet > i { background: var(--ink-2); }
 .notice p { margin: 0; flex: 1; font-size: 15px; }
 .wait { display: flex; gap: 8px; align-items: center; justify-content: center; font-size: 14px; color: var(--ink-2); margin: 16px 0 0; }
 .wait > i { width: 8px; height: 8px; border-radius: 50%; background: var(--acc); }
@@ -337,3 +338,33 @@ fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0; }
 .kvb { display: grid; gap: 2px; padding: 11px 0; font-size: 15px; }
 .kvb b { font-weight: 600; }
 .kvb span { color: var(--ink-2); font-size: 14px; }
+
+/* ---------- budget: groups of budget heads, each with what it has and a bar; Books' sum (design.md) ---------- */
+.grp { margin-top: 18px; padding: 6px 20px; border-radius: var(--r-panel); background: var(--sheet); box-shadow: var(--lift-panel); }
+.grp > h2 { display: flex; align-items: center; gap: 8px; margin: 12px 0 2px; font: 600 15px var(--body); color: var(--ink-2); }
+.grp > h2::before, .dot { content: ""; display: inline-block; flex: none; width: 10px; height: 10px; border-radius: 50%; background: var(--g, var(--g-neutral)); }
+.grp > h2 .link { margin-left: auto; font-size: 14px; }
+.dot { margin-right: 8px; vertical-align: 1px; }
+.bhead { display: grid; grid-template-columns: 1fr auto; gap: 2px 16px; padding: 12px 0 14px; color: inherit; text-decoration: none; }
+.bhead + .bhead { border-top: 1px solid var(--rule); }
+.bhead .what { font-weight: 600; }
+.bhead .kind { font-size: 14px; color: var(--ink-2); }
+.bhead .amt { grid-row: 1 / span 2; grid-column: 2; align-self: center; text-align: right; font-size: 16px; }
+.bhead .amt small { display: block; font: 13px var(--body); color: var(--ink-2); }
+.bar-m { grid-column: 1 / -1; height: 8px; margin-top: 8px; overflow: hidden; border-radius: var(--r-pill); background: var(--soft); }
+.bar-m i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--g, var(--acc)); }
+.bar-m i.full { background: var(--over); }
+.big-amt.over { color: var(--over); }
+.split { display: flex; gap: 8px; margin-top: 12px; }
+.split > div { flex: 1; padding: 10px 12px; border-radius: var(--r-notice); background: var(--sheet); box-shadow: var(--lift); font-size: 14px; }
+.split .amt { display: block; margin-top: 2px; font-size: 16px; }
+.chips .chip { padding: 7px 14px; border: 0; border-radius: var(--r-pill); background: var(--sheet); box-shadow: 0 0 0 1px var(--line); font: inherit; font-size: 14px; color: inherit; cursor: pointer; }
+button.field { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+button.field > span + span { display: block; padding-top: 2px; font-size: 16px; line-height: 26px; }
+.pick { display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100%; padding: 12px 0; border: 0; background: none; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+.sum .eq > span { padding-bottom: 6px; border-bottom: 1px solid var(--rule); }
+.sum .eq > .total { padding-bottom: 0; border-bottom: 0; font-weight: 600; }
+.sum .ok-line { margin-bottom: 10px; padding-right: 110px; }
+.sum .ok-line.over { color: var(--over); padding-right: 0; }
+.sum .stamp { right: 16px; top: 16px; }
+.sum > h3 { margin: 0 0 8px; font: 600 15px var(--body); color: var(--ink-2); }

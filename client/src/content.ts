@@ -2,10 +2,10 @@
 // The server can't read content, so it never checks these. RULES_VERSION goes into every change's envelope;
 // raise it whenever these rules change (and MIN_RULES_VERSION on the server when old apps must stop writing).
 
-import type { Fields, Value } from "./wire.ts";
+import { encode, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
 
-export const RULES_VERSION = 6;
+export const RULES_VERSION = 7;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -62,6 +62,23 @@ const terms: FieldRule = (v, rules) => {
   return t.every((s, i) => (i === 0 ? s.from === 1 : s.from > t[i - 1].from && s.from < t[i - 1].from + t[i - 1].emis));
 };
 export const INCOME_KINDS = ["salary", "interest", "gain", "other"];
+// A budget group's colours (version 7): neutral and design.md's 24. Kept here, since a new one needs a new version.
+export const GROUP_COLOURS = ["neutral", "crimson", "red", "tomato", "orange", "amber", "gold", "yellow", "lime", "leaf", "green", "emerald", "jade",
+  "teal", "cyan", "sky", "azure", "blue", "cobalt", "indigo", "violet", "purple", "plum", "magenta", "pink"];
+export const HEAD_KINDS = ["monthly", "yearly", "years", "target"];
+export const SHARES = 10_000; // a member's part, in hundredths of a percent
+const isMap = (x: Value): x is Fields => typeof x === "object" && x !== null && !Array.isArray(x) && !(x instanceof Uint8Array);
+const count: FieldRule = (v) => Number.isSafeInteger(v) && (v as number) >= 0; // 0: none (a field stays once set)
+// Members' parts, each member once, adding up to SHARES ([]: none).
+const shares: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
+  && v.every((x) => isMap(x) && Object.keys(x).length === 2 && ref(x.member, rules) && whole(1, SHARES)(x.part, rules))
+  && (v.length === 0 || (v as Fields[]).reduce((sum, x) => sum + (x.part as number), 0) === SHARES)
+  && new Set(v.map((x) => hexOf((x as Fields).member as Bytes))).size === v.length;
+// Home's ratio: members' parts from a day on, the days in order. Only ever added to; a race for the same day loses as already set.
+const ratio: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
+  && v.every((x) => isMap(x) && Object.keys(x).length === 2 && date(x.from, rules) && shares(x.shares, rules) && (x.shares as Value[]).length > 0)
+  && v.every((x, i) => i === 0 || ((x as Fields).from as string) > ((v[i - 1] as Fields).from as string));
+const sameValue = (a: Value, b: Value) => hexOf(encode({ v: a })) === hexOf(encode({ v: b }));
 // The accounts a member lets a household use (version 6), on their profile: each id is their personal account's.
 const SHARED: Record<string, FieldRule> = { id: ref, name: text(NAME_MAX), currency, minor, opened: date, stopped: bool };
 const shared: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100 && v.every((x) =>
@@ -70,8 +87,8 @@ const shared: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100 && v
   && new Set(v.map((x) => hexOf((x as Fields).id as Bytes))).size === v.length;
 
 // since: the rules version that brought it. optional: a create may leave it out (a number: from that version on).
-// fixed: set at create, never changed.
-type Field = { rule: FieldRule; since?: number; optional?: boolean | number; fixed?: boolean };
+// fixed: set at create, never changed. once: may be added later, then never changed.
+type Field = { rule: FieldRule; since?: number; optional?: boolean | number; fixed?: boolean; once?: boolean };
 
 // The rest of the workspace as this change finds it (the log applies in seq order), for rules across entities.
 export type Context = {
@@ -81,8 +98,17 @@ export type Context = {
   isMember(user: Bytes): boolean;
   entry(id: Bytes): { type: string; fields: Fields } | null; // a live transfer, income or correction
   member(id: Bytes): { owner: Bytes; fields: Fields } | null; // a member's account the household can use (version 6)
+  members(): Bytes[]; // current members' user ids
+  workspace(): Fields | null; // the workspace's own record
+  group(id: Bytes): { fields: Fields; deleted: boolean } | null; // version 7
+  head(id: Bytes): { fields: Fields; deleted: boolean } | null;
+  headUsed(id: Bytes): boolean; // a live spend, refund or move names it
+  groupHasHeads(id: Bytes): boolean; // a live budget head is in it
 };
-const NO_CONTEXT: Context = { account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null };
+const NO_CONTEXT: Context = {
+  account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null, members: () => [], workspace: () => null,
+  group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false,
+};
 
 type EntityRule = {
   since: number;
@@ -95,14 +121,27 @@ type EntityRule = {
 
 // Entries: what moves an account's balance, each one covered by effects(). Of them, those a member adds by hand: someone
 // else changing one tells whoever added it, the server's alert too (protocol.md, Push notifications; the rule vectors).
-export const ENTRY_TYPES = ["transfer", "income", "correction", "moved"];
-export const ALERTED_ENTRY_TYPES = ["transfer", "income"];
+export const ENTRY_TYPES = ["transfer", "income", "correction", "moved", "spend", "refund"];
+export const ALERTED_ENTRY_TYPES = ["transfer", "income", "spend", "refund"];
 
 // The accounts an entry touches, and what it adds to each.
 export function effects(type: string, e: Fields): [Bytes, number][] {
   if (type === "transfer") return [[e.from as Bytes, -(e.amount as number)], [e.to as Bytes, ((e.amount_to as number) || e.amount) as number]];
-  if (type === "income" || type === "correction" || type === "moved") return [[e.account as Bytes, e.amount as number]];
+  if (type === "income" || type === "correction" || type === "moved" || type === "refund") return [[e.account as Bytes, e.amount as number]];
+  if (type === "spend") return [[e.account as Bytes, -(e.amount as number)]];
   return [];
+}
+
+// The budget heads a spend, refund or move touches, and what it adds to each, in each head's currency (version 7).
+export function headEffects(type: string, e: Fields): [Bytes, number][] {
+  const n = ((e.amount_head as number) || e.amount) as number;
+  if (type === "spend") return [[e.head as Bytes, -n]];
+  if (type === "refund") return [[e.head as Bytes, n]];
+  if (type !== "move") return [];
+  const out: [Bytes, number][] = [];
+  if (e.from) out.push([e.from as Bytes, -n]);
+  if (e.to) out.push([e.to as Bytes, n]);
+  return out;
 }
 const sameId = (a: Bytes, b: Bytes) => a.length === b.length && a.every((x, i) => x === b[i]);
 const hexOf = (b: Bytes) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -141,14 +180,54 @@ const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: By
   return null;
 };
 
+// A spend or refund (version 7): an entry on one account, against one live budget head, with both amounts when their currencies differ.
+const onHead = (type: string) => (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields): string | null => {
+  const problem = entry(type)(now, was, id, ctx, sent);
+  if (problem || !now) return problem;
+  const h = ctx.head(now.head as Bytes);
+  if (!h || h.deleted) return "no_head";
+  const same = find(ctx, now.account as Bytes)!.fields.currency === h.fields.currency;
+  const second = ((now.amount_head as number) ?? 0) > 0;
+  if (same && second) return "bad_field";
+  return !same && !second ? "missing_field" : null;
+};
+
+const ON_HEAD: Record<string, Field> = {
+  account: { rule: ref },
+  head: { rule: ref },
+  amount: { rule: positive }, // in the account's currency
+  amount_head: { rule: count, optional: true }, // in the head's, only when the two differ; 0: none
+  date: { rule: date },
+  note: { rule: note, optional: true },
+};
+
+// Members' parts over exactly the current members.
+const sharedByAll = (list: Fields[], ctx: Context): boolean => {
+  const want = new Set(ctx.members().map(hexOf));
+  return list.length === want.size && list.every((x) => want.has(hexOf(x.member as Bytes)));
+};
+
 // Who may write each type is rule 2 (scopes; profile: only its member).
 const ENTITIES: Record<string, EntityRule> = {
   workspace: {
     since: 1,
     // From version 2 a workspace's record can be made with just its main currency: a personal workspace has no name.
-    fields: { name: { rule: text(NAME_MAX), optional: 2 }, currency: { rule: currency, since: 2, optional: true } },
+    fields: {
+      name: { rule: text(NAME_MAX), optional: 2 },
+      currency: { rule: currency, since: 2, optional: true },
+      month_day: { rule: whole(1, 31), since: 7, optional: true, once: true }, // a month without it starts on its last day
+      ratio: { rule: ratio, since: 7, optional: true },
+    },
     deletable: false,
     entityIdIs: "workspace",
+    // The ratio's earlier days stay as they were; a new one is shared by everyone who's a member.
+    check: (w, was, _id, ctx, sent) => {
+      if (!w || !("ratio" in sent)) return null;
+      const before = (was?.ratio ?? []) as Fields[];
+      const now = w.ratio as Fields[];
+      if (now.length < before.length || before.some((x, i) => !sameValue(x, now[i]))) return "already_set";
+      return now.slice(before.length).every((x) => sharedByAll(x.shares as Fields[], ctx)) ? null : "bad_shares";
+    },
   },
   profile: {
     since: 1,
@@ -262,6 +341,74 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: true,
     check: entry("moved"),
   },
+  // A budget group (version 7): a name and a colour, which can change any time. It goes only once it's empty.
+  group: {
+    since: 7,
+    fields: { name: { rule: text(NAME_MAX) }, colour: { rule: oneOf(GROUP_COLOURS) } },
+    deletable: true,
+    check: (g, _was, id, ctx) => (!g && ctx.groupHasHeads(id) ? "has_heads" : null),
+  },
+  // A budget head (version 7): an amount a month, a year, or every few years, or a target by a day. Its own shares, if any, override
+  // Home's ratio. Once a spend, refund or move names it, only its group can change until step 5, and it stays.
+  head: {
+    since: 7,
+    fields: {
+      name: { rule: text(NAME_MAX) },
+      group: { rule: ref },
+      currency: { rule: currency, fixed: true },
+      minor: { rule: minor, fixed: true },
+      kind: { rule: oneOf(HEAD_KINDS) },
+      amount: { rule: count, optional: true }, // a month's, a year's, or every few years'
+      every: { rule: (v, r) => v === 0 || whole(2, 50)(v, r), optional: true }, // years, for "years"
+      target: { rule: count, optional: true },
+      by: { rule: (v, r) => v === "" || date(v, r), optional: true },
+      shares: { rule: shares, optional: true },
+    },
+    deletable: true,
+    check: (h, was, id, ctx, sent) => {
+      const used = was !== null && ctx.headUsed(id);
+      if (!h) return used ? "head_used" : null;
+      if (used && Object.keys(sent).some((k) => k !== "group")) return "head_used";
+      if (!was || "group" in sent) {
+        const g = ctx.group(h.group as Bytes);
+        if (!g || g.deleted) return "no_group";
+      }
+      // Made after the day the month starts, and with more than one member, after Home's ratio unless it has its own shares.
+      const w = ctx.workspace() ?? {};
+      if (!was && w.month_day === undefined) return "no_month_day";
+      if (!was && ctx.members().length > 1 && w.ratio === undefined && !((h.shares ?? []) as Value[]).length) return "no_ratio";
+      const [amount, every, target, by] = [h.amount ?? 0, h.every ?? 0, h.target ?? 0, h.by ?? ""];
+      const isTarget = h.kind === "target";
+      if (isTarget ? !(target as number) || !by : !(amount as number) || (h.kind === "years" && !every)) return "missing_field";
+      if (isTarget ? amount || every : target || by || (h.kind !== "years" && every)) return "bad_field";
+      const parts = (h.shares ?? []) as Fields[];
+      return (!was || "shares" in sent) && parts.length && !sharedByAll(parts, ctx) ? "bad_shares" : null;
+    },
+  },
+  spend: { since: 7, fields: ON_HEAD, deletable: true, check: onHead("spend") },
+  refund: { since: 7, fields: ON_HEAD, deletable: true, check: onHead("refund") },
+  // Moving money between two budget heads, or between one and what's not yet given to a head (from or to left out). Never changed:
+  // deleted and made again.
+  move: {
+    since: 7,
+    fields: {
+      from: { rule: ref, optional: true, fixed: true },
+      to: { rule: ref, optional: true, fixed: true },
+      amount: { rule: positive, fixed: true }, // in the heads' currency
+      date: { rule: date, fixed: true },
+      note: { rule: note, optional: true, fixed: true },
+    },
+    deletable: true,
+    check: (m, _was, _id, ctx) => {
+      if (!m) return null;
+      const ends = [m.from, m.to].filter((x) => x !== undefined) as Bytes[];
+      if (!ends.length) return "missing_field";
+      if (ends.length === 2 && sameId(ends[0], ends[1])) return "same_head";
+      const heads = ends.map((x) => ctx.head(x));
+      if (heads.some((h) => !h || h.deleted)) return "no_head";
+      return heads.length === 2 && heads[0]!.fields.currency !== heads[1]!.fields.currency ? "bad_field" : null;
+    },
+  },
   // An account that balanced: the statement's day, the bank's balance (signed as held) and the entries it ticked. Kept as is.
   reconcile: {
     since: 4,
@@ -318,6 +465,7 @@ export function contentProblem(
   const was = existing.fields ?? {};
   if (action === "update") {
     if (names.some((n) => known.get(n)!.fixed)) return "fixed_field";
+    if (names.some((n) => known.get(n)!.once && n in was)) return "already_set";
     if (!names.length) return "nothing_to_change";
     return rule.check?.({ ...was, ...payload }, was, id, ctx, payload) ?? null;
   }

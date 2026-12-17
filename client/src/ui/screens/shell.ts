@@ -13,6 +13,7 @@ import { lockSettings } from "./lock.ts";
 import { notifications } from "./notifications.ts";
 import { account, books, mainCurrencySheet, startAdding } from "./books.ts";
 import { addList, isEarner, mayAdd } from "./entries.ts";
+import { budget, headPage } from "./budget.ts";
 import { log } from "./log.ts";
 import { reconcile } from "./reconcile.ts";
 import { NAME_MAX } from "../../content.ts";
@@ -22,7 +23,7 @@ type Screen = { title: string; key?: string; render: (app: App) => TemplateResul
 // The main screens, by path, with the number key that opens each. Members is only a household's.
 const MAIN: [path: string, screen: Screen][] = [
   ["/", { title: "Log", key: "1", render: log }],
-  ["/budget", { title: "Budget", key: "2", render: (app) => empty(app, "No budget yet", "Each month's plan, head by head, appears here.") }],
+  ["/budget", { title: "Budget", key: "2", render: budget }],
   ["/books", { title: "Books", key: "3", render: books }],
   ["/members", { title: "Members", key: "4", render: members }],
 ];
@@ -32,6 +33,7 @@ const mainFor = (app: App) => MAIN.filter(([path]) => path !== "/members" || app
 const ROUTES: [RegExp, Screen][] = [
   ...MAIN.map(([path, s]): [RegExp, Screen] => [new RegExp(`^${path}$`), s]),
   [/^\/books\/[0-9a-f]{32}$/, { title: "Books", render: account }],
+  [/^\/budget\/[0-9a-f]{32}$/, { title: "Budget", render: headPage }],
   [/^\/books\/[0-9a-f]{32}\/reconcile$/, { title: "Reconcile", render: reconcile }],
   [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],
   [/^\/notifications$/, { title: "Notifications", render: notifications }],
@@ -53,7 +55,7 @@ export function onKey(app: App, e: KeyboardEvent): void {
   const main = mainFor(app).find(([, s]) => s.key === e.key);
   if (main) app.go(main[0]);
   else if (e.key.toLowerCase() === "i" && app.path === "/members" && isEarner(app)) inviteSheet(app);
-  else if (e.key.toLowerCase() === "n" && ["/", "/books"].includes(app.path) && mayAdd(app)) addList(app, () => startAdding(app));
+  else if (e.key.toLowerCase() === "n" && ["/", "/books", "/budget"].includes(app.path) && mayAdd(app)) addList(app, () => startAdding(app));
   else if (e.key === "/" && app.path === "/") {
     e.preventDefault();
     document.querySelector<HTMLInputElement>("#log-search")?.focus();
@@ -66,7 +68,7 @@ export function shell(app: App): TemplateResult {
   const screen = ROUTES.find(([re]) => re.test(app.path))?.[1] ?? notFound;
   document.title = screen.title ? `${screen.title} · ironbank` : "ironbank";
   const status = !app.online ? "Offline" : app.checking ? "Checking for changes" : "Synced";
-  const isCurrent = (path: string) => (app.path === path || (["/settings", "/books"].includes(path) && app.path.startsWith(`${path}/`)) ? "page" : undefined);
+  const isCurrent = (path: string) => (app.path === path || (["/settings", "/books", "/budget"].includes(path) && app.path.startsWith(`${path}/`)) ? "page" : undefined);
   return html`<div class="shell">
     <aside class="side" aria-label="Screens">
       ${switcher(app, true)}
@@ -152,11 +154,6 @@ function newHousehold(app: App): void {
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Make household</button></div>
       </form>`;
   });
-}
-
-function empty(app: App, title: string, line: string): TemplateResult {
-  return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">${title}</h1><p>${line}</p>
-    <p>${wsName(app.workspace)} is ready. Spends come with a later version of ironbank.</p></div>`;
 }
 
 // Small notices at the top of a screen: one or two at a time, newest first.

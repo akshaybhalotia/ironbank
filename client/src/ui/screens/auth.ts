@@ -56,7 +56,7 @@ function landing(app: App): TemplateResult {
     <div class="hero">
       <div>
         <h1>A money diary for your household</h1>
-        <p class="lede">Plan each month's money into heads, log spends as they happen, and see who owes whom. It's encrypted on your own devices before it reaches this server.</p>
+        <p class="lede">Plan each month's money into budget heads, log spends as they happen, and see who owes whom. It's encrypted on your own devices before it reaches this server.</p>
         ${app.setup.signups_open ? html`<div class="actions"><a class="pill" href="/signup">Create an account</a></div>` : nothing}
       </div>
       <div class="sample" aria-hidden="true">
