@@ -3,9 +3,10 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, loadOnce, marked, offline, sentence } from "../util.ts";
-import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
+import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, toReconcile, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
-import { addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
+import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
+import { spendSheet } from "./budget.ts";
 import { fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
 import { rebase, reworkEmis } from "../../loan.ts";
 import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals, typedAmount } from "../../money.ts";
@@ -14,7 +15,7 @@ import { NAME_MAX, TYPE_MAX } from "../../content.ts";
 async function load(app: App): Promise<void> {
   try {
     const household = app.workspace?.kind === "household";
-    [app.view.accounts, app.view.members] = await Promise.all([call("accounts", app.current), household ? call("memberAccounts", app.current) : []]);
+    [app.view.accounts, app.view.members, app.view.budget] = await Promise.all([call("accounts", app.current), household ? call("memberAccounts", app.current) : [], call("budget", app.current)]);
   } catch (e) {
     app.error = sentence(e);
   }
@@ -37,8 +38,8 @@ const status = (a: Json, never = "Not reconciled yet") => {
   const s = reconcileStatus(a);
   return s === "changed" ? html`. <span class="next-t">Changed since it balanced</span>` : s === "balanced" ? `. Balanced ${isoDay(a.balancedOn)}` : never ? `. ${never}` : "";
 };
-const row = (a: Json) => html`<a class="entry" href="/books/${a.id}"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
-  <span><span class="what">${a.name}</span><span class="meta">${isLoan(a) ? loanMeta(a) : typeLabel(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : isLoan(a) ? status(a, "") : status(a)}</span></span>
+const row = (a: Json) => html`<a class="entry" id="account-${a.id}" href="/books/${a.id}"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
+  <span><span class="what">${a.name}</span><span class="meta">${isLoan(a) ? loanMeta(a) : typeLabel(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : isLoan(a) || a.type === "cash" ? status(a, "") : status(a)}</span></span>
   <span class="amt">${money(a)}</span></a>`;
 
 // A member's account Home can use: whose, and no balance, since Home can't see one.
@@ -66,7 +67,9 @@ export function books(app: App): TemplateResult {
   const currencies = [...new Set(open.map((a) => a.currency as string))].sort(order);
   const sums = totals(open as any);
   return html`<div class="head-row"><div><h1 class="title">Books</h1><p class="lede">What ${wsName(app.workspace)} holds and owes</p></div>
-      ${mayAdd(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>Add <kbd>N</kbd></button>` : nothing}</div>
+      ${mayAdd(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)} <kbd>N</kbd></button>` : nothing}</div>
+    ${reconcileLine(app, open)}
+    ${sumBoxes(app, currencies)}
     ${currencies.map((c) => {
       const held = open.filter((a) => a.currency === c && a.side === "held");
       const owed = open.filter((a) => a.currency === c && a.side === "owed");
@@ -80,7 +83,41 @@ export function books(app: App): TemplateResult {
       <div class="list">${members.filter((m) => !m.closed).map((m) => memberRow(app, m))}</div>` : nothing}
     ${closed.length || members.some((m) => m.closed) ? html`<h2 class="day">Closed</h2><div class="list faded">${closed.map(row)}${members.filter((m) => m.closed).map((m) => memberRow(app, m))}</div>` : nothing}
     ${error(app.error)}
-    ${mayAdd(app) ? html`<button class="pill fab" @click=${add}><ib-icon name="plus"></ib-icon>Add</button>` : nothing}`;
+    ${mayAdd(app) ? html`<button class="pill fab" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)}</button>` : nothing}`;
+}
+
+// Whether the entries are right is what reconciling says (toReconcile); else the green line, with the stamp.
+function reconcileLine(app: App, open: Json[]): TemplateResult | typeof nothing {
+  const r = toReconcile(open);
+  if (!r) return nothing;
+  const { left, last } = r;
+  if (!left.length) {
+    return html`<div class="panel sum"><p class="ok-line">Every account matches its statement</p><span class="stamp">Balanced<small>${fullDay(last)}</small></span></div>`;
+  }
+  const n = left.length === 1 ? "1 account" : `${left.length} accounts`;
+  return may(app, "reconcile")
+    ? html`<div class="notice info"><i></i><p>${n} to reconcile.</p><button class="link" @click=${() => document.getElementById(`account-${left[0].id}`)?.scrollIntoView({ block: "center" })}>Show them</button></div>`
+    : html`<div class="notice quiet"><i></i><p>${n} not reconciled yet.</p></div>`;
+}
+
+// Books' sum, per currency (build.md, Books): budget heads plus what's not yet given to one is what the accounts hold,
+// counting each loan from the day it was added.
+function sumBoxes(app: App, shown: string[]): TemplateResult | typeof nothing {
+  const b = app.view.budget as Json | undefined;
+  if (!b) return nothing;
+  const order = [...new Set([...shown, ...Object.keys(b.sums)])].filter((c) => b.sums[c]);
+  return html`${order.map((c) => {
+    const x = b.sums[c];
+    const m = minorUnits(c);
+    const amt = (units: number) => `${units < 0 ? "−" : ""}${formatAmount(Math.abs(units), c, m)}`;
+    const over = x.notYetGiven < 0;
+    return html`<div class="panel sum">${order.length > 1 ? html`<h3>${cap(currencyName(c, true))}</h3>` : nothing}
+      ${over ? html`<p class="ok-line over">Budget heads have more than your accounts</p>` : nothing}
+      <div class="eq"><span>Budget heads</span><span class="amt">${amt(x.heads)}</span><span>Not yet given to a budget head</span><span class="amt ${over ? "over" : ""}">${amt(x.notYetGiven)}</span>
+        <span class="total">In your accounts</span><span class="amt total">${amt(x.inAccounts)}</span></div>
+      ${over ? html`<p class="help">Budget heads were given ${amt(-x.notYetGiven)} more than your accounts hold. Income still to come may cover it, or move money back from a head.</p>` : nothing}
+      ${x.loans ? html`<p class="help">Loans count from the day they were added.</p>` : nothing}</div>`;
+  })}`;
 }
 
 // --- one account ---------------------------------------------------------------------------------------------------
@@ -247,11 +284,13 @@ function entryRow(app: App, a: Json, e: Json): TemplateResult {
       <span class="amt ${e.moved > 0 ? "in" : ""}">${signedMoney(a, e.moved)}</span>`;
     return html`<button class="entry" @click=${() => copySheet(app, a, e)}>${copy}</button>`;
   }
-  const meta = e.type === "transfer" ? `Transfer${changed ? "" : ", not spend"}${changed || by}`
+  const meta = e.unsent ? `${e.type === "refund" ? "Refund" : "Spend"}. Not sent yet`
+    : e.type === "transfer" ? `Transfer${changed ? "" : ", not spend"}${changed || by}`
+    : e.type === "spend" || e.type === "refund" ? `${e.type === "spend" ? "Spend" : "Refund"}${changed || by}`
     : e.type === "correction" ? `${e.note || "The cause wasn't found"}${by}`
     : `Income${e.whose === me ? ", yours" : ""}${changed || by}`;
   const amount = html`<span class="amt ${e.moved > 0 ? "in" : ""}">${signedMoney(a, e.moved)}</span>`;
-  const inner = html`<span class="ico neutral"><ib-icon name=${e.type === "transfer" ? "swap" : e.type === "correction" ? "tick" : "in"}></ib-icon></span>
+  const inner = html`<span class="ico neutral"><ib-icon name=${e.type === "transfer" ? "swap" : e.type === "correction" ? "tick" : e.type === "spend" ? "cart" : "in"}></ib-icon></span>
     <span><span class="what">${entryTitle(e)}</span>${tag}<span class="meta">${meta}${e.note && e.type !== "correction" ? `. ${e.note}` : ""}</span></span>${amount}`;
   if (e.type === "correction") {
     return !a.closed && may(app, "correction", "delete")
@@ -259,7 +298,7 @@ function entryRow(app: App, a: Json, e: Json): TemplateResult {
       : html`<div class="entry" id="entry-${e.id}">${inner}</div>`;
   }
   return (!a.closed || a.member) && may(app, e.type, "update") // a stopped member's account: it opens to read
-    ? html`<button class="entry" @click=${() => void entrySheet(app, e.type, e)}>${inner}</button>`
+    ? html`<button class="entry" @click=${() => void (e.type === "spend" || e.type === "refund" ? spendSheet(app, e.type, e) : entrySheet(app, e.type, e))}>${inner}</button>`
     : html`<div class="entry">${inner}</div>`;
 }
 
@@ -448,7 +487,7 @@ function plain(a: Json): string {
 
 // Every currency the browser knows, found by name, symbol or code: exact matches, then word starts, then the rest, each
 // by name. The main currency sits at the top until something's typed.
-function pickCurrency(app: App, done: (c: string) => void, back: () => void): void {
+export function pickCurrency(app: App, done: (c: string) => void, back: () => void): void {
   const all = currencies().map((c) => ({ c, name: cap(currencyName(c)), symbol: currencySymbol(c) }));
   const main = app.workspace?.currency;
   const v = { q: "" };

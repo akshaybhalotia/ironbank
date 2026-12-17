@@ -1,6 +1,6 @@
 // The app through its screens, in real browsers under the real CSP: signing up and out, joining a household by
-// invite, cancelling an invite, a change that didn't count, passkeys and approving a device, the app lock, and
-// opening offline.
+// invite, cancelling an invite, a change that didn't count, passkeys and approving a device, the app lock, opening
+// offline, and budget heads.
 // Persistent profiles, as people use (see profile.ts).
 import { expect, type Page } from "@playwright/test";
 import { test } from "./profile.ts";
@@ -434,6 +434,149 @@ test("entries: a transfer and income from Add; the Log finds them by search and 
   await expect(page.locator(".big-amt")).toHaveText("₹0.00");
 });
 
+
+test("budget heads: the month's day, then a head in a new group; a move in, a spend and a refund; Books' sum; the Log's filter", async ({ profile, browserName }) => {
+  const context = await profile();
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `budget-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByText("Savings", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Salary account");
+  await dialog.getByLabel("Balance on the day you start").fill("50,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/budget");
+  await expect(page.getByRole("heading", { name: "No budget heads yet" })).toBeVisible();
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await expect(dialog.getByRole("heading", { name: "When does your month start?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await expect(dialog.getByRole("heading", { name: "Start your month on the 1st?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await expect(dialog.getByRole("heading", { name: "Add a budget head" })).toBeVisible();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Food");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog.getByRole("button", { name: /^Group/ })).toContainText("Food");
+  await dialog.getByLabel("A month").fill("8,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+  await expect(page.getByText("Nothing in it yet. Move money in to start using it.")).toBeVisible();
+
+  const add = async (kind: RegExp) => {
+    await page.goto("/budget");
+    await page.getByRole("button", { name: /^Add spend/ }).locator("visible=true").click();
+    await dialog.getByRole("button", { name: kind }).click();
+  };
+  await add(/^Move between budget heads/);
+  await expect(dialog.getByLabel("From")).toHaveValue("");
+  await dialog.getByLabel("Amount").fill("8,000");
+  await dialog.getByRole("button", { name: "Move money" }).click();
+  await expect(dialog).toBeHidden();
+  await add(/^Spend/);
+  await dialog.getByLabel("Amount").fill("1,200");
+  await dialog.getByText("Groceries", { exact: true }).click();
+  await dialog.getByLabel("Note").fill("Vegetables");
+  await dialog.getByRole("button", { name: "Save spend" }).click();
+  await expect(dialog).toBeHidden();
+  await add(/^Refund/);
+  await dialog.getByLabel("Amount").fill("200");
+  await dialog.getByRole("button", { name: "Save refund" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/budget");
+  await expect(page.locator(".bhead", { hasText: "Groceries" })).toContainText("₹7,000.00");
+  await page.locator(".bhead", { hasText: "Groceries" }).click();
+  await expect(page.locator(".entry")).toHaveCount(3);
+  await expect(page.getByRole("button", { name: "Change group" })).toBeVisible();
+
+  await page.goto("/books");
+  await expect(page.locator(".notice")).toContainText("1 account to reconcile.");
+  const sum = page.locator(".sum .eq");
+  await expect(sum).toContainText("Budget heads₹7,000.00");
+  await expect(sum).toContainText("Not yet given to a budget head₹42,000.00");
+  await expect(sum).toContainText("In your accounts₹49,000.00");
+
+  await page.goto("/");
+  await page.getByLabel("Budget head").selectOption({ label: "Groceries" });
+  await expect(page.locator(".log-row")).toHaveCount(4); // the head, the move, the spend, the refund
+  await page.getByLabel("Kind").selectOption({ label: "Spends" });
+  await expect(page.locator(".log-row")).toHaveCount(1);
+  await expect(page.locator(".log-row")).toContainText("Vegetables");
+
+  // Offline, a spend shows everywhere at once, marked, and takes Groceries over once it's sent.
+  const tab = (name: string) => page.locator(".side a, .tabs a").filter({ hasText: new RegExp(`^${name}\\b`) }).locator("visible=true").click();
+  await context.setOffline(true);
+  await tab("Budget");
+  await page.getByRole("button", { name: /^Add spend/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Spend/ }).click();
+  await dialog.getByLabel("Amount").fill("8,000");
+  await dialog.getByRole("button", { name: "Save spend" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".bhead", { hasText: "Groceries" })).toContainText("−₹1,000.00");
+  await tab("Log");
+  await expect(page.locator(".log-row", { hasText: "Not sent yet" })).toContainText("₹8,000.00");
+  await context.setOffline(false);
+  await page.reload();
+  await expect(page.locator(".log-row", { hasText: "Went over by ₹1,000.00" })).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.locator(".log-row", { hasText: "Not sent yet" })).toHaveCount(0);
+});
+
+test("a household's first budget head: the month's day, then Home's ratio with its confirm, then the head shared by it", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `ratio-${browserName}-${Date.now() % 1e7}`);
+  await household(page, "Home");
+  const dialog = page.locator("dialog");
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await expect(dialog.getByRole("heading", { name: "When does Home's month start?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await expect(dialog.getByRole("heading", { name: "Start Home's month on the 1st?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await expect(dialog.getByRole("heading", { name: "How Home shares its budget heads" })).toBeVisible();
+  await expect(dialog.getByLabel("You")).toHaveValue("100");
+  await dialog.getByLabel("You").fill("90");
+  await dialog.getByRole("button", { name: "Save the ratio" }).click();
+  await expect(dialog).toContainText("Shares need to add up to 100%");
+  await dialog.getByLabel("You").fill("100");
+  await dialog.getByRole("button", { name: "Save the ratio" }).click();
+  await expect(dialog.getByRole("heading", { name: "Save this ratio?" })).toBeVisible();
+  await expect(dialog).toContainText("You 100%.");
+  await dialog.getByRole("button", { name: "Save the ratio" }).click();
+
+  await expect(dialog.getByRole("heading", { name: "Add a budget head" })).toBeVisible();
+  await expect(dialog.getByRole("heading", { name: "Shared in Home" })).toBeVisible();
+  await expect(dialog.locator(".split")).toContainText("You, 100%");
+  await dialog.getByLabel("Name").fill("Rent");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Home bills");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("40,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Rent" })).toBeVisible();
+
+  await page.goto("/budget"); // the day and the ratio are set once: the next head goes straight to its form
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await expect(dialog.getByRole("heading", { name: "Add a budget head" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+
+  await page.goto("/");
+  await expect(page.locator(".log-row", { hasText: "Ratio set by you" })).toHaveCount(1);
+  await expect(page.locator(".log-row", { hasText: "Month set to start on the 1st, by you" })).toHaveCount(1);
+});
 
 test("reconciling: tick to balanced and save it; a difference nobody finds becomes a correction, which can be deleted", async ({ profile, browserName }) => {
   const page = await (await profile()).newPage();

@@ -1,8 +1,9 @@
 // Content rules (rule 4): each change judged by the rules version it carries.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { RULES_VERSION, contentProblem, effects, type Context, type Existing } from "../src/content.ts";
+import { GROUP_COLOURS, RULES_VERSION, contentProblem, effects, headEffects, type Context, type Existing } from "../src/content.ts";
 import type { Fields } from "../src/wire.ts";
+import { GROUPS as COLOUR_NAMES } from "../src/ui/colours.ts";
 
 const WS = "00".repeat(16);
 const ID = "11".repeat(16);
@@ -90,7 +91,7 @@ const ACCOUNTS = new Map<number, { fields: Fields; deleted: boolean }>([
   [5, { fields: account, deleted: true }],
 ]);
 // entries: [account, amount, date] already on the books.
-function ctx(entries: [Uint8Array, number, string][] = []): Context {
+function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = HOME): Context {
   const on = (a: Uint8Array) => entries.filter(([x]) => x[0] === a[0]);
   return {
     account: (id) => ACCOUNTS.get(id[0]) ?? null,
@@ -99,6 +100,12 @@ function ctx(entries: [Uint8Array, number, string][] = []): Context {
     isMember: (u) => u[0] === ME[0] || u[0] === PARTNER[0],
     entry: (id) => ENTRIES.get(id[0]) ?? null,
     member: (id) => MEMBERS.get(id[0]) ?? null,
+    members: () => [ME, PARTNER],
+    workspace: () => ws,
+    group: (id) => GROUPS.get(id[0]) ?? null,
+    head: (id) => HEADS.get(id[0]) ?? null,
+    headUsed: (id) => id[0] === USED[0],
+    groupHasHeads: (id) => id[0] === FOOD[0],
   };
 }
 // Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
@@ -106,6 +113,7 @@ const ENTRIES = new Map<number, { type: string; fields: Fields }>([
   [8, { type: "transfer", fields: { from: acct(1), to: acct(2), amount: 150000, date: "2026-12-13" } }],
   [9, { type: "income", fields: { account: acct(1), amount: 31200, kind: "interest", whose: acct(6), date: "2026-12-11" } }],
   [10, { type: "correction", fields: { account: acct(2), amount: 4000, date: "2026-12-12" } }],
+  [13, { type: "spend", fields: { account: acct(1), head: acct(50), amount: 125000, date: "2026-12-13" } }],
 ]);
 const v3 = (type: string, action: string, payload: Fields, existing: Existing = none, c = ctx(), rules = RULES_VERSION, entity = ID) =>
   contentProblem(WS, type, entity, action, payload, existing, rules, c);
@@ -349,4 +357,156 @@ test("the owner's copy: on one of their open accounts, signed as held, from its 
   assert.equal(v3("moved", "update", { amount: -2400000, date: "2026-12-13" }, { ...there, fields: copy }), null);
   assert.equal(v3("moved", "update", { entry: acct(32) }, { ...there, fields: copy }), "fixed_field");
   assert.deepEqual(effects("moved", copy), [[SAV, -2500000]]);
+});
+
+// --- budget heads, spends, refunds and moves (version 7) ---
+
+const [FOOD, OLD_GROUP, GROCERIES, TRIP, GONE_HEAD, USED] = [40, 41, 50, 51, 52, 53].map(acct);
+const groceries: Fields = { name: "Groceries", group: FOOD, currency: "INR", minor: 2, kind: "monthly", amount: 800000 };
+const GROUPS = new Map<number, { fields: Fields; deleted: boolean }>([
+  [40, { fields: { name: "Food", colour: "red" }, deleted: false }],
+  [41, { fields: { name: "Old", colour: "neutral" }, deleted: true }],
+]);
+const HEADS = new Map<number, { fields: Fields; deleted: boolean }>([
+  [50, { fields: groceries, deleted: false }],
+  [51, { fields: { ...groceries, name: "Trip", currency: "USD" }, deleted: false }],
+  [52, { fields: groceries, deleted: true }],
+  [53, { fields: groceries, deleted: false }],
+]);
+const HOME: Fields = { name: "Home", currency: "INR", month_day: 1, ratio: [{ from: "2026-12-16", shares: [{ member: ME, part: 6000 }, { member: PARTNER, part: 4000 }] }] };
+const spend: Fields = { account: SAV, head: GROCERIES, amount: 125000, date: "2026-12-13", note: "Weekly vegetables" };
+const whole = (f: Fields) => ({ ...there, fields: f });
+
+test("a group: a name and one of the colours, and it goes only once it's empty", () => {
+  assert.equal(v3("group", "create", { name: "Food", colour: "red" }), null);
+  assert.equal(v3("group", "create", { name: "Food", colour: "chartreuse" }), "bad_field");
+  assert.equal(v3("group", "create", { name: "Food" }), "missing_field");
+  assert.equal(v3("group", "update", { name: "Eating", colour: "neutral" }, whole({ name: "Food", colour: "red" })), null);
+  assert.equal(v3("group", "delete", {}, whole({ name: "Food", colour: "red" }), ctx(), RULES_VERSION, "28".repeat(16)), "has_heads");
+  assert.equal(v3("group", "delete", {}, whole({ name: "Old", colour: "red" })), null);
+  assert.equal(v3("group", "create", { name: "Food", colour: "red" }, none, ctx(), 6), "unknown_entity_type");
+});
+
+test("a budget head: its kind's amounts, in a live group", () => {
+  assert.equal(v3("head", "create", groceries), null);
+  assert.equal(v3("head", "create", { ...groceries, kind: "yearly", amount: 2400000 }), null);
+  assert.equal(v3("head", "create", { ...groceries, kind: "years", amount: 7200000, every: 3 }), null);
+  assert.equal(v3("head", "create", { ...groceries, kind: "years", amount: 7200000 }), "missing_field", "every few years needs how many");
+  assert.equal(v3("head", "create", { ...groceries, kind: "years", amount: 7200000, every: 1 }), "bad_field");
+  assert.equal(v3("head", "create", { ...groceries, every: 3 }), "bad_field", "only every few years has a number of years");
+  const target: Fields = { ...groceries, kind: "target", amount: 0, target: 12000000, by: "2027-11-30" };
+  assert.equal(v3("head", "create", target), null);
+  assert.equal(v3("head", "create", { ...target, by: "" }), "missing_field");
+  assert.equal(v3("head", "create", { ...target, amount: 1000000 }), "bad_field", "a target's monthly amount is worked out");
+  assert.equal(v3("head", "create", { ...groceries, amount: 0 }), "missing_field");
+  assert.equal(v3("head", "create", { ...groceries, target: 5 }), "bad_field");
+  assert.equal(v3("head", "create", { ...groceries, kind: "weekly" }), "bad_field");
+  assert.equal(v3("head", "create", { ...groceries, group: OLD_GROUP }), "no_group");
+  assert.equal(v3("head", "create", { ...groceries, group: acct(49) }), "no_group");
+  assert.equal(v3("head", "create", groceries, none, ctx(), 6), "unknown_entity_type");
+});
+
+test("a budget head comes after the day the month starts, and with two members, after Home's ratio or with its own shares", () => {
+  const { ratio: _, ...noRatio } = HOME;
+  assert.equal(v3("head", "create", groceries, none, ctx([], { name: "Home", currency: "INR" })), "no_month_day");
+  assert.equal(v3("head", "create", groceries, none, ctx([], null)), "no_month_day", "no record yet");
+  assert.equal(v3("head", "create", groceries, none, ctx([], noRatio)), "no_ratio");
+  const own = { ...groceries, shares: [{ member: ME, part: 5000 }, { member: PARTNER, part: 5000 }] };
+  assert.equal(v3("head", "create", own, none, ctx([], noRatio)), null, "its own shares");
+  assert.equal(v3("head", "update", { name: "Food shopping" }, whole(groceries), ctx([], noRatio)), null, "only when it's made");
+});
+
+test("the group colours the rules allow are the ones the screens name", () => {
+  assert.deepEqual(GROUP_COLOURS, COLOUR_NAMES.map(([id]) => id));
+});
+
+test("a budget head's kind can change while it's unused, with what no longer applies set to none", () => {
+  const unused = whole(groceries);
+  assert.equal(v3("head", "update", { kind: "target", amount: 0, target: 12000000, by: "2027-11-30" }, unused), null);
+  assert.equal(v3("head", "update", { kind: "target", target: 12000000, by: "2027-11-30" }, unused), "bad_field", "the monthly amount stays unless cleared");
+  const target = whole({ ...groceries, kind: "target", amount: 0, target: 12000000, by: "2027-11-30" });
+  assert.equal(v3("head", "update", { kind: "monthly", amount: 800000, target: 0, by: "" }, target), null);
+  assert.equal(v3("head", "update", { currency: "USD" }, unused), "fixed_field");
+});
+
+test("a budget head's own shares: every current member once, adding up to 100%", () => {
+  const share = (a: Uint8Array, part: number) => ({ member: a, part });
+  assert.equal(v3("head", "create", { ...groceries, shares: [share(ME, 6000), share(PARTNER, 4000)] }), null);
+  assert.equal(v3("head", "create", { ...groceries, shares: [] }), null, "none: Home's ratio applies");
+  assert.equal(v3("head", "create", { ...groceries, shares: [share(ME, 6000), share(PARTNER, 3000)] }), "bad_field", "adds up to 90%");
+  assert.equal(v3("head", "create", { ...groceries, shares: [share(ME, 5000), share(ME, 5000)] }), "bad_field", "a member twice");
+  assert.equal(v3("head", "create", { ...groceries, shares: [share(ME, 10000)] }), "bad_shares", "Partner left out");
+  assert.equal(v3("head", "create", { ...groceries, shares: [share(ME, 6000), share(LEFT, 4000)] }), "bad_shares", "not a member");
+});
+
+test("a used budget head: only its group changes, and it stays", () => {
+  const used = whole(groceries);
+  const at = (action: string, payload: Fields) => v3("head", action, payload, used, ctx(), RULES_VERSION, "35".repeat(16));
+  assert.equal(at("update", { group: FOOD }), null);
+  assert.equal(at("update", { name: "Food shopping" }), "head_used");
+  assert.equal(at("update", { amount: 900000, group: FOOD }), "head_used");
+  assert.equal(at("delete", {}), "head_used");
+  assert.equal(v3("head", "delete", {}, used), null, "unused: it can go");
+});
+
+test("a spend or refund: on an open account, against a live budget head, both amounts across currencies", () => {
+  for (const type of ["spend", "refund"]) {
+    assert.equal(v3(type, "create", spend), null, type);
+    assert.equal(v3(type, "create", { ...spend, head: GONE_HEAD }), "no_head", type);
+    assert.equal(v3(type, "create", { ...spend, head: acct(59) }), "no_head", type);
+    assert.equal(v3(type, "create", { ...spend, account: OLD }), "account_closed", type);
+    assert.equal(v3(type, "create", { ...spend, date: "2026-11-30" }), "before_start", type);
+    assert.equal(v3(type, "create", { ...spend, amount_head: 125000 }), "bad_field", `${type}: one currency, one amount`);
+    assert.equal(v3(type, "create", { ...spend, account: TRAVEL, amount: 4200 }), "missing_field", `${type}: dollars on a rupee head`);
+    assert.equal(v3(type, "create", { ...spend, account: TRAVEL, amount: 4200, amount_head: 352000 }), null, type);
+    assert.equal(v3(type, "create", { ...spend, account: P_SAV }), "member_account", `${type}: a member's account waits for PR 4`);
+    assert.equal(v3(type, "update", { head: TRIP }, whole(spend)), "missing_field", `${type}: moved to a dollar head`);
+    assert.equal(v3(type, "create", spend, none, ctx(), 6), "unknown_entity_type", type);
+  }
+  assert.deepEqual(effects("spend", spend), [[SAV, -125000]]);
+  assert.deepEqual(effects("refund", spend), [[SAV, 125000]]);
+  assert.deepEqual(headEffects("spend", { ...spend, account: TRAVEL, amount: 4200, amount_head: 352000 }), [[GROCERIES, -352000]]);
+  assert.deepEqual(headEffects("refund", spend), [[GROCERIES, 125000]]);
+});
+
+test("spends tighten the account rules and can be ticked, whatever version a change carries", () => {
+  const sav = { ...there, fields: account };
+  const spent = ctx([[SAV, -125000, "2026-12-13"]]);
+  assert.equal(v3("account", "delete", {}, sav, spent, 6, SAV_HEX), "has_entries");
+  assert.equal(v3("account", "update", { closed: true }, { ...there, fields: { ...account, opening: 0 } }, spent, 6, SAV_HEX), "not_zero");
+  const reconcile: Fields = { account: SAV, date: "2026-12-14", balance: 11875000, ticked: [acct(13)] };
+  assert.equal(v3("reconcile", "create", reconcile, none, ctx(), 6), null, "a spend ticked by a version 6 reconcile");
+});
+
+test("a move: between two budget heads in one currency, or to or from what's not yet given to one, never changed", () => {
+  const move: Fields = { from: GROCERIES, to: USED, amount: 200000, date: "2026-12-15" };
+  assert.equal(v3("move", "create", move), null);
+  assert.equal(v3("move", "create", { to: GROCERIES, amount: 200000, date: "2026-12-15", note: "Birthday month" }), null, "from what's not given yet");
+  assert.equal(v3("move", "create", { from: GROCERIES, amount: 200000, date: "2026-12-15" }), null, "back to what's not given yet");
+  assert.equal(v3("move", "create", { amount: 200000, date: "2026-12-15" }), "missing_field");
+  assert.equal(v3("move", "create", { ...move, to: GROCERIES }), "same_head");
+  assert.equal(v3("move", "create", { ...move, to: TRIP }), "bad_field", "rupees into a dollar head");
+  assert.equal(v3("move", "create", { ...move, to: GONE_HEAD }), "no_head");
+  assert.equal(v3("move", "update", { note: "Oops" }, whole(move)), "fixed_field", "delete it and move again");
+  assert.equal(v3("move", "delete", {}, whole(move)), null);
+  assert.deepEqual(headEffects("move", move), [[GROCERIES, -200000], [USED, 200000]]);
+  assert.deepEqual(headEffects("move", { to: GROCERIES, amount: 200000 }), [[GROCERIES, 200000]]);
+});
+
+test("the day the month starts is set once; Home's ratio is only added to", () => {
+  const ws = (f: Fields) => contentProblem(WS, "workspace", WS, "update", f, { ...there, fields: { name: "Home", currency: "INR" } }, RULES_VERSION, ctx());
+  const set = (f: Fields, now: Fields) => contentProblem(WS, "workspace", WS, "update", f, { ...there, fields: { name: "Home", ...now } }, RULES_VERSION, ctx());
+  assert.equal(ws({ month_day: 31 }), null);
+  assert.equal(ws({ month_day: 32 }), "bad_field");
+  assert.equal(set({ month_day: 1 }, { month_day: 31 }), "already_set");
+  assert.equal(contentProblem(WS, "workspace", WS, "create", { month_day: 5 }, none, RULES_VERSION, ctx()), null, "a personal workspace's first record");
+  assert.equal(contentProblem(WS, "workspace", WS, "update", { month_day: 5 }, there, 6, ctx()), "bad_field", "version 6 knows no month");
+  const first = { from: "2026-12-16", shares: [{ member: ME, part: 6000 }, { member: PARTNER, part: 4000 }] };
+  const second = { from: "2027-01-01", shares: [{ member: ME, part: 5000 }, { member: PARTNER, part: 5000 }] };
+  assert.equal(ws({ ratio: [first] }), null);
+  assert.equal(set({ ratio: [first, second] }, { ratio: [first] }), null, "a new day added");
+  assert.equal(set({ ratio: [second] }, { ratio: [first] }), "already_set", "the first day replaced, or set twice at once");
+  assert.equal(set({ ratio: [first, { ...second, from: "2026-12-01" }] }, { ratio: [first] }), "bad_field", "days out of order");
+  assert.equal(ws({ ratio: [{ ...first, shares: [{ member: ME, part: 10000 }] }] }), "bad_shares", "Partner left out");
+  assert.equal(ws({ ratio: [{ ...first, shares: [] }] }), "bad_field", "nobody");
 });

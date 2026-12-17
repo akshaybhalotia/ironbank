@@ -594,6 +594,157 @@ test("entries: a spender's transfer, an earner's income, edits and deletes other
   assert.equal((await e.notifications()).filter((n) => n.kind.startsWith("entry-")).length, 0, "your own changes tell nobody");
 });
 
+test("budget heads: groups, heads, moves; a spender's spend works offline and shows at once; Books' sum; going over; a used head", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  const day = "2026-12-01";
+  await e.setMainCurrency(ws, "INR");
+  const savings = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 12000000, opened: day });
+  const travel = await e.addAccount(ws, { name: "Travel card", type: "wallet", currency: "USD", opening: 50000, opened: day });
+  const terms = [{ from: 1, rate: 90000, rate_per: "y", every: 1, every_unit: "m", split: "p", emi: 1245501, emis: 60 }];
+  const car = await e.addAccount(ws, { name: "Car loan", type: "loan_taken", currency: "INR", opening: -60000000, opened: day, principal: 60000000, first_emi: "2026-12-05", terms });
+  const spender = await join(earner.device, ws, "spender");
+  const s = spender.device.engine;
+  await s.syncAll();
+  const hex = (x: Record<string, any> | null) => (x!.userId as string).replaceAll("-", "");
+  const [earnerId, spenderId] = [hex(e.whoami()), hex(s.whoami())];
+
+  const food = await e.addGroup(ws, "Food", "red");
+  const head = { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 800000 };
+  await assert.rejects(e.addHead(ws, head), /no_month_day/, "the month's day comes with the first head");
+  await e.setMonthDay(ws, 31);
+  await assert.rejects(e.setMonthDay(ws, 1), /already_set/);
+  await assert.rejects(e.addHead(ws, head), /no_ratio/, "two members: Home's ratio too");
+  await e.setRatio(ws, "2026-12-01", [{ member: earnerId, part: 6000 }, { member: spenderId, part: 4000 }]);
+  const groceries = await e.addHead(ws, head);
+  const trip = await e.addHead(ws, { name: "Trip", group: food, currency: "USD", kind: "target", target: 100000, by: "2027-06-30" });
+  await assert.rejects(s.addHead(ws, { ...head, name: "Mine" }), /role doesn't allow/);
+  await e.addMove(ws, { to: groceries, amount: 800000, date: "2026-12-02" });
+  await e.addMove(ws, { to: trip, amount: 20000, date: "2026-12-02" });
+  await assert.rejects(e.addMove(ws, { from: groceries, to: trip, amount: 100, date: "2026-12-02" }), /bad_field/, "two currencies");
+  await e.addEntry(ws, "transfer", { from: savings, to: car, amount: 1245501, date: "2026-12-05" });
+  const sums = async (engine: typeof e) => (await engine.budget(ws)).sums;
+  assert.deepEqual(await sums(e), {
+    INR: { inAccounts: 12000000, heads: 800000, notYetGiven: 11200000, loans: true },
+    USD: { inAccounts: 50000, heads: 20000, notYetGiven: 30000, loans: false },
+  }, "the loan counts from the day it was added: paying it leaves the sum as it was");
+
+  // The spender, offline: the spend and its edit show everywhere at once, then go out in order.
+  await s.syncAll();
+  spender.device.offline = true;
+  await s.syncAll().catch(() => {});
+  const spend = await s.addEntry(ws, "spend", { account: savings, head: groceries, amount: 125000, date: "2026-12-13", note: "Weekly vegetables" });
+  await s.editEntry(ws, "spend", spend, { note: "Vegetables" });
+  await assert.rejects(s.addMove(ws, { to: groceries, amount: 1, date: "2026-12-13" }), (err: any) => err.code === "offline");
+  const mine = (await s.budget(ws)).heads.find((h: any) => h.id === groceries);
+  assert.deepEqual([mine.spent, mine.balance, mine.used], [125000, 675000, true]);
+  assert.deepEqual((await s.budget(ws)).recent, [groceries], "the spend form's chips: an unsent spend counts");
+  assert.equal((await s.accounts(ws)).find((a) => a.id === savings)!.balance, 12000000 - 1245501 - 125000);
+  const waiting = (await s.log(ws)).rows.filter((r: any) => r.unsent);
+  assert.deepEqual(waiting.map((r: any) => [r.type, r.action, r.fields.note]), [["spend", "update", "Vegetables"], ["spend", "create", "Weekly vegetables"]]);
+  assert.equal((await s.accountEntries(ws, savings)).find((r) => r.id === spend)!.unsent, true);
+  spender.device.offline = false;
+  await s.syncAll();
+  assert.deepEqual((await s.log(ws)).rows.filter((r: any) => r.unsent), [], "sent");
+  await e.syncAll();
+  const seen = (await e.log(ws)).rows.filter((r: any) => r.id === spend);
+  assert.deepEqual(seen.map((r: any) => [r.action, r.by]), [["update", spenderId], ["create", spenderId]]);
+  assert.deepEqual((await e.budget(ws)).recent, [], "another member's spends aren't yours");
+
+  // Dollars on a rupee head: what's not yet given moves in both currencies.
+  await e.addEntry(ws, "spend", { account: travel, head: groceries, amount: 4200, amount_head: 352000, date: "2026-12-14" });
+  assert.deepEqual(await sums(e), {
+    INR: { inAccounts: 11875000, heads: 323000, notYetGiven: 11552000, loans: true },
+    USD: { inAccounts: 45800, heads: 20000, notYetGiven: 25800, loans: false },
+  });
+  const refund = await e.addEntry(ws, "refund", { account: savings, head: groceries, amount: 3000, date: "2026-12-14", note: "Spoilt milk" });
+  await e.addEntry(ws, "spend", { account: savings, head: groceries, amount: 400000, date: "2026-12-15" });
+  const over = (await e.log(ws)).rows.filter((r: any) => r.type === "over");
+  assert.deepEqual(over.map((r: any) => [r.fields.head, r.fields.amount, r.by]), [[groceries, 74000, null]], "one row, the first time it drops below zero");
+  await e.deleteEntry(ws, "refund", refund);
+  assert.equal((await e.log(ws)).rows.filter((r: any) => r.type === "over").length, 1, "already over: no new row");
+
+  // Used: only its group changes, and it stays. A group with heads stays too.
+  const drinks = await e.addGroup(ws, "Drinks", "teal");
+  await assert.rejects(e.editHead(ws, groceries, { name: "Food shopping" }), /head_used/);
+  await e.editHead(ws, groceries, { group: drinks });
+  await assert.rejects(e.deleteHead(ws, groceries), /head_used/);
+  await assert.rejects(e.deleteGroup(ws, drinks), /has_heads/);
+  await assert.rejects(e.editHead(ws, trip, { kind: "monthly", amount: 5000 }), /head_used/, "a move names it");
+  await e.syncAll();
+  await s.syncAll();
+  const budget = await s.budget(ws);
+  assert.deepEqual(budget.groups.map((g: any) => [g.name, g.heads.map((h: any) => h.name)]), [["Food", ["Trip"]], ["Drinks", ["Groceries"]]]);
+  assert.deepEqual([budget.monthDay, budget.ratio.length], [31, 1]);
+
+  await e.editEntry(ws, "spend", spend, { amount: 130000 });
+  await s.syncAll();
+  const told = (await s.notifications()).find((n) => n.kind === "entry-changed");
+  assert.deepEqual([told?.entityType, told?.entry.headName, told?.entry.accountName], ["spend", "Groceries", "Joint savings"]);
+});
+
+test("an unsent spend: survives a lost answer and a failed pull, is sent once, lands after a key rotation, and a delete before sending follows it", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  await e.setMainCurrency(ws, "INR");
+  const savings = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 12000000, opened: "2026-12-01" });
+  await e.setMonthDay(ws, 1);
+  await e.setRatio(ws, "2026-12-01", [{ member: (e.whoami()!.userId as string).replaceAll("-", ""), part: 10000 }]);
+  const food = await e.addGroup(ws, "Food", "red");
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 800000 });
+  const spender = await join(earner.device, ws, "spender");
+  const s = spender.device.engine;
+  await s.syncAll();
+  const spent = async () => (await s.budget(ws)).heads[0].spent;
+  const sent = () => spender.device.posts.filter((p) => /\/log$/.test(p.path)).flatMap((p) => p.body.entries).length;
+
+  // Sent, then the pull after it fails: still shown, and not sent again.
+  spender.device.offline = true;
+  await s.syncAll().catch(() => {});
+  await s.addEntry(ws, "spend", { account: savings, head: groceries, amount: 125000, date: "2026-12-13" });
+  spender.device.offline = false;
+  let posted = false;
+  spender.device.rewrite = (path) => {
+    if (/\/log$/.test(path)) posted = true;
+    else if (posted && path.includes("/log?")) throw new TypeError("network dropped");
+  };
+  const before = sent();
+  await s.syncAll().catch(() => {});
+  assert.equal(await spent(), 125000, "still shown");
+  spender.device.rewrite = null;
+  await s.syncAll();
+  assert.deepEqual([await spent(), sent() - before], [125000, 1], "once");
+
+  // Its answer lost: the log has it, so it isn't sent again.
+  const lost = sent();
+  spender.device.rewrite = (path) => {
+    if (/\/log$/.test(path)) {
+      spender.device.rewrite = null;
+      throw new TypeError("answer lost");
+    }
+  };
+  await s.addEntry(ws, "spend", { account: savings, head: groceries, amount: 5000, date: "2026-12-13" }); // sent at once
+  assert.equal(await spent(), 130000, "shown while its answer is lost");
+  await s.syncAll();
+  assert.deepEqual([await spent(), sent() - lost], [130000, 1]);
+
+  // Written offline, then the household's keys change: it still lands (protocol.md, rule 3). A delete queued behind it follows.
+  spender.device.offline = true;
+  await s.syncAll().catch(() => {});
+  const late = await s.addEntry(ws, "spend", { account: savings, head: groceries, amount: 7000, date: "2026-12-14" });
+  const gone = await s.addEntry(ws, "spend", { account: savings, head: groceries, amount: 9000, date: "2026-12-14" });
+  await s.deleteEntry(ws, "spend", gone);
+  assert.equal(await spent(), 137000, "the deleted one counts for nothing");
+  await e.rotate(ws);
+  spender.device.offline = false;
+  await s.syncAll();
+  await e.syncAll();
+  const rows = (await e.log(ws)).rows.filter((r: any) => [late, gone].includes(r.id)).map((r: any) => [r.id === late ? "late" : "gone", r.action]);
+  assert.deepEqual(rows, [["gone", "delete"], ["gone", "create"], ["late", "create"]]);
+  assert.equal((await e.budget(ws)).heads[0].spent, 137000);
+  assert.deepEqual(s.attention(), [], "nothing refused");
+});
+
 test("reconciling: a first reconcile, the next one's starting point, changed since it balanced, corrections, and a spender refused", opts, async () => {
   const { earner, ws } = await household();
   const e = earner.device.engine;

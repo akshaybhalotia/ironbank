@@ -1,5 +1,7 @@
 // What the screens say and check, as plain functions with no page or engine behind them, so unit tests can run them
 // in Node: wording for codes and dates, the recovery-code check, role descriptions, and device names.
+import { formatAmount } from "../money.ts";
+
 export type Json = Record<string, any>;
 
 // An engine or server message as a sentence.
@@ -107,7 +109,7 @@ const PROBLEMS: Record<string, string> = {
 export const problemLine = (seq: number, verdict: string): string => `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
 // One of your changes that didn't count: what it was, and why.
-const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household" };
+const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move" };
 const WHY: Record<string, string> = {
   not_allowed: "Your role no longer allows this",
   no_such_entity: "It was deleted on another device first",
@@ -121,6 +123,13 @@ const WHY: Record<string, string> = {
   before_start: "It was dated before its account starts",
   member_account: "A member's account can only take transfers with the household's own accounts",
   bad_tick: "It ticked an entry that wasn't on that account",
+  no_head: "Its budget head was gone by then",
+  head_used: "That budget head had been used by then",
+  has_heads: "That group still had budget heads by then",
+  no_group: "Its group was gone by then",
+  same_head: "Both sides were the same budget head",
+  bad_shares: "Its shares didn't match who was in the household by then",
+  already_set: "It was already set on another device first",
   stale_epoch: "The household's keys changed before it synced",
   unreadable: "It couldn't be read",
 };
@@ -169,7 +178,7 @@ export function noteRow(n: Json, household: string): NoteRow {
     case "entry-changed":
     case "entry-deleted":
       return {
-        what: `${n.byName ?? "Someone"} ${n.kind === "entry-deleted" ? "deleted" : "changed"} your ${n.entityType === "income" ? "income" : "transfer"}`,
+        what: `${n.byName ?? "Someone"} ${n.kind === "entry-deleted" ? "deleted" : "changed"} your ${(["income", "spend", "refund"].includes(n.entityType) ? n.entityType : "transfer")}`,
         meta: n.entry ? `In ${household}: ${entrySummary(n.entry)}.` : `In ${household}.`, path: n.seq ? `/#log-${n.seq}` : "/", label: "Log",
       };
     case "server-problem":
@@ -226,10 +235,40 @@ export function entrySummary(e: Json): string {
 // An account's line: "Balanced 7 Dec", "Changed since it balanced" (shown in the accent), or not yet.
 export const reconcileStatus = (a: Json): "changed" | "balanced" | "never" => (a.changedSince ? "changed" : a.balancedOn ? "balanced" : "never");
 
+// Books' reconcile line (build.md, Books): of the accounts with a statement (all but cash), those that haven't balanced
+// or changed since, and the latest day one balanced, for the stamp once none is left. Null with no such account.
+export function toReconcile(open: Json[]): { left: Json[]; last: string } | null {
+  const statement = open.filter((a) => a.type !== "cash");
+  if (!statement.length) return null;
+  return { left: statement.filter((a) => reconcileStatus(a) !== "balanced"), last: statement.map((a) => (a.balancedOn ?? "") as string).sort().at(-1)! };
+}
+
+// --- budget heads ------------------------------------------------------------------------------------------------
+
+const monthOf = (iso: string) => new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+
+// A head's month for now: a target's is what's still to save over the months left, this one included.
+export function perMonth(h: Json, today = todayIso()): number {
+  if (h.kind === "monthly") return h.amount;
+  if (h.kind === "yearly") return Math.round(h.amount / 12);
+  if (h.kind === "years") return Math.round(h.amount / (12 * h.every));
+  const months = Math.max(1, (+h.by.slice(0, 4) - +today.slice(0, 4)) * 12 + (+h.by.slice(5, 7) - +today.slice(5, 7)) + 1);
+  return Math.max(0, Math.ceil((h.target - (h.balance ?? 0)) / months));
+}
+
+export function kindLine(h: Json): string {
+  if (h.kind === "monthly") return `Monthly, ${formatAmount(h.amount, h.currency, h.minor)}`;
+  if (h.kind === "yearly") return `Yearly, ${formatAmount(h.amount, h.currency, h.minor)}`;
+  if (h.kind === "years") return `Every ${h.every} years, ${formatAmount(h.amount, h.currency, h.minor)}`;
+  return `Save ${formatAmount(h.target, h.currency, h.minor)} by ${monthOf(h.by)}`;
+}
+
+
 // What an entry is called in a reconcile or on an account's page.
 export function entryTitle(e: Json): string {
   if (e.type === "income") return incomeKind(e.kind);
   if (e.type === "moved") return movedTitle(e.moved, e.where); // a copy of a household's transfer
   if (e.type === "correction") return "Correction";
+  if (e.type === "spend" || e.type === "refund") return e.headName ?? "A budget head";
   return e.moved < 0 ? `To ${e.toName ?? "an account"}` : `From ${e.fromName ?? "an account"}`;
 }

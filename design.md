@@ -186,7 +186,7 @@ The gallery shows each in every state, with its HTML.
 | Code card | `.code`; `.c3` for pairing codes, `.fp` for fingerprints | Recovery codes (groups numbered), pairing codes, fingerprints | Amounts |
 | Code input | `input.code-in`, `.long` | Typing a code or a group of one | Ordinary text |
 | QR tile | `.qr`: always light, so cameras read it in dark mode too. Joins the gallery with the screens, when `uqr` draws the code | The pairing link on a device waiting for approval | Decoration |
-| Notice | `.notice` with a dot: red for something to act on, `.info` (accent) for news | One line of status, with at most one action | Errors that stop a whole screen (use a panel and a stamp) |
+| Notice | `.notice` with a dot: red for something to act on, `.info` (accent) for news or a task, `.quiet` (grey) for a fact this role can't act on | One line of status, with at most one action | Errors that stop a whole screen (use a panel and a stamp) |
 | Waiting line | `.wait` | Something that will happen elsewhere: an approval, being let in | Loading (the top bar says "Checking for changes") |
 | PIN pad | `.pin` (six dots) and `.keys` (a number pad of round buttons) | The app lock: choosing and entering a PIN | Any other number entry |
 | Stamp | `.stamp`, `.warn`, `.over`; `.corner` on a panel's edge | A settled or official status | Decoration |
@@ -194,6 +194,11 @@ The gallery shows each in every state, with its HTML.
 | List rows | `.list` of `.item` (people, devices), `.entry` (spends), `.ws` (workspaces) | Lists, with faint ruling between rows | Tables of numbers |
 | Account rows | `.list` of `a.entry` with `.ico.neutral`, under a currency (`.day`) and `.sub-h` (Held, Owed); `.list.faded` for closed ones | Books | Entries (use `.entry` with a group colour) |
 | Totals | `.totals` | A currency's held and owed totals in Books | One amount (use `.big-amt`) |
+| Books' sum | `.panel.sum` with `.eq` (`.total` on the last row); `.ok-line` above it, `.over` in red; the green line's panel carries a `.stamp` | Budget heads plus "Not yet given to a budget head" against the accounts, per currency | Held and owed (use `.totals`) |
+| Budget groups | `section.grp` with a group colour class (`.g-green`), its name in an `h2` with Edit; `.dot` for a group's colour beside its name elsewhere | Budget, and picking a group | Accounts |
+| Budget head rows | `a.bhead` with `.what`, `.amt` (`.over`), `.kind`, and a `.bar-m` whose `<i>` width is set through `element.style` (`.full` when over) | Budget | Entries |
+| Shares | `.split`, one box per member with their part and `.amt` | A budget head's month, by member | Amounts that aren't split |
+| Picking | `button.field` for a field that opens a list; `.pick` rows; `.chips .chip` for a chip that opens more | A group or a budget head | A few fixed choices (use chips) |
 | Big amount | `.big-amt`, with `.big-sub` for a word after it ("left") | An account's balance on its page | Rows |
 | Back link | `a.back`, with the back icon | A page under a tab, back to the tab's screen | The tabs themselves |
 | Foot links | `.foot-links` of `button.link` | A page's quieter actions at its foot: Edit, Close, Delete | The main action |

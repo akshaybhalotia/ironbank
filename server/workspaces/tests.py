@@ -415,6 +415,25 @@ class HouseholdTests(TestCase):
             self.alerts(lambda: send(self.cj, self.joiner, "update", entity_id=profile)), [], "not an entry of theirs"
         )
 
+    def test_spends_and_refunds_alert_whoever_added_them_and_moves_dont(self):
+        """Members add spends and refunds by hand; moves are earners' budgeting, as reconciling is (build.md, Step 3)."""
+        self.admit("earner")
+        earner = str(self.earner.user_id)
+
+        def send(client, member, entity_type, action, entity_id):
+            change = member.change(self.ws, entity_type=entity_type, action=action, entity_id=entity_id, seen_seq=self.last_seq())
+            self.assertEqual(self.append(client, change).status_code, 200)
+
+        for entity_type in ("spend", "refund", "move"):
+            entry = uuid.uuid4()
+            send(self.ce, self.earner, entity_type, "create", entry)
+            alerted = [] if entity_type == "move" else [(earner, "entry-deleted")]
+
+            def delete(t=entity_type, e=entry):
+                send(self.cj, self.joiner, t, "delete", e)
+
+            self.assertEqual(self.alerts(delete), alerted, entity_type)
+
     def test_revoked_device_cannot_write(self):
         self.admit("spender")
         r = self.append(self.cj, self.joiner.control(self.ws, "revoke-device", device_id=self.joiner.device_id.bytes, lost=False))

@@ -1,10 +1,12 @@
-// Entries: the Add list, and adding, editing and deleting a transfer or income (build.md, Step 2). All need a connection.
+// Entries: the Add list, and adding, editing and deleting a transfer or income (build.md, Step 2), which need a connection.
+// Spends, refunds and moves are in budget.ts.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, offline } from "../util.ts";
 import { INCOME_KINDS, isoDay, todayIso, wsName } from "../words.ts";
 import { currencySymbol, formatAmount, parseAmount, typedAmount } from "../../money.ts";
-import { NOTE_MAX } from "../../content.ts";
+import { LOAN_TYPES, NOTE_MAX } from "../../content.ts";
+import { moveSheet, spendSheet } from "./budget.ts";
 
 // What this user's role lets them write here.
 export const may = (app: App, type: string, action = "create"): boolean => {
@@ -13,14 +15,23 @@ export const may = (app: App, type: string, action = "create"): boolean => {
 };
 // The earner preset: it manages members, which the rules decide by role, not scope.
 export const isEarner = (app: App): boolean => app.workspace?.role === "earner";
-export const mayAdd = (app: App): boolean => may(app, "transfer") || may(app, "income") || may(app, "account");
+export const mayAdd = (app: App): boolean => ["spend", "refund", "move", "transfer", "income", "account"].some((t) => may(app, t));
+// The Add button: Add spend for anyone who records spends.
+export const addLabel = (app: App): string => (may(app, "spend") ? "Add spend" : "Add");
 // This user's id as the engine writes ids: hex, no dashes.
 export const meHex = (app: App): string | null => (app.me?.userId as string | undefined)?.replaceAll("-", "") ?? null;
 
 // Add, or N on a laptop: every kind this role may add, the account itself last. From an account's page, with it filled in.
 export function addList(app: App, addAccount: () => void, account?: Json): void {
+  const spendable = !account || (!account.closed && !LOAN_TYPES.includes(account.type)); // loans wait for EMIs (14b)
   app.openSheet(() => html`<h2 class="title small">Add</h2>
     <div class="list kinds">
+      ${may(app, "spend") && spendable ? html`<button class="item" @click=${() => void spendSheet(app, "spend", undefined, { account: account?.id })}><span class="ico neutral"><ib-icon name="cart"></ib-icon></span>
+        <span><span class="what">Spend</span><span class="meta">Money out, from a budget head: shopping, bills, fees and interest charged</span></span><span></span></button>` : nothing}
+      ${may(app, "refund") && spendable ? html`<button class="item" @click=${() => void spendSheet(app, "refund", undefined, { account: account?.id })}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>
+        <span><span class="what">Refund</span><span class="meta">Money back to a budget head: a return, or cashback</span></span><span></span></button>` : nothing}
+      ${may(app, "move") && !account ? html`<button class="item" @click=${() => void moveSheet(app)}><span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
+        <span><span class="what">Move between budget heads</span><span class="meta">Give a head more, or take some back</span></span><span></span></button>` : nothing}
       ${may(app, "transfer") ? html`<button class="item" @click=${() => entrySheet(app, "transfer", undefined, account)}><span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
         <span><span class="what">Transfer</span><span class="meta">Between two of ${wsName(app.workspace)}'s accounts: paying the card, cash from an ATM</span></span><span></span></button>` : nothing}
       ${may(app, "income") ? html`<button class="item" @click=${() => entrySheet(app, "income", undefined, account)}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>

@@ -47,7 +47,7 @@
 
 ## About The Project
 
-> **Status:** in development. Step 1 is built: the server, the app's engine and its screens for accounts, devices, households and members. Step 2 is under way: Books has accounts and each workspace's main currency, with transfers and income between them, reconciling against the bank with corrections, loans with their schedules and burndowns, and a member's account a household can use, and the Log lists everything with filters and search. Nothing is released.
+> **Status:** in development. Step 1 is built: the server, the app's engine and its screens for accounts, devices, households and members. Step 2 is built: Books has accounts and each workspace's main currency, with transfers and income between them, reconciling against the bank with corrections, loans with their schedules and burndowns, and a member's account a household can use, and the Log lists everything with filters and search. Step 3 is under way: budget heads in groups, spends and refunds on them (which work offline), moving money between budget heads, and Books' sum. Nothing is released.
 
 ironbank keeps a household's money in one place:
 - **Accounts,** reconciled with the bank.
@@ -215,7 +215,7 @@ We use [SemVer](https://semver.org/) for versioning. For the versions available,
 The build order:
 1. Workspaces, sign-in, members and roles, the sync engine and the app shell.
 2. Accounts, transfers, income, reconciliation and loans.
-3. Heads, budgets, spends and refunds, import, ledgers, splits and the income check.
+3. Budget heads and budgets, spends and refunds, import, ledgers, splits and the income check.
 4. Recurring entries, history, debts and reminders.
 5. Budget models.
 6. Views, analysis, exports and the SQL console.

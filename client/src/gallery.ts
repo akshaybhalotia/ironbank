@@ -85,3 +85,6 @@ for (const ex of document.querySelectorAll(".g-ex")) {
   details.append(el("summary", "", "HTML"), el("pre", "", lines.map((l) => l.slice(indent)).join("\n")));
   ex.after(details);
 }
+
+// Bars' widths, through element.style (the CSP refuses style attributes), after the HTML above is copied.
+for (const i of document.querySelectorAll<HTMLElement>("[data-w]")) i.style.width = `${i.dataset.w}%`;

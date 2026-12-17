@@ -1,7 +1,9 @@
 {
  "alerted_entry_types": [
   "transfer",
-  "income"
+  "income",
+  "spend",
+  "refund"
  ],
  "codes": {
   "malformed": "Bytes or fields that don't follow the format (missing, wrong size or type, non-canonical CBOR)",

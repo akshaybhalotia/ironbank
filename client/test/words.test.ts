@@ -1,4 +1,5 @@
-// What the screens say and check, in Node: wording, usernames, the recovery-code check, roles, devices and notifications.
+// What the screens say and check, in Node: wording, usernames, the recovery-code check, roles, devices, notifications,
+// a budget head's month, and Books' reconcile line.
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import * as w from "../src/ui/words.ts";
@@ -104,4 +105,31 @@ test("an account's type, side and start day", () => {
   assert.deepEqual([owes("card", false), owes("own", true), owes("own", false), owes("savings", true)], [true, true, false, false]);
   assert.equal(isoDay("2026-12-01", new Date(2026, 11, 13).getTime()), "1 Dec");
   assert.equal(todayIso(new Date(2026, 0, 5)), "2026-01-05");
+});
+
+test("a budget head's month: yearly and every few years spread, a target over the months left, this one included", () => {
+  const inr = { currency: "INR", minor: 2 };
+  assert.equal(w.perMonth({ ...inr, kind: "monthly", amount: 800000 }), 800000);
+  assert.equal(w.perMonth({ ...inr, kind: "yearly", amount: 1000000 }), 83333, "to the nearest paisa");
+  assert.equal(w.perMonth({ ...inr, kind: "years", every: 3, amount: 3600000 }), 100000);
+  const holiday = { ...inr, kind: "target", target: 12000000, by: "2027-11-30", balance: 0 };
+  assert.equal(w.perMonth(holiday, "2026-12-17"), 1000000, "the agreed figure: ₹1,20,000.00 by November 2027");
+  assert.equal(w.perMonth({ ...holiday, balance: 100 }, "2026-12-17"), 999992, "rounded up");
+  assert.equal(w.perMonth({ ...holiday, balance: 12000000 }, "2026-12-17"), 0, "saved");
+  assert.equal(w.perMonth({ ...holiday, by: "2026-10-31" }, "2026-12-17"), 12000000, "past its date: all of what's left");
+  assert.deepEqual([
+    w.kindLine({ ...inr, kind: "monthly", amount: 800000 }), w.kindLine({ ...inr, kind: "yearly", amount: 1000000 }),
+    w.kindLine({ ...inr, kind: "years", every: 3, amount: 3600000 }), w.kindLine(holiday),
+  ], ["Monthly, ₹8,000.00", "Yearly, ₹10,000.00", "Every 3 years, ₹36,000.00", "Save ₹1,20,000.00 by November 2027"]);
+});
+
+test("Books' reconcile line: cash isn't counted; changed since and never balanced are left; the stamp takes the latest day", () => {
+  assert.equal(w.toReconcile([]), null);
+  assert.equal(w.toReconcile([{ id: "c", type: "cash" }]), null);
+  const savings = { id: "s", type: "savings", balancedOn: "2026-12-07" };
+  const card = { id: "k", type: "card", balancedOn: "2026-12-10", changedSince: true };
+  const deposit = { id: "d", type: "deposit" };
+  const r = w.toReconcile([savings, { id: "c", type: "cash" }, card, deposit])!;
+  assert.deepEqual([r.left.map((a) => a.id), r.last], [["k", "d"], "2026-12-10"]);
+  assert.deepEqual(w.toReconcile([savings, { ...card, changedSince: false }]), { left: [], last: "2026-12-10" });
 });

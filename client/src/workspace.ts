@@ -4,7 +4,7 @@
 import * as wire from "./wire.ts";
 import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
-import { ALERTED_ENTRY_TYPES, ENTRY_TYPES, RULES_VERSION, contentProblem, effects, type Context, type Existing } from "./content.ts";
+import { ALERTED_ENTRY_TYPES, ENTRY_TYPES, RULES_VERSION, contentProblem, effects, headEffects, type Context, type Existing } from "./content.ts";
 import type { Db } from "./storage.ts";
 
 const { sodium } = wire;
@@ -64,6 +64,8 @@ export class Workspace {
   private deviceSeqs = new Map<string, number>();
   appliedSeq = 0;
   private expectedCreateHash: Bytes | null;
+  pending: () => Pending[] = () => []; // this device's unsent changes, oldest first: reads show them as if sent (build.md, Offline)
+  private raw = false; // while applying the log, which is judged on the log alone
 
   constructor(id: Bytes, db: Db, expectedCreateHash: Bytes | null) {
     this.id = id;
@@ -133,6 +135,15 @@ export class Workspace {
   // server should have refused (they're among serverProblems), and the control entries applied, for notifications.
   // Throws a StopApplying after saving everything before it.
   apply(entries: ServerEntry[], me: Me): { attention: Attention[]; control: { seq: number; body: wire.Fields }[]; touched: Touched[] } {
+    this.raw = true;
+    try {
+      return this.applyAll(entries, me);
+    } finally {
+      this.raw = false;
+    }
+  }
+
+  private applyAll(entries: ServerEntry[], me: Me): { attention: Attention[]; control: { seq: number; body: wire.Fields }[]; touched: Touched[] } {
     const attention: Attention[] = [];
     const control: { seq: number; body: wire.Fields }[] = [];
     const touched: Touched[] = [];
@@ -331,14 +342,24 @@ export class Workspace {
     return (this.entity("profile", userId)?.fields.accounts ?? []) as wire.Fields[];
   }
 
-  entity(type: string, id: Bytes): { fields: wire.Fields; deleted: boolean; conflict: boolean } | null {
+  entity(type: string, id: Bytes): { fields: wire.Fields; deleted: boolean; conflict: boolean; pending?: boolean } | null {
     const row = this.db.selectObject("select deleted, conflict from entities where entity_type = ? and entity_id = ?", [type, id]);
-    if (!row) return null;
-    const fields: wire.Fields = {};
-    for (const r of this.db.selectObjects("select field, value from fields where entity_type = ? and entity_id = ?", [type, id])) {
-      fields[r.field as string] = wire.decode(r.value as Bytes).v;
+    let e: ReturnType<Workspace["entity"]> = null;
+    if (row) {
+      const fields: wire.Fields = {};
+      for (const r of this.db.selectObjects("select field, value from fields where entity_type = ? and entity_id = ?", [type, id])) {
+        fields[r.field as string] = wire.decode(r.value as Bytes).v;
+      }
+      e = { fields, deleted: !!row.deleted, conflict: !!row.conflict };
     }
-    return { fields, deleted: !!row.deleted, conflict: !!row.conflict };
+    for (const p of this.unsent()) if (p.entity_type === type && wire.equal(p.entity_id, id)) e = unsentOnto(e, p);
+    return e;
+  }
+
+  // Unsent changes the log doesn't hold yet (one whose send lost its answer leaves the outbox at the next pull).
+  unsent(): Pending[] {
+    if (this.raw) return [];
+    return this.pending().filter((p) => !this.db.selectValue("select 1 from changes where change_id = ?", [p.change_id]));
   }
 
   // Who last set a field, and when: its change's own time, as the author's device gave it.
@@ -361,7 +382,15 @@ export class Workspace {
       if (!e) out.set(k, (e = { id: r.entity_id as Bytes, fields: {}, deleted: false, conflict: !!r.conflict }));
       if (r.field != null) e.fields[r.field as string] = wire.decode(r.value as Bytes).v;
     }
-    return [...out.values()];
+    const all: Map<string, { id: Bytes; fields: wire.Fields; deleted: boolean; conflict: boolean; pending?: boolean }> = out;
+    for (const p of this.unsent()) {
+      if (p.entity_type !== type) continue;
+      const k = wire.hex(p.entity_id);
+      if (!all.has(k) && p.action === "create" && this.db.selectValue("select 1 from entities where entity_type = ? and entity_id = ?", [type, p.entity_id])) continue; // deleted already
+      const e = unsentOnto(all.get(k) ?? null, p);
+      if (e) all.set(k, { ...e, id: p.entity_id });
+    }
+    return [...all.values()].filter((e) => !e.deleted);
   }
 
   // Live transfers and income, oldest first.
@@ -372,6 +401,9 @@ export class Workspace {
   // ponytail: every question reads all live entries; a running total per account if workspaces grow large.
   context(): Context {
     let live: ReturnType<Workspace["liveEntries"]> | null = null; // once per context: each change gets a new one
+    let named: Bytes[] | null = null; // the budget heads live spends, refunds and moves name
+    const used = () => (named ??= [...(live ??= this.liveEntries()), ...this.entities("move").map((e) => ({ type: "move", ...e }))]
+      .flatMap((e) => headEffects(e.type, e.fields).map(([h]) => h)));
     const on = (a: Bytes) => (live ??= this.liveEntries()).flatMap((e) => effects(e.type, e.fields).filter(([x]) => wire.equal(x, a)).map(([, n]) => ({ n, date: e.fields.date as string })));
     return {
       account: (id) => this.entity("account", id),
@@ -389,6 +421,12 @@ export class Workspace {
         }
         return null;
       },
+      members: () => [...this.state.members].filter(([, m]) => m.active).map(([u]) => wire.fromHex(u)),
+      workspace: () => this.entity("workspace", this.id)?.fields ?? null,
+      group: (id) => this.entity("group", id),
+      head: (id) => this.entity("head", id),
+      headUsed: (id) => used().some((h) => wire.equal(h, id)),
+      groupHasHeads: (id) => this.entities("head").some((h) => wire.equal(h.fields.group as Bytes, id)),
     };
   }
 
@@ -434,4 +472,12 @@ export class Workspace {
     const signature = sodium.crypto_sign_detached(wire.changeSigningInput(envelope, nonce, ciphertext), me.deviceSignSk);
     return { kind: "change", envelope: wire.b64e(envelope), nonce: wire.b64e(nonce), ciphertext: wire.b64e(ciphertext), signature: wire.b64e(signature) };
   }
+}
+
+// An entity as an unsent change would leave it.
+function unsentOnto<E extends { fields: wire.Fields; deleted: boolean; conflict: boolean; pending?: boolean }>(e: E | null, p: Pending): E | null {
+  const sent = wire.decode(p.payload);
+  if (p.action === "create") return e ?? ({ fields: sent, deleted: false, conflict: false, pending: true } as unknown as E);
+  if (!e) return null;
+  return p.action === "delete" ? { ...e, deleted: true } : { ...e, fields: { ...e.fields, ...sent } };
 }
