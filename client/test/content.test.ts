@@ -1,7 +1,7 @@
 // Content rules (rule 4): each change judged by the rules version it carries.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GROUP_COLOURS, HOME_KIND, RULES_VERSION, contentProblem, effects, headEffects, type Context, type Existing } from "../src/content.ts";
+import { GROUP_COLOURS, HOME_KIND, RULES_VERSION, contentProblem, effects, headEffects, heldEffects, type Context, type Existing } from "../src/content.ts";
 import type { Fields } from "../src/wire.ts";
 import { GROUPS as COLOUR_NAMES } from "../src/ui/colours.ts";
 
@@ -89,6 +89,7 @@ const ACCOUNTS = new Map<number, { fields: Fields; deleted: boolean }>([
   [3, { fields: { ...account, name: "Travel card", currency: "USD" }, deleted: false }],
   [4, { fields: { ...account, name: "Old savings", opening: 0, closed: true }, deleted: false }],
   [5, { fields: account, deleted: true }],
+  [24, { fields: { ...account, name: "Home card", type: "card", opening: 0 }, deleted: false }],
 ]);
 // entries: [account, amount, date] already on the books.
 function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = HOME): Context {
@@ -109,6 +110,9 @@ function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = H
     leftover: (month) => month === "2026-11-01",
     homeHead: (household, currency) => (household[0] === 30 && currency === "INR" ? acct(54) : null),
     share: (head, month) => head[0] === 54 && month === "2026-11-01",
+    held: () => false,
+    holds: () => false,
+    headNamed: () => false,
   };
 }
 // Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
@@ -376,6 +380,8 @@ const HEADS = new Map<number, { fields: Fields; deleted: boolean }>([
   [52, { fields: groceries, deleted: true }],
   [53, { fields: groceries, deleted: false }],
   [54, { fields: { name: "Home", group: acct(40), currency: "INR", minor: 2, kind: "home", household: acct(30), from: "2026-12-16" }, deleted: false }],
+  [55, { fields: { name: "Emergency fund", group: acct(40), currency: "INR", minor: 2, kind: "target", target: 25000000, by: "2029-03-31", refill: true, from: "2026-12-16" }, deleted: false }],
+  [56, { fields: { name: "Holiday", group: acct(40), currency: "USD", minor: 2, kind: "yearly", amount: 300000, from: "2026-12-16" }, deleted: false }],
 ]);
 const HOME: Fields = { name: "Home", currency: "INR", month_day: 1, ratio: [{ from: "2026-12-16", shares: [{ member: ME, part: 6000 }, { member: PARTNER, part: 4000 }] }] };
 const spend: Fields = { account: SAV, head: GROCERIES, amount: 125000, date: "2026-12-13", note: "Weekly vegetables" };
@@ -685,4 +691,56 @@ test("a head's own shares when members change: only added to, from later days, o
   assert.equal(v3("head", "update", { reshared: [later("2027-03-01")] }, whole(once)), "already_set", "earlier ones stay");
   assert.equal(v3("head", "create", { ...own, reshared: [later("2027-01-01")] }), "bad_field", "not when it's added");
   assert.equal(v3("head", "update", { reshared: [later("2027-01-01")] }, whole(own), ctx(), 8), "bad_field", "version 8");
+});
+
+// --- version 10: where long-term money sits ----------------------------------------------------------------------
+
+const [FUND, HOLIDAY, CARD] = [55, 56, 24].map(acct);
+const holds = (c: Partial<Context>) => ({ ...ctx(), ...c });
+
+test("a transfer can be for a long-term head an account on either side can hold", () => {
+  assert.equal(v3("transfer", "create", { ...transfer, head: FUND }), null);
+  assert.equal(v3("transfer", "create", { ...transfer, to: CARD, head: FUND }), null, "paying the card bill from savings");
+  assert.equal(v3("transfer", "create", { ...transfer, head: GROCERIES }), "no_head", "a monthly head holds nothing elsewhere");
+  assert.equal(v3("transfer", "create", { ...transfer, head: GONE_HEAD }), "no_head");
+  assert.equal(v3("transfer", "create", { ...transfer, head: HOLIDAY }), "bad_field", "neither account is in its currency");
+  assert.equal(v3("transfer", "update", { head: FUND }, whole(transfer)), null, "added later, as for a closed account's money (16c)");
+  assert.equal(v3("transfer", "create", { ...transfer, head: FUND }, none, ctx(), 9), "bad_field", "version 9");
+});
+
+test("where a head's money already was: an account that can hold it, one per head and account, never changed", () => {
+  const x: Fields = { head: FUND, account: SAV, amount: 4000000 };
+  assert.equal(v3("held", "create", x), null);
+  assert.equal(v3("held", "create", { ...x, account: CARD }), "bad_field", "not a card");
+  assert.equal(v3("held", "create", { ...x, account: OLD }), "account_closed");
+  assert.equal(v3("held", "create", { ...x, head: GROCERIES }), "no_head");
+  assert.equal(v3("held", "create", { ...x, head: HOLIDAY }), "bad_field", "in the head's currency");
+  assert.equal(v3("held", "create", x, none, holds({ held: () => true })), "already_set");
+  assert.equal(v3("held", "update", { amount: 400000 }, whole(x)), "fixed_field", "deleted and added again instead (12a)");
+  assert.equal(v3("held", "delete", {}, whole(x)), null);
+  assert.equal(v3("held", "create", x, none, ctx(), 9), "unknown_entity_type");
+});
+
+test("an account can't close while it holds or is owed a head's money, nor a head go while money is for it", () => {
+  const empty = whole({ ...account, opening: 0 });
+  assert.equal(v3("account", "update", { closed: true }, empty, holds({ holds: () => true })), "holds_money");
+  assert.equal(v3("account", "update", { closed: true }, empty), null);
+  assert.equal(v3("account", "update", { closed: true }, empty, holds({ holds: () => true }), 9), null, "version 9");
+  const fund = whole(HEADS.get(55)!.fields);
+  assert.equal(v3("head", "delete", {}, fund, holds({ headNamed: () => true })), "head_used");
+  assert.equal(v3("head", "update", { kind: "monthly", amount: 750000, target: 0, by: "" }, fund, holds({ headNamed: () => true })), "head_used");
+  assert.equal(v3("head", "delete", {}, fund), null);
+});
+
+test("what an entry adds to what an account holds for a head", () => {
+  const account = (id: Uint8Array) => ACCOUNTS.get(id[0])?.fields;
+  const head = (id: Uint8Array) => HEADS.get(id[0])?.fields;
+  const n = (type: string, e: Fields) => heldEffects(type, e, account, head).map(([a, h, x]) => [a[0], h[0], x]);
+  assert.deepEqual(n("transfer", { ...transfer, head: FUND }), [[1, 55, -150000], [2, 55, 150000]]);
+  assert.deepEqual(n("transfer", { ...transfer, to: CARD, head: FUND }), [[1, 55, -150000]], "a card holds nothing");
+  assert.deepEqual(n("spend", { ...spend, head: FUND }), [[1, 55, -125000]], "spent from an account that holds it (3a)");
+  assert.deepEqual(n("spend", { ...spend, account: CARD, head: FUND }), [], "on the card: the check shows the gap (3b)");
+  assert.deepEqual(n("refund", { ...spend, head: FUND }), [[1, 55, 125000]]);
+  assert.deepEqual(n("held", { head: FUND, account: SAV, amount: 4000000 }), [[1, 55, 4000000]]);
+  assert.deepEqual(n("spend", spend), [], "a monthly head");
 });

@@ -1026,3 +1026,69 @@ test("Home and its members: a spend from your Savings in Home, your Home head in
   await expect(dialog).toContainText("You recorded it in Home, from your Savings. It comes out of your budget head for Home.");
   await expect(dialog.getByRole("button", { name: "Change it in Home" })).toBeVisible();
 });
+
+test("long-term money: this month's money listed to move, Record transfer for it, and the head's page says where it's held", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `held-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  for (const [name, balance] of [["Salary account", "1,00,000"], ["Liquid fund", "0"]]) {
+    if (name !== "Salary account") {
+      await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+      await dialog.getByRole("button", { name: /^Account/ }).click();
+    }
+    await dialog.getByText("Savings", { exact: true }).click();
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByLabel("Balance on the day you start").fill(balance);
+    await dialog.getByRole("button", { name: "Add account" }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Emergency fund");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Long-term");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByText("Yearly", { exact: true }).click();
+  await dialog.getByLabel("A year").fill("90,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Emergency fund" })).toBeVisible();
+  await expect(page.getByText("Held in")).toBeVisible();
+  await expect(page.getByText("₹7,500.00 not moved yet.")).toBeVisible();
+
+  // Budget lists this month's money, nowhere held yet, so Transfer asks where it goes (6a, 7b).
+  await page.goto("/budget");
+  await expect(page.getByText("Long-term money to move")).toBeVisible();
+  const row = page.locator(".kv.to-move", { hasText: "Emergency fund" });
+  await expect(row).toContainText("₹7,500.00 into an account you pick");
+  await expect(page.locator(".bhead", { hasText: "Emergency fund" })).toContainText("₹7,500.00 not moved yet");
+  await row.getByRole("button", { name: "Record transfer" }).click();
+  await expect(dialog.getByText("For Emergency fund")).toBeVisible();
+  await expect(dialog.getByLabel("Amount")).toHaveValue("7,500.00");
+  await dialog.getByLabel("From").selectOption({ label: "Salary account" });
+  await dialog.getByLabel("To").selectOption({ label: "Liquid fund" });
+  await dialog.getByRole("button", { name: "Save transfer" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/budget");
+  await expect(page.getByText("Long-term money to move")).toHaveCount(0);
+
+  await page.locator(".bhead", { hasText: "Emergency fund" }).click();
+  await expect(page.locator(".kv", { hasText: "Liquid fund" })).toContainText("₹7,500.00");
+  await expect(page.getByText("Matches what's saved.")).toBeVisible();
+
+  await page.goto("/books");
+  await expect(page.getByText(/long-term heads? do/)).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.locator(".log-row", { hasText: "To Liquid fund" })).toContainText("For Emergency fund");
+});

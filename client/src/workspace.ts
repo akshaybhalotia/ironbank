@@ -4,7 +4,7 @@
 import * as wire from "./wire.ts";
 import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
-import { ALERTED_ENTRY_TYPES, ENTRY_TYPES, HOME_KIND, RULES_VERSION, contentProblem, effects, headEffects, type Context, type Existing } from "./content.ts";
+import { ALERTED_ENTRY_TYPES, ENTRY_TYPES, HOME_KIND, RULES_VERSION, contentProblem, effects, headEffects, heldEffects, type Context, type Existing } from "./content.ts";
 import type { Db } from "./storage.ts";
 
 const { sodium } = wire;
@@ -439,7 +439,31 @@ export class Workspace {
       homeHead: (household, currency) => this.entities("head")
         .find((h) => h.fields.kind === HOME_KIND && wire.equal(h.fields.household as Bytes, household) && h.fields.currency === currency)?.id ?? null,
       share: (head, month) => this.entities("share").some((x) => wire.equal(x.fields.head as Bytes, head) && x.fields.month === month),
+      held: (head, account) => this.entities("held").some((x) => wire.equal(x.fields.head as Bytes, head) && wire.equal(x.fields.account as Bytes, account)),
+      holds: (account) => [...this.holdings().entries()].some(([k, n]) => n !== 0 && k.startsWith(wire.hex(account))),
+      headNamed: (head) => ["transfer", "held"].some((t) => this.entities(t).some((x) => x.fields.head !== undefined && wire.equal(x.fields.head as Bytes, head))),
     };
+  }
+
+  // What each account holds for each long-term head (version 10), keyed account hex + head hex; below zero, the head owes it.
+  // By date: a transfer takes from an account at most what it holds for the head, the rest not having been anywhere yet;
+  // a spend may take more (13b). `applied` is each entry's effect as counted, for this month's list.
+  holdings(): Map<string, number> & { applied?: { date: string; type: string; head: string; n: number }[] } {
+    const out: Map<string, number> & { applied?: { date: string; type: string; head: string; n: number }[] } = new Map();
+    out.applied = [];
+    const account = (id: Bytes) => this.entity("account", id)?.fields;
+    const head = (id: Bytes) => this.entity("head", id)?.fields;
+    const all = ["held", "transfer", "spend", "refund"].flatMap((type) => this.entities(type).map((e) => ({ type, f: e.fields, date: type === "held" ? "" : (e.fields.date as string) })))
+      .sort((a, b) => a.date.localeCompare(b.date));
+    for (const { type, f, date } of all)
+      for (const [a, h, n] of heldEffects(type, f, account, head)) {
+        const k = wire.hex(a) + wire.hex(h);
+        const was = out.get(k) ?? 0;
+        const m = type === "transfer" && n < 0 ? -Math.min(-n, Math.max(0, was)) : n;
+        out.set(k, was + m);
+        out.applied.push({ date, type, head: wire.hex(h), n: m });
+      }
+    return out;
   }
 
   // Changes the server stored but that broke rules 1-3: it misbehaved (protocol.md, Detecting tampering).

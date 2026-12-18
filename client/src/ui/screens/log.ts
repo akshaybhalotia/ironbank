@@ -136,6 +136,7 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
     const kind = transfer ? "Transfer" : "Income";
     out.meta = r.action === "create" ? `${kind}, added by ${by}` : r.action === "delete" ? `${kind}, deleted by ${by}` : `Changed by ${by}`;
     if (r.action === "update" && r.was.amount !== undefined) out.meta += `. Was ${transfer ? "" : "+"}${money(r.was.amount, from)}`;
+    if (transfer && f.head) out.meta += `. For ${headName(f.head)}`; // a long-term head's money (version 10)
     out.meta += dated;
   } else if (r.type === "spend" || r.type === "refund") {
     const spend = r.type === "spend";
@@ -177,6 +178,10 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
     out.amount = `${f.amount > 0 ? "+" : "−"}${money(Math.abs(f.amount), a)}`;
     out.cls = r.action === "delete" ? "gone-amt" : f.amount > 0 ? "in" : "";
     out.meta = (r.action === "delete" ? `Correction, deleted by ${by}` : `Correction, by ${by}`) + dated;
+  } else if (r.type === "held") {
+    // What a long-term head had in an account before ironbank (6b): never changed, only deleted and added again.
+    out.title = `${name(f.account)} holds ${money(f.amount, heads.get(f.head))} for ${headName(f.head)}`;
+    out.meta = `Where it's held, ${r.action === "delete" ? "deleted" : "added"} by ${by}`;
   } else if (r.type === "leftover") {
     out.title = `${monthWord(f.name)}'s leftover`;
     out.meta = `In ${name(f.account)}, by ${by}`;

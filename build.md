@@ -1209,3 +1209,25 @@ Heads in groups, spends and refunds, months, income, Home's shares, long-term mo
 **Seen in the gallery** (phone and laptop, light and dark): your Home head's rows, members' lines and the ratio question. The ratio question put each member's "%" on a line of its own, under the number. The first ratio's sheet, a head's own shares and "Every … years" use the same markup, so all four now keep the unit on the number's line, as other fields with a unit do.
 
 **Not yet verified:** on a real phone, every screen above; and a push reaching a phone, with and without a tab open.
+
+### PR 5: where long-term money sits (as built)
+
+- **Content rules version 10** (`client/src/content.ts`, protocol.md): a transfer can name the long-term head it's for; `held`, what an account had for a head before ironbank, by earners, fixed, one per head and account, deleted and added again; spends and refunds on a long-term head move what the account holds for it; an account can't close while it holds or is owed a head's money (`holds_money`); a head can't go, or become monthly, while money is named for it. What's held is worked out on every device (`heldEffects`), never written.
+- **The maths** (`client/src/holdings.ts`): a head's gap (saved less held), this month's amount to move (what reached it this month, less what's moved for it since, never more than the gap), and the account its money goes into: one it owes, else the last transfer's, else the one holding most, else asked.
+- **Engine:** `budget` gives each long-term head its holding (each account and what it holds, the gap, this month's amount, the accounts Record transfer fills in, the accounts that can hold it and its starting amounts), the month's list and the heads that don't match. `addHeld` and `deleteHeld` join the worker's calls.
+- **Screens,** as agreed in "Agreed in step 3, part 5" and its continuation: "Held in" on a long-term head's page with Record transfer and "Add an account"; "Long-term money to move" on the Budget with Not now; a head's row saying what's not moved yet; Transfer's "For" line, with sides left to pick the first time; the Log's rows; Books' line and its list; and the account's close sheet saying what it holds, with Record transfer, or "Open that transfer" when its money left without naming the head.
+- **Agreed while drawing (2026-12-18):** the link is "Add an account", on part 5's agreed board too (16a b); a head owing an account reads "Laptop owes Laptop deposit ₹6,000.00" under that account at ₹0.00 (16b); closing an account whose money already left without naming the head offers that transfer, where an earner adds the head (16c).
+- **Changed from the plan:** a head owing an account (13b) wasn't in round 1. An account it owes takes its money first, ahead of the last transfer's.
+- **Found while building:** a transfer for a head out of an account that held nothing for it, such as the salary account, made the head owe that account, so the transfer added nothing overall (the engine test in CI caught it). Now the account a transfer leaves loses at most what it holds for the head; only a spend can take an account below nothing (13b).
+- **Chosen while building, not drawn:** a starting amount shows under "Held in" as "Liquid fund had ₹40,000.00 for it before ironbank", with Delete for earners, and its own confirm; the Log's transfer row keeps its usual title, "To Liquid fund", with "For Emergency fund" added to its line, where the drawing put both accounts in the title; with several heads in an account being closed, the sheet names them all and offers the first's transfer; a transfer's head can be changed but not taken off, since a field stays once set.
+
+**Verified (locally, in capped containers):**
+- the typecheck of the app, and lint;
+- 210 unit tests, 155 passing and 55 that need the server skipped: content rules version 10, what each entry adds to what's held, the gap and this month's amount, and where the money goes;
+- the server's workspaces and accounts tests (99).
+
+**Seen in the gallery** (phone, light and dark): the month's list and "Held in". "Record transfer" wrapped onto two lines in the list; it now stays on one.
+
+**Verified in CI,** on dd84046: lint; the engine tests, including long-term money's: where it's held, this month's list, a head that owes an account, closing refused, and a transfer named later; and the browser test in Chromium, Firefox and WebKit: this month's money listed, Record transfer filled in from the list with both accounts picked, the list emptied, "Held in" matching, no line in Books, and the Log's "For" line. The first run found the transfer flaw above; the second, a wrong address in the browser test.
+
+**Not yet verified:** on a real phone, every screen above.

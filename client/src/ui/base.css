@@ -362,6 +362,10 @@ fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0; }
 .bar-m i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--g, var(--acc)); }
 .bar-m i.full { background: var(--over); }
 .big-amt.over { color: var(--over); }
+.help.over { color: var(--over); }
+.kv.to-move { align-items: center; gap: 12px; }
+.kv.to-move .pill { white-space: nowrap; flex: none; }
+.kv.to-move .meta { display: block; font-size: 14px; color: var(--ink-2); }
 .split { display: flex; gap: 8px; margin-top: 12px; }
 .split > div { flex: 1; padding: 10px 12px; border-radius: var(--r-notice); background: var(--sheet); box-shadow: var(--lift); font-size: 14px; }
 .split .amt { display: block; margin-top: 2px; font-size: 16px; }
