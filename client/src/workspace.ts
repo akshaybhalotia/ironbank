@@ -427,6 +427,7 @@ export class Workspace {
       head: (id) => this.entity("head", id),
       headUsed: (id) => used().some((h) => wire.equal(h, id)),
       groupHasHeads: (id) => this.entities("head").some((h) => wire.equal(h.fields.group as Bytes, id)),
+      leftover: (month) => this.entities("leftover").some((l) => l.fields.month === month),
     };
   }
 

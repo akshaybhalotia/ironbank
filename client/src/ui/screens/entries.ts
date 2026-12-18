@@ -3,8 +3,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, offline } from "../util.ts";
-import { INCOME_KINDS, isoDay, todayIso, wsName } from "../words.ts";
-import { currencySymbol, formatAmount, parseAmount, typedAmount } from "../../money.ts";
+import { INCOME_KINDS, inMain, isoDay, todayIso, wsName } from "../words.ts";
+import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
 import { LOAN_TYPES, NOTE_MAX } from "../../content.ts";
 import { moveSheet, spendSheet } from "./budget.ts";
 
@@ -71,6 +71,10 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
     app.requestUpdate();
   };
   const words = transfer ? "transfer" : "income";
+  // Income into an account in another currency than the main one also says what it is in the main one (build.md, Income).
+  const main = app.workspace?.currency as string | undefined;
+  const needMain = (a?: Json) => !transfer && !!main && !!a && a.currency !== main;
+  v.amountMain = e?.amount_main && main ? typedAmount(e.amount_main, { currency: main, minor: minorUnits(main) }) : "";
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -89,6 +93,11 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
       const fields: Json = transfer
         ? { from: v.from, to: v.to, amount: units, date: v.date, ...(two ? { amount_to: unitsTo } : e?.amount_to ? { amount_to: 0 } : {}) }
         : { account: v.account, amount: units, kind: v.kind, whose: v.whose ?? me, date: v.date };
+      if (needMain(out)) {
+        const n = parseAmount(String(v.amountMain), minorUnits(main!));
+        if (!n || n <= 0) throw new Error(`Add its amount in ${currencyName(main!, true)}`);
+        fields.amount_main = n;
+      } else if (!transfer && e?.amount_main) fields.amount_main = 0;
       if (note || e?.note) fields.note = note;
       if (e) {
         const changed = Object.fromEntries(Object.entries(fields).filter(([k, x]) => (e[k] ?? (k === "note" ? "" : undefined)) !== x));
@@ -137,6 +146,8 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
               <label class="field"><span>To</span><select @change=${set("to")}>${options(v.to, v.from)}</select></label>
               ${two ? html`<label class="field"><span>Into ${into!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountTo} @input=${set("amountTo")} placeholder=${formatAmount(0, into!.currency, into!.minor)}></label>` : nothing}`
             : html`<label class="field"><span>Into</span><select @change=${set("account")}>${options(v.account)}</select></label>
+              ${needMain(out) ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")}
+                placeholder=${formatAmount(0, main!, minorUnits(main!))}></label>` : nothing}
               ${members.length > 1 ? html`<label class="field"><span>Whose</span><select @change=${set("whose")}>${members.map((m) =>
                 html`<option value=${m.userId} ?selected=${m.userId === v.whose}>${m.me ? "Yours" : `${m.name ?? "A member"}${m.nameIsUsername && m.name ? " (username)" : ""}`}</option>`)}</select></label>` : nothing}`}
           <label class="field"><span>When</span><input type="date" .value=${v.date} min=${min || nothing} @input=${set("date")} required></label>

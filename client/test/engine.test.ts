@@ -618,10 +618,12 @@ test("budget heads: groups, heads, moves; a spender's spend works offline and sh
   await assert.rejects(e.addHead(ws, head), /no_ratio/, "two members: Home's ratio too");
   await e.setRatio(ws, "2026-12-01", [{ member: earnerId, part: 6000 }, { member: spenderId, part: 4000 }]);
   const groceries = await e.addHead(ws, head);
-  const trip = await e.addHead(ws, { name: "Trip", group: food, currency: "USD", kind: "target", target: 100000, by: "2027-06-30", refill: true, from: day });
+  const tripHead = { name: "Trip", group: food, currency: "USD", kind: "target", target: 100000, by: "2027-06-30", refill: true, from: day };
+  await assert.rejects(e.addHead(ws, tripHead), /missing_field/, "dollars: its amount in rupees too");
+  const trip = await e.addHead(ws, { ...tripHead, amount_main: 8500000 });
   await assert.rejects(s.addHead(ws, { ...head, name: "Mine" }), /role doesn't allow/);
   await e.addMove(ws, { to: groceries, amount: 800000, date: "2026-12-02" });
-  await e.addMove(ws, { to: trip, amount: 20000, date: "2026-12-02" });
+  await e.addMove(ws, { to: trip, amount: 20000, amount_main: 1700000, date: "2026-12-02" });
   await assert.rejects(e.addMove(ws, { from: groceries, to: trip, amount: 100, date: "2026-12-02" }), /bad_field/, "two currencies");
   await e.addEntry(ws, "transfer", { from: savings, to: car, amount: 1245501, date: "2026-12-05" });
   const sums = async (engine: typeof e) => (await engine.budget(ws, T)).sums;
@@ -708,6 +710,50 @@ test("a target: waits for a choice once reached, answered offline, and a second 
   earner.device.offline = false;
   await e.syncAll();
   assert.deepEqual([(await e.budget(ws, jan)).heads[0].month.state, e.attention()], ["reached", []]);
+});
+
+test("income: set once, the check's figures with amounts in rupees, an ended month's leftover answered offline, and a second answer refused", opts, async () => {
+  const { device } = await signedUp("earner");
+  const e = device.engine;
+  const ws = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id;
+  const me = (e.whoami()!.userId as string).replaceAll("-", "");
+  const day = "2026-11-01";
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const salary = await e.addAccount(ws, { name: "Salary account", type: "current", currency: "INR", opening: 0, opened: day });
+  const savings = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 0, opened: day });
+  const card = await e.addAccount(ws, { name: "Card", type: "card", currency: "INR", opening: 0, opened: day });
+  const dollars = await e.addAccount(ws, { name: "Dollar account", type: "savings", currency: "USD", opening: 0, opened: day });
+  const g = await e.addGroup(ws, "Everyday", "red");
+  const groceries = await e.addHead(ws, { name: "Groceries", group: g, currency: "INR", kind: "monthly", amount: 1500000, from: day });
+  await e.addHead(ws, { name: "Cloud storage", group: g, currency: "USD", kind: "monthly", amount: 1000, amount_main: 85000, from: day }); // $10.00 = ₹850.00
+  const nov = "2026-11-20";
+  assert.equal((await e.budget(ws, nov)).income, null, "not set yet");
+  await e.setExpected(ws, day, 12000000);
+  await assert.rejects(e.setExpected(ws, day, 13000000), /already_set/, "set once");
+  await e.addEntry(ws, "income", { account: salary, amount: 10000000, kind: "salary", whose: me, date: day });
+  await assert.rejects(e.addEntry(ws, "income", { account: dollars, amount: 10000, kind: "other", whose: me, date: "2026-11-15" }), /missing_field/, "dollars: in rupees too");
+  await e.addEntry(ws, "income", { account: dollars, amount: 10000, amount_main: 850000, kind: "other", whose: me, date: "2026-11-15" });
+  await e.addMove(ws, { to: groceries, amount: 100000, date: nov });
+  const given = 1500000 + 85000 + 100000;
+  assert.deepEqual((await e.budget(ws, nov)).income.month, { start: day, name: "2026-11", expected: 12000000, given, cameIn: 10850000, days: [day, "2026-11-15"] });
+  const dec = "2026-12-03";
+  const b = await e.budget(ws, dec);
+  assert.deepEqual(b.income.waiting, [{ start: day, name: "2026-11", amount: 10850000 - given }], "what came in less what budget heads got");
+  assert.deepEqual([b.income.month.given, b.income.month.cameIn, b.income.month.days], [1585000, 0, []], "December so far");
+  const id = () => crypto.getRandomValues(new Uint8Array(16));
+  await assert.rejects(e.write(ws, "leftover", id(), "create", { month: day, account: wire.fromHex(card) }), /bad_field/, "not a card");
+  device.offline = true;
+  await assert.rejects(e.answerLeftovers(ws, [{ month: "2026-12-01", account: savings }], dec), /already answered/, "December hasn't ended");
+  await e.answerLeftovers(ws, [{ month: day, account: savings }], dec);
+  assert.deepEqual((await e.budget(ws, dec)).income.waiting, [], "answered at once, offline");
+  await assert.rejects(e.write(ws, "leftover", id(), "create", { month: day, account: wire.fromHex(salary) }), /already_answered/);
+  device.offline = false;
+  await e.syncAll();
+  assert.deepEqual([(await e.budget(ws, dec)).income.waiting, e.attention()], [[], []]);
+  const rows = (await e.log(ws, dec)).rows;
+  assert.deepEqual(rows.filter((r: any) => r.type === "leftover").map((r: any) => [r.fields.name, r.fields.account]), [["2026-11", savings]]);
+  assert.ok(rows.some((r: any) => r.type === "workspace" && r.changed.includes("expected")));
 });
 
 test("an unsent spend: survives a lost answer and a failed pull, is sent once, lands after a key rotation, and a delete before sending follows it", opts, async () => {

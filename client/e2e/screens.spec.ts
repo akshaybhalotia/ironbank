@@ -180,7 +180,7 @@ test("a change that didn't count: made offline, refused once the role changed, r
   await joiner.reload();
   await expect(joiner.getByText("One of your changes wasn't allowed any more.")).toBeVisible({ timeout: 30_000 });
   await joiner.getByRole("link", { name: "Review" }).click();
-  await expect(joiner.locator(".item")).toContainText("An edit to the household's name in Home");
+  await expect(joiner.locator(".item")).toContainText("An edit to the name in Home");
   await expect(joiner.locator(".item")).toContainText("Your role no longer allows this");
   await joiner.getByRole("button", { name: "Dismiss", exact: true }).click();
   await expect(joiner.getByRole("heading", { name: "Nothing to review" })).toBeVisible();
@@ -565,6 +565,92 @@ test("budget heads: the month's day, then a head in a new group with its month's
   await expect(page.locator(".bhead", { hasText: "Groceries" })).toContainText("₹7,000.00");
   await page.locator(".bhead", { hasText: "Groceries" }).click();
   await expect(page.locator(".kv", { hasText: /^Carried over from / })).toContainText("−₹1,000.00");
+});
+
+test("income: set once from Budget, the check counting a head in dollars at its rupees, what came in, and last month's leftover put in an account", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `income-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByText("Savings", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Salary account");
+  await dialog.getByLabel("Balance on the day you start").fill("0");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await expect(dialog.getByRole("heading", { name: "Start your month on the 1st?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Everyday");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("8,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+
+  // A head in dollars asks its amount in rupees too.
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByLabel("Name").fill("Cloud storage");
+  await dialog.getByRole("button", { name: /^Currency/ }).click();
+  await dialog.getByLabel("Find a currency").fill("dollar");
+  await dialog.getByRole("button", { name: /^US dollar/ }).click();
+  await dialog.getByLabel("A month").fill("10");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(dialog.getByText("Add its amount in Indian rupees")).toBeVisible();
+  await dialog.getByLabel("In Indian rupees").fill("850");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Cloud storage" })).toBeVisible();
+
+  const month = new Date().toLocaleDateString("en-GB", { month: "long" });
+  await page.goto("/budget");
+  const check = page.locator(".panel.sum");
+  await expect(check).toContainText("Set your expected income to check your budget heads against it.");
+  await check.getByRole("button", { name: "Set expected income" }).click();
+  await expect(dialog.getByText(`From ${month}`)).toBeVisible();
+  await dialog.getByLabel("Expected income").fill("1,20,000");
+  await dialog.getByRole("button", { name: "Save expected income" }).click();
+  await expect(dialog.getByRole("heading", { name: "Expect ₹1,20,000.00 each month?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Save expected income" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(check).toContainText("Your income adds up");
+  await expect(check.locator(".eq")).toContainText("₹8,850.00"); // Groceries, and Cloud storage's rupees
+  await expect(check.locator(".eq")).toContainText("₹1,11,150.00");
+  await expect(check).toContainText("Nothing has come in yet this month.");
+
+  await page.getByRole("button", { name: /^Add spend/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Income/ }).click();
+  await dialog.getByLabel("Amount").fill("1,00,000");
+  await dialog.getByRole("button", { name: "Save income" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/budget");
+  await expect(check).toContainText("Came in so far: ₹1,00,000.00, on ");
+
+  // Next month, Budget asks where last month's leftover is: what came in less what budget heads got.
+  const d = new Date();
+  await page.clock.setFixedTime(new Date(d.getFullYear(), d.getMonth() + 1, 10, 12));
+  await page.goto("/budget");
+  await expect(dialog.getByRole("heading", { name: `${month}'s leftover` })).toBeVisible();
+  await expect(dialog).toContainText("₹91,150.00");
+  await dialog.getByText("Salary account", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Save", exact: true }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/");
+  await expect(page.locator(".log-row", { hasText: `${month}'s leftover` })).toContainText("In Salary account, by you", { timeout: 30_000 });
+  await page.goto("/budget");
+  await expect(page.locator(".panel.sum")).toContainText("Your income adds up");
+  await expect(dialog).toBeHidden(); // answered, so not asked again
 });
 
 test("a household's first budget head: the month's day, then Home's ratio with its confirm, then the head shared by it", async ({ profile, browserName }) => {

@@ -1155,3 +1155,27 @@ Heads in groups, spends and refunds, months, income, Home's shares, long-term mo
 **Verified in CI,** on the pull request's last head (0fd57e3) and on main after merging: lint; the engine tests for the Budget's months, "Went over" by month and an answer given offline; and the browser test, with a target's question holding an earner on any screen until it's answered offline. Main's first run timed out once on the accounts browser test, which passed when run again.
 
 **Not yet verified:** on a real phone, the Budget's month line and rows, and the question.
+
+### PR 3: income, the check and leftovers (as built)
+
+- **Content rules version 8** (`client/src/content.ts`, protocol.md): the workspace's record gains `expected`, expected income from a month, set once; and its main currency can't change once set, since the check's amounts are in it. A head, a move between one and "Not yet given to a budget head", and income gain `amount_main`, required when their currency isn't the main one and refused when it is. A new `leftover` says which account holds an ended month's leftover: an open one in the main currency, not a card or a loan; one per month, so the second of two answers sent at once is refused (`already_answered`). The server accepts version 8.
+- **Months** (`client/src/months.ts`): `incomeMonths`, month by month from expected income's first: what's expected, what budget heads get (each head's month, plus moves from "Not yet given to a budget head", less moves back), what came in and the days it did. A head in another currency counts at the rate its two amounts give, a target at its first target's.
+- **Engine:** `setExpected` needs a connection; `answerLeftovers` works offline and refuses a month that isn't waiting any more. `budget` gives `income`: this month's figures, and the ended months whose leftover is waiting, oldest first. A leftover's Log row carries its month's name.
+- **Screens,** as agreed in "Agreed in step 3, part 3" and its continuation: the check under the month's line; expected income's form and confirm; a second amount in the main currency on the forms for a head, a move and income; the leftovers' sheet when Budget opens; and the Log's rows.
+
+- **Found while building, and agreed (2026-12-18):**
+  - **The second amount's label** comes from the main currency's name: "In Indian rupees", "Your income check counts it in Indian rupees." and, left empty, "Add its amount in Indian rupees".
+  - **A first budget head asks for the main currency first,** with the same sheet as a first account, then the month's day, since its form needs the main currency to know whether to ask a second amount.
+  - **Several leftovers with no account to hold them:** "Add an account to say where they are."
+  - **A leftover's Log row** is under the Log's "Accounts" filter, with the workspace's own rows.
+  - **In Home, a head in another currency** asks its amount in the main currency without a help line, until PR 4 adds "Home's income check counts it in Indian rupees."
+  - **"Changes that didn't count"** names a refused leftover "A month's leftover", and a refused change to the workspace's record by the setting it changed: "An edit to your expected income", "… to the month's day", "… to Home's ratio", "… to the main currency" or "… to the name", where every one used to read "An edit to the household's name".
+  - **Changed from the plan:** the record's field is `expected`, and a leftover's ID is random rather than made from the month, since a create for an ID that already exists is ignored, not refused; the rules refuse a second leftover for a month instead. Rule vectors don't change. The main currency can't change once set.
+
+**Verified (locally, in capped containers):**
+- the typecheck of the app;
+- 133 unit tests in 15 files, all passing: content rules version 8 (expected income set once, the main currency fixed, the amounts in the main currency, leftovers), the income check's months (heads in two currencies, moves, what came in, a month before it was set), its wording, and the titles of changes that didn't count. The 54 engine and lying-server tests need the server, so they run in CI.
+
+**Not yet verified:**
+- in CI: lint; the engine test for income, with a leftover answered offline and a second answer refused; and the browser test for income, from setting it to a leftover answered next month;
+- on a real phone: the check, and the leftovers' sheet.

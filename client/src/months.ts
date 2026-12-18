@@ -104,3 +104,34 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
   }
   return months;
 }
+
+// Expected income (build.md, Income): your own books' check, month by month from the month it's set in to today's. Every
+// amount is in the main currency: a head in another currency counts its month's money at the rate its two amounts give.
+export interface IncomeHead { currency: string; kind: string; amount?: number; target?: number; amount_main?: number; months: Month[] }
+export interface IncomeMonth { start: string; name: string; expected: number; given: number; cameIn: number; days: string[] }
+
+// moves: to or from what's not yet given to a budget head, in the main currency (into a head: above zero).
+// came: income, in the main currency. Moves and income each count in the month their date falls in.
+export function incomeMonths(expected: { from: string; amount: number }[], main: string, heads: IncomeHead[], moves: { date: string; n: number }[],
+  came: { date: string; n: number }[], day: number, today: string): IncomeMonth[] {
+  const out: IncomeMonth[] = [];
+  if (!expected.length) return out;
+  const now = monthStart(today, day);
+  for (let start = expected[0].from; start <= now; start = nextStart(start, day)) {
+    const end = nextStart(start, day);
+    const inMonth = (x: { date: string }) => x.date >= start && x.date < end;
+    let given = moves.filter(inMonth).reduce((s, x) => s + x.n, 0);
+    for (const h of heads) {
+      const m = h.months.find((x) => x.start === start);
+      if (!m) continue;
+      if (h.currency === main) given += m.given;
+      else if (h.amount_main) given += Math.round((m.given * h.amount_main) / ((h.kind === "target" ? h.target : h.amount) as number));
+    }
+    const ins = came.filter(inMonth);
+    out.push({
+      start, name: monthName(start, day), expected: expected.findLast((x) => x.from <= start)!.amount, given,
+      cameIn: ins.reduce((s, x) => s + x.n, 0), days: [...new Set(ins.map((x) => x.date))].sort(),
+    });
+  }
+  return out;
+}

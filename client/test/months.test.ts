@@ -1,7 +1,7 @@
 // A workspace's months: short months, February in leap years, and the year's end.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayOf, headMonths, monthName, monthStart, namedStart, nextStart, type Choice, type Flow, type HeadDef } from "../src/months.ts";
+import { dayOf, headMonths, incomeMonths, monthName, monthStart, namedStart, nextStart, type Choice, type Flow, type HeadDef, type IncomeHead, type Month } from "../src/months.ts";
 
 test("a month from the 1st is the calendar month", () => {
   assert.equal(monthStart("2026-12-16", 1), "2026-12-01");
@@ -110,4 +110,30 @@ test("an answer counts only for the month it was given for: an earlier entry tha
   assert.deepEqual(ms.map((m) => [m.state, m.ask, m.given]), [["saving", undefined, 9231], ["saving", undefined, 9231], ["reached", undefined, 0]], "reached in January, as answered");
   const moved = headMonths(answered, [{ date: "2026-11-05", type: "move", n: 120000 }], 1, "2027-01-05");
   assert.deepEqual(moved.map((m) => [m.state, m.ask, m.again]), [["saving", undefined, undefined], ["waiting", "reached", true], ["waiting", undefined, undefined]], "now reached in December");
+});
+
+test("the income check: what budget heads get, each in rupees at its own rate, with moves, against what came in", () => {
+  const today = "2026-12-18";
+  const head = (h: HeadDef & { currency: string; amount_main?: number }): IncomeHead => ({ ...h, months: headMonths(h, [], 1, today) });
+  const from = "2026-11-01";
+  const heads = [
+    head({ currency: "INR", kind: "monthly", amount: 3000000, from }), // Rent
+    head({ currency: "INR", kind: "monthly", amount: 1500000, from }), // Groceries
+    head({ currency: "INR", kind: "yearly", amount: 1800000, from }), // Car insurance: a twelfth
+    head({ currency: "USD", kind: "monthly", amount: 1000, amount_main: 85000, from }), // Cloud storage, $10.00 = ₹850.00
+    head({ currency: "USD", kind: "yearly", amount: 12000, amount_main: 1020000, from }), // $120.00 = ₹10,200.00: a twelfth is ₹850.00
+    head({ currency: "USD", kind: "monthly", amount: 1000, from }), // made before version 8: counts nothing
+    head({ currency: "INR", kind: "monthly", amount: 500000, from: "2026-12-05" }), // added in December
+  ];
+  const moves = [{ date: "2026-12-20", n: 1000000 }, { date: "2026-10-31", n: 99 }];
+  const came = [{ date: "2026-11-01", n: 10000000 }, { date: "2026-12-01", n: 12000000 }, { date: "2026-12-15", n: 50000 }, { date: "2026-12-15", n: 1 }];
+  const [nov, dec, ...rest] = incomeMonths([{ from, amount: 12000000 }], "INR", heads, moves, came, 1, today);
+  assert.equal(rest.length, 0, "to today's month");
+  assert.deepEqual(nov, { start: from, name: "2026-11", expected: 12000000, given: 4820000, cameIn: 10000000, days: ["2026-11-01"] });
+  assert.deepEqual(dec, { start: "2026-12-01", name: "2026-12", expected: 12000000, given: 4820000 + 500000 + 1000000, cameIn: 12050001, days: ["2026-12-01", "2026-12-15"] });
+  // A target in dollars, $1,000.00 = ₹85,000.00, saving $80.00 this month, counts ₹6,800.00.
+  const target: IncomeHead = { currency: "USD", kind: "target", target: 100000, amount_main: 8500000, months: [{ start: "2026-12-01", given: 8000 } as Month] };
+  assert.equal(incomeMonths([{ from: "2026-12-01", amount: 1 }], "INR", [target], [], [], 1, today)[0].given, 680000);
+  assert.deepEqual(incomeMonths([], "INR", heads, moves, came, 1, today), [], "not set");
+  assert.deepEqual(incomeMonths([{ from: "2027-01-01", amount: 1 }], "INR", heads, [], [], 1, today), [], "from a later month");
 });

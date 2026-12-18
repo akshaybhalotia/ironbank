@@ -4,14 +4,14 @@ import { html, nothing, type TemplateResult } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import type { App } from "../app.ts";
 import { call, day, deviceWord, error, type Json, loadOnce, offline, sentence } from "../util.ts";
-import { headLede, headLine, isLongTerm, isoDay, monthOf, monthWord, perMonth, spentEarly, todayIso, wsName } from "../words.ts";
+import { daysWord, headLede, headLine, inMain, isLongTerm, isoDay, monthOf, monthWord, perMonth, spentEarly, todayIso, wsName } from "../words.ts";
 import { monthName, monthStart } from "../../months.ts";
 import { GROUPS } from "../colours.ts";
 import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
 import { LOAN_TYPES, NAME_MAX, NOTE_MAX } from "../../content.ts";
 import { addLabel, addList, may, mayAdd, meHex } from "./entries.ts";
 import { signedInAs } from "./unlock.ts";
-import { pickCurrency, startAdding } from "./books.ts";
+import { mainCurrencySheet, pickCurrency, startAdding } from "./books.ts";
 
 const money = (units: number, h: Json) => formatAmount(units, h.currency, h.minor);
 const signed = (units: number, h: Json) => `${units < 0 ? "−" : ""}${money(Math.abs(units), h)}`;
@@ -61,9 +61,15 @@ export function budget(app: App): TemplateResult {
     line.set(h.currency, x);
   }
   const sums = [...line.values()];
+  // A month's leftover is asked each time Budget opens, until it's answered; Later closes it until then (build.md, Income).
+  if (m && !household(app) && earner && b.income?.waiting.length && !app.view.leftoverAsked && !app.sheet) {
+    app.view.leftoverAsked = true;
+    queueMicrotask(() => void leftoverSheet(app, b.income));
+  }
   return html`<div class="head-row"><div><h1 class="title">${m ? html`${monthWord(m.name)}<span class="lap"> budget</span>` : "Budget"}</h1>
       ${m ? sums.length ? sums.map((x, i) => html`<p class="sum-line"><span class="amt">${signed(x.left, x.h)}</span> <span class="dim">left of</span> <span class="amt">${money(x.of, x.h)}</span><span class="dim">${i ? html`<span class="lap"> this month.</span>` : html`<span class="lap"> this month</span>. Day ${m.n} of ${m.of}`}</span></p>`)
         : html`<p class="sum-line dim">Day ${m.n} of ${m.of}</p>` : nothing}</div>${addFor(app)}</div>
+    ${m && !household(app) ? incomeCheck(app, b, earner) : nothing}
     ${earner ? html`<p class="row-l"><button class="pill quiet" @click=${() => startHead(app)}>Add a budget head</button></p>` : nothing}
     ${(b.groups as Json[]).map((g) => html`<section class="grp ${gc(g)}"><h2>${g.name}${earner ? html`<button class="link" @click=${() => groupSheet(app, g)}>Edit</button>` : nothing}</h2>
       ${(g.heads as Json[]).map((h) => headRow(h, m?.next ?? ""))}</section>`)}
@@ -179,12 +185,14 @@ function headEntryRow(app: App, h: Json, e: Json): TemplateResult {
 
 // --- adding a budget head: the month's day first, then Home's ratio, each once (build.md, Months and Home's ratio) ---
 
-export async function startHead(app: App): Promise<void> {
+// main: the main currency, asked first when there's none yet, since a head in another one also says what it is in it.
+export async function startHead(app: App, main = app.workspace?.currency as string | undefined): Promise<void> {
   const b = await call("budget", app.current, todayIso()).catch((e: unknown) => { app.error = sentence(e); app.requestUpdate(); return null; });
   if (!b) return;
-  if (b.monthDay === null) return monthDaySheet(app, () => void startHead(app));
-  if (household(app) && !b.ratio.length) return void ratioSheet(app, () => void startHead(app));
-  return void headSheet(app);
+  if (!main) return mainCurrencySheet(app, (c) => void startHead(app, c));
+  if (b.monthDay === null) return monthDaySheet(app, () => void startHead(app, main));
+  if (household(app) && !b.ratio.length) return void ratioSheet(app, () => void startHead(app, main));
+  return void headSheet(app, undefined, main);
 }
 
 // Another earner may have set it a moment ago: that's done, then.
@@ -259,21 +267,94 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
   app.openSheet(form);
 }
 
+// --- income (build.md, Income): your own books only; Home's check comes with its members' shares ---------------------------
+
+function incomeCheck(app: App, b: Json, earner: boolean): TemplateResult | typeof nothing {
+  const i = b.income;
+  if (!i) return earner ? html`<div class="panel sum"><p>Set your expected income to check your budget heads against it.</p>
+    <p class="row-l"><button class="pill" @click=${() => expectedSheet(app, b)}>Set expected income</button></p></div>` : nothing;
+  const [c, m] = [{ currency: i.currency, minor: minorUnits(i.currency) }, i.month];
+  const left = m.expected - m.given;
+  return html`<div class="panel sum">${left < 0 ? html`<p class="ok-line over">Budget heads get ${money(-left, c)} more than you expect</p>` : html`<p class="ok-line">Your income adds up</p>`}
+    <div class="eq"><span>Expected income</span><span class="amt">${money(m.expected, c)}</span><span>Given to budget heads</span><span class="amt">${money(m.given, c)}</span>
+      <span class="total">Leftover</span><span class="amt total ${left < 0 ? "over" : ""}">${signed(left, c)}</span></div>
+    <p class="help">${m.days.length ? `Came in so far: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : "Nothing has come in yet this month."}</p></div>`;
+}
+
+// Set once, with a confirm, from this month. main: the main currency, when it was set a moment ago.
+function expectedSheet(app: App, b: Json, main = app.workspace?.currency as string | undefined): void {
+  if (!main) return mainCurrencySheet(app, (c) => expectedSheet(app, b, c));
+  const c = { currency: main, minor: minorUnits(main) };
+  const v = { amount: "" };
+  const name = monthWord(b.month.name);
+  const confirm = (units: number): TemplateResult => html`<h2 class="title small">Expect ${money(units, c)} each month?</h2>
+    <p>Your income check uses it from ${name}. You can't change this until ${LATER}.</p>
+    ${offline(app, "This needs")}${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
+      <button class="pill" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
+        await call("setExpected", app.current, b.month.start, units).catch(unlessSet);
+        app.closeSheet();
+      })}>Save expected income</button></div>`;
+  const next = (ev: SubmitEvent) => {
+    ev.preventDefault();
+    const units = parseAmount(v.amount, c.minor);
+    if (units && units > 0) return app.openSheet(() => confirm(units));
+    app.error = `Type the amount as a number, like ${typedAmount(12000000, c)}`;
+    app.requestUpdate();
+  };
+  const form = (): TemplateResult => html`<h2 class="title small">Your expected income</h2>
+    <form @submit=${next} novalidate>
+      <label class="amount-field"><span class="cur">${currencySymbol(main)}</span><input class="amt-big" inputmode="decimal" aria-label="Expected income" .value=${v.amount}
+        @input=${(e: Event) => { v.amount = (e.target as HTMLInputElement).value; }} placeholder="0.00" autofocus></label>
+      <p class="help">From ${name}</p>
+      <p class="help">Used for the income check: what you expect, less what budget heads get, is your leftover.</p>
+      ${error(app.error)}
+      <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill">Save expected income</button></div>
+    </form>`;
+  app.openSheet(form);
+}
+
+// Which account holds each ended month's leftover, oldest first; Save waits for an account for each.
+async function leftoverSheet(app: App, i: Json): Promise<void> {
+  const accounts = ((await call("accounts", app.current).catch(() => [])) as Json[])
+    .filter((a) => !a.closed && a.currency === i.currency && !["card", ...LOAN_TYPES].includes(a.type));
+  const months = i.waiting as Json[];
+  const c = { currency: i.currency, minor: minorUnits(i.currency) };
+  const one = months.length === 1;
+  const picked: Json = {};
+  const chips = (m: Json) => html`<div class="chips" role="radiogroup" aria-label=${`${monthWord(m.name)}'s leftover`}>${accounts.map((a) => html`<label>
+    <input type="radio" name="left-${m.start}" .checked=${picked[m.start] === a.id} @change=${() => { picked[m.start] = a.id; app.requestUpdate(); }}><span>${a.name}</span></label>`)}</div>`;
+  const save = () => app.run(async () => {
+    await call("answerLeftovers", app.current, months.map((m) => ({ month: m.start, account: picked[m.start] })), todayIso());
+    app.closeSheet();
+  });
+  app.openSheet(() => html`<h2 class="title small">${one ? `${monthWord(months[0].name)}'s leftover` : "Your leftovers"}</h2>
+    ${one ? html`<p class="big-amt">${money(months[0].amount, c)}</p>` : nothing}
+    ${accounts.length ? html`<p>${one ? "Which account holds it?" : "Which account holds each one?"}</p>
+      ${months.map((m) => html`${one ? nothing : html`<h3 class="sub-h">${monthWord(m.name)}, ${money(m.amount, c)}</h3>`}${chips(m)}`)}`
+      : html`<p>Add an account to say where ${one ? "it is" : "they are"}.</p>`}
+    ${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>
+      ${accounts.length ? html`<button class="pill" ?disabled=${app.busy || months.some((m) => !picked[m.start])} @click=${save}>Save</button>`
+        : html`<button class="pill" @click=${() => startAdding(app)}>Add account</button>`}</div>`);
+}
+
 // --- a budget head's form ----------------------------------------------------------------------------------------------
 
 const KINDS: [key: string, label: string][] = [["monthly", "Monthly"], ["yearly", "Yearly"], ["years", "Every few years"], ["target", "Target"]];
 const REFILL: [key: boolean, label: string][] = [[true, "What it holds"], [false, "What's been put in"]];
 
-export async function headSheet(app: App, h?: Json): Promise<void> {
+export async function headSheet(app: App, h?: Json, main = app.workspace?.currency as string | undefined): Promise<void> {
   const [b, members] = await Promise.all([call("budget", app.current, todayIso()), household(app) ? membersOf(app) : Promise.resolve([])]).catch(() => [null, []] as [null, Json[]]);
   if (!b) return;
-  const currency = h?.currency ?? app.workspace?.currency ?? "INR";
+  const currency = h?.currency ?? main ?? "INR";
   const unit = { currency, minor: h?.minor ?? 2 };
   const ratio = (b.ratio.at(-1)?.shares ?? []) as Json[];
   const v: Json = {
     name: h?.name ?? "", group: h?.group ?? b.groups[0]?.id ?? "", currency, kind: h?.kind ?? "monthly",
     amount: h?.amount ? typedAmount(h.amount, unit) : "", every: String(h?.every || 3), target: h?.target ? typedAmount(h.target, unit) : "",
     by: h?.by ? h.by.slice(0, 7) : "", refill: h?.refill ?? null, own: !!h?.shares?.length,
+    amountMain: h?.amount_main && main ? typedAmount(h.amount_main, { currency: main, minor: minorUnits(main) }) : "",
     pcts: Object.fromEntries(((h?.shares?.length ? h.shares : ratio) as Json[]).map((s) => [s.member, String(s.part / 100)])),
   };
   const set = (k: string) => (e: Event) => { v[k] = (e.target as HTMLInputElement).value; app.requestUpdate(); };
@@ -305,6 +386,11 @@ export async function headSheet(app: App, h?: Json): Promise<void> {
         if (!a || a <= 0) throw new Error(example);
         fields.amount = a;
         if (v.kind === "years") fields.every = Math.min(50, Math.max(2, Number(v.every) || 2));
+      }
+      if (main && v.currency !== main) { // its amount in the main currency too, for the income check
+        const n = parseAmount(String(v.amountMain), minorUnits(main));
+        if (!n || n <= 0) throw new Error(`Add its amount in ${currencyName(main, true)}`);
+        fields.amount_main = n;
       }
       if (v.own) {
         const shares = parts(v.pcts);
@@ -347,7 +433,10 @@ export async function headSheet(app: App, h?: Json): Promise<void> {
           ${v.kind === "monthly" ? amountField("amount", "A month") : v.kind === "yearly" ? amountField("amount", "A year") : nothing}
           ${v.kind === "years" ? html`<label class="field"><span>Every</span><input type="number" min="2" max="50" inputmode="numeric" .value=${v.every} @input=${set("every")}><span class="dim">years</span></label>${amountField("amount", "Each time")}` : nothing}
           ${v.kind === "target" ? html`${amountField("target", "Save")}<label class="field"><span>By</span><input type="month" .value=${v.by} min=${first} @input=${set("by")}></label>` : nothing}
+          ${main && v.currency !== main ? html`<label class="field"><span>${inMain(main)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")}
+            placeholder=${formatAmount(0, main, minorUnits(main))}></label>` : nothing}
         </div>
+        ${main && v.currency !== main && !household(app) ? html`<p class="help">Your income check counts it in ${currencyName(main, true)}.</p>` : nothing}
         ${v.kind === "target" ? html`<h3 class="sub-h">What counts toward the target</h3>
           <div class="seg" role="radiogroup" aria-label="What counts toward the target">${REFILL.map(([k, l]) => html`<label><input type="radio" name="head-refill" .checked=${v.refill === k}
             @change=${() => { v.refill = k; app.requestUpdate(); }}><span>${l}</span></label>`)}</div>
@@ -522,7 +611,10 @@ export async function moveSheet(app: App, m?: Json, into?: string): Promise<void
   if (!b) return;
   const heads = new Map((b.heads as Json[]).map((h) => [h.id, h]));
   if (m) return moveView(app, { ...m, fromName: m.fromName ?? heads.get(m.from)?.name, toName: m.toName ?? heads.get(m.to)?.name }, heads.get(m.to ?? m.from));
-  const v: Json = { amount: "", from: "", to: into ?? (b.heads[0]?.id ?? ""), date: todayIso(), note: "" };
+  const v: Json = { amount: "", from: "", to: into ?? (b.heads[0]?.id ?? ""), date: todayIso(), note: "", amountMain: "" };
+  const main = app.workspace?.currency as string | undefined;
+  // To or from what's not given yet, a head in another currency also asks the amount in the main one (build.md, Income).
+  const needMain = (h?: Json) => !!(main && h && h.currency !== main && !(v.from && v.to));
   const set = (k: string) => (ev: Event) => { v[k] = (ev.target as HTMLInputElement).value; app.requestUpdate(); };
   const options = (picked: string) => html`<option value="" ?selected=${!picked}>${NOT_GIVEN}</option>${(b.groups as Json[]).map((g) => html`<optgroup label=${g.name}>
     ${(g.heads as Json[]).map((h) => html`<option value=${h.id} ?selected=${h.id === picked}>${h.name}</option>`)}</optgroup>`)}`;
@@ -535,9 +627,11 @@ export async function moveSheet(app: App, m?: Json, into?: string): Promise<void
       const h = (to ?? from)!;
       const units = parseAmount(String(v.amount), h.minor);
       if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${typedAmount(200000, h)}`);
+      const inMainUnits = needMain(h) ? parseAmount(String(v.amountMain), minorUnits(main!)) : null;
+      if (needMain(h) && (!inMainUnits || inMainUnits <= 0)) throw new Error(`Add its amount in ${currencyName(main!, true)}`);
       const note = String(v.note).trim();
       if ([...note].length > NOTE_MAX) throw new Error(`Keep the note to ${NOTE_MAX} characters`);
-      await call("addMove", app.current, { ...(from ? { from: v.from } : {}), ...(to ? { to: v.to } : {}), amount: units, date: v.date, ...(note ? { note } : {}) });
+      await call("addMove", app.current, { ...(from ? { from: v.from } : {}), ...(to ? { to: v.to } : {}), amount: units, date: v.date, ...(note ? { note } : {}), ...(inMainUnits ? { amount_main: inMainUnits } : {}) });
       app.closeSheet();
     });
   };
@@ -550,6 +644,8 @@ export async function moveSheet(app: App, m?: Json, into?: string): Promise<void
         <div class="group">
           <label class="field"><span>From</span><select @change=${set("from")}>${options(v.from)}</select></label>
           <label class="field"><span>Into</span><select @change=${set("to")}>${options(v.to)}</select></label>
+          ${needMain(h) ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")}
+            placeholder=${formatAmount(0, main!, minorUnits(main!))}></label>` : nothing}
           <label class="field"><span>When</span><input type="date" .value=${v.date} @input=${set("date")} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
         </div>
