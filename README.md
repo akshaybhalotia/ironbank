@@ -47,7 +47,7 @@
 
 ## About The Project
 
-> **Status:** in development. Step 1 is built: the server, the app's engine and its screens for accounts, devices, households and members. Step 2 is built: Books has accounts and each workspace's main currency, with transfers and income between them, reconciling against the bank with corrections, loans with their schedules and burndowns, and a member's account a household can use, and the Log lists everything with filters and search. Step 3 is under way: budget heads in groups, spends and refunds on them (which work offline), moving money between budget heads, and Books' sum. Nothing is released.
+> **Status:** in development. Step 1 is built: the server, the app's engine and its screens for accounts, devices, households and members. Step 2 is built: Books has accounts and each workspace's main currency, with transfers and income between them, reconciling against the bank with corrections, loans with their schedules and burndowns, and a member's account a household can use, and the Log lists everything with filters and search. Step 3 is under way: budget heads in groups, spends and refunds on them (which work offline), moving money between budget heads, Books' sum, and months, with each budget head's ledger and what a target should do once it's reached. Nothing is released.
 
 ironbank keeps a household's money in one place:
 - **Accounts,** reconciled with the bank.

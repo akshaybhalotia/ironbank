@@ -121,6 +121,31 @@ test("a budget head's month: yearly and every few years spread, a target over th
     w.kindLine({ ...inr, kind: "monthly", amount: 800000 }), w.kindLine({ ...inr, kind: "yearly", amount: 1000000 }),
     w.kindLine({ ...inr, kind: "years", every: 3, amount: 3600000 }), w.kindLine(holiday),
   ], ["Monthly, ₹8,000.00", "Yearly, ₹10,000.00", "Every 3 years, ₹36,000.00", "Save ₹1,20,000.00 by November 2027"]);
+  assert.equal(w.perMonth(holiday, "2026-12-28", 25), 1090910, "the workspace's months: from the 25th, 11 left to the one named November");
+});
+
+test("Budget rows: each kind's line, a target as its choices left it, and what repays a head that's over", () => {
+  const inr = { currency: "INR", minor: 2 };
+  const now = w.todayIso().slice(0, 7);
+  const name = new Date(+now.slice(0, 4), +now.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long" });
+  assert.deepEqual([w.monthWord("2027-01", "2026-12-18"), w.monthWord("2028-01", "2026-12-18"), w.monthWord("2025-12", "2026-12-18")], ["January", "January 2028", "December 2025"]);
+  const target = { ...inr, kind: "target", target: 25000000, by: "2029-03-31", refill: true, balance: 4750000 };
+  assert.deepEqual([
+    w.headLine({ ...inr, kind: "monthly", amount: 350000, balance: 100 }, now),
+    w.headLine({ ...inr, kind: "monthly", amount: 350000, balance: -30000 }, now),
+    w.headLine({ ...inr, kind: "yearly", amount: 1800000, balance: 900000, month: { given: 150000 } }, now),
+    w.headLine({ ...inr, kind: "years", every: 3, amount: 7200000, balance: 0, month: { given: 200000 } }, now),
+    w.headLine({ ...target, month: { state: "saving", given: 750000, target: 25000000, by: "2029-03", put: 4750000 } }, now),
+    w.headLine({ ...target, month: { state: "waiting" } }, now),
+    w.headLine({ ...target, month: { state: "stopped", by: "2027-11" } }, now),
+    w.headLine({ ...target, month: { state: "reached", by: "2027-06" } }, now),
+    w.headLine({ ...target, refill: false, balance: 4000000, month: { state: "saving", given: 600000, target: 12000000, by: "2027-11", put: 6000000 } }, now),
+  ], [
+    "Monthly", `Monthly. ${name}'s money repays this first`, "Yearly, ₹1,500.00 a month", "Every 3 years, ₹2,000.00 a month",
+    "Target by March 2029, ₹7,500.00 a month", "Waiting for a choice", "Target by November 2027, stopped", "Target by June 2027, reached",
+    "Target by November 2027, ₹6,000.00 a month. ₹60,000.00 of ₹1,20,000.00 put in",
+  ]);
+  assert.equal(w.headLede({ ...target, month: { state: "saving", given: 750000, by: "2029-03" } }), "Target by March 2029, ₹7,500.00 a month");
 });
 
 test("Books' reconcile line: cash isn't counted; changed since and never balanced are left; the stamp takes the latest day", () => {

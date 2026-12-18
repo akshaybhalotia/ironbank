@@ -479,11 +479,16 @@ A data change is accepted only if all of these hold, judged by its position in t
 1. **Device:** the device's `device` entry appears earlier in the log, with no `revoke-device` for it before this change. The signature checks out against that certificate.
 2. **Author:** the author is a member at this point, and their role has a scope covering `entity_type:action`.
 3. **Epoch:** the epoch was current at `seen_seq`, or is the current one. This lets offline work done before a rotation still land.
-4. **Content:** the change follows the content rules, such as entries that balance or a period that's still open, as they stand after every earlier valid entry.
+4. **Content:** the change follows the content rules, such as entries that balance or an account that's still open, as they stand after every earlier valid entry.
 
 **Why every device agrees:** each check depends only on earlier entries in the log, never on the device's clock or other local state.
 
 **Content rules version 7 (2026-12-17)** adds the types `group`, `head` and `move`, which earners keep, and `spend` and `refund`, which spenders record too. A spend or refund carries `amount_head` when its account's and its head's currencies differ. The workspace's record gains `month_day`, set once: an update may add it while it's absent, and nothing changes it after; and `ratio`, which only grows, each entry a day and every member's share out of 10,000. The rules themselves are in `client/src/content.ts`.
+
+**Version 7, changed in place (2026-12-18),** before any copy of the app ran it, for step 3's months:
+- **A `head` gains `from`,** the day it was added on the adding device: required, and never changed. Its first month is the one that day falls in, so every device agrees on it whatever its own clock says, since `client_time` is never used for validity.
+- **A target gains `refill`,** required for targets: yes when what's spent early is saved again, no when what's been put in counts. Other heads can't have it set to yes. Its month (`by`) must be the month it's added in, or a later one.
+- **A target gains `choices`,** the answers when it's reached or its month passes short: a list that only grows, each change adding to the latest list, so of two answers sent at once the second is refused (`already_answered`). Each entry has `month` (the first day of the month it answers for) and `choice` (`pause`, `raise`, `stop`, `rest` or `more_time`); `raise` carries `target`, more than the last, and `more_time` carries `by`, later than the last, which `raise` may too. Earners may add choices to a head that's been used, the one change a used head takes besides its group. Whether a target is asked is worked out on each device from its own date; the rules check only the list.
 
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 

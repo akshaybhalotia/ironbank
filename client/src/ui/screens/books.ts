@@ -15,7 +15,7 @@ import { NAME_MAX, TYPE_MAX } from "../../content.ts";
 async function load(app: App): Promise<void> {
   try {
     const household = app.workspace?.kind === "household";
-    [app.view.accounts, app.view.members, app.view.budget] = await Promise.all([call("accounts", app.current), household ? call("memberAccounts", app.current) : [], call("budget", app.current)]);
+    [app.view.accounts, app.view.members, app.view.budget] = await Promise.all([call("accounts", app.current), household ? call("memberAccounts", app.current) : [], call("budget", app.current, todayIso())]);
   } catch (e) {
     app.error = sentence(e);
   }

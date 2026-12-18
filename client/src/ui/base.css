@@ -351,6 +351,10 @@ fieldset.bare { border: 0; margin: 0; padding: 0; min-width: 0; }
 .bhead .kind { font-size: 14px; color: var(--ink-2); }
 .bhead .amt { grid-row: 1 / span 2; grid-column: 2; align-self: center; text-align: right; font-size: 16px; }
 .bhead .amt small { display: block; font: 13px var(--body); color: var(--ink-2); }
+.bhead { position: relative; }
+.bhead .stamp { left: 96px; top: 8px; }
+.sum-line { margin: 4px 0 0; color: var(--ink-2); }
+.sum-line .amt { color: var(--ink); }
 .bar-m { grid-column: 1 / -1; height: 8px; margin-top: 8px; overflow: hidden; border-radius: var(--r-pill); background: var(--soft); }
 .bar-m i { display: block; height: 100%; border-radius: var(--r-pill); background: var(--g, var(--acc)); }
 .bar-m i.full { background: var(--over); }

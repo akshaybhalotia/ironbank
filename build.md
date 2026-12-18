@@ -1126,3 +1126,30 @@ Heads in groups, spends and refunds, months, income, Home's shares, long-term mo
 ### To check while building
 
 - **PR 1 stores what later pull requests use:** a head's type, amounts, target and Home's shares, the month's day and Home's ratio. A head can't change once used, so PR 1's rules check all of them already. This was wrong: months also need the day each head was added, since a change's time is never used for validity, and targets need what happens if money is spent early and their answers. PR 2 added them to version 7 in place.
+
+### PR 2: months, head types, deficits and targets' choices (as built)
+
+- **Content rules version 7, changed in place** (`client/src/content.ts`, protocol.md): a head's `from`, fixed; a target's `refill`, required, and `choices`, which only grow, each change building on the latest list, so the second of two answers sent at once is refused (`already_answered`). A target's month can't be earlier than the month it's added in.
+- **Months** (`client/src/months.ts`): a month's start and name from the workspace's day, and `headMonths`, a head's ledger month by month from its first: carried over, given, moved in and out, spent, refunded, what's left, and for a target, what's been put in and where its answers leave it (saving, reached, stopped or waiting). Everything is in the head's smallest unit; nothing is written.
+- **Engine:** `budget` gives each head its months, the month it's in and its balance, the month's name and day, and the targets waiting for an answer, oldest month first, then in the Budget's order. `answerTarget` adds an answer, offline too, and refuses one whose question isn't waiting any more. The Log's "Went over" rows come from each head's months before and after each change. `budget`, `log` and `answerTarget` take today's date from the screen, so every screen agrees on the month.
+- **Screens,** as agreed in "Agreed in step 3, part 2" and its continuation: the Budget's month title and line, rows that say left or saved, the Over stamp on a laptop and what repays a head that's over; a head's page with its months, a yearly head's year and a long-term head's progress; the target form's "What counts toward the target"; the question that holds an earner; and the Log's rows for answers.
+- **Found while building, and agreed (2026-12-18):**
+  - **The question takes the screen's place,** rather than a sheet over it, so the switcher can still be reached. It ends with the "Signed in as … Sign out" line from unlocking.
+  - **A target's form says what counts toward it,** "What it holds" or "What's been put in", rather than what happens if money is spent from it early. Its help line names the target: "If you spend from it, that's saved again, so it holds ₹1,20,000.00 by November 2027." or "If you spend from it, that's fine: it stops once ₹1,20,000.00 has gone in."
+  - **A raise when a target asks a second time** must still beat the last answer given, even one that no longer counts, as the rules have it.
+  - **Wording:**
+    - a yearly head's year, headed by its first and last months ("March to February"), with "Given", then "Moved in", "Moved out", "Spent" and "Refunded" as a month has them;
+    - the target form, when something's missing: "Pick this month or a later one" and "Pick what counts toward the target";
+    - the question's forms: "Make it more than ₹1,20,000.00" and "Pick a month after November 2027", with "Back";
+    - the Log: "Given the rest now, by you", "Stopped until something's spent, by you", and "Target raised to ₹1,50,000.00, to March 2028, by you" when the raise has a new month. Each shows as the head's name over the rest, as other Log rows do;
+    - the reached question's icons: a star, a plus and a tick.
+
+**Verified (locally, in capped containers):**
+- the typecheck of the app;
+- 126 unit tests in 15 files, all passing: the months' starts and names, each head type's money, a target's answers (saving again or counting what's been put in, reached, short, raised, given more time, stopped, and asked again when an earlier entry moves its question), content rules version 7's new fields, and the Budget's wording. The 53 engine and lying-server tests need the server, so they run in CI.
+
+**Not yet verified:**
+- in CI: lint; the engine tests for the Budget's months, "Went over" by month and an answer given offline; and the browser test, which now has a target's question holding an earner on any screen until it's answered offline;
+- on a real phone: the Budget's month line and rows, and the question.
+- **Every PR raises the content-rules version** and the rule vectors, as in step 2.
+- **Copies into your own books** (Home's spends from your account, your share each month) get IDs derived from Home's, as transfers' copies do.

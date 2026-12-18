@@ -1,0 +1,113 @@
+// A workspace's months: short months, February in leap years, and the year's end.
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { dayOf, headMonths, monthName, monthStart, namedStart, nextStart, type Choice, type Flow, type HeadDef } from "../src/months.ts";
+
+test("a month from the 1st is the calendar month", () => {
+  assert.equal(monthStart("2026-12-16", 1), "2026-12-01");
+  assert.equal(nextStart("2026-12-01", 1), "2027-01-01");
+  assert.deepEqual(dayOf("2026-12-16", 1), { n: 16, of: 31 }); // the agreed Budget's "Day 16 of 31"
+});
+
+test("a month from the 25th runs across the year's end", () => {
+  assert.equal(monthStart("2027-01-09", 25), "2026-12-25");
+  assert.equal(monthStart("2026-12-25", 25), "2026-12-25");
+  assert.equal(monthStart("2026-12-24", 25), "2026-11-25");
+  assert.equal(nextStart("2026-12-25", 25), "2027-01-25");
+  assert.deepEqual(dayOf("2027-01-09", 25), { n: 16, of: 31 });
+});
+
+test("a month without its day starts on its last", () => {
+  assert.equal(monthStart("2027-02-28", 31), "2027-02-28");
+  assert.equal(monthStart("2027-02-27", 31), "2027-01-31");
+  assert.equal(nextStart("2027-01-31", 31), "2027-02-28");
+  assert.equal(nextStart("2027-02-28", 31), "2027-03-31"); // back to the 31st once a month has it
+  assert.deepEqual(dayOf("2027-02-27", 31), { n: 28, of: 28 });
+  assert.equal(monthStart("2027-04-30", 31), "2027-04-30");
+  assert.equal(nextStart("2027-04-30", 31), "2027-05-31");
+});
+
+test("February in a leap year", () => {
+  assert.equal(monthStart("2028-02-29", 30), "2028-02-29");
+  assert.equal(monthStart("2028-02-28", 30), "2028-01-30");
+  assert.deepEqual(dayOf("2028-02-28", 30), { n: 30, of: 30 });
+  assert.equal(monthStart("2027-03-01", 29), "2027-02-28"); // no 29th in 2027
+  assert.equal(monthStart("2028-02-28", 29), "2028-01-29");
+});
+
+test("a month's name: the month it starts in from the 1st to the 15th, else the month it ends in", () => {
+  assert.equal(monthName("2026-12-01", 1), "2026-12");
+  assert.equal(monthName("2026-12-05", 5), "2026-12");
+  assert.equal(monthName("2026-12-25", 25), "2027-01");
+  assert.equal(namedStart("2027-11", 1), "2027-11-01");
+  assert.equal(namedStart("2027-11", 25), "2027-10-25", "a target by November ends with the month named November: 24 Nov");
+  assert.equal(namedStart("2027-03", 31), "2027-02-28");
+});
+
+const spend = (date: string, n: number): Flow => ({ date, type: "spend", n: -n });
+const sum = (ms: { start: string; given: number; left: number; state: string }[]) => ms.map((m) => [m.start, m.given, m.left, m.state]);
+
+test("a monthly head: a deficit is repaid first, and money left stays (the agreed Eating out)", () => {
+  const h: HeadDef = { kind: "monthly", amount: 3500, from: "2026-11-03" };
+  const flows = [spend("2026-11-20", 3300), { date: "2026-12-04", type: "move", n: 2000 }, spend("2026-12-10", 6500), { date: "2026-12-12", type: "refund", n: 500 }];
+  const ms = headMonths(h, flows, 1, "2027-01-05");
+  assert.deepEqual(sum(ms), [["2026-11-01", 3500, 200, "saving"], ["2026-12-01", 3500, -300, "saving"], ["2027-01-01", 3500, 3200, "saving"]]);
+  assert.deepEqual([ms[1].carried, ms[1].movedIn, ms[1].spent, ms[1].refunded], [200, 2000, 6500, 500]);
+});
+
+test("yearly and every few years, to the nearest minor unit; a head added mid-month gets the whole month", () => {
+  assert.equal(headMonths({ kind: "yearly", amount: 1800000, from: "2026-12-16" }, [], 1, "2026-12-16")[0].given, 150000);
+  assert.equal(headMonths({ kind: "yearly", amount: 1000000, from: "2026-12-16" }, [], 1, "2026-12-16")[0].given, 83333);
+  assert.equal(headMonths({ kind: "years", amount: 7200000, every: 3, from: "2026-12-16" }, [], 1, "2026-12-16")[0].given, 200000);
+});
+
+test("an entry before the head's first month counts in it; one dated ahead waits for its month's money", () => {
+  const h: HeadDef = { kind: "monthly", amount: 8000, from: "2026-12-16" };
+  const ms = headMonths(h, [spend("2026-11-20", 500), spend("2027-01-03", 9000)], 1, "2026-12-20");
+  assert.deepEqual(sum(ms), [["2026-12-01", 8000, 7500, "saving"], ["2027-01-01", 0, -1500, "ahead"]]);
+  assert.deepEqual(sum(headMonths(h, [spend("2027-01-03", 9000)], 1, "2026-12-20", true)).at(-1), ["2027-01-01", 8000, 7000, "saving"]);
+});
+
+const holiday = (refill: boolean, choices: Choice[] = []): HeadDef => ({ kind: "target", target: 120000, by: "2027-11-30", from: "2026-12-01", refill, choices });
+
+test("a target: what it needs over the months left, worked out again each month", () => {
+  const flights = [spend("2027-01-10", 20000)];
+  const again = headMonths(holiday(true), flights, 1, "2027-02-01");
+  assert.deepEqual(again.map((m) => m.given), [10000, 10000, 12000], "what's spent is saved again");
+  const kept = headMonths(holiday(false), flights, 1, "2027-02-01");
+  assert.deepEqual(kept.map((m) => m.given), [10000, 10000, 10000], "what's been put in counts");
+  assert.equal(kept[2].put, 30000);
+  // A month from the 25th: by November 2027 ends 24 Nov, the month named November.
+  const late = headMonths({ ...holiday(true), from: "2026-12-30" }, [], 25, "2026-12-30");
+  assert.deepEqual([late[0].start, late[0].name, late[0].given], ["2026-12-25", "2027-01", 10910], "11 months: January to November");
+});
+
+test("a target reached waits for a choice, and gets nothing until one comes", () => {
+  const full = [{ date: "2026-12-02", type: "move", n: 120000 }];
+  const ms = headMonths(holiday(true), full, 1, "2027-01-05");
+  assert.deepEqual(ms.map((m) => [m.state, m.given, m.ask]), [["saving", 10000, undefined], ["waiting", 0, "reached"]]);
+  const paused = headMonths(holiday(true, [{ month: "2027-01-01", choice: "pause" }]), [...full, spend("2027-02-10", 40000)], 1, "2027-03-02");
+  assert.deepEqual(paused.map((m) => [m.state, m.given]), [["saving", 10000], ["reached", 0], ["reached", 0], ["saving", 3334]], "it fills back up after a spend");
+  const raised = headMonths(holiday(true, [{ month: "2027-01-01", choice: "raise", target: 150000, by: "2027-10-31" }]), full, 1, "2027-01-05");
+  assert.deepEqual([raised[1].given, raised[1].target, raised[1].by], [2000, 150000, "2027-10"]);
+  const stopped = headMonths(holiday(true, [{ month: "2027-01-01", choice: "stop" }]), full, 1, "2027-03-05");
+  assert.deepEqual(stopped.map((m) => m.state), ["saving", "stopped", "stopped", "stopped"]);
+});
+
+test("a target past its month short: the rest now, more time, or stop", () => {
+  const h = (choices: Choice[]) => ({ ...holiday(true, choices), by: "2027-01-31" });
+  const gone = [spend("2027-01-20", 15000)];
+  assert.deepEqual(headMonths(h([]), gone, 1, "2027-02-03").map((m) => [m.given, m.state, m.ask]), [[60000, "saving", undefined], [60000, "saving", undefined], [0, "waiting", "short"]]);
+  const rest = headMonths(h([{ month: "2027-02-01", choice: "rest" }]), gone, 1, "2027-03-03");
+  assert.deepEqual(rest.map((m) => [m.given, m.state]), [[60000, "saving"], [60000, "saving"], [15000, "saving"], [0, "reached"]]);
+  const more = headMonths(h([{ month: "2027-02-01", choice: "more_time", by: "2027-04-30" }]), gone, 1, "2027-02-03");
+  assert.deepEqual([more[2].given, more[2].by], [5000, "2027-04"]);
+});
+
+test("an answer counts only for the month it was given for: an earlier entry that moves the question asks again", () => {
+  const answered = { ...holiday(true, [{ month: "2027-01-01", choice: "pause" }]), from: "2026-11-01" };
+  const ms = headMonths(answered, [{ date: "2026-12-02", type: "move", n: 120000 }], 1, "2027-01-05");
+  assert.deepEqual(ms.map((m) => [m.state, m.ask, m.given]), [["saving", undefined, 9231], ["saving", undefined, 9231], ["reached", undefined, 0]], "reached in January, as answered");
+  const moved = headMonths(answered, [{ date: "2026-11-05", type: "move", n: 120000 }], 1, "2027-01-05");
+  assert.deepEqual(moved.map((m) => [m.state, m.ask, m.again]), [["saving", undefined, undefined], ["waiting", "reached", true], ["waiting", undefined, undefined]], "now reached in December");
+});

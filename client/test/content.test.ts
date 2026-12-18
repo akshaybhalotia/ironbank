@@ -362,7 +362,7 @@ test("the owner's copy: on one of their open accounts, signed as held, from its 
 // --- budget heads, spends, refunds and moves (version 7) ---
 
 const [FOOD, OLD_GROUP, GROCERIES, TRIP, GONE_HEAD, USED] = [40, 41, 50, 51, 52, 53].map(acct);
-const groceries: Fields = { name: "Groceries", group: FOOD, currency: "INR", minor: 2, kind: "monthly", amount: 800000 };
+const groceries: Fields = { name: "Groceries", group: FOOD, currency: "INR", minor: 2, kind: "monthly", amount: 800000, from: "2026-12-16" };
 const GROUPS = new Map<number, { fields: Fields; deleted: boolean }>([
   [40, { fields: { name: "Food", colour: "red" }, deleted: false }],
   [41, { fields: { name: "Old", colour: "neutral" }, deleted: true }],
@@ -394,9 +394,16 @@ test("a budget head: its kind's amounts, in a live group", () => {
   assert.equal(v3("head", "create", { ...groceries, kind: "years", amount: 7200000 }), "missing_field", "every few years needs how many");
   assert.equal(v3("head", "create", { ...groceries, kind: "years", amount: 7200000, every: 1 }), "bad_field");
   assert.equal(v3("head", "create", { ...groceries, every: 3 }), "bad_field", "only every few years has a number of years");
-  const target: Fields = { ...groceries, kind: "target", amount: 0, target: 12000000, by: "2027-11-30" };
+  const target: Fields = { ...groceries, kind: "target", amount: 0, target: 12000000, by: "2027-11-30", refill: true };
   assert.equal(v3("head", "create", target), null);
+  assert.equal(v3("head", "create", { ...target, refill: false }), null, "what's been put in counts");
   assert.equal(v3("head", "create", { ...target, by: "" }), "missing_field");
+  const { refill: _, ...noRefill } = target;
+  assert.equal(v3("head", "create", noRefill), "missing_field", "a target says what spending early does");
+  assert.equal(v3("head", "create", { ...groceries, refill: true }), "bad_field", "only a target");
+  const { from: __, ...noFrom } = groceries;
+  assert.equal(v3("head", "create", noFrom), "missing_field", "the day it was added");
+  assert.equal(v3("head", "update", { from: "2026-12-01" }, whole(groceries)), "fixed_field");
   assert.equal(v3("head", "create", { ...target, amount: 1000000 }), "bad_field", "a target's monthly amount is worked out");
   assert.equal(v3("head", "create", { ...groceries, amount: 0 }), "missing_field");
   assert.equal(v3("head", "create", { ...groceries, target: 5 }), "bad_field");
@@ -422,10 +429,11 @@ test("the group colours the rules allow are the ones the screens name", () => {
 
 test("a budget head's kind can change while it's unused, with what no longer applies set to none", () => {
   const unused = whole(groceries);
-  assert.equal(v3("head", "update", { kind: "target", amount: 0, target: 12000000, by: "2027-11-30" }, unused), null);
-  assert.equal(v3("head", "update", { kind: "target", target: 12000000, by: "2027-11-30" }, unused), "bad_field", "the monthly amount stays unless cleared");
-  const target = whole({ ...groceries, kind: "target", amount: 0, target: 12000000, by: "2027-11-30" });
-  assert.equal(v3("head", "update", { kind: "monthly", amount: 800000, target: 0, by: "" }, target), null);
+  assert.equal(v3("head", "update", { kind: "target", amount: 0, target: 12000000, by: "2027-11-30", refill: true }, unused), null);
+  assert.equal(v3("head", "update", { kind: "target", target: 12000000, by: "2027-11-30", refill: true }, unused), "bad_field", "the monthly amount stays unless cleared");
+  const target = whole({ ...groceries, kind: "target", amount: 0, target: 12000000, by: "2027-11-30", refill: true });
+  assert.equal(v3("head", "update", { kind: "monthly", amount: 800000, target: 0, by: "" }, target), "bad_field", "refill stays unless cleared");
+  assert.equal(v3("head", "update", { kind: "monthly", amount: 800000, target: 0, by: "", refill: false }, target), null);
   assert.equal(v3("head", "update", { currency: "USD" }, unused), "fixed_field");
 });
 
@@ -447,6 +455,31 @@ test("a used budget head: only its group changes, and it stays", () => {
   assert.equal(at("update", { amount: 900000, group: FOOD }), "head_used");
   assert.equal(at("delete", {}), "head_used");
   assert.equal(v3("head", "delete", {}, used), null, "unused: it can go");
+});
+
+test("a target's choices: only grow, even once it's used, with a higher target or a later month", () => {
+  const holiday = { ...groceries, kind: "target", amount: 0, target: 12000000, by: "2027-11-30", refill: true };
+  const answered = [{ month: "2027-12-01", choice: "pause" }];
+  const used = (choices: Fields[] = []) => (payload: Fields) => v3("head", "update", payload, whole({ ...holiday, choices }), ctx(), RULES_VERSION, "35".repeat(16));
+  assert.equal(used()({ choices: answered }), null, "allowed on a used head");
+  assert.equal(used(answered)({ choices: [...answered, { month: "2027-12-01", choice: "stop" }] }), null, "asked again for the same month");
+  assert.equal(used(answered)({ choices: [{ month: "2027-12-01", choice: "stop" }] }), "already_answered", "built on an older list");
+  assert.equal(used(answered)({ choices: answered }), "already_answered", "nothing added");
+  assert.equal(used()({ choices: [{ month: "2027-12-01", choice: "raise", target: 15000000 }] }), null);
+  assert.equal(used()({ choices: [{ month: "2027-12-01", choice: "raise", target: 12000000 }] }), "bad_field", "not higher");
+  assert.equal(used()({ choices: [{ month: "2027-12-01", choice: "more_time", by: "2028-03-31" }] }), null);
+  assert.equal(used()({ choices: [{ month: "2027-12-01", choice: "more_time", by: "2027-10-31" }] }), "bad_field", "not later");
+  assert.equal(used()({ choices: [{ month: "2027-12-01", choice: "more_time" }] }), "bad_field", "more time needs a month");
+  assert.equal(used()({ choices: [{ month: "2027-12-01", choice: "stop", target: 5 }] }), "bad_field");
+  assert.equal(used()({ choices: [{ month: "2027-12-01", choice: "wait" }] }), "bad_field");
+  assert.equal(v3("head", "create", { ...holiday, choices: answered }), "bad_field", "not on a new head");
+  assert.equal(v3("head", "update", { choices: answered }, whole(groceries)), "bad_field", "targets only");
+});
+
+test("a target's month is the month it's added in, or later", () => {
+  const holiday = { ...groceries, kind: "target", amount: 0, target: 12000000, refill: true };
+  assert.equal(v3("head", "create", { ...holiday, by: "2026-12-31" }), null, "this month");
+  assert.equal(v3("head", "create", { ...holiday, by: "2026-11-30" }), "bad_field");
 });
 
 test("a spend or refund: on an open account, against a live budget head, both amounts across currencies", () => {

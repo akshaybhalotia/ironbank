@@ -13,7 +13,7 @@ import { lockSettings } from "./lock.ts";
 import { notifications } from "./notifications.ts";
 import { account, books, mainCurrencySheet, startAdding } from "./books.ts";
 import { addList, isEarner, mayAdd } from "./entries.ts";
-import { budget, headPage } from "./budget.ts";
+import { budget, headPage, question } from "./budget.ts";
 import { log } from "./log.ts";
 import { reconcile } from "./reconcile.ts";
 import { NAME_MAX } from "../../content.ts";
@@ -51,7 +51,7 @@ const ROUTES: [RegExp, Screen][] = [
 // (design.md, Keyboard).
 // Not while typing or in a sheet.
 export function onKey(app: App, e: KeyboardEvent): void {
-  if (app.status !== "ready" || app.sheet || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
+  if (app.status !== "ready" || app.sheet || question(app) || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
   const main = mainFor(app).find(([, s]) => s.key === e.key);
   if (main) app.go(main[0]);
   else if (e.key.toLowerCase() === "i" && app.path === "/members" && isEarner(app)) inviteSheet(app);
@@ -69,21 +69,23 @@ export function shell(app: App): TemplateResult {
   document.title = screen.title ? `${screen.title} · ironbank` : "ironbank";
   const status = !app.online ? "Offline" : app.checking ? "Checking for changes" : "Synced";
   const isCurrent = (path: string) => (app.path === path || (["/settings", "/books", "/budget"].includes(path) && app.path.startsWith(`${path}/`)) ? "page" : undefined);
+  // A target's question holds an earner in this workspace: only the switcher, Lock and Sign out stay (build.md, Targets' choices).
+  const asked = app.workspace?.status === "ok" ? question(app) : null;
   return html`<div class="shell">
     <aside class="side" aria-label="Screens">
       ${switcher(app, true)}
-      ${mainFor(app).map(([path, s]) => html`<a class="nav" href=${path} aria-current=${isCurrent(path) ?? nothing}>${s.title} <kbd>${s.key}</kbd></a>`)}
+      ${asked ? html`<span class="grow"></span>` : html`${mainFor(app).map(([path, s]) => html`<a class="nav" href=${path} aria-current=${isCurrent(path) ?? nothing}>${s.title} <kbd>${s.key}</kbd></a>`)}
       <span class="grow"></span>
       <a class="nav" href="/notifications" aria-current=${isCurrent("/notifications") ?? nothing}>Notifications${app.unread ? html` <span class="count" aria-label="${app.unread} unread">${app.unread}</span>` : nothing}</a>
-      <a class="nav" href="/settings" aria-current=${isCurrent("/settings") ?? nothing}>Settings</a>
+      <a class="nav" href="/settings" aria-current=${isCurrent("/settings") ?? nothing}>Settings</a>`}
       <span class="status-line"><ib-icon name="lock"></ib-icon>End-to-end encrypted. ${status}</span>
     </aside>
     <div>
       <header class="topbar">${switcher(app, false)}<span class="end">
         <a class="badge bell" href="/notifications" aria-label=${app.unread ? `Notifications, ${app.unread} unread` : "Notifications"}><ib-icon name="bell"></ib-icon>${app.unread ? html`<i></i>` : nothing}</a>
         ${app.online && !app.checking ? html`<span class="badge" title="End-to-end encrypted"><ib-icon name="lock"></ib-icon></span>` : html`<span class="dim">${status}</span>`}</span></header>
-      <main class="content"><div class="inner">${notices(app)}${screen.render(app)}</div></main>
-      <nav class="tabs" aria-label="Screens">${TABS.map(([path, label, icon]) => html`<a href=${path} aria-current=${isCurrent(path) ?? nothing}><ib-icon name=${icon}></ib-icon>${label}</a>`)}</nav>
+      <main class="content"><div class="inner">${asked ?? html`${notices(app)}${screen.render(app)}`}</div></main>
+      ${asked ? nothing : html`<nav class="tabs" aria-label="Screens">${TABS.map(([path, label, icon]) => html`<a href=${path} aria-current=${isCurrent(path) ?? nothing}><ib-icon name=${icon}></ib-icon>${label}</a>`)}</nav>`}
     </div>
   </div>`;
 }
