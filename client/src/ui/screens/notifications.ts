@@ -28,7 +28,8 @@ function row(app: App, n: Json): TemplateResult {
     : html`<span class="face">${initial(n.kind === "joined" ? (n.who ?? "?") : wsName(w))}</span>`;
   const open = async () => {
     if (!n.read) void call("markRead", n.id);
-    if (w) app.choose(w.id);
+    const own = r.personal ? app.workspaces.find((x) => x.kind === "personal") : null;
+    if (own ?? w) app.choose((own ?? w)!.id);
     app.go(r.path);
     // Approve, already open, only while that device still waits: otherwise the list shows how things are now.
     if (n.kind === "device-waiting" && (await call("devices").catch(() => [])).some((d: Json) => d.id === n.device && d.waiting_since)) approveByCode(app);

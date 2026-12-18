@@ -164,7 +164,7 @@ export function dayLabel(ms: number, now = Date.now()): string {
 const roleWord = (name: string): string => roleLabel({ preset: isPreset(name), name });
 
 // One notification: what it says, a second line, where tapping it goes, and that place's name.
-export type NoteRow = { what: string; meta: string; path: string; label: string };
+export type NoteRow = { what: string; meta: string; path: string; label: string; personal?: boolean }; // personal: opens in your own books
 
 export function noteRow(n: Json, household: string): NoteRow {
   switch (n.kind) {
@@ -190,6 +190,18 @@ export function noteRow(n: Json, household: string): NoteRow {
         what: `${n.byName ?? "Someone"} ${n.kind === "entry-deleted" ? "deleted" : "changed"} your ${(["income", "spend", "refund"].includes(n.entityType) ? n.entityType : "transfer")}`,
         meta: n.entry ? `In ${household}: ${entrySummary(n.entry)}.` : `In ${household}.`, path: n.seq ? `/#log-${n.seq}` : "/", label: "Log",
       };
+    case "paid-from": { // a spend, refund or transfer with your account (10, 22, 23); it opens your copy
+      const y = n.yours as Json | null;
+      const by = n.byName ?? "Someone";
+      if (!y) return { what: `${by} recorded something with one of your accounts`, meta: `In ${household}.`, path: "/books", label: "Books" };
+      const amt = formatAmount(y.amount, y.currency, y.minor);
+      const yours = `your ${y.name}`;
+      const route = y.side === "from" ? `from ${yours} to ${y.other ?? "an account"}` : `from ${y.other ?? "an account"} to ${yours}`;
+      const what = n.action === "create"
+        ? n.entityType === "spend" ? `${by} paid ${amt} for ${y.head} from ${yours}` : n.entityType === "refund" ? `${by} put ${amt} back on ${yours}, a refund for ${y.head}` : `${by} moved ${amt} ${route}`
+        : `${by} ${n.action === "delete" ? "deleted" : "changed"} ${n.entityType === "transfer" ? `the transfer ${route}` : `${y.head}, ${n.entityType === "refund" ? "refunded to" : "paid from"} ${yours}`}`;
+      return { what, meta: `${n.entry?.date ? `${isoDay(n.entry.date)}. ` : ""}In ${household}`, path: `/books/${y.id}`, label: "Books", personal: true };
+    }
     case "server-problem":
       return { what: `The server stored ${n.count === 1 ? "a change" : `${n.count} changes`} to ${household} that ${n.count === 1 ? "doesn't" : "don't"} check out`, meta: "", path: "/workspace", label: "Details" };
     default:
@@ -210,6 +222,11 @@ export const typeIcon = (a: Json): string => ACCOUNT_TYPES.find((t) => t[0] === 
 export { owes } from "../content.ts";
 // A copy of a household's transfer, by which way it moved this account's money.
 export const movedTitle = (amount: number, where: string): string => `${amount < 0 ? "Moved to" : "Moved from"} ${where}`;
+// A copy: "Moved to Home" for a transfer, "Cabs, paid for Home" for a spend (version 9).
+export const copyTitle = (e: Json): string =>
+  e.kind === "spend" ? `${e.spent_on}, paid for ${e.where}` : e.kind === "refund" ? `${e.spent_on}, refunded in ${e.where}` : movedTitle(e.moved, e.where);
+// Where a copy comes from or goes into in your books, when it names your Home head.
+export const copyHead = (e: Json): string => (e.head ? `${e.moved < 0 ? "Out of" : "Back into"} your budget head for ${e.where}. ` : "");
 // What turns an account's balance (signed as held) into what Books shows: owed accounts show what's owed.
 export const owedSign = (a: Json): 1 | -1 => (a.side === "owed" ? -1 : 1);
 
@@ -319,7 +336,7 @@ export function kindLine(h: Json): string {
 // What an entry is called in a reconcile or on an account's page.
 export function entryTitle(e: Json): string {
   if (e.type === "income") return incomeKind(e.kind);
-  if (e.type === "moved") return movedTitle(e.moved, e.where); // a copy of a household's transfer
+  if (e.type === "moved") return copyTitle(e); // a copy of a household's entry
   if (e.type === "correction") return "Correction";
   if (e.type === "spend" || e.type === "refund") return e.headName ?? "A budget head";
   return e.moved < 0 ? `To ${e.toName ?? "an account"}` : `From ${e.fromName ?? "an account"}`;

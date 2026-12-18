@@ -17,6 +17,31 @@ export function copyId(umk: Bytes, household: Bytes, entry: Bytes, since: number
   return sodium.crypto_generichash(16, wire.concat(household, entry, wire.u64be(since)), wire.kdfDerive(umk, 1, "ib_copy_"));
 }
 
+// What your own device writes for a household into your books (protocol.md, D3): your Home head per currency, the
+// "Households" group and each month's share, from the household's ID and a label, so two of your devices write each once.
+export function homeId(umk: Bytes, household: Bytes, label: string): Bytes {
+  return sodium.crypto_generichash(16, wire.concat(household, new TextEncoder().encode(label)), wire.kdfDerive(umk, 1, "ib_home_"));
+}
+
+// A sealed alert: its text, signed with the sender's identity key, sealed to the recipient's notification key (D4).
+export function sealAlert(text: { title: string; body: string }, from: Bytes, to: Bytes, at: number, identitySk: Bytes, notifyPk: Bytes): Bytes {
+  const sig = sodium.crypto_sign_detached(wire.alertSigningInput(from, to, at, text.title, text.body), identitySk);
+  return sodium.crypto_box_seal(wire.encode({ v: 1, from, at, title: text.title, body: text.body, sig }), notifyPk);
+}
+
+// Its text, or null when it isn't to you, its sender is unknown (identityPk gives null) or the signature fails.
+export function openAlert(sealed: Bytes, notifySk: Bytes, me: Bytes, identityPk: (user: Bytes) => Bytes | null): { title: string; body: string; from: Bytes; at: number } | null {
+  try {
+    const x = wire.decode(sodium.crypto_box_seal_open(sealed, sodium.crypto_scalarmult_base(notifySk), notifySk));
+    const [from, at, title, body] = [x.from as Bytes, x.at as number, x.title as string, x.body as string];
+    const pk = x.v === 1 ? identityPk(from) : null;
+    if (!pk || !wire.verify(pk, wire.alertSigningInput(from, me, at, title, body), x.sig as Bytes)) return null;
+    return { title, body, from, at };
+  } catch {
+    return null;
+  }
+}
+
 export const random = (n: number) => sodium.randombytes_buf(n);
 
 export function aeadBox(key: Bytes, message: Bytes, ad: Bytes, nonce: Bytes = random(24)): Bytes {

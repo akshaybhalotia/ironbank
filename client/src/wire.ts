@@ -19,6 +19,7 @@ const PAIRING_KEY_LABEL = label("ironbank/pairing-key/v1");
 const PAIRING_MAC_LABEL = label("ironbank/pairing/v1");
 const REPLACE_KEYS_LABEL = label("ironbank/replace-keys/v1");
 const SNAPSHOT_LABEL = label("ironbank/snapshot/v1");
+const ALERT_LABEL = label("ironbank/alert/v1");
 const KEY_COMMITMENT_LABEL = label("ironbank/key-commitment/v1");
 
 export class WireError extends Error {}
@@ -193,6 +194,10 @@ export const keyCommitment = (workspaceId: Uint8Array, epoch: number, key: Uint8
 // blobHash is BLAKE2b-256 of the encrypted snapshot file.
 export const snapshotSigningInput = (workspaceId: Uint8Array, seq: number, epoch: number, blobHash: Uint8Array) =>
   concat(SNAPSHOT_LABEL, workspaceId, u64be(seq), u32be(epoch), blobHash);
+
+// What a sealed alert's sender signs: who it's from and to, when, and its text (protocol.md, Push notifications).
+export const alertSigningInput = (from: Uint8Array, to: Uint8Array, at: number, title: string, body: string) =>
+  concat(ALERT_LABEL, encode({ from, to, at, title, body }));
 
 export function verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean {
   try {

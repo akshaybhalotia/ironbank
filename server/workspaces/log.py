@@ -102,13 +102,15 @@ def _last_device_seq(workspace: Workspace, device_id: bytes) -> int:
     return row or 0
 
 
-def _sync_memberships(workspace: Workspace, state: projection.State):
+def _sync_memberships(workspace: Workspace, state: projection.State, bodies: list[dict]):
+    gone = {b["member"] if b["type"] == "remove" else b["signer"]: b["type"] for b in bodies if b["type"] in ("remove", "leave")}
     for user_bytes, member in state.members.items():
-        Membership.objects.update_or_create(
-            workspace=workspace,
-            user_id=uuid.UUID(bytes=user_bytes),
-            defaults={"role": member.role, "active": member.active},
-        )
+        defaults = {"role": member.role, "active": member.active}
+        if user_bytes in gone and not member.active:
+            defaults |= {"left_at": timezone.now(), "removed": gone[user_bytes] == "remove"}
+        elif member.active:
+            defaults |= {"left_at": None, "removed": False}
+        Membership.objects.update_or_create(workspace=workspace, user_id=uuid.UUID(bytes=user_bytes), defaults=defaults)
 
 
 def _side_effects(
@@ -290,7 +292,7 @@ def append(
         workspace.last_seq = seq
         workspace.save(update_fields=["last_seq"])
         if bodies:  # only control entries change membership
-            _sync_memberships(workspace, state)
+            _sync_memberships(workspace, state, bodies)
         _side_effects(workspace, before, state, bodies, device)
         # Members before and after: someone removed hears of it, someone admitted hears of it.
         told = {u for s in (before, state) for u, m in s.members.items() if m.active}

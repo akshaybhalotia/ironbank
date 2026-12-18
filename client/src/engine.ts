@@ -7,8 +7,9 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
-import { ENTRY_TYPES, INVITE_DAYS, LOAN_TYPES, RULES_VERSION, contentProblem, effects, headEffects, memberAccountClosed, owes } from "./content.ts";
-import { minorUnits, type Side } from "./money.ts";
+import { ENTRY_TYPES, HOME_KIND, INVITE_DAYS, LOAN_TYPES, RULES_VERSION, contentProblem, effects, headEffects, memberAccountClosed, owes } from "./content.ts";
+import { formatAmount, minorUnits, type Side } from "./money.ts";
+import { handing, shareMonths, type ShareHead, type ShareMonth } from "./home.ts";
 import { headMonths, incomeMonths, localDay, monthName, monthStart, nextStart, dayOf, type Flow, type HeadDef, type IncomeHead } from "./months.ts";
 
 const { sodium } = wire;
@@ -754,6 +755,84 @@ export class Engine {
   // --- notifications ---------------------------------------------------------------------------------------------
 
   // Recorded once each (by key), kept 90 days, read or unread on this device only. `at` is when it happened.
+  // Sealed alerts (answers 5b, 10, 15): to whoever owns an account a spend or refund you're sending names, sealed to their
+  // notification key and signed with your identity key, so the server learns only that one member alerted another.
+  private alertsFor(ws: Workspace, items: Pending[]): { to: Bytes; text: { title: string; body: string } }[] {
+    const ctx = ws.context();
+    const me = this.userHex;
+    const by = (ws.entity("profile", wire.fromHex(me))?.fields.name as string) ?? "A member";
+    const out: { to: Bytes; text: { title: string; body: string } }[] = [];
+    const seen = new Set<string>(); // one per entry: its edits sent together say it once
+    for (const p of items) {
+      if (!["spend", "refund", "transfer"].includes(p.entity_type) || seen.has(wire.hex(p.entity_id))) continue;
+      const e = ws.entity(p.entity_type, p.entity_id);
+      if (!e) continue;
+      seen.add(wire.hex(p.entity_id));
+      if (p.entity_type === "transfer") {
+        out.push(...this.transferAlerts(ws, e.fields, p.action, by));
+        continue;
+      }
+      const m = ctx.member(e.fields.account as Bytes);
+      if (!m || wire.hex(m.owner) === me) continue; // your own: no alert (10c)
+      const head = (ws.entity("head", e.fields.head as Bytes)?.fields.name as string) ?? "a budget head";
+      const yours = `your ${(m.fields.name as string) ?? "account"}`;
+      const amount = formatAmount(e.fields.amount as number, m.fields.currency as string, (m.fields.minor as number) ?? minorUnits(m.fields.currency as string));
+      const refund = p.entity_type === "refund";
+      const body = p.action === "create" ? (refund ? `${by} put ${amount} back on ${yours}, a refund for ${head}` : `${by} paid ${amount} for ${head} from ${yours}`)
+        : `${by} ${p.action === "delete" ? "deleted" : "changed"} ${head}, ${refund ? "refunded to" : "paid from"} ${yours}`;
+      out.push({ to: m.owner, text: { title: (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank", body } });
+    }
+    return out;
+  }
+
+  // A transfer with a member's account alerts its owner, unless it's you (answer 23b): "Partner moved ₹35,000.00 from
+  // your Savings to Joint savings". One between two members' accounts alerts each.
+  private transferAlerts(ws: Workspace, x: wire.Fields, action: string, by: string): { to: Bytes; text: { title: string; body: string } }[] {
+    const ctx = ws.context();
+    const title = (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank";
+    const out: { to: Bytes; text: { title: string; body: string } }[] = [];
+    for (const side of ["from", "to"] as const) {
+      const m = ctx.member(x[side] as Bytes);
+      if (!m || wire.hex(m.owner) === this.userHex || out.some((o) => wire.equal(o.to, m.owner))) continue;
+      const name = (a: Bytes) => (wire.equal(a, x[side] as Bytes) ? `your ${(m.fields.name as string) ?? "account"}` : (this.accountName(ws, a) ?? "an account"));
+      const route = `from ${name(x.from as Bytes)} to ${name(x.to as Bytes)}`;
+      const n = side === "to" ? ((x.amount_to as number) || (x.amount as number)) : (x.amount as number);
+      const amount = formatAmount(n, m.fields.currency as string, (m.fields.minor as number) ?? minorUnits(m.fields.currency as string));
+      const body = action === "create" ? `${by} moved ${amount} ${route}` : `${by} ${action === "delete" ? "deleted" : "changed"} the transfer ${route}`;
+      out.push({ to: m.owner, text: { title, body } });
+    }
+    return out;
+  }
+
+  // Once the changes are in the log (15c). Not again if this fails: your copy in their books still tells them.
+  private async sendAlerts(ws: Workspace, alerts: { to: Bytes; text: { title: string; body: string } }[]): Promise<void> {
+    if (!alerts.length) return;
+    const me = this.me();
+    const at = Date.now();
+    const reminders = alerts.flatMap(({ to, text }) => {
+      const cert = [...ws.state.devices.values()].filter((d) => d.userId === wire.hex(to) && !d.revoked).at(-1);
+      if (!cert) return [];
+      const sealed = f.sealAlert(text, me.userId, to, at, me.identitySk, cert.notifyPk);
+      return [{ id: uuid(f.random(16)), workspace_id: uuid(ws.id), recipient: uuid(to), sealed: wire.b64e(sealed), send_at: at }];
+    });
+    if (reminders.length) await this.post("reminders", { reminders }).catch(() => {});
+  }
+
+  // A sealed alert the service worker was sent, opened by this tab (15a b): its text, or null if it doesn't check out.
+  openAlert(sealed: string): Json | null {
+    const a = this.account;
+    if (!a?.notify_sk) return null;
+    const identityPk = (u: Bytes) => {
+      for (const ws of this.workspaces.values()) {
+        const m = ws.state.members.get(wire.hex(u));
+        if (m?.active) return m.identityPk;
+      }
+      return null;
+    };
+    const x = f.openAlert(wire.b64d(sealed), a.notify_sk, a.user_id, identityPk);
+    return x && { title: x.title, body: x.body };
+  }
+
   // A change that didn't count: kept for "needs attention", and told once in the notifications under key, if any.
   private recordAttention(ws: Workspace, a: Omit<Attention, "seq">, key: (id: number) => string | null): void {
     this.db.exec({
@@ -823,6 +902,7 @@ export class Engine {
         data.byIsUsername = !!data.byName && !ws.entity("profile", wire.fromHex(data.by)); // labelled, as above
       }
       if (ws && data.entity) data.entry = this.entryJson(ws, data.entityType, wire.fromHex(data.entity));
+      if (ws && r.kind === "paid-from" && data.entry) data.yours = this.yourSide(ws, data.entityType, wire.fromHex(data.entity), data.seq);
       if (ws && data.role) data.roleName = this.roleName(ws, data.role);
       return { id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data };
     });
@@ -986,7 +1066,8 @@ export class Engine {
         }
         if (notified != null) this.noteControl(ws, control, notified);
         for (const c of touched) {
-          if (notified != null && c.seq > notified) this.notify(`entry:${ws.hex}:${c.seq}`, c.action === "delete" ? "entry-deleted" : "entry-changed", ws.id, c.at, { entityType: c.type, entity: wire.hex(c.id), by: wire.hex(c.author), seq: c.seq });
+          const kind = c.paidFrom ? "paid-from" : c.action === "delete" ? "entry-deleted" : "entry-changed"; // paid-from: action says which
+          if (notified != null && c.seq > notified) this.notify(`entry:${ws.hex}:${c.seq}`, kind, ws.id, c.at, { entityType: c.type, entity: wire.hex(c.id), by: wire.hex(c.author), seq: c.seq, action: c.action });
         }
         this.db.exec({ sql: "update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?", bind: [ws.appliedSeq, ws.id] });
       } catch (e) {
@@ -1017,6 +1098,7 @@ export class Engine {
       if (!items.length) return;
       let seq = ws.lastDeviceSeq(me.deviceId);
       const entries = items.map((p) => ws.change(me, p, ++seq));
+      const alerts = ws.state.kind === "household" ? this.alertsFor(ws, items) : [];
       try {
         await this.post(`workspaces/${uuid(ws.id)}/log`, { entries });
       } catch (e) {
@@ -1032,6 +1114,7 @@ export class Engine {
         throw e;
       }
       await this.pull(ws); // sent: each leaves the outbox once the log holds it, so a pull that fails doesn't lose it
+      await this.sendAlerts(ws, alerts);
       return;
     }
   }
@@ -1296,10 +1379,18 @@ export class Engine {
     if (changes.stopped === true) await this.copyMoves(home);
   }
 
-  // Writes, changes and deletes the copies of a household's transfers with your accounts in your personal books, so they
-  // match it (D2). A copy that can't be written (its account closed) waits; the next sync tries again.
-  private copied = new Map<string, string>(); // per household: both logs' seqs at its last pass that changed nothing
+  // Your shares first, so your Home heads exist, then the copies, which come out of them (protocol.md, D2 and D3).
   private async copyMoves(home: Workspace): Promise<void> {
+    await this.copyShares(home);
+    await this.copyEntries(home);
+  }
+
+  // Writes, changes and deletes the copies of a household's transfers, spends and refunds with your accounts in your personal
+  // books, so they match it (D2). From version 9 each comes out of your Home head: in the account's currency, or else in the
+  // currency of the household's side, at its amount there. A copy that can't be written (its account closed) waits; the next
+  // sync tries again.
+  private copied = new Map<string, string>(); // per household: both logs' seqs at its last pass that changed nothing
+  private async copyEntries(home: Workspace): Promise<void> {
     const mine = home.profileAccounts(this.account!.user_id).map((x) => x.id as Bytes);
     const personal = this.personalHex();
     if (!mine.length || !personal) return;
@@ -1308,18 +1399,34 @@ export class Engine {
     if (this.copied.get(home.hex) === at) return;
     const umk = this.account!.umk!;
     const where = (home.entity("workspace", home.id)?.fields.name as string) ?? "A household";
+    const homeHead = (currency: string) => {
+      const id = f.homeId(umk, home.id, `head ${currency}`);
+      return ps.entity("head", id) && !ps.entity("head", id)!.deleted ? id : null;
+    };
     const want = new Map<string, { id: Bytes; fields: wire.Fields }>(); // by entry and account: a key replacement (D7) changes the UMK, not the copies
     for (const e of home.liveEntries()) {
-      if (e.type !== "transfer") continue;
+      if (e.type !== "transfer" && e.type !== "spend" && e.type !== "refund") continue;
       for (const [a, n] of effects(e.type, e.fields)) {
         if (!mine.some((m) => wire.equal(m, a))) continue;
-        const other = (wire.equal(a, e.fields.from as Bytes) ? e.fields.to : e.fields.from) as Bytes;
-        const by = home.creator("transfer", e.id)!.author;
+        const by = home.creator(e.type, e.id)!.author;
         const byName = home.entity("profile", by)?.fields.name as string | undefined;
-        want.set(`${wire.hex(e.id)}:${wire.hex(a)}`, { id: f.copyId(umk, home.id, e.id, this.namedSince(home, e.id, a)), fields: {
-          account: a, amount: n, date: e.fields.date, household: home.id, entry: e.id, where, other: this.accountName(home, other) ?? "An account", recorded_by: by,
-          ...(byName ? { recorded_by_name: byName } : {}),
-        } });
+        const currency = this.accountCurrency(home, a);
+        const fields: wire.Fields = { account: a, amount: n, date: e.fields.date, household: home.id, entry: e.id, where, recorded_by: by, kind: e.type, ...(byName ? { recorded_by_name: byName } : {}) };
+        let head = currency ? homeHead(currency) : null;
+        let there = 0; // the household's side, in its own currency, when your Home head is in that one
+        if (e.type === "transfer") {
+          const other = (wire.equal(a, e.fields.from as Bytes) ? e.fields.to : e.fields.from) as Bytes;
+          fields.other = this.accountName(home, other) ?? "An account";
+          const otherCurrency = this.accountCurrency(home, other);
+          if (!head && otherCurrency) [head, there] = [homeHead(otherCurrency), wire.equal(other, e.fields.to as Bytes) ? ((e.fields.amount_to as number) || (e.fields.amount as number)) : (e.fields.amount as number)];
+        } else {
+          const h = home.entity("head", e.fields.head as Bytes)?.fields;
+          fields.other = fields.spent_on = (h?.name as string) ?? "A budget head";
+          if (!head && h) [head, there] = [homeHead(h.currency as string), (e.fields.amount_head as number) || 0];
+        }
+        if (head) fields.head = head;
+        if (head && there) fields.amount_head = there;
+        want.set(`${wire.hex(e.id)}:${wire.hex(a)}`, { id: f.copyId(umk, home.id, e.id, this.namedSince(home, e.type, e.id, a)), fields });
       }
     }
     let wrote = false;
@@ -1344,7 +1451,9 @@ export class Engine {
         continue;
       }
       const same = (x: wire.Value, y: wire.Value) => (x instanceof Uint8Array && y instanceof Uint8Array ? wire.equal(x, y) : x === y);
-      const diff = Object.fromEntries(Object.entries(w.fields).filter(([n, v]) => !["account", "household", "entry"].includes(n) && !same(c.fields[n], v)));
+      // A copy written before version 9 keeps having no kind: it's fixed once written.
+      const diff = Object.fromEntries(Object.entries(w.fields).filter(([n, v]) => !["account", "household", "entry", "kind"].includes(n) && !same(c.fields[n], v)));
+      if (c.fields.head && !w.fields.head) Object.assign(diff, { amount_head: 0 }); // a field stays once set: its Home head can't go, its second amount can
       if (Object.keys(diff).length) await put(c.id, "update", diff);
     }
     for (const w of want.values()) if (!unsent.has(wire.hex(w.id)) && !ps.existing("moved", w.id).exists) await put(w.id, "create", w.fields);
@@ -1352,17 +1461,124 @@ export class Engine {
     if (wrote) await this.sync(personal).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
   }
 
-  // The seq of the change from which a household transfer has named this account, replaying its changes.
-  private namedSince(home: Workspace, entry: Bytes, account: Bytes): number {
+  // For "paid from your account" (10, 23): which of yours an entry named, as it stood at seq (a delete: just before), by its
+  // own name, and its amount on your side.
+  private yourSide(ws: Workspace, type: string, id: Bytes, seq: number): Json | null {
+    const x = ws.fieldsAt(type, id, ws.applied(type, id).some((c) => c.seq === seq && c.action === "delete") ? seq - 1 : seq).fields;
+    for (const k of ["account", "from", "to"]) {
+      const m = x[k] instanceof Uint8Array ? ws.context().member(x[k] as Bytes) : null;
+      if (!m || wire.hex(m.owner) !== this.userHex) continue;
+      const amount = k === "to" ? ((x.amount_to as number) || (x.amount as number)) : (x.amount as number);
+      const other = k === "from" ? x.to : k === "to" ? x.from : null;
+      return { id: wire.hex(x[k] as Bytes), side: k, name: m.fields.name, currency: m.fields.currency, minor: m.fields.minor, amount,
+        head: x.head ? ((ws.entity("head", x.head as Bytes)?.fields.name as string) ?? null) : null, other: other ? this.accountName(ws, other as Bytes) : null };
+    }
+    return null;
+  }
+
+  // An account's currency, the household's own or a member's.
+  private accountCurrency(ws: Workspace, id: Bytes): string | null {
+    return (ws.entity("account", id)?.fields.currency as string) ?? (ws.context().member(id)?.fields.currency as string) ?? null;
+  }
+
+  // The seq of the change from which a household entry has named this account, replaying its changes.
+  private namedSince(home: Workspace, type: string, entry: Bytes, account: Bytes): number {
     let fields: wire.Fields = {};
     let since = 0;
-    const names = (x: wire.Fields) => !!x.from && effects("transfer", x).some(([a]) => wire.equal(a, account));
-    for (const c of home.applied("transfer", entry)) {
+    const names = (x: wire.Fields) => effects(type, x).some(([a]) => a !== undefined && wire.equal(a, account));
+    for (const c of home.applied(type, entry)) {
       const was = names(fields);
       fields = { ...fields, ...c.fields };
       if (!was && names(fields)) since = c.seq;
     }
     return since;
+  }
+
+  // Each member's share of a household's budget heads, by month and currency, to this month (home.ts). With no ratio, the
+  // member who made the household has the lot, until an earner sets one (build.md, Months).
+  private homeShares(home: Workspace, today: string): { shares: ShareMonth[]; day: number; main: string | null; members: string[] } {
+    const w = home.entity("workspace", home.id)?.fields ?? {};
+    const day = (w.month_day as number) ?? 1;
+    const main = (w.currency as string) ?? null;
+    const flows = this.headFlows(home);
+    const members = [...home.state.members].filter(([, m]) => m.active).map(([u]) => u);
+    const parts = (x: unknown) => ((x ?? []) as wire.Fields[]).map((p) => ({ member: wire.hex(p.member as Bytes), part: p.part as number }));
+    const heads = home.entities("head").filter((h) => h.fields.kind !== HOME_KIND).map(({ id, fields: h }): ShareHead => {
+      const base = ((h.kind === "target" ? h.target : h.amount) as number) || 1;
+      const months = headMonths(h as unknown as HeadDef, flows.get(wire.hex(id)) ?? [], day, today).filter((m) => m.state !== "ahead");
+      return {
+        name: h.name as string, currency: h.currency as string, shares: parts(h.shares),
+        reshared: ((h.reshared ?? []) as wire.Fields[]).map((r) => ({ from: r.from as string, shares: parts(r.shares) })),
+        months: months.map((m) => ({ start: m.start, given: m.given })),
+        inMain: h.currency === main ? undefined : (n) => (h.amount_main ? Math.round((n * (h.amount_main as number)) / base) : 0),
+      };
+    });
+    const ratio = ((w.ratio ?? []) as wire.Fields[]).map((r) => ({ from: r.from as string, shares: parts(r.shares) }));
+    const first = [...home.state.members.keys()][0] ?? null;
+    return { shares: shareMonths(heads, ratio, day, first), day, main, members };
+  }
+
+  // Your Home head per currency, in a "Households" group, and your share of each month, kept in step with the household
+  // (D3; build.md, Your Home head). Each with an id from the household, so your devices write it once.
+  private shared = new Map<string, string>();
+  private async copyShares(home: Workspace): Promise<void> {
+    const personal = this.personalHex();
+    if (!personal) return;
+    const ps = await this.open(personal);
+    const today = localDay();
+    const at = `${home.appliedSeq}:${ps.appliedSeq}:${today}`;
+    if (this.shared.get(home.hex) === at) return;
+    const umk = this.account!.umk!;
+    const all = this.homeShares(home, today);
+    const myMain = ps.entity("workspace", ps.id)?.fields.currency as string | undefined;
+    const mine = all.shares.flatMap((m) => {
+      const s = m.byMember.get(this.userHex);
+      // In your main currency too, at Home's rate, when Home's main currency is yours (8b, 19b).
+      const main = m.currency !== myMain && all.main === myMain ? { amount_main: s?.main ?? 0 } : {};
+      return s ? [{ start: m.start, currency: m.currency, amount: s.amount, heads: s.heads, ...main }] : [];
+    });
+    const unsent = new Set(this.db.selectObjects("select entity_id from outbox where workspace_id = ?", [ps.id]).map((r) => wire.hex(r.entity_id as Bytes)));
+    const known = (type: string, id: Bytes) => unsent.has(wire.hex(id)) || ps.existing(type, id).exists;
+    let [wrote, failed] = [false, false];
+    const put = async (type: string, id: Bytes, action: "create" | "update" | "delete", fields: wire.Fields) => {
+      try {
+        await this.write(personal, type, id, action, fields, false);
+        unsent.add(wire.hex(id));
+        wrote = true;
+      } catch {
+        failed = true; // tried again on the next sync
+      }
+    };
+    const where = (home.entity("workspace", home.id)?.fields.name as string) ?? "A household";
+    const group = f.homeId(umk, new Uint8Array(16), "group households");
+    const heads = new Map<string, Bytes>();
+    for (const currency of new Set(mine.map((x) => x.currency))) {
+      const id = f.homeId(umk, home.id, `head ${currency}`);
+      heads.set(currency, id);
+      if (known("head", id)) continue;
+      if (!known("group", group)) await put("group", group, "create", { name: "Households", colour: "neutral" });
+      await put("head", id, "create", {
+        name: where, group, currency, minor: minorUnits(currency), kind: HOME_KIND, household: home.id,
+        from: mine.find((x) => x.currency === currency)!.start,
+      });
+    }
+    const want = new Map<string, wire.Fields>();
+    for (const { start, currency, ...x } of mine) want.set(wire.hex(f.homeId(umk, home.id, `share ${start} ${currency}`)), { head: heads.get(currency)!, month: start, ...x } as wire.Fields);
+    const ours = new Set([...ps.entities("head")].filter((h) => h.fields.kind === HOME_KIND && wire.equal(h.fields.household as Bytes, home.id)).map((h) => wire.hex(h.id)));
+    for (const c of ps.entities("share")) {
+      if (!ours.has(wire.hex(c.fields.head as Bytes)) || unsent.has(wire.hex(c.id))) continue;
+      const w = want.get(wire.hex(c.id));
+      want.delete(wire.hex(c.id));
+      if (!w) await put("share", c.id, "delete", {});
+      else {
+        const diff = Object.fromEntries(Object.entries(w).filter(([k, v]) => k !== "head" && k !== "month" && wire.encode({ v: c.fields[k] }).join() !== wire.encode({ v }).join()));
+        if (c.fields.amount_main !== undefined && w.amount_main === undefined) diff.amount_main = 0; // a field stays once set
+        if (Object.keys(diff).length) await put("share", c.id, "update", diff);
+      }
+    }
+    for (const [k, w] of want) if (!known("share", wire.fromHex(k))) await put("share", wire.fromHex(k), "create", w);
+    if (!wrote && !failed) this.shared.set(home.hex, at);
+    if (wrote) await this.sync(personal).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
   }
 
   reopenAccount(hex: string, id: string): Promise<void> {
@@ -1495,6 +1711,18 @@ export class Engine {
     await this.write(hex, "workspace", ws.id, "update", { ratio: [...ratio, { from, shares: sharesIn(shares) }] });
   }
 
+  // After someone joins or leaves (answers 6c, 11): Home's ratio from the next month, if it's asked, then each budget head
+  // with its own shares, from the same month. heads: [{id, shares}], shares as setRatio's.
+  async setShares(hex: string, from: string, shares: wire.Fields[] | null, heads: { id: string; shares: wire.Fields[] }[]): Promise<void> {
+    this.needOnline();
+    if (shares) await this.setRatio(hex, from, shares);
+    const ws = await this.open(hex);
+    for (const h of heads) {
+      const was = (ws.entity("head", wire.fromHex(h.id))?.fields.reshared ?? []) as wire.Fields[];
+      await this.write(hex, "head", wire.fromHex(h.id), "update", { reshared: [...was, { from, shares: sharesIn(h.shares) }] });
+    }
+  }
+
   // Budget: groups with their heads, oldest first, each head with its months (months.ts) and what it has, in its own units.
   // Books' sum per currency: what the accounts hold (each loan from the day it was added: 1a), the heads, and what's left.
   // Targets waiting for an answer, oldest month first, then in the Budget's order.
@@ -1509,6 +1737,8 @@ export class Engine {
       const now = months.findLast((m) => m.start <= today) ?? months[0];
       return { id: wire.hex(id), ...headOut(fields), months, month: now, balance: months.at(-1)!.left, used: flows.has(wire.hex(id)) };
     });
+    for (const h of heads) if (h.kind === HOME_KIND) Object.assign(h, await this.homeHeadView(ws, h, today));
+    const household = ws.state.kind === "household" ? this.homeCheck(ws, today) : null;
     const sums: Json = {};
     const sum = (c: string) => (sums[c] ??= { inAccounts: 0, heads: 0, notYetGiven: 0, loans: false });
     const moved = new Map<string, number>();
@@ -1529,7 +1759,9 @@ export class Engine {
     const recent = [...new Set(made.filter(({ c }) => !c || wire.hex(c.author) === this.userHex).sort((a, b) => (b.c?.seq ?? Infinity) - (a.c?.seq ?? Infinity)).map((x) => x.head))];
     const start = monthStart(today, day);
     return {
-      groups, heads, sums, recent, waiting, monthDay: w.month_day ?? null, income: this.income(ws, heads as IncomeHead[], day, today),
+      groups, heads, sums, recent, waiting, monthDay: w.month_day ?? null,
+      income: this.income(ws, heads as IncomeHead[], day, today, household?.forIncome), // your Home head's share counts as given (8a)
+      home: household ? { month: household.month, ask: household.ask } : null,
       month: w.month_day ? { start, name: monthName(start, day), next: monthName(nextStart(start, day), day), ...dayOf(today, day) } : null,
       ratio: ((w.ratio ?? []) as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })),
     };
@@ -1537,20 +1769,113 @@ export class Engine {
 
   // Your own books' income check (build.md, Income), once expected income is set: this month's figures, and each ended month
   // whose leftover (what came in less what budget heads got) is above zero and has no account yet, oldest first.
-  private income(ws: Workspace, heads: IncomeHead[], day: number, today: string): Json | null {
+  // A household's (answer 7c): expected income is what members are expected to hand over, and what came in counts what
+  // they handed over as well as its income.
+  private income(ws: Workspace, heads: IncomeHead[], day: number, today: string, home?: HomeIncome): Json | null {
     const w = ws.entity("workspace", ws.id)?.fields ?? {};
-    const expected = (w.expected ?? []) as { from: string; amount: number }[];
+    const expected = home?.expected ?? ((w.expected ?? []) as { from: string; amount: number }[]);
     const main = w.currency as string | undefined;
     if (!expected.length || !main) return null;
     const inMain = (currency: unknown, x: wire.Fields) => (currency === main ? (x.amount as number) : ((x.amount_main as number) ?? 0));
     const moves = ws.entities("move").filter(({ fields: m }) => !m.from !== !m.to).map(({ fields: m }) =>
       ({ date: m.date as string, n: (m.to ? 1 : -1) * inMain(ws.entity("head", (m.to ?? m.from) as Bytes)?.fields.currency, m) }));
-    const came = ws.liveEntries().filter((e) => e.type === "income").map((e) => ({ date: e.fields.date as string, n: inMain(ws.entity("account", e.fields.account as Bytes)?.fields.currency, e.fields) }));
+    const came = ws.liveEntries().filter((e) => e.type === "income").map((e) => ({ date: e.fields.date as string, n: inMain(ws.entity("account", e.fields.account as Bytes)?.fields.currency, e.fields) }))
+      .concat(home?.came ?? []);
     const months = incomeMonths(expected, main, heads, moves, came, day, today);
     const answered = new Set(ws.entities("leftover").map((l) => l.fields.month as string));
     const now = monthStart(today, day);
     const waiting = months.filter((m) => m.start < now && m.cameIn > m.given && !answered.has(m.start)).map((m) => ({ start: m.start, name: m.name, amount: m.cameIn - m.given }));
     return months.length ? { currency: main, from: expected[0].from, month: months.at(-1)!, waiting } : null; // none: set from a month ahead of this clock
+  }
+
+  // Your Home head (build.md, Your Home head): its household, your part when every one of its heads follows its ratio,
+  // this month's share by head, and whether you've left it.
+  private async homeHeadView(ws: Workspace, h: Json, today: string): Promise<Json> {
+    const share = ws.entities("share").filter((x) => wire.hex(x.fields.head as Bytes) === h.id && (x.fields.month as string) <= today)
+      .sort((a, b) => (a.fields.month as string).localeCompare(b.fields.month as string)).at(-1)?.fields;
+    // left: when you left or were removed, as the server tells you alone (answer 24); null while you're a member.
+    const gone = ((this.lastMe?.left ?? []) as Json[]).find((x) => wire.hex(f.uuidBytes(x.id)) === h.household);
+    const out: Json = { share: share ? { month: share.month, amount: share.amount, heads: share.heads } : null, part: null, left: gone ? { at: gone.at, removed: gone.removed } : null };
+    if (gone || this.workspaceStatus(h.household) !== "ok") return out;
+    const home = await this.open(h.household);
+    const w = home.entity("workspace", home.id)?.fields ?? {};
+    const own = home.entities("head").some((x) => ((x.fields.shares ?? []) as unknown[]).length);
+    const ratio = (w.ratio ?? []) as wire.Fields[];
+    const end = nextStart(monthStart(today, (w.month_day as number) ?? 1), (w.month_day as number) ?? 1);
+    const now = ratio.findLast((r) => (r.from as string) < end) ?? ratio[0];
+    if (!own) out.part = now ? (((now.shares as wire.Fields[]).find((x) => wire.hex(x.member as Bytes) === this.userHex)?.part as number) ?? 0) : 10_000;
+    return out;
+  }
+
+  // What members handed a household (build.md, Home's income check), in its main currency, signed as given: transfers from
+  // an account a member lets it use, its spends and refunds paid from one, and its income marked as theirs. kind: what it was.
+  private handedOver(ws: Workspace, main: string | null): { date: string; member: string; n: number; kind: string }[] {
+    const ctx = ws.context();
+    const currencyOf = (a: Bytes) => this.accountCurrency(ws, a);
+    const out: { date: string; member: string; n: number; kind: string }[] = [];
+    for (const e of ws.liveEntries()) {
+      const date = e.fields.date as string;
+      if (e.type === "transfer") {
+        const [[a, na], [b, nb]] = effects("transfer", e.fields);
+        for (const [mine, theirs, nTheirs, nMine] of [[a, b, nb, na], [b, a, na, nb]] as [Bytes, Bytes, number, number][]) {
+          const m = ctx.member(mine);
+          if (!m || ctx.member(theirs)) continue;
+          const n = currencyOf(theirs) === main ? nTheirs : currencyOf(mine) === main ? -nMine : 0;
+          if (n) out.push({ date, member: wire.hex(m.owner), n, kind: "transfer" });
+        }
+      } else if (e.type === "spend" || e.type === "refund") {
+        const m = ctx.member(e.fields.account as Bytes);
+        if (!m) continue;
+        const head = ws.entity("head", e.fields.head as Bytes)?.fields;
+        const n = currencyOf(e.fields.account as Bytes) === main ? (e.fields.amount as number) : head?.currency === main ? ((e.fields.amount_head as number) ?? 0) : 0;
+        if (n) out.push({ date, member: wire.hex(m.owner), n: e.type === "spend" ? n : -n, kind: e.type });
+      } else if (e.type === "income" && e.fields.whose) {
+        const n = currencyOf(e.fields.account as Bytes) === main ? (e.fields.amount as number) : ((e.fields.amount_main as number) ?? 0);
+        if (n) out.push({ date, member: wire.hex(e.fields.whose as Bytes), n, kind: "income" });
+      }
+    }
+    return out;
+  }
+
+  // A household's check (answers 7b, 7c, 7d and 12): each member's share this month, what they've handed over, what's carried
+  // and what's to go; the figures its own income check uses; and the ratio question when members have changed.
+  private homeCheck(ws: Workspace, today: string): { month: Json; ask: Json | null; forIncome: HomeIncome } {
+    const { shares, day, main, members } = this.homeShares(ws, today);
+    const handed = this.handedOver(ws, main);
+    const h = handing(shares, handed, members, day, today);
+    const name = (u: string) => (ws.entity("profile", wire.fromHex(u))?.fields.name as string) ?? null;
+    const expected = new Map<string, number>();
+    for (const m of shares) for (const s of m.byMember.values()) expected.set(m.start, (expected.get(m.start) ?? 0) + s.main);
+    return {
+      month: { start: h.start, name: h.name, members: h.byMember.map((x) => ({ ...x, name: name(x.member), left: !members.includes(x.member), me: x.member === this.userHex })) },
+      ask: this.ratioAsk(ws, today, members),
+      forIncome: {
+        expected: [...expected].sort(([a], [b]) => a.localeCompare(b)).map(([from, amount]) => ({ from, amount })),
+        came: handed.filter((x) => x.kind !== "income").map((x) => ({ date: x.date, n: x.n })), // income is counted already
+      },
+    };
+  }
+
+  // When someone has joined or left since the ratio that applies now, earners are asked for the next month's (answers 6a,
+  // 6b, 6c, 11): Home's ratio, and each budget head with its own shares that no longer covers every member.
+  private ratioAsk(ws: Workspace, today: string, members: string[]): Json | null {
+    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const heads = ws.entities("head").filter((x) => x.fields.kind !== HOME_KIND);
+    if (!heads.length) return null;
+    const day = (w.month_day as number) ?? 1;
+    const same = (list: string[]) => list.length === members.length && list.every((m) => members.includes(m));
+    const ratio = (w.ratio ?? []) as wire.Fields[];
+    const now = ratio.length ? sharesOut(ratio.at(-1)!.shares as wire.Fields[]) : [{ member: [...ws.state.members.keys()][0], part: 10_000 }];
+    const inRatio = now.map((x) => x.member as string);
+    const own = heads.filter((x) => ((x.fields.shares ?? []) as unknown[]).length).map(({ id, fields: x }) => {
+      const latest = ((x.reshared ?? []) as wire.Fields[]).at(-1)?.shares ?? x.shares;
+      return { id: wire.hex(id), name: x.name, shares: sharesOut(latest as wire.Fields[]) };
+    }).filter((x) => !same(x.shares.map((y) => y.member as string)));
+    if (same(inRatio) && !own.length) return null;
+    return {
+      from: nextStart(monthStart(today, day), day), until: now, heads: own,
+      joined: members.filter((m) => !inRatio.includes(m)), left: inRatio.filter((m) => !members.includes(m)),
+    };
   }
 
   // What each live spend, refund and move adds to its heads, on its date, by head.
@@ -1562,6 +1887,11 @@ export class Engine {
         if (!flows.has(k)) flows.set(k, []);
         flows.get(k)!.push({ date: e.fields.date as string, type: e.type, n });
       }
+    }
+    for (const { fields: x } of ws.entities("share")) { // a Home head's month money (version 9)
+      const k = wire.hex(x.head as Bytes);
+      if (!flows.has(k)) flows.set(k, []);
+      flows.get(k)!.push({ date: x.month as string, type: "share", n: x.amount as number, ...(x.amount_main === undefined ? {} : { main: x.amount_main as number }) });
     }
     return flows;
   }
@@ -1976,11 +2306,15 @@ const OFFLINE = ["spend", "refund"];
 
 // Ids in entries' fields: hex from the screens, bytes in the log.
 const ID_FIELDS = ["from", "to", "account", "whose", "head", "group"];
+type HomeIncome = { expected: { from: string; amount: number }[]; came: { date: string; n: number }[] };
 const sharesIn = (x: wire.Fields[]) => x.map((s) => ({ member: wire.fromHex(s.member as string), part: s.part }));
 const sharesOut = (x: wire.Fields[]) => x.map((s) => ({ member: wire.hex(s.member as Bytes), part: s.part }));
 // A head's from is the day it was added, not a move's head.
 const headIn = ({ from, ...h }: wire.Fields): wire.Fields => ({ ...idsIn(h), ...(from === undefined ? {} : { from }), ...(h.shares ? { shares: sharesIn(h.shares as wire.Fields[]) } : {}) });
-const headOut = (h: wire.Fields): Json => ({ ...idsOut(h), ...(h.shares ? { shares: sharesOut(h.shares as wire.Fields[]) } : {}) });
+const headOut = (h: wire.Fields): Json => ({
+  ...idsOut(h), ...(h.shares ? { shares: sharesOut(h.shares as wire.Fields[]) } : {}),
+  ...(h.reshared ? { reshared: (h.reshared as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })) } : {}),
+});
 const idsIn = (x: wire.Fields): wire.Fields => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, ID_FIELDS.includes(k) ? wire.fromHex(v as string) : v]));
 const idsOut = (x: wire.Fields): Json => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v instanceof Uint8Array ? wire.hex(v) : v]));
 function entryType(type: string): string {

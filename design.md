@@ -200,6 +200,9 @@ The gallery shows each in every state, with its HTML.
 | Month line | `.sum-line` under the Budget's title: what's left of the monthly heads per currency, with `.amt`, and "Day 16 of 31" | The month so far | A head's own figure |
 | A target's question | `.panel.asking`, in place of the screen, with `.list.kinds` of the choices and the "Signed in as" line; the side links and tabs go, the switcher stays | An earner answering a target reached or past its month | Anything that can wait (use a notice) |
 | Shares | `.split`, one box per member with their part and `.amt` | A budget head's month, by member | Amounts that aren't split |
+| Your Home head's row | `a.bhead` with `.what`, `.amt` and `.kind`, and no bar: "₹2,760.00 to hand over", "₹500.00 more than your share" in plain ink, or "All handed over", over "Your 60%" | Your share of a household, in your own Budget's "Households" group | Budget heads with a month's amount |
+| Members' lines | `.group` of `.kv.member`: the member, their share under it in `.meta` ("60%, of ₹38,100.00", or what's carried from before), and what they've handed over; a summary `.help` under it | Home's check: "Handed to Home this month" | Amounts that aren't a member's |
+| The ratio question | `.panel.asking`, in place of the screen like a target's question, with a `.group` of each member's percentage, "Until then, …" and "Save from January" | An earner setting the shares after someone joins or leaves | Setting the first ratio (use the sheet) |
 | Picking | `button.field` for a field that opens a list; `.pick` rows; `.chips .chip` for a chip that opens more | A group or a budget head | A few fixed choices (use chips) |
 | Big amount | `.big-amt`, with `.big-sub` for a word after it ("left") | An account's balance on its page | Rows |
 | Back link | `a.back`, with the back icon | A page under a tab, back to the tab's screen | The tabs themselves |
