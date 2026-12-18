@@ -1176,6 +1176,6 @@ Heads in groups, spends and refunds, months, income, Home's shares, long-term mo
 - the typecheck of the app;
 - 133 unit tests in 15 files, all passing: content rules version 8 (expected income set once, the main currency fixed, the amounts in the main currency, leftovers), the income check's months (heads in two currencies, moves, what came in, a month before it was set), its wording, and the titles of changes that didn't count. The 54 engine and lying-server tests need the server, so they run in CI.
 
-**Not yet verified:**
-- in CI: lint; the engine test for income, with a leftover answered offline and a second answer refused; and the browser test for income, from setting it to a leftover answered next month;
-- on a real phone: the check, and the leftovers' sheet.
+**Verified in CI,** on the pull request's last head (a56c97d): lint; the engine test for income, with a leftover answered offline and a second answer refused; and the browser test for income, from setting it to a leftover answered next month.
+
+**Not yet verified:** on a real phone, the check and the leftovers' sheet.
