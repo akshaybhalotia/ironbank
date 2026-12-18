@@ -1,6 +1,6 @@
 // What the screens say and check, as plain functions with no page or engine behind them, so unit tests can run them
 // in Node: wording for codes and dates, the recovery-code check, role descriptions, and device names.
-import { formatAmount } from "../money.ts";
+import { currencyName, formatAmount } from "../money.ts";
 import { localDay, monthStart, namedStart } from "../months.ts";
 
 export type Json = Record<string, any>;
@@ -110,7 +110,7 @@ const PROBLEMS: Record<string, string> = {
 export const problemLine = (seq: number, verdict: string): string => `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
 // One of your changes that didn't count: what it was, and why.
-const ENTITIES: Record<string, string> = { workspace: "the household's name", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move" };
+const ENTITIES: Record<string, string> = { workspace: "the name", leftover: "a month's leftover", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move" };
 const WHY: Record<string, string> = {
   not_allowed: "Your role no longer allows this",
   no_such_entity: "It was deleted on another device first",
@@ -136,7 +136,14 @@ const WHY: Record<string, string> = {
   unreadable: "It couldn't be read",
 };
 
+// A change to the workspace's record is named by the setting it changed.
+const SETTINGS: [field: string, name: (workspace: string) => string][] = [
+  ["expected", () => "your expected income"], ["ratio", (w) => `${w}'s ratio`], ["month_day", () => "the month's day"], ["currency", () => "the main currency"], ["name", () => "the name"],
+];
+
 export function changeTitle(a: Json, workspace: string): string {
+  const setting = a.entity_type === "workspace" ? SETTINGS.find(([k]) => (a.fields ?? []).includes(k)) : undefined;
+  if (setting) return `An edit to ${setting[1](workspace)} in ${workspace}`;
   const thing = ENTITIES[a.entity_type] ?? `a ${a.entity_type ?? "change"}`;
   const how = a.action === "update" ? `An edit to ${thing}` : a.action === "delete" ? `Deleting ${thing}` : thing.charAt(0).toUpperCase() + thing.slice(1);
   return `${how} in ${workspace}`;
@@ -209,6 +216,17 @@ export const owedSign = (a: Json): 1 | -1 => (a.side === "owed" ? -1 : 1);
 // "2026-12-01", a day without a time, as "1 Dec".
 export const isoDay = (iso: string, now = Date.now()): string => day(new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getTime(), now);
 export const todayIso = localDay;
+
+// The days something came in: "1 and 15 Dec", or "28 Dec and 3 Jan" across two calendar months.
+const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" });
+export function daysWord(days: string[], now = Date.now()): string {
+  const said = days.map((d) => isoDay(d, now));
+  const tail = (s: string) => s.slice(s.indexOf(" "));
+  return said.every((s) => tail(s) === tail(said[0])) ? LIST.format(said.map((s) => s.slice(0, s.indexOf(" ")))) + tail(said[0]) : LIST.format(said);
+}
+
+// A second amount's label, for something in another currency than the workspace's main one: "In Indian rupees".
+export const inMain = (main: string): string => `In ${currencyName(main, true)}`;
 
 // How well text matches what someone typed, as search ranks it: 0 exact, 1 a word starts with it, 2 it's inside, else
 // null. Case doesn't count; accents and vowel signs do.

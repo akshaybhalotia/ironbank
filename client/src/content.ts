@@ -6,7 +6,7 @@ import { encode, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
 import { monthStart, namedStart } from "./months.ts";
 
-export const RULES_VERSION = 7;
+export const RULES_VERSION = 8;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -79,6 +79,10 @@ const shares: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
 const ratio: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
   && v.every((x) => isMap(x) && Object.keys(x).length === 2 && date(x.from, rules) && shares(x.shares, rules) && (x.shares as Value[]).length > 0)
   && v.every((x, i) => i === 0 || ((x as Fields).from as string) > ((v[i - 1] as Fields).from as string));
+// Expected income (version 8): an amount in the main currency each month from a month's first day, the days in order. Only added to.
+const expected: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
+  && v.every((x) => isMap(x) && Object.keys(x).length === 2 && date(x.from, rules) && positive(x.amount, rules))
+  && v.every((x, i) => i === 0 || ((x as Fields).from as string) > ((v[i - 1] as Fields).from as string));
 // A target's choices, when it's reached or its month passes short (build.md, Targets' choices): month is the first day of the month
 // each was asked for; raise has a new target, and may have a new month; more_time has a new month.
 export const CHOICES = ["pause", "raise", "stop", "rest", "more_time"];
@@ -113,10 +117,11 @@ export type Context = {
   head(id: Bytes): { fields: Fields; deleted: boolean } | null;
   headUsed(id: Bytes): boolean; // a live spend, refund or move names it
   groupHasHeads(id: Bytes): boolean; // a live budget head is in it
+  leftover(month: string): boolean; // version 8: a month's leftover already has its account
 };
 const NO_CONTEXT: Context = {
   account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null, members: () => [], workspace: () => null,
-  group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false,
+  group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false, leftover: () => false,
 };
 
 type EntityRule = {
@@ -125,7 +130,7 @@ type EntityRule = {
   deletable: boolean;
   entityIdIs?: "workspace"; // the entity id must be the workspace's own id
   // On the entity as a change leaves it (now; null once deleted) and as it found it (was; null on create).
-  check?: (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields) => string | null;
+  check?: (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields, rules: number) => string | null;
 };
 
 // Entries: what moves an account's balance, each one covered by effects(). Of them, those a member adds by hand: someone
@@ -201,6 +206,14 @@ const onHead = (type: string) => (now: Fields | null, was: Fields | null, id: By
   return !same && !second ? "missing_field" : null;
 };
 
+// Version 8: an amount in another currency than the workspace's main one also says what it is in the main one (0: none).
+const mainAmount = (currency: Value, now: Fields, ctx: Context, rules: number): string | null => {
+  if (rules < 8) return null;
+  const main = ctx.workspace()?.currency;
+  const [need, has] = [main !== undefined && currency !== main, ((now.amount_main as number) ?? 0) > 0];
+  return need && !has ? "missing_field" : !need && has ? "bad_field" : null;
+};
+
 const ON_HEAD: Record<string, Field> = {
   account: { rule: ref },
   head: { rule: ref },
@@ -226,12 +239,22 @@ const ENTITIES: Record<string, EntityRule> = {
       currency: { rule: currency, since: 2, optional: true },
       month_day: { rule: whole(1, 31), since: 7, optional: true, once: true }, // a month without it starts on its last day
       ratio: { rule: ratio, since: 7, optional: true },
+      expected: { rule: expected, since: 8, optional: true },
     },
     deletable: false,
     entityIdIs: "workspace",
-    // The ratio's earlier days stay as they were; a new one is shared by everyone who's a member.
-    check: (w, was, _id, ctx, sent) => {
-      if (!w || !("ratio" in sent)) return null;
+    // The ratio's earlier days stay as they were; a new one is shared by everyone who's a member. From version 8 the main
+    // currency stays once set, and expected income is set once, from a month's first day, once the month's day and currency are.
+    check: (w, was, _id, ctx, sent, rules) => {
+      if (!w) return null;
+      if (rules >= 8 && "currency" in sent && was?.currency !== undefined && sent.currency !== was.currency) return "already_set";
+      if ("expected" in sent) {
+        const [before, now] = [(was?.expected ?? []) as Fields[], w.expected as Fields[]];
+        if (now.length !== 1 || before.length) return "already_set";
+        if (w.month_day === undefined || w.currency === undefined) return "missing_field";
+        if (monthStart(now[0].from as string, w.month_day as number) !== now[0].from) return "bad_field";
+      }
+      if (!("ratio" in sent)) return null;
       const before = (was?.ratio ?? []) as Fields[];
       const now = w.ratio as Fields[];
       if (now.length < before.length || before.some((x, i) => !sameValue(x, now[i]))) return "already_set";
@@ -316,9 +339,11 @@ const ENTITIES: Record<string, EntityRule> = {
       whose: { rule: ref }, // a member's user id
       date: { rule: date },
       note: { rule: note, optional: true },
+      amount_main: { rule: count, since: 8, optional: true }, // in the main currency, when the account's differs
     },
     deletable: true,
-    check: entry("income"),
+    check: (now, was, id, ctx, sent, rules) => entry("income")(now, was, id, ctx, sent)
+      ?? (now && (!was || "account" in sent || "amount_main" in sent) ? mainAmount(find(ctx, now.account as Bytes)!.fields.currency, now, ctx, rules) : null),
   },
   // A difference nobody could find, recorded while reconciling: signed as held, never changed, deleted if the cause turns up.
   correction: {
@@ -375,9 +400,10 @@ const ENTITIES: Record<string, EntityRule> = {
       from: { rule: date, fixed: true }, // the day it was added, so every device knows its first month
       refill: { rule: bool, optional: true }, // targets only: what's spent early is saved again, or what's been put in counts
       choices: { rule: choices, optional: true }, // targets only; only grows, and may grow once the head is used
+      amount_main: { rule: count, since: 8, optional: true }, // its amount or target in the main currency, when its own differs
     },
     deletable: true,
-    check: (h, was, id, ctx, sent) => {
+    check: (h, was, id, ctx, sent, rules) => {
       const used = was !== null && ctx.headUsed(id);
       if (!h) return used ? "head_used" : null;
       if (used && Object.keys(sent).some((k) => k !== "group" && k !== "choices")) return "head_used";
@@ -408,7 +434,8 @@ const ENTITIES: Record<string, EntityRule> = {
       // A target's month is the month it's added in, or later.
       if (isTarget && namedStart((by as string).slice(0, 7), w.month_day as number) < monthStart(h.from as string, w.month_day as number)) return "bad_field";
       const parts = (h.shares ?? []) as Fields[];
-      return (!was || "shares" in sent) && parts.length && !sharedByAll(parts, ctx) ? "bad_shares" : null;
+      if ((!was || "shares" in sent) && parts.length && !sharedByAll(parts, ctx)) return "bad_shares";
+      return !was || ["amount_main", "amount", "target", "kind"].some((k) => k in sent) ? mainAmount(h.currency, h, ctx, rules) : null;
     },
   },
   spend: { since: 7, fields: ON_HEAD, deletable: true, check: onHead("spend") },
@@ -423,16 +450,34 @@ const ENTITIES: Record<string, EntityRule> = {
       amount: { rule: positive, fixed: true }, // in the heads' currency
       date: { rule: date, fixed: true },
       note: { rule: note, optional: true, fixed: true },
+      amount_main: { rule: count, since: 8, optional: true, fixed: true }, // in the main currency, to or from what's not given yet
     },
     deletable: true,
-    check: (m, _was, _id, ctx) => {
+    check: (m, _was, _id, ctx, _sent, rules) => {
       if (!m) return null;
       const ends = [m.from, m.to].filter((x) => x !== undefined) as Bytes[];
       if (!ends.length) return "missing_field";
       if (ends.length === 2 && sameId(ends[0], ends[1])) return "same_head";
       const heads = ends.map((x) => ctx.head(x));
       if (heads.some((h) => !h || h.deleted)) return "no_head";
-      return heads.length === 2 && heads[0]!.fields.currency !== heads[1]!.fields.currency ? "bad_field" : null;
+      if (heads.length === 2) return heads[0]!.fields.currency !== heads[1]!.fields.currency || ((m.amount_main as number) ?? 0) > 0 ? "bad_field" : null;
+      return mainAmount(heads[0]!.fields.currency, m, ctx, rules);
+    },
+  },
+  // Which account holds a month's leftover (version 8): month is its first day. One per month, kept as it is.
+  leftover: {
+    since: 8,
+    fields: { month: { rule: date, fixed: true }, account: { rule: ref, fixed: true } },
+    deletable: false,
+    check: (l, _was, _id, ctx) => {
+      if (!l) return null;
+      const w = ctx.workspace() ?? {};
+      if (w.month_day === undefined || monthStart(l.month as string, w.month_day as number) !== l.month) return "bad_field";
+      const a = ctx.account(l.account as Bytes);
+      if (!a || a.deleted) return "no_account";
+      if (a.fields.closed === true) return "account_closed";
+      if (a.fields.currency !== w.currency || ["card", ...LOAN_TYPES].includes(a.fields.type as string)) return "bad_field";
+      return ctx.leftover(l.month as string) ? "already_answered" : null;
     },
   },
   // An account that balanced: the statement's day, the bank's balance (signed as held) and the entries it ticked. Kept as is.
@@ -485,7 +530,7 @@ export function contentProblem(
   if (action === "create") {
     const optional = (f: Field) => f.optional === true || (typeof f.optional === "number" && rules >= f.optional);
     if (fields.some(([n, f]) => !optional(f) && !names.includes(n))) return "missing_field";
-    return rule.check?.(payload, null, id, ctx, payload) ?? null; // valid, but ignored if the entity already exists
+    return rule.check?.(payload, null, id, ctx, payload, rules) ?? null; // valid, but ignored if the entity already exists
   }
   if (!existing.exists || existing.deleted) return "no_such_entity";
   const was = existing.fields ?? {};
@@ -493,11 +538,11 @@ export function contentProblem(
     if (names.some((n) => known.get(n)!.fixed)) return "fixed_field";
     if (names.some((n) => known.get(n)!.once && n in was)) return "already_set";
     if (!names.length) return "nothing_to_change";
-    return rule.check?.({ ...was, ...payload }, was, id, ctx, payload) ?? null;
+    return rule.check?.({ ...was, ...payload }, was, id, ctx, payload, rules) ?? null;
   }
   if (!rule.deletable) return "not_deletable";
   if (names.length) return "bad_field";
-  return rule.check?.(null, was, id, ctx, payload) ?? null;
+  return rule.check?.(null, was, id, ctx, payload, rules) ?? null;
 }
 
 const hexBytes = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));

@@ -4,8 +4,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, loadOnce, marked, sentence } from "../util.ts";
-import { dayLabel, incomeKind, initial, isPreset, isoDay, kindLine, matchRank, monthOf, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
-import { currencyName, formatAmount } from "../../money.ts";
+import { dayLabel, incomeKind, initial, isPreset, isoDay, kindLine, matchRank, monthOf, monthWord, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
+import { currencyName, formatAmount, minorUnits } from "../../money.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { moveSheet, ordinal, spendSheet } from "./budget.ts";
 import { startAdding } from "./books.ts";
@@ -14,7 +14,7 @@ import { termsChange } from "./loans.ts";
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
   ["", "All kinds", []], ["spend", "Spends", ["spend"]], ["refund", "Refunds", ["refund"]], ["move", "Moves", ["move"]], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["correction", "Corrections", ["correction"]],
-  ["account", "Accounts", ["account", "workspace", "reconcile", "shared"]], ["member", "Members", ["member"]],
+  ["account", "Accounts", ["account", "workspace", "reconcile", "shared", "leftover"]], ["member", "Members", ["member"]],
 ];
 
 async function load(app: App): Promise<void> {
@@ -177,6 +177,9 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
     out.amount = `${f.amount > 0 ? "+" : "−"}${money(Math.abs(f.amount), a)}`;
     out.cls = r.action === "delete" ? "gone-amt" : f.amount > 0 ? "in" : "";
     out.meta = (r.action === "delete" ? `Correction, deleted by ${by}` : `Correction, by ${by}`) + dated;
+  } else if (r.type === "leftover") {
+    out.title = `${monthWord(f.name)}'s leftover`;
+    out.meta = `In ${name(f.account)}, by ${by}`;
   } else if (r.type === "reconcile") {
     out.title = name(f.account);
     out.meta = `Reconciled by ${by}: balanced on ${isoDay(f.date)}`;
@@ -208,6 +211,7 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
     else if (r.changed.includes("currency")) out.meta = `Main currency set to ${currencyName(f.currency, true)}, by ${by}`;
     else if (r.changed.includes("month_day")) out.meta = `Month set to start on the ${ordinal(f.month_day)}, by ${by}`;
     else if (r.changed.includes("ratio")) out.meta = `Ratio set by ${by}`;
+    else if (r.changed.includes("expected")) out.meta = `Expected income set to ${money(f.expected[0].amount, { currency: f.currency, minor: minorUnits(f.currency) })} a month, by ${by}`;
     // else: a household being made says nothing here, and stays out
   } else if (r.type === "member") {
     out.title = who(r.member) === "you" ? "You" : who(r.member);

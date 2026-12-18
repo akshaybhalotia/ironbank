@@ -9,7 +9,7 @@ import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storag
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
 import { ENTRY_TYPES, INVITE_DAYS, LOAN_TYPES, RULES_VERSION, contentProblem, effects, headEffects, memberAccountClosed, owes } from "./content.ts";
 import { minorUnits, type Side } from "./money.ts";
-import { headMonths, localDay, monthName, monthStart, nextStart, dayOf, type Flow, type HeadDef } from "./months.ts";
+import { headMonths, incomeMonths, localDay, monthName, monthStart, nextStart, dayOf, type Flow, type HeadDef, type IncomeHead } from "./months.ts";
 
 const { sodium } = wire;
 type Bytes = Uint8Array;
@@ -1430,7 +1430,7 @@ export class Engine {
   // A new kind clears what no longer applies: a field can't be removed, only set to none.
   editHead(hex: string, id: string, changes: wire.Fields): Promise<void> {
     this.needOnline();
-    const none: wire.Fields = changes.kind !== undefined ? { amount: 0, every: 0, target: 0, by: "", refill: false } : {};
+    const none: wire.Fields = changes.kind !== undefined ? { amount: 0, every: 0, target: 0, by: "", refill: false, amount_main: 0 } : {};
     return this.write(hex, "head", wire.fromHex(id), "update", headIn({ ...none, ...changes }));
   }
 
@@ -1470,6 +1470,21 @@ export class Engine {
     this.needOnline();
     const ws = await this.open(hex);
     await this.write(hex, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", { month_day: day });
+  }
+
+  // Expected income, set once (build.md, Income): an amount in the main currency each month, from a month's first day.
+  async setExpected(hex: string, from: string, amount: number): Promise<void> {
+    this.needOnline();
+    const ws = await this.open(hex);
+    await this.write(hex, "workspace", ws.id, "update", { expected: [{ from, amount }] });
+  }
+
+  // Which account holds each ended month's leftover: answers as [{month, account}]. Works offline, like a target's answer;
+  // of two answers for one month, the first to arrive counts.
+  async answerLeftovers(hex: string, answers: { month: string; account: string }[], today = localDay()): Promise<void> {
+    const waiting = new Set((((await this.budget(hex, today)).income?.waiting ?? []) as Json[]).map((m) => m.start));
+    if (answers.some((a) => !waiting.has(a.month))) throw new Error("someone had already answered that by then");
+    for (const a of answers) await this.write(hex, "leftover", f.newId(), "create", { month: a.month, account: wire.fromHex(a.account) });
   }
 
   // Home's ratio from a day (today, on the screen): shares as [{member, part}] over every member, parts adding up to 10,000.
@@ -1514,10 +1529,28 @@ export class Engine {
     const recent = [...new Set(made.filter(({ c }) => !c || wire.hex(c.author) === this.userHex).sort((a, b) => (b.c?.seq ?? Infinity) - (a.c?.seq ?? Infinity)).map((x) => x.head))];
     const start = monthStart(today, day);
     return {
-      groups, heads, sums, recent, waiting, monthDay: w.month_day ?? null,
+      groups, heads, sums, recent, waiting, monthDay: w.month_day ?? null, income: this.income(ws, heads as IncomeHead[], day, today),
       month: w.month_day ? { start, name: monthName(start, day), next: monthName(nextStart(start, day), day), ...dayOf(today, day) } : null,
       ratio: ((w.ratio ?? []) as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })),
     };
+  }
+
+  // Your own books' income check (build.md, Income), once expected income is set: this month's figures, and each ended month
+  // whose leftover (what came in less what budget heads got) is above zero and has no account yet, oldest first.
+  private income(ws: Workspace, heads: IncomeHead[], day: number, today: string): Json | null {
+    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const expected = (w.expected ?? []) as { from: string; amount: number }[];
+    const main = w.currency as string | undefined;
+    if (!expected.length || !main) return null;
+    const inMain = (currency: unknown, x: wire.Fields) => (currency === main ? (x.amount as number) : ((x.amount_main as number) ?? 0));
+    const moves = ws.entities("move").filter(({ fields: m }) => !m.from !== !m.to).map(({ fields: m }) =>
+      ({ date: m.date as string, n: (m.to ? 1 : -1) * inMain(ws.entity("head", (m.to ?? m.from) as Bytes)?.fields.currency, m) }));
+    const came = ws.liveEntries().filter((e) => e.type === "income").map((e) => ({ date: e.fields.date as string, n: inMain(ws.entity("account", e.fields.account as Bytes)?.fields.currency, e.fields) }));
+    const months = incomeMonths(expected, main, heads, moves, came, day, today);
+    const answered = new Set(ws.entities("leftover").map((l) => l.fields.month as string));
+    const now = monthStart(today, day);
+    const waiting = months.filter((m) => m.start < now && m.cameIn > m.given && !answered.has(m.start)).map((m) => ({ start: m.start, name: m.name, amount: m.cameIn - m.given }));
+    return months.length ? { currency: main, from: expected[0].from, month: months.at(-1)!, waiting } : null; // none: set from a month ahead of this clock
   }
 
   // What each live spend, refund and move adds to its heads, on its date, by head.
@@ -1617,7 +1650,8 @@ export class Engine {
       const after = { ...before, ...sent };
       now.set(key, after);
       if (c.action === "create" && !made.has(key)) made.set(key, { by: wire.hex(c.author as Bytes), at: c.client_time as number });
-      rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: idsOut(after), was: idsOut(was), changed: Object.keys(sent), key, unsent: !!c.unsent });
+      const shown = type === "leftover" ? { ...after, name: monthName(after.month as string, day) } : after; // a leftover's month by name
+      rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: idsOut(shown), was: idsOut(was), changed: Object.keys(sent), key, unsent: !!c.unsent });
       // A change that leaves a month of a budget head below zero, that wasn't before, gets a row nobody made just above it,
       // with the first such month's amount: its own month, or a later one its carry-over reaches.
       const touched = new Set([...(c.action === "create" ? [] : headEffects(type, before)), ...(c.action === "delete" ? [] : headEffects(type, after))].map(([h]) => wire.hex(h)));
@@ -1672,7 +1706,9 @@ export class Engine {
   }
 
   attention(): Json[] {
-    return this.db.selectObjects("select id, workspace_id, code, entity_type, action, client_time from attention order by id").map((r) => ({ ...r, workspace_id: wire.hex(r.workspace_id as Bytes) }));
+    // fields: what the change set, so a change to the workspace's record can say which setting it was.
+    return this.db.selectObjects("select id, workspace_id, code, entity_type, action, payload, client_time from attention order by id")
+      .map(({ payload, ...r }) => ({ ...r, workspace_id: wire.hex(r.workspace_id as Bytes), fields: payload ? Object.keys(wire.decode(payload as Bytes)) : [] }));
   }
 
   // Dismiss one entry in "needs attention", or all of them.

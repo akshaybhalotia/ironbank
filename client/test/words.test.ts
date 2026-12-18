@@ -59,7 +59,7 @@ test("workspaces and devices", () => {
 test("problems and refused changes in words", () => {
   assert.equal(w.problemLine(214, "bad_signature"), "Change 214 was altered after it was signed.");
   assert.equal(w.problemLine(3, "something_new"), "Change 3 was refused (something_new).");
-  assert.equal(w.changeTitle({ entity_type: "workspace", action: "update" }, "Home"), "An edit to the household's name in Home");
+  assert.equal(w.changeTitle({ entity_type: "workspace", action: "update", fields: ["name"] }, "Home"), "An edit to the name in Home");
   assert.equal(w.changeTitle({ entity_type: "spend", action: "create" }, "Home"), "A spend in Home");
   assert.equal(w.changeWhy("not_allowed"), "Your role no longer allows this");
   assert.equal(w.changeWhy("anything_else"), "It wasn't allowed any more");
@@ -158,3 +158,24 @@ test("Books' reconcile line: cash isn't counted; changed since and never balance
   assert.deepEqual([r.left.map((a) => a.id), r.last], [["k", "d"], "2026-12-10"]);
   assert.deepEqual(w.toReconcile([savings, { ...card, changedSince: false }]), { left: [], last: "2026-12-10" });
 });
+
+test("the income check's days, and a second amount's label", () => {
+  const now = new Date(2026, 11, 18).getTime();
+  assert.equal(w.daysWord(["2026-12-01", "2026-12-15"], now), "1 and 15 Dec");
+  assert.equal(w.daysWord(["2026-12-01"], now), "1 Dec");
+  assert.equal(w.daysWord(["2026-12-01", "2026-12-15", "2026-12-28"], now), "1, 15 and 28 Dec");
+  assert.equal(w.daysWord(["2026-12-28", "2027-01-03"], now), "28 Dec and 3 Jan 2027", "across two calendar months");
+  assert.equal(w.inMain("INR"), "In Indian rupees");
+});
+
+test("a change that didn't count: a month's leftover, and a change to the workspace's record by the setting it changed", () => {
+  const t = (entity_type: string, fields: string[], action = "update") => w.changeTitle({ entity_type, action, fields }, "Home");
+  assert.equal(t("leftover", ["month", "account"], "create"), "A month's leftover in Home");
+  assert.equal(t("workspace", ["expected"]), "An edit to your expected income in Home");
+  assert.equal(t("workspace", ["ratio"]), "An edit to Home's ratio in Home");
+  assert.equal(t("workspace", ["month_day"]), "An edit to the month's day in Home");
+  assert.equal(t("workspace", ["currency"], "create"), "An edit to the main currency in Home", "a personal workspace's first record");
+  assert.equal(t("workspace", ["name"]), "An edit to the name in Home");
+  assert.equal(t("spend", ["amount"]), "An edit to a spend in Home", "other types as before");
+});
+

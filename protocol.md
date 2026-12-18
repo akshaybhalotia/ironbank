@@ -490,6 +490,11 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **A target gains `refill`,** required for targets: yes when what's spent early is saved again, no when what's been put in counts. Other heads can't have it set to yes. Its month (`by`) must be the month it's added in, or a later one.
 - **A target gains `choices`,** the answers when it's reached or its month passes short: a list that only grows, each change adding to the latest list, so of two answers sent at once the second is refused (`already_answered`). Each entry has `month` (the first day of the month it answers for) and `choice` (`pause`, `raise`, `stop`, `rest` or `more_time`); `raise` carries `target`, more than the last, and `more_time` carries `by`, later than the last, which `raise` may too. Earners may add choices to a head that's been used, the one change a used head takes besides its group. Whether a target is asked is worked out on each device from its own date; the rules check only the list.
 
+**Content rules version 8 (2026-12-18)** adds step 3's income check:
+- **The workspace's record gains `expected`,** expected income: a list of `{from, amount}`, `from` the first day of a month. It's set once, needing the month's day and the main currency first; a later version will add to the list. The main currency itself can't change once set (`already_set`).
+- **`amount_main`,** an amount in the workspace's main currency, is added to a `head` (its amount, or a target's target), to a `move` with one end at "Not yet given to a budget head" (fixed, like the rest of a move), and to `income`. It's required when the head's or account's currency isn't the main one (`missing_field`) and refused when it is (`bad_field`); a move between two heads never has it.
+- **A new type, `leftover`,** which earners keep: `month`, the first day of an ended month, and `account`, the account holding what was left of it. Both are fixed and it can't be deleted. The account must exist and be open (`no_account`, `account_closed`), and be in the main currency and not a card or a loan (`bad_field`). One per month: a second for the same month is refused (`already_answered`), so of two answers sent at once, the second is.
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**

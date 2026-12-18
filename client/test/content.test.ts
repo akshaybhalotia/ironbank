@@ -106,6 +106,7 @@ function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = H
     head: (id) => HEADS.get(id[0]) ?? null,
     headUsed: (id) => id[0] === USED[0],
     groupHasHeads: (id) => id[0] === FOOD[0],
+    leftover: (month) => month === "2026-11-01",
   };
 }
 // Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
@@ -542,4 +543,63 @@ test("the day the month starts is set once; Home's ratio is only added to", () =
   assert.equal(set({ ratio: [first, { ...second, from: "2026-12-01" }] }, { ratio: [first] }), "bad_field", "days out of order");
   assert.equal(ws({ ratio: [{ ...first, shares: [{ member: ME, part: 10000 }] }] }), "bad_shares", "Partner left out");
   assert.equal(ws({ ratio: [{ ...first, shares: [] }] }), "bad_field", "nobody");
+});
+
+// --- income: expected income, leftovers, and amounts in the main currency (version 8) ---
+
+test("expected income: set once, from a month's first day, once the month's day and main currency are", () => {
+  const ws = (f: Fields, now: Fields = HOME, rules = RULES_VERSION) => contentProblem(WS, "workspace", WS, "update", f, whole(now), rules, ctx());
+  const first = { from: "2026-12-01", amount: 12000000 };
+  assert.equal(ws({ expected: [first] }), null);
+  assert.equal(ws({ expected: [first, { from: "2027-01-01", amount: 13000000 }] }, { ...HOME, expected: [first] }), "already_set", "changing it waits for step 5");
+  assert.equal(ws({ expected: [{ ...first, amount: 1 }] }, { ...HOME, expected: [first] }), "already_set");
+  assert.equal(ws({ expected: [{ ...first, from: "2026-12-18" }] }), "bad_field", "not a month's first day");
+  assert.equal(ws({ expected: [{ ...first, amount: 0 }] }), "bad_field");
+  assert.equal(ws({ expected: [first] }, { name: "Home", currency: "INR" }), "missing_field", "no month's day yet");
+  assert.equal(ws({ expected: [first] }, { name: "Home", month_day: 1 }), "missing_field", "no main currency yet");
+  assert.equal(ws({ expected: [first] }, HOME, 7), "bad_field", "version 7 knows no expected income");
+});
+
+test("from version 8 the main currency stays once it's set", () => {
+  const ws = (f: Fields, now: Fields, rules = RULES_VERSION) => contentProblem(WS, "workspace", WS, "update", f, whole(now), rules, ctx());
+  assert.equal(ws({ currency: "USD" }, HOME), "already_set");
+  assert.equal(ws({ currency: "INR" }, { name: "Home" }), null, "set the first time");
+  assert.equal(ws({ currency: "USD" }, HOME, 7), null, "a version 7 change keeps its verdict");
+});
+
+test("a budget head, move or income in another currency also says what it is in the main currency", () => {
+  const trip = { ...groceries, name: "Trip", currency: "USD" };
+  assert.equal(v3("head", "create", trip), "missing_field");
+  assert.equal(v3("head", "create", { ...trip, amount_main: 68000000 }), null);
+  assert.equal(v3("head", "create", { ...groceries, amount_main: 800000 }), "bad_field", "rupees in rupees");
+  assert.equal(v3("head", "create", trip, none, ctx(), 7), null, "version 7 had no such field");
+  assert.equal(v3("head", "update", { group: FOOD }, whole(trip)), null, "a head made before it, given a new group");
+  assert.equal(v3("head", "update", { amount: 900000 }, whole(trip)), "missing_field", "its amount changed while unused");
+  const into: Fields = { to: TRIP, amount: 500, date: "2026-12-20" };
+  assert.equal(v3("move", "create", into), "missing_field", "dollars from what's not given yet");
+  assert.equal(v3("move", "create", { ...into, amount_main: 42500 }), null);
+  assert.equal(v3("move", "create", { to: GROCERIES, amount: 500, date: "2026-12-20", amount_main: 500 }), "bad_field");
+  assert.equal(v3("move", "create", { from: GROCERIES, to: USED, amount: 500, date: "2026-12-20", amount_main: 500 }), "bad_field", "between two heads");
+  assert.equal(v3("move", "create", into, none, ctx(), 7), null);
+  const dollars: Fields = { ...income, account: TRAVEL };
+  assert.equal(v3("income", "create", dollars), "missing_field");
+  assert.equal(v3("income", "create", { ...dollars, amount_main: 722500000 }), null);
+  assert.equal(v3("income", "create", { ...income, amount_main: 1 }), "bad_field");
+  assert.equal(v3("income", "create", dollars, none, ctx(), 7), null);
+  assert.equal(v3("income", "update", { note: "Bonus" }, whole(dollars)), null, "made before it");
+  assert.equal(v3("income", "update", { account: SAV, amount_main: 0 }, whole({ ...dollars, amount_main: 722500000 })), null, "moved to a rupee account");
+});
+
+test("a leftover: an open account of the workspace's own in its main currency, not a card or loan, once a month, kept as it is", () => {
+  const nov: Fields = { month: "2026-12-01", account: SAV };
+  assert.equal(v3("leftover", "create", nov), null);
+  assert.equal(v3("leftover", "create", { ...nov, month: "2026-11-01" }), "already_answered", "someone answered it first");
+  assert.equal(v3("leftover", "create", { ...nov, month: "2026-12-05" }), "bad_field", "not a month's first day");
+  assert.equal(v3("leftover", "create", { ...nov, account: TRAVEL }), "bad_field", "dollars");
+  assert.equal(v3("leftover", "create", { ...nov, account: OLD }), "account_closed");
+  assert.equal(v3("leftover", "create", { ...nov, account: GONE }), "no_account");
+  assert.equal(v3("leftover", "create", { ...nov, account: P_SAV }), "no_account", "a member's account");
+  assert.equal(v3("leftover", "update", { account: CASH }, whole(nov)), "fixed_field");
+  assert.equal(v3("leftover", "delete", {}, whole(nov)), "not_deletable");
+  assert.equal(v3("leftover", "create", nov, none, ctx(), 7), "unknown_entity_type");
 });
