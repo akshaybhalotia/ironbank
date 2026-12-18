@@ -503,6 +503,13 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **The owner's copy, `moved`, gains** `kind` (`transfer`, `spend` or `refund`, fixed), `spent_on` (the household's budget head, for a spend or refund only), `head` (your Home head, which must be live: `no_head`) and `amount_head`, in that head's currency when it differs from the account's (required then, refused otherwise). A copy naming a head comes out of it, signed as held: money handed to the household lowers it, money coming back raises it.
 - **A `head` with its own shares gains `reshared`:** a list of `{from, shares}` that only grows, as Home's ratio does, each `from` later than the last and than the head's own `from`, every member once (`bad_shares`). A used head takes it too, when members change.
 
+
+**Content rules version 10 (2026-12-18)** adds step 3's long-term money: which accounts hold a long-term head's money. A long-term head is a yearly, every-few-years or target head. An account can hold one when it's the workspace's own (not a member's), in the head's currency, and neither a card, a loan nor anything owed. What an account holds for a head is worked out on every device from entries, never written:
+- **A `transfer` gains `head`,** the long-term head it's for (live and long-term, else `no_head`). At least one side must be an account that can hold it (`bad_field`). It can be added to a transfer later, and changed, but not taken off. The side it goes into gains what it moves, if that account can hold the head. The side it leaves loses at most what that account holds for the head; the rest was money for the head not yet held anywhere. Devices apply entries by date, `held` first.
+- **A `spend` or `refund` on a long-term head,** from an account that can hold it, takes what it holds for that head down or back up. It may go below nothing: the head then owes the account.
+- **A new type, `held`,** what an account already had for a head before ironbank, which earners keep: `head`, `account` and `amount`, all fixed. It can be deleted and added again. One live per head and account (`already_set`); a random ID, so a deleted one can be added again. The account must exist, be open and be able to hold the head (`no_account`, `account_closed`, `bad_field`).
+- **An account can't close while it holds, or is owed, anything for a head** (`holds_money`). A head can't be deleted, or become monthly, while a transfer or `held` names it (`head_used`).
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**

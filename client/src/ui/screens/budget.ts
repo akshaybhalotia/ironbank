@@ -9,7 +9,7 @@ import { monthName, monthStart } from "../../months.ts";
 import { GROUPS } from "../colours.ts";
 import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
 import { LOAN_TYPES, NAME_MAX, NOTE_MAX } from "../../content.ts";
-import { addLabel, addList, may, mayAdd, meHex } from "./entries.ts";
+import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { signedInAs } from "./unlock.ts";
 import { mainCurrencySheet, pickCurrency, startAdding } from "./books.ts";
 
@@ -72,10 +72,90 @@ export function budget(app: App): TemplateResult {
     ${household(app) && b.home?.ask && !earner ? html`<div class="panel sum"><p>Waiting for a new ratio. An earner sets how ${wsName(app.workspace)}'s budget heads are shared from ${monthWord(monthName(b.home.ask.from, b.monthDay ?? 1))}.</p></div>` : nothing}
     ${m && !household(app) ? incomeCheck(app, b, earner) : nothing}
     ${m && household(app) && b.home ? homeCheck(app, b) : nothing}
+    ${m && earner ? toMoveList(app, b) : nothing}
     ${earner ? html`<p class="row-l"><button class="pill quiet" @click=${() => startHead(app)}>Add a budget head</button></p>` : nothing}
     ${(b.groups as Json[]).map((g) => html`<section class="grp ${gc(g)}"><h2>${g.name}${earner && !isHomeGroup(g) ? html`<button class="link" @click=${() => groupSheet(app, g)}>Edit</button>` : nothing}</h2>
       ${isHomeGroup(g) && b.monthDay === null ? dayFirst(app) : (g.heads as Json[]).map((h) => headRow(h, m?.next ?? ""))}</section>`)}
     ${error(app.error)}${fabFor(app)}`;
+}
+
+// "Long-term money to move" (build.md, Long-term money; 5a, 5b): each long-term head's money this month, into the account
+// that holds it. Not now hides it until Budget is next opened (33a); it stays until the month ends.
+function toMoveList(app: App, b: Json): TemplateResult | typeof nothing {
+  if (!(b.toMove as Json[]).length || app.view.notNow) return nothing;
+  return html`<p class="sub-h">Long-term money to move</p><div class="group">${(b.toMove as Json[]).map((x) => html`<div class="kv to-move">
+      <span>${x.name}<span class="meta"><span class="amt">${money(x.toMove, x)}</span> into ${x.intoName ?? "an account you pick"}</span></span>
+      <button class="pill quiet" @click=${() => recordTransfer(app, x, x.toMove, x.from, x.into)}>Record transfer</button></div>`)}</div>
+    <p class="help"><button class="link" @click=${() => { app.view.notNow = true; app.requestUpdate(); }}>Not now</button></p>`;
+}
+
+// Transfer, filled in for a long-term head: x is the head with its holding, as budget() gives it (19a).
+function recordTransfer(app: App, x: Json, amount: number, from: string | null, to: string | null): void {
+  const h = x.holding ?? x;
+  void entrySheet(app, "transfer", undefined, undefined, false,
+    { head: x.head ?? x.id, name: x.name, accounts: h.accounts, amount, currency: x.currency, minor: x.minor, from, to });
+}
+
+// Where a long-term head's money is (4a, 13b, 16b): each account and what it holds, then whether it matches what's saved.
+function heldIn(app: App, h: Json): TemplateResult | typeof nothing {
+  const x = h.holding;
+  if (!x || (!x.rows.length && !h.balance && !x.starts.length)) return nothing;
+  const earner = may(app, "head");
+  const rows = x.rows as Json[];
+  const owed = rows.filter((r) => r.n < 0);
+  const most = rows.filter((r) => r.n > 0).sort((a, b) => b.n - a.n)[0];
+  const line = x.gap > 0 ? html`<p class="help">${money(x.gap, h)} not moved yet.</p>`
+    : x.gap < 0 ? html`<p class="help over">${rows.filter((r) => r.n > 0).length > 1 ? "Its accounts hold" : `${most?.name ?? "Its accounts"} holds`} ${money(-x.gap, h)} more than it's saved.</p>`
+    : owed.length ? nothing : html`<p class="help">Matches what's saved.</p>`;
+  const transfer = x.gap > 0 ? () => recordTransfer(app, h, x.gap, x.from, x.into) : x.gap < 0 && most ? () => recordTransfer(app, h, -x.gap, most.account, null) : null;
+  return html`<p class="sub-h">Held in</p><div class="group">
+      ${rows.map((r) => html`<div class="kv"><span>${r.name}${r.closed ? " (closed)" : ""}</span><span class="amt">${money(Math.max(0, r.n), h)}</span></div>`)}
+      ${rows.length ? nothing : html`<div class="kv"><span class="dim">Nowhere yet</span><span></span></div>`}
+      <div class="kv"><span class="total">Held</span><span class="amt total">${money(rows.reduce((n, r) => n + Math.max(0, r.n), 0), h)}</span></div></div>
+    ${owed.map((r) => html`<p class="help">${h.name} owes ${r.name} ${money(-r.n, h)}. Each month's money for ${h.name} goes back into it until it's repaid.</p>`)}
+    ${line}
+    ${(x.starts as Json[]).map((st) => html`<p class="small-note">${st.name} had ${money(st.amount, h)} for it before ironbank.${earner ? html` <button class="link" @click=${() => deleteHeldSheet(app, h, st)}>Delete</button>` : nothing}</p>`)}
+    ${earner ? html`<p class="foot-links">${transfer ? html`<button class="link" @click=${transfer}>Record transfer</button>` : nothing}
+      <button class="link" @click=${() => heldSheet(app, h)}>Add an account</button></p>` : nothing}`;
+}
+
+// Money a long-term head already had in an account (6b): never changed, only deleted and added again (12a).
+function heldSheet(app: App, h: Json): void {
+  const taken = new Set((h.holding.starts as Json[]).map((x) => x.account));
+  const open = (h.holding.accounts as Json[]).filter((a) => !taken.has(a.id));
+  const v: Json = { account: open[0]?.id ?? "", amount: "" };
+  const save = (ev: SubmitEvent) => {
+    ev.preventDefault();
+    void app.run(async () => {
+      const units = parseAmount(String(v.amount), h.minor);
+      if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${typedAmount(4000000, h)}`);
+      await call("addHeld", app.current, { head: h.id, account: v.account, amount: units });
+      app.closeSheet();
+    });
+  };
+  app.openSheet(() => html`<h2 class="title small">Where ${h.name}'s money is</h2>
+    ${open.length ? html`<form @submit=${save} novalidate><div class="group">
+        <label class="field"><span>Account</span><select @change=${(e: Event) => { v.account = (e.target as HTMLSelectElement).value; }}>
+          ${open.map((a) => html`<option value=${a.id} ?selected=${a.id === v.account}>${a.name}</option>`)}</select></label>
+        <label class="field"><span>Holds already</span><span class="line"><input class="amt-in" inputmode="decimal" .value=${v.amount}
+          @input=${(e: Event) => { v.amount = (e.target as HTMLInputElement).value; }} placeholder=${money(0, h)}></span></label></div>
+      <p class="help">Money that was there before you started with ironbank. To fix it later, delete it and add it again.</p>
+      ${offline(app, "This needs")}${error(app.error)}
+      <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
+        <button class="pill" ?disabled=${app.busy || !app.online}>Save</button></div></form>`
+    : html`<p>Every account that can hold ${h.name}'s money already says what it had: in ${currencyName(h.currency, true)}, not a card or a loan.</p>
+      <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>`}`);
+}
+
+function deleteHeldSheet(app: App, h: Json, st: Json): void {
+  app.openSheet(() => html`<h2 class="title small">Delete what ${st.name} had?</h2>
+    <p>${st.name} had ${money(st.amount, h)} for ${h.name} before ironbank. Deleting it takes that out of what it holds; you can add it again.</p>
+    ${offline(app, "This needs")}${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
+      <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
+        await call("deleteHeld", app.current, st.id);
+        app.closeSheet();
+      })}>Delete</button></div>`);
 }
 
 // Your Home heads' group, "Households": made for you, with nothing to edit.
@@ -122,9 +202,10 @@ const headRow = (h: Json, next: string) => {
   const of = `of ${money(x.of, h)}`;
   const phone = spentEarly(h) ? `${money(h.month.put, h)} ${of} put in` : h.month?.state === "waiting" ? `${of}. Waiting for a choice` : of;
   const small = (x.word === "left" && spentEarly(h)) || (x.word === "over" && h.kind !== "monthly") ? x.word : html`${x.word}<span class="lap"> ${x.word === "over" ? money(x.of, h) : of}</span>`;
+  const gap = h.holding?.gap > 0 ? `${money(h.holding.gap, h)} not moved yet` : null; // agreed in part 5
   return html`<a class="bhead" href="/budget/${h.id}"><span class="what">${h.name}</span>
     <span class="amt ${x.amt < 0 ? "over" : ""}">${signed(x.amt, h)}<small>${small}</small></span>
-    <span class="kind"><span class="lap">${headLine(h, next)}</span><span class="ph">${phone}</span></span>
+    <span class="kind">${gap ?? html`<span class="lap">${headLine(h, next)}</span><span class="ph">${phone}</span>`}</span>
     <span class="bar-m"><i class=${x.amt < 0 ? "full" : ""} style=${styleMap({ width: `${Math.max(0, Math.min(100, x.bar))}%` })}></i></span>
     ${x.amt < 0 ? html`<span class="stamp over">Over</span>` : nothing}</a>`;
 };
@@ -184,7 +265,7 @@ export function headPage(app: App): TemplateResult {
       ${sums({ movedIn: total("movedIn"), movedOut: total("movedOut"), spent: total("spent"), refunded: total("refunded") })}</div>` : nothing;
   const list = [...months.entries()].reverse().map(([i, m]) => lines(m, i));
   if (!h.used) {
-    return html`${top}${list}<p class="help">Nothing recorded against it yet, so it can still be changed or deleted.</p>
+    return html`${top}${heldIn(app, h)}${list}<p class="help">Nothing recorded against it yet, so it can still be changed or deleted.</p>
       ${earner ? html`<p class="foot-links"><button class="link" @click=${() => void headSheet(app, h)}>Edit budget head</button>
         <button class="link danger" @click=${() => deleteHeadSheet(app, h)}>Delete budget head</button></p>` : nothing}${error(app.error)}`;
   }
@@ -194,7 +275,7 @@ export function headPage(app: App): TemplateResult {
       await call("editHead", app.current, h.id, { group: g });
       app.closeSheet();
     }))}>Change group</button> ` : nothing}Other changes come with ${LATER}.</p>
-    ${yearView}${list}${error(app.error)}`;
+    ${heldIn(app, h)}${yearView}${list}${error(app.error)}`;
 }
 
 // Your Home head's page: your share of each of the household's heads this month, and what you've handed over. It stays

@@ -7,7 +7,8 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
-import { ENTRY_TYPES, HOME_KIND, INVITE_DAYS, LOAN_TYPES, RULES_VERSION, contentProblem, effects, headEffects, memberAccountClosed, owes } from "./content.ts";
+import { ENTRY_TYPES, HOME_KIND, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, RULES_VERSION, canHold, contentProblem, effects, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
+import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
 import { handing, shareMonths, type ShareHead, type ShareMonth } from "./home.ts";
 import { headMonths, incomeMonths, localDay, monthName, monthStart, nextStart, dayOf, type Flow, type HeadDef, type IncomeHead } from "./months.ts";
@@ -1668,6 +1669,19 @@ export class Engine {
     return this.write(hex, "move", wire.fromHex(id), "delete", {});
   }
 
+  // Money a long-term head already had in an account (6b): head, account, amount. Never changed: deleted and added again (12a).
+  async addHeld(hex: string, x: wire.Fields): Promise<string> {
+    this.needOnline();
+    const id = f.newId();
+    await this.write(hex, "held", id, "create", idsIn(x));
+    return wire.hex(id);
+  }
+
+  deleteHeld(hex: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "held", wire.fromHex(id), "delete", {});
+  }
+
   // A target's answer when it's reached or its month passed short: c is {month, choice, target?, by?}. Works offline, like a
   // spend, so earners are never held up; of two answers to one question, the first to arrive counts (build.md, Targets' choices).
   async answerTarget(hex: string, headId: string, c: wire.Fields, today = localDay()): Promise<void> {
@@ -1758,13 +1772,49 @@ export class Engine {
     const made = live.filter((e) => e.type === "spend" || e.type === "refund").map((e) => ({ head: wire.hex(e.fields.head as Bytes), c: ws.creator(e.type, e.id) }));
     const recent = [...new Set(made.filter(({ c }) => !c || wire.hex(c.author) === this.userHex).sort((a, b) => (b.c?.seq ?? Infinity) - (a.c?.seq ?? Infinity)).map((x) => x.head))];
     const start = monthStart(today, day);
+    this.longTerm(ws, heads, w.month_day === undefined ? null : start);
+    const toMove = order.filter((h) => h.holding?.toMove > 0).map((h) => ({ head: h.id, name: h.name, currency: h.currency, minor: h.minor, ...h.holding }));
     return {
-      groups, heads, sums, recent, waiting, monthDay: w.month_day ?? null,
+      groups, heads, sums, recent, waiting, monthDay: w.month_day ?? null, toMove,
+      notMatching: order.filter((h) => h.holding && h.holding.gap !== 0).map((h) => ({ head: h.id, name: h.name, currency: h.currency, minor: h.minor, ...h.holding })),
       income: this.income(ws, heads as IncomeHead[], day, today, household?.forIncome), // your Home head's share counts as given (8a)
       home: household ? { month: household.month, ask: household.ask } : null,
       month: w.month_day ? { start, name: monthName(start, day), next: monthName(nextStart(start, day), day), ...dayOf(today, day) } : null,
       ratio: ((w.ratio ?? []) as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })),
     };
+  }
+
+  // Where each long-term head's money sits (build.md, Long-term money; version 10): its accounts and what each holds, its gap,
+  // this month's amount to move, and the accounts Record transfer fills in (19a, 6a, 7b). Set on each head as `holding`.
+  private longTerm(ws: Workspace, heads: Json[], start: string | null): void {
+    const account = (id: Bytes) => ws.entity("account", id)?.fields;
+    const head = (id: Bytes) => ws.entity("head", id)?.fields;
+    const totals = ws.holdings();
+    const last = new Map<string, { date: string; from: string; to: string | null }>();
+    const moved = new Map<string, number>();
+    for (const { fields: t } of ws.entities("transfer")) {
+      if (t.head === undefined) continue;
+      const h = wire.hex(t.head as Bytes);
+      const effs = heldEffects("transfer", t, account, head);
+      const to = effs.find(([a, , n]) => n > 0 && wire.equal(a, t.to as Bytes));
+      if ((t.date as string) >= (last.get(h)?.date ?? "")) last.set(h, { date: t.date as string, from: wire.hex(t.from as Bytes), to: to ? wire.hex(to[0]) : null });
+    }
+    for (const x of totals.applied ?? []) if (start && x.type === "transfer" && x.date >= start) moved.set(x.head, (moved.get(x.head) ?? 0) + x.n);
+    for (const h of heads) {
+      if (!LONG_KINDS.includes(h.kind)) continue;
+      const rows = [...totals].filter(([k, n]) => n !== 0 && k.endsWith(h.id)).map(([k, n]) => ({ account: k.slice(0, 32), n }));
+      const named = (id: string) => account(wire.fromHex(id))?.name as string;
+      const x = headHeld(h.balance, start ? h.month : null, rows, moved.get(h.id) ?? 0);
+      const to = into(rows, last.get(h.id)?.to ?? null);
+      h.holding = {
+        ...x, into: to, intoName: to ? named(to) : null, from: last.get(h.id)?.from ?? null,
+        rows: rows.map((r) => ({ ...r, name: named(r.account), closed: account(wire.fromHex(r.account))?.closed === true })),
+        starts: ws.entities("held").filter((e) => wire.hex(e.fields.head as Bytes) === h.id)
+          .map((e) => ({ id: wire.hex(e.id), account: wire.hex(e.fields.account as Bytes), name: named(wire.hex(e.fields.account as Bytes)), amount: e.fields.amount })),
+        accounts: ws.entities("account").filter((a) => a.fields.closed !== true && canHold(a.fields, head(wire.fromHex(h.id))))
+          .map((a) => ({ id: wire.hex(a.id), name: a.fields.name })),
+      };
+    }
   }
 
   // Your own books' income check (build.md, Income), once expected income is set: this month's figures, and each ended month

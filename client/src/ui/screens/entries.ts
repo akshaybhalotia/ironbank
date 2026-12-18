@@ -46,7 +46,10 @@ const later = (x: string, y: string) => (x > y ? x : y);
 
 // A transfer or income: added (no e), or opened to edit (e with byName, as the Log and an account's page have it).
 // `preset`: the account it starts from, or with `into`, the one it goes to (a part-payment into a loan).
-export async function entrySheet(app: App, type: "transfer" | "income", e?: Json, preset?: Json, into = false): Promise<void> {
+// `forHead`: a transfer for a long-term head (build.md, Long-term money): its id and name, the accounts that can hold it,
+// and what Record transfer fills in; a side left out is asked for (6a, 7b).
+export type ForHead = { head: string; name: string; accounts: Json[]; amount?: number; currency?: string; minor?: number; from?: string | null; to?: string | null };
+export async function entrySheet(app: App, type: "transfer" | "income", e?: Json, preset?: Json, into = false, forHead?: ForHead): Promise<void> {
   const household = app.workspace?.kind === "household";
   const [own, members, shared] = await Promise.all([
     call("accounts", app.current) as Promise<Json[]>,
@@ -63,6 +66,9 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
     ? { amount: typedAmount(e.amount, byId(transfer ? e.from : e.account) ?? { currency: "XXX", minor: 2 }), from: e.from, to: e.to, account: e.account,
         amountTo: e.amount_to ? typedAmount(e.amount_to, byId(e.to)!) : "", kind: e.kind, whose: e.whose, date: e.date, note: e.note ?? "" }
     : { amount: "", from: first, to: (into ? preset?.id : open.find((a) => a.id !== first)?.id ?? open[0]?.id) ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: todayIso(), note: "" };
+  if (forHead && !e) Object.assign(v, { from: forHead.from ?? "", to: forHead.to ?? "", amount: forHead.amount ? typedAmount(forHead.amount, { currency: forHead.currency!, minor: forHead.minor! }) : "" });
+  v.head = forHead?.head ?? e?.head ?? null; // kept when someone edits it, though only earners' Record transfer sets it (8a)
+  const headName = forHead?.name ?? e?.headName ?? null;
   const set = (k: string) => (ev: Event) => {
     v[k] = (ev.target as HTMLInputElement).value;
     // Two members' accounts can't face each other: the other side goes back to one of Home's own.
@@ -81,6 +87,8 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
       const out = byId(transfer ? v.from : v.account);
       const into = transfer ? byId(v.to) : null;
       if (transfer && (!out || !into || v.from === v.to)) throw new Error("Pick two different accounts");
+      if (transfer && forHead && ![v.from, v.to].some((id) => forHead.accounts.some((a) => a.id === id)))
+        throw new Error(`Pick an account that can hold ${forHead.name}'s money: in its currency, not a card or a loan`);
       if (!out) throw new Error("Pick an account");
       const units = parseAmount(String(v.amount), out.minor);
       if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${typedAmount(150000, out)}`);
@@ -99,6 +107,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
         fields.amount_main = n;
       } else if (!transfer && e?.amount_main) fields.amount_main = 0;
       if (note || e?.note) fields.note = note;
+      if (transfer && v.head && v.head !== e?.head) fields.head = v.head;
       if (e) {
         const changed = Object.fromEntries(Object.entries(fields).filter(([k, x]) => (e[k] ?? (k === "note" ? "" : undefined)) !== x));
         if (Object.keys(changed).length) await call("editEntry", app.current, type, e.id, changed);
@@ -118,10 +127,12 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
     const { mine, theirs } = offered(selected, other);
     return theirs.length ? html`<optgroup label="${wsName(app.workspace)}'s accounts">${mine.map(option(selected))}</optgroup><optgroup label="Members' accounts">${theirs.map(option(selected))}</optgroup>` : mine.map(option(selected));
   };
+  const pick = (id: string) => (id === "" ? html`<option value="" selected disabled>Pick an account</option>` : nothing);
   const render = (): TemplateResult => {
     // What's picked is always what's shown: a side whose pick isn't offered takes its first option.
     if (transfer) for (const [k, other] of [["from", "to"], ["to", "from"]]) {
       const { mine, theirs } = offered(v[k], v[other]);
+      if (v[k] === "" && forHead) continue; // asked for (6a, 7b)
       if (![...mine, ...theirs].some((a) => a.id === v[k])) v[k] = mine[0]?.id ?? "";
     }
     const out = byId(transfer ? v.from : v.account);
@@ -142,8 +153,8 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
           html`<label><input type="radio" name="kind" .checked=${v.kind === key} @change=${() => { v.kind = key; app.requestUpdate(); }}><span>${label}</span></label>`)}</div>`}
         <div class="group">
           ${transfer
-            ? html`<label class="field"><span>From</span><select @change=${set("from")}>${options(v.from, v.to)}</select></label>
-              <label class="field"><span>To</span><select @change=${set("to")}>${options(v.to, v.from)}</select></label>
+            ? html`<label class="field"><span>From</span><select @change=${set("from")}>${pick(v.from)}${options(v.from, v.to)}</select></label>
+              <label class="field"><span>To</span><select @change=${set("to")}>${pick(v.to)}${options(v.to, v.from)}</select></label>
               ${two ? html`<label class="field"><span>Into ${into!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountTo} @input=${set("amountTo")} placeholder=${formatAmount(0, into!.currency, into!.minor)}></label>` : nothing}`
             : html`<label class="field"><span>Into</span><select @change=${set("account")}>${options(v.account)}</select></label>
               ${needMain(out) ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")}
@@ -154,6 +165,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
         </div></fieldset>
         ${two ? html`<p class="help">The accounts are in different currencies, so both amounts are asked.</p>` : nothing}
+        ${transfer && v.head && headName ? html`<p class="help">For ${headName}</p>` : nothing}
         ${e && by ? html`<p class="help">Added by ${by}, ${day(e.at)}${e.byIsUsername && e.by !== me ? html`<span class="tag">Username</span>` : nothing}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
         ${app.online ? nothing : html`<p class="help">${transfer ? "You're offline. Transfers need a connection: save this one when you're back." : "You're offline. Income needs a connection: save it when you're back."}</p>`}
         ${locked ? html`<p class="help">${lockedWhy}, so this transfer can't change.</p>` : nothing}

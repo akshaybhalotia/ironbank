@@ -6,7 +6,7 @@ import { encode, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
 import { monthStart, namedStart } from "./months.ts";
 
-export const RULES_VERSION = 9;
+export const RULES_VERSION = 10;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -67,6 +67,7 @@ export const INCOME_KINDS = ["salary", "interest", "gain", "other"];
 export const GROUP_COLOURS = ["neutral", "crimson", "red", "tomato", "orange", "amber", "gold", "yellow", "lime", "leaf", "green", "emerald", "jade",
   "teal", "cyan", "sky", "azure", "blue", "cobalt", "indigo", "violet", "purple", "plum", "magenta", "pink"];
 export const HEAD_KINDS = ["monthly", "yearly", "years", "target"];
+export const LONG_KINDS = ["yearly", "years", "target"]; // long-term heads, whose money accounts hold (version 10)
 export const HOME_KIND = "home"; // version 9: your share of a household's heads, in your own books; never offered on a form
 export const SHARES = 10_000; // a member's part, in hundredths of a percent
 const isMap = (x: Value): x is Fields => typeof x === "object" && x !== null && !Array.isArray(x) && !(x instanceof Uint8Array);
@@ -128,11 +129,14 @@ export type Context = {
   leftover(month: string): boolean; // version 8: a month's leftover already has its account
   homeHead(household: Bytes, currency: string): Bytes | null; // version 9: your live Home head for a household and currency
   share(head: Bytes, month: string): boolean; // version 9: a month's share for that Home head is already written
+  held(head: Bytes, account: Bytes): boolean; // version 10: a live starting amount for that head and account
+  holds(account: Bytes): boolean; // version 10: it holds, or is owed, something for some head
+  headNamed(head: Bytes): boolean; // version 10: a live transfer or starting amount names it
 };
 const NO_CONTEXT: Context = {
   account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null, members: () => [], workspace: () => null,
   group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false, leftover: () => false,
-  homeHead: () => null, share: () => false,
+  homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false,
 };
 
 type EntityRule = {
@@ -168,6 +172,19 @@ export function headEffects(type: string, e: Fields): [Bytes, number][] {
   if (e.from) out.push([e.from as Bytes, -n]);
   if (e.to) out.push([e.to as Bytes, n]);
   return out;
+}
+// What an entry adds to what an account holds for a long-term head (version 10), on accounts that can hold one: the
+// workspace's own, in the head's currency, not owing (canHold). A transfer naming a head moves it; a spend or refund on one
+// from such an account takes it out or puts it back; a starting amount puts it there.
+export const canHold = (a: Fields | undefined, head: Fields | undefined): boolean =>
+  !!a && !!head && a.currency === head.currency && !owes(a.type as string, a.owed === true) && !LOAN_TYPES.includes(a.type as string);
+export function heldEffects(type: string, e: Fields, account: (id: Bytes) => Fields | undefined, head: (id: Bytes) => Fields | undefined): [Bytes, Bytes, number][] {
+  const h = e.head as Bytes | undefined;
+  const hf = h && head(h);
+  if (!h || !hf || !LONG_KINDS.includes(hf.kind as string)) return [];
+  const sides: [Bytes, number][] = type === "held" ? [[e.account as Bytes, e.amount as number]]
+    : type === "spend" || type === "refund" ? effects(type, e) : type === "transfer" ? effects(type, e) : [];
+  return sides.filter(([a]) => canHold(account(a), hf)).map(([a, n]) => [a, h, n]);
 }
 const sameId = (a: Bytes, b: Bytes) => a.length === b.length && a.every((x, i) => x === b[i]);
 const hexOf = (b: Bytes) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
@@ -317,7 +334,7 @@ const ENTITIES: Record<string, EntityRule> = {
     },
     deletable: true, // only while it has no entries
     // Closed only at a zero balance, and kept there; its starting day stays on or before its first entry.
-    check: (a, was, id, ctx) => {
+    check: (a, was, id, ctx, _sent, rules) => {
       if (!a) return ctx.firstEntry(id) ? "has_entries" : null;
       if (a.type === "own" && a.own_type === undefined) return "missing_field";
       const loan = LOAN_TYPES.includes(a.type as string);
@@ -327,6 +344,7 @@ const ENTITIES: Record<string, EntityRule> = {
       if (loan && (a.principal === undefined || ((a.terms as Value[] | undefined)?.length && a.first_emi === undefined))) return "missing_field";
       if (loan && (a.emi_base === undefined) !== (a.emi_base_on === undefined)) return "missing_field";
       if (a.closed === true && (a.opening as number) + ctx.moved(id) !== 0) return "not_zero";
+      if (rules >= 10 && a.closed === true && was?.closed !== true && ctx.holds(id)) return "holds_money"; // version 10, answer 9b
       const first = ctx.firstEntry(id);
       return first && (a.opened as string) > first ? "has_entries" : null;
     },
@@ -340,9 +358,16 @@ const ENTITIES: Record<string, EntityRule> = {
       amount_to: { rule: (v, r) => v === 0 || positive(v, r), optional: true }, // in to's, only when the two differ; 0: none (a field stays once set)
       date: { rule: date },
       note: { rule: note, optional: true },
+      head: { rule: ref, since: 10, optional: true }, // the long-term head it's for; an account on either side holds it
     },
     deletable: true,
-    check: entry("transfer"),
+    check: (now, was, id, ctx, sent, rules) => {
+      const problem = entry("transfer")(now, was, id, ctx, sent, rules);
+      if (problem || !now || now.head === undefined || !(!was || "head" in sent || "from" in sent || "to" in sent)) return problem;
+      const h = ctx.head(now.head as Bytes);
+      if (!h || h.deleted || !LONG_KINDS.includes(h.fields.kind as string)) return "no_head";
+      return [now.from, now.to].some((a) => !ctx.member(a as Bytes) && canHold(ctx.account(a as Bytes)?.fields, h.fields)) ? null : "bad_field";
+    },
   },
   income: {
     since: 3,
@@ -436,7 +461,9 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: true,
     check: (h, was, id, ctx, sent, rules) => {
       const used = was !== null && ctx.headUsed(id);
-      if (!h) return was?.kind === HOME_KIND ? "not_deletable" : used ? "head_used" : null;
+      const named = rules >= 10 && was !== null && ctx.headNamed(id); // a transfer or starting amount is for it
+      if (!h) return was?.kind === HOME_KIND ? "not_deletable" : used || named ? "head_used" : null;
+      if (named && "kind" in sent && !LONG_KINDS.includes(h.kind as string)) return "head_used";
       if (used && Object.keys(sent).some((k) => k !== "group" && k !== "choices" && k !== "reshared")) return "head_used";
       if (was && (was.kind === HOME_KIND) !== (h.kind === HOME_KIND)) return "bad_field"; // never to or from a Home head
       if ("choices" in sent) {
@@ -530,6 +557,23 @@ const ENTITIES: Record<string, EntityRule> = {
       if (a.fields.closed === true) return "account_closed";
       if (a.fields.currency !== w.currency || ["card", ...LOAN_TYPES].includes(a.fields.type as string)) return "bad_field";
       return ctx.leftover(l.month as string) ? "already_answered" : null;
+    },
+  },
+  // Money a long-term head already had in an account (version 10): never changed, only deleted and added again (12a). Random
+  // ID: one live per head and account, so a deleted one can be added again.
+  held: {
+    since: 10,
+    fields: { head: { rule: ref, fixed: true }, account: { rule: ref, fixed: true }, amount: { rule: positive, fixed: true } },
+    deletable: true,
+    check: (x, _was, _id, ctx) => {
+      if (!x) return null;
+      const h = ctx.head(x.head as Bytes);
+      if (!h || h.deleted || !LONG_KINDS.includes(h.fields.kind as string)) return "no_head";
+      const a = ctx.account(x.account as Bytes);
+      if (!a || a.deleted) return "no_account";
+      if (a.fields.closed === true) return "account_closed";
+      if (!canHold(a.fields, h.fields)) return "bad_field";
+      return ctx.held(x.head as Bytes, x.account as Bytes) ? "already_set" : null;
     },
   },
   // Your share of a household's budget heads for one of its months (version 9; protocol.md, D3), written by your own

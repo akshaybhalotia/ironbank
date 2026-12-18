@@ -69,7 +69,7 @@ export function books(app: App): TemplateResult {
   return html`<div class="head-row"><div><h1 class="title">Books</h1><p class="lede">What ${wsName(app.workspace)} holds and owes</p></div>
       ${mayAdd(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)} <kbd>N</kbd></button>` : nothing}</div>
     ${reconcileLine(app, open)}
-    ${sumBoxes(app, currencies)}
+    ${sumBoxes(app, currencies)}${notMatching(app)}
     ${currencies.map((c) => {
       const held = open.filter((a) => a.currency === c && a.side === "held");
       const owed = open.filter((a) => a.currency === c && a.side === "owed");
@@ -120,6 +120,18 @@ function sumBoxes(app: App, shown: string[]): TemplateResult | typeof nothing {
   })}`;
 }
 
+// Long-term heads whose accounts hold more or less than they've saved (4b, 15a), for everyone who sees Books.
+function notMatching(app: App): TemplateResult | typeof nothing {
+  const list = ((app.view.budget as Json | undefined)?.notMatching ?? []) as Json[];
+  if (!list.length) return nothing;
+  const amt = (x: Json, n: number) => formatAmount(n, x.currency, x.minor);
+  const gap = (x: Json) => x.gap > 0 ? `${amt(x, x.gap)} not moved yet` : `Its accounts hold ${amt(x, -x.gap)} more than it's saved`;
+  const show = () => app.openSheet(() => html`<h2 class="title small">Long-term money that doesn't match</h2>
+    <div class="list">${list.map((x) => html`<a class="entry" href="/budget/${x.head}" @click=${() => app.closeSheet()}><span><span class="what">${x.name}</span><span class="meta">${gap(x)}</span></span><span></span></a>`)}</div>
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>`);
+  return html`<div class="notice info"><i></i><p>${list.length === 1 ? "1 long-term head doesn't" : `${list.length} long-term heads don't`} match ${list.length === 1 ? "its" : "their"} accounts.</p><button class="link" @click=${show}>Show them</button></div>`;
+}
+
 // --- one account ---------------------------------------------------------------------------------------------------
 
 export function account(app: App): TemplateResult {
@@ -165,7 +177,7 @@ export function account(app: App): TemplateResult {
       <span><span class="what">Starting balance</span><span class="meta">Its history starts here</span></span><span class="amt">${money(a, a.opening)}</span></div></div>
     ${using.filter((h) => h.waiting).map((h) => html`<p class="help">Waiting to sync ${h.name ?? "a household"}</p>`)}
     ${may(app, "account", "update") && !a.closed ? html`<p class="foot-links"><button class="link" @click=${() => accountSheet(app, a)}>Edit account</button>
-      <button class="link" @click=${() => closeSheet(app, a, using)}>Close account</button>
+      <button class="link" @click=${() => void closeSheet(app, a, using)}>Close account</button>
       ${a.hasEntries || !may(app, "account", "delete") ? nothing : html`<button class="link danger" @click=${() => deleteSheet(app, a)}>Delete account</button>`}
       ${sharing.some((h) => !h.uses) ? html`<button class="link" @click=${() => shareSheet(app, a, sharing)}>Let ${sharing.length === 1 ? sharing[0].name ?? "a household" : "a household"} use it</button>` : nothing}
       ${using.map((h) => html`<button class="link" @click=${() => stopSheet(app, a, h)}>Stop letting ${h.name ?? "a household"} use it</button>`)}</p>` : nothing}
@@ -312,7 +324,12 @@ function entryRow(app: App, a: Json, e: Json): TemplateResult {
     : html`<div class="entry">${inner}</div>`;
 }
 
-function closeSheet(app: App, a: Json, using: Json[] = []): void {
+// Refused while it holds, or is owed, a long-term head's money (9b): it says which, and offers the transfer that settles it
+// (14b), or when its money already left without naming the head, that transfer (16c).
+async function closeSheet(app: App, a: Json, using: Json[] = []): Promise<void> {
+  const b = await call("budget", app.current, todayIso()).catch(() => null);
+  const holds = ((b?.heads ?? []) as Json[]).flatMap((h) => ((h.holding?.rows ?? []) as Json[]).filter((r) => r.account === a.id && r.n !== 0).map((r) => ({ h, n: r.n })));
+  if (holds.length) return holdsSheet(app, a, holds);
   const close = () => app.run(async () => {
     await call("closeAccount", app.current, a.id);
     app.closeSheet();
@@ -325,6 +342,26 @@ function closeSheet(app: App, a: Json, using: Json[] = []): void {
     ${offline(app, "Accounts need")}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it open</button>
       <button class="pill" ?disabled=${app.busy || !app.online || a.balance !== 0} @click=${close}>Close account</button></div>`);
+}
+
+async function holdsSheet(app: App, a: Json, holds: { h: Json; n: number }[]): Promise<void> {
+  const { h, n } = holds[0];
+  const amt = (units: number) => formatAmount(units, h.currency, h.minor);
+  const forHead = { head: h.id, name: h.name, accounts: h.holding.accounts, currency: h.currency, minor: h.minor };
+  const what = holds.map((x) => x.n > 0 ? `${amt(x.n)} for ${x.h.name}` : `what ${x.h.name} owes it, ${amt(-x.n)}`);
+  // Its money gone, but still holding some for a head: a transfer out of it didn't say it was for that head.
+  const untold = n > 0 && a.balance <= 0
+    ? ((await call("accountEntries", app.current, a.id).catch(() => [])) as Json[]).find((e) => e.type === "transfer" && e.from === a.id && !e.head) : null;
+  const act = n < 0 ? () => void entrySheet(app, "transfer", undefined, undefined, false, { ...forHead, amount: -n, from: null, to: a.id })
+    : untold ? () => void entrySheet(app, "transfer", untold, undefined, false, forHead)
+    : a.balance > 0 ? () => void entrySheet(app, "transfer", undefined, undefined, false, { ...forHead, amount: Math.min(n, a.balance), from: a.id, to: null })
+    : null;
+  app.openSheet(() => html`<h2 class="title small">${a.name} can't be closed yet</h2>
+    ${untold ? html`<p>It still holds ${amt(n)} for ${h.name}, but its money has gone: the transfer that moved it out didn't say it was for ${h.name}.</p>`
+      : n < 0 ? html`<p>${h.name} owes it ${amt(-n)}. Each month's money for ${h.name} goes back into it, or move it back now with a transfer for ${h.name}.</p>`
+      : html`<p>It holds ${list(what)}. Move it out with a transfer for ${h.name} first.</p>`}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it open</button>
+      ${act && may(app, "head") ? html`<button class="pill" @click=${act}>${untold ? "Open that transfer" : "Record transfer"}</button>` : nothing}</div>`);
 }
 
 function deleteSheet(app: App, a: Json): void {

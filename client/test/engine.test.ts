@@ -757,6 +757,72 @@ test("income: set once, the check's figures with amounts in rupees, an ended mon
   assert.ok(rows.some((r: any) => r.type === "workspace" && r.changed.includes("expected")));
 });
 
+test("long-term money: where it's held, this month's list, a head that owes an account, closing refused, and a transfer named later", opts, async () => {
+  const { device } = await signedUp("earner");
+  const e = device.engine;
+  const ws = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id;
+  const day = "2026-11-01";
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const salary = await e.addAccount(ws, { name: "Salary account", type: "current", currency: "INR", opening: 20000000, opened: day });
+  const liquid = await e.addAccount(ws, { name: "Liquid fund", type: "mf", currency: "INR", opening: 500000, opened: day });
+  const deposit = await e.addAccount(ws, { name: "Laptop deposit", type: "deposit", currency: "INR", opening: 0, opened: day });
+  const card = await e.addAccount(ws, { name: "Card", type: "card", currency: "INR", opening: 0, opened: day });
+  const g = await e.addGroup(ws, "Long-term", "violet");
+  const fund = await e.addHead(ws, { name: "Emergency fund", group: g, currency: "INR", kind: "yearly", amount: 9000000, from: day }); // ₹7,500.00 a month
+  const laptop = await e.addHead(ws, { name: "Laptop", group: g, currency: "INR", kind: "years", amount: 7200000, every: 3, from: day }); // ₹2,000.00
+  const nov = "2026-11-05";
+  const view = async (today = nov) => {
+    const b = await e.budget(ws, today);
+    const of = (id: string) => b.heads.find((h: any) => h.id === id).holding;
+    return { b, fund: of(fund), laptop: of(laptop) };
+  };
+  let v = await view();
+  assert.deepEqual(v.b.toMove.map((x: any) => [x.name, x.toMove, x.into]), [["Emergency fund", 750000, null], ["Laptop", 200000, null]], "nothing held anywhere yet");
+  assert.equal(v.b.notMatching.length, 2);
+  assert.deepEqual(v.fund.accounts.map((a: any) => a.name).sort(), ["Laptop deposit", "Liquid fund", "Salary account"], "not the card");
+
+  // Money already there (6b), once per head and account, never on a card.
+  await e.addHeld(ws, { head: fund, account: liquid, amount: 500000 });
+  await assert.rejects(e.addHeld(ws, { head: fund, account: liquid, amount: 100 }), /already_set/);
+  await assert.rejects(e.addHeld(ws, { head: fund, account: card, amount: 100 }), /bad_field/);
+  v = await view();
+  assert.deepEqual([v.fund.rows.map((r: any) => [r.name, r.n]), v.fund.gap, v.fund.toMove, v.fund.into], [[["Liquid fund", 500000]], 250000, 250000, liquid]);
+
+  // Record transfer for each: off the list, and they match.
+  await e.addEntry(ws, "transfer", { from: salary, to: liquid, amount: 250000, date: nov, head: fund });
+  await e.addEntry(ws, "transfer", { from: salary, to: deposit, amount: 200000, date: nov, head: laptop });
+  v = await view();
+  assert.deepEqual([v.b.toMove, v.b.notMatching, v.fund.gap, v.laptop.gap, v.laptop.from], [[], [], 0, 0, salary]);
+  await assert.rejects(e.addEntry(ws, "transfer", { from: salary, to: card, amount: 100, date: nov, head: g }), /no_head/, "a group isn't a head");
+
+  // Spent from the Laptop deposit beyond what it held: Laptop owes it (13b), and December's money goes back into it.
+  await e.addEntry(ws, "spend", { account: deposit, head: laptop, amount: 300000, date: nov });
+  v = await view();
+  assert.deepEqual([v.laptop.rows.map((r: any) => r.n), v.laptop.gap, v.laptop.into], [[-100000], 0, deposit]);
+  v = await view("2026-12-03");
+  assert.deepEqual([v.laptop.gap, v.laptop.toMove, v.laptop.into], [200000, 200000, deposit], "December's ₹2,000.00 repays it");
+
+  // Its money moved out without naming the head: closing is refused (9b) until that transfer says it was for it (16c).
+  const out = await e.addEntry(ws, "transfer", { from: liquid, to: salary, amount: 750000, date: nov });
+  await assert.rejects(e.closeAccount(ws, liquid), /holds_money/);
+  await e.editEntry(ws, "transfer", out, { head: fund });
+  v = await view();
+  assert.deepEqual(v.fund.rows.map((r: any) => [r.name, r.n]), [["Salary account", 750000]], "it moved with the money");
+  await e.closeAccount(ws, liquid);
+
+  // A head with money for it can't go; its starting amount can, and then it can (12a).
+  const spare = await e.addHead(ws, { name: "Spare", group: g, currency: "INR", kind: "yearly", amount: 120000, from: day });
+  const held = await e.addHeld(ws, { head: spare, account: salary, amount: 100 });
+  await assert.rejects(e.deleteHead(ws, spare), /head_used/);
+  await e.deleteHeld(ws, held);
+  await e.deleteHead(ws, spare);
+
+  const rows = (await e.log(ws, nov)).rows;
+  assert.equal(rows.filter((r: any) => r.type === "held").length, 3, "two added, and one of them deleted");
+  assert.ok(rows.some((r: any) => r.type === "transfer" && r.fields.head === fund));
+});
+
 test("an unsent spend: survives a lost answer and a failed pull, is sent once, lands after a key rotation, and a delete before sending follows it", opts, async () => {
   const { earner, ws } = await household();
   const e = earner.device.engine;
