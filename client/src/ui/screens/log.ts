@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, loadOnce, marked, sentence } from "../util.ts";
-import { dayLabel, incomeKind, initial, isPreset, isoDay, kindLine, matchRank, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
+import { dayLabel, incomeKind, initial, isPreset, isoDay, kindLine, matchRank, monthOf, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
 import { currencyName, formatAmount } from "../../money.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { moveSheet, ordinal, spendSheet } from "./budget.ts";
@@ -19,7 +19,7 @@ const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
 
 async function load(app: App): Promise<void> {
   try {
-    const [log, own, members, budget] = await Promise.all([call("log", app.current), call("accounts", app.current), call("memberAccounts", app.current), call("budget", app.current)]);
+    const [log, own, members, budget] = await Promise.all([call("log", app.current, todayIso()), call("accounts", app.current), call("memberAccounts", app.current), call("budget", app.current, todayIso())]);
     const accounts = [...own, ...members.map((m: Json) => ({ ...m, name: m.label }))]; // members' accounts by what Home calls them
     Object.assign(app.view, { log, accounts, budget, seen: app.view.seen ?? log.seen });
     void call("markLogSeen", app.current, log.applied); // the dot stays for this visit, then clears
@@ -158,7 +158,11 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
     out.meta += dated;
   } else if (r.type === "head") {
     out.title = f.name;
-    out.meta = r.action === "create" ? `Budget head, added by ${by}. ${kindLine(heads.get(r.id) ?? f)}`
+    const c = r.changed.includes("choices") ? (f.choices as Json[]).at(-1) : null; // a target's answer (build.md, Targets' choices)
+    const to = c?.by ? `, to ${monthOf(c.by)}` : "";
+    out.meta = c ? `${c.choice === "raise" ? `Target raised to ${money(c.target, heads.get(r.id) ?? f)}${to}` : c.choice === "more_time" ? `Given more time${to}`
+        : c.choice === "rest" ? "Given the rest now" : c.choice === "pause" ? "Stopped until something's spent" : "Stopped"}, by ${by}`
+      : r.action === "create" ? `Budget head, added by ${by}. ${kindLine(heads.get(r.id) ?? f)}`
       : r.action === "delete" ? `Budget head, deleted by ${by}` : `Budget head, changed by ${by}`;
   } else if (r.type === "group") {
     out.title = f.name;

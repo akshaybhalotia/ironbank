@@ -13,7 +13,7 @@ export function locked(app: App): TemplateResult {
   return app.path === "/unlock/recovery" ? recovery(app) : byApproval(app);
 }
 
-const signedInAs = (app: App) =>
+export const signedInAs = (app: App) =>
   html`<span class="dim">Signed in as ${app.me?.username ?? "you"}. <button class="link" @click=${() => signOut(app)}>Sign out</button></span>`;
 
 

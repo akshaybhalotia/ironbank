@@ -4,6 +4,7 @@
 
 import { encode, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
+import { monthStart, namedStart } from "./months.ts";
 
 export const RULES_VERSION = 7;
 
@@ -78,6 +79,14 @@ const shares: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
 const ratio: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
   && v.every((x) => isMap(x) && Object.keys(x).length === 2 && date(x.from, rules) && shares(x.shares, rules) && (x.shares as Value[]).length > 0)
   && v.every((x, i) => i === 0 || ((x as Fields).from as string) > ((v[i - 1] as Fields).from as string));
+// A target's choices, when it's reached or its month passes short (build.md, Targets' choices): month is the first day of the month
+// each was asked for; raise has a new target, and may have a new month; more_time has a new month.
+export const CHOICES = ["pause", "raise", "stop", "rest", "more_time"];
+const choices: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 500 && v.every((x) => isMap(x)
+  && date(x.month, rules) && CHOICES.includes(x.choice as string)
+  && (x.choice === "raise" ? positive(x.target, rules) : !("target" in x))
+  && (x.choice === "more_time" || (x.choice === "raise" && "by" in x) ? date(x.by, rules) : !("by" in x))
+  && Object.keys(x).length === 2 + +("target" in x) + +("by" in x));
 const sameValue = (a: Value, b: Value) => hexOf(encode({ v: a })) === hexOf(encode({ v: b }));
 // The accounts a member lets a household use (version 6), on their profile: each id is their personal account's.
 const SHARED: Record<string, FieldRule> = { id: ref, name: text(NAME_MAX), currency, minor, opened: date, stopped: bool };
@@ -363,12 +372,27 @@ const ENTITIES: Record<string, EntityRule> = {
       target: { rule: count, optional: true },
       by: { rule: (v, r) => v === "" || date(v, r), optional: true },
       shares: { rule: shares, optional: true },
+      from: { rule: date, fixed: true }, // the day it was added, so every device knows its first month
+      refill: { rule: bool, optional: true }, // targets only: what's spent early is saved again, or what's been put in counts
+      choices: { rule: choices, optional: true }, // targets only; only grows, and may grow once the head is used
     },
     deletable: true,
     check: (h, was, id, ctx, sent) => {
       const used = was !== null && ctx.headUsed(id);
       if (!h) return used ? "head_used" : null;
-      if (used && Object.keys(sent).some((k) => k !== "group")) return "head_used";
+      if (used && Object.keys(sent).some((k) => k !== "group" && k !== "choices")) return "head_used";
+      if ("choices" in sent) {
+        const before = (was?.choices ?? []) as Fields[];
+        const now = sent.choices as Fields[];
+        if (!was || h.kind !== "target") return "bad_field";
+        if (now.length <= before.length || before.some((x, i) => !sameValue(x, now[i]))) return "already_answered";
+        let [target, by] = [was.target as number, was.by as string];
+        for (const c of now) {
+          if (c.choice === "raise" && (c.target as number) <= target) return "bad_field";
+          if (c.by !== undefined && (c.by as string) <= by) return "bad_field";
+          [target, by] = [(c.target as number) ?? target, (c.by as string) ?? by];
+        }
+      }
       if (!was || "group" in sent) {
         const g = ctx.group(h.group as Bytes);
         if (!g || g.deleted) return "no_group";
@@ -379,8 +403,10 @@ const ENTITIES: Record<string, EntityRule> = {
       if (!was && ctx.members().length > 1 && w.ratio === undefined && !((h.shares ?? []) as Value[]).length) return "no_ratio";
       const [amount, every, target, by] = [h.amount ?? 0, h.every ?? 0, h.target ?? 0, h.by ?? ""];
       const isTarget = h.kind === "target";
-      if (isTarget ? !(target as number) || !by : !(amount as number) || (h.kind === "years" && !every)) return "missing_field";
-      if (isTarget ? amount || every : target || by || (h.kind !== "years" && every)) return "bad_field";
+      if (isTarget ? !(target as number) || !by || h.refill === undefined : !(amount as number) || (h.kind === "years" && !every)) return "missing_field";
+      if (isTarget ? amount || every : target || by || h.refill || h.choices || (h.kind !== "years" && every)) return "bad_field";
+      // A target's month is the month it's added in, or later.
+      if (isTarget && namedStart((by as string).slice(0, 7), w.month_day as number) < monthStart(h.from as string, w.month_day as number)) return "bad_field";
       const parts = (h.shares ?? []) as Fields[];
       return (!was || "shares" in sent) && parts.length && !sharedByAll(parts, ctx) ? "bad_shares" : null;
     },

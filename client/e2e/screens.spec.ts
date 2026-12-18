@@ -435,7 +435,7 @@ test("entries: a transfer and income from Add; the Log finds them by search and 
 });
 
 
-test("budget heads: the month's day, then a head in a new group; a move in, a spend and a refund; Books' sum; the Log's filter", async ({ profile, browserName }) => {
+test("budget heads: the month's day, then a head in a new group with its month's money; a move in, a spend and a refund; Books' sum; the Log's filter; a target's question holds an earner until answered, offline", async ({ profile, browserName }) => {
   const context = await profile();
   const page = await context.newPage();
   await page.goto("/");
@@ -471,7 +471,8 @@ test("budget heads: the month's day, then a head in a new group; a move in, a sp
   await dialog.getByLabel("A month").fill("8,000");
   await dialog.getByRole("button", { name: "Add budget head" }).click();
   await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
-  await expect(page.getByText("Nothing in it yet. Move money in to start using it.")).toBeVisible();
+  await expect(page.getByText("Nothing recorded against it yet, so it can still be changed or deleted.")).toBeVisible();
+  await expect(page.locator(".kv", { hasText: /^Given for / })).toContainText("₹8,000.00"); // its month's money, at once
 
   const add = async (kind: RegExp) => {
     await page.goto("/budget");
@@ -495,16 +496,16 @@ test("budget heads: the month's day, then a head in a new group; a move in, a sp
   await expect(dialog).toBeHidden();
 
   await page.goto("/budget");
-  await expect(page.locator(".bhead", { hasText: "Groceries" })).toContainText("₹7,000.00");
+  await expect(page.locator(".bhead", { hasText: "Groceries" })).toContainText("₹15,000.00");
   await page.locator(".bhead", { hasText: "Groceries" }).click();
-  await expect(page.locator(".entry")).toHaveCount(3);
+  await expect(page.locator(".entry")).toHaveCount(3); // under this month
   await expect(page.getByRole("button", { name: "Change group" })).toBeVisible();
 
   await page.goto("/books");
   await expect(page.locator(".notice")).toContainText("1 account to reconcile.");
   const sum = page.locator(".sum .eq");
-  await expect(sum).toContainText("Budget heads₹7,000.00");
-  await expect(sum).toContainText("Not yet given to a budget head₹42,000.00");
+  await expect(sum).toContainText("Budget heads₹15,000.00");
+  await expect(sum).toContainText("Not yet given to a budget head₹34,000.00");
   await expect(sum).toContainText("In your accounts₹49,000.00");
 
   await page.goto("/");
@@ -520,16 +521,50 @@ test("budget heads: the month's day, then a head in a new group; a move in, a sp
   await tab("Budget");
   await page.getByRole("button", { name: /^Add spend/ }).locator("visible=true").click();
   await dialog.getByRole("button", { name: /^Spend/ }).click();
-  await dialog.getByLabel("Amount").fill("8,000");
+  await dialog.getByLabel("Amount").fill("16,000");
   await dialog.getByRole("button", { name: "Save spend" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator(".bhead", { hasText: "Groceries" })).toContainText("−₹1,000.00");
   await tab("Log");
-  await expect(page.locator(".log-row", { hasText: "Not sent yet" })).toContainText("₹8,000.00");
+  await expect(page.locator(".log-row", { hasText: "Not sent yet" })).toContainText("₹16,000.00");
   await context.setOffline(false);
   await page.reload();
   await expect(page.locator(".log-row", { hasText: "Went over by ₹1,000.00" })).toHaveCount(1, { timeout: 30_000 });
   await expect(page.locator(".log-row", { hasText: "Not sent yet" })).toHaveCount(0);
+
+  // A target reached by its month asks an earner first, on any screen, with only the switcher left; the answer works offline.
+  const d = new Date();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByLabel("Name").fill("Holiday");
+  await dialog.getByText("Target", { exact: true }).click();
+  await dialog.getByLabel("Save", { exact: true }).fill("1,000");
+  await dialog.getByLabel("By", { exact: true }).fill(`${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}`);
+  await dialog.getByText("What it holds", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Holiday" })).toBeVisible();
+  const next = new Date(d.getFullYear(), d.getMonth() + 1, 10, 12);
+  await page.clock.setFixedTime(next); // the 10th of next month, on the page's clock
+  await page.goto("/books");
+  await expect(page.getByRole("heading", { name: "Holiday has reached ₹1,000.00" })).toBeVisible();
+  await expect(page.locator(".tabs")).toHaveCount(0);
+  await expect(page.locator(".wsbtn").locator("visible=true")).toHaveCount(1);
+  await context.setOffline(true);
+  await page.getByRole("button", { name: /^Stop for good/ }).click();
+  await expect(page.getByRole("heading", { name: /^Holiday has reached/ })).toHaveCount(0);
+  await expect(page.locator(".tabs")).toHaveCount(1); // back, though a laptop hides it
+  await context.setOffline(false);
+  await page.goto("/");
+  await expect(page.locator(".log-row", { hasText: "Stopped, by you" })).toHaveCount(1, { timeout: 30_000 });
+  await expect(page.getByRole("heading", { name: /^Holiday has reached/ })).toHaveCount(0);
+
+  // Next month: its name and day, and Groceries' new money repays last month's ₹1,000.00 first.
+  await page.goto("/budget");
+  await expect(page.locator("h1.title")).toContainText(next.toLocaleDateString("en-GB", { month: "long" }));
+  await expect(page.locator(".sum-line").first()).toContainText(`Day 10 of ${new Date(next.getFullYear(), next.getMonth() + 1, 0).getDate()}`);
+  await expect(page.locator(".bhead", { hasText: "Groceries" })).toContainText("₹7,000.00");
+  await page.locator(".bhead", { hasText: "Groceries" }).click();
+  await expect(page.locator(".kv", { hasText: /^Carried over from / })).toContainText("−₹1,000.00");
 });
 
 test("a household's first budget head: the month's day, then Home's ratio with its confirm, then the head shared by it", async ({ profile, browserName }) => {

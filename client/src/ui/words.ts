@@ -1,6 +1,7 @@
 // What the screens say and check, as plain functions with no page or engine behind them, so unit tests can run them
 // in Node: wording for codes and dates, the recovery-code check, role descriptions, and device names.
 import { formatAmount } from "../money.ts";
+import { localDay, monthStart, namedStart } from "../months.ts";
 
 export type Json = Record<string, any>;
 
@@ -130,6 +131,7 @@ const WHY: Record<string, string> = {
   same_head: "Both sides were the same budget head",
   bad_shares: "Its shares didn't match who was in the household by then",
   already_set: "It was already set on another device first",
+  already_answered: "Someone had already answered that by then",
   stale_epoch: "The household's keys changed before it synced",
   unreadable: "It couldn't be read",
 };
@@ -206,7 +208,7 @@ export const owedSign = (a: Json): 1 | -1 => (a.side === "owed" ? -1 : 1);
 
 // "2026-12-01", a day without a time, as "1 Dec".
 export const isoDay = (iso: string, now = Date.now()): string => day(new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getTime(), now);
-export const todayIso = (d = new Date()): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+export const todayIso = localDay;
 
 // How well text matches what someone typed, as search ranks it: 0 exact, 1 a word starts with it, 2 it's inside, else
 // null. Case doesn't count; accents and vowel signs do.
@@ -245,16 +247,48 @@ export function toReconcile(open: Json[]): { left: Json[]; last: string } | null
 
 // --- budget heads ------------------------------------------------------------------------------------------------
 
-const monthOf = (iso: string) => new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+export const monthOf = (iso: string) => new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 
-// A head's month for now: a target's is what's still to save over the months left, this one included.
-export function perMonth(h: Json, today = todayIso()): number {
+// A head's month for now: a target's is what's still to save over the workspace's months left, this one included.
+export function perMonth(h: Json, today = todayIso(), day = 1): number {
   if (h.kind === "monthly") return h.amount;
   if (h.kind === "yearly") return Math.round(h.amount / 12);
   if (h.kind === "years") return Math.round(h.amount / (12 * h.every));
-  const months = Math.max(1, (+h.by.slice(0, 4) - +today.slice(0, 4)) * 12 + (+h.by.slice(5, 7) - +today.slice(5, 7)) + 1);
+  const index = (iso: string) => +iso.slice(0, 4) * 12 + +iso.slice(5, 7);
+  const months = Math.max(1, index(namedStart(h.by.slice(0, 7), day)) - index(monthStart(today, day)) + 1);
   return Math.max(0, Math.ceil((h.target - (h.balance ?? 0)) / months));
 }
+
+// A month, "YYYY-MM", as its name: "December", with its year when it's a year or more away ("December 2025").
+export function monthWord(ym: string, today = todayIso()): string {
+  const away = Math.abs((+ym.slice(0, 4) - +today.slice(0, 4)) * 12 + (+ym.slice(5, 7) - +today.slice(5, 7)));
+  return away >= 12 ? monthOf(ym) : new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long" });
+}
+
+const LONG = ["yearly", "years", "target"];
+export const isLongTerm = (h: Json) => LONG.includes(h.kind);
+// Counting what's been put in, with something spent from it: it shows what it holds as left, and what's been put in under it.
+export const spentEarly = (h: Json) => h.kind === "target" && !h.refill && h.balance !== h.month?.put;
+
+// A target as its choices left it, this month: "Target by March 2029, ₹7,500.00 a month", reached, stopped, or waiting.
+function targetLine(h: Json, saved = true): string {
+  const m = h.month ?? {};
+  if (m.state === "waiting") return "Waiting for a choice";
+  const by = `Target by ${monthOf(m.by ?? h.by)}`;
+  if (m.state === "stopped" || m.state === "reached") return `${by}, ${m.state}`;
+  const line = `${by}, ${formatAmount(m.given ?? 0, h.currency, h.minor)} a month`;
+  return saved && spentEarly(h) ? `${line}. ${formatAmount(m.put, h.currency, h.minor)} of ${formatAmount(m.target ?? h.target, h.currency, h.minor)} put in` : line;
+}
+
+// A Budget row's second line, with what repays it when it's over: "Monthly. January's money repays this first".
+export function headLine(h: Json, next: string): string {
+  const line = h.kind === "monthly" ? "Monthly" : h.kind === "target" ? targetLine(h)
+    : `${h.kind === "yearly" ? "Yearly" : `Every ${h.every} years`}, ${formatAmount(h.month?.given ?? perMonth(h), h.currency, h.minor)} a month`;
+  return h.balance < 0 && h.month?.state !== "stopped" && h.month?.state !== "waiting" ? `${line}. ${monthWord(next)}'s money repays this first` : line;
+}
+
+// Under a head's name on its page, after its group: "Monthly, ₹3,500.00", or a target's line.
+export const headLede = (h: Json): string => (h.kind === "target" ? targetLine(h, false) : kindLine(h));
 
 export function kindLine(h: Json): string {
   if (h.kind === "monthly") return `Monthly, ${formatAmount(h.amount, h.currency, h.minor)}`;

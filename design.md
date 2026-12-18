@@ -196,7 +196,9 @@ The gallery shows each in every state, with its HTML.
 | Totals | `.totals` | A currency's held and owed totals in Books | One amount (use `.big-amt`) |
 | Books' sum | `.panel.sum` with `.eq` (`.total` on the last row); `.ok-line` above it, `.over` in red; the green line's panel carries a `.stamp` | Budget heads plus "Not yet given to a budget head" against the accounts, per currency | Held and owed (use `.totals`) |
 | Budget groups | `section.grp` with a group colour class (`.g-green`), its name in an `h2` with Edit; `.dot` for a group's colour beside its name elsewhere | Budget, and picking a group | Accounts |
-| Budget head rows | `a.bhead` with `.what`, `.amt` (`.over`), `.kind`, and a `.bar-m` whose `<i>` width is set through `element.style` (`.full` when over) | Budget | Entries |
+| Budget head rows | `a.bhead` with `.what`, `.amt` (`.over`), `.kind`, and a `.bar-m` whose `<i>` width is set through `element.style` (`.full` when over); a `.stamp.over` on a laptop when it's over. Words only a laptop has room for go in `.lap`, and a phone's own in `.ph`: "left of ₹8,000.00" over "Monthly" on a laptop, "left" over "of ₹8,000.00" on a phone | Budget | Entries |
+| Month line | `.sum-line` under the Budget's title: what's left of the monthly heads per currency, with `.amt`, and "Day 16 of 31" | The month so far | A head's own figure |
+| A target's question | `.panel.asking`, in place of the screen, with `.list.kinds` of the choices and the "Signed in as" line; the side links and tabs go, the switcher stays | An earner answering a target reached or past its month | Anything that can wait (use a notice) |
 | Shares | `.split`, one box per member with their part and `.amt` | A budget head's month, by member | Amounts that aren't split |
 | Picking | `button.field` for a field that opens a list; `.pick` rows; `.chips .chip` for a chip that opens more | A group or a budget head | A few fixed choices (use chips) |
 | Big amount | `.big-amt`, with `.big-sub` for a word after it ("left") | An account's balance on its page | Rows |

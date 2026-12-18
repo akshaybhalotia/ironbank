@@ -9,6 +9,7 @@ import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storag
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
 import { ENTRY_TYPES, INVITE_DAYS, LOAN_TYPES, RULES_VERSION, contentProblem, effects, headEffects, memberAccountClosed, owes } from "./content.ts";
 import { minorUnits, type Side } from "./money.ts";
+import { headMonths, localDay, monthName, monthStart, nextStart, dayOf, type Flow, type HeadDef } from "./months.ts";
 
 const { sodium } = wire;
 type Bytes = Uint8Array;
@@ -1429,7 +1430,7 @@ export class Engine {
   // A new kind clears what no longer applies: a field can't be removed, only set to none.
   editHead(hex: string, id: string, changes: wire.Fields): Promise<void> {
     this.needOnline();
-    const none: wire.Fields = changes.kind !== undefined ? { amount: 0, every: 0, target: 0, by: "" } : {};
+    const none: wire.Fields = changes.kind !== undefined ? { amount: 0, every: 0, target: 0, by: "", refill: false } : {};
     return this.write(hex, "head", wire.fromHex(id), "update", headIn({ ...none, ...changes }));
   }
 
@@ -1451,6 +1452,19 @@ export class Engine {
     return this.write(hex, "move", wire.fromHex(id), "delete", {});
   }
 
+  // A target's answer when it's reached or its month passed short: c is {month, choice, target?, by?}. Works offline, like a
+  // spend, so earners are never held up; of two answers to one question, the first to arrive counts (build.md, Targets' choices).
+  async answerTarget(hex: string, headId: string, c: wire.Fields, today = localDay()): Promise<void> {
+    const ws = await this.open(hex);
+    const id = wire.fromHex(headId);
+    const head = ws.entity("head", id)?.fields;
+    const day = (ws.entity("workspace", ws.id)?.fields.month_day as number) ?? 1;
+    const asks = head && headMonths(head as unknown as HeadDef, this.headFlows(ws).get(headId) ?? [], day, today).some((m) => m.start === c.month && m.state === "waiting");
+    if (!asks) throw new Error("someone had already answered that by then"); // answered here, or on another device first
+    const was = (head.choices ?? []) as wire.Fields[];
+    await this.write(hex, "head", id, "update", { choices: [...was, c] });
+  }
+
   // Set once, with a confirm on the screen. A personal workspace may have no record of its own yet.
   async setMonthDay(hex: string, day: number): Promise<void> {
     this.needOnline();
@@ -1466,25 +1480,19 @@ export class Engine {
     await this.write(hex, "workspace", ws.id, "update", { ratio: [...ratio, { from, shares: sharesIn(shares) }] });
   }
 
-  // Budget: groups with their heads, oldest first, each head with what moved in and out and what it has, in its own units.
+  // Budget: groups with their heads, oldest first, each head with its months (months.ts) and what it has, in its own units.
   // Books' sum per currency: what the accounts hold (each loan from the day it was added: 1a), the heads, and what's left.
-  async budget(hex: string): Promise<Json> {
+  // Targets waiting for an answer, oldest month first, then in the Budget's order.
+  async budget(hex: string, today = localDay()): Promise<Json> {
     const ws = await this.open(hex);
     const live = ws.liveEntries();
-    const flows = new Map<string, { movedIn: number; spent: number; refunded: number }>();
-    for (const e of [...live, ...ws.entities("move").map((m) => ({ type: "move", ...m }))]) {
-      for (const [h, n] of headEffects(e.type, e.fields)) {
-        const k = wire.hex(h);
-        const x = flows.get(k) ?? { movedIn: 0, spent: 0, refunded: 0 };
-        if (e.type === "move") x.movedIn += n;
-        else if (e.type === "spend") x.spent -= n;
-        else x.refunded += n;
-        flows.set(k, x);
-      }
-    }
+    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const day = (w.month_day as number) ?? 1;
+    const flows = this.headFlows(ws);
     const heads = ws.entities("head").map(({ id, fields }): Json => {
-      const x = flows.get(wire.hex(id)) ?? { movedIn: 0, spent: 0, refunded: 0 };
-      return { id: wire.hex(id), ...headOut(fields), ...x, balance: x.movedIn - x.spent + x.refunded, used: flows.has(wire.hex(id)) };
+      const months = headMonths(fields as unknown as HeadDef, flows.get(wire.hex(id)) ?? [], day, today);
+      const now = months.findLast((m) => m.start <= today) ?? months[0];
+      return { id: wire.hex(id), ...headOut(fields), months, month: now, balance: months.at(-1)!.left, used: flows.has(wire.hex(id)) };
     });
     const sums: Json = {};
     const sum = (c: string) => (sums[c] ??= { inAccounts: 0, heads: 0, notYetGiven: 0, loans: false });
@@ -1498,11 +1506,31 @@ export class Engine {
     for (const h of heads) sum(h.currency).heads += h.balance;
     for (const x of Object.values(sums) as Json[]) x.notYetGiven = x.inAccounts - x.heads;
     const groups = ws.entities("group").map(({ id, fields }) => ({ id: wire.hex(id), ...fields, heads: heads.filter((h) => h.group === wire.hex(id)) }));
-    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const order = groups.flatMap((g) => g.heads);
+    const waiting = order.flatMap((h, i) => h.months.filter((m: Json) => m.ask).map((m: Json) => ({ head: h.id, i, ...m })))
+      .sort((a, b) => a.start.localeCompare(b.start) || a.i - b.i);
     // The heads of your own latest spends and refunds, newest first; unsent ones (no creator yet) are yours and newest.
     const made = live.filter((e) => e.type === "spend" || e.type === "refund").map((e) => ({ head: wire.hex(e.fields.head as Bytes), c: ws.creator(e.type, e.id) }));
     const recent = [...new Set(made.filter(({ c }) => !c || wire.hex(c.author) === this.userHex).sort((a, b) => (b.c?.seq ?? Infinity) - (a.c?.seq ?? Infinity)).map((x) => x.head))];
-    return { groups, heads, sums, recent, monthDay: w.month_day ?? null, ratio: ((w.ratio ?? []) as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })) };
+    const start = monthStart(today, day);
+    return {
+      groups, heads, sums, recent, waiting, monthDay: w.month_day ?? null,
+      month: w.month_day ? { start, name: monthName(start, day), next: monthName(nextStart(start, day), day), ...dayOf(today, day) } : null,
+      ratio: ((w.ratio ?? []) as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })),
+    };
+  }
+
+  // What each live spend, refund and move adds to its heads, on its date, by head.
+  private headFlows(ws: Workspace): Map<string, Flow[]> {
+    const flows = new Map<string, Flow[]>();
+    for (const e of [...ws.liveEntries(), ...ws.entities("move").map((m) => ({ type: "move", ...m }))]) {
+      for (const [h, n] of headEffects(e.type, e.fields)) {
+        const k = wire.hex(h);
+        if (!flows.has(k)) flows.set(k, []);
+        flows.get(k)!.push({ date: e.fields.date as string, type: e.type, n });
+      }
+    }
+    return flows;
   }
 
   // An account's entries, newest first by their own date, with what each added to it.
@@ -1551,8 +1579,9 @@ export class Engine {
   // The Log (build.md, Step 2): each accepted change, and members joining, leaving and changing role, newest first.
   // A change's row carries the entity as it left it, and what the fields it set were before. The screens word, filter
   // and search the rows. ponytail: every row at once; page here if logs grow past a few thousand rows.
-  async log(hex: string): Promise<Json> {
+  async log(hex: string, today = localDay()): Promise<Json> {
     const ws = await this.open(hex);
+    const day = (ws.entity("workspace", ws.id)?.fields.month_day as number) ?? 1;
     const now = new Map<string, wire.Fields>(); // entity key -> its fields so far
     const made = new Map<string, { by: string; at: number }>(); // entity key -> who added it, and when
     const gone = new Set<string>();
@@ -1560,7 +1589,14 @@ export class Engine {
     const sentRows = ws.db.selectObjects("select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' order by seq");
     // This device's unsent changes follow, as if sent, with "Not sent yet" in place of who made them (build.md, Offline).
     const unsentRows = ws.unsent().map((p, i) => ({ seq: ws.appliedSeq + i + 1, author: this.me().userId, entity_type: p.entity_type, entity_id: p.entity_id, action: p.action, payload: p.payload, client_time: p.client_time, unsent: true }));
-    const has = new Map<string, number>(); // head -> what it has, change by change, for the "went over" rows (7a)
+    const flows = new Map<string, Map<string, Flow[]>>(); // head -> entry key -> what the entry adds to it, for the "went over" rows (build.md, Months)
+    // ponytail: works a head's months out again for each change that names it, twice; keep a running ledger if the Log slows.
+    const under = (h: string) => { // the months a head ends below zero, each month's money counted, those ahead too
+      const def = now.get(`head:${h}`);
+      if (!def?.from) return new Map<string, number>();
+      const ms = headMonths(def as unknown as HeadDef, [...(flows.get(h)?.values() ?? [])].flat(), day, today, true);
+      return new Map(ms.filter((m) => m.left < 0).map((m) => [m.start, -m.left]));
+    };
     for (const c of [...sentRows, ...unsentRows] as Json[]) {
       const type = c.entity_type as string;
       const key = `${type}:${wire.hex(c.entity_id as Bytes)}`;
@@ -1582,14 +1618,17 @@ export class Engine {
       now.set(key, after);
       if (c.action === "create" && !made.has(key)) made.set(key, { by: wire.hex(c.author as Bytes), at: c.client_time as number });
       rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: idsOut(after), was: idsOut(was), changed: Object.keys(sent), key, unsent: !!c.unsent });
-      // A budget head that drops below zero gets a row nobody made, just above the change that took it there.
-      const delta = new Map<string, number>();
-      for (const [h, n] of c.action === "create" ? [] : headEffects(type, before)) delta.set(wire.hex(h), (delta.get(wire.hex(h)) ?? 0) - n);
-      for (const [h, n] of c.action === "delete" ? [] : headEffects(type, after)) delta.set(wire.hex(h), (delta.get(wire.hex(h)) ?? 0) + n);
-      for (const [h, n] of delta) {
-        const then = has.get(h) ?? 0;
-        has.set(h, then + n);
-        if (then >= 0 && then + n < 0) rows.push({ seq: c.seq + 0.5, at: c.client_time, by: null, type: "over", id: h, action: "over", fields: { head: h, amount: -(then + n) }, changed: [], unsent: !!c.unsent });
+      // A change that leaves a month of a budget head below zero, that wasn't before, gets a row nobody made just above it,
+      // with the first such month's amount: its own month, or a later one its carry-over reaches.
+      const touched = new Set([...(c.action === "create" ? [] : headEffects(type, before)), ...(c.action === "delete" ? [] : headEffects(type, after))].map(([h]) => wire.hex(h)));
+      for (const h of touched) {
+        const prior = under(h);
+        const mine = flows.get(h) ?? new Map<string, Flow[]>();
+        const add = c.action === "delete" ? [] : headEffects(type, after).filter(([x]) => wire.hex(x) === h);
+        mine.set(key, add.map(([, n]) => ({ date: after.date as string, type, n })));
+        flows.set(h, mine);
+        const first = [...under(h)].find(([m]) => !prior.has(m));
+        if (first) rows.push({ seq: c.seq + 0.5, at: c.client_time, by: null, type: "over", id: h, action: "over", fields: { head: h, amount: first[1] }, changed: [], unsent: !!c.unsent });
       }
       if (c.action === "delete") gone.add(key);
     }
@@ -1903,7 +1942,8 @@ const OFFLINE = ["spend", "refund"];
 const ID_FIELDS = ["from", "to", "account", "whose", "head", "group"];
 const sharesIn = (x: wire.Fields[]) => x.map((s) => ({ member: wire.fromHex(s.member as string), part: s.part }));
 const sharesOut = (x: wire.Fields[]) => x.map((s) => ({ member: wire.hex(s.member as Bytes), part: s.part }));
-const headIn = (h: wire.Fields): wire.Fields => ({ ...idsIn(h), ...(h.shares ? { shares: sharesIn(h.shares as wire.Fields[]) } : {}) });
+// A head's from is the day it was added, not a move's head.
+const headIn = ({ from, ...h }: wire.Fields): wire.Fields => ({ ...idsIn(h), ...(from === undefined ? {} : { from }), ...(h.shares ? { shares: sharesIn(h.shares as wire.Fields[]) } : {}) });
 const headOut = (h: wire.Fields): Json => ({ ...idsOut(h), ...(h.shares ? { shares: sharesOut(h.shares as wire.Fields[]) } : {}) });
 const idsIn = (x: wire.Fields): wire.Fields => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, ID_FIELDS.includes(k) ? wire.fromHex(v as string) : v]));
 const idsOut = (x: wire.Fields): Json => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v instanceof Uint8Array ? wire.hex(v) : v]));
