@@ -4,7 +4,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import type { App } from "../app.ts";
 import { call, day, deviceWord, error, type Json, loadOnce, offline, sentence } from "../util.ts";
-import { daysWord, headLede, headLine, inMain, isLongTerm, isoDay, monthOf, monthWord, perMonth, spentEarly, todayIso, wsName } from "../words.ts";
+import { copyTitle, daysWord, headLede, headLine, inMain, isLongTerm, isoDay, monthOf, monthWord, perMonth, spentEarly, todayIso, wsName } from "../words.ts";
 import { monthName, monthStart } from "../../months.ts";
 import { GROUPS } from "../colours.ts";
 import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
@@ -62,19 +62,49 @@ export function budget(app: App): TemplateResult {
   }
   const sums = [...line.values()];
   // A month's leftover is asked each time Budget opens, until it's answered; Later closes it until then (build.md, Income).
-  if (m && !household(app) && earner && b.income?.waiting.length && !app.view.leftoverAsked && !app.sheet) {
+  if (m && earner && b.income?.waiting.length && !app.view.leftoverAsked && !app.sheet) { // Home's too (13c)
     app.view.leftoverAsked = true;
     queueMicrotask(() => void leftoverSheet(app, b.income));
   }
   return html`<div class="head-row"><div><h1 class="title">${m ? html`${monthWord(m.name)}<span class="lap"> budget</span>` : "Budget"}</h1>
       ${m ? sums.length ? sums.map((x, i) => html`<p class="sum-line"><span class="amt">${signed(x.left, x.h)}</span> <span class="dim">left of</span> <span class="amt">${money(x.of, x.h)}</span><span class="dim">${i ? html`<span class="lap"> this month.</span>` : html`<span class="lap"> this month</span>. Day ${m.n} of ${m.of}`}</span></p>`)
         : html`<p class="sum-line dim">Day ${m.n} of ${m.of}</p>` : nothing}</div>${addFor(app)}</div>
+    ${household(app) && b.home?.ask && !earner ? html`<div class="panel sum"><p>Waiting for a new ratio. An earner sets how ${wsName(app.workspace)}'s budget heads are shared from ${monthWord(monthName(b.home.ask.from, b.monthDay ?? 1))}.</p></div>` : nothing}
     ${m && !household(app) ? incomeCheck(app, b, earner) : nothing}
+    ${m && household(app) && b.home ? homeCheck(app, b) : nothing}
     ${earner ? html`<p class="row-l"><button class="pill quiet" @click=${() => startHead(app)}>Add a budget head</button></p>` : nothing}
-    ${(b.groups as Json[]).map((g) => html`<section class="grp ${gc(g)}"><h2>${g.name}${earner ? html`<button class="link" @click=${() => groupSheet(app, g)}>Edit</button>` : nothing}</h2>
-      ${(g.heads as Json[]).map((h) => headRow(h, m?.next ?? ""))}</section>`)}
+    ${(b.groups as Json[]).map((g) => html`<section class="grp ${gc(g)}"><h2>${g.name}${earner && !isHomeGroup(g) ? html`<button class="link" @click=${() => groupSheet(app, g)}>Edit</button>` : nothing}</h2>
+      ${isHomeGroup(g) && b.monthDay === null ? dayFirst(app) : (g.heads as Json[]).map((h) => headRow(h, m?.next ?? ""))}</section>`)}
     ${error(app.error)}${fabFor(app)}`;
 }
+
+// Your Home heads' group, "Households": made for you, with nothing to edit.
+const isHomeGroup = (g: Json) => (g.heads as Json[]).length > 0 && (g.heads as Json[]).every((h) => h.kind === "home");
+
+// Your Home head's months follow your books' month's day, asked first (17a), with the main currency before it if there's none.
+const dayFirst = (app: App) => html`<div class="panel sum"><p>Your share of each household goes into a budget head here, month by month. First, when does your month start?</p>
+  <p class="row-l"><button class="pill" @click=${() => {
+    const day = () => monthDaySheet(app, () => { app.closeSheet(); void load(app); });
+    return app.workspace?.currency ? day() : mainCurrencySheet(app, () => day());
+  }}>Set the day</button></p></div>`;
+
+// Your Home head's figure (build.md, Your Home head): what's still to hand over, what you're ahead by, or all handed over.
+// Ahead reads in plain ink, never red. Once you've left, what's left stays until you move or spend it.
+function homeFigure(h: Json): { amt: string; word: string } {
+  if (h.left) return { amt: money(h.balance, h), word: "left" };
+  if (h.balance > 0) return { amt: money(h.balance, h), word: "to hand over" };
+  if (h.balance < 0) return { amt: money(-h.balance, h), word: "more than your share" };
+  return { amt: "", word: "All handed over" };
+}
+const yourPart = (h: Json) => (h.left ? leftWords(h) : h.part === null ? "Your share" : `Your ${pct(h.part)}`);
+const leftWords = (h: Json) => `You ${h.left.removed ? "were removed from" : "left"} ${h.name} on ${isoDay(h.left.at.slice(0, 10))}`;
+
+const homeRow = (h: Json) => {
+  const x = homeFigure(h);
+  return html`<a class="bhead" href="/budget/${h.id}"><span class="what">${h.name}</span>
+    <span class="amt">${x.amt}<small>${x.amt ? " " : ""}${x.word}</small></span>
+    <span class="kind">${yourPart(h)}</span></a>`;
+};
 
 // A head's figure: left, saved or over, what it's of, and its bar (build.md, Months).
 function figure(h: Json): { amt: number; word: string; of: number; bar: number } {
@@ -87,6 +117,7 @@ function figure(h: Json): { amt: number; word: string; of: number; bar: number }
 
 // A laptop shows "left of ₹8,000.00" over the head's line; a phone "left" over "of ₹8,000.00".
 const headRow = (h: Json, next: string) => {
+  if (h.kind === "home") return homeRow(h);
   const x = figure(h);
   const of = `of ${money(x.of, h)}`;
   const phone = spentEarly(h) ? `${money(h.month.put, h)} ${of} put in` : h.month?.state === "waiting" ? `${of}. Waiting for a choice` : of;
@@ -119,6 +150,7 @@ export function headPage(app: App): TemplateResult {
     const m = [monthStart(e.date, day), months[0].start].sort().at(-1)!;
     byMonth.set(m, [...(byMonth.get(m) ?? []), e]);
   }
+  if (h.kind === "home") return homePage(app, h, v.entries ?? []);
   const group = (b.groups as Json[]).find((g) => g.id === h.group);
   const earner = may(app, "head");
   const x = figure(h);
@@ -163,6 +195,26 @@ export function headPage(app: App): TemplateResult {
       app.closeSheet();
     }))}>Change group</button> ` : nothing}Other changes come with ${LATER}.</p>
     ${yearView}${list}${error(app.error)}`;
+}
+
+// Your Home head's page: your share of each of the household's heads this month, and what you've handed over. It stays
+// after you leave, with its history, and can't be deleted (6d).
+function homePage(app: App, h: Json, entries: Json[]): TemplateResult {
+  const x = homeFigure(h);
+  const now = (h.months as Json[]).find((m) => m.start === h.month.start) ?? h.month;
+  const handed = entries.filter((e) => e.date >= now.start);
+  const share = h.share?.month === now.start ? h.share : null;
+  return html`<a class="back" href="/budget"><ib-icon name="back"></ib-icon>Budget</a><h1 class="title">${h.name}</h1>
+    <p class="lede">${h.left ? `${leftWords(h)}. It gets no more shares.` : `${yourPart(h)} of ${h.name}'s budget heads`}</p>
+    <p class="big-amt">${x.amt} <span class="big-sub">${x.word}</span></p>
+    ${h.left && may(app, "move") ? html`<p class="row-l"><button class="pill quiet" @click=${() => void moveSheet(app, undefined, h.id)}>Move money</button></p>` : nothing}
+    ${share ? html`<p class="sub-h">Your share this month</p><div class="group">
+      ${(share.heads as Json[]).map((s) => html`<div class="kv"><span>${s.name}</span><span class="amt">${money(s.amount, h)}</span></div>`)}
+      <div class="kv"><span class="total">All of it</span><span class="amt total">${money(share.amount, h)}</span></div></div>` : nothing}
+    ${handed.length ? html`<p class="sub-h">Handed over</p><div class="list">${handed.map((e) => html`<div class="entry"><span class="ico neutral"><ib-icon name=${e.kind === "spend" ? "cart" : "swap"}></ib-icon></span>
+      <span><span class="what">${copyTitle({ ...e, moved: e.moved })}</span><span class="meta">${e.moved < 0 ? "From" : "Into"} ${e.accountName ?? "an account"}, ${isoDay(e.date)}</span></span>
+      <span class="amt ${e.moved > 0 ? "in" : ""}">${e.moved > 0 ? "+" : ""}${money(Math.abs(e.moved), h)}</span></div>`)}</div>` : nothing}
+    ${error(app.error)}`;
 }
 
 // "YYYY-MM" plus n months.
@@ -242,8 +294,8 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
   const label = (m: Json) => (m.me ? "You" : m.name ?? "A member");
   const home = wsName(app.workspace);
   const form = (): TemplateResult => html`<h2 class="title small">How ${home} shares its budget heads</h2>
-    <div class="group">${members.map((m) => html`<label class="field"><span>${label(m)}</span><input inputmode="decimal" .value=${v.pcts[m.userId]}
-      @input=${(e: Event) => { v.pcts[m.userId] = (e.target as HTMLInputElement).value; }}><span class="dim">%</span></label>`)}</div>
+    <div class="group">${members.map((m) => html`<label class="field"><span>${label(m)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[m.userId]}
+      @input=${(e: Event) => { v.pcts[m.userId] = (e.target as HTMLInputElement).value; }}><span class="dim">%</span></span></label>`)}</div>
     <p class="help">Adds up to 100%. Each head can have its own when it's added.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" @click=${() => {
@@ -279,6 +331,30 @@ function incomeCheck(app: App, b: Json, earner: boolean): TemplateResult | typeo
     <div class="eq"><span>Expected income</span><span class="amt">${money(m.expected, c)}</span><span>Given to budget heads</span><span class="amt">${money(m.given, c)}</span>
       <span class="total">Leftover</span><span class="amt total ${left < 0 ? "over" : ""}">${signed(left, c)}</span></div>
     <p class="help">${m.days.length ? `Came in so far: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : "Nothing has come in yet this month."}</p></div>`;
+}
+
+// Home's checks (7c, 12, 13): its own income check, with members' shares as expected and what they handed over as came
+// in; then each member's share this month and what they've handed over, with what's carried from earlier months.
+function homeCheck(app: App, b: Json): TemplateResult {
+  const i = b.income;
+  const home = wsName(app.workspace);
+  const c = { currency: i?.currency ?? app.workspace?.currency, minor: minorUnits(i?.currency ?? app.workspace?.currency ?? "INR") };
+  const members = b.home.month.members as Json[];
+  const total = members.reduce((n, x) => n + x.share, 0);
+  const who = (x: Json) => (x.me ? "You" : x.name ?? "A member");
+  const part = (x: Json) => (total ? `${pct(Math.round((10_000 * x.share) / total))}, ` : "");
+  const line = (x: Json) => (x.carried ? `${part(x)}${money(x.share, c)} this month, ${money(Math.abs(x.carried), c)} ${x.carried > 0 ? "from before" : "ahead from before"}` : `${part(x)}of ${money(x.share, c)}`);
+  const said = members.filter((x) => x.toGo).map((x) => x.toGo > 0 ? (x.me ? `You have ${money(x.toGo, c)} to go.` : `${who(x)} has ${money(x.toGo, c)} to go.`)
+    : x.me ? `You're ${money(-x.toGo, c)} ahead.` : `${who(x)} is ${money(-x.toGo, c)} ahead.`);
+  const m = i?.month;
+  const left = m ? m.expected - m.given : 0;
+  return html`${m ? html`<div class="panel sum">${left < 0 ? html`<p class="ok-line over">Budget heads get ${money(-left, c)} more than members' shares</p>` : html`<p class="ok-line">${home}'s income adds up</p>`}
+      <div class="eq"><span>Expected from members</span><span class="amt">${money(m.expected, c)}</span><span>Given to budget heads</span><span class="amt">${money(m.given, c)}</span>
+        <span class="total">Leftover</span><span class="amt total ${left < 0 ? "over" : ""}">${signed(left, c)}</span></div>
+      <p class="help">${m.days.length ? `Came in so far: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : "Nothing has come in yet this month."}</p></div>` : nothing}
+    ${members.length ? html`<p class="sub-h">Handed to ${home} this month</p><div class="group">${members.map((x) => html`<div class="kv member"><span>${who(x)}${x.left ? ` (left ${home})` : ""}
+        <span class="meta">${line(x)}</span></span><span class="amt">${money(x.handed, c)}</span></div>`)}</div>
+      <p class="help">${said.length ? said.join(" ") : "Everyone's handed over their share."}</p>` : nothing}`;
 }
 
 // Set once, with a confirm, from this month. main: the main currency, when it was set a moment ago.
@@ -431,12 +507,12 @@ export async function headSheet(app: App, h?: Json, main = app.workspace?.curren
           @change=${() => { v.kind = k; app.requestUpdate(); }}><span>${l}</span></label>`)}</div>
         <div class="group">
           ${v.kind === "monthly" ? amountField("amount", "A month") : v.kind === "yearly" ? amountField("amount", "A year") : nothing}
-          ${v.kind === "years" ? html`<label class="field"><span>Every</span><input type="number" min="2" max="50" inputmode="numeric" .value=${v.every} @input=${set("every")}><span class="dim">years</span></label>${amountField("amount", "Each time")}` : nothing}
+          ${v.kind === "years" ? html`<label class="field"><span>Every</span><span class="line"><input type="number" min="2" max="50" inputmode="numeric" .value=${v.every} @input=${set("every")}><span class="dim">years</span></span></label>${amountField("amount", "Each time")}` : nothing}
           ${v.kind === "target" ? html`${amountField("target", "Save")}<label class="field"><span>By</span><input type="month" .value=${v.by} min=${first} @input=${set("by")}></label>` : nothing}
           ${main && v.currency !== main ? html`<label class="field"><span>${inMain(main)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")}
             placeholder=${formatAmount(0, main, minorUnits(main))}></label>` : nothing}
         </div>
-        ${main && v.currency !== main && !household(app) ? html`<p class="help">Your income check counts it in ${currencyName(main, true)}.</p>` : nothing}
+        ${main && v.currency !== main ? html`<p class="help">${household(app) ? `${wsName(app.workspace)}'s` : "Your"} income check counts it in ${currencyName(main, true)}.</p>` : nothing}
         ${v.kind === "target" ? html`<h3 class="sub-h">What counts toward the target</h3>
           <div class="seg" role="radiogroup" aria-label="What counts toward the target">${REFILL.map(([k, l]) => html`<label><input type="radio" name="head-refill" .checked=${v.refill === k}
             @change=${() => { v.refill = k; app.requestUpdate(); }}><span>${l}</span></label>`)}</div>
@@ -445,8 +521,8 @@ export async function headSheet(app: App, h?: Json, main = app.workspace?.curren
         ${v.kind === "target" && month ? html`<p class="help">${formatAmount(month, cur.currency, cur.minor)} a month for now, worked out again each month from what's left to save.</p>`
           : v.kind === "yearly" || v.kind === "years" ? html`<p class="help">${month ? `${formatAmount(month, cur.currency, cur.minor)} a month.` : "Spread monthly."}</p>` : nothing}
         ${household(app) && Object.keys(v.pcts).length ? html`<h3 class="sub-h">Shared in ${wsName(app.workspace)}</h3>
-          ${v.own ? html`<div class="group">${Object.keys(v.pcts).map((id) => html`<label class="field"><span>${label(id)}</span><input inputmode="decimal" .value=${v.pcts[id]}
-              @input=${(e: Event) => { v.pcts[id] = (e.target as HTMLInputElement).value; app.requestUpdate(); }}><span class="dim">%</span></label>`)}</div>
+          ${v.own ? html`<div class="group">${Object.keys(v.pcts).map((id) => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[id]}
+              @input=${(e: Event) => { v.pcts[id] = (e.target as HTMLInputElement).value; app.requestUpdate(); }}><span class="dim">%</span></span></label>`)}</div>
             <p class="help">Just for this head. Adds up to 100%.</p>`
           : html`<div class="split">${ratio.map((s) => html`<div>${label(s.member)}, ${pct(s.part)}<span class="amt">${formatAmount(Math.round((month * s.part) / 10_000), cur.currency, cur.minor)}</span></div>`)}</div>
             <p class="help">From ${wsName(app.workspace)}'s ratio. <button type="button" class="link" @click=${() => { v.own = true; app.requestUpdate(); }}>Change for this head</button></p>`}` : nothing}
@@ -521,13 +597,17 @@ function groupSheet(app: App, g?: Json, made?: (g: Json) => void): void {
 // --- spends and refunds: they work offline -----------------------------------------------------------------------------
 
 export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, preset?: { account?: string; head?: string }): Promise<void> {
-  const [b, own] = await Promise.all([call("budget", app.current, todayIso()), call("accounts", app.current)]).catch(() => [null, []] as [null, Json[]]);
+  const [b, own, theirs] = await Promise.all([call("budget", app.current, todayIso()), call("accounts", app.current),
+    household(app) ? call("memberAccounts", app.current) : []]).catch(() => [null, [], []] as [null, Json[], Json[]]);
   if (!b) return;
-  const open = (own as Json[]).filter((a) => !a.closed && !LOAN_TYPES.includes(a.type)); // loans wait for EMIs (14b)
+  // A member's account Home may use counts as theirs, handed over (version 9). Shown by its label, "Partner's Credit card".
+  const members: Json[] = (theirs as Json[]).map((a) => ({ ...a, name: a.label }));
+  const open = [...(own as Json[]).filter((a) => !a.closed && !LOAN_TYPES.includes(a.type)), ...members.filter((a) => !a.closed)]; // loans wait for EMIs (14b)
   const recent = b.recent as string[]; // your latest spends' and refunds' heads, on any device (16a)
-  const accounts = new Map((own as Json[]).map((a) => [a.id, a]));
-  const heads = new Map((b.heads as Json[]).map((h) => [h.id, h]));
+  const accounts = new Map([...(own as Json[]), ...members].map((a) => [a.id, a]));
+  const heads = new Map((b.heads as Json[]).filter((h) => h.kind !== "home" || h.id === e?.head).map((h) => [h.id, h])); // not your Home head: it's your share
   const spend = type === "spend";
+  const whoseWords = (a: Json) => (a.mine ? ["Your own account", "yours", "you've"] : [`${a.ownerName ?? "A member"}'s own account`, `${a.ownerName ?? "theirs"}'s`, `${a.ownerName ?? "they"} has`]);
   const v: Json = e
     ? { amount: typedAmount(e.amount, accounts.get(e.account) ?? { currency: "XXX", minor: 2 }), account: e.account, head: e.head, date: e.date, note: e.note ?? "",
         amountHead: e.amount_head ? typedAmount(e.amount_head, heads.get(e.head) ?? { currency: "XXX", minor: 2 }) : "" }
@@ -578,6 +658,8 @@ export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, p
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
         </div>
         ${two ? html`<p class="help">The ${a!.type === "card" ? "card" : "account"} and the budget head are in different currencies, so both amounts are asked.</p>` : nothing}
+        ${a?.member ? html`<p class="help">${spend ? `${whoseWords(a)[0]}, so this counts as ${whoseWords(a)[1]}: handed to ${wsName(app.workspace)}.`
+          : `${whoseWords(a)[0]}, so it comes off what ${whoseWords(a)[2]} handed to ${wsName(app.workspace)}.`}</p>` : nothing}
         ${by ? html`<p class="small-note">${by}</p>` : nothing}
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
@@ -598,8 +680,8 @@ export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, p
 // Every budget head, by group, with what each has left.
 function pickHead(app: App, b: Json, done: (id: string) => void, back: () => void): void {
   app.openSheet(() => html`<h2 class="title small">Pick a budget head</h2>
-    ${(b.groups as Json[]).filter((g) => g.heads.length).map((g) => html`<p class="day"><i class="dot ${gc(g)}"></i>${g.name}</p>
-      <div class="list">${(g.heads as Json[]).map((h) => html`<button class="pick" @click=${() => done(h.id)}><span>${h.name}</span>
+    ${(b.groups as Json[]).filter((g) => g.heads.length && !isHomeGroup(g)).map((g) => html`<p class="day"><i class="dot ${gc(g)}"></i>${g.name}</p>
+      <div class="list">${(g.heads as Json[]).filter((h) => h.kind !== "home").map((h) => html`<button class="pick" @click=${() => done(h.id)}><span>${h.name}</span>
         <span class="amt ${h.balance < 0 ? "over" : ""}">${signed(h.balance, h)} ${h.balance < 0 ? "over" : isLongTerm(h) && !spentEarly(h) ? "saved" : "left"}</span></button>`)}</div>`)}
     <div class="actions"><button class="pill quiet" @click=${back}>Back</button></div>`);
 }
@@ -676,6 +758,64 @@ function moveView(app: App, m: Json, h: Json | undefined): void {
   app.openSheet(view);
 }
 
+// --- the ratio question: when someone joins or leaves, earners set the shares from the next month (6a, 6b, 6c, 11) ------
+
+// Home's ratio first, if it no longer covers every member, then each head with its own shares, each from the same month.
+// There's no Later: until it's answered, the old ratio holds. All of it is saved together, at the last step.
+function ratioQuestion(app: App, asked: Json): TemplateResult {
+  const ask = asked.b.home.ask as Json;
+  const day = asked.b.monthDay ?? 1;
+  const home = wsName(app.workspace);
+  const from = monthWord(monthName(ask.from, day));
+  if (asked.ratio?.key !== JSON.stringify(ask)) {
+    asked.ratio = { key: JSON.stringify(ask), names: {}, step: 0, answers: [] };
+    void call("members", app.current).then((list: Json[]) => {
+      for (const x of list) asked.ratio.names[x.userId] = x.me ? "You" : x.name ?? "A member";
+      app.requestUpdate();
+    }, () => {});
+  }
+  const q = asked.ratio;
+  const label = (id: string) => q.names[id] ?? (id === meHex(app) ? "You" : "A member");
+  const members = (asked.b.home.month.members as Json[]).filter((x) => !x.left).map((x) => x.member as string);
+  const ratioNeeded = ask.joined.length > 0 || ask.left.length > 0;
+  const steps: Json[] = [...(ratioNeeded ? [{ kind: "ratio", was: ask.until }] : []), ...(ask.heads as Json[]).map((h) => ({ kind: "head", ...h, was: h.shares }))];
+  const step = steps[q.step];
+  const even = Math.floor(10_000 / Math.max(1, members.length));
+  // Each step starts at the new ratio once it's typed, or an even split.
+  const start = () => q.answers[0] && ratioNeeded ? Object.fromEntries((q.answers[0] as Json[]).map((s) => [s.member, String(s.part / 100)]))
+    : Object.fromEntries(members.map((id, i) => [id, String((i === 0 ? 10_000 - even * (members.length - 1) : even) / 100)]));
+  q.pcts ??= start();
+  const until = (list: Json[]) => {
+    const said = list.map((s) => `${label(s.member)} ${pct(s.part)}`);
+    return said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said.at(-1)}` : said[0] ?? "";
+  };
+  const names = (ids: string[]) => ids.map(label).join(" and ");
+  const title = step.kind === "ratio" ? `${[ask.joined.length ? `${names(ask.joined)} joined ${home}` : "", ask.left.length ? `${names(ask.left)} left ${home}` : ""].filter(Boolean).join(", and ")}`
+    : `${step.name}'s own shares`;
+  const next = () => app.run(async () => {
+    const shares = parts(q.pcts);
+    if (!shares) throw new Error("Shares need to add up to 100%");
+    q.answers[q.step] = shares;
+    if (q.step + 1 < steps.length) {
+      q.step += 1;
+      q.pcts = start();
+      return;
+    }
+    const ratio = ratioNeeded ? q.answers[0] : null;
+    const heads = steps.flatMap((s, i) => (s.kind === "head" ? [{ id: s.id, shares: q.answers[i] }] : []));
+    await call("setShares", app.current, ask.from, ratio, heads);
+    asked.b.home.ask = null; // not offered again before the reload
+  });
+  return html`<div class="panel asking"><h2 class="title small">${title}</h2>
+    <p>${step.kind === "ratio" ? `How should ${home}'s budget heads be shared from ${from}?` : `From ${from}. ${home}'s ratio is filled in; change it if ${step.name} differs.`}</p>
+    <div class="group">${members.map((id) => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${q.pcts[id] ?? ""}
+      @input=${(e: Event) => { q.pcts[id] = (e.target as HTMLInputElement).value; }}><span class="dim">%</span></span></label>`)}</div>
+    <p class="help">${step.kind === "ratio" ? "Adds up to 100%. " : ""}Until then, ${until(step.was)}.</p>
+    ${offline(app, "This needs")}${error(app.error)}
+    <div class="actions"><button class="pill" ?disabled=${app.busy || !app.online} @click=${next}>Save from ${from}</button></div>
+    <p class="foot-links">${signedInAs(app)}</p></div>`;
+}
+
 // --- a target's question: reached, or its month passed short (build.md, Targets' choices) ------------------------------
 
 // An earner's oldest waiting question in this workspace, asked on any screen before anything else; null when there's none.
@@ -696,6 +836,7 @@ export function question(app: App): TemplateResult | null {
     }, () => {});
   }
   if (asked.ws !== ws) return null;
+  if (asked.b.home?.ask) return ratioQuestion(app, asked); // before a target's question, which waits behind it
   const w = (asked.b.waiting as Json[])[0];
   if (!w) return null;
   const h = (asked.b.heads as Json[]).find((x) => x.id === w.head)!;

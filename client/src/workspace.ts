@@ -4,7 +4,7 @@
 import * as wire from "./wire.ts";
 import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
-import { ALERTED_ENTRY_TYPES, ENTRY_TYPES, RULES_VERSION, contentProblem, effects, headEffects, type Context, type Existing } from "./content.ts";
+import { ALERTED_ENTRY_TYPES, ENTRY_TYPES, HOME_KIND, RULES_VERSION, contentProblem, effects, headEffects, type Context, type Existing } from "./content.ts";
 import type { Db } from "./storage.ts";
 
 const { sodium } = wire;
@@ -50,7 +50,7 @@ export const signControl = (body: Bytes, sk: Bytes): Entry & { kind: "control" }
 export type Attention = { seq: number; code: string; entityType: string; entityId: Bytes; action: string; payload: Bytes | null; clientTime: number };
 
 // An accepted change by someone else to an entry this user added.
-export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number };
+export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number; paidFrom?: boolean };
 
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
 
@@ -192,10 +192,18 @@ export class Workspace {
     return { attention, control, touched };
   }
 
-  // Someone else changed or deleted an entry this user added (build.md, Step 2: "your entry").
+  // Someone else changed or deleted an entry this user added (build.md, Step 2: "your entry"), or added, changed or
+  // deleted a spend or refund on an account of theirs (version 9; answers 10b, 15c).
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
     const type = env.entity_type as string;
-    if (!ALERTED_ENTRY_TYPES.includes(type) || env.action === "create" || wire.equal(env.author as Bytes, me.userId)) return null;
+    if (!ALERTED_ENTRY_TYPES.includes(type) || wire.equal(env.author as Bytes, me.userId)) return null;
+    if (type === "spend" || type === "refund" || type === "transfer") { // transfers too (answer 23b)
+      const x = this.fieldsAt(type, env.entity_id as Bytes, env.action === "delete" ? seq - 1 : seq).fields;
+      const ctx = this.context();
+      const mine = [x.account, x.from, x.to].some((a) => a instanceof Uint8Array && ctx.member(a) && wire.equal(ctx.member(a)!.owner, me.userId));
+      if (mine) return { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number, paidFrom: true };
+    }
+    if (env.action === "create") return null;
     const made = this.creator(type, env.entity_id as Bytes);
     if (!made || !wire.equal(made.author, me.userId)) return null;
     return { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number };
@@ -428,6 +436,9 @@ export class Workspace {
       headUsed: (id) => used().some((h) => wire.equal(h, id)),
       groupHasHeads: (id) => this.entities("head").some((h) => wire.equal(h.fields.group as Bytes, id)),
       leftover: (month) => this.entities("leftover").some((l) => l.fields.month === month),
+      homeHead: (household, currency) => this.entities("head")
+        .find((h) => h.fields.kind === HOME_KIND && wire.equal(h.fields.household as Bytes, household) && h.fields.currency === currency)?.id ?? null,
+      share: (head, month) => this.entities("share").some((x) => wire.equal(x.fields.head as Bytes, head) && x.fields.month === month),
     };
   }
 

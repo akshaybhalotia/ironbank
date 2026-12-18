@@ -68,6 +68,9 @@ dialog .group { box-shadow: 0 0 0 1px var(--line); }
 .field:focus-within::after { content: ""; position: absolute; inset: 3px -9px; border-radius: 12px; box-shadow: 0 0 0 2px var(--acc); pointer-events: none; }
 .kv { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding: 12px 0; font-size: 15px; }
 .kv > :first-child { color: var(--ink-2); }
+/* a member's line in Home's check: their name, then their share under it */
+.kv.member > :first-child { color: var(--ink); }
+.kv.member .meta { display: block; font-size: 14px; color: var(--ink-2); }
 
 /* password strength: four segments, zxcvbn's score */
 .meter { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 10px; }

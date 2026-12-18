@@ -72,3 +72,19 @@ test("a copy's id: fixed for the same household entry, since and UMK; another of
   assert.equal(w.hex(f.copyId(umk, home, entry, 6)), "83a967a1a7f7a3d5f73e7553d196dd61");
   assert.equal(w.hex(f.copyId(new Uint8Array(32).fill(8), home, entry, 5)), "72614574c54283a1dba4120aa1462e06");
 });
+test("a sealed alert: opened and checked by its recipient; another sender, recipient or signature isn't taken", () => {
+  const { sodium } = w;
+  const [sender, other] = [sodium.crypto_sign_keypair(), sodium.crypto_sign_keypair()];
+  const notifySk = f.random(32);
+  const notifyPk = sodium.crypto_scalarmult_base(notifySk);
+  const [from, to] = [f.random(16), f.random(16)];
+  const text = { title: "Home", body: "Partner paid ₹340.00 for Cabs from your Credit card" };
+  const sealed = f.sealAlert(text, from, to, 1766000000000, sender.privateKey, notifyPk);
+  const keys = (pk: Uint8Array) => (u: Uint8Array) => (w.equal(u, from) ? pk : null);
+  assert.deepEqual(f.openAlert(sealed, notifySk, to, keys(sender.publicKey)), { ...text, from, at: 1766000000000 });
+  assert.equal(f.openAlert(sealed, notifySk, to, keys(other.publicKey)), null, "not its sender's key");
+  assert.equal(f.openAlert(sealed, notifySk, to, () => null), null, "an unknown sender");
+  assert.equal(f.openAlert(sealed, notifySk, f.random(16), keys(sender.publicKey)), null, "sealed for someone else");
+  assert.equal(f.openAlert(f.sealAlert(text, from, to, 1, other.privateKey, notifyPk), notifySk, to, keys(sender.publicKey)), null, "signed by another");
+  assert.equal(f.openAlert(sealed, f.random(32), to, keys(sender.publicKey)), null, "not your notification key");
+});

@@ -302,6 +302,9 @@ class HouseholdTests(TestCase):
         r = self.append(self.ce, self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes))
         self.assertEqual(r.status_code, 200, r.content)
         self.assertEqual(self.cj.get(f"/api/v1/workspaces/{self.ws}/log").status_code, 404)
+        left = self.cj.get("/api/v1/me").json()["left"]
+        self.assertEqual([(x["id"], x["removed"]) for x in left], [(str(self.ws), True)], "told when, and that it was a removal")
+        self.assertEqual(self.ce.get("/api/v1/me").json()["left"], [], "nobody else is told")
 
     def test_a_demotion_cancels_the_invites_and_waiting_requests(self):
         self.admit("earner")

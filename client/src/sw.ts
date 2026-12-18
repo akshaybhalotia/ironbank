@@ -9,7 +9,7 @@ const sw = globalThis as unknown as {
   addEventListener(type: string, listener: (e: Ev) => void): void;
   skipWaiting(): Promise<void>;
   registration: { showNotification(title: string, options: object): Promise<void> };
-  clients: { matchAll(o: object): Promise<{ focus(): Promise<unknown>; postMessage(m: unknown): void }[]>; openWindow(url: string): Promise<unknown> };
+  clients: { matchAll(o: object): Promise<{ focus(): Promise<unknown>; postMessage(m: unknown, transfer?: unknown[]): void }[]>; openWindow(url: string): Promise<unknown> };
   location: Location;
 };
 const CACHE = `ironbank-${VERSION}`;
@@ -50,16 +50,33 @@ const TEXTS: Record<string, string> = {
 };
 // A type from a newer server: browsers require something to be shown.
 const GENERAL = "Something changed in ironbank. Open it to see what.";
+// A sealed alert with no ironbank tab open to read it: this worker holds no keys (answer 15a).
+const SEALED = "Someone in one of your households paid from one of your accounts. Open ironbank to see which.";
 
 sw.addEventListener("push", (e) => {
-  let type = "";
+  let data: { t?: string; sealed?: string } = {};
   try {
-    type = e.data?.json().t ?? "";
+    data = e.data?.json() ?? {};
   } catch {
     // unreadable: shown as the general text
   }
+  const type = data.t ?? "";
+  if (type === "reminder" && typeof data.sealed === "string") return e.waitUntil(sealed(data.sealed));
   e.waitUntil(sw.registration.showNotification("ironbank", { body: TEXTS[type] ?? GENERAL, tag: TEXTS[type] ? type : "general" }));
 });
+
+// An open tab opens a sealed text and checks who signed it; a text that doesn't check out shows the general text.
+async function sealed(text: string): Promise<void> {
+  const tab = (await sw.clients.matchAll({ type: "window" }))[0];
+  const read = tab && await new Promise<{ title: string; body: string } | null | undefined>((done) => {
+    const ch = new MessageChannel();
+    ch.port1.onmessage = (m) => done(m.data);
+    setTimeout(() => done(undefined), 5000); // a tab that doesn't answer, as none
+    tab.postMessage({ t: "alert", sealed: text }, [ch.port2]);
+  });
+  if (read) return sw.registration.showNotification(read.title, { body: read.body });
+  return sw.registration.showNotification("ironbank", { body: read === null ? GENERAL : SEALED, tag: read === null ? "general" : "sealed" });
+}
 
 // Opens Notifications, which has the details the alert can't carry.
 sw.addEventListener("notificationclick", (e) => {

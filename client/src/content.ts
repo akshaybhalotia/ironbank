@@ -6,7 +6,7 @@ import { encode, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
 import { monthStart, namedStart } from "./months.ts";
 
-export const RULES_VERSION = 8;
+export const RULES_VERSION = 9;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -67,6 +67,7 @@ export const INCOME_KINDS = ["salary", "interest", "gain", "other"];
 export const GROUP_COLOURS = ["neutral", "crimson", "red", "tomato", "orange", "amber", "gold", "yellow", "lime", "leaf", "green", "emerald", "jade",
   "teal", "cyan", "sky", "azure", "blue", "cobalt", "indigo", "violet", "purple", "plum", "magenta", "pink"];
 export const HEAD_KINDS = ["monthly", "yearly", "years", "target"];
+export const HOME_KIND = "home"; // version 9: your share of a household's heads, in your own books; never offered on a form
 export const SHARES = 10_000; // a member's part, in hundredths of a percent
 const isMap = (x: Value): x is Fields => typeof x === "object" && x !== null && !Array.isArray(x) && !(x instanceof Uint8Array);
 const count: FieldRule = (v) => Number.isSafeInteger(v) && (v as number) >= 0; // 0: none (a field stays once set)
@@ -75,6 +76,13 @@ const shares: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
   && v.every((x) => isMap(x) && Object.keys(x).length === 2 && ref(x.member, rules) && whole(1, SHARES)(x.part, rules))
   && (v.length === 0 || (v as Fields[]).reduce((sum, x) => sum + (x.part as number), 0) === SHARES)
   && new Set(v.map((x) => hexOf((x as Fields).member as Bytes))).size === v.length;
+// A head's own shares when members change (version 9): from a day on, as Home's ratio is.
+const reshared: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
+  && v.every((x) => isMap(x) && Object.keys(x).length === 2 && date(x.from, rules) && shares(x.shares, rules) && (x.shares as Value[]).length > 0);
+// A month's share (version 9): each of the household's heads by name, and your part of it.
+const shareHeads: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
+  && v.every((x) => isMap(x) && Object.keys(x).length === 2 && text(NAME_MAX)(x.name, rules) && count(x.amount, rules));
+
 // Home's ratio: members' parts from a day on, the days in order. Only ever added to; a race for the same day loses as already set.
 const ratio: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
   && v.every((x) => isMap(x) && Object.keys(x).length === 2 && date(x.from, rules) && shares(x.shares, rules) && (x.shares as Value[]).length > 0)
@@ -118,10 +126,13 @@ export type Context = {
   headUsed(id: Bytes): boolean; // a live spend, refund or move names it
   groupHasHeads(id: Bytes): boolean; // a live budget head is in it
   leftover(month: string): boolean; // version 8: a month's leftover already has its account
+  homeHead(household: Bytes, currency: string): Bytes | null; // version 9: your live Home head for a household and currency
+  share(head: Bytes, month: string): boolean; // version 9: a month's share for that Home head is already written
 };
 const NO_CONTEXT: Context = {
   account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null, members: () => [], workspace: () => null,
   group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false, leftover: () => false,
+  homeHead: () => null, share: () => false,
 };
 
 type EntityRule = {
@@ -148,6 +159,7 @@ export function effects(type: string, e: Fields): [Bytes, number][] {
 
 // The budget heads a spend, refund or move touches, and what it adds to each, in each head's currency (version 7).
 export function headEffects(type: string, e: Fields): [Bytes, number][] {
+  if (type === "moved") return e.head ? [[e.head as Bytes, e.amount_head ? Math.sign(e.amount as number) * (e.amount_head as number) : (e.amount as number)]] : [];
   const n = ((e.amount_head as number) || e.amount) as number;
   if (type === "spend") return [[e.head as Bytes, -n]];
   if (type === "refund") return [[e.head as Bytes, n]];
@@ -172,7 +184,7 @@ function find(ctx: Context, id: Bytes): { fields: Fields; deleted: boolean; memb
 
 // Entries (transfers, income and corrections) on open accounts only, dated from each account's starting day.
 // Stricter account rules depend on entries, which only version 3 apps make, so they hold whatever version a change carries.
-const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: Bytes, ctx: Context, sent: Fields): string | null => {
+const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: Bytes, ctx: Context, sent: Fields, rules: number): string | null => {
   for (const [a] of was ? effects(type, was) : []) if (find(ctx, a)?.fields.closed === true) return "account_closed"; // its balance would change
   if (!now) return null;
   if (type === "transfer" && sameId(now.from as Bytes, now.to as Bytes)) return "same_account";
@@ -182,8 +194,10 @@ const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: By
     if (a.fields.closed === true) return "account_closed";
     if ((now.date as string) < (a.fields.opened as string)) return "before_start";
   }
-  // A member's account takes transfers only, with one of the household's own accounts on the other side.
-  if (accounts.some((a) => a!.member) && (type !== "transfer" || accounts.every((a) => a!.member))) return "member_account";
+  // A member's account takes transfers, with one of the household's own accounts on the other side, and from version 9
+  // the household's spends and refunds.
+  const takes = type === "transfer" ? !accounts.every((a) => a!.member) : rules >= 9 && (type === "spend" || type === "refund");
+  if (accounts.some((a) => a!.member) && !takes) return "member_account";
   if (type === "transfer") {
     const same = accounts[0]!.fields.currency === accounts[1]!.fields.currency;
     const second = ((now.amount_to as number) ?? 0) > 0;
@@ -195,8 +209,8 @@ const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: By
 };
 
 // A spend or refund (version 7): an entry on one account, against one live budget head, with both amounts when their currencies differ.
-const onHead = (type: string) => (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields): string | null => {
-  const problem = entry(type)(now, was, id, ctx, sent);
+const onHead = (type: string) => (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields, rules: number): string | null => {
+  const problem = entry(type)(now, was, id, ctx, sent, rules);
   if (problem || !now) return problem;
   const h = ctx.head(now.head as Bytes);
   if (!h || h.deleted) return "no_head";
@@ -342,7 +356,7 @@ const ENTITIES: Record<string, EntityRule> = {
       amount_main: { rule: count, since: 8, optional: true }, // in the main currency, when the account's differs
     },
     deletable: true,
-    check: (now, was, id, ctx, sent, rules) => entry("income")(now, was, id, ctx, sent)
+    check: (now, was, id, ctx, sent, rules) => entry("income")(now, was, id, ctx, sent, rules)
       ?? (now && (!was || "account" in sent || "amount_main" in sent) ? mainAmount(find(ctx, now.account as Bytes)!.fields.currency, now, ctx, rules) : null),
   },
   // A difference nobody could find, recorded while reconciling: signed as held, never changed, deleted if the cause turns up.
@@ -371,9 +385,24 @@ const ENTITIES: Record<string, EntityRule> = {
       other: { rule: text(NAME_MAX) },
       recorded_by: { rule: ref },
       recorded_by_name: { rule: text(NAME_MAX), optional: true },
+      // Version 9: what it copies, and the Home head it comes out of, with its amount in that head's currency when they differ.
+      kind: { rule: oneOf(["transfer", "spend", "refund"]), since: 9, optional: true, fixed: true },
+      spent_on: { rule: text(NAME_MAX), since: 9, optional: true }, // the household's budget head, for a spend or refund
+      head: { rule: ref, since: 9, optional: true },
+      amount_head: { rule: count, since: 9, optional: true }, // 0: none
     },
     deletable: true,
-    check: entry("moved"),
+    check: (now, was, id, ctx, sent, rules) => {
+      const problem = entry("moved")(now, was, id, ctx, sent, rules);
+      if (problem || !now) return problem;
+      if (now.spent_on !== undefined && now.kind !== "spend" && now.kind !== "refund") return "bad_field";
+      const second = ((now.amount_head as number) ?? 0) > 0;
+      if (now.head === undefined) return second ? "bad_field" : null;
+      const h = ctx.head(now.head as Bytes);
+      if (!h || h.deleted || h.fields.kind !== HOME_KIND) return "no_head";
+      const same = find(ctx, now.account as Bytes)!.fields.currency === h.fields.currency;
+      return same && second ? "bad_field" : !same && !second ? "missing_field" : null;
+    },
   },
   // A budget group (version 7): a name and a colour, which can change any time. It goes only once it's empty.
   group: {
@@ -391,7 +420,7 @@ const ENTITIES: Record<string, EntityRule> = {
       group: { rule: ref },
       currency: { rule: currency, fixed: true },
       minor: { rule: minor, fixed: true },
-      kind: { rule: oneOf(HEAD_KINDS) },
+      kind: { rule: (v, r) => oneOf(HEAD_KINDS)(v, r) || (r >= 9 && v === HOME_KIND) },
       amount: { rule: count, optional: true }, // a month's, a year's, or every few years'
       every: { rule: (v, r) => v === 0 || whole(2, 50)(v, r), optional: true }, // years, for "years"
       target: { rule: count, optional: true },
@@ -401,12 +430,15 @@ const ENTITIES: Record<string, EntityRule> = {
       refill: { rule: bool, optional: true }, // targets only: what's spent early is saved again, or what's been put in counts
       choices: { rule: choices, optional: true }, // targets only; only grows, and may grow once the head is used
       amount_main: { rule: count, since: 8, optional: true }, // its amount or target in the main currency, when its own differs
+      household: { rule: ref, since: 9, optional: true, fixed: true }, // a Home head's household
+      reshared: { rule: reshared, since: 9, optional: true }, // its own shares from a later day; only grows, even once used
     },
     deletable: true,
     check: (h, was, id, ctx, sent, rules) => {
       const used = was !== null && ctx.headUsed(id);
-      if (!h) return used ? "head_used" : null;
-      if (used && Object.keys(sent).some((k) => k !== "group" && k !== "choices")) return "head_used";
+      if (!h) return was?.kind === HOME_KIND ? "not_deletable" : used ? "head_used" : null;
+      if (used && Object.keys(sent).some((k) => k !== "group" && k !== "choices" && k !== "reshared")) return "head_used";
+      if (was && (was.kind === HOME_KIND) !== (h.kind === HOME_KIND)) return "bad_field"; // never to or from a Home head
       if ("choices" in sent) {
         const before = (was?.choices ?? []) as Fields[];
         const now = sent.choices as Fields[];
@@ -422,6 +454,26 @@ const ENTITIES: Record<string, EntityRule> = {
       if (!was || "group" in sent) {
         const g = ctx.group(h.group as Bytes);
         if (!g || g.deleted) return "no_group";
+      }
+      // A Home head (version 9): its household and currency, nothing else to plan, one per household and currency.
+      if (h.kind === HOME_KIND || h.household !== undefined) {
+        if (h.kind !== HOME_KIND) return "bad_field";
+        if (h.household === undefined) return "missing_field";
+        if (["amount", "every", "target", "by", "shares", "refill", "choices", "amount_main", "reshared"].some((k) => k in h)) return "bad_field";
+        const other = was ? null : ctx.homeHead(h.household as Bytes, h.currency as string);
+        return other && !sameId(other, id) ? "already_set" : null;
+      }
+      if ("reshared" in sent) {
+        const [before, now] = [(was?.reshared ?? []) as Fields[], h.reshared as Fields[]];
+        if (!was || !((h.shares ?? []) as Value[]).length) return "bad_field"; // only a head with its own shares, once added
+        if (now.length <= before.length || before.some((x, i) => !sameValue(x, now[i]))) return "already_set";
+        let last = h.from as string;
+        for (const x of now.slice(before.length)) {
+          if ((x.from as string) <= last) return "bad_field";
+          if (!sharedByAll(x.shares as Fields[], ctx)) return "bad_shares";
+          last = x.from as string;
+        }
+        if (before.length && (now[before.length].from as string) <= (before.at(-1)!.from as string)) return "bad_field";
       }
       // Made after the day the month starts, and with more than one member, after Home's ratio unless it has its own shares.
       const w = ctx.workspace() ?? {};
@@ -478,6 +530,26 @@ const ENTITIES: Record<string, EntityRule> = {
       if (a.fields.closed === true) return "account_closed";
       if (a.fields.currency !== w.currency || ["card", ...LOAN_TYPES].includes(a.fields.type as string)) return "bad_field";
       return ctx.leftover(l.month as string) ? "already_answered" : null;
+    },
+  },
+  // Your share of a household's budget heads for one of its months (version 9; protocol.md, D3), written by your own
+  // device into your books, on your Home head for that household and currency. Kept in step with the household.
+  share: {
+    since: 9,
+    fields: {
+      head: { rule: ref, fixed: true },
+      month: { rule: date, fixed: true }, // the household's month's first day
+      amount: { rule: count },
+      amount_main: { rule: count, optional: true }, // in your books' main currency, when the head is in another (answer 19b)
+      heads: { rule: shareHeads },
+    },
+    deletable: true,
+    check: (x, was, _id, ctx) => {
+      if (!x) return null;
+      const h = ctx.head(x.head as Bytes);
+      if (!h || h.deleted || h.fields.kind !== HOME_KIND) return "no_head";
+      if ((x.heads as Fields[]).reduce((sum, y) => sum + (y.amount as number), 0) !== x.amount) return "bad_field";
+      return !was && ctx.share(x.head as Bytes, x.month as string) ? "already_set" : null;
     },
   },
   // An account that balanced: the statement's day, the bank's balance (signed as held) and the entries it ticked. Kept as is.

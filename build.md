@@ -1179,3 +1179,33 @@ Heads in groups, spends and refunds, months, income, Home's shares, long-term mo
 **Verified in CI,** on the pull request's last head (a56c97d): lint; the engine test for income, with a leftover answered offline and a second answer refused; and the browser test for income, from setting it to a leftover answered next month.
 
 **Not yet verified:** on a real phone, the check and the leftovers' sheet.
+
+### PR 4: Home and its members (as built)
+
+- **Content rules version 9** (`client/src/content.ts`, protocol.md): your Home head, a head of kind `home` with a fixed `household`, one per household and currency, never deleted, with no amount or planning fields and no need for the month's day; `share`, your share of a household's month, by your own device in your books, with its breakdown by head (`heads`, adding up to `amount`) and, when the head isn't in your main currency, `amount_main` at the household's own rate; spends and refunds on an account a member lets Home use; the owner's copy (`moved`) gains `kind`, `spent_on`, `head` (your Home head) and `amount_head`; a head's `reshared`, which only grows, when members change. The server accepts version 9.
+- **The maths** (`client/src/home.ts`): the parts that apply to a head in a month (its own reshared, its own shares, Home's ratio, or the only member at 100%); splitting by the largest remainder; each member's share by month and currency; and Home's check per member: this month's share, what's carried from earlier months, what they've handed over and what's to go, current members first, then anyone who's left. `months.ts` gives a Home head's month its share as given, and takes what you handed over out of it.
+- **Engine:** when your device syncs a household, it makes your Home head per currency, in a "Households" group, and writes, changes and deletes your share of each month, all with IDs derived from the household (protocol D3); then the copies, now of spends and refunds too, each out of your Home head (D2). `budget` gives a household its own income check (members' shares as expected; what they handed over, and income marked as theirs, as came in), each member's line, and the ratio question when someone has joined or left. `setShares` saves the answer from the next month: Home's ratio, then each head with its own shares.
+- **The alert** (protocol, Push notifications): a spend, refund or transfer with your account, added, changed or deleted by someone else, is sealed to your notification key and signed with their identity key by their device, and queued once it reaches the server. The background worker holds no keys: it asks an open tab to open and check it, and shows "Someone in one of your households paid from one of your accounts. Open ironbank to see which." when none is open. Notifications lists it from your own copy of the log.
+- **The day you left:** the server records when a membership ended and whether it was a removal, and tells the departed member alone, with their account (a migration adds the two fields).
+- **Screens,** as agreed in "Agreed in step 3, part 4" and its continuation: your Home head's row and page; Home's two checks with each member's line; the ratio question that holds an earner's screen, and the spenders' notice; Add spend from a member's account; the copy and its sheet; the Notifications row; Home's leftovers; and the head form's "Home's income check counts it in Indian rupees."
+- **Found while building, and agreed (2026-12-18):**
+  - **Your Home head needs no month's day** (17a): it's made at once, and your Budget asks for the day, with the main currency first if there's none, before it shows your Home head's months.
+  - **Income in Home always names whose it is** (18a), so all of it counts as that member handing it over.
+  - **A Home head in another currency** (19b): each share carries its amount in your main currency too, at Home's rate, when Home's main currency is yours, and your income check counts it.
+  - **The day you left** (20, 24a): the real day, from the server, either way: "You left Home on 10 Dec." or "You were removed from Home on 10 Dec."
+  - **The push with no tab open** (21a) can't name the household, so it says "one of your households".
+  - **Wording** (22a): "Partner put ₹340.00 back on your Credit card, a refund for Cabs"; "Partner changed Cabs, paid from your Credit card" ("refunded to" for a refund); "Partner deleted Cabs, paid from your Credit card".
+  - **Transfers alert you too** (23b): "Partner moved ₹35,000.00 from your Savings to Joint savings".
+  - **Changed from the plan:** your Home head is made when your device first runs this version, when Home gets its first head, or when you join a Home that has heads, rather than only with Home's first head. Rule vectors cover control entries only, so version 9 adds none.
+- **Chosen while building, not drawn:** a member's account in Home doesn't record its type, so the spend form says "Partner's own account", not "card"; a copied refund reads "Cabs, refunded in Home"; each member's percentage in Home's check is worked out from their share, so with heads that have their own shares it's their overall part; the ratio question saves every step at once, at the last "Save from January".
+
+**Verified (locally, in capped containers):**
+- the typecheck of the app, and lint;
+- 200 unit tests, 145 passing and 55 that need the server skipped: content rules version 9, the shares and the check's maths, a Home head's months, a Home share counted in your main currency, and a sealed alert opened and checked;
+- the server's workspaces and accounts tests (99), with a removed member told when, and nobody else.
+
+**Verified in CI,** on d6a1ad6: lint; the engine tests (55), including Home's: your Home head's share and what you hand over, Home's check, spends and refunds from your account, the ratio asked again, your Notifications row, and the day you were removed; and the browser test in Chromium, Firefox and WebKit: a spend from your account in Home, your Budget asking the month's day first, your Home head, its page, the copy and its sheet, and Home's check.
+
+**Seen in the gallery** (phone and laptop, light and dark): your Home head's rows, members' lines and the ratio question. The ratio question put each member's "%" on a line of its own, under the number. The first ratio's sheet, a head's own shares and "Every … years" use the same markup, so all four now keep the unit on the number's line, as other fields with a unit do.
+
+**Not yet verified:** on a real phone, every screen above; and a push reaching a phone, with and without a tab open.

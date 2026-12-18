@@ -95,6 +95,12 @@ def _account(user: User) -> dict:
             .select_related("workspace")
             .order_by("workspace__created_at")
         ],
+        # Households you've left or were removed from, and when (build.md, Your Home head): yours alone to know.
+        "left": [
+            {"id": str(m.workspace_id), "at": m.left_at.isoformat(), "removed": m.removed}
+            for m in Membership.objects.filter(user=user, active=False)
+            if m.left_at
+        ],
         # For the other devices' notifications (the app fetches this on every sync).
         "waiting_devices": [
             {"id": str(p.device_id), "pairing": str(p.id), "name": p.device.name, "since": p.created_at.isoformat()}

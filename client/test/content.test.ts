@@ -1,7 +1,7 @@
 // Content rules (rule 4): each change judged by the rules version it carries.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GROUP_COLOURS, RULES_VERSION, contentProblem, effects, headEffects, type Context, type Existing } from "../src/content.ts";
+import { GROUP_COLOURS, HOME_KIND, RULES_VERSION, contentProblem, effects, headEffects, type Context, type Existing } from "../src/content.ts";
 import type { Fields } from "../src/wire.ts";
 import { GROUPS as COLOUR_NAMES } from "../src/ui/colours.ts";
 
@@ -107,6 +107,8 @@ function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = H
     headUsed: (id) => id[0] === USED[0],
     groupHasHeads: (id) => id[0] === FOOD[0],
     leftover: (month) => month === "2026-11-01",
+    homeHead: (household, currency) => (household[0] === 30 && currency === "INR" ? acct(54) : null),
+    share: (head, month) => head[0] === 54 && month === "2026-11-01",
   };
 }
 // Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
@@ -373,6 +375,7 @@ const HEADS = new Map<number, { fields: Fields; deleted: boolean }>([
   [51, { fields: { ...groceries, name: "Trip", currency: "USD" }, deleted: false }],
   [52, { fields: groceries, deleted: true }],
   [53, { fields: groceries, deleted: false }],
+  [54, { fields: { name: "Home", group: acct(40), currency: "INR", minor: 2, kind: "home", household: acct(30), from: "2026-12-16" }, deleted: false }],
 ]);
 const HOME: Fields = { name: "Home", currency: "INR", month_day: 1, ratio: [{ from: "2026-12-16", shares: [{ member: ME, part: 6000 }, { member: PARTNER, part: 4000 }] }] };
 const spend: Fields = { account: SAV, head: GROCERIES, amount: 125000, date: "2026-12-13", note: "Weekly vegetables" };
@@ -493,7 +496,8 @@ test("a spend or refund: on an open account, against a live budget head, both am
     assert.equal(v3(type, "create", { ...spend, amount_head: 125000 }), "bad_field", `${type}: one currency, one amount`);
     assert.equal(v3(type, "create", { ...spend, account: TRAVEL, amount: 4200 }), "missing_field", `${type}: dollars on a rupee head`);
     assert.equal(v3(type, "create", { ...spend, account: TRAVEL, amount: 4200, amount_head: 352000 }), null, type);
-    assert.equal(v3(type, "create", { ...spend, account: P_SAV }), "member_account", `${type}: a member's account waits for PR 4`);
+    assert.equal(v3(type, "create", { ...spend, account: P_SAV }), null, `${type}: on a member's account, from version 9`);
+    assert.equal(v3(type, "create", { ...spend, account: P_SAV }, none, ctx(), 8), "member_account", `${type}: version 8`);
     assert.equal(v3(type, "update", { head: TRIP }, whole(spend)), "missing_field", `${type}: moved to a dollar head`);
     assert.equal(v3(type, "create", spend, none, ctx(), 6), "unknown_entity_type", type);
   }
@@ -602,4 +606,83 @@ test("a leftover: an open account of the workspace's own in its main currency, n
   assert.equal(v3("leftover", "update", { account: CASH }, whole(nov)), "fixed_field");
   assert.equal(v3("leftover", "delete", {}, whole(nov)), "not_deletable");
   assert.equal(v3("leftover", "create", nov, none, ctx(), 7), "unknown_entity_type");
+});
+
+// --- Home and its members (version 9) ---
+
+const HOUSEHOLD = acct(30);
+const HOME_HEAD = acct(54);
+const homeHead: Fields = { name: "Home", group: FOOD, currency: "INR", minor: 2, kind: HOME_KIND, household: HOUSEHOLD, from: "2026-12-16" };
+
+test("a Home head: its household and currency, nothing to plan, one per household and currency, never deleted", () => {
+  assert.equal(v3("head", "create", { ...homeHead, currency: "USD" }), null);
+  assert.equal(v3("head", "create", { ...homeHead, household: acct(31) }), null, "another household");
+  assert.equal(v3("head", "create", homeHead), "already_set", "a second for Home in rupees");
+  assert.equal(v3("head", "create", { ...homeHead, currency: "USD" }, none, ctx([], { currency: "INR" })), null, "before the month's day");
+  assert.equal(v3("head", "create", { ...groceries }, none, ctx([], { currency: "INR" })), "no_month_day", "other heads still wait for it");
+  assert.equal(v3("head", "create", { ...homeHead, currency: "USD" }, none, ctx(), 8), "bad_field", "version 8 knows no Home heads");
+  const { household: _, ...noHousehold } = homeHead;
+  assert.equal(v3("head", "create", { ...noHousehold, currency: "USD" }), "missing_field");
+  assert.equal(v3("head", "create", { ...groceries, household: HOUSEHOLD }), "bad_field", "a household only on a Home head");
+  for (const [k, v] of [["amount", 100], ["target", 100], ["shares", []], ["refill", true], ["amount_main", 100]] as [string, Fields[string]][]) {
+    assert.equal(v3("head", "create", { ...homeHead, currency: "USD", [k]: v }), "bad_field", k);
+  }
+  const existing = { ...there, fields: homeHead };
+  assert.equal(v3("head", "delete", {}, existing, ctx(), RULES_VERSION, "36".repeat(16)), "not_deletable");
+  assert.equal(v3("head", "update", { name: "Our flat" }, existing, ctx(), RULES_VERSION, "36".repeat(16)), null, "renamed");
+  assert.equal(v3("head", "update", { kind: "monthly", amount: 100 }, existing, ctx(), RULES_VERSION, "36".repeat(16)), "bad_field", "not to another kind");
+  assert.equal(v3("head", "update", { kind: HOME_KIND, household: HOUSEHOLD }, whole(groceries)), "fixed_field");
+  assert.equal(v3("head", "update", { kind: HOME_KIND }, whole(groceries)), "bad_field", "nor from one");
+});
+
+test("a month's share: on a Home head, its heads adding up to it, once a month, kept in step", () => {
+  const share: Fields = { head: HOME_HEAD, month: "2026-12-01", amount: 3810000, heads: [{ name: "Rent", amount: 2400000 }, { name: "Groceries", amount: 1410000 }] };
+  assert.equal(v3("share", "create", share), null);
+  assert.equal(v3("share", "create", { ...share, heads: [] , amount: 0 }), null, "nothing yet");
+  assert.equal(v3("share", "create", { ...share, amount_main: 3240000 }), null, "in your main currency too (19b)");
+  assert.equal(v3("share", "create", { ...share, amount: 3810001 }), "bad_field", "adds up");
+  assert.equal(v3("share", "create", { ...share, head: GROCERIES }), "no_head", "a Home head only");
+  assert.equal(v3("share", "create", { ...share, month: "2026-11-01" }), "already_set", "once a month");
+  assert.equal(v3("share", "create", { ...share, heads: [{ name: "Rent", amount: 3810000, extra: 1 }] }), "bad_field");
+  assert.equal(v3("share", "create", share, none, ctx(), 8), "unknown_entity_type");
+  assert.equal(v3("share", "update", { amount: 3900000, heads: [{ name: "Rent", amount: 3900000 }] }, whole(share)), null, "a head added mid-month");
+  assert.equal(v3("share", "update", { month: "2027-01-01" }, whole(share)), "fixed_field");
+  assert.equal(v3("share", "delete", {}, whole(share)), null);
+  assert.equal(headEffects("share", share).length, 0, "a month's money, not a spend or move");
+});
+
+test("the owner's copy from version 9: what it copies, out of your Home head", () => {
+  const copy: Fields = { account: SAV, amount: -3500000, date: "2026-12-02", household: HOUSEHOLD, entry: acct(31), where: "Home", other: "Joint savings", recorded_by: ME, kind: "transfer", head: HOME_HEAD };
+  assert.equal(v3("moved", "create", copy), null);
+  assert.deepEqual(headEffects("moved", copy), [[HOME_HEAD, -3500000]]);
+  assert.deepEqual(headEffects("moved", { ...copy, amount: 500000 }), [[HOME_HEAD, 500000]], "money back goes back in");
+  const cabs: Fields = { ...copy, amount: -34000, kind: "spend", spent_on: "Cabs" };
+  assert.equal(v3("moved", "create", cabs), null);
+  assert.equal(v3("moved", "create", { ...copy, spent_on: "Cabs" }), "bad_field", "a transfer names no head of Home's");
+  assert.equal(v3("moved", "create", { ...copy, head: GROCERIES }), "no_head", "your Home head only");
+  assert.equal(v3("moved", "create", { ...copy, amount_head: 3500000 }), "bad_field", "one currency, one amount");
+  const dollars: Fields = { ...copy, account: TRAVEL, amount: -40000 };
+  assert.equal(v3("moved", "create", dollars), "missing_field", "dollars out of a rupee Home head");
+  assert.equal(v3("moved", "create", { ...dollars, amount_head: 3400000 }), null);
+  assert.deepEqual(headEffects("moved", { ...dollars, amount_head: 3400000 }), [[HOME_HEAD, -3400000]]);
+  assert.equal(v3("moved", "create", copy, none, ctx(), 8), "bad_field", "version 8 knows none of it");
+  const { head: _, kind: __, ...old } = copy;
+  assert.deepEqual(headEffects("moved", old), [], "a copy without a head touches none");
+  assert.equal(v3("moved", "update", { kind: "spend" }, whole(copy)), "fixed_field");
+});
+
+test("a head's own shares when members change: only added to, from later days, over every member, even once used", () => {
+  const own: Fields = { ...groceries, name: "Electricity", shares: [{ member: ME, part: 5000 }, { member: PARTNER, part: 5000 }] };
+  const later = (from: string, shares = [{ member: ME, part: 5000 }, { member: PARTNER, part: 5000 }]) => ({ from, shares });
+  const used = "35".repeat(16);
+  assert.equal(v3("head", "update", { reshared: [later("2027-01-01")] }, whole(own), ctx(), RULES_VERSION, used), null, "used, still reshared");
+  assert.equal(v3("head", "update", { reshared: [later("2027-01-01")] }, whole(groceries)), "bad_field", "only a head with its own shares");
+  assert.equal(v3("head", "update", { reshared: [later("2026-12-16")] }, whole(own)), "bad_field", "after the day it was added");
+  assert.equal(v3("head", "update", { reshared: [later("2027-01-01", [{ member: ME, part: 10000 }])] }, whole(own)), "bad_shares");
+  const once = { ...own, reshared: [later("2027-01-01")] };
+  assert.equal(v3("head", "update", { reshared: [later("2027-01-01"), later("2027-02-01")] }, whole(once)), null);
+  assert.equal(v3("head", "update", { reshared: [later("2027-01-01"), later("2027-01-01")] }, whole(once)), "bad_field", "a later day each time");
+  assert.equal(v3("head", "update", { reshared: [later("2027-03-01")] }, whole(once)), "already_set", "earlier ones stay");
+  assert.equal(v3("head", "create", { ...own, reshared: [later("2027-01-01")] }), "bad_field", "not when it's added");
+  assert.equal(v3("head", "update", { reshared: [later("2027-01-01")] }, whole(own), ctx(), 8), "bad_field", "version 8");
 });

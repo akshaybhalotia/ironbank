@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, loadOnce, marked, offline, sentence } from "../util.ts";
-import { ACCOUNT_TYPES, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, toReconcile, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
+import { ACCOUNT_TYPES, copyHead, copyTitle, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, toReconcile, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { spendSheet } from "./budget.ts";
@@ -240,19 +240,29 @@ function stopSheet(app: App, a: Json, h: Json): void {
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${stop}>Stop letting ${name} use it</button></div>`);
 }
 
-// Your copy of a household transfer with your account: it changes only there (7a).
+// Your copy of a household transfer, spend or refund with your account: it changes only there (7a).
 function copySheet(app: App, a: Json, e: Json): void {
   const where = e.where as string;
+  const kind = (e.kind ?? "transfer") as "transfer" | "spend" | "refund";
   const home = (app.workspaces as Json[]).find((w) => w.id === e.household && w.status === "ok" && w.role);
-  const can = !!home && (home.scopes as string[]).some((x) => x === "*" || x === "transfer:update");
+  const can = !!home && (home.scopes as string[]).some((x) => x === "*" || x === `${kind}:update`);
   const go = () => app.run(async () => {
     app.closeSheet();
     app.choose(e.household);
     app.go(`/books/${a.id}`);
     const it = can ? ((await call("accountEntries", e.household, a.id)) as Json[]).find((r) => r.id === e.entry) : null;
-    if (it) void entrySheet(app, "transfer", it);
+    if (it) void (kind === "transfer" ? entrySheet(app, "transfer", it) : spendSheet(app, kind, it));
   });
   const recorder = e.recorded_by === meHex(app) ? "you" : e.recorded_by_name ?? "someone";
+  const Recorder = recorder === "you" ? "You" : recorder;
+  // A spend or refund (version 9): what the drawing says, and no Into/From rows, as there's no other account.
+  if (kind !== "transfer") return app.openSheet(() => html`<h2 class="title small">${copyTitle(e)}</h2>
+    <p class="big-amt">${formatAmount(Math.abs(e.moved), a.currency, a.minor)}</p>
+    <p>${Recorder} recorded it in ${where}, ${kind === "spend" ? "from" : "into"} your ${a.name}. ${e.head ? `It ${kind === "spend" ? "comes out of" : "goes back into"} your budget head for ${where}.` : ""}</p>
+    <div class="group"><div class="kvb"><b>When</b><span>${isoDay(e.date)}</span></div></div>
+    ${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button>
+      ${home ? html`<button class="pill" @click=${go}>${can ? `Change it in ${where}` : `See it in ${where}`}</button>` : nothing}</div>`);
   app.openSheet(() => html`<h2 class="title small">${movedTitle(e.moved, where)}</h2>
     <p class="big-amt">${formatAmount(Math.abs(e.moved), a.currency, a.minor)}</p>
     <div class="group">
@@ -280,7 +290,7 @@ function entryRow(app: App, a: Json, e: Json): TemplateResult {
   if (e.type === "moved") {
     const recorder = e.recorded_by === me ? "you" : e.recorded_by_name ?? "someone";
     const copy = html`<span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
-      <span><span class="what">${entryTitle(e)}</span><span class="meta">${e.moved < 0 ? "Into" : "From"} ${e.other}. Recorded in ${e.where} by ${recorder}</span></span>
+      <span><span class="what">${entryTitle(e)}</span><span class="meta">${e.kind === "spend" || e.kind === "refund" ? copyHead(e) : `${e.moved < 0 ? "Into" : "From"} ${e.other}. `}Recorded in ${e.where} by ${recorder}</span></span>
       <span class="amt ${e.moved > 0 ? "in" : ""}">${signedMoney(a, e.moved)}</span>`;
     return html`<button class="entry" @click=${() => copySheet(app, a, e)}>${copy}</button>`;
   }

@@ -121,7 +121,10 @@ export class App extends LitElement {
     };
     reg.addEventListener("updatefound", () => reg.installing?.addEventListener("statechange", check));
     navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
-    navigator.serviceWorker.addEventListener("message", (e) => e.data === "open-notifications" && this.go("/notifications")); // an alert tapped
+    navigator.serviceWorker.addEventListener("message", (e) => {
+      if (e.data === "open-notifications") this.go("/notifications"); // an alert tapped
+      else if (e.data?.t === "alert" && e.ports[0]) void call("openAlert", e.data.sealed).catch(() => null).then((x) => e.ports[0].postMessage(x ?? null)); // read for the worker (15a)
+    });
     document.addEventListener("visibilitychange", () => !document.hidden && reg.update().catch(() => {}));
     check();
   }

@@ -4,6 +4,7 @@ import assert from "node:assert/strict";
 import { Device, PASSWORD, household, join, lockedDevice, opts, signedUp, username } from "./helpers.ts";
 import * as wire from "../src/wire.ts";
 import * as f from "../src/formats.ts";
+import { localDay, monthStart, nextStart } from "../src/months.ts";
 
 await wire.ready;
 
@@ -939,6 +940,86 @@ test("a member's account: a viewer lets Home use it, transfers either way are co
   const shared = (await e.log(ws)).rows.filter((r: any) => r.type === "shared").map((r: any) => r.action);
   assert.deepEqual(shared, ["stop", "rename", "share"]);
   assert.deepEqual((await v.sharing(sav)).map((h) => [h.name, h.listed, h.uses]), [["Home", true, false]]);
+});
+
+test("Home and its members: your Home head gets your share and what you hand over; Home's check; spends and refunds from your card; the ratio asked again", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  const today = localDay(); // your device writes shares up to its own today
+  const first = monthStart(today, 1);
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const joint = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 0, opened: first });
+  const partner = await join(earner.device, ws, "spender");
+  const s = partner.device.engine;
+  await s.syncAll();
+  const hex = (x: Record<string, any> | null) => (x!.userId as string).replaceAll("-", "");
+  const [you, them] = [hex(e.whoami()), hex(s.whoami())];
+  await e.setRatio(ws, first, [{ member: you, part: 6000 }, { member: them, part: 4000 }]);
+  const food = await e.addGroup(ws, "Food", "red");
+  const rent = await e.addHead(ws, { name: "Rent", group: food, currency: "INR", kind: "monthly", amount: 4000000, from: today });
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 2350000, from: today });
+
+  // Your own books: an account Home may use, and your Home head, made by your device with this month's share.
+  const vp = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id as string;
+  await e.setMainCurrency(vp, "INR");
+  const sav = await e.addAccount(vp, { name: "Savings", type: "savings", currency: "INR", opening: 20000000, opened: first });
+  const card = await e.addAccount(vp, { name: "Credit card", type: "card", currency: "INR", opening: 0, opened: first });
+  await e.shareAccount(ws, sav);
+  await e.shareAccount(ws, card);
+  await e.syncAll();
+  const homeHead = async () => (await e.budget(vp, today)).heads.find((h: any) => h.kind === "home");
+  const h = await homeHead();
+  assert.ok(h, "made for you");
+  assert.deepEqual([h.name, h.household, h.part, h.left, h.month.given], ["Home", ws, 6000, null, 3810000]);
+  assert.deepEqual(h.share.heads, [{ name: "Rent", amount: 2400000 }, { name: "Groceries", amount: 1410000 }]);
+  assert.equal((await e.budget(vp, today)).groups.find((g: any) => g.heads.some((x: any) => x.kind === "home")).name, "Households");
+  await assert.rejects(e.deleteHead(vp, h.id), /not_deletable/);
+
+  // Handing over: a transfer from your Savings, and Partner's spend from your card, in Home.
+  await e.addEntry(ws, "transfer", { from: sav, to: joint, amount: 3500000, date: today });
+  await s.syncAll();
+  await s.addEntry(ws, "spend", { account: card, head: groceries, amount: 34000, date: today, note: "Cabs" });
+  await e.syncAll();
+  await e.syncAll(); // the copies, after the shares
+  assert.equal((await homeHead()).balance, 276000, "₹2,760.00 to hand over");
+  const paid = (await e.notifications()).filter((n: any) => n.kind === "paid-from").map((n: any) => [n.action, n.by]);
+  assert.deepEqual(paid, [["create", them]], "Partner's spend from your card, in your Notifications");
+  const copies = (await e.headEntries(vp, h.id)).map((r: any) => [r.type, r.kind, r.spent_on ?? null, r.moved]);
+  assert.deepEqual(copies.sort(), [["moved", "spend", "Groceries", -34000], ["moved", "transfer", null, -3500000]].sort());
+
+  // Home's check: each member's share this month, and what they've handed over.
+  const check = async () => (await e.budget(ws, today)).home;
+  assert.deepEqual((await check()).month.members.map((m: any) => [m.member, m.share, m.handed, m.toGo]),
+    [[you, 3810000, 3534000, 276000], [them, 2540000, 0, 2540000]]);
+  assert.equal((await e.budget(ws, today)).income.month.expected, 6350000, "Home's own check: members' shares as expected income");
+  assert.equal((await check()).ask, null);
+
+  // A refund to your card goes back into your Home head.
+  await s.addEntry(ws, "refund", { account: card, head: groceries, amount: 34000, date: today });
+  await e.syncAll();
+  await e.syncAll();
+  assert.equal((await homeHead()).balance, 310000);
+  void rent;
+
+  // Someone joins: earners are asked for the ratio from next month; once set, nothing's asked.
+  const third = await join(earner.device, ws, "viewer");
+  await e.syncAll();
+  const ask = (await check()).ask;
+  assert.deepEqual([ask.from, ask.joined, ask.left, ask.heads], [nextStart(first, 1), [hex(third.device.engine.whoami())], [], []]);
+  await e.setShares(ws, ask.from, [{ member: you, part: 5000 }, { member: them, part: 3000 }, { member: ask.joined[0], part: 2000 }], []);
+  assert.equal((await check()).ask, null);
+  assert.equal((await homeHead()).month.given, 3810000, "this month keeps the old ratio");
+
+  // Partner is removed: their Home head stays (6d), with the day the server tells them alone (24).
+  const sp = (await s.listWorkspaces()).find((w) => w.kind === "personal")!.id as string;
+  await s.syncAll();
+  await e.removeMember(ws, them);
+  await s.syncAll();
+  const theirs = (await s.budget(sp, today)).heads.find((x: any) => x.kind === "home");
+  assert.equal(theirs.left.removed, true);
+  assert.equal(theirs.left.at.slice(0, 10), new Date().toISOString().slice(0, 10));
+  assert.equal((await homeHead()).left, null, "you're still in it");
 });
 
 test("a household made while a refresh is under way isn't taken for gone", opts, async () => {

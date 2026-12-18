@@ -33,8 +33,9 @@ const index = (start: string) => +start.slice(0, 4) * 12 + +start.slice(5, 7);
 
 export interface Choice { month: string; choice: string; target?: number; by?: string }
 export interface HeadDef { kind: string; amount?: number; every?: number; target?: number; by?: string; from: string; refill?: boolean; choices?: Choice[] }
-// What an entry adds to a head, on its date: a move in or out, a spend (below zero) or a refund.
-export interface Flow { date: string; type: string; n: number }
+// What an entry adds to a head, on its date: a move in or out, a spend (below zero) or a refund; for a Home head, a month's
+// share (version 9; its date is the household's month's first day) and a copy of what you handed over or got back.
+export interface Flow { date: string; type: string; n: number; main?: number } // main: a share's amount in your main currency
 export interface Month {
   start: string; name: string; carried: number; given: number; movedIn: number; movedOut: number; spent: number; refunded: number;
   left: number; put: number; // what's in the head at its end, and all that's been put in by then
@@ -42,6 +43,8 @@ export interface Month {
   state: "saving" | "reached" | "stopped" | "waiting" | "ahead";
   target?: number; by?: string; // a target's, as its choices left it: the amount, and its month as "YYYY-MM"
   ask?: "reached" | "short"; again?: boolean; need?: number; // the question a target waits on, and what it needs then; again: an earlier answer no longer fits
+  handed?: number; // a Home head's: what you handed over that month, less what came back
+  givenMain?: number; // a Home head's in another currency: its share in your main currency (answer 19b)
 }
 
 const FITS: Record<string, string[]> = { reached: ["pause", "raise", "stop"], short: ["rest", "more_time", "stop"] };
@@ -64,13 +67,20 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
     const prev = months.at(-1);
     const carried = prev?.left ?? 0;
     const m: Month = { start, name: monthName(start, day), carried, given: 0, movedIn: 0, movedOut: 0, spent: 0, refunded: 0, left: 0, put: prev?.put ?? 0, state: "saving" };
+    let shared = 0;
     for (const f of flows) {
       if (at(f.date) !== start) continue;
-      if (f.type === "move") f.n > 0 ? (m.movedIn += f.n) : (m.movedOut -= f.n);
+      if (f.type === "share") {
+        shared += f.n;
+        if (f.main !== undefined) m.givenMain = (m.givenMain ?? 0) + f.main;
+      }
+      else if (f.type === "moved") m.handed = (m.handed ?? 0) - f.n;
+      else if (f.type === "move") f.n > 0 ? (m.movedIn += f.n) : (m.movedOut -= f.n);
       else if (f.type === "spend") m.spent -= f.n;
       else m.refunded += f.n;
     }
     if (start > now && !ahead) m.state = "ahead";
+    else if (h.kind === "home") m.given = shared; // your share of the household's heads, as your device wrote it
     else if (h.kind === "monthly") m.given = h.amount!;
     else if (h.kind === "yearly") m.given = Math.round(h.amount! / 12);
     else if (h.kind === "years") m.given = Math.round(h.amount! / (12 * h.every!));
@@ -99,7 +109,7 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
     }
     if (h.kind === "target") [m.target, m.by] = [target, by];
     m.put += m.given + m.movedIn - m.movedOut;
-    m.left = carried + m.given + m.movedIn - m.movedOut - m.spent + m.refunded;
+    m.left = carried + m.given + m.movedIn - m.movedOut - m.spent + m.refunded - (m.handed ?? 0);
     months.push(m);
   }
   return months;
@@ -125,6 +135,7 @@ export function incomeMonths(expected: { from: string; amount: number }[], main:
       const m = h.months.find((x) => x.start === start);
       if (!m) continue;
       if (h.currency === main) given += m.given;
+      else if (m.givenMain !== undefined) given += m.givenMain;
       else if (h.amount_main) given += Math.round((m.given * h.amount_main) / ((h.kind === "target" ? h.target : h.amount) as number));
     }
     const ins = came.filter(inMonth);

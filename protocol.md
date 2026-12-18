@@ -50,17 +50,17 @@ This replaces "the payer's device writes the entry with both workspaces' keys".
 
 ### D3. Member shares are written by each member's own device
 
-Each member's device works out their share of each household head from the household data it can already read. It writes that share into their personal workspace, with derived entity IDs as in D2.
+Each member's device works out their share of the household's budget heads from the household data it can already read. It writes one share a month per currency into their personal workspace, on their Home head for that household and currency, with each of the household's heads and their part of it, and with derived entity IDs as in D2. (Changed 2026-12-18, step 3: the plan had a share of each household head.)
 
 *Not chosen:* linked heads as a view only. They'd then be missing from the personal workspace's exports, console and history.
 
 ### D4. Push uses two layers of encryption
 
 Web Push's own payload encryption needs P-256 keys, which libsodium doesn't support. So:
-- Each user has a notification key pair. Its public half is in their device certificates; its private half sits on their devices, where the app's background worker can reach it.
-- The device writing a reminder seals the text to each recipient's notification public key with libsodium. That works across members: one member's device can write another member's reminder.
+- Each user has a notification key pair. Its public half is in their device certificates; its private half sits on their devices, in the app's own storage, which the background worker can't open (changed 2026-12-18).
+- The device writing a reminder or an alert seals the text to each recipient's notification public key with libsodium, and signs it with the sender's identity key. That works across members: one member's device can write another member's reminder.
 - The server wraps that ciphertext in standard Web Push encryption and sends it.
-- The background worker decrypts it and shows the notification.
+- The background worker asks an open ironbank tab to open it and check who signed it, and shows the text; with no tab open, it shows a fixed text (Push notifications, "Signed").
 
 The server and the push service only ever see ciphertext. libsodium stays the only crypto library.
 
@@ -139,6 +139,7 @@ Only an earner's device can pass on the workspace keys (D1). So a new member wai
 - which workspaces exist, who is in each, and each member's role and scopes;
 - for every change: the workspace, row ID, author, device, entity type and action (for example "a spend was edited"), its size and when it happened;
 - when reminders and recurring entries are due (not what they say);
+- that one member alerted another, in which household, and when (not what about; since version 9);
 - each user's devices: how many, their names, and when each was last seen;
 - IP addresses and the times people are active;
 - the number and size of encrypted blobs and snapshots.
@@ -208,7 +209,7 @@ The server stores these as opaque bytes. Each box is `nonce (24 random bytes) �
 
 **Written down now, built with their features:**
 - **Snapshot file:** the workspace's local SQLite file, as `crypto_secretstream_xchacha20poly1305` under the current workspace key: the 24-byte header, then the file in 64 KiB pieces, the last tagged final. The first piece's associated data is `"ironbank/snapshot-file/v1" ‖ workspace ID ‖ seq (8 bytes) ‖ epoch (4 bytes)`.
-- **Reminder text:** `crypto_box_seal(canonical CBOR {v: 1, title, body}, recipient's notification key)`. Unsigned as written: it gains a signature before push is built (see Push notifications, "Not built yet: signing").
+- **Reminder and alert text:** `crypto_box_seal(canonical CBOR {v: 1, from, at, title, body, sig}, recipient's notification key)`, `sig` as in Push notifications, "Signed" (changed 2026-12-18).
 
 **The contract is in `spec/vectors/`:**
 - **`wire-v1.json`** pins these bytes, from inputs to outputs, including the formats only devices read (`client_formats`, generated independently in Python).
@@ -495,6 +496,13 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **`amount_main`,** an amount in the workspace's main currency, is added to a `head` (its amount, or a target's target), to a `move` with one end at "Not yet given to a budget head" (fixed, like the rest of a move), and to `income`. It's required when the head's or account's currency isn't the main one (`missing_field`) and refused when it is (`bad_field`); a move between two heads never has it.
 - **A new type, `leftover`,** which earners keep: `month`, the first day of an ended month, and `account`, the account holding what was left of it. Both are fixed and it can't be deleted. The account must exist and be open (`no_account`, `account_closed`), and be in the main currency and not a card or a loan (`bad_field`). One per month: a second for the same month is refused (`already_answered`), so of two answers sent at once, the second is.
 
+**Content rules version 9 (2026-12-18)** adds step 3's Home and its members (D2, D3):
+- **A `head` of the new kind `home`,** your Home head, in your own books: `household` (the household's ID, fixed, and refused on any other kind), with its `currency` and `minor` fixed as on any head, a name and a group. It has nothing to plan: an amount, a target, shares and the rest are refused (`bad_field`), and it doesn't need the month's day. One per household and currency (`already_set`). It can't be deleted (`not_deletable`), and no head changes to or from this kind (`bad_field`).
+- **A new type, `share`,** your share of a household's budget heads for one of its months, written by your own device into your books: `head` (your Home head) and `month` (the first day of the household's month), both fixed; `amount`; and `heads`, each of the household's budget heads by `name` with your part of it as `amount`, adding up to `amount` (`bad_field`); and optionally `amount_main`, its amount in your books' main currency when the head is in another, at the household's own rate (0: none). Its head must be a live Home head (`no_head`), and there's one per head and month (`already_set`). It's updated when the household's month changes, and its amount is that month's money for your Home head.
+- **A member's account takes the household's `spend` and `refund`,** besides transfers (`member_account` before version 9).
+- **The owner's copy, `moved`, gains** `kind` (`transfer`, `spend` or `refund`, fixed), `spent_on` (the household's budget head, for a spend or refund only), `head` (your Home head, which must be live: `no_head`) and `amount_head`, in that head's currency when it differs from the account's (required then, refused otherwise). A copy naming a head comes out of it, signed as held: money handed to the household lowers it, money coming back raises it.
+- **A `head` with its own shares gains `reshared`:** a list of `{from, shares}` that only grows, as Home's ratio does, each `from` later than the last and than the head's own `from`, every member once (`bad_shares`). A used head takes it too, when members change.
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**
@@ -564,7 +572,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 4. **Queued recurring entries** are rewritten under the new epoch by the rotating device (D5).
 5. **Old epochs stay readable** to the remaining members. Under D8, new members also receive them.
 
-**The departed member** keeps whatever their devices already had. That can't be prevented, and the app says so when you remove someone.
+**The departed member** keeps whatever their devices already had. That can't be prevented, and the app says so when you remove someone. The server tells them alone, with their account, when they left or were removed: the time the entry landed, and which it was. Removed, they can't read the log to find the entry themselves (since 2026-12-18; the day their Home head shows).
 
 ---
 
@@ -588,7 +596,9 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 3. **At the send time,** the server wraps the ciphertext in standard Web Push encryption for each of the member's subscriptions, and sends it.
 4. **The app's background worker** reads the notification private key from the device's storage, decrypts the text and shows it.
 
-**Not built yet: signing.** A sealed box doesn't say who sealed it, and notification public keys are readable, so the server could seal a notification of its own ("Your bank needs you to sign in again"). Before push is built, the sealed text will carry the writing member's signature, made with their identity key, and the background worker will check it against the member's key from the workspace's log before showing anything.
+**Signed.** A sealed box doesn't say who sealed it, and notification public keys are readable, so the server could seal a notification of its own ("Your bank needs you to sign in again"). So the sealed text carries the sender's user ID, the time, and the sender's identity-key signature over `"ironbank/alert/v1" ‖ canonical CBOR {from, to, at, title, body}`. The background worker holds no keys: it hands the sealed text to an open ironbank tab, which opens it and checks the signature against the sender's identity key from the logs it holds. An unknown sender or a bad signature shows the general text. With no tab open, the worker shows a fixed text for a sealed one ("Someone in one of your households paid from one of your accounts. Open ironbank to see which.") (built 2026-12-18, step 3).
+
+**Alerts members send each other (since version 9).** A household spend, refund or transfer with an account a member lets it use alerts that member, unless they made it: when it's added ("Partner paid ₹340.00 for Cabs from your Credit card", "Partner moved ₹35,000.00 from your Savings to Joint savings"), changed or deleted. The device that made the change seals the text to the owner's notification key from their device certificate in the household's log, and queues it to send at once, after the change reaches the server; one recorded offline alerts when it's sent. Notifications in the app lists it from the owner's own copy of the log, not from the push, so it's there even if the push never arrives.
 
 **Alerts for what the server can see.** Control entries, devices and join requests are readable to the server, so it sends these itself, as a type with no other content. The app's background worker shows fixed text for each, and a general text ("Something changed in ironbank") for a type it doesn't know, since an app that hasn't reloaded may meet a newer server's types. Each is sent once its change commits:
 
@@ -618,8 +628,8 @@ What only a device can see after decrypting (a change that didn't count, a store
 - **Pay-from (D2):**
   1. The household entry is written by whoever records it.
   2. The account owner's device writes the mirror into their personal workspace when it next syncs.
-  3. The mirror's `entity_id` is derived from the household entry's, so if two of the owner's devices both write it, the second is ignored: `crypto_generichash(16, household ID ‖ entry ID ‖ since, kdf(UMK, 1, "ib_copy_"))`, where `since` (8 bytes, big-endian) is the seq of the change from which the entry last named the account. A copy deleted when an entry moved off the account is then a new one if it moves back. Copies are kept in step with the household entry: changed when it changes, deleted when it's deleted or no longer names the account. Step 2 copies transfers; spends come in step 3.
-- **Linked heads and member shares (D3):** each member's own device writes their share into their personal workspace, with derived entity IDs.
+  3. The mirror's `entity_id` is derived from the household entry's, so if two of the owner's devices both write it, the second is ignored: `crypto_generichash(16, household ID ‖ entry ID ‖ since, kdf(UMK, 1, "ib_copy_"))`, where `since` (8 bytes, big-endian) is the seq of the change from which the entry last named the account. A copy deleted when an entry moved off the account is then a new one if it moves back. Copies are kept in step with the household entry: changed when it changes, deleted when it's deleted or no longer names the account. Step 2 copies transfers; from version 9 spends and refunds too, and every copy comes out of the owner's Home head.
+- **Member shares (D3):** each member's own device writes their share into their personal workspace, one a month per currency, with derived entity IDs: as for a mirror, from the household's ID, its month and the currency, keyed with the UMK. A share is changed when the household's month changes, as a mirror is.
 - **Why the mirror is still checkable:** the mirror names the household and its entry by ID, so a device holding both workspaces can confirm they match. It carries no hash: a device holding both works the copy out again and compares (changed 2026-12-14, step 2).
 
 ---

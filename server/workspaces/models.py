@@ -46,6 +46,9 @@ class Membership(models.Model):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="memberships")
     role = models.CharField(max_length=40)
     active = models.BooleanField(default=True)
+    # When the last leave or removal landed, and which it was: told to the departed member alone.
+    left_at = models.DateTimeField(null=True)
+    removed = models.BooleanField(default=False)
 
     class Meta:
         constraints = [models.UniqueConstraint(fields=["workspace", "user"], name="one_membership")]
