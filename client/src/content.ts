@@ -6,7 +6,7 @@ import { encode, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
 import { monthStart, namedStart } from "./months.ts";
 
-export const RULES_VERSION = 10;
+export const RULES_VERSION = 11;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -132,11 +132,12 @@ export type Context = {
   held(head: Bytes, account: Bytes): boolean; // version 10: a live starting amount for that head and account
   holds(account: Bytes): boolean; // version 10: it holds, or is owed, something for some head
   headNamed(head: Bytes): boolean; // version 10: a live transfer or starting amount names it
+  emiFor(loan: Bytes, due: string): Bytes | null; // version 11: the live EMI paying that loan's EMI due that day
 };
 const NO_CONTEXT: Context = {
   account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null, members: () => [], workspace: () => null,
   group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false, leftover: () => false,
-  homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false,
+  homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false, emiFor: () => null,
 };
 
 type EntityRule = {
@@ -150,22 +151,27 @@ type EntityRule = {
 
 // Entries: what moves an account's balance, each one covered by effects(). Of them, those a member adds by hand: someone
 // else changing one tells whoever added it, the server's alert too (protocol.md, Push notifications; the rule vectors).
-export const ENTRY_TYPES = ["transfer", "income", "correction", "moved", "spend", "refund"];
-export const ALERTED_ENTRY_TYPES = ["transfer", "income", "spend", "refund"];
+export const ENTRY_TYPES = ["transfer", "income", "correction", "moved", "spend", "refund", "emi"];
+export const ALERTED_ENTRY_TYPES = ["transfer", "income", "spend", "refund", "emi"];
 
 // The accounts an entry touches, and what it adds to each.
 export function effects(type: string, e: Fields): [Bytes, number][] {
   if (type === "transfer") return [[e.from as Bytes, -(e.amount as number)], [e.to as Bytes, ((e.amount_to as number) || e.amount) as number]];
   if (type === "income" || type === "correction" || type === "moved" || type === "refund") return [[e.account as Bytes, e.amount as number]];
   if (type === "spend") return [[e.account as Bytes, -(e.amount as number)]];
+  if (type === "emi") return emiPaid(e) ? [[e.account as Bytes, -(e.amount as number)], [e.loan as Bytes, e.principal as number]]
+    : [[e.account as Bytes, e.amount as number], [e.loan as Bytes, -(e.principal as number)]];
   return [];
 }
+// An EMI (version 11) on a loan taken is paid, and names a budget head; one on a loan given is received, and names none.
+export const emiPaid = (e: Fields): boolean => e.head !== undefined;
+export const emiInterest = (e: Fields): number => (e.amount as number) - (e.principal as number);
 
 // The budget heads a spend, refund or move touches, and what it adds to each, in each head's currency (version 7).
 export function headEffects(type: string, e: Fields): [Bytes, number][] {
   if (type === "moved") return e.head ? [[e.head as Bytes, e.amount_head ? Math.sign(e.amount as number) * (e.amount_head as number) : (e.amount as number)]] : [];
   const n = ((e.amount_head as number) || e.amount) as number;
-  if (type === "spend") return [[e.head as Bytes, -n]];
+  if (type === "spend" || (type === "emi" && emiPaid(e))) return [[e.head as Bytes, -n]];
   if (type === "refund") return [[e.head as Bytes, n]];
   if (type !== "move") return [];
   const out: [Bytes, number][] = [];
@@ -183,7 +189,7 @@ export function heldEffects(type: string, e: Fields, account: (id: Bytes) => Fie
   const hf = h && head(h);
   if (!h || !hf || !LONG_KINDS.includes(hf.kind as string)) return [];
   const sides: [Bytes, number][] = type === "held" ? [[e.account as Bytes, e.amount as number]]
-    : type === "spend" || type === "refund" ? effects(type, e) : type === "transfer" ? effects(type, e) : [];
+    : type === "spend" || type === "refund" || type === "emi" || type === "transfer" ? effects(type, e) : [];
   return sides.filter(([a]) => canHold(account(a), hf)).map(([a, n]) => [a, h, n]);
 }
 const sameId = (a: Bytes, b: Bytes) => a.length === b.length && a.every((x, i) => x === b[i]);
@@ -561,6 +567,52 @@ const ENTITIES: Record<string, EntityRule> = {
   },
   // Money a long-term head already had in an account (version 10): never changed, only deleted and added again (12a). Random
   // ID: one live per head and account, so a deleted one can be added again.
+  // An EMI (version 11): one entry, as the bank shows it. Paid on a loan taken, from one of the workspace's own accounts in
+  // the loan's currency, on one budget head (amount_head when the head's currency differs); received on a loan given, the
+  // interest being income (whose; amount_main when the account isn't in the main currency). principal: the part that
+  // lowers what's owed, worked out when it's saved; the rest is interest. due: the EMI it pays, on a loan with a schedule.
+  emi: {
+    since: 11,
+    fields: {
+      loan: { rule: ref, fixed: true },
+      account: { rule: ref },
+      amount: { rule: positive },
+      principal: { rule: count },
+      due: { rule: date, optional: true, fixed: true },
+      head: { rule: ref, optional: true },
+      amount_head: { rule: count, optional: true }, // 0: none
+      whose: { rule: ref, optional: true },
+      amount_main: { rule: count, optional: true }, // 0: none
+      date: { rule: date },
+      note: { rule: note, optional: true },
+    },
+    deletable: true,
+    check: (now, was, id, ctx, sent, rules) => {
+      const problem = entry("emi")(now, was, id, ctx, sent, rules);
+      if (problem || !now) return problem;
+      const loan = ctx.account(now.loan as Bytes)!.fields;
+      const acct = ctx.account(now.account as Bytes)!.fields;
+      if (!LOAN_TYPES.includes(loan.type as string)) return "bad_field";
+      if (LOAN_TYPES.includes(acct.type as string) || owes(acct.type as string, acct.owed === true) || acct.currency !== loan.currency) return "bad_field";
+      if ((now.principal as number) > (now.amount as number)) return "bad_field";
+      const paid = loan.type === "loan_taken";
+      if (paid !== emiPaid(now) || (paid ? now.whose !== undefined || now.amount_main !== undefined : now.amount_head !== undefined)) return "bad_field";
+      if (!was && ((loan.terms as Value[] | undefined)?.length ? now.due === undefined : now.due !== undefined)) return now.due === undefined ? "missing_field" : "bad_field";
+      if (!was && now.due !== undefined && ctx.emiFor(now.loan as Bytes, now.due as string)) return "already_set";
+      if (paid) {
+        const h = ctx.head(now.head as Bytes);
+        if (!h || h.deleted) return "no_head";
+        const [same, second] = [acct.currency === h.fields.currency, ((now.amount_head as number) ?? 0) > 0];
+        return same && second ? "bad_field" : !same && !second ? "missing_field" : null;
+      }
+      if (now.whose === undefined) return "missing_field";
+      if ((!was || "whose" in sent) && !ctx.isMember(now.whose as Bytes)) return "not_member";
+      // The interest is income: in the main currency too, when the account's differs and there is some.
+      const main = ctx.workspace()?.currency;
+      const [need, has] = [main !== undefined && acct.currency !== main && emiInterest(now) > 0, ((now.amount_main as number) ?? 0) > 0];
+      return need && !has ? "missing_field" : !need && has ? "bad_field" : null;
+    },
+  },
   held: {
     since: 10,
     fields: { head: { rule: ref, fixed: true }, account: { rule: ref, fixed: true }, amount: { rule: positive, fixed: true } },

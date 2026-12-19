@@ -14,7 +14,7 @@ const CALLS = new Set([
   "defineRole", "removeMember", "leave", "rotate", "workspaceProblems", "entity", "syncAll", "catchUp", "reverify", "forgetWorkspace", "isOnline",
   "notifications", "unreadNotifications", "markRead", "openAlert",
   "setMainCurrency", "accounts", "addAccount", "editAccount", "closeAccount", "reopenAccount", "deleteAccount",
-  "addEntry", "editEntry", "deleteEntry", "accountEntries", "log", "markLogSeen", "reconcileView", "saveReconcileDraft", "saveReconcile",
+  "addEntry", "editEntry", "deleteEntry", "emiFromTransfer", "accountEntries", "log", "markLogSeen", "reconcileView", "saveReconcileDraft", "saveReconcile",
   "memberAccounts", "sharing", "shareAccount",
   "budget", "headEntries", "addGroup", "editGroup", "deleteGroup", "addHead", "editHead", "deleteHead", "addMove", "deleteMove", "addHeld", "deleteHeld", "setMonthDay", "setRatio", "setShares", "answerTarget", "setExpected", "answerLeftovers",
 ]);

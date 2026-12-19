@@ -418,8 +418,8 @@ class HouseholdTests(TestCase):
             self.alerts(lambda: send(self.cj, self.joiner, "update", entity_id=profile)), [], "not an entry of theirs"
         )
 
-    def test_spends_and_refunds_alert_whoever_added_them_and_moves_dont(self):
-        """Members add spends and refunds by hand; moves are earners' budgeting, as reconciling is (build.md, Step 3)."""
+    def test_spends_refunds_and_emis_alert_whoever_added_them_and_moves_dont(self):
+        """Members add spends, refunds and EMIs by hand; moves are earners' budgeting, as reconciling is (build.md, Step 3)."""
         self.admit("earner")
         earner = str(self.earner.user_id)
 
@@ -427,7 +427,7 @@ class HouseholdTests(TestCase):
             change = member.change(self.ws, entity_type=entity_type, action=action, entity_id=entity_id, seen_seq=self.last_seq())
             self.assertEqual(self.append(client, change).status_code, 200)
 
-        for entity_type in ("spend", "refund", "move"):
+        for entity_type in ("spend", "refund", "emi", "move"):
             entry = uuid.uuid4()
             send(self.ce, self.earner, entity_type, "create", entry)
             alerted = [] if entity_type == "move" else [(earner, "entry-deleted")]

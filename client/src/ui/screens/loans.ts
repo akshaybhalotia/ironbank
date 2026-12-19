@@ -1,5 +1,5 @@
 // Loans (build.md, Step 2: Loans): the form's terms, a loan's page with its burndown and numbers, and changing its terms
-// from an EMI. The maths is in loan.ts; until step 3 records EMIs, what's left moves only with part-payments (1a).
+// from an EMI. The maths is in loan.ts. From step 3, what's left moves with EMIs and part-payments alike (4a).
 import { html, nothing, svg, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, offline, saved } from "../util.ts";
@@ -8,18 +8,16 @@ import { isoDay, owedSign, todayIso } from "../words.ts";
 import { LOAN_TYPES, NAME_MAX } from "../../content.ts";
 import { formatAmount, parseAmount, typedAmount } from "../../money.ts";
 import {
-  changeTerms, compounded, fromBase, reworkEmis, emiCount, emiFor, interest, leftAt, leftBefore, type Loan, type Paid, MAX_EMIS, periodRate, plan, planStart, type Row, type Segment, type Unit, UNITS,
+  changeTerms, compounded, emiSplit, fromBase, reworkEmis, emiCount, emiFor, interest, leftAt, leftBefore, type Loan, type Paid, MAX_EMIS, periodRate, plan, planStart, type Row, type Segment, type Unit, UNITS,
 } from "../../loan.ts";
 
 export const isLoan = (a: Json): boolean => LOAN_TYPES.includes(a.type);
 const UNIT: Record<Unit, [one: string, many: string, adj: string]> = { d: ["day", "days", "daily"], w: ["week", "weeks", "weekly"], m: ["month", "months", "monthly"], y: ["year", "years", "yearly"] };
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const MONTH = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
-const NUM = ["no", "one", "two", "three", "four", "five", "six", "seven", "eight", "nine", "ten"];
 
 const per = (u: Unit) => `a ${UNIT[u][0]}`; // "a year"
 export const everyText = (n: number, u: Unit): string => (n === 1 ? `every ${UNIT[u][0]}` : `every ${n} ${UNIT[u][1]}`);
-const count = (n: number, u: [string, string]) => `${n <= 10 ? NUM[n] : n} ${n === 1 ? u[0] : u[1]}`;
 // 90000 is "9.00%": two places at least, four at most.
 export const rateText = (r: number): string => `${(r / 10000).toFixed(4).replace(/0{1,2}$/, "")}%`;
 const monYear = (iso: string) => `${MON[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
@@ -40,7 +38,8 @@ export function loanMeta(a: Json, today = todayIso()): string {
   const l = loanOf(a);
   if (!l) return `${loanLabel(a)}. No schedule`;
   const rows = plan(l);
-  return `${loanLabel(a)}. ${rows.filter((r) => r.date <= today).length} of ${rows.length} EMIs due so far`;
+  const dues = new Set((a.emiDues ?? []) as string[]);
+  return `${loanLabel(a)}. ${rows.filter((r) => dues.has(r.date)).length} of ${rows.length} EMIs paid`;
 }
 
 // The terms in effect for an EMI.
@@ -64,47 +63,60 @@ export function termsChange(by: string, was: Json[] | undefined, now: Json[], a:
 
 // --- a loan's page -------------------------------------------------------------------------------------------------
 
-type Facts = { l: Loan; rows: Row[]; proj: Row[]; next?: Row; paid: Paid[] };
+// missing: EMIs due before today and not recorded (23a, 5b). done: EMIs recorded. ahead: the plan's left today less what's
+// actually left; below zero, behind.
+type Facts = { l: Loan; rows: Row[]; proj: Row[]; next?: Row; paid: Paid[]; missing: string[]; done: number; ahead: number };
 
 function facts(a: Json, entries: Json[], today: string): Facts | null {
   const l = loanOf(a);
   if (!l) return null;
-  // Oldest first, as plan() reads them; the page lists entries newest first.
-  const paid = entries.map((e) => ({ date: e.date as string, amount: owedSign(a) * -e.moved })).filter((p) => p.amount !== 0).sort((x, y) => x.date.localeCompare(y.date));
+  const emis = entries.filter((e) => e.type === "emi");
+  // Part-payments: the rest. Oldest first, as plan() reads them; the page lists entries newest first.
+  const paid = entries.filter((e) => e.type !== "emi").map((e) => ({ date: e.date as string, amount: owedSign(a) * -e.moved })).filter((p) => p.amount !== 0).sort((x, y) => x.date.localeCompare(y.date));
   const p = a.emi_base_on ? fromBase(l, paid, a.emi_base_on, owedAt(a, entries, a.emi_base_on))
     : { rows: plan(l, { start: { date: a.opened, left: owedOpening(a) }, paid }), paid };
-  return { l, rows: plan(l), proj: p.rows, next: p.rows.find((r) => r.date > today), paid: p.paid };
+  const rows = plan(l);
+  const dues = new Set(emis.map((e) => e.due as string));
+  const planned = rows.filter((r) => r.date <= today).at(-1)?.left ?? l.principal;
+  const left = owedAt(a, entries, today);
+  const next = rows.find((r) => r.date >= today && !dues.has(r.date));
+  const split = next && emiSplit(l, next.date, left);
+  return {
+    l, rows, proj: p.rows, paid: p.paid, next: next && split ? { ...next, emi: split.amount, principal: split.principal, interest: split.interest } : undefined,
+    missing: rows.filter((r) => r.date >= a.opened && r.date < today && !dues.has(r.date)).map((r) => r.date),
+    done: rows.filter((r) => dues.has(r.date)).length, ahead: planned - left,
+  };
 }
 
-// What part-payments did to the end: "A ₹50,000.00 part-payment in June brings the last EMI to Jul 2030, five months early."
-function earlier(a: Json, f: Facts): string {
+// "₹51,903.00 ahead of plan.", or as drawn, "A ₹50,000.00 part-payment in June puts you ₹51,903.00 ahead of plan."
+function againstPlan(a: Json, f: Facts, today: string): string {
+  if (!f.ahead || today < planStart(f.l)) return "";
+  const amount = money(a, Math.abs(f.ahead));
+  if (f.ahead < 0) return ` ${amount} behind plan.`;
   const ins = f.paid.filter((p) => p.amount > 0);
-  const end = f.proj.at(-1)?.date;
-  const planned = f.rows.at(-1)!.date;
-  if (!ins.length || !end || end >= planned) return "";
-  const s = termsAt(f.l, f.rows.length);
-  const gone = f.rows.filter((r) => r.date > end).length * s.every;
-  const by = s.every_unit === "m" ? count(gone, ["month", "months"]) : s.every_unit === "y" ? count(gone, ["year", "years"]) : count(f.rows.filter((r) => r.date > end).length, ["EMI", "EMIs"]);
-  const total = money(a, ins.reduce((sum, p) => sum + p.amount, 0));
-  const one = ins.length === 1 && !ins[0].late ? ins[0] : null; // a late entry's own day isn't known: the total only
-  const what = a.type === "loan_given"
-    ? (one ? `${money(a, one.amount)} back early in ${MONTH[+one.date.slice(5, 7) - 1]}` : `${total} back early`)
-    : (one ? `A ${money(a, one.amount)} part-payment in ${MONTH[+one.date.slice(5, 7) - 1]}` : `${total} of part-payments`);
-  return ` ${what} brings the last EMI to ${monYear(end)}, ${by} early.`;
+  const one = ins.length === 1 && !ins[0].late ? ins[0] : null;
+  if (!one) return ` ${amount} ahead of plan.`;
+  const what = a.type === "loan_given" ? `${money(a, one.amount)} back early in ${MONTH[+one.date.slice(5, 7) - 1]}` : `A ${money(a, one.amount)} part-payment in ${MONTH[+one.date.slice(5, 7) - 1]}`;
+  return ` ${what} puts you ${amount} ahead of plan.`;
 }
 
 // The page's top for a loan: what's left, the part-payment button, the burndown and the next EMI. buttons: the actions
 // the account page would show (Reconcile), after the part-payment.
-export function loanHead(app: App, a: Json, entries: Json[], status: string | TemplateResult, partPayment: (() => void) | null, reconcile: TemplateResult | typeof nothing): TemplateResult {
+// recordEmi: Record an EMI, given to whoever may record EMIs; with a day, it fills in that EMI.
+export function loanHead(app: App, a: Json, entries: Json[], status: string | TemplateResult, partPayment: (() => void) | null, reconcile: TemplateResult | typeof nothing,
+  recordEmi: ((due?: string) => void) | null = null): TemplateResult {
   const today = todayIso();
   const f = facts(a, entries, today);
   const paidOff = a.balance === 0;
+  const record = paidOff ? null : recordEmi;
   // As drawn: a loan with no schedule reads like any account, and says when it was never reconciled.
   return html`<p class="lede">${loanLabel(a)}. ${f ? termsLine(a, f.l, f.rows, f.next) : "No schedule"}${status || (f ? "" : ". Not reconciled yet")}</p>
     <p class="big-amt">${money(a, owedSign(a) * a.balance)} <span class="big-sub">left</span></p>
-    ${partPayment || reconcile !== nothing ? html`<p class="row-l wrap">${partPayment ? html`<button class="pill" @click=${partPayment}>${a.type === "loan_given" ? "Record money back" : "Record a part-payment"}</button>` : nothing}${reconcile}</p>` : nothing}
+    ${record || partPayment || reconcile !== nothing ? html`<p class="row-l wrap">${record ? html`<button class="pill" @click=${() => record()}>Record an EMI</button>` : nothing}
+      ${partPayment ? html`<button class=${record ? "link" : "pill"} @click=${partPayment}>${a.type === "loan_given" ? "Record money back" : "Record a part-payment"}</button>` : nothing}${reconcile}</p>` : nothing}
+    ${!paidOff && f ? f.missing.map((d) => html`<div class="notice info"><i></i><p>The EMI due ${isoDay(d)} isn't recorded yet.</p>${record ? html`<button class="link" @click=${() => record(d)}>Record it</button>` : nothing}</div>`) : nothing}
     ${paidOff ? html`<p class="body-t">${a.type === "loan_given" ? "Paid back." : "Paid off."}</p>`
-      : f ? html`<p class="body-t">${f.rows.filter((r) => r.date <= today).length} of ${f.rows.length} EMIs due so far.${earlier(a, f)}</p>`
+      : f ? html`<p class="body-t">${f.done} of ${f.rows.length} EMIs paid.${againstPlan(a, f, today)}</p>`
       : html`<p class="small-note">No EMIs, so there's no plan to chart. Edit can add them.</p>`}
     ${f ? burndown(app, a, f, entries, today) : nothing}
     ${f?.next && !paidOff ? html`<div class="group kv">
@@ -128,7 +140,7 @@ function burndown(app: App, a: Json, f: Facts, entries: Json[], today: string): 
   const [W, H, X0] = narrow ? [340, 200, 70] : [600, 220, 84];
   const [X1, Y0, Y1] = [W - 10, 12, H - 28];
   const start = a.emi_base_on ?? planStart(f.l); // on what was left (12), the plan starts the day the EMIs were added
-  // Steps: flat between entries, until step 3 records EMIs (1a).
+  // Steps: flat between entries, down with each EMI and part-payment.
   const real = [{ d: a.opened as string, v: owedAt(a, entries, a.opened) }];
   for (const d of [...new Set(entries.map((e) => e.date as string))].filter((d) => d > a.opened && d <= today).sort()) real.push({ d, v: real.at(-1)!.v }, { d, v: owedAt(a, entries, d) });
   if (today > a.opened) real.push({ d: today, v: real.at(-1)!.v });
@@ -178,7 +190,6 @@ function burndown(app: App, a: Json, f: Facts, entries: Json[], today: string): 
   const shown = picked ?? saved.get("accent") ?? DEFAULT_ACCENT;
   const pick = (id: string) => () => { saved.set(`chart:${a.id}`, id); app.requestUpdate(); };
   return html`<div class="chart">
-    <p class="chart-t">EMIs can't be recorded yet, so this line moves only with part-payments.</p>
     <div class="legend" data-accent=${picked ?? nothing}><span><i class="k-act"></i>${a.type === "loan_given" ? "Left to come back" : "Left to pay"}</span><span><i class="k-plan"></i>Planned</span></div>
     <svg class="burn" data-accent=${picked ?? nothing} viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="What's left of ${a.name}, planned against recorded. Arrow keys step through the EMIs."
       @pointermove=${move} @pointerleave=${() => { v.loanHover = null; app.requestUpdate(); }} @keydown=${key} @blur=${() => { v.loanHover = null; app.requestUpdate(); }}>
@@ -340,8 +351,7 @@ function baseChoice(app: App, v: Json, a: Json, left: number, today: string): Te
 export function loanFields(app: App, v: Json, loan: Json, a: Json, set: (k: string) => (e: Event) => void, currencyRow: TemplateResult | typeof nothing = nothing): TemplateResult {
   const given = loan.type === "loan_given";
   const w = loan.emis ? worked(loan, a.minor) : { P: parseAmount(String(loan.principal || ""), a.minor), n: null };
-  const auto = autoOpening(loan, w, v.opened);
-  if (!loan.openingTouched) loan.opening = auto === null ? "" : typedAmount(auto, a);
+  followOpening(loan, v.opened, a, w);
   const running = loan.emis && w.seg && v.opened > loan.first_emi;
   const setL = (k: string) => (e: Event) => { loan[k] = (e.target as HTMLInputElement).value; if (k === "opening") loan.openingTouched = true; app.requestUpdate(); };
   const lentTo = (e: Event) => {
@@ -368,6 +378,14 @@ export function loanFields(app: App, v: Json, loan: Json, a: Json, set: (k: stri
 }
 
 // What's owed on the starting day, if every EMI before it was paid: the amount, for a loan that starts then.
+// What's owed on the starting day, from the schedule, until it's typed. Saving works it out again too, so a day changed
+// just before saving counts.
+export function followOpening(loan: Json, opened: string, a: Json, w: Worked = loan.emis ? worked(loan, a.minor) : { P: parseAmount(String(loan.principal || ""), a.minor), n: null }): void {
+  if (loan.openingTouched) return;
+  const auto = autoOpening(loan, w, opened);
+  loan.opening = auto === null ? "" : typedAmount(auto, a);
+}
+
 function autoOpening(loan: Json, w: Worked, opened: string): number | null {
   if (!w.P) return null;
   return loan.emis && w.seg ? leftBefore({ principal: w.P, first_emi: loan.first_emi, terms: [w.seg] }, opened) : w.P;

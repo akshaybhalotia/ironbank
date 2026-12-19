@@ -15,13 +15,13 @@ log = logging.getLogger(__name__)
 
 ROLE_PRESETS = {
     "viewer": frozenset(),
-    "spender": frozenset(f"{e}:{a}" for e in ("spend", "refund", "transfer") for a in ("create", "update", "delete")),
+    "spender": frozenset(f"{e}:{a}" for e in ("spend", "refund", "transfer", "emi") for a in ("create", "update", "delete")),
     "earner": frozenset({"*"}),
 }
 ACTIONS = ("create", "update", "delete")
 # Entry kinds whose author is told when someone else changes or deletes one (protocol.md, Push notifications). The
 # rule vectors carry it, so the app's list is checked against it.
-ALERTED_ENTRY_TYPES = ("transfer", "income", "spend", "refund")
+ALERTED_ENTRY_TYPES = ("transfer", "income", "spend", "refund", "emi")
 PROFILE = "profile"  # a member's display name in this workspace; its entity id is the member's user id
 ENTITY_TYPE = re.compile(r"^[a-z][a-z_]{0,31}$")
 SCOPE = re.compile(r"^[a-z][a-z_]{0,31}:(create|update|delete)$")
