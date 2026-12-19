@@ -7,6 +7,7 @@ import { INCOME_KINDS, inMain, isoDay, todayIso, wsName } from "../words.ts";
 import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
 import { LOAN_TYPES, NOTE_MAX } from "../../content.ts";
 import { moveSheet, spendSheet } from "./budget.ts";
+import { emiSheet } from "./emis.ts";
 
 // What this user's role lets them write here.
 export const may = (app: App, type: string, action = "create"): boolean => {
@@ -69,6 +70,9 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
   if (forHead && !e) Object.assign(v, { from: forHead.from ?? "", to: forHead.to ?? "", amount: forHead.amount ? typedAmount(forHead.amount, { currency: forHead.currency!, minor: forHead.minor! }) : "" });
   v.head = forHead?.head ?? e?.head ?? null; // kept when someone edits it, though only earners' Record transfer sets it (8a)
   const headName = forHead?.name ?? e?.headName ?? null;
+  // A transfer into a loan taken, or out of a loan given, may have been an EMI (10a).
+  const loanSide = transfer && e ? [byId(e.to), byId(e.from)].find((a, i) => a?.type === (i === 0 ? "loan_taken" : "loan_given") && !a.closed) : undefined;
+  const wasEmi = loanSide && may(app, "emi") && may(app, "transfer", "delete") ? loanSide : undefined;
   const set = (k: string) => (ev: Event) => {
     v[k] = (ev.target as HTMLInputElement).value;
     // Two members' accounts can't face each other: the other side goes back to one of Home's own.
@@ -173,7 +177,8 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
         ${locked ? html`<div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>`
           : html`<div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy || !app.online}>${e ? "Save changes" : transfer ? "Save transfer" : "Save income"}</button></div>`}
-        ${e && !locked && may(app, type, "delete") ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() => deleteSheet(app, type, e, render)}>Delete ${words}</button></p>` : nothing}
+        ${e && !locked && (may(app, type, "delete") || wasEmi) ? html`<p class="foot-links">${wasEmi ? html`<button type="button" class="link" @click=${() => void emiSheet(app, wasEmi.id, { transfer: e })}>This was an EMI</button>` : nothing}
+          ${may(app, type, "delete") ? html`<button type="button" class="link danger" @click=${() => deleteSheet(app, type, e, render)}>Delete ${words}</button>` : nothing}</p>` : nothing}
       </form>`;
   };
   app.openSheet(render);

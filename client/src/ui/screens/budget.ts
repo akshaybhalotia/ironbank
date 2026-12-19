@@ -10,6 +10,7 @@ import { GROUPS } from "../colours.ts";
 import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
 import { LOAN_TYPES, NAME_MAX, NOTE_MAX } from "../../content.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
+import { emiSheet } from "./emis.ts";
 import { signedInAs } from "./unlock.ts";
 import { mainCurrencySheet, pickCurrency, startAdding } from "./books.ts";
 
@@ -308,8 +309,9 @@ function headEntryRow(app: App, h: Json, e: Json): TemplateResult {
   const into = e.moved > 0;
   const [icon, title, meta] = e.type === "spend" ? ["cart", e.note || "Spend", `From ${e.accountName ?? "an account"}`]
     : e.type === "refund" ? ["in", "Refund", `Into ${e.accountName ?? "an account"}${e.note ? `. ${e.note}` : ""}`]
+    : e.type === "emi" ? ["loan", `EMI, ${e.loanName ?? "a loan"}`, `From ${e.accountName ?? "an account"}${e.note ? `. ${e.note}` : ""}`]
     : ["swap", into ? `From ${e.fromName ?? NOT_GIVEN}` : `To ${e.toName ?? NOT_GIVEN}`, e.note || (into ? "Moved in" : "Moved out")];
-  const open = () => (e.type === "move" ? void moveSheet(app, e) : void spendSheet(app, e.type, e));
+  const open = () => (e.type === "move" ? void moveSheet(app, e) : e.type === "emi" ? void emiSheet(app, e.loan, { e }) : void spendSheet(app, e.type, e));
   const opens = e.type === "move" || may(app, e.type, "update");
   const inner = html`<span class="ico neutral"><ib-icon name=${icon}></ib-icon></span><span><span class="what">${title}</span>
     <span class="meta">${e.unsent ? `${meta}. Not sent yet` : meta}</span></span><span class="amt ${into ? "in" : ""}">${into ? "+" : ""}${money(Math.abs(e.moved), h)}</span>`;

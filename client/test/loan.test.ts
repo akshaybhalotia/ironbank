@@ -1,7 +1,7 @@
 // A loan's plan, checked against the agreed drawings' numbers (worked out to the paisa, 2b).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { addPeriod, changeTerms, fromBase, rebase, reworkEmis, compounded, emiCount, emiFor, emisToClear, interest, leftBefore, type Loan, MAX_EMIS, periodRate, plan, planStart, type Segment } from "../src/loan.ts";
+import { addPeriod, changeTerms, emiSplit, fromBase, rebase, reworkEmis, compounded, emiCount, emiFor, emisToClear, interest, leftBefore, type Loan, MAX_EMIS, periodRate, plan, planStart, type Segment } from "../src/loan.ts";
 
 const monthly = (rate: number, emi: number, emis: number, from = 1): Segment => ({ from, rate, rate_per: "y", every: 1, every_unit: "m", split: "p", emi, emis });
 
@@ -148,3 +148,14 @@ test("Edit on EMIs worked out on what was left: worked out again on what's left 
   assert.equal(rebase(l, 0), null);
 });
 
+test("an EMI recorded: its interest on what's actually left, the last one clearing it (3a, 13a)", () => {
+  const paid = plan(car, { paid: [{ date: "2026-06-20", amount: 50000_00 }] });
+  const dec = emiSplit(car, "2026-12-05", paid[10].left)!;
+  assert.deepEqual(dec, { amount: 12455_01, principal: paid[11].principal, interest: paid[11].interest }, "as the plan with the part-payment says");
+  assert.ok(dec.interest < plan(car)[11].interest, "less than the first plan's, after the part-payment");
+  assert.equal(emiSplit(car, "2026-12-06", paid[10].left), null, "no EMI falls due that day");
+  const rows = plan(car);
+  assert.deepEqual(emiSplit(car, "2030-12-05", rows[58].left), { amount: rows[59].emi, principal: rows[58].left, interest: rows[59].interest });
+  const small = emiSplit(car, "2027-01-05", 1000_00)!;
+  assert.equal(small.amount, 1000_00 + small.interest, "what's left and its interest, when that's less than the EMI");
+});

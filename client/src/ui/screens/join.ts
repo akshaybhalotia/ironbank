@@ -8,7 +8,7 @@ import { signOut } from "./sheets.ts";
 
 const ABOUT: Record<string, string> = {
   earner: "Earners do everything, including members, roles and income.",
-  spender: "Spenders add, edit and delete spends, refunds and transfers.",
+  spender: "Spenders add, edit and delete spends, refunds, transfers and EMIs.",
   viewer: "Viewers see everything and change nothing.",
 };
 

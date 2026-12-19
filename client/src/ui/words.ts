@@ -52,10 +52,10 @@ export const initial = (name: string): string => name.trim().charAt(0).toUpperCa
 
 export const PRESETS: Record<string, string> = {
   earner: "Everything, including members, roles and income",
-  spender: "Adds, edits and deletes spends, refunds and transfers",
+  spender: "Adds, edits and deletes spends, refunds, transfers and EMIs",
   viewer: "Sees everything, changes nothing",
 };
-export const KINDS: [entity: string, label: string][] = [["spend", "Spends"], ["refund", "Refunds"], ["transfer", "Transfers"]];
+export const KINDS: [entity: string, label: string][] = [["spend", "Spends"], ["refund", "Refunds"], ["transfer", "Transfers"], ["emi", "EMIs"]];
 export const ACTIONS: [action: string, label: string][] = [["create", "Add"], ["update", "Edit"], ["delete", "Delete"]];
 
 export const isPreset = (role: string): boolean => Object.hasOwn(PRESETS, role);
@@ -66,7 +66,7 @@ export function describeRole(r: Json): string {
   if (r.preset) return PRESETS[r.id];
   const parts = KINDS.map(([entity, label]) => {
     const can = ACTIONS.filter(([action]) => r.scopes.includes(`${entity}:${action}`)).map(([, l]) => l.toLowerCase());
-    return can.length ? `${can.join(", ")} ${label.toLowerCase()}` : "";
+    return can.length ? `${can.join(", ")} ${label === "EMIs" ? label : label.toLowerCase()}` : "";
   }).filter(Boolean);
   return parts.length ? `Your own role: ${parts.join("; ")}` : "Your own role: sees everything, changes nothing";
 }
@@ -110,7 +110,7 @@ const PROBLEMS: Record<string, string> = {
 export const problemLine = (seq: number, verdict: string): string => `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
 // One of your changes that didn't count: what it was, and why.
-const ENTITIES: Record<string, string> = { workspace: "the name", leftover: "a month's leftover", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move" };
+const ENTITIES: Record<string, string> = { workspace: "the name", leftover: "a month's leftover", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move", emi: "an EMI", held: "where long-term money is held" };
 const WHY: Record<string, string> = {
   not_allowed: "Your role no longer allows this",
   no_such_entity: "It was deleted on another device first",
@@ -187,7 +187,7 @@ export function noteRow(n: Json, household: string): NoteRow {
     case "entry-changed":
     case "entry-deleted":
       return {
-        what: `${n.byName ?? "Someone"} ${n.kind === "entry-deleted" ? "deleted" : "changed"} your ${(["income", "spend", "refund"].includes(n.entityType) ? n.entityType : "transfer")}`,
+        what: `${n.byName ?? "Someone"} ${n.kind === "entry-deleted" ? "deleted" : "changed"} your ${(n.entityType === "emi" ? "EMI" : ["income", "spend", "refund"].includes(n.entityType) ? n.entityType : "transfer")}`,
         meta: n.entry ? `In ${household}: ${entrySummary(n.entry)}.` : `In ${household}.`, path: n.seq ? `/#log-${n.seq}` : "/", label: "Log",
       };
     case "paid-from": { // a spend, refund or transfer with your account (10, 22, 23); it opens your copy
@@ -339,5 +339,6 @@ export function entryTitle(e: Json): string {
   if (e.type === "moved") return copyTitle(e); // a copy of a household's entry
   if (e.type === "correction") return "Correction";
   if (e.type === "spend" || e.type === "refund") return e.headName ?? "A budget head";
+  if (e.type === "emi") return `EMI, ${e.loanName ?? "a loan"}`;
   return e.moved < 0 ? `To ${e.toName ?? "an account"}` : `From ${e.fromName ?? "an account"}`;
 }

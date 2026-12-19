@@ -781,7 +781,7 @@ test("loans: one taken with EMIs; a part-payment from its page; the chart and it
   await expect(dialog.getByLabel("Owed on the day you start")).toHaveValue("6,00,000.00");
   await dialog.getByRole("button", { name: "Add loan" }).click();
   await expect(dialog).toBeHidden();
-  await expect(page.locator(".entry", { hasText: "Car loan" })).toContainText("Loan taken. 0 of 60 EMIs due so far");
+  await expect(page.locator(".entry", { hasText: "Car loan" })).toContainText("Loan taken. 0 of 60 EMIs paid");
 
   await page.getByRole("link", { name: /Car loan/ }).click();
   await expect(page.locator(".lede")).toContainText("Loan taken. 9.00% a year, 60 EMIs of ₹12,455.01 from Jan");
@@ -794,7 +794,7 @@ test("loans: one taken with EMIs; a part-payment from its page; the chart and it
   await dialog.getByRole("button", { name: "Save transfer" }).click();
   await expect(dialog).toBeHidden();
   await expect(page.locator(".big-amt")).toHaveText("₹5,50,000.00 left");
-  await expect(page.locator(".body-t")).toContainText(/A ₹50,000\.00 part-payment in \w+ brings the last EMI to \w+ \d{4}, \w+ months? early\./);
+  await expect(page.locator(".body-t")).toContainText("0 of 60 EMIs paid.");
 
   const chart = page.getByRole("img", { name: /^What's left of Car loan/ });
   await expect(chart).toBeVisible();
@@ -1091,4 +1091,92 @@ test("long-term money: this month's money listed to move, Record transfer for it
   await expect(page.getByText(/long-term heads? do/)).toHaveCount(0);
   await page.goto("/");
   await expect(page.locator(".log-row", { hasText: "To Liquid fund" })).toContainText("For Emergency fund");
+});
+
+test("EMIs: the ones not recorded named, Record an EMI with its split worked out, Change split, and the rows in Books and the Log", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `emis-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  // The loan started two months back, so at least two EMIs are due and none is recorded.
+  const now = new Date();
+  const back = new Date(now.getFullYear(), now.getMonth() - 2, 1);
+  const ym = `${back.getFullYear()}-${String(back.getMonth() + 1).padStart(2, "0")}`;
+  const start = `${ym}-01`;
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByLabel("Name").fill("Savings");
+  await dialog.getByLabel("Balance on the day you start").fill("10,00,000");
+  await dialog.getByLabel("That day").fill(start);
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Account/ }).click();
+  await dialog.getByText("Loan taken", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Car loan");
+  await dialog.getByLabel("Amount borrowed").fill("6,00,000");
+  await dialog.getByLabel("Rate, in percent").fill("9.00");
+  await dialog.getByLabel("Tenure", { exact: true }).fill("5");
+  await dialog.getByLabel("The tenure's unit").selectOption("y");
+  await dialog.getByLabel("First EMI").fill(`${ym}-05`);
+  await dialog.getByLabel("That day").fill(start);
+  await dialog.getByRole("button", { name: "Add loan" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Car loan");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Bills");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("12,455.01");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Car loan" })).toBeVisible();
+
+  await page.goto("/books");
+  await expect(page.locator(".entry", { hasText: "Car loan" })).toContainText("Loan taken. 0 of 60 EMIs paid");
+  await page.getByRole("link", { name: /Car loan/ }).click();
+  const notices = page.locator(".notice", { hasText: "isn't recorded yet" });
+  await expect(notices.first()).toBeVisible(); // the loan's page has opened
+  const due = await notices.count();
+  expect(due).toBeGreaterThanOrEqual(2);
+  await expect(notices.first()).toContainText(`The EMI due 5 `);
+
+  // The oldest first, its split worked out from what's left (2a, 3a).
+  await page.getByRole("button", { name: "Record an EMI" }).click();
+  await expect(dialog.getByRole("heading", { name: "EMI for Car loan" })).toBeVisible();
+  await expect(dialog.getByLabel("Amount")).toHaveValue("12,455.01");
+  await expect(dialog.locator(".small-note").first()).toContainText("₹7,955.01 lowers what you owe; ₹4,500.00 is interest. Worked out from what's left.");
+  await dialog.getByLabel("Budget head").selectOption({ label: "Car loan" });
+  await dialog.getByRole("button", { name: "Save EMI" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".body-t")).toContainText("1 of 60 EMIs paid.");
+  await expect(notices).toHaveCount(due - 1);
+  await expect(page.locator(".big-amt")).toHaveText("₹5,92,044.99 left");
+
+  // The next one from its notice, with the lender's split typed (Change split).
+  await notices.first().getByRole("button", { name: "Record it" }).click();
+  await dialog.getByRole("button", { name: "Change split" }).click();
+  await dialog.getByLabel("Principal").fill("8,000");
+  await dialog.getByLabel("Interest").fill("4,455.01");
+  await expect(dialog.locator(".big-amt")).toHaveText("₹12,455.01");
+  await dialog.getByRole("button", { name: "Save EMI" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".body-t")).toContainText("2 of 60 EMIs paid.");
+  await expect(page.locator(".big-amt")).toHaveText("₹5,84,044.99 left");
+
+  await page.goto("/books");
+  await page.getByRole("link", { name: /^Savings/ }).click();
+  await expect(page.locator(".entry", { hasText: "EMI, Car loan" }).first()).toContainText("On Car loan. Principal ₹8,000.00, interest ₹4,455.01");
+  await page.goto("/");
+  await expect(page.locator(".log-row", { hasText: "EMI for Car loan" }).first()).toContainText("From Savings, on Car loan");
 });

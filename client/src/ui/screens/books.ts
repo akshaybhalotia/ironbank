@@ -7,7 +7,8 @@ import { ACCOUNT_TYPES, copyHead, copyTitle, dayLabel, entryTitle, initial, isoD
 import { deleteCorrection } from "./reconcile.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { spendSheet } from "./budget.ts";
-import { fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
+import { followOpening, fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
+import { emiSheet } from "./emis.ts";
 import { rebase, reworkEmis } from "../../loan.ts";
 import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals, typedAmount } from "../../money.ts";
 import { NAME_MAX, TYPE_MAX } from "../../content.ts";
@@ -160,10 +161,11 @@ export function account(app: App): TemplateResult {
   const loan = isLoan(a);
   // A part-payment goes into a loan taken; money back comes out of a loan given.
   const partPayment = loan && !a.closed && may(app, "transfer") ? () => void entrySheet(app, "transfer", undefined, a, a.type === "loan_taken") : null;
+  const recordEmi = loan && !a.closed && may(app, "emi") ? (due?: string) => void emiSheet(app, a.id, { due }) : null;
   return html`<a class="back" href="/books"><ib-icon name="back"></ib-icon>Books</a>
     <h1 class="title">${a.name}</h1>
     ${loan ? loanHead(app, a, entries, lede, partPayment,
-        reconciling ? html`<a class="pill ${partPayment ? "quiet" : ""}" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing)
+        reconciling ? html`<a class="${recordEmi ? "link" : `pill ${partPayment ? "quiet" : ""}`}" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing, recordEmi)
       : html`<p class="lede">${typeLabel(a)}, in ${currencyName(a.currency, true)}${lede}</p>
     <p class="big-amt">${money(a)}</p>`}
     ${corrections.map((c) => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && a.side !== "owed" ? "in" : ""}">${signedMoney(a, c.amount)}</span> on ${isoDay(c.date)}, when the cause wasn't found. If it turns up, delete the correction and reconcile again.</p>
@@ -310,9 +312,10 @@ function entryRow(app: App, a: Json, e: Json): TemplateResult {
     : e.type === "transfer" ? `Transfer${changed ? "" : ", not spend"}${changed || by}`
     : e.type === "spend" || e.type === "refund" ? `${e.type === "spend" ? "Spend" : "Refund"}${changed || by}`
     : e.type === "correction" ? `${e.note || "The cause wasn't found"}${by}`
+    : e.type === "emi" ? `${e.head ? `On ${e.headName ?? "a budget head"}. ` : ""}Principal ${formatAmount(e.principal, a.currency, a.minor)}, interest ${formatAmount(e.amount - e.principal, a.currency, a.minor)}${e.head ? "" : ", as income"}${changed || by}`
     : `Income${e.whose === me ? ", yours" : ""}${changed || by}`;
   const amount = html`<span class="amt ${e.moved > 0 ? "in" : ""}">${signedMoney(a, e.moved)}</span>`;
-  const inner = html`<span class="ico neutral"><ib-icon name=${e.type === "transfer" ? "swap" : e.type === "correction" ? "tick" : e.type === "spend" ? "cart" : "in"}></ib-icon></span>
+  const inner = html`<span class="ico neutral"><ib-icon name=${e.type === "transfer" ? "swap" : e.type === "correction" ? "tick" : e.type === "spend" ? "cart" : e.type === "emi" ? "loan" : "in"}></ib-icon></span>
     <span><span class="what">${entryTitle(e)}</span>${tag}<span class="meta">${meta}${e.note && e.type !== "correction" ? `. ${e.note}` : ""}</span></span>${amount}`;
   if (e.type === "correction") {
     return !a.closed && may(app, "correction", "delete")
@@ -320,7 +323,7 @@ function entryRow(app: App, a: Json, e: Json): TemplateResult {
       : html`<div class="entry" id="entry-${e.id}">${inner}</div>`;
   }
   return (!a.closed || a.member) && may(app, e.type, "update") // a stopped member's account: it opens to read
-    ? html`<button class="entry" @click=${() => void (e.type === "spend" || e.type === "refund" ? spendSheet(app, e.type, e) : entrySheet(app, e.type, e))}>${inner}</button>`
+    ? html`<button class="entry" @click=${() => void (e.type === "spend" || e.type === "refund" ? spendSheet(app, e.type, e) : e.type === "emi" ? emiSheet(app, e.loan, { e }) : entrySheet(app, e.type, e))}>${inner}</button>`
     : html`<div class="entry">${inner}</div>`;
 }
 
@@ -441,6 +444,7 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
           }
           if (Object.keys(changed).length) await call("editAccount", app.current, a.id, changed);
         } else {
+          followOpening(loans[v.type], v.opened, { currency: v.currency, minor });
           await call("addAccount", app.current, { name, type: v.type, opened: v.opened, currency: v.currency, ...loanSave(loans[v.type], { currency: v.currency, minor }) });
         }
         app.closeSheet();

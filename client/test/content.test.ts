@@ -1,7 +1,7 @@
 // Content rules (rule 4): each change judged by the rules version it carries.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GROUP_COLOURS, HOME_KIND, RULES_VERSION, contentProblem, effects, headEffects, heldEffects, type Context, type Existing } from "../src/content.ts";
+import { GROUP_COLOURS, HOME_KIND, RULES_VERSION, contentProblem, effects, emiInterest, headEffects, heldEffects, type Context, type Existing } from "../src/content.ts";
 import type { Fields } from "../src/wire.ts";
 import { GROUPS as COLOUR_NAMES } from "../src/ui/colours.ts";
 
@@ -90,6 +90,10 @@ const ACCOUNTS = new Map<number, { fields: Fields; deleted: boolean }>([
   [4, { fields: { ...account, name: "Old savings", opening: 0, closed: true }, deleted: false }],
   [5, { fields: account, deleted: true }],
   [24, { fields: { ...account, name: "Home card", type: "card", opening: 0 }, deleted: false }],
+  [25, { fields: { ...account, name: "Car loan", type: "loan_taken", opening: -60000000, principal: 60000000, first_emi: "2026-01-05", terms: [{}] }, deleted: false }],
+  [26, { fields: { ...account, name: "Cousin", type: "loan_given", opening: 6000000, lent_to: "Cousin", principal: 6000000, first_emi: "2026-01-10", terms: [{}] }, deleted: false }],
+  [27, { fields: { ...account, name: "Bike loan", type: "loan_taken", opening: -20000000, principal: 20000000, terms: [] }, deleted: false }],
+  [28, { fields: { ...account, name: "Friend abroad", type: "loan_given", currency: "USD", opening: 500000, principal: 500000, first_emi: "2026-01-10", terms: [{}] }, deleted: false }],
 ]);
 // entries: [account, amount, date] already on the books.
 function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = HOME): Context {
@@ -113,6 +117,7 @@ function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = H
     held: () => false,
     holds: () => false,
     headNamed: () => false,
+    emiFor: (loan, due) => (loan[0] === 25 && due === "2026-11-05" ? acct(60) : null),
   };
 }
 // Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
@@ -743,4 +748,65 @@ test("what an entry adds to what an account holds for a head", () => {
   assert.deepEqual(n("refund", { ...spend, head: FUND }), [[1, 55, 125000]]);
   assert.deepEqual(n("held", { head: FUND, account: SAV, amount: 4000000 }), [[1, 55, 4000000]]);
   assert.deepEqual(n("spend", spend), [], "a monthly head");
+});
+
+// --- version 11: EMIs ------------------------------------------------------------------------------------------------
+
+const [CAR, COUSIN, BIKE, ABROAD] = [25, 26, 27, 28].map(acct);
+const emi: Fields = { loan: CAR, account: SAV, amount: 1245500, principal: 902600, due: "2026-12-05", head: GROCERIES, date: "2026-12-05" };
+const back: Fields = { loan: COUSIN, account: SAV, amount: 500000, principal: 460000, due: "2026-12-10", whose: ME, date: "2026-12-10" };
+
+test("an EMI paid: from one of the workspace's own accounts in the loan's currency, on one budget head", () => {
+  assert.equal(v3("emi", "create", emi), null);
+  assert.equal(v3("emi", "create", { ...emi, note: "December's" }), null);
+  assert.equal(v3("emi", "create", { ...emi, account: CARD }), "bad_field", "not from a card (8a)");
+  assert.equal(v3("emi", "create", { ...emi, account: TRAVEL }), "bad_field", "in the loan's currency");
+  assert.equal(v3("emi", "create", { ...emi, loan: SAV }), "bad_field", "a loan's");
+  assert.equal(v3("emi", "create", { ...emi, account: OLD }), "account_closed");
+  assert.equal(v3("emi", "create", { ...emi, principal: 1245600 }), "bad_field", "no more principal than the amount");
+  assert.equal(v3("emi", "create", { ...emi, principal: 0 }), null, "all of it interest");
+  const { head: _, ...noHead } = emi;
+  assert.equal(v3("emi", "create", noHead), "bad_field", "a loan taken's names a budget head");
+  assert.equal(v3("emi", "create", { ...emi, head: GONE_HEAD }), "no_head");
+  assert.equal(v3("emi", "create", { ...emi, head: HOLIDAY }), "missing_field", "a head in another currency asks both amounts");
+  assert.equal(v3("emi", "create", { ...emi, head: HOLIDAY, amount_head: 15000 }), null);
+  assert.equal(v3("emi", "create", { ...emi, amount_head: 15000 }), "bad_field", "one currency, one amount");
+  assert.equal(v3("emi", "create", { ...emi, whose: ME }), "bad_field", "income is a loan given's");
+  assert.equal(v3("emi", "create", { ...emi, date: "2026-12-03" }), null, "paid early");
+  assert.equal(v3("emi", "create", { ...emi, date: "2026-11-30" }), "before_start");
+  assert.equal(v3("emi", "create", emi, none, ctx(), 10), "unknown_entity_type");
+});
+
+test("an EMI pays one due EMI of a loan with a schedule, once; one with none names no day (12b)", () => {
+  const { due: _, ...noDue } = emi;
+  assert.equal(v3("emi", "create", noDue), "missing_field");
+  assert.equal(v3("emi", "create", { ...emi, due: "2026-11-05" }), "already_set", "November's is recorded");
+  assert.equal(v3("emi", "create", { ...noDue, loan: BIKE }), null);
+  assert.equal(v3("emi", "create", { ...emi, loan: BIKE }), "bad_field");
+  assert.equal(v3("emi", "update", { amount: 1250000, principal: 907100, note: "As the statement says" }, whole(emi)), null, "the split, day, account, head and note change (9a)");
+  assert.equal(v3("emi", "update", { due: "2027-01-05" }, whole(emi)), "fixed_field");
+  assert.equal(v3("emi", "update", { loan: BIKE }, whole(emi)), "fixed_field");
+  assert.equal(v3("emi", "delete", {}, whole(emi)), null);
+});
+
+test("an EMI received: no budget head; its interest is income, whose, in the main currency too", () => {
+  assert.equal(v3("emi", "create", back), null);
+  assert.equal(v3("emi", "create", { ...back, head: GROCERIES }), "bad_field");
+  const { whose: _, ...noWhose } = back;
+  assert.equal(v3("emi", "create", noWhose), "missing_field");
+  assert.equal(v3("emi", "create", { ...back, whose: LEFT }), "not_member");
+  const usd: Fields = { ...back, loan: ABROAD, account: TRAVEL, amount: 50000, principal: 46000 };
+  assert.equal(v3("emi", "create", usd), "missing_field", "the interest in the main currency");
+  assert.equal(v3("emi", "create", { ...usd, amount_main: 330000 }), null);
+  assert.equal(v3("emi", "create", { ...usd, principal: 50000 }), null, "no interest: nothing to count");
+  assert.equal(v3("emi", "create", { ...back, amount_main: 1 }), "bad_field", "already in the main currency");
+});
+
+test("what an EMI does: the account by the amount, the loan by the principal, its head by the amount", () => {
+  const out = (e: Fields) => effects("emi", e).map(([a, n]) => [a[0], n]);
+  assert.deepEqual(out(emi), [[1, -1245500], [25, 902600]], "paid: what's owed falls by the principal");
+  assert.deepEqual(out(back), [[1, 500000], [26, -460000]], "received: what's owed to you falls");
+  assert.deepEqual(headEffects("emi", emi).map(([h, n]) => [h[0], n]), [[50, -1245500]], "the whole EMI, on one head (1b)");
+  assert.deepEqual(headEffects("emi", back), []);
+  assert.equal(emiInterest(emi), 342900);
 });

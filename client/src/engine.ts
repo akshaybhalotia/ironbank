@@ -7,7 +7,7 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
-import { ENTRY_TYPES, HOME_KIND, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, RULES_VERSION, canHold, contentProblem, effects, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
+import { ENTRY_TYPES, HOME_KIND, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, RULES_VERSION, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
 import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
 import { handing, shareMonths, type ShareHead, type ShareMonth } from "./home.ts";
@@ -1164,6 +1164,7 @@ export class Engine {
     const reconciles = ws.entities("reconcile");
     const moved = new Map<string, number>();
     for (const e of live) for (const [a, n] of effects(e.type, e.fields)) moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
+    const emis = live.filter((e) => e.type === "emi").map((e) => e.fields);
     return ws.entities("account").map(({ id, fields: a }) => {
       const side: Side = owes(a.type as string, a.owed === true) ? "owed" : "held";
       const closedAt = a.closed === true ? (ws.fieldChange("account", id, "closed")?.at ?? null) : null;
@@ -1172,6 +1173,7 @@ export class Engine {
       return {
         id: k, ...a, closed: a.closed === true, closedAt, side, balance: (a.opening as number) + (moved.get(k) ?? 0), hasEntries: moved.has(k),
         balancedOn: r.balancedOn, balancedSeq: r.balancedSeq, changedSince: r.changedSince, corrections: r.corrections,
+        ...(LOAN_TYPES.includes(a.type as string) ? { emiDues: emis.filter((e) => wire.equal(e.loan as Bytes, id) && e.due).map((e) => e.due as string) } : {}),
       };
     });
   }
@@ -1616,6 +1618,18 @@ export class Engine {
     return this.write(hex, entryType(type), wire.fromHex(id), "delete", {});
   }
 
+  // "This was an EMI" (10a): the EMI is recorded first, then the transfer deleted, so there's never a moment with neither.
+  // If the delete fails, the EMI stays and the transfer's page offers to delete it again.
+  async emiFromTransfer(hex: string, transferId: string, fields: wire.Fields): Promise<{ id: string; deleted: boolean }> {
+    const id = await this.addEntry(hex, "emi", fields);
+    try {
+      await this.deleteEntry(hex, "transfer", transferId);
+      return { id, deleted: true };
+    } catch {
+      return { id, deleted: false };
+    }
+  }
+
   // --- budget heads (build.md, Step 3) -------------------------------------------------------------------------------
   // Groups, heads, moves, the month's day and Home's ratio need a connection. Ids come and go as hex.
 
@@ -1756,7 +1770,12 @@ export class Engine {
     const sums: Json = {};
     const sum = (c: string) => (sums[c] ??= { inAccounts: 0, heads: 0, notYetGiven: 0, loans: false });
     const moved = new Map<string, number>();
-    for (const e of live) for (const [a, n] of effects(e.type, e.fields)) moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
+    for (const e of live) {
+      for (const [a, n] of effects(e.type, e.fields)) {
+        if (e.type === "emi" && emiPaid(e.fields) && wire.equal(a, e.fields.loan as Bytes)) continue; // gone, as its head counts it
+        moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
+      }
+    }
     for (const { id, fields: a } of ws.entities("account")) {
       const loan = LOAN_TYPES.includes(a.type as string);
       sum(a.currency as string).inAccounts += (loan ? 0 : (a.opening as number)) + (moved.get(wire.hex(id)) ?? 0);
@@ -1830,6 +1849,7 @@ export class Engine {
     const moves = ws.entities("move").filter(({ fields: m }) => !m.from !== !m.to).map(({ fields: m }) =>
       ({ date: m.date as string, n: (m.to ? 1 : -1) * inMain(ws.entity("head", (m.to ?? m.from) as Bytes)?.fields.currency, m) }));
     const came = ws.liveEntries().filter((e) => e.type === "income").map((e) => ({ date: e.fields.date as string, n: inMain(ws.entity("account", e.fields.account as Bytes)?.fields.currency, e.fields) }))
+      .concat(ws.entities("emi").filter((e) => !emiPaid(e.fields)).map((e) => ({ date: e.fields.date as string, n: this.emiIncome(ws, e.fields, main) })))
       .concat(home?.came ?? []);
     const months = incomeMonths(expected, main, heads, moves, came, day, today);
     const answered = new Set(ws.entities("leftover").map((l) => l.fields.month as string));
@@ -1857,6 +1877,11 @@ export class Engine {
     return out;
   }
 
+  // An EMI received's interest, in the main currency (7a).
+  private emiIncome(ws: Workspace, e: wire.Fields, main: string): number {
+    return this.accountCurrency(ws, e.account as Bytes) === main ? emiInterest(e) : ((e.amount_main as number) ?? 0);
+  }
+
   // What members handed a household (build.md, Home's income check), in its main currency, signed as given: transfers from
   // an account a member lets it use, its spends and refunds paid from one, and its income marked as theirs. kind: what it was.
   private handedOver(ws: Workspace, main: string | null): { date: string; member: string; n: number; kind: string }[] {
@@ -1881,6 +1906,9 @@ export class Engine {
         if (n) out.push({ date, member: wire.hex(m.owner), n: e.type === "spend" ? n : -n, kind: e.type });
       } else if (e.type === "income" && e.fields.whose) {
         const n = currencyOf(e.fields.account as Bytes) === main ? (e.fields.amount as number) : ((e.fields.amount_main as number) ?? 0);
+        if (n) out.push({ date, member: wire.hex(e.fields.whose as Bytes), n, kind: "income" });
+      } else if (e.type === "emi" && e.fields.whose && main) { // an EMI received: its interest, as income
+        const n = this.emiIncome(ws, e.fields, main);
         if (n) out.push({ date, member: wire.hex(e.fields.whose as Bytes), n, kind: "income" });
       }
     }
@@ -1984,7 +2012,7 @@ export class Engine {
     const head = (k: string) => (e?.fields[k] ? ((ws.entity("head", e.fields[k] as Bytes)?.fields.name as string) ?? null) : undefined);
     return {
       type, id: wire.hex(id), ...idsOut(e?.fields ?? {}), deleted: !!e?.deleted, by: made ? wire.hex(made.author) : null, at: made?.at ?? null, seq: made?.seq ?? 0,
-      fromName: type === "move" ? head("from") : name("from"), toName: type === "move" ? head("to") : name("to"), accountName: name("account"), headName: head("head"),
+      fromName: type === "move" ? head("from") : name("from"), toName: type === "move" ? head("to") : name("to"), accountName: name("account"), headName: head("head"), loanName: name("loan"),
       unsent: !!e?.pending,
     };
   }
@@ -2355,7 +2383,7 @@ export class Engine {
 const OFFLINE = ["spend", "refund"];
 
 // Ids in entries' fields: hex from the screens, bytes in the log.
-const ID_FIELDS = ["from", "to", "account", "whose", "head", "group"];
+const ID_FIELDS = ["from", "to", "account", "whose", "head", "group", "loan"];
 type HomeIncome = { expected: { from: string; amount: number }[]; came: { date: string; n: number }[] };
 const sharesIn = (x: wire.Fields[]) => x.map((s) => ({ member: wire.fromHex(s.member as string), part: s.part }));
 const sharesOut = (x: wire.Fields[]) => x.map((s) => ({ member: wire.hex(s.member as Bytes), part: s.part }));

@@ -175,3 +175,19 @@ export function emisToClear(left: number, s: Segment): number {
   }
   return Math.max(n, 1);
 }
+
+// The terms in effect for EMI k.
+export const segmentAt = (l: Loan, k: number): Segment => [...l.terms].reverse().find((s) => s.from <= k) ?? l.terms[0];
+
+// The EMI due on a day, as recorded (3a, 13a): its interest on what's actually left, at the terms for that EMI, and the
+// plan's EMI; or what's left with its interest, for the last EMI or when that's less. null if no EMI falls due that day.
+export function emiSplit(l: Loan, due: string, left: number): { amount: number; principal: number; interest: number } | null {
+  const rows = plan(l);
+  const row = rows.find((r) => r.date === due);
+  if (!row) return null;
+  const s = segmentAt(l, row.k);
+  const i = interest(left, s);
+  const clear = Math.max(0, left) + i;
+  const amount = row.k === rows.at(-1)!.k || clear < s.emi ? clear : s.emi;
+  return { amount, principal: amount - i, interest: i };
+}

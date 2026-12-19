@@ -442,6 +442,7 @@ export class Workspace {
       held: (head, account) => this.entities("held").some((x) => wire.equal(x.fields.head as Bytes, head) && wire.equal(x.fields.account as Bytes, account)),
       holds: (account) => [...this.holdings().entries()].some(([k, n]) => n !== 0 && k.startsWith(wire.hex(account))),
       headNamed: (head) => ["transfer", "held"].some((t) => this.entities(t).some((x) => x.fields.head !== undefined && wire.equal(x.fields.head as Bytes, head))),
+      emiFor: (loan, due) => this.entities("emi").find((x) => x.fields.due === due && wire.equal(x.fields.loan as Bytes, loan))?.id ?? null,
     };
   }
 
@@ -453,7 +454,7 @@ export class Workspace {
     out.applied = [];
     const account = (id: Bytes) => this.entity("account", id)?.fields;
     const head = (id: Bytes) => this.entity("head", id)?.fields;
-    const all = ["held", "transfer", "spend", "refund"].flatMap((type) => this.entities(type).map((e) => ({ type, f: e.fields, date: type === "held" ? "" : (e.fields.date as string) })))
+    const all = ["held", "transfer", "spend", "refund", "emi"].flatMap((type) => this.entities(type).map((e) => ({ type, f: e.fields, date: type === "held" ? "" : (e.fields.date as string) })))
       .sort((a, b) => a.date.localeCompare(b.date));
     for (const { type, f, date } of all)
       for (const [a, h, n] of heldEffects(type, f, account, head)) {

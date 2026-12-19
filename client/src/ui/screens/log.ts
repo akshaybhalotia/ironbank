@@ -10,10 +10,11 @@ import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts"
 import { moveSheet, ordinal, spendSheet } from "./budget.ts";
 import { startAdding } from "./books.ts";
 import { termsChange } from "./loans.ts";
+import { emiSheet } from "./emis.ts";
 
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
-  ["", "All kinds", []], ["spend", "Spends", ["spend"]], ["refund", "Refunds", ["refund"]], ["move", "Moves", ["move"]], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["correction", "Corrections", ["correction"]],
+  ["", "All kinds", []], ["spend", "Spends", ["spend"]], ["refund", "Refunds", ["refund"]], ["move", "Moves", ["move"]], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["emi", "EMIs", ["emi"]], ["correction", "Corrections", ["correction"]],
   ["account", "Accounts", ["account", "workspace", "reconcile", "shared", "leftover"]], ["member", "Members", ["member"]],
 ];
 
@@ -58,7 +59,7 @@ export function log(app: App): TemplateResult {
   const types = KIND_FILTERS.find((k) => k[0] === v.kind)![2];
   const people = [...new Set(rows.map((r) => r.by))];
   let list = rows.filter((r) => said.get(r)!.meta && (!types.length || types.includes(r.type))
-    && (!v.account || [r.fields?.from, r.fields?.to, r.fields?.account, r.type === "account" || r.type === "shared" ? r.id : null].includes(v.account))
+    && (!v.account || [r.fields?.from, r.fields?.to, r.fields?.account, r.fields?.loan, r.type === "account" || r.type === "shared" ? r.id : null].includes(v.account))
     && (!v.person || r.by === v.person || r.member === v.person)
     && (!v.head || [r.fields?.head, r.type === "move" ? r.fields?.from : null, r.type === "move" ? r.fields?.to : null, r.type === "head" ? r.id : null].includes(v.head)));
   const q = String(v.q).trim();
@@ -103,10 +104,10 @@ type Words = { title: string; meta: string; amount: string; cls: string; note: s
 function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, names: Json, q: string): TemplateResult {
   const face = r.type === "over" ? "!" : r.type === "member" ? (names[r.member]?.name ?? "?") : r.by === me ? "Y" : (names[r.by]?.name ?? "?");
   const tagged = [r.type === "member" ? r.member : null, r.by].some((id) => id && id !== me && names[id]?.username); // a name the server supplied
-  const live = ["transfer", "income", "spend", "refund"].includes(r.type) && r.action !== "delete" && !r.gone;
+  const live = ["transfer", "income", "spend", "refund", "emi"].includes(r.type) && r.action !== "delete" && !r.gone;
   const opened = { ...r.now, id: r.id, by: r.addedBy, at: r.addedAt, byName: names[r.addedBy]?.name, byIsUsername: names[r.addedBy]?.username, unsent: r.unsent && r.action === "create" };
   const edit = live && may(app, r.type, "update")
-    ? () => void (r.type === "spend" || r.type === "refund" ? spendSheet(app, r.type, opened) : entrySheet(app, r.type, opened))
+    ? () => void (r.type === "spend" || r.type === "refund" ? spendSheet(app, r.type, opened) : r.type === "emi" ? emiSheet(app, opened.loan, { e: opened }) : entrySheet(app, r.type, opened))
     : r.type === "move" && r.action === "create" && !r.gone && !r.unsent ? () => void moveSheet(app, { ...r.fields, id: r.id, by: r.by, at: r.at, byName: names[r.by]?.name })
     : null;
   const inner = html`<span class="face ${r.by === me ? "me" : ""}">${initial(face)}</span>
@@ -127,6 +128,18 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
   const out: Words = { title: "", meta: "", amount: "", cls: "", note: f.note ?? "" };
   const dated = f.date && f.date !== todayIso(new Date(r.at)) ? `. Dated ${isoDay(f.date)}` : "";
   const name = (id: string) => accounts.get(id)?.name ?? "An account";
+  if (r.type === "emi") { // "EMI for Car loan", or received, "EMI from Cousin" (14a)
+    const loan = accounts.get(f.loan);
+    const paid = f.head !== undefined;
+    out.title = paid ? `EMI for ${name(f.loan)}` : `EMI from ${loan?.lent_to ?? name(f.loan)}`;
+    out.amount = `${paid ? "" : "+"}${money(f.amount, loan)}`;
+    out.cls = r.action === "delete" ? "gone-amt" : paid ? "" : "in";
+    out.meta = r.action === "create" ? `EMI, added by ${by}` : r.action === "delete" ? `EMI, deleted by ${by}` : `Changed by ${by}`;
+    if (r.action === "update" && r.was.amount !== undefined) out.meta += `. Was ${money(r.was.amount, loan)}`;
+    out.meta += `. ${paid ? "From" : "Into"} ${name(f.account)}${paid ? `, on ${headName(f.head)}` : ""}. Principal ${money(f.principal, loan)}, interest ${money(f.amount - f.principal, loan)}`;
+    out.meta += dated;
+    return out;
+  }
   if (r.type === "transfer" || r.type === "income") {
     const transfer = r.type === "transfer";
     const from = accounts.get(transfer ? f.from : f.account);

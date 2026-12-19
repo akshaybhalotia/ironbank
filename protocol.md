@@ -428,7 +428,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 - **Roles are sets of scopes.** A scope is an entity type and an action, for example `spend:edit`.
 - **The server enforces scopes** on every data change, using the readable envelope.
 - **Devices enforce them as well,** reading the author's role from the control entries before that change in the log. That's the check the server can't fake.
-- **The presets:** `viewer` writes nothing; `spender` may create, update and delete `spend`, `refund` and `transfer`; `earner` may do everything (`*`).
+- **The presets:** `viewer` writes nothing; `spender` may create, update and delete `spend`, `refund`, `transfer` and, since 2026-12-19, `emi`; `earner` may do everything (`*`).
 - **Custom role names are content,** so they're encrypted. Their scope lists are readable, because the server needs them.
 - **Display names:** each member sets their own, in each workspace, as a `profile` entity whose ID is their user ID. Every member may create and update their own, viewers included, and nobody else may, earners included; nobody deletes one. The server and devices both enforce this, as part of rule 2. Devices show the username the server reports only as a fallback, labelled as such, because the server could relabel usernames.
 
@@ -509,6 +509,14 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **A `spend` or `refund` on a long-term head,** from an account that can hold it, takes what it holds for that head down or back up. It may go below nothing: the head then owes the account.
 - **A new type, `held`,** what an account already had for a head before ironbank, which earners keep: `head`, `account` and `amount`, all fixed. It can be deleted and added again. One live per head and account (`already_set`); a random ID, so a deleted one can be added again. The account must exist, be open and be able to hold the head (`no_account`, `account_closed`, `bad_field`).
 - **An account can't close while it holds, or is owed, anything for a head** (`holds_money`). A head can't be deleted, or become monthly, while a transfer or `held` names it (`head_used`).
+
+**Content rules version 11 (2026-12-19)** adds step 3's EMIs. A new type, `emi`, which spenders record too: one entry, one amount, as the bank shows it.
+- **Its fields:** `loan` (fixed) and `account`; `amount`, in both accounts' currency, which must be the same; `principal`, the part that lowers what's owed, no more than `amount`, the rest being interest; `due` (fixed), the day the EMI it pays fell due, required on a loan with a schedule and refused on one without (`missing_field`, `bad_field`), one live per loan and day (`already_set`); `date` and `note`.
+- **Paid, on a loan taken:** `head`, a live budget head (`no_head`), with `amount_head` when its currency differs, as for a spend. The account loses `amount`, the loan's balance rises by `principal`, and the head loses `amount`. In Books' sum it counts as gone from the accounts, as the head counts it, so "Not yet given to a budget head" doesn't move.
+- **Received, on a loan given:** no `head`; `whose`, a member (`missing_field`, `not_member`), and `amount_main` for the interest when the account isn't in the main currency and there is some. The account gains `amount`, the loan's balance falls by `principal`, and the interest is income.
+- **The accounts:** `loan` must be a loan, and `account` one of the workspace's own, open, not a loan nor anything owed (`bad_field`); no member's account (`member_account`).
+- **The device works the principal out** when it's recorded, from what's left before its day, and stores it; whoever records it may type the lender's instead. A change of terms later doesn't rewrite it.
+- **Spenders' scopes gain `emi`,** and someone else changing or deleting your EMI alerts you, as for spends (`entry-changed`, `entry-deleted`).
 
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
@@ -619,7 +627,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 | `device-signed-out` | A device is revoked, by request or signed entry, whichever lands first | The account |
 | `role-changed` | A `role` entry, signed by someone else | That member |
 | `removed` | A `remove` entry | That member |
-| `entry-changed` | An update to a `transfer`, `income`, `spend` or `refund` (the last two since 2026-12-17), by someone other than whoever added it (the author of the entity's first change) | Whoever added it, while still a member |
+| `entry-changed` | An update to a `transfer`, `income`, `spend`, `refund` or `emi` (spends and refunds since 2026-12-17, EMIs since 2026-12-19), by someone other than whoever added it (the author of the entity's first change) | Whoever added it, while still a member |
 | `entry-deleted` | A delete of one, likewise | Whoever added it, while still a member |
 
 What only a device can see after decrypting (a change that didn't count, a stored change that doesn't check out) gets no alert: the device notes it when it next syncs. The server can't check content rules, so `entry-changed` and `entry-deleted` can come for a change that devices then refuse; the text says only that one of your entries changed, and the device's notification says which.

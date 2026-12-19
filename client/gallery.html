@@ -284,6 +284,26 @@
           <p class="small-note">Liquid fund had ₹40,000.00 for it before ironbank. <button class="link">Delete</button></p>
           <p class="foot-links"><button class="link">Record transfer</button> <button class="link">Add an account</button></p>
         </div>
+        <h3>An EMI not recorded: from the day after it's due, one notice each, oldest first; then EMIs paid, against the plan</h3>
+        <div class="g-ex">
+          <p class="row-l wrap"><button class="pill">Record an EMI</button> <button class="link">Record a part-payment</button> <a class="link" href="#">Reconcile</a></p>
+          <div class="notice info"><i></i><p>The EMI due 5 Nov isn't recorded yet.</p><button class="link">Record it</button></div>
+          <div class="notice info"><i></i><p>The EMI due 5 Dec isn't recorded yet.</p><button class="link">Record it</button></div>
+          <p class="body-t">10 of 60 EMIs paid. A ₹50,000.00 part-payment in June puts you ₹26,592.00 ahead of plan.</p>
+        </div>
+        <h3>Recording an EMI: one amount on one budget head, which EMI it pays, and its split worked out from what's left, shown small, with Change split</h3>
+        <div class="g-ex">
+          <h2 class="title small">EMI for Car loan</h2>
+          <label class="amount-field"><span class="cur">₹</span><input class="amt-big" inputmode="decimal" aria-label="Amount" value="12,455.01"></label>
+          <div class="group">
+            <label class="field"><span>From</span><select><option>Savings</option></select></label>
+            <label class="field"><span>When</span><input type="date" value="2026-12-05"></label>
+            <label class="field"><span>Which EMI</span><select><option>Due 5 Dec</option></select></label>
+            <label class="field"><span>Budget head</span><select><option>Car loan</option></select></label>
+          </div>
+          <p class="small-note">₹9,026.11 lowers what you owe; ₹3,428.90 is interest. Worked out from what's left. <button class="link">Change split</button></p>
+          <div class="actions"><button class="pill quiet">Cancel</button><button class="pill">Save EMI</button></div>
+        </div>
         <h3>A target's question: an earner answers it before anything else in the workspace; the switcher, Lock and Sign out stay</h3>
         <div class="g-ex">
           <div class="panel asking"><h2 class="title small">Holiday didn't reach ₹1,20,000.00 by November 2027</h2><p>It has ₹1,08,000.00. What should it do now?</p>
@@ -387,7 +407,6 @@
           <p class="lede">Loan taken. 9.00% a year, 60 EMIs of ₹12,455.01 from Jan 2026</p>
           <p class="big-amt">₹5,50,000.00 <span class="big-sub">left</span></p>
           <div class="chart">
-            <p class="chart-t">EMIs can't be recorded yet, so this line moves only with part-payments.</p>
             <div class="legend" data-accent="indigo"><span><i class="k-act"></i>Left to pay</span><span><i class="k-plan"></i>Planned</span></div>
             <svg class="burn" data-accent="indigo" viewBox="0 0 600 220" role="img" aria-label="A burndown">
               <g class="grid"><path d="M84 192H590"/><path d="M84 132H590"/><path d="M84 72H590"/><path d="M84 12H590"/></g>

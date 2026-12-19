@@ -5,6 +5,7 @@ import { Device, PASSWORD, household, join, lockedDevice, opts, signedUp, userna
 import * as wire from "../src/wire.ts";
 import * as f from "../src/formats.ts";
 import { localDay, monthStart, nextStart } from "../src/months.ts";
+import { plan, type Segment } from "../src/loan.ts";
 
 await wire.ready;
 
@@ -821,6 +822,61 @@ test("long-term money: where it's held, this month's list, a head that owes an a
   const rows = (await e.log(ws, nov)).rows;
   assert.equal(rows.filter((r: any) => r.type === "held").length, 3, "two added, and one of them deleted");
   assert.ok(rows.some((r: any) => r.type === "transfer" && r.fields.head === fund));
+});
+
+test("EMIs: recorded against their due EMIs, the whole amount on a head, Books' sum unchanged by the principal, one received as income, and a transfer turned into one", opts, async () => {
+  const { device } = await signedUp("earner");
+  const e = device.engine;
+  const ws = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id;
+  const day = "2026-01-01";
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const terms = [{ from: 1, rate: 90000, rate_per: "y", every: 1, every_unit: "m", split: "p", emi: 1245501, emis: 60 }];
+  const savings = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 200000000, opened: day });
+  const card = await e.addAccount(ws, { name: "Card", type: "card", currency: "INR", opening: 0, opened: day });
+  const car = await e.addAccount(ws, { name: "Car loan", type: "loan_taken", currency: "INR", opening: -60000000, opened: day, principal: 60000000, first_emi: "2026-01-05", terms });
+  const cousin = await e.addAccount(ws, { name: "Lent to Cousin", type: "loan_given", lent_to: "Cousin", currency: "INR", opening: 6000000, opened: day,
+    principal: 6000000, first_emi: "2026-01-10", terms: [{ ...terms[0], rate: 80000, emi: 500000, emis: 13 }] });
+  const g = await e.addGroup(ws, "Bills", "violet");
+  const head = await e.addHead(ws, { name: "Car loan", group: g, currency: "INR", kind: "monthly", amount: 1245501, from: day });
+  await e.setExpected(ws, "2026-12-01", 10000000);
+
+  // January to November, as the lender's plan with June's part-payment says.
+  await e.addEntry(ws, "transfer", { from: savings, to: car, amount: 5000000, date: "2026-06-20" });
+  const rows = plan({ principal: 60000000, first_emi: "2026-01-05", terms: terms as Segment[] }, { paid: [{ date: "2026-06-20", amount: 5000000 }] });
+  for (const r of rows.slice(0, 11)) await e.addEntry(ws, "emi", { loan: car, account: savings, amount: r.emi, principal: r.principal, due: r.date, head, date: r.date });
+  const loanNow = async () => (await e.accounts(ws)).find((a) => a.id === car)!;
+  assert.deepEqual([(await loanNow()).balance, (await loanNow()).emiDues.length], [-rows[10].left, 11], "what's owed falls by each principal");
+  await assert.rejects(e.addEntry(ws, "emi", { loan: car, account: savings, amount: 1, principal: 0, due: rows[10].date, head, date: rows[10].date }), /already_set/, "once per EMI");
+  await assert.rejects(e.addEntry(ws, "emi", { loan: car, account: card, amount: 1, principal: 0, due: rows[11].date, head, date: rows[11].date }), /bad_field/, "not from a card");
+
+  // December's: the whole amount comes off the head and the account; Books' "Not yet given" doesn't move (asked 2026-12-19).
+  const sums = async () => (await e.budget(ws, "2026-12-18")).sums.INR;
+  const was = await sums();
+  const dec = await e.addEntry(ws, "emi", { loan: car, account: savings, amount: rows[11].emi, principal: rows[11].principal, due: rows[11].date, head, date: rows[11].date });
+  const now = await sums();
+  assert.deepEqual([was.inAccounts - now.inAccounts, was.heads - now.heads, now.notYetGiven - was.notYetGiven], [rows[11].emi, rows[11].emi, 0]);
+  assert.deepEqual((await e.headEntries(ws, head)).slice(0, 1).map((x: any) => [x.type, x.moved, x.loanName]), [["emi", -rows[11].emi, "Car loan"]]);
+  assert.deepEqual((await e.accountEntries(ws, savings)).slice(0, 1).map((x: any) => [x.type, x.moved, x.principal]), [["emi", -rows[11].emi, rows[11].principal]]);
+  await e.editEntry(ws, "emi", dec, { principal: rows[11].principal + 4600, amount: rows[11].emi }); // the lender's split (9a)
+  await assert.rejects(e.editEntry(ws, "emi", dec, { due: rows[12].date }), /fixed_field/);
+  assert.equal((await loanNow()).balance, -(rows[11].left - 4600));
+
+  // Received from Cousin: the principal lowers what's owed to you, the interest is income in the check (7a).
+  const came = async () => (await e.budget(ws, "2026-12-18")).income.month.cameIn;
+  const before = await came();
+  await e.addEntry(ws, "emi", { loan: cousin, account: savings, amount: 500000, principal: 460000, due: "2026-12-10", whose: (await e.whoami())!.userId.replace(/-/g, ""), date: "2026-12-10" });
+  assert.equal((await came()) - before, 40000);
+  assert.equal((await e.accounts(ws)).find((a) => a.id === cousin)!.balance, 6000000 - 460000);
+
+  // "This was an EMI" (10a): the EMI first, then the transfer goes.
+  const late = await e.addEntry(ws, "transfer", { from: savings, to: car, amount: rows[12].emi, date: "2026-12-18" });
+  const r = await e.emiFromTransfer(ws, late, { loan: car, account: savings, amount: rows[12].emi, principal: rows[12].principal, due: rows[12].date, head, date: "2026-12-18" });
+  assert.equal(r.deleted, true);
+  assert.deepEqual((await e.accountEntries(ws, car)).slice(0, 1).map((x: any) => [x.type, x.id]), [["emi", r.id]]);
+
+  const log = (await e.log(ws, "2026-12-18")).rows;
+  assert.equal(log.filter((x: any) => x.type === "emi").length, 15, "13 paid, one received, one edit");
 });
 
 test("an unsent spend: survives a lost answer and a failed pull, is sent once, lands after a key rotation, and a delete before sending follows it", opts, async () => {
