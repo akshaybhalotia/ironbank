@@ -11,6 +11,7 @@ import { ENTRY_TYPES, HOME_KIND, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, RULES_VERS
 import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
 import { handing, shareMonths, type ShareHead, type ShareMonth } from "./home.ts";
+import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerHead } from "./stickers.ts";
 import { headMonths, incomeMonths, localDay, monthName, monthStart, nextStart, dayOf, type Flow, type HeadDef, type IncomeHead } from "./months.ts";
 
 const { sodium } = wire;
@@ -1895,6 +1896,50 @@ export class Engine {
     this.needOnline();
     const ws = await this.open(hex);
     await this.write(hex, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", { month_day: day });
+  }
+
+  // Stickers (PR 8; version 13): the user's switch, on their personal workspace's record, so it reaches all their devices (1a).
+  async stickersOn(): Promise<boolean> {
+    const ps = this.personalHex();
+    return !ps || (await this.open(ps)).entity("workspace", wire.fromHex(ps))?.fields.stickers !== false;
+  }
+
+  async setStickers(on: boolean): Promise<void> {
+    const ps = this.personalHex();
+    if (!ps) throw new Error("no personal workspace");
+    await this.write(ps, "workspace", wire.fromHex(ps), "update", { stickers: on });
+  }
+
+  // Each screen's stickers, worked out from what's recorded (2a): none when switched off. Each shows until its month ends.
+  async stickers(hex: string, today = localDay()): Promise<Json> {
+    if (!(await this.stickersOn())) return { on: false, heads: {}, loans: {} };
+    const ws = await this.open(hex);
+    const b = await this.budget(hex, today);
+    const start = (b.month?.start as string | undefined) ?? monthStart(today, 1);
+    const heads: Record<string, Sticker> = {};
+    for (const h of b.heads as Json[]) {
+      const s = cameInUnder(h as StickerHead, today) ?? milestone(h as StickerHead, today);
+      if (s) heads[h.id] = s;
+    }
+    // A workspace's first spend, the earliest still recorded; unsent, it's the newest (8a, 8b).
+    const spends = ws.liveEntries().filter((e) => e.type === "spend").map((e) => ({ e, c: ws.creator("spend", e.id) }))
+      .sort((x, y) => (x.c?.seq ?? Infinity) - (y.c?.seq ?? Infinity));
+    const first = spends[0];
+    const firstOn = first ? (first.c ? localDay(new Date(first.c.at)) : today) : null;
+    const loans: Record<string, string> = {};
+    for (const { id, fields: a } of ws.entities("account")) {
+      if (!LOAN_TYPES.includes(a.type as string)) continue;
+      const sign = owes(a.type as string, a.owed === true) ? -1 : 1;
+      const changes = ws.liveEntries().flatMap((e) => effects(e.type, e.fields).filter(([x]) => wire.equal(x, id)).map(([, n]) => ({ date: e.fields.date as string, n: sign * n })));
+      const on = paidOffOn(sign * (a.opening as number), changes);
+      if (on && on >= start && on <= today) loans[wire.hex(id)] = on;
+    }
+    return {
+      on: true, heads, loans,
+      fresh: b.month?.n === 1,
+      firstEntry: first && firstOn! >= start ? wire.hex(first.e.id) : null,
+      onTrack: onTrack(b.heads as StickerHead[], today, b.month ?? dayOf(today, 1)),
+    };
   }
 
   // Expected income, set once (build.md, Income): an amount in the main currency each month, from a month's first day.

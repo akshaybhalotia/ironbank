@@ -123,12 +123,14 @@ Two kinds, with different jobs.
   - "Quarter there" on the corner of a long-term group;
   - "Fresh page!" on an empty state.
 
-**Placement:** neither may cover text or a button. A stamp can sit on a panel's edge; a sticker can overlap an illustration.
+**Placement:** neither may cover text or a button. A stamp can sit on a panel's edge; a sticker can overlap an illustration. In the app, a sticker sits in the line beside what earned it (a title, a budget head's name, an account's name), tilted, and is smaller on a narrow screen rather than left out.
 
 **Rules:**
 - The set of stickers is fixed.
 - Users can switch stickers off in Settings. The setting belongs to the user, so it applies on all their devices. Stamps stay, because they carry status.
 - No sticker on an error, a warning or a sign-in screen.
+- **Motion:** it presses on with a short tilt the first time a device shows it in a place that month; none with reduced motion.
+- **Screen readers** read it once, as text ("Sticker: On track"); it never moves focus.
 
 **The set.** Stickers only ever celebrate; nothing is awarded for spending, and nothing scolds:
 
@@ -145,7 +147,8 @@ Two kinds, with different jobs.
 | First entry | The first spend in a new workspace |
 | Backed up | The user makes an export after the monthly reminder |
 
-- A sticker appears where it was earned, such as the head, the Log or Books, and stays until the period ends.
+- A sticker appears where it was earned, such as the head, the Log or Books, and stays until the period ends. Each is worked out from what's recorded, never stored, so deleting what earned one takes it away.
+- **Where each goes:** On track, or First entry the month a workspace's first spend comes, by the Log's title; First entry also on that spend's row; Came in under, *N* months under and a target's marks beside the head's name in Budget; Fresh page! by Budget's month on its first day, and on a new workspace's empty Log; Loan paid off on the loan's page and its row in Books.
 
 ## Shapes and depth
 

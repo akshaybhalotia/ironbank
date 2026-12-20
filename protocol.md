@@ -525,6 +525,9 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **`columns`** (spenders too; not deletable): how an account's bank files are read, shared by every member's devices. `account` (fixed; live, not a loan; one record each, `already_set`), `amounts` (`two`, `signed` or `drcr`), `names` (a map of `date`, `out`, `in`, `amount`, `drcr` and `note` to the file's headings, 1–60 characters, holding exactly the date and the columns its `amounts` needs, a note optional: `missing_field`, `bad_field`), and `date_format` (`dmy`, `mdy` or `ymd`). Changed whole when the bank's file changes.
 - **Sent in batches:** devices send an import's entries at most 500 a request, since the server takes bodies up to 5 MB. A batch that deletes several of someone's entries, such as undoing an import, alerts them once (`entry-deleted`), not once per entry.
 
+**Content rules version 13 (2026-12-20)** adds step 3's stickers. Each is worked out on the device from what's recorded; none is stored.
+- **The switch:** the `workspace` record gains `stickers` (true or false; absent means on), the user's, so it applies on all their devices. It's valid only on a personal workspace's record, the one without a name (`bad_field` on a household's).
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**

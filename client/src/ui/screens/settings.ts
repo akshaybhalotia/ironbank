@@ -31,6 +31,12 @@ export function settings(app: App): TemplateResult {
     void call("devices").then((d) => { v.devices = d; app.requestUpdate(); }, () => {});
     void pushState().then((p) => { v.push = p; app.requestUpdate(); });
     void call("passkeys").then((p) => { v.passkeys = p; app.requestUpdate(); }, () => {});
+    void call("stickersOn").then((on) => { v.stickersOn = on; app.requestUpdate(); }, () => {});
+  });
+  // The user's, on their personal workspace's record, so it reaches all their devices (1a).
+  const setStickers = (on: boolean) => app.run(async () => {
+    v.stickersOn = on;
+    await call("setStickers", on);
   });
   return html`<h1 class="title">Settings</h1>
     ${w?.kind === "household" ? html`<p class="day">${wsName(w)}</p>
@@ -47,6 +53,8 @@ export function settings(app: App): TemplateResult {
         <div class="swatches stack" role="radiogroup" aria-label="Accent colour">${ACCENTS.map(([id, name]) =>
           html`<label class="sw" data-accent=${id} title=${name}><input type="radio" name="accent" aria-label=${name} .checked=${accent === id} @change=${() => setAccent(id)}><i></i></label>`)}</div>
         <p class="help">${ACCENTS.find(([id]) => id === accent)?.[1]}. Used for buttons, links and highlights. Category colours don't change.</p></div>
+      ${v.stickersOn === undefined ? nothing : html`<div class="field"><label class="field switch"><span>Stickers</span><input type="checkbox" role="switch" .checked=${v.stickersOn} @change=${(e: Event) => setStickers((e.target as HTMLInputElement).checked)}><i></i></label>
+        <p class="help">Small celebrations, like On track and Goal reached. Stamps such as Balanced and Over stay either way.</p></div>`}
     </div>
     <p class="day">This ${deviceWord()}</p>
     <div class="group">

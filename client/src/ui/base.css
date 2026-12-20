@@ -157,6 +157,16 @@ dialog .code { box-shadow: 0 0 0 1px var(--line); }
 .sticker.coin { --stk: var(--coin); color: #2A1A00; }
 .sticker.tint { --stk: var(--g-bg); }
 .sticker.corner { right: -10px; top: -14px; }
+/* beside a title or a row's name (PR 8): in the flow, so it never covers text or a button; smaller on a narrow screen (11b) */
+.sticker.inline { position: relative; display: inline-flex; align-items: center; gap: 4px; vertical-align: middle; margin-left: 8px; padding: 3px 10px;
+  border-width: 3px; font-size: 13px; transform: rotate(-4deg); white-space: nowrap; }
+.sticker.inline ib-icon svg { width: 14px; height: 14px; margin: 0; }
+.what .sticker.inline:nth-of-type(even) { transform: rotate(3deg); }
+.title .sticker.inline { font-size: 15px; }
+.sticker.press { animation: stick .45s cubic-bezier(.3, 1.6, .5, 1) both; }
+@keyframes stick { from { transform: rotate(-18deg) scale(1.4); opacity: 0; } 60% { transform: rotate(-2deg) scale(.95); opacity: 1; } }
+@media (max-width: 380px) { .sticker.inline { padding: 2px 7px; font-size: 11px; border-width: 2px; margin-left: 6px; } .title .sticker.inline { font-size: 12px; } }
+.vh { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
 
 /* ---------- people, devices, workspaces, entries ---------- */
 .list > * + * { border-top: 1px solid var(--rule); }

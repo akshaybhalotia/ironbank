@@ -6,7 +6,7 @@ import { encode, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
 import { monthStart, namedStart } from "./months.ts";
 
-export const RULES_VERSION = 12;
+export const RULES_VERSION = 13;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -296,6 +296,7 @@ const ENTITIES: Record<string, EntityRule> = {
       month_day: { rule: whole(1, 31), since: 7, optional: true, once: true }, // a month without it starts on its last day
       ratio: { rule: ratio, since: 7, optional: true },
       expected: { rule: expected, since: 8, optional: true },
+      stickers: { rule: bool, since: 13, optional: true }, // the user's, on all their devices: only in their personal workspace
     },
     deletable: false,
     entityIdIs: "workspace",
@@ -303,6 +304,7 @@ const ENTITIES: Record<string, EntityRule> = {
     // currency stays once set, and expected income is set once, from a month's first day, once the month's day and currency are.
     check: (w, was, _id, ctx, sent, rules) => {
       if (!w) return null;
+      if ("stickers" in sent && w.name !== undefined) return "bad_field";
       if (rules >= 8 && "currency" in sent && was?.currency !== undefined && sent.currency !== was.currency) return "already_set";
       if ("expected" in sent) {
         const [before, now] = [(was?.expected ?? []) as Fields[], w.expected as Fields[]];
