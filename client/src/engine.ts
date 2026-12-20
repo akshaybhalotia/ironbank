@@ -8,7 +8,8 @@ import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
 import { ENTRY_TYPES, HOME_KIND, RESTORABLE, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_NONE, RULES_VERSION, SHARES, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
-import { paidFromText } from "./alerts.ts";
+import { debtText, paidFromText } from "./alerts.ts";
+import { allSquare, netDebts, type DebtRec, type SettleRec } from "./debts.ts";
 import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
 import { handing, shareMonths, type ShareHead, type ShareMonth } from "./home.ts";
@@ -784,6 +785,14 @@ export class Engine {
     const out: { to: Bytes; what: wire.AlertWhat }[] = [];
     const seen = new Set<string>(); // one per entry: its edits sent together say it once
     for (const p of items) {
+      if (DEBT_TYPES.includes(p.entity_type) && !seen.has(wire.hex(p.entity_id))) { // its two people, not you (9a)
+        seen.add(wire.hex(p.entity_id));
+        const x = ws.entity(p.entity_type, p.entity_id)?.fields ?? {};
+        for (const u of [x.paid_by, x.paid_for ?? x.paid_to]) {
+          if (u instanceof Uint8Array && wire.hex(u) !== this.userHex) out.push({ to: u, what: { workspace: ws.id, type: p.entity_type, action: p.action, entity: p.entity_id } });
+        }
+        continue;
+      }
       if (!MEMBER_ACCOUNT_TYPES.includes(p.entity_type) || seen.has(wire.hex(p.entity_id))) continue;
       const e = ws.entity(p.entity_type, p.entity_id);
       if (!e || e.fields.import !== undefined) continue; // an import, or undoing one, alerts nobody per entry
@@ -802,6 +811,7 @@ export class Engine {
   // An alert's words, written by its recipient from its own copy (review A.7): "Partner paid ₹340.00 for Cabs from your
   // Credit card", "Partner moved ₹35,000.00 from your Savings to Joint savings". Null if the copy doesn't have it yet.
   private alertText(ws: Workspace, type: string, action: string, x: wire.Fields, by: string): string | null {
+    if (DEBT_TYPES.includes(type)) return this.debtNews(ws, type, action, x, by);
     const ctx = ws.context();
     const mine = (a: unknown) => {
       const m = a instanceof Uint8Array ? ctx.member(a) : null;
@@ -821,6 +831,17 @@ export class Engine {
     if (!m || (type !== "spend" && type !== "refund")) return null;
     const head = (ws.entity("head", x.head as Bytes)?.fields.name as string) ?? undefined;
     return paidFromText({ by, type, action, yours: yours(m), amount: money(x.amount as number, m), head });
+  }
+
+  // A debt or settling that names you, in words (9a); null if it doesn't name you.
+  private debtNews(ws: Workspace, type: string, action: string, x: wire.Fields, by: string): string | null {
+    const other = type === "debt" ? x.paid_for : x.paid_to;
+    if (!(x.paid_by instanceof Uint8Array) || !(other instanceof Uint8Array)) return null;
+    const paid = wire.hex(x.paid_by) === this.userHex;
+    if (!paid && wire.hex(other) !== this.userHex) return null;
+    const name = (u: Bytes) => (ws.entity("profile", u)?.fields.name as string) ?? "A member"; // kept once they've left (7a)
+    const amount = formatAmount(x.amount as number, x.currency as string, x.minor as number);
+    return debtText({ by, type, action, amount, other: name(paid ? other : x.paid_by), you: paid ? "paid" : "owe" });
   }
 
   // Once the changes are in the log (15c). Not again if this fails: your copy in their books still tells them.
@@ -924,6 +945,10 @@ export class Engine {
       }
       if (ws && data.entity) data.entry = this.entryJson(ws, data.entityType, wire.fromHex(data.entity));
       if (ws && r.kind === "paid-from" && data.entry) data.yours = this.yourSide(ws, data.entityType, wire.fromHex(data.entity), data.seq);
+      if (ws && r.kind === "debt") { // as it was when it happened, named as now
+        const x = ws.fieldsAt(data.entityType, wire.fromHex(data.entity), data.action === "delete" ? data.seq - 1 : data.seq).fields;
+        data.text = this.debtNews(ws, data.entityType, data.action, x, data.byName ?? "Someone");
+      }
       if (ws && data.role) data.roleName = this.roleName(ws, data.role);
       return { id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data };
     });
@@ -1090,7 +1115,7 @@ export class Engine {
         }
         if (notified != null) this.noteControl(ws, control, notified);
         for (const c of touched) {
-          const kind = c.paidFrom ? "paid-from" : c.action === "delete" ? "entry-deleted" : c.action === "restore" ? "entry-restored" : "entry-changed"; // paid-from: action says which
+          const kind = c.debt ? "debt" : c.paidFrom ? "paid-from" : c.action === "delete" ? "entry-deleted" : c.action === "restore" ? "entry-restored" : "entry-changed"; // paid-from: action says which
           if (notified != null && c.seq > notified) this.notify(`entry:${ws.hex}:${c.seq}`, kind, ws.id, c.at, { entityType: c.type, entity: wire.hex(c.id), by: wire.hex(c.author), seq: c.seq, action: c.action });
         }
         this.db.exec({ sql: "update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?", bind: [ws.appliedSeq, ws.id] });
@@ -1161,7 +1186,7 @@ export class Engine {
 
   private toOutbox(ws: Workspace, entityType: string, entityId: Bytes, action: string, fields: wire.Fields): void {
     if (!rules.mayWrite(ws.state, this.userHex, entityType, wire.hex(entityId), action)) throw new Refused("your role doesn't allow this", "not_allowed");
-    const problem = contentProblem(ws.hex, entityType, wire.hex(entityId), action, fields, ws.existing(entityType, entityId), RULES_VERSION, ws.context());
+    const problem = contentProblem(ws.hex, entityType, wire.hex(entityId), action, fields, ws.existing(entityType, entityId), RULES_VERSION, ws.context(this.account!.user_id));
     if (problem) throw new Refused(`that change isn't valid (${problem})`, problem);
     const row = { change_id: f.newChangeId(), entity_type: entityType, entity_id: entityId, action, payload: wire.encode(fields), seen_seq: ws.appliedSeq, epoch: ws.state.epoch, client_time: Date.now() };
     this.db.exec({
@@ -1944,13 +1969,94 @@ export class Engine {
     return this.write(hex, "head", wire.fromHex(id), "delete", {});
   }
 
+  // --- debts between members (build.md, Step 4, part 2) ---------------------------------------------------------
+
+  // Paid for someone: d has paid_by (a member), parts [{member, amount}], currency, date and note. One debt per part,
+  // sharing a batch (1a); the payer's own part is left out (7a). Needs a connection, as every new thing but spends does.
+  async addDebt(hex: string, d: Json): Promise<string[]> {
+    this.needOnline();
+    const ws = await this.ws(hex);
+    const parts = (d.parts as Json[]).filter((x) => x.member !== d.paid_by && x.amount > 0);
+    if (!parts.length) throw new Refused("pick who it was for, other than whoever paid", "missing_field");
+    const batch = f.newId();
+    const ids = parts.map(() => f.newId());
+    const each = parts.map((x): wire.Fields => ({
+      paid_by: wire.fromHex(d.paid_by), paid_for: wire.fromHex(x.member), amount: x.amount, currency: d.currency, minor: minorUnits(d.currency),
+      date: d.date, ...(d.note ? { note: d.note } : {}), ...(parts.length > 1 ? { batch } : {}), recorded_by: this.account!.user_id,
+    }));
+    each.forEach((x, i) => this.toOutbox(ws, "debt", ids[i], "create", x));
+    this.emit({ type: "workspace", id: hex });
+    await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    return ids.map(wire.hex);
+  }
+
+  // A debt's amount, date or note (5a); its people stay.
+  editDebt(hex: string, id: string, changes: wire.Fields): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "debt", wire.fromHex(id), "update", changes);
+  }
+
+  deleteDebt(hex: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "debt", wire.fromHex(id), "delete", {});
+  }
+
+  // Settle up: s has paid_by, paid_to, amount, currency, date, note, and from and to (account ids) for a transfer. The
+  // transfer goes first, then the settling naming it (2a); if the settling is refused, the transfer is taken back.
+  async settleUp(hex: string, s: Json): Promise<string> {
+    this.needOnline();
+    const id = f.newId();
+    const fields: wire.Fields = {
+      paid_by: wire.fromHex(s.paid_by), paid_to: wire.fromHex(s.paid_to), amount: s.amount, currency: s.currency, minor: minorUnits(s.currency),
+      date: s.date, ...(s.note ? { note: s.note } : {}), recorded_by: this.account!.user_id,
+    };
+    if (s.from) {
+      const t = await this.addEntry(hex, "transfer", { from: s.from, to: s.to, amount: s.amount, date: s.date, ...(s.note ? { note: s.note } : {}) });
+      try {
+        await this.write(hex, "settle", id, "create", { ...fields, transfer: wire.fromHex(t) });
+      } catch (e) {
+        await this.deleteEntry(hex, "transfer", t).catch(() => {});
+        throw e;
+      }
+    } else await this.write(hex, "settle", id, "create", fields);
+    return wire.hex(id);
+  }
+
+  deleteSettle(hex: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "settle", wire.fromHex(id), "delete", {});
+  }
+
+  // Between members (9a): each pair and currency netted, oldest first (3a), with each debt and settling, who's named,
+  // and whether everyone's square. Names as members signed them, kept once they've left (7a).
+  async debts(hex: string): Promise<Json> {
+    const ws = await this.open(hex);
+    const at = (type: string, id: Bytes) => ws.creator(type, id)?.seq ?? Number.MAX_SAFE_INTEGER; // unsent: last
+    const rec = (type: string) => ws.entities(type).map((e) => ({ ...idsOut(e.fields), id: wire.hex(e.id), seq: at(type, e.id) }) as Json);
+    const debts = rec("debt");
+    const settles = rec("settle");
+    const pairs = netDebts(debts as DebtRec[], settles as SettleRec[]);
+    const people = new Set(pairs.flatMap((p) => [p.a, p.b]));
+    for (const [id, m] of ws.state.members) if (m.active) people.add(id);
+    const names = await this.nameMap(hex, ws, people);
+    const members = [...ws.state.members].filter(([, m]) => m.active).map(([id]) => id);
+    return {
+      pairs: pairs.map((p) => ({
+        ...p, minor: minorUnits(p.currency), left: undefined,
+        debts: p.debts.map((d) => ({ ...d, left: p.left.get(d.id) ?? 0, settled: !p.left.get(d.id) })),
+        settles: p.settles,
+      })),
+      allSquare: allSquare(pairs), names, members, me: this.userHex,
+    };
+  }
+
   // --- history and restoring (build.md, Step 4, part 1) -----------------------------------------------------------
 
   // A record's changes, oldest first: who, when, and each field it changed, from and to. Names (accounts, budget heads,
   // groups, people) as they were at that change; amounts in their own currency. deleted: whether it's deleted now.
   async history(hex: string, type: string, id: string): Promise<{ deleted: boolean; changes: Json[]; now: Json[] }> {
     const ws = await this.open(hex);
-    if (![...ENTRY_TYPES, "head", "group", "account"].includes(type)) throw new Error("no history for that");
+    if (![...ENTRY_TYPES, "head", "group", "account", ...DEBT_TYPES].includes(type)) throw new Error("no history for that");
     const t = type;
     const eid = wire.fromHex(id);
     const all = ws.applied(t, eid);
@@ -1980,14 +2086,14 @@ export class Engine {
       if (["account", "from", "to", "loan"].includes(k) && type !== "head") return at("account", v) ?? this.accountName(ws, v) ?? "an account";
       if (k === "head") return at("head", v) ?? "a budget head";
       if (k === "group") return at("group", v) ?? "a group";
-      if (k === "whose") return at("profile", v) ?? "a member";
+      if (k === "whose" || DEBT_PEOPLE.includes(k)) return at("profile", v) ?? (ws.entity("profile", v)?.fields.name as string) ?? "a member";
       return "";
     }
     if (typeof v === "number" && HISTORY_AMOUNTS.includes(k)) {
       const cur = k === "amount_main" ? main
         : k === "amount_head" ? (ws.entity("head", rec.head as Bytes)?.fields.currency as string | undefined)
         : k === "amount_to" ? this.accountCurrency(ws, rec.to as Bytes)
-        : type === "head" || type === "account" ? (rec.currency as string)
+        : type === "head" || type === "account" || DEBT_TYPES.includes(type) ? (rec.currency as string)
         : this.accountCurrency(ws, (rec.account ?? rec.from ?? rec.loan) as Bytes);
       return cur ? formatAmount(v, cur, minorUnits(cur)) : String(v);
     }
@@ -2508,6 +2614,15 @@ export class Engine {
       const r = rows[i];
       if (r.action === "delete" && ENTRY_TYPES.includes(r.type) && r.fields.import && undoneBy.get(r.fields.import) === r.by) rows.splice(i, 1);
     }
+    // Debts recorded together are one row (1a): the newest part's, with every part.
+    const batches = new Map<string, Json[]>();
+    for (const r of rows) if (r.type === "debt" && r.action === "create" && r.fields.batch) batches.set(r.fields.batch, [...(batches.get(r.fields.batch) ?? []), r]);
+    for (const parts of batches.values()) {
+      const keep = parts.at(-1)!;
+      keep.parts = parts.map((r) => ({ id: r.id, paid_for: r.fields.paid_for, amount: r.fields.amount }));
+      keep.total = parts.reduce((n, r) => n + (r.fields.amount as number), 0);
+      for (const r of parts.slice(0, -1)) rows.splice(rows.indexOf(r), 1);
+    }
     for (const r of rows) if (r.type === "import") r.accountNames = (now.get(r.key)!.accounts as Bytes[]).map((a) => this.accountName(ws, a));
     // An entry's rows open it as it is now, with who added it.
     for (const r of rows) {
@@ -2522,7 +2637,7 @@ export class Engine {
       rows.push({ seq: r.seq, at: b.time, by: wire.hex(b.signer as Bytes), type: "member", action: b.type, member: wire.hex(member as Bytes), role });
     }
     rows.sort((a, b) => b.seq - a.seq);
-    const ids = new Set(rows.flatMap((r) => [r.by, r.member, r.fields?.whose].filter(Boolean)));
+    const ids = new Set(rows.flatMap((r) => [r.by, r.member, r.fields?.whose, r.fields?.paid_by, r.fields?.paid_for, r.fields?.paid_to, ...(r.parts ?? []).map((x: Json) => x.paid_for)].filter(Boolean)));
     const names = await this.nameMap(hex, ws, ids);
     const roles: Json = {};
     for (const r of rows) if (r.role) roles[r.role] = this.roleName(ws, r.role);
@@ -2816,8 +2931,10 @@ export class Engine {
 }
 
 const OFFLINE = ["spend", "refund"];
+const DEBT_TYPES = ["debt", "settle"]; // version 16
 // A history leaves out what nobody typed: decimals, the import it came from, a head's first month, a join.
-const HISTORY_SKIP = ["minor", "import", "join", "household", "entry", "recorded_by"];
+const HISTORY_SKIP = ["minor", "import", "join", "household", "entry", "recorded_by", "batch", "transfer"];
+const DEBT_PEOPLE = ["paid_by", "paid_for", "paid_to"];
 const HISTORY_AMOUNTS = ["amount", "amount_to", "amount_head", "amount_main", "principal", "target", "opening", "refill_to"];
 // A workspace's month day: 1 until one is set.
 const monthDayOf = (w: wire.Fields | undefined): number => (w?.month_day as number | undefined) ?? 1;

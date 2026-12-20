@@ -1413,3 +1413,52 @@ test("the device list shows a certificate in the logs that the server didn't lis
   earner.device.rewrite = null;
   assert.deepEqual(list.filter((d) => d.unlisted).map((d) => d.name), ["Phone"], "hidden by the server, listed from the log");
 });
+
+test("debts between members (step 4, part 2): a split as its parts, told to whoever it names; netted, part-paid by transfer, then settled outside ironbank to All square", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  await e.setMainCurrency(ws, "INR");
+  const joint = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 5000000, opened: "2026-12-01" });
+  const cash = await e.addAccount(ws, { name: "Cash in hand", type: "cash", currency: "INR", opening: 0, opened: "2026-12-01" });
+  const spender = await join(earner.device, ws, "spender");
+  const s = spender.device.engine;
+  await s.syncAll();
+  await s.setDisplayName(ws, "Partner");
+  const hex = (x: typeof e) => (x.whoami()!.userId as string).replaceAll("-", "");
+  const [me, them] = [hex(e), hex(s)];
+
+  // Partner paid ₹1,500.00 for the two of them: their own part is left out, so one debt of ₹750.00 (7a).
+  const ids = await s.addDebt(ws, { paid_by: them, parts: [{ member: them, amount: 75000 }, { member: me, amount: 75000 }], currency: "INR", date: "2026-12-03", note: "Concert tickets" });
+  assert.equal(ids.length, 1);
+  await e.syncAll();
+  const told = (await e.notifications()).find((n) => n.kind === "debt");
+  assert.equal(told?.text, "Partner paid ₹750.00 for you");
+  // Then you paid ₹500.00 for Partner: netted, you owe ₹250.00, the dinner settled by the tickets (3a).
+  await e.addDebt(ws, { paid_by: me, parts: [{ member: them, amount: 50000 }], currency: "INR", date: "2026-12-04", note: "Dinner" });
+  let d = await e.debts(ws);
+  assert.deepEqual(d.pairs.map((p: any) => [p.owes, p.to, p.amount]), [[me, them, 25000]]);
+  assert.deepEqual(d.pairs[0].debts.map((x: any) => [x.note, x.left, x.settled]), [["Concert tickets", 25000, false], ["Dinner", 0, true]]);
+  assert.equal(d.allSquare, false);
+
+  // A part-payment by transfer (2a): the transfer can't go while the settling names it.
+  await e.settleUp(ws, { paid_by: me, paid_to: them, amount: 10000, currency: "INR", date: "2026-12-05", from: joint, to: cash });
+  d = await e.debts(ws);
+  assert.deepEqual([d.pairs[0].amount, d.pairs[0].settles.length], [15000, 1]);
+  const t = d.pairs[0].settles[0].transfer as string;
+  await assert.rejects(e.deleteEntry(ws, "transfer", t), /settles_debt/);
+  assert.deepEqual((await e.accounts(ws)).map((a) => a.balance), [4990000, 10000], "the money moved");
+
+  // Partner settles the rest outside ironbank, as one of the two (4a): All square.
+  await s.syncAll();
+  await s.settleUp(ws, { paid_by: me, paid_to: them, amount: 15000, currency: "INR", date: "2026-12-06" });
+  await e.syncAll();
+  d = await e.debts(ws);
+  assert.deepEqual([d.pairs[0].amount, d.allSquare, d.pairs[0].debts.every((x: any) => x.settled)], [0, true, true]);
+  assert.ok((await e.notifications()).some((n) => n.kind === "debt" && n.text === "Partner recorded that you settled ₹150.00 with them"));
+
+  // One Log row for each, and a debt's history names its people.
+  const rows = (await e.log(ws, "2026-12-06")).rows.filter((r: any) => r.type === "debt" || r.type === "settle");
+  assert.deepEqual(rows.map((r: any) => [r.type, r.action]), [["settle", "create"], ["settle", "create"], ["debt", "create"], ["debt", "create"]]);
+  const h = await e.history(ws, "debt", ids[0]);
+  assert.ok(h.changes[0].fields.some((x: any) => x.field === "paid_by" && x.to === "Partner"));
+});

@@ -8,7 +8,7 @@ import { localDay } from "./words.ts";
 const NONE: Json = { on: false, heads: {}, loans: {} };
 export const loadStickers = (app: { current: string }): Promise<Json> => call("stickers", app.current, localDay()).catch(() => NONE);
 
-const ICON: Partial<Record<Sticker, string>> = { under_3: "star", under_6: "star", under_12: "star", goal: "star", loan_paid_off: "star", first_entry: "star", halfway: "flower", quarter: "flower", three_quarters: "flower" };
+const ICON: Partial<Record<Sticker, string>> = { under_3: "star", under_6: "star", under_12: "star", goal: "star", loan_paid_off: "star", all_square: "star", first_entry: "star", halfway: "flower", quarter: "flower", three_quarters: "flower" };
 const pressing = new Set<string>(); // shown for the first time on this device, while this page is open
 let pruned = false;
 // Earlier months' keys go, once a page: each records only that a sticker has pressed on.

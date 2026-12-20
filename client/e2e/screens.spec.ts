@@ -119,6 +119,55 @@ test("an invite: the invitee signs up from the link, asks to join, and is let in
   await expect(invitee.locator("button.note")).toHaveCount(1);
 });
 
+test("debts between members: Paid for someone, the debt on Home's Books, settled outside ironbank, then All square", async ({ profile, browserName }) => {
+  const earner = await (await profile()).newPage();
+  await earner.goto("/signup");
+  await signUp(earner, `debts-${browserName}-${Date.now() % 1e7}`);
+  await household(earner, "Home");
+  await earner.goto("/members");
+  await earner.getByRole("button", { name: /Invite someone/ }).click();
+  await earner.locator("dialog label.choice", { hasText: "Spender" }).click();
+  await earner.getByRole("button", { name: "Make invite link" }).click();
+  await expect(earner.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+  await earner.locator("dialog input[name=password]").fill(PASSWORD);
+  await earner.getByRole("button", { name: "Confirm" }).click();
+  const link = await earner.locator("dialog input[readonly]").inputValue();
+  const invitee = await (await profile()).newPage();
+  const them = `owes-${browserName}-${Date.now() % 1e7}`;
+  await invitee.goto(link);
+  await invitee.getByRole("link", { name: "Create an account" }).click();
+  await signUp(invitee, them);
+  await invitee.getByRole("button", { name: "Ask to join" }).click();
+  await expect(invitee.getByRole("heading", { name: "Waiting to be let in" })).toBeVisible();
+  await earner.reload();
+  await expect(earner.locator(".item a.what")).toHaveCount(1, { timeout: 30_000 });
+
+  // You paid 1,500.00 for the other member: Paid for someone, from Add in Home.
+  const dialog = earner.locator("dialog");
+  await earner.goto("/");
+  await earner.getByRole("button", { name: /^Add spend/ }).locator("visible=true").first().click();
+  await dialog.getByRole("button", { name: /^Paid for someone/ }).click();
+  await dialog.getByLabel("Amount", { exact: true }).fill("1,500");
+  await expect(dialog.locator(".split")).toContainText(new RegExp(`${them} owes you\\D*1,500\\.00`)); // in Home's main currency
+  await dialog.getByLabel("Note").fill("Concert tickets");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await earner.goto("/books"); // no accounts yet: Between members shows all the same
+  await expect(earner.locator(".owe")).toContainText(new RegExp(`${them} owes you \\D*1,500\\.00`));
+  await expect(earner.locator(".log-row", { hasText: "Concert tickets" })).toBeVisible();
+
+  // Settled outside ironbank (Home has no two accounts that fit): square, the debt stamped, and All square.
+  await earner.getByRole("button", { name: "Settle up" }).click();
+  await expect(dialog.getByText("settled outside ironbank")).toBeVisible();
+  await dialog.getByRole("button", { name: "Settle" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(earner.locator(".owe.square")).toBeVisible();
+  await expect(earner.locator(".log-row", { hasText: "Concert tickets" }).locator(".stamp")).toHaveText("Settled");
+  await expect(earner.locator(".sticker", { hasText: "All square" })).toBeVisible();
+  await earner.goto("/");
+  await expect(earner.locator(".log-row", { hasText: "Concert tickets" })).toContainText("You paid for");
+});
+
 test("cancelling an invite: it leaves Members' open invites, and its link stops working", async ({ profile, browserName }) => {
   const page = await (await profile()).newPage();
   await page.goto("/signup");

@@ -8,7 +8,7 @@ import { afterChoice, monthStart, namedStart, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 15;
+export const RULES_VERSION = 16;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -133,6 +133,9 @@ export type Context = {
   emiFor(loan: Bytes, due: string): Bytes | null; // version 11: the live EMI paying that loan's EMI due that day
   importRec(id: Bytes): Fields | null; // version 12: an import's record
   columnsFor(account: Bytes): Bytes | null; // version 12: the record of how an account's bank files are read
+  author: Bytes | null; // version 16: who wrote the change (null: not known, such as before writing)
+  isEarner(user: Bytes): boolean; // version 16: a current member with the earner role
+  settles(transfer: Bytes): boolean; // version 16: a live settling names that transfer
 };
 
 type EntityRule = {
@@ -141,7 +144,7 @@ type EntityRule = {
   deletable: boolean;
   entityIdIs?: "workspace"; // the entity id must be the workspace's own id
   // On the entity as a change leaves it (now; null once deleted) and as it found it (was; null on create).
-  check?: (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields, rules: number) => string | null;
+  check?: (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields, rules: number, restoring?: boolean) => string | null;
 };
 
 // Entries: what moves an account's balance, each one covered by effects(). Of them, those a member adds by hand: someone
@@ -149,7 +152,7 @@ type EntityRule = {
 export const ENTRY_TYPES = ["transfer", "income", "correction", "moved", "spend", "refund", "emi"];
 export const ALERTED_ENTRY_TYPES = ["transfer", "income", "spend", "refund", "emi"];
 // Version 15: what a `restore` can bring back once deleted (step 4, part 1).
-export const RESTORABLE = ["transfer", "income", "spend", "refund", "emi", "head", "group"];
+export const RESTORABLE = ["transfer", "income", "spend", "refund", "emi", "head", "group", "debt", "settle"]; // debts: version 16
 
 // The accounts an entry touches, and what it adds to each.
 export function effects(type: string, e: Fields): [Bytes, number][] {
@@ -229,7 +232,10 @@ function find(ctx: Context, id: Bytes): { fields: Fields; deleted: boolean; memb
 
 // Entries on open accounts only, dated from each account's starting day.
 // Stricter account rules depend on entries, which only version 3 apps make, so they hold whatever version a change carries.
-const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: Bytes, ctx: Context, sent: Fields, rules: number): string | null => {
+const entry = (type: string) => (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields, rules: number): string | null => {
+  // A transfer that settles a debt (version 16) keeps its money and accounts until the settling goes; settlings exist only
+  // from version 16, so this holds whatever version a change carries.
+  if (type === "transfer" && was && (!now || ["from", "to", "amount", "amount_to"].some((k) => k in sent)) && ctx.settles(id)) return "settles_debt";
   for (const [a] of was ? effects(type, was) : []) if (find(ctx, a)?.fields.closed === true) return "account_closed"; // its balance would change
   if (!now) return null;
   if (type === "transfer" && sameId(now.from as Bytes, now.to as Bytes)) return "same_account";
@@ -267,6 +273,41 @@ const pair = (need: boolean, amount: Value | undefined): string | null => {
 
 // What an entry moves on one of its sides: a transfer's "to" side in to's currency when they differ (review C.2.13).
 export const sideAmount = (e: Fields, side: string): number => (side === "to" ? ((e.amount_to as number) || (e.amount as number)) : (e.amount as number));
+
+// Debts between members (version 16). paid_by paid for paid_for, who owes it; a settling is paid_by paying paid_to back.
+const DEBT: Record<string, Field> = {
+  paid_by: { rule: ref, fixed: true }, paid_for: { rule: ref, fixed: true }, amount: { rule: positive }, currency: { rule: currency, fixed: true },
+  minor: { rule: minor, fixed: true }, date: { rule: date }, note: { rule: note, optional: true }, batch: { rule: ref, optional: true, fixed: true },
+  recorded_by: { rule: ref, fixed: true },
+};
+const SETTLE: Record<string, Field> = {
+  paid_by: { rule: ref, fixed: true }, paid_to: { rule: ref, fixed: true }, amount: { rule: positive }, currency: { rule: currency, fixed: true },
+  minor: { rule: minor, fixed: true }, date: { rule: date }, note: { rule: note, optional: true }, transfer: { rule: ref, optional: true, fixed: true },
+  recorded_by: { rule: ref, fixed: true },
+};
+// Two different people; a new debt names current members only. Anyone who may add one records a debt between any two
+// members (10a); whoever recorded it, either person, or an earner changes or deletes it (5a); a settling is made by one
+// of its two people or an earner (4a).
+const between = (other: string) => (now: Fields | null, was: Fields | null, _id: Bytes, ctx: Context, _sent: Fields, _rules: number, restoring = false): string | null => {
+  const x = (now ?? was)!;
+  const by = ctx.author;
+  const party = (u: Bytes | null) => !!u && [x.paid_by, x[other], ...(was || restoring ? [x.recorded_by] : [])].some((y) => sameId(y as Bytes, u));
+  const limited = other === "paid_to" || was !== null; // a new or restored debt: anyone who may add one
+  if (limited && by && !party(by) && !ctx.isEarner(by)) return "not_allowed";
+  if (!now) return null;
+  if (!was) {
+    if (by && !restoring && !sameId(now.recorded_by as Bytes, by)) return "bad_field"; // a restore keeps who recorded it
+    if (sameId(now.paid_by as Bytes, now[other] as Bytes)) return "same_member";
+    if (other === "paid_for" && (!ctx.isMember(now.paid_by as Bytes) || !ctx.isMember(now.paid_for as Bytes))) return "not_member";
+  }
+  if (other === "paid_to" && now.transfer !== undefined) { // as much as the transfer moved, in its currency
+    const t = ctx.entry(now.transfer as Bytes);
+    if (!t || t.type !== "transfer") return "no_transfer";
+    const from = find(ctx, t.fields.from as Bytes);
+    if (t.fields.amount !== now.amount || from?.fields.currency !== now.currency) return "bad_field";
+  }
+  return null;
+};
 
 // A spend or refund (version 7): an entry on one account, against one live budget head, with both amounts when their currencies differ.
 const onHead = (type: string) => (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields, rules: number): string | null => {
@@ -570,6 +611,10 @@ const ENTITIES: Record<string, EntityRule> = {
   },
   spend: { since: 7, fields: ON_HEAD, deletable: true, check: onHead("spend") },
   refund: { since: 7, fields: ON_HEAD, deletable: true, check: onHead("refund") },
+  // Version 16: what one member paid for another, outside the budget (build.md, Step 4, Debts). One record per person's part.
+  debt: { since: 16, fields: DEBT, deletable: true, check: between("paid_for") },
+  // Paying back: outside ironbank, or with a transfer recorded first, which it names.
+  settle: { since: 16, fields: SETTLE, deletable: true, check: between("paid_to") },
   // Moving money between two budget heads, or between one and what's not yet given to a head (from or to left out). Never changed:
   // deleted and made again.
   move: {
@@ -806,7 +851,7 @@ export function contentProblem(
     const back = { ...existing.fields, ...payload };
     if (entityType === "head" && (payload.from as string) <= (existing.fields?.from as string)) return "bad_field";
     const { choices: _c, reshared: _r, ...made } = back; // answers and later shares were checked when they came
-    return rule.check?.(back, null, id, ctx, made, rules) ?? null;
+    return rule.check?.(back, null, id, ctx, made, rules, true) ?? null;
   }
   if (!existing.exists || existing.deleted) return "no_such_entity";
   const was = existing.fields ?? {};

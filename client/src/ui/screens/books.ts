@@ -14,6 +14,7 @@ import { rebase, reworkEmis } from "../../loan.ts";
 import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals, typedAmount } from "../../money.ts";
 import { NAME_MAX, TYPE_MAX } from "../../content.ts";
 import { importSheet } from "./imports.ts";
+import { betweenMembers } from "./debts.ts";
 
 async function load(app: App): Promise<void> {
   try {
@@ -21,6 +22,8 @@ async function load(app: App): Promise<void> {
     [app.view.accounts, app.view.members, app.view.budget] = await Promise.all([call("accounts", app.current), household ? call("memberAccounts", app.current) : [], call("budget", app.current, localDay())]);
     const stickers = await loadStickers(app);
     for (const a of app.view.accounts as Json[]) a.sticker = stickers.loans[a.id] ? "loan_paid_off" : null;
+    app.view.stickersOn = !!stickers.on;
+    if (household) app.view.debts = await call("debts", app.current); // Between members (step 4, part 2)
   } catch (e) {
     app.error = sentence(e);
   }
@@ -63,7 +66,8 @@ export function books(app: App): TemplateResult {
   const add = () => addList(app, () => startAdding(app));
   if (!all.length && !members.length) {
     return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">No accounts yet</h1><p>Accounts and their balances appear here.</p>
-      ${may(app, "account") ? html`<p><button class="pill" @click=${() => startAdding(app)}>Add an account</button></p>` : nothing}${error(app.error)}</div>`;
+      ${may(app, "account") ? html`<p><button class="pill" @click=${() => startAdding(app)}>Add an account</button></p>` : nothing}${error(app.error)}</div>
+      ${betweenMembers(app, app.view.debts, app.view.stickersOn)}`; // debts need no accounts
   }
   const open = all.filter((a) => !a.closed);
   const closed = all.filter((a) => a.closed);
@@ -87,6 +91,7 @@ export function books(app: App): TemplateResult {
     })}
     ${members.some((m) => !m.closed) ? html`<h3 class="sub-h">Members' accounts ${wsName(app.workspace)} can use</h3>
       <div class="list">${members.filter((m) => !m.closed).map((m) => memberRow(app, m))}</div>` : nothing}
+    ${betweenMembers(app, app.view.debts, app.view.stickersOn)}
     ${closed.length || members.some((m) => m.closed) ? html`<h2 class="day">Closed</h2><div class="list faded">${closed.map(row)}${members.filter((m) => m.closed).map((m) => memberRow(app, m))}</div>` : nothing}
     ${error(app.error)}
     ${mayAdd(app) ? html`<button class="pill fab" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)}</button>` : nothing}`;
