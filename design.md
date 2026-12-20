@@ -247,6 +247,7 @@ The gallery shows each in every state, with its HTML.
 - **Waiting on someone else:** say who has to do what, and that it's fine to close the app.
 - **A workspace that's off** (can't be verified, needs a newer app, gone from the server): its row says so in the workspace list, and its screen explains. The others carry on.
 - **Small notices** at the top of a screen: one or two at a time, newest first.
+- **History:** a record's changes on a screen of their own, oldest first, as Log rows: what changed ("Amount ₹340.00 → ₹430.00"), then who and when. Opened by "History" beside who added it, or from a delete's row in the Log. A deleted record's history ends with what Restore brings back, then Restore.
 
 ## Keyboard
 
