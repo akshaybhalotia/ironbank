@@ -1,7 +1,9 @@
 // What the screens say and check, as plain functions with no page or engine behind them, so unit tests can run them
 // in Node: wording for codes and dates, the recovery-code check, role descriptions, and device names.
 import { currencyName, formatAmount } from "../money.ts";
-import { localDay, monthStart, namedStart } from "../months.ts";
+import { fixedMonth, localDay, monthIndex, monthStart, targetMonth } from "../months.ts";
+import { LONG_KINDS } from "../limits.ts";
+import { paidFromText } from "../alerts.ts";
 
 export type Json = Record<string, any>;
 
@@ -194,12 +196,8 @@ export function noteRow(n: Json, household: string): NoteRow {
       const y = n.yours as Json | null;
       const by = n.byName ?? "Someone";
       if (!y) return { what: `${by} recorded something with one of your accounts`, meta: `In ${household}.`, path: "/books", label: "Books" };
-      const amt = formatAmount(y.amount, y.currency, y.minor);
-      const yours = `your ${y.name}`;
-      const route = y.side === "from" ? `from ${yours} to ${y.other ?? "an account"}` : `from ${y.other ?? "an account"} to ${yours}`;
-      const what = n.action === "create"
-        ? n.entityType === "spend" ? `${by} paid ${amt} for ${y.head} from ${yours}` : n.entityType === "refund" ? `${by} put ${amt} back on ${yours}, a refund for ${y.head}` : `${by} moved ${amt} ${route}`
-        : `${by} ${n.action === "delete" ? "deleted" : "changed"} ${n.entityType === "transfer" ? `the transfer ${route}` : `${y.head}, ${n.entityType === "refund" ? "refunded to" : "paid from"} ${yours}`}`;
+      const what = paidFromText({ by, type: n.entityType, action: n.action, yours: `your ${y.name}`, amount: formatAmount(y.amount, y.currency, y.minor),
+        head: y.head ?? undefined, side: y.side, other: y.other ?? undefined });
       return { what, meta: `${n.entry?.date ? `${isoDay(n.entry.date)}. ` : ""}In ${household}`, path: `/books/${y.id}`, label: "Books", personal: true };
     }
     case "server-problem":
@@ -232,7 +230,7 @@ export const owedSign = (a: Json): 1 | -1 => (a.side === "owed" ? -1 : 1);
 
 // "2026-12-01", a day without a time, as "1 Dec".
 export const isoDay = (iso: string, now = Date.now()): string => day(new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)).getTime(), now);
-export const todayIso = localDay;
+export { localDay };
 
 // The days something came in: "1 and 15 Dec", or "28 Dec and 3 Jan" across two calendar months.
 const LIST = new Intl.ListFormat("en-GB", { type: "conjunction" });
@@ -284,23 +282,22 @@ export function toReconcile(open: Json[]): { left: Json[]; last: string } | null
 
 export const monthOf = (iso: string) => new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
 
-// A head's month for now: a target's is what's still to save over the workspace's months left, this one included.
-export function perMonth(h: Json, today = todayIso(), day = 1): number {
-  if (h.kind === "monthly") return h.amount;
-  if (h.kind === "yearly") return Math.round(h.amount / 12);
-  if (h.kind === "years") return Math.round(h.amount / (12 * h.every));
-  const index = (iso: string) => +iso.slice(0, 4) * 12 + +iso.slice(5, 7);
-  const months = Math.max(1, index(namedStart(h.by.slice(0, 7), day)) - index(monthStart(today, day)) + 1);
-  return Math.max(0, Math.ceil((h.target - (h.balance ?? 0)) / months));
+// A head's month for now, as months.ts gives it (review C.1.4): a target's from what was put in before this month (or with
+// refill, left), so the head form's "a month" is what the month gets. h.months: the head's months so far, if any.
+export function perMonth(h: Json, today = localDay(), day = 1): number {
+  if (h.kind !== "target") return fixedMonth(h.kind, h.amount, h.every) ?? 0;
+  const start = monthStart(today, day);
+  const before = ((h.months ?? []) as Json[]).filter((m) => m.start < start).at(-1);
+  return targetMonth(h.target, h.by.slice(0, 7), before ? (h.refill ? before.left : before.put) : 0, start, day);
 }
 
 // A month, "YYYY-MM", as its name: "December", with its year when it's a year or more away ("December 2025").
-export function monthWord(ym: string, today = todayIso()): string {
-  const away = Math.abs((+ym.slice(0, 4) - +today.slice(0, 4)) * 12 + (+ym.slice(5, 7) - +today.slice(5, 7)));
+export function monthWord(ym: string, today = localDay()): string {
+  const away = Math.abs(monthIndex(ym) - monthIndex(today));
   return away >= 12 ? monthOf(ym) : new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long" });
 }
 
-const LONG = ["yearly", "years", "target"];
+const LONG = LONG_KINDS;
 export const isLongTerm = (h: Json) => LONG.includes(h.kind);
 // Counting what's been put in, with something spent from it: it shows what it holds as left, and what's been put in under it.
 export const spentEarly = (h: Json) => h.kind === "target" && !h.refill && h.balance !== h.month?.put;

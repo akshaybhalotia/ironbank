@@ -2,6 +2,7 @@
 // month by month. Pure: the engine reads the household and passes plain values in. Members are user ids in hex.
 
 import { monthName, monthStart, nextStart } from "./months.ts";
+import { SHARES } from "./limits.ts";
 
 export interface Part { member: string; part: number } // hundredths of a percent; a list adds up to 10,000
 export interface Ratio { from: string; shares: Part[] }
@@ -23,7 +24,7 @@ export function partsFor(h: ShareHead, ratio: Ratio[], start: string, day: numbe
   if (h.reshared?.length && h.reshared[0].from < end) return latest(h.reshared).shares;
   if (h.shares?.length) return h.shares;
   if (ratio.length) return latest(ratio).shares;
-  return only ? [{ member: only, part: 10_000 }] : [];
+  return only ? [{ member: only, part: SHARES }] : [];
 }
 
 // An amount split by parts, adding up to it exactly: each gets the whole units its part gives, and what's left goes one

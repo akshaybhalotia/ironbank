@@ -1,6 +1,7 @@
 // A workspace's months (build.md, Months): each starts on its day, or on a shorter month's last day, and runs to the day
 // before the next one starts.
 import { addPeriod } from "./loan.ts";
+import { HOME_KIND } from "./limits.ts";
 
 // Today on this device, as an ISO day.
 export const localDay = (d = new Date()): string => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
@@ -29,7 +30,51 @@ export const monthName = (start: string, day: number): string => (day <= 15 ? st
 // The first day of the month named `ym` ("YYYY-MM"): where a target "by" that month ends.
 export const namedStart = (ym: string, day: number): string => startIn(`${ym}-01`, day <= 15 ? 0 : -1, day);
 
-const index = (start: string) => +start.slice(0, 4) * 12 + +start.slice(5, 7);
+// Month arithmetic on "YYYY-MM" (or a day in it), written once (review C.2.4).
+export const monthIndex = (ym: string): number => +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1;
+const index = monthIndex;
+export const addMonths = (ym: string, n: number): string => {
+  const i = monthIndex(ym) + n;
+  return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, "0")}`;
+};
+// The month's last day: where a target's "by" falls.
+export const monthEnd = (ym: string): string => `${ym.slice(0, 7)}-${String(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate()).padStart(2, "0")}`;
+// What a head's month got: given, and moved in less moved out.
+export const got = (m: { given: number; movedIn: number; movedOut: number }): number => m.given + m.movedIn - m.movedOut;
+// An entry's amount in the main currency: its own when its currency is the main one, else what it says it is there (0:
+// none). Your income check and Home's read entries through this one (review C.3.1).
+export const inMain = (currency: unknown, main: unknown, amount: number, amountMain: unknown): number =>
+  currency === main ? amount : ((amountMain as number | undefined) ?? 0);
+// A head's amount in the main currency, at the rate its two amounts give: 0 when it has none.
+export const headInMain = (h: { kind?: unknown; amount?: unknown; target?: unknown; amount_main?: unknown }, n: number): number =>
+  h.amount_main ? Math.round((n * (h.amount_main as number)) / (((h.kind === "target" ? h.target : h.amount) as number) || 1)) : 0;
+
+// A target as an answer leaves it: a raise's amount, a new month's last day (review C.3.6: one fold, for the rule and
+// the question). targetNow: as all its answers so far leave it, what the rule checks the next answer against.
+export type TargetNow = { target: number; by: string };
+export const afterChoice = (x: TargetNow, c: { target?: unknown; by?: unknown }): TargetNow =>
+  ({ target: (c.target as number | undefined) ?? x.target, by: (c.by as string | undefined) ?? x.by });
+export const targetNow = (h: { target?: unknown; by?: unknown; choices?: unknown }): TargetNow =>
+  ((h.choices ?? []) as { target?: unknown; by?: unknown }[]).reduce(afterChoice, { target: h.target as number, by: h.by as string });
+
+// The month an entry counts in, for a head whose first month starts `first`: its own, or the first if it's dated before.
+export const flowMonth = (date: string, first: string, day: number): string => (date < first ? first : monthStart(date, day));
+
+// What a monthly, yearly or every-few-years head gets each month. The one place it's worked out (review C.1.4).
+export function fixedMonth(kind: string, amount: number, every = 1): number | null {
+  if (kind === "monthly") return amount;
+  if (kind === "yearly") return Math.round(amount / 12);
+  if (kind === "years") return Math.round(amount / (12 * every));
+  return null;
+}
+
+// A target's month starting `start`: what's still to save (the target less `counted`: what was put in before, or with
+// refill what was left) over the months to its "by" month, this one included; nothing once that month has passed.
+export function targetMonth(target: number, by: string, counted: number, start: string, day: number): number {
+  const need = target - counted;
+  const last = namedStart(by, day);
+  return need > 0 && start <= last ? Math.ceil(need / (index(last) - index(start) + 1)) : 0;
+}
 
 export interface Choice { month: string; choice: string; target?: number; by?: string }
 export interface HeadDef { kind: string; amount?: number; every?: number; target?: number; by?: string; from: string; refill?: boolean; choices?: Choice[] }
@@ -55,7 +100,7 @@ const FITS: Record<string, string[]> = { reached: ["pause", "raise", "stop"], sh
 export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string, ahead = false): Month[] {
   const first = monthStart(h.from, day);
   const now = monthStart(today, day);
-  const at = (date: string) => (date < first ? first : monthStart(date, day));
+  const at = (date: string) => flowMonth(date, first, day);
   let last = now < first ? first : now;
   const byMonth = new Map<string, Flow[]>(); // each flow's month worked out once (review C.4.1)
   for (const f of flows) {
@@ -86,15 +131,13 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
       else m.refunded += f.n;
     }
     if (start > now && !ahead) m.state = "ahead";
-    else if (h.kind === "home") m.given = shared; // your share of the household's heads, as your device wrote it
-    else if (h.kind === "monthly") m.given = h.amount!;
-    else if (h.kind === "yearly") m.given = Math.round(h.amount! / 12);
-    else if (h.kind === "years") m.given = Math.round(h.amount! / (12 * h.every!));
+    else if (h.kind === HOME_KIND) m.given = shared; // your share of the household's heads, as your device wrote it
+    else if (h.kind !== "target") m.given = fixedMonth(h.kind, h.amount!, h.every) ?? 0;
     else if (stopped || waiting) m.state = stopped ? "stopped" : "waiting";
     else {
       const need = () => target - (h.refill ? carried : m.put);
       const lastStart = () => namedStart(by, day);
-      const save = () => (need() > 0 && start <= lastStart() ? Math.ceil(need() / (index(lastStart()) - index(start) + 1)) : 0);
+      const save = () => targetMonth(target, by, h.refill ? carried : m.put, start, day);
       const ask = need() <= 0 ? (paused ? null : "reached") : start > lastStart() ? "short" : null;
       let i = -1;
       if (ask) for (let j = choices.length - 1; j >= 0 && i < 0; j--) if (choices[j].month === start && FITS[ask].includes(choices[j].choice)) i = j;
@@ -114,8 +157,8 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
       }
     }
     if (h.kind === "target") [m.target, m.by] = [target, by];
-    m.put += m.given + m.movedIn - m.movedOut;
-    m.left = carried + m.given + m.movedIn - m.movedOut - m.spent + m.refunded - (m.handed ?? 0);
+    m.put += got(m);
+    m.left = carried + got(m) - m.spent + m.refunded - (m.handed ?? 0);
     months.push(m);
   }
   return months;
@@ -142,7 +185,7 @@ export function incomeMonths(expected: { from: string; amount: number }[], main:
       if (!m) continue;
       if (h.currency === main) given += m.given;
       else if (m.givenMain !== undefined) given += m.givenMain;
-      else if (h.amount_main) given += Math.round((m.given * h.amount_main) / ((h.kind === "target" ? h.target : h.amount) as number));
+      else given += headInMain(h, m.given);
     }
     const ins = came.filter(inMonth);
     out.push({

@@ -99,12 +99,12 @@ test("search ranks exact matches, then word starts, then the rest", () => {
 });
 
 test("an account's type, side and start day", () => {
-  const { typeLabel, owes, isoDay, todayIso } = w;
+  const { typeLabel, owes, isoDay, localDay } = w;
   assert.equal(typeLabel({ type: "pf" }), "Provident fund");
   assert.equal(typeLabel({ type: "own", own_type: "Gold" }), "Gold");
   assert.deepEqual([owes("card", false), owes("own", true), owes("own", false), owes("savings", true)], [true, true, false, false]);
   assert.equal(isoDay("2026-12-01", new Date(2026, 11, 13).getTime()), "1 Dec");
-  assert.equal(todayIso(new Date(2026, 0, 5)), "2026-01-05");
+  assert.equal(localDay(new Date(2026, 0, 5)), "2026-01-05");
 });
 
 test("a budget head's month: yearly and every few years spread, a target over the months left, this one included", () => {
@@ -112,11 +112,14 @@ test("a budget head's month: yearly and every few years spread, a target over th
   assert.equal(w.perMonth({ ...inr, kind: "monthly", amount: 800000 }), 800000);
   assert.equal(w.perMonth({ ...inr, kind: "yearly", amount: 1000000 }), 83333, "to the nearest paisa");
   assert.equal(w.perMonth({ ...inr, kind: "years", every: 3, amount: 3600000 }), 100000);
-  const holiday = { ...inr, kind: "target", target: 12000000, by: "2027-11-30", balance: 0 };
+  const holiday = { ...inr, kind: "target", target: 12000000, by: "2027-11-30" };
+  const before = (put: number) => [{ start: "2026-11-01", put, left: put }];
   assert.equal(w.perMonth(holiday, "2026-12-17"), 1000000, "the agreed figure: ₹1,20,000.00 by November 2027");
-  assert.equal(w.perMonth({ ...holiday, balance: 100 }, "2026-12-17"), 999992, "rounded up");
-  assert.equal(w.perMonth({ ...holiday, balance: 12000000 }, "2026-12-17"), 0, "saved");
-  assert.equal(w.perMonth({ ...holiday, by: "2026-10-31" }, "2026-12-17"), 12000000, "past its date: all of what's left");
+  assert.equal(w.perMonth({ ...holiday, months: before(100) }, "2026-12-17"), 999992, "rounded up");
+  assert.equal(w.perMonth({ ...holiday, months: before(12000000) }, "2026-12-17"), 0, "saved");
+  // As months.ts gives it (review C.1.4): this month's own money doesn't count against it, and past its date it asks.
+  assert.equal(w.perMonth({ ...holiday, months: [{ start: "2026-12-01", put: 1000000, left: 1000000 }] }, "2026-12-17"), 1000000, "not ₹9,167");
+  assert.equal(w.perMonth({ ...holiday, by: "2026-10-31" }, "2026-12-17"), 0, "past its date: the month asks instead");
   assert.deepEqual([
     w.kindLine({ ...inr, kind: "monthly", amount: 800000 }), w.kindLine({ ...inr, kind: "yearly", amount: 1000000 }),
     w.kindLine({ ...inr, kind: "years", every: 3, amount: 3600000 }), w.kindLine(holiday),
@@ -126,7 +129,7 @@ test("a budget head's month: yearly and every few years spread, a target over th
 
 test("Budget rows: each kind's line, a target as its choices left it, and what repays a head that's over", () => {
   const inr = { currency: "INR", minor: 2 };
-  const now = w.todayIso().slice(0, 7);
+  const now = w.localDay().slice(0, 7);
   const name = new Date(+now.slice(0, 4), +now.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long" });
   assert.deepEqual([w.monthWord("2027-01", "2026-12-18"), w.monthWord("2028-01", "2026-12-18"), w.monthWord("2025-12", "2026-12-18")], ["January", "January 2028", "December 2025"]);
   const target = { ...inr, kind: "target", target: 25000000, by: "2029-03-31", refill: true, balance: 4750000 };

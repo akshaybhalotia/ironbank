@@ -1,6 +1,6 @@
 // Stickers (design.md, Stamps and stickers; build.md, PR 8): worked out from what's recorded each time a screen draws, never
 // stored, so deleting what earned one takes it away. Each shows until the month it was earned in ends.
-import type { Month } from "./months.ts";
+import { got, type Month } from "./months.ts";
 
 export const STICKER_WORDS = {
   on_track: "On track", came_in_under: "Came in under", under_3: "3 months under", under_6: "6 months under", under_12: "12 months under",
@@ -16,7 +16,6 @@ const current = (months: Month[], today: string): number => {
   return i < 0 ? 0 : i;
 };
 // What a month had to spend of its own: what it got, plus moves in, less moves out.
-const got = (m: Month) => m.given + m.movedIn - m.movedOut;
 const net = (m: Month) => m.spent - m.refunded;
 
 // Spending so far this month, over monthly heads, at or below the expected pace: their month's money × days gone ÷ days in
@@ -40,7 +39,7 @@ export function onTrack(heads: StickerHead[], today: string, day: { n: number; o
 // the highest reached (5a). A month over starts the count again.
 export function cameInUnder(h: StickerHead, today: string): Sticker | null {
   if (h.kind !== "monthly") return null;
-  const ended = h.months.slice(0, current(h.months, today)).filter((m) => m.start <= today);
+  const ended = h.months.slice(0, current(h.months, today));
   let run = 0;
   for (let i = ended.length - 1; i >= 0 && ended[i].left > 0 && net(ended[i]) <= got(ended[i]); i--) run++;
   if (!run) return null;
@@ -73,7 +72,6 @@ export function paidOffOn(owedAtStart: number, changes: { date: string; n: numbe
     const before = owed;
     owed += byDay.get(d)!;
     if (owed <= 0 && before > 0) on = d;
-    else if (owed > 0) on = null;
   }
   return owed <= 0 ? on : null;
 }

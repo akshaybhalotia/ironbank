@@ -17,9 +17,10 @@ export function join(app: App): TemplateResult {
   if (!v.link) {
     v.link = location.href;
     history.replaceState(null, "", location.pathname); // the secret isn't left in the address bar
+    // Closed: the device found it used or cancelled, or the server said so (used, or expired).
     void call("checkInvite", v.link).then(
       (invite) => { v.invite = invite; app.requestUpdate(); },
-      (e) => { v.closed = /used or cancelled|expired/.test(e.message); v.failed = sentence(e); app.requestUpdate(); },
+      (e) => { v.closed = ["invite_unusable", "invite_used", "invite_expired"].includes(e.code); v.failed = sentence(e); app.requestUpdate(); },
     );
   }
   if (v.asked) return waiting(app, v.invite?.workspaceId, false);

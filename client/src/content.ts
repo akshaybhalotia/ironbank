@@ -2,18 +2,17 @@
 // The server can't read content, so it never checks these. RULES_VERSION goes into every change's envelope;
 // raise it whenever these rules change (and MIN_RULES_VERSION on the server when old apps must stop writing).
 
-import { encode, type Fields, type Value } from "./wire.ts";
+import { same, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
-import { monthStart, namedStart } from "./months.ts";
+import { afterChoice, monthStart, namedStart, targetNow } from "./months.ts";
+import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
+export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
 export const RULES_VERSION = 14;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
-// The length limits a screen checks before writing, with its own wording.
-export const NAME_MAX = 60;
 export const TYPE_MAX = 30;
-export const NOTE_MAX = 200;
 // How long an invite link works, as the engine writes it and the invite sheet shows it.
 export const INVITE_DAYS = 7;
 
@@ -37,7 +36,6 @@ const date: FieldRule = (v) => {
 
 // An account's fixed types; "own" is one the user named (own_type), held or owed (owed). A new type needs a new version.
 export const ACCOUNT_TYPES = ["savings", "current", "card", "cash", "wallet", "deposit", "pf", "mf", "own"];
-export const LOAN_TYPES = ["loan_taken", "loan_given"]; // from version 5
 // Accounts Books counts as owed: cards, loans taken, and your own type when marked owed.
 export const owes = (type: string, owed: boolean): boolean => type === "card" || type === "loan_taken" || (type === "own" && owed);
 const accountType: FieldRule = (v, rules) => typeof v === "string" && (ACCOUNT_TYPES.includes(v) || (rules >= 5 && LOAN_TYPES.includes(v)));
@@ -50,7 +48,7 @@ const SEGMENT: Record<string, FieldRule> = {
   split: oneOf(["p", "c"]), emi: positive, emis: whole(1, MAX_EMIS),
 };
 const segment = (v: Value, rules: number): boolean => {
-  if (typeof v !== "object" || v === null || Array.isArray(v) || v instanceof Uint8Array) return false;
+  if (!isMap(v)) return false;
   const keys = Object.keys(v);
   const compound = v.split === "c";
   if (keys.length !== Object.keys(SEGMENT).length + (compound ? 1 : 0)) return false;
@@ -72,9 +70,6 @@ export const DATE_FORMATS = ["dmy", "mdy", "ymd"];
 export const GROUP_COLOURS = ["neutral", "crimson", "red", "tomato", "orange", "amber", "gold", "yellow", "lime", "leaf", "green", "emerald", "jade",
   "teal", "cyan", "sky", "azure", "blue", "cobalt", "indigo", "violet", "purple", "plum", "magenta", "pink"];
 export const HEAD_KINDS = ["monthly", "yearly", "years", "target"];
-export const LONG_KINDS = ["yearly", "years", "target"]; // long-term heads, whose money accounts hold (version 10)
-export const HOME_KIND = "home"; // version 9: your share of a household's heads, in your own books; never offered on a form
-export const SHARES = 10_000; // a member's part, in hundredths of a percent
 const isMap = (x: Value): x is Fields => typeof x === "object" && x !== null && !Array.isArray(x) && !(x instanceof Uint8Array);
 const count: FieldRule = (v) => Number.isSafeInteger(v) && (v as number) >= 0; // 0: none (a field stays once set)
 // Members' parts, each member once, adding up to SHARES ([]: none).
@@ -105,12 +100,10 @@ const choices: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 500 && 
   && (x.choice === "raise" ? positive(x.target, rules) : !("target" in x))
   && (x.choice === "more_time" || (x.choice === "raise" && "by" in x) ? date(x.by, rules) : !("by" in x))
   && Object.keys(x).length === 2 + +("target" in x) + +("by" in x));
-const sameValue = (a: Value, b: Value) => hexOf(encode({ v: a })) === hexOf(encode({ v: b }));
 // The accounts a member lets a household use (version 6), on their profile: each id is their personal account's.
 const SHARED: Record<string, FieldRule> = { id: ref, name: text(NAME_MAX), currency, minor, opened: date, stopped: bool };
 const shared: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100 && v.every((x) =>
-  typeof x === "object" && x !== null && !Array.isArray(x) && !(x instanceof Uint8Array)
-  && Object.keys(x).length === Object.keys(SHARED).length && Object.keys(x).every((k) => Object.hasOwn(SHARED, k) && SHARED[k](x[k], rules)))
+  isMap(x) && Object.keys(x).length === Object.keys(SHARED).length && Object.keys(x).every((k) => Object.hasOwn(SHARED, k) && SHARED[k](x[k], rules)))
   && new Set(v.map((x) => hexOf((x as Fields).id as Bytes))).size === v.length;
 
 // since: the rules version that brought it. optional: a create may leave it out (a number: from that version on).
@@ -123,7 +116,7 @@ export type Context = {
   moved(account: Bytes): number; // what its live entries add to its starting balance
   firstEntry(account: Bytes): string | null; // the earliest date of its live entries
   isMember(user: Bytes): boolean;
-  entry(id: Bytes): { type: string; fields: Fields } | null; // a live transfer, income or correction
+  entry(id: Bytes): { type: string; fields: Fields } | null; // a live entry, of any entry type
   member(id: Bytes): { owner: Bytes; fields: Fields } | null; // a member's account the household can use (version 6)
   members(): Bytes[]; // current members' user ids
   workspace(): Fields | null; // the workspace's own record
@@ -140,11 +133,6 @@ export type Context = {
   emiFor(loan: Bytes, due: string): Bytes | null; // version 11: the live EMI paying that loan's EMI due that day
   importRec(id: Bytes): Fields | null; // version 12: an import's record
   columnsFor(account: Bytes): Bytes | null; // version 12: the record of how an account's bank files are read
-};
-const NO_CONTEXT: Context = {
-  account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null, members: () => [], workspace: () => null,
-  group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false, leftover: () => false,
-  homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false, emiFor: () => null, importRec: () => null, columnsFor: () => null,
 };
 
 type EntityRule = {
@@ -163,7 +151,7 @@ export const ALERTED_ENTRY_TYPES = ["transfer", "income", "spend", "refund", "em
 
 // The accounts an entry touches, and what it adds to each.
 export function effects(type: string, e: Fields): [Bytes, number][] {
-  if (type === "transfer") return [[e.from as Bytes, -(e.amount as number)], [e.to as Bytes, ((e.amount_to as number) || e.amount) as number]];
+  if (type === "transfer") return [[e.from as Bytes, -sideAmount(e, "from")], [e.to as Bytes, sideAmount(e, "to")]];
   if (type === "income" || type === "correction" || type === "moved" || type === "refund") return [[e.account as Bytes, e.amount as number]];
   if (type === "spend") return [[e.account as Bytes, -(e.amount as number)]];
   if (type === "emi") return emiPaid(e) ? [[e.account as Bytes, -(e.amount as number)], [e.loan as Bytes, e.principal as number]]
@@ -237,7 +225,7 @@ function find(ctx: Context, id: Bytes): { fields: Fields; deleted: boolean; memb
   return { fields: { ...m.fields, closed: memberAccountClosed(m.fields, ctx.isMember(m.owner)) }, deleted: false, member: true };
 }
 
-// Entries (transfers, income and corrections) on open accounts only, dated from each account's starting day.
+// Entries on open accounts only, dated from each account's starting day.
 // Stricter account rules depend on entries, which only version 3 apps make, so they hold whatever version a change carries.
 const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: Bytes, ctx: Context, sent: Fields, rules: number): string | null => {
   for (const [a] of was ? effects(type, was) : []) if (find(ctx, a)?.fields.closed === true) return "account_closed"; // its balance would change
@@ -254,10 +242,8 @@ const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: By
   const takes = type === "transfer" ? !accounts.every((a) => a!.member) : rules >= 9 && (type === "spend" || type === "refund");
   if (accounts.some((a) => a!.member) && !takes) return "member_account";
   if (type === "transfer") {
-    const same = accounts[0]!.fields.currency === accounts[1]!.fields.currency;
-    const second = ((now.amount_to as number) ?? 0) > 0;
-    if (same && second) return "bad_field"; // nothing is converted: one currency, one amount
-    if (!same && !second) return "missing_field";
+    const p = pair(needsSecond(accounts[0]!.fields.currency, accounts[1]!.fields.currency), now.amount_to); // one currency, one amount
+    if (p) return p;
   }
   if (type === "income" && (!was || "whose" in sent) && !ctx.isMember(now.whose as Bytes)) return "not_member";
   if (!was && now.import !== undefined) { // version 12: added by an import that isn't undone, into one of its accounts
@@ -267,6 +253,18 @@ const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: By
   }
   return null;
 };
+
+// Two currencies, two amounts (review C.1.2): the screens ask these, so they ask for what the rules want.
+export const needsSecond = (currency: unknown, other: unknown): boolean => currency !== other;
+export const needsMain = (currency: unknown, main: unknown): main is string => typeof main === "string" && main !== "" && currency !== main;
+// A second amount that's needed is there, and one that isn't needed isn't (0: none). One rule, written once (C.2.5).
+const pair = (need: boolean, amount: Value | undefined): string | null => {
+  const has = ((amount as number) ?? 0) > 0;
+  return need && !has ? "missing_field" : !need && has ? "bad_field" : null;
+};
+
+// What an entry moves on one of its sides: a transfer's "to" side in to's currency when they differ (review C.2.13).
+export const sideAmount = (e: Fields, side: string): number => (side === "to" ? ((e.amount_to as number) || (e.amount as number)) : (e.amount as number));
 
 // A spend or refund (version 7): an entry on one account, against one live budget head, with both amounts when their currencies differ.
 const onHead = (type: string) => (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields, rules: number): string | null => {
@@ -278,19 +276,17 @@ const onHead = (type: string) => (now: Fields | null, was: Fields | null, id: By
   }
   const h = ctx.head(now.head as Bytes);
   if (!h || h.deleted) return "no_head";
-  const same = find(ctx, now.account as Bytes)!.fields.currency === h.fields.currency;
-  const second = ((now.amount_head as number) ?? 0) > 0;
-  if (same && second) return "bad_field";
-  return !same && !second ? "missing_field" : null;
+  return pair(needsSecond(find(ctx, now.account as Bytes)!.fields.currency, h.fields.currency), now.amount_head);
 };
 
 // Version 8: an amount in another currency than the workspace's main one also says what it is in the main one (0: none).
 const mainAmount = (currency: Value, now: Fields, ctx: Context, rules: number): string | null => {
   if (rules < 8) return null;
-  const main = ctx.workspace()?.currency;
-  const [need, has] = [main !== undefined && currency !== main, ((now.amount_main as number) ?? 0) > 0];
-  return need && !has ? "missing_field" : !need && has ? "bad_field" : null;
+  return pair(needsMain(currency, ctx.workspace()?.currency), now.amount_main);
 };
+
+// A head's plan, by kind, each field with its "none" (a field can't be removed once set). One list (review C.2.7).
+export const PLAN_NONE: Fields = { amount: 0, every: 0, target: 0, by: "", refill: false, amount_main: 0 };
 
 const IMPORT: Field = { rule: ref, since: 12, optional: true, fixed: true }; // the import that added it
 const ON_HEAD: Record<string, Field> = {
@@ -339,7 +335,7 @@ const ENTITIES: Record<string, EntityRule> = {
       if (!("ratio" in sent)) return null;
       const before = (was?.ratio ?? []) as Fields[];
       const now = w.ratio as Fields[];
-      if (now.length < before.length || before.some((x, i) => !sameValue(x, now[i]))) return "already_set";
+      if (now.length < before.length || before.some((x, i) => !same(x, now[i]))) return "already_set";
       return now.slice(before.length).every((x) => sharedByAll(x.shares as Fields[], ctx)) ? null : "bad_shares";
     },
   },
@@ -464,7 +460,7 @@ const ENTITIES: Record<string, EntityRule> = {
       recorded_by: { rule: ref },
       recorded_by_name: { rule: text(NAME_MAX), optional: true },
       // Version 9: what it copies, and the Home head it comes out of, with its amount in that head's currency when they differ.
-      kind: { rule: oneOf(["transfer", "spend", "refund"]), since: 9, optional: true, fixed: true },
+      kind: { rule: oneOf(MEMBER_ACCOUNT_TYPES), since: 9, optional: true, fixed: true },
       spent_on: { rule: text(NAME_MAX), since: 9, optional: true }, // the household's budget head, for a spend or refund
       head: { rule: ref, since: 9, optional: true },
       amount_head: { rule: count, since: 9, optional: true }, // 0: none
@@ -478,8 +474,7 @@ const ENTITIES: Record<string, EntityRule> = {
       if (now.head === undefined) return second ? "bad_field" : null;
       const h = ctx.head(now.head as Bytes);
       if (!h || h.deleted || h.fields.kind !== HOME_KIND) return "no_head";
-      const same = find(ctx, now.account as Bytes)!.fields.currency === h.fields.currency;
-      return same && second ? "bad_field" : !same && !second ? "missing_field" : null;
+      return pair(needsSecond(find(ctx, now.account as Bytes)!.fields.currency, h.fields.currency), now.amount_head);
     },
   },
   // A budget group (version 7): a name and a colour, which can change any time. It goes only once it's empty.
@@ -524,12 +519,12 @@ const ENTITIES: Record<string, EntityRule> = {
         const before = (was?.choices ?? []) as Fields[];
         const now = sent.choices as Fields[];
         if (!was || h.kind !== "target") return "bad_field";
-        if (now.length <= before.length || before.some((x, i) => !sameValue(x, now[i]))) return "already_answered";
-        let [target, by] = [was.target as number, was.by as string];
+        if (now.length <= before.length || before.some((x, i) => !same(x, now[i]))) return "already_answered";
+        let x = targetNow({ target: was.target, by: was.by });
         for (const c of now) {
-          if (c.choice === "raise" && (c.target as number) <= target) return "bad_field";
-          if (c.by !== undefined && (c.by as string) <= by) return "bad_field";
-          [target, by] = [(c.target as number) ?? target, (c.by as string) ?? by];
+          if (c.choice === "raise" && (c.target as number) <= x.target) return "bad_field";
+          if (c.by !== undefined && (c.by as string) <= x.by) return "bad_field";
+          x = afterChoice(x, c);
         }
       }
       if (!was || "group" in sent) {
@@ -540,14 +535,14 @@ const ENTITIES: Record<string, EntityRule> = {
       if (h.kind === HOME_KIND || h.household !== undefined) {
         if (h.kind !== HOME_KIND) return "bad_field";
         if (h.household === undefined) return "missing_field";
-        if (["amount", "every", "target", "by", "shares", "refill", "choices", "amount_main", "reshared"].some((k) => k in h)) return "bad_field";
+        if ([...Object.keys(PLAN_NONE), "shares", "choices", "reshared"].some((k) => k in h)) return "bad_field";
         const other = was ? null : ctx.homeHead(h.household as Bytes, h.currency as string);
         return other && !sameId(other, id) ? "already_set" : null;
       }
       if ("reshared" in sent) {
         const [before, now] = [(was?.reshared ?? []) as Fields[], h.reshared as Fields[]];
         if (!was || !((h.shares ?? []) as Value[]).length) return "bad_field"; // only a head with its own shares, once added
-        if (now.length <= before.length || before.some((x, i) => !sameValue(x, now[i]))) return "already_set";
+        if (now.length <= before.length || before.some((x, i) => !same(x, now[i]))) return "already_set";
         let last = h.from as string;
         for (const x of now.slice(before.length)) {
           if ((x.from as string) <= last) return "bad_field";
@@ -614,8 +609,6 @@ const ENTITIES: Record<string, EntityRule> = {
       return ctx.leftover(l.month as string) ? "already_answered" : null;
     },
   },
-  // Money a long-term head already had in an account (version 10): never changed, only deleted and added again (12a). Random
-  // ID: one live per head and account, so a deleted one can be added again.
   // An import (version 12): the accounts it went into and how many rows it saved. Its entries name it. Undone: how many of them
   // undoing it deleted, set once. The file's name isn't kept.
   import: {
@@ -704,17 +697,16 @@ const ENTITIES: Record<string, EntityRule> = {
       if (paid) {
         const h = ctx.head(now.head as Bytes);
         if (!h || h.deleted) return "no_head";
-        const [same, second] = [acct.currency === h.fields.currency, ((now.amount_head as number) ?? 0) > 0];
-        return same && second ? "bad_field" : !same && !second ? "missing_field" : null;
+        return pair(needsSecond(acct.currency, h.fields.currency), now.amount_head);
       }
       if (now.whose === undefined) return "missing_field";
       if ((!was || "whose" in sent) && !ctx.isMember(now.whose as Bytes)) return "not_member";
       // The interest is income: in the main currency too, when the account's differs and there is some.
-      const main = ctx.workspace()?.currency;
-      const [need, has] = [main !== undefined && acct.currency !== main && emiInterest(now) > 0, ((now.amount_main as number) ?? 0) > 0];
-      return need && !has ? "missing_field" : !need && has ? "bad_field" : null;
+      return pair(needsMain(acct.currency, ctx.workspace()?.currency) && emiInterest(now) > 0, now.amount_main);
     },
   },
+  // Money a long-term head already had in an account (version 10): never changed, only deleted and added again (12a). Random
+  // ID: one live per head and account, so a deleted one can be added again.
   held: {
     since: 10,
     fields: { head: { rule: ref, fixed: true }, account: { rule: ref, fixed: true }, amount: { rule: positive, fixed: true } },
@@ -787,7 +779,7 @@ export function contentProblem(
   payload: Fields,
   existing: Existing,
   rules: number,
-  ctx: Context = NO_CONTEXT,
+  ctx: Context,
 ): string | null {
   const rule = Object.hasOwn(ENTITIES, entityType) ? ENTITIES[entityType] : null;
   if (!rule || rule.since > rules) return "unknown_entity_type";

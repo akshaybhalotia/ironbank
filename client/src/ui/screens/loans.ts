@@ -4,11 +4,11 @@ import { html, nothing, svg, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, offline, saved } from "../util.ts";
 import { ACCENTS, DEFAULT_ACCENT } from "../colours.ts";
-import { isoDay, owedSign, todayIso } from "../words.ts";
+import { isoDay, owedSign, localDay } from "../words.ts";
 import { LOAN_TYPES, NAME_MAX } from "../../content.ts";
 import { formatAmount, parseAmount, typedAmount } from "../../money.ts";
 import {
-  changeTerms, compounded, emiSplit, fromBase, reworkEmis, emiCount, emiFor, interest, leftAt, leftBefore, type Loan, type Paid, MAX_EMIS, periodRate, plan, planStart, type Row, type Segment, type Unit, UNITS,
+  changeTerms, compounded, emiSplit, fromBase, reworkEmis, emiCount, emiFor, interest, leftAt, leftBefore, type Loan, type Paid, MAX_EMIS, periodRate, plan, planStart, segmentAt, type Row, type Segment, type Unit, UNITS,
 } from "../../loan.ts";
 
 export const isLoan = (a: Json): boolean => LOAN_TYPES.includes(a.type);
@@ -32,10 +32,21 @@ const owedOpening = (a: Json) => owedSign(a) * a.opening;
 export const paidOff = (a: Json): boolean => owedSign(a) * a.balance <= 0;
 // What was owed at the end of a day, from the starting balance and the entries recorded so far.
 export const owedAt = (a: Json, entries: Json[], day: string) => owedSign(a) * (a.opening + entries.filter((e) => e.date <= day).reduce((sum, e) => sum + e.moved, 0));
+// What was owed before a day, but `skip`: what an EMI paid that day is split on (3a), on the page and in the sheet alike.
+export const owedBefore = (a: Json, entries: Json[], date: string, skip: string[] = []) =>
+  owedSign(a) * (a.opening + entries.filter((e) => e.date < date && !skip.includes(e.id)).reduce((sum, e) => sum + e.moved, 0));
+
+// The loan's EMIs not recorded yet, oldest first, from the day it started in ironbank (2a). Worked out here only.
+export function unrecorded(a: Json, entries: Json[], skip?: string): string[] {
+  const l = loanOf(a);
+  if (!l) return [];
+  const dues = new Set(entries.filter((e) => e.type === "emi" && e.id !== skip && e.due).map((e) => e.due as string));
+  return plan(l).map((r) => r.date).filter((d) => d >= a.opened && !dues.has(d));
+}
 
 // Books' line, and the start of the page's: "Loan given to Friend".
 export const loanLabel = (a: Json): string => (a.type === "loan_given" ? (a.lent_to ? `Loan given to ${a.lent_to}` : "Loan given") : "Loan taken");
-export function loanMeta(a: Json, today = todayIso()): string {
+export function loanMeta(a: Json, today = localDay()): string {
   if (paidOff(a)) return `${loanLabel(a)}. ${a.type === "loan_given" ? "Paid back" : "Paid off"}`;
   const l = loanOf(a);
   if (!l) return `${loanLabel(a)}. No schedule`;
@@ -44,8 +55,7 @@ export function loanMeta(a: Json, today = todayIso()): string {
   return `${loanLabel(a)}. ${rows.filter((r) => dues.has(r.date)).length} of ${rows.length} EMIs paid`;
 }
 
-// The terms in effect for an EMI.
-const termsAt = (l: Loan, k: number): Segment => [...l.terms].reverse().find((s) => s.from <= k) ?? l.terms[0];
+const termsAt = segmentAt; // the terms in effect for an EMI
 
 // "9.00% a year, 60 EMIs of ₹12,455.01 from Jan 2026", or "every 2 weeks from 1 Jan 2026" when they aren't monthly.
 function termsLine(a: Json, l: Loan, rows: Row[], next?: Row): string {
@@ -82,10 +92,10 @@ function facts(a: Json, entries: Json[], today: string): Facts | null {
   const planned = rows.filter((r) => r.date <= today).at(-1)?.left ?? l.principal;
   const left = owedAt(a, entries, today);
   const next = rows.find((r) => r.date >= today && !dues.has(r.date));
-  const split = next && emiSplit(l, next.date, left);
+  const split = next && emiSplit(l, next.date, owedBefore(a, entries, today)); // as the EMI sheet splits it, paid today (review C.1.3)
   return {
     l, rows, proj: p.rows, paid: p.paid, next: next && split ? { ...next, emi: split.amount, principal: split.principal, interest: split.interest } : undefined,
-    missing: rows.filter((r) => r.date >= a.opened && r.date < today && !dues.has(r.date)).map((r) => r.date),
+    missing: unrecorded(a, entries).filter((d) => d < today),
     done: rows.filter((r) => dues.has(r.date)).length, ahead: planned - left,
   };
 }
@@ -107,7 +117,7 @@ function againstPlan(a: Json, f: Facts, today: string): string {
 // recordEmi: Record an EMI, given to whoever may record EMIs; with a day, it fills in that EMI.
 export function loanHead(app: App, a: Json, entries: Json[], status: string | TemplateResult, partPayment: (() => void) | null, reconcile: TemplateResult | typeof nothing,
   recordEmi: ((due?: string) => void) | null = null): TemplateResult {
-  const today = todayIso();
+  const today = localDay();
   const f = facts(a, entries, today);
   const done = paidOff(a);
   const record = done ? null : recordEmi;
@@ -229,7 +239,7 @@ function numbers(a: Json, f: Facts, leftOn: (r: Row) => number | null, today: st
 
 // A new loan's draft; the form keeps it while it's open.
 export function loanDraft(type: string): Json {
-  const today = todayIso();
+  const today = localDay();
   return {
     lent_to: "", nameTouched: false, principal: "", emis: type === "loan_taken", rate: "", rate_per: "y", every: "1", every_unit: "m", tenure: "", tenure_unit: "m",
     first_emi: today, split: "p", emi: "", emiOpen: false, opening: "", openingTouched: false,
@@ -379,7 +389,6 @@ export function loanFields(app: App, v: Json, loan: Json, a: Json, set: (k: stri
     ${loan.emis ? html`${splitChoice(app, loan)}${emiSummary(app, loan, a, w, loan.first_emi)}` : nothing}`;
 }
 
-// What's owed on the starting day, if every EMI before it was paid: the amount, for a loan that starts then.
 // What's owed on the starting day, from the schedule, until it's typed. Saving works it out again too, so a day changed
 // just before saving counts.
 export function followOpening(loan: Json, opened: string, a: Json, w: Worked = loan.emis ? worked(loan, a.minor) : { P: parseAmount(String(loan.principal || ""), a.minor), n: null }): void {
@@ -422,7 +431,7 @@ export function loanSave(loan: Json, a: Json): Json {
 
 export function termsSheet(app: App, a: Json, back: () => void): void {
   const l = loanOf(a);
-  const today = todayIso();
+  const today = localDay();
   let leftToday = NaN; // until its entries load, no choice shows
   if (!l) void call("accountEntries", app.current, a.id).then((rows: Json[]) => { leftToday = owedAt(a, rows, today); app.requestUpdate(); }, () => {});
   // 12a: on what's left today, when the choice shows and isn't changed.

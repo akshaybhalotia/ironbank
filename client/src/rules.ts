@@ -8,7 +8,7 @@ type Bytes = Uint8Array;
 
 const SPENDER_SCOPES = [...["spend", "refund", "transfer", "emi"].flatMap((e) => ["create", "update", "delete"].map((a) => `${e}:${a}`)),
   "import:create", "columns:create", "columns:update"]; // version 12: importing; undoing one is an earner's
-const ROLE_PRESETS = new Map<string, Set<string>>([
+export const ROLE_PRESETS = new Map<string, Set<string>>([
   ["viewer", new Set()],
   ["spender", new Set(SPENDER_SCOPES)],
   ["earner", new Set(["*"])],

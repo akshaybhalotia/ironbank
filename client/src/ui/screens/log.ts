@@ -5,7 +5,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, loadOnce, marked, sentence } from "../util.ts";
 import { loadStickers, sticker } from "../stickers.ts";
-import { dayLabel, incomeKind, initial, isPreset, isoDay, kindLine, matchRank, monthOf, monthWord, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
+import { dayLabel, incomeKind, initial, isPreset, isoDay, kindLine, matchRank, monthOf, monthWord, movedTitle, roleLabel, localDay, wsName } from "../words.ts";
 import { currencyName, formatAmount, minorUnits } from "../../money.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { moveSheet, ordinal, spendSheet } from "./budget.ts";
@@ -22,8 +22,8 @@ const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
 
 async function load(app: App): Promise<void> {
   try {
-    const [log, own, members, budget, imports] = await Promise.all([call("log", app.current, todayIso()), call("accounts", app.current), call("memberAccounts", app.current),
-      call("budget", app.current, todayIso()), call("imports", app.current)]);
+    const [log, own, members, budget, imports] = await Promise.all([call("log", app.current, localDay()), call("accounts", app.current), call("memberAccounts", app.current),
+      call("budget", app.current, localDay()), call("imports", app.current)]);
     app.view.stickers = await loadStickers(app);
     const accounts = [...own, ...members.map((m: Json) => ({ ...m, name: m.label }))]; // members' accounts by what Home calls them
     Object.assign(app.view, { log, accounts, budget, imports, seen: app.view.seen ?? log.seen });
@@ -69,9 +69,9 @@ export function log(app: App): TemplateResult {
   const types = KIND_FILTERS.find((k) => k[0] === v.kind)![2];
   const people = [...new Set(rows.map((r) => r.by))];
   let list = rows.filter((r) => said.get(r)!.meta && (!types.length || types.includes(r.type))
-    && (!v.account || [r.fields?.from, r.fields?.to, r.fields?.account, r.fields?.loan, r.type === "account" || r.type === "shared" ? r.id : null, ...(r.type === "import" ? r.fields.accounts : [])].includes(v.account))
+    && (!v.account || accountsOf(r).includes(v.account))
     && (!v.person || r.by === v.person || r.member === v.person)
-    && (!v.head || [r.fields?.head, r.type === "move" ? r.fields?.from : null, r.type === "move" ? r.fields?.to : null, r.type === "head" ? r.id : null].includes(v.head)));
+    && (!v.head || headsOf(r).includes(v.head)));
   const q = String(v.q).trim();
   if (q) {
     const ranked = list.map((r) => ({ r, rank: Math.min(...searchable(r).map((w) => matchRank(q, w) ?? 9)) })).filter((x) => x.rank < 9);
@@ -132,7 +132,6 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
 
 const importOf = (app: App, id: string): Json | undefined => ((app.view.imports ?? []) as Json[]).find((i) => i.id === id);
 
-// Underlines what was searched for, as Currency does.
 const money = (units: number, a: Json | undefined) => (a ? formatAmount(units, a.currency, a.minor) : "");
 
 // A row's words: the entry first, then what happened to it and who did it.
@@ -141,7 +140,7 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
   const by = who(r.by);
   const headName = (id: string) => heads.get(id)?.name ?? "A budget head";
   const out: Words = { title: "", meta: "", amount: "", cls: "", note: f.note ?? "" };
-  const dated = f.date && f.date !== todayIso(new Date(r.at)) ? `. Dated ${isoDay(f.date)}` : "";
+  const dated = f.date && f.date !== localDay(new Date(r.at)) ? `. Dated ${isoDay(f.date)}` : "";
   const name = (id: string) => accounts.get(id)?.name ?? "An account";
   if (r.type === "import") { // one row for an import (2a), without the file's name (3b); its undo a row too (15a)
     const imp = importOf(app, r.id);
@@ -262,11 +261,21 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
   return out;
 }
 
+// The accounts and budget heads a row is about: what the filters match and search reads, alike (review C.2.12).
+const accountsOf = (r: Json): string[] => {
+  const f = r.fields ?? {};
+  return [f.from, f.to, f.account, f.loan, r.type === "account" || r.type === "shared" ? r.id : null, ...(r.type === "import" ? f.accounts ?? [] : [])].filter(Boolean);
+};
+const headsOf = (r: Json): string[] => {
+  const f = r.fields ?? {};
+  return [f.head, r.type === "move" ? f.from : null, r.type === "move" ? f.to : null, r.type === "head" ? r.id : null].filter(Boolean);
+};
+
 // What search looks through: the row's words, its note, account and people's names, its kind, and amounts by digits.
 function searchWords(r: Json, w: Words, accounts: Map<string, Json>, heads: Map<string, Json>, names: Json): string[] {
   const f = r.fields ?? {};
-  const headNames = [f.head, r.type === "move" ? f.from : null, r.type === "move" ? f.to : null].filter(Boolean).map((id) => heads.get(id)?.name ?? "");
-  const ids = [f.from, f.to, f.account, r.type === "account" ? r.id : null].filter(Boolean);
+  const headNames = headsOf(r).map((id) => heads.get(id)?.name ?? "");
+  const ids = accountsOf(r);
   return [w.title, w.meta, w.note, ...ids.map((id) => accounts.get(id)?.name ?? ""), ...headNames, names[r.by]?.name ?? "", names[r.member]?.name ?? "",
     r.type, w.amount.replace(/[^\d.]/g, ""), f.amount_to ? String(f.amount_to) : ""].filter(Boolean);
 }

@@ -6,6 +6,29 @@
   "refund",
   "emi"
  ],
+ "role_presets": {
+  "viewer": [],
+  "spender": [
+   "columns:create",
+   "columns:update",
+   "emi:create",
+   "emi:delete",
+   "emi:update",
+   "import:create",
+   "refund:create",
+   "refund:delete",
+   "refund:update",
+   "spend:create",
+   "spend:delete",
+   "spend:update",
+   "transfer:create",
+   "transfer:delete",
+   "transfer:update"
+  ],
+  "earner": [
+   "*"
+  ]
+ },
  "codes": {
   "malformed": "Bytes or fields that don't follow the format (missing, wrong size or type, non-canonical CBOR)",
   "unknown_version": "A protocol version this code doesn't know",

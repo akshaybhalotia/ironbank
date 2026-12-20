@@ -13,7 +13,7 @@ import { lockSettings } from "./lock.ts";
 import { notifications } from "./notifications.ts";
 import { account, books, mainCurrencySheet, startAdding } from "./books.ts";
 import { addList, isEarner, mayAdd } from "./entries.ts";
-import { budget, headPage, question } from "./budget.ts";
+import { asking, budget, headPage, question } from "./budget.ts";
 import { log } from "./log.ts";
 import { reconcile } from "./reconcile.ts";
 import { NAME_MAX } from "../../content.ts";
@@ -29,7 +29,7 @@ const MAIN: [path: string, screen: Screen][] = [
 ];
 const mainFor = (app: App) => MAIN.filter(([path]) => path !== "/members" || app.workspace?.kind === "household");
 
-// The screens of the signed-in app, by path. Later steps fill Log, Budget and Books.
+// The screens of the signed-in app, by path.
 const ROUTES: [RegExp, Screen][] = [
   ...MAIN.map(([path, s]): [RegExp, Screen] => [new RegExp(`^${path}$`), s]),
   [/^\/books\/[0-9a-f]{32}$/, { title: "Books", render: account }],
@@ -51,7 +51,7 @@ const ROUTES: [RegExp, Screen][] = [
 // (design.md, Keyboard).
 // Not while typing or in a sheet.
 export function onKey(app: App, e: KeyboardEvent): void {
-  if (app.status !== "ready" || app.sheet || question(app) || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
+  if (app.status !== "ready" || app.sheet || asking(app) || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
   const main = mainFor(app).find(([, s]) => s.key === e.key);
   if (main) app.go(main[0]);
   else if (e.key.toLowerCase() === "i" && app.path === "/members" && isEarner(app)) inviteSheet(app);

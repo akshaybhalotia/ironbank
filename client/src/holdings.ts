@@ -1,6 +1,8 @@
 // Where a long-term head's money sits (build.md, Long-term money; content rules version 10): what each account holds for
 // it, how that differs from what it has saved, and what this month's list asks to move.
 
+import { got } from "./months.ts";
+
 export type HeldRow = { account: string; n: number }; // below zero: the head owes that account (answer 13b)
 export type MonthIn = { given: number; movedIn: number; movedOut: number }; // the head's month, as months.ts has it
 export type HeadHeld = {
@@ -13,7 +15,7 @@ export type HeadHeld = {
 export function headHeld(saved: number, month: MonthIn | null, rows: HeldRow[], movedThisMonth: number): HeadHeld {
   const held = rows.reduce((sum, r) => sum + r.n, 0);
   const gap = saved - held;
-  const reached = month ? month.given + month.movedIn - month.movedOut : 0;
+  const reached = month ? got(month) : 0;
   return { held, gap, toMove: Math.max(0, Math.min(gap, reached - movedThisMonth)) };
 }
 

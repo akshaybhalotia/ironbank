@@ -1,5 +1,13 @@
 - Unreleased
 
+  - **Tidier, from the third review:** rules the screens and the engine each wrote their own way now come from one place. Fixed along the way:
+    - editing a target says what each month will get;
+    - a loan's next EMI is split the way recording it splits it;
+    - the ratio preview adds up;
+    - "Added by" keeps the Username tag;
+    - an imported note with an emoji near the limit is saved;
+    - Home no longer says you have all of a household that has no ratio;
+    - the Log's search finds what its filters find.
   - **Faster, from the third review:** the Log with a long history (a head with 1,000 spends went from about 40 s to under a second); each screen works out the budget once; a first sync reloads the screen once; importing and giving imported spends their budget heads; copying a household's entries into your books.
   - **Security and fixes, from a third external review:**
     - a push alert carries no words of the sender's: your device writes them from what it has, and an old one is refused;

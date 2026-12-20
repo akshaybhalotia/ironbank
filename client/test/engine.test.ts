@@ -1243,7 +1243,7 @@ test("import: a spender's, sent in batches and resumed; one Log row; a pair join
   assert.equal(big.done, false);
   const stopped = (await s.imports(ws)).find((i) => i.id === big.id)!;
   assert.ok(stopped.queued > 0 && stopped.saved < 1200, "Saved some of 1,200");
-  assert.equal(await s.resumeImport(ws), true);
+  assert.equal(await s.drain(ws), true);
   const sizes = spender.device.posts.slice(posts).filter((p) => /\/log$/.test(p.path)).map((p) => p.body.entries.length);
   assert.ok(sizes.every((n) => n <= 500), `batches of at most 500: ${sizes}`);
   await e.syncAll();

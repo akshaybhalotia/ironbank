@@ -4,7 +4,7 @@
 import * as wire from "./wire.ts";
 import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
-import { ALERTED_ENTRY_TYPES, ENTRY_TYPES, HELD_ORDER, HOME_KIND, RULES_VERSION, contentProblem, effects, foldHoldings, headEffects, type Context, type Existing, type Holdings } from "./content.ts";
+import { ALERTED_ENTRY_TYPES, ENTRY_TYPES, HELD_ORDER, HOME_KIND, MEMBER_ACCOUNT_TYPES, RULES_VERSION, contentProblem, effects, foldHoldings, headEffects, type Context, type Existing, type Holdings } from "./content.ts";
 import type { Db } from "./storage.ts";
 
 const { sodium } = wire;
@@ -200,7 +200,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
     const type = env.entity_type as string;
     if (!ALERTED_ENTRY_TYPES.includes(type) || wire.equal(env.author as Bytes, me.userId)) return null;
-    if (type === "spend" || type === "refund" || type === "transfer") { // transfers too (answer 23b)
+    if (MEMBER_ACCOUNT_TYPES.includes(type)) { // transfers too (answer 23b)
       const x = this.fieldsAt(type, env.entity_id as Bytes, env.action === "delete" ? seq - 1 : seq).fields;
       const ctx = this.context();
       const mine = [x.account, x.from, x.to].some((a) => a instanceof Uint8Array && ctx.member(a) && wire.equal(ctx.member(a)!.owner, me.userId));
@@ -443,7 +443,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     return [...all.values()].filter((e) => !e.deleted);
   }
 
-  // Live transfers and income, oldest first.
+  // Live entries of every entry type, oldest first.
   liveEntries(): { type: string; id: Bytes; fields: wire.Fields }[] {
     return ENTRY_TYPES.flatMap((type) => this.entities(type).map((e) => ({ type, ...e })));
   }

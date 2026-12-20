@@ -152,3 +152,11 @@ test("a file's duplicates found by account and amount, the first match as a scan
   assert.deepEqual(find.check(r(3, "card", -700, "2026-12-21")), { line: 2, date: "2026-12-20", amount: -700 });
   assert.equal(find.check(r(4, "card", -701, "2026-12-21")), null, "another amount");
 });
+
+test("an imported note is cut by code points, as the rule counts, never inside an emoji (review C.3.9)", () => {
+  const long = "a".repeat(199) + "🙂🙂";
+  const t = { header: ["Date", "Amount", "Narration"], rows: [{ line: 2, cells: ["01/12/2026", "-10.00", long] }] };
+  const { rows } = readRows(t, guessColumns(t.header), 2);
+  assert.equal([...rows[0].note].length, 200);
+  assert.equal(rows[0].note, "a".repeat(199) + "🙂");
+});

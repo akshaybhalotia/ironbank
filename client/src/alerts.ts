@@ -1,0 +1,23 @@
+// What a member's alert about their own account says (answers 10, 22, 23b): one wording for the engine's push and the
+// Notifications screen (review C.1.6). Plain: the caller supplies names and the amount, already formatted.
+
+export type PaidFrom = {
+  by: string; type: string; action: string;
+  yours: string; // "your Credit card"
+  amount: string; // in your account's currency
+  head?: string; // a spend's or refund's budget head
+  side?: "from" | "to"; other?: string; // a transfer's: which side is yours, and the other account's name
+};
+
+export function paidFromText(p: PaidFrom): string {
+  const verb = p.action === "delete" ? "deleted" : "changed";
+  if (p.type === "transfer") {
+    const other = p.other ?? "an account";
+    const route = p.side === "from" ? `from ${p.yours} to ${other}` : `from ${other} to ${p.yours}`;
+    return p.action === "create" ? `${p.by} moved ${p.amount} ${route}` : `${p.by} ${verb} the transfer ${route}`;
+  }
+  const head = p.head ?? "a budget head";
+  const refund = p.type === "refund";
+  if (p.action !== "create") return `${p.by} ${verb} ${head}, ${refund ? "refunded to" : "paid from"} ${p.yours}`;
+  return refund ? `${p.by} put ${p.amount} back on ${p.yours}, a refund for ${head}` : `${p.by} paid ${p.amount} for ${head} from ${p.yours}`;
+}

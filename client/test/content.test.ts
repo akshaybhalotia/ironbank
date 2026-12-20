@@ -9,8 +9,14 @@ const WS = "00".repeat(16);
 const ID = "11".repeat(16);
 const none = { exists: false, deleted: false };
 const there = { exists: true, deleted: false };
+// A workspace with nothing in it: for rules that don't look further than the change.
+const NO_CONTEXT: Context = {
+  account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null, members: () => [], workspace: () => null,
+  group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false, leftover: () => false,
+  homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false, emiFor: () => null, importRec: () => null, columnsFor: () => null,
+};
 const check = (type: string, action: string, payload: Fields, existing: Existing = none, rules = RULES_VERSION) =>
-  contentProblem(WS, type, type === "workspace" ? WS : ID, action, payload, existing, rules);
+  contentProblem(WS, type, type === "workspace" ? WS : ID, action, payload, existing, rules, NO_CONTEXT);
 
 const account: Fields = { name: "Joint savings", type: "savings", currency: "INR", minor: 2, opening: 12000000, opened: "2026-12-01" };
 
