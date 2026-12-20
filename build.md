@@ -1289,3 +1289,33 @@ Heads in groups, spends and refunds, months, income, Home's shares, long-term mo
 **Verified in CI,** on 138b342: lint; the engine tests, including stickers': each worked out from what's recorded (Came in under, On track and past the pace, First entry until its month ends, Fresh page! on the 1st, a loan paid off), and the switch reaching the user's other device both ways; and the browser tests in Chromium, Firefox and WebKit: First entry by the Log's title and on its row, and the switch in Settings turning them off. The first run's engine test expected no On track with nothing spent; nothing spent is within the pace, so the test was wrong.
 
 **Not yet verified:** on a real phone, every screen above, the press-on motion and the narrow-screen size.
+
+## The third review
+
+An external review of `main` at `e44baff` (2026-12-20), read from the code. As for the second, three pull requests one after another: fixes, then efficiency, then structure; step 4's checklist after.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Alerts' words (Q1a) | The sealed message carries what happened (the workspace, the record's type and ID, the action), not text. The recipient's device writes the words from its own copy |
+| Decimal commas (Q2a) | Matching asks how amounts are written, with the file's likeliest picked, and remembers it with the columns (`columns.decimal`, rules version 14) |
+| v1 (Q3a) | Changed in place again, since there's no real data: the alert format, and `replace-keys` gaining `keep`. Before real data, v1 is frozen and every change after it is a new version |
+| Holdings' same-day order (Q4a) | The fold moves into `content.ts`, ordered by date then by the record's first accepted `create`, from rules version 14; older changes keep the kind order |
+| Caps (Q5a) | 1,000 queued changes per member and workspace; 30 alerts a sender an hour. Imports queue nothing, so the first doesn't touch them |
+| A planted certificate (Q6c) | `replace-keys` revokes every other certificate the old key signed; the user's other devices certify again under the new key once they unlock. Settings → Devices also lists certificates found in the logs that the server didn't list |
+| Sign-in limit and usernames (Q7a) | The per-username limit counts wrong passwords only, and devices the account already has get past it (asked for after 7a). Sign-up already says a name is taken only after the slow hash, at 10 an hour per address |
+| Import progress (Q8a) | "Importing… n of N" only while this device has rows queued or unsent; Undo is hidden meanwhile |
+
+### Fixed here (the first pull request)
+
+- **Data loss and money:**
+  - sending stops after a pull that left the workspace stopped, or left the batch unsent, so the next batch's numbering isn't refused (A.12);
+  - an import's transfer is checked before anything is saved, and its two halves are sent or dropped together (A.3);
+  - your Home head and its shares are found by what they are, not by IDs made from your keys, so "Report lost" doesn't add a second Home head; a share deleted is written again (A.6, A.16);
+  - a copy moved to a Home head in its own currency drops its second amount (A.19).
+- **Import:** each row is read with its own account's decimals (A.13); decimal commas (A.14); pairing works for bank files (A.15); Undo waits until the rows are sent, and undoing numbers after what's queued (A.17); income rows get the same checks as the check step (A.20); a line with two cells isn't taken for a header (A.21); a "Total" line doesn't hide the dates' format (A.22); progress counts what's still to send (A.23).
+- **Stickers:** turning them off before a main currency is set (A.1); the switch moves only once saved (A.2); "paid off" means one thing (C.3.4); old months' keys are cleared (C.4.12).
+- **Home:** the ratio question names today's members (A.18).
+- **Security:** alerts carry no text, are refused after two days and are limited per sender (A.7); the app lock's other settings need the password (A.8); a PIN try used up in another tab counts (A.9); the server's append needs `reauthed` said outright (A.5); the caps (A.10); releases picked per workspace, with a damaged one left an hour (B.1.1); "Report lost" revokes certificates a stolen key planted, and the device list shows them (B.1.2); the sign-in limit (B.1.3).
+- **Rules version 14:** `columns.decimal`, the holdings' same-day order, and a leftover can't name an account marked owed (C.1.5).
