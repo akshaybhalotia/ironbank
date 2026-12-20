@@ -451,7 +451,7 @@ envelope = {
   workspace_id: UUID
   entity_type:  "spend" | "refund" | "head" | ...
   entity_id:    UUID       # the row; derived, not random, for recurring occurrences and cross-workspace mirrors
-  action:       "create" | "update" | "delete"
+  action:       "create" | "update" | "delete" | "restore"   # restore: content rules version 15
   author:       user ID
   device_id:    UUID
   device_seq:   integer    # +1 for every change this device sends to this workspace; queued changes have none
@@ -480,7 +480,7 @@ payload = canonical CBOR of the changed fields only, e.g. { "amount_minor": 1842
 
 A data change is accepted only if all of these hold, judged by its position in the log:
 1. **Device:** the device's `device` entry appears earlier in the log, with no `revoke-device` for it before this change. The signature checks out against that certificate.
-2. **Author:** the author is a member at this point, and their role has a scope covering `entity_type:action`.
+2. **Author:** the author is a member at this point, and their role has a scope covering `entity_type:action`. A `restore` needs the scope for `entity_type:create`: whoever may add a record may restore it, so roles have no restore scope.
 3. **Epoch:** the epoch was current at `seen_seq`, or is the current one. This lets offline work done before a rotation still land.
 4. **Content:** the change follows the content rules, such as entries that balance or an account that's still open, as they stand after every earlier valid entry.
 
@@ -535,6 +535,12 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **Long-term money's holdings, same-day order:** what an account holds for a long-term head is folded in date order. From version 14, entries on the same day go in log order (each record's first accepted `create`); before, held amounts went first, then transfers, spends, refunds and EMIs. The fold is in `content.ts`, shared by every check that uses it.
 - **A `leftover` names an account that owes nothing:** from version 14, an own-type account marked `owed` is refused (`bad_field`), as loans and cards already were.
 
+**Content rules version 15 (2026-12-20)** adds restoring, step 4's first part.
+- **A new action, `restore`:** a deleted record comes back as it was when deleted, its fields as last changed. It has no fields, except a budget head's, which carries one: `from`, a day later than its old one, normally the first day of the restorer's next month. The head starts again empty from that day's month, as a new one would (`missing_field` without it, `bad_field` for anything else or an earlier day). A `create` for a record that exists, deleted or not, is still accepted and ignored, since recurring occurrences and copies rely on it, so restoring needed its own action.
+- **What can be restored:** `transfer`, `income`, `spend`, `refund`, `emi`, `head` and `group` (`not_restorable` otherwise, and before version 15). The record must exist and be deleted (`no_such_entity`, `not_deleted`).
+- **Checked as if it were new:** its fields go through the type's create checks as they stand when the restore lands (a target's answers and later shares aside, which were checked when they came), so a target whose month is before its new first month, or a closed or deleted account, a deleted budget head or group, or a head's group that's gone refuses it, with that check's code. A head whose group was deleted too is restored after its group, in two changes.
+- **What follows it:** a household entry's copy in a member's books, and a long-term head's holdings, are worked out from the entry, so they come back with it.
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**
@@ -575,7 +581,7 @@ A data change is accepted only if all of these hold, judged by its position in t
 
 ### Field history
 
-Edit history comes straight from the log: every valid change to an entity, in `seq` order, with its author and device. Deleting an entity is itself a change, so it can be restored.
+Edit history comes straight from the log: every valid change to an entity, in `seq` order, with its author and device. Deleting an entity is itself a change, so it can be restored (`restore`, content rules version 15). A `create` that was ignored isn't part of its history. Devices show names (accounts, budget heads, groups, people) as they were at each change; a restored record names them by ID, so it shows today's.
 
 ---
 
@@ -647,8 +653,9 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 | `removed` | A `remove` entry | That member |
 | `entry-changed` | An update to a `transfer`, `income`, `spend`, `refund` or `emi` (spends and refunds since 2026-12-17, EMIs since 2026-12-19), by someone other than whoever added it (the author of the entity's first change) | Whoever added it, while still a member |
 | `entry-deleted` | A delete of one, likewise | Whoever added it, while still a member |
+| `entry-restored` | A restore of one, likewise (since 2026-12-20) | Whoever added it, while still a member |
 
-What only a device can see after decrypting (a change that didn't count, a stored change that doesn't check out) gets no alert: the device notes it when it next syncs. The server can't check content rules, so `entry-changed` and `entry-deleted` can come for a change that devices then refuse; the text says only that one of your entries changed, and the device's notification says which.
+What only a device can see after decrypting (a change that didn't count, a stored change that doesn't check out) gets no alert: the device notes it when it next syncs. The server can't check content rules, so `entry-changed`, `entry-deleted` and `entry-restored` can come for a change that devices then refuse; the text says only that one of your entries changed, and the device's notification says which.
 
 **Constraints:**
 - Browsers require every push to show a visible notification, so no push is ever silent.
