@@ -3,30 +3,18 @@
 // stored; Change split takes the lender's. Needs a connection, like a transfer.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json, offline } from "../util.ts";
-import { inMain, isoDay, owedSign, todayIso } from "../words.ts";
+import { byLine, call, changedFields, error, type Json, offline } from "../util.ts";
+import { inMain, isoDay, localDay } from "../words.ts";
 import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
-import { LOAN_TYPES, NOTE_MAX } from "../../content.ts";
-import { emiSplit, plan } from "../../loan.ts";
-import { loanOf } from "./loans.ts";
+import { HOME_KIND, LOAN_TYPES, NOTE_MAX, needsMain, needsSecond } from "../../content.ts";
+import { emiSplit } from "../../loan.ts";
+import { loanOf, owedBefore, unrecorded } from "./loans.ts";
 import { may, meHex } from "./entries.ts";
-
-// What was owed before a day: the starting balance and every entry dated before it, but `skip`.
-const owedBefore = (loan: Json, entries: Json[], date: string, skip: string[]) =>
-  owedSign(loan) * (loan.opening + entries.filter((e) => e.date < date && !skip.includes(e.id)).reduce((sum, e) => sum + e.moved, 0));
-
-// The loan's EMIs not recorded yet, oldest first, from the day it started in ironbank (2a).
-export function unrecorded(loan: Json, entries: Json[], skip?: string): string[] {
-  const l = loanOf(loan);
-  if (!l) return [];
-  const dues = new Set(entries.filter((e) => e.type === "emi" && e.id !== skip && e.due).map((e) => e.due as string));
-  return plan(l).map((r) => r.date).filter((d) => d >= loan.opened && !dues.has(d));
-}
 
 // opts.e: an EMI to edit; opts.due: the EMI to fill in; opts.transfer: an earlier transfer to turn into an EMI (10a).
 export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?: string; transfer?: Json } = {}): Promise<void> {
   const household = app.workspace?.kind === "household";
-  const [b, own, entries, members] = await Promise.all([call("budget", app.current, todayIso()), call("accounts", app.current) as Promise<Json[]>,
+  const [b, own, entries, members] = await Promise.all([call("budget", app.current, localDay()), call("accounts", app.current) as Promise<Json[]>,
     call("accountEntries", app.current, loanId) as Promise<Json[]>, household ? (call("members", app.current) as Promise<Json[]>) : Promise.resolve([])])
     .catch(() => [null, [], [], []] as [null, Json[], Json[], Json[]]);
   const loan = own.find((a) => a.id === loanId);
@@ -36,13 +24,13 @@ export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?:
   const l = loanOf(loan);
   const me = meHex(app);
   const accounts = own.filter((a) => (!a.closed || a.id === e?.account) && a.side !== "owed" && !LOAN_TYPES.includes(a.type) && a.currency === loan.currency);
-  const heads = ((b.heads ?? []) as Json[]).filter((h) => h.kind !== "home" || h.id === e?.head);
+  const heads = ((b.heads ?? []) as Json[]).filter((h) => h.kind !== HOME_KIND || h.id === e?.head);
   const byId = (id: string) => accounts.find((a) => a.id === id);
   const emis = entries.filter((x) => x.type === "emi").sort((x, y) => y.date.localeCompare(x.date));
   const skip = [e?.id, transfer?.id].filter(Boolean) as string[];
   const dues = unrecorded(loan, entries, e?.id);
   const firstDue = transfer ? (dues.filter((d) => d <= transfer.date).at(0) ?? dues[0]) : opts.due ?? dues[0];
-  const today = todayIso();
+  const today = localDay();
   const last = emis[0];
   const v: Json = e
     ? { account: e.account, date: e.date, due: e.due, head: e.head, note: e.note ?? "", whose: e.whose ?? me, amount: typedAmount(e.amount, loan),
@@ -91,14 +79,14 @@ export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?:
         const h = heads.find((x) => x.id === v.head);
         if (!h) throw new Error("Pick a budget head");
         fields.head = v.head;
-        if (h.currency !== loan.currency) {
+        if (needsSecond(h.currency, loan.currency)) {
           const n = parseAmount(String(v.amountHead), h.minor);
           if (!n || n <= 0) throw new Error("Type both amounts");
           fields.amount_head = n;
         } else if (e?.amount_head) fields.amount_head = 0;
       } else {
         fields.whose = v.whose ?? me;
-        if (main && loan.currency !== main && s.amount > s.principal) {
+        if (needsMain(loan.currency, main) && s.amount > s.principal) {
           const n = parseAmount(String(v.amountMain), minorUnits(main));
           if (!n || n <= 0) throw new Error(`Add the interest in ${currencyName(main, true)}`);
           fields.amount_main = n;
@@ -106,7 +94,7 @@ export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?:
       }
       if (note || e?.note) fields.note = note;
       if (e) {
-        const changed = Object.fromEntries(Object.entries(fields).filter(([k, x]) => (e[k] ?? (k === "note" ? "" : undefined)) !== x));
+        const changed = changedFields(fields, e);
         if (Object.keys(changed).length) await call("editEntry", app.current, "emi", e.id, changed);
         app.closeSheet();
       } else if (transfer) {
@@ -126,7 +114,7 @@ export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?:
     const i = s ? s.amount - s.principal : null;
     const auto0 = auto();
     const money = (n: number) => formatAmount(n, loan.currency, loan.minor);
-    const by = e?.by ? `Added by ${e.by === me ? "you" : e.byName ?? "someone"}, ${day(e.at)}` : "";
+    const by = e?.by ? byLine("Added by", e, me) : "";
     const title = transfer ? "Turn this into an EMI" : e ? "Edit EMI" : paid ? `EMI for ${loan.name}` : `EMI from ${loan.lent_to ?? loan.name}`;
     const offered = e ? [e.due].filter(Boolean) : dues;
     const line = s && i !== null ? (paid ? `${money(s.principal)} lowers what you owe; ${money(i)} is interest.` : `${money(s.principal)} lowers what ${who} owes; ${money(i)} is interest, as income.`) : "";
@@ -141,10 +129,10 @@ export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?:
           <label class="field"><span>When</span><input type="date" .value=${v.date} min=${loan.opened} @input=${set("date")} required></label>
           ${l ? html`<label class="field"><span>Which EMI</span><select @change=${set("due")} ?disabled=${!!e}>${offered.map((d) => html`<option value=${d} ?selected=${d === v.due}>Due ${isoDay(d)}</option>`)}</select></label>` : nothing}
           ${paid ? html`<label class="field"><span>Budget head</span><select @change=${set("head")}>${heads.map((x) => html`<option value=${x.id} ?selected=${x.id === v.head}>${x.name}</option>`)}</select></label>
-            ${h && h.currency !== loan.currency ? html`<label class="field"><span>From ${h.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountHead} @input=${set("amountHead")} placeholder=${formatAmount(0, h.currency, h.minor)}></label>` : nothing}`
+            ${h && needsSecond(h.currency, loan.currency) ? html`<label class="field"><span>From ${h.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountHead} @input=${set("amountHead")} placeholder=${formatAmount(0, h.currency, h.minor)}></label>` : nothing}`
             : html`${members.length > 1 ? html`<label class="field"><span>Whose</span><select @change=${set("whose")}>${members.map((m) =>
               html`<option value=${m.userId} ?selected=${m.userId === v.whose}>${m.me ? "Yours" : m.name ?? "A member"}</option>`)}</select></label>` : nothing}
-              ${main && loan.currency !== main ? html`<label class="field"><span>Interest, ${inMain(main).toLowerCase()}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")} placeholder=${formatAmount(0, main, minorUnits(main))}></label>` : nothing}`}
+              ${needsMain(loan.currency, main) ? html`<label class="field"><span>Interest, ${inMain(main).toLowerCase()}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")} placeholder=${formatAmount(0, main, minorUnits(main))}></label>` : nothing}`}
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
         </div>
         ${v.typed ? html`<div class="group">

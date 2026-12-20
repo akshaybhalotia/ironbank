@@ -72,6 +72,15 @@ test("a copy's id: fixed for the same household entry, since and UMK; another of
   assert.equal(w.hex(f.copyId(umk, home, entry, 6)), "83a967a1a7f7a3d5f73e7553d196dd61");
   assert.equal(w.hex(f.copyId(new Uint8Array(32).fill(8), home, entry, 5)), "72614574c54283a1dba4120aa1462e06");
 });
+
+// Pinned (review C.1.7): a drift would have a device write a second "Households" group, and its Home head and shares refused.
+test("your Home head's, the Households group's and a share's ids: derived alike on every device (protocol.md, D3)", () => {
+  const [umk, home] = [new Uint8Array(32).fill(7), new Uint8Array(16).fill(1)];
+  assert.equal(w.hex(f.homeId(umk, home, "head INR")), "3eac245abb7829fcaab5cae944347656");
+  assert.equal(w.hex(f.homeId(umk, new Uint8Array(16), "group households")), "060fe758e851dc127c5d6dc72161fd9f");
+  assert.equal(w.hex(f.homeId(umk, home, "share 2026-12-01 INR")), "8156ce4ec8f0ac4733b546d4a14cca37");
+  assert.notEqual(w.hex(f.homeId(new Uint8Array(32).fill(8), home, "head INR")), "3eac245abb7829fcaab5cae944347656");
+});
 test("a sealed alert: what happened, no text; opened and checked by its recipient; another sender, recipient, signature or an old one isn't taken (review A.7)", () => {
   const { sodium } = w;
   const [sender, other] = [sodium.crypto_sign_keypair(), sodium.crypto_sign_keypair()];

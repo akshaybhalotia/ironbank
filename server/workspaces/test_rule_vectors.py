@@ -20,6 +20,9 @@ def decoded(entry):
 
 
 class RuleVectorTests(TestCase):
+    def test_role_presets_match(self):
+        self.assertEqual({r: sorted(s) for r, s in projection.ROLE_PRESETS.items()}, RULES["role_presets"])
+
     def test_pure_rules_match(self):
         for scenario in RULES["scenarios"]:
             got = projection.evaluate([decoded(e) for e in scenario["entries"]])

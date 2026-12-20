@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, offline } from "../util.ts";
-import { isoDay, todayIso } from "../words.ts";
+import { isoDay, localDay } from "../words.ts";
 import { currencyName, formatAmount } from "../../money.ts";
 import {
   type Columns, currencyIn, type DateFormat, type Decimal, dateFormats, decimalMarks, findPairs, findTable, guessColumns, isTemplate, type Known, duplicates, MAX_ROWS,
@@ -28,7 +28,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
   const accounts = view.accounts as Json[];
   const byId = (id: string) => accounts.find((a) => a.id === id)!;
   const v: Json = { step: "pick", chosen: accountId && accounts.some((a) => a.id === accountId) ? [accountId] : accounts.slice(0, 1).map((a) => a.id), notice: "" };
-  const today = todayIso();
+  const today = localDay();
 
   const download = () => {
     const blob = new Blob([template(v.chosen.map((id: string) => byId(id).name))], { type: "text/csv" });
@@ -301,7 +301,7 @@ function stopped(app: App): void {
     ${error(app.error)}${offline(app, "Importing needs")}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
-        if (await call("resumeImport", app.current)) app.closeSheet();
+        if (await call("drain", app.current)) app.closeSheet();
       })}>Resume</button></div>`);
 }
 
@@ -311,7 +311,7 @@ export function importNotice(app: App, imports: Json[]): TemplateResult | typeof
   if (!waiting.length) return nothing;
   const [saved, rows] = waiting.reduce<[number, number]>(([s, r], i) => (i.undone === null ? [s + Math.max(0, i.rows - i.queued - i.unsent), r + i.rows] : [s + i.saved, r + i.queued + i.saved]), [0, 0]);
   return html`<div class="notice info"><i></i><p>Saved ${saved.toLocaleString("en-IN")} of ${rows.toLocaleString("en-IN")} rows.</p>
-    <button class="link" ?disabled=${app.busy || !app.online} @click=${() => app.run(() => call("resumeImport", app.current))}>Resume</button></div>`;
+    <button class="link" ?disabled=${app.busy || !app.online} @click=${() => app.run(() => call("drain", app.current))}>Resume</button></div>`;
 }
 
 export const importing = (imp: Json | undefined): boolean => !!imp && imp.undone === null && imp.queued + imp.unsent > 0;

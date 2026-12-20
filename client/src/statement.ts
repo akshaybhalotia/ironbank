@@ -1,6 +1,8 @@
 // Reading a bank's statement or ironbank's template (version 12). Plain functions: the file is read on the device and
 // never kept (16a). Amounts are whole units of the account's smallest unit, signed: money in above zero, money out below.
 
+import { clip, NOTE_MAX } from "./limits.ts";
+
 export type Layout = "two" | "signed" | "drcr";
 export type DateFormat = "dmy" | "mdy" | "ymd";
 export type Decimal = "dot" | "comma"; // version 14: how amounts mark their decimals, "1,234.50" or "1.234,50"
@@ -183,7 +185,7 @@ export function readRows(t: Table, c: Columns, minor: number | ((account: string
       amount = n === null ? null : side.startsWith("d") ? -Math.abs(n) : side.startsWith("c") ? Math.abs(n) : null;
     }
     if (!date || !amount) { skipped.push(r.line); continue; }
-    const row: Row = { line: r.line, date, amount, note: cell(n).slice(0, 200) };
+    const row: Row = { line: r.line, date, amount, note: clip(cell(n), NOTE_MAX) };
     const k = cell(kind).toLowerCase();
     if (TEMPLATE_KINDS.includes(k)) row.kind = k;
     if (cell(head)) row.head = cell(head);

@@ -2,10 +2,10 @@
 // Spends, refunds and moves are in budget.ts.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json, offline } from "../util.ts";
-import { INCOME_KINDS, inMain, isoDay, todayIso, wsName } from "../words.ts";
+import { byLine, call, changedFields, error, type Json, offline } from "../util.ts";
+import { INCOME_KINDS, inMain, isoDay, localDay, wsName } from "../words.ts";
 import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
-import { LOAN_TYPES, NOTE_MAX } from "../../content.ts";
+import { LOAN_TYPES, NOTE_MAX, needsMain, needsSecond } from "../../content.ts";
 import { moveSheet, spendSheet } from "./budget.ts";
 import { emiSheet } from "./emis.ts";
 
@@ -66,7 +66,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
   const v: Json = e
     ? { amount: typedAmount(e.amount, byId(transfer ? e.from : e.account) ?? { currency: "XXX", minor: 2 }), from: e.from, to: e.to, account: e.account,
         amountTo: e.amount_to ? typedAmount(e.amount_to, byId(e.to)!) : "", kind: e.kind, whose: e.whose, date: e.date, note: e.note ?? "" }
-    : { amount: "", from: first, to: (into ? preset?.id : open.find((a) => a.id !== first)?.id ?? open[0]?.id) ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: todayIso(), note: "" };
+    : { amount: "", from: first, to: (into ? preset?.id : open.find((a) => a.id !== first)?.id ?? open[0]?.id) ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: localDay(), note: "" };
   if (forHead && !e) Object.assign(v, { from: forHead.from ?? "", to: forHead.to ?? "", amount: forHead.amount ? typedAmount(forHead.amount, { currency: forHead.currency!, minor: forHead.minor! }) : "" });
   v.head = forHead?.head ?? e?.head ?? null; // kept when someone edits it, though only earners' Record transfer sets it (8a)
   const headName = forHead?.name ?? e?.headName ?? null;
@@ -83,7 +83,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
   const words = transfer ? "transfer" : "income";
   // Income into an account in another currency than the main one also says what it is in the main one (build.md, Income).
   const main = app.workspace?.currency as string | undefined;
-  const needMain = (a?: Json) => !transfer && !!main && !!a && a.currency !== main;
+  const needMain = (a?: Json) => !transfer && !!a && needsMain(a.currency, main);
   v.amountMain = e?.amount_main && main ? typedAmount(e.amount_main, { currency: main, minor: minorUnits(main) }) : "";
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
@@ -96,7 +96,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
       if (!out) throw new Error("Pick an account");
       const units = parseAmount(String(v.amount), out.minor);
       if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${typedAmount(150000, out)}`);
-      const two = transfer && into!.currency !== out.currency;
+      const two = transfer && needsSecond(into!.currency, out.currency);
       const unitsTo = two ? parseAmount(String(v.amountTo), into!.minor) : null;
       if (two && (!unitsTo || unitsTo <= 0)) throw new Error("Type both amounts");
       for (const a of [out, into].filter(Boolean) as Json[]) if (v.date < a.opened) throw new Error(`Pick a day from ${isoDay(a.opened)}, when ${a.name} starts`);
@@ -113,7 +113,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
       if (note || e?.note) fields.note = note;
       if (transfer && v.head && v.head !== e?.head) fields.head = v.head;
       if (e) {
-        const changed = Object.fromEntries(Object.entries(fields).filter(([k, x]) => (e[k] ?? (k === "note" ? "" : undefined)) !== x));
+        const changed = changedFields(fields, e);
         if (Object.keys(changed).length) await call("editEntry", app.current, type, e.id, changed);
       } else {
         await call("addEntry", app.current, type, fields);
@@ -141,7 +141,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
     }
     const out = byId(transfer ? v.from : v.account);
     const into = transfer ? byId(v.to) : null;
-    const two = !!(out && into && out.currency !== into.currency);
+    const two = !!(out && into && needsSecond(out.currency, into.currency));
     const min = [out, into].filter(Boolean).map((a) => a!.opened as string).reduce(later, "");
     const by = e?.by ? (e.by === me ? "you" : e.byName ?? "someone") : null;
     // An entry with a member's account Home can't use any more stays as it is (4a).
@@ -170,7 +170,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
         </div></fieldset>
         ${two ? html`<p class="help">The accounts are in different currencies, so both amounts are asked.</p>` : nothing}
         ${transfer && v.head && headName ? html`<p class="help">For ${headName}</p>` : nothing}
-        ${e && by ? html`<p class="help">Added by ${by}, ${day(e.at)}${e.byIsUsername && e.by !== me ? html`<span class="tag">Username</span>` : nothing}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
+        ${e && by ? html`<p class="help">${byLine("Added by", e, me)}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
         ${app.online ? nothing : html`<p class="help">${transfer ? "You're offline. Transfers need a connection: save this one when you're back." : "You're offline. Income needs a connection: save it when you're back."}</p>`}
         ${locked ? html`<p class="help">${lockedWhy}, so this transfer can't change.</p>` : nothing}
         ${error(app.error)}

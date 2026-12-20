@@ -43,6 +43,14 @@ export function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && sodium.compare(a, b) === 0;
 }
 
+// Two field values alike: bytes by content, lists and maps as their canonical encodings. The one deep equality (review C.2.2).
+export function same(a: Value | undefined, b: Value | undefined): boolean {
+  if (a === b) return true;
+  if (a instanceof Uint8Array && b instanceof Uint8Array) return equal(a, b);
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  return equal(encode({ v: a }), encode({ v: b }));
+}
+
 export const hex = (b: Uint8Array) => sodium.to_hex(b);
 export const fromHex = (s: string) => sodium.from_hex(s);
 

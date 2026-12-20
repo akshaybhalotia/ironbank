@@ -1,7 +1,7 @@
 // What the screens share: calling the engine, a few per-device conveniences, and wording helpers.
 import { html, nothing, type TemplateResult } from "lit";
 import { ironbank } from "../ironbank.ts";
-import type { Json } from "./words.ts";
+import { day, type Json } from "./words.ts";
 
 export type { Json } from "./words.ts";
 export { day, sentence } from "./words.ts";
@@ -64,6 +64,16 @@ export const copyText = (v: Json, app: { requestUpdate(): void }, text: string):
   navigator.clipboard.writeText(text).then(() => { v.copied = true; app.requestUpdate(); }, () => {});
 
 // Under a form that needs the server: "You're offline. Accounts need a connection: …". needs: the subject and its verb.
+// "Added by Asha, 7 Dec", with the Username tag on a name the server supplied, which it could swap (review C.3.8).
+export const byLine = (verb: string, e: Json, me: string | null): TemplateResult => {
+  const other = e.by !== me;
+  return html`${verb} ${other ? e.byName ?? "someone" : "you"}${e.at ? `, ${day(e.at)}` : ""}${other && e.byIsUsername ? html` <span class="tag">Username</span>` : nothing}`;
+};
+
+// The fields a sheet's save changes, against what it opened with; no note and "" are alike (review C.2.12).
+export const changedFields = (fields: Json, was: Json): Json =>
+  Object.fromEntries(Object.entries(fields).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(was[k] ?? (k === "note" ? "" : undefined))));
+
 export const offline = (app: { online: boolean }, needs: string): TemplateResult | typeof nothing =>
   app.online ? nothing : html`<p class="help">You're offline. ${needs} a connection: try again when you're back.</p>`;
 

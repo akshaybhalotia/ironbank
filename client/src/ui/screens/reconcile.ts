@@ -4,7 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, loadOnce, offline, sentence } from "../util.ts";
-import { dayLabel, entryTitle, isoDay, owedSign, todayIso } from "../words.ts";
+import { dayLabel, entryTitle, isoDay, owedSign, localDay } from "../words.ts";
 import { may, meHex } from "./entries.ts";
 import { formatAmount, parseAmount, typedAmount } from "../../money.ts";
 import { apart, likelyCause, type Cause, type Tickable } from "../../reconcile.ts";
@@ -21,7 +21,7 @@ async function load(app: App): Promise<void> {
     if (!v.started) {
       v.started = true;
       const d = rec.draft ?? {};
-      Object.assign(v, { date: d.date ?? todayIso(), bank: d.bank ?? "", ticks: new Set<string>(d.ticks ?? []) });
+      Object.assign(v, { date: d.date ?? localDay(), bank: d.bank ?? "", ticks: new Set<string>(d.ticks ?? []) });
     }
     const here = new Set((rec.entries as Json[]).map((e) => e.id)); // a ticked entry deleted or moved off since drops out
     for (const id of v.ticks) if (!here.has(id)) v.ticks.delete(id);

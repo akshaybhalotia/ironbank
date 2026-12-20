@@ -2,9 +2,9 @@
 // reopening and deleting one, picking a currency, and the workspace's main currency (build.md, Step 2).
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, day, error, type Json, loadOnce, marked, offline, sentence } from "../util.ts";
+import { call, changedFields, day, error, type Json, loadOnce, marked, offline, sentence } from "../util.ts";
 import { loadStickers, sticker } from "../stickers.ts";
-import { ACCOUNT_TYPES, copyHead, copyTitle, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, toReconcile, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
+import { ACCOUNT_TYPES, copyHead, copyTitle, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, toReconcile, localDay, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { spendSheet } from "./budget.ts";
@@ -18,7 +18,7 @@ import { importSheet } from "./imports.ts";
 async function load(app: App): Promise<void> {
   try {
     const household = app.workspace?.kind === "household";
-    [app.view.accounts, app.view.members, app.view.budget] = await Promise.all([call("accounts", app.current), household ? call("memberAccounts", app.current) : [], call("budget", app.current, todayIso())]);
+    [app.view.accounts, app.view.members, app.view.budget] = await Promise.all([call("accounts", app.current), household ? call("memberAccounts", app.current) : [], call("budget", app.current, localDay())]);
     const stickers = await loadStickers(app);
     for (const a of app.view.accounts as Json[]) a.sticker = stickers.loans[a.id] ? "loan_paid_off" : null;
   } catch (e) {
@@ -336,7 +336,7 @@ function entryRow(app: App, a: Json, e: Json): TemplateResult {
 // Refused while it holds, or is owed, a long-term head's money (9b): it says which, and offers the transfer that settles it
 // (14b), or when its money already left without naming the head, that transfer (16c).
 async function closeSheet(app: App, a: Json, using: Json[] = []): Promise<void> {
-  const b = await call("budget", app.current, todayIso()).catch(() => null);
+  const b = await call("budget", app.current, localDay()).catch(() => null);
   const holds = ((b?.heads ?? []) as Json[]).flatMap((h) => ((h.holding?.rows ?? []) as Json[]).filter((r) => r.account === a.id && r.n !== 0).map((r) => ({ h, n: r.n })));
   if (holds.length) return holdsSheet(app, a, holds);
   const close = () => app.run(async () => {
@@ -401,7 +401,7 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
     ? { type: a.type, own_type: a.own_type ?? "", owed: a.owed === true, name: a.name, currency: a.currency, amount: plain(a), opened: a.opened,
         lent_to: a.lent_to ?? "", principal: a.principal ? typedAmount(a.principal, a) : "", first_emi: a.first_emi ?? "",
         follows: isLoan(a) && Math.abs(a.opening) === openingFor(a, a.principal, a.opened), amountTouched: false, entries: null }
-    : { type: "savings", own_type: "", owed: false, name: "", currency: main, amount: "", opened: todayIso() };
+    : { type: "savings", own_type: "", owed: false, name: "", currency: main, amount: "", opened: localDay() };
   const loans: Record<string, Json> = { loan_taken: { ...loanDraft("loan_taken"), type: "loan_taken" }, loan_given: { ...loanDraft("loan_given"), type: "loan_given" } };
   // Types named before are chips like the others (agreed); "Your own type" names a new one.
   const owns = new Map<string, boolean>();
@@ -439,7 +439,7 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
           const base = a.emi_base_on as string | undefined;
           if (base && v.opened > base) throw new Error(`That day has to be on or before ${fullDay(base)}, when the EMIs were added`);
           if (base && fields.first_emi <= base) throw new Error(`The first EMI has to be after ${fullDay(base)}, when the EMIs were added`);
-          const changed = Object.fromEntries(Object.entries(fields).filter(([k, x]) => a[k] !== x));
+          const changed = changedFields(fields, a);
           const l = loanOf(a);
           if (l && !base && changed.principal !== undefined) changed.terms = reworkEmis({ ...l, first_emi: fields.first_emi ?? l.first_emi }, units); // 11b
           if (l && base && changed.opening !== undefined) { // 14a
@@ -461,7 +461,7 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
       const fields: Json = { name, type: v.type, opening: owes(v.type, v.owed) ? -units : units, opened: v.opened };
       if (v.type === "own") Object.assign(fields, { own_type: String(v.own_type).trim(), owed: v.owed });
       if (a) {
-        const changed = Object.fromEntries(Object.entries(fields).filter(([k, x]) => a[k] !== x));
+        const changed = changedFields(fields, a);
         if (Object.keys(changed).length) await call("editAccount", app.current, a.id, changed);
       } else {
         await call("addAccount", app.current, { ...fields, currency: v.currency });
@@ -531,8 +531,6 @@ function loanEdit(app: App, a: Json, v: Json, set: (k: string) => (e: Event) => 
     ${a.terms?.length && !base && P !== a.principal ? html`<p class="help">The EMIs will be worked out again from this amount, still ending on the same day.</p>` : nothing}
     ${leftThen !== null && leftThen > 0 ? html`<p class="help">The EMIs will be worked out again on what was left on ${fullDay(base!)}, now ${formatAmount(leftThen, a.currency, a.minor)}, still ending on the same day.</p>` : nothing}`;
 }
-
-// An amount as it would be typed: digits and separators only.
 
 // The opening balance as it was typed: positive, owed or held.
 function plain(a: Json): string {
