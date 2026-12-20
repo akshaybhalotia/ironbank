@@ -52,7 +52,7 @@ export const initial = (name: string): string => name.trim().charAt(0).toUpperCa
 
 export const PRESETS: Record<string, string> = {
   earner: "Everything, including members, roles and income",
-  spender: "Adds, edits and deletes spends, refunds, transfers and EMIs",
+  spender: "Adds, edits and deletes spends, refunds, transfers and EMIs, and imports them",
   viewer: "Sees everything, changes nothing",
 };
 export const KINDS: [entity: string, label: string][] = [["spend", "Spends"], ["refund", "Refunds"], ["transfer", "Transfers"], ["emi", "EMIs"]];
@@ -110,7 +110,7 @@ const PROBLEMS: Record<string, string> = {
 export const problemLine = (seq: number, verdict: string): string => `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
 // One of your changes that didn't count: what it was, and why.
-const ENTITIES: Record<string, string> = { workspace: "the name", leftover: "a month's leftover", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move", emi: "an EMI", held: "where long-term money is held" };
+const ENTITIES: Record<string, string> = { workspace: "the name", leftover: "a month's leftover", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move", emi: "an EMI", held: "where long-term money is held", import: "an import", columns: "how a bank's file is read" };
 const WHY: Record<string, string> = {
   not_allowed: "Your role no longer allows this",
   no_such_entity: "It was deleted on another device first",

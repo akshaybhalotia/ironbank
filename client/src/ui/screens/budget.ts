@@ -13,6 +13,7 @@ import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts"
 import { emiSheet } from "./emis.ts";
 import { signedInAs } from "./unlock.ts";
 import { mainCurrencySheet, pickCurrency, startAdding } from "./books.ts";
+import { headlessSheet } from "./imports.ts";
 
 const money = (units: number, h: Json) => formatAmount(units, h.currency, h.minor);
 const signed = (units: number, h: Json) => `${units < 0 ? "−" : ""}${money(Math.abs(units), h)}`;
@@ -25,7 +26,8 @@ const whose = (app: App) => (household(app) ? `${wsName(app.workspace)}'s` : "yo
 
 async function load(app: App): Promise<void> {
   try {
-    app.view.budget = await call("budget", app.current, todayIso());
+    const [budget, headless] = await Promise.all([call("budget", app.current, todayIso()), call("headless", app.current)]);
+    Object.assign(app.view, { budget, headless: (headless.rows as Json[]).length });
   } catch (e) {
     app.error = sentence(e);
   }
@@ -70,6 +72,8 @@ export function budget(app: App): TemplateResult {
   return html`<div class="head-row"><div><h1 class="title">${m ? html`${monthWord(m.name)}<span class="lap"> budget</span>` : "Budget"}</h1>
       ${m ? sums.length ? sums.map((x, i) => html`<p class="sum-line"><span class="amt">${signed(x.left, x.h)}</span> <span class="dim">left of</span> <span class="amt">${money(x.of, x.h)}</span><span class="dim">${i ? html`<span class="lap"> this month.</span>` : html`<span class="lap"> this month</span>. Day ${m.n} of ${m.of}`}</span></p>`)
         : html`<p class="sum-line dim">Day ${m.n} of ${m.of}</p>` : nothing}</div>${addFor(app)}</div>
+    ${app.view.headless && may(app, "spend", "update") ? html`<div class="notice info"><i></i><p>${app.view.headless} imported ${app.view.headless === 1 ? "spend needs" : "spends need"} a budget head.</p>
+      <button class="link" @click=${() => void headlessSheet(app).then(() => load(app))}>Give them heads</button></div>` : nothing}
     ${household(app) && b.home?.ask && !earner ? html`<div class="panel sum"><p>Waiting for a new ratio. An earner sets how ${wsName(app.workspace)}'s budget heads are shared from ${monthWord(monthName(b.home.ask.from, b.monthDay ?? 1))}.</p></div>` : nothing}
     ${m && !household(app) ? incomeCheck(app, b, earner) : nothing}
     ${m && household(app) && b.home ? homeCheck(app, b) : nothing}

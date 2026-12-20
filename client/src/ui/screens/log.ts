@@ -11,18 +11,20 @@ import { moveSheet, ordinal, spendSheet } from "./budget.ts";
 import { startAdding } from "./books.ts";
 import { termsChange } from "./loans.ts";
 import { emiSheet } from "./emis.ts";
+import { importNotice, importTitle, undoSheet } from "./imports.ts";
 
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
-  ["", "All kinds", []], ["spend", "Spends", ["spend"]], ["refund", "Refunds", ["refund"]], ["move", "Moves", ["move"]], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["emi", "EMIs", ["emi"]], ["correction", "Corrections", ["correction"]],
+  ["", "All kinds", []], ["spend", "Spends", ["spend"]], ["refund", "Refunds", ["refund"]], ["move", "Moves", ["move"]], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["emi", "EMIs", ["emi"]], ["correction", "Corrections", ["correction"]], ["import", "Imports", ["import"]],
   ["account", "Accounts", ["account", "workspace", "reconcile", "shared", "leftover"]], ["member", "Members", ["member"]],
 ];
 
 async function load(app: App): Promise<void> {
   try {
-    const [log, own, members, budget] = await Promise.all([call("log", app.current, todayIso()), call("accounts", app.current), call("memberAccounts", app.current), call("budget", app.current, todayIso())]);
+    const [log, own, members, budget, imports] = await Promise.all([call("log", app.current, todayIso()), call("accounts", app.current), call("memberAccounts", app.current),
+      call("budget", app.current, todayIso()), call("imports", app.current)]);
     const accounts = [...own, ...members.map((m: Json) => ({ ...m, name: m.label }))]; // members' accounts by what Home calls them
-    Object.assign(app.view, { log, accounts, budget, seen: app.view.seen ?? log.seen });
+    Object.assign(app.view, { log, accounts, budget, imports, seen: app.view.seen ?? log.seen });
     void call("markLogSeen", app.current, log.applied); // the dot stays for this visit, then clears
   } catch (e) {
     app.error = sentence(e);
@@ -59,7 +61,7 @@ export function log(app: App): TemplateResult {
   const types = KIND_FILTERS.find((k) => k[0] === v.kind)![2];
   const people = [...new Set(rows.map((r) => r.by))];
   let list = rows.filter((r) => said.get(r)!.meta && (!types.length || types.includes(r.type))
-    && (!v.account || [r.fields?.from, r.fields?.to, r.fields?.account, r.fields?.loan, r.type === "account" || r.type === "shared" ? r.id : null].includes(v.account))
+    && (!v.account || [r.fields?.from, r.fields?.to, r.fields?.account, r.fields?.loan, r.type === "account" || r.type === "shared" ? r.id : null, ...(r.type === "import" ? r.fields.accounts : [])].includes(v.account))
     && (!v.person || r.by === v.person || r.member === v.person)
     && (!v.head || [r.fields?.head, r.type === "move" ? r.fields?.from : null, r.type === "move" ? r.fields?.to : null, r.type === "head" ? r.id : null].includes(v.head)));
   const q = String(v.q).trim();
@@ -88,6 +90,7 @@ export function log(app: App): TemplateResult {
       ${groups.some((g) => g.heads.length) ? html`<select class="fchip" aria-label="Budget head" @change=${set("head")}><option value="">All budget heads</option>${groups.filter((g) => g.heads.length).map((g) => html`<optgroup label=${g.name}>
         ${(g.heads as Json[]).map((h) => html`<option value=${h.id} ?selected=${v.head === h.id}>${h.name}</option>`)}</optgroup>`)}</select>` : nothing}
     </div>
+    ${importNotice(app, (v.imports ?? []) as Json[])}
     ${q ? html`<p class="help" role="status">${list.length ? `${list.length} found` : "Nothing found"}</p>` : nothing}
     ${shown.map((r) => {
       const label = q ? "" : dayLabel(r.at);
@@ -108,6 +111,8 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
   const opened = { ...r.now, id: r.id, by: r.addedBy, at: r.addedAt, byName: names[r.addedBy]?.name, byIsUsername: names[r.addedBy]?.username, unsent: r.unsent && r.action === "create" };
   const edit = live && may(app, r.type, "update")
     ? () => void (r.type === "spend" || r.type === "refund" ? spendSheet(app, r.type, opened) : r.type === "emi" ? emiSheet(app, opened.loan, { e: opened }) : entrySheet(app, r.type, opened))
+    : r.type === "import" && r.action === "create" && may(app, "import", "update") && importOf(app, r.id)?.undone === null
+      ? () => void undoSheet(app, r.id, r.fields.rows)
     : r.type === "move" && r.action === "create" && !r.gone && !r.unsent ? () => void moveSheet(app, { ...r.fields, id: r.id, by: r.by, at: r.at, byName: names[r.by]?.name })
     : null;
   const inner = html`<span class="face ${r.by === me ? "me" : ""}">${initial(face)}</span>
@@ -116,6 +121,8 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
     <span class="amt ${w.cls}">${w.amount}</span>`;
   return edit ? html`<button class="item log-row" id="log-${r.seq}" @click=${edit}>${inner}</button>` : html`<div class="item log-row" id="log-${r.seq}">${inner}</div>`;
 }
+
+const importOf = (app: App, id: string): Json | undefined => ((app.view.imports ?? []) as Json[]).find((i) => i.id === id);
 
 // Underlines what was searched for, as Currency does.
 const money = (units: number, a: Json | undefined) => (a ? formatAmount(units, a.currency, a.minor) : "");
@@ -128,6 +135,14 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
   const out: Words = { title: "", meta: "", amount: "", cls: "", note: f.note ?? "" };
   const dated = f.date && f.date !== todayIso(new Date(r.at)) ? `. Dated ${isoDay(f.date)}` : "";
   const name = (id: string) => accounts.get(id)?.name ?? "An account";
+  if (r.type === "import") { // one row for an import (2a), without the file's name (3b); its undo a row too (15a)
+    const imp = importOf(app, r.id);
+    out.title = importTitle(r, imp);
+    const undone = r.action === "create" && imp?.undone !== null && imp?.undone !== undefined ? `. Undone, ${imp.undone} of ${r.fields.rows}` : "";
+    const undo = r.action === "create" && !undone && may(app, "import", "update") ? ". Undo this import" : "";
+    out.meta = `By ${by}${undone}${undo}`;
+    return out;
+  }
   if (r.type === "emi") { // "EMI for Car loan", or received, "EMI from Cousin" (14a)
     const loan = accounts.get(f.loan);
     const paid = f.head !== undefined;

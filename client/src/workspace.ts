@@ -64,7 +64,8 @@ export class Workspace {
   private deviceSeqs = new Map<string, number>();
   appliedSeq = 0;
   private expectedCreateHash: Bytes | null;
-  pending: () => Pending[] = () => []; // this device's unsent changes, oldest first: reads show them as if sent (build.md, Offline)
+private unsentMemo: { at: number; list: Pending[] } | null = null;
+    pending: () => Pending[] = () => []; // this device's unsent changes, oldest first: reads show them as if sent (build.md, Offline)
   private raw = false; // while applying the log, which is judged on the log alone
 
   constructor(id: Bytes, db: Db, expectedCreateHash: Bytes | null) {
@@ -135,6 +136,7 @@ export class Workspace {
   // server should have refused (they're among serverProblems), and the control entries applied, for notifications.
   // Throws a StopApplying after saving everything before it.
   apply(entries: ServerEntry[], me: Me): { attention: Attention[]; control: { seq: number; body: wire.Fields }[]; touched: Touched[] } {
+    this.unsentMemo = null;
     this.raw = true;
     try {
       return this.applyAll(entries, me);
@@ -365,9 +367,17 @@ export class Workspace {
   }
 
   // Unsent changes the log doesn't hold yet (one whose send lost its answer leaves the outbox at the next pull).
+  // Kept until the outbox changes (forgetUnsent) or the log moves: every read asks, and an import's batch is 500 changes.
   unsent(): Pending[] {
     if (this.raw) return [];
-    return this.pending().filter((p) => !this.db.selectValue("select 1 from changes where change_id = ?", [p.change_id]));
+    if (this.unsentMemo?.at === this.appliedSeq) return this.unsentMemo.list;
+    const list = this.pending().filter((p) => !this.db.selectValue("select 1 from changes where change_id = ?", [p.change_id]));
+    this.unsentMemo = { at: this.appliedSeq, list };
+    return list;
+  }
+
+  forgetUnsent(): void {
+    this.unsentMemo = null;
   }
 
   // Who last set a field, and when: its change's own time, as the author's device gave it.
@@ -443,6 +453,8 @@ export class Workspace {
       holds: (account) => [...this.holdings().entries()].some(([k, n]) => n !== 0 && k.startsWith(wire.hex(account))),
       headNamed: (head) => ["transfer", "held"].some((t) => this.entities(t).some((x) => x.fields.head !== undefined && wire.equal(x.fields.head as Bytes, head))),
       emiFor: (loan, due) => this.entities("emi").find((x) => x.fields.due === due && wire.equal(x.fields.loan as Bytes, loan))?.id ?? null,
+      importRec: (id) => this.entity("import", id)?.fields ?? null,
+      columnsFor: (account) => this.entities("columns").find((x) => wire.equal(x.fields.account as Bytes, account))?.id ?? null,
     };
   }
 

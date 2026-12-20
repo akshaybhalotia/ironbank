@@ -418,6 +418,18 @@ class HouseholdTests(TestCase):
             self.alerts(lambda: send(self.cj, self.joiner, "update", entity_id=profile)), [], "not an entry of theirs"
         )
 
+    def test_a_batch_alerts_each_owner_once(self):
+        """Undoing an import deletes many of someone's entries at once: one alert, not one per entry."""
+        self.admit("earner")
+        earner, entries = str(self.earner.user_id), [uuid.uuid4() for _ in range(3)]
+        for e in entries:
+            change = self.earner.change(self.ws, entity_type="spend", action="create", entity_id=e, seen_seq=self.last_seq())
+            self.assertEqual(self.append(self.ce, change).status_code, 200)
+        seen = self.last_seq()
+        deletes = [self.joiner.change(self.ws, entity_type="spend", action="delete", entity_id=e, seen_seq=seen) for e in entries]
+        sent = self.alerts(lambda: self.assertEqual(self.append(self.cj, *deletes).status_code, 200))
+        self.assertEqual(sent, [(earner, "entry-deleted")])
+
     def test_spends_refunds_and_emis_alert_whoever_added_them_and_moves_dont(self):
         """Members add spends, refunds and EMIs by hand; moves are earners' budgeting, as reconciling is (build.md, Step 3)."""
         self.admit("earner")

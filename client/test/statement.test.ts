@@ -1,0 +1,117 @@
+// Reading a bank's statement or ironbank's template (version 12).
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { currencyIn, dateFormats, findPairs, findTable, guessColumns, isTemplate, likelyDuplicate, parseCsv, parseDate, readAmount, readRows, template } from "../src/statement.ts";
+
+const BANK = `\uFEFFStatement of account,,,,,
+Account: Joint savings,,,,,
+Txn Date,Narration,Ref No.,Withdrawal Amt.,Deposit Amt.,Closing Balance
+03/12/2026,"Monthly stock-up, Big Basket",1001,"3,250.00",,"1,20,000.00"
+05/12/2026,Electricity,1002,1250,,"1,18,750.00"
+10/12/2026,"Interest ""credit""",1003,,412.00,"1,19,162.00"
+,,,,,
+Total,,,4500.00,412.00,
+`;
+
+test("a bank's CSV: lines above and below the table left out, quotes and BOM handled", () => {
+  const cells = parseCsv(BANK);
+  assert.deepEqual(cells[3], ["03/12/2026", "Monthly stock-up, Big Basket", "1001", "3,250.00", "", "1,20,000.00"]);
+  assert.equal(cells[5][1], 'Interest "credit"');
+  const t = findTable(cells)!;
+  assert.equal(t.header[0], "Txn Date");
+  assert.deepEqual(t.rows.map((r) => r.line), [4, 5, 6, 8], "the totals line is read, and skipped later");
+  assert.deepEqual(parseCsv("a;b;c\r\n1;2;3\r\n"), [["a", "b", "c"], ["1", "2", "3"]], "semicolons");
+  assert.deepEqual(parseCsv("a\tb\n1\t2"), [["a", "b"], ["1", "2"]], "tabs, no last line break");
+  assert.deepEqual(parseCsv('a,b\n"one\ntwo",2\n'), [["a", "b"], ["one\ntwo", "2"]], "a line break inside quotes");
+});
+
+test("which column is which: a first guess from the headings", () => {
+  const t = findTable(parseCsv(BANK))!;
+  assert.deepEqual(guessColumns(t.header), { amounts: "two", names: { date: "Txn Date", note: "Narration", out: "Withdrawal Amt.", in: "Deposit Amt." }, date_format: "dmy" });
+  assert.deepEqual(guessColumns(["Value Date", "Transaction Date", "Description", "Amount", "Dr / Cr", "Balance"]),
+    { amounts: "drcr", names: { date: "Transaction Date", note: "Description", amount: "Amount", drcr: "Dr / Cr" }, date_format: "dmy" });
+  assert.deepEqual(guessColumns(["Date", "Details", "Amount", "Balance"]).names, { date: "Date", note: "Details", amount: "Amount" });
+  assert.equal(guessColumns(["Date", "Debit", "Credit"]).amounts, "two");
+  assert.ok(isTemplate(["date", "amount", "note", "kind", "head"]));
+  assert.ok(!isTemplate(["Date", "Amount", "Balance"]));
+  assert.deepEqual(guessColumns(["date", "amount", "note"]), { amounts: "signed", names: { date: "date", amount: "amount", note: "note" }, date_format: "ymd" });
+});
+
+test("dates: each way of writing them; a month's name settles the order; a day over 12 settles the rest", () => {
+  assert.equal(parseDate("03/12/2026", "dmy"), "2026-12-03");
+  assert.equal(parseDate("03/12/2026", "mdy"), "2026-03-12");
+  assert.equal(parseDate("2026-12-03", "ymd"), "2026-12-03");
+  assert.equal(parseDate("2026-12-03", "dmy"), null);
+  assert.equal(parseDate("03-12-26", "dmy"), "2026-12-03", "two-digit years");
+  assert.equal(parseDate("03.12.2026 10:22:11", "dmy"), "2026-12-03", "a time left out");
+  assert.equal(parseDate("03-Dec-2026", "mdy"), "2026-12-03");
+  assert.equal(parseDate("Dec 3, 2026", "dmy"), "2026-12-03");
+  assert.equal(parseDate("31/02/2026", "dmy"), null);
+  assert.equal(parseDate("Total", "dmy"), null);
+  assert.deepEqual(dateFormats(["03/12/2026", "05/12/2026"]), { possible: ["dmy", "mdy"], example: "03/12/2026" }, "every row ambiguous: asked");
+  assert.deepEqual(dateFormats(["03/12/2026", "15/12/2026"]).possible, ["dmy"]);
+  assert.deepEqual(dateFormats(["12/15/2026"]).possible, ["mdy"]);
+  assert.deepEqual(dateFormats(["2026-12-03"]), { possible: ["ymd"], example: "2026-12-03" });
+});
+
+test("amounts as banks write them, and the currency they say", () => {
+  assert.equal(readAmount("3,250.00", 2), 325000);
+  assert.equal(readAmount("1,20,000.5", 2), 12000050);
+  assert.equal(readAmount("(1,234.50)", 2), -123450);
+  assert.equal(readAmount("1,234.50 Dr", 2), -123450);
+  assert.equal(readAmount("1,234.50 Cr", 2), 123450);
+  assert.equal(readAmount("-1234.5", 2), -123450);
+  assert.equal(readAmount("−300", 2), -30000, "a true minus sign");
+  assert.equal(readAmount("₹ 300", 2), 30000);
+  assert.equal(readAmount("Rs.300", 2), 30000);
+  assert.equal(readAmount("-$12.40", 2), -1240);
+  assert.equal(readAmount("12.345", 2), null, "more places than the currency has");
+  assert.equal(readAmount("12.300", 2), 1230);
+  assert.equal(readAmount("", 2), null);
+  assert.equal(readAmount("abc", 2), null);
+  assert.equal(currencyIn(["$12.40", "3.00"]), "USD");
+  assert.equal(currencyIn(["Rs. 300"]), "INR");
+  assert.equal(currencyIn(["300.00"]), null);
+});
+
+test("rows read with an account's columns; lines that aren't entries skipped", () => {
+  const t = findTable(parseCsv(BANK))!;
+  const { rows, skipped } = readRows(t, guessColumns(t.header), 2);
+  assert.deepEqual(rows, [
+    { line: 4, date: "2026-12-03", amount: -325000, note: "Monthly stock-up, Big Basket" },
+    { line: 5, date: "2026-12-05", amount: -125000, note: "Electricity" },
+    { line: 6, date: "2026-12-10", amount: 41200, note: 'Interest "credit"' },
+  ]);
+  assert.deepEqual(skipped, [8]);
+  const drcr = findTable(parseCsv("Date,Description,Amount,Dr/Cr\n03-Dec-2026,Rent,15000,DR\n04-Dec-2026,Refund,500,CR\n"))!;
+  assert.deepEqual(readRows(drcr, guessColumns(drcr.header), 2).rows.map((r) => r.amount), [-1500000, 50000]);
+});
+
+test("the template: a sample row of each kind, an account column for several accounts, read back as it was written", () => {
+  const one = template(["Joint savings"]);
+  assert.equal(one.split("\r\n")[0], "date,amount,note,kind,head");
+  const many = template(["Joint savings", "Home card"]);
+  assert.equal(many.split("\r\n")[0], "date,amount,note,kind,head,account");
+  const t = findTable(parseCsv(many))!;
+  const { rows } = readRows(t, guessColumns(t.header), 2);
+  assert.deepEqual(rows.map((r) => [r.kind, r.amount, r.head ?? null, r.account]), [
+    ["spend", -325000, "Groceries", "Joint savings"], ["refund", 45000, "Home things", "Joint savings"], ["income", 8500000, null, "Joint savings"],
+    ["transfer", -1240000, null, "Joint savings"], ["transfer", 1240000, null, "Home card"],
+  ]);
+});
+
+test("likely duplicates and the two halves of a transfer", () => {
+  const r = (line: number, account: string, amount: number, date: string, kind?: string) => ({ line, account, amount, date, note: "", ...(kind ? { kind } : {}) });
+  const known = [
+    { id: "e1", type: "spend", account: "sav", amount: -125000, date: "2026-12-05" },
+    { id: "e2", type: "spend", account: "card", amount: -1240000, date: "2026-12-30", waiting: true },
+    { id: "e3", type: "spend", account: "card", amount: -999, date: "2026-12-08" },
+  ];
+  assert.deepEqual(likelyDuplicate(r(5, "sav", -125000, "2026-12-07"), known, []), { id: "e1", date: "2026-12-05", amount: -125000 });
+  assert.equal(likelyDuplicate(r(5, "sav", -125000, "2026-12-09"), known, []), null, "over 3 days apart");
+  assert.equal(likelyDuplicate(r(5, "card", -125000, "2026-12-05"), known, []), null, "another account");
+  assert.deepEqual(likelyDuplicate(r(9, "sav", -500, "2026-12-05"), [], [r(4, "sav", -500, "2026-12-04")]), { line: 4, date: "2026-12-04", amount: -500 }, "the file's own earlier row");
+  const rows = [r(1, "sav", -1240000, "2026-12-08"), r(2, "card", 1240000, "2026-12-10"), r(3, "sav", 1240000, "2026-12-28"), r(4, "sav", -500, "2026-12-08", "spend")];
+  assert.deepEqual(findPairs(rows, known), [{ out: 0, in: 1 }, { row: 2, known: "e2" }]);
+  assert.deepEqual(findPairs([r(1, "sav", 999, "2026-12-08")], known), [], "a changed entry isn't offered");
+});

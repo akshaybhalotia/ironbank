@@ -120,6 +120,11 @@ export const DEVICE_SCHEMA = [
   `create table reconcile_drafts (workspace_id blob not null, account_id blob not null, data text not null, primary key (workspace_id, account_id));`,
   // The push subscription last sent, and when, so opening the app doesn't send it each time.
   `create table push_sent (id integer primary key check (id = 1), subscription text not null, at integer not null);`,
+  // An import's or an undo's changes not yet in the outbox (PR 7): sent 500 at a time; kept, so Resume carries on.
+  `create table import_queue (
+     workspace_id blob not null, import_id blob not null, n integer not null, entity_type text not null, entity_id blob not null,
+     action text not null, payload blob not null, primary key (workspace_id, import_id, n)
+   );`,
 ];
 
 export const WORKSPACE_SCHEMA = [
