@@ -233,6 +233,8 @@ def scenarios():
     log.change(joiner, action="restore", note="a spender restores a spend: the create scope (version 15)")
     log.change(joiner, "not_allowed", entity_type="income", action="restore", note="nor restore income it can't add")
     log.change(joiner, "malformed", action="undelete", note="no other action")
+    log.change(joiner, entity_type="debt", note="a spender records a debt (version 16)")
+    log.change(joiner, entity_type="settle", note="and a settling")
     log.control(joiner, "invite", "earners_only", invite_id=b"\2" * 16, role="viewer", expires=1, invite_pk=b"\0" * 32)
     log.control(earner, "role", member=joiner.user_id, role="viewer")
     log.change(joiner, "not_allowed", note="now a viewer: no writes")

@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Debts between members:** in a household, "Paid for someone" records what one member paid for another, split evenly or by amounts. Home's Books shows what each pair owes, per currency, with each debt and settling; Settle up pays it back by transfer or outside ironbank, part-payments included; settled debts are stamped, and All square shows when everyone's even. Whoever a debt names is told.
   - **History and restoring:** every change to an entry, a budget head or a group, oldest first, with who made it, when, and what it changed from and to, named as things were called then; an account's renames, closing and reopening, to read. A deleted entry, budget head or group comes back with Restore, from its row in the Log, checked as anything new is; whoever added it is told when someone else restores it.
   - **Tidier, from the third review:** rules the screens and the engine each wrote their own way now come from one place. Fixed along the way:
     - editing a target says what each month will get;

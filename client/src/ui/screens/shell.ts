@@ -37,7 +37,7 @@ const ROUTES: [RegExp, Screen][] = [
   [/^\/budget\/[0-9a-f]{32}$/, { title: "Budget", render: headPage }],
   [/^\/books\/[0-9a-f]{32}\/reconcile$/, { title: "Reconcile", render: reconcile }],
   [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],
-  [/^\/history\/(spend|refund|transfer|income|emi|head|group|account)\/[0-9a-f]{32}$/, { title: "History", render: history }],
+  [/^\/history\/(spend|refund|transfer|income|emi|head|group|account|debt|settle)\/[0-9a-f]{32}$/, { title: "History", render: history }],
   [/^\/notifications$/, { title: "Notifications", render: notifications }],
   [/^\/settings$/, { title: "Settings", render: settings }],
   [/^\/settings\/devices$/, { title: "Signed-in devices", render: devices }],

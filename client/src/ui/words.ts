@@ -54,10 +54,10 @@ export const initial = (name: string): string => name.trim().charAt(0).toUpperCa
 
 export const PRESETS: Record<string, string> = {
   earner: "Everything, including members, roles and income",
-  spender: "Adds, edits and deletes spends, refunds, transfers and EMIs, and imports them",
+  spender: "Adds, edits and deletes spends, refunds, transfers and EMIs, and imports them; records and settles debts between members",
   viewer: "Sees everything, changes nothing",
 };
-export const KINDS: [entity: string, label: string][] = [["spend", "Spends"], ["refund", "Refunds"], ["transfer", "Transfers"], ["emi", "EMIs"]];
+export const KINDS: [entity: string, label: string][] = [["spend", "Spends"], ["refund", "Refunds"], ["transfer", "Transfers"], ["emi", "EMIs"], ["debt", "Debts"], ["settle", "Settlings"]];
 export const ACTIONS: [action: string, label: string][] = [["create", "Add"], ["update", "Edit"], ["delete", "Delete"]];
 
 export const isPreset = (role: string): boolean => Object.hasOwn(PRESETS, role);
@@ -203,6 +203,8 @@ export function noteRow(n: Json, household: string): NoteRow {
         head: y.head ?? undefined, side: y.side, other: y.other ?? undefined });
       return { what, meta: `${n.entry?.date ? `${isoDay(n.entry.date)}. ` : ""}In ${household}`, path: `/books/${y.id}`, label: "Books", personal: true };
     }
+    case "debt": // a debt or settling that names you (step 4, part 2; 9a)
+      return { what: n.text ?? `${n.byName ?? "Someone"} recorded a debt with you`, meta: `In ${household}.`, path: "/books", label: "Books" };
     case "server-problem":
       return { what: `The server stored ${n.count === 1 ? "a change" : `${n.count} changes`} to ${household} that ${n.count === 1 ? "doesn't" : "don't"} check out`, meta: "", path: "/workspace", label: "Details" };
     default:

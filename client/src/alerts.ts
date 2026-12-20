@@ -21,3 +21,22 @@ export function paidFromText(p: PaidFrom): string {
   if (p.action !== "create") return `${p.by} ${verb} ${head}, ${refund ? "refunded to" : "paid from"} ${p.yours}`;
   return refund ? `${p.by} put ${p.amount} back on ${p.yours}, a refund for ${head}` : `${p.by} paid ${p.amount} for ${head} from ${p.yours}`;
 }
+
+// What a member is told about a debt or settling that names them (build.md, Step 4, Debts; answer 9a), from their own
+// device's copy: "Partner paid ₹750.00 for you", "Partner settled ₹1,250.00 with you".
+export type DebtNews = {
+  by: string; type: string; action: string; amount: string;
+  other: string; // the other person it names
+  you: "paid" | "owe"; // a debt: you paid, or you owe; a settling: you paid it, or were paid
+};
+
+export function debtText(p: DebtNews): string {
+  const debt = p.type === "debt";
+  if (p.action !== "create") {
+    const verb = p.action === "delete" ? "deleted" : p.action === "restore" ? "restored" : "changed";
+    return `${p.by} ${verb} ${debt ? "a debt" : "a settling"} of ${p.amount} between you and ${p.other}`;
+  }
+  const whom = p.by === p.other ? "them" : p.other; // "Partner recorded that you paid ₹750.00 for them"
+  if (debt) return p.you === "owe" ? `${p.other} paid ${p.amount} for you` : `${p.by} recorded that you paid ${p.amount} for ${whom}`;
+  return p.you === "owe" ? `${p.other} settled ${p.amount} with you` : `${p.by} recorded that you settled ${p.amount} with ${whom}`;
+}

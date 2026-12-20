@@ -50,7 +50,7 @@ export const signControl = (body: Bytes, sk: Bytes): Entry & { kind: "control" }
 export type Attention = { seq: number; code: string; entityType: string; entityId: Bytes; action: string; payload: Bytes | null; clientTime: number };
 
 // An accepted change by someone else to an entry this user added.
-export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number; paidFrom?: boolean };
+export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number; paidFrom?: boolean; debt?: boolean };
 
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
 
@@ -199,6 +199,11 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   // deleted a spend or refund on an account of theirs (version 9; answers 10b, 15c).
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
     const type = env.entity_type as string;
+    if ((type === "debt" || type === "settle") && !wire.equal(env.author as Bytes, me.userId)) { // version 16: one that names you (9a)
+      const x = this.fieldsAt(type, env.entity_id as Bytes, env.action === "delete" ? seq - 1 : seq).fields;
+      const named = [x.paid_by, x.paid_for, x.paid_to].some((u) => u instanceof Uint8Array && wire.equal(u, me.userId));
+      return named ? { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number, debt: true } : null;
+    }
     if (!ALERTED_ENTRY_TYPES.includes(type) || wire.equal(env.author as Bytes, me.userId)) return null;
     if (MEMBER_ACCOUNT_TYPES.includes(type)) { // transfers too (answer 23b)
       const x = this.fieldsAt(type, env.entity_id as Bytes, env.action === "delete" ? seq - 1 : seq).fields;
@@ -323,7 +328,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     const type = env.entity_type as string;
     const entityId = env.entity_id as Bytes;
     const existing = this.existing(type, entityId);
-    const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, existing, env.rules as number, this.context());
+    const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, existing, env.rules as number, this.context(env.author as Bytes));
     if (problem) return record(problem, env, plain);
 
     this.gen++; // what entities() kept is out of date
@@ -449,7 +454,8 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   }
 
   // ponytail: every question reads all live entries; a running total per account if workspaces grow large.
-  context(): Context {
+  // author: who wrote the change being checked (version 16's debts), when known.
+  context(author: Bytes | null = null): Context {
     let live: ReturnType<Workspace["liveEntries"]> | null = null; // once per context: each change gets a new one
     let named: Bytes[] | null = null; // the budget heads live spends, refunds and moves name
     const used = () => (named ??= [...(live ??= this.liveEntries()), ...this.entities("move").map((e) => ({ type: "move", ...e }))]
@@ -487,6 +493,9 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       emiFor: (loan, due) => this.entities("emi").find((x) => x.fields.due === due && wire.equal(x.fields.loan as Bytes, loan))?.id ?? null,
       importRec: (id) => this.entity("import", id)?.fields ?? null,
       columnsFor: (account) => this.entities("columns").find((x) => wire.equal(x.fields.account as Bytes, account))?.id ?? null,
+      author,
+      isEarner: (u) => rules.isEarner(this.state, wire.hex(u)),
+      settles: (t) => this.entities("settle").some((x) => x.fields.transfer instanceof Uint8Array && wire.equal(x.fields.transfer, t)),
     };
   }
 

@@ -8,6 +8,7 @@ import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, ty
 import { LOAN_TYPES, NOTE_MAX, needsMain, needsSecond } from "../../content.ts";
 import { moveSheet, spendSheet } from "./budget.ts";
 import { emiSheet } from "./emis.ts";
+import { debtSheet } from "./debts.ts";
 import { historyLink } from "./history.ts";
 
 // What this user's role lets them write here.
@@ -36,6 +37,8 @@ export function addList(app: App, addAccount: () => void, account?: Json): void 
         <span><span class="what">Move between budget heads</span><span class="meta">Give a head more, or take some back</span></span><span></span></button>` : nothing}
       ${may(app, "transfer") ? html`<button class="item" @click=${() => entrySheet(app, "transfer", undefined, account)}><span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
         <span><span class="what">Transfer</span><span class="meta">Between two of ${wsName(app.workspace)}'s accounts: paying the card, cash from an ATM</span></span><span></span></button>` : nothing}
+      ${may(app, "debt") && !account && app.workspace?.kind === "household" ? html`<button class="item" @click=${() => void debtSheet(app)}><span class="ico neutral"><ib-icon name="cash"></ib-icon></span>
+        <span><span class="what">Paid for someone</span><span class="meta">One of you paid for another, outside the budget: a haircut, tickets, money lent</span></span><span></span></button>` : nothing}
       ${may(app, "income") ? html`<button class="item" @click=${() => entrySheet(app, "income", undefined, account)}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>
         <span><span class="what">Income</span><span class="meta">Salary, interest the bank credited, or a gain when an investment pays out</span></span><span></span></button>` : nothing}
       ${may(app, "account") && !account ? html`<button class="item" @click=${() => addAccount()}><span class="ico neutral"><ib-icon name="bank"></ib-icon></span>

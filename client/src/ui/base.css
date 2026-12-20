@@ -219,6 +219,15 @@ a.entry { color: inherit; text-decoration: none; }
 .chips input:focus-visible + span { outline: 2px solid var(--acc); outline-offset: 2px; }
 .own-side { margin-top: 12px; }
 
+/* debts between members: what a pair owes, with Settle up; a split's parts before saving */
+.owe { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-top: 16px; background: var(--acc-soft); border-radius: 20px; padding: 14px 16px; }
+.owe p { margin: 0; font-size: 15px; }
+.owe.square { background: var(--soft); }
+.split { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.split div { flex: 1; min-width: 120px; background: var(--sheet); box-shadow: var(--lift); border-radius: 16px; padding: 10px 12px; font-size: 14px; }
+.split .amt { display: block; text-align: left; font-size: 16px; margin-top: 2px; }
+.log-row .settled { position: static; display: inline-block; margin-left: 8px; font-size: 12px; padding: 2px 8px 1px; border-width: 2px; transform: rotate(-4deg); }
+
 /* search: a field, and matches underlined in the accent */
 .search { display: flex; align-items: center; gap: 8px; margin-top: 14px; padding: 9px 14px; border-radius: var(--r-pill); background: var(--sheet); box-shadow: 0 0 0 1px var(--line); }
 .search:focus-within { box-shadow: 0 0 0 2px var(--acc); }

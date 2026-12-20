@@ -14,6 +14,7 @@ const NO_CONTEXT: Context = {
   account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null, members: () => [], workspace: () => null,
   group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false, leftover: () => false,
   homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false, emiFor: () => null, importRec: () => null, columnsFor: () => null,
+  author: null, isEarner: () => false, settles: () => false,
 };
 const check = (type: string, action: string, payload: Fields, existing: Existing = none, rules = RULES_VERSION) =>
   contentProblem(WS, type, type === "workspace" ? WS : ID, action, payload, existing, rules, NO_CONTEXT);
@@ -127,6 +128,9 @@ function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = H
     emiFor: (loan, due) => (loan[0] === 25 && due === "2026-11-05" ? acct(60) : null),
     importRec: (id) => IMPORTS.get(id[0]) ?? null,
     columnsFor: (a) => (a[0] === 24 ? acct(71) : null),
+    author: null,
+    isEarner: () => false,
+    settles: () => false,
   };
 }
 // Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
@@ -942,4 +946,50 @@ test("restoring (version 15): a deleted record comes back as it was, checked as 
   assert.equal(v3("head", "restore", { from: "2027-01-01" }, gone(target)), "bad_field", "a target whose month would be before its new first");
   const answered = { ...target, by: "2027-06-30", choices: [{ month: "2026-12-01", choice: "pause" }] };
   assert.equal(v3("head", "restore", { from: "2027-01-01" }, gone(answered)), null, "its answers were checked when they came");
+});
+
+// --- version 16: debts between members, and settling them -----------------------------------------------------
+
+test("a debt (16): two current members, recorded by whoever writes it; its parties, its recorder or an earner change it", () => {
+  const as = (author: Uint8Array | null, earner = false) => ({ ...ctx(), author, isEarner: (u: Uint8Array) => earner && !!author && u[0] === author[0] });
+  const d: Fields = { paid_by: PARTNER, paid_for: ME, amount: 75000, currency: "INR", minor: 2, date: "2026-12-03", note: "Concert tickets", recorded_by: PARTNER };
+  assert.equal(v3("debt", "create", d, none, as(PARTNER)), null);
+  assert.equal(v3("debt", "create", d, none, as(PARTNER), 15), "unknown_entity_type");
+  assert.equal(v3("debt", "create", d, none, as(ME)), "bad_field", "recorded by whoever writes it");
+  assert.equal(v3("debt", "create", { ...d, recorded_by: ME }, none, as(ME)), null, "either of them may record it");
+  assert.equal(v3("debt", "create", { ...d, paid_for: PARTNER }, none, as(PARTNER)), "same_member");
+  assert.equal(v3("debt", "create", { ...d, paid_for: LEFT }, none, as(PARTNER)), "not_member", "not someone who's left (7a)");
+  const third = acct(13);
+  const three = { ...as(third), isMember: (u: Uint8Array) => [ME[0], PARTNER[0], third[0]].includes(u[0]) };
+  assert.equal(v3("debt", "create", { ...d, recorded_by: third }, none, three), null, "anyone may record one between any two members (10a)");
+  assert.equal(v3("debt", "update", { amount: 1 }, whole({ ...d, recorded_by: acct(14) }), three), "not_allowed", "but only its people, its recorder or an earner change it");
+  const { recorded_by: _, ...unrecorded } = d;
+  assert.equal(v3("debt", "create", unrecorded, none, as(PARTNER)), "missing_field");
+  assert.equal(v3("debt", "update", { amount: 80000 }, whole(d), as(ME)), null, "the one who owes may change it (5a)");
+  assert.equal(v3("debt", "update", { paid_for: LEFT }, whole(d), as(ME)), "fixed_field", "its people don't change");
+  assert.equal(v3("debt", "delete", {}, whole({ ...d, paid_for: LEFT }), as(ME)), "not_allowed", "nobody it names");
+  assert.equal(v3("debt", "delete", {}, whole({ ...d, paid_for: LEFT }), as(ME, true)), null, "an earner may");
+  assert.equal(v3("debt", "restore", {}, { exists: true, deleted: true, fields: d }, as(ME)), null, "a restore keeps who recorded it (8a)");
+});
+
+test("a settling (16): by one of its two or an earner, and as much as the transfer it names moved, in its currency", () => {
+  const as = (author: Uint8Array, earner = false) => ({ ...ctx(), author, isEarner: () => earner });
+  const s: Fields = { paid_by: ME, paid_to: PARTNER, amount: 150000, currency: "INR", minor: 2, date: "2026-12-13", recorded_by: ME };
+  assert.equal(v3("settle", "create", s, none, as(ME)), null, "outside ironbank");
+  assert.equal(v3("settle", "create", { ...s, paid_to: LEFT }, none, as(ME)), null, "with someone who's left, too (7a)");
+  assert.equal(v3("settle", "create", { ...s, paid_by: PARTNER, paid_to: LEFT, recorded_by: ME }, none, as(ME)), "not_allowed", "not for others (4a)");
+  assert.equal(v3("settle", "create", { ...s, paid_by: PARTNER, paid_to: LEFT, recorded_by: ME }, none, as(ME, true)), null, "an earner may");
+  assert.equal(v3("settle", "create", { ...s, transfer: acct(8) }, none, as(ME)), null, "the transfer from savings to cash");
+  assert.equal(v3("settle", "create", { ...s, transfer: acct(8), amount: 1 }, none, as(ME)), "bad_field", "as much as it moved");
+  assert.equal(v3("settle", "create", { ...s, transfer: acct(8), currency: "USD" }, none, as(ME)), "bad_field");
+  assert.equal(v3("settle", "create", { ...s, transfer: acct(9) }, none, as(ME)), "no_transfer", "income isn't a transfer");
+});
+
+test("a transfer a settling names (16) keeps its money and accounts until the settling goes", () => {
+  const named = { ...ctx(), settles: (t: Uint8Array) => t[0] === 8 };
+  const t = ENTRIES.get(8)!.fields;
+  assert.equal(v3("transfer", "delete", {}, whole(t), named, RULES_VERSION, "08".repeat(16)), "settles_debt");
+  assert.equal(v3("transfer", "update", { amount: 1 }, whole(t), named, RULES_VERSION, "08".repeat(16)), "settles_debt");
+  assert.equal(v3("transfer", "update", { note: "Paid back" }, whole(t), named, RULES_VERSION, "08".repeat(16)), null, "its note may change");
+  assert.equal(v3("transfer", "delete", {}, whole(t), named, 15, "08".repeat(16)), "settles_debt", "whatever version the change carries");
 });

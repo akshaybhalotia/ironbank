@@ -6,7 +6,7 @@ import * as wire from "./wire.ts";
 
 type Bytes = Uint8Array;
 
-const SPENDER_SCOPES = [...["spend", "refund", "transfer", "emi"].flatMap((e) => ["create", "update", "delete"].map((a) => `${e}:${a}`)),
+const SPENDER_SCOPES = [...["spend", "refund", "transfer", "emi", "debt", "settle"].flatMap((e) => ["create", "update", "delete"].map((a) => `${e}:${a}`)),
   "import:create", "columns:create", "columns:update"]; // version 12: importing; undoing one is an earner's
 export const ROLE_PRESETS = new Map<string, Set<string>>([
   ["viewer", new Set()],

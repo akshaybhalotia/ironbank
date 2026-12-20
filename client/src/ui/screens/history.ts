@@ -11,13 +11,14 @@ import { RESTORABLE } from "../../content.ts";
 const KIND: Record<string, [word: string, back: string, label: string]> = {
   spend: ["spend", "/", "Log"], refund: ["refund", "/", "Log"], transfer: ["transfer", "/", "Log"], income: ["income entry", "/", "Log"],
   emi: ["EMI", "/", "Log"], head: ["budget head", "/budget", "Budget"], group: ["group", "/budget", "Budget"], account: ["account", "/books", "Books"],
+  debt: ["debt", "/books", "Books"], settle: ["settling", "/books", "Books"],
 };
 
 const LABEL: Record<string, string> = {
   account: "Account", from: "From", to: "To", head: "Budget head", amount: "Amount", amount_to: "Amount received", amount_head: "Amount in the budget head",
   amount_main: "Amount in the main currency", date: "Date", note: "Note", kind: "Kind", whose: "Whose", name: "Name", group: "Group", colour: "Colour",
   every: "Every", target: "Target", by: "By", refill: "Refill", principal: "Principal", closed: "Closed", opening: "Opening balance", currency: "Currency",
-  shares: "Shares", choices: "Target's choices", terms: "Terms", loan: "Loan", type: "Type",
+  shares: "Shares", choices: "Target's choices", terms: "Terms", loan: "Loan", type: "Type", paid_by: "Paid by", paid_for: "Paid for", paid_to: "Paid to",
 };
 const label = (k: string) => LABEL[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, " ");
 // A head's from and by, and an entry's date, are days.
@@ -31,6 +32,8 @@ function summary(type: string, fields: Json[]): string {
   if (type === "refund" || type === "income") return [f.amount, f.account && `into ${f.account}`, f.head && `for ${f.head}`].filter(Boolean).join(", ").replace(", into", " into");
   if (type === "transfer") return [f.amount, f.from && `from ${f.from}`, f.to && `to ${f.to}`].filter(Boolean).join(" ");
   if (type === "head") return [f.name, f.amount, f.group && `in ${f.group}`].filter(Boolean).join(", ");
+  if (type === "debt") return `${f.amount}, paid by ${f.paid_by} for ${f.paid_for}${f.note ? `: ${f.note}` : ""}`;
+  if (type === "settle") return `${f.amount}, paid by ${f.paid_by} to ${f.paid_to}`;
   return f.name ?? "";
 }
 

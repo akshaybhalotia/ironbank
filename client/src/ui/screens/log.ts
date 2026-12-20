@@ -14,11 +14,12 @@ import { termsChange } from "./loans.ts";
 import { emiSheet } from "./emis.ts";
 import { importNotice, importTitle, importing, undoSheet } from "./imports.ts";
 import { RESTORABLE } from "../../content.ts";
+import { debtWords } from "./debts.ts";
 
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
   ["", "All kinds", []], ["spend", "Spends", ["spend"]], ["refund", "Refunds", ["refund"]], ["move", "Moves", ["move"]], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["emi", "EMIs", ["emi"]], ["correction", "Corrections", ["correction"]], ["import", "Imports", ["import"]],
-  ["account", "Accounts", ["account", "workspace", "reconcile", "shared", "leftover"]], ["member", "Members", ["member"]],
+  ["account", "Accounts", ["account", "workspace", "reconcile", "shared", "leftover"]], ["member", "Members", ["member"]], ["debt", "Debts", ["debt", "settle"]],
 ];
 
 async function load(app: App): Promise<void> {
@@ -124,6 +125,7 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
       ? () => void undoSheet(app, r.id, r.fields.rows)
     : r.type === "move" && r.action === "create" && !r.gone && !r.unsent ? () => void moveSheet(app, { ...r.fields, id: r.id, by: r.by, at: r.at, byName: names[r.by]?.name })
     : r.action === "delete" && RESTORABLE.includes(r.type) && !r.unsent ? () => app.go(`/history/${r.type}/${r.id}`) // its history, ending in Restore
+    : (r.type === "debt" || r.type === "settle") && !r.gone ? () => app.go("/books") // Between members
     : null;
   const inner = html`<span class="face ${r.by === me ? "me" : ""}">${initial(face)}</span>
     <span><span class="what">${dot ? html`<i class="nd" aria-label="New"></i>` : nothing}${marked(w.title, q)}${r.type === "spend" && r.action === "create" && r.id === app.view.stickers?.firstEntry ? sticker("first_entry", `entry-${r.id}`, "coin") : nothing}</span>${tagged ? html`<span class="tag">Username</span>` : nothing}
@@ -207,6 +209,14 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
   } else if (r.type === "group") {
     out.title = f.name;
     out.meta = r.action === "create" ? `Group, added by ${by}` : r.action === "delete" ? `Group, deleted by ${by}${restore}` : r.action === "restore" ? `Group, restored by ${by}` : `Group, changed by ${by}`;
+  } else if (r.type === "debt" || r.type === "settle") { // between members (step 4, part 2); a batch is one row (1a)
+    const w = debtWords(r, who, by);
+    const cur = { currency: f.currency, minor: f.minor };
+    out.title = w.title;
+    out.meta = w.meta + dated + restore;
+    out.amount = money(r.total ?? f.amount, cur);
+    out.cls = r.action === "delete" ? "gone-amt" : "";
+    out.note = "";
   } else if (r.type === "over") {
     const h = heads.get(f.head);
     out.title = headName(f.head);
