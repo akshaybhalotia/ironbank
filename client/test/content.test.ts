@@ -1,7 +1,7 @@
 // Content rules (rule 4): each change judged by the rules version it carries.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GROUP_COLOURS, HOME_KIND, RULES_VERSION, contentProblem, effects, emiInterest, headEffects, heldEffects, type Context, type Existing } from "../src/content.ts";
+import { GROUP_COLOURS, HOME_KIND, RULES_VERSION, contentProblem, effects, emiInterest, foldHoldings, headEffects, heldEffects, type Context, type Existing } from "../src/content.ts";
 import type { Fields } from "../src/wire.ts";
 import { GROUPS as COLOUR_NAMES } from "../src/ui/colours.ts";
 
@@ -93,6 +93,7 @@ const ACCOUNTS = new Map<number, { fields: Fields; deleted: boolean }>([
   [25, { fields: { ...account, name: "Car loan", type: "loan_taken", opening: -60000000, principal: 60000000, first_emi: "2026-01-05", terms: [{}] }, deleted: false }],
   [26, { fields: { ...account, name: "Cousin", type: "loan_given", opening: 6000000, lent_to: "Cousin", principal: 6000000, first_emi: "2026-01-10", terms: [{}] }, deleted: false }],
   [27, { fields: { ...account, name: "Bike loan", type: "loan_taken", opening: -20000000, principal: 20000000, terms: [] }, deleted: false }],
+  [29, { fields: { ...account, name: "Overdraft", type: "own", own_type: "Overdraft", owed: true, opening: 0 }, deleted: false }],
   [28, { fields: { ...account, name: "Friend abroad", type: "loan_given", currency: "USD", opening: 500000, principal: 500000, first_emi: "2026-01-10", terms: [{}] }, deleted: false }],
 ]);
 // entries: [account, amount, date] already on the books.
@@ -115,7 +116,7 @@ function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = H
     homeHead: (household, currency) => (household[0] === 30 && currency === "INR" ? acct(54) : null),
     share: (head, month) => head[0] === 54 && month === "2026-11-01",
     held: () => false,
-    holds: () => false,
+    holds: (_a: Uint8Array, _r: number) => false,
     headNamed: () => false,
     emiFor: (loan, due) => (loan[0] === 25 && due === "2026-11-05" ? acct(60) : null),
     importRec: (id) => IMPORTS.get(id[0]) ?? null,
@@ -887,4 +888,29 @@ test("the stickers switch: the user's own, on their personal workspace's record,
   assert.equal(v3("workspace", "update", { stickers: "off" }, personal, ctx(), 13, WS), "bad_field");
   assert.equal(v3("workspace", "update", { stickers: false }, personal, ctx(), 12, WS), "bad_field", "an older app's");
   assert.equal(v3("workspace", "update", { stickers: false }, whole({ name: "Home", currency: "INR" }), ctx(), 13, WS), "bad_field", "not a household's");
+});
+
+test("version 14: a leftover's account owes nothing; a bank's files can mark decimals with a comma (review C.1.5, A.14)", () => {
+  const nov: Fields = { month: "2026-12-01", account: acct(29) };
+  assert.equal(v3("leftover", "create", nov), "bad_field", "an account marked owed");
+  assert.equal(v3("leftover", "create", nov, none, ctx(), 13), null, "allowed before version 14");
+  const cols: Fields = { account: SAV, amounts: "signed", names: { date: "Datum", amount: "Betrag" }, date_format: "dmy" };
+  assert.equal(v3("columns", "create", { ...cols, decimal: "comma" }), null);
+  assert.equal(v3("columns", "create", { ...cols, decimal: "," }), "bad_field");
+  assert.equal(v3("columns", "create", { ...cols, decimal: "comma" }, none, ctx(), 13), "bad_field", "an older app's");
+});
+
+test("version 14: what long-term money accounts hold, same-day entries in log order (review A.4)", () => {
+  const HEAD = acct(40);
+  const heads = new Map([[40, { kind: "target", currency: "INR" } as Fields]]);
+  const account = (id: Uint8Array) => ACCOUNTS.get(id[0])?.fields;
+  const head = (id: Uint8Array) => heads.get(id[0]);
+  const items: { type: string; fields: Fields; seq: number }[] = [
+    { type: "held", fields: { head: HEAD, account: SAV, amount: 10000 }, seq: 1 },
+    { type: "transfer", fields: { head: HEAD, from: SAV, to: CASH, amount: 15000, date: "2026-12-05" }, seq: 3 },
+    { type: "refund", fields: { head: HEAD, account: SAV, amount: 5000, date: "2026-12-05" }, seq: 2 },
+  ];
+  const held = (rules: number) => foldHoldings(items, account, head, rules).get(Array.from(SAV, (x) => x.toString(16).padStart(2, "0")).join("") + "28".repeat(16));
+  assert.equal(held(14), 0, "the refund (seq 2) first: 150 held, all of it moved");
+  assert.equal(held(13), 5000, "before version 14, transfers before refunds on a day");
 });

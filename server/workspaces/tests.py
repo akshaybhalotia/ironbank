@@ -482,7 +482,7 @@ ws, entries, start_at = uuid.UUID(sys.argv[2]), json.loads(sys.argv[3]), float(s
 time.sleep(max(0, start_at - time.time()))  # both writers start together
 for e in entries:
     log.append(ws, [log.Incoming("change", wire.b64d(e["envelope"]), wire.b64d(e["signature"]),
-                                 wire.b64d(e["nonce"]), wire.b64d(e["ciphertext"]))])
+                                 wire.b64d(e["nonce"]), wire.b64d(e["ciphertext"]))], reauthed=True)
     time.sleep(0.01)  # requests arrive spread out; a tight loop would hog SQLite's lock (its busy handler backs off)
 """
 

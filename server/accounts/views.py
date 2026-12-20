@@ -8,6 +8,7 @@ import uuid
 from django.conf import settings
 from django.contrib.auth import login, logout, update_session_auth_hash
 from django.contrib.auth.hashers import make_password
+from django.core.cache import cache
 from django.db import IntegrityError, transaction
 from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
@@ -148,7 +149,7 @@ def signup(request):
         first = not User.objects.exists()
         if not first and not ServerSettings.signups_open():
             raise ApiError(403, "signups_closed", "Sign-up is closed on this server. Ask its admin to open it.")
-        if User.objects.filter(username=username).exists():
+        if User.objects.filter(username=username).exists():  # told only after the slow hash, 10 an hour (review B.1.3)
             raise ApiError(409, "username_taken", "That username is taken.")
         user = User(
             id=field(d, "user_id", uuid.UUID),
@@ -170,7 +171,8 @@ def signup(request):
         except wire.WireError as e:
             raise ApiError(400, "bad_personal_workspace", "The personal workspace's entries are malformed.") from e
         try:
-            wslog.append(ws_id, entries, [(0, user.id, wrapped)], create="personal", requester=user.id)
+            # Signing up: the password was just given.
+            wslog.append(ws_id, entries, [(0, user.id, wrapped)], create="personal", requester=user.id, reauthed=True)
         except wslog.Rejected as e:
             raise e.api_error() from e
     _sign_in(request, user, dev)
@@ -198,6 +200,9 @@ def _check_personal_entries(user: User, device: Device, entries):
         raise ApiError(400, "bad_personal_workspace", "The device entry must describe this device.")
 
 
+SIGNIN_USER_LIMIT = 100  # wrong passwords per username an hour
+
+
 @api(methods=("POST",), auth=False)
 def signin(request):
     d = request.data
@@ -207,17 +212,26 @@ def signin(request):
     # Per username and address, so nobody can lock someone else out; the looser per-username limit still slows
     # guessing spread across addresses.
     rate_limit("signin-user-ip", f"{username}|{ip}", limit=10, window_seconds=900)
-    rate_limit("signin-user", username, limit=100, window_seconds=3600)
     auth_key = key32(d, "auth_key")
     user = User.objects.filter(username=username).first()
+    # The per-username limit counts wrong passwords only, and devices this account already has get past it, so guessing
+    # from elsewhere can't keep its owner out (review B.1.3).
+    device = _device(d)
+    known = bool(user) and Device.objects.filter(id=device["id"], user=user, revoked_at__isnull=True).exists()
+    if not known and cache.get(f"rl:signin-user:{username}", 0) >= SIGNIN_USER_LIMIT:
+        raise ApiError(429, "too_many_attempts", "Too many attempts. Wait a few minutes and try again.")
     if user and user.has_password:
         ok = user.check_password(wire.b64e(auth_key))
     else:
         User().set_password(wire.b64e(auth_key))  # same hashing cost, so timing doesn't reveal which usernames exist
         ok = False
     if not (user and ok):
+        try:
+            cache.incr(f"rl:signin-user:{username}")
+        except ValueError:  # none yet, or expired
+            cache.set(f"rl:signin-user:{username}", 1, 3600)
         raise ApiError(401, "wrong_credentials", "That username and password don't match.")
-    _sign_in(request, user, _device_for(user, _device(d)))
+    _sign_in(request, user, _device_for(user, device))
     return _account(user)
 
 

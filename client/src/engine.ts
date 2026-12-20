@@ -526,7 +526,16 @@ export class Engine {
   async devices(): Promise<Json[]> {
     const unfinished = this.db.selectObjects("select device_id, name, lost from revoking").map((r) => ({ id: uuid(r.device_id as Bytes), name: r.name, unfinished: r.lost ? "lost" : "signed_out" }));
     const listed = (await this.get("devices")).devices.filter((d: Json) => !unfinished.some((u) => u.id === d.id));
-    return [...listed, ...unfinished];
+    // Certificates of yours in the logs that the server didn't list: it can't hide one from you (review B.1.2).
+    const shown = new Set([...listed, ...unfinished].map((d) => d.id as string));
+    const unlisted = new Map<string, Json>();
+    for (const ws of await this.activeWorkspaces()) {
+      for (const [hex, c] of ws.state.devices) {
+        const id = uuid(wire.fromHex(hex));
+        if (c.userId === this.userHex && !c.revoked && !shown.has(id)) unlisted.set(id, { id, name: c.name, unlisted: true });
+      }
+    }
+    return [...listed, ...unfinished, ...unlisted.values()];
   }
 
   // Revoke another of your devices (after reauth). Lost or stolen: the account's keys are replaced too (D7), and
@@ -586,7 +595,7 @@ export class Engine {
       // Every epoch's key, sealed to the new exchange key, worked out after reading the latest log.
       await this.postControl(ws, () => ({
         type: "replace-keys",
-        fields: { identity_pk: identity.publicKey, exchange_pk: newExchangePk, proof },
+        fields: { identity_pk: identity.publicKey, exchange_pk: newExchangePk, proof, keep: a.device_id }, // its other certificates go
         wrapped: [...ws.allKeys(old)].map(([epoch, key]) => wrapKey(epoch, a.user_id, key, newExchangePk)),
       }));
     }
@@ -759,62 +768,63 @@ export class Engine {
   // Recorded once each (by key), kept 90 days, read or unread on this device only. `at` is when it happened.
   // Sealed alerts (answers 5b, 10, 15): to whoever owns an account a spend or refund you're sending names, sealed to their
   // notification key and signed with your identity key, so the server learns only that one member alerted another.
-  private alertsFor(ws: Workspace, items: Pending[]): { to: Bytes; text: { title: string; body: string } }[] {
+  private alertsFor(ws: Workspace, items: Pending[]): { to: Bytes; what: wire.AlertWhat }[] {
     const ctx = ws.context();
-    const me = this.userHex;
-    const by = (ws.entity("profile", wire.fromHex(me))?.fields.name as string) ?? "A member";
-    const out: { to: Bytes; text: { title: string; body: string } }[] = [];
+    const out: { to: Bytes; what: wire.AlertWhat }[] = [];
     const seen = new Set<string>(); // one per entry: its edits sent together say it once
     for (const p of items) {
       if (!["spend", "refund", "transfer"].includes(p.entity_type) || seen.has(wire.hex(p.entity_id))) continue;
       const e = ws.entity(p.entity_type, p.entity_id);
       if (!e || e.fields.import !== undefined) continue; // an import, or undoing one, alerts nobody per entry
       seen.add(wire.hex(p.entity_id));
-      if (p.entity_type === "transfer") {
-        out.push(...this.transferAlerts(ws, e.fields, p.action, by));
-        continue;
+      const sides = p.entity_type === "transfer" ? [e.fields.from, e.fields.to] : [e.fields.account];
+      const owners = new Set<string>();
+      for (const a of sides) {
+        const m = ctx.member(a as Bytes);
+        if (m && wire.hex(m.owner) !== this.userHex) owners.add(wire.hex(m.owner)); // your own: no alert (10c, 23b)
       }
-      const m = ctx.member(e.fields.account as Bytes);
-      if (!m || wire.hex(m.owner) === me) continue; // your own: no alert (10c)
-      const head = (ws.entity("head", e.fields.head as Bytes)?.fields.name as string) ?? "a budget head";
-      const yours = `your ${(m.fields.name as string) ?? "account"}`;
-      const amount = formatAmount(e.fields.amount as number, m.fields.currency as string, (m.fields.minor as number) ?? minorUnits(m.fields.currency as string));
-      const refund = p.entity_type === "refund";
-      const body = p.action === "create" ? (refund ? `${by} put ${amount} back on ${yours}, a refund for ${head}` : `${by} paid ${amount} for ${head} from ${yours}`)
-        : `${by} ${p.action === "delete" ? "deleted" : "changed"} ${head}, ${refund ? "refunded to" : "paid from"} ${yours}`;
-      out.push({ to: m.owner, text: { title: (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank", body } });
+      for (const o of owners) out.push({ to: wire.fromHex(o), what: { workspace: ws.id, type: p.entity_type, action: p.action, entity: p.entity_id } });
     }
     return out;
   }
 
-  // A transfer with a member's account alerts its owner, unless it's you (answer 23b): "Partner moved ₹35,000.00 from
-  // your Savings to Joint savings". One between two members' accounts alerts each.
-  private transferAlerts(ws: Workspace, x: wire.Fields, action: string, by: string): { to: Bytes; text: { title: string; body: string } }[] {
+  // An alert's words, written by its recipient from its own copy (review A.7): "Partner paid ₹340.00 for Cabs from your
+  // Credit card", "Partner moved ₹35,000.00 from your Savings to Joint savings". Null if the copy doesn't have it yet.
+  private alertText(ws: Workspace, type: string, action: string, x: wire.Fields, by: string): string | null {
     const ctx = ws.context();
-    const title = (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank";
-    const out: { to: Bytes; text: { title: string; body: string } }[] = [];
-    for (const side of ["from", "to"] as const) {
-      const m = ctx.member(x[side] as Bytes);
-      if (!m || wire.hex(m.owner) === this.userHex || out.some((o) => wire.equal(o.to, m.owner))) continue;
+    const mine = (a: unknown) => {
+      const m = a instanceof Uint8Array ? ctx.member(a) : null;
+      return m && wire.hex(m.owner) === this.userHex ? m : null;
+    };
+    const money = (n: number, m: { fields: wire.Fields }) => formatAmount(n, m.fields.currency as string, (m.fields.minor as number) ?? minorUnits(m.fields.currency as string));
+    const verb = action === "delete" ? "deleted" : "changed";
+    if (type === "transfer") {
+      const side = mine(x.from) ? "from" : mine(x.to) ? "to" : null;
+      if (!side) return null;
+      const m = mine(x[side])!;
       const name = (a: Bytes) => (wire.equal(a, x[side] as Bytes) ? `your ${(m.fields.name as string) ?? "account"}` : (this.accountName(ws, a) ?? "an account"));
       const route = `from ${name(x.from as Bytes)} to ${name(x.to as Bytes)}`;
       const n = side === "to" ? ((x.amount_to as number) || (x.amount as number)) : (x.amount as number);
-      const amount = formatAmount(n, m.fields.currency as string, (m.fields.minor as number) ?? minorUnits(m.fields.currency as string));
-      const body = action === "create" ? `${by} moved ${amount} ${route}` : `${by} ${action === "delete" ? "deleted" : "changed"} the transfer ${route}`;
-      out.push({ to: m.owner, text: { title, body } });
+      return action === "create" ? `${by} moved ${money(n, m)} ${route}` : `${by} ${verb} the transfer ${route}`;
     }
-    return out;
+    const m = mine(x.account);
+    if (!m || (type !== "spend" && type !== "refund")) return null;
+    const head = (ws.entity("head", x.head as Bytes)?.fields.name as string) ?? "a budget head";
+    const yours = `your ${(m.fields.name as string) ?? "account"}`;
+    const refund = type === "refund";
+    if (action !== "create") return `${by} ${verb} ${head}, ${refund ? "refunded to" : "paid from"} ${yours}`;
+    return refund ? `${by} put ${money(x.amount as number, m)} back on ${yours}, a refund for ${head}` : `${by} paid ${money(x.amount as number, m)} for ${head} from ${yours}`;
   }
 
   // Once the changes are in the log (15c). Not again if this fails: your copy in their books still tells them.
-  private async sendAlerts(ws: Workspace, alerts: { to: Bytes; text: { title: string; body: string } }[]): Promise<void> {
+  private async sendAlerts(ws: Workspace, alerts: { to: Bytes; what: wire.AlertWhat }[]): Promise<void> {
     if (!alerts.length) return;
     const me = this.me();
     const at = Date.now();
-    const reminders = alerts.flatMap(({ to, text }) => {
+    const reminders = alerts.flatMap(({ to, what }) => {
       const cert = [...ws.state.devices.values()].filter((d) => d.userId === wire.hex(to) && !d.revoked).at(-1);
       if (!cert) return [];
-      const sealed = f.sealAlert(text, me.userId, to, at, me.identitySk, cert.notifyPk);
+      const sealed = f.sealAlert(what, me.userId, to, at, me.identitySk, cert.notifyPk);
       return [{ id: uuid(f.random(16)), workspace_id: uuid(ws.id), recipient: uuid(to), sealed: wire.b64e(sealed), send_at: at }];
     });
     if (reminders.length) await this.post("reminders", { reminders }).catch(() => {});
@@ -824,15 +834,17 @@ export class Engine {
   openAlert(sealed: string): Json | null {
     const a = this.account;
     if (!a?.notify_sk) return null;
-    const identityPk = (u: Bytes) => {
-      for (const ws of this.workspaces.values()) {
-        const m = ws.state.members.get(wire.hex(u));
-        if (m?.active) return m.identityPk;
-      }
-      return null;
-    };
-    const x = f.openAlert(wire.b64d(sealed), a.notify_sk, a.user_id, identityPk);
-    return x && { title: x.title, body: x.body };
+    const x = f.openAlert(wire.b64d(sealed), a.notify_sk, a.user_id, (u, w) => {
+      const m = this.workspaces.get(wire.hex(w))?.state.members.get(wire.hex(u));
+      return m?.active ? m.identityPk : null; // a member of the workspace it names, now
+    });
+    const ws = x && this.workspaces.get(wire.hex(x.workspace));
+    if (!x || !ws) return null;
+    const by = (ws.entity("profile", x.from)?.fields.name as string) ?? "A member";
+    const e = ws.entity(x.type, x.entity);
+    const body = (e && this.alertText(ws, x.type, x.action, e.fields, by))
+      ?? `${by} ${x.action === "create" ? "added" : x.action === "delete" ? "deleted" : "changed"} an entry with one of your accounts. Open ironbank to see which.`;
+    return { title: (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank", body };
   }
 
   // A change that didn't count: kept for "needs attention", and told once in the notifications under key, if any.
@@ -1020,8 +1032,10 @@ export class Engine {
       return this.syncOnce(hex);
     }
     const me = this.me();
-    // A device's certificate must be in the log before its changes count (protocol.md, Control entries).
-    if (!ws.state.devices.has(wire.hex(me.deviceId))) await this.postControl(ws, () => ({ type: "device", fields: this.deviceEntryFields() }));
+    // A device's certificate must be in the log before its changes count (protocol.md, Control entries); one a key
+    // replacement revoked is signed for again under the new key, once this device has it (review B.1.2).
+    const cert = ws.state.devices.get(wire.hex(me.deviceId));
+    if (!cert || cert.replaced) await this.postControl(ws, () => ({ type: "device", fields: this.deviceEntryFields() }));
     if (this.needsProfile.delete(hex) && !ws.entity("profile", me.userId)) await this.write(hex, "profile", me.userId, "create", { name: this.account!.username }, false); // kept from before, if let back in
     if (rules.isEarner(ws.state, this.userHex)) {
       // Another earner's device may be doing the same: a failure here mustn't hold up this device's own changes.
@@ -1121,6 +1135,8 @@ export class Engine {
       await this.pull(ws); // sent: each leaves the outbox once the log holds it, so a pull that fails doesn't lose it
       await this.sendAlerts(ws, alerts);
       if (items.length < SEND_MAX) return;
+      // A pull that stopped leaves the batch unread: the next one's device_seq would be wrong, and the server would refuse it.
+      if (this.status !== "ready" || this.workspaceStatus(ws.hex) !== "ok" || this.db.selectValue("select 1 from outbox where change_id = ?", [items[0].change_id])) return;
     }
   }
 
@@ -1465,7 +1481,8 @@ export class Engine {
       const same = (x: wire.Value, y: wire.Value) => (x instanceof Uint8Array && y instanceof Uint8Array ? wire.equal(x, y) : x === y);
       // A copy written before version 9 keeps having no kind: it's fixed once written.
       const diff = Object.fromEntries(Object.entries(w.fields).filter(([n, v]) => !["account", "household", "entry", "kind"].includes(n) && !same(c.fields[n], v)));
-      if (c.fields.head && !w.fields.head) Object.assign(diff, { amount_head: 0 }); // a field stays once set: its Home head can't go, its second amount can
+      // A field stays once set: a second amount the copy no longer needs (no Home head, or one in its own currency) goes to 0 (review A.19).
+      if (c.fields.amount_head && !w.fields.amount_head) Object.assign(diff, { amount_head: 0 });
       if (Object.keys(diff).length) await put(c.id, "update", diff);
     }
     for (const w of want.values()) if (!unsent.has(wire.hex(w.id)) && !ps.existing("moved", w.id).exists) await put(w.id, "create", w.fields);
@@ -1562,33 +1579,61 @@ export class Engine {
       }
     };
     const where = (home.entity("workspace", home.id)?.fields.name as string) ?? "A household";
-    const group = f.homeId(umk, new Uint8Array(16), "group households");
+    // Found by what they are, not by the ids they were made with: "Report lost" (D7) changes the key those come from (review
+    // A.6). A derived id names a new one, so each device writes it once; one already used (deleted since) gets a random id.
+    const fresh = (type: string, label: string, scope = home.id) => {
+      const id = f.homeId(umk, scope, label);
+      return known(type, id) ? f.newId() : id;
+    };
+    const live = (type: string, id: Bytes) => !!ps.entity(type, id) && !ps.entity(type, id)!.deleted;
+    const ctx = ps.context();
+    const homeHeads = ps.entities("head").filter((h) => h.fields.kind === HOME_KIND);
+    let group = (homeHeads.map((h) => h.fields.group as Bytes).find((g) => live("group", g)) ?? null) as Bytes | null;
     const heads = new Map<string, Bytes>();
     for (const currency of new Set(mine.map((x) => x.currency))) {
-      const id = f.homeId(umk, home.id, `head ${currency}`);
+      const had = ctx.homeHead(home.id, currency);
+      if (had) {
+        heads.set(currency, had);
+        continue;
+      }
+      const derived = f.homeId(umk, home.id, `head ${currency}`);
+      if (unsent.has(wire.hex(derived))) {
+        heads.set(currency, derived);
+        continue;
+      }
+      if (!group) {
+        const g = f.homeId(umk, new Uint8Array(16), "group households");
+        group = unsent.has(wire.hex(g)) || live("group", g) ? g : fresh("group", "group households", new Uint8Array(16));
+        if (!unsent.has(wire.hex(group)) && !live("group", group)) await put("group", group, "create", { name: "Households", colour: "neutral" });
+      }
+      const id = fresh("head", `head ${currency}`);
       heads.set(currency, id);
-      if (known("head", id)) continue;
-      if (!known("group", group)) await put("group", group, "create", { name: "Households", colour: "neutral" });
       await put("head", id, "create", {
         name: where, group, currency, minor: minorUnits(currency), kind: HOME_KIND, household: home.id,
         from: mine.find((x) => x.currency === currency)!.start,
       });
     }
+    // Shares by head and month (review A.16): one deleted can be written again, under a new id.
+    const key = (head: Bytes, month: string) => `${wire.hex(head)} ${month}`;
     const want = new Map<string, wire.Fields>();
-    for (const { start, currency, ...x } of mine) want.set(wire.hex(f.homeId(umk, home.id, `share ${start} ${currency}`)), { head: heads.get(currency)!, month: start, ...x } as wire.Fields);
+    for (const { start, currency, ...x } of mine) want.set(key(heads.get(currency)!, start), { head: heads.get(currency)!, month: start, ...x } as wire.Fields);
     const ours = new Set([...ps.entities("head")].filter((h) => h.fields.kind === HOME_KIND && wire.equal(h.fields.household as Bytes, home.id)).map((h) => wire.hex(h.id)));
     for (const c of ps.entities("share")) {
       if (!ours.has(wire.hex(c.fields.head as Bytes)) || unsent.has(wire.hex(c.id))) continue;
-      const w = want.get(wire.hex(c.id));
-      want.delete(wire.hex(c.id));
+      const k = key(c.fields.head as Bytes, c.fields.month as string);
+      const w = want.get(k);
+      want.delete(k);
       if (!w) await put("share", c.id, "delete", {});
       else {
-        const diff = Object.fromEntries(Object.entries(w).filter(([k, v]) => k !== "head" && k !== "month" && wire.encode({ v: c.fields[k] }).join() !== wire.encode({ v }).join()));
+        const diff = Object.fromEntries(Object.entries(w).filter(([n, v]) => n !== "head" && n !== "month" && wire.encode({ v: c.fields[n] }).join() !== wire.encode({ v }).join()));
         if (c.fields.amount_main !== undefined && w.amount_main === undefined) diff.amount_main = 0; // a field stays once set
         if (Object.keys(diff).length) await put("share", c.id, "update", diff);
       }
     }
-    for (const [k, w] of want) if (!known("share", wire.fromHex(k))) await put("share", wire.fromHex(k), "create", w);
+    const pending = new Set(this.db.selectObjects("select entity_id, payload from outbox where workspace_id = ? and entity_type = 'share'", [ps.id])
+      .map((r) => { const p = wire.decode(r.payload as Bytes); return p.head ? key(p.head as Bytes, p.month as string) : ""; }));
+    const currencyOf = new Map([...heads].map(([c, h]) => [wire.hex(h), c]));
+    for (const [k, w] of want) if (!pending.has(k)) await put("share", fresh("share", `share ${w.month} ${currencyOf.get(k.slice(0, 32))}`), "create", w);
     if (!wrote && !failed) this.shared.set(home.hex, at);
     if (wrote) await this.sync(personal).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
   }
@@ -1685,10 +1730,20 @@ export class Engine {
     const ws = await this.ws(hex);
     const id = f.newId();
     const rows = plan.entries.length + plan.joins.length;
+    // Each transfer is checked before anything is saved: a refused one would leave a joined entry deleted with nothing in its
+    // place (review A.3). Checked without its import, which isn't written yet; the rest of its checks are the same.
+    for (const t of [...plan.entries.filter((e) => e.type === "transfer"), ...plan.joins]) {
+      const problem = contentProblem(ws.hex, "transfer", wire.hex(f.newId()), "create", idsIn(t.fields), { exists: false, deleted: false, fields: undefined }, RULES_VERSION, ws.context());
+      if (problem) throw new Error(`The transfer on ${t.fields.date} can't be saved (${problem}): save its rows apart instead`);
+    }
     this.toOutbox(ws, "import", id, "create", { accounts: plan.accounts.map(wire.fromHex), rows });
     const changes: [string, Bytes, string, wire.Fields][] = [
       ...plan.entries.map((e): [string, Bytes, string, wire.Fields] => [entryType(e.type), f.newId(), "create", { ...idsIn(e.fields), import: id }]),
-      ...plan.joins.flatMap((j): [string, Bytes, string, wire.Fields][] => [["transfer", f.newId(), "create", { ...idsIn(j.fields), import: id }], [entryType(j.knownType), wire.fromHex(j.known), "delete", {}]]),
+      ...plan.joins.flatMap((j): [string, Bytes, string, wire.Fields][] => {
+        const t = f.newId();
+        // The known entry goes only once its transfer is in: `join` names it, and leaves before sending.
+        return [["transfer", t, "create", { ...idsIn(j.fields), import: id }], [entryType(j.knownType), wire.fromHex(j.known), "delete", { join: t }]];
+      }),
     ];
     this.enqueue(ws, id, changes);
     return { id: wire.hex(id), done: await this.drain(hex) };
@@ -1697,9 +1752,11 @@ export class Engine {
   private enqueue(ws: Workspace, importId: Bytes, changes: [string, Bytes, string, wire.Fields][]): void {
     this.db.exec("begin");
     try {
+      // After any rows already waiting under this import (an undo while it's still saving), so none collides (review A.17).
+      const from = Number(this.db.selectValue("select coalesce(max(n) + 1, 0) from import_queue where workspace_id = ? and import_id = ?", [ws.id, importId]));
       changes.forEach(([type, entity, action, fields], n) => this.db.exec({
         sql: "insert into import_queue (workspace_id, import_id, n, entity_type, entity_id, action, payload) values (?, ?, ?, ?, ?, ?, ?)",
-        bind: [ws.id, importId, n, type, entity, action, wire.encode(fields)],
+        bind: [ws.id, importId, from + n, type, entity, action, wire.encode(fields)],
       }));
       this.db.exec("commit");
     } catch (e) {
@@ -1718,8 +1775,11 @@ export class Engine {
         this.db.exec("begin");
         try {
           for (const r of batch) {
+            const fields = wire.decode(r.payload as Bytes);
+            const join = fields.join as Bytes | undefined;
+            delete fields.join;
             try {
-              this.toOutbox(ws, r.entity_type as string, r.entity_id as Bytes, r.action as string, wire.decode(r.payload as Bytes));
+              if (!join || ws.entity("transfer", join)) this.toOutbox(ws, r.entity_type as string, r.entity_id as Bytes, r.action as string, fields);
             } catch (e) {
               if (!(e instanceof Error && /isn't valid|doesn't allow/.test(e.message))) throw e;
             }
@@ -1751,13 +1811,18 @@ export class Engine {
   // still to send from this device, and how many undoing it deleted.
   async imports(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
-    const saved = new Map<string, number>();
-    for (const e of ws.liveEntries()) if (e.fields.import !== undefined && !ws.entity(e.type, e.id)?.pending) saved.set(wire.hex(e.fields.import as Bytes), (saved.get(wire.hex(e.fields.import as Bytes)) ?? 0) + 1);
+    const [saved, unsent] = [new Map<string, number>(), new Map<string, number>()];
+    for (const e of ws.liveEntries()) {
+      if (e.fields.import === undefined) continue;
+      const k = wire.hex(e.fields.import as Bytes);
+      const m = ws.entity(e.type, e.id)?.pending ? unsent : saved;
+      m.set(k, (m.get(k) ?? 0) + 1);
+    }
     const queued = new Map((this.db.selectObjects("select import_id, count(*) as n from import_queue where workspace_id = ? group by import_id", [ws.id])).map((r) => [wire.hex(r.import_id as Bytes), r.n as number]));
     return ws.entities("import").map((i) => {
       const k = wire.hex(i.id);
       const made = ws.creator("import", i.id);
-      return { id: k, accounts: (i.fields.accounts as Bytes[]).map((a) => this.accountName(ws, a)), rows: i.fields.rows, saved: saved.get(k) ?? 0, queued: queued.get(k) ?? 0,
+      return { id: k, accounts: (i.fields.accounts as Bytes[]).map((a) => this.accountName(ws, a)), rows: i.fields.rows, saved: saved.get(k) ?? 0, queued: queued.get(k) ?? 0, unsent: unsent.get(k) ?? 0,
         undone: i.fields.undone ?? null, by: made ? wire.hex(made.author) : null, at: made?.at ?? null };
     });
   }
@@ -1907,7 +1972,8 @@ export class Engine {
   async setStickers(on: boolean): Promise<void> {
     const ps = this.personalHex();
     if (!ps) throw new Error("no personal workspace");
-    await this.write(ps, "workspace", wire.fromHex(ps), "update", { stickers: on });
+    const ws = await this.open(ps);
+    await this.write(ps, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", { stickers: on }); // none until a main currency
   }
 
   // Each screen's stickers, worked out from what's recorded (2a): none when switched off. Each shows until its month ends.

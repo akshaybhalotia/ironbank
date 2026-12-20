@@ -3,7 +3,8 @@
 
 export type Layout = "two" | "signed" | "drcr";
 export type DateFormat = "dmy" | "mdy" | "ymd";
-export type Columns = { amounts: Layout; names: Record<string, string>; date_format: DateFormat };
+export type Decimal = "dot" | "comma"; // version 14: how amounts mark their decimals, "1,234.50" or "1.234,50"
+export type Columns = { amounts: Layout; names: Record<string, string>; date_format: DateFormat; decimal?: Decimal };
 export type Table = { header: string[]; rows: { line: number; cells: string[] }[] };
 export type Row = { line: number; date: string; amount: number; note: string; kind?: string; head?: string; account?: string };
 // An entry already recorded, for duplicates and pairs. waiting: an imported spend or income nobody has changed since.
@@ -50,7 +51,7 @@ export function findTable(cells: string[][]): Table | null {
   for (const r of cells) if (filled(r) >= 2) widths.set(r.length, (widths.get(r.length) ?? 0) + 1);
   if (!widths.size) return null;
   const width = [...widths].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
-  const at = cells.findIndex((r) => r.length === width && filled(r) >= 2);
+  const at = cells.findIndex((r) => r.length === width && filled(r) >= Math.min(3, width));
   const rows = cells.map((c, i) => ({ line: i + 1, cells: c })).slice(at + 1).filter((r) => r.cells.length === width && filled(r.cells) >= 2);
   return { header: cells[at], rows };
 }
@@ -108,10 +109,20 @@ export function parseDate(s: string, f: DateFormat): string | null {
   return f === "dmy" ? iso(c, b, a) : f === "mdy" ? iso(c, a, b) : null;
 }
 
+// How a file's amounts mark decimals (version 14), the likeliest first: "12,50" or "1.234,56" says comma, "12.50" or
+// "1,234.50" dot. Asked in Matching beside the date's way, as dates are (review A.14).
+export function decimalMarks(values: string[]): Decimal[] {
+  const vs = values.map((v) => v.trim()).filter((v) => /\d/.test(v));
+  const comma = vs.some((v) => /,\d{1,2}(\D*)$/.test(v) || /\.\d{3},/.test(v));
+  const dot = vs.some((v) => /\.\d{1,2}(\D*)$/.test(v) || /,\d{3}\./.test(v));
+  return comma && !dot ? ["comma", "dot"] : ["dot", "comma"];
+}
+
 // The ways of writing dates every value fits, the likeliest first: a day over 12 settles it. Matching always asks (6a,
 // with the note), with the likeliest picked; example: a value whose reading differs between them, to ask about.
 export function dateFormats(values: string[]): { possible: DateFormat[]; example: string | null } {
-  const vs = values.filter((v) => v.trim() !== "");
+  // A "Total" line or a blank: not a date in any way, so it says nothing about the way.
+  const vs = values.filter((v) => v.trim() !== "" && (["dmy", "mdy", "ymd"] as DateFormat[]).some((f) => parseDate(v, f) !== null));
   const possible = (["dmy", "mdy", "ymd"] as DateFormat[]).filter((f) => vs.length > 0 && vs.every((v) => parseDate(v, f) !== null));
   const example = vs.find((v) => new Set(possible.map((f) => parseDate(v, f))).size > 1) ?? vs[0] ?? null;
   return { possible, example };
@@ -119,7 +130,7 @@ export function dateFormats(values: string[]): { possible: DateFormat[]; example
 
 // An amount as a bank writes it: "1,234.50", "(1,234.50)" or "1,234.50 Dr" for money out, "-1234.5", "₹ 300", "Rs.300".
 // Signed whole units, or null when it isn't one; "" is null too.
-export function readAmount(s: string, minor: number): number | null {
+export function readAmount(s: string, minor: number, decimal: Decimal = "dot"): number | null {
   let t = s.trim().replace(/\u2212/g, "-");
   if (!t) return null;
   let sign = 1;
@@ -127,7 +138,8 @@ export function readAmount(s: string, minor: number): number | null {
   if (tail) { if (tail[1].toLowerCase() === "dr") sign = -1; t = t.slice(0, tail.index); }
   if (/^\(.*\)$/.test(t)) { sign = -sign; t = t.slice(1, -1); }
   t = t.replace(/^[-+]?\s*(rs\.?|inr|usd|eur|gbp|aed|sgd|us\$|[$€£₹])\s*/i, (m) => (m.trim().startsWith("-") ? "-" : ""));
-  t = t.replace(/(rs\.?|inr|usd|eur|gbp|aed|sgd|[$€£₹])$/i, "").replace(/[\s,']/g, "");
+  t = t.replace(/(rs\.?|inr|usd|eur|gbp|aed|sgd|[$€£₹])$/i, "");
+  t = decimal === "comma" ? t.replace(/[\s.']/g, "").replace(",", ".") : t.replace(/[\s,']/g, "");
   if (t.startsWith("-")) { sign = -sign; t = t.slice(1); }
   else if (t.startsWith("+")) t = t.slice(1);
   const m = /^(\d*)(?:\.(\d*))?$/.exec(t);
@@ -147,7 +159,8 @@ export function currencyIn(values: string[]): string | null {
 }
 
 // The rows of a table read with an account's columns. skipped: lines that aren't entries (no date, no amount, or zero).
-export function readRows(t: Table, c: Columns, minor: number): { rows: Row[]; skipped: number[] } {
+// minor: the account's decimals, or, for the template into several accounts, each row's account's by its name.
+export function readRows(t: Table, c: Columns, minor: number | ((account: string) => number)): { rows: Row[]; skipped: number[] } {
   const col = (k: string) => (c.names[k] === undefined ? -1 : t.header.indexOf(c.names[k]));
   const plain = (k: string) => t.header.findIndex((h) => h.toLowerCase() === k);
   const [d, o, i, a, dc, n] = ["date", "out", "in", "amount", "drcr", "note"].map(col);
@@ -157,13 +170,15 @@ export function readRows(t: Table, c: Columns, minor: number): { rows: Row[]; sk
   for (const r of t.rows) {
     const cell = (x: number) => (x < 0 ? "" : (r.cells[x] ?? "").trim());
     const date = parseDate(cell(d), c.date_format);
+    const units = typeof minor === "number" ? minor : minor(cell(account));
+    const read = (x: string) => readAmount(x, units, c.decimal);
     let amount: number | null = null;
     if (c.amounts === "two") {
-      const [out, inn] = [readAmount(cell(o), minor), readAmount(cell(i), minor)];
+      const [out, inn] = [read(cell(o)), read(cell(i))];
       amount = out && !inn ? -Math.abs(out) : inn && !out ? Math.abs(inn) : null;
-    } else if (c.amounts === "signed") amount = readAmount(cell(a), minor);
+    } else if (c.amounts === "signed") amount = read(cell(a));
     else {
-      const n = readAmount(cell(a), minor);
+      const n = read(cell(a));
       const side = cell(dc).toLowerCase();
       amount = n === null ? null : side.startsWith("d") ? -Math.abs(n) : side.startsWith("c") ? Math.abs(n) : null;
     }

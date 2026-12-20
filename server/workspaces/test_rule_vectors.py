@@ -64,7 +64,7 @@ class RuleVectorTests(TestCase):
                     )
                     exists = Workspace.objects.filter(id=ws_id).exists()
                     try:
-                        wslog.append(ws_id, [incoming], create=None if exists else kind)
+                        wslog.append(ws_id, [incoming], create=None if exists else kind, reauthed=True)
                         verdict = "accept"
                     except wslog.Rejected as err:
                         verdict = err.code

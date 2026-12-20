@@ -44,6 +44,21 @@ class QueueTests(TestCase):
         self.assertIsNone(released.device_seq, "queued changes carry no device_seq")
         self.assertEqual(QueuedChange.objects.count(), 1)
 
+    def test_a_member_may_queue_at_most_the_cap(self):
+        with mock.patch("workspaces.views.MAX_QUEUED", 2):
+            self.assertEqual(self.queue(timezone.now() + timedelta(days=1)).json(), {"queued": 1})
+            self.assertEqual(self.queue(timezone.now() + timedelta(days=1)).json(), {"queued": 1})
+            r = self.queue(timezone.now() + timedelta(days=1))
+            self.assertEqual((r.status_code, r.json()["error"]), (429, "too_many_queued"))
+
+    def test_a_damaged_workspace_waits_without_holding_up_the_others(self):
+        self.assertEqual(self.queue(timezone.now() - timedelta(minutes=1)).json(), {"queued": 1})
+        with mock.patch("workspaces.tasks.wslog.append", side_effect=tasks.projection.Damaged("bad")):
+            self.assertEqual(tasks.release_due(), 0)
+        q = QueuedChange.objects.get(workspace_id=self.ws)
+        self.assertGreater(q.release_at, timezone.now() + timedelta(minutes=50), "its items wait an hour")
+        self.assertEqual(tasks.release_due(), 0, "not picked again on every run")
+
     def test_queued_changes_must_not_carry_device_seq(self):
         entry = self.owner.change(self.ws, seen_seq=2)  # an ordinary change
         r = post(self.c, f"workspaces/{self.ws}/queue", {"items": [{"release_at": ms(timezone.now()), "entry": entry}]})

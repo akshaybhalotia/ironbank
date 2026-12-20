@@ -24,19 +24,25 @@ export function homeId(umk: Bytes, household: Bytes, label: string): Bytes {
 }
 
 // A sealed alert: its text, signed with the sender's identity key, sealed to the recipient's notification key (D4).
-export function sealAlert(text: { title: string; body: string }, from: Bytes, to: Bytes, at: number, identitySk: Bytes, notifyPk: Bytes): Bytes {
-  const sig = sodium.crypto_sign_detached(wire.alertSigningInput(from, to, at, text.title, text.body), identitySk);
-  return sodium.crypto_box_seal(wire.encode({ v: 1, from, at, title: text.title, body: text.body, sig }), notifyPk);
+export function sealAlert(what: wire.AlertWhat, from: Bytes, to: Bytes, at: number, identitySk: Bytes, notifyPk: Bytes): Bytes {
+  const sig = sodium.crypto_sign_detached(wire.alertSigningInput(from, to, at, what), identitySk);
+  return sodium.crypto_box_seal(wire.encode({ v: 1, from, at, ...what, sig }), notifyPk);
 }
 
-// Its text, or null when it isn't to you, its sender is unknown (identityPk gives null) or the signature fails.
-export function openAlert(sealed: Bytes, notifySk: Bytes, me: Bytes, identityPk: (user: Bytes) => Bytes | null): { title: string; body: string; from: Bytes; at: number } | null {
+export const ALERT_MAX_AGE = 2 * 86_400_000; // older is a replay: refused (review A.7)
+
+// What it says, or null when it isn't to you, its sender isn't a member there (identityPk gives null), the signature fails or it's
+// more than two days old.
+export function openAlert(sealed: Bytes, notifySk: Bytes, me: Bytes, identityPk: (user: Bytes, workspace: Bytes) => Bytes | null, now = Date.now()): (wire.AlertWhat & { from: Bytes; at: number }) | null {
   try {
     const x = wire.decode(sodium.crypto_box_seal_open(sealed, sodium.crypto_scalarmult_base(notifySk), notifySk));
-    const [from, at, title, body] = [x.from as Bytes, x.at as number, x.title as string, x.body as string];
-    const pk = x.v === 1 ? identityPk(from) : null;
-    if (!pk || !wire.verify(pk, wire.alertSigningInput(from, me, at, title, body), x.sig as Bytes)) return null;
-    return { title, body, from, at };
+    const what = { workspace: x.workspace as Bytes, type: x.type as string, action: x.action as string, entity: x.entity as Bytes };
+    const [from, at] = [x.from as Bytes, x.at as number];
+    if (![what.workspace, what.entity, from].every((b) => b instanceof Uint8Array) || typeof what.type !== "string" || typeof what.action !== "string") return null;
+    if (typeof at !== "number" || now - at > ALERT_MAX_AGE || at - now > 3_600_000) return null;
+    const pk = x.v === 1 ? identityPk(from, what.workspace) : null;
+    if (!pk || !wire.verify(pk, wire.alertSigningInput(from, me, at, what), x.sig as Bytes)) return null;
+    return { ...what, from, at };
   } catch {
     return null;
   }

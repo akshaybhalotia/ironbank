@@ -54,6 +54,7 @@ class DeviceCert:
     notify_pk: bytes
     name: str
     revoked: bool = False
+    replaced: bool = False  # revoked by its owner's key replacement: it may certify again (review B.1.2)
 
 
 @dataclass(frozen=True)
@@ -284,7 +285,9 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
 
     elif kind == "device":
         device_id = _bytes(body, "device_id", 16)
-        if device_id in devices:
+        had = devices.get(device_id)
+        # Once only, unless a key replacement revoked it: then the same device, signed for by the new key.
+        if had and not (had.replaced and had.user_id == signer and had.sign_pk == _bytes(body, "sign_pk")):
             raise Invalid("duplicate_id", "device already registered")
         devices[device_id] = DeviceCert(
             user_id=signer,
@@ -309,6 +312,14 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         proof_input = wire.replace_keys_proof_input(ws, signer_member.identity_pk, identity_pk, exchange_pk)
         if not wire.verify(identity_pk, proof_input, _bytes(body, "proof", 64)):
             raise Invalid("bad_proof", "the new key's proof doesn't verify")
+        # Every other certificate the old key signed goes: one planted with a stolen key doesn't survive (review B.1.2).
+        keep = _bytes(body, "keep", 16)
+        kept = devices.get(keep)
+        if not kept or kept.user_id != signer or kept.revoked:
+            raise Invalid("not_own_device", "keep must be one of the signer's current devices")
+        for i, c in list(devices.items()):
+            if c.user_id == signer and i != keep and not c.revoked:
+                devices[i] = replace(c, revoked=True, replaced=True)
         members[signer] = replace(signer_member, identity_pk=identity_pk, exchange_pk=exchange_pk)
 
     else:

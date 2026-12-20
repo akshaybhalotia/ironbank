@@ -31,7 +31,8 @@ export class Invalid extends Error {
 export class NewerRules extends Error {}
 
 type Member = { role: string; identityPk: Bytes; exchangePk: Bytes; active: boolean };
-type DeviceCert = { userId: string; signPk: Bytes; exchangePk: Bytes; notifyPk: Bytes; name: string; revoked: boolean };
+// `replaced`: revoked by its owner's key replacement, so it may certify again under the new key (review B.1.2).
+type DeviceCert = { userId: string; signPk: Bytes; exchangePk: Bytes; notifyPk: Bytes; name: string; revoked: boolean; replaced?: boolean };
 // nameBox isn't needed for verdicts; devices keep it to show role names.
 // used: taken by a join, or cancelled.
 export type Invite = { role: string; expires: number; used: boolean; invitePk: Bytes };
@@ -269,7 +270,9 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
     keyCommitments = new Map(state.keyCommitments).set(epoch, bytes(body, "key_commitment"));
   } else if (kind === "device") {
     const deviceId = wire.hex(bytes(body, "device_id", 16));
-    if (devices.has(deviceId)) throw new Invalid("duplicate_id", "device already registered");
+    const had = devices.get(deviceId);
+    // Once only, unless a key replacement revoked it: then the same device, signed for by the new key.
+    if (had && !(had.replaced && had.userId === signer && wire.equal(had.signPk, bytes(body, "sign_pk")))) throw new Invalid("duplicate_id", "device already registered");
     devices.set(deviceId, {
       userId: signer,
       signPk: bytes(body, "sign_pk"),
@@ -277,6 +280,7 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
       notifyPk: bytes(body, "notify_pk"),
       name: text(body, "name", 60),
       revoked: false,
+      replaced: false,
     });
   } else if (kind === "revoke-device") {
     const deviceId = wire.hex(bytes(body, "device_id", 16));
@@ -290,6 +294,11 @@ export function applyControl(state: State, bodyBytes: Bytes, signature: Bytes, s
     const exchangePk = bytes(body, "exchange_pk");
     const proofInput = wire.replaceKeysProofInput(ws, signerMember.identityPk, identityPk, exchangePk);
     if (!wire.verify(identityPk, proofInput, bytes(body, "proof", 64))) throw new Invalid("bad_proof", "the new key's proof doesn't verify");
+    // Every other certificate the old key signed goes: one planted with a stolen key doesn't survive (review B.1.2).
+    const keep = wire.hex(bytes(body, "keep", 16));
+    const kept = devices.get(keep);
+    if (!kept || kept.userId !== signer || kept.revoked) throw new Invalid("not_own_device", "keep must be one of the signer's current devices");
+    for (const [id, c] of devices) if (c.userId === signer && id !== keep && !c.revoked) devices.set(id, { ...c, revoked: true, replaced: true });
     members.set(signer, { ...signerMember, identityPk, exchangePk });
   } else {
     throw new Invalid("unknown_type", "unknown control entry type");

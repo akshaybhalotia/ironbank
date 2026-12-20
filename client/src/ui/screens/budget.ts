@@ -861,12 +861,13 @@ function ratioQuestion(app: App, asked: Json): TemplateResult {
     asked.ratio = { key: JSON.stringify(ask), names: {}, step: 0, answers: [] };
     void call("members", app.current).then((list: Json[]) => {
       for (const x of list) asked.ratio.names[x.userId] = x.me ? "You" : x.name ?? "A member";
+      asked.ratio.ids = list.map((x) => x.userId); // today's members, someone who just joined included (review A.18)
       app.requestUpdate();
     }, () => {});
   }
   const q = asked.ratio;
   const label = (id: string) => q.names[id] ?? (id === meHex(app) ? "You" : "A member");
-  const members = (asked.b.home.month.members as Json[]).filter((x) => !x.left).map((x) => x.member as string);
+  const members = (q.ids as string[] | undefined) ?? (asked.b.home.month.members as Json[]).filter((x) => !x.left).map((x) => x.member as string);
   const ratioNeeded = ask.joined.length > 0 || ask.left.length > 0;
   const steps: Json[] = [...(ratioNeeded ? [{ kind: "ratio", was: ask.until }] : []), ...(ask.heads as Json[]).map((h) => ({ kind: "head", ...h, was: h.shares }))];
   const step = steps[q.step];
