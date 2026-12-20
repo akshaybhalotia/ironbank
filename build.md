@@ -1331,3 +1331,35 @@ An external review of `main` at `e44baff` (2026-12-20), read from the code. As f
 - **The Log's unsent rows** (C.4.10) work out who you are once.
 - **The server** (C.4.11): an append reads stored change IDs and each entity's first entry with one query each, and inserts its rows together.
 - **Kept as it is:** C.4.8, an edit's round trips (answer 11a, 2026-12-20). The sheet closes once the edit reaches the server, so a refusal shows in it; sending before reading would skip what the read makes sure of first (the role, a due rotation, whether the copy is kept).
+
+### Structure (the third review's third pull request)
+
+Rules the screens and the engine each wrote their own way, and which disagreed, now come from one place:
+
+- **Refusals carry a code** (C.1.1): a change this device won't write throws `Refused` with the rule's code. An import drops a row by its class, not its words; "already set by another earner" and "this invite was used" are read by code.
+- **Two currencies, two amounts** (C.1.2, C.2.5): the rule is one `pair()` check, and the sheets ask `needsSecond` and `needsMain` from `content.ts`, so they ask for what the rules want.
+- **A loan's next EMI** (C.1.3): the page splits it the way the EMI sheet does, on what's owed before the day it's paid; "not recorded yet" is worked out in one place.
+- **A head's month** (C.1.4, C.3.2): the head form's "a month" comes from `months.ts`. Editing an unused ₹12,000 target with 12 months to go now says ₹1,000, which the month gets, not ₹917.
+- **Months and targets** (C.3.5, C.3.6, C.2.4): an entry falls into a month by one rule, and a target's latest amount and month by one fold, for the rule and the question alike. Month arithmetic (`monthIndex`, `addMonths`, `monthEnd`), what a month got, and a head's rate to the main currency are each written once.
+- **The ratio preview** (C.3.7) splits with `split()`, so its amounts add up.
+- **Who did it** (C.3.8): one `byLine()`, which keeps the Username tag on a name the server supplied.
+- **Shared constants** (C.3.9) sit in `limits.ts`, which imports nothing. An imported note is cut by code points, as the rule counts them, so an emoji near the limit is no longer refused.
+- **Push alerts** (C.1.6): the push and the Notifications screen word "paid from your account" with one `paidFromText()`; the entry kinds that can name a member's account are one list.
+- **No ratio** (C.2.11): your Home page said you had 100% of a household with no ratio, where the shares give it to the first member. It now says what the shares say.
+- **Pinned** (C.1.7, C.1.8): the derived IDs of your Home head, the "Households" group and the shares are in protocol.md and a test, checked against a second BLAKE2b. Each preset role's scopes are in `rules-v1.json`, and both sides' tests compare them.
+
+Copies and dead code removed: one deep equality (`wire.same`, C.2.2); the worker's list of calls safe to run twice gains the six reads it was missing, and `resumeImport` is `drain` (C.2.3); one list of a head's plan fields (C.2.7); the keyboard checks for a question without fetching it (C.2.9); one changed-fields diff, and the Log's filters and search read the same accounts and heads (C.2.12); a transfer's amount on each side, a month's day and an amount in the main currency each written once, and a loan sticker reads the entries once (C.2.13, C.3.1, C.3.4); the review's dead filters, alias, copied helpers and stale comments, and `NO_CONTEXT` now lives in the one test that used it (C.2.14, C.3.10).
+
+- **Held out, 2026-12-20: each changes what an API or a screen offers, and is worth its own pull request:**
+  - stickers worked out inside `budget()` (C.2.1): the second pull request already shares one budget between them, so only the three merge loops would go;
+  - generic `add`/`edit`/`remove` engine calls with a per-type table (C.2.3): it renames every write call the page makes;
+  - pure field builders for the sheets, and `amountOr()`/`textOr()` (C.2.8), and the budget screen's repeated panels and sheets (C.2.10): a rewrite of the sheets, best done with screenshots to compare;
+  - `question()` split into loading and drawing (the rest of C.2.9).
+- **Held out, 2026-12-20: a verdict could move, and content rules have no shared vectors:**
+  - one field rule for `ratio` and `reshared`, and "only appended to" written once (C.2.6).
+- **Held out, 2026-12-20: not a copy, or the copy is cheaper:**
+  - the close sheet's holdings (C.3.10): it needs each head's amount, where `Context.holds` says only whether;
+  - `loans.ts`' plan "left today" (C.3.10) counts today's EMI on purpose, as the amount it's compared with counts today's entries;
+  - `readAmount` and `parseAmount` (C.3.10): a bank file's "1,234.50" and a typed amount follow different rules;
+  - `holdings()` keys, `ID_FIELDS`' head case, the per-account sums, `{from, shares}` and `Workspace.record()` (C.2.13, C.3.10): each would touch every reader for a line or two;
+  - the exports used only in their own file (C.2.14): harmless, and a test may want one later.

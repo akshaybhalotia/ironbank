@@ -663,6 +663,12 @@ What only a device can see after decrypting (a change that didn't count, a store
   2. The account owner's device writes the mirror into their personal workspace when it next syncs.
   3. The mirror's `entity_id` is derived from the household entry's, so if two of the owner's devices both write it, the second is ignored: `crypto_generichash(16, household ID ‖ entry ID ‖ since, kdf(UMK, 1, "ib_copy_"))`, where `since` (8 bytes, big-endian) is the seq of the change from which the entry last named the account. A copy deleted when an entry moved off the account is then a new one if it moves back. Copies are kept in step with the household entry: changed when it changes, deleted when it's deleted or no longer names the account. Step 2 copies transfers; from version 9 spends and refunds too, and every copy comes out of the owner's Home head.
 - **Member shares (D3):** each member's own device writes their share into their personal workspace, one a month per currency, with derived entity IDs: as for a mirror, from the household's ID, its month and the currency, keyed with the UMK. A share is changed when the household's month changes, as a mirror is.
+- **Derived IDs for D3** (pinned in `client/test/formats.test.ts`): `crypto_generichash(16, scope ‖ label, kdf(UMK, 1, "ib_home_"))`, the label as UTF-8:
+  - your Home head for a currency: scope the household's ID, label `head <currency>` (`head INR`);
+  - the "Households" group: scope 16 zero bytes, label `group households`, one for all your households;
+  - a month's share: scope the household's ID, label `share <month's first day> <currency>` (`share 2026-12-01 INR`).
+
+  An ID already used in your personal workspace (written, then deleted) isn't used again: the device writes that one with a random ID. Devices find these by what they are, not by their IDs, so a key replacement (D7), which changes the UMK, doesn't write them twice.
 - **Why the mirror is still checkable:** the mirror names the household and its entry by ID, so a device holding both workspaces can confirm they match. It carries no hash: a device holding both works the copy out again and compares (changed 2026-12-14, step 2).
 
 ---
