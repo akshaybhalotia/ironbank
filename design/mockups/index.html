@@ -4097,7 +4097,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 </figure>
 
 <figure>
-  <figcaption><b>Laptop: matching a bank's columns</b><span>The first time a bank's file comes in for an account, say which column is which. It's remembered for that account.</span></figcaption>
+  <figcaption><b>Laptop: matching a bank's columns</b><span>The first time a bank's file comes in for an account, say which column is which. It's remembered for that account. <b class="inline">Replaced in step 3:</b> how dates are written is asked too, every time, with the file's likely way picked (step 3, part 7, continued).</span></figcaption>
   <div class="desk">
     <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
     <section class="main"><div class="inner"><h2 class="title">Books</h2></div></section>
@@ -4107,7 +4107,7 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
 </figure>
 
 <figure>
-  <figcaption><b>Laptop: checking before saving</b><span>Each row gets a kind and a head; money out comes in as a spend and money in as income, unless you change it. Likely duplicates (the same account and amount within 3 days) are flagged to keep or skip. A pair across two accounts is offered as one transfer.</span></figcaption>
+  <figcaption><b>Laptop: checking before saving</b><span>Each row gets a kind and a head; money out comes in as a spend and money in as income, unless you change it. Likely duplicates (the same account and amount within 3 days) are flagged to keep or skip. <b class="inline">Replaced in step 3:</b> compared with entries already recorded and the file's own earlier rows, with Skip picked to start with (step 3, part 7, continued). A pair across two accounts is offered as one transfer.</span></figcaption>
   <div class="desk">
     <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
     <section class="main"><div class="inner"><h2 class="title">Books</h2></div></section>
@@ -4135,6 +4135,74 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
   </div>
 </figure>
 
+
+<div class="board-h"><h2>Agreed in step 3, part 7, continued</h2><p>What your answers of 2026-12-19 add: how a bank's amounts and dates are matched, the template, the check's rows (likely duplicates, rows before an account starts, a spender's rows left out), a file in another currency, a stopped import, and the import's row in the Log. The file's name isn't kept.</p></div>
+
+<figure>
+  <figcaption><b>Laptop: matching, with amounts and dates</b><span>Banks write amounts three ways: two columns, one signed column, or one column with Dr/Cr beside it. How dates are written is always asked, with the way that fits the file picked; a day over 12 settles it. Both are remembered for the account, on every member's devices.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">Books</h2></div></section>
+    <div class="veil"></div>
+    <div class="dialog"><h2 class="title">Joint savings: which column is which?</h2><p class="sub-h">Amounts are in</p><div class="seg"><label><input type="radio" name="amt" checked><span>Out and in</span></label><label><input type="radio" name="amt"><span>Signed</span></label><label><input type="radio" name="amt"><span>Dr/Cr beside it</span></label></div><div class="fieldset" style="margin-top:14px"><div class="f"><span>Date</span><span class="">Txn Date</span></div><div class="f"><span>Money out</span><span class="">Withdrawal Amt.</span></div><div class="f"><span>Money in</span><span class="">Deposit Amt.</span></div><div class="f"><span>Note</span><span class="">Narration</span></div></div><p class="sub-h">Dates are written as</p><div class="seg"><label><input type="radio" name="dt" checked><span>03/12/2026 is 3 Dec</span></label><label><input type="radio" name="dt"><span>03/12/2026 is 12 Mar</span></label></div><p class="help">3 Dec, Monthly stock-up, ₹3,250.00 out. Does that look right?</p><div class="row-c"><button class="pill quiet">Back</button><button class="pill">Next</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: ironbank's template</b><span>A CSV with a sample row of each kind. Amount is minus for money out; kind and head are optional, and account is there when several accounts are picked. A head is matched by its name.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">Books</h2></div></section>
+    <div class="veil"></div>
+    <div class="dialog"><h2 class="title">The template</h2><div class="fieldset" style="margin-top:14px"><div class="f"><span>date</span><span class=""><span style="font-family:var(--mono);font-size:13px">2026-12-03</span></span></div><div class="f"><span>amount</span><span class=""><span style="font-family:var(--mono);font-size:13px">-3250.00</span></span></div><div class="f"><span>note</span><span class=""><span style="font-family:var(--mono);font-size:13px">Monthly stock-up</span></span></div><div class="f"><span>kind</span><span class=""><span style="font-family:var(--mono);font-size:13px">spend</span></span></div><div class="f"><span>head</span><span class=""><span style="font-family:var(--mono);font-size:13px">Groceries</span></span></div><div class="f"><span>account</span><span class=""><span style="font-family:var(--mono);font-size:13px">Joint savings</span></span></div></div><p class="help">Kinds: spend, refund, income or transfer. Left out, money out is a spend and money in is income.</p><div class="row-c"><button class="pill quiet">Back</button><button class="pill">Download the template</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: the check, row by row</b><span>Each spend gets the budget head the last entry with the same note had, or none yet. Money in comes as income, Other, yours. A likely duplicate starts skipped, so saving without looking adds nothing twice; so does a row before the account starts. A pair is offered as one transfer. Every row can be changed.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">Books</h2></div></section>
+    <div class="veil"></div>
+    <div class="dialog"><h2 class="title">42 rows from Joint savings</h2><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Monthly stock-up</span><br><span class="meta">3 Dec. Spend, on Groceries</span></span><span class="amt ">₹3,250.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#in"/></svg></span><span><span class="what">Interest credit</span><br><span class="meta">10 Dec. Income, Other, yours</span></span><span class="amt in">₹412.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#swap"/></svg></span><span><span class="what">Card payment</span><br><span class="meta">8 Dec. Also on Home card: join them as one transfer?</span></span><span class="amt ">₹12,400.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Electricity</span><br><span class="meta">5 Dec. Maybe already in: ₹1,250.00 on 5 Dec. Skipped. <button class="link">Keep it</button></span></span><span class="amt dim-t">₹1,250.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Opening charges</span><br><span class="meta">28 Nov. Before Joint savings starts (1 Dec). Skipped. <button class="link">Keep it</button></span></span><span class="amt dim-t">₹500.00</span></div></div><div class="row-c"><button class="pill quiet">Cancel</button><button class="pill">Save 40 entries</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a spender's import</b><span>Anyone who records spends may import. Rows of a kind their role can't record are left out, and the check says so; the rest saves as usual.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button></div>
+    <div class="pmain plain"><h2 class="title">42 rows from Joint savings</h2><div class="notice"><span class="dot next"></span><p>3 rows of money in are left out: your role can't record income.</p></div><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Monthly stock-up</span><br><span class="meta">3 Dec. Spend, on Groceries</span></span><span class="amt ">₹3,250.00</span></div><div class="acct"><span class="ico neutral"><svg><use href="#cart"/></svg></span><span><span class="what">Online order</span><br><span class="meta">9 Dec. Spend, no budget head yet</span></span><span class="amt ">₹1,299.00</span></div></div><button class="pill save">Save 39 entries</button></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: a file in another currency</b><span>Refused before the check: every row would land in the wrong currency.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">Books</h2></div></section>
+    <div class="veil"></div>
+    <div class="dialog"><h2 class="title">Import</h2><div class="chips left"><span class="chip on">Joint savings</span><span class="chip">Home card</span><span class="chip">Cash in hand</span></div><div class="notice"><span class="dot next"></span><p>This file's amounts look like dollars. Joint savings is in rupees.</p></div><div class="row-c"><button class="pill quiet">Cancel</button><button class="pill">Choose another file</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a large import, stopped</b><span>Saved in batches with a progress line. If the connection drops, what's saved stays; Resume carries on from there, nothing saved twice.</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><div class="head-row"><h2 class="title">Log</h2></div><div class="notice"><span class="dot next"></span><p>Saved 1,200 of 4,000 rows.</p><button class="link">Resume</button></div><p class="day">Today</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><span class="what">Importing into Joint savings</span><br><span class="meta">1,200 of 4,000 entries so far. By You</span></span><span class="amt "></span></div></div></div>
+    <button class="pill fab"><svg width="18" height="18"><use href="#plus"/></svg>Add spend</button>
+    <nav class="ptabs"><span class="on"><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: the import in the Log</b><span>One row for an import, not one per entry, without the file's name. Undo starts from it; afterwards it says how many went.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav on">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav">Books <kbd>3</kbd></span><span class="nav">Members <kbd>4</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><div class="head-row"><h2 class="title">Log</h2></div><p class="day">Today</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><span class="what">Imported 42 entries into Joint savings</span><br><span class="meta">By You. Undo this import</span></span><span class="amt "></span></div></div><p class="day">Last week</p><div class="diary"><div class="acct"><span class="ico neutral"><svg><use href="#bank"/></svg></span><span><span class="what">Imported 18 entries into Home card</span><br><span class="meta">By Partner. Undone, 16 of 18</span></span><span class="amt "></span></div></div></div></section>
+  </div>
+</figure>
 <div class="board-h"><h2>Agreed in step 3, part 8: stickers</h2><p>The agreed set, in their own pull request after the others. Each waits for what it celebrates: All square with debts (step 4), Backed up with exports. A switch in Settings turns them off on all your devices; stamps stay.</p></div>
 
 <figure>
