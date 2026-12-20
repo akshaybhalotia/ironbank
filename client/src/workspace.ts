@@ -188,6 +188,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       });
     } catch (err) {
       ({ state: this.state, appliedSeq: this.appliedSeq, deviceSeqs: this.deviceSeqs } = before); // the database rolled back
+      this.gen++;
       throw err;
     }
     if (stop) throw stop;
@@ -240,6 +241,12 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   }
 
   // Who added an entity, and when, from its accepted create.
+  // Who added each of a type, and when: one query for all of them.
+  creators(type: string): Map<string, { author: Bytes; at: number; seq: number }> {
+    const rows = this.db.selectObjects("select entity_id, author, client_time, min(seq) as seq from changes where entity_type = ? and action = 'create' and verdict = 'accept' group by entity_id", [type]);
+    return new Map(rows.map((r) => [wire.hex(r.entity_id as Bytes), { author: r.author as Bytes, at: r.client_time as number, seq: r.seq as number }]));
+  }
+
   creator(type: string, id: Bytes): { author: Bytes; at: number; seq: number } | null {
     const r = this.db.selectObject("select author, client_time, seq from changes where entity_type = ? and entity_id = ? and action = 'create' and verdict = 'accept' order by seq limit 1", [type, id]);
     return r ? { author: r.author as Bytes, at: r.client_time as number, seq: r.seq as number } : null;
@@ -319,6 +326,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, existing, env.rules as number, this.context());
     if (problem) return record(problem, env, plain);
 
+    this.gen++; // what entities() kept is out of date
     if (env.action === "create") {
       if (existing.exists) return record("accept", env, plain); // already exists: a duplicate (recurring occurrence, mirror), ignored
       this.db.exec({ sql: "insert into entities (entity_type, entity_id, created_seq) values (?, ?, ?)", bind: [type, entityId, e.seq] });
@@ -358,7 +366,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     if (row) {
       const fields: wire.Fields = {};
       for (const r of this.db.selectObjects("select field, value from fields where entity_type = ? and entity_id = ?", [type, id])) {
-        fields[r.field as string] = wire.decode(r.value as Bytes).v;
+        fields[r.field as string] = wire.decodeStored(r.value as Bytes).v;
       }
       e = { fields, deleted: !!row.deleted, conflict: !!row.conflict };
     }
@@ -378,7 +386,22 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
 
   forgetUnsent(): void {
     this.unsentMemo = null;
+    this.gen++;
   }
+
+  // One more change written here: added to what's kept, not read again with the rest (review C.4.5).
+  addUnsent(p: Pending): void {
+    if (this.unsentMemo?.at === this.appliedSeq) this.unsentMemo = { at: this.appliedSeq, list: [...this.unsentMemo.list, p] };
+    else this.unsentMemo = null;
+    this.gen++;
+  }
+
+  // Bumped by every write to the entities, a rollback and every outbox change: entities() keeps its answer until then.
+  private gen = 0;
+  get version(): number {
+    return this.gen;
+  }
+  private kept = new Map<string, { gen: number; list: { id: Bytes; fields: wire.Fields; conflict: boolean }[] }>();
 
   // Who last set a field, and when: its change's own time, as the author's device gave it.
   fieldChange(type: string, id: Bytes, field: string): { author: Bytes; at: number } | null {
@@ -388,6 +411,15 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
 
   // Every entity of a type that isn't deleted, oldest first.
   entities(type: string): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
+    const key = this.raw ? `raw ${type}` : type; // while applying, the log alone: unsent changes left out
+    const k = this.kept.get(key);
+    if (k?.gen === this.gen) return [...k.list];
+    const list = this.readEntities(type);
+    this.kept.set(key, { gen: this.gen, list });
+    return [...list];
+  }
+
+  private readEntities(type: string): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
     const out = new Map<string, { id: Bytes; fields: wire.Fields; deleted: false; conflict: boolean }>();
     const rows = this.db.selectObjects(
       `select e.entity_id, e.conflict, f.field, f.value from entities e left join fields f on f.entity_type = e.entity_type and f.entity_id = e.entity_id
@@ -398,7 +430,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       const k = wire.hex(r.entity_id as Bytes);
       let e = out.get(k);
       if (!e) out.set(k, (e = { id: r.entity_id as Bytes, fields: {}, deleted: false, conflict: !!r.conflict }));
-      if (r.field != null) e.fields[r.field as string] = wire.decode(r.value as Bytes).v;
+      if (r.field != null) e.fields[r.field as string] = wire.decodeStored(r.value as Bytes).v;
     }
     const all: Map<string, { id: Bytes; fields: wire.Fields; deleted: boolean; conflict: boolean; pending?: boolean }> = out;
     for (const p of this.unsent()) {
@@ -512,7 +544,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
 
 // An entity as an unsent change would leave it.
 function unsentOnto<E extends { fields: wire.Fields; deleted: boolean; conflict: boolean; pending?: boolean }>(e: E | null, p: Pending): E | null {
-  const sent = wire.decode(p.payload);
+  const sent = wire.decodeStored(p.payload); // this device's own bytes (review C.4.12)
   if (p.action === "create") return e ?? ({ fields: sent, deleted: false, conflict: false, pending: true } as unknown as E);
   if (!e) return null;
   return p.action === "delete" ? { ...e, deleted: true } : { ...e, fields: { ...e.fields, ...sent } };

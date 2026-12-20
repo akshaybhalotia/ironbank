@@ -199,10 +199,42 @@ export const daysApart = (a: string, b: string): number => Math.abs(day(a) - day
 // A likely duplicate (10a): on the same account, the same amount, within 3 days, of an entry already recorded or of the
 // file's own earlier row. Returns what it may duplicate: { id } or { line }.
 export function likelyDuplicate(r: Row & { account: string }, known: Known[], earlier: (Row & { account: string })[]): { id?: string; line?: number; date: string; amount: number } | null {
-  const k = known.find((x) => x.account === r.account && x.amount === r.amount && daysApart(x.date, r.date) <= 3);
-  if (k) return { id: k.id, date: k.date, amount: k.amount };
-  const e = earlier.find((x) => x.account === r.account && x.amount === r.amount && daysApart(x.date, r.date) <= 3);
-  return e ? { line: e.line, date: e.date, amount: e.amount } : null;
+  const find = duplicates(known);
+  for (const e of earlier) find.add(e);
+  return find.check(r);
+}
+
+// The same, for a file's rows in order: each checked against what's recorded and the rows before it, looked up by account
+// and amount rather than compared with every one (review C.4.9). Matches come in the same order as a scan would find them.
+export function duplicates(known: Known[]) {
+  const key = (account: string, amount: number) => `${account}|${amount}`;
+  const recorded = groupBy(known, (x) => key(x.account, x.amount));
+  const earlier = new Map<string, (Row & { account: string })[]>();
+  return {
+    check(r: Row & { account: string }): { id?: string; line?: number; date: string; amount: number } | null {
+      const k = recorded.get(key(r.account, r.amount))?.find((x) => daysApart(x.date, r.date) <= 3);
+      if (k) return { id: k.id, date: k.date, amount: k.amount };
+      const e = earlier.get(key(r.account, r.amount))?.find((x) => daysApart(x.date, r.date) <= 3);
+      return e ? { line: e.line, date: e.date, amount: e.amount } : null;
+    },
+    add(r: Row & { account: string }): void {
+      const k = key(r.account, r.amount);
+      const list = earlier.get(k);
+      if (list) list.push(r);
+      else earlier.set(k, [r]);
+    },
+  };
+}
+
+function groupBy<T>(items: T[], key: (x: T) => string | number): Map<string | number, T[]> {
+  const m = new Map<string | number, T[]>();
+  for (const x of items) {
+    const k = key(x);
+    const list = m.get(k);
+    if (list) list.push(x);
+    else m.set(k, [x]);
+  }
+  return m;
 }
 
 // The two halves of a transfer (11a): money out of one account and the same amount into another within 5 days, either
@@ -215,15 +247,18 @@ export function findPairs(rows: (Row & { account: string })[], known: Known[]): 
   const out: Pair[] = [];
   const free = (r: Row) => !r.kind || r.kind === "transfer"; // a row the template marks as another kind stays that kind
   const near = <T extends { date: string }>(r: Row, list: T[]) => list.sort((a, b) => daysApart(a.date, r.date) - daysApart(b.date, r.date))[0];
+  // Candidates by amount, in their original order, so the nearest and first found are as before (review C.4.9).
+  const byAmount = groupBy(rows.map((x, j) => ({ ...x, j })), (x) => x.amount);
+  const knownByAmount = groupBy(known, (k) => k.amount);
   rows.forEach((r, i) => {
     if (used.has(i) || r.amount >= 0 || !free(r)) return;
-    const cands = rows.map((x, j) => ({ ...x, j })).filter((x) => !used.has(x.j) && free(x) && x.account !== r.account && x.amount === -r.amount && daysApart(x.date, r.date) <= 5);
+    const cands = (byAmount.get(-r.amount) ?? []).filter((x) => !used.has(x.j) && free(x) && x.account !== r.account && daysApart(x.date, r.date) <= 5);
     const best = cands.length ? near(r, cands) : undefined;
     if (best) { used.add(i).add(best.j); out.push({ out: i, in: best.j }); }
   });
   rows.forEach((r, i) => {
     if (used.has(i) || !free(r)) return;
-    const cands = known.filter((k) => k.waiting && !taken.has(k.id) && k.account !== r.account && k.amount === -r.amount && daysApart(k.date, r.date) <= 5
+    const cands = (knownByAmount.get(-r.amount) ?? []).filter((k) => k.waiting && !taken.has(k.id) && k.account !== r.account && daysApart(k.date, r.date) <= 5
       && k.type === (k.amount < 0 ? "spend" : "income"));
     const best = cands.length ? near(r, cands) : undefined;
     if (best) { used.add(i); taken.add(best.id); out.push({ row: i, known: best.id }); }

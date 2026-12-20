@@ -26,17 +26,13 @@ class Incoming:
     queued: bool = False  # a recurring occurrence released by the server: no device_seq
 
 
-def _entry_owner_alert(workspace, state, row, env):
+def _entry_owner_alert(firsts, state, row, env):
     """Someone changed or deleted another member's entry: whoever added it is told, without saying which. Returns
-    (kind, owner) or None; append sends each once a batch, so undoing an import is one alert, not one per entry."""
+    (kind, owner) or None; append sends each once a batch, so undoing an import is one alert, not one per entry.
+    `firsts`: each entity's first stored (author, body), read once for the batch."""
     if env.get("entity_type") not in projection.ALERTED_ENTRY_TYPES or env.get("action") not in ("update", "delete"):
         return None
-    first = (
-        LogEntry.objects.filter(workspace=workspace, entity_id=row.entity_id)
-        .order_by("seq")
-        .values_list("author", "body")
-        .first()
-    )
+    first = firsts.get(row.entity_id)
     if not first:
         return None
     owner, body = first
@@ -245,6 +241,26 @@ def append(
             state = current_state(workspace)
         before = state
         seq, seqs, device_seqs, bodies, owners = workspace.last_seq, [], {}, [], set()
+        # One query each for the batch, not per entry (review C.4.11): changes already stored, and the first stored entry
+        # of each entity it changes. Malformed envelopes are left to the checks below.
+        change_ids, entity_ids = set(), set()
+        for e in entries:
+            if e.kind == LogEntry.CHANGE:
+                try:
+                    env = wire.decode(e.body)
+                    change_ids.add(uuid.UUID(bytes=env["change_id"]))
+                    entity_ids.add(uuid.UUID(bytes=env["entity_id"]))
+                except (wire.WireError, KeyError, TypeError, ValueError):
+                    pass
+        stored = set(LogEntry.objects.filter(change_id__in=change_ids).values_list("change_id", flat=True))
+        firsts = {}
+        for entity_id, author, body in (
+            LogEntry.objects.filter(workspace=workspace, entity_id__in=entity_ids)
+            .order_by("seq")
+            .values_list("entity_id", "author", "body")
+        ):
+            firsts.setdefault(entity_id, (author, body))
+        rows = []
         for i, e in enumerate(entries):
             seq += 1
             row = LogEntry(workspace=workspace, seq=seq, kind=e.kind, body=e.body, signature=e.signature)
@@ -285,12 +301,17 @@ def append(
                 raise Rejected(i, str(err), "malformed") from err
             if create and i == 0 and (state.workspace_id != workspace_id.bytes or state.kind != create):
                 raise Rejected(0, "the create entry doesn't match the workspace", "wrong_workspace")
-            if row.change_id and LogEntry.objects.filter(change_id=row.change_id).exists():
+            if row.change_id and row.change_id in stored:
                 raise Rejected(i, "change already received", "replayed")
-            row.save()
+            if row.change_id:
+                stored.add(row.change_id)  # twice in one batch is a replay too
+            if row.entity_id:
+                firsts.setdefault(row.entity_id, (row.author, row.body))  # created earlier in this batch
+            rows.append(row)
             seqs.append(seq)
-            if e.kind == LogEntry.CHANGE and (told_owner := _entry_owner_alert(workspace, state, row, change.envelope)):
+            if e.kind == LogEntry.CHANGE and (told_owner := _entry_owner_alert(firsts, state, row, change.envelope)):
                 owners.add(told_owner)
+        LogEntry.objects.bulk_create(rows)
         for kind in sorted({k for k, _ in owners}):
             alerts.after_commit(kind, [o for k, o in owners if k == kind])
         workspace.last_seq = seq

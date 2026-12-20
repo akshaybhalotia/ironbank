@@ -1,7 +1,7 @@
 // Reading a bank's statement or ironbank's template (version 12).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TEMPLATE_COLUMNS, currencyIn, dateFormats, decimalMarks, findPairs, findTable, guessColumns, isTemplate, likelyDuplicate, parseCsv, parseDate, readAmount, readRows, template } from "../src/statement.ts";
+import { TEMPLATE_COLUMNS, currencyIn, dateFormats, decimalMarks, duplicates, findPairs, findTable, guessColumns, isTemplate, likelyDuplicate, parseCsv, parseDate, readAmount, readRows, template } from "../src/statement.ts";
 
 const BANK = `\uFEFFStatement of account,,,,,
 Account: Joint savings,,,,,
@@ -137,4 +137,18 @@ test("a line above the table with two cells isn't its header; a Total line doesn
   const t = findTable(parseCsv("Account Number,1234,,,\nDate,Narration,Withdrawal,Deposit,Balance\n12/03/2026,Shop,100.00,,900.00\n"))!;
   assert.equal(t.header[0], "Date");
   assert.deepEqual(dateFormats(["12/03/2026", "Total", "13/03/2026"]).possible, ["dmy"]);
+});
+
+test("a file's duplicates found by account and amount, the first match as a scan finds it (review C.4.9)", () => {
+  const r = (line: number, account: string, amount: number, date: string) => ({ line, account, amount, date, note: "" });
+  const known = [
+    { id: "e1", type: "spend", account: "sav", amount: -500, date: "2026-12-01" },
+    { id: "e2", type: "spend", account: "sav", amount: -500, date: "2026-12-04" },
+  ];
+  const find = duplicates(known);
+  assert.deepEqual(find.check(r(1, "sav", -500, "2026-12-04")), { id: "e1", date: "2026-12-01", amount: -500 }, "the first recorded within 3 days");
+  find.add(r(1, "sav", -500, "2026-12-04"));
+  find.add(r(2, "card", -700, "2026-12-20")); // added though another check skipped it: it still came first
+  assert.deepEqual(find.check(r(3, "card", -700, "2026-12-21")), { line: 2, date: "2026-12-20", amount: -700 });
+  assert.equal(find.check(r(4, "card", -701, "2026-12-21")), null, "another amount");
 });
