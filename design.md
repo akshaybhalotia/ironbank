@@ -180,6 +180,8 @@ The gallery shows each in every state, with its HTML.
 | Form group | `.group` holding `.field` (label and input) and `.kv` (label and value) rows | Every form and settings list | Lone inputs on paper |
 | Password strength | `.meter` (four segments) and `.strength` (one line) | New passwords, scored by zxcvbn-ts on the device | Passwords being typed to sign in |
 | Tick box, choice, segments | `label.check`, `label.choice`, `.seg`: a native input, drawn by the `<i>` after it | Confirming, picking one of a few (roles), switching a view | Long lists |
+| Import's check | `.list` of `button.item` rows, each opening a `.row-edit` below it with its kind, budget head and "Keep this row" | Many rows to look over before saving, each changeable | A list that's only read (use `.item` rows) |
+| Choosing a file | `label.pill.file` holding a hidden `input type=file`; `.off` while it can't be used | Import's "Choose a file" | Anything that isn't a file |
 | Switch | `label.field.switch`: a native checkbox with `role="switch"`, drawn by the `<i>` after it | A setting that shows or hides part of a form: "Paid back in EMIs" | Agreeing to something (use a tick box) |
 | Unit picker | `select.unit` beside a number, in a field's `.line` | The unit of the number before it: a rate's period, how often, a tenure | Choosing between things (use chips) |
 | Swatches | `.swatches` of `label.sw`; `.groups` for group colours | The accent and group colour pickers | Anything that isn't a colour |

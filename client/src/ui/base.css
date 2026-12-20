@@ -379,3 +379,8 @@ button.field > span + span { display: block; padding-top: 2px; font-size: 16px; 
 .sum .ok-line.over { color: var(--over); padding-right: 0; }
 .sum .stamp { right: 16px; top: 16px; }
 .sum > h3 { margin: 0 0 8px; font: 600 15px var(--body); color: var(--ink-2); }
+
+/* Import (PR 7): a row of the check opens to change it; choosing a file is a pill. */
+.row-edit { padding: 0 0 12px 54px; }
+.pill.file { cursor: pointer; }
+.pill.file.off { opacity: .45; pointer-events: none; }

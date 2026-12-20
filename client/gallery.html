@@ -450,6 +450,45 @@
         </div>
       </section>
 
+      <section id="import"><h2>Import</h2>
+        <p>A bank's file or ironbank's template, read on the device. Files: <code>client/src/ui/screens/imports.ts</code>, <code>client/src/statement.ts</code>.</p>
+        <h3>Matching a bank's columns: how amounts are written, each column, and how dates are written, the likeliest picked</h3>
+        <div class="g-ex">
+          <h2 class="title small">Joint savings: which column is which?</h2>
+          <p class="sub-h">Amounts are in</p>
+          <div class="seg" role="radiogroup" aria-label="Amounts are in"><label><input type="radio" name="g-amounts" checked><span>Out and in</span></label><label><input type="radio" name="g-amounts"><span>Signed</span></label><label><input type="radio" name="g-amounts"><span>Dr/Cr beside it</span></label></div>
+          <div class="group">
+            <label class="field"><span>Date</span><select><option>Txn Date</option></select></label>
+            <label class="field"><span>Money out</span><select><option>Withdrawal Amt.</option></select></label>
+            <label class="field"><span>Money in</span><select><option>Deposit Amt.</option></select></label>
+            <label class="field"><span>Note</span><select><option>Narration</option></select></label>
+          </div>
+          <p class="sub-h">Dates are written as</p>
+          <div class="seg" role="radiogroup" aria-label="Dates are written as"><label><input type="radio" name="g-dates" checked><span>03/12/2026 is 3 Dec</span></label><label><input type="radio" name="g-dates"><span>03/12/2026 is 12 Mar</span></label></div>
+          <p class="help">3 Dec, Monthly stock-up, ₹3,250.00 out. Does that look right?</p>
+        </div>
+        <h3>The check: a row opens to change its kind, budget head, or whether it's kept; likely duplicates start skipped</h3>
+        <div class="g-ex">
+          <h2 class="title small">42 rows from Joint savings</h2>
+          <div class="notice info"><i></i><p>3 rows of money in are left out: your role can't record income.</p></div>
+          <div class="list">
+            <button type="button" class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">Online order</span><br><span class="meta">9 Dec. Spend, no budget head yet</span></span><span class="amt">₹1,299.00</span></button>
+            <div class="row-edit">
+              <label class="field"><span>Budget head</span><select><option>No budget head yet</option><option>Groceries</option></select></label>
+              <label class="field switch"><span>Keep this row</span><input type="checkbox" role="switch" checked><i></i></label>
+            </div>
+            <button type="button" class="item"><span class="ico neutral"><ib-icon name="swap"></ib-icon></span><span><span class="what">Card payment</span><br><span class="meta">8 Dec. Also on Home card: joined as one transfer.</span></span><span class="amt">₹12,400.00</span></button>
+            <button type="button" class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">Electricity</span><br><span class="meta">5 Dec. Maybe already in: ₹1,250.00 on 5 Dec. Skipped.</span></span><span class="amt">₹1,250.00</span></button>
+          </div>
+          <div class="actions"><button class="pill quiet">Cancel</button><button class="pill">Save 39 entries</button></div>
+        </div>
+        <h3>Budget, while imported spends wait for a budget head; the Log, while an import is stopped</h3>
+        <div class="g-ex">
+          <div class="notice info"><i></i><p>12 imported spends need a budget head.</p><button class="link">Give them heads</button></div>
+          <div class="notice info"><i></i><p>Saved 1,200 of 4,000 rows.</p><button class="link">Resume</button></div>
+        </div>
+      </section>
+
       <section id="overlays"><h2>Sheets and dialogs</h2>
         <p>One native <code>&lt;dialog&gt;</code>: a sheet from the bottom on a phone, a centred dialog on a laptop. <kbd>Esc</kbd> closes it.</p>
         <div class="g-ex">

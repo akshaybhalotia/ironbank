@@ -428,7 +428,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 - **Roles are sets of scopes.** A scope is an entity type and an action, for example `spend:edit`.
 - **The server enforces scopes** on every data change, using the readable envelope.
 - **Devices enforce them as well,** reading the author's role from the control entries before that change in the log. That's the check the server can't fake.
-- **The presets:** `viewer` writes nothing; `spender` may create, update and delete `spend`, `refund`, `transfer` and, since 2026-12-19, `emi`; `earner` may do everything (`*`).
+- **The presets:** `viewer` writes nothing; `spender` may create, update and delete `spend`, `refund`, `transfer` and, since 2026-12-19, `emi`, and since 2026-12-20 create `import` and create and update `columns`; `earner` may do everything (`*`), including undoing an import (`import:update`).
 - **Custom role names are content,** so they're encrypted. Their scope lists are readable, because the server needs them.
 - **Display names:** each member sets their own, in each workspace, as a `profile` entity whose ID is their user ID. Every member may create and update their own, viewers included, and nobody else may, earners included; nobody deletes one. The server and devices both enforce this, as part of rule 2. Devices show the username the server reports only as a fallback, labelled as such, because the server could relabel usernames.
 
@@ -517,6 +517,13 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **The accounts:** `loan` must be a loan, and `account` one of the workspace's own, open, not a loan nor anything owed (`bad_field`); no member's account (`member_account`).
 - **The device works the principal out** when it's recorded, from what's left before its day, and stores it; whoever records it may type the lender's instead. A change of terms later doesn't rewrite it.
 - **Spenders' scopes gain `emi`,** and someone else changing or deleting your EMI alerts you, as for spends (`entry-changed`, `entry-deleted`).
+
+**Content rules version 12 (2026-12-20)** adds step 3's import. The file is read on the device and never sent or kept; what's saved are its entries, sealed as usual.
+- **`import`** (spenders too; not deletable): `accounts` (fixed), 1 to 100 of the workspace's own accounts, each once, live, open and not a loan (`no_account`, `account_closed`, `bad_field`); `rows` (fixed, positive), how many entries it saved; and `undone`, set once by undoing it (earners, `import:update`), how many of them that deleted, no more than `rows`. The file's name isn't kept (`bad_field`).
+- **An entry it adds names it:** `spend`, `refund`, `transfer` and `income` gain `import` (fixed). On create, the import must exist and not be undone (`no_import`), and one of the entry's accounts must be among its accounts (`bad_field`).
+- **An imported spend may wait for its budget head:** from version 12, a `spend` without `head` is valid only when it names an import (`missing_field` otherwise), and has no `amount_head` (`bad_field`). It counts in no head until one is given, an ordinary edit. A refund still needs one.
+- **`columns`** (spenders too; not deletable): how an account's bank files are read, shared by every member's devices. `account` (fixed; live, not a loan; one record each, `already_set`), `amounts` (`two`, `signed` or `drcr`), `names` (a map of `date`, `out`, `in`, `amount`, `drcr` and `note` to the file's headings, 1–60 characters, holding exactly the date and the columns its `amounts` needs, a note optional: `missing_field`, `bad_field`), and `date_format` (`dmy`, `mdy` or `ymd`). Changed whole when the bank's file changes.
+- **Sent in batches:** devices send an import's entries at most 500 a request, since the server takes bodies up to 5 MB. A batch that deletes several of someone's entries, such as undoing an import, alerts them once (`entry-deleted`), not once per entry.
 
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 

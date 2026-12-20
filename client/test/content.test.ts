@@ -118,6 +118,8 @@ function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = H
     holds: () => false,
     headNamed: () => false,
     emiFor: (loan, due) => (loan[0] === 25 && due === "2026-11-05" ? acct(60) : null),
+    importRec: (id) => IMPORTS.get(id[0]) ?? null,
+    columnsFor: (a) => (a[0] === 24 ? acct(71) : null),
   };
 }
 // Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
@@ -809,4 +811,71 @@ test("what an EMI does: the account by the amount, the loan by the principal, it
   assert.deepEqual(headEffects("emi", emi).map(([h, n]) => [h[0], n]), [[50, -1245500]], "the whole EMI, on one head (1b)");
   assert.deepEqual(headEffects("emi", back), []);
   assert.equal(emiInterest(emi), 342900);
+});
+
+// --- version 12: imports, their entries, and how a bank's files are read ---------------------------------------
+
+// An import into Savings and Home card (70), and one already undone (72).
+const [IMP, UNDONE, H_CARD, LOAN] = [70, 72, 24, 25].map(acct);
+const IMPORTS = new Map<number, Fields>([
+  [70, { accounts: [acct(1), acct(24)], rows: 42 }],
+  [72, { accounts: [acct(1)], rows: 18, undone: 16 }],
+]);
+
+test("an import: open accounts that aren't loans, how many rows; undone once, never deleted", () => {
+  const imp: Fields = { accounts: [SAV, H_CARD], rows: 42 };
+  assert.equal(v3("import", "create", imp), null);
+  assert.equal(v3("import", "create", { ...imp, accounts: [] }), "bad_field");
+  assert.equal(v3("import", "create", { ...imp, accounts: [SAV, SAV] }), "bad_field", "each account once");
+  assert.equal(v3("import", "create", { ...imp, accounts: [LOAN] }), "bad_field", "not into a loan (17a)");
+  assert.equal(v3("import", "create", { ...imp, accounts: [OLD] }), "account_closed");
+  assert.equal(v3("import", "create", { ...imp, accounts: [GONE] }), "no_account");
+  assert.equal(v3("import", "create", { ...imp, rows: 0 }), "bad_field");
+  assert.equal(v3("import", "create", { ...imp, undone: 0 }), "bad_field", "undone only later");
+  assert.equal(v3("import", "create", { ...imp, name: "December statement.csv" }), "bad_field", "the file's name isn't kept (3b)");
+  assert.equal(v3("import", "create", imp, none, ctx(), 11), "unknown_entity_type");
+  assert.equal(v3("import", "update", { undone: 40 }, whole(imp)), null);
+  assert.equal(v3("import", "update", { undone: 43 }, whole(imp)), "bad_field", "no more than it saved");
+  assert.equal(v3("import", "update", { undone: 2 }, whole({ ...imp, undone: 40 })), "already_set");
+  assert.equal(v3("import", "update", { rows: 41 }, whole(imp)), "fixed_field");
+  assert.equal(v3("import", "delete", {}, whole(imp)), "not_deletable");
+});
+
+test("an imported entry names its import; only an imported spend may wait for a budget head", () => {
+  const { head: _, ...noHead } = spend;
+  assert.equal(v3("spend", "create", { ...noHead, import: IMP }), null, "no budget head yet (14a)");
+  assert.equal(v3("spend", "create", noHead), "missing_field", "by hand, a spend names its head");
+  assert.equal(v3("spend", "create", { ...noHead, import: IMP, amount_head: 100 }), "bad_field");
+  assert.equal(v3("refund", "create", { ...noHead, import: IMP }), "missing_field", "a refund needs a head (9a)");
+  assert.equal(v3("spend", "create", { ...spend, import: IMP }), null);
+  assert.equal(v3("spend", "create", { ...spend, import: UNDONE }), "no_import", "not into an undone import");
+  assert.equal(v3("spend", "create", { ...spend, import: acct(73) }), "no_import");
+  assert.equal(v3("spend", "create", { ...spend, account: CASH, import: IMP }), "bad_field", "into one of its accounts");
+  assert.equal(v3("transfer", "create", { ...transfer, import: IMP }), null, "from one of its accounts");
+  assert.equal(v3("income", "create", { ...income, kind: "other", import: IMP }), null);
+  assert.equal(v3("spend", "create", { ...spend, import: IMP }, none, ctx(), 11), "bad_field", "an older app's");
+  const waiting = whole({ ...noHead, import: IMP });
+  assert.equal(v3("spend", "update", { head: GROCERIES }, waiting), null, "given a head later");
+  assert.equal(v3("spend", "update", { import: UNDONE }, waiting), "fixed_field");
+  assert.deepEqual(headEffects("spend", { ...noHead, import: IMP }), [], "counts in what's not given to a head yet");
+  assert.deepEqual(effects("spend", { ...noHead, import: IMP }), [[SAV, -125000]]);
+});
+
+test("how an account's bank files are read: one record per account, the columns its amounts need", () => {
+  const cols: Fields = { account: SAV, amounts: "two", names: { date: "Txn Date", out: "Withdrawal Amt.", in: "Deposit Amt.", note: "Narration" }, date_format: "dmy" };
+  assert.equal(v3("columns", "create", cols), null);
+  assert.equal(v3("columns", "create", { ...cols, names: { date: "Txn Date", out: "Withdrawal Amt." } }), "missing_field");
+  assert.equal(v3("columns", "create", { ...cols, names: { date: "Txn Date", amount: "Amount" }, amounts: "signed" }), null);
+  assert.equal(v3("columns", "create", { ...cols, names: { date: "Date", amount: "Amount" }, amounts: "drcr" }), "missing_field");
+  assert.equal(v3("columns", "create", { ...cols, names: { date: "Date", amount: "Amount", drcr: "Dr/Cr" }, amounts: "drcr" }), null);
+  assert.equal(v3("columns", "create", { ...cols, names: { ...(cols.names as Fields), amount: "Amount" } }), "bad_field", "only the columns its amounts need");
+  assert.equal(v3("columns", "create", { ...cols, names: { ...(cols.names as Fields), balance: "Balance" } }), "bad_field");
+  assert.equal(v3("columns", "create", { ...cols, names: { out: "Out", in: "In" } }), "missing_field", "the date's column");
+  assert.equal(v3("columns", "create", { ...cols, date_format: "d/m/y" }), "bad_field");
+  assert.equal(v3("columns", "create", { ...cols, account: H_CARD }), "already_set", "one per account");
+  assert.equal(v3("columns", "create", { ...cols, account: LOAN }), "bad_field");
+  assert.equal(v3("columns", "create", { ...cols, account: GONE }), "no_account");
+  assert.equal(v3("columns", "update", { date_format: "mdy" }, whole(cols)), null, "the bank changed its file");
+  assert.equal(v3("columns", "update", { account: CASH }, whole(cols)), "fixed_field");
+  assert.equal(v3("columns", "delete", {}, whole(cols)), "not_deletable");
 });

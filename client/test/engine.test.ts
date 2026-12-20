@@ -1156,3 +1156,89 @@ test("a household made while a refresh is under way isn't taken for gone", opts,
   await e.renameWorkspace(ws, "Still ours");
   assert.ok((await e.listWorkspaces()).some((w: any) => w.name === "Still ours"));
 });
+
+test("import: a spender's, sent in batches and resumed; one Log row; a pair joined; heads given; undone by an earner", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  const day = "2026-12-01";
+  await e.setMainCurrency(ws, "INR");
+  const savings = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 100000000, opened: day });
+  const card = await e.addAccount(ws, { name: "Home card", type: "card", currency: "INR", opening: 0, opened: day });
+  await e.setMonthDay(ws, 1);
+  const food = await e.addGroup(ws, "Food", "red");
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 800000, from: day });
+  const spender = await join(earner.device, ws, "spender");
+  const s = spender.device.engine;
+  await s.syncAll();
+
+  const view = await s.importView(ws);
+  assert.deepEqual(view.accounts.map((a: any) => a.name), ["Joint savings", "Home card"]);
+  assert.equal(view.may.import, true);
+  assert.equal(view.may.income, false, "a spender's money-in rows are left out (1b)");
+  assert.equal(view.may.undo, false);
+  await s.saveColumns(ws, savings, { amounts: "two", names: { date: "Txn Date", out: "Withdrawal Amt.", in: "Deposit Amt.", note: "Narration" }, date_format: "dmy" });
+  await s.saveColumns(ws, savings, { amounts: "signed", names: { date: "Date", amount: "Amount" }, date_format: "dmy" });
+  assert.equal((await s.importView(ws)).accounts[0].columns.amounts, "signed", "changed whole, still one record");
+
+  // The spender's import: a spend with a head, one without, a refund, and a card payment out of savings.
+  const first = await s.saveImport(ws, {
+    accounts: [savings],
+    entries: [
+      { type: "spend", fields: { account: savings, head: groceries, amount: 325000, date: "2026-12-03", note: "Monthly stock-up" } },
+      { type: "spend", fields: { account: savings, amount: 129900, date: "2026-12-09", note: "Online order" } },
+      { type: "refund", fields: { account: savings, head: groceries, amount: 45000, date: "2026-12-05", note: "Returned" } },
+      { type: "spend", fields: { account: savings, amount: 1240000, date: "2026-12-08", note: "Card payment" } },
+    ],
+    joins: [],
+  });
+  assert.equal(first.done, true);
+  await e.syncAll();
+  let imports = await e.imports(ws);
+  assert.deepEqual(imports.map((i) => [i.accounts, i.rows, i.saved, i.queued, i.undone]), [[["Joint savings"], 4, 4, 0, null]]);
+  const log = await e.log(ws, "2026-12-10");
+  assert.equal(log.rows.filter((r: any) => r.type === "import").length, 1, "one row for the import");
+  assert.equal(log.rows.filter((r: any) => ["spend", "refund"].includes(r.type)).length, 0, "none per entry");
+  assert.equal((await e.notifications()).filter((n: any) => /entry/.test(n.kind)).length, 0, "nobody alerted");
+
+  // Spends without a head wait in a list; giving one a head is an edit.
+  const headless = await e.headless(ws);
+  await e.budget(ws); // a spend with no head doesn't trip Budget
+  assert.deepEqual(headless.rows.map((r: any) => r.note), ["Online order", "Card payment"]);
+  assert.deepEqual(headless.recent, [groceries]);
+  const order = headless.rows[0].id;
+  await e.editEntry(ws, "spend", order, { head: groceries });
+
+  // The card's statement: the payment's other half joins the waiting spend as one transfer (11a).
+  const known = (await e.importView(ws)).known.find((k: any) => k.amount === -1240000);
+  assert.equal(known.waiting, true);
+  const second = await e.saveImport(ws, { accounts: [card], entries: [], joins: [{ known: known.id, knownType: "spend", fields: { from: savings, to: card, amount: 1240000, date: "2026-12-08", note: "Card payment" } }] });
+  assert.equal(second.done, true);
+  assert.ok(!(await e.accountEntries(ws, savings)).some((r: any) => r.type === "spend" && r.amount === 1240000), "the spend is replaced");
+  assert.ok((await e.accountEntries(ws, card)).some((r: any) => r.type === "transfer"));
+
+  // Undo (15a): earners only; what was changed since stays.
+  await assert.rejects(s.undoImport(ws, first.id), /role doesn't allow/);
+  const preview = await e.undoView(ws, first.id);
+  assert.equal(preview.gone.length, 2, "the stock-up and the refund");
+  assert.deepEqual(preview.stay.map((r: any) => [r.note, r.why]), [["Online order", "changed"]]);
+  assert.deepEqual(await e.undoImport(ws, first.id), { undone: 2, done: true });
+  imports = await e.imports(ws);
+  assert.deepEqual(imports.map((i) => [i.rows, i.undone]), [[4, 2], [1, null]]);
+  const after = await e.log(ws, "2026-12-10");
+  assert.equal(after.rows.filter((r: any) => r.type === "import").length, 3, "two imports, and the undo");
+  assert.equal(after.rows.filter((r: any) => r.action === "delete").length, 0, "the undo's deletes fold into it");
+
+  // A large import goes 500 at a time; a dropped connection stops it, and Resume carries on with nothing saved twice.
+  const many = Array.from({ length: 1200 }, (_, i) => ({ type: "spend", fields: { account: card, head: groceries, amount: 100 + i, date: "2026-12-09", note: `Row ${i}` } }));
+  const posts = spender.device.posts.length;
+  spender.device.failOnce = /\/log$/;
+  const big = await s.saveImport(ws, { accounts: [card], entries: many, joins: [] });
+  assert.equal(big.done, false);
+  const stopped = (await s.imports(ws)).find((i) => i.id === big.id)!;
+  assert.ok(stopped.queued > 0 && stopped.saved < 1200, "Saved some of 1,200");
+  assert.equal(await s.resumeImport(ws), true);
+  const sizes = spender.device.posts.slice(posts).filter((p) => /\/log$/.test(p.path)).map((p) => p.body.entries.length);
+  assert.ok(sizes.every((n) => n <= 500), `batches of at most 500: ${sizes}`);
+  await e.syncAll();
+  assert.equal((await e.imports(ws)).find((i) => i.id === big.id)!.saved, 1200);
+});

@@ -12,7 +12,9 @@ export function jarFetch(): Fetch {
   return async (url, init = {}) => {
     const headers = new Headers(init.headers);
     if (jar.size) headers.set("Cookie", [...jar].map(([k, v]) => `${k}=${v}`).join("; "));
-    const res = await fetch(url, { ...init, headers });
+    // Node's fetch reuses a kept-alive connection the server may have just closed, more so on a starved CPU (the timing
+    // test's): browsers try again then, so this does too, once. Tests that drop the connection do it before this.
+    const res = await fetch(url, { ...init, headers }).catch(() => fetch(url, { ...init, headers }));
     for (const c of res.headers.getSetCookie()) {
       const [pair] = c.split(";");
       const name = pair.slice(0, pair.indexOf("="));

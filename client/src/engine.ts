@@ -749,7 +749,7 @@ export class Engine {
 
   private dropWorkspace(hex: string): void {
     this.discardCopy(hex);
-    for (const t of ["workspaces", "outbox", "attention", "notifications"]) this.db.exec({ sql: `delete from ${t} where ${t === "workspaces" ? "id" : "workspace_id"} = ?`, bind: [wire.fromHex(hex)] });
+    for (const t of ["workspaces", "outbox", "import_queue", "attention", "notifications"]) this.db.exec({ sql: `delete from ${t} where ${t === "workspaces" ? "id" : "workspace_id"} = ?`, bind: [wire.fromHex(hex)] });
     this.emit({ type: "workspaces" });
   }
 
@@ -767,7 +767,7 @@ export class Engine {
     for (const p of items) {
       if (!["spend", "refund", "transfer"].includes(p.entity_type) || seen.has(wire.hex(p.entity_id))) continue;
       const e = ws.entity(p.entity_type, p.entity_id);
-      if (!e) continue;
+      if (!e || e.fields.import !== undefined) continue; // an import, or undoing one, alerts nobody per entry
       seen.add(wire.hex(p.entity_id));
       if (p.entity_type === "transfer") {
         out.push(...this.transferAlerts(ws, e.fields, p.action, by));
@@ -1089,13 +1089,15 @@ export class Engine {
     for (const r of this.db.selectObjects("select id, change_id from outbox where workspace_id = ?", [ws.id])) {
       if (ws.db.selectValue("select 1 from changes where change_id = ?", [r.change_id as Bytes])) this.db.exec({ sql: "delete from outbox where id = ?", bind: [r.id as number] });
     }
+    ws.forgetUnsent();
   }
 
   // Send unsent changes. A refused one goes to "needs attention", and the next reuses its device_seq (protocol.md).
   private async push(ws: Workspace): Promise<void> {
     const me = this.me();
     for (;;) {
-      const items = this.db.selectObjects("select * from outbox where workspace_id = ? order by id", [ws.id]) as unknown as Pending[];
+      // At most SEND_MAX a request: the server takes bodies up to 5 MB (an import fills the outbox 500 at a time).
+      const items = this.db.selectObjects("select * from outbox where workspace_id = ? order by id limit ?", [ws.id, SEND_MAX]) as unknown as Pending[];
       if (!items.length) return;
       let seq = ws.lastDeviceSeq(me.deviceId);
       const entries = items.map((p) => ws.change(me, p, ++seq));
@@ -1110,13 +1112,14 @@ export class Engine {
           this.recordAttention(ws, refused, (id) => `refused:${id}`); // never in the log, so never read again
           // Its edits and delete, queued behind it, go too: one row for it in "Changes that didn't count".
           this.db.exec({ sql: "delete from outbox where workspace_id = ? and entity_type = ? and entity_id = ? and id >= ?", bind: [ws.id, bad.entity_type, bad.entity_id, bad.id] });
+          ws.forgetUnsent();
           continue;
         }
         throw e;
       }
       await this.pull(ws); // sent: each leaves the outbox once the log holds it, so a pull that fails doesn't lose it
       await this.sendAlerts(ws, alerts);
-      return;
+      if (items.length < SEND_MAX) return;
     }
   }
 
@@ -1124,15 +1127,20 @@ export class Engine {
   async write(hex: string, entityType: string, entityId: Bytes, action: "create" | "update" | "delete", fields: wire.Fields, sync = true): Promise<void> {
     const ws = await this.ws(hex); // not on a workspace that's gone or can't be verified: the change would never be sent
     this.me(); // unlocked
+    this.toOutbox(ws, entityType, entityId, action, fields);
+    this.emit({ type: "workspace", id: hex });
+    if (sync) await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+  }
+
+  private toOutbox(ws: Workspace, entityType: string, entityId: Bytes, action: string, fields: wire.Fields): void {
     if (!rules.mayWrite(ws.state, this.userHex, entityType, wire.hex(entityId), action)) throw new Error("your role doesn't allow this");
-    const problem = contentProblem(hex, entityType, wire.hex(entityId), action, fields, ws.existing(entityType, entityId), RULES_VERSION, ws.context());
+    const problem = contentProblem(ws.hex, entityType, wire.hex(entityId), action, fields, ws.existing(entityType, entityId), RULES_VERSION, ws.context());
     if (problem) throw new Error(`that change isn't valid (${problem})`);
     this.db.exec({
       sql: "insert into outbox (workspace_id, change_id, entity_type, entity_id, action, payload, seen_seq, epoch, client_time) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
       bind: [ws.id, f.newChangeId(), entityType, entityId, action, wire.encode(fields), ws.appliedSeq, ws.state.epoch, Date.now()],
     });
-    this.emit({ type: "workspace", id: hex });
-    if (sync) await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    ws.forgetUnsent();
   }
 
   renameWorkspace(hex: string, name: string): Promise<void> {
@@ -1423,7 +1431,7 @@ export class Engine {
           const otherCurrency = this.accountCurrency(home, other);
           if (!head && otherCurrency) [head, there] = [homeHead(otherCurrency), wire.equal(other, e.fields.to as Bytes) ? ((e.fields.amount_to as number) || (e.fields.amount as number)) : (e.fields.amount as number)];
         } else {
-          const h = home.entity("head", e.fields.head as Bytes)?.fields;
+          const h = e.fields.head ? home.entity("head", e.fields.head as Bytes)?.fields : undefined; // an import's may have none
           fields.other = fields.spent_on = (h?.name as string) ?? "A budget head";
           if (!head && h) [head, there] = [homeHead(h.currency as string), (e.fields.amount_head as number) || 0];
         }
@@ -1631,6 +1639,179 @@ export class Engine {
   }
 
   // --- budget heads (build.md, Step 3) -------------------------------------------------------------------------------
+  // --- import (build.md, PR 7) --------------------------------------------------------------------------------------
+  // The file is read by the screens on the device; here are what the check needs, and saving, resuming and undoing.
+
+  // For Import and the check: the accounts it can go into, each with how its bank's files are read; entries already
+  // recorded (for duplicates and pairs: signed by account, waiting if an imported spend or income nobody has changed);
+  // the budget heads; each note's last head; and what this member may record.
+  async importView(hex: string): Promise<Json> {
+    const ws = await this.open(hex);
+    const columns = new Map(ws.entities("columns").map((c) => [wire.hex(c.fields.account as Bytes), { id: wire.hex(c.id), ...idsOut(c.fields) }]));
+    const accounts = ws.entities("account").filter((a) => !a.fields.closed && !LOAN_TYPES.includes(a.fields.type as string))
+      .map((a) => ({ id: wire.hex(a.id), name: a.fields.name, type: a.fields.type, currency: a.fields.currency, minor: a.fields.minor, opened: a.fields.opened, columns: columns.get(wire.hex(a.id)) ?? null }));
+    const own = new Set(accounts.map((a) => a.id));
+    const known: Json[] = [];
+    const noteHeads: Record<string, string> = {};
+    for (const e of ws.liveEntries().sort((a, b) => (a.fields.date as string).localeCompare(b.fields.date as string))) {
+      if (e.type === "spend" && e.fields.head && e.fields.note) noteHeads[(e.fields.note as string).trim().toLowerCase()] = wire.hex(e.fields.head as Bytes);
+      const waiting = (e.type === "spend" || e.type === "income") && e.fields.import !== undefined && !ws.lastChangeAfter(e.type, e.id, 0);
+      for (const [a, n] of effects(e.type, e.fields)) if (own.has(wire.hex(a))) known.push({ id: wire.hex(e.id), type: e.type, account: wire.hex(a), amount: n, date: e.fields.date, waiting });
+    }
+    const heads = ws.entities("head").filter((h) => h.fields.kind !== HOME_KIND).map((h) => ({ id: wire.hex(h.id), name: h.fields.name, currency: h.fields.currency, kind: h.fields.kind }));
+    const may = (t: string, a = "create") => rules.may(ws.state, this.userHex, t, a);
+    return {
+      accounts, known, heads, noteHeads, me: this.userHex, main: ws.entity("workspace", ws.id)?.fields.currency ?? null, monthDay: ws.entity("workspace", ws.id)?.fields.month_day ?? null,
+      may: { import: may("import"), spend: may("spend"), refund: may("refund"), income: may("income"), transfer: may("transfer"), columns: may("columns"),
+        joinSpend: may("spend", "delete"), joinIncome: may("income", "delete"), undo: may("import", "update") },
+    };
+  }
+
+  // How an account's bank files are read (4a): made the first time, changed whole after.
+  async saveColumns(hex: string, accountId: string, c: { amounts: string; names: Record<string, string>; date_format: string }): Promise<void> {
+    this.needOnline();
+    const ws = await this.open(hex);
+    const had = ws.context().columnsFor(wire.fromHex(accountId));
+    const fields = { amounts: c.amounts, names: c.names, date_format: c.date_format };
+    if (had) await this.write(hex, "columns", had, "update", fields);
+    else await this.write(hex, "columns", f.newId(), "create", { account: wire.fromHex(accountId), ...fields });
+  }
+
+  // Save an import (2a): its record, then its entries, 500 at a time. joins: a row that's the other half of an entry
+  // already recorded (11a): the transfer replaces it. Done: all sent; otherwise Resume carries on (12a).
+  async saveImport(hex: string, plan: { accounts: string[]; entries: { type: string; fields: wire.Fields }[]; joins: { known: string; knownType: string; fields: wire.Fields }[] }): Promise<{ id: string; done: boolean }> {
+    this.needOnline();
+    const ws = await this.ws(hex);
+    const id = f.newId();
+    const rows = plan.entries.length + plan.joins.length;
+    this.toOutbox(ws, "import", id, "create", { accounts: plan.accounts.map(wire.fromHex), rows });
+    const changes: [string, Bytes, string, wire.Fields][] = [
+      ...plan.entries.map((e): [string, Bytes, string, wire.Fields] => [entryType(e.type), f.newId(), "create", { ...idsIn(e.fields), import: id }]),
+      ...plan.joins.flatMap((j): [string, Bytes, string, wire.Fields][] => [["transfer", f.newId(), "create", { ...idsIn(j.fields), import: id }], [entryType(j.knownType), wire.fromHex(j.known), "delete", {}]]),
+    ];
+    this.enqueue(ws, id, changes);
+    return { id: wire.hex(id), done: await this.drain(hex) };
+  }
+
+  private enqueue(ws: Workspace, importId: Bytes, changes: [string, Bytes, string, wire.Fields][]): void {
+    this.db.exec("begin");
+    try {
+      changes.forEach(([type, entity, action, fields], n) => this.db.exec({
+        sql: "insert into import_queue (workspace_id, import_id, n, entity_type, entity_id, action, payload) values (?, ?, ?, ?, ?, ?, ?)",
+        bind: [ws.id, importId, n, type, entity, action, wire.encode(fields)],
+      }));
+      this.db.exec("commit");
+    } catch (e) {
+      this.db.exec("rollback");
+      throw e;
+    }
+  }
+
+  // Send what's queued, SEND_MAX at a time, each batch leaving the queue as it enters the outbox. A change no longer valid
+  // (its budget head deleted meanwhile, say) is dropped. True once the queue is empty and the outbox sent.
+  private async drain(hex: string): Promise<boolean> {
+    const ws = await this.ws(hex);
+    for (;;) {
+      const batch = this.db.selectObjects("select * from import_queue where workspace_id = ? order by import_id, n limit ?", [ws.id, SEND_MAX]);
+      if (batch.length) {
+        this.db.exec("begin");
+        try {
+          for (const r of batch) {
+            try {
+              this.toOutbox(ws, r.entity_type as string, r.entity_id as Bytes, r.action as string, wire.decode(r.payload as Bytes));
+            } catch (e) {
+              if (!(e instanceof Error && /isn't valid|doesn't allow/.test(e.message))) throw e;
+            }
+            this.db.exec({ sql: "delete from import_queue where workspace_id = ? and import_id = ? and n = ?", bind: [ws.id, r.import_id as Bytes, r.n as number] });
+          }
+          this.db.exec("commit");
+        } catch (e) {
+          this.db.exec("rollback");
+          throw e;
+        }
+        this.emit({ type: "workspace", id: hex });
+      }
+      try {
+        await this.sync(hex);
+      } catch (e) {
+        if (e instanceof ApiError && e.code === "offline") return false;
+        throw e;
+      }
+      if (!batch.length) return !this.db.selectValue("select 1 from outbox where workspace_id = ? limit 1", [ws.id]);
+    }
+  }
+
+  // Resume (12a): carry on sending a stopped import or undo. Tried even while marked offline: a drop may have passed.
+  resumeImport(hex: string): Promise<boolean> {
+    return this.drain(hex);
+  }
+
+  // Imports: each with its accounts' names, how many rows it saved, how many of its entries the log holds, how many are
+  // still to send from this device, and how many undoing it deleted.
+  async imports(hex: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    const saved = new Map<string, number>();
+    for (const e of ws.liveEntries()) if (e.fields.import !== undefined && !ws.entity(e.type, e.id)?.pending) saved.set(wire.hex(e.fields.import as Bytes), (saved.get(wire.hex(e.fields.import as Bytes)) ?? 0) + 1);
+    const queued = new Map((this.db.selectObjects("select import_id, count(*) as n from import_queue where workspace_id = ? group by import_id", [ws.id])).map((r) => [wire.hex(r.import_id as Bytes), r.n as number]));
+    return ws.entities("import").map((i) => {
+      const k = wire.hex(i.id);
+      const made = ws.creator("import", i.id);
+      return { id: k, accounts: (i.fields.accounts as Bytes[]).map((a) => this.accountName(ws, a)), rows: i.fields.rows, saved: saved.get(k) ?? 0, queued: queued.get(k) ?? 0,
+        undone: i.fields.undone ?? null, by: made ? wire.hex(made.author) : null, at: made?.at ?? null };
+    });
+  }
+
+  // What undoing an import would do (15a): its entries nobody has changed since go; those changed stay, and so does a
+  // transfer it joined with an entry recorded before (one side outside its accounts), since that entry is gone.
+  async undoView(hex: string, importId: string): Promise<{ gone: string[]; stay: Json[] }> {
+    const ws = await this.open(hex);
+    const imp = ws.entity("import", wire.fromHex(importId));
+    if (!imp) throw new Error("no such import");
+    const into = new Set((imp.fields.accounts as Bytes[]).map(wire.hex));
+    const gone: string[] = [];
+    const stay: Json[] = [];
+    for (const e of ws.liveEntries()) {
+      if (e.fields.import === undefined || wire.hex(e.fields.import as Bytes) !== importId) continue;
+      const changed = ws.lastChangeAfter(e.type, e.id, 0);
+      const joined = e.type === "transfer" && effects(e.type, e.fields).some(([a]) => !into.has(wire.hex(a)));
+      if (changed || joined || ws.entity(e.type, e.id)?.pending) {
+        const a = ws.entity("account", effects(e.type, e.fields)[0][0])?.fields;
+        stay.push({ ...this.entryJson(ws, e.type, e.id), currency: a?.currency, minor: a?.minor, why: joined && !changed ? "joined" : "changed", changedBy: changed ? wire.hex(changed.author) : null });
+      } else gone.push(`${e.type}:${wire.hex(e.id)}`);
+    }
+    const names = await this.nameMap(hex, ws, new Set(stay.map((r) => r.changedBy).filter(Boolean)));
+    return { gone, stay: stay.map((r) => ({ ...r, changedByName: names[r.changedBy]?.name ?? null })) };
+  }
+
+  // Undo an import (15a, earners): delete what nobody has changed since, 500 at a time, then say how many went.
+  async undoImport(hex: string, importId: string): Promise<{ undone: number; done: boolean }> {
+    this.needOnline();
+    const ws = await this.ws(hex);
+    if (!rules.may(ws.state, this.userHex, "import", "update")) throw new Error("your role doesn't allow this");
+    const { gone } = await this.undoView(hex, importId);
+    const id = wire.fromHex(importId);
+    this.enqueue(ws, id, [
+      ...gone.map((k): [string, Bytes, string, wire.Fields] => [k.split(":")[0], wire.fromHex(k.split(":")[1]), "delete", {}]),
+      ["import", id, "update", { undone: gone.length }],
+    ]);
+    return { undone: gone.length, done: await this.drain(hex) };
+  }
+
+  // Imported spends still without a budget head (14a), newest first, and recent heads to give them.
+  async headless(hex: string): Promise<Json> {
+    const ws = await this.open(hex);
+    const rows = ws.entities("spend").filter((e) => e.fields.head === undefined)
+      .map((e): Json => ({ ...this.entryJson(ws, "spend", e.id), currency: ws.entity("account", e.fields.account as Bytes)?.fields.currency, minor: ws.entity("account", e.fields.account as Bytes)?.fields.minor }))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
+    const recent: string[] = [];
+    for (const e of ws.entities("spend").sort((a, b) => (b.fields.date as string).localeCompare(a.fields.date as string))) {
+      const h = e.fields.head as Bytes | undefined;
+      if (h && !recent.includes(wire.hex(h)) && ws.entity("head", h) && !ws.entity("head", h)!.deleted) recent.push(wire.hex(h));
+      if (recent.length === 6) break;
+    }
+    return { rows, recent };
+  }
+
   // Groups, heads, moves, the month's day and Home's ratio need a connection. Ids come and go as hex.
 
   async addGroup(hex: string, name: string, colour: string): Promise<string> {
@@ -1788,7 +1969,7 @@ export class Engine {
     const waiting = order.flatMap((h, i) => h.months.filter((m: Json) => m.ask).map((m: Json) => ({ head: h.id, i, ...m })))
       .sort((a, b) => a.start.localeCompare(b.start) || a.i - b.i);
     // The heads of your own latest spends and refunds, newest first; unsent ones (no creator yet) are yours and newest.
-    const made = live.filter((e) => e.type === "spend" || e.type === "refund").map((e) => ({ head: wire.hex(e.fields.head as Bytes), c: ws.creator(e.type, e.id) }));
+    const made = live.filter((e) => (e.type === "spend" || e.type === "refund") && e.fields.head).map((e) => ({ head: wire.hex(e.fields.head as Bytes), c: ws.creator(e.type, e.id) }));
     const recent = [...new Set(made.filter(({ c }) => !c || wire.hex(c.author) === this.userHex).sort((a, b) => (b.c?.seq ?? Infinity) - (a.c?.seq ?? Infinity)).map((x) => x.head))];
     const start = monthStart(today, day);
     this.longTerm(ws, heads, w.month_day === undefined ? null : start);
@@ -1901,7 +2082,7 @@ export class Engine {
       } else if (e.type === "spend" || e.type === "refund") {
         const m = ctx.member(e.fields.account as Bytes);
         if (!m) continue;
-        const head = ws.entity("head", e.fields.head as Bytes)?.fields;
+        const head = e.fields.head ? ws.entity("head", e.fields.head as Bytes)?.fields : undefined;
         const n = currencyOf(e.fields.account as Bytes) === main ? (e.fields.amount as number) : head?.currency === main ? ((e.fields.amount_head as number) ?? 0) : 0;
         if (n) out.push({ date, member: wire.hex(m.owner), n: e.type === "spend" ? n : -n, kind: e.type });
       } else if (e.type === "income" && e.fields.whose) {
@@ -2059,7 +2240,8 @@ export class Engine {
       now.set(key, after);
       if (c.action === "create" && !made.has(key)) made.set(key, { by: wire.hex(c.author as Bytes), at: c.client_time as number });
       const shown = type === "leftover" ? { ...after, name: monthName(after.month as string, day) } : after; // a leftover's month by name
-      rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: idsOut(shown), was: idsOut(was), changed: Object.keys(sent), key, unsent: !!c.unsent });
+      const folded = c.action === "create" && after.import !== undefined; // one row for an import, not one per entry (2a)
+      if (!folded) rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: idsOut(shown), was: idsOut(was), changed: Object.keys(sent), key, unsent: !!c.unsent });
       // A change that leaves a month of a budget head below zero, that wasn't before, gets a row nobody made just above it,
       // with the first such month's amount: its own month, or a later one its carry-over reaches.
       const touched = new Set([...(c.action === "create" ? [] : headEffects(type, before)), ...(c.action === "delete" ? [] : headEffects(type, after))].map(([h]) => wire.hex(h)));
@@ -2074,6 +2256,13 @@ export class Engine {
       }
       if (c.action === "delete") gone.add(key);
     }
+    // An undo's deletes fold into the import's row too: those by whoever undid it.
+    const undoneBy = new Map(rows.filter((r) => r.type === "import" && r.action === "update").map((r) => [r.id, r.by]));
+    for (let i = rows.length - 1; i >= 0; i--) {
+      const r = rows[i];
+      if (r.action === "delete" && ENTRY_TYPES.includes(r.type) && r.fields.import && undoneBy.get(r.fields.import) === r.by) rows.splice(i, 1);
+    }
+    for (const r of rows) if (r.type === "import") r.accountNames = (now.get(r.key)!.accounts as Bytes[]).map((a) => this.accountName(ws, a));
     // An entry's rows open it as it is now, with who added it.
     for (const r of rows) {
       if (!ENTRY_TYPES.includes(r.type)) continue;
@@ -2383,7 +2572,8 @@ export class Engine {
 const OFFLINE = ["spend", "refund"];
 
 // Ids in entries' fields: hex from the screens, bytes in the log.
-const ID_FIELDS = ["from", "to", "account", "whose", "head", "group", "loan"];
+const ID_FIELDS = ["from", "to", "account", "whose", "head", "group", "loan", "import"];
+const SEND_MAX = 500;
 type HomeIncome = { expected: { from: string; amount: number }[]; came: { date: string; n: number }[] };
 const sharesIn = (x: wire.Fields[]) => x.map((s) => ({ member: wire.fromHex(s.member as string), part: s.part }));
 const sharesOut = (x: wire.Fields[]) => x.map((s) => ({ member: wire.hex(s.member as Bytes), part: s.part }));

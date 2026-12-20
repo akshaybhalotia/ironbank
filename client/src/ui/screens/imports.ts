@@ -1,0 +1,352 @@
+// Import (build.md, PR 7): ironbank's template or a bank's CSV, read on this device and never kept (16a). Pick the
+// accounts; match a bank's columns once per account (4a), dates always asked (6a); check each row; save. Needs a connection.
+import { html, nothing, type TemplateResult } from "lit";
+import type { App } from "../app.ts";
+import { call, error, type Json, offline } from "../util.ts";
+import { isoDay, todayIso } from "../words.ts";
+import { currencyName, formatAmount } from "../../money.ts";
+import {
+  type Columns, currencyIn, type DateFormat, dateFormats, findPairs, findTable, guessColumns, isTemplate, type Known, likelyDuplicate, MAX_ROWS,
+  parseCsv, parseDate, readRows, type Row, type Table, template,
+} from "../../statement.ts";
+import { COLUMNS_NEEDED } from "../../content.ts";
+
+type Item = Row & {
+  account: string; kind: string; head: string; keep: boolean; flag: string; pair: number | null; known: Json | null; join: boolean; open: boolean;
+};
+const KIND_WORD: Record<string, string> = { spend: "Spend", refund: "Refund", income: "Income", transfer: "Transfer" };
+const FORMAT_WORD = (f: DateFormat, example: string) => {
+  const d = parseDate(example, f);
+  return d ? `${example} is ${isoDay(d)}` : f;
+};
+
+export async function importSheet(app: App, accountId?: string): Promise<void> {
+  const view = (await call("importView", app.current).catch(() => null)) as Json | null;
+  if (!view) return;
+  const accounts = view.accounts as Json[];
+  const byId = (id: string) => accounts.find((a) => a.id === id)!;
+  const v: Json = { step: "pick", chosen: accountId && accounts.some((a) => a.id === accountId) ? [accountId] : accounts.slice(0, 1).map((a) => a.id), notice: "" };
+  const today = todayIso();
+
+  const download = () => {
+    const blob = new Blob([template(v.chosen.map((id: string) => byId(id).name))], { type: "text/csv" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = "ironbank-template.csv";
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+  };
+
+  // A file chosen: the template goes straight to the check; a bank's file to matching, for one account.
+  const read = async (file: File) => {
+    app.error = "";
+    v.notice = "";
+    const t: Table | null = findTable(parseCsv(await file.text()));
+    if (!t || !t.rows.length) return void (v.notice = "This file has no rows to read. Is it a CSV?", app.requestUpdate());
+    if (t.rows.length > MAX_ROWS) return void (v.notice = `Up to ${MAX_ROWS.toLocaleString("en-IN")} rows an import: this file has ${t.rows.length.toLocaleString("en-IN")}. Split it, and import each part.`, app.requestUpdate());
+    v.table = t;
+    if (isTemplate(t.header)) {
+      v.cols = guessColumns(t.header);
+      return check();
+    }
+    if (v.chosen.length !== 1) return void (v.notice = "A bank's file is for one account: pick one, or use the template for several.", app.requestUpdate());
+    const a = byId(v.chosen[0]);
+    const saved = a.columns as Columns | null;
+    const fits = saved && Object.values(saved.names).every((n) => t.header.includes(n));
+    v.cols = fits ? { amounts: saved!.amounts, names: { ...saved!.names }, date_format: saved!.date_format } : guessColumns(t.header);
+    v.savedCols = fits ? JSON.stringify(saved) : "";
+    v.step = "match";
+    app.requestUpdate();
+  };
+
+  // Matching (4a, 5a, 6a): which column is which, how amounts and dates are written; the first row read back.
+  const match = (): TemplateResult => {
+    const t = v.table as Table;
+    const c = v.cols as Columns;
+    const a = byId(v.chosen[0]);
+    const pick = (k: string, label: string) => html`<label class="field"><span>${label}</span><select @change=${(ev: Event) => { c.names[k] = (ev.target as HTMLSelectElement).value; app.requestUpdate(); }}>
+      ${c.names[k] === undefined ? html`<option value="" selected disabled>Pick a column</option>` : nothing}
+      ${t.header.filter((h) => h !== "").map((h) => html`<option ?selected=${c.names[k] === h}>${h}</option>`)}</select></label>`;
+    const layout = (l: Columns["amounts"]) => () => {
+      c.amounts = l;
+      for (const k of ["out", "in", "amount", "drcr"]) if (!COLUMNS_NEEDED[l].includes(k)) delete c.names[k];
+      app.requestUpdate();
+    };
+    const dates = c.names.date ? dateFormats(t.rows.map((r) => r.cells[t.header.indexOf(c.names.date)] ?? "")) : { possible: [] as DateFormat[], example: null };
+    if (dates.possible.length && !dates.possible.includes(c.date_format)) c.date_format = dates.possible[0];
+    const { rows } = readRows(t, c, a.minor);
+    const first = rows[0];
+    const look = first ? `${isoDay(first.date)}, ${first.note || "no note"}, ${formatAmount(Math.abs(first.amount), a.currency, a.minor)} ${first.amount < 0 ? "out" : "in"}. Does that look right?` : "No row reads as an entry yet: check the columns.";
+    return html`<h2 class="title small">${a.name}: which column is which?</h2>
+      <p class="sub-h">Amounts are in</p>
+      <div class="seg" role="radiogroup" aria-label="Amounts are in">${([["two", "Out and in"], ["signed", "Signed"], ["drcr", "Dr/Cr beside it"]] as [Columns["amounts"], string][]).map(([l, w]) =>
+        html`<label><input type="radio" name="amounts" .checked=${c.amounts === l} @change=${layout(l)}><span>${w}</span></label>`)}</div>
+      <div class="group">${pick("date", "Date")}
+        ${c.amounts === "two" ? html`${pick("out", "Money out")}${pick("in", "Money in")}` : pick("amount", "Amount")}
+        ${c.amounts === "drcr" ? pick("drcr", "Dr/Cr") : nothing}${pick("note", "Note")}</div>
+      <p class="sub-h">Dates are written as</p>
+      ${dates.possible.length ? html`<div class="seg" role="radiogroup" aria-label="Dates are written as">${dates.possible.map((f) =>
+        html`<label><input type="radio" name="dates" .checked=${c.date_format === f} @change=${() => { c.date_format = f; app.requestUpdate(); }}><span>${FORMAT_WORD(f, dates.example!)}</span></label>`)}</div>`
+        : html`<p class="help">This column's dates don't read as dates.</p>`}
+      <p class="help">${look}</p>
+      ${error(app.error)}${offline(app, "Importing needs")}
+      <div class="actions"><button class="pill quiet" @click=${() => { v.step = "pick"; app.requestUpdate(); }}>Back</button>
+        <button class="pill" ?disabled=${app.busy || !first || !app.online} @click=${() => app.run(async () => {
+          const was = v.savedCols ? JSON.parse(v.savedCols) : null;
+          const changed = !was || was.amounts !== c.amounts || was.date_format !== c.date_format || JSON.stringify(was.names) !== JSON.stringify(c.names);
+          if (changed && view.may.columns) await call("saveColumns", app.current, a.id, c);
+          check();
+        })}>Next</button></div>`;
+  };
+
+  // The check (8a–11a, 17a): each row with its kind and budget head; likely duplicates and rows outside the account's
+  // days start skipped; pairs offered as one transfer; kinds this role can't record left out.
+  const check = () => {
+    const t = v.table as Table;
+    const c = v.cols as Columns;
+    const one = v.chosen.length === 1 ? byId(v.chosen[0]) : null;
+    const minorOf = (r: Row) => (r.account ? accounts.find((a) => a.name === r.account)?.minor : one?.minor) ?? 2;
+    const { rows, skipped } = readRows(t, c, one?.minor ?? Math.max(...v.chosen.map((id: string) => byId(id).minor)));
+    // The file's currency, when its amounts say (17a).
+    const amountCols = ["out", "in", "amount"].map((k) => t.header.indexOf(c.names[k] ?? "\0")).filter((i) => i >= 0);
+    const said = currencyIn(t.rows.flatMap((r) => amountCols.map((i) => r.cells[i] ?? "")));
+    const wrong = said && v.chosen.map(byId).find((a: Json) => a.currency !== said);
+    if (wrong) {
+      v.step = "pick";
+      v.notice = `This file's amounts look like ${currencyName(said, true)}. ${wrong.name} is in ${currencyName(wrong.currency, true)}.`;
+      return app.requestUpdate();
+    }
+    const nameOf = new Map(accounts.map((a) => [a.name.toLowerCase(), a.id]));
+    const heads = view.heads as Json[];
+    const headNamed = (n: string) => heads.find((h) => h.name.toLowerCase() === n.toLowerCase())?.id ?? "";
+    const items: Item[] = [];
+    let left = 0;
+    let unknown = 0;
+    for (const r of rows) {
+      const account = r.account ? nameOf.get(r.account.toLowerCase()) : one?.id;
+      if (!account || !v.chosen.includes(account)) { unknown++; continue; }
+      if (minorOf(r) !== byId(account).minor) { unknown++; continue; }
+      const a = byId(account);
+      let kind = r.kind ?? (r.amount < 0 ? "spend" : "income");
+      if (r.kind === "refund" && r.amount < 0) kind = "spend";
+      if (kind === "income" && !view.may.income) { left++; continue; }
+      if (kind === "income" && view.main && a.currency !== view.main) { left++; continue; } // its amount in the main currency is typed by hand
+      let head = r.head ? headNamed(r.head) : (view.noteHeads[r.note.trim().toLowerCase()] ?? "");
+      if (head && heads.find((h) => h.id === head)?.currency !== a.currency) head = "";
+      items.push({ ...r, account, kind, head, keep: true, flag: "", pair: null, known: null, join: true, open: false });
+    }
+    const known = (view.known as Known[]);
+    items.forEach((it, i) => {
+      const a = byId(it.account);
+      if (it.date < a.opened) { it.keep = false; it.flag = `Before ${a.name} starts (${isoDay(a.opened)}). Skipped.`; return; }
+      if (it.date > today) { it.keep = false; it.flag = "Dated in the future. Skipped."; return; }
+      const d = likelyDuplicate(it, known, items.slice(0, i));
+      if (d) { it.keep = false; it.flag = `Maybe already in: ${formatAmount(Math.abs(d.amount), a.currency, a.minor)} on ${isoDay(d.date)}. Skipped.`; }
+    });
+    const pairable = items.map((it, i) => ({ it, i })).filter(({ it }) => it.keep);
+    for (const p of findPairs(pairable.map(({ it }) => it), known)) {
+      if ("out" in p) {
+        const [o, n] = [pairable[p.out], pairable[p.in]];
+        if (byId(o.it.account).currency !== byId(n.it.account).currency || !view.may.transfer) continue;
+        o.it.pair = n.i;
+        n.it.pair = o.i;
+        o.it.kind = n.it.kind = "transfer";
+      } else {
+        const r = pairable[p.row];
+        const k = known.find((x) => x.id === p.known)!;
+        const mayJoin = view.may.transfer && (k.type === "spend" ? view.may.joinSpend : view.may.joinIncome);
+        if (!mayJoin || byId(k.account)?.currency !== byId(r.it.account).currency) continue;
+        r.it.known = k;
+        r.it.kind = "transfer";
+      }
+    }
+    v.items = items;
+    v.left = left;
+    v.unknown = unknown + skipped.length;
+    v.step = "check";
+    app.requestUpdate();
+  };
+
+  const saving = () => {
+    const items = v.items as Item[];
+    const entries: Json[] = [];
+    const joins: Json[] = [];
+    const done = new Set<number>();
+    items.forEach((it, i) => {
+      if (!it.keep || done.has(i)) return;
+      const base = { date: it.date, ...(it.note ? { note: it.note } : {}) };
+      const amount = Math.abs(it.amount);
+      if (it.kind === "transfer" && it.pair !== null && it.join) {
+        const o = items[it.pair];
+        done.add(it.pair);
+        if (!o.keep) return void entries.push(alone(it, base, amount));
+        const [from, to] = it.amount < 0 ? [it, o] : [o, it];
+        return void entries.push({ type: "transfer", fields: { from: from.account, to: to.account, amount, ...base, date: from.date } });
+      }
+      if (it.kind === "transfer" && it.known && it.join) {
+        const k = it.known;
+        const [from, to] = it.amount < 0 ? [it.account, k.account] : [k.account, it.account];
+        return void joins.push({ known: k.id, knownType: k.type, fields: { from, to, amount, ...base } });
+      }
+      entries.push(alone(it, base, amount));
+    });
+    return { entries, joins };
+  };
+  // A row on its own: money out a spend (or the refund it was marked as), money in income or a refund.
+  const alone = (it: Item, base: Json, amount: number): Json => {
+    const kind = it.kind === "transfer" ? (it.amount < 0 ? "spend" : "income") : it.kind;
+    if (kind === "income") return { type: "income", fields: { account: it.account, amount, kind: "other", whose: view.me, ...base } };
+    if (kind === "refund" && !it.head) throw new Error(`Give the refund on ${isoDay(it.date)} a budget head`);
+    return { type: kind, fields: { account: it.account, amount, ...(it.head ? { head: it.head } : {}), ...base } };
+  };
+
+  const save = () => app.run(async () => {
+    const plan = saving();
+    const n = plan.entries.length + plan.joins.length;
+    if (!n) throw new Error("No rows are kept: keep one, or cancel");
+    v.saving = n;
+    app.requestUpdate();
+    const r = await call("saveImport", app.current, { accounts: v.chosen, ...plan });
+    v.saving = 0;
+    if (r.done) app.closeSheet();
+    else stopped(app);
+  });
+
+  const rowView = (it: Item, i: number): TemplateResult => {
+    const items = v.items as Item[];
+    const a = byId(it.account);
+    const heads = (view.heads as Json[]).filter((h) => h.currency === a.currency);
+    const money = formatAmount(Math.abs(it.amount), a.currency, a.minor);
+    const head = heads.find((h) => h.id === it.head)?.name;
+    const other = it.pair !== null ? byId(items[it.pair].account).name : it.known ? byId(it.known.account)?.name : null;
+    const what = !it.keep ? it.flag
+      : it.kind === "transfer" && other ? (it.join ? `Also on ${other}: joined as one transfer.` : `Also on ${other}: kept apart.`)
+      : it.kind === "income" ? "Income, Other, yours" : `${KIND_WORD[it.kind]}, ${head ? `on ${head}` : it.kind === "refund" ? "needs a budget head" : "no budget head yet"}`;
+    const toggle = () => { it.open = !it.open; app.requestUpdate(); };
+    const kinds = it.amount < 0 ? ["spend"] : [...(view.may.income ? ["income"] : []), ...(view.may.refund ? ["refund"] : [])];
+    const icon = it.kind === "transfer" && other ? "swap" : it.amount > 0 ? "in" : "cart";
+    return html`<button type="button" class="item" @click=${toggle} aria-expanded=${it.open}><span class="ico neutral"><ib-icon name=${icon}></ib-icon></span><span><span class="what">${it.note || "No note"}</span><br>
+        <span class="meta">${isoDay(it.date)}${v.chosen.length > 1 ? `, ${a.name}` : ""}. ${what}</span></span><span class="amt ${it.amount > 0 ? "in" : ""}">${it.amount > 0 ? "+" : ""}${money}</span></button>
+      ${it.open ? html`<div class="row-edit">
+        ${other ? html`<label class="field switch"><span>Join as one transfer</span><input type="checkbox" role="switch" .checked=${it.join} @change=${(ev: Event) => {
+          it.join = (ev.target as HTMLInputElement).checked;
+          if (it.pair !== null) items[it.pair].join = it.join;
+          app.requestUpdate();
+        }}><i></i></label>` : nothing}
+        ${!(other && it.join) && kinds.length > 1 ? html`<label class="field"><span>Kind</span><select @change=${(ev: Event) => { it.kind = (ev.target as HTMLSelectElement).value; app.requestUpdate(); }}>
+          ${kinds.map((k) => html`<option value=${k} ?selected=${it.kind === k}>${KIND_WORD[k]}</option>`)}</select></label>` : nothing}
+        ${!(other && it.join) && (it.kind === "spend" || it.kind === "refund") ? html`<label class="field"><span>Budget head</span><select @change=${(ev: Event) => { it.head = (ev.target as HTMLSelectElement).value; app.requestUpdate(); }}>
+          <option value="" ?selected=${!it.head}>No budget head yet</option>${heads.map((h) => html`<option value=${h.id} ?selected=${h.id === it.head}>${h.name}</option>`)}</select></label>` : nothing}
+        <label class="field switch"><span>Keep this row</span><input type="checkbox" role="switch" .checked=${it.keep} @change=${(ev: Event) => { it.keep = (ev.target as HTMLInputElement).checked; app.requestUpdate(); }}><i></i></label>
+      </div>` : nothing}`;
+  };
+
+  const render = (): TemplateResult => {
+    if (v.step === "match") return match();
+    if (v.step === "check") {
+      const items = v.items as Item[];
+      const { entries, joins } = (() => { try { return saving(); } catch { return { entries: [1], joins: [] }; } })();
+      const n = entries.length + joins.length;
+      const where = v.chosen.length === 1 ? byId(v.chosen[0]).name : `${v.chosen.length} accounts`;
+      return html`<h2 class="title small">${items.length} rows from ${where}</h2>
+        ${v.left ? html`<div class="notice info"><i></i><p>${v.left} ${v.left === 1 ? "row" : "rows"} of money in ${v.left === 1 ? "is" : "are"} left out: ${view.may.income ? `income on an account not in ${currencyName(view.main, true)} needs its amount in ${currencyName(view.main, true)}, so add ${v.left === 1 ? "it" : "them"} by hand` : "your role can't record income"}.</p></div>` : nothing}
+        ${v.unknown ? html`<p class="help">${v.unknown} ${v.unknown === 1 ? "line isn't an entry" : "lines aren't entries"} (no date or amount, or another account), so ${v.unknown === 1 ? "it's" : "they're"} left out.</p>` : nothing}
+        <div class="list">${items.map(rowView)}</div>
+        ${v.saving ? html`<p class="help" role="status">Saving ${v.saving.toLocaleString("en-IN")} entries…</p>` : nothing}
+        ${error(app.error)}${offline(app, "Importing needs")}
+        <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
+          <button class="pill" ?disabled=${app.busy || !app.online || !n} @click=${save}>Save ${n.toLocaleString("en-IN")} ${n === 1 ? "entry" : "entries"}</button></div>`;
+    }
+    const toggle = (id: string) => () => {
+      v.chosen = v.chosen.includes(id) ? v.chosen.filter((x: string) => x !== id) : [...v.chosen, id];
+      v.notice = "";
+      app.requestUpdate();
+    };
+    return html`<h2 class="title small">Import</h2>
+      <p class="sub-h">Into</p>
+      <div class="chips" role="group" aria-label="Into">${accounts.map((a) => html`<label><input type="checkbox" .checked=${v.chosen.includes(a.id)} @change=${toggle(a.id)}><span>${a.name}</span></label>`)}</div>
+      ${v.notice ? html`<div class="notice info"><i></i><p>${v.notice}</p></div>` : nothing}
+      <p class="help">Choose a bank's CSV, or use ironbank's template. The file is read on this device and isn't kept.</p>
+      ${error(app.error)}${offline(app, "Importing needs")}
+      <div class="actions"><button class="pill quiet" ?disabled=${!v.chosen.length} @click=${download}>Download the template</button>
+        <label class="pill file ${!v.chosen.length || !app.online ? "off" : ""}">${v.notice ? "Choose another file" : "Choose a file"}<input type="file" accept=".csv,text/csv" hidden ?disabled=${!v.chosen.length || !app.online}
+          @change=${(ev: Event) => { const f = (ev.target as HTMLInputElement).files?.[0]; (ev.target as HTMLInputElement).value = ""; if (f) void read(f); }}></label></div>`;
+  };
+  app.error = "";
+  app.openSheet(render);
+}
+
+// The connection dropped part-way (12a): what's saved stays; Resume, here or on the Log, carries on.
+function stopped(app: App): void {
+  app.openSheet(() => html`<h2 class="title small">The import stopped</h2>
+    <p>The connection dropped part-way. What's saved stays, and the rest waits on this device: Resume carries on, nothing saved twice.</p>
+    ${error(app.error)}${offline(app, "Importing needs")}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>
+      <button class="pill" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
+        if (await call("resumeImport", app.current)) app.closeSheet();
+      })}>Resume</button></div>`);
+}
+
+// The Log's notice for an import still to send from this device, and its row's words (2a, 3b, 12a, 15a).
+export function importNotice(app: App, imports: Json[]): TemplateResult | typeof nothing {
+  const waiting = imports.filter((i) => i.queued > 0);
+  if (!waiting.length) return nothing;
+  const [saved, rows] = waiting.reduce<[number, number]>(([s, r], i) => [s + i.saved, r + (i.undone === null ? i.rows : i.queued + i.saved)], [0, 0]);
+  return html`<div class="notice info"><i></i><p>Saved ${saved.toLocaleString("en-IN")} of ${rows.toLocaleString("en-IN")} rows.</p>
+    <button class="link" ?disabled=${app.busy || !app.online} @click=${() => app.run(() => call("resumeImport", app.current))}>Resume</button></div>`;
+}
+
+export function importTitle(r: Json, imp: Json | undefined): string {
+  const into = (r.accountNames as string[]).join(" and ");
+  if (r.action === "update") return `Undid an import into ${into}`;
+  const n = (r.fields.rows as number).toLocaleString("en-IN");
+  if (imp && imp.undone === null && imp.saved < imp.rows) return `Importing into ${into}: ${imp.saved.toLocaleString("en-IN")} of ${n} entries so far`;
+  return `Imported ${n} ${r.fields.rows === 1 ? "entry" : "entries"} into ${into}`;
+}
+
+// Undo this import? (15a): what goes, and what was changed since, which stays.
+export async function undoSheet(app: App, importId: string, rows: number): Promise<void> {
+  const u = (await call("undoView", app.current, importId).catch(() => null)) as Json | null;
+  if (!u) return;
+  const gone = (u.gone as string[]).length;
+  const stay = u.stay as Json[];
+  app.error = "";
+  app.openSheet(() => html`<h2 class="title small">Undo this import?</h2>
+    <p>${gone.toLocaleString("en-IN")} of its ${rows.toLocaleString("en-IN")} entries go.${stay.length ? ` ${stay.length === 1 ? "This one was" : `These ${stay.length} were`} changed since, so ${stay.length === 1 ? "it stays" : "they stay"}:` : ""}</p>
+    ${stay.length ? html`<div class="list">${stay.map((e) => html`<div class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">${e.note || "No note"}</span><br>
+      <span class="meta">${e.why === "joined" ? "Joined with an entry recorded before" : `Changed by ${e.changedBy === app.me?.userId?.replaceAll("-", "") ? "you" : e.changedByName ?? "a member"}`}</span></span><span class="amt">${formatAmount(e.amount, e.currency, e.minor)}</span></div>`)}</div>` : nothing}
+    ${error(app.error)}${offline(app, "Undoing an import needs")}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
+      <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
+        const r = await call("undoImport", app.current, importId);
+        if (r.done) app.closeSheet();
+        else stopped(app);
+      })}>Undo the import</button></div>`);
+}
+
+// Imported spends still without a budget head (14a): one list, chips for the recent heads.
+export async function headlessSheet(app: App): Promise<void> {
+  const load = async () => {
+    const [h, view] = await Promise.all([call("headless", app.current), call("importView", app.current)]);
+    return { rows: h.rows as Json[], recent: h.recent as string[], heads: view.heads as Json[] };
+  };
+  let d = await load().catch(() => null);
+  if (!d) return;
+  const give = (e: Json, head: string) => app.run(async () => {
+    await call("editEntry", app.current, "spend", e.id, { head });
+    d = await load();
+    if (!d.rows.length) app.closeSheet();
+  });
+  app.error = "";
+  app.openSheet(() => html`<h2 class="title small">Needs a budget head</h2>
+    ${error(app.error)}${offline(app, "Budget heads need")}
+    <div class="list">${d!.rows.map((e) => {
+      const heads = d!.heads.filter((h) => h.currency === e.currency);
+      const recent = d!.recent.map((id) => heads.find((h) => h.id === id)).filter(Boolean) as Json[];
+      return html`<div class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">${e.note || "No note"}</span><br><span class="meta">${isoDay(e.date)}. From ${e.accountName}</span></span><span class="amt">${formatAmount(e.amount, e.currency, e.minor)}</span></div>
+        <div class="chips">${recent.map((h) => html`<button type="button" class="chip" ?disabled=${app.busy || !app.online} @click=${() => give(e, h.id)}>${h.name}</button>`)}
+          <select class="chip" aria-label="More heads" @change=${(ev: Event) => { const id = (ev.target as HTMLSelectElement).value; if (id) void give(e, id); }}>
+            <option value="" selected>More heads</option>${heads.map((h) => html`<option value=${h.id}>${h.name}</option>`)}</select></div>`;
+    })}</div>
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Done</button></div>`);
+}

@@ -6,7 +6,7 @@ import { encode, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
 import { monthStart, namedStart } from "./months.ts";
 
-export const RULES_VERSION = 11;
+export const RULES_VERSION = 12;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -63,6 +63,11 @@ const terms: FieldRule = (v, rules) => {
   return t.every((s, i) => (i === 0 ? s.from === 1 : s.from > t[i - 1].from && s.from < t[i - 1].from + t[i - 1].emis));
 };
 export const INCOME_KINDS = ["salary", "interest", "gain", "other"];
+// A bank's file (version 12): amounts in two columns (out, in), one signed column, or one column with Dr/Cr beside it.
+export const AMOUNT_LAYOUTS = ["two", "signed", "drcr"];
+export const COLUMN_KEYS = ["date", "out", "in", "amount", "drcr", "note"];
+export const COLUMNS_NEEDED: Record<string, string[]> = { two: ["out", "in"], signed: ["amount"], drcr: ["amount", "drcr"] };
+export const DATE_FORMATS = ["dmy", "mdy", "ymd"];
 // A budget group's colours (version 7): neutral and design.md's 24. Kept here, since a new one needs a new version.
 export const GROUP_COLOURS = ["neutral", "crimson", "red", "tomato", "orange", "amber", "gold", "yellow", "lime", "leaf", "green", "emerald", "jade",
   "teal", "cyan", "sky", "azure", "blue", "cobalt", "indigo", "violet", "purple", "plum", "magenta", "pink"];
@@ -133,11 +138,13 @@ export type Context = {
   holds(account: Bytes): boolean; // version 10: it holds, or is owed, something for some head
   headNamed(head: Bytes): boolean; // version 10: a live transfer or starting amount names it
   emiFor(loan: Bytes, due: string): Bytes | null; // version 11: the live EMI paying that loan's EMI due that day
+  importRec(id: Bytes): Fields | null; // version 12: an import's record
+  columnsFor(account: Bytes): Bytes | null; // version 12: the record of how an account's bank files are read
 };
 const NO_CONTEXT: Context = {
   account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null, members: () => [], workspace: () => null,
   group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false, leftover: () => false,
-  homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false, emiFor: () => null,
+  homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false, emiFor: () => null, importRec: () => null, columnsFor: () => null,
 };
 
 type EntityRule = {
@@ -171,6 +178,7 @@ export const emiInterest = (e: Fields): number => (e.amount as number) - (e.prin
 export function headEffects(type: string, e: Fields): [Bytes, number][] {
   if (type === "moved") return e.head ? [[e.head as Bytes, e.amount_head ? Math.sign(e.amount as number) * (e.amount_head as number) : (e.amount as number)]] : [];
   const n = ((e.amount_head as number) || e.amount) as number;
+  if (type === "spend" && e.head === undefined) return []; // imported, no budget head yet (version 12)
   if (type === "spend" || (type === "emi" && emiPaid(e))) return [[e.head as Bytes, -n]];
   if (type === "refund") return [[e.head as Bytes, n]];
   if (type !== "move") return [];
@@ -228,6 +236,11 @@ const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: By
     if (!same && !second) return "missing_field";
   }
   if (type === "income" && (!was || "whose" in sent) && !ctx.isMember(now.whose as Bytes)) return "not_member";
+  if (!was && now.import !== undefined) { // version 12: added by an import that isn't undone, into one of its accounts
+    const i = ctx.importRec(now.import as Bytes);
+    if (!i || i.undone !== undefined) return "no_import";
+    if (!effects(type, now).some(([a]) => (i.accounts as Bytes[]).some((b) => sameId(a, b)))) return "bad_field";
+  }
   return null;
 };
 
@@ -235,6 +248,10 @@ const entry = (type: string) => (now: Fields | null, was: Fields | null, _id: By
 const onHead = (type: string) => (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields, rules: number): string | null => {
   const problem = entry(type)(now, was, id, ctx, sent, rules);
   if (problem || !now) return problem;
+  if (now.head === undefined) { // version 12: only an imported spend waits for its budget head
+    if (type !== "spend" || now.import === undefined) return "missing_field";
+    return now.amount_head !== undefined ? "bad_field" : null;
+  }
   const h = ctx.head(now.head as Bytes);
   if (!h || h.deleted) return "no_head";
   const same = find(ctx, now.account as Bytes)!.fields.currency === h.fields.currency;
@@ -251,13 +268,15 @@ const mainAmount = (currency: Value, now: Fields, ctx: Context, rules: number): 
   return need && !has ? "missing_field" : !need && has ? "bad_field" : null;
 };
 
+const IMPORT: Field = { rule: ref, since: 12, optional: true, fixed: true }; // the import that added it
 const ON_HEAD: Record<string, Field> = {
   account: { rule: ref },
-  head: { rule: ref },
+  head: { rule: ref, optional: 12 },
   amount: { rule: positive }, // in the account's currency
   amount_head: { rule: count, optional: true }, // in the head's, only when the two differ; 0: none
   date: { rule: date },
   note: { rule: note, optional: true },
+  import: IMPORT,
 };
 
 // Members' parts over exactly the current members.
@@ -365,6 +384,7 @@ const ENTITIES: Record<string, EntityRule> = {
       date: { rule: date },
       note: { rule: note, optional: true },
       head: { rule: ref, since: 10, optional: true }, // the long-term head it's for; an account on either side holds it
+      import: IMPORT,
     },
     deletable: true,
     check: (now, was, id, ctx, sent, rules) => {
@@ -385,6 +405,7 @@ const ENTITIES: Record<string, EntityRule> = {
       date: { rule: date },
       note: { rule: note, optional: true },
       amount_main: { rule: count, since: 8, optional: true }, // in the main currency, when the account's differs
+      import: IMPORT,
     },
     deletable: true,
     check: (now, was, id, ctx, sent, rules) => entry("income")(now, was, id, ctx, sent, rules)
@@ -567,6 +588,58 @@ const ENTITIES: Record<string, EntityRule> = {
   },
   // Money a long-term head already had in an account (version 10): never changed, only deleted and added again (12a). Random
   // ID: one live per head and account, so a deleted one can be added again.
+  // An import (version 12): the accounts it went into and how many rows it saved. Its entries name it. Undone: how many of them
+  // undoing it deleted, set once. The file's name isn't kept.
+  import: {
+    since: 12,
+    fields: {
+      accounts: { rule: (v, r) => refs(v, r) && (v as Bytes[]).length > 0 && (v as Bytes[]).length <= 100, fixed: true },
+      rows: { rule: positive, fixed: true },
+      undone: { rule: count, optional: true, once: true },
+    },
+    deletable: false,
+    check: (now, was, _id, ctx) => {
+      if (!now) return null;
+      if (!was) {
+        const ids = now.accounts as Bytes[];
+        if (now.undone !== undefined || new Set(ids.map(hexOf)).size !== ids.length) return "bad_field";
+        for (const id of ids) {
+          const a = ctx.account(id);
+          if (!a || a.deleted) return "no_account";
+          if (a.fields.closed === true) return "account_closed";
+          if (LOAN_TYPES.includes(a.fields.type as string)) return "bad_field";
+        }
+      }
+      return (now.undone as number ?? 0) > (now.rows as number) ? "bad_field" : null;
+    },
+  },
+  // How an account's bank files are read (version 12), one record per account, shared by every member's devices: how
+  // amounts are written, each column's heading, and how dates are written. Changed whole when the bank's file changes.
+  columns: {
+    since: 12,
+    fields: {
+      account: { rule: ref, fixed: true },
+      amounts: { rule: oneOf(AMOUNT_LAYOUTS) },
+      names: { rule: (v) => isMap(v) && Object.keys(v).length <= COLUMN_KEYS.length && Object.entries(v).every(([k, x]) => COLUMN_KEYS.includes(k) && text(NAME_MAX)(x, 12)) },
+      date_format: { rule: oneOf(DATE_FORMATS) },
+    },
+    deletable: false,
+    check: (now, was, id, ctx) => {
+      if (!now) return null;
+      if (!was) {
+        const a = ctx.account(now.account as Bytes);
+        if (!a || a.deleted) return "no_account";
+        if (LOAN_TYPES.includes(a.fields.type as string)) return "bad_field";
+        const other = ctx.columnsFor(now.account as Bytes);
+        if (other && !sameId(other, id)) return "already_set";
+      }
+      const names = now.names as Fields;
+      const need = COLUMNS_NEEDED[now.amounts as string];
+      const has = Object.keys(names).filter((k) => k !== "date" && k !== "note");
+      if (names.date === undefined || need.some((k) => !has.includes(k))) return "missing_field";
+      return has.some((k) => !need.includes(k)) ? "bad_field" : null;
+    },
+  },
   // An EMI (version 11): one entry, as the bank shows it. Paid on a loan taken, from one of the workspace's own accounts in
   // the loan's currency, on one budget head (amount_head when the head's currency differs); received on a loan given, the
   // interest being income (whose; amount_main when the account isn't in the main currency). principal: the part that

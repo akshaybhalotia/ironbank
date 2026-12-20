@@ -26,10 +26,11 @@ class Incoming:
     queued: bool = False  # a recurring occurrence released by the server: no device_seq
 
 
-def _alert_entry_owner(workspace, state, row, env) -> None:
-    """Someone changed or deleted another member's entry: tell whoever added it, without saying which."""
+def _entry_owner_alert(workspace, state, row, env):
+    """Someone changed or deleted another member's entry: whoever added it is told, without saying which. Returns
+    (kind, owner) or None; append sends each once a batch, so undoing an import is one alert, not one per entry."""
     if env.get("entity_type") not in projection.ALERTED_ENTRY_TYPES or env.get("action") not in ("update", "delete"):
-        return
+        return None
     first = (
         LogEntry.objects.filter(workspace=workspace, entity_id=row.entity_id)
         .order_by("seq")
@@ -37,14 +38,15 @@ def _alert_entry_owner(workspace, state, row, env) -> None:
         .first()
     )
     if not first:
-        return
+        return None
     owner, body = first
     made = wire.decode(bytes(body))
     if (made.get("entity_type"), made.get("action")) != (env["entity_type"], "create"):
-        return  # another entity's id, such as a member's profile: nobody's entry
+        return None  # another entity's id, such as a member's profile: nobody's entry
     member = state.members.get(owner.bytes)
     if owner != row.author and member and member.active:
-        alerts.after_commit("entry-deleted" if env["action"] == "delete" else "entry-changed", [owner])
+        return ("entry-deleted" if env["action"] == "delete" else "entry-changed", owner)
+    return None
 
 
 def incoming(data) -> Incoming:
@@ -242,7 +244,7 @@ def append(
             workspace = Workspace.objects.get(id=workspace_id)
             state = current_state(workspace)
         before = state
-        seq, seqs, device_seqs, bodies = workspace.last_seq, [], {}, []
+        seq, seqs, device_seqs, bodies, owners = workspace.last_seq, [], {}, [], set()
         for i, e in enumerate(entries):
             seq += 1
             row = LogEntry(workspace=workspace, seq=seq, kind=e.kind, body=e.body, signature=e.signature)
@@ -287,8 +289,10 @@ def append(
                 raise Rejected(i, "change already received", "replayed")
             row.save()
             seqs.append(seq)
-            if e.kind == LogEntry.CHANGE:
-                _alert_entry_owner(workspace, state, row, change.envelope)
+            if e.kind == LogEntry.CHANGE and (told_owner := _entry_owner_alert(workspace, state, row, change.envelope)):
+                owners.add(told_owner)
+        for kind in sorted({k for k, _ in owners}):
+            alerts.after_commit(kind, [o for k, o in owners if k == kind])
         workspace.last_seq = seq
         workspace.save(update_fields=["last_seq"])
         if bodies:  # only control entries change membership

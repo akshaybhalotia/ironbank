@@ -12,6 +12,7 @@ import { emiSheet } from "./emis.ts";
 import { rebase, reworkEmis } from "../../loan.ts";
 import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals, typedAmount } from "../../money.ts";
 import { NAME_MAX, TYPE_MAX } from "../../content.ts";
+import { importSheet } from "./imports.ts";
 
 async function load(app: App): Promise<void> {
   try {
@@ -68,7 +69,8 @@ export function books(app: App): TemplateResult {
   const currencies = [...new Set(open.map((a) => a.currency as string))].sort(order);
   const sums = totals(open as any);
   return html`<div class="head-row"><div><h1 class="title">Books</h1><p class="lede">What ${wsName(app.workspace)} holds and owes</p></div>
-      ${mayAdd(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)} <kbd>N</kbd></button>` : nothing}</div>
+      <span class="row-l">${may(app, "import") && open.some((a) => !isLoan(a)) ? html`<button class="pill quiet" @click=${() => void importSheet(app)}>Import</button>` : nothing}
+      ${mayAdd(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)} <kbd>N</kbd></button>` : nothing}</span></div>
     ${reconcileLine(app, open)}
     ${sumBoxes(app, currencies)}${notMatching(app)}
     ${currencies.map((c) => {
@@ -171,7 +173,8 @@ export function account(app: App): TemplateResult {
     ${corrections.map((c) => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && a.side !== "owed" ? "in" : ""}">${signedMoney(a, c.amount)}</span> on ${isoDay(c.date)}, when the cause wasn't found. If it turns up, delete the correction and reconcile again.</p>
       <button class="link" @click=${() => document.getElementById(`entry-${c.id}`)?.scrollIntoView({ block: "center" })}>See the correction</button></div>`)}
     ${!loan && (reconciling || adding) ? html`<p class="row-l">${reconciling ? html`<a class="pill" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing}
-      ${adding ? html`<button class="pill ${reconciling ? "quiet" : ""}" @click=${() => addList(app, () => {}, a)}>Add</button>` : nothing}</p>` : nothing}
+      ${adding ? html`<button class="pill ${reconciling ? "quiet" : ""}" @click=${() => addList(app, () => {}, a)}>Add</button>` : nothing}
+      ${!a.closed && a.owner === undefined && may(app, "import") ? html`<button class="link" @click=${() => void importSheet(app, a.id)}>Import</button>` : nothing}</p>` : nothing}
     ${a.closed && may(app, "account", "update") ? html`<p class="row-l"><button class="pill quiet" ?disabled=${app.busy || !app.online} @click=${reopen}>Reopen account</button></p>${offline(app, "Accounts need")}` : nothing}
     ${[...days].map(([date, list]) => html`<p class="day">${isoDay(date)}</p><div class="list">${list.map((e) => entryRow(app, a, e))}</div>`)}
     <p class="day">${isoDay(a.opened)}</p>

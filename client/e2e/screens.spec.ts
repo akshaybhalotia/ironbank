@@ -1180,3 +1180,83 @@ test("EMIs: the ones not recorded named, Record an EMI with its split worked out
   await page.goto("/");
   await expect(page.locator(".log-row", { hasText: "EMI for Car loan" }).first()).toContainText("From Savings, on Car loan");
 });
+
+test("import: a bank's file matched, the check, saved; a head given from Budget; the Log's one row, and undo", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `import-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  const now = new Date();
+  const back = new Date(now.getFullYear(), now.getMonth() - 1, 1);
+  const [yyyy, mm] = [String(back.getFullYear()), String(back.getMonth() + 1).padStart(2, "0")];
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByLabel("Name").fill("Savings");
+  await dialog.getByLabel("Balance on the day you start").fill("1,00,000");
+  await dialog.getByLabel("That day").fill(`${yyyy}-${mm}-01`);
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Food");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("8,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+
+  // A bank's file: matched once (4a, 5a), dates asked with the likeliest picked (6a).
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Import", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Import" })).toBeVisible();
+  // Money in dated today: last month's would leave a leftover for Budget to ask about first.
+  const today = `${String(now.getDate()).padStart(2, "0")}/${String(now.getMonth() + 1).padStart(2, "0")}/${now.getFullYear()}`;
+  const csv = `Statement,,,\nTxn Date,Narration,Withdrawal Amt.,Deposit Amt.\n05/${mm}/${yyyy},Monthly stock-up,"3,250.00",\n06/${mm}/${yyyy},Online order,"1,299.00",\n${today},Interest credit,,412.00\n`;
+  await dialog.locator("input[type=file]").setInputFiles({ name: "statement.csv", mimeType: "text/csv", buffer: Buffer.from(csv) });
+  await expect(dialog.getByRole("heading", { name: "Savings: which column is which?" })).toBeVisible();
+  await expect(dialog).toContainText("Monthly stock-up, ₹3,250.00 out. Does that look right?");
+  await expect(dialog.getByRole("radio", { name: new RegExp(`^05/${mm}/${yyyy} is 5 `) })).toBeChecked();
+  await dialog.getByRole("button", { name: "Next" }).click();
+
+  // The check (8a, 9a): money out a spend with no budget head yet, money in income, yours.
+  await expect(dialog.getByRole("heading", { name: "3 rows from Savings" })).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /Online order/ })).toContainText("Spend, no budget head yet");
+  await expect(dialog.getByRole("button", { name: /Interest credit/ })).toContainText("Income, Other, yours");
+  await dialog.getByRole("button", { name: /Monthly stock-up/ }).click();
+  await dialog.getByLabel("Budget head").selectOption({ label: "Groceries" });
+  await expect(dialog.getByRole("button", { name: /Monthly stock-up/ })).toContainText("Spend, on Groceries");
+  await dialog.getByRole("button", { name: "Save 3 entries" }).click();
+  await expect(dialog).toBeHidden();
+
+  // The spend without a head waits on Budget (14a).
+  await page.goto("/budget");
+  await expect(page.locator(".notice", { hasText: "1 imported spend needs a budget head." })).toBeVisible();
+  await page.getByRole("button", { name: "Give them heads" }).click();
+  await expect(dialog.getByRole("heading", { name: "Needs a budget head" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Groceries" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".notice", { hasText: "imported spend" })).toHaveCount(0);
+
+  // The Log: one row for the import (2a, 3b); undo keeps what was changed since (15a).
+  await page.goto("/");
+  const row = page.locator(".log-row", { hasText: "Imported 3 entries into Savings" });
+  await expect(row).toContainText("Undo this import");
+  await expect(page.locator(".log-row", { hasText: "Monthly stock-up" })).toHaveCount(0);
+  await row.click();
+  await expect(dialog.getByRole("heading", { name: "Undo this import?" })).toBeVisible();
+  await expect(dialog).toContainText("2 of its 3 entries go. This one was changed since, so it stays:");
+  await dialog.getByRole("button", { name: "Undo the import" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/");
+  await expect(page.locator(".log-row", { hasText: "Imported 3 entries into Savings" })).toContainText("Undone, 2 of 3");
+  await expect(page.locator(".log-row", { hasText: "Undid an import into Savings" })).toBeVisible();
+});
