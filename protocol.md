@@ -89,6 +89,7 @@ Required within the last 5 minutes for:
 
 - **Yes:**
   - the user's keys are replaced, with a `replace-keys` entry signed by both the old and the new identity key;
+  - every other device certificate the old key signed is revoked with it, except the reporting device's, so one planted with a stolen key doesn't survive. The user's other devices certify themselves again under the new key once they unlock (since 2026-12-20);
   - every workspace they're in is rotated, as when a member leaves.
 - **No (just signing out):** nothing is rotated.
 
@@ -209,7 +210,7 @@ The server stores these as opaque bytes. Each box is `nonce (24 random bytes) �
 
 **Written down now, built with their features:**
 - **Snapshot file:** the workspace's local SQLite file, as `crypto_secretstream_xchacha20poly1305` under the current workspace key: the 24-byte header, then the file in 64 KiB pieces, the last tagged final. The first piece's associated data is `"ironbank/snapshot-file/v1" ‖ workspace ID ‖ seq (8 bytes) ‖ epoch (4 bytes)`.
-- **Reminder and alert text:** `crypto_box_seal(canonical CBOR {v: 1, from, at, title, body, sig}, recipient's notification key)`, `sig` as in Push notifications, "Signed" (changed 2026-12-18).
+- **Reminders and alerts:** `crypto_box_seal(canonical CBOR {v: 1, from, at, workspace, type, action, entity, sig}, recipient's notification key)`, `sig` as in Push notifications, "Signed". No text: the recipient's device writes the words (changed 2026-12-18, and in place 2026-12-20, before real data).
 
 **The contract is in `spec/vectors/`:**
 - **`wire-v1.json`** pins these bytes, from inputs to outputs, including the formats only devices read (`client_formats`, generated independently in Python).
@@ -328,7 +329,8 @@ The server and the client must both pass both files. A change to either file is 
 - **Fanned out:** the user's device posts it into every workspace they belong to (see The workspace log).
 - **Only for itself:** the server takes a `device` entry only from the device it certifies (its ID and keys must match the signed-in device's), and a change only from the device named in its envelope (since 2026-12-14). Without this, someone with an unlocked phone could certify a key of their own, queue changes signed with it, and have them released after the phone was reported lost (changed 2026-12-14). Devices don't check this: a lying server can still post such entries, as it can withhold or reorder them.
 - **Revocation** is a `revoke-device` entry, posted the same way. Changes from that device are invalid after the point where it appears. The server also signs the device out when the entry lands, in case the device's own request to do so didn't get through.
-- **After a key replacement (D7),** the user's other devices find that their keys no longer match the account's. They lock, and unlock again with the password, the recovery code or another device.
+- **After a key replacement (D7),** the user's other devices find that their keys no longer match the account's. They lock, and unlock again with the password, the recovery code or another device. The `replace-keys` entry revoked their certificates, so each then posts a `device` entry for itself again, signed by the new identity key, before its changes count (since 2026-12-20).
+- **Listed from the logs:** Settings → Devices also lists any certificate of yours in a workspace's log that the server didn't list, so a server can't hide a device it certified with a stolen key. Reporting it lost revokes it (since 2026-12-20).
 
 ### Data on the device
 
@@ -374,9 +376,9 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 | `define-role` | A custom role: its ID, its scopes (`entity:action`), and its name encrypted with the workspace key | An earner |
 | `remove` / `leave` | Member | An earner, or the member themselves |
 | `rotate` | The new epoch number and the commitment to its key. The new key, sealed to each member, is stored next to the entry | An earner |
-| `device` | One of the member's device certificates: device ID, signing and exchange public keys, notification public key, name | That member |
+| `device` | One of the member's device certificates: device ID, signing and exchange public keys, notification public key, name. Once per device ID (`duplicate_id`), except for a certificate a `replace-keys` revoked: the same device (same signing key) may certify again, under the new identity key | That member |
 | `revoke-device` | Device ID, and whether it was reported lost or stolen | That member |
-| `replace-keys` | The member's new identity and exchange public keys, signed by both the old and the new identity key (D7) | That member |
+| `replace-keys` | The member's new identity and exchange public keys, signed by both the old and the new identity key (D7), and `keep`, the reporting device, one of theirs and current (`not_own_device`). Their other current certificates are revoked with it (since 2026-12-20) | That member |
 
 **Fanning out:** a user's own events (`device`, `revoke-device`, `replace-keys`) are posted by their device into **every** workspace they belong to. A device's certificate must appear in a workspace's log before that device's changes there are valid.
 
@@ -528,6 +530,11 @@ A data change is accepted only if all of these hold, judged by its position in t
 **Content rules version 13 (2026-12-20)** adds step 3's stickers. Each is worked out on the device from what's recorded; none is stored.
 - **The switch:** the `workspace` record gains `stickers` (true or false; absent means on), the user's, so it applies on all their devices. It's valid only on a personal workspace's record, the one without a name (`bad_field` on a household's).
 
+**Content rules version 14 (2026-12-20)** comes from the third review.
+- **`columns` gains `decimal`** (`dot` or `comma`, optional; absent means `dot`): how the account's bank files write amounts, "1,234.50" or "1.234,50".
+- **Long-term money's holdings, same-day order:** what an account holds for a long-term head is folded in date order. From version 14, entries on the same day go in log order (each record's first accepted `create`); before, held amounts went first, then transfers, spends, refunds and EMIs. The fold is in `content.ts`, shared by every check that uses it.
+- **A `leftover` names an account that owes nothing:** from version 14, an own-type account marked `owed` is refused (`bad_field`), as loans and cards already were.
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**
@@ -608,6 +615,7 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 - **IDs:** each occurrence's `entity_id` is derived from the rule ID and the due date. Its `change_id` is new, as for any change. If a device posts the occurrence first, while offline, the released copy is a `create` for an entity that already exists, and devices ignore it.
 - **Queued changes have no `device_seq`**, so withdrawn or not-yet-released ones never look like gaps.
 - **Editing or deleting the rule** withdraws its queued items and queues new ones. Today a withdrawal is a plain request to the server, which could still release a withdrawn item. A signed withdrawal, which every device checks, comes with the recurring-entries client.
+- **At most 1,000 waiting** per member and workspace; more is refused (429, `too_many_queued`). Each run releases up to 50 per workspace, so one workspace can't hold up the others; a workspace whose log fails the server's own check is left out for an hour (since 2026-12-20).
 - **Checking happens at release,** like any other change. A revoked device's queued items are dropped by the server. Any occurrence that turns out invalid at release (for example, its author had left) is ignored by every device. In both cases the next earner's device to sync queues them again under its own name, with new change IDs and the same entity IDs. When a member leaves, the rotation rewrites their queued items before release (D5).
 - **"Confirm first" rules** release a pending item, which a member confirms with a normal change.
 
@@ -621,9 +629,9 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 3. **At the send time,** the server wraps the ciphertext in standard Web Push encryption for each of the member's subscriptions, and sends it.
 4. **The app's background worker** reads the notification private key from the device's storage, decrypts the text and shows it.
 
-**Signed.** A sealed box doesn't say who sealed it, and notification public keys are readable, so the server could seal a notification of its own ("Your bank needs you to sign in again"). So the sealed text carries the sender's user ID, the time, and the sender's identity-key signature over `"ironbank/alert/v1" ‖ canonical CBOR {from, to, at, title, body}`. The background worker holds no keys: it hands the sealed text to an open ironbank tab, which opens it and checks the signature against the sender's identity key from the logs it holds. An unknown sender or a bad signature shows the general text. With no tab open, the worker shows a fixed text for a sealed one ("Someone in one of your households paid from one of your accounts. Open ironbank to see which.") (built 2026-12-18, step 3).
+**Signed, and no text.** A sealed box doesn't say who sealed it, and notification public keys are readable, so the server could seal a notification of its own ("Your bank needs you to sign in again"); and a member could seal any words at all. So the sealed message carries no text: only the sender's user ID, the time, and what happened (the workspace, the record's type and ID, and the action), with the sender's identity-key signature over `"ironbank/alert/v1" ‖ canonical CBOR {from, to, at, workspace, type, action, entity}`. The background worker holds no keys: it hands the sealed message to an open ironbank tab, which opens it, checks the signature against the sender's identity key in that workspace's log (the sender must be a member there now), refuses one more than two days old, and writes the words from its own copy of the record. One it doesn't have yet reads "{Name} added an entry with one of your accounts. Open ironbank to see which." Anything that doesn't check out shows the general text. With no tab open, the worker shows a fixed text for a sealed one ("Someone in one of your households paid from one of your accounts. Open ironbank to see which.") (built 2026-12-18, step 3; text written by the recipient since 2026-12-20). The server takes at most 30 a sender an hour (429).
 
-**Alerts members send each other (since version 9).** A household spend, refund or transfer with an account a member lets it use alerts that member, unless they made it: when it's added ("Partner paid ₹340.00 for Cabs from your Credit card", "Partner moved ₹35,000.00 from your Savings to Joint savings"), changed or deleted. The device that made the change seals the text to the owner's notification key from their device certificate in the household's log, and queues it to send at once, after the change reaches the server; one recorded offline alerts when it's sent. Notifications in the app lists it from the owner's own copy of the log, not from the push, so it's there even if the push never arrives.
+**Alerts members send each other (since version 9).** A household spend, refund or transfer with an account a member lets it use alerts that member, unless they made it: when it's added ("Partner paid ₹340.00 for Cabs from your Credit card", "Partner moved ₹35,000.00 from your Savings to Joint savings"), changed or deleted. The device that made the change seals what happened (not the words, which the owner's device writes) to the owner's notification key from their device certificate in the household's log, and queues it to send at once, after the change reaches the server; one recorded offline alerts when it's sent. Notifications in the app lists it from the owner's own copy of the log, not from the push, so it's there even if the push never arrives.
 
 **Alerts for what the server can see.** Control entries, devices and join requests are readable to the server, so it sends these itself, as a type with no other content. The app's background worker shows fixed text for each, and a general text ("Something changed in ironbank") for a type it doesn't know, since an app that hasn't reloaded may meet a newer server's types. Each is sent once its change commits:
 
@@ -672,7 +680,7 @@ What only a device can see after decrypting (a change that didn't count, a store
   - removing a member, leaving a shared workspace, or changing a role;
   - rotating keys, unless a rotation is due (cancelling an invite needs no check either: it only takes access away);
   - deleting a workspace.
-- **The app lock** (an optional PIN or passkey prompt) only hides the app until you get past it. It doesn't encrypt anything.
+- **The app lock** (an optional PIN or passkey prompt) only hides the app until you get past it. It doesn't encrypt anything. Turning it on or off, changing the PIN, how it opens or when it locks all need the password (since 2026-12-20).
 
 ---
 
@@ -690,7 +698,7 @@ What only a device can see after decrypting (a change that didn't count, a store
 7. **Invite links.** Whoever opens an unused invite link first takes the seat. Only the link holds the invite's secret, so nobody can use an open invite from the log, members included. A removal, a departure, a move off earner, a lost device or replaced keys cancels every open invite, so a departed or demoted member who saw a link can't come back through it.
 8. **A false "revoked".** A server that says a device was revoked makes it wipe its copy, unsent changes included. The account and everything already synced are unaffected. A revoked device has no session left to read the signed `revoke-device` entry with, so it takes the server's word.
 9. **Workspaces the server says you're in.** A device trusts the server's list of the account's workspaces. It verifies each one fully, but a server could build a workspace of its own and admit the account to it with an invite it made itself. Joining by a link is safe, because the link names the workspace.
-10. **Sign-in limits and usernames.** Password sign-in attempts are limited per username and address, and per username, so a few addresses can keep one username out of password sign-in for an hour; a passkey still works. While sign-ups are open, signing up says whether a username is taken.
+10. **Sign-in limits and usernames.** Password sign-in attempts are limited per username and address, and per username. The per-username limit counts wrong passwords only, and devices the account already has get past it (since 2026-12-20), so a few addresses guessing can keep a username's new devices out of password sign-in for an hour, not the devices it already has; a passkey still works. While sign-ups are open, signing up says whether a username is taken, only after the slow password hash and at most 10 times an hour per address.
 
 ---
 
