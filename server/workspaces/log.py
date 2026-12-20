@@ -26,11 +26,14 @@ class Incoming:
     queued: bool = False  # a recurring occurrence released by the server: no device_seq
 
 
+ACTION_ALERTS = {"update": "entry-changed", "delete": "entry-deleted", "restore": "entry-restored"}
+
+
 def _entry_owner_alert(firsts, state, row, env):
-    """Someone changed or deleted another member's entry: whoever added it is told, without saying which. Returns
+    """Someone changed, deleted or restored another member's entry: whoever added it is told, without saying which. Returns
     (kind, owner) or None; append sends each once a batch, so undoing an import is one alert, not one per entry.
     `firsts`: each entity's first stored (author, body), read once for the batch."""
-    if env.get("entity_type") not in projection.ALERTED_ENTRY_TYPES or env.get("action") not in ("update", "delete"):
+    if env.get("entity_type") not in projection.ALERTED_ENTRY_TYPES or env.get("action") not in ACTION_ALERTS:
         return None
     first = firsts.get(row.entity_id)
     if not first:
@@ -41,7 +44,7 @@ def _entry_owner_alert(firsts, state, row, env):
         return None  # another entity's id, such as a member's profile: nobody's entry
     member = state.members.get(owner.bytes)
     if owner != row.author and member and member.active:
-        return ("entry-deleted" if env["action"] == "delete" else "entry-changed", owner)
+        return (ACTION_ALERTS[env["action"]], owner)
     return None
 
 

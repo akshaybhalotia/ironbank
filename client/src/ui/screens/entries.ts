@@ -8,6 +8,7 @@ import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, ty
 import { LOAN_TYPES, NOTE_MAX, needsMain, needsSecond } from "../../content.ts";
 import { moveSheet, spendSheet } from "./budget.ts";
 import { emiSheet } from "./emis.ts";
+import { historyLink } from "./history.ts";
 
 // What this user's role lets them write here.
 export const may = (app: App, type: string, action = "create"): boolean => {
@@ -170,7 +171,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
         </div></fieldset>
         ${two ? html`<p class="help">The accounts are in different currencies, so both amounts are asked.</p>` : nothing}
         ${transfer && v.head && headName ? html`<p class="help">For ${headName}</p>` : nothing}
-        ${e && by ? html`<p class="help">${byLine("Added by", e, me)}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
+        ${e && by ? html`<p class="help">${byLine("Added by", e, me)}.${e.unsent ? nothing : historyLink(app, type, e.id)}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
         ${app.online ? nothing : html`<p class="help">${transfer ? "You're offline. Transfers need a connection: save this one when you're back." : "You're offline. Income needs a connection: save it when you're back."}</p>`}
         ${locked ? html`<p class="help">${lockedWhy}, so this transfer can't change.</p>` : nothing}
         ${error(app.error)}

@@ -597,6 +597,25 @@ test("entries: a spender's transfer, an earner's income, edits and deletes other
   await s.syncAll();
   assert.ok((await s.notifications()).some((n) => n.kind === "entry-deleted"));
   assert.deepEqual(await balances(s), [["Joint savings", 18830000, true], ["Cash in hand", 0, false], ["Travel card", 20000, true]]);
+
+  // Restoring (version 15): the entry comes back as it was, and whoever added it is told.
+  await assert.rejects(e.restore(ws, "account", savings), /not_restorable/, "an account isn't restored");
+  await e.editAccount(ws, cash, { name: "Wallet" });
+  await e.restore(ws, "transfer", t);
+  await assert.rejects(e.restore(ws, "transfer", t), /not_deleted/);
+  await s.syncAll();
+  assert.ok((await s.notifications()).some((n) => n.kind === "entry-restored"));
+  assert.deepEqual(await balances(s), [["Joint savings", 18630000, true], ["Wallet", 200000, true], ["Travel card", 20000, true]], "its amount as last changed");
+  const h = await s.history(ws, "transfer", t);
+  assert.deepEqual(h.changes.map((c: any) => [c.action, c.by]), [["create", spenderId], ["update", earnerId], ["delete", earnerId], ["restore", earnerId]], "the ignored create isn't there");
+  assert.deepEqual(h.changes[1].fields, [{ field: "amount", from: "₹1,500.00", to: "₹2,000.00" }]);
+  assert.ok(h.changes[0].fields.some((x: any) => x.field === "to" && x.to === "Cash in hand"), "the name it had then (2b)");
+  assert.equal(h.deleted, false);
+  assert.ok((await s.log(ws)).rows.some((r: any) => r.id === t && r.action === "restore"));
+  await e.deleteEntry(ws, "transfer", t);
+  await e.syncAll();
+  await s.syncAll();
+  assert.equal((await s.history(ws, "transfer", t)).deleted, true);
   await e.closeAccount(ws, cash);
   await assert.rejects(e.addEntry(ws, "transfer", { from: savings, to: cash, amount: 100, date: "2026-12-14" }), /account_closed/);
   assert.deepEqual((await e.accountEntries(ws, savings)).map((r) => [r.type, r.moved, r.date]), [["transfer", -1670000, "2026-12-12"], ["income", 8500000, "2026-12-09"]]);
@@ -825,6 +844,12 @@ test("long-term money: where it's held, this month's list, a head that owes an a
   await assert.rejects(e.deleteHead(ws, spare), /head_used/);
   await e.deleteHeld(ws, held);
   await e.deleteHead(ws, spare);
+
+  // Restored, it starts again empty: its money from the month after the restore, not from when it was first added.
+  await e.restore(ws, "head", spare, nov);
+  const back = (await e.budget(ws, "2026-12-03")).heads.find((h: any) => h.id === spare);
+  assert.deepEqual([back.from, back.months[0].start, back.months.length], ["2026-12-01", "2026-12-01", 1]);
+  assert.equal((await e.history(ws, "head", spare)).changes.at(-1)!.fields[0].to, "2026-12-01");
 
   const rows = (await e.log(ws, nov)).rows;
   assert.equal(rows.filter((r: any) => r.type === "held").length, 3, "two added, and one of them deleted");

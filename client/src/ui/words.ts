@@ -133,6 +133,8 @@ const WHY: Record<string, string> = {
   same_head: "Both sides were the same budget head",
   bad_shares: "Its shares didn't match who was in the household by then",
   already_set: "It was already set on another device first",
+  not_restorable: "That can't be restored",
+  not_deleted: "It wasn't deleted: it was restored on another device first",
   already_answered: "Someone had already answered that by then",
   stale_epoch: "The household's keys changed before it synced",
   unreadable: "It couldn't be read",
@@ -147,7 +149,7 @@ export function changeTitle(a: Json, workspace: string): string {
   const setting = a.entity_type === "workspace" ? SETTINGS.find(([k]) => (a.fields ?? []).includes(k)) : undefined;
   if (setting) return `An edit to ${setting[1](workspace)} in ${workspace}`;
   const thing = ENTITIES[a.entity_type] ?? `a ${a.entity_type ?? "change"}`;
-  const how = a.action === "update" ? `An edit to ${thing}` : a.action === "delete" ? `Deleting ${thing}` : thing.charAt(0).toUpperCase() + thing.slice(1);
+  const how = a.action === "update" ? `An edit to ${thing}` : a.action === "delete" ? `Deleting ${thing}` : a.action === "restore" ? `Restoring ${thing}` : thing.charAt(0).toUpperCase() + thing.slice(1);
   return `${how} in ${workspace}`;
 }
 
@@ -188,8 +190,9 @@ export function noteRow(n: Json, household: string): NoteRow {
       return { what: "A change you made didn't count", meta: `In ${household}. ${changeWhy(n.code)}`, path: "/changes", label: "Review" };
     case "entry-changed":
     case "entry-deleted":
+    case "entry-restored":
       return {
-        what: `${n.byName ?? "Someone"} ${n.kind === "entry-deleted" ? "deleted" : "changed"} your ${(n.entityType === "emi" ? "EMI" : ["income", "spend", "refund"].includes(n.entityType) ? n.entityType : "transfer")}`,
+        what: `${n.byName ?? "Someone"} ${n.kind === "entry-deleted" ? "deleted" : n.kind === "entry-restored" ? "restored" : "changed"} your ${(n.entityType === "emi" ? "EMI" : ["income", "spend", "refund"].includes(n.entityType) ? n.entityType : "transfer")}`,
         meta: n.entry ? `In ${household}: ${entrySummary(n.entry)}.` : `In ${household}.`, path: n.seq ? `/#log-${n.seq}` : "/", label: "Log",
       };
     case "paid-from": { // a spend, refund or transfer with your account (10, 22, 23); it opens your copy

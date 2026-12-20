@@ -214,11 +214,11 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
 
   // An entity's accepted changes that took effect, up to seq: a create after the first is accepted but ignored, even
   // once the entity is deleted, as apply() does.
-  applied(type: string, id: Bytes, seq = Number.MAX_SAFE_INTEGER): { seq: number; action: string; fields: wire.Fields }[] {
+  applied(type: string, id: Bytes, seq = Number.MAX_SAFE_INTEGER): { seq: number; action: string; fields: wire.Fields; author: Bytes; at: number }[] {
     const out = [];
-    for (const c of this.db.selectObjects("select seq, action, payload from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq <= ? order by seq", [type, id, seq])) {
+    for (const c of this.db.selectObjects("select seq, action, payload, author, client_time from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq <= ? order by seq", [type, id, seq])) {
       if (c.action === "create" && out.length) continue;
-      out.push({ seq: c.seq as number, action: c.action as string, fields: c.payload ? wire.decode(c.payload as Bytes) : {} });
+      out.push({ seq: c.seq as number, action: c.action as string, fields: c.payload ? wire.decode(c.payload as Bytes) : {}, author: c.author as Bytes, at: c.client_time as number });
     }
     return out;
   }
@@ -331,8 +331,8 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       if (existing.exists) return record("accept", env, plain); // already exists: a duplicate (recurring occurrence, mirror), ignored
       this.db.exec({ sql: "insert into entities (entity_type, entity_id, created_seq) values (?, ?, ?)", bind: [type, entityId, e.seq] });
     }
-    if (env.action === "delete") {
-      this.db.exec({ sql: "update entities set deleted = 1 where entity_type = ? and entity_id = ?", bind: [type, entityId] });
+    if (env.action === "delete" || env.action === "restore") {
+      this.db.exec({ sql: "update entities set deleted = ? where entity_type = ? and entity_id = ?", bind: [env.action === "delete" ? 1 : 0, type, entityId] });
     }
     for (const [name, value] of Object.entries(payload)) {
       const prior = this.db.selectObject("select seq, device_id from fields where entity_type = ? and entity_id = ? and field = ?", [type, entityId, name]);
@@ -547,5 +547,7 @@ function unsentOnto<E extends { fields: wire.Fields; deleted: boolean; conflict:
   const sent = wire.decodeStored(p.payload); // this device's own bytes (review C.4.12)
   if (p.action === "create") return e ?? ({ fields: sent, deleted: false, conflict: false, pending: true } as unknown as E);
   if (!e) return null;
-  return p.action === "delete" ? { ...e, deleted: true } : { ...e, fields: { ...e.fields, ...sent } };
+  if (p.action === "delete") return { ...e, deleted: true };
+  if (p.action === "restore") return { ...e, deleted: false, fields: { ...e.fields, ...sent } };
+  return { ...e, fields: { ...e.fields, ...sent } };
 }

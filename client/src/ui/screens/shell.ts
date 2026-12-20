@@ -16,6 +16,7 @@ import { addList, isEarner, mayAdd } from "./entries.ts";
 import { asking, budget, headPage, question } from "./budget.ts";
 import { log } from "./log.ts";
 import { reconcile } from "./reconcile.ts";
+import { history } from "./history.ts";
 import { NAME_MAX } from "../../content.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
@@ -36,6 +37,7 @@ const ROUTES: [RegExp, Screen][] = [
   [/^\/budget\/[0-9a-f]{32}$/, { title: "Budget", render: headPage }],
   [/^\/books\/[0-9a-f]{32}\/reconcile$/, { title: "Reconcile", render: reconcile }],
   [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],
+  [/^\/history\/(spend|refund|transfer|income|emi|head|group|account)\/[0-9a-f]{32}$/, { title: "History", render: history }],
   [/^\/notifications$/, { title: "Notifications", render: notifications }],
   [/^\/settings$/, { title: "Settings", render: settings }],
   [/^\/settings\/devices$/, { title: "Signed-in devices", render: devices }],

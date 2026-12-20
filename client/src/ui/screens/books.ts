@@ -183,6 +183,7 @@ export function account(app: App): TemplateResult {
     <p class="day">${isoDay(a.opened)}</p>
     <div class="list"><div class="entry"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
       <span><span class="what">Starting balance</span><span class="meta">Its history starts here</span></span><span class="amt">${money(a, a.opening)}</span></div></div>
+    ${a.owner === undefined ? html`<p class="help"><a class="link" href="/history/account/${a.id}">Account history</a>: its renames, closing and reopening</p>` : nothing}
     ${using.filter((h) => h.waiting).map((h) => html`<p class="help">Waiting to sync ${h.name ?? "a household"}</p>`)}
     ${may(app, "account", "update") && !a.closed ? html`<p class="foot-links"><button class="link" @click=${() => accountSheet(app, a)}>Edit account</button>
       <button class="link" @click=${() => void closeSheet(app, a, using)}>Close account</button>

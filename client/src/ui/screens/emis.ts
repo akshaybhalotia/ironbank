@@ -10,6 +10,7 @@ import { HOME_KIND, LOAN_TYPES, NOTE_MAX, needsMain, needsSecond } from "../../c
 import { emiSplit } from "../../loan.ts";
 import { loanOf, owedBefore, unrecorded } from "./loans.ts";
 import { may, meHex } from "./entries.ts";
+import { historyLink } from "./history.ts";
 
 // opts.e: an EMI to edit; opts.due: the EMI to fill in; opts.transfer: an earlier transfer to turn into an EMI (10a).
 export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?: string; transfer?: Json } = {}): Promise<void> {
@@ -114,7 +115,7 @@ export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?:
     const i = s ? s.amount - s.principal : null;
     const auto0 = auto();
     const money = (n: number) => formatAmount(n, loan.currency, loan.minor);
-    const by = e?.by ? byLine("Added by", e, me) : "";
+    const by = e?.by ? html`${byLine("Added by", e, me)}.${e.unsent ? nothing : historyLink(app, "emi", e.id)}` : "";
     const title = transfer ? "Turn this into an EMI" : e ? "Edit EMI" : paid ? `EMI for ${loan.name}` : `EMI from ${loan.lent_to ?? loan.name}`;
     const offered = e ? [e.due].filter(Boolean) : dues;
     const line = s && i !== null ? (paid ? `${money(s.principal)} lowers what you owe; ${money(i)} is interest.` : `${money(s.principal)} lowers what ${who} owes; ${money(i)} is interest, as income.`) : "";

@@ -13,6 +13,7 @@ import { startAdding } from "./books.ts";
 import { termsChange } from "./loans.ts";
 import { emiSheet } from "./emis.ts";
 import { importNotice, importTitle, importing, undoSheet } from "./imports.ts";
+import { RESTORABLE } from "../../content.ts";
 
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
@@ -122,6 +123,7 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
     : r.type === "import" && r.action === "create" && may(app, "import", "update") && importOf(app, r.id)?.undone === null && !importing(importOf(app, r.id))
       ? () => void undoSheet(app, r.id, r.fields.rows)
     : r.type === "move" && r.action === "create" && !r.gone && !r.unsent ? () => void moveSheet(app, { ...r.fields, id: r.id, by: r.by, at: r.at, byName: names[r.by]?.name })
+    : r.action === "delete" && RESTORABLE.includes(r.type) && !r.unsent ? () => app.go(`/history/${r.type}/${r.id}`) // its history, ending in Restore
     : null;
   const inner = html`<span class="face ${r.by === me ? "me" : ""}">${initial(face)}</span>
     <span><span class="what">${dot ? html`<i class="nd" aria-label="New"></i>` : nothing}${marked(w.title, q)}${r.type === "spend" && r.action === "create" && r.id === app.view.stickers?.firstEntry ? sticker("first_entry", `entry-${r.id}`, "coin") : nothing}</span>${tagged ? html`<span class="tag">Username</span>` : nothing}
@@ -142,6 +144,8 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
   const out: Words = { title: "", meta: "", amount: "", cls: "", note: f.note ?? "" };
   const dated = f.date && f.date !== localDay(new Date(r.at)) ? `. Dated ${isoDay(f.date)}` : "";
   const name = (id: string) => accounts.get(id)?.name ?? "An account";
+  // A delete that can still be undone says so, for whoever may add one.
+  const restore = r.action === "delete" && r.gone && RESTORABLE.includes(r.type) && !r.unsent && may(app, r.type) ? ". Restore" : "";
   if (r.type === "import") { // one row for an import (2a), without the file's name (3b); its undo a row too (15a)
     const imp = importOf(app, r.id);
     out.title = importTitle(r, imp);
@@ -156,10 +160,10 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
     out.title = paid ? `EMI for ${name(f.loan)}` : `EMI from ${loan?.lent_to ?? name(f.loan)}`;
     out.amount = `${paid ? "" : "+"}${money(f.amount, loan)}`;
     out.cls = r.action === "delete" ? "gone-amt" : paid ? "" : "in";
-    out.meta = r.action === "create" ? `EMI, added by ${by}` : r.action === "delete" ? `EMI, deleted by ${by}` : `Changed by ${by}`;
+    out.meta = r.action === "create" ? `EMI, added by ${by}` : r.action === "delete" ? `EMI, deleted by ${by}` : r.action === "restore" ? `EMI, restored by ${by}` : `Changed by ${by}`;
     if (r.action === "update" && r.was.amount !== undefined) out.meta += `. Was ${money(r.was.amount, loan)}`;
     out.meta += `. ${paid ? "From" : "Into"} ${name(f.account)}${paid ? `, on ${headName(f.head)}` : ""}. Principal ${money(f.principal, loan)}, interest ${money(f.amount - f.principal, loan)}`;
-    out.meta += dated;
+    out.meta += dated + restore;
     return out;
   }
   if (r.type === "transfer" || r.type === "income") {
@@ -169,10 +173,10 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
     out.amount = `${transfer ? "" : "+"}${money(f.amount, from)}`;
     out.cls = r.action === "delete" ? "gone-amt" : transfer ? "" : "in";
     const kind = transfer ? "Transfer" : "Income";
-    out.meta = r.action === "create" ? `${kind}, added by ${by}` : r.action === "delete" ? `${kind}, deleted by ${by}` : `Changed by ${by}`;
+    out.meta = r.action === "create" ? `${kind}, added by ${by}` : r.action === "delete" ? `${kind}, deleted by ${by}` : r.action === "restore" ? `${kind}, restored by ${by}` : `Changed by ${by}`;
     if (r.action === "update" && r.was.amount !== undefined) out.meta += `. Was ${transfer ? "" : "+"}${money(r.was.amount, from)}`;
     if (transfer && f.head) out.meta += `. For ${headName(f.head)}`; // a long-term head's money (version 10)
-    out.meta += dated;
+    out.meta += dated + restore;
   } else if (r.type === "spend" || r.type === "refund") {
     const spend = r.type === "spend";
     const a = accounts.get(f.account);
@@ -181,9 +185,9 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
     out.amount = `${spend ? "" : "+"}${money(f.amount, a)}`;
     out.cls = r.action === "delete" ? "gone-amt" : spend ? "" : "in";
     out.meta = r.unsent ? (r.action === "create" ? "Not sent yet" : r.action === "delete" ? `${kind}, deleted, not sent yet` : "Changed, not sent yet")
-      : r.action === "create" ? `${kind}, added by ${by}` : r.action === "delete" ? `${kind}, deleted by ${by}` : `Changed by ${by}`;
+      : r.action === "create" ? `${kind}, added by ${by}` : r.action === "delete" ? `${kind}, deleted by ${by}` : r.action === "restore" ? `${kind}, restored by ${by}` : `Changed by ${by}`;
     if (r.action === "update" && r.was.amount !== undefined) out.meta += `. Was ${spend ? "" : "+"}${money(r.was.amount, a)}`;
-    out.meta += `. ${spend ? "From" : "Into"} ${name(f.account)}${dated}`;
+    out.meta += `. ${spend ? "From" : "Into"} ${name(f.account)}${dated}${restore}`;
   } else if (r.type === "move") {
     const h = heads.get(f.to ?? f.from);
     out.title = f.to ? `Into ${headName(f.to)}` : `Out of ${headName(f.from)}`;
@@ -199,10 +203,10 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
     out.meta = c ? `${c.choice === "raise" ? `Target raised to ${money(c.target, heads.get(r.id) ?? f)}${to}` : c.choice === "more_time" ? `Given more time${to}`
         : c.choice === "rest" ? "Given the rest now" : c.choice === "pause" ? "Stopped until something's spent" : "Stopped"}, by ${by}`
       : r.action === "create" ? `Budget head, added by ${by}. ${kindLine(heads.get(r.id) ?? f)}`
-      : r.action === "delete" ? `Budget head, deleted by ${by}` : `Budget head, changed by ${by}`;
+      : r.action === "delete" ? `Budget head, deleted by ${by}${restore}` : r.action === "restore" ? `Budget head, restored by ${by}` : `Budget head, changed by ${by}`;
   } else if (r.type === "group") {
     out.title = f.name;
-    out.meta = r.action === "create" ? `Group, added by ${by}` : r.action === "delete" ? `Group, deleted by ${by}` : `Group, changed by ${by}`;
+    out.meta = r.action === "create" ? `Group, added by ${by}` : r.action === "delete" ? `Group, deleted by ${by}${restore}` : r.action === "restore" ? `Group, restored by ${by}` : `Group, changed by ${by}`;
   } else if (r.type === "over") {
     const h = heads.get(f.head);
     out.title = headName(f.head);

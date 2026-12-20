@@ -515,6 +515,27 @@ test("budget heads: the month's day, then a head in a new group with its month's
   await expect(page.locator(".log-row")).toHaveCount(1);
   await expect(page.locator(".log-row")).toContainText("Vegetables");
 
+  // History and restoring (step 4, part 1): a spend's sheet links its history; deleted, its Log row opens it with Restore.
+  await page.locator(".log-row", { hasText: "Vegetables" }).click();
+  await dialog.getByRole("button", { name: "History" }).click();
+  await expect(page.getByRole("heading", { name: "History" })).toBeVisible();
+  await expect(page.locator(".log-row", { hasText: "Added" })).toContainText("₹1,200.00 from Salary account, for Groceries");
+  await page.goto("/");
+  await page.locator(".log-row", { hasText: "Vegetables" }).click();
+  await dialog.getByRole("button", { name: "Delete spend" }).click();
+  await dialog.getByRole("button", { name: "Delete spend" }).click();
+  await expect(dialog).toBeHidden();
+  await page.locator(".log-row", { hasText: "Spend, deleted by you" }).click();
+  await expect(page.getByText("This spend is deleted.")).toBeVisible();
+  await expect(page.getByText(/^Restoring brings back ₹1,200.00 from Salary account, for Groceries, dated /)).toBeVisible();
+  await page.getByRole("button", { name: "Restore" }).click();
+  await expect(page.locator(".log-row", { hasText: "Restored" })).toHaveCount(1);
+  await expect(page.getByRole("button", { name: "Restore" })).toHaveCount(0);
+  await page.goto("/");
+  await expect(page.locator(".log-row", { hasText: "Spend, restored by you" })).toHaveCount(1);
+  await page.goto("/budget");
+  await expect(page.locator(".bhead", { hasText: "Groceries" })).toContainText("₹15,000.00"); // the spend counts again
+
   // Offline, a spend shows everywhere at once, marked, and takes Groceries over once it's sent.
   const tab = (name: string) => page.locator(".side a, .tabs a").filter({ hasText: new RegExp(`^${name}\\b`) }).locator("visible=true").click();
   await context.setOffline(true);

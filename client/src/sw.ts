@@ -47,6 +47,7 @@ const TEXTS: Record<string, string> = {
   removed: "You were removed from one of your households.",
   "entry-changed": "Someone changed one of your entries. Open ironbank to see which.",
   "entry-deleted": "Someone deleted one of your entries. Open ironbank to see which.",
+  "entry-restored": "Someone restored one of your entries. Open ironbank to see which.",
 };
 // A type from a newer server: browsers require something to be shown.
 const GENERAL = "Something changed in ironbank. Open it to see what.";

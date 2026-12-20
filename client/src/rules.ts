@@ -13,7 +13,7 @@ export const ROLE_PRESETS = new Map<string, Set<string>>([
   ["spender", new Set(SPENDER_SCOPES)],
   ["earner", new Set(["*"])],
 ]);
-const ACTIONS = ["create", "update", "delete"];
+const ACTIONS = ["create", "update", "delete", "restore"]; // restore: content rules version 15, a deleted record back
 export const PROFILE = "profile"; // a member's display name here; its entity id is the member's user id
 const ENTITY_TYPE = /^[a-z][a-z_]{0,31}$/;
 const SCOPE = /^[a-z][a-z_]{0,31}:(create|update|delete)$/;
@@ -83,7 +83,7 @@ export function scopes(state: State, userId: string): Set<string> {
 
 export function may(state: State, userId: string, entityType: string, action: string): boolean {
   const s = scopes(state, userId);
-  return s.has("*") || s.has(`${entityType}:${action}`);
+  return s.has("*") || s.has(`${entityType}:${action === "restore" ? "create" : action}`); // whoever may add it may restore it
 }
 
 export const isMember = (state: State, userId: string) => state.members.get(userId)?.active === true;

@@ -8,7 +8,7 @@ import { afterChoice, monthStart, namedStart, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 14;
+export const RULES_VERSION = 15;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -148,6 +148,8 @@ type EntityRule = {
 // else changing one tells whoever added it, the server's alert too (protocol.md, Push notifications; the rule vectors).
 export const ENTRY_TYPES = ["transfer", "income", "correction", "moved", "spend", "refund", "emi"];
 export const ALERTED_ENTRY_TYPES = ["transfer", "income", "spend", "refund", "emi"];
+// Version 15: what a `restore` can bring back once deleted (step 4, part 1).
+export const RESTORABLE = ["transfer", "income", "spend", "refund", "emi", "head", "group"];
 
 // The accounts an entry touches, and what it adds to each.
 export function effects(type: string, e: Fields): [Bytes, number][] {
@@ -793,6 +795,18 @@ export function contentProblem(
     const optional = (f: Field) => f.optional === true || (typeof f.optional === "number" && rules >= f.optional);
     if (fields.some(([n, f]) => !optional(f) && !names.includes(n))) return "missing_field";
     return rule.check?.(payload, null, id, ctx, payload, rules) ?? null; // valid, but ignored if the entity already exists
+  }
+  if (action === "restore") { // version 15: a deleted record back as it was, checked as if it were new
+    if (rules < 15 || !RESTORABLE.includes(entityType)) return "not_restorable";
+    // A budget head starts again empty, from a later day (`from`), so its money starts after the restore; nothing else is sent.
+    if (names.some((n) => entityType !== "head" || n !== "from")) return "bad_field";
+    if (entityType === "head" && !names.length) return "missing_field";
+    if (!existing.exists) return "no_such_entity";
+    if (!existing.deleted) return "not_deleted";
+    const back = { ...existing.fields, ...payload };
+    if (entityType === "head" && (payload.from as string) <= (existing.fields?.from as string)) return "bad_field";
+    const { choices: _c, reshared: _r, ...made } = back; // answers and later shares were checked when they came
+    return rule.check?.(back, null, id, ctx, made, rules) ?? null;
   }
   if (!existing.exists || existing.deleted) return "no_such_entity";
   const was = existing.fields ?? {};
