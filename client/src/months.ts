@@ -57,7 +57,14 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
   const now = monthStart(today, day);
   const at = (date: string) => (date < first ? first : monthStart(date, day));
   let last = now < first ? first : now;
-  for (const f of flows) if (at(f.date) > last) last = at(f.date);
+  const byMonth = new Map<string, Flow[]>(); // each flow's month worked out once (review C.4.1)
+  for (const f of flows) {
+    const k = at(f.date);
+    if (k > last) last = k;
+    const list = byMonth.get(k);
+    if (list) list.push(f);
+    else byMonth.set(k, [f]);
+  }
   const choices = h.choices ?? [];
   const used = new Set<number>();
   let [target, by] = [h.target ?? 0, (h.by ?? "").slice(0, 7)];
@@ -68,8 +75,7 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
     const carried = prev?.left ?? 0;
     const m: Month = { start, name: monthName(start, day), carried, given: 0, movedIn: 0, movedOut: 0, spent: 0, refunded: 0, left: 0, put: prev?.put ?? 0, state: "saving" };
     let shared = 0;
-    for (const f of flows) {
-      if (at(f.date) !== start) continue;
+    for (const f of byMonth.get(start) ?? []) {
       if (f.type === "share") {
         shared += f.n;
         if (f.main !== undefined) m.givenMain = (m.givenMain ?? 0) + f.main;

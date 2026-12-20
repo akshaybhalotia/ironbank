@@ -101,6 +101,11 @@ export function encode(value: Fields): Uint8Array {
 }
 
 // Decode canonical CBOR, refusing anything that isn't byte-for-byte canonical.
+// For bytes this device stored after decoding them strictly once: no type or canonical checks (review C.4.2).
+export function decodeStored(data: Uint8Array): Fields {
+  return cborDecode(data, { allowUndefined: false, allowIndefinite: false, allowBigInt: false }) as Fields;
+}
+
 export function decode(data: Uint8Array): Fields {
   let value: unknown;
   try {

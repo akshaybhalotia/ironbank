@@ -513,11 +513,12 @@ const ENTITIES: Record<string, EntityRule> = {
     },
     deletable: true,
     check: (h, was, id, ctx, sent, rules) => {
-      const used = was !== null && ctx.headUsed(id);
-      const named = rules >= 10 && was !== null && ctx.headNamed(id); // a transfer or starting amount is for it
-      if (!h) return was?.kind === HOME_KIND ? "not_deletable" : used || named ? "head_used" : null;
-      if (named && "kind" in sent && !LONG_KINDS.includes(h.kind as string)) return "head_used";
-      if (used && Object.keys(sent).some((k) => k !== "group" && k !== "choices" && k !== "reshared")) return "head_used";
+      // Each scan only when its answer matters, in the same order as before (review C.4.6).
+      const used = () => was !== null && ctx.headUsed(id);
+      const named = () => rules >= 10 && was !== null && ctx.headNamed(id); // a transfer or starting amount is for it
+      if (!h) return was?.kind === HOME_KIND ? "not_deletable" : used() || named() ? "head_used" : null;
+      if ("kind" in sent && !LONG_KINDS.includes(h.kind as string) && named()) return "head_used";
+      if (Object.keys(sent).some((k) => k !== "group" && k !== "choices" && k !== "reshared") && used()) return "head_used";
       if (was && (was.kind === HOME_KIND) !== (h.kind === HOME_KIND)) return "bad_field"; // never to or from a Home head
       if ("choices" in sent) {
         const before = (was?.choices ?? []) as Fields[];

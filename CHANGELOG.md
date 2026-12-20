@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Faster, from the third review:** the Log with a long history (a head with 1,000 spends went from about 40 s to under a second); each screen works out the budget once; a first sync reloads the screen once; importing and giving imported spends their budget heads; copying a household's entries into your books.
   - **Security and fixes, from a third external review:**
     - a push alert carries no words of the sender's: your device writes them from what it has, and an old one is refused;
     - reporting a device lost also revokes any device added with your stolen keys, and Settings → Devices shows a device the server didn't list;

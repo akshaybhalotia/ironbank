@@ -6,7 +6,7 @@ import { call, error, type Json, offline } from "../util.ts";
 import { isoDay, todayIso } from "../words.ts";
 import { currencyName, formatAmount } from "../../money.ts";
 import {
-  type Columns, currencyIn, type DateFormat, type Decimal, dateFormats, decimalMarks, findPairs, findTable, guessColumns, isTemplate, type Known, likelyDuplicate, MAX_ROWS,
+  type Columns, currencyIn, type DateFormat, type Decimal, dateFormats, decimalMarks, findPairs, findTable, guessColumns, isTemplate, type Known, duplicates, MAX_ROWS,
   parseCsv, parseDate, readRows, type Row, type Table, template,
 } from "../../statement.ts";
 import { COLUMNS_NEEDED } from "../../content.ts";
@@ -144,13 +144,17 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       items.push({ ...r, account, kind, head, keep: true, flag: "", pair: null, known: null, join: true, open: false, given: r.kind, noIncome });
     }
     const known = (view.known as Known[]);
-    items.forEach((it, i) => {
+    const dup = duplicates(known);
+    for (const it of items) {
       const a = byId(it.account);
-      if (it.date < a.opened) { it.keep = false; it.flag = `Before ${a.name} starts (${isoDay(a.opened)}). Skipped.`; return; }
-      if (it.date > today) { it.keep = false; it.flag = "Dated in the future. Skipped."; return; }
-      const d = likelyDuplicate(it, known, items.slice(0, i));
-      if (d) { it.keep = false; it.flag = `Maybe already in: ${formatAmount(Math.abs(d.amount), a.currency, a.minor)} on ${isoDay(d.date)}. Skipped.`; }
-    });
+      if (it.date < a.opened) [it.keep, it.flag] = [false, `Before ${a.name} starts (${isoDay(a.opened)}). Skipped.`];
+      else if (it.date > today) [it.keep, it.flag] = [false, "Dated in the future. Skipped."];
+      else {
+        const d = dup.check(it);
+        if (d) [it.keep, it.flag] = [false, `Maybe already in: ${formatAmount(Math.abs(d.amount), a.currency, a.minor)} on ${isoDay(d.date)}. Skipped.`];
+      }
+      dup.add(it); // every row counts as one before the next, skipped or not
+    }
     const pairable = items.map((it, i) => ({ it, i })).filter(({ it }) => it.keep);
     for (const p of findPairs(pairable.map(({ it }) => ({ ...it, kind: it.given })), known)) { // review A.15
       if ("out" in p) {
@@ -343,20 +347,33 @@ export async function undoSheet(app: App, importId: string, rows: number): Promi
 
 // Imported spends still without a budget head (14a): one list, chips for the recent heads.
 export async function headlessSheet(app: App): Promise<void> {
-  const load = async () => {
-    const [h, view] = await Promise.all([call("headless", app.current), call("importView", app.current)]);
-    return { rows: h.rows as Json[], recent: h.recent as string[], heads: view.heads as Json[] };
-  };
-  let d = await load().catch(() => null);
-  if (!d) return;
-  const give = (e: Json, head: string) => app.run(async () => {
-    await call("editEntry", app.current, "spend", e.id, { head });
-    d = await load();
+  // Loaded once; a row given its head leaves the list here, with no reload (review C.4.7).
+  const [h, view] = await Promise.all([call("headless", app.current), call("importView", app.current)]).catch(() => [null, null]);
+  if (!h) return;
+  const d = { rows: h.rows as Json[], recent: h.recent as string[], heads: view.heads as Json[] };
+  let offer: { head: Json; rows: Json[]; note: string } | null = null; // the same head for the other rows with this note
+  const given = (ids: string[], head: string) => {
+    d.rows = d.rows.filter((r) => !ids.includes(r.id));
+    d.recent = [head, ...d.recent.filter((x) => x !== head)].slice(0, 6);
     if (!d.rows.length) app.closeSheet();
+  };
+  const give = (e: Json, head: string) => app.run(async () => {
+    await call("giveHead", app.current, [e.id], head);
+    given([e.id], head);
+    const same = e.note ? d.rows.filter((r) => r.note === e.note && r.currency === e.currency) : [];
+    offer = same.length ? { head: d.heads.find((x) => x.id === head)!, rows: same, note: e.note } : null;
+  });
+  const giveAll = () => app.run(async () => {
+    const o = offer!;
+    await call("giveHead", app.current, o.rows.map((r) => r.id), o.head.id);
+    offer = null;
+    given(o.rows.map((r) => r.id), o.head.id);
   });
   app.error = "";
   app.openSheet(() => html`<h2 class="title small">Needs a budget head</h2>
     ${error(app.error)}${offline(app, "Budget heads need")}
+    ${offer ? html`<div class="notice info"><i></i><p>${offer.rows.length === 1 ? "1 other row is" : `${offer.rows.length} other rows are`} noted "${offer.note}".</p>
+      <button class="link" ?disabled=${app.busy} @click=${giveAll}>Give ${offer.rows.length === 1 ? "it" : "them"} ${offer.head.name} too</button></div>` : nothing}
     <div class="list">${d!.rows.map((e) => {
       const heads = d!.heads.filter((h) => h.currency === e.currency);
       const recent = d!.recent.map((id) => heads.find((h) => h.id === id)).filter(Boolean) as Json[];
