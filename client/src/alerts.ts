@@ -10,7 +10,7 @@ export type PaidFrom = {
 };
 
 export function paidFromText(p: PaidFrom): string {
-  const verb = p.action === "delete" ? "deleted" : "changed";
+  const verb = p.action === "delete" ? "deleted" : p.action === "restore" ? "restored" : "changed";
   if (p.type === "transfer") {
     const other = p.other ?? "an account";
     const route = p.side === "from" ? `from ${p.yours} to ${other}` : `from ${other} to ${p.yours}`;

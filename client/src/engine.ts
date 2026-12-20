@@ -7,7 +7,7 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
-import { ENTRY_TYPES, HOME_KIND, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_NONE, RULES_VERSION, SHARES, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
+import { ENTRY_TYPES, HOME_KIND, RESTORABLE, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_NONE, RULES_VERSION, SHARES, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
 import { paidFromText } from "./alerts.ts";
 import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
@@ -850,7 +850,7 @@ export class Engine {
     const by = (ws.entity("profile", x.from)?.fields.name as string) ?? "A member";
     const e = ws.entity(x.type, x.entity);
     const body = (e && this.alertText(ws, x.type, x.action, e.fields, by))
-      ?? `${by} ${x.action === "create" ? "added" : x.action === "delete" ? "deleted" : "changed"} an entry with one of your accounts. Open ironbank to see which.`;
+      ?? `${by} ${x.action === "create" ? "added" : x.action === "delete" ? "deleted" : x.action === "restore" ? "restored" : "changed"} an entry with one of your accounts. Open ironbank to see which.`;
     return { title: (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank", body };
   }
 
@@ -1090,7 +1090,7 @@ export class Engine {
         }
         if (notified != null) this.noteControl(ws, control, notified);
         for (const c of touched) {
-          const kind = c.paidFrom ? "paid-from" : c.action === "delete" ? "entry-deleted" : "entry-changed"; // paid-from: action says which
+          const kind = c.paidFrom ? "paid-from" : c.action === "delete" ? "entry-deleted" : c.action === "restore" ? "entry-restored" : "entry-changed"; // paid-from: action says which
           if (notified != null && c.seq > notified) this.notify(`entry:${ws.hex}:${c.seq}`, kind, ws.id, c.at, { entityType: c.type, entity: wire.hex(c.id), by: wire.hex(c.author), seq: c.seq, action: c.action });
         }
         this.db.exec({ sql: "update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?", bind: [ws.appliedSeq, ws.id] });
@@ -1151,7 +1151,7 @@ export class Engine {
   }
 
   // Record a change. It's sent with the next sync, so it works offline (protocol.md, Data changes).
-  async write(hex: string, entityType: string, entityId: Bytes, action: "create" | "update" | "delete", fields: wire.Fields, sync = true): Promise<void> {
+  async write(hex: string, entityType: string, entityId: Bytes, action: "create" | "update" | "delete" | "restore", fields: wire.Fields, sync = true): Promise<void> {
     const ws = await this.ws(hex); // not on a workspace that's gone or can't be verified: the change would never be sent
     this.me(); // unlocked
     this.toOutbox(ws, entityType, entityId, action, fields);
@@ -1944,6 +1944,75 @@ export class Engine {
     return this.write(hex, "head", wire.fromHex(id), "delete", {});
   }
 
+  // --- history and restoring (build.md, Step 4, part 1) -----------------------------------------------------------
+
+  // A record's changes, oldest first: who, when, and each field it changed, from and to. Names (accounts, budget heads,
+  // groups, people) as they were at that change; amounts in their own currency. deleted: whether it's deleted now.
+  async history(hex: string, type: string, id: string): Promise<{ deleted: boolean; changes: Json[]; now: Json[] }> {
+    const ws = await this.open(hex);
+    if (![...ENTRY_TYPES, "head", "group", "account"].includes(type)) throw new Error("no history for that");
+    const t = type;
+    const eid = wire.fromHex(id);
+    const all = ws.applied(t, eid);
+    const names = await this.nameMap(hex, ws, new Set(all.map((c) => wire.hex(c.author))));
+    const main = ws.entity("workspace", ws.id)?.fields.currency as string | undefined;
+    const changes: Json[] = [];
+    let was: wire.Fields = {};
+    for (const c of all) {
+      const now = { ...was, ...c.fields };
+      const named = (k: string, v: wire.Value | undefined): string | null => (v === undefined ? null : this.historyValue(ws, t, k, v, now, c.seq, main));
+      const fields = c.action === "update" || c.action === "restore" ? Object.keys(c.fields).filter((k) => !HISTORY_SKIP.includes(k) && !wire.same(was[k], c.fields[k]))
+        .map((k) => ({ field: k, from: named(k, was[k]), to: named(k, c.fields[k]) })) : [];
+      const summary = c.action === "create" ? Object.keys(now).filter((k) => !HISTORY_SKIP.includes(k)).map((k) => ({ field: k, to: named(k, now[k]) })) : [];
+      const by = wire.hex(c.author);
+      changes.push({ seq: c.seq, action: c.action, by, byName: names[by]?.name ?? null, byIsUsername: !!names[by]?.username, at: c.at, fields: c.action === "create" ? summary : fields });
+      was = now;
+    }
+    // What a restore brings back: its fields as last changed, named as they're called today (2b's note).
+    const today = Object.keys(was).filter((k) => !HISTORY_SKIP.includes(k)).map((k) => ({ field: k, to: this.historyValue(ws, t, k, was[k], was, Number.MAX_SAFE_INTEGER, main) }));
+    return { deleted: !!ws.entity(t, eid)?.deleted, changes, now: today };
+  }
+
+  // One value in a history, in words: an ID as the name it had at seq, an amount in its currency, a date as it's stored.
+  private historyValue(ws: Workspace, type: string, k: string, v: wire.Value, rec: wire.Fields, seq: number, main?: string): string {
+    const at = (t: string, x: wire.Value) => (x instanceof Uint8Array ? ((ws.fieldsAt(t, x, seq).fields.name as string | undefined) ?? null) : null);
+    if (v instanceof Uint8Array) {
+      if (["account", "from", "to", "loan"].includes(k) && type !== "head") return at("account", v) ?? this.accountName(ws, v) ?? "an account";
+      if (k === "head") return at("head", v) ?? "a budget head";
+      if (k === "group") return at("group", v) ?? "a group";
+      if (k === "whose") return at("profile", v) ?? "a member";
+      return "";
+    }
+    if (typeof v === "number" && HISTORY_AMOUNTS.includes(k)) {
+      const cur = k === "amount_main" ? main
+        : k === "amount_head" ? (ws.entity("head", rec.head as Bytes)?.fields.currency as string | undefined)
+        : k === "amount_to" ? this.accountCurrency(ws, rec.to as Bytes)
+        : type === "head" || type === "account" ? (rec.currency as string)
+        : this.accountCurrency(ws, (rec.account ?? rec.from ?? rec.loan) as Bytes);
+      return cur ? formatAmount(v, cur, minorUnits(cur)) : String(v);
+    }
+    if (typeof v === "boolean") return v ? "yes" : "no";
+    if (typeof v === "string" || typeof v === "number") return String(v);
+    return ""; // a list (shares, choices, terms): said as changed, without values
+  }
+
+  // A deleted record back as it was (version 15), checked as if it were new. A budget head whose group was deleted too
+  // brings the group back first, and starts again empty from next month. Whoever may add it may restore it, online.
+  async restore(hex: string, type: string, id: string, today = localDay()): Promise<void> {
+    this.needOnline();
+    if (!RESTORABLE.includes(type)) throw new Refused("that change isn't valid (not_restorable)", "not_restorable");
+    const t = type;
+    const eid = wire.fromHex(id);
+    if (t === "head") {
+      const ws = await this.open(hex);
+      const group = ws.entity("head", eid)?.fields.group as Bytes | undefined;
+      if (group && ws.entity("group", group)?.deleted) await this.write(hex, "group", group, "restore", {});
+      const day = ws.entity("workspace", ws.id)?.fields.month_day as number;
+      return this.write(hex, t, eid, "restore", { from: nextStart(monthStart(today, day), day) });
+    }
+    await this.write(hex, t, eid, "restore", {});
+  }
+
   // m: from and to (heads, or left out for "Not yet given to a budget head"), amount, date, note. Never changed: deleted and made again.
   async addMove(hex: string, m: wire.Fields): Promise<string> {
     this.needOnline();
@@ -2431,6 +2500,7 @@ export class Engine {
         if (first) rows.push({ seq: c.seq + 0.5, at: c.client_time, by: null, type: "over", id: h, action: "over", fields: { head: h, amount: first[1] }, changed: [], unsent: !!c.unsent });
       }
       if (c.action === "delete") gone.add(key);
+      if (c.action === "restore") gone.delete(key);
     }
     // An undo's deletes fold into the import's row too: those by whoever undid it.
     const undoneBy = new Map(rows.filter((r) => r.type === "import" && r.action === "update").map((r) => [r.id, r.by]));
@@ -2746,6 +2816,9 @@ export class Engine {
 }
 
 const OFFLINE = ["spend", "refund"];
+// A history leaves out what nobody typed: decimals, the import it came from, a head's first month, a join.
+const HISTORY_SKIP = ["minor", "import", "join", "household", "entry", "recorded_by"];
+const HISTORY_AMOUNTS = ["amount", "amount_to", "amount_head", "amount_main", "principal", "target", "opening", "refill_to"];
 // A workspace's month day: 1 until one is set.
 const monthDayOf = (w: wire.Fields | undefined): number => (w?.month_day as number | undefined) ?? 1;
 // Who has it all while a household has no ratio: its first member (home.ts, partsFor).

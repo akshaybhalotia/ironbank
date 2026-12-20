@@ -16,6 +16,7 @@ import { emiSheet } from "./emis.ts";
 import { signedInAs } from "./unlock.ts";
 import { mainCurrencySheet, pickCurrency, startAdding } from "./books.ts";
 import { headlessSheet } from "./imports.ts";
+import { historyLink } from "./history.ts";
 
 const money = (units: number, h: Json) => formatAmount(units, h.currency, h.minor);
 const signed = (units: number, h: Json) => `${units < 0 ? "−" : ""}${money(Math.abs(units), h)}`;
@@ -247,7 +248,7 @@ export function headPage(app: App): TemplateResult {
   const of = h.kind === "target" ? (h.month?.target ?? h.target) : h.amount;
   const there = (n: number) => `${Math.max(0, Math.floor((100 * n) / of))}% there`;
   const top = html`<a class="back" href="/budget"><ib-icon name="back"></ib-icon>Budget</a><h1 class="title">${h.name}</h1>
-    <p class="lede">${group?.name ?? "No group"}. ${headLede(h)}</p>
+    <p class="lede">${group?.name ?? "No group"}. ${headLede(h)} <a class="link" href="/history/head/${h.id}">History</a></p>
     <p class="big-amt ${x.amt < 0 ? "over" : ""}">${signed(x.amt, h)} <span class="big-sub">${x.amt < 0 ? "over" : isLongTerm(h) && !spentEarly(h) ? "saved" : "left"}</span></p>
     ${!isLongTerm(h) || x.amt < 0 ? nothing : spentEarly(h) ? html`<p class="help">${money(h.month.put, h)} of ${money(of, h)} put in, ${there(h.month.put)}.</p>`
       : html`<p class="help">Of ${money(of, h)}, ${there(h.balance)}.</p>`}`;
@@ -647,6 +648,7 @@ function groupPicker(app: App, b: Json, picked: string, done: (id: string) => vo
 function groupSheet(app: App, g?: Json, made?: (g: Json) => void): void {
   const v = { name: g?.name ?? "", colour: g?.colour ?? "neutral" };
   const render = (): TemplateResult => html`<h2 class="title small">${g ? "Edit group" : "New group"}</h2>
+    ${g ? html`<p class="help">${historyLink(app, "group", g.id)}</p>` : nothing}
     <form @submit=${(e: SubmitEvent) => {
       e.preventDefault();
       void app.run(async () => {
@@ -726,7 +728,7 @@ export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, p
     const h = heads.get(v.head);
     const two = !!(a && h && needsSecond(a.currency, h.currency));
     const chips = [...new Set([v.head, ...recent, ...(b.heads as Json[]).map((x) => x.id)].filter((id) => id && heads.has(id)))].slice(0, 3);
-    const by = e?.unsent ? "Not sent yet" : e?.by ? byLine("Added by", e, me) : "";
+    const by = e?.unsent ? "Not sent yet" : e?.by ? html`${byLine("Added by", e, me)}.${historyLink(app, type, e.id)}` : "";
     return html`<h2 class="title small">${e ? `Edit ${words}` : spend ? "Add spend" : "Refund"}</h2>
       <form @submit=${save} novalidate>
         <label class="amount-field"><span class="cur">${spend ? "" : "+"}${a ? currencySymbol(a.currency) : ""}</span>

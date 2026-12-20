@@ -920,3 +920,26 @@ test("version 14: what long-term money accounts hold, same-day entries in log or
   assert.equal(held(14), 0, "the refund (seq 2) first: 150 held, all of it moved");
   assert.equal(held(13), 5000, "before version 14, transfers before refunds on a day");
 });
+
+test("restoring (version 15): a deleted record comes back as it was, checked as if it were new", () => {
+  const gone = (f: Fields) => ({ exists: true, deleted: true, fields: f });
+  assert.equal(v3("spend", "restore", {}, gone(spend)), null);
+  assert.equal(v3("spend", "restore", {}, gone({ ...spend, head: acct(52) })), "no_head", "its budget head is gone");
+  assert.equal(v3("spend", "restore", {}, gone({ ...spend, account: acct(4) })), "account_closed", "its account is closed");
+  assert.equal(v3("spend", "restore", {}, whole(spend)), "not_deleted");
+  assert.equal(v3("spend", "restore", {}, none), "no_such_entity");
+  assert.equal(v3("spend", "restore", { amount: 1 }, gone(spend)), "bad_field", "as it was: no fields");
+  assert.equal(v3("spend", "restore", {}, gone(spend), ctx(), 14), "not_restorable", "not before version 15");
+  assert.equal(v3("account", "restore", {}, gone({ name: "Old" })), "not_restorable", "accounts aren't");
+  assert.equal(v3("group", "restore", {}, gone({ name: "Old", colour: "neutral" })), null);
+  assert.equal(v3("head", "restore", { from: "2027-01-01" }, gone({ ...groceries, group: acct(41) })), "no_group", "its group first");
+  assert.equal(v3("head", "restore", { from: "2027-01-01" }, gone(groceries)), null, "a head starts again from a later day");
+  assert.equal(v3("head", "restore", {}, gone(groceries)), "missing_field");
+  assert.equal(v3("head", "restore", { from: "2026-12-16" }, gone(groceries)), "bad_field", "not from its old day or before");
+  assert.equal(v3("head", "restore", { from: "2027-01-01", name: "X" }, gone(groceries)), "bad_field", "nothing else");
+  assert.equal(v3("spend", "restore", { from: "2027-01-01" }, gone(spend)), "bad_field", "only a head takes a day");
+  const target: Fields = { name: "Trip", group: FOOD, currency: "INR", minor: 2, kind: "target", target: 100000, by: "2026-12-31", refill: true, from: "2026-12-16" };
+  assert.equal(v3("head", "restore", { from: "2027-01-01" }, gone(target)), "bad_field", "a target whose month would be before its new first");
+  const answered = { ...target, by: "2027-06-30", choices: [{ month: "2026-12-01", choice: "pause" }] };
+  assert.equal(v3("head", "restore", { from: "2027-01-01" }, gone(answered)), null, "its answers were checked when they came");
+});

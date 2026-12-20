@@ -21,7 +21,7 @@ ROLE_PRESETS = {
     ),
     "earner": frozenset({"*"}),
 }
-ACTIONS = ("create", "update", "delete")
+ACTIONS = ("create", "update", "delete", "restore")  # restore: content rules version 15, a deleted record back
 # Entry kinds whose author is told when someone else changes or deletes one (protocol.md, Push notifications). The
 # rule vectors carry it, so the app's list is checked against it.
 ALERTED_ENTRY_TYPES = ("transfer", "income", "spend", "refund", "emi")
@@ -90,7 +90,8 @@ class State:
 
     def may(self, user_id: bytes, entity_type: str, action: str) -> bool:
         s = self.scopes(user_id)
-        return "*" in s or f"{entity_type}:{action}" in s
+        scope = "create" if action == "restore" else action  # whoever may add a record may restore it
+        return "*" in s or f"{entity_type}:{scope}" in s
 
     def is_member(self, user_id: bytes) -> bool:
         m = self.members.get(user_id)

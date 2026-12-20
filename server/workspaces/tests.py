@@ -412,6 +412,7 @@ class HouseholdTests(TestCase):
         self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "create", "account", account)), [])
         self.assertEqual(self.alerts(lambda: send(self.cj, self.joiner, "delete")), [(earner, "entry-deleted")])
         self.assertEqual(LogEntry.objects.filter(workspace_id=self.ws, entity_id=entry).count(), 4)
+        self.assertEqual(self.alerts(lambda: send(self.cj, self.joiner, "restore")), [(earner, "entry-restored")], "restored")
         profile = self.earner.user_id  # a profile's id is its member's user id
         self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "create", "profile", profile)), [])
         self.assertEqual(
