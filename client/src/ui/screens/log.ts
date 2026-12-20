@@ -4,6 +4,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, loadOnce, marked, sentence } from "../util.ts";
+import { loadStickers, sticker } from "../stickers.ts";
 import { dayLabel, incomeKind, initial, isPreset, isoDay, kindLine, matchRank, monthOf, monthWord, movedTitle, roleLabel, todayIso, wsName } from "../words.ts";
 import { currencyName, formatAmount, minorUnits } from "../../money.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
@@ -23,6 +24,7 @@ async function load(app: App): Promise<void> {
   try {
     const [log, own, members, budget, imports] = await Promise.all([call("log", app.current, todayIso()), call("accounts", app.current), call("memberAccounts", app.current),
       call("budget", app.current, todayIso()), call("imports", app.current)]);
+    app.view.stickers = await loadStickers(app);
     const accounts = [...own, ...members.map((m: Json) => ({ ...m, name: m.label }))]; // members' accounts by what Home calls them
     Object.assign(app.view, { log, accounts, budget, imports, seen: app.view.seen ?? log.seen });
     void call("markLogSeen", app.current, log.applied); // the dot stays for this visit, then clears
@@ -31,6 +33,12 @@ async function load(app: App): Promise<void> {
   }
   app.requestUpdate();
 }
+
+// First entry in place of On track, the month a workspace's first spend comes (8a).
+const logSticker = (app: App) => {
+  const s = app.view.stickers;
+  return s?.firstEntry ? sticker("first_entry", `log-${app.current}`, "coin") : s?.onTrack ? sticker("on_track", `log-${app.current}`) : nothing;
+};
 
 export function log(app: App): TemplateResult {
   const v = app.view;
@@ -44,7 +52,7 @@ export function log(app: App): TemplateResult {
   const add = () => addList(app, () => startAdding(app));
   const fab = mayAdd(app) ? html`<button class="pill fab" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)}</button>` : nothing;
   if (!rows.length) {
-    return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Nothing here yet</h1>
+    return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Nothing here yet${v.stickers?.on && !v.stickers.firstEntry ? sticker("fresh_page", `log-empty-${app.current}`) : nothing}</h1>
       <p>What anyone in ${wsName(app.workspace)} adds or changes shows up here.</p>${error(app.error)}</div>${fab}`;
   }
   const accounts = new Map((v.accounts as Json[]).map((a) => [a.id, a]));
@@ -80,7 +88,7 @@ export function log(app: App): TemplateResult {
   const shown = list.slice(0, v.shown);
   const set = (k: string) => (e: Event) => { v[k] = (e.target as HTMLInputElement).value; v.shown = PAGE; app.requestUpdate(); };
   let last = "";
-  return html`<div class="head-row"><div><h1 class="title">Log</h1><p class="lede">Everything in ${wsName(app.workspace)}, newest first</p></div>
+  return html`<div class="head-row"><div><h1 class="title">Log${logSticker(app)}</h1><p class="lede">Everything in ${wsName(app.workspace)}, newest first</p></div>
       ${mayAdd(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)} <kbd>N</kbd></button>` : nothing}</div>
     <div class="findbar">
       <label class="search"><ib-icon name="search"></ib-icon><input id="log-search" type="search" aria-label="Search the Log" placeholder="Search the Log" .value=${v.q} @input=${set("q")}><kbd>/</kbd></label>
@@ -116,7 +124,7 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
     : r.type === "move" && r.action === "create" && !r.gone && !r.unsent ? () => void moveSheet(app, { ...r.fields, id: r.id, by: r.by, at: r.at, byName: names[r.by]?.name })
     : null;
   const inner = html`<span class="face ${r.by === me ? "me" : ""}">${initial(face)}</span>
-    <span><span class="what">${dot ? html`<i class="nd" aria-label="New"></i>` : nothing}${marked(w.title, q)}</span>${tagged ? html`<span class="tag">Username</span>` : nothing}
+    <span><span class="what">${dot ? html`<i class="nd" aria-label="New"></i>` : nothing}${marked(w.title, q)}${r.type === "spend" && r.action === "create" && r.id === app.view.stickers?.firstEntry ? sticker("first_entry", `entry-${r.id}`, "coin") : nothing}</span>${tagged ? html`<span class="tag">Username</span>` : nothing}
       <span class="meta">${w.meta}${w.note ? html`. Note: ${marked(w.note, q)}` : nothing}</span></span>
     <span class="amt ${w.cls}">${w.amount}</span>`;
   return edit ? html`<button class="item log-row" id="log-${r.seq}" @click=${edit}>${inner}</button>` : html`<div class="item log-row" id="log-${r.seq}">${inner}</div>`;

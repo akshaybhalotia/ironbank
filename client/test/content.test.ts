@@ -879,3 +879,12 @@ test("how an account's bank files are read: one record per account, the columns 
   assert.equal(v3("columns", "update", { account: CASH }, whole(cols)), "fixed_field");
   assert.equal(v3("columns", "delete", {}, whole(cols)), "not_deletable");
 });
+
+test("the stickers switch: the user's own, on their personal workspace's record, from version 13", () => {
+  const personal = whole({ currency: "INR" });
+  assert.equal(v3("workspace", "update", { stickers: false }, personal, ctx(), 13, WS), null);
+  assert.equal(v3("workspace", "update", { stickers: true }, whole({ currency: "INR", stickers: false }), ctx(), 13, WS), null, "back on");
+  assert.equal(v3("workspace", "update", { stickers: "off" }, personal, ctx(), 13, WS), "bad_field");
+  assert.equal(v3("workspace", "update", { stickers: false }, personal, ctx(), 12, WS), "bad_field", "an older app's");
+  assert.equal(v3("workspace", "update", { stickers: false }, whole({ name: "Home", currency: "INR" }), ctx(), 13, WS), "bad_field", "not a household's");
+});

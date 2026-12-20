@@ -1242,3 +1242,39 @@ test("import: a spender's, sent in batches and resumed; one Log row; a pair join
   await e.syncAll();
   assert.equal((await e.imports(ws)).find((i) => i.id === big.id)!.saved, 1200);
 });
+
+test("stickers: worked out from what's recorded; the switch on the personal workspace reaches the user's other devices", opts, async () => {
+  const { device: laptop, username: name } = await signedUp("stickers");
+  const e = laptop.engine;
+  const [{ id: ws }] = await e.listWorkspaces();
+  const T = "2026-12-16";
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const savings = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 100000000, opened: "2026-11-01" });
+  const terms = [{ from: 1, rate: 90000, rate_per: "y", every: 1, every_unit: "m", split: "p", emi: 1245501, emis: 60 }];
+  const car = await e.addAccount(ws, { name: "Car loan", type: "loan_taken", currency: "INR", opening: -60000000, opened: "2026-11-01", principal: 60000000, first_emi: "2026-12-05", terms });
+  const food = await e.addGroup(ws, "Food", "red");
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 800000, from: "2026-11-01" });
+  let st = await e.stickers(ws, T);
+  assert.deepEqual([st.on, st.firstEntry, st.onTrack, st.heads[groceries], st.fresh], [true, null, true, "came_in_under", false], "November ended under; nothing spent is within the pace");
+  const first = await e.addEntry(ws, "spend", { account: savings, head: groceries, amount: 300000, date: "2026-12-05", note: "Weekly shop" });
+  await e.addEntry(ws, "transfer", { from: savings, to: car, amount: 60000000, date: "2026-12-10", note: "Paid off" });
+  st = await e.stickers(ws, T);
+  assert.equal(st.firstEntry, first);
+  assert.equal(st.onTrack, true, "₹3,000 of ₹8,000 by day 16");
+  assert.deepEqual(st.loans, { [car]: "2026-12-10" });
+  assert.equal((await e.stickers(ws, "2026-12-01")).fresh, true);
+  assert.equal((await e.stickers(ws, "2027-01-05")).firstEntry, null, "until that month ends");
+  await e.addEntry(ws, "spend", { account: savings, head: groceries, amount: 300000, date: "2026-12-06" });
+  assert.equal((await e.stickers(ws, T)).onTrack, false, "₹6,000 is ahead of the pace");
+
+  const phone = await Device.create();
+  assert.equal(await phone.engine.signIn({ username: name, password: PASSWORD, deviceName: "Phone" }), "ready");
+  await e.setStickers(false);
+  assert.deepEqual(await e.stickers(ws, T), { on: false, heads: {}, loans: {} });
+  await phone.engine.syncAll();
+  assert.equal(await phone.engine.stickersOn(), false, "on the user's other devices");
+  await phone.engine.setStickers(true);
+  await e.syncAll();
+  assert.equal(await e.stickersOn(), true);
+});

@@ -1260,3 +1260,61 @@ test("import: a bank's file matched, the check, saved; a head given from Budget;
   await expect(page.locator(".log-row", { hasText: "Imported 3 entries into Savings" })).toContainText("Undone, 2 of 3");
   await expect(page.locator(".log-row", { hasText: "Undid an import into Savings" })).toBeVisible();
 });
+
+test("stickers: First entry by the Log's title and on its row; switched off in Settings, none shows", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `stickers-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  const now = new Date();
+  const first = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}-01`;
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByLabel("Name").fill("Savings");
+  await dialog.getByLabel("Balance on the day you start").fill("50,000");
+  await dialog.getByLabel("That day").fill(first);
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Food");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("8,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: /^Add spend/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Spend/ }).click();
+  await dialog.getByLabel("Amount").fill("100");
+  await dialog.getByText("Groceries", { exact: true }).click();
+  await dialog.getByLabel("Note").fill("First shop");
+  await dialog.getByRole("button", { name: "Save spend" }).click();
+  await expect(dialog).toBeHidden();
+
+  // First entry (8a, 8b), read as text (12a).
+  await page.goto("/");
+  await expect(page.locator("h1.title .sticker")).toHaveText("Sticker: First entry");
+  await expect(page.locator(".log-row", { hasText: "First shop" }).locator(".sticker")).toHaveText("Sticker: First entry");
+
+  // The switch (1a): off, no sticker anywhere.
+  await page.goto("/settings");
+  const sw = page.getByRole("switch", { name: "Stickers" });
+  await expect(sw).toBeChecked();
+  await sw.uncheck({ force: true });
+  await expect(sw).not.toBeChecked();
+  await page.goto("/");
+  await expect(page.locator(".log-row", { hasText: "First shop" })).toBeVisible();
+  await expect(page.locator(".sticker")).toHaveCount(0);
+  await page.goto("/settings");
+  await expect(page.getByRole("switch", { name: "Stickers" })).not.toBeChecked();
+});

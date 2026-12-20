@@ -3,6 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, day, error, type Json, loadOnce, marked, offline, sentence } from "../util.ts";
+import { loadStickers, sticker } from "../stickers.ts";
 import { ACCOUNT_TYPES, copyHead, copyTitle, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, toReconcile, todayIso, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
@@ -18,6 +19,8 @@ async function load(app: App): Promise<void> {
   try {
     const household = app.workspace?.kind === "household";
     [app.view.accounts, app.view.members, app.view.budget] = await Promise.all([call("accounts", app.current), household ? call("memberAccounts", app.current) : [], call("budget", app.current, todayIso())]);
+    const stickers = await loadStickers(app);
+    for (const a of app.view.accounts as Json[]) a.sticker = stickers.loans[a.id] ? "loan_paid_off" : null;
   } catch (e) {
     app.error = sentence(e);
   }
@@ -41,7 +44,7 @@ const status = (a: Json, never = "Not reconciled yet") => {
   return s === "changed" ? html`. <span class="next-t">Changed since it balanced</span>` : s === "balanced" ? `. Balanced ${isoDay(a.balancedOn)}` : never ? `. ${never}` : "";
 };
 const row = (a: Json) => html`<a class="entry" id="account-${a.id}" href="/books/${a.id}"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
-  <span><span class="what">${a.name}</span><span class="meta">${isLoan(a) ? loanMeta(a) : typeLabel(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : isLoan(a) || a.type === "cash" ? status(a, "") : status(a)}</span></span>
+  <span><span class="what">${a.name}${sticker(a.sticker, `books-${a.id}`)}</span><span class="meta">${isLoan(a) ? loanMeta(a) : typeLabel(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : isLoan(a) || a.type === "cash" ? status(a, "") : status(a)}</span></span>
   <span class="amt">${money(a)}</span></a>`;
 
 // A member's account Home can use: whose, and no balance, since Home can't see one.
@@ -165,7 +168,7 @@ export function account(app: App): TemplateResult {
   const partPayment = loan && !a.closed && may(app, "transfer") ? () => void entrySheet(app, "transfer", undefined, a, a.type === "loan_taken") : null;
   const recordEmi = loan && !a.closed && may(app, "emi") ? (due?: string) => void emiSheet(app, a.id, { due }) : null;
   return html`<a class="back" href="/books"><ib-icon name="back"></ib-icon>Books</a>
-    <h1 class="title">${a.name}</h1>
+    <h1 class="title">${a.name}${sticker(a.sticker, `loan-${a.id}`)}</h1>
     ${loan ? loanHead(app, a, entries, lede, partPayment,
         reconciling ? html`<a class="${recordEmi ? "link" : `pill ${partPayment ? "quiet" : ""}`}" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing, recordEmi)
       : html`<p class="lede">${typeLabel(a)}, in ${currencyName(a.currency, true)}${lede}</p>

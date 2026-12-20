@@ -1273,3 +1273,19 @@ Heads in groups, spends and refunds, months, income, Home's shares, long-term mo
 **Verified in CI,** on 71efbc3: lint; the engine tests, including import's: a spender's import, the Log's one row, heads given, a pair joined, Budget with a spend that has no head, undo, and 1,200 entries in batches with a dropped connection and Resume; the timing test, rerun: 10.0 s to replay 3,000 entries (10.8 s against 0.8 s); and the browser tests in Chromium, Firefox and WebKit: matching, the check, Budget's list, the Log's row and undo.
 
 **Not yet verified:** on a real phone, every screen above.
+
+### PR 8: stickers (as built)
+
+- **Content rules version 13** (`client/src/content.ts`, protocol.md): the `workspace` record gains `stickers` (true or false; absent means on), valid only on a personal workspace's record, the one without a name (1a). The server takes version 13.
+- **Earning** (`client/src/stickers.ts`, plain functions over the months Budget already works out): On track, over monthly heads in each currency, never on a month's first day (3a); Came in under for a monthly head's last ended month left over and within what it got, with 3, 6 or 12 in a row in its place, a month over starting the count again (5a); a target's quarter, halfway, three-quarters and Goal reached, in the month it crossed the mark, by what it holds if it refills, else all that's been put in (6a); a loan's paid-off day, when what's owed reaches zero and stays there (9). None is stored (2a): deleting what earned one takes it away.
+- **Engine:** `stickers()` gives each screen its own: the heads', the loans paid off this month, Fresh page! on the month's first day (7a), the workspace's first spend still recorded if it came this month (8), and On track. `stickersOn()` and `setStickers()` read and write the switch on the personal workspace's record, so each of the user's devices follows it.
+- **Screens,** as agreed in "Agreed in step 3, part 8" and its continuation (`client/src/ui/stickers.ts`): On track or First entry by the Log's title, First entry also on its row; Fresh page! by Budget's month on the 1st and on a new workspace's empty Log; a head's sticker beside its name; Loan paid off on the loan's page and its row in Books; Settings' switch under Appearance. Each sits in the line beside what earned it, so it never covers text or a button, and is smaller on a screen under 380 px (11b). It presses on with a tilt the first time each device shows it in a place that month, with none under reduced motion (10a), and reads as "Sticker: On track" (12a).
+- **Agreed while drawing (2026-12-20):** milestones go on the head's row, not the group's corner (6a); First entry on its row too (8b), and Loan paid off on Books' row too (9b).
+
+**Verified (locally, in capped containers):**
+- the typecheck of the app, and lint;
+- 235 unit tests, 175 passing and 60 that need the server skipped: content rules version 13's switch, and each sticker's rule.
+
+**Verified in CI,** on 138b342: lint; the engine tests, including stickers': each worked out from what's recorded (Came in under, On track and past the pace, First entry until its month ends, Fresh page! on the 1st, a loan paid off), and the switch reaching the user's other device both ways; and the browser tests in Chromium, Firefox and WebKit: First entry by the Log's title and on its row, and the switch in Settings turning them off. The first run's engine test expected no On track with nothing spent; nothing spent is within the pace, so the test was wrong.
+
+**Not yet verified:** on a real phone, every screen above, the press-on motion and the narrow-screen size.

@@ -4,6 +4,7 @@ import { html, nothing, type TemplateResult } from "lit";
 import { styleMap } from "lit/directives/style-map.js";
 import type { App } from "../app.ts";
 import { call, day, deviceWord, error, type Json, loadOnce, offline, sentence } from "../util.ts";
+import { loadStickers, sticker } from "../stickers.ts";
 import { copyTitle, daysWord, headLede, headLine, inMain, isLongTerm, isoDay, monthOf, monthWord, perMonth, spentEarly, todayIso, wsName } from "../words.ts";
 import { monthName, monthStart } from "../../months.ts";
 import { GROUPS } from "../colours.ts";
@@ -27,7 +28,9 @@ const whose = (app: App) => (household(app) ? `${wsName(app.workspace)}'s` : "yo
 async function load(app: App): Promise<void> {
   try {
     const [budget, headless] = await Promise.all([call("budget", app.current, todayIso()), call("headless", app.current)]);
-    Object.assign(app.view, { budget, headless: (headless.rows as Json[]).length });
+    const stickers = await loadStickers(app);
+    for (const h of [...budget.heads, ...budget.groups.flatMap((g: Json) => g.heads)] as Json[]) h.sticker = stickers.heads[h.id];
+    Object.assign(app.view, { budget, stickers, headless: (headless.rows as Json[]).length });
   } catch (e) {
     app.error = sentence(e);
   }
@@ -69,7 +72,7 @@ export function budget(app: App): TemplateResult {
     app.view.leftoverAsked = true;
     queueMicrotask(() => void leftoverSheet(app, b.income));
   }
-  return html`<div class="head-row"><div><h1 class="title">${m ? html`${monthWord(m.name)}<span class="lap"> budget</span>` : "Budget"}</h1>
+  return html`<div class="head-row"><div><h1 class="title">${m ? html`${monthWord(m.name)}<span class="lap"> budget</span>` : "Budget"}${m && app.view.stickers?.fresh ? sticker("fresh_page", `budget-${app.current}`) : nothing}</h1>
       ${m ? sums.length ? sums.map((x, i) => html`<p class="sum-line"><span class="amt">${signed(x.left, x.h)}</span> <span class="dim">left of</span> <span class="amt">${money(x.of, x.h)}</span><span class="dim">${i ? html`<span class="lap"> this month.</span>` : html`<span class="lap"> this month</span>. Day ${m.n} of ${m.of}`}</span></p>`)
         : html`<p class="sum-line dim">Day ${m.n} of ${m.of}</p>` : nothing}</div>${addFor(app)}</div>
     ${app.view.headless && may(app, "spend", "update") ? html`<div class="notice info"><i></i><p>${app.view.headless} imported ${app.view.headless === 1 ? "spend needs" : "spends need"} a budget head.</p>
@@ -208,7 +211,7 @@ const headRow = (h: Json, next: string) => {
   const phone = spentEarly(h) ? `${money(h.month.put, h)} ${of} put in` : h.month?.state === "waiting" ? `${of}. Waiting for a choice` : of;
   const small = (x.word === "left" && spentEarly(h)) || (x.word === "over" && h.kind !== "monthly") ? x.word : html`${x.word}<span class="lap"> ${x.word === "over" ? money(x.of, h) : of}</span>`;
   const gap = h.holding?.gap > 0 ? `${money(h.holding.gap, h)} not moved yet` : null; // agreed in part 5
-  return html`<a class="bhead" href="/budget/${h.id}"><span class="what">${h.name}</span>
+  return html`<a class="bhead" href="/budget/${h.id}"><span class="what">${h.name}${sticker(h.sticker, `head-${h.id}`, "tint")}</span>
     <span class="amt ${x.amt < 0 ? "over" : ""}">${signed(x.amt, h)}<small>${small}</small></span>
     <span class="kind">${gap ?? html`<span class="lap">${headLine(h, next)}</span><span class="ph">${phone}</span>`}</span>
     <span class="bar-m"><i class=${x.amt < 0 ? "full" : ""} style=${styleMap({ width: `${Math.max(0, Math.min(100, x.bar))}%` })}></i></span>
