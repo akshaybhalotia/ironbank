@@ -6,7 +6,7 @@ import { encode, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS } from "./loan.ts";
 import { monthStart, namedStart } from "./months.ts";
 
-export const RULES_VERSION = 13;
+export const RULES_VERSION = 14;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -135,7 +135,7 @@ export type Context = {
   homeHead(household: Bytes, currency: string): Bytes | null; // version 9: your live Home head for a household and currency
   share(head: Bytes, month: string): boolean; // version 9: a month's share for that Home head is already written
   held(head: Bytes, account: Bytes): boolean; // version 10: a live starting amount for that head and account
-  holds(account: Bytes): boolean; // version 10: it holds, or is owed, something for some head
+  holds(account: Bytes, rules: number): boolean; // version 10: it holds, or is owed, something for some head (foldHoldings)
   headNamed(head: Bytes): boolean; // version 10: a live transfer or starting amount names it
   emiFor(loan: Bytes, due: string): Bytes | null; // version 11: the live EMI paying that loan's EMI due that day
   importRec(id: Bytes): Fields | null; // version 12: an import's record
@@ -202,6 +202,30 @@ export function heldEffects(type: string, e: Fields, account: (id: Bytes) => Fie
 }
 const sameId = (a: Bytes, b: Bytes) => a.length === b.length && a.every((x, i) => x === b[i]);
 const hexOf = (b: Bytes) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+
+// What each account holds for each long-term head (version 10; protocol.md), keyed account hex + head hex; below zero, the
+// head owes it. By date, `held` first: a transfer takes from an account at most what it holds for the head, the rest not
+// having been anywhere yet; a spend may take more (13b). Same-day entries: from version 14 by their place in the log (seq;
+// unsent last), before that by kind in HELD_ORDER (review A.4). `applied` is each entry's effect as counted.
+export const HELD_ORDER = ["held", "transfer", "spend", "refund", "emi"];
+export type HeldItem = { type: string; fields: Fields; seq: number };
+export type Holdings = Map<string, number> & { applied: { date: string; type: string; head: string; n: number }[] };
+export function foldHoldings(items: HeldItem[], account: (id: Bytes) => Fields | undefined, head: (id: Bytes) => Fields | undefined, rules: number): Holdings {
+  const out = new Map() as Holdings;
+  out.applied = [];
+  const dated = items.map((x) => ({ ...x, date: x.type === "held" ? "" : (x.fields.date as string) }));
+  const rank = (t: string) => HELD_ORDER.indexOf(t);
+  dated.sort((a, b) => a.date.localeCompare(b.date) || (rules >= 14 ? a.seq - b.seq : rank(a.type) - rank(b.type)));
+  for (const { type, fields, date } of dated)
+    for (const [a, h, n] of heldEffects(type, fields, account, head)) {
+      const k = hexOf(a) + hexOf(h);
+      const was = out.get(k) ?? 0;
+      const m = type === "transfer" && n < 0 ? -Math.min(-n, Math.max(0, was)) : n;
+      out.set(k, was + m);
+      out.applied.push({ date, type, head: hexOf(h), n: m });
+    }
+  return out;
+}
 
 // A member's account is closed to the household once they stop sharing it, or aren't a member.
 export const memberAccountClosed = (fields: Fields, ownerIsMember: boolean): boolean => fields.stopped === true || !ownerIsMember;
@@ -371,7 +395,7 @@ const ENTITIES: Record<string, EntityRule> = {
       if (loan && (a.principal === undefined || ((a.terms as Value[] | undefined)?.length && a.first_emi === undefined))) return "missing_field";
       if (loan && (a.emi_base === undefined) !== (a.emi_base_on === undefined)) return "missing_field";
       if (a.closed === true && (a.opening as number) + ctx.moved(id) !== 0) return "not_zero";
-      if (rules >= 10 && a.closed === true && was?.closed !== true && ctx.holds(id)) return "holds_money"; // version 10, answer 9b
+      if (rules >= 10 && a.closed === true && was?.closed !== true && ctx.holds(id, rules)) return "holds_money"; // version 10, answer 9b
       const first = ctx.firstEntry(id);
       return first && (a.opened as string) > first ? "has_entries" : null;
     },
@@ -577,7 +601,7 @@ const ENTITIES: Record<string, EntityRule> = {
     since: 8,
     fields: { month: { rule: date, fixed: true }, account: { rule: ref, fixed: true } },
     deletable: false,
-    check: (l, _was, _id, ctx) => {
+    check: (l, _was, _id, ctx, _sent, rules) => {
       if (!l) return null;
       const w = ctx.workspace() ?? {};
       if (w.month_day === undefined || monthStart(l.month as string, w.month_day as number) !== l.month) return "bad_field";
@@ -585,6 +609,7 @@ const ENTITIES: Record<string, EntityRule> = {
       if (!a || a.deleted) return "no_account";
       if (a.fields.closed === true) return "account_closed";
       if (a.fields.currency !== w.currency || ["card", ...LOAN_TYPES].includes(a.fields.type as string)) return "bad_field";
+      if (rules >= 14 && owes(a.fields.type as string, a.fields.owed === true)) return "bad_field"; // nothing owed, as canHold (review C.1.5)
       return ctx.leftover(l.month as string) ? "already_answered" : null;
     },
   },
@@ -624,6 +649,7 @@ const ENTITIES: Record<string, EntityRule> = {
       amounts: { rule: oneOf(AMOUNT_LAYOUTS) },
       names: { rule: (v) => isMap(v) && Object.keys(v).length <= COLUMN_KEYS.length && Object.entries(v).every(([k, x]) => COLUMN_KEYS.includes(k) && text(NAME_MAX)(x, 12)) },
       date_format: { rule: oneOf(DATE_FORMATS) },
+      decimal: { rule: oneOf(["dot", "comma"]), since: 14, optional: true }, // how amounts mark decimals; absent: dot (review A.14)
     },
     deletable: false,
     check: (now, was, id, ctx) => {

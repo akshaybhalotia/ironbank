@@ -4,13 +4,14 @@ from django.db import transaction
 
 from accounts.devices import current_device
 from ironbank import wire
-from ironbank.http import ApiError, api, field, from_ms
+from ironbank.http import ApiError, api, field, from_ms, rate_limit
 from workspaces.models import Membership
 
 from . import vapid
 from .models import PushSubscription, Reminder
 
 MAX_SEALED = 2048  # push services take at least 4 KB; base64 and JSON framing fit well within it
+MAX_REMINDERS_AN_HOUR = 30  # per sender
 
 
 @api(auth=False)
@@ -39,6 +40,8 @@ def subscription(request):
 def reminders(request):
     """Queue reminders written ahead of time. Each is sealed to its recipient; recipients share the workspace."""
     items = field(request.data, "reminders", list)
+    for _ in items:  # each counts (review A.10)
+        rate_limit("reminders-sender", str(request.user.id), limit=MAX_REMINDERS_AN_HOUR, window_seconds=3600)
     with transaction.atomic():
         for i, item in enumerate(items):
             ws = field(item, "workspace_id", uuid.UUID)

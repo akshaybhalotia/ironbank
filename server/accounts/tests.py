@@ -1,4 +1,5 @@
 import os
+from unittest import mock
 
 from django.core.cache import cache
 from django.test import TestCase, override_settings
@@ -104,6 +105,20 @@ class SaltAndSigninTests(TestCase):
         good = {**bad, "auth_key": wire.b64e(self.owner.auth_key)}
         r = post(self.client_class(REMOTE_ADDR="198.51.100.7"), "signin", good)
         self.assertEqual(r.status_code, 200, "the owner, elsewhere, still signs in")
+
+    def test_only_wrong_passwords_count_towards_the_per_username_limit(self):
+        good = self.owner.signin_payload()
+        bad = {**self.owner.signin_payload(device=Member("guesser")), "auth_key": wire.b64e(os.urandom(32))}
+        with mock.patch("accounts.views.SIGNIN_USER_LIMIT", 3):
+            for i in range(4):
+                self.assertEqual(post(self.client_class(REMOTE_ADDR=f"198.51.100.{i}"), "signin", good).status_code, 200)
+            codes = [post(self.client_class(REMOTE_ADDR=f"203.0.113.{i}"), "signin", bad).status_code for i in range(4)]
+            self.assertEqual(codes, [401, 401, 401, 429], "right passwords didn't count; three wrong ones did")
+            elsewhere = self.owner.signin_payload(device=Member("new-phone"))
+            new = post(self.client_class(REMOTE_ADDR="198.51.100.9"), "signin", elsewhere)
+            self.assertEqual(new.status_code, 429, "a new device waits, even with the right password")
+            own = post(self.client_class(REMOTE_ADDR="198.51.100.10"), "signin", good)
+            self.assertEqual(own.status_code, 200, "a device the account already has still signs in")
 
     def test_me_needs_a_session(self):
         self.assertEqual(self.client_class().get("/api/v1/me").status_code, 401)

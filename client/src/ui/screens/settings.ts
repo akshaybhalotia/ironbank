@@ -34,10 +34,11 @@ export function settings(app: App): TemplateResult {
     void call("stickersOn").then((on) => { v.stickersOn = on; app.requestUpdate(); }, () => {});
   });
   // The user's, on their personal workspace's record, so it reaches all their devices (1a).
-  const setStickers = (on: boolean) => app.run(async () => {
-    v.stickersOn = on;
-    await call("setStickers", on);
-  });
+  // Shown as saved only once it is: a refused or skipped write puts the switch back.
+  const setStickers = async (box: HTMLInputElement) => {
+    const on = box.checked;
+    if (!(await app.run(async () => { await call("setStickers", on); v.stickersOn = on; }))) box.checked = !!v.stickersOn;
+  };
   return html`<h1 class="title">Settings</h1>
     ${w?.kind === "household" ? html`<p class="day">${wsName(w)}</p>
       <div class="group">
@@ -53,7 +54,7 @@ export function settings(app: App): TemplateResult {
         <div class="swatches stack" role="radiogroup" aria-label="Accent colour">${ACCENTS.map(([id, name]) =>
           html`<label class="sw" data-accent=${id} title=${name}><input type="radio" name="accent" aria-label=${name} .checked=${accent === id} @change=${() => setAccent(id)}><i></i></label>`)}</div>
         <p class="help">${ACCENTS.find(([id]) => id === accent)?.[1]}. Used for buttons, links and highlights. Category colours don't change.</p></div>
-      ${v.stickersOn === undefined ? nothing : html`<div class="field"><label class="field switch"><span>Stickers</span><input type="checkbox" role="switch" .checked=${v.stickersOn} @change=${(e: Event) => setStickers((e.target as HTMLInputElement).checked)}><i></i></label>
+      ${v.stickersOn === undefined ? nothing : html`<div class="field"><label class="field switch"><span>Stickers</span><input type="checkbox" role="switch" .checked=${v.stickersOn} @change=${(e: Event) => void setStickers(e.target as HTMLInputElement)}><i></i></label>
         <p class="help">Small celebrations, like On track and Goal reached. Stamps such as Balanced and Over stay either way.</p></div>`}
     </div>
     <p class="day">This ${deviceWord()}</p>

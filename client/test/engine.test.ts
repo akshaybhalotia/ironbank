@@ -406,6 +406,13 @@ test("revoking a device: just signing out, and lost or stolen (D7)", opts, async
   assert.equal(await desktop.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "Desktop" }), "ready");
   const [, d] = await desktop.engine.listWorkspaces();
   assert.deepEqual([d.status, d.name], ["ok", "After the theft"]);
+  // its certificate went with the old key (review B.1.2); signed for again under the new one, its changes count
+  await desktop.engine.syncAll();
+  const cert = (await (desktop.engine as any).open(ws)).state.devices.get(wire.hex(f.uuidBytes(ids.Desktop)));
+  assert.deepEqual([cert.revoked, cert.replaced], [false, false], "certified again");
+  await desktop.engine.renameWorkspace(ws, "From the desktop");
+  await earner.device.engine.syncAll();
+  assert.equal((await earner.device.engine.listWorkspaces())[1].name, "From the desktop");
 
   // the stolen tablet signs in again (it knows the password): a new device, unlocked by the new keys
   assert.equal(await tablet.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "Tablet again" }), "ready");
@@ -1277,4 +1284,107 @@ test("stickers: worked out from what's recorded; the switch on the personal work
   await phone.engine.setStickers(true);
   await e.syncAll();
   assert.equal(await e.stickersOn(), true);
+});
+
+test("a full batch sent, then a pull that stops: the rest stays unsent, nothing is marked refused (review A.12)", opts, async () => {
+  const { device, ws } = await (async () => {
+    const { device } = await signedUp("batch");
+    const [{ id }] = await device.engine.listWorkspaces();
+    return { device, ws: id as string };
+  })();
+  const e = device.engine;
+  await e.setMainCurrency(ws, "INR");
+  const savings = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 100000000, opened: "2026-12-01" });
+  const cash = await e.addAccount(ws, { name: "Cash", type: "cash", currency: "INR", opening: 0, opened: "2026-12-01" });
+  const [from, to] = [wire.fromHex(savings), wire.fromHex(cash)];
+  for (let i = 0; i < 600; i++) {
+    await (e as any).write(ws, "transfer", crypto.getRandomValues(new Uint8Array(16)), "create", { from, to, amount: 100 + i, date: "2026-12-02" }, false);
+  }
+  const db = (e as any).db;
+  const posted = () => device.posts.filter((p) => p.path.endsWith("/log")).length;
+  const before = posted();
+  // Once the first batch is in, the server's next page skips a seq: the pull stops, and the workspace can't be verified.
+  device.rewrite = (path, body) => {
+    if (posted() > before && /\/log\?after=/.test(path) && body.entries?.length) body.entries[0].seq += 1;
+  };
+  await e.syncAll().catch(() => {});
+  device.rewrite = null;
+  assert.equal(posted() - before, 1, "one batch sent, not the same one again");
+  assert.equal(db.selectValue("select count(*) from outbox"), 600, "sent but not yet read back, and the 100 never sent, all kept");
+  assert.equal(db.selectValue("select count(*) from attention"), 0, "nothing marked as refused");
+});
+
+test("stickers turned off before a main currency is set: the record is made (review A.1)", opts, async () => {
+  const { device } = await signedUp("nocurrency");
+  const e = device.engine;
+  await e.setStickers(false);
+  assert.equal(await e.stickersOn(), false);
+  await e.setStickers(true);
+  assert.equal(await e.stickersOn(), true);
+});
+
+test("after a lost device's keys are replaced (D7), your Home head and its shares stay, with no second group (review A.6)", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  const today = localDay();
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const food = await e.addGroup(ws, "Food", "red");
+  await e.addHead(ws, { name: "Rent", group: food, currency: "INR", kind: "monthly", amount: 4000000, from: today });
+  const vp = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id as string;
+  await e.setMainCurrency(vp, "INR");
+  await e.syncAll();
+  const home = async () => (await e.budget(vp, today)).heads.filter((h: any) => h.kind === "home");
+  const [before] = await home();
+  assert.equal(before.month.given, 4000000, "your share: all of it, as the only member");
+
+  const tablet = await Device.create();
+  await tablet.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "Tablet" });
+  await e.reauth(PASSWORD);
+  const id = (await e.devices()).find((d) => d.name === "Tablet")!.id;
+  assert.ok(await e.revokeDevice(id, true, PASSWORD), "new keys");
+  await e.syncAll();
+  await e.syncAll();
+  const after = await home();
+  assert.deepEqual(after.map((h: any) => [h.id, h.month.given]), [[before.id, 4000000]], "the same head, its share kept");
+  assert.equal((await e.budget(vp, today)).groups.filter((g: any) => g.name === "Households").length, 1);
+  assert.equal((e as any).shared.get(ws)?.endsWith(today), true, "in step: nothing left to write or refused");
+});
+
+test("an alert carries what happened, not words: its recipient writes them from its own copy (review A.7)", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  const today = localDay();
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const food = await e.addGroup(ws, "Food", "red");
+  const cabs = await e.addHead(ws, { name: "Cabs", group: food, currency: "INR", kind: "monthly", amount: 500000, from: today });
+  const vp = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id as string;
+  await e.setMainCurrency(vp, "INR");
+  const card = await e.addAccount(vp, { name: "Credit card", type: "card", currency: "INR", opening: 0, opened: today });
+  await e.shareAccount(ws, card);
+  await e.syncAll();
+  const partner = await join(earner.device, ws, "spender");
+  const s = partner.device.engine;
+  await s.syncAll();
+  await s.addEntry(ws, "spend", { account: card, head: cabs, amount: 34000, date: today });
+  await s.syncAll();
+  const sent = partner.device.posts.filter((p) => p.path === "reminders").flatMap((p) => p.body.reminders as { sealed: string }[]);
+  assert.equal(sent.length, 1, "one alert, to the card's owner");
+  await e.syncAll();
+  const read = e.openAlert(sent[0].sealed);
+  assert.match(read!.body, new RegExp(`^${partner.username} paid ₹340\\.00 for Cabs from your Credit card$`));
+  assert.equal(s.openAlert(sent[0].sealed), null, "not sealed to the sender");
+});
+
+test("the device list shows a certificate in the logs that the server didn't list (review B.1.2)", opts, async () => {
+  const { earner } = await household();
+  const phone = await Device.create();
+  await phone.engine.signIn({ username: earner.username, password: PASSWORD, deviceName: "Phone" });
+  await phone.engine.syncAll();
+  await earner.device.engine.syncAll();
+  earner.device.rewrite = (path, body) => (path === "devices" ? { ...body, devices: body.devices.filter((d: any) => d.name !== "Phone") } : undefined);
+  const list = await earner.device.engine.devices();
+  earner.device.rewrite = null;
+  assert.deepEqual(list.filter((d) => d.unlisted).map((d) => d.name), ["Phone"], "hidden by the server, listed from the log");
 });

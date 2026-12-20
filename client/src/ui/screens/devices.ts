@@ -31,6 +31,7 @@ function row(app: App, d: Json): TemplateResult {
   const meta =
     d.unfinished === "lost" ? html`<span class="meta error-text">Reported lost. Not finished yet</span>`
     : d.unfinished ? html`<span class="meta error-text">Signing out didn't finish</span>`
+    : d.unlisted ? html`<span class="meta error-text">In your workspaces' records, but the server didn't list it. If it isn't yours, report it lost</span>`
     : d.this_device ? html`<span class="meta">Signed in ${day(Date.parse(d.created_at))}</span>`
     : d.waiting_since ? html`<span class="meta">Waiting for approval, since ${since(d.waiting_since)}</span>`
     : html`<span class="meta">${lastUsed(d.last_seen_at)}</span>`;

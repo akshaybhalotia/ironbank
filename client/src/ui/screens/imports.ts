@@ -6,13 +6,15 @@ import { call, error, type Json, offline } from "../util.ts";
 import { isoDay, todayIso } from "../words.ts";
 import { currencyName, formatAmount } from "../../money.ts";
 import {
-  type Columns, currencyIn, type DateFormat, dateFormats, findPairs, findTable, guessColumns, isTemplate, type Known, likelyDuplicate, MAX_ROWS,
+  type Columns, currencyIn, type DateFormat, type Decimal, dateFormats, decimalMarks, findPairs, findTable, guessColumns, isTemplate, type Known, likelyDuplicate, MAX_ROWS,
   parseCsv, parseDate, readRows, type Row, type Table, template,
 } from "../../statement.ts";
 import { COLUMNS_NEEDED } from "../../content.ts";
 
 type Item = Row & {
   account: string; kind: string; head: string; keep: boolean; flag: string; pair: number | null; known: Json | null; join: boolean; open: boolean;
+  given?: string; // the template's own kind, if it said one: pairing reads it, not the kind worked out from the sign
+  noIncome?: string; // why money in can't be income here: it may still pair as a transfer
 };
 const KIND_WORD: Record<string, string> = { spend: "Spend", refund: "Refund", income: "Income", transfer: "Transfer" };
 const FORMAT_WORD = (f: DateFormat, example: string) => {
@@ -53,7 +55,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     const a = byId(v.chosen[0]);
     const saved = a.columns as Columns | null;
     const fits = saved && Object.values(saved.names).every((n) => t.header.includes(n));
-    v.cols = fits ? { amounts: saved!.amounts, names: { ...saved!.names }, date_format: saved!.date_format } : guessColumns(t.header);
+    v.cols = fits ? { amounts: saved!.amounts, names: { ...saved!.names }, date_format: saved!.date_format, decimal: saved!.decimal ?? "dot" } : guessColumns(t.header);
     v.savedCols = fits ? JSON.stringify(saved) : "";
     v.step = "match";
     app.requestUpdate();
@@ -74,6 +76,9 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     };
     const dates = c.names.date ? dateFormats(t.rows.map((r) => r.cells[t.header.indexOf(c.names.date)] ?? "")) : { possible: [] as DateFormat[], example: null };
     if (dates.possible.length && !dates.possible.includes(c.date_format)) c.date_format = dates.possible[0];
+    // How amounts mark decimals (review A.14): always asked, the file's likeliest picked, as dates are.
+    const amountCells = ["out", "in", "amount"].map((k) => t.header.indexOf(c.names[k] ?? "\0")).filter((i) => i >= 0).flatMap((i) => t.rows.map((r) => r.cells[i] ?? ""));
+    c.decimal ??= decimalMarks(amountCells)[0];
     const { rows } = readRows(t, c, a.minor);
     const first = rows[0];
     const look = first ? `${isoDay(first.date)}, ${first.note || "no note"}, ${formatAmount(Math.abs(first.amount), a.currency, a.minor)} ${first.amount < 0 ? "out" : "in"}. Does that look right?` : "No row reads as an entry yet: check the columns.";
@@ -88,12 +93,15 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       ${dates.possible.length ? html`<div class="seg" role="radiogroup" aria-label="Dates are written as">${dates.possible.map((f) =>
         html`<label><input type="radio" name="dates" .checked=${c.date_format === f} @change=${() => { c.date_format = f; app.requestUpdate(); }}><span>${FORMAT_WORD(f, dates.example!)}</span></label>`)}</div>`
         : html`<p class="help">This column's dates don't read as dates.</p>`}
+      <p class="sub-h">Amounts are written as</p>
+      <div class="seg" role="radiogroup" aria-label="Amounts are written as">${([["dot", "1,234.50"], ["comma", "1.234,50"]] as [Decimal, string][]).map(([d, w]) =>
+        html`<label><input type="radio" name="decimal" .checked=${c.decimal === d} @change=${() => { c.decimal = d; app.requestUpdate(); }}><span>${w}</span></label>`)}</div>
       <p class="help">${look}</p>
       ${error(app.error)}${offline(app, "Importing needs")}
       <div class="actions"><button class="pill quiet" @click=${() => { v.step = "pick"; app.requestUpdate(); }}>Back</button>
         <button class="pill" ?disabled=${app.busy || !first || !app.online} @click=${() => app.run(async () => {
           const was = v.savedCols ? JSON.parse(v.savedCols) : null;
-          const changed = !was || was.amounts !== c.amounts || was.date_format !== c.date_format || JSON.stringify(was.names) !== JSON.stringify(c.names);
+          const changed = !was || was.amounts !== c.amounts || was.date_format !== c.date_format || (was.decimal ?? "dot") !== c.decimal || JSON.stringify(was.names) !== JSON.stringify(c.names);
           if (changed && view.may.columns) await call("saveColumns", app.current, a.id, c);
           check();
         })}>Next</button></div>`;
@@ -105,8 +113,9 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     const t = v.table as Table;
     const c = v.cols as Columns;
     const one = v.chosen.length === 1 ? byId(v.chosen[0]) : null;
-    const minorOf = (r: Row) => (r.account ? accounts.find((a) => a.name === r.account)?.minor : one?.minor) ?? 2;
-    const { rows, skipped } = readRows(t, c, one?.minor ?? Math.max(...v.chosen.map((id: string) => byId(id).minor)));
+    // Each row in its own account's decimals (review A.13).
+    const minorNamed = (name: string) => accounts.find((a) => a.name.toLowerCase() === name.toLowerCase())?.minor ?? 2;
+    const { rows, skipped } = readRows(t, c, one ? one.minor : minorNamed);
     // The file's currency, when its amounts say (17a).
     const amountCols = ["out", "in", "amount"].map((k) => t.header.indexOf(c.names[k] ?? "\0")).filter((i) => i >= 0);
     const said = currencyIn(t.rows.flatMap((r) => amountCols.map((i) => r.cells[i] ?? "")));
@@ -125,15 +134,14 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     for (const r of rows) {
       const account = r.account ? nameOf.get(r.account.toLowerCase()) : one?.id;
       if (!account || !v.chosen.includes(account)) { unknown++; continue; }
-      if (minorOf(r) !== byId(account).minor) { unknown++; continue; }
       const a = byId(account);
       let kind = r.kind ?? (r.amount < 0 ? "spend" : "income");
       if (r.kind === "refund" && r.amount < 0) kind = "spend";
-      if (kind === "income" && !view.may.income) { left++; continue; }
-      if (kind === "income" && view.main && a.currency !== view.main) { left++; continue; } // its amount in the main currency is typed by hand
+      // Checked after pairing: money in may yet be a transfer's other half (review A.20).
+      const noIncome = !view.may.income ? "your role can't record income" : view.main && a.currency !== view.main ? `its amount in ${currencyName(view.main, true)} is typed by hand: add it as income` : "";
       let head = r.head ? headNamed(r.head) : (view.noteHeads[r.note.trim().toLowerCase()] ?? "");
       if (head && heads.find((h) => h.id === head)?.currency !== a.currency) head = "";
-      items.push({ ...r, account, kind, head, keep: true, flag: "", pair: null, known: null, join: true, open: false });
+      items.push({ ...r, account, kind, head, keep: true, flag: "", pair: null, known: null, join: true, open: false, given: r.kind, noIncome });
     }
     const known = (view.known as Known[]);
     items.forEach((it, i) => {
@@ -144,7 +152,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       if (d) { it.keep = false; it.flag = `Maybe already in: ${formatAmount(Math.abs(d.amount), a.currency, a.minor)} on ${isoDay(d.date)}. Skipped.`; }
     });
     const pairable = items.map((it, i) => ({ it, i })).filter(({ it }) => it.keep);
-    for (const p of findPairs(pairable.map(({ it }) => it), known)) {
+    for (const p of findPairs(pairable.map(({ it }) => ({ ...it, kind: it.given })), known)) { // review A.15
       if ("out" in p) {
         const [o, n] = [pairable[p.out], pairable[p.in]];
         if (byId(o.it.account).currency !== byId(n.it.account).currency || !view.may.transfer) continue;
@@ -160,7 +168,12 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         r.it.kind = "transfer";
       }
     }
-    v.items = items;
+    // Money in that stayed income, where income can't be recorded: left out, and the notice counts it.
+    const out = new Set(items.flatMap((it, i) => (it.kind === "income" && it.noIncome ? [i] : [])));
+    left += out.size;
+    const at = new Map<number, number>();
+    items.forEach((_, i) => { if (!out.has(i)) at.set(i, at.size); });
+    v.items = items.filter((_, i) => !out.has(i)).map((it) => ({ ...it, pair: it.pair === null ? null : at.get(it.pair)! }));
     v.left = left;
     v.unknown = unknown + skipped.length;
     v.step = "check";
@@ -195,6 +208,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
   // A row on its own: money out a spend (or the refund it was marked as), money in income or a refund.
   const alone = (it: Item, base: Json, amount: number): Json => {
     const kind = it.kind === "transfer" ? (it.amount < 0 ? "spend" : "income") : it.kind;
+    if (kind === "income" && it.noIncome) throw new Error(`Money in on ${isoDay(it.date)} can't be saved as income (${it.noIncome}). Join it, or skip it`);
     if (kind === "income") return { type: "income", fields: { account: it.account, amount, kind: "other", whose: view.me, ...base } };
     if (kind === "refund" && !it.head) throw new Error(`Give the refund on ${isoDay(it.date)} a budget head`);
     return { type: kind, fields: { account: it.account, amount, ...(it.head ? { head: it.head } : {}), ...base } };
@@ -291,16 +305,19 @@ function stopped(app: App): void {
 export function importNotice(app: App, imports: Json[]): TemplateResult | typeof nothing {
   const waiting = imports.filter((i) => i.queued > 0);
   if (!waiting.length) return nothing;
-  const [saved, rows] = waiting.reduce<[number, number]>(([s, r], i) => [s + i.saved, r + (i.undone === null ? i.rows : i.queued + i.saved)], [0, 0]);
+  const [saved, rows] = waiting.reduce<[number, number]>(([s, r], i) => (i.undone === null ? [s + Math.max(0, i.rows - i.queued - i.unsent), r + i.rows] : [s + i.saved, r + i.queued + i.saved]), [0, 0]);
   return html`<div class="notice info"><i></i><p>Saved ${saved.toLocaleString("en-IN")} of ${rows.toLocaleString("en-IN")} rows.</p>
     <button class="link" ?disabled=${app.busy || !app.online} @click=${() => app.run(() => call("resumeImport", app.current))}>Resume</button></div>`;
 }
+
+export const importing = (imp: Json | undefined): boolean => !!imp && imp.undone === null && imp.queued + imp.unsent > 0;
 
 export function importTitle(r: Json, imp: Json | undefined): string {
   const into = (r.accountNames as string[]).join(" and ");
   if (r.action === "update") return `Undid an import into ${into}`;
   const n = (r.fields.rows as number).toLocaleString("en-IN");
-  if (imp && imp.undone === null && imp.saved < imp.rows) return `Importing into ${into}: ${imp.saved.toLocaleString("en-IN")} of ${n} entries so far`;
+  // Still saving only while this device has its rows queued or unsent; entries deleted since don't count (review A.23).
+  if (imp && importing(imp)) return `Importing into ${into}: ${Math.max(0, imp.rows - imp.queued - imp.unsent).toLocaleString("en-IN")} of ${n} entries so far`;
   return `Imported ${n} ${r.fields.rows === 1 ? "entry" : "entries"} into ${into}`;
 }
 

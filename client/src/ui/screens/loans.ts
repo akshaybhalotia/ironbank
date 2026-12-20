@@ -28,13 +28,15 @@ const money = (a: Json, units: number) => formatAmount(units, a.currency, a.mino
 // Its EMIs are worked out on emi_base when that was what was left (12b).
 export const loanOf = (a: Json): Loan | null => (a.terms?.length && a.first_emi ? { principal: a.emi_base ?? a.principal, first_emi: a.first_emi, terms: a.terms } : null);
 const owedOpening = (a: Json) => owedSign(a) * a.opening;
+// Paid off (or back): nothing owed, overpaid included, as the Loan paid off sticker counts it (stickers.ts, paidOffOn).
+export const paidOff = (a: Json): boolean => owedSign(a) * a.balance <= 0;
 // What was owed at the end of a day, from the starting balance and the entries recorded so far.
 export const owedAt = (a: Json, entries: Json[], day: string) => owedSign(a) * (a.opening + entries.filter((e) => e.date <= day).reduce((sum, e) => sum + e.moved, 0));
 
 // Books' line, and the start of the page's: "Loan given to Friend".
 export const loanLabel = (a: Json): string => (a.type === "loan_given" ? (a.lent_to ? `Loan given to ${a.lent_to}` : "Loan given") : "Loan taken");
 export function loanMeta(a: Json, today = todayIso()): string {
-  if (a.balance === 0) return `${loanLabel(a)}. ${a.type === "loan_given" ? "Paid back" : "Paid off"}`;
+  if (paidOff(a)) return `${loanLabel(a)}. ${a.type === "loan_given" ? "Paid back" : "Paid off"}`;
   const l = loanOf(a);
   if (!l) return `${loanLabel(a)}. No schedule`;
   const rows = plan(l);
@@ -107,19 +109,19 @@ export function loanHead(app: App, a: Json, entries: Json[], status: string | Te
   recordEmi: ((due?: string) => void) | null = null): TemplateResult {
   const today = todayIso();
   const f = facts(a, entries, today);
-  const paidOff = a.balance === 0;
-  const record = paidOff ? null : recordEmi;
+  const done = paidOff(a);
+  const record = done ? null : recordEmi;
   // As drawn: a loan with no schedule reads like any account, and says when it was never reconciled.
   return html`<p class="lede">${loanLabel(a)}. ${f ? termsLine(a, f.l, f.rows, f.next) : "No schedule"}${status || (f ? "" : ". Not reconciled yet")}</p>
     <p class="big-amt">${money(a, owedSign(a) * a.balance)} <span class="big-sub">left</span></p>
     ${record || partPayment || reconcile !== nothing ? html`<p class="row-l wrap">${record ? html`<button class="pill" @click=${() => record()}>Record an EMI</button>` : nothing}
       ${partPayment ? html`<button class=${record ? "link" : "pill"} @click=${partPayment}>${a.type === "loan_given" ? "Record money back" : "Record a part-payment"}</button>` : nothing}${reconcile}</p>` : nothing}
-    ${!paidOff && f ? f.missing.map((d) => html`<div class="notice info"><i></i><p>The EMI due ${isoDay(d)} isn't recorded yet.</p>${record ? html`<button class="link" @click=${() => record(d)}>Record it</button>` : nothing}</div>`) : nothing}
-    ${paidOff ? html`<p class="body-t">${a.type === "loan_given" ? "Paid back." : "Paid off."}</p>`
+    ${!done && f ? f.missing.map((d) => html`<div class="notice info"><i></i><p>The EMI due ${isoDay(d)} isn't recorded yet.</p>${record ? html`<button class="link" @click=${() => record(d)}>Record it</button>` : nothing}</div>`) : nothing}
+    ${done ? html`<p class="body-t">${a.type === "loan_given" ? "Paid back." : "Paid off."}</p>`
       : f ? html`<p class="body-t">${f.done} of ${f.rows.length} EMIs paid.${againstPlan(a, f, today)}</p>`
       : html`<p class="small-note">No EMIs, so there's no plan to chart. Edit can add them.</p>`}
     ${f ? burndown(app, a, f, entries, today) : nothing}
-    ${f?.next && !paidOff ? html`<div class="group kv">
+    ${f?.next && !done ? html`<div class="group kv">
       <div class="field ro"><span>Next EMI, ${isoDay(f.next.date)}</span><span class="line amt">${money(a, f.next.emi)}</span></div>
       <div class="field ro"><span>Principal, then interest</span><span class="line amt">${money(a, f.next.principal)} + ${money(a, f.next.interest)}</span></div></div>` : nothing}`;
 }

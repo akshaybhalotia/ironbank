@@ -110,7 +110,7 @@ const PROBLEMS: Record<string, string> = {
 export const problemLine = (seq: number, verdict: string): string => `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
 // One of your changes that didn't count: what it was, and why.
-const ENTITIES: Record<string, string> = { workspace: "the name", leftover: "a month's leftover", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move", emi: "an EMI", held: "where long-term money is held", import: "an import", columns: "how a bank's file is read" };
+const ENTITIES: Record<string, string> = { workspace: "the name", leftover: "a month's leftover", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move", emi: "an EMI", held: "where long-term money is held", import: "an import", columns: "how a bank's file is read", share: "a month's share of a household" };
 const WHY: Record<string, string> = {
   not_allowed: "Your role no longer allows this",
   no_such_entity: "It was deleted on another device first",
@@ -138,7 +138,7 @@ const WHY: Record<string, string> = {
 
 // A change to the workspace's record is named by the setting it changed.
 const SETTINGS: [field: string, name: (workspace: string) => string][] = [
-  ["expected", () => "your expected income"], ["ratio", (w) => `${w}'s ratio`], ["month_day", () => "the month's day"], ["currency", () => "the main currency"], ["name", () => "the name"],
+  ["expected", () => "your expected income"], ["ratio", (w) => `${w}'s ratio`], ["month_day", () => "the month's day"], ["currency", () => "the main currency"], ["name", () => "the name"], ["stickers", () => "the stickers setting"],
 ];
 
 export function changeTitle(a: Json, workspace: string): string {

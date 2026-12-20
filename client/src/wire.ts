@@ -20,6 +20,9 @@ const PAIRING_MAC_LABEL = label("ironbank/pairing/v1");
 const REPLACE_KEYS_LABEL = label("ironbank/replace-keys/v1");
 const SNAPSHOT_LABEL = label("ironbank/snapshot/v1");
 const ALERT_LABEL = label("ironbank/alert/v1");
+
+// What an alert says, with no text: its recipient writes the words from its own copy (review A.7).
+export type AlertWhat = { workspace: Uint8Array; type: string; action: string; entity: Uint8Array };
 const KEY_COMMITMENT_LABEL = label("ironbank/key-commitment/v1");
 
 export class WireError extends Error {}
@@ -196,8 +199,8 @@ export const snapshotSigningInput = (workspaceId: Uint8Array, seq: number, epoch
   concat(SNAPSHOT_LABEL, workspaceId, u64be(seq), u32be(epoch), blobHash);
 
 // What a sealed alert's sender signs: who it's from and to, when, and its text (protocol.md, Push notifications).
-export const alertSigningInput = (from: Uint8Array, to: Uint8Array, at: number, title: string, body: string) =>
-  concat(ALERT_LABEL, encode({ from, to, at, title, body }));
+export const alertSigningInput = (from: Uint8Array, to: Uint8Array, at: number, w: AlertWhat) =>
+  concat(ALERT_LABEL, encode({ from, to, at, workspace: w.workspace, type: w.type, action: w.action, entity: w.entity }));
 
 export function verify(publicKey: Uint8Array, message: Uint8Array, signature: Uint8Array): boolean {
   try {

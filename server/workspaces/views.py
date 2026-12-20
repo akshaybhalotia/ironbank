@@ -84,7 +84,13 @@ def create_household(request):
     _only_own(request, entries)
     try:
         seqs = wslog.append(
-            ws_id, entries, _wrapped(d), create="household", requester=request.user.id, device=request.session.get("device_id")
+            ws_id,
+            entries,
+            _wrapped(d),
+            create="household",
+            requester=request.user.id,
+            device=request.session.get("device_id"),
+            reauthed=True,  # a new workspace only its sender owns: nothing in it to protect yet
         )
     except wslog.Rejected as e:
         raise e.api_error() from e
@@ -142,6 +148,9 @@ def members(request, workspace_id):
 MAX_QUEUE_AHEAD = timedelta(days=366)  # devices queue 60 days ahead (protocol.md); this is only a sanity cap
 
 
+MAX_QUEUED = 1000  # per member and workspace (review A.10)
+
+
 @api(methods=("POST",))
 def queue(request, workspace_id):
     """Queue occurrences of a recurring rule. Each is a fully signed change with no device_seq (protocol.md)."""
@@ -177,6 +186,10 @@ def queue(request, workspace_id):
         )
     try:
         with transaction.atomic():
+            # At most MAX_QUEUED waiting per member here, so one member can't crowd out everyone's releases (review A.10).
+            waiting = QueuedChange.objects.filter(workspace_id=workspace_id, author=request.user.id).count()
+            if waiting + len(rows) > MAX_QUEUED:
+                raise ApiError(429, "too_many_queued", f"at most {MAX_QUEUED} changes can wait to be released here")
             QueuedChange.objects.bulk_create(rows)
     except IntegrityError as err:
         raise ApiError(409, "duplicate", "one of these changes is already queued") from err

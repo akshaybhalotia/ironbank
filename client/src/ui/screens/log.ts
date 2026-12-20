@@ -12,7 +12,7 @@ import { moveSheet, ordinal, spendSheet } from "./budget.ts";
 import { startAdding } from "./books.ts";
 import { termsChange } from "./loans.ts";
 import { emiSheet } from "./emis.ts";
-import { importNotice, importTitle, undoSheet } from "./imports.ts";
+import { importNotice, importTitle, importing, undoSheet } from "./imports.ts";
 
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
@@ -119,7 +119,7 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
   const opened = { ...r.now, id: r.id, by: r.addedBy, at: r.addedAt, byName: names[r.addedBy]?.name, byIsUsername: names[r.addedBy]?.username, unsent: r.unsent && r.action === "create" };
   const edit = live && may(app, r.type, "update")
     ? () => void (r.type === "spend" || r.type === "refund" ? spendSheet(app, r.type, opened) : r.type === "emi" ? emiSheet(app, opened.loan, { e: opened }) : entrySheet(app, r.type, opened))
-    : r.type === "import" && r.action === "create" && may(app, "import", "update") && importOf(app, r.id)?.undone === null
+    : r.type === "import" && r.action === "create" && may(app, "import", "update") && importOf(app, r.id)?.undone === null && !importing(importOf(app, r.id))
       ? () => void undoSheet(app, r.id, r.fields.rows)
     : r.type === "move" && r.action === "create" && !r.gone && !r.unsent ? () => void moveSheet(app, { ...r.fields, id: r.id, by: r.by, at: r.at, byName: names[r.by]?.name })
     : null;
@@ -147,7 +147,7 @@ function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>
     const imp = importOf(app, r.id);
     out.title = importTitle(r, imp);
     const undone = r.action === "create" && imp?.undone !== null && imp?.undone !== undefined ? `. Undone, ${imp.undone} of ${r.fields.rows}` : "";
-    const undo = r.action === "create" && !undone && may(app, "import", "update") ? ". Undo this import" : "";
+    const undo = r.action === "create" && !undone && may(app, "import", "update") && !importing(imp) ? ". Undo this import" : ""; // not while saving (review A.17)
     out.meta = `By ${by}${undone}${undo}`;
     return out;
   }

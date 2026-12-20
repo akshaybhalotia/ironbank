@@ -277,24 +277,33 @@ def scenarios():
             log.ws, bytes(earner.identity.verify_key), bytes(new_identity.verify_key), bytes(new_exchange.public_key)
         )
     ).signature
-    log.control(
-        earner,
-        "replace-keys",
-        "bad_proof",
-        identity_pk=bytes(new_identity.verify_key),
-        exchange_pk=bytes(new_exchange.public_key),
-        proof=b"\0" * 64,
+    phone_id, phone_sign = uuid.UUID(int=7 << 64 | 9).bytes, signing.SigningKey(b"\x0d" * 32)
+    phone = dict(
+        device_id=phone_id,
+        sign_pk=bytes(phone_sign.verify_key),
+        exchange_pk=bytes(public.PrivateKey(b"\x0e" * 32).public_key),
+        notify_pk=bytes(public.PrivateKey(b"\x0f" * 32).public_key),
+        name="Phone",
     )
-    log.control(
-        earner,
-        "replace-keys",
-        identity_pk=bytes(new_identity.verify_key),
-        exchange_pk=bytes(new_exchange.public_key),
-        proof=proof,
-    )
+    log.control(earner, "device", note="a second device", **phone)
+    replacing = dict(identity_pk=bytes(new_identity.verify_key), exchange_pk=bytes(new_exchange.public_key))
+    log.control(earner, "replace-keys", "bad_proof", proof=b"\0" * 64, keep=earner.device_id, **replacing)
+    nobody = b"\x09" * 16
+    log.control(earner, "replace-keys", "not_own_device", "keep names no device of theirs", proof=proof, keep=nobody, **replacing)
+    log.control(earner, "replace-keys", note="keeps this one; the phone goes", proof=proof, keep=earner.device_id, **replacing)
     log.rotate(earner, 1, "bad_signature", "signed with the replaced identity key")
     log.rotate(earner, 1, note="signed with the new identity key", signer_key=new_identity)
-    done("chain_and_key_replacement", "Entries chain by hash; replacing keys needs a proof from the new key.", log)
+    other_key = bytes(signing.SigningKey(b"\x10" * 32).verify_key)
+    again = dict(signer_key=new_identity)
+    log.control(earner, "device", "duplicate_id", "another key can't take its id", **again, **{**phone, "sign_pk": other_key})
+    log.control(earner, "device", note="the phone, signed for again under the new key", **again, **phone)
+    log.control(earner, "device", "duplicate_id", "and only once", **again, **phone)
+    done(
+        "chain_and_key_replacement",
+        "Entries chain by hash; replacing keys needs a proof from the new key and revokes the signer's other certificates,"
+        " whose devices may certify again under the new key.",
+        log,
+    )
 
     log = Log(8)
     log.create(earner)
@@ -468,7 +477,10 @@ def scenarios():
     log.join(earner, a, 155, "invite_unusable", "cancelled by the leave")
     log.admit(earner, a, "spender", 156)
     log.invite(earner, 157, note="open when a device is reported lost")
-    log.control(a, "revoke-device", device_id=a.device_id, lost=True)
+    a_phone = uuid.UUID(int=4 << 64 | 9).bytes
+    a_keys = dict(exchange_pk=bytes(a.device_exchange.public_key), notify_pk=bytes(a.notify.public_key), name="Phone")
+    log.control(a, "device", device_id=a_phone, sign_pk=bytes(signing.SigningKey(b"\x11" * 32).verify_key), **a_keys)
+    log.control(a, "revoke-device", device_id=a_phone, lost=True)
     log.rotate(earner, 3)
     log.join(earner, b, 157, "invite_unusable", "cancelled by the lost device")
     log.invite(earner, 158, note="open when keys are replaced")
@@ -483,6 +495,7 @@ def scenarios():
                 log.ws, bytes(a.identity.verify_key), bytes(new_identity.verify_key), bytes(new_exchange.public_key)
             )
         ).signature,
+        keep=a.device_id,
     )
     log.rotate(earner, 4)
     log.join(earner, b, 158, "invite_unusable", "cancelled by the key replacement")

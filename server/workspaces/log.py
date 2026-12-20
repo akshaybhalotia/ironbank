@@ -223,7 +223,7 @@ def append(
     create: str | None = None,
     requester: uuid.UUID | None = None,
     device: str | None = None,
-    reauthed: bool = True,
+    reauthed: bool,
 ) -> list[int]:
     """Check and append entries in order, all or nothing. Returns their seqs.
 

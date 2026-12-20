@@ -55,8 +55,9 @@ export function lockedScreen(app: App): TemplateResult {
     else if (v.pin.length < 6) v.pin += k;
     app.requestUpdate();
     if (v.pin.length < 6) return;
-    v.checking = true;
     const now = lockSetting()!;
+    if (now.wrong >= MAX_WRONG) return app.requestUpdate(); // another tab used the last try (review A.9)
+    v.checking = true;
     store({ ...now, wrong: now.wrong + 1 }); // counted before the check, and cleared if it's right
     try {
       if ((await pinHash(v.pin, unb64(now.salt))) === now.hash) {
@@ -164,8 +165,10 @@ export function lockSettings(app: App): TemplateResult {
     await call("requireReauth");
     v.choosing = { pin: "" };
   }, "Turning the lock on needs your password.");
-  const usePasskey = async (on: boolean) => {
+  // Changing how the lock opens, or when, needs your password, as turning it off does (review A.8).
+  const usePasskey = (on: boolean) => app.run(async () => {
     if (!lock) return;
+    await call("requireReauth");
     if (!on) store({ ...lock, credential: undefined, publicKey: undefined });
     else {
       try {
@@ -175,9 +178,15 @@ export function lockSettings(app: App): TemplateResult {
         app.error = `Face or fingerprint isn't available here: ${sentence(e)}`;
       }
     }
-    app.requestUpdate();
+  }, "Changing how the lock opens needs your password.");
+  const setAfter = async (box: HTMLSelectElement) => {
+    const done = await app.run(async () => {
+      if (!lock) return;
+      await call("requireReauth");
+      store({ ...lock, after: Number(box.value) });
+    }, "Changing when it locks needs your password.");
+    if (!done && lock) box.value = String(lock.after); // refused: back to what it was
   };
-  const setAfter = (minutes: number) => { if (lock) store({ ...lock, after: minutes }); app.requestUpdate(); };
   const turnOff = () => app.run(async () => {
     await call("requireReauth");
     store(null);
@@ -201,7 +210,7 @@ export function lockSettings(app: App): TemplateResult {
     </div>
     <div class="group stack">
       <div class="kv"><span>PIN</span><button class="link" ?disabled=${app.busy} @click=${changePin}>Change</button></div>
-      <div class="kv"><span>Lock after</span><select aria-label="Lock after" @change=${(e: Event) => setAfter(Number((e.target as HTMLSelectElement).value))}>${AFTER.map(([m, label]) => html`<option value=${m} ?selected=${lock.after === m}>${label} away</option>`)}</select></div>
+      <div class="kv"><span>Lock after</span><select aria-label="Lock after" .value=${String(lock.after)} @change=${(e: Event) => setAfter(e.target as HTMLSelectElement)}>${AFTER.map(([m, label]) => html`<option value=${m} ?selected=${lock.after === m}>${label} away</option>`)}</select></div>
     </div>
     ${note}${error(app.error)}
     <button class="pill quiet wide" ?disabled=${app.busy} @click=${turnOff}>Turn off the app lock</button>`;

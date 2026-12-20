@@ -51,6 +51,11 @@ class PushTests(TestCase):
             },
         )
 
+    def test_at_most_thirty_an_hour_from_one_sender(self):
+        with mock.patch("push.views.MAX_REMINDERS_AN_HOUR", 2):
+            codes = [self.reminder(self.c, self.owner.user_id, timezone.now()).status_code for _ in range(3)]
+        self.assertEqual(codes, [200, 200, 429])
+
     def test_only_members_of_the_workspace(self):
         r = self.reminder(self.c, self.outsider.user_id, timezone.now())
         self.assertEqual(r.json()["error"], "not_a_member")

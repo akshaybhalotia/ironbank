@@ -1,7 +1,7 @@
 // Reading a bank's statement or ironbank's template (version 12).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currencyIn, dateFormats, findPairs, findTable, guessColumns, isTemplate, likelyDuplicate, parseCsv, parseDate, readAmount, readRows, template } from "../src/statement.ts";
+import { TEMPLATE_COLUMNS, currencyIn, dateFormats, decimalMarks, findPairs, findTable, guessColumns, isTemplate, likelyDuplicate, parseCsv, parseDate, readAmount, readRows, template } from "../src/statement.ts";
 
 const BANK = `\uFEFFStatement of account,,,,,
 Account: Joint savings,,,,,
@@ -114,4 +114,27 @@ test("likely duplicates and the two halves of a transfer", () => {
   const rows = [r(1, "sav", -1240000, "2026-12-08"), r(2, "card", 1240000, "2026-12-10"), r(3, "sav", 1240000, "2026-12-28"), r(4, "sav", -500, "2026-12-08", "spend")];
   assert.deepEqual(findPairs(rows, known), [{ out: 0, in: 1 }, { row: 2, known: "e2" }]);
   assert.deepEqual(findPairs([r(1, "sav", 999, "2026-12-08")], known), [], "a changed entry isn't offered");
+});
+
+test("decimal commas, read when asked, and the file's likeliest way first (review A.14)", () => {
+  assert.equal(readAmount("-12,50", 2, "comma"), -1250);
+  assert.equal(readAmount("1.234,56", 2, "comma"), 123456);
+  assert.equal(readAmount("1 234,5", 2, "comma"), 123450);
+  assert.equal(readAmount("1,234.56", 2), 123456, "dot by default");
+  assert.deepEqual(decimalMarks(["-12,50", "1.234,56", ""]), ["comma", "dot"]);
+  assert.deepEqual(decimalMarks(["1,234.50", "12.5"]), ["dot", "comma"]);
+  assert.deepEqual(decimalMarks(["1,234", "500"]), ["dot", "comma"], "nothing says: dot");
+});
+
+test("the template into accounts with different decimals: each row in its own account's (review A.13)", () => {
+  const t = findTable(parseCsv("date,amount,note,account\n2026-12-03,-1500,Sushi,Yen card\n2026-12-03,-1500.50,Lunch,Savings\n"))!;
+  const minor = (name: string) => (name === "Yen card" ? 0 : 2);
+  const { rows } = readRows(t, TEMPLATE_COLUMNS, minor);
+  assert.deepEqual(rows.map((r) => r.amount), [-1500, -150050]);
+});
+
+test("a line above the table with two cells isn't its header; a Total line doesn't hide the date's way (review A.21, A.22)", () => {
+  const t = findTable(parseCsv("Account Number,1234,,,\nDate,Narration,Withdrawal,Deposit,Balance\n12/03/2026,Shop,100.00,,900.00\n"))!;
+  assert.equal(t.header[0], "Date");
+  assert.deepEqual(dateFormats(["12/03/2026", "Total", "13/03/2026"]).possible, ["dmy"]);
 });

@@ -10,11 +10,23 @@ export const loadStickers = (app: { current: string }): Promise<Json> => call("s
 
 const ICON: Partial<Record<Sticker, string>> = { under_3: "star", under_6: "star", under_12: "star", goal: "star", loan_paid_off: "star", first_entry: "star", halfway: "flower", quarter: "flower", three_quarters: "flower" };
 const pressing = new Set<string>(); // shown for the first time on this device, while this page is open
+let pruned = false;
+// Earlier months' keys go, once a page: each records only that a sticker has pressed on.
+function prune(month: string): void {
+  pruned = true;
+  try {
+    for (const k of Object.keys(localStorage)) if (k.startsWith("ironbank.sticker.") && !k.endsWith(`.${month}`)) localStorage.removeItem(k);
+  } catch {
+    // storage refused (a private window): nothing kept, nothing to drop
+  }
+}
 
 // `where` names its place, so each sticker presses on once per place and month.
 export function sticker(s: Sticker | null | undefined, where: string, tint = "acc"): TemplateResult | typeof nothing {
   if (!s) return nothing;
-  const key = `sticker.${where}.${s}.${todayIso().slice(0, 7)}`;
+  const month = todayIso().slice(0, 7);
+  if (!pruned) prune(month);
+  const key = `sticker.${where}.${s}.${month}`;
   if (!saved.get(key)) {
     saved.set(key, "1");
     pressing.add(key);
