@@ -1319,3 +1319,15 @@ An external review of `main` at `e44baff` (2026-12-20), read from the code. As f
 - **Home:** the ratio question names today's members (A.18).
 - **Security:** alerts carry no text, are refused after two days and are limited per sender (A.7); the app lock's other settings need the password (A.8); a PIN try used up in another tab counts (A.9); the server's append needs `reauthed` said outright (A.5); the caps (A.10); releases picked per workspace, with a damaged one left an hour (B.1.1); "Report lost" revokes certificates a stolen key planted, and the device list shows them (B.1.2); the sign-in limit (B.1.3).
 - **Rules version 14:** `columns.decimal`, the holdings' same-day order, and a leftover can't name an account marked owed (C.1.5).
+
+### Efficiency (the third review's second pull request)
+
+- **The Log's "went over" rows** (C.4.1): `headMonths` sorts each flow into its month once, instead of checking every flow against every month, and the Log reuses a head's last result as the next change's "before". One head with 1,000 spends over 3 years: about 39 s before, 0.6 s after, in a capped container; the months come out the same.
+- **One budget per load** (C.4.2): `entities()` keeps its answer until the workspace's records or its outbox move (a counter bumped by every write, rollback and outbox change); `budget()` keeps its until any open workspace's do, so a screen, its question and its stickers share one, and two asking at once share the work. Stored fields decode without the canonical re-check, made when they arrived. Who added each spend, each account's currency and each head are looked up once per pass, not once per entry.
+- **A pull reloads the screen once** (C.4.3), after its last page, not once per page.
+- **Copies into your books** (C.4.4): lookups once per pass; a copy's id, which replays the entry's history and derives keys, only for a copy about to be made. The copies find your Home head by what it is, as the shares do since the first pull request (A.6).
+- **Imports** (C.4.5, C.4.7, C.4.9): a change written is added to the kept unsent list, not read again with the rest; the "Needs a budget head" sheet loads once, drops a row given its head, and offers the same head for the other rows with the same note; duplicates and pairs are looked up by account and amount, in the same order a scan finds them.
+- **The head check while applying** (C.4.6) scans for entries naming the head only when its answer matters, in the same order as before; the raw entities are kept between checks too.
+- **The Log's unsent rows** (C.4.10) work out who you are once.
+- **The server** (C.4.11): an append reads stored change IDs and each entity's first entry with one query each, and inserts its rows together.
+- **Kept as it is:** C.4.8, an edit's round trips (answer 11a, 2026-12-20). The sheet closes once the edit reaches the server, so a refusal shows in it; sending before reading would skip what the read makes sure of first (the role, a due rotation, whether the copy is kept).
