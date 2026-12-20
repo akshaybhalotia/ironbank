@@ -1398,3 +1398,19 @@ History and restoring, debts between members, recurring entries, reminders and c
   - **A restored budget head starts again from next month,** as drawn (asked 2026-12-20). A head's first month is fixed when it's added, so its restore carries a new first day, the one change that may carry a field. A target whose month comes before then can't be restored, as a new target couldn't be added.
 
 **Verified (locally, in capped containers):** the typecheck of the app; lint; 185 unit tests, among them restoring's rules, a head's new first day included; the server's 75 tests, among them the new alert, and both sides against the rule vectors (17 scenarios, 193 entries). The engine and browser tests need the server, so they run in CI.
+
+### PR 2: debts between members (as built)
+
+Asked in its checklist on 2026-12-20; every recommendation taken. A member who leaves keeps their own name on their debts (answer 7, with that note).
+
+- **Content rules version 16** (`client/src/content.ts`, protocol.md): two new types, `debt` (one record per person's part, sharing a `batch` when recorded together) and `settle` (with the transfer it names, if any). The content rules now see a change's author, so a settling is made only by one of its two people or an earner, and a debt or settling is changed or deleted only by its people, whoever recorded it, or an earner; anyone who may add a debt records one between any two current members. A transfer a settling names can't be deleted, nor its money or accounts changed, until the settling is. Debts and settlings can be restored. The spender preset gains `debt` and `settle`, on the server and devices alike, and the rule vectors pin it.
+- **Netting** (`client/src/debts.ts`): per pair and currency, oldest first (date, then log order), each debt or settling first clearing what the other person still owes; a debt nothing is left of is Settled, part of one stays open; All square once there's been a debt and every pair is at zero. An even split gives the extra smallest units to the first people named.
+- **Engine:** `addDebt` (a split as its parts, the payer's own part left out), `editDebt`, `deleteDebt`, `settleUp` (the transfer first, then the settling; the transfer is taken back if the settling is refused), `deleteSettle` and `debts`. Both people a debt or settling names are alerted, sealed by the writing device; the Log folds a batch into one row; History names a debt's people.
+- **Screens,** as in "Agreed in step 4, part 2": Paid for someone in Home's Add (amount and currency, Paid by, For, Evenly or By amounts, the split before saving); Between members on Home's Books, each pair's line with Settle up and its debts and settlings under it, the Settled stamp and the All square sticker; Settle up, by transfer (one side always one of Home's own accounts, in the debt's currency) or outside ironbank, with a part-payment said as such; a debt's sheet (change, delete, History) and a settling's (delete, History); the Log's rows and its Debts filter; the notification.
+- **Found while building:**
+  - **All square** shows as each pair's "are square" line and the Settled stamps on its debts, rather than the drawing's cards per month.
+  - **The notification's second line** is "In Home." rather than the debt's note and day, as for other alerts.
+  - **Settle up's accounts** are only those in the debt's currency, since a settling moves exactly what its transfer moved; with fewer than two, it's outside ironbank only.
+  - **Deleting a settling** leaves its transfer, since the money did move; its sheet says to delete the transfer too if it didn't.
+
+**Verified (locally, in capped containers):** the typecheck of the app; lint; 194 unit tests, among them the new rules, the netting and the alerts' words; the server's 104 tests and both sides against the rule vectors (17 scenarios, 195 entries). The engine and browser tests need the server, so they run in CI.
