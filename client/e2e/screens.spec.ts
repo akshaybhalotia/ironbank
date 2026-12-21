@@ -242,6 +242,60 @@ test("reminders: the time and a kind turned off in Settings, kept after a reload
   await expect(page.getByRole("switch", { name: "Waiting for you" })).toBeChecked();
 });
 
+test("a card's dates: set on the card, its statement and due date on its page and in Books, the minimum typed, then paid", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `card-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByLabel("Name").fill("Joint savings");
+  await dialog.getByLabel("Balance on the day you start").fill("1,20,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+
+  // Opened 5 days ago, its statement yesterday, due in 10 days (1a): today's payment comes after the statement.
+  const at = (n: number) => new Date(Date.now() + n * 86_400_000);
+  const inDays = (n: number) => at(n).getDate();
+  await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Account/ }).click();
+  await dialog.getByText("Credit card").click();
+  await dialog.getByLabel("Name").fill("Credit card");
+  await dialog.getByLabel("Owed on that day").fill("12,400");
+  await dialog.getByLabel("That day", { exact: true }).fill(at(-5).toISOString().slice(0, 10));
+  await dialog.getByLabel("Statement day").selectOption(String(inDays(-1)));
+  await dialog.getByLabel("Due day").selectOption(String(inDays(10)));
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  const row = page.locator(".entry", { hasText: "Credit card" });
+  await expect(row).toContainText("Due ");
+
+  await row.click();
+  const due = page.locator(".card-due");
+  await expect(due).toContainText("₹12,400.00");
+  await expect(due).toContainText("in 10 days");
+  await page.getByRole("button", { name: "Add the minimum due" }).click();
+  await dialog.getByLabel("Minimum due").fill("1,200");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(due).toContainText("₹1,200.00");
+
+  // Pay it: what's left, filled in (6a).
+  await page.getByRole("button", { name: "Pay it" }).click();
+  await expect(dialog.getByLabel("Amount", { exact: true })).toHaveValue(/12,400/);
+  await dialog.getByRole("button", { name: "Save transfer" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(due).toContainText("Paid");
+  await expect(page.getByRole("button", { name: "Pay it" })).toHaveCount(0);
+  await page.goto("/books");
+  await expect(page.locator(".entry", { hasText: "Credit card" })).not.toContainText("Due ");
+});
+
 test("cancelling an invite: it leaves Members' open invites, and its link stops working", async ({ profile, browserName }) => {
   const page = await (await profile()).newPage();
   await page.goto("/signup");

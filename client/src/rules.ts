@@ -88,6 +88,7 @@ const REPEATS = ["spend", "income", "transfer", "emi"];
 export function may(state: State, userId: string, entityType: string, action: string): boolean {
   const s = scopes(state, userId);
   if (entityType === "rule" || entityType === "due") return s.has("*") || REPEATS.some((k) => s.has(`${k}:create`));
+  if (entityType === "statement") return s.has("*") || s.has("transfer:create"); // version 19: whoever may pay the card (5b)
   return s.has("*") || s.has(`${entityType}:${action === "restore" ? "create" : action}`); // whoever may add it may restore it
 }
 

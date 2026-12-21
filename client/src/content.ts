@@ -5,11 +5,12 @@
 import { same, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS, type Loan } from "./loan.ts";
 import { REPEAT_KINDS, WEEKENDS, makes, shift } from "./repeat.ts";
+import { isStatementDate, type CardDays } from "./card.ts";
 import { afterChoice, monthStart, namedStart, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 18;
+export const RULES_VERSION = 19;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -141,6 +142,7 @@ export type Context = {
   rule(id: Bytes): { fields: Fields; deleted: boolean } | null; // version 17: a recurring rule
   due(id: Bytes): Fields | null; // version 17: an occurrence waiting for a yes
   occurrenceId(rule: Bytes, due: string, tag: "entry" | "due"): Bytes; // version 17: derived from the rule and the date
+  statementId(account: Bytes, date: string): Bytes; // version 19: a card's statement, derived from the card and its date
 };
 
 type EntityRule = {
@@ -158,7 +160,7 @@ export const ENTRY_TYPES = ["transfer", "income", "correction", "moved", "spend"
 export const ALERTED_ENTRY_TYPES = ["transfer", "income", "spend", "refund", "emi"];
 // Version 15: what a `restore` can bring back once deleted (step 4, part 1).
 // Version 18: the reminders each person can turn off (step 4, part 4); cards come with their dates.
-export const REMIND_KINDS = ["waiting", "day_before", "emi"];
+export const REMIND_KINDS = ["waiting", "day_before", "emi", "card"]; // card: version 19
 export const RESTORABLE = ["transfer", "income", "spend", "refund", "emi", "head", "group", "debt", "settle", "rule"]; // debts: 16; rules: 17
 
 // The accounts an entry touches, and what it adds to each.
@@ -437,7 +439,7 @@ const ENTITIES: Record<string, EntityRule> = {
       stickers: { rule: bool, since: 13, optional: true }, // the user's, on all their devices: only in their personal workspace
       // Version 18: when your reminders come, and the kinds you've turned off; yours, so only in your personal workspace.
       remind_at: { rule: (v) => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v), since: 18, optional: true },
-      remind_off: { rule: (v) => Array.isArray(v) && v.every((k) => REMIND_KINDS.includes(k as string)) && new Set(v).size === v.length, since: 18, optional: true },
+      remind_off: { rule: (v, rules) => Array.isArray(v) && v.every((k) => REMIND_KINDS.includes(k as string) && (k !== "card" || rules >= 19)) && new Set(v).size === v.length, since: 18, optional: true },
     },
     deletable: false,
     entityIdIs: "workspace",
@@ -499,6 +501,9 @@ const ENTITIES: Record<string, EntityRule> = {
       terms: { rule: terms, since: 5, optional: true },
       emi_base: { rule: positive, since: 5, optional: true }, // what was left when the EMIs were added, if they're worked out on it (12b)
       emi_base_on: { rule: date, since: 5, optional: true },
+      // A card's (version 19): the day of the month its statement is made, and the day it's due (step 4, part 5).
+      statement_day: { rule: whole(1, 31), since: 19, optional: true },
+      due_day: { rule: whole(1, 31), since: 19, optional: true },
     },
     deletable: true, // only while it has no entries
     // Closed only at a zero balance, and kept there; its starting day stays on or before its first entry.
@@ -509,6 +514,8 @@ const ENTITIES: Record<string, EntityRule> = {
       if (was && a.type !== was.type && (loan || LOAN_TYPES.includes(was.type as string))) return "bad_field"; // a loan stays the loan it was
       if (!loan && ["lent_to", "principal", "first_emi", "terms", "emi_base", "emi_base_on"].some((k) => k in a)) return "bad_field";
       if (a.lent_to !== undefined && a.type !== "loan_given") return "bad_field";
+      if ((a.statement_day === undefined) !== (a.due_day === undefined)) return "missing_field"; // both or neither
+      if (a.statement_day !== undefined && a.type !== "card") return "bad_field";
       if (loan && (a.principal === undefined || ((a.terms as Value[] | undefined)?.length && a.first_emi === undefined))) return "missing_field";
       if (loan && (a.emi_base === undefined) !== (a.emi_base_on === undefined)) return "missing_field";
       if (a.closed === true && (a.opening as number) + ctx.moved(id) !== 0) return "not_zero";
@@ -755,6 +762,19 @@ const ENTITIES: Record<string, EntityRule> = {
       if (r.fields.ask !== true) return "bad_field";
       if (!sameId(id, ctx.occurrenceId(d.rule as Bytes, d.rule_due as string, "due"))) return "wrong_entity_id";
       return dueProblem(r.fields, d.rule_due as string, ctx);
+    },
+  },
+  // Version 19: a card's statement, one per card and statement date (2b): the minimum due as typed from it (0: none).
+  statement: {
+    since: 19,
+    fields: { account: { rule: ref, fixed: true }, date: { rule: date, fixed: true }, minimum: { rule: count } },
+    deletable: false,
+    check: (s, was, id, ctx) => {
+      if (!s || was) return null;
+      const a = ctx.account(s.account as Bytes);
+      if (!a || a.deleted || a.fields.type !== "card" || a.fields.statement_day === undefined) return "bad_field";
+      if (!sameId(id, ctx.statementId(s.account as Bytes, s.date as string))) return "wrong_entity_id";
+      return isStatementDate(a.fields as unknown as CardDays, s.date as string) ? null : "not_due";
     },
   },
   // Version 16: what one member paid for another, outside the budget (build.md, Step 4, Debts). One record per person's part.

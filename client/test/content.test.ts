@@ -15,6 +15,7 @@ const NO_CONTEXT: Context = {
   group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false, leftover: () => false,
   homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false, emiFor: () => null, importRec: () => null, columnsFor: () => null,
   author: null, isEarner: () => false, settles: () => false, may: () => true, rule: () => null, due: () => null, occurrenceId: () => new Uint8Array(16),
+  statementId: (a: Uint8Array, d: string) => Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? a[0] : i === 1 ? +d.slice(5, 7) : 0)),
 };
 const check = (type: string, action: string, payload: Fields, existing: Existing = none, rules = RULES_VERSION) =>
   contentProblem(WS, type, type === "workspace" ? WS : ID, action, payload, existing, rules, NO_CONTEXT);
@@ -97,6 +98,7 @@ const ACCOUNTS = new Map<number, { fields: Fields; deleted: boolean }>([
   [4, { fields: { ...account, name: "Old savings", opening: 0, closed: true }, deleted: false }],
   [5, { fields: account, deleted: true }],
   [24, { fields: { ...account, name: "Home card", type: "card", opening: 0 }, deleted: false }],
+  [40, { fields: { ...account, name: "Credit card", type: "card", opening: 0, statement_day: 15, due_day: 5 }, deleted: false }],
   [25, { fields: { ...account, name: "Car loan", type: "loan_taken", opening: -60000000, principal: 60000000, first_emi: "2026-01-05", terms: [{}] }, deleted: false }],
   [26, { fields: { ...account, name: "Cousin", type: "loan_given", opening: 6000000, lent_to: "Cousin", principal: 6000000, first_emi: "2026-01-10", terms: [{}] }, deleted: false }],
   [27, { fields: { ...account, name: "Bike loan", type: "loan_taken", opening: -20000000, principal: 20000000, terms: [] }, deleted: false }],
@@ -134,6 +136,7 @@ function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = H
     may: () => true,
     rule: () => null,
     due: () => null,
+    statementId: (a: Uint8Array, d: string) => Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? a[0] : i === 1 ? +d.slice(5, 7) : 0)),
     occurrenceId: (r: Uint8Array, d: string, t: string) => Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? r[0] : i === 1 ? +d.slice(8, 10) : i === 2 ? (t === "due" ? 1 : 0) : 0)),
   };
 }
@@ -1073,4 +1076,40 @@ test("reminder settings (18): your time and the kinds turned off, on your person
   assert.equal(v3("workspace", "update", { remind_off: [] }, personal, ctx(), 18, WS), null, "all back on");
   assert.equal(v3("workspace", "update", { remind_at: "07:30" }, personal, ctx(), 17, WS), "bad_field", "an older app's");
   assert.equal(v3("workspace", "update", { remind_at: "07:30" }, whole({ name: "Home", currency: "INR" }), ctx(), 18, WS), "bad_field", "not a household's");
+});
+
+// --- version 19: cards' dates ---------------------------------------------------------------------------------
+
+test("a card's days (19): both or neither, only on a card", () => {
+  const card = { ...account, type: "card", opening: 0 };
+  assert.equal(check("account", "create", { ...card, statement_day: 15, due_day: 5 }), null);
+  assert.equal(check("account", "update", { statement_day: 31, due_day: 30 }, { ...there, fields: card }), null);
+  assert.equal(check("account", "create", { ...card, statement_day: 15 }), "missing_field");
+  assert.equal(check("account", "create", { ...card, statement_day: 0, due_day: 5 }), "bad_field");
+  assert.equal(check("account", "create", { ...card, statement_day: 32, due_day: 5 }), "bad_field");
+  assert.equal(check("account", "create", { ...account, statement_day: 15, due_day: 5 }), "bad_field", "not on savings");
+  assert.equal(check("account", "update", { type: "savings" }, { ...there, fields: { ...card, statement_day: 15, due_day: 5 } }), "bad_field", "a card with days stays a card");
+  assert.equal(check("account", "create", { ...card, statement_day: 15, due_day: 5 }, none, 18), "bad_field", "an older app's");
+});
+
+test("a card's statement (19, 2b): one per card and statement date, its minimum typed (0: none)", () => {
+  const CARD = new Uint8Array(16).fill(40);
+  const id = (date: string) => Buffer.from(Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? 40 : i === 1 ? +date.slice(5, 7) : 0))).toString("hex");
+  const st = (date: string, more: Fields = {}) => ({ account: CARD, date, minimum: 120000, ...more });
+  assert.equal(v3("statement", "create", st("2026-12-15"), none, ctx(), 19, id("2026-12-15")), null);
+  assert.equal(v3("statement", "create", st("2026-12-15", { minimum: 0 }), none, ctx(), 19, id("2026-12-15")), null, "none typed");
+  assert.equal(v3("statement", "create", st("2026-12-15"), none, ctx(), 19, ID), "wrong_entity_id");
+  assert.equal(v3("statement", "create", st("2026-12-14"), none, ctx(), 19, id("2026-12-14")), "not_due", "not its statement day");
+  assert.equal(v3("statement", "create", { ...st("2026-12-15"), account: acct(24) }, none, ctx(), 19, id("2026-12-15")), "bad_field", "a card without days");
+  assert.equal(v3("statement", "create", { ...st("2026-12-15"), account: SAV }, none, ctx(), 19, id("2026-12-15")), "bad_field");
+  assert.equal(v3("statement", "update", { minimum: 150000 }, { ...there, fields: st("2026-12-15") }, ctx(), 19, id("2026-12-15")), null, "typed again");
+  assert.equal(v3("statement", "update", { date: "2027-01-15" }, { ...there, fields: st("2026-12-15") }, ctx(), 19, id("2026-12-15")), "fixed_field");
+  assert.equal(v3("statement", "delete", {}, { ...there, fields: st("2026-12-15") }, ctx(), 19, id("2026-12-15")), "not_deletable");
+  assert.equal(v3("statement", "create", st("2026-12-15"), none, ctx(), 18, id("2026-12-15")), "unknown_entity_type");
+});
+
+test("reminder kinds (19): cards' can be turned off from version 19", () => {
+  const personal = whole({ currency: "INR" });
+  assert.equal(v3("workspace", "update", { remind_off: ["card"] }, personal, ctx(), 19, WS), null);
+  assert.equal(v3("workspace", "update", { remind_off: ["card"] }, personal, ctx(), 18, WS), "bad_field");
 });

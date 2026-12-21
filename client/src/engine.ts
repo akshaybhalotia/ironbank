@@ -16,6 +16,7 @@ import { handing, shareMonths, type ShareHead, type ShareMonth } from "./home.ts
 import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerHead } from "./stickers.ts";
 import { QUEUE_DAYS, dates, prevDay, releaseAt, shift } from "./repeat.ts";
 import { plan, type Loan } from "./loan.ts";
+import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
 import { headInMain, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, type Flow, type HeadDef, type IncomeHead } from "./months.ts";
 
 const { sodium } = wire;
@@ -1245,8 +1246,35 @@ export class Engine {
         id: k, ...a, closed: a.closed === true, closedAt, side, balance: (a.opening as number) + (moved.get(k) ?? 0), hasEntries: moved.has(k),
         balancedOn: r.balancedOn, balancedSeq: r.balancedSeq, changedSince: r.changedSince, corrections: r.corrections,
         ...(LOAN_TYPES.includes(a.type as string) ? { emiDues: emis.filter((e) => wire.equal(e.loan as Bytes, id) && e.due).map((e) => e.due as string) } : {}),
+        ...(a.type === "card" && a.statement_day !== undefined ? { card: this.cardStatus(ws, id, a, live) } : {}),
       };
     });
+  }
+
+  // A card's latest statement (step 4, part 5), worked out from what's recorded, never stored: what was owed at its day,
+  // what's been paid in since (transfers into it), what's left, the minimum typed from it, and when it's due. With its
+  // earlier statements, newest first (2b). Before its first statement, only when that is.
+  private cardStatus(ws: Workspace, id: Bytes, a: wire.Fields, live = ws.liveEntries(), today = localDay()): Json {
+    const days = a as unknown as CardDays;
+    const latest = statementOn(days, today);
+    if (latest < (a.opened as string)) return { next: statementsBetween(days, a.opened as string, statementAfter(days, a.opened as string))[0] };
+    const on = live.flatMap((e) => effects(e.type, e.fields).filter(([x]) => wire.equal(x, id)).map(([, n]) => ({ e, n })));
+    const owedAt = (day: string) => Math.max(0, -((a.opening as number) + on.filter((x) => (x.e.fields.date as string) <= day).reduce((s, x) => s + x.n, 0)));
+    const minimumOf = (day: string) => (ws.entity("statement", f.statementId(id, day))?.fields.minimum as number | undefined) || undefined;
+    const paid = on.filter((x) => x.e.type === "transfer" && x.n > 0 && (x.e.fields.date as string) > latest).reduce((s, x) => s + x.n, 0);
+    const owed = owedAt(latest);
+    const earlier = statementsBetween(days, a.opened as string, latest).reverse().slice(1, 12)
+      .map((day) => ({ date: day, owed: owedAt(day), minimum: minimumOf(day), due: dueFor(days, day) }));
+    return { statement: latest, owed, paid, left: Math.max(0, owed - paid), minimum: minimumOf(latest), due: dueFor(days, latest), next: statementAfter(days, latest), earlier };
+  }
+
+  // The minimum due as typed from a statement (2b), one record per card and statement date; 0 for none.
+  async setStatementMinimum(hex: string, accountId: string, date: string, minimum: number): Promise<void> {
+    const ws = await this.open(hex);
+    const account = wire.fromHex(accountId);
+    const id = f.statementId(account, date);
+    if (ws.existing("statement", id).exists) await this.write(hex, "statement", id, "update", { minimum });
+    else await this.write(hex, "statement", id, "create", { account, date, minimum });
   }
 
   // Where an account stands against the bank (build.md, Step 2: Reconciling), worked out each time, never stored.
@@ -2051,6 +2079,17 @@ export class Engine {
         }
       }
     }
+    // A card's statement, until paid, 3 days before and on its due day: in Home, to whoever may pay it (5b).
+    if (!home || rules.may(ws.state, this.userHex, "transfer", "create")) {
+      const live = ws.liveEntries();
+      for (const { id, fields: a } of ws.entities("account")) {
+        if (a.type !== "card" || a.statement_day === undefined || a.closed === true) continue;
+        const c = this.cardStatus(ws, id, a, live, today);
+        if (!c.left || c.due > horizon) continue;
+        add("card", id, c.due, addDays(c.due, -3), "before");
+        add("card", id, c.due, c.due, "day");
+      }
+    }
     return out;
   }
 
@@ -2099,6 +2138,16 @@ export class Engine {
       return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 ? `in ${n} days` : `on ${day}`;
     };
     const id = wire.fromHex(d.ref);
+    if (d.kind === "card") { // "Credit card is due in 3 days: ₹23,450.00, minimum ₹1,200.00" (11a), or that it's paid
+      const a = ws.entity("account", id);
+      const name = (a?.fields.name as string) ?? "A card";
+      if (!a || a.deleted || a.fields.statement_day === undefined) return { text: `${name}: no longer has a due date`, path: "/books" };
+      const c = this.cardStatus(ws, id, a.fields, undefined, today);
+      const money = (n: number) => formatAmount(n, a.fields.currency as string, a.fields.minor as number);
+      if (c.due !== d.due) return { text: `${name} was due ${d.due}`, path: `/books/${d.ref}` }; // a later statement since
+      if (!c.left) return { text: `${name}: paid`, path: `/books/${d.ref}` };
+      return { text: `${name} is due ${rel(d.due)}: ${money(c.left)}${c.minimum ? `, minimum ${money(c.minimum)}` : ""}`, path: `/books/${d.ref}` };
+    }
     if (d.kind === "emi") {
       const a = ws.entity("account", id)?.fields;
       const name = (a?.name as string) ?? "A loan";

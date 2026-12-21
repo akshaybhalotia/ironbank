@@ -1557,3 +1557,41 @@ test("reminders (step 4, part 4): your own, 60 days ahead; the day before, waiti
   const later = (await e.upcomingReminders(ws)).filter((r: any) => r.sendAt > Date.now() + 86_400_000);
   assert.ok(later.every((r: any) => new Date(r.sendAt).getHours() === 7 && new Date(r.sendAt).getMinutes() === 15), "at your time (10b)");
 });
+
+test("cards' dates (step 4, part 5): the statement, what's paid and left, the minimum typed, its reminders until paid, the switch", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  await e.setMainCurrency(ws, "INR");
+  const day = (n: number) => localDay(new Date(Date.now() + n * 86_400_000));
+  const [stDay, dueDay] = [+day(-2).slice(8, 10), +day(10).slice(8, 10)];
+  const joint = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 5000000, opened: day(-40) });
+  const card = await e.addAccount(ws, { name: "Credit card", type: "card", currency: "INR", opening: -500000, opened: day(-40), statement_day: stDay, due_day: dueDay });
+  await e.addEntry(ws, "transfer", { from: card, to: joint, amount: 200000, date: day(-5) }); // cash from the card, before the statement
+  await e.addEntry(ws, "transfer", { from: card, to: joint, amount: 100000, date: day(-1) }); // after it: the next statement's
+  await e.setStatementMinimum(ws, card, day(-2), 50000);
+  const status = async () => (await e.accounts(ws)).find((a: any) => a.id === card)!.card;
+  let c = await status();
+  assert.deepEqual([c.statement, c.owed, c.paid, c.left, c.minimum, c.due], [day(-2), 700000, 0, 700000, 50000, day(10)]);
+  assert.equal(c.earlier.length, 1, "the one before, since it was opened");
+  await assert.rejects(e.setStatementMinimum(ws, card, day(-3), 50000), /not_due/, "only on a statement day");
+
+  await e.syncAll();
+  const cards = async () => (await e.upcomingReminders(ws)).filter((r: any) => r.kind === "card" && r.sendAt > Date.now());
+  assert.equal((await cards()).length, 2, "3 days before and on the day");
+  assert.equal((await cards())[0].text, "Credit card is due in 10 days: ₹7,000.00, minimum ₹500.00");
+
+  await e.setReminderPrefs({ off: ["card"] });
+  await e.syncAll();
+  assert.equal((await cards()).length, 0, "turned off");
+  await e.setReminderPrefs({ off: [] });
+  await e.syncAll();
+  assert.equal((await cards()).length, 2, "back on");
+
+  await e.addEntry(ws, "transfer", { from: joint, to: card, amount: 300000, date: day(0) }); // part of it
+  c = await status();
+  assert.deepEqual([c.paid, c.left], [300000, 400000]);
+  await e.addEntry(ws, "transfer", { from: joint, to: card, amount: 400000, date: day(0) }); // the rest
+  assert.equal((await status()).left, 0);
+  await e.syncAll();
+  assert.equal((await cards()).length, 0, "withdrawn once paid");
+});
