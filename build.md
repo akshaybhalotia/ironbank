@@ -1432,3 +1432,17 @@ Asked in its checklist on 2026-12-21. Answers 2a, 3a, 4a, 5a, 6a, 9a and 10a as 
   - **The test server runs no scheduler,** so the engine test checks what's queued and the catch-up path rather than a release; the release worker has its own server tests.
 
 **Verified (locally, in capped containers):** the typecheck of the app; lint; 198 unit tests, among them the new rules, occurrences against their rules and the dates; the server's 104 tests and both sides against the rule vectors (17 scenarios, 198 entries). The engine and browser tests need the server, so they run in CI.
+
+### PR 4: reminders (as built)
+
+Asked in its checklist on 2026-12-21. Answers 1a, 3a, 4a, 5a, 6a and 8a as recommended. 2b: reminders go 60 days ahead, as recurring entries are queued, and the server's hourly limit no longer applies to reminders you send yourself. 7b: a reminder whose time has passed when it's written is sent at once. 9b: the card reminder, switch included, comes entirely with PR 5.
+
+- **Content rules version 18** (`client/src/content.ts`, protocol.md): `remind_at` and `remind_off` on your personal workspace's record, so your time and switches reach every device you have and nobody else.
+- **Server:** a reminder you send yourself skips the 30-an-hour limit; at most 2,000 may wait unsent per member instead (`too_many_reminders`).
+- **Engine:** on every sync, for each workspace, the reminders you should get in the next 60 days: waiting for you (a rule that asks first, on its day), the day before (one that posts by itself; in a household only for rules you set up), and EMIs due (a loan with a schedule that no repeating EMI pays, 3 days before and on the day; in a household only for earners). Each is sealed to yourself under an ID derived from what it's about, so it's sent once, again only if its time moves, and withdrawn when it's no longer due. A local table keeps what was sent. The device that opens one writes its words from its own copy as things stand then, and one whose time has come goes into Notifications, opening the Log, the rule's page or the loan's page.
+- **Screens,** as in "Agreed in step 4, part 4": Settings gains Reminders, with the time and a switch each for Waiting for you, The day before and EMIs due; the notification's words.
+- **Found while building:**
+  - **A reminder goes into Notifications** when its time has come and the app syncs, as well as when the push is opened, so it's there even with notifications off on that device.
+  - **The service worker**, with no ironbank tab open, still shows the general line, as for any sealed alert: only an open tab holds the keys to write the words.
+
+**Verified (locally, in capped containers):** the typecheck of the app; lint; 199 unit tests, among them the new settings fields; the server's 111 tests, among them reminders to yourself by count. The engine and browser tests need the server, so they run in CI.
