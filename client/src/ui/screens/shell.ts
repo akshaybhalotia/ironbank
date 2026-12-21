@@ -89,7 +89,7 @@ export function shell(app: App): TemplateResult {
       <header class="topbar">${switcher(app, false)}<span class="end">
         <a class="badge bell" href="/notifications" aria-label=${app.unread ? `Notifications, ${app.unread} unread` : "Notifications"}><ib-icon name="bell"></ib-icon>${app.unread ? html`<i></i>` : nothing}</a>
         ${app.online && !app.checking ? html`<span class="badge" title="End-to-end encrypted"><ib-icon name="lock"></ib-icon></span>` : html`<span class="dim">${status}</span>`}</span></header>
-      <main class="content"><div class="inner">${asked ?? html`${notices(app)}${screen.render(app)}`}</div></main>
+      <main class="content" aria-busy=${app.busy || app.waiting > 0 ? "true" : "false"}><div class="inner">${asked ?? html`${notices(app)}${screen.render(app)}`}</div></main>
       ${asked ? nothing : html`<nav class="tabs" aria-label="Screens">${TABS.map(([path, label, icon]) => html`<a href=${path} aria-current=${isCurrent(path) ?? nothing}><ib-icon name=${icon}></ib-icon>${label}</a>`)}</nav>`}
     </div>
   </div>`;
