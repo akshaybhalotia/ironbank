@@ -1,5 +1,6 @@
 // Settings: the workspace, appearance, this device, signing in, keeping data safe, and signing out.
 import { html, nothing, type TemplateResult } from "lit";
+import { live } from "lit/directives/live.js";
 import type { App } from "../app.ts";
 import { ACCENTS, DEFAULT_ACCENT } from "../colours.ts";
 import { call, copyText, day, deviceName, deviceWord, error, type Json, loadOnce, saved } from "../util.ts";
@@ -16,6 +17,18 @@ const REMINDER_KINDS: [kind: string, label: string, help: string][] = [
   ["day_before", "The day before", "An entry that posts by itself, the day before it does."],
   ["emi", "EMIs due", "3 days before and on the day, for a loan no repeating EMI pays."],
 ];
+
+// A setting waits for any action still running, rather than being dropped by app.run while it's busy.
+async function save(app: App, fn: () => Promise<unknown>): Promise<boolean> {
+  app.waiting++;
+  app.requestUpdate();
+  try {
+    while (app.busy) await new Promise((r) => setTimeout(r, 50));
+  } finally {
+    app.waiting--;
+  }
+  return app.run(fn);
+}
 
 // Theme and accent are per device, kept in this browser.
 export function applyAppearance(): void {
@@ -38,12 +51,20 @@ export function settings(app: App): TemplateResult {
     void pushState().then((p) => { v.push = p; app.requestUpdate(); });
     void call("passkeys").then((p) => { v.passkeys = p; app.requestUpdate(); }, () => {});
     void call("stickersOn").then((on) => { v.stickersOn = on; app.requestUpdate(); }, () => {});
-    void call("reminderPrefs").then((r) => { v.remind = r; app.requestUpdate(); }, () => {});
+    void call("reminderPrefs").then((r) => { v.remind = { ...r, ...v.remindUnsaved }; app.requestUpdate(); }, () => {});
   });
   // Reminders (step 4, part 4): your time and a switch per kind, on your personal workspace's record (4a), so on every device.
-  const setRemind = async (p: Json) => {
-    if (!(await app.run(async () => { await call("setReminderPrefs", p); }))) { v.loaded = null; return; } // put back as saved
+  // Shown at once and kept over reloads until saved; each save sends all of them as they are by its turn.
+  // A refused one reloads what's saved, and live puts the controls back.
+  const setRemind = async (change: (r: { at: string; off: string[] }) => Json) => {
+    const p = change(v.remind);
+    v.remindUnsaved = { ...v.remindUnsaved, ...p };
     v.remind = { ...v.remind, ...p };
+    v.remindSaves = (v.remindSaves ?? 0) + 1;
+    app.requestUpdate();
+    const ok = await save(app, () => call("setReminderPrefs", { at: v.remind.at, off: v.remind.off }));
+    if (--v.remindSaves === 0 || !ok) v.remindUnsaved = undefined;
+    if (!ok) v.loaded = null;
     app.requestUpdate();
   };
   const remind = v.remind as { at: string; off: string[] } | undefined;
@@ -51,7 +72,7 @@ export function settings(app: App): TemplateResult {
   // Shown as saved only once it is: a refused or skipped write puts the switch back.
   const setStickers = async (box: HTMLInputElement) => {
     const on = box.checked;
-    if (!(await app.run(async () => { await call("setStickers", on); v.stickersOn = on; }))) box.checked = !!v.stickersOn;
+    if (!(await save(app, async () => { await call("setStickers", on); v.stickersOn = on; }))) box.checked = !!v.stickersOn;
   };
   return html`<h1 class="title">Settings</h1>
     ${w?.kind === "household" ? html`<p class="day">${wsName(w)}</p>
@@ -74,11 +95,11 @@ export function settings(app: App): TemplateResult {
     </div>
     ${remind ? html`<p class="day">Reminders</p>
     <div class="group">
-      <label class="field"><span>Time</span><input type="time" aria-label="Reminder time" .value=${remind.at} ?disabled=${!app.online}
-        @change=${(e: Event) => { const at = (e.target as HTMLInputElement).value; if (/^\d\d:\d\d$/.test(at)) void setRemind({ at }); }}></label>
+      <label class="field"><span>Time</span><input type="time" aria-label="Reminder time" .value=${live(remind.at)} ?disabled=${!app.online}
+        @change=${(e: Event) => { const at = (e.target as HTMLInputElement).value; if (/^\d\d:\d\d$/.test(at)) void setRemind(() => ({ at })); }}></label>
       ${REMINDER_KINDS.map(([k, label, help]) => html`<div class="field"><label class="field switch"><span>${label}</span><input type="checkbox" role="switch" aria-label=${label}
-          .checked=${!remind.off.includes(k)} ?disabled=${!app.online}
-          @change=${(e: Event) => void setRemind({ off: (e.target as HTMLInputElement).checked ? remind.off.filter((x) => x !== k) : [...remind.off, k] })}></label>
+          .checked=${live(!remind.off.includes(k))} ?disabled=${!app.online}
+          @change=${(e: Event) => { const on = (e.target as HTMLInputElement).checked; void setRemind((r) => ({ off: on ? r.off.filter((x) => x !== k) : [...new Set([...r.off, k])] })); }}></label>
         <p class="help">${help}</p></div>`)}
     </div>
     <p class="help">The same on all your devices. Notifications must be on for this ${deviceWord()} to get them.</p>` : nothing}

@@ -26,6 +26,7 @@ export class App extends LitElement {
   view: Json = {};
   error = "";
   busy = false;
+  waiting = 0; // settings saves waiting for busy to clear
   sheet: (() => TemplateResult) | null = null;
   signedOutBecause: "" | "expired" | "revoked" = "";
   keysReplaced = false; // locked while open: another device replaced the account's keys

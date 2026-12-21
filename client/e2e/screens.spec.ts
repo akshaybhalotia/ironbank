@@ -233,8 +233,9 @@ test("reminders: the time and a kind turned off in Settings, kept after a reload
   await time.dispatchEvent("change");
   const before = page.getByRole("switch", { name: "The day before" });
   await expect(before).toBeChecked();
-  await before.uncheck();
+  await before.uncheck(); // while the time may still be saving: it waits its turn
   await expect(before).not.toBeChecked();
+  await expect(page.locator("main")).toHaveAttribute("aria-busy", "false", { timeout: 30_000 }); // both saved
   await page.reload();
   await expect(page.getByLabel("Reminder time")).toHaveValue("07:30", { timeout: 30_000 });
   await expect(page.getByRole("switch", { name: "The day before" })).not.toBeChecked();
@@ -1455,6 +1456,7 @@ test("stickers: First entry by the Log's title and on its row; switched off in S
   await expect(sw).toBeChecked();
   await sw.uncheck({ force: true });
   await expect(sw).not.toBeChecked();
+  await expect(page.locator("main")).toHaveAttribute("aria-busy", "false", { timeout: 30_000 });
   await page.goto("/");
   await expect(page.locator(".log-row", { hasText: "First shop" })).toBeVisible();
   await expect(page.locator(".sticker")).toHaveCount(0);
