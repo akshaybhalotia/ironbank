@@ -247,6 +247,7 @@ The gallery shows each in every state, with its HTML.
 - **Waiting on someone else:** say who has to do what, and that it's fine to close the app.
 - **A workspace that's off** (can't be verified, needs a newer app, gone from the server): its row says so in the workspace list, and its screen explains. The others carry on.
 - **Small notices** at the top of a screen: one or two at a time, newest first.
+- **Repeats:** a switch under When on Add; on, it shows Every (a number and a unit), the month's last day when the date is one, On a weekend, and Ask me first, with a line saying it back ("Every month on the 13th, from 13 Jan"). What waits for a yes is a card at the top of the Log, on the accent's soft colour, with Confirm and Skip.
 - **Between members:** on a household's Books, one line per pair and currency on the accent's soft colour ("You owe Partner ₹1,250.00", with Settle up), then its debts and settlings as Log rows, oldest first; a settled debt carries a small Settled stamp. A pair at zero says it's square on a neutral line.
 - **History:** a record's changes on a screen of their own, oldest first, as Log rows: what changed ("Amount ₹340.00 → ₹430.00"), then who and when. Opened by "History" beside who added it, or from a delete's row in the Log. A deleted record's history ends with what Restore brings back, then Restore.
 

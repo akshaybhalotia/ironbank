@@ -549,6 +549,14 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **Restoring** covers `debt` and `settle` too.
 - **Worked out on the device, never written:** what each pair owes in each currency. Debts and settlings go oldest first (date, then log order); each first clears what the other person still owes, oldest first, and the rest stays open; a debt nothing is left of is Settled.
 
+**Content rules version 17 (2026-12-21)** adds recurring entries, step 4's third part.
+- **A new type, `rule`:** what it posts (`kind`: spend, income, transfer or EMI, and `entry`, the entry's fields without its date), how often (`every` 1 to 999 `unit`s: days, weeks, months or years, from `start`; the 29th to 31st fall on a shorter month's last day, or `last_day` keeps to it), `weekends` (keep, the Friday before, or the Monday after), `ask` (waits for a yes), `tz` (when its day starts), optional `once` (one-offs by date: skipped, or with other amounts, day or note), `ends` (no date on or after it), `failed` (the date and code that stopped it) and `follows` (the rule it carries on from). What it posts and how often are fixed: a change from now on ends the rule and starts another that follows it. On create, `entry` must be a valid new entry of its kind dated `start`. An EMI rule asks first, follows its loan's schedule rather than every and unit, and names only the loan, account, budget head, whose and note.
+- **Who:** the control rules let `rule` and `due` through for anyone whose role may add a spend, income, transfer or EMI (a mirror of the server's check); the content rules then refuse an author whose role may not add the rule's kind (`not_allowed`).
+- **An occurrence** is an entry carrying `rule` and `rule_due` (the date before any weekend move), both fixed. On create its ID must be the one derived from the two (`wrong_entity_id`); its rule must be live (`no_rule`) and make that date (`not_due`) without it being skipped (`skipped`); and its fields must be exactly what the rule posts that day, with that date's one-off (`not_as_rule`). For a rule that asks first, the fields are whatever was confirmed, once its `due` exists and isn't skipped, or on the rule's first date. An EMI's `due` equals its `rule_due`.
+- **A new type, `due`:** `rule` and `rule_due`, fixed, under the ID derived from the two with its own tag; only for a rule that asks first and makes that date. `skipped` may be set, never unset. Not deletable.
+- **IDs** are the first 16 bytes of BLAKE2b over the rule's ID and "entry:" or "due:" with the date, so two copies of an occurrence are one record, the second ignored.
+- **Restoring** covers `rule` too.
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**
@@ -628,10 +636,12 @@ Edit history comes straight from the log: every valid change to an entity, in `s
 - **The server holds them** in a queue. At `release_at` it gives each one its `seq` and appends it to the log, as if it had just arrived.
 - **IDs:** each occurrence's `entity_id` is derived from the rule ID and the due date. Its `change_id` is new, as for any change. If a device posts the occurrence first, while offline, the released copy is a `create` for an entity that already exists, and devices ignore it.
 - **Queued changes have no `device_seq`**, so withdrawn or not-yet-released ones never look like gaps.
-- **Editing or deleting the rule** withdraws its queued items and queues new ones. Today a withdrawal is a plain request to the server, which could still release a withdrawn item. A signed withdrawal, which every device checks, comes with the recurring-entries client.
+- **Editing or deleting the rule** withdraws its queued items and queues new ones. A withdrawal is a plain request, and the server could still release a withdrawn item; it counts for nothing, since every device accepts an occurrence only if its rule, as it stands when the occurrence lands, still makes that date with those fields (content rules version 17). No signed withdrawal is needed.
 - **At most 1,000 waiting** per member and workspace; more is refused (429, `too_many_queued`). Each run releases up to 50 per workspace, so one workspace can't hold up the others; a workspace whose log fails the server's own check is left out for an hour (since 2026-12-20).
 - **Checking happens at release,** like any other change. A revoked device's queued items are dropped by the server. Any occurrence that turns out invalid at release (for example, its author had left) is ignored by every device. In both cases the next earner's device to sync queues them again under its own name, with new change IDs and the same entity IDs. When a member leaves, the rotation rewrites their queued items before release (D5).
-- **"Confirm first" rules** release a pending item, which a member confirms with a normal change.
+- **"Ask first" rules** release a `due` record on the day, not the entry, so no balance moves until a member confirms it with a normal change under the occurrence's ID, or skips it.
+- **Who queues** (since version 17): every device whose member may add that kind of entry, on every sync, the next 60 days, each at 00:05 on its day in the rule's time zone. A queued copy written before the rule's last change is withdrawn by its author's device, or an earner's, and queued again. A date gone by with nothing posted is written then by the first such device to sync, if it's still valid; if not, that device stops the rule, saying which date and why.
+- **Alerts** a queued occurrence owes a member (a spend from their card) are sealed when it's queued and sent on its day, under IDs derived from its change, so withdrawing the change withdraws them.
 
 ---
 
