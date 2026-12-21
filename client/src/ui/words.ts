@@ -203,6 +203,8 @@ export function noteRow(n: Json, household: string): NoteRow {
         head: y.head ?? undefined, side: y.side, other: y.other ?? undefined });
       return { what, meta: `${n.entry?.date ? `${isoDay(n.entry.date)}. ` : ""}In ${household}`, path: `/books/${y.id}`, label: "Books", personal: true };
     }
+    case "reminder": // your own, in words from your copy as it is now (step 4, part 4; 3a)
+      return { what: n.text ?? "A reminder", meta: `In ${household}.`, path: n.path ?? "/", label: "Open" };
     case "debt": // a debt or settling that names you (step 4, part 2; 9a)
       return { what: n.text ?? `${n.byName ?? "Someone"} recorded a debt with you`, meta: `In ${household}.`, path: "/books", label: "Books" };
     case "server-problem":

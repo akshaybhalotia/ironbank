@@ -9,7 +9,7 @@ import { afterChoice, monthStart, namedStart, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 17;
+export const RULES_VERSION = 18;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -157,6 +157,8 @@ type EntityRule = {
 export const ENTRY_TYPES = ["transfer", "income", "correction", "moved", "spend", "refund", "emi"];
 export const ALERTED_ENTRY_TYPES = ["transfer", "income", "spend", "refund", "emi"];
 // Version 15: what a `restore` can bring back once deleted (step 4, part 1).
+// Version 18: the reminders each person can turn off (step 4, part 4); cards come with their dates.
+export const REMIND_KINDS = ["waiting", "day_before", "emi"];
 export const RESTORABLE = ["transfer", "income", "spend", "refund", "emi", "head", "group", "debt", "settle", "rule"]; // debts: 16; rules: 17
 
 // The accounts an entry touches, and what it adds to each.
@@ -433,6 +435,9 @@ const ENTITIES: Record<string, EntityRule> = {
       ratio: { rule: ratio, since: 7, optional: true },
       expected: { rule: expected, since: 8, optional: true },
       stickers: { rule: bool, since: 13, optional: true }, // the user's, on all their devices: only in their personal workspace
+      // Version 18: when your reminders come, and the kinds you've turned off; yours, so only in your personal workspace.
+      remind_at: { rule: (v) => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v), since: 18, optional: true },
+      remind_off: { rule: (v) => Array.isArray(v) && v.every((k) => REMIND_KINDS.includes(k as string)) && new Set(v).size === v.length, since: 18, optional: true },
     },
     deletable: false,
     entityIdIs: "workspace",
@@ -440,7 +445,7 @@ const ENTITIES: Record<string, EntityRule> = {
     // currency stays once set, and expected income is set once, from a month's first day, once the month's day and currency are.
     check: (w, was, _id, ctx, sent, rules) => {
       if (!w) return null;
-      if ("stickers" in sent && w.name !== undefined) return "bad_field";
+      if (["stickers", "remind_at", "remind_off"].some((k) => k in sent) && w.name !== undefined) return "bad_field";
       if (rules >= 8 && "currency" in sent && was?.currency !== undefined && sent.currency !== was.currency) return "already_set";
       if ("expected" in sent) {
         const [before, now] = [(was?.expected ?? []) as Fields[], w.expected as Fields[]];

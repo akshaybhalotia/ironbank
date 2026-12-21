@@ -125,6 +125,8 @@ export const DEVICE_SCHEMA = [
      workspace_id blob not null, import_id blob not null, n integer not null, entity_type text not null, entity_id blob not null,
      action text not null, payload blob not null, primary key (workspace_id, import_id, n)
    );`,
+  // Your own reminders this device has sent (step 4, PR 4): sent again only if moved, withdrawn once no longer due.
+  `create table reminders_sent (id text primary key, workspace_id blob not null, send_at integer not null, data text not null);`,
 ];
 
 export const WORKSPACE_SCHEMA = [

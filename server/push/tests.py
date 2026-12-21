@@ -52,9 +52,16 @@ class PushTests(TestCase):
         )
 
     def test_at_most_thirty_an_hour_from_one_sender(self):
+        other = self.outsider.user_id  # refused as not a member, but counted first
         with mock.patch("push.views.MAX_REMINDERS_AN_HOUR", 2):
-            codes = [self.reminder(self.c, self.owner.user_id, timezone.now()).status_code for _ in range(3)]
-        self.assertEqual(codes, [200, 200, 429])
+            codes = [self.reminder(self.c, other, timezone.now()).status_code for _ in range(3)]
+        self.assertEqual(codes, [403, 403, 429])
+
+    def test_reminders_to_yourself_are_not_limited_by_the_hour_but_by_how_many_wait(self):
+        with mock.patch("push.views.MAX_REMINDERS_AN_HOUR", 2), mock.patch("push.views.MAX_OWN_WAITING", 4):
+            codes = [self.reminder(self.c, self.owner.user_id, timezone.now() + timedelta(days=1)).status_code for _ in range(5)]
+        self.assertEqual(codes, [200, 200, 200, 200, 429])
+        self.assertEqual(Reminder.objects.count(), 4, "the fifth isn't kept")
 
     def test_only_members_of_the_workspace(self):
         r = self.reminder(self.c, self.outsider.user_id, timezone.now())

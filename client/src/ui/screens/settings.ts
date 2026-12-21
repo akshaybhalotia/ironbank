@@ -11,6 +11,12 @@ import { codeGroups, wsName } from "../words.ts";
 import { may } from "./entries.ts";
 import { NAME_MAX } from "../../content.ts";
 
+const REMINDER_KINDS: [kind: string, label: string, help: string][] = [
+  ["waiting", "Waiting for you", "On its day, an entry that asks first."],
+  ["day_before", "The day before", "An entry that posts by itself, the day before it does."],
+  ["emi", "EMIs due", "3 days before and on the day, for a loan no repeating EMI pays."],
+];
+
 // Theme and accent are per device, kept in this browser.
 export function applyAppearance(): void {
   const root = document.documentElement;
@@ -32,7 +38,15 @@ export function settings(app: App): TemplateResult {
     void pushState().then((p) => { v.push = p; app.requestUpdate(); });
     void call("passkeys").then((p) => { v.passkeys = p; app.requestUpdate(); }, () => {});
     void call("stickersOn").then((on) => { v.stickersOn = on; app.requestUpdate(); }, () => {});
+    void call("reminderPrefs").then((r) => { v.remind = r; app.requestUpdate(); }, () => {});
   });
+  // Reminders (step 4, part 4): your time and a switch per kind, on your personal workspace's record (4a), so on every device.
+  const setRemind = async (p: Json) => {
+    if (!(await app.run(async () => { await call("setReminderPrefs", p); }))) { v.loaded = null; return; } // put back as saved
+    v.remind = { ...v.remind, ...p };
+    app.requestUpdate();
+  };
+  const remind = v.remind as { at: string; off: string[] } | undefined;
   // The user's, on their personal workspace's record, so it reaches all their devices (1a).
   // Shown as saved only once it is: a refused or skipped write puts the switch back.
   const setStickers = async (box: HTMLInputElement) => {
@@ -58,6 +72,16 @@ export function settings(app: App): TemplateResult {
       ${v.stickersOn === undefined ? nothing : html`<div class="field"><label class="field switch"><span>Stickers</span><input type="checkbox" role="switch" .checked=${v.stickersOn} @change=${(e: Event) => void setStickers(e.target as HTMLInputElement)}><i></i></label>
         <p class="help">Small celebrations, like On track and Goal reached. Stamps such as Balanced and Over stay either way.</p></div>`}
     </div>
+    ${remind ? html`<p class="day">Reminders</p>
+    <div class="group">
+      <label class="field"><span>Time</span><input type="time" aria-label="Reminder time" .value=${remind.at} ?disabled=${!app.online}
+        @change=${(e: Event) => { const at = (e.target as HTMLInputElement).value; if (/^\d\d:\d\d$/.test(at)) void setRemind({ at }); }}></label>
+      ${REMINDER_KINDS.map(([k, label, help]) => html`<div class="field"><label class="field switch"><span>${label}</span><input type="checkbox" role="switch" aria-label=${label}
+          .checked=${!remind.off.includes(k)} ?disabled=${!app.online}
+          @change=${(e: Event) => void setRemind({ off: (e.target as HTMLInputElement).checked ? remind.off.filter((x) => x !== k) : [...remind.off, k] })}></label>
+        <p class="help">${help}</p></div>`)}
+    </div>
+    <p class="help">The same on all your devices. Notifications must be on for this ${deviceWord()} to get them.</p>` : nothing}
     <p class="day">This ${deviceWord()}</p>
     <div class="group">
       <div class="kv"><span>App lock</span><a class="link" href="/settings/lock">${saved.get("lock") ? "On" : "Off"}</a></div>
