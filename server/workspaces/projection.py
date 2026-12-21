@@ -21,6 +21,7 @@ ROLE_PRESETS = {
     ),
     "earner": frozenset({"*"}),
 }
+REPEATS = ("spend", "income", "transfer", "emi")  # entries a recurring rule can make (content rules version 17)
 ACTIONS = ("create", "update", "delete", "restore")  # restore: content rules version 15, a deleted record back
 # Entry kinds whose author is told when someone else changes or deletes one (protocol.md, Push notifications). The
 # rule vectors carry it, so the app's list is checked against it.
@@ -90,6 +91,8 @@ class State:
 
     def may(self, user_id: bytes, entity_type: str, action: str) -> bool:
         s = self.scopes(user_id)
+        if entity_type in ("rule", "due"):  # recurring: for whoever may add an entry a rule makes (answer 2)
+            return "*" in s or any(f"{k}:create" in s for k in REPEATS)
         scope = "create" if action == "restore" else action  # whoever may add a record may restore it
         return "*" in s or f"{entity_type}:{scope}" in s
 

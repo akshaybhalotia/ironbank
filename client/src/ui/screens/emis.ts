@@ -11,9 +11,11 @@ import { emiSplit } from "../../loan.ts";
 import { loanOf, owedBefore, unrecorded } from "./loans.ts";
 import { may, meHex } from "./entries.ts";
 import { historyLink } from "./history.ts";
+import { newRepeat, repeatRows, saveRepeating } from "./repeat.ts";
 
-// opts.e: an EMI to edit; opts.due: the EMI to fill in; opts.transfer: an earlier transfer to turn into an EMI (10a).
-export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?: string; transfer?: Json } = {}): Promise<void> {
+// opts.e: an EMI to edit; opts.due: the EMI to fill in; opts.transfer: an earlier transfer to turn into an EMI (10a);
+// opts.confirm: the waiting occurrence of a rule this records (5a, 7b).
+export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?: string; transfer?: Json; confirm?: string } = {}): Promise<void> {
   const household = app.workspace?.kind === "household";
   const [b, own, entries, members] = await Promise.all([call("budget", app.current, localDay()), call("accounts", app.current) as Promise<Json[]>,
     call("accountEntries", app.current, loanId) as Promise<Json[]>, household ? (call("members", app.current) as Promise<Json[]>) : Promise.resolve([])])
@@ -50,6 +52,7 @@ export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?:
     app.requestUpdate();
   };
   const units = (x: unknown) => parseAmount(String(x), loan.minor);
+  const rep = newRepeat();
   // What's saved: the typed split, or the amount with its interest worked out (all of it interest when that's less).
   const split = (): { amount: number; principal: number } | null => {
     if (v.typed) {
@@ -102,6 +105,12 @@ export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?:
         const r = await call("emiFromTransfer", app.current, transfer.id, fields);
         if (r.deleted) app.closeSheet();
         else stillThere(app, transfer);
+      } else if (opts.confirm) {
+        await call("confirmDue", app.current, opts.confirm, fields);
+        app.closeSheet();
+      } else if (rep.on && l) {
+        await saveRepeating(app, "emi", fields, rep);
+        app.closeSheet();
       } else {
         await call("addEntry", app.current, "emi", fields);
         app.closeSheet();
@@ -135,6 +144,7 @@ export async function emiSheet(app: App, loanId: string, opts: { e?: Json; due?:
               html`<option value=${m.userId} ?selected=${m.userId === v.whose}>${m.me ? "Yours" : m.name ?? "A member"}</option>`)}</select></label>` : nothing}
               ${needsMain(loan.currency, main) ? html`<label class="field"><span>Interest, ${inMain(main).toLowerCase()}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")} placeholder=${formatAmount(0, main, minorUnits(main))}></label>` : nothing}`}
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
+          ${!e && !transfer && !opts.confirm && l && may(app, "rule") ? repeatRows(app, rep, v.due || v.date, { emi: true }) : nothing}
         </div>
         ${v.typed ? html`<div class="group">
             <label class="field"><span>Principal</span><input class="amt-in" inputmode="decimal" aria-label="Principal" .value=${v.principal} @input=${set("principal")} placeholder=${l ? "" : "From the lender's statement"}></label>

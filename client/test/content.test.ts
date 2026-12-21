@@ -14,7 +14,7 @@ const NO_CONTEXT: Context = {
   account: () => null, moved: () => 0, firstEntry: () => null, isMember: () => false, entry: () => null, member: () => null, members: () => [], workspace: () => null,
   group: () => null, head: () => null, headUsed: () => false, groupHasHeads: () => false, leftover: () => false,
   homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false, emiFor: () => null, importRec: () => null, columnsFor: () => null,
-  author: null, isEarner: () => false, settles: () => false,
+  author: null, isEarner: () => false, settles: () => false, may: () => true, rule: () => null, due: () => null, occurrenceId: () => new Uint8Array(16),
 };
 const check = (type: string, action: string, payload: Fields, existing: Existing = none, rules = RULES_VERSION) =>
   contentProblem(WS, type, type === "workspace" ? WS : ID, action, payload, existing, rules, NO_CONTEXT);
@@ -131,6 +131,10 @@ function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = H
     author: null,
     isEarner: () => false,
     settles: () => false,
+    may: () => true,
+    rule: () => null,
+    due: () => null,
+    occurrenceId: (r: Uint8Array, d: string, t: string) => Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? r[0] : i === 1 ? +d.slice(8, 10) : i === 2 ? (t === "due" ? 1 : 0) : 0)),
   };
 }
 // Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
@@ -992,4 +996,67 @@ test("a transfer a settling names (16) keeps its money and accounts until the se
   assert.equal(v3("transfer", "update", { amount: 1 }, whole(t), named, RULES_VERSION, "08".repeat(16)), "settles_debt");
   assert.equal(v3("transfer", "update", { note: "Paid back" }, whole(t), named, RULES_VERSION, "08".repeat(16)), null, "its note may change");
   assert.equal(v3("transfer", "delete", {}, whole(t), named, 15, "08".repeat(16)), "settles_debt", "whatever version the change carries");
+});
+
+// --- version 17: recurring rules, and what they make -------------------------------------------------------
+
+const hexOf = (b: Uint8Array) => Array.from(b, (x) => x.toString(16).padStart(2, "0")).join("");
+
+test("a rule (17): what it posts is a valid entry of its kind; how often is fixed; one-offs, its end and its zone change", () => {
+  const { date: _d, ...entry } = spend;
+  const r: Fields = { kind: "spend", entry, every: 1, unit: "m", start: "2027-01-13", weekends: "keep", ask: false, tz: "Asia/Kolkata" };
+  const viewer = { ...ctx(), author: ME, may: () => false };
+  assert.equal(v3("rule", "create", r), null);
+  assert.equal(v3("rule", "create", r, none, ctx(), 16), "unknown_entity_type");
+  assert.equal(v3("rule", "create", r, none, viewer), "not_allowed", "only whoever may add that kind (2a)");
+  assert.equal(v3("rule", "create", { ...r, kind: "refund" }), "bad_field", "refunds don't repeat");
+  assert.equal(v3("rule", "create", { ...r, entry: { ...entry, head: GONE_HEAD } }), "no_head", "checked as the entry it posts");
+  assert.equal(v3("rule", "create", { ...r, entry: { ...entry, import: acct(70) } }), "bad_field");
+  const { every: _e, ...noEvery } = r;
+  assert.equal(v3("rule", "create", noEvery), "missing_field");
+  assert.equal(v3("rule", "create", { ...r, unit: "w", last_day: true }), "bad_field", "the last day is for months and years");
+  const was = { ...there, fields: r };
+  assert.equal(v3("rule", "update", { every: 2 }, was), "fixed_field", "a change from now on is a new rule (answer 1)");
+  assert.equal(v3("rule", "update", { ends: "2027-03-01" }, was), null);
+  assert.equal(v3("rule", "update", { ends: "2026-12-01" }, was), "bad_field");
+  assert.equal(v3("rule", "update", { once: [{ due: "2027-02-13", skip: true }, { due: "2027-03-13", fields: { amount: 1 } }] }, was), null, "one-offs (4a)");
+  assert.equal(v3("rule", "update", { once: [{ due: "2027-02-14", skip: true }] }, was), "bad_field", "a date it doesn't make");
+  assert.equal(v3("rule", "update", { once: [{ due: "2027-02-13", fields: { head: FOOD } }] }, was), "bad_field", "only amounts, the day and the note");
+  const emi: Fields = { kind: "emi", entry: { loan: acct(25), account: SAV, head: GROCERIES }, start: "2026-02-05", weekends: "keep", ask: true, tz: "UTC" };
+  assert.equal(v3("rule", "create", emi), null);
+  assert.equal(v3("rule", "create", { ...emi, ask: false }), "bad_field", "an EMI rule asks first (7b)");
+  assert.equal(v3("rule", "create", { ...emi, entry: { loan: acct(27), account: SAV } }), "bad_field", "a loan with a schedule");
+});
+
+test("an occurrence (17): the entry its rule makes that day, under the ID from both; stale copies count for nothing (3a)", () => {
+  const { date: _d, ...entry } = spend;
+  const R = acct(80);
+  const rule: Fields = { kind: "spend", entry, every: 1, unit: "m", start: "2027-01-13", weekends: "after", ask: false, tz: "UTC" };
+  const base = ctx();
+  const c = (r: Fields | null, deleted = false, due: Fields | null = null) => ({ ...base, rule: (id: Uint8Array) => (r && id[0] === 80 ? { fields: r, deleted } : null), due: () => due });
+  const idFor = (due: string, tag = "entry") => base.occurrenceId(R, due, tag as never);
+  const occ = (due: string, day: string, extra: Fields = {}) => [{ ...spend, date: day, rule: R, rule_due: due, ...extra }, idFor(due)] as const;
+  const run = (o: readonly [Fields, Uint8Array], cx: Context, rules = RULES_VERSION) => v3("spend", "create", o[0], none, cx, rules, hexOf(o[1]));
+  assert.equal(run(occ("2027-02-13", "2027-02-15"), c(rule)), null, "a Saturday, moved to the Monday after");
+  assert.equal(run(occ("2027-02-13", "2027-02-13"), c(rule)), "not_as_rule");
+  assert.equal(run(occ("2027-02-13", "2027-02-15", { amount: 1 }), c(rule)), "not_as_rule");
+  assert.equal(run(occ("2027-02-14", "2027-02-15"), c(rule)), "not_due", "a date it doesn't make");
+  assert.equal(v3("spend", "create", occ("2027-02-13", "2027-02-15")[0], none, c(rule)), "wrong_entity_id", "only under its derived ID");
+  assert.equal(run(occ("2027-02-13", "2027-02-15"), c({ ...rule, ends: "2027-02-01" })), "not_due", "a stopped rule");
+  assert.equal(run(occ("2027-02-13", "2027-02-15"), c(rule, true)), "no_rule");
+  assert.equal(run(occ("2027-02-13", "2027-02-15"), c({ ...rule, once: [{ due: "2027-02-13", skip: true }] })), "skipped");
+  const changed = { ...rule, once: [{ due: "2027-02-13", fields: { amount: 99, date: "2027-02-12" } }] };
+  assert.equal(run(occ("2027-02-13", "2027-02-15"), c(changed)), "not_as_rule", "the copy queued before the one-off");
+  assert.equal(run(occ("2027-02-13", "2027-02-12", { amount: 99 }), c(changed)), null, "the one queued after it");
+  assert.equal(run(occ("2027-02-13", "2027-02-15"), c(rule), 16), "bad_field", "no such fields before 17");
+  const ask = { ...rule, ask: true };
+  assert.equal(run(occ("2027-02-13", "2027-02-15", { amount: 7 }), c(ask)), "not_due", "asked first: only once it's waiting");
+  assert.equal(run(occ("2027-02-13", "2027-02-15", { amount: 7 }), c(ask, false, { rule: R, rule_due: "2027-02-13" })), null, "with whatever was confirmed");
+  assert.equal(run(occ("2027-02-13", "2027-02-15"), c(ask, false, { rule: R, rule_due: "2027-02-13", skipped: true })), "skipped");
+  assert.equal(run(occ("2027-01-13", "2027-01-13", { amount: 7 }), c(ask)), null, "its first, added with the rule");
+  const due = { rule: R, rule_due: "2027-02-13" };
+  assert.equal(v3("due", "create", due, none, c(ask), RULES_VERSION, hexOf(idFor("2027-02-13", "due"))), null);
+  assert.equal(v3("due", "create", due, none, c(rule), RULES_VERSION, hexOf(idFor("2027-02-13", "due"))), "bad_field", "only for a rule that asks");
+  assert.equal(v3("due", "create", { ...due, rule_due: "2027-02-14" }, none, c(ask), RULES_VERSION, hexOf(idFor("2027-02-14", "due"))), "not_due");
+  assert.equal(v3("due", "update", { skipped: true }, { ...there, fields: due }, c(ask)), null);
 });

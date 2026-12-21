@@ -81,8 +81,13 @@ export function scopes(state: State, userId: string): Set<string> {
   return ROLE_PRESETS.get(m.role) ?? state.roles.get(m.role)?.scopes ?? new Set();
 }
 
+// Version 17: a recurring rule, and an occurrence waiting for a yes, are for whoever may add an entry a rule can make; the
+// content rules check the kind (answer 2).
+const REPEATS = ["spend", "income", "transfer", "emi"];
+
 export function may(state: State, userId: string, entityType: string, action: string): boolean {
   const s = scopes(state, userId);
+  if (entityType === "rule" || entityType === "due") return s.has("*") || REPEATS.some((k) => s.has(`${k}:create`));
   return s.has("*") || s.has(`${entityType}:${action === "restore" ? "create" : action}`); // whoever may add it may restore it
 }
 

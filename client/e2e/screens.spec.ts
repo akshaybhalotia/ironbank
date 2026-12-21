@@ -168,6 +168,59 @@ test("debts between members: Paid for someone, the debt on Home's Books, settled
   await expect(earner.locator(".log-row", { hasText: "Concert tickets" })).toContainText("You paid for");
 });
 
+test("repeating: a transfer that repeats every month, its next date in Repeating, its page, then stopped", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `repeat-${browserName}-${Date.now() % 1e7}`);
+  await page.goto("/books");
+  const dialog = page.locator("dialog");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  for (const [name, balance] of [["Joint savings", "1,20,000"], ["Cash in hand", "0"]]) {
+    if (name !== "Joint savings") {
+      await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+      await dialog.getByRole("button", { name: /^Account/ }).click();
+    }
+    await dialog.getByText(name === "Cash in hand" ? "Cash" : "Savings", { exact: true }).click();
+    await dialog.getByLabel("Name").fill(name);
+    await dialog.getByLabel("Balance on the day you start").fill(balance);
+    await dialog.getByRole("button", { name: "Add account" }).click();
+    await expect(dialog).toBeHidden();
+  }
+
+  await page.getByRole("button", { name: /^Add/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Transfer/ }).click();
+  await dialog.getByLabel("Amount", { exact: true }).fill("2,000");
+  await dialog.getByLabel("From").selectOption({ label: "Joint savings" });
+  await dialog.getByLabel("To").selectOption({ label: "Cash in hand" });
+  await dialog.getByLabel("Note").fill("Pocket money");
+  await dialog.getByRole("switch", { name: "Repeats" }).check();
+  await expect(dialog.getByText(/^Every month on the \d+(st|nd|rd|th)/)).toBeVisible();
+  await dialog.getByRole("button", { name: "Save transfer" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/");
+  await expect(page.locator(".log-row", { hasText: "Pocket money" }).first()).toContainText("repeating");
+  await page.goto("/settings");
+  await page.locator(".kv", { hasText: "Repeating" }).getByRole("link").click();
+  const row = page.locator("a.item", { hasText: "Pocket money" });
+  await expect(row).toContainText("Every month");
+  await expect(row).toContainText("Next ");
+  await row.click();
+  await expect(page.getByRole("heading", { name: "Pocket money" })).toBeVisible();
+  await expect(page.getByText("Coming up")).toBeVisible();
+  await page.getByRole("button", { name: "Stop" }).click();
+  await dialog.getByRole("button", { name: "Stop" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.getByText(/^Stopped from/)).toBeVisible();
+  await page.goto("/repeating");
+  await expect(page.locator("a.item", { hasText: "Pocket money" })).toContainText("Stopped");
+});
+
 test("cancelling an invite: it leaves Members' open invites, and its link stops working", async ({ profile, browserName }) => {
   const page = await (await profile()).newPage();
   await page.goto("/signup");

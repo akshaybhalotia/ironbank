@@ -496,6 +496,10 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       author,
       isEarner: (u) => rules.isEarner(this.state, wire.hex(u)),
       settles: (t) => this.entities("settle").some((x) => x.fields.transfer instanceof Uint8Array && wire.equal(x.fields.transfer, t)),
+      may: (u, type) => rules.may(this.state, wire.hex(u), type, "create"),
+      rule: (id) => this.entity("rule", id),
+      due: (id) => this.entity("due", id)?.fields ?? null,
+      occurrenceId: f.occurrenceId,
     };
   }
 
@@ -525,7 +529,8 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     return signControl(body, signer);
   }
 
-  change(me: Me, p: Pending, deviceSeq: number): Entry {
+  // deviceSeq null: queued on the server to be released later, which has none (protocol.md).
+  change(me: Me, p: Pending, deviceSeq: number | null): Entry {
     const key = this.key(p.epoch, me);
     if (!key) throw new Unverifiable(`no key for epoch ${p.epoch}`);
     const envelope = wire.encode({
@@ -538,7 +543,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       action: p.action,
       author: me.userId,
       device_id: me.deviceId,
-      device_seq: deviceSeq,
+      ...(deviceSeq === null ? {} : { device_seq: deviceSeq }),
       epoch: p.epoch,
       seen_seq: p.seen_seq,
       client_time: p.client_time,

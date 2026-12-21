@@ -1462,3 +1462,63 @@ test("debts between members (step 4, part 2): a split as its parts, told to whoe
   const h = await e.history(ws, "debt", ids[0]);
   assert.ok(h.changes[0].fields.some((x: any) => x.field === "paid_by" && x.to === "Partner"));
 });
+
+test("recurring entries (step 4, part 3): the first now, gone-by dates caught up, the next 60 days queued; one skipped, changed from now on, asked first, stopped", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  await e.setMainCurrency(ws, "INR");
+  const day = (n: number) => localDay(new Date(Date.now() + n * 86_400_000));
+  const joint = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 5000000, opened: day(-40) });
+  const cash = await e.addAccount(ws, { name: "Cash in hand", type: "cash", currency: "INR", opening: 0, opened: day(-40) });
+  const queued = async () => ((await e.api.get(`workspaces/${f.uuidText(wire.fromHex(ws))}/queue/list`)) as any).items
+    .map((x: any) => wire.decode(wire.b64d(x.entry.envelope))).filter((x: any) => !("device_seq" in x));
+  const transfers = async () => (await e.log(ws)).rows.filter((r: any) => r.type === "transfer" && r.action === "create");
+
+  // Weekly, from 15 days ago: that one now, the two gone by written by this device (8b's catch-up), the rest queued.
+  const entry = { from: joint, to: cash, amount: 200000, note: "Pocket money" };
+  const rule = await e.addRule(ws, { kind: "transfer", entry, every: 1, unit: "w", weekends: "keep", ask: false, first: { ...entry, date: day(-15) } });
+  await e.syncAll();
+  const made = await transfers();
+  assert.deepEqual(made.map((r: any) => r.fields.date).sort(), [day(-15), day(-8), day(-1)]);
+  assert.ok(made.every((r: any) => r.repeat?.id === rule), "each names its rule in the Log (10a)");
+  assert.match(made[0].fields.rule, /^[0-9a-f]{32}$/);
+  const q = await queued();
+  assert.deepEqual(q.map((x: any) => x.entity_type), Array(8).fill("transfer"), "days 6 to 55: queued, with no device_seq");
+  let list = (await e.repeating(ws)).rules;
+  assert.deepEqual(list.map((r: any) => [r.id, r.next]), [[rule, day(6)]]);
+
+  // One date skipped (4a): the next is the week after; the stale copy is withdrawn and the rest queued again.
+  await e.ruleOnce(ws, rule, day(6), { skip: true });
+  await e.syncAll();
+  assert.equal((await e.repeating(ws)).rules[0].next, day(13));
+  assert.equal((await queued()).length, 7, "the skipped one withdrawn");
+  const page = await e.rulePage(ws, rule);
+  assert.deepEqual(page!.coming.slice(0, 2).map((d: any) => [d.day, d.state]), [[day(6), "skipped"], [day(13), "next"]]);
+  assert.equal(page!.made.length, 3);
+
+  // Changed from now on (answer 1): a new rule from day 13 carries on from this one; the list shows only the new one.
+  const next = await e.changeRule(ws, rule, day(13), { entry: { ...entry, amount: 250000 } });
+  await e.syncAll();
+  list = (await e.repeating(ws)).rules;
+  assert.deepEqual(list.map((r: any) => [r.id, r.amount, r.next]), [[next, 250000, day(13)]]);
+  assert.deepEqual((await e.rulePage(ws, next))!.before.map((b: any) => b.id), [rule]);
+  assert.ok((await queued()).every((x: any) => x.seen_seq > 0));
+
+  // Asked first (5a): its gone-by date waits for a yes, and is confirmed with another amount.
+  const income = { account: joint, amount: 9000000, kind: "salary", whose: (e.whoami()!.userId as string).replaceAll("-", "") };
+  const pay = await e.addRule(ws, { kind: "income", entry: income, every: 1, unit: "w", weekends: "keep", ask: true, first: { ...income, date: day(-8) } });
+  await e.syncAll();
+  const waiting = await e.waitingDues(ws);
+  assert.deepEqual(waiting.map((d: any) => [d.rule.id, d.due, d.entry.amount]), [[pay, day(-1), 9000000]]);
+  await e.confirmDue(ws, waiting[0].id, { ...income, amount: 9100000, date: day(-1) });
+  assert.deepEqual(await e.waitingDues(ws), []);
+  const got = (await e.log(ws)).rows.find((r: any) => r.type === "income" && r.fields.amount === 9100000);
+  assert.equal(got?.repeat?.ask, true);
+
+  // Stopped: nothing next; the rule's rows say so, and it has a history.
+  await e.stopRule(ws, next);
+  assert.equal((await e.repeating(ws)).rules.find((r: any) => r.id === next).next, null);
+  const words = (await e.log(ws)).rows.filter((r: any) => r.type === "rule").map((r: any) => [r.action, r.changed]);
+  assert.ok(words.some(([a, c]: any) => a === "update" && c.includes("ends")));
+  assert.ok((await e.history(ws, "rule", rule)).changes.length >= 2);
+});
