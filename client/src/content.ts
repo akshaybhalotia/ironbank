@@ -3,12 +3,13 @@
 // raise it whenever these rules change (and MIN_RULES_VERSION on the server when old apps must stop writing).
 
 import { same, type Fields, type Value } from "./wire.ts";
-import { MAX_EMIS, UNITS } from "./loan.ts";
+import { MAX_EMIS, UNITS, type Loan } from "./loan.ts";
+import { REPEAT_KINDS, WEEKENDS, makes, shift } from "./repeat.ts";
 import { afterChoice, monthStart, namedStart, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 16;
+export const RULES_VERSION = 17;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -136,6 +137,10 @@ export type Context = {
   author: Bytes | null; // version 16: who wrote the change (null: not known, such as before writing)
   isEarner(user: Bytes): boolean; // version 16: a current member with the earner role
   settles(transfer: Bytes): boolean; // version 16: a live settling names that transfer
+  may(user: Bytes, type: string): boolean; // version 17: the member's role may add that type
+  rule(id: Bytes): { fields: Fields; deleted: boolean } | null; // version 17: a recurring rule
+  due(id: Bytes): Fields | null; // version 17: an occurrence waiting for a yes
+  occurrenceId(rule: Bytes, due: string, tag: "entry" | "due"): Bytes; // version 17: derived from the rule and the date
 };
 
 type EntityRule = {
@@ -152,7 +157,7 @@ type EntityRule = {
 export const ENTRY_TYPES = ["transfer", "income", "correction", "moved", "spend", "refund", "emi"];
 export const ALERTED_ENTRY_TYPES = ["transfer", "income", "spend", "refund", "emi"];
 // Version 15: what a `restore` can bring back once deleted (step 4, part 1).
-export const RESTORABLE = ["transfer", "income", "spend", "refund", "emi", "head", "group", "debt", "settle"]; // debts: version 16
+export const RESTORABLE = ["transfer", "income", "spend", "refund", "emi", "head", "group", "debt", "settle", "rule"]; // debts: 16; rules: 17
 
 // The accounts an entry touches, and what it adds to each.
 export function effects(type: string, e: Fields): [Bytes, number][] {
@@ -332,6 +337,9 @@ const mainAmount = (currency: Value, now: Fields, ctx: Context, rules: number): 
 export const PLAN_NONE: Fields = { amount: 0, every: 0, target: 0, by: "", refill: false, amount_main: 0 };
 
 const IMPORT: Field = { rule: ref, since: 12, optional: true, fixed: true }; // the import that added it
+// Version 17: the recurring rule that made it, and the date it was due (before any weekend move).
+const RULE: Field = { rule: ref, since: 17, optional: true, fixed: true };
+const RULE_DUE: Field = { rule: date, since: 17, optional: true, fixed: true };
 const ON_HEAD: Record<string, Field> = {
   account: { rule: ref },
   head: { rule: ref, optional: 12 },
@@ -340,6 +348,8 @@ const ON_HEAD: Record<string, Field> = {
   date: { rule: date },
   note: { rule: note, optional: true },
   import: IMPORT,
+  rule: RULE,
+  rule_due: RULE_DUE,
 };
 
 // Members' parts over exactly the current members.
@@ -347,6 +357,69 @@ const sharedByAll = (list: Fields[], ctx: Context): boolean => {
   const want = new Set(ctx.members().map(hexOf));
   return list.length === want.size && list.every((x) => want.has(hexOf(x.member as Bytes)));
 };
+
+// Version 17: recurring rules.
+const ONCE_FIELDS = ["amount", "amount_head", "amount_to", "amount_main", "date", "note"];
+const isOnce = (v: Value): boolean => {
+  if (!isMap(v)) return false;
+  const o = v as Fields;
+  if (date(o.due, 0) !== true || Object.keys(o).some((k) => !["due", "skip", "fields"].includes(k))) return false;
+  if (o.skip !== undefined && o.skip !== true) return false;
+  return o.fields === undefined || (isMap(o.fields) && Object.keys(o.fields as Fields).every((k) => ONCE_FIELDS.includes(k)));
+};
+const onceFor = (r: Fields, due: string): Fields | undefined => ((r.once ?? []) as Fields[]).find((o) => o.due === due);
+
+// An EMI rule's loan, with its schedule, or null.
+function ruleLoan(r: Fields, ctx: Context): Loan | null {
+  if (r.kind !== "emi") return null;
+  const a = ctx.account((r.entry as Fields).loan as Bytes);
+  const terms = a?.fields.terms as Value[] | undefined;
+  if (!a || a.deleted || !LOAN_TYPES.includes(a.fields.type as string) || !terms?.length) return null;
+  return a.fields as unknown as Loan;
+}
+
+// The rule makes this date, and it isn't skipped.
+function dueProblem(r: Fields, due: string, ctx: Context): string | null {
+  if (r.kind === "emi" && !ruleLoan(r, ctx)) return "not_due";
+  if (!makes(r as never, due, ruleLoan(r, ctx))) return "not_due";
+  return onceFor(r, due)?.skip ? "skipped" : null;
+}
+
+// What a rule's entry would be as a new entry of its kind: its fields, then its own checks.
+function asEntry(type: string, e: Fields, ctx: Context, rules: number): string | null {
+  const rule = ENTITIES[type];
+  for (const [k, v] of Object.entries(e)) {
+    const f = rule.fields[k];
+    if (!f || ["import", "rule", "rule_due"].includes(k) || !f.rule(v, rules)) return "bad_field";
+  }
+  const optional = (f: Field) => f.optional === true || (typeof f.optional === "number" && rules >= f.optional);
+  if (Object.entries(rule.fields).some(([n, f]) => (f.since ?? rule.since) <= rules && !optional(f) && !(n in e))) return "missing_field";
+  return rule.check?.(e, null, new Uint8Array(16), ctx, e, rules) ?? null;
+}
+
+// Version 17: an entry a rule made is the one its rule makes on that date, under the ID derived from both (3a). A rule
+// that asks first takes what the person confirmed, once its occurrence is waiting (or on its first date).
+function occurrenceProblem(type: string, now: Fields, id: Bytes, ctx: Context): string | null {
+  if (now.rule_due === undefined) return "missing_field";
+  const r = ctx.rule(now.rule as Bytes);
+  if (!r || r.deleted) return "no_rule";
+  const R = r.fields;
+  const due = now.rule_due as string;
+  if (R.kind !== type) return "bad_field";
+  if (!sameId(id, ctx.occurrenceId(now.rule as Bytes, due, "entry"))) return "wrong_entity_id";
+  const problem = dueProblem(R, due, ctx);
+  if (problem) return problem;
+  if (type === "emi" && now.due !== due) return "bad_field";
+  if (R.ask === true) {
+    if (due === R.start) return null;
+    const d = ctx.due(ctx.occurrenceId(now.rule as Bytes, due, "due"));
+    return !d ? "not_due" : d.skipped ? "skipped" : null;
+  }
+  const { rule: _r, rule_due: _d, ...got } = now;
+  const want: Fields = { ...(R.entry as Fields), date: shift(due, R.weekends as never), ...((onceFor(R, due)?.fields ?? {}) as Fields) };
+  const keys = new Set([...Object.keys(got), ...Object.keys(want)]);
+  return [...keys].every((k) => k in got && k in want && same(got[k], want[k])) ? null : "not_as_rule";
+}
 
 // Who may write each type is rule 2 (scopes; profile: only its member).
 const ENTITIES: Record<string, EntityRule> = {
@@ -450,6 +523,8 @@ const ENTITIES: Record<string, EntityRule> = {
       note: { rule: note, optional: true },
       head: { rule: ref, since: 10, optional: true }, // the long-term head it's for; an account on either side holds it
       import: IMPORT,
+      rule: RULE,
+      rule_due: RULE_DUE,
     },
     deletable: true,
     check: (now, was, id, ctx, sent, rules) => {
@@ -471,6 +546,8 @@ const ENTITIES: Record<string, EntityRule> = {
       note: { rule: note, optional: true },
       amount_main: { rule: count, since: 8, optional: true }, // in the main currency, when the account's differs
       import: IMPORT,
+      rule: RULE,
+      rule_due: RULE_DUE,
     },
     deletable: true,
     check: (now, was, id, ctx, sent, rules) => entry("income")(now, was, id, ctx, sent, rules)
@@ -611,6 +688,70 @@ const ENTITIES: Record<string, EntityRule> = {
   },
   spend: { since: 7, fields: ON_HEAD, deletable: true, check: onHead("spend") },
   refund: { since: 7, fields: ON_HEAD, deletable: true, check: onHead("refund") },
+  // Version 17: a recurring rule (step 4, part 3). What it posts, how often and from when are fixed: a change from now on
+  // ends it and starts another that `follows` it. One-off changes by date (`once`), its end, why it stopped and its time
+  // zone may change.
+  rule: {
+    since: 17,
+    fields: {
+      kind: { rule: oneOf(REPEAT_KINDS), fixed: true },
+      entry: { rule: (v) => isMap(v), fixed: true }, // the entry's fields, as Add saves them, without its date
+      every: { rule: (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 999, optional: true, fixed: true },
+      unit: { rule: oneOf(UNITS), optional: true, fixed: true },
+      start: { rule: date, fixed: true }, // its first date
+      last_day: { rule: bool, optional: true, fixed: true }, // the month's last day, whatever its length
+      weekends: { rule: oneOf(WEEKENDS), fixed: true },
+      ask: { rule: bool, fixed: true }, // waits for a yes on its day
+      tz: { rule: text(64) }, // when its day starts (6a)
+      once: { rule: (v) => Array.isArray(v) && v.length <= 400 && v.every(isOnce), optional: true }, // one-offs by date: skipped, or other fields
+      ends: { rule: date, optional: true }, // no date on or after it
+      failed: { rule: (v) => isMap(v) && typeof (v as Fields).due === "string" && typeof (v as Fields).code === "string", optional: true },
+      follows: { rule: ref, optional: true, fixed: true }, // the rule it carries on from (answer 1)
+    },
+    deletable: true,
+    check: (r, was, _id, ctx, sent, rules) => {
+      if (!r) return null;
+      const kind = r.kind as string;
+      if (ctx.author && !ctx.may(ctx.author, kind)) return "not_allowed";
+      if (!was) {
+        if (kind === "emi") {
+          if (r.ask !== true || r.every !== undefined || r.unit !== undefined || r.last_day !== undefined) return "bad_field"; // 7b
+          const e = r.entry as Fields;
+          if (Object.keys(e).some((k) => !["loan", "account", "head", "whose", "note"].includes(k))) return "bad_field";
+          if (!ruleLoan(r, ctx)) return "bad_field";
+        } else {
+          if (r.every === undefined || r.unit === undefined) return "missing_field";
+          if (r.last_day !== undefined && r.unit !== "m" && r.unit !== "y") return "bad_field";
+          const problem = asEntry(kind, { ...(r.entry as Fields), date: shift(r.start as string, r.weekends as never) }, ctx, rules);
+          if (problem) return problem;
+        }
+        if (r.follows !== undefined && ctx.rule(r.follows as Bytes)?.fields.kind !== kind) return "bad_field";
+      }
+      if ((!was || "once" in sent) && r.once !== undefined) {
+        for (const o of r.once as Fields[]) {
+          if (!makes(r as never, o.due as string, ruleLoan(r, ctx))) return "bad_field";
+          if (o.fields !== undefined && r.ask === true) return "bad_field"; // asked on the day instead
+        }
+      }
+      if ("ends" in sent && (r.ends as string) < (r.start as string)) return "bad_field";
+      return null;
+    },
+  },
+  // Version 17: an occurrence of a rule that asks first, released on its day. Confirming it adds the entry; skipping marks it.
+  due: {
+    since: 17,
+    fields: { rule: { rule: ref, fixed: true }, rule_due: { rule: date, fixed: true }, skipped: { rule: (v) => v === true, optional: true } },
+    deletable: false,
+    check: (d, was, id, ctx) => {
+      if (!d || was) return null;
+      const r = ctx.rule(d.rule as Bytes);
+      if (!r || r.deleted) return "no_rule";
+      if (ctx.author && !ctx.may(ctx.author, r.fields.kind as string)) return "not_allowed";
+      if (r.fields.ask !== true) return "bad_field";
+      if (!sameId(id, ctx.occurrenceId(d.rule as Bytes, d.rule_due as string, "due"))) return "wrong_entity_id";
+      return dueProblem(r.fields, d.rule_due as string, ctx);
+    },
+  },
   // Version 16: what one member paid for another, outside the budget (build.md, Step 4, Debts). One record per person's part.
   debt: { since: 16, fields: DEBT, deletable: true, check: between("paid_for") },
   // Paying back: outside ironbank, or with a transfer recorded first, which it names.
@@ -727,6 +868,8 @@ const ENTITIES: Record<string, EntityRule> = {
       amount_main: { rule: count, optional: true }, // 0: none
       date: { rule: date },
       note: { rule: note, optional: true },
+      rule: RULE,
+      rule_due: RULE_DUE,
     },
     deletable: true,
     check: (now, was, id, ctx, sent, rules) => {
@@ -839,7 +982,8 @@ export function contentProblem(
   if (action === "create") {
     const optional = (f: Field) => f.optional === true || (typeof f.optional === "number" && rules >= f.optional);
     if (fields.some(([n, f]) => !optional(f) && !names.includes(n))) return "missing_field";
-    return rule.check?.(payload, null, id, ctx, payload, rules) ?? null; // valid, but ignored if the entity already exists
+    const problem = rule.check?.(payload, null, id, ctx, payload, rules) ?? null; // valid, but ignored if the entity already exists
+    return problem ?? (payload.rule !== undefined && rules >= 17 && repeatable(entityType) ? occurrenceProblem(entityType, payload, id, ctx) : null);
   }
   if (action === "restore") { // version 15: a deleted record back as it was, checked as if it were new
     if (rules < 15 || !RESTORABLE.includes(entityType)) return "not_restorable";
@@ -866,4 +1010,5 @@ export function contentProblem(
   return rule.check?.(null, was, id, ctx, payload, rules) ?? null;
 }
 
+const repeatable = (t: string) => REPEAT_KINDS.includes(t) || t === "refund"; // a refund naming a rule: bad_field
 const hexBytes = (h: string) => Uint8Array.from(h.match(/../g) ?? [], (b) => parseInt(b, 16));

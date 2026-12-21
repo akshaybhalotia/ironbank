@@ -14,6 +14,8 @@ import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
 import { handing, shareMonths, type ShareHead, type ShareMonth } from "./home.ts";
 import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerHead } from "./stickers.ts";
+import { QUEUE_DAYS, dates, releaseAt, shift } from "./repeat.ts";
+import type { Loan } from "./loan.ts";
 import { headInMain, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, type Flow, type HeadDef, type IncomeHead } from "./months.ts";
 
 const { sodium } = wire;
@@ -845,15 +847,15 @@ export class Engine {
   }
 
   // Once the changes are in the log (15c). Not again if this fails: your copy in their books still tells them.
-  private async sendAlerts(ws: Workspace, alerts: { to: Bytes; what: wire.AlertWhat }[]): Promise<void> {
+  // Queued with a recurring occurrence: sent on its day, under IDs from its change, so withdrawing it withdraws them (9a).
+  private async sendAlerts(ws: Workspace, alerts: { to: Bytes; what: wire.AlertWhat }[], at = Date.now(), change: Bytes | null = null): Promise<void> {
     if (!alerts.length) return;
     const me = this.me();
-    const at = Date.now();
     const reminders = alerts.flatMap(({ to, what }) => {
       const cert = [...ws.state.devices.values()].filter((d) => d.userId === wire.hex(to) && !d.revoked).at(-1);
       if (!cert) return [];
       const sealed = f.sealAlert(what, me.userId, to, at, me.identitySk, cert.notifyPk);
-      return [{ id: uuid(f.random(16)), workspace_id: uuid(ws.id), recipient: uuid(to), sealed: wire.b64e(sealed), send_at: at }];
+      return [{ id: change ? alertId(change, to) : uuid(f.random(16)), workspace_id: uuid(ws.id), recipient: uuid(to), sealed: wire.b64e(sealed), send_at: at }];
     });
     if (reminders.length) await this.post("reminders", { reminders }).catch(() => {});
   }
@@ -1084,6 +1086,7 @@ export class Engine {
     }
     await this.push(ws);
     if (ws.state.kind === "household") await this.copyMoves(ws);
+    await this.topUpRules(ws);
   }
 
   private workspaceStatus(hex: string): string {
@@ -1734,6 +1737,259 @@ export class Engine {
     }
   }
 
+  // --- recurring entries (build.md, Step 4, PR 3) -------------------------------------------------------------------
+  // A rule's first entry is written now; the rest are queued on the server QUEUE_DAYS ahead, topped up on every sync by
+  // any device whose member may add that kind (16a). A rule that asks first queues a `due` record instead (5a).
+
+  // A new rule, and the entry it starts with. EMI rules ask first and follow the loan's schedule (7b).
+  async addRule(hex: string, r: { kind: string; entry: wire.Fields; every?: number; unit?: string; last_day?: boolean; weekends: string; ask: boolean; first: wire.Fields; follows?: string }): Promise<string> {
+    this.needOnline();
+    const ws = await this.ws(hex);
+    const id = f.newId();
+    const start = r.kind === "emi" ? (r.first.due as string) : (r.first.date as string);
+    const rule: wire.Fields = {
+      kind: r.kind, entry: idsIn(r.entry), start, weekends: r.weekends, ask: r.kind === "emi" || r.ask, tz: zone(),
+      ...(r.kind === "emi" ? {} : { every: r.every!, unit: r.unit!, ...(r.last_day ? { last_day: true } : {}) }),
+      ...(r.follows ? { follows: wire.fromHex(r.follows) } : {}),
+    };
+    this.toOutbox(ws, "rule", id, "create", rule);
+    this.toOutbox(ws, entryType(r.kind), f.occurrenceId(id, start, "entry"), "create", { ...idsIn(r.first), rule: id, rule_due: start });
+    await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    return wire.hex(id);
+  }
+
+  // Changed from now on (answer 1): this rule ends before `from`, and a new one starts there, pointing back to it.
+  async changeRule(hex: string, id: string, from: string, c: { entry?: wire.Fields; every?: number; unit?: string; last_day?: boolean; weekends?: string; ask?: boolean }): Promise<string> {
+    this.needOnline();
+    const ws = await this.ws(hex);
+    const old = ws.entity("rule", wire.fromHex(id))?.fields;
+    if (!old) throw new Refused("that rule is gone", "no_rule");
+    const nid = f.newId();
+    const unit = c.unit ?? (old.unit as string | undefined);
+    const lastDay = c.last_day ?? old.last_day === true;
+    const rule: wire.Fields = {
+      kind: old.kind, entry: c.entry ? idsIn(c.entry) : old.entry, start: from, weekends: c.weekends ?? old.weekends, ask: old.kind === "emi" || (c.ask ?? old.ask === true), tz: zone(),
+      follows: wire.fromHex(id),
+      ...(old.kind === "emi" ? {} : { every: c.every ?? old.every, unit: unit!, ...(lastDay && (unit === "m" || unit === "y") ? { last_day: true } : {}) }),
+    };
+    if (!old.ends || (old.ends as string) > from) this.toOutbox(ws, "rule", wire.fromHex(id), "update", { ends: from });
+    this.toOutbox(ws, "rule", nid, "create", rule);
+    await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    return wire.hex(nid);
+  }
+
+  // One date only (4a): skipped, or with other amounts, day or note; null puts it back as the rule has it.
+  async ruleOnce(hex: string, id: string, due: string, change: { skip: true } | { fields: wire.Fields } | null): Promise<void> {
+    this.needOnline();
+    const ws = await this.open(hex);
+    const r = ws.entity("rule", wire.fromHex(id))?.fields;
+    if (!r) throw new Refused("that rule is gone", "no_rule");
+    const once = ((r.once ?? []) as wire.Fields[]).filter((o) => o.due !== due);
+    if (change) once.push({ due, ...("skip" in change ? { skip: true } : { fields: change.fields }) });
+    once.sort((a, b) => (a.due as string).localeCompare(b.due as string));
+    await this.write(hex, "rule", wire.fromHex(id), "update", { once });
+  }
+
+  // Stopped from a day on: nothing on or after it posts; entries already made stay.
+  async stopRule(hex: string, id: string, from = localDay()): Promise<void> {
+    this.needOnline();
+    const start = (await this.open(hex)).entity("rule", wire.fromHex(id))?.fields.start as string | undefined;
+    await this.write(hex, "rule", wire.fromHex(id), "update", { ends: start && start > from ? start : from }); // one not started yet: none at all
+  }
+
+  deleteRule(hex: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "rule", wire.fromHex(id), "delete", {});
+  }
+
+  // A waiting occurrence (5a): confirmed with what it would post, or what the person changed first.
+  async confirmDue(hex: string, dueId: string, fields: wire.Fields): Promise<void> {
+    const ws = await this.open(hex);
+    const d = ws.entity("due", wire.fromHex(dueId))?.fields;
+    const r = d && ws.entity("rule", d.rule as Bytes)?.fields;
+    if (!d || !r) throw new Refused("that's gone", "no_rule");
+    const due = d.rule_due as string;
+    const extra: wire.Fields = r.kind === "emi" ? { due } : {};
+    await this.write(hex, entryType(r.kind as string), f.occurrenceId(d.rule as Bytes, due, "entry"), "create", { ...idsIn(fields), ...extra, rule: d.rule, rule_due: due });
+  }
+
+  skipDue(hex: string, dueId: string): Promise<void> {
+    return this.write(hex, "due", wire.fromHex(dueId), "update", { skipped: true });
+  }
+
+  // What a rule would post on a date: its entry, on the day (weekends moved), with that date's one-off.
+  private ruleEntry(r: wire.Fields, due: string): wire.Fields {
+    const once = ((r.once ?? []) as wire.Fields[]).find((o) => o.due === due);
+    return { ...(r.entry as wire.Fields), date: shift(due, r.weekends as never), ...((once?.fields ?? {}) as wire.Fields) };
+  }
+
+  private ruleLoan(ws: Workspace, r: wire.Fields): Loan | null {
+    if (r.kind !== "emi") return null;
+    const a = ws.entity("account", (r.entry as wire.Fields).loan as Bytes);
+    return a && !a.deleted && (a.fields.terms as unknown[] | undefined)?.length ? (a.fields as unknown as Loan) : null;
+  }
+
+  // Each date's state, from `from` to `to`: made (its entry, or its waiting record, exists), skipped, or still to come.
+  private ruleDates(ws: Workspace, id: Bytes, r: wire.Fields, from: string, to: string): { due: string; day: string; state: "made" | "waiting" | "skipped" | "next"; entry: string | null }[] {
+    const loan = this.ruleLoan(ws, r);
+    if (r.kind === "emi" && !loan) return [];
+    const type = entryType(r.kind as string);
+    return dates(r as never, from, to, loan).map((due) => {
+      const eid = f.occurrenceId(id, due, "entry");
+      const once = ((r.once ?? []) as wire.Fields[]).find((o) => o.due === due);
+      const day = ((once?.fields as wire.Fields | undefined)?.date as string) ?? shift(due, r.weekends as never);
+      if (ws.existing(type, eid).exists || (loan && ws.context().emiFor((r.entry as wire.Fields).loan as Bytes, due))) return { due, day, state: "made" as const, entry: wire.hex(eid) };
+      if (once?.skip) return { due, day, state: "skipped" as const, entry: null };
+      const d = r.ask === true ? ws.entity("due", f.occurrenceId(id, due, "due")) : null;
+      if (d) return { due, day, state: d.fields.skipped ? ("skipped" as const) : ("waiting" as const), entry: null };
+      return { due, day, state: "next" as const, entry: null };
+    });
+  }
+
+  // On every sync (16a): queue what's due in the next QUEUE_DAYS that isn't queued since the rule last changed; withdraw
+  // what's stale where this member may. A date gone by with nothing made is written now if it still can be, or else
+  // stops its rule, saying why (8b). Failures here never hold up the sync.
+  private async topUpRules(ws: Workspace): Promise<void> {
+    if (!this.online || !ws.entities("rule").length) return;
+    const me = this.me();
+    const now = Date.now();
+    const horizon = localDay(new Date(now + QUEUE_DAYS * 86_400_000));
+    const back = localDay(new Date(now - QUEUE_DAYS * 86_400_000));
+    let queued: { entity: string; seen: number; change: Bytes; author: string; release: number }[];
+    try {
+      const list = (await this.get(`workspaces/${uuid(ws.id)}/queue/list`)) as { items: { release_at: number; entry: { envelope: string } }[] };
+      queued = list.items.map((x) => {
+        const env = wire.decode(wire.b64d(x.entry.envelope));
+        return { entity: wire.hex(env.entity_id as Bytes), seen: env.seen_seq as number, change: env.change_id as Bytes, author: wire.hex(env.author as Bytes), release: x.release_at };
+      });
+    } catch (e) {
+      if (e instanceof ApiError && !e.endsSession) return;
+      throw e;
+    }
+    const fresh: { p: Pending; at: number; alerts: Bytes[] }[] = [];
+    const keep = new Set<string>(); // queued copies still as their rule makes them
+    const earner = rules.isEarner(ws.state, this.userHex);
+    let wrote = false;
+    for (const { id, fields: r } of ws.entities("rule")) {
+      if (!rules.may(ws.state, this.userHex, entryType(r.kind as string), "create")) continue;
+      const lastSeq = ws.applied("rule", id).at(-1)?.seq ?? 0;
+      const from = (r.start as string) > back ? (r.start as string) : back;
+      for (const d of this.ruleDates(ws, id, r, from, horizon)) {
+        if (d.state !== "next") continue;
+        const ask = r.ask === true;
+        const type = ask ? "due" : entryType(r.kind as string);
+        const eid = f.occurrenceId(id, d.due, ask ? "due" : "entry");
+        const fields: wire.Fields = ask ? { rule: id, rule_due: d.due } : { ...this.ruleEntry(r, d.due), rule: id, rule_due: d.due };
+        const at = releaseAt(d.day, r.tz as string);
+        const good = queued.find((q) => q.entity === wire.hex(eid) && q.seen >= lastSeq);
+        if (good) {
+          keep.add(wire.hex(good.change));
+          continue;
+        }
+        const problem = contentProblem(ws.hex, type, wire.hex(eid), "create", fields, ws.existing(type, eid), RULES_VERSION, ws.context(me.userId));
+        if (at < now - 2 * 3_600_000) { // gone by, and not made
+          if (!problem) this.toOutbox(ws, type, eid, "create", fields);
+          else this.toOutbox(ws, "rule", id, "update", { ends: d.due, failed: { due: d.due, code: problem } });
+          wrote = true;
+          if (problem) break;
+          continue;
+        }
+        if (problem) continue; // it may be valid by its day (an account opened later, say); if not, it stops the rule then
+        const p: Pending = { id: 0, change_id: f.newChangeId(), entity_type: type, entity_id: eid, action: "create", payload: wire.encode(fields), seen_seq: ws.appliedSeq, epoch: ws.state.epoch, client_time: now };
+        fresh.push({ p, at, alerts: ask ? [] : this.queuedAlerts(ws, type, fields) });
+      }
+    }
+    // The rest are stale (a rule changed, skipped, stopped or deleted since), or doubles: withdrawn where this member may.
+    const stale = queued.filter((q) => !keep.has(wire.hex(q.change)) && (earner || q.author === this.userHex)).map((q) => q.change);
+    if (stale.length) {
+      await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, { change_ids: stale.map(uuid) }).catch(() => {});
+      await this.post("reminders/withdraw", { ids: stale.flatMap((c) => ws.state.members.size ? [...ws.state.members.keys()].map((u) => alertId(c, wire.fromHex(u))) : []) }).catch(() => {});
+    }
+    for (let i = 0; i < fresh.length; i += 100) {
+      const batch = fresh.slice(i, i + 100);
+      try {
+        await this.post(`workspaces/${uuid(ws.id)}/queue`, { items: batch.map((x) => ({ entry: ws.change(me, x.p, null), release_at: x.at })) });
+      } catch (e) {
+        if (e instanceof ApiError && !e.endsSession) break; // full (too_many_queued), or refused: the next sync tries again
+        throw e;
+      }
+      for (const x of batch) if (x.alerts.length) await this.sendAlerts(ws, x.alerts.map((to) => ({ to, what: { workspace: ws.id, type: x.p.entity_type, action: "create", entity: x.p.entity_id } })), x.at, x.p.change_id);
+    }
+    if (wrote) await this.push(ws);
+  }
+
+  // Who an occurrence will alert on its day (9a): the owners of members' accounts it uses, other than you.
+  private queuedAlerts(ws: Workspace, type: string, x: wire.Fields): Bytes[] {
+    if (ws.state.kind !== "household" || !MEMBER_ACCOUNT_TYPES.includes(type)) return [];
+    const ctx = ws.context();
+    const owners = new Set<string>();
+    for (const a of type === "transfer" ? [x.from, x.to] : [x.account]) {
+      const m = ctx.member(a as Bytes);
+      if (m && wire.hex(m.owner) !== this.userHex) owners.add(wire.hex(m.owner));
+    }
+    return [...owners].map(wire.fromHex);
+  }
+
+  // Repeating (More): each rule that nothing carries on from, with its next date, newest first.
+  async repeating(hex: string, today = localDay()): Promise<Json> {
+    const ws = await this.open(hex);
+    const all = ws.entities("rule");
+    const followed = new Set(all.filter((r) => r.fields.follows).map((r) => wire.hex(r.fields.follows as Bytes)));
+    const list = all.filter((r) => !followed.has(wire.hex(r.id))).map(({ id, fields: r }) => {
+      const next = this.ruleDates(ws, id, r, today, localDay(new Date(Date.now() + 400 * 86_400_000))).find((d) => d.state !== "made" && d.state !== "skipped");
+      return { ...this.ruleSummary(ws, id, r), next: next?.day ?? null };
+    });
+    return { rules: list.sort((a, b) => ((a.next ?? "~") as string).localeCompare((b.next ?? "~") as string)), may: rules.may(ws.state, this.userHex, "rule", "create") };
+  }
+
+  private ruleSummary(ws: Workspace, id: Bytes, r: wire.Fields): Json {
+    const e = r.entry as wire.Fields;
+    const acct = (a: unknown) => (a instanceof Uint8Array ? this.accountName(ws, a) : null);
+    const head = e.head instanceof Uint8Array ? (ws.entity("head", e.head)?.fields.name as string) ?? null : null;
+    const account = ws.entity("account", (e.account ?? e.from ?? e.loan) as Bytes)?.fields;
+    return {
+      id: wire.hex(id), kind: r.kind, every: r.every ?? null, unit: r.unit ?? null, last_day: r.last_day === true, weekends: r.weekends, ask: r.ask === true, start: r.start,
+      ends: r.ends ?? null, failed: r.failed ?? null, note: e.note ?? null, head, account: acct(e.account ?? e.from), to: acct(e.to), loan: acct(e.loan),
+      amount: e.amount ?? null, currency: account?.currency ?? null, minor: account?.minor ?? null, entry: idsOut(e),
+    };
+  }
+
+  // A rule's page: the rule, what's coming (each to change or skip), what it made, and the rules before it.
+  async rulePage(hex: string, id: string, today = localDay()): Promise<Json | null> {
+    const ws = await this.open(hex);
+    const rid = wire.fromHex(id);
+    const rec = ws.entity("rule", rid);
+    if (!rec) return null;
+    const r = rec.fields;
+    const chain: Bytes[] = [rid];
+    for (let p = r.follows as Bytes | undefined; p && chain.length < 100; p = ws.entity("rule", p)?.fields.follows as Bytes | undefined) chain.push(p);
+    const coming = rec.deleted ? [] : this.ruleDates(ws, rid, r, today, localDay(new Date(Date.now() + QUEUE_DAYS * 86_400_000))).filter((d) => d.state !== "made")
+      .map((d) => ({ ...d, entry: idsOut(this.ruleEntry(r, d.due)), once: ((r.once ?? []) as wire.Fields[]).some((o) => o.due === d.due) }));
+    const made = ws.liveEntries().filter((e) => e.fields.rule instanceof Uint8Array && chain.some((c) => wire.equal(c, e.fields.rule as Bytes)))
+      .sort((a, b) => (b.fields.date as string).localeCompare(a.fields.date as string)).slice(0, 24)
+      .map((e) => ({ id: wire.hex(e.id), type: e.type, date: e.fields.date, amount: e.fields.amount }));
+    const creator = ws.creator("rule", rid);
+    return {
+      ...this.ruleSummary(ws, rid, r), deleted: rec.deleted, coming, made, by: creator ? ((ws.entity("profile", creator.author)?.fields.name as string) ?? "A member") : null,
+      before: chain.slice(1).map((c) => ({ id: wire.hex(c), start: ws.entity("rule", c)?.fields.start ?? null })),
+      may: !rec.deleted && rules.may(ws.state, this.userHex, entryType(r.kind as string), "create"), today,
+    };
+  }
+
+  // What's waiting for a yes (5a), for the top of the Log: oldest first, with what it would post.
+  async waitingDues(hex: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    return ws.entities("due").filter((d) => !d.fields.skipped).flatMap(({ id, fields: d }) => {
+      const r = ws.entity("rule", d.rule as Bytes);
+      const due = d.rule_due as string;
+      if (!r || r.deleted || ws.existing(entryType(r.fields.kind as string), f.occurrenceId(d.rule as Bytes, due, "entry")).exists) return [];
+      if (r.fields.kind === "emi" && ws.context().emiFor((r.fields.entry as wire.Fields).loan as Bytes, due)) return [];
+      const last = ws.liveEntries().filter((e) => e.fields.rule instanceof Uint8Array && wire.equal(e.fields.rule, d.rule as Bytes)).sort((a, b) => (b.fields.date as string).localeCompare(a.fields.date as string))[0];
+      return [{ id: wire.hex(id), due, rule: this.ruleSummary(ws, d.rule as Bytes, r.fields), entry: idsOut({ ...this.ruleEntry(r.fields, due), ...(last?.fields.amount !== undefined ? { amount: last.fields.amount } : {}) }),
+        may: rules.may(ws.state, this.userHex, entryType(r.fields.kind as string), "create") }];
+    }).sort((a, b) => (a.due as string).localeCompare(b.due as string));
+  }
+
   // --- import (build.md, PR 7) --------------------------------------------------------------------------------------
   // The file is read by the screens on the device; here are what the check needs, and saving, resuming and undoing.
 
@@ -2056,7 +2312,7 @@ export class Engine {
   // groups, people) as they were at that change; amounts in their own currency. deleted: whether it's deleted now.
   async history(hex: string, type: string, id: string): Promise<{ deleted: boolean; changes: Json[]; now: Json[] }> {
     const ws = await this.open(hex);
-    if (![...ENTRY_TYPES, "head", "group", "account", ...DEBT_TYPES].includes(type)) throw new Error("no history for that");
+    if (![...ENTRY_TYPES, "head", "group", "account", ...DEBT_TYPES, "rule"].includes(type)) throw new Error("no history for that");
     const t = type;
     const eid = wire.fromHex(id);
     const all = ws.applied(t, eid);
@@ -2629,6 +2885,13 @@ export class Engine {
       if (!ENTRY_TYPES.includes(r.type)) continue;
       Object.assign(r, { now: idsOut(now.get(r.key)!), gone: gone.has(r.key), addedBy: made.get(r.key)?.by ?? null, addedAt: made.get(r.key)?.at ?? null });
     }
+    // Recurring (10a): an entry a rule made says so, and a rule's own rows name it.
+    const ruleRec = (id: string) => ws.entity("rule", wire.fromHex(id));
+    for (const r of rows) {
+      const rid = r.type === "rule" ? r.id : typeof r.fields?.rule === "string" && ENTRY_TYPES.includes(r.type) ? r.fields.rule : null;
+      const rec = rid && ruleRec(rid);
+      if (rec) r.repeat = this.ruleSummary(ws, wire.fromHex(rid), rec.fields);
+    }
     for (const r of ws.db.selectObjects("select seq, body from control order by seq")) {
       const b = wire.decode(r.body as Bytes);
       if (!["join", "role", "leave", "remove"].includes(b.type as string)) continue;
@@ -2933,7 +3196,7 @@ export class Engine {
 const OFFLINE = ["spend", "refund"];
 const DEBT_TYPES = ["debt", "settle"]; // version 16
 // A history leaves out what nobody typed: decimals, the import it came from, a head's first month, a join.
-const HISTORY_SKIP = ["minor", "import", "join", "household", "entry", "recorded_by", "batch", "transfer"];
+const HISTORY_SKIP = ["minor", "import", "join", "household", "entry", "recorded_by", "batch", "transfer", "rule", "rule_due", "tz", "follows"];
 const DEBT_PEOPLE = ["paid_by", "paid_for", "paid_to"];
 const HISTORY_AMOUNTS = ["amount", "amount_to", "amount_head", "amount_main", "principal", "target", "opening", "refill_to"];
 // A workspace's month day: 1 until one is set.
@@ -2953,6 +3216,8 @@ const headOut = (h: wire.Fields): Json => ({
   ...idsOut(h), ...(h.shares ? { shares: sharesOut(h.shares as wire.Fields[]) } : {}),
   ...(h.reshared ? { reshared: (h.reshared as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })) } : {}),
 });
+const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
+const alertId = (change: Bytes, to: Bytes): string => uuid(sodium.crypto_generichash(16, wire.concat(change, to), null));
 const idsIn = (x: wire.Fields): wire.Fields => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, ID_FIELDS.includes(k) ? wire.fromHex(v as string) : v]));
 const idsOut = (x: wire.Fields): Json => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v instanceof Uint8Array ? wire.hex(v) : v]));
 function entryType(type: string): string {

@@ -10,10 +10,12 @@ import { moveSheet, spendSheet } from "./budget.ts";
 import { emiSheet } from "./emis.ts";
 import { debtSheet } from "./debts.ts";
 import { historyLink } from "./history.ts";
+import { newRepeat, repeatRows, saveRepeating } from "./repeat.ts";
 
 // What this user's role lets them write here.
 export const may = (app: App, type: string, action = "create"): boolean => {
   const s = (app.workspace?.scopes ?? []) as string[];
+  if (type === "rule") return s.includes("*") || ["spend", "income", "transfer", "emi"].some((k) => s.includes(`${k}:create`)); // as rules.ts
   return s.includes("*") || s.includes(`${type}:${action}`);
 };
 // The earner preset: it manages members, which the rules decide by role, not scope.
@@ -54,7 +56,7 @@ const later = (x: string, y: string) => (x > y ? x : y);
 // `forHead`: a transfer for a long-term head (build.md, Long-term money): its id and name, the accounts that can hold it,
 // and what Record transfer fills in; a side left out is asked for (6a, 7b).
 export type ForHead = { head: string; name: string; accounts: Json[]; amount?: number; currency?: string; minor?: number; from?: string | null; to?: string | null };
-export async function entrySheet(app: App, type: "transfer" | "income", e?: Json, preset?: Json, into = false, forHead?: ForHead): Promise<void> {
+export async function entrySheet(app: App, type: "transfer" | "income", e?: Json, preset?: Json, into = false, forHead?: ForHead, confirm?: { id: string; entry: Json }): Promise<void> {
   const household = app.workspace?.kind === "household";
   const [own, members, shared] = await Promise.all([
     call("accounts", app.current) as Promise<Json[]>,
@@ -72,6 +74,10 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
         amountTo: e.amount_to ? typedAmount(e.amount_to, byId(e.to)!) : "", kind: e.kind, whose: e.whose, date: e.date, note: e.note ?? "" }
     : { amount: "", from: first, to: (into ? preset?.id : open.find((a) => a.id !== first)?.id ?? open[0]?.id) ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: localDay(), note: "" };
   if (forHead && !e) Object.assign(v, { from: forHead.from ?? "", to: forHead.to ?? "", amount: forHead.amount ? typedAmount(forHead.amount, { currency: forHead.currency!, minor: forHead.minor! }) : "" });
+  const c = confirm?.entry; // a waiting occurrence, to change before confirming (5a)
+  if (c && byId(transfer ? c.from : c.account)) Object.assign(v, { amount: typedAmount(c.amount, byId(transfer ? c.from : c.account)!), from: c.from, to: c.to, account: c.account, kind: c.kind ?? v.kind,
+    whose: c.whose ?? v.whose, date: c.date, note: c.note ?? "", amountTo: c.amount_to && byId(c.to) ? typedAmount(c.amount_to, byId(c.to)!) : "" });
+  const rep = newRepeat();
   v.head = forHead?.head ?? e?.head ?? null; // kept when someone edits it, though only earners' Record transfer sets it (8a)
   const headName = forHead?.name ?? e?.headName ?? null;
   // A transfer into a loan taken, or out of a loan given, may have been an EMI (10a).
@@ -119,9 +125,9 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
       if (e) {
         const changed = changedFields(fields, e);
         if (Object.keys(changed).length) await call("editEntry", app.current, type, e.id, changed);
-      } else {
-        await call("addEntry", app.current, type, fields);
-      }
+      } else if (confirm) await call("confirmDue", app.current, confirm.id, fields);
+      else if (rep.on) await saveRepeating(app, type, fields, rep);
+      else await call("addEntry", app.current, type, fields);
       app.closeSheet();
     });
   };
@@ -171,6 +177,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
                 html`<option value=${m.userId} ?selected=${m.userId === v.whose}>${m.me ? "Yours" : `${m.name ?? "A member"}${m.nameIsUsername && m.name ? " (username)" : ""}`}</option>`)}</select></label>` : nothing}`}
           <label class="field"><span>When</span><input type="date" .value=${v.date} min=${min || nothing} @input=${set("date")} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
+          ${!e && !confirm && !forHead && may(app, "rule") ? repeatRows(app, rep, v.date) : nothing}
         </div></fieldset>
         ${two ? html`<p class="help">The accounts are in different currencies, so both amounts are asked.</p>` : nothing}
         ${transfer && v.head && headName ? html`<p class="help">For ${headName}</p>` : nothing}

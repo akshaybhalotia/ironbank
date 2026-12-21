@@ -15,6 +15,7 @@ import { emiSheet } from "./emis.ts";
 import { importNotice, importTitle, importing, undoSheet } from "./imports.ts";
 import { RESTORABLE } from "../../content.ts";
 import { debtWords } from "./debts.ts";
+import { howOften, ruleName, waitingCards } from "./repeat.ts";
 
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
@@ -24,8 +25,9 @@ const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
 
 async function load(app: App): Promise<void> {
   try {
-    const [log, own, members, budget, imports] = await Promise.all([call("log", app.current, localDay()), call("accounts", app.current), call("memberAccounts", app.current),
-      call("budget", app.current, localDay()), call("imports", app.current)]);
+    const [log, own, members, budget, imports, waiting] = await Promise.all([call("log", app.current, localDay()), call("accounts", app.current), call("memberAccounts", app.current),
+      call("budget", app.current, localDay()), call("imports", app.current), call("waitingDues", app.current)]);
+    app.view.waiting = waiting;
     app.view.stickers = await loadStickers(app);
     const accounts = [...own, ...members.map((m: Json) => ({ ...m, name: m.label }))]; // members' accounts by what Home calls them
     Object.assign(app.view, { log, accounts, budget, imports, seen: app.view.seen ?? log.seen });
@@ -101,6 +103,7 @@ export function log(app: App): TemplateResult {
         ${(g.heads as Json[]).map((h) => html`<option value=${h.id} ?selected=${v.head === h.id}>${h.name}</option>`)}</optgroup>`)}</select>` : nothing}
     </div>
     ${importNotice(app, (v.imports ?? []) as Json[])}
+    ${waitingCards(app, (v.waiting ?? []) as Json[], (d) => confirmWaiting(app, d))}
     ${q ? html`<p class="help" role="status">${list.length ? `${list.length} found` : "Nothing found"}</p>` : nothing}
     ${shown.map((r) => {
       const label = q ? "" : dayLabel(r.at);
@@ -126,6 +129,7 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
     : r.type === "move" && r.action === "create" && !r.gone && !r.unsent ? () => void moveSheet(app, { ...r.fields, id: r.id, by: r.by, at: r.at, byName: names[r.by]?.name })
     : r.action === "delete" && RESTORABLE.includes(r.type) && !r.unsent ? () => app.go(`/history/${r.type}/${r.id}`) // its history, ending in Restore
     : (r.type === "debt" || r.type === "settle") && !r.gone ? () => app.go("/books") // Between members
+    : r.type === "rule" ? () => app.go(`/repeating/${r.id}`)
     : null;
   const inner = html`<span class="face ${r.by === me ? "me" : ""}">${initial(face)}</span>
     <span><span class="what">${dot ? html`<i class="nd" aria-label="New"></i>` : nothing}${marked(w.title, q)}${r.type === "spend" && r.action === "create" && r.id === app.view.stickers?.firstEntry ? sticker("first_entry", `entry-${r.id}`, "coin") : nothing}</span>${tagged ? html`<span class="tag">Username</span>` : nothing}
@@ -138,8 +142,28 @@ const importOf = (app: App, id: string): Json | undefined => ((app.view.imports 
 
 const money = (units: number, a: Json | undefined) => (a ? formatAmount(units, a.currency, a.minor) : "");
 
-// A row's words: the entry first, then what happened to it and who did it.
+// A row's words: the entry first, then what happened to it and who did it. A rule's entry says it repeats (10a).
 function describe(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>, who: (id: string) => string, roles: Json, app: App): Words {
+  if (r.type === "rule") return ruleWords(r, who(r.by));
+  const out = describeEntry(r, accounts, heads, who, roles, app);
+  if (r.repeat && r.action === "create" && out.meta) out.meta = out.meta.replace(/, added by [^.]*/, `, repeating: ${ruleName(r.repeat)}. ${r.repeat.ask ? `Confirmed by ${who(r.by)}` : "Posted by itself"}`);
+  return out;
+}
+
+// A rule's own rows: set up, a date changed, stopped (and why), deleted, restored.
+function ruleWords(r: Json, by: string): Words {
+  const x = r.repeat ?? {};
+  const f = r.fields ?? {};
+  const out: Words = { title: x.id ? ruleName(x) : "A repeating entry", meta: "", amount: "", cls: "", note: "" };
+  out.meta = r.action === "create" ? `Repeating, set up by ${by}. ${x.id ? howOften(x) : ""}${f.follows ? ". Carries on an earlier rule" : ""}`
+    : r.action === "delete" ? `Repeating, deleted by ${by}` : r.action === "restore" ? `Repeating, restored by ${by}`
+    : r.changed.includes("failed") ? `Repeating stopped: it didn't post on ${isoDay(f.failed.due)}`
+    : r.changed.includes("ends") ? `Repeating, stopped by ${by} from ${isoDay(f.ends)}`
+    : r.changed.includes("once") ? `Repeating, a date changed by ${by}` : `Repeating, changed by ${by}`;
+  return out;
+}
+
+function describeEntry(r: Json, accounts: Map<string, Json>, heads: Map<string, Json>, who: (id: string) => string, roles: Json, app: App): Words {
   const f = r.fields ?? {};
   const by = who(r.by);
   const headName = (id: string) => heads.get(id)?.name ?? "A budget head";
@@ -292,4 +316,15 @@ function searchWords(r: Json, w: Words, accounts: Map<string, Json>, heads: Map<
   const ids = accountsOf(r);
   return [w.title, w.meta, w.note, ...ids.map((id) => accounts.get(id)?.name ?? ""), ...headNames, names[r.by]?.name ?? "", names[r.member]?.name ?? "",
     r.type, w.amount.replace(/[^\d.]/g, ""), f.amount_to ? String(f.amount_to) : ""].filter(Boolean);
+}
+
+// Confirming what waits (5a): as last time, at once; an EMI, or "Change first", opens its sheet filled in.
+function confirmWaiting(app: App, d: Json): void {
+  const kind = d.rule.kind as string;
+  if (kind === "emi") return void emiSheet(app, d.entry.loan, { due: d.due, confirm: d.id });
+  const change = () => void (kind === "spend" ? spendSheet(app, "spend", undefined, { confirm: d.id, entry: d.entry }) : entrySheet(app, kind as "transfer" | "income", undefined, undefined, false, undefined, { id: d.id, entry: d.entry }));
+  const ok = () => app.run(async () => { await call("confirmDue", app.current, d.id, d.entry); app.closeSheet(); app.view.loaded = null; app.requestUpdate(); });
+  app.openSheet(() => html`<h2 class="title small">${ruleName(d.rule)}</h2>
+    <p>${d.rule.currency ? formatAmount(d.entry.amount, d.rule.currency, d.rule.minor) : ""} on ${isoDay(d.entry.date)}, as last time.</p>${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${change}>Change first</button><button class="pill" ?disabled=${app.busy || !app.online} @click=${ok}>Confirm</button></div>`);
 }

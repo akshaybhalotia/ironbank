@@ -45,6 +45,7 @@ export function settings(app: App): TemplateResult {
         <div class="kv"><span>Name</span>${may(app, "workspace", "update") ? html`<button class="link" @click=${() => renameSheet(app)}>${wsName(w)}</button>` : html`<span>${wsName(w)}</span>`}</div>
         <div class="kv"><span>Members</span><a class="link" href="/members">See all</a></div>
       </div>` : nothing}
+    ${w ? html`<div class="group"><div class="kv"><span>Repeating</span><a class="link" href="/repeating">See all</a></div></div>` : nothing}
     <p class="day">Appearance</p>
     <div class="group">
       <div class="kv"><span>Light or dark</span>

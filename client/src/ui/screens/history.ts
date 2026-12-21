@@ -11,7 +11,7 @@ import { RESTORABLE } from "../../content.ts";
 const KIND: Record<string, [word: string, back: string, label: string]> = {
   spend: ["spend", "/", "Log"], refund: ["refund", "/", "Log"], transfer: ["transfer", "/", "Log"], income: ["income entry", "/", "Log"],
   emi: ["EMI", "/", "Log"], head: ["budget head", "/budget", "Budget"], group: ["group", "/budget", "Budget"], account: ["account", "/books", "Books"],
-  debt: ["debt", "/books", "Books"], settle: ["settling", "/books", "Books"],
+  debt: ["debt", "/books", "Books"], settle: ["settling", "/books", "Books"], rule: ["repeating rule", "/repeating", "Repeating"],
 };
 
 const LABEL: Record<string, string> = {

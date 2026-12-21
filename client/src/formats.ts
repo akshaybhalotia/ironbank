@@ -130,6 +130,9 @@ export function uuidBytes(s: string): Bytes {
 
 // Random (version 4) ids for users, devices, workspaces, entities, invites and roles.
 export const newId = (): Bytes => uuidBytes(crypto.randomUUID());
+// Version 17: an occurrence of a recurring rule, and its waiting record, by rule and date, so two copies are one record.
+export const occurrenceId = (rule: Bytes, due: string, tag: "entry" | "due"): Bytes =>
+  sodium.crypto_generichash(16, wire.concat(rule, new TextEncoder().encode(`${tag}:${due}`)), null);
 
 // Time-ordered (version 7) ids for change_id, as the envelope asks.
 export function newChangeId(now = Date.now()): Bytes {

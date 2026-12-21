@@ -17,6 +17,7 @@ import { signedInAs } from "./unlock.ts";
 import { mainCurrencySheet, pickCurrency, startAdding } from "./books.ts";
 import { headlessSheet } from "./imports.ts";
 import { historyLink } from "./history.ts";
+import { newRepeat, repeatRows, saveRepeating } from "./repeat.ts";
 
 const money = (units: number, h: Json) => formatAmount(units, h.currency, h.minor);
 const signed = (units: number, h: Json) => `${units < 0 ? "−" : ""}${money(Math.abs(units), h)}`;
@@ -681,7 +682,7 @@ function groupSheet(app: App, g?: Json, made?: (g: Json) => void): void {
 
 // --- spends and refunds: they work offline -----------------------------------------------------------------------------
 
-export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, preset?: { account?: string; head?: string }): Promise<void> {
+export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, preset?: { account?: string; head?: string; confirm?: string; entry?: Json }): Promise<void> {
   const [b, own, theirs] = await Promise.all([call("budget", app.current, localDay()), call("accounts", app.current),
     household(app) ? call("memberAccounts", app.current) : []]).catch(() => [null, [], []] as [null, Json[], Json[]]);
   if (!b) return;
@@ -697,6 +698,10 @@ export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, p
     ? { amount: typedAmount(e.amount, accounts.get(e.account) ?? { currency: "XXX", minor: 2 }), account: e.account, head: e.head, date: e.date, note: e.note ?? "",
         amountHead: e.amount_head ? typedAmount(e.amount_head, heads.get(e.head) ?? { currency: "XXX", minor: 2 }) : "" }
     : { amount: "", account: open.some((a) => a.id === preset?.account) ? preset!.account : open[0]?.id ?? "", head: preset?.head ?? recent.find((id) => heads.has(id)) ?? "", date: localDay(), note: "", amountHead: "" };
+  const p = preset?.entry; // a waiting occurrence, to change before confirming (5a)
+  if (p && accounts.get(p.account)) Object.assign(v, { amount: typedAmount(p.amount, accounts.get(p.account)!), account: p.account, head: p.head, date: p.date, note: p.note ?? "",
+    amountHead: p.amount_head && heads.get(p.head) ? typedAmount(p.amount_head, heads.get(p.head)!) : "" });
+  const rep = newRepeat();
   const set = (k: string) => (ev: Event) => { v[k] = (ev.target as HTMLInputElement).value; app.requestUpdate(); };
   const words = spend ? "spend" : "refund";
   const me = meHex(app);
@@ -719,7 +724,9 @@ export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, p
       if (e) {
         const changed = changedFields(fields, e);
         if (Object.keys(changed).length) await call("editEntry", app.current, type, e.id, changed);
-      } else await call("addEntry", app.current, type, fields);
+      } else if (preset?.confirm) await call("confirmDue", app.current, preset.confirm, fields);
+      else if (rep.on) await saveRepeating(app, type, fields, rep);
+      else await call("addEntry", app.current, type, fields);
       app.closeSheet();
     });
   };
@@ -741,6 +748,7 @@ export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, p
           ${two ? html`<label class="field"><span>${spend ? "From" : "To"} ${h!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountHead} @input=${set("amountHead")} placeholder=${formatAmount(0, h!.currency, h!.minor)}></label>` : nothing}
           <label class="field"><span>When</span><input type="date" .value=${v.date} min=${a?.opened ?? nothing} @input=${set("date")} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
+          ${!e && spend && !preset?.confirm && may(app, "rule") ? repeatRows(app, rep, v.date) : nothing}
         </div>
         ${two ? html`<p class="help">The ${a!.type === "card" ? "card" : "account"} and the budget head are in different currencies, so both amounts are asked.</p>` : nothing}
         ${a?.member ? html`<p class="help">${spend ? `${whoseWords(a)[0]}, so this counts as ${whoseWords(a)[1]}: handed to ${wsName(app.workspace)}.`
