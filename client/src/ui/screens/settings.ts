@@ -16,6 +16,7 @@ const REMINDER_KINDS: [kind: string, label: string, help: string][] = [
   ["waiting", "Waiting for you", "On its day, an entry that asks first."],
   ["day_before", "The day before", "An entry that posts by itself, the day before it does."],
   ["emi", "EMIs due", "3 days before and on the day, for a loan no repeating EMI pays."],
+  ["card", "Cards due", "3 days before and on the day, until the statement is paid."],
 ];
 
 // A setting waits for any action still running, rather than being dropped by app.run while it's busy.

@@ -500,6 +500,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       rule: (id) => this.entity("rule", id),
       due: (id) => this.entity("due", id)?.fields ?? null,
       occurrenceId: f.occurrenceId,
+      statementId: f.statementId,
     };
   }
 

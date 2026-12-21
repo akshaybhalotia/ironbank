@@ -16,6 +16,7 @@ import { newRepeat, repeatRows, saveRepeating } from "./repeat.ts";
 export const may = (app: App, type: string, action = "create"): boolean => {
   const s = (app.workspace?.scopes ?? []) as string[];
   if (type === "rule") return s.includes("*") || ["spend", "income", "transfer", "emi"].some((k) => s.includes(`${k}:create`)); // as rules.ts
+  if (type === "statement") return s.includes("*") || s.includes("transfer:create"); // as rules.ts: whoever may pay the card
   return s.includes("*") || s.includes(`${type}:${action}`);
 };
 // The earner preset: it manages members, which the rules decide by role, not scope.
@@ -56,7 +57,7 @@ const later = (x: string, y: string) => (x > y ? x : y);
 // `forHead`: a transfer for a long-term head (build.md, Long-term money): its id and name, the accounts that can hold it,
 // and what Record transfer fills in; a side left out is asked for (6a, 7b).
 export type ForHead = { head: string; name: string; accounts: Json[]; amount?: number; currency?: string; minor?: number; from?: string | null; to?: string | null };
-export async function entrySheet(app: App, type: "transfer" | "income", e?: Json, preset?: Json, into = false, forHead?: ForHead, confirm?: { id: string; entry: Json }): Promise<void> {
+export async function entrySheet(app: App, type: "transfer" | "income", e?: Json, preset?: Json, into = false, forHead?: ForHead, confirm?: { id: string; entry: Json }, amount?: number): Promise<void> {
   const household = app.workspace?.kind === "household";
   const [own, members, shared] = await Promise.all([
     call("accounts", app.current) as Promise<Json[]>,
@@ -73,6 +74,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
     ? { amount: typedAmount(e.amount, byId(transfer ? e.from : e.account) ?? { currency: "XXX", minor: 2 }), from: e.from, to: e.to, account: e.account,
         amountTo: e.amount_to ? typedAmount(e.amount_to, byId(e.to)!) : "", kind: e.kind, whose: e.whose, date: e.date, note: e.note ?? "" }
     : { amount: "", from: first, to: (into ? preset?.id : open.find((a) => a.id !== first)?.id ?? open[0]?.id) ?? "", account: first, amountTo: "", kind: "salary", whose: me, date: localDay(), note: "" };
+  if (amount && !e && preset) v.amount = typedAmount(amount, preset); // in the preset account's currency (paying a card, 6a)
   if (forHead && !e) Object.assign(v, { from: forHead.from ?? "", to: forHead.to ?? "", amount: forHead.amount ? typedAmount(forHead.amount, { currency: forHead.currency!, minor: forHead.minor! }) : "" });
   const c = confirm?.entry; // a waiting occurrence, to change before confirming (5a)
   if (c && byId(transfer ? c.from : c.account)) Object.assign(v, { amount: typedAmount(c.amount, byId(transfer ? c.from : c.account)!), from: c.from, to: c.to, account: c.account, kind: c.kind ?? v.kind,

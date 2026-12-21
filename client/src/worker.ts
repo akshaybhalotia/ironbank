@@ -16,7 +16,7 @@ const CALLS = new Set([
   "setMainCurrency", "accounts", "addAccount", "editAccount", "closeAccount", "reopenAccount", "deleteAccount",
   "addEntry", "editEntry", "giveHead", "deleteEntry", "emiFromTransfer", "importView", "saveColumns", "saveImport", "drain", "imports", "undoView", "undoImport", "headless", "stickers", "stickersOn", "setStickers", "accountEntries", "log", "markLogSeen", "reconcileView", "saveReconcileDraft", "saveReconcile",
   "memberAccounts", "sharing", "shareAccount",
-  "budget", "headEntries", "addGroup", "editGroup", "deleteGroup", "addHead", "editHead", "deleteHead", "history", "restore", "addDebt", "editDebt", "deleteDebt", "settleUp", "deleteSettle", "debts", "addRule", "changeRule", "ruleOnce", "stopRule", "deleteRule", "confirmDue", "skipDue", "repeating", "rulePage", "waitingDues", "reminderPrefs", "setReminderPrefs", "upcomingReminders", "addMove", "deleteMove", "addHeld", "deleteHeld", "setMonthDay", "setRatio", "setShares", "answerTarget", "setExpected", "answerLeftovers",
+  "budget", "headEntries", "addGroup", "editGroup", "deleteGroup", "addHead", "editHead", "deleteHead", "history", "restore", "addDebt", "editDebt", "deleteDebt", "settleUp", "deleteSettle", "debts", "addRule", "changeRule", "ruleOnce", "stopRule", "deleteRule", "confirmDue", "skipDue", "repeating", "rulePage", "waitingDues", "reminderPrefs", "setReminderPrefs", "setStatementMinimum", "upcomingReminders", "addMove", "deleteMove", "addHeld", "deleteHeld", "setMonthDay", "setRatio", "setShares", "answerTarget", "setExpected", "answerLeftovers",
 ]);
 
 // Calls safe to run twice. Any other call, sent to a leader that closed before answering, may have run already.

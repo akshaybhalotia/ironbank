@@ -93,6 +93,8 @@ class State:
         s = self.scopes(user_id)
         if entity_type in ("rule", "due"):  # recurring: for whoever may add an entry a rule makes (answer 2)
             return "*" in s or any(f"{k}:create" in s for k in REPEATS)
+        if entity_type == "statement":  # a card's statement: for whoever may pay the card (version 19, answer 5b)
+            return "*" in s or "transfer:create" in s
         scope = "create" if action == "restore" else action  # whoever may add a record may restore it
         return "*" in s or f"{entity_type}:{scope}" in s
 

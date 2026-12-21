@@ -7,7 +7,7 @@ import { loadStickers, sticker } from "../stickers.ts";
 import { ACCOUNT_TYPES, copyHead, copyTitle, dayLabel, entryTitle, initial, isoDay, matchRank, movedTitle, owedSign, owes, reconcileStatus, toReconcile, localDay, typeIcon, typeLabel, wsName } from "../words.ts";
 import { deleteCorrection } from "./reconcile.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
-import { spendSheet } from "./budget.ts";
+import { ordinal, spendSheet } from "./budget.ts";
 import { followOpening, fullDay, isLoan, loanDraft, loanFields, loanHead, loanMeta, loanOf, loanSave, openingFor, owedAt, termsSheet } from "./loans.ts";
 import { emiSheet } from "./emis.ts";
 import { rebase, reworkEmis } from "../../loan.ts";
@@ -47,8 +47,11 @@ const status = (a: Json, never = "Not reconciled yet") => {
   return s === "changed" ? html`. <span class="next-t">Changed since it balanced</span>` : s === "balanced" ? `. Balanced ${isoDay(a.balancedOn)}` : never ? `. ${never}` : "";
 };
 const row = (a: Json) => html`<a class="entry" id="account-${a.id}" href="/books/${a.id}"><span class="ico neutral"><ib-icon name=${typeIcon(a)}></ib-icon></span>
-  <span><span class="what">${a.name}${sticker(a.sticker, `books-${a.id}`)}</span><span class="meta">${isLoan(a) ? loanMeta(a) : typeLabel(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : isLoan(a) || a.type === "cash" ? status(a, "") : status(a)}</span></span>
+  <span><span class="what">${a.name}${sticker(a.sticker, `books-${a.id}`)}</span><span class="meta">${isLoan(a) ? loanMeta(a) : typeLabel(a)}${cardDue(a)}${a.closed && a.closedAt ? `. Closed ${day(a.closedAt)}` : isLoan(a) || a.type === "cash" ? status(a, "") : status(a)}</span></span>
   <span class="amt">${money(a)}</span></a>`;
+
+// A card's due date while its statement is unpaid and not yet past (7a).
+const cardDue = (a: Json) => (a.card?.left && a.card.due >= localDay() ? html`. <span class="next-t">Due ${isoDay(a.card.due)}</span>` : "");
 
 // A member's account Home can use: whose, and no balance, since Home can't see one.
 const stoppedLine = (app: App, m: Json) => {
@@ -177,7 +180,7 @@ export function account(app: App): TemplateResult {
     ${loan ? loanHead(app, a, entries, lede, partPayment,
         reconciling ? html`<a class="${recordEmi ? "link" : `pill ${partPayment ? "quiet" : ""}`}" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing, recordEmi)
       : html`<p class="lede">${typeLabel(a)}, in ${currencyName(a.currency, true)}${lede}</p>
-    <p class="big-amt">${money(a)}</p>`}
+    <p class="big-amt">${money(a)}</p>${a.card ? cardBlock(app, a) : nothing}`}
     ${corrections.map((c) => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && a.side !== "owed" ? "in" : ""}">${signedMoney(a, c.amount)}</span> on ${isoDay(c.date)}, when the cause wasn't found. If it turns up, delete the correction and reconcile again.</p>
       <button class="link" @click=${() => document.getElementById(`entry-${c.id}`)?.scrollIntoView({ block: "center" })}>See the correction</button></div>`)}
     ${!loan && (reconciling || adding) ? html`<p class="row-l">${reconciling ? html`<a class="pill" href="/books/${a.id}/reconcile">Reconcile</a>` : nothing}
@@ -196,6 +199,54 @@ export function account(app: App): TemplateResult {
       ${sharing.some((h) => !h.uses) ? html`<button class="link" @click=${() => shareSheet(app, a, sharing)}>Let ${sharing.length === 1 ? sharing[0].name ?? "a household" : "a household"} use it</button>` : nothing}
       ${using.map((h) => html`<button class="link" @click=${() => stopSheet(app, a, h)}>Stop letting ${h.name ?? "a household"} use it</button>`)}</p>` : nothing}
     ${error(app.error)}`;
+}
+
+// A card's statement (step 4, part 5): what was owed at it, what's been paid since and what's left (3a), the minimum typed
+// from it (2b), when it's due, and "Pay it" (6a). Its earlier statements below, newest first.
+function cardBlock(app: App, a: Json): TemplateResult {
+  const c = a.card as Json;
+  const cash = (n: number) => formatAmount(n, a.currency, a.minor);
+  if (!c.statement) return html`<p class="help">Its first statement is on ${fullDay(c.next)}.</p>`;
+  const today = localDay();
+  const away = Math.round((Date.parse(c.due) - Date.parse(today)) / 86_400_000);
+  const when = away === 0 ? "today" : away === 1 ? "tomorrow" : away > 1 ? `in ${away} days` : "passed";
+  const paying = !a.closed && may(app, "transfer");
+  const typing = !a.closed && may(app, "statement");
+  return html`<div class="group card-due">
+      <div class="field ro"><span>Statement, ${isoDay(c.statement)}</span><span class="amt">${c.owed ? cash(c.owed) : "Nothing owed"}</span></div>
+      ${c.minimum ? html`<div class="field ro"><span>Minimum due</span><span class="amt">${cash(c.minimum)}</span></div>` : nothing}
+      ${c.owed ? html`<div class="field ro"><span>Due</span><span>${isoDay(c.due)}, ${when}</span></div>` : nothing}
+      ${c.paid ? html`<div class="field ro"><span>${c.left ? `Paid since ${isoDay(c.statement)}` : "Paid"}</span><span class="amt">${cash(c.paid)}${c.left ? html`; <b>${cash(c.left)}</b> left` : nothing}</span></div>` : nothing}
+    </div>
+    <p class="help">Next statement ${isoDay(c.next)}.</p>
+    ${c.left && paying || typing ? html`<p class="row-l">${c.left && paying ? html`<button class="pill" @click=${() => void entrySheet(app, "transfer", undefined, a, true, undefined, undefined, c.left)}>Pay it</button>` : nothing}
+      ${typing ? html`<button class="link" @click=${() => minimumSheet(app, a, c.statement, c.minimum)}>${c.minimum ? "Change the minimum due" : "Add the minimum due"}</button>` : nothing}</p>` : nothing}
+    ${(c.earlier as Json[]).length ? html`<p class="day">Earlier statements</p><div class="list">${(c.earlier as Json[]).map((s) => html`<div class="entry">
+      <span><span class="what">${isoDay(s.date)}</span><span class="meta">Due ${isoDay(s.due)}${s.minimum ? `, minimum ${cash(s.minimum)}` : ""}</span></span>
+      <span class="amt">${s.owed ? cash(s.owed) : "Nothing owed"}</span></div>`)}</div>` : nothing}`;
+}
+
+// The minimum due, typed from a statement once a month (2b); left blank, the page shows none.
+function minimumSheet(app: App, a: Json, statement: string, minimum?: number): void {
+  const v: Json = { amount: minimum ? typedAmount(minimum, a) : "" };
+  const save = (e: SubmitEvent) => {
+    e.preventDefault();
+    void app.run(async () => {
+      const units = String(v.amount).trim() ? parseAmount(String(v.amount), a.minor) : 0;
+      if (units === null || units < 0) throw new Error(`Type the minimum as a number, like ${typedAmount(120000, a)}`);
+      await call("setStatementMinimum", app.current, a.id, statement, units);
+      app.closeSheet();
+    });
+  };
+  app.openSheet(() => html`<h2 class="title small">Minimum due</h2>
+    <form @submit=${save} novalidate>
+      <div class="group"><label class="field"><span>Amount</span><input class="amt-in" inputmode="decimal" aria-label="Minimum due" .value=${v.amount}
+        @input=${(e: Event) => (v.amount = (e.target as HTMLInputElement).value)} placeholder=${formatAmount(0, a.currency, a.minor)} autofocus></label></div>
+      <p class="help">From the statement of ${isoDay(statement)}. Left blank, the page shows none.</p>
+      ${error(app.error)}
+      <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
+        <button class="pill" ?disabled=${app.busy}>Save</button></div>
+    </form>`);
 }
 
 // An account's entries, newest first by their own date, grouped by day.
@@ -408,6 +459,7 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
         lent_to: a.lent_to ?? "", principal: a.principal ? typedAmount(a.principal, a) : "", first_emi: a.first_emi ?? "",
         follows: isLoan(a) && Math.abs(a.opening) === openingFor(a, a.principal, a.opened), amountTouched: false, entries: null }
     : { type: "savings", own_type: "", owed: false, name: "", currency: main, amount: "", opened: localDay() };
+  Object.assign(v, { statement_day: a?.statement_day ?? "", due_day: a?.due_day ?? "" }); // a card's (step 4, part 5)
   const loans: Record<string, Json> = { loan_taken: { ...loanDraft("loan_taken"), type: "loan_taken" }, loan_given: { ...loanDraft("loan_given"), type: "loan_given" } };
   // Types named before are chips like the others (agreed); "Your own type" names a new one.
   const owns = new Map<string, boolean>();
@@ -466,6 +518,10 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
       if (units === null) throw new Error(`Type the balance as a number, like ${typedAmount(12000000, { currency: v.currency, minor })}`);
       const fields: Json = { name, type: v.type, opening: owes(v.type, v.owed) ? -units : units, opened: v.opened };
       if (v.type === "own") Object.assign(fields, { own_type: String(v.own_type).trim(), owed: v.owed });
+      if (v.type === "card" && (v.statement_day || v.due_day)) { // both or neither (1a)
+        if (!v.statement_day || !v.due_day) throw new Error("Pick both days, or neither");
+        Object.assign(fields, { statement_day: +v.statement_day, due_day: +v.due_day });
+      }
       if (a) {
         const changed = changedFields(fields, a);
         if (Object.keys(changed).length) await call("editAccount", app.current, a.id, changed);
@@ -500,9 +556,11 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
           ${currencyRow}
           <label class="field"><span>${owed ? "Owed on that day" : "Balance on the day you start"}</span><input class="amt-in" inputmode="decimal" .value=${v.amount} @input=${set("amount")} placeholder=${formatAmount(0, v.currency, a ? a.minor : minorUnits(v.currency))}></label>
           <label class="field"><span>That day</span><input type="date" .value=${v.opened} @input=${set("opened")} required></label>
+          ${v.type === "card" ? cardDays(v, set, !!a?.statement_day) : nothing}
           ${a ? html`<div class="field ro"><span>Currency</span><span class="line">${currencyLabel(a.currency)}</span></div>` : nothing}
         </div>
-        <p class="help">${a ? "The currency can't change. For another, add an account." : "Take it from a statement or the bank's app."}</p>`}`}
+        <p class="help">${a ? "The currency can't change. For another, add an account." : "Take it from a statement or the bank's app."}</p>
+        ${v.type === "card" ? html`<p class="help">Both days are on your card's statement. It's due on the first due day after the statement day, in the same month or the next.</p>` : nothing}`}`}
         ${offline(app, "Accounts need")}${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy || !app.online}>${a ? "Save changes" : loan ? "Add loan" : "Add account"}</button></div>
@@ -510,6 +568,14 @@ function accountSheet(app: App, a?: Json, main = app.workspace?.currency as stri
       </form>`;
   };
   app.openSheet(render);
+}
+
+// A card's statement and due days, from its statement (1a). Once set they can change but not be cleared.
+function cardDays(v: Json, set: (k: string) => (e: Event) => void, kept: boolean): TemplateResult {
+  const pickDay = (k: string, label: string) => html`<label class="field"><span>${label}</span><select aria-label=${label} @change=${set(k)}>
+    ${kept ? nothing : html`<option value="" ?selected=${!v[k]}>None</option>`}
+    ${Array.from({ length: 31 }, (_, i) => i + 1).map((d) => html`<option value=${d} ?selected=${+v[k] === d}>${ordinal(d)}</option>`)}</select></label>`;
+  return html`${pickDay("statement_day", "Statement day")}${pickDay("due_day", "Due day")}`;
 }
 
 // A loan's own fields when editing it: who it was lent to, the amount, the first EMI's day, and what was owed at the start.

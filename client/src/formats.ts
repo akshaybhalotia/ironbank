@@ -134,6 +134,10 @@ export const newId = (): Bytes => uuidBytes(crypto.randomUUID());
 export const occurrenceId = (rule: Bytes, due: string, tag: "entry" | "due"): Bytes =>
   sodium.crypto_generichash(16, wire.concat(rule, new TextEncoder().encode(`${tag}:${due}`)), null);
 
+// Version 19: a card's statement, by card and date, so two devices typing its minimum write one record.
+export const statementId = (account: Bytes, date: string): Bytes =>
+  sodium.crypto_generichash(16, wire.concat(account, new TextEncoder().encode(`statement:${date}`)), null);
+
 // Time-ordered (version 7) ids for change_id, as the envelope asks.
 export function newChangeId(now = Date.now()): Bytes {
   const b = random(16);
