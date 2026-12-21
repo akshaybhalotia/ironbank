@@ -221,6 +221,26 @@ test("repeating: a transfer that repeats every month, its next date in Repeating
   await expect(page.locator("a.item", { hasText: "Pocket money" })).toContainText("Stopped");
 });
 
+test("reminders: the time and a kind turned off in Settings, kept after a reload", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `remind-${browserName}-${Date.now() % 1e7}`);
+  await page.goto("/settings");
+  const time = page.getByLabel("Reminder time");
+  await expect(time).toHaveValue("09:00");
+  await time.fill("07:30");
+  await time.dispatchEvent("change");
+  const before = page.getByRole("switch", { name: "The day before" });
+  await expect(before).toBeChecked();
+  await before.uncheck();
+  await expect(before).not.toBeChecked();
+  await page.reload();
+  await expect(page.getByLabel("Reminder time")).toHaveValue("07:30", { timeout: 30_000 });
+  await expect(page.getByRole("switch", { name: "The day before" })).not.toBeChecked();
+  await expect(page.getByRole("switch", { name: "Waiting for you" })).toBeChecked();
+});
+
 test("cancelling an invite: it leaves Members' open invites, and its link stops working", async ({ profile, browserName }) => {
   const page = await (await profile()).newPage();
   await page.goto("/signup");

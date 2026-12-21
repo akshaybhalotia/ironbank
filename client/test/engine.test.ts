@@ -1522,3 +1522,38 @@ test("recurring entries (step 4, part 3): the first now, gone-by dates caught up
   assert.ok(words.some(([a, c]: any) => a === "update" && c.includes("ends")));
   assert.ok((await e.history(ws, "rule", rule)).changes.length >= 2);
 });
+
+test("reminders (step 4, part 4): your own, 60 days ahead; the day before, waiting for you, EMIs due; a kind turned off, a rule stopped, your time", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  await e.setMainCurrency(ws, "INR");
+  const day = (n: number) => localDay(new Date(Date.now() + n * 86_400_000));
+  const joint = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 5000000, opened: day(-10) });
+  const cash = await e.addAccount(ws, { name: "Cash in hand", type: "cash", currency: "INR", opening: 0, opened: day(-10) });
+  const terms = [{ from: 1, rate: 90000, rate_per: "y", every: 1, every_unit: "m", split: "p", emi: 1245501, emis: 12 }];
+  await e.addAccount(ws, { name: "Car loan", type: "loan_taken", currency: "INR", opening: -14000000, opened: day(-10), principal: 14000000, first_emi: day(5), terms });
+  const entry = { from: joint, to: cash, amount: 200000, note: "Pocket money" };
+  await e.addRule(ws, { kind: "transfer", entry, every: 1, unit: "w", weekends: "keep", ask: false, first: { ...entry, date: day(-1) } });
+  const income = { account: joint, amount: 9000000, kind: "salary", whose: (e.whoami()!.userId as string).replaceAll("-", "") };
+  const pay = await e.addRule(ws, { kind: "income", entry: income, every: 1, unit: "w", weekends: "keep", ask: true, first: { ...income, date: day(-6) } });
+  await e.syncAll();
+  const kinds = async () => {
+    const up = await e.upcomingReminders(ws);
+    return Object.fromEntries(["emi", "day_before", "waiting"].map((k) => [k, up.filter((r: any) => r.kind === k && r.sendAt > Date.now()).length]));
+  };
+  assert.deepEqual(await kinds(), { emi: 4, day_before: 8, waiting: 9 }, "two EMIs, twice each; weekly for 60 days");
+  const up = await e.upcomingReminders(ws);
+  assert.equal(up.find((r: any) => r.kind === "emi")?.text, "Car loan's EMI of ₹12,455.01 is due in 5 days");
+  assert.equal(up.find((r: any) => r.kind === "day_before")?.text, "Pocket money ₹2,000.00 posts in 6 days");
+  assert.match(up.find((r: any) => r.kind === "waiting")?.text, /is waiting for your yes$/);
+
+  // A kind turned off, for all your devices: withdrawn. A rule stopped: its reminders withdrawn.
+  await e.setReminderPrefs({ off: ["day_before"], at: "07:15" });
+  assert.deepEqual(await e.reminderPrefs(), { at: "07:15", off: ["day_before"] });
+  await e.syncAll();
+  await e.stopRule(ws, pay);
+  await e.syncAll();
+  assert.deepEqual(await kinds(), { emi: 4, day_before: 0, waiting: 0 });
+  const later = (await e.upcomingReminders(ws)).filter((r: any) => r.sendAt > Date.now() + 86_400_000);
+  assert.ok(later.every((r: any) => new Date(r.sendAt).getHours() === 7 && new Date(r.sendAt).getMinutes() === 15), "at your time (10b)");
+});

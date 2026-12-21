@@ -14,8 +14,8 @@ import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
 import { handing, shareMonths, type ShareHead, type ShareMonth } from "./home.ts";
 import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerHead } from "./stickers.ts";
-import { QUEUE_DAYS, dates, releaseAt, shift } from "./repeat.ts";
-import type { Loan } from "./loan.ts";
+import { QUEUE_DAYS, dates, prevDay, releaseAt, shift } from "./repeat.ts";
+import { plan, type Loan } from "./loan.ts";
 import { headInMain, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, type Flow, type HeadDef, type IncomeHead } from "./months.ts";
 
 const { sodium } = wire;
@@ -870,6 +870,11 @@ export class Engine {
     });
     const ws = x && this.workspaces.get(wire.hex(x.workspace));
     if (!x || !ws) return null;
+    if (x.type === "remind") { // your own reminder (step 4, part 4): its words from your copy, now
+      const [kind, due, when] = x.action.split(":");
+      const r = this.reminderText(ws, { kind, due, when, ref: wire.hex(x.entity) });
+      return { title: (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank", body: r.text };
+    }
     const by = (ws.entity("profile", x.from)?.fields.name as string) ?? "A member";
     const e = ws.entity(x.type, x.entity);
     const body = (e && this.alertText(ws, x.type, x.action, e.fields, by))
@@ -951,6 +956,7 @@ export class Engine {
         const x = ws.fieldsAt(data.entityType, wire.fromHex(data.entity), data.action === "delete" ? data.seq - 1 : data.seq).fields;
         data.text = this.debtNews(ws, data.entityType, data.action, x, data.byName ?? "Someone");
       }
+      if (ws && r.kind === "reminder") Object.assign(data, this.reminderText(ws, data));
       if (ws && data.role) data.roleName = this.roleName(ws, data.role);
       return { id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data };
     });
@@ -1087,6 +1093,7 @@ export class Engine {
     await this.push(ws);
     if (ws.state.kind === "household") await this.copyMoves(ws);
     await this.topUpRules(ws);
+    await this.topUpReminders(ws);
   }
 
   private workspaceStatus(hex: string): string {
@@ -1988,6 +1995,138 @@ export class Engine {
       return [{ id: wire.hex(id), due, rule: this.ruleSummary(ws, d.rule as Bytes, r.fields), entry: idsOut({ ...this.ruleEntry(r.fields, due), ...(last?.fields.amount !== undefined ? { amount: last.fields.amount } : {}) }),
         may: rules.may(ws.state, this.userHex, entryType(r.fields.kind as string), "create") }];
     }).sort((a, b) => (a.due as string).localeCompare(b.due as string));
+  }
+
+  // --- reminders (build.md, Step 4, PR 4) ---------------------------------------------------------------------------
+  // Your own devices write your own reminders, sealed to yourself (1a), 60 days ahead (2b), on every sync; they say no
+  // words, so the device that opens one writes them from its copy, as things stand then (3a).
+
+  // Your time and the kinds you've turned off, kept on your personal workspace's record (4a), the same on every device.
+  async reminderPrefs(): Promise<{ at: string; off: string[] }> {
+    const ps = this.personalHex();
+    const w = ps ? (await this.open(ps)).entity("workspace", wire.fromHex(ps))?.fields : undefined;
+    return { at: (w?.remind_at as string) ?? REMIND_AT, off: ((w?.remind_off ?? []) as string[]) };
+  }
+
+  async setReminderPrefs(p: { at?: string; off?: string[] }): Promise<void> {
+    const ps = this.personalHex();
+    if (!ps) throw new Error("no personal workspace");
+    const ws = await this.open(ps);
+    const fields: wire.Fields = { ...(p.at ? { remind_at: p.at } : {}), ...(p.off ? { remind_off: p.off } : {}) };
+    await this.write(ps, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", fields);
+  }
+
+  // What reminders you should get from this workspace in the next 60 days: what waits for a yes on its day; the day
+  // before each entry that posts by itself; an EMI no rule pays, 3 days before and on the day (6a: in Home, earners).
+  private wantedReminders(ws: Workspace, prefs: { at: string; off: string[] }, now = Date.now()): { id: string; sendAt: number; data: Json }[] {
+    const today = localDay(new Date(now));
+    const horizon = localDay(new Date(now + QUEUE_DAYS * 86_400_000));
+    const home = ws.state.kind === "household";
+    const out: { id: string; sendAt: number; data: Json }[] = [];
+    const add = (kind: string, entity: Bytes, due: string, day: string, when: string) => {
+      if (prefs.off.includes(kind) || due < today) return;
+      const at = localTime(day, prefs.at);
+      const id = uuid(sodium.crypto_generichash(16, wire.concat(ws.id, entity, new TextEncoder().encode(`${kind}:${due}:${when}`)), null));
+      out.push({ id, sendAt: Math.max(at, now), data: { kind, ref: wire.hex(entity), due, when } }); // past its time: at once (7b)
+    };
+    const creators = ws.creators("rule");
+    for (const { id, fields: r } of ws.entities("rule")) {
+      if (home && (wire.hex(creators.get(wire.hex(id))?.author ?? new Uint8Array()) !== this.userHex || !rules.isMember(ws.state, this.userHex))) continue; // 18a
+      for (const d of this.ruleDates(ws, id, r, today, horizon)) {
+        if (d.state === "made" || d.state === "skipped") continue;
+        if (r.ask === true) add("waiting", id, d.due, d.day, "day");
+        else add("day_before", id, d.due, prevDay(d.day), "before");
+      }
+    }
+    if (!home || rules.isEarner(ws.state, this.userHex)) {
+      const paidByRule = ws.entities("rule").filter((r) => r.fields.kind === "emi" && !r.fields.ends);
+      for (const { id, fields: a } of ws.entities("account")) {
+        if (!LOAN_TYPES.includes(a.type as string) || a.closed === true || !(a.terms as unknown[] | undefined)?.length) continue;
+        const ctx = ws.context();
+        for (const row of plan(a as unknown as Loan)) {
+          if (row.date < today || row.date > horizon || ctx.emiFor(id, row.date)) continue;
+          if (paidByRule.some((r) => wire.equal((r.fields.entry as wire.Fields).loan as Bytes, id) && row.date >= (r.fields.start as string))) continue;
+          add("emi", id, row.date, addDays(row.date, -3), "before");
+          add("emi", id, row.date, row.date, "day");
+        }
+      }
+    }
+    return out;
+  }
+
+  // On every sync: new or moved reminders sent, ones no longer due withdrawn; any whose time has come go into
+  // Notifications too (8a). Failures here never hold up the sync.
+  private async topUpReminders(ws: Workspace): Promise<void> {
+    if (!this.online) return;
+    const me = this.me();
+    const cert = [...ws.state.devices.values()].filter((d) => d.userId === this.userHex && !d.revoked).at(-1);
+    if (!cert) return;
+    const now = Date.now();
+    const wanted = this.wantedReminders(ws, await this.reminderPrefs(), now);
+    const had = new Map(this.db.selectObjects("select id, send_at, data from reminders_sent where workspace_id = ?", [ws.id]).map((r) => [r.id as string, r]));
+    const fresh = wanted.filter((w) => had.get(w.id)?.send_at !== w.sendAt && !(had.has(w.id) && (had.get(w.id)!.send_at as number) <= now));
+    const keep = new Set(wanted.map((w) => w.id));
+    const stale = [...had.values()].filter((r) => !keep.has(r.id as string) && (r.send_at as number) > now).map((r) => r.id as string);
+    try {
+      if (stale.length) await this.post("reminders/withdraw", { ids: stale });
+      for (let i = 0; i < fresh.length; i += 100) {
+        const batch = fresh.slice(i, i + 100);
+        const reminders = batch.map((w) => {
+          const what = { workspace: ws.id, type: "remind", action: `${w.data.kind}:${w.data.due}:${w.data.when}`, entity: wire.fromHex(w.data.ref) };
+          const sealed = f.sealAlert(what, me.userId, me.userId, w.sendAt, me.identitySk, cert.notifyPk);
+          return { id: w.id, workspace_id: uuid(ws.id), recipient: uuid(me.userId), sealed: wire.b64e(sealed), send_at: w.sendAt };
+        });
+        await this.post("reminders", { reminders });
+        this.db.exec("begin");
+        for (const w of batch) this.db.exec({ sql: "insert or replace into reminders_sent (id, workspace_id, send_at, data) values (?, ?, ?, ?)", bind: [w.id, ws.id, w.sendAt, JSON.stringify(w.data)] });
+        this.db.exec("commit");
+      }
+    } catch (e) {
+      if (!(e instanceof ApiError) || e.endsSession) throw e;
+    }
+    if (stale.length) this.db.exec({ sql: `delete from reminders_sent where id in (${stale.map(() => "?").join(",")})`, bind: stale });
+    for (const r of this.db.selectObjects("select id, send_at, data from reminders_sent where workspace_id = ? and send_at <= ?", [ws.id, now])) {
+      this.notify(`reminder:${r.id}`, "reminder", ws.id, r.send_at as number, JSON.parse(r.data as string));
+    }
+    this.db.exec({ sql: "delete from reminders_sent where workspace_id = ? and send_at < ?", bind: [ws.id, now - 7 * 86_400_000] }); // long done
+  }
+
+  // A reminder's words, from this device's copy as it is now (3a): "Rent ₹42,000.00 posts tomorrow", "Electricity is
+  // waiting for your yes", "Car loan's EMI of ₹15,000.00 is due in 3 days", or that it's already recorded.
+  private reminderText(ws: Workspace, d: Json, today = localDay()): { text: string; path: string } {
+    const rel = (day: string) => {
+      const n = Math.round((Date.parse(day) - Date.parse(today)) / 86_400_000);
+      return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 ? `in ${n} days` : `on ${day}`;
+    };
+    const id = wire.fromHex(d.ref);
+    if (d.kind === "emi") {
+      const a = ws.entity("account", id)?.fields;
+      const name = (a?.name as string) ?? "A loan";
+      if (!a || ws.context().emiFor(id, d.due)) return { text: `${name}'s EMI due ${d.due}: already recorded`, path: `/books/${d.ref}` };
+      const row = plan(a as unknown as Loan).find((x) => x.date === d.due);
+      const amount = row ? ` of ${formatAmount(row.emi, a.currency as string, a.minor as number)}` : "";
+      return { text: `${name}'s EMI${amount} is due ${rel(d.due)}`, path: `/books/${d.ref}` };
+    }
+    const rec = ws.entity("rule", id);
+    const s = rec ? this.ruleSummary(ws, id, rec.fields) : null;
+    const name = s ? ((s.note ?? s.head ?? s.account ?? "A repeating entry") as string) : "A repeating entry";
+    const path = d.kind === "waiting" ? "/" : `/repeating/${d.ref}`;
+    if (!rec || rec.deleted) return { text: `${name}: no longer repeats`, path: "/repeating" };
+    const day = this.ruleDates(ws, id, rec.fields, d.due, d.due).find((x) => x.due === d.due);
+    if (!day) return { text: `${name}: no longer due ${d.due}`, path };
+    if (day.state === "made") return { text: `${name}: already recorded`, path };
+    if (day.state === "skipped") return { text: `${name}: skipped this time`, path };
+    if (d.kind === "waiting") return { text: `${name} is waiting for your yes`, path };
+    const e = this.ruleEntry(rec.fields, d.due);
+    const amount = typeof e.amount === "number" && s?.currency ? ` ${formatAmount(e.amount, s.currency as string, s.minor as number)}` : "";
+    return { text: `${name}${amount} posts ${rel(day.day)}`, path };
+  }
+
+  // The reminders this device has sent for a workspace, soonest first (for Settings and tests).
+  async upcomingReminders(hex: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    return this.db.selectObjects("select id, send_at, data from reminders_sent where workspace_id = ? order by send_at", [ws.id])
+      .map((r) => ({ id: r.id, sendAt: r.send_at, ...JSON.parse(r.data as string), ...this.reminderText(ws, JSON.parse(r.data as string)) }));
   }
 
   // --- import (build.md, PR 7) --------------------------------------------------------------------------------------
@@ -3216,6 +3355,10 @@ const headOut = (h: wire.Fields): Json => ({
   ...idsOut(h), ...(h.shares ? { shares: sharesOut(h.shares as wire.Fields[]) } : {}),
   ...(h.reshared ? { reshared: (h.reshared as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })) } : {}),
 });
+const REMIND_AT = "09:00"; // until a time is picked in Settings (10b)
+// A day and "HH:MM" as a time, in this device's time zone (7a).
+const localTime = (day: string, hm: string): number => new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), +hm.slice(0, 2), +hm.slice(3, 5)).getTime();
+const addDays = (day: string, n: number): string => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
 const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const alertId = (change: Bytes, to: Bytes): string => uuid(sodium.crypto_generichash(16, wire.concat(change, to), null));
 const idsIn = (x: wire.Fields): wire.Fields => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, ID_FIELDS.includes(k) ? wire.fromHex(v as string) : v]));

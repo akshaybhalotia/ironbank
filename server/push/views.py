@@ -11,7 +11,8 @@ from . import vapid
 from .models import PushSubscription, Reminder
 
 MAX_SEALED = 2048  # push services take at least 4 KB; base64 and JSON framing fit well within it
-MAX_REMINDERS_AN_HOUR = 30  # per sender
+MAX_REMINDERS_AN_HOUR = 30  # per sender, to others
+MAX_OWN_WAITING = 2000  # unsent reminders to yourself: written 60 days ahead, so not limited by the hour (step 4, PR 4)
 
 
 @api(auth=False)
@@ -40,8 +41,9 @@ def subscription(request):
 def reminders(request):
     """Queue reminders written ahead of time. Each is sealed to its recipient; recipients share the workspace."""
     items = field(request.data, "reminders", list)
-    for _ in items:  # each counts (review A.10)
-        rate_limit("reminders-sender", str(request.user.id), limit=MAX_REMINDERS_AN_HOUR, window_seconds=3600)
+    for item in items:  # each to someone else counts (review A.10)
+        if str(field(item, "recipient", uuid.UUID)) != str(request.user.id):
+            rate_limit("reminders-sender", str(request.user.id), limit=MAX_REMINDERS_AN_HOUR, window_seconds=3600)
     with transaction.atomic():
         for i, item in enumerate(items):
             ws = field(item, "workspace_id", uuid.UUID)
@@ -67,6 +69,9 @@ def reminders(request):
                     "sent_at": None,
                 },
             )
+        own = Reminder.objects.filter(created_by=request.user, recipient=request.user, sent_at__isnull=True).count()
+        if own > MAX_OWN_WAITING:
+            raise ApiError(429, "too_many_reminders", f"at most {MAX_OWN_WAITING} reminders to yourself can wait to be sent")
     return {"ok": True, "count": len(items)}
 
 

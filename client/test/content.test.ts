@@ -1060,3 +1060,17 @@ test("an occurrence (17): the entry its rule makes that day, under the ID from b
   assert.equal(v3("due", "create", { ...due, rule_due: "2027-02-14" }, none, c(ask), RULES_VERSION, hexOf(idFor("2027-02-14", "due"))), "not_due");
   assert.equal(v3("due", "update", { skipped: true }, { ...there, fields: due }, c(ask)), null);
 });
+
+// --- version 18: reminders ------------------------------------------------------------------------------------
+
+test("reminder settings (18): your time and the kinds turned off, on your personal workspace's record only", () => {
+  const personal = whole({ currency: "INR" });
+  assert.equal(v3("workspace", "update", { remind_at: "07:30", remind_off: ["day_before"] }, personal, ctx(), 18, WS), null);
+  assert.equal(v3("workspace", "update", { remind_at: "7:30" }, personal, ctx(), 18, WS), "bad_field");
+  assert.equal(v3("workspace", "update", { remind_at: "24:00" }, personal, ctx(), 18, WS), "bad_field");
+  assert.equal(v3("workspace", "update", { remind_off: ["cards"] }, personal, ctx(), 18, WS), "bad_field", "cards come with their dates (9b)");
+  assert.equal(v3("workspace", "update", { remind_off: ["emi", "emi"] }, personal, ctx(), 18, WS), "bad_field");
+  assert.equal(v3("workspace", "update", { remind_off: [] }, personal, ctx(), 18, WS), null, "all back on");
+  assert.equal(v3("workspace", "update", { remind_at: "07:30" }, personal, ctx(), 17, WS), "bad_field", "an older app's");
+  assert.equal(v3("workspace", "update", { remind_at: "07:30" }, whole({ name: "Home", currency: "INR" }), ctx(), 18, WS), "bad_field", "not a household's");
+});
