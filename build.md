@@ -1446,3 +1446,19 @@ Asked in its checklist on 2026-12-21. Answers 1a, 3a, 4a, 5a, 6a and 8a as recom
   - **The service worker**, with no ironbank tab open, still shows the general line, as for any sealed alert: only an open tab holds the keys to write the words.
 
 **Verified (locally, in capped containers):** the typecheck of the app; lint; 199 unit tests, among them the new settings fields; the server's 111 tests, among them reminders to yourself by count. The engine and browser tests need the server, so they run in CI.
+
+### PR 5: cards' dates (as built)
+
+Asked in its checklist on 2026-12-21. Answers 1a, 3a, 4a, 6a and 7a as recommended. 2b: a record of its own for each statement, its minimum typed into it, and the card's page lists the earlier ones. 5b: in a household, a card's reminders go to every member who may record transfers.
+
+- **Content rules version 19** (`client/src/content.ts`, protocol.md): `statement_day` and `due_day` on a card, both or neither; the `statement` record, one per card and statement date under an ID derived from both, holding the minimum due (0 for none); `card` among the reminder kinds. The control rules let whoever may record transfers write a statement (5b), in `client/src/rules.ts` and the server's projection, with two new vectors.
+- **Dates** (`client/src/card.ts`): a day a month lacks is its last day; a statement is due on the first due day after it (1a), so "statement 15th, due 5th" is next month's and "statement 1st, due 20th" the same month's.
+- **Engine:** each card's latest statement, worked out from the log: what it owed (the balance at the end of its day), what's been paid in since (transfers into it), what's left (3a), its minimum, when it's due, the next statement, and up to 11 earlier ones (2b). The card reminders join PR 4's: 3 days before and on the due day, while any of the statement is left (4a); in Home to whoever may record transfers (5b). One that arrives after paying says "Credit card: paid".
+- **Screens,** as in "Agreed in step 4, part 5": the two days on adding or editing a card, with a line saying where they come from; the card's page (the statement, minimum due, due date, what's been paid and what's left, Pay it, the minimum's sheet, earlier statements); "Due 5 Jan" in Books (7a); "Cards due" in Settings.
+- **Differs from the drawing:** the due day isn't always in the next month (1a), and the page also shows what's been paid and what's left (3a) and earlier statements (2b).
+- **Found while building:**
+  - **The days can change but not be cleared** once set, since an update can't remove a field; the sheet offers no "None" then.
+  - **"Pay it" fills in what's left in the card's currency;** paying from an account in another currency asks both amounts, as any transfer does.
+  - **A payment dated on the statement day counts in that statement,** as a bank's statement includes that day: the statement then owes less, rather than showing it as paid since.
+
+**Verified (locally, in capped containers):** the typecheck; lint; 205 unit tests, among them the dates and the new rules; the regenerated rule vectors (200 entries) on both sides; the server's workspace tests (75); the cards and reminders engine tests against a real server. The browser test runs in CI.
