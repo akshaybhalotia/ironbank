@@ -1499,3 +1499,18 @@ Asked in its checklist on 2026-12-22. Answers 1a, 2a, 3a and 4a, all as recommen
   - **A field can't be removed once set,** so a head put back "As live" in a draft is written with the live values, and a target's answer with an empty one.
 
 **Verified (locally, in capped containers):** the typecheck; lint; 205 unit tests; the regenerated rule vectors (202 entries); the drafts, target, Home and budget heads engine tests against a server. The browser test runs in CI: this machine's Playwright image is older than main's.
+
+### PR 2: merging, splitting, pausing and closing (as built)
+
+Asked in its checklist on 2026-12-22. Answers 1a, 2a, 3a and 6a as recommended. 4: on resuming a paused target, the earner chooses between keeping its month and moving it later by the months it was paused. 5: both: a head must be at zero for the draft to be made live, and is checked again on its month's first day; if it isn't at zero then, it stays open and the draft's Log row says so.
+
+- **Content rules version 21** (`client/src/content.ts`, protocol.md): a draft's or model's head may say `stop` (merge into one head, split among heads by parts of 10,000, or close; {} for none in a draft) and `paused`. The heads a stop names must be live, not Home heads, not itself, and in its currency.
+- **Months** (`client/src/months.ts`, `client/src/engine.ts`, `allMonths`): a head that stops has no months from its model's month. What it had at the end of the month before carries into the heads that took over, by their parts, the last getting what rounding leaves (1a). Its entries dated from then count in the first of them (3a); a closed head's go to "needs a head", as an imported spend without one does. A paused head gets nothing; a target resumed with its month kept spreads what's still to save over the months left, as before. Books' sum, Home's shares and long-term money stop counting a stopped head.
+- **Splitting** adds the new heads at once, in the head's group and currency (its own shares and its rupee rate too), each with its amount from the draft's month (17a); "All to the first" gives the first all that's left, the others none (2a).
+- **Screens,** as in "Agreed in step 5, part 2": a head's sheet in a draft offers Merge into…, Split…, Pause or Resume, and Close; their sheets; the draft, comparing and the confirm word each ("Merges into Groceries"); the Budget lists stopped heads under Stopped; a head's page says where it went, the head taking over says what came in, and its entries from the stopped head say "(was Vegetables)".
+- **Differs from the drawing:** splitting what's left is all to the first or by %, not by amounts (2a).
+- **Found while building:**
+  - **New heads from a split stay if the draft is deleted;** nothing names them yet, so they can be deleted from their pages.
+  - **A head can't merge into one that's stopping** in the same draft or earlier; making the draft live says which.
+
+**Verified (locally, in capped containers):** the typecheck; lint; 206 unit tests, among them the new stop rules; the rule vectors (unchanged); 17 engine tests touching the budget, the new one among them; the drafts and merging browser tests in Chromium.
