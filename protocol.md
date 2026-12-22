@@ -574,6 +574,12 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **Who:** the control rules let all three through for anyone whose role may update a budget head (a mirror of the server's check).
 - **A used budget head's name** may change, as its group could.
 
+**Content rules version 21 (2026-12-22)** adds merging, splitting, pausing and closing budget heads, step 5's second part, as more that a draft's or model's head may say.
+
+- **`stop`:** `how` is `merge`, `split` or `close`. A merge or split has `into`: heads with their `part` (1 to 10,000, adding up to 10,000; a merge names one). Each must be a live budget head, not a Home head, not the head itself (`no_head`), in its currency (`bad_field`). {} is none, in a draft.
+- **`paused`:** true or false; carried into later models like an amount.
+- **Worked out on the device, never written:** a head that stops has no months from its model's month; what it had then carries into the heads named, by their parts; its entries dated from then count in the first one named, or, closed, need a head. A close whose head isn't at zero on its month's first day doesn't happen.
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**
