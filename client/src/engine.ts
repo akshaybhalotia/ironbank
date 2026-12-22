@@ -8,7 +8,7 @@ import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
 import { ENTRY_TYPES, HOME_KIND, RESTORABLE, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_NONE, RULES_VERSION, SHARES, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
-import { debtText, modelText, paidFromText } from "./alerts.ts";
+import { dayText, debtText, modelText, paidFromText } from "./alerts.ts";
 import { allSquare, netDebts, type DebtRec, type SettleRec } from "./debts.ts";
 import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
@@ -17,7 +17,7 @@ import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerH
 import { QUEUE_DAYS, dates, prevDay, releaseAt, shift } from "./repeat.ts";
 import { plan, type Loan } from "./loan.ts";
 import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
-import { fixedMonth, flowMonth, headInMain, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
+import { fixedMonth, flowMonth, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
 import { headWithModels, modelAt, modelsOf, PLAN_KEYS, planAt, samePlan, workspaceWithModels, type Model } from "./models.ts";
 
 const { sodium } = wire;
@@ -804,6 +804,16 @@ export class Engine {
     const out: { to: Bytes; what: wire.AlertWhat }[] = [];
     const seen = new Set<string>(); // one per entry: its edits sent together say it once
     for (const p of items) {
+      if (p.entity_type === "workspace" && p.action === "update") { // the month's day changed, or a month started early: other earners (1a, PR 4)
+        const sent = wire.decode(p.payload);
+        if (!("days" in sent) && !("early" in sent)) continue;
+        const on = localDay(new Date(p.client_time));
+        const action = "days" in sent ? "day" : ((sent.early ?? []) as wire.Fields[]).some((x) => x.on === on) ? "early" : "undo";
+        for (const [u, m] of ws.state.members) {
+          if (m.active && u !== this.userHex && rules.may(ws.state, u, "model", "create")) out.push({ to: wire.fromHex(u), what: { workspace: ws.id, type: "workspace", action, entity: ws.id } });
+        }
+        continue;
+      }
       if (p.entity_type === "model" && p.action === "create") { // a draft made live: to the other earners (2a, round 2)
         for (const [u, m] of ws.state.members) {
           if (m.active && u !== this.userHex && rules.may(ws.state, u, "model", "create")) out.push({ to: wire.fromHex(u), what: { workspace: ws.id, type: "model", action: "create", entity: p.entity_id } });
@@ -837,6 +847,12 @@ export class Engine {
   // Credit card", "Partner moved ₹35,000.00 from your Savings to Joint savings". Null if the copy doesn't have it yet.
   private alertText(ws: Workspace, type: string, action: string, x: wire.Fields, by: string): string | null {
     if (DEBT_TYPES.includes(type)) return this.debtNews(ws, type, action, x, by);
+    if (type === "workspace") { // the month's day (version 23): its newest change, as the copy has it
+      const early = (x.early ?? []) as wire.Fields[];
+      if (action === "day") return dayText(by, { days: ((x.days ?? []) as wire.Fields[]).slice(0, -1) }, { days: x.days });
+      if (action === "early" && early.length) return dayText(by, { early: early.slice(0, -1) }, { early });
+      return action === "undo" ? `${by} undid an early start` : null;
+    }
     if (type === "model") return modelText(by, x.reason as string, (x.changed as unknown[]).length, monthName(x.from as string, monthDayOf(ws.entity("workspace", ws.id)?.fields)));
     const ctx = ws.context();
     const mine = (a: unknown) => {
@@ -981,7 +997,10 @@ export class Engine {
         data.text = this.debtNews(ws, data.entityType, data.action, x, data.byName ?? "Someone");
       }
       if (ws && r.kind === "reminder") Object.assign(data, this.reminderText(ws, data));
-      if (ws && r.kind === "model") data.text = this.alertText(ws, "model", "create", ws.entity("model", wire.fromHex(data.entity))?.fields ?? {}, data.byName ?? "Someone");
+      if (ws && r.kind === "model" && data.entityType === "workspace") { // the month's day (version 23)
+        const at = (seq: number) => ws.fieldsAt("workspace", ws.id, seq).fields;
+        data.text = dayText(data.byName ?? "Someone", at(data.seq - 1), at(data.seq)) ?? `${data.byName ?? "Someone"} changed the month's day`;
+      } else if (ws && r.kind === "model") data.text = this.alertText(ws, "model", "create", ws.entity("model", wire.fromHex(data.entity))?.fields ?? {}, data.byName ?? "Someone");
       if (ws && data.role) data.roleName = this.roleName(ws, data.role);
       return { id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data };
     });
@@ -1639,7 +1658,7 @@ export class Engine {
 
   // Each member's share of a household's budget heads, by month and currency, to this month (home.ts). With no ratio, the
   // member who made the household has the lot, until an earner sets one (build.md, Months).
-  private homeShares(home: Workspace, today: string): { shares: ShareMonth[]; day: number; main: string | null; members: string[] } {
+  private homeShares(home: Workspace, today: string): { shares: ShareMonth[]; day: Day; main: string | null; members: string[] } {
     const models = this.modelsIn(home);
     const w = this.wsFields(home, models);
     const day = monthDayOf(w);
@@ -2589,7 +2608,7 @@ export class Engine {
       const ws = await this.open(hex);
       const group = ws.entity("head", eid)?.fields.group as Bytes | undefined;
       if (group && ws.entity("group", group)?.deleted) await this.write(hex, "group", group, "restore", {});
-      const day = ws.entity("workspace", ws.id)?.fields.month_day as number;
+      const day = monthDayOf(ws.entity("workspace", ws.id)?.fields);
       return this.write(hex, t, eid, "restore", { from: nextStart(monthStart(today, day), day) });
     }
     await this.write(hex, t, eid, "restore", {});
@@ -2650,6 +2669,75 @@ export class Engine {
     this.needOnline();
     const ws = await this.open(hex);
     await this.write(hex, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", { month_day: day });
+  }
+
+  // --- the month's day (step 5, part 4; version 23) ----------------------------------------------------------------
+
+  // A new day from a month that hasn't started (16a; 1a in PR 4): a day of the month, or the last working day. The month
+  // before runs short or long to meet it. A change already planned from that month or later gives way to this one. A live
+  // budget model whose month would no longer start on its day is refused: its month would move.
+  async setDay(hex: string, from: string, set: { day?: number; rule?: "last_working" }, today = localDay()): Promise<void> {
+    this.needOnline();
+    const ws = await this.open(hex);
+    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    if (w.month_day === undefined) throw new Error("Set the month's day first");
+    const now = monthDays(w);
+    if (namedStart(from, now) <= today) throw new Error("That month has already started. Pick a later one.");
+    const days = [...((w.days ?? []) as DaySet[]).filter((x) => x.from < from), { from, ...(set.rule ? { rule: set.rule } : { day: set.day! }) }];
+    const next = monthDays({ ...w, days }) as Schedule;
+    if (namedStart(from, next) <= today) throw new Error("With that day, the month would already have started. Pick a later one.");
+    if (scheduleProblem(next)) throw new Error("The month before would have no days. Pick a later month.");
+    for (const m of this.modelsIn(ws)) {
+      const ym = monthName(m.from, now);
+      const word = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
+      if (monthStart(m.from, next) !== m.from) throw new Error(`${m.reason} is live from ${word}: its month would move. Change the day from a month after it.`);
+    }
+    await this.write(hex, "workspace", ws.id, "update", { days });
+  }
+
+  // Starting next month early (16a): up to 7 days before it starts, for that month only. Its money is given then.
+  async startEarly(hex: string, today = localDay()): Promise<void> {
+    this.needOnline();
+    const ws = await this.open(hex);
+    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const day = monthDays(w);
+    const next = monthName(nextStart(monthStart(today, day), day), day);
+    const planned = plannedStart(next, day);
+    if (Math.round((Date.parse(planned) - Date.parse(today)) / 864e5) > 7) throw new Error("Up to 7 days early only");
+    const early = [...((w.early ?? []) as { month: string; on: string }[]), { month: next, on: today }];
+    await this.write(hex, "workspace", ws.id, "update", { early });
+  }
+
+  // Undoing an early start (4b, PR 4): on the day it was started, if nothing's been spent since.
+  async undoEarly(hex: string, today = localDay()): Promise<void> {
+    this.needOnline();
+    const ws = await this.open(hex);
+    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const list = (w.early ?? []) as { month: string; on: string }[];
+    const e = list.find((x) => x.on === today);
+    if (!e) throw new Error("Only on the day it was started");
+    if (ws.liveEntries().some((x) => x.type === "spend" && (x.fields.date as string) >= today)) throw new Error("Something's been spent from it already");
+    await this.write(hex, "workspace", ws.id, "update", { early: list.filter((x) => x !== e) });
+  }
+
+  // The month's day as the Budget's menu shows it: the setting now and any change planned, whether next month can start
+  // early (and when it would have), and an early start that can be undone today.
+  private dayView(ws: Workspace, today: string): Json {
+    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const day = monthDays(w);
+    const start = monthStart(today, day);
+    const name = monthName(start, day);
+    const s = typeof day === "number" ? null : day;
+    const setting = (ym: string) => (s ? (settingAt(ym, s) === "last_working" ? { rule: "last_working" } : { day: settingAt(ym, s) }) : { day });
+    const next = monthName(nextStart(start, day), day);
+    const planned = plannedStart(next, day);
+    const away = Math.round((Date.parse(planned) - Date.parse(today)) / 864e5);
+    const undo = s?.early.find((x) => x.on === today && x.month === name);
+    return {
+      now: setting(name), planned: (s?.days ?? []).filter((x) => x.from > name).map((x) => ({ ...x, name: x.from })),
+      early: away >= 1 && away <= 7 && !undo ? { name: next, planned } : null,
+      undo: undo ? { name: undo.month, spent: ws.liveEntries().some((x) => x.type === "spend" && (x.fields.date as string) >= today) } : null,
+    };
   }
 
   // Stickers (PR 8; version 13): the user's switch, on their personal workspace's record, so it reaches all their devices (1a).
@@ -2743,8 +2831,11 @@ export class Engine {
 
   // --- budget models and drafts (step 5, part 1; version 20) ------------------------------------------------------
 
+  // Each from its month's first day as it is now: a month started early takes its model with it (16a, PR 4).
   private modelsIn(ws: Workspace): Model[] {
-    return modelsOf(ws.entities("model").map((e) => ({ id: wire.hex(e.id), fields: e.fields })));
+    const day = monthDayOf(ws.entity("workspace", ws.id)?.fields);
+    const list = modelsOf(ws.entities("model").map((e) => ({ id: wire.hex(e.id), fields: e.fields })));
+    return typeof day === "number" ? list : list.map((m) => ({ ...m, from: monthStart(m.from, day) }));
   }
 
   // The workspace's record, and its budget heads, as the models leave them (models.ts).
@@ -2895,7 +2986,10 @@ export class Engine {
     return {
       id, month, name: monthName(month, day), prev: monthName(monthStart(prevDay(month), day), day), reason: d.fields.reason,
       by: made ? wire.hex(made.author) : this.userHex, live: liveModel ? { by: liveMade ? wire.hex(liveMade.author) : this.userHex, at: liveMade?.at ?? null } : null,
-      started: monthStart(today, day) >= month, behind: behind ? { id: behind.id, reason: behind.reason, name: monthName(behind.from, day) } : null, later,
+      started: monthStart(today, day) >= month,
+      // Its day no longer starts a month, since the day changed (6b, PR 4): it moves before it's made live.
+      moved: !liveModel && monthStart(month, day) !== month ? { name: monthName(month, day), to: namedStart(monthName(month, day), day) } : null,
+      behind: behind ? { id: behind.id, reason: behind.reason, name: monthName(behind.from, day) } : null, later,
       against: other ? { id: against, reason: other.fields.reason, name: monthName(other.fields.month as string, day) } : null,
       currency: main, minor: main ? minorUnits(main) : 2, groups, changes, household, names,
       members: [...ws.state.members].filter(([, m]) => m.active).map(([u]) => u),
@@ -2975,7 +3069,7 @@ export class Engine {
   }
 
   // The month a head's current pause began, as the models before `month` have it; null if it isn't paused then.
-  private pausedFrom(models: Model[], hid: string, month: string, day: number): string | null {
+  private pausedFrom(models: Model[], hid: string, month: string, day: Day): string | null {
     let from: string | null = null;
     for (const m of models) {
       if (m.from > month || !m.heads[hid]) continue;
@@ -3023,6 +3117,7 @@ export class Engine {
     if (v.live) throw new Error("It's live already");
     if (v.behind) throw new Error(`${v.behind.reason} was made live after this draft was started. Bring it up to date first.`);
     if (v.started) throw new Error("Its month has already started. Move this draft to a later month.");
+    if (v.moved) throw new Error("The month's day has changed since this draft was started. Move it first.");
     const ws = await this.open(hex);
     const fields = this.modelFields(v, this.draftHeads(ws, id), true);
     if (!(fields.changed as string[]).length) throw new Error("This draft doesn't change anything yet");
@@ -3372,7 +3467,7 @@ export class Engine {
     this.longTerm(ws, heads, w.month_day === undefined ? null : start);
     const toMove = order.filter((h) => h.holding?.toMove > 0).map((h) => ({ head: h.id, name: h.name, currency: h.currency, minor: h.minor, ...h.holding }));
     return {
-      groups, heads, sums, recent, waiting, monthDay: w.month_day ?? null, toMove,
+      groups, heads, sums, recent, waiting, monthDay: w.month_day === undefined ? null : day, toMove, days: w.month_day === undefined ? null : this.dayView(ws, today),
       notMatching: order.filter((h) => h.holding && h.holding.gap !== 0).map((h) => ({ head: h.id, name: h.name, currency: h.currency, minor: h.minor, ...h.holding })),
       income: this.income(ws, heads as IncomeHead[], day, today, household?.forIncome), // your Home head's share counts as given (8a)
       home: household ? { month: household.month, ask: household.ask } : null,
@@ -3421,7 +3516,7 @@ export class Engine {
   // whose leftover (what came in less what budget heads got) is above zero and has no account yet, oldest first.
   // A household's (answer 7c): expected income is what members are expected to hand over, and what came in counts what
   // they handed over as well as its income.
-  private income(ws: Workspace, heads: IncomeHead[], day: number, today: string, home?: HomeIncome): Json | null {
+  private income(ws: Workspace, heads: IncomeHead[], day: Day, today: string, home?: HomeIncome): Json | null {
     const w = this.wsFields(ws);
     const expected = home?.expected ?? ((w.expected ?? []) as { from: string; amount: number }[]);
     const main = w.currency as string | undefined;
@@ -4036,7 +4131,7 @@ const HISTORY_SKIP = ["minor", "import", "join", "household", "entry", "recorded
 const DEBT_PEOPLE = ["paid_by", "paid_for", "paid_to"];
 const HISTORY_AMOUNTS = ["amount", "amount_to", "amount_head", "amount_main", "principal", "target", "opening", "refill_to"];
 // A workspace's month day: 1 until one is set.
-const monthDayOf = (w: wire.Fields | undefined): number => (w?.month_day as number | undefined) ?? 1;
+const monthDayOf = (w: wire.Fields | undefined): Day => monthDays(w);
 // What a draft or model holds for a head's money, without its note or answer.
 const planOnly = (p: wire.Fields): wire.Fields => Object.fromEntries(PLAN_KEYS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]));
 // Who has it all while a household has no ratio: its first member (home.ts, partsFor).

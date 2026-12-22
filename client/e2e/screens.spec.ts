@@ -941,7 +941,8 @@ test("what-if: a scenario with a group by % and the rest to an account, made a d
   await expect(page.getByRole("heading", { name: "Vegetables" })).toBeVisible();
 
   await page.goto("/budget");
-  await page.getByRole("link", { name: "The next 12 months" }).click();
+  await page.getByRole("button", { name: "More" }).click();
+  await dialog.getByRole("button", { name: /^The next 12 months/ }).click();
   await expect(page.getByRole("heading", { name: "The next 12 months" })).toBeVisible();
   await page.goto("/budget/drafts");
   await page.getByRole("link", { name: "What-if" }).click();
@@ -966,6 +967,66 @@ test("what-if: a scenario with a group by % and the rest to an account, made a d
   await page.getByRole("link", { name: "The next 12 months" }).click();
   await expect(page.getByRole("heading", { name: "Scenario 1: the next 12 months" })).toBeVisible();
   await expect(page.locator("tbody tr")).toHaveCount(12);
+});
+
+test("the month's day: changed from the Budget's More to the last working day; next month started early, then undone", async ({ profile, browserName }) => {
+  const context = await profile();
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `monthday-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByText("Savings", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Salary account");
+  await dialog.getByLabel("Balance on the day you start").fill("50,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Food");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("12,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+
+  // The 27th of next month, on the page's clock: the month after starts on the 1st, up to 5 days away.
+  const d = new Date();
+  await page.clock.setFixedTime(new Date(d.getFullYear(), d.getMonth() + 1, 27, 12));
+  const word = (n: number) => new Date(d.getFullYear(), d.getMonth() + n, 1).toLocaleDateString("en-GB", { month: "long" });
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "More" }).click();
+  await dialog.getByRole("button", { name: /^Month's day/ }).click();
+  await dialog.getByText("The last working day", { exact: true }).click();
+  await dialog.getByLabel("From").selectOption({ label: word(3) });
+  await expect(dialog.locator(".help").first()).toContainText(`${word(2)} runs short`);
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/");
+  await expect(page.getByText(`Changed the month's day to the last working day, from ${word(3)}, by you`)).toBeVisible();
+
+  await page.goto("/budget");
+  await expect(page.locator("h1")).toContainText(word(1));
+  await page.getByRole("button", { name: "More" }).click();
+  await dialog.getByRole("button", { name: new RegExp(`^Start ${word(2)} early`) }).click();
+  await dialog.getByRole("button", { name: `Start ${word(2)}` }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("h1")).toContainText(word(2));
+  await page.getByRole("button", { name: "More" }).click();
+  await dialog.getByRole("button", { name: new RegExp(`^Undo starting ${word(2)} early`) }).click();
+  await dialog.getByRole("button", { name: "Undo" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator("h1")).toContainText(word(1));
 });
 
 test("income: set once from Budget, the check counting a head in dollars at its rupees, what came in, and last month's leftover put in an account", async ({ profile, browserName }) => {

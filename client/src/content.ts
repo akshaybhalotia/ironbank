@@ -6,11 +6,11 @@ import { same, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS, type Loan } from "./loan.ts";
 import { REPEAT_KINDS, WEEKENDS, makes, shift } from "./repeat.ts";
 import { isStatementDate, type CardDays } from "./card.ts";
-import { afterChoice, monthStart, namedStart, targetNow } from "./months.ts";
+import { afterChoice, monthDays, monthStart, namedStart, scheduleProblem, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 22;
+export const RULES_VERSION = 23;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -154,11 +154,19 @@ function stopProblem(stop: Fields | undefined, head: Bytes, ctx: Context): strin
   }
   return null;
 }
+// Version 23 (step 5, part 4): the month's day from a month on ("YYYY-MM"), a day or the last working day; and months
+// started early, each on a day before its planned start. Oldest first, a month once.
+const ym = (v: Value) => typeof v === "string" && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
+const ascending = (list: Fields[], k: string) => list.every((x, i) => i === 0 || (list[i - 1][k] as string) < (x[k] as string));
+const daySets: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 120 && ascending(v as Fields[], "from") && v.every((x) => isMap(x)
+  && Object.keys(x).length === 2 && ym(x.from) && (x.rule === "last_working" || ("day" in x && whole(1, 31)(x.day, rules))));
+const earlyStarts: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 400 && ascending(v as Fields[], "month")
+  && v.every((x) => isMap(x) && Object.keys(x).length === 2 && ym(x.month) && date(x.on, rules));
 const changedList: FieldRule = (v) => Array.isArray(v) && v.length <= 2000 && v.every((x) => typeof x === "string" && /^([0-9a-f]{32}|expected|ratio)$/.test(x));
 const fromHexId = (h: string): Bytes => Uint8Array.from(h.match(/../g)!.map((b) => parseInt(b, 16)));
 const isMonthStart = (d: string, ctx: Context): boolean => {
-  const day = ctx.workspace()?.month_day as number | undefined;
-  return day !== undefined && monthStart(d, day) === d;
+  const w = ctx.workspace();
+  return w?.month_day !== undefined && monthStart(d, monthDays(w)) === d;
 };
 
 // A target's choices, when it's reached or its month passes short (build.md, Targets' choices): month is the first day of the month
@@ -502,6 +510,8 @@ const ENTITIES: Record<string, EntityRule> = {
       name: { rule: text(NAME_MAX), optional: 2 },
       currency: { rule: currency, since: 2, optional: true },
       month_day: { rule: whole(1, 31), since: 7, optional: true, once: true }, // a month without it starts on its last day
+      days: { rule: daySets, since: 23, optional: true }, // the day from a month on (step 5, part 4)
+      early: { rule: earlyStarts, since: 23, optional: true }, // months started early
       ratio: { rule: ratio, since: 7, optional: true },
       expected: { rule: expected, since: 8, optional: true },
       stickers: { rule: bool, since: 13, optional: true }, // the user's, on all their devices: only in their personal workspace
@@ -521,7 +531,13 @@ const ENTITIES: Record<string, EntityRule> = {
         const [before, now] = [(was?.expected ?? []) as Fields[], w.expected as Fields[]];
         if (now.length !== 1 || before.length) return "already_set";
         if (w.month_day === undefined || w.currency === undefined) return "missing_field";
-        if (monthStart(now[0].from as string, w.month_day as number) !== now[0].from) return "bad_field";
+        if (monthStart(now[0].from as string, monthDays(w)) !== now[0].from) return "bad_field";
+      }
+      if ("days" in sent || "early" in sent) { // version 23: from the day as set, each month after the one before (16a)
+        if (w.month_day === undefined) return "missing_field";
+        const d = monthDays(w);
+        const problem = typeof d === "number" ? null : scheduleProblem(d); // none left: the one day again
+        if (problem) return problem;
       }
       if (!("ratio" in sent)) return null;
       const before = (was?.ratio ?? []) as Fields[];
@@ -761,7 +777,7 @@ const ENTITIES: Record<string, EntityRule> = {
       if (isTarget ? !(target as number) || !by || h.refill === undefined : !(amount as number) || (h.kind === "years" && !every)) return "missing_field";
       if (isTarget ? amount || every : target || by || h.refill || h.choices || (h.kind !== "years" && every)) return "bad_field";
       // A target's month is the month it's added in, or later.
-      if (isTarget && namedStart((by as string).slice(0, 7), w.month_day as number) < monthStart(h.from as string, w.month_day as number)) return "bad_field";
+      if (isTarget && namedStart((by as string).slice(0, 7), monthDays(w)) < monthStart(h.from as string, monthDays(w))) return "bad_field";
       const parts = (h.shares ?? []) as Fields[];
       if ((!was || "shares" in sent) && parts.length && !sharedByAll(parts, ctx)) return "bad_shares";
       return !was || ["amount_main", "amount", "target", "kind"].some((k) => k in sent) ? mainAmount(h.currency, h, ctx, rules) : null;
@@ -943,7 +959,7 @@ const ENTITIES: Record<string, EntityRule> = {
     check: (l, _was, _id, ctx, _sent, rules) => {
       if (!l) return null;
       const w = ctx.workspace() ?? {};
-      if (w.month_day === undefined || monthStart(l.month as string, w.month_day as number) !== l.month) return "bad_field";
+      if (w.month_day === undefined || monthStart(l.month as string, monthDays(w)) !== l.month) return "bad_field";
       const a = ctx.account(l.account as Bytes);
       if (!a || a.deleted) return "no_account";
       if (a.fields.closed === true) return "account_closed";

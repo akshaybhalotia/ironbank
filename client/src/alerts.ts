@@ -46,3 +46,29 @@ export function modelText(by: string, reason: string, changes: number, month: st
   const name = new Date(+month.slice(0, 4), +month.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long" });
   return `${by} made ${reason} live: ${changes} ${changes === 1 ? "change" : "changes"} from ${name}`;
 }
+
+// The month's day (step 5, part 4; 1a): "Partner changed the month's day to the last working day, from February",
+// "Partner started January early, on 27 Dec", "Partner undid January's early start". Worked out from the workspace's
+// record before and after.
+type DayFields = { days?: unknown; early?: unknown };
+const monthWord = (ym: string) => new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long" });
+const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
+export const settingWords = (x: { day?: number; rule?: string }) => (x.rule === "last_working" ? "the last working day" : `the ${ordinal(x.day ?? 1)}`);
+export const dayText = (by: string, before: DayFields, after: DayFields): string | null => {
+  const x = dayChange(before, after);
+  return x && `${by} ${x}`;
+};
+// The same, without who: "changed the month's day to the 25th, from March".
+export function dayChange(before: DayFields, after: DayFields): string | null {
+  const list = <T>(v: unknown) => (v ?? []) as T[];
+  type E = { month: string; on: string };
+  const [e0, e1] = [list<E>(before.early), list<E>(after.early)];
+  const added = e1.find((x) => !e0.some((y) => y.month === x.month));
+  if (added) return `started ${monthWord(added.month)} early, on ${new Date(`${added.on}T00:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}`;
+  const gone = e0.find((x) => !e1.some((y) => y.month === x.month));
+  if (gone) return `undid ${monthWord(gone.month)}'s early start`;
+  const d1 = list<{ from: string; day?: number; rule?: string }>(after.days);
+  if (JSON.stringify(d1) === JSON.stringify(before.days ?? [])) return null;
+  const last = d1.at(-1);
+  return last ? `changed the month's day to ${settingWords(last)}, from ${monthWord(last.from)}` : null;
+}

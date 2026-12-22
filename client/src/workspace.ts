@@ -199,6 +199,10 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   // deleted a spend or refund on an account of theirs (version 9; answers 10b, 15c).
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
     const type = env.entity_type as string;
+    if (type === "workspace" && env.action === "update" && !wire.equal(env.author as Bytes, me.userId) && rules.may(this.state, wire.hex(me.userId), "model", "create")) { // the month's day (version 23; 1a, PR 4)
+      const [a, b] = [this.fieldsAt(type, env.entity_id as Bytes, seq - 1).fields, this.fieldsAt(type, env.entity_id as Bytes, seq).fields];
+      if (JSON.stringify([a.days, a.early]) !== JSON.stringify([b.days, b.early])) return { seq, type, id: env.entity_id as Bytes, action: "update", author: env.author as Bytes, at: env.client_time as number, model: true };
+    }
     if (type === "model" && env.action === "create" && !wire.equal(env.author as Bytes, me.userId) && rules.may(this.state, wire.hex(me.userId), "model", "create")) { // a draft made live: other earners (2a, round 2)
       return { seq, type, id: env.entity_id as Bytes, action: "create", author: env.author as Bytes, at: env.client_time as number, model: true };
     }

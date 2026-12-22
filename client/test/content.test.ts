@@ -1151,3 +1151,19 @@ test("a what-if scenario (version 22): heads, groups and accounts, each an amoun
   assert.equal(at([], 21), "unknown_entity_type", "not before version 22");
   assert.equal(v3("scenario", "delete", {}, whole({ name: "x", income: 0, places: [] })), null, "deletable");
 });
+
+test("the month's day from a month on, and months started early (version 23)", () => {
+  const at = (f: Fields, now: Fields = { month_day: 1 }, rules = RULES_VERSION) =>
+    contentProblem(WS, "workspace", WS, "update", f, { ...there, fields: { name: "Home", currency: "INR", ...now } }, rules, ctx());
+  assert.equal(at({ days: [{ from: "2027-02", rule: "last_working" }] }), null);
+  assert.equal(at({ days: [{ from: "2027-02", day: 25 }, { from: "2027-06", rule: "last_working" }] }), null);
+  assert.equal(at({ days: [{ from: "2027-06", day: 25 }, { from: "2027-02", day: 5 }] }), "bad_field", "oldest first");
+  assert.equal(at({ days: [{ from: "2027-02", day: 32 }] }), "bad_field");
+  assert.equal(at({ days: [{ from: "2027-02", day: 5, rule: "last_working" }] }), "bad_field", "a day or the rule");
+  assert.equal(at({ days: [{ from: "2027-13", day: 5 }] }), "bad_field");
+  assert.equal(at({ early: [{ month: "2027-01", on: "2026-12-27" }] }), null);
+  assert.equal(at({ early: [{ month: "2027-01", on: "2026-12-20" }] }), "bad_field", "up to 7 days early");
+  assert.equal(at({ early: [] }), null, "undone");
+  assert.equal(at({ days: [{ from: "2027-02", day: 5 }] }, {}), "missing_field", "after the day is set");
+  assert.equal(at({ days: [{ from: "2027-02", day: 5 }] }, { month_day: 1 }, 22), "bad_field", "not before version 23");
+});

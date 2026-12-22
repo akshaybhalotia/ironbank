@@ -1,7 +1,7 @@
 // A workspace's months: short months, February in leap years, and the year's end.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dayOf, headMonths, incomeMonths, monthName, monthStart, namedStart, nextStart, type Choice, type Flow, type HeadDef, type IncomeHead, type Month } from "../src/months.ts";
+import { dayOf, headMonths, incomeMonths, lastWorking, monthName, monthStart, namedStart, nextStart, scheduleProblem, type Choice, type Schedule, type Flow, type HeadDef, type IncomeHead, type Month } from "../src/months.ts";
 
 test("a month from the 1st is the calendar month", () => {
   assert.equal(monthStart("2026-12-16", 1), "2026-12-01");
@@ -136,4 +136,24 @@ test("the income check: what budget heads get, each in rupees at its own rate, w
   assert.equal(incomeMonths([{ from: "2026-12-01", amount: 1 }], "INR", [target], [], [], 1, today)[0].given, 680000);
   assert.deepEqual(incomeMonths([], "INR", heads, moves, came, 1, today), [], "not set");
   assert.deepEqual(incomeMonths([{ from: "2027-01-01", amount: 1 }], "INR", heads, [], [], 1, today), [], "from a later month");
+});
+
+test("the month's day changed (version 23): to the last working day from February, the month before running short", () => {
+  const s: Schedule = { base: 1, days: [{ from: "2027-02", rule: "last_working" }], early: [] };
+  assert.deepEqual(["2027-01", "2027-02", "2027-03", "2027-07", "2027-12"].map(lastWorking), ["2027-01-29", "2027-02-26", "2027-03-31", "2027-07-30", "2027-12-31"]);
+  assert.deepEqual([monthStart("2027-01-28", s), monthStart("2027-01-29", s), monthName("2027-01-29", s), nextStart("2027-01-01", s), nextStart("2027-01-29", s)],
+    ["2027-01-01", "2027-01-29", "2027-02", "2027-01-29", "2027-02-26"], "February from Fri 29 Jan, March from Fri 26 Feb");
+  assert.deepEqual([dayOf("2027-01-10", s).of, namedStart("2028-01", s), monthName("2027-12-31", s)], [28, "2027-12-31", "2028-01"], "January runs short, to 28 Jan");
+  const later: Schedule = { base: 25, days: [{ from: "2027-02", day: 1 }], early: [] };
+  assert.deepEqual([monthStart("2027-01-31", later), nextStart("2026-12-25", later), dayOf("2027-01-31", later).of], ["2026-12-25", "2027-02-01", 38], "from the 25th to the 1st: January runs long");
+  assert.equal(scheduleProblem(s), null);
+});
+
+test("a month started early (version 23): up to 7 days before, for that month only", () => {
+  const s: Schedule = { base: 1, days: [], early: [{ month: "2027-01", on: "2026-12-27" }] };
+  assert.deepEqual([monthStart("2026-12-26", s), monthStart("2026-12-27", s), monthName("2026-12-27", s), nextStart("2026-12-01", s), nextStart("2026-12-27", s), dayOf("2026-12-10", s).of],
+    ["2026-12-01", "2026-12-27", "2027-01", "2026-12-27", "2027-02-01", 26]);
+  assert.equal(scheduleProblem(s), null);
+  assert.equal(scheduleProblem({ ...s, early: [{ month: "2027-01", on: "2026-12-24" }] }), "bad_field", "8 days early");
+  assert.equal(scheduleProblem({ ...s, early: [{ month: "2027-01", on: "2027-01-01" }] }), "bad_field", "not before its start");
 });
