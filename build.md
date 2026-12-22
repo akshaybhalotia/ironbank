@@ -1547,3 +1547,45 @@ Asked in its checklist on 2026-12-22. Answers 1a, 2a, 3a and 5a as recommended. 
   - **The first day's sheet no longer says it can't change:** it says an earner can change it later, from the Budget's More.
 
 **Verified (locally, in capped containers):** the typecheck; lint; 210 unit tests, among them the schedule (the last working day over a year, a short month, a long one, an early start) and its rules; the rule vectors (unchanged); the server's workspace, accounts and push tests; 21 engine tests touching the budget, the new one among them, and the other earner told in the drafts one; the month's day, drafts, merging and what-if browser tests in Chromium.
+
+## Step 6: views, analysis, exports and the SQL console
+
+Analytics and its views, tags and pivots with saved views, exports and the monthly reminder, the SQL console, and the command palette, in five pull requests, each merged before the next starts. Asked in two rounds on 2026-12-22.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Pull requests | 1. Analytics: the wide view, over and under, and trends. 2. Tags, custom pivots and saved views. 3. Exports and the monthly reminder. 4. The SQL console. 5. The command palette (1a). |
+| Analytics | A tab of its own, between Budget and Books, on a phone and a laptop (2a; 1a, round 2); the number keys follow the tabs: Log 1, Budget 2, Analytics 3, Books 4, Members 5 (8a in PR 1's checklist). |
+| The wide view | Budget heads by group down the side, months across, one figure per cell (spent, with a switch for got or left); each month's total and over or under at the foot; one month at a time on a phone (3b). A cell opens the head's month, with "Open in the Log" (17a). |
+| Ranges | Last 12 months (the default), This year, Last year, Last 6 months, or picked months; a saved view keeps a preset, so it moves on with time (2b, 7a, round 2). |
+| Over and under | Monthly heads: what they got less what they spent; long-term heads beside it, saved against their plan; a year adds its months (4a). Got is only what the month gave, not what was carried (3a, round 2). |
+| Trends | A head's or group's spends month by month, with what it got as a second line; small ones side by side (5a). |
+| Pivots and saved views | Rows, columns and a figure picked; kept as a saved view (6a). The maker picks who sees one (only them, everyone, by role, or named members); any earner can change or delete a shared one (8, 18b). |
+| Currencies | By currency at first; "In your main currency" adds up with each entry's main-currency amount, leaving out and counting those without one (7a). |
+| Tags | Several on each spend, refund, transfer and income, typed freely and suggested (9b); pivots gain "Came in" and "Moved" so their tags count (4a, round 2). |
+| Exports | CSV, JSON and a copy of the device's database, made on the device (10a), by everyone, of what they can see; a chart as SVG with its numbers as CSV (11a). From the workspace's settings, and Export on any view (5a, round 2). |
+| The reminder | On each workspace's month's first day, to its earners; snoozed to a time picked, or "Don't remind me again", per person and workspace, turned back on in its settings (12a, 20a). Automated exports keep their settings for a later version (13b). |
+| The SQL console | A read-only copy in plain tables, made when the console opens and only in memory, gone when you leave it (14a; 6a, 8a, round 2); a query kept as a saved view (15a); someone without the console sees its result, not its SQL (19a). |
+| The command palette | `⌘K`: actions, places, views and saved views; on a phone, a search button (16a). |
+| Screens | Drawn on 2026-12-22 and agreed the same day; each pull request adds its part to `design/mockups/` as "Agreed in step 6" |
+
+### PR 1: Analytics, the wide view, over and under, and trends (as built)
+
+Asked in its checklist on 2026-12-22; answered 1a to 8a, as recommended.
+
+- **No new content rules** (the version stays 23): nothing is stored. The range and the currency are kept in the page's address (`?range=`, `?in=`), so a link or Back keeps them.
+- **Sums** (`client/src/analytics.ts`): ranges (the presets, or "YYYY-MM..YYYY-MM", ten years at most), each month's totals and over or under, and a long-term head over a range.
+- **Engine** (`analytics()`, `headMonth()` in `client/src/engine.ts`): each head's months in the range, as the Budget already works them out, models applied. Got is what the month gave plus moves in less moves out, never what was carried (1a). Spent is spends less refunds (2a), and for your share of Home, what you handed over (3a). A long-term head's plan is its amount a month as its model had it, so a paused month counts as behind (4a). In the main currency, got is at the head's own rate (5a), and spends at their own main-currency amount. A head shows only for the months it existed, a stopped one marked with its month (6a). `headMonth` gives a cell's figures and the entries counted in it.
+- **Screens** (`client/src/ui/screens/analytics.ts`), as in "Agreed in step 6, part 1": the Analytics tab, with a line chart icon, and its list; the wide view (a table on a laptop, a month at a time on a phone); a cell's sheet with "Open in the Log"; over and under, by month or by year, with long-term heads below; trends, small ones per group on one scale, and each one's chart drawn as the loan's is, with arrow keys and "Show the numbers"; the range chips with Pick months…, and the currency chips when there's more than one.
+- **The Log** gains a Month filter, by budget month; "Open in the Log" sets it and the budget head (7a). A link in the app now keeps its `?` part.
+- **Differs from the drawing:**
+  - **Long-term heads have their own table** under over and under (got, spent, holds at the end, against plan), not a column (4a).
+  - **The Analytics list has only the three views** until saved views come in PR 2.
+- **Found while building:**
+  - **A spend has a main-currency amount only when its account is in the main currency.** Spends don't record one of their own (only income does), so a dollar spend from a dollar account is left out of "In ₹, added up", and counted.
+  - **The range starts at the first month anything had,** so "Last 12 months" in a new workspace isn't eleven empty columns.
+  - **The wide table opens scrolled to its latest month.**
+
+**Verified (locally, in capped containers):** the typecheck; lint; 214 unit tests, among them ranges, totals in a currency and added up, and a long-term head behind its plan; 10 engine tests touching the budget, the new one among them (a move, a refund, a model from January, a dollar head added up in rupees, a month's entries); the Analytics, month's day and import browser tests in Chromium, and the two that press Members' number key.
