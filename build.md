@@ -1529,3 +1529,21 @@ Asked in its checklist on 2026-12-22; answered 1a to 8a, as recommended.
   - **The what-if table on a phone** scrolls sideways, as the laptop's (not asked; only drawn on a laptop).
 
 **Verified (locally, in capped containers):** the typecheck; lint; 207 unit tests, among them the scenario rules; the rule vectors (two new entries: a spender can't keep a what-if, an earner can); the server's workspace, accounts and push tests; 18 engine tests touching the budget, the new one among them; the drafts, merging and what-if browser tests in Chromium.
+
+### PR 4: the month's day (as built)
+
+Asked in its checklist on 2026-12-22. Answers 1a, 2a, 3a and 5a as recommended. 4b: an early start can be undone on the same day, if nothing's been spent from the new month yet. 6b: drafts and targets keep their dates; a draft whose date no longer starts a month must be moved before it's made live.
+
+- **Content rules version 23** (`client/src/content.ts`, protocol.md): the workspace's record gains `days`, the day from a month on (a day of the month, or the last working day), and `early`, months started early. Each month must start after the one before, and an early start comes up to 7 days before its month's planned start.
+- **Months** (`client/src/months.ts`): the one day became a schedule. `monthStart`, `nextStart`, `monthName`, `namedStart` and `dayOf` take it in place of the number, and everything else counts as before. Months keep their names: with the last working day, February starts on Fri 29 Jan. The month before a change runs short or long to meet it, and monthly heads get their whole amount in it (2a).
+- **Changing the day** (`setDay`): earners, from a month that hasn't started, on its own sheet rather than in a draft (1a). It shows in the Log for everyone, and the other earners are told. A change planned from that month or later gives way to the new one.
+- **Starting early and undoing** (`startEarly`, `undoEarly`): up to 7 days before the next month's planned start, for that month only; its money is given then. It can be undone on the same day, if nothing's been spent since (4b). The other earners are told of both.
+- **Drafts and targets** (6b): a draft whose date no longer starts a month says so, with "Move it to …", and can't be made live until moved. A target's month is still the month its date names.
+- **Households** (5a): a household's day and early starts are its own; each member's Home head follows their own books' day, as before.
+- **Screens,** as in "Agreed in step 5, part 4": a More button on the Budget, beside Plan January, holds Month's day, Start February early (in the last 7 days only), Undo it (the same day), The next 12 months, Drafts and What-if (3a). The Month's day sheet previews where the next two months start, and how the month before runs.
+- **Found while building:**
+  - **A live budget model keeps its month:** the day can't change from a month at or before one, since its month would move. The sheet says which model, and to change from a month after it.
+  - **A month started early takes its model with it:** a model counts from its month's first day as it is now, so March's model counts from an early start on 22 Feb.
+  - **The first day's sheet no longer says it can't change:** it says an earner can change it later, from the Budget's More.
+
+**Verified (locally, in capped containers):** the typecheck; lint; 210 unit tests, among them the schedule (the last working day over a year, a short month, a long one, an early start) and its rules; the rule vectors (unchanged); the server's workspace, accounts and push tests; 21 engine tests touching the budget, the new one among them, and the other earner told in the drafts one; the month's day, drafts, merging and what-if browser tests in Chromium.

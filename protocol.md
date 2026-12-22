@@ -586,6 +586,12 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **Checks:** each place once, `rest` at most once; a head must be live and not a Home head (`no_head`), a group live (`no_group`), an account live (`no_account`).
 - **Deletable;** never shown in the Log. The projection is worked out on the device from the models and a draft; nothing is written for it.
 
+**Content rules version 23 (2026-12-22)** lets the month's day change, step 5's fourth part, with two more fields on the workspace's record. Both need `month_day` set first (`missing_field`).
+
+- **`days`:** up to 120 of {`from`: "YYYY-MM", the first month it's for; and `day` (1 to 31) or `rule`: "last_working"}, oldest first. The last working day is the last Monday to Friday of the month before the one it starts.
+- **`early`:** up to 400 of {`month`: "YYYY-MM"; `on`: a date}, oldest first: that month starts on `on`, up to 7 days before its planned start.
+- **Checks:** around each change and early start, each month starts after the one before (`bad_field`). Which months haven't started yet is checked on the device that writes it.
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**
