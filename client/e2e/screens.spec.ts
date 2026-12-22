@@ -838,6 +838,71 @@ test("drafts: Plan next month, change a budget head with a note, compare, make i
   await expect(page.locator(".notice", { hasText: `From ${month}` })).toContainText("₹14,000.00 a month. Salary hike: Vegetables cost more.");
 });
 
+test("merging in a draft: Vegetables into Groceries from next month, made live; both heads' pages say so", async ({ profile, browserName }) => {
+  const context = await profile();
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `merge-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByText("Savings", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Salary account");
+  await dialog.getByLabel("Balance on the day you start").fill("50,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Food");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("12,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByLabel("Name").fill("Vegetables");
+  await dialog.getByLabel("A month").fill("3,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Vegetables" })).toBeVisible();
+
+  const next = new Date();
+  next.setDate(1);
+  next.setMonth(next.getMonth() + 1);
+  const month = next.toLocaleDateString("en-GB", { month: "long" });
+  await page.goto("/budget");
+  await page.getByRole("button", { name: /^Plan / }).click();
+  await dialog.getByLabel("Reason").fill("Tidy up");
+  await dialog.getByRole("button", { name: "Start the draft" }).click();
+  await expect(page.getByRole("heading", { name: "Tidy up" })).toBeVisible();
+  await page.locator(".draft-row", { hasText: "Vegetables" }).click();
+  await dialog.getByRole("button", { name: /^Merge into/ }).click();
+  await expect(dialog.getByRole("heading", { name: "Merge Vegetables" })).toBeVisible();
+  await dialog.getByLabel("Into").selectOption({ label: "Groceries" });
+  await dialog.getByRole("button", { name: "Add to draft" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".draft-row", { hasText: "Vegetables" })).toContainText("Merges into Groceries");
+  await page.getByRole("button", { name: "Make live" }).click();
+  await dialog.getByRole("button", { name: "Make live" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/budget");
+  await page.locator(".bhead", { hasText: "Vegetables" }).click();
+  await expect(page.locator(".notice", { hasText: "Merges into Groceries" })).toContainText(`from ${month}`);
+  await page.goto("/budget");
+  await page.locator(".bhead", { hasText: "Groceries" }).click();
+  await expect(page.locator(".small-note", { hasText: "Vegetables goes into it" })).toContainText(`from ${month}`);
+});
+
 test("income: set once from Budget, the check counting a head in dollars at its rupees, what came in, and last month's leftover put in an account", async ({ profile, browserName }) => {
   const page = await (await profile()).newPage();
   await page.goto("/");

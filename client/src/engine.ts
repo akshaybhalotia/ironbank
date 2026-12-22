@@ -17,7 +17,7 @@ import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerH
 import { QUEUE_DAYS, dates, prevDay, releaseAt, shift } from "./repeat.ts";
 import { plan, type Loan } from "./loan.ts";
 import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
-import { fixedMonth, headInMain, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, targetMonth, type Flow, type HeadDef, type IncomeHead } from "./months.ts";
+import { fixedMonth, flowMonth, headInMain, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
 import { headWithModels, modelAt, modelsOf, PLAN_KEYS, planAt, samePlan, workspaceWithModels, type Model } from "./models.ts";
 
 const { sodium } = wire;
@@ -1629,11 +1629,11 @@ export class Engine {
     const w = this.wsFields(home, models);
     const day = monthDayOf(w);
     const main = (w.currency as string) ?? null;
-    const flows = this.headFlows(home);
+    const all = this.allMonths(home, today, false, models);
     const members = [...home.state.members].filter(([, m]) => m.active).map(([u]) => u);
     const parts = (x: unknown) => ((x ?? []) as wire.Fields[]).map((p) => ({ member: wire.hex(p.member as Bytes), part: p.part as number }));
     const heads = this.modelHeads(home, models).filter((h) => h.fields.kind !== HOME_KIND).map(({ id, fields: h }): ShareHead => {
-      const months = headMonths(h as unknown as HeadDef, flows.get(wire.hex(id)) ?? [], day, today).filter((m) => m.state !== "ahead");
+      const months = all.get(wire.hex(id))!.months.filter((m) => m.state !== "ahead");
       return {
         name: h.name as string, currency: h.currency as string, shares: parts(h.shares),
         reshared: ((h.reshared ?? []) as wire.Fields[]).map((r) => ({ from: r.from as string, shares: parts(r.shares) })),
@@ -2364,9 +2364,16 @@ export class Engine {
   }
 
   // Imported spends still without a budget head (14a), newest first, and recent heads to give them.
-  async headless(hex: string): Promise<Json> {
+  // A spend on a closed head dated from its month on needs one too (3a, PR 2).
+  async headless(hex: string, today = localDay()): Promise<Json> {
     const ws = await this.open(hex);
-    const rows = ws.entities("spend").filter((e) => e.fields.head === undefined)
+    const day = monthDayOf(this.wsFields(ws));
+    const closed = new Map([...this.allMonths(ws, today)].filter(([, x]) => x.stop?.how === "close" && !x.stop.open).map(([h, x]) => [h, { at: x.stop!.from as string, first: monthStart(x.fields.from as string, day) }]));
+    const late = (e: { fields: wire.Fields }) => {
+      const c = e.fields.head ? closed.get(wire.hex(e.fields.head as Bytes)) : undefined;
+      return !!c && flowMonth(e.fields.date as string, c.first, day) >= c.at;
+    };
+    const rows = ws.entities("spend").filter((e) => e.fields.head === undefined || late(e))
       .map((e): Json => ({ ...this.entryJson(ws, "spend", e.id), currency: ws.entity("account", e.fields.account as Bytes)?.fields.currency, minor: ws.entity("account", e.fields.account as Bytes)?.fields.minor }))
       .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
     const recent: string[] = [];
@@ -2828,21 +2835,30 @@ export class Engine {
     const groups = ws.entities("group").map(({ id: gid, fields: g }) => {
       const heads = ws.entities("head").filter((e) => wire.equal(e.fields.group as Bytes, gid) && e.fields.kind !== HOME_KIND).map(({ id: eid, fields: h }) => {
         const hid = wire.hex(eid);
+        const bh = (b.heads as Json[]).find((x) => x.id === hid);
+        const st = bh?.stop;
+        if (st && !st.open && (st.from < month || (st.from === month && !(liveModel?.heads[hid]?.stop as wire.Fields | undefined)?.how))) return null; // stopped already
+        if (monthStart(h.from as string, day) > month) return null; // added for a later month
         const live = planAt(h, hid, models, month);
         const was = theirs ? { ...live, ...planOnly(theirs.get(hid) ?? {}) } : live;
         const plan = liveModel ? { ...live, ...planOnly(liveModel.heads[hid] ?? {}) } : { ...live, ...planOnly(mine.get(hid) ?? {}) };
         const own = liveModel ? liveModel.heads[hid] ?? {} : mine.get(hid) ?? {};
         const answer = (own.answer as wire.Fields | undefined)?.choice ? own.answer : null;
-        const changed = !samePlan(was, plan) || !!answer;
+        const stop = (own.stop as wire.Fields | undefined)?.how ? own.stop as wire.Fields : null; // version 21
+        const wasStop = ((theirs?.get(hid)?.stop as wire.Fields | undefined)?.how ? theirs!.get(hid)!.stop : null) as wire.Fields | null;
+        const changed = !samePlan(was, plan) || !!answer || JSON.stringify(stop) !== JSON.stringify(wasStop);
         if (changed) changes++;
-        const [a, n] = [perMonth(h, was, hid), perMonth(h, plan, hid)];
+        const pay = (p: wire.Fields, s: wire.Fields | null) => (s || p.paused ? 0 : perMonth(h, p, hid));
+        const [a, n] = [pay(was, wasStop), pay(plan, stop)];
         total.live += asMain(h, was, a);
         total.draft += asMain(h, plan, n);
         return {
           id: hid, name: h.name, kind: h.kind, currency: h.currency, minor: h.minor, refill: h.refill === true, own: ((h.shares ?? []) as unknown[]).length > 0,
           live: plansOut(was), draft: plansOut(plan), perMonth: { live: a, draft: n }, changed, note: (own.note as string | undefined) || null, answer,
+          stop: stop ? { how: stop.how, into: ((stop.into ?? []) as wire.Fields[]).map((x) => ({ head: wire.hex(x.head as Bytes), part: x.part, name: ws.entity("head", x.head as Bytes)?.fields.name ?? null })) } : null,
+          added: monthStart(h.from as string, day) === month && (h.from as string) > today, balance: bh?.balance ?? 0, pausedFrom: this.pausedFrom(models, hid, month, day),
         };
-      });
+      }).filter((x): x is NonNullable<typeof x> => x !== null);
       return { id: wire.hex(gid), name: g.name, colour: g.colour, heads };
     }).filter((g) => g.heads.length);
     // Your share of each household, as given this month: the same in both (Home heads aren't planned here).
@@ -2913,10 +2929,44 @@ export class Engine {
     const d = ws.entity("draft", wire.fromHex(draft))?.fields;
     if (!d || d.live) throw new Error("That draft can't be changed now");
     const id = f.draftHeadId(wire.fromHex(draft), wire.fromHex(head));
-    const sent: wire.Fields = { ...plan, ...(plan.shares ? { shares: sharesIn(plan.shares) } : {}) };
+    const sent: wire.Fields = {
+      ...plan, ...(plan.shares ? { shares: sharesIn(plan.shares) } : {}),
+      ...(plan.stop?.into ? { stop: { how: plan.stop.how, into: plan.stop.into.map((x: Json) => ({ head: wire.fromHex(x.head), part: x.part })) } } : {}),
+    };
     const was = ws.existing("draft_head", id);
     if (was.exists && !was.deleted) await this.write(hex, "draft_head", id, "update", sent);
     else await this.write(hex, "draft_head", id, "create", { draft: wire.fromHex(draft), head: wire.fromHex(head), ...sent });
+  }
+
+  // Splitting in a draft (6a; 2a in PR 2): the new heads are added now, in its group and currency, each with its amount a
+  // month from the draft's month (17a); the head's stop gives each its part of what's left (of SHARES; one: all to it).
+  async splitHead(hex: string, draft: string, head: string, parts: { name: string; amount: number; part: number }[]): Promise<string[]> {
+    const ws = await this.open(hex);
+    const d = ws.entity("draft", wire.fromHex(draft))?.fields;
+    const h = ws.entity("head", wire.fromHex(head))?.fields;
+    if (!d || d.live || !h) throw new Error("That draft can't be changed now");
+    if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES) throw new Error("The parts need to add up to 100%");
+    const rate = h.amount_main !== undefined ? (h.amount_main as number) / ((h.amount ?? h.target) as number) : null;
+    const ids: string[] = [];
+    for (const x of parts) {
+      ids.push(await this.addHead(hex, {
+        name: x.name, group: wire.hex(h.group as Bytes), currency: h.currency, kind: "monthly", amount: x.amount, from: d.month,
+        ...(rate !== null ? { amount_main: Math.round(x.amount * rate) } : {}),
+        ...(((h.shares ?? []) as unknown[]).length ? { shares: sharesOut(h.shares as wire.Fields[]) } : {}),
+      }));
+    }
+    await this.planHead(hex, draft, head, { stop: { how: "split", into: ids.map((id, i) => ({ head: id, part: parts[i].part })).filter((x) => x.part > 0) } }); // all to one: the rest get none
+    return ids;
+  }
+
+  // The month a head's current pause began, as the models before `month` have it; null if it isn't paused then.
+  private pausedFrom(models: Model[], hid: string, month: string, day: number): string | null {
+    let from: string | null = null;
+    for (const m of models) {
+      if (m.from > month || !m.heads[hid]) continue;
+      from = m.heads[hid].paused ? (from ?? m.from) : null;
+    }
+    return from ? monthName(from, day) : null;
   }
 
   // A head back to what's live in a draft.
@@ -2927,8 +2977,8 @@ export class Engine {
     const was = ws.entity("draft_head", f.draftHeadId(wire.fromHex(draft), wire.fromHex(head)))?.fields;
     if (!d || !h || !was) return;
     const live = planAt(h, head, this.modelsIn(ws), d.month as string);
-    const back: Json = { note: "", ...(was.answer ? { answer: {} } : {}) };
-    for (const k of PLAN_KEYS) if (was[k] !== undefined) back[k] = live[k] ?? (k === "shares" ? [] : k === "by" ? "" : 0);
+    const back: Json = { note: "", ...(was.answer ? { answer: {} } : {}), ...(was.stop ? { stop: {} } : {}) };
+    for (const k of PLAN_KEYS) if (was[k] !== undefined) back[k] = live[k] ?? (k === "shares" ? [] : k === "by" ? "" : k === "paused" ? false : 0);
     if (back.shares) back.shares = sharesOut(back.shares);
     await this.planHead(hex, draft, head, back);
   }
@@ -2971,6 +3021,13 @@ export class Engine {
           const note = mine.get(h.id)?.note as string | undefined;
           if (note) p.note = note;
           if (h.answer) p.answer = h.answer;
+          if (h.stop) p.stop = { how: h.stop.how, ...(h.stop.how === "close" ? {} : { into: h.stop.into.map((x: Json) => ({ head: wire.fromHex(x.head), part: x.part })) }) };
+        }
+        // Closing needs it at zero now (8b; 5, PR 2); a head another stop gives to must go on.
+        if (h.stop?.how === "close" && h.balance !== 0) throw new Error(`${h.name} has ${formatAmount(Math.abs(h.balance), h.currency, h.minor)} ${h.balance < 0 ? "over" : "left"}. Move money first, then close it.`);
+        for (const x of h.stop?.into ?? []) {
+          const to = (v.groups as Json[]).flatMap((gg) => gg.heads).find((y: Json) => y.id === x.head);
+          if (!to || to.stop) throw new Error(`${x.name ?? "A head"} that ${h.name} goes into is stopping too. Pick another.`);
         }
         heads[h.id] = p;
       }
@@ -3007,6 +3064,46 @@ export class Engine {
     return value;
   }
 
+  // Every budget head's months, the models applied (version 21): a head that stopped ends before its month; what it had
+  // then carries into the heads that took over, by their parts (1a, 2a in PR 2), and its later entries count in the first
+  // of them (3a); a closed one's are left for a head to be picked. A close that isn't at zero once its month has started
+  // doesn't happen (5): the head goes on.
+  private allMonths(ws: Workspace, today: string, ahead = false, models = this.modelsIn(ws)): Map<string, { fields: wire.Fields; months: Month[]; stop: Json | null }> {
+    const day = monthDayOf(this.wsFields(ws, models));
+    const now = monthStart(today, day);
+    const flows = this.headFlows(ws);
+    const heads = new Map(ws.entities("head").map((e) => [wire.hex(e.id), headWithModels(e.fields, wire.hex(e.id), models)]));
+    const extra = new Map<string, Flow[]>(); // carried in, and entries counted here for a head that stopped
+    const add = (hid: string, f: Flow) => extra.set(hid, [...(extra.get(hid) ?? []), f]);
+    const out = new Map<string, { fields: wire.Fields; months: Month[]; stop: Json | null }>();
+    const run = (hid: string, h: wire.Fields, stopAt?: string) =>
+      headMonths({ ...h, ...(stopAt ? { stopAt } : {}) } as unknown as HeadDef, [...(flows.get(hid) ?? []), ...(extra.get(hid) ?? [])], day, today, ahead);
+    const stopped = [...heads].filter(([, h]) => h.stop).sort(([, a], [, b]) => ((a.stop as wire.Fields).from as string).localeCompare((b.stop as wire.Fields).from as string));
+    for (const [hid, h] of stopped) {
+      const s = h.stop as wire.Fields;
+      const at = s.from as string;
+      const months = run(hid, h, at);
+      const left = months.at(-1)?.left ?? 0;
+      if (s.how === "close" && left !== 0 && at <= now) { // not at zero on its month's first day: it stays open
+        out.set(hid, { fields: h, months: run(hid, h), stop: { from: at, how: "close", open: true, left } });
+        continue;
+      }
+      const into = ((s.into ?? []) as wire.Fields[]).map((x) => ({ head: wire.hex(x.head as Bytes), part: x.part as number }));
+      let given = 0;
+      const shares = into.map((x, i) => {
+        const n = i === into.length - 1 ? left - given : Math.round((left * x.part) / SHARES);
+        given += n;
+        return { ...x, n };
+      });
+      for (const x of shares) if (x.n) add(x.head, { date: at, type: "carry", n: x.n });
+      const first = monthStart(h.from as string, day);
+      for (const f of flows.get(hid) ?? []) if (into.length && flowMonth(f.date, first, day) >= at) add(into[0].head, f);
+      out.set(hid, { fields: h, months, stop: { from: at, how: s.how, into: shares, left, started: at <= now } });
+    }
+    for (const [hid, h] of heads) if (!out.has(hid)) out.set(hid, { fields: h, months: run(hid, h), stop: null });
+    return out;
+  }
+
   private async workBudget(hex: string, today: string): Promise<Json> {
     const ws = await this.open(hex);
     const live = ws.liveEntries();
@@ -3016,18 +3113,24 @@ export class Engine {
     const flows = this.headFlows(ws);
     const thisMonth = monthStart(today, day);
     const answered = this.draftAnswers(ws);
+    const all = this.allMonths(ws, today, false, models);
+    const nameOf = (h: string) => (ws.entity("head", wire.fromHex(h))?.fields.name as string) ?? null;
     const heads = ws.entities("head").map(({ id, fields: own }): Json => {
       const hid = wire.hex(id);
-      const fields = headWithModels(own, hid, models);
-      const months = headMonths(fields as unknown as HeadDef, flows.get(hid) ?? [], day, today);
-      const now = months.findLast((m) => m.start <= today) ?? months[0];
+      const { fields, months, stop } = all.get(hid)!;
+      const now = months.findLast((m) => m.start <= today) ?? months[0] ?? null;
+      // Where a head that stopped went, and what came in from those that stopped into this one (version 21).
+      const came = [...all].filter(([, x]) => x.stop?.into?.some((y: Json) => y.head === hid)).map(([src, x]) =>
+        ({ head: src, name: nameOf(src), from: x.stop!.from, fromName: monthName(x.stop!.from, day), started: x.stop!.started, n: x.stop!.into.find((y: Json) => y.head === hid).n }));
       // As this month's model plans it, and the latest model from this month on that changes it ("From January", 10a).
-      const { plans: _p, ...rest } = fields;
+      const { plans: _p, stop: _s, ...rest } = fields;
       const at = own.kind === HOME_KIND ? {} : planOnly(modelAt(models.filter((m) => m.heads[hid]), thisMonth)?.heads[hid] ?? {});
       const next = models.findLast((m) => m.from >= thisMonth && m.changed.includes(hid));
       const a = answered.get(hid);
       return {
-        id: hid, ...headOut({ ...rest, ...at, ...(at.shares ? { shares: own.shares } : {}) }), months, month: now, balance: months.at(-1)!.left, used: flows.has(hid),
+        id: hid, ...headOut({ ...rest, ...at, ...(at.shares ? { shares: own.shares } : {}) }), months, month: now, balance: months.at(-1)?.left ?? 0, used: flows.has(hid),
+        stop: stop ? { ...stop, name: monthName(stop.from, day), into: (stop.into ?? []).map((x: Json) => ({ ...x, name: nameOf(x.head) })) } : null,
+        stopped: !!stop && !stop.open && stop.from <= thisMonth, came,
         planned: next ? { from: next.from, name: monthName(next.from, day), reason: next.reason, note: (next.heads[hid].note as string | undefined) ?? null, ...idsOut(planOnly(next.heads[hid])), ...(next.heads[hid].shares ? { shares: sharesOut(next.heads[hid].shares as wire.Fields[]) } : {}) } : null,
         answeredIn: a && a.month > thisMonth ? { draft: a.draft, reason: a.reason, name: monthName(a.month, day) } : null,
       };
@@ -3048,7 +3151,7 @@ export class Engine {
       sum(a.currency as string).inAccounts += (loan ? 0 : (a.opening as number)) + (moved.get(wire.hex(id)) ?? 0);
       if (loan) sum(a.currency as string).loans = true;
     }
-    for (const h of heads) sum(h.currency).heads += h.balance;
+    for (const h of heads) if (!h.stopped) sum(h.currency).heads += h.balance; // a stopped head's money went on (1a, PR 2)
     for (const x of Object.values(sums) as Json[]) x.notYetGiven = x.inAccounts - x.heads;
     const groups = ws.entities("group").map(({ id, fields }) => ({ id: wire.hex(id), ...fields, heads: heads.filter((h) => h.group === wire.hex(id)) }));
     const order = groups.flatMap((g) => g.heads);
@@ -3093,7 +3196,7 @@ export class Engine {
     }
     for (const x of totals.applied ?? []) if (start && x.type === "transfer" && x.date >= start) moved.set(x.head, (moved.get(x.head) ?? 0) + x.n);
     for (const h of heads) {
-      if (!LONG_KINDS.includes(h.kind)) continue;
+      if (!LONG_KINDS.includes(h.kind) || h.stopped) continue;
       const rows = [...totals].filter(([k, n]) => n !== 0 && k.endsWith(h.id)).map(([k, n]) => ({ account: k.slice(0, 32), n }));
       const named = (id: string) => account(wire.fromHex(id))?.name as string;
       const x = headHeld(h.balance, start ? h.month : null, rows, moved.get(h.id) ?? 0);
@@ -3280,11 +3383,20 @@ export class Engine {
   }
 
   // A budget head's spends, refunds and moves, newest first by their own date, with what each added to it.
-  async headEntries(hex: string, headId: string): Promise<Json[]> {
+  // Those dated after a head stopped count in the first head that took over, and say where they were (3a, PR 2).
+  async headEntries(hex: string, headId: string, today = localDay()): Promise<Json[]> {
     const ws = await this.open(hex);
-    const head = wire.fromHex(headId);
+    const all = this.allMonths(ws, today);
+    const day = monthDayOf(this.wsFields(ws));
+    const takers = new Map([...all].filter(([, x]) => x.stop && !x.stop.open && x.stop.into?.length).map(([h, x]) => [h, { to: x.stop!.into[0].head as string, at: x.stop!.from as string, first: monthStart(x.fields.from as string, day) }]));
+    const countsIn = (h: string, date: string) => {
+      const t = takers.get(h);
+      return t && flowMonth(date, t.first, day) >= t.at ? t.to : h;
+    };
     const rows = [...ws.liveEntries(), ...ws.entities("move").map((m) => ({ type: "move", ...m }))]
-      .flatMap((e): Json[] => headEffects(e.type, e.fields).filter(([h]) => wire.equal(h, head)).map(([, n]) => ({ ...this.entryJson(ws, e.type, e.id), moved: n })))
+      .flatMap((e): Json[] => headEffects(e.type, e.fields).filter(([h]) => countsIn(wire.hex(h), e.fields.date as string) === headId).map(([h, n]) => ({
+        ...this.entryJson(ws, e.type, e.id), moved: n, ...(wire.hex(h) !== headId ? { wasHead: ws.entity("head", h)?.fields.name ?? null } : {}),
+      })))
       .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
     const names = await this.nameMap(hex, ws, new Set(rows.map((r) => r.by).filter(Boolean)));
     return rows.map((r) => ({ ...r, byName: names[r.by]?.name ?? null, byIsUsername: !!names[r.by]?.username }));
@@ -3374,6 +3486,14 @@ export class Engine {
       }
       if (c.action === "delete") gone.add(key);
       if (c.action === "restore") gone.delete(key);
+    }
+    // A draft made live whose close didn't happen, not at zero on its month's first day (5, PR 2), says so.
+    const all = rows.some((r) => r.type === "model") ? this.allMonths(ws, today) : null;
+    for (const r of rows) {
+      if (r.type !== "model" || !all) continue;
+      const heads = (now.get(`model:${r.id}`)?.heads ?? {}) as wire.Fields;
+      r.open = [...all].filter(([h, x]) => x.stop?.open && x.stop.from === r.fields.from && (heads[h] as wire.Fields | undefined)?.stop)
+        .map(([, x]) => ({ name: x.fields.name, left: x.stop!.left, currency: x.fields.currency, minor: x.fields.minor }));
     }
     // An undo's deletes fold into the import's row too: those by whoever undid it.
     const undoneBy = new Map(rows.filter((r) => r.type === "import" && r.action === "update").map((r) => [r.id, r.by]));

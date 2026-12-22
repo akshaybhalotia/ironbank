@@ -232,7 +232,8 @@ function describeEntry(r: Json, accounts: Map<string, Json>, heads: Map<string, 
       : r.action === "delete" ? `Budget head, deleted by ${by}${restore}` : r.action === "restore" ? `Budget head, restored by ${by}` : `Budget head, changed by ${by}`;
   } else if (r.type === "model") { // a draft made live (step 5; 2a, round 2)
     out.title = f.reason;
-    out.meta = `Made live by ${by}: ${f.changes} ${f.changes === 1 ? "change" : "changes"} from ${monthWord(f.name)}`;
+    out.meta = `Made live by ${by}: ${f.changes} ${f.changes === 1 ? "change" : "changes"} from ${monthWord(f.name)}`
+      + ((r.open ?? []) as Json[]).map((x) => `. ${x.name} stayed open: it had ${formatAmount(x.left, x.currency, x.minor)} on ${monthWord(f.name)}'s first day`).join("");
   } else if (r.type === "group") {
     out.title = f.name;
     out.meta = r.action === "create" ? `Group, added by ${by}` : r.action === "delete" ? `Group, deleted by ${by}${restore}` : r.action === "restore" ? `Group, restored by ${by}` : `Group, changed by ${by}`;

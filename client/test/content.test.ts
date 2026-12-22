@@ -1116,3 +1116,21 @@ test("reminder kinds (19): cards' can be turned off from version 19", () => {
   assert.equal(v3("workspace", "update", { remind_off: ["card"] }, personal, ctx(), 19, WS), null);
   assert.equal(v3("workspace", "update", { remind_off: ["card"] }, personal, ctx(), 18, WS), "bad_field");
 });
+
+test("a draft's head stopping (version 21): merged into a live head in its currency, split by parts adding up, or closed", () => {
+  const plan = whole({ draft: acct(60), head: acct(50) });
+  const at = (stop: Fields, rules = RULES_VERSION) => v3("draft_head", "update", { stop }, plan, ctx(), rules, "35".repeat(16));
+  const into = (...xs: [number, number][]) => xs.map(([h, part]) => ({ head: acct(h), part }));
+  assert.equal(at({ how: "merge", into: into([53, 10000]) }), null);
+  assert.equal(at({ how: "split", into: into([53, 3000], [55, 7000]) }), null);
+  assert.equal(at({ how: "close" }), null);
+  assert.equal(at({}), null, "none: back as live");
+  assert.equal(at({ how: "split", into: into([53, 3000], [55, 6000]) }), "bad_field", "parts must add up");
+  assert.equal(at({ how: "merge", into: into([53, 5000], [55, 5000]) }), "bad_field", "a merge has one head");
+  assert.equal(at({ how: "merge", into: into([51, 10000]) }), "bad_field", "another currency");
+  assert.equal(at({ how: "merge", into: into([50, 10000]) }), "no_head", "not itself");
+  assert.equal(at({ how: "merge", into: into([52, 10000]) }), "no_head", "a deleted head");
+  assert.equal(at({ how: "merge", into: into([54, 10000]) }), "no_head", "a Home head");
+  assert.equal(at({ how: "close" }, 20), "bad_field", "not before version 21");
+  assert.equal(v3("draft_head", "update", { paused: true }, plan, ctx(), RULES_VERSION, "35".repeat(16)), null);
+});
