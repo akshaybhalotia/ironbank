@@ -566,6 +566,14 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **What a statement owed, what's been paid and what's left** are worked out from the log, never stored: owed is the card's balance at the end of the statement date, paid is the transfers into it dated after that, and left is the difference.
 - **Reminders:** `remind_off` may also list `card` from this version.
 
+**Content rules version 20 (2026-12-22)** adds budget models and drafts, step 5's first part. Every change to the budget's money goes through a draft; making one live saves the whole budget from its month.
+
+- **A draft** (`draft`): `month` (a month's first day, by the workspace's month's day; `bad_field` otherwise), `reason`, `base` (the model it was planned from, if any), and optional `expected` (0: as live) and `ratio` (shares; []: as live). `live` is set once it's made live; after that it can't change (`already_set`) or be deleted (`not_deletable`).
+- **A draft's budget head** (`draft_head`): `draft` and `head` (fixed; not a Home head: `no_head`), under an ID derived from both (the first 16 bytes of BLAKE2b over the draft's ID, `draft_head:` and the head's ID; `wrong_entity_id`), with any of `amount`, `every`, `target`, `by`, `shares`, `amount_main`, `note` and `answer` (a target's answer: `choice`, with `target` and `by` as a head's choices have them; {} for none).
+- **A model** (`model`): `from`, `reason`, `draft`, `base`, `heads` (each budget head by its ID in hex, with what it gets from then, a changed one's note and answer), `ratio`, `expected` and `changed` (the heads it changed, and `expected` or `ratio`), all fixed; never deleted. A month reads the latest model from on or before its start, or, before the first, the records' own fields.
+- **Who:** the control rules let all three through for anyone whose role may update a budget head (a mirror of the server's check).
+- **A used budget head's name** may change, as its group could.
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**
