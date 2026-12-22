@@ -8,27 +8,94 @@ export const localDay = (d = new Date()): string => `${d.getFullYear()}-${String
 
 const startIn = (iso: string, n: number, day: number) => addPeriod(`${iso.slice(0, 7)}-01`, n, "m", day);
 
+// The month's day (step 5, part 4; version 23): one day, or a schedule: the day from a month on, or the last working day
+// (Monday to Friday) of the month before (16a; 3a in round 2), and months started early (16a). Months are keyed "YYYY-MM"
+// by name; a month's start is its first day.
+export type DaySet = { from: string; day?: number; rule?: "last_working" };
+export type Schedule = { base: number; days: DaySet[]; early: { month: string; on: string }[] };
+export type Day = number | Schedule;
+
+const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+const dayBefore = (iso: string) => new Date(Date.parse(`${iso}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
+// The last Monday-to-Friday of month `ym`.
+export function lastWorking(ym: string): string {
+  let d = monthEnd(ym);
+  while (weekday(d) === 0 || weekday(d) === 6) d = dayBefore(d);
+  return d;
+}
+// Where month `ym` starts with one setting, not counting early starts: a day from the 16th starts the month it's named after
+// in the month before (build.md, Months).
+const startWith = (ym: string, d: number | "last_working") =>
+  d === "last_working" ? lastWorking(addMonths(ym, -1)) : startIn(`${ym}-01`, d <= 15 ? 0 : -1, d);
+// The setting month `ym` has: the latest that's from it or before.
+export const settingAt = (ym: string, s: Schedule): number | "last_working" => {
+  const x = s.days.findLast((y) => y.from <= ym);
+  return x ? x.rule ?? x.day! : s.base;
+};
+// Where month `ym` starts as planned, not started early.
+export const plannedStart = (ym: string, d: Day): string => startWith(ym, typeof d === "number" ? d : settingAt(ym, d));
+// The first day of the month named `ym` ("YYYY-MM"): where a target "by" that month ends.
+export const namedStart = (ym: string, d: Day): string =>
+  (typeof d === "number" ? undefined : d.early.find((e) => e.month === ym)?.on) ?? plannedStart(ym, d);
+
 // The first day of the month that holds `iso`.
-export function monthStart(iso: string, day: number): string {
-  const here = startIn(iso, 0, day);
-  return iso >= here ? here : startIn(iso, -1, day);
+export function monthStart(iso: string, day: Day): string {
+  if (typeof day === "number") {
+    const here = startIn(iso, 0, day);
+    return iso >= here ? here : startIn(iso, -1, day);
+  }
+  for (let k = 2; k >= -2; k--) {
+    const s = namedStart(addMonths(iso, k), day);
+    if (s <= iso) return s;
+  }
+  return namedStart(addMonths(iso, -2), day);
+}
+
+// A month's name, as "YYYY-MM": from the 1st to the 15th, the month it starts in; from the 16th, the month it ends in. With a
+// schedule, the month whose start it is (or that holds it).
+export function monthName(start: string, day: Day): string {
+  if (typeof day === "number") return (day <= 15 ? start : startIn(start, 1, 1)).slice(0, 7);
+  const at = monthStart(start, day);
+  for (let k = -1; k <= 2; k++) if (namedStart(addMonths(at, k), day) === at) return addMonths(at, k);
+  return at.slice(0, 7);
 }
 
 // The first day of the month after the one starting on `start`.
-export const nextStart = (start: string, day: number): string => startIn(start, 1, day);
+export const nextStart = (start: string, day: Day): string =>
+  typeof day === "number" ? startIn(start, 1, day) : namedStart(addMonths(monthName(start, day), 1), day);
 
 // Where `iso` falls in its month, and how many days the month has: "Day 16 of 31".
-export function dayOf(iso: string, day: number): { n: number; of: number } {
+export function dayOf(iso: string, day: Day): { n: number; of: number } {
   const start = monthStart(iso, day);
   const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
   return { n: days(start, iso) + 1, of: days(start, nextStart(start, day)) };
 }
 
-// A month's name, as "YYYY-MM": from the 1st to the 15th, the month it starts in; from the 16th, the month it ends in.
-export const monthName = (start: string, day: number): string => (day <= 15 ? start : startIn(start, 1, 1)).slice(0, 7);
+// A workspace's day as its record has it: month_day, then days and early (version 23). None set: the 1st.
+export function monthDays(w: { month_day?: unknown; days?: unknown; early?: unknown } | undefined): Day {
+  const base = (w?.month_day as number | undefined) ?? 1;
+  const days = (w?.days ?? []) as DaySet[];
+  const early = (w?.early ?? []) as { month: string; on: string }[];
+  return days.length || early.length ? { base, days, early } : base;
+}
 
-// The first day of the month named `ym` ("YYYY-MM"): where a target "by" that month ends.
-export const namedStart = (ym: string, day: number): string => startIn(`${ym}-01`, day <= 15 ? 0 : -1, day);
+// What's wrong with a schedule, if anything: each month must start after the one before, and an early start comes up to 7
+// days before its month's planned start (16a). Checked over the months around each change.
+export function scheduleProblem(s: Schedule): string | null {
+  const days = (a: string, b: string) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+  for (const e of s.early) {
+    const planned = plannedStart(e.month, s);
+    if (!(e.on < planned) || days(e.on, planned) > 7) return "bad_field";
+  }
+  const keys = new Set([...s.days.map((x) => x.from), ...s.early.map((e) => e.month)]);
+  for (const k of keys) {
+    for (let i = -1; i <= 1; i++) {
+      const ym = addMonths(k, i);
+      if (!(namedStart(addMonths(ym, -1), s) < namedStart(ym, s))) return "bad_field";
+    }
+  }
+  return null;
+}
 
 // Month arithmetic on "YYYY-MM" (or a day in it), written once (review C.2.4).
 export const monthIndex = (ym: string): number => +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1;
@@ -58,7 +125,7 @@ export const targetNow = (h: { target?: unknown; by?: unknown; choices?: unknown
   ((h.choices ?? []) as { target?: unknown; by?: unknown }[]).reduce(afterChoice, { target: h.target as number, by: h.by as string });
 
 // The month an entry counts in, for a head whose first month starts `first`: its own, or the first if it's dated before.
-export const flowMonth = (date: string, first: string, day: number): string => (date < first ? first : monthStart(date, day));
+export const flowMonth = (date: string, first: string, day: Day): string => (date < first ? first : monthStart(date, day));
 
 // What a monthly, yearly or every-few-years head gets each month. The one place it's worked out (review C.1.4).
 export function fixedMonth(kind: string, amount: number, every = 1): number | null {
@@ -70,7 +137,7 @@ export function fixedMonth(kind: string, amount: number, every = 1): number | nu
 
 // A target's month starting `start`: what's still to save (the target less `counted`: what was put in before, or with
 // refill what was left) over the months to its "by" month, this one included; nothing once that month has passed.
-export function targetMonth(target: number, by: string, counted: number, start: string, day: number): number {
+export function targetMonth(target: number, by: string, counted: number, start: string, day: Day): number {
   const need = target - counted;
   const last = namedStart(by, day);
   return need > 0 && start <= last ? Math.ceil(need / (index(last) - index(start) + 1)) : 0;
@@ -104,7 +171,7 @@ const FITS: Record<string, string[]> = { reached: ["pause", "raise", "stop"], sh
 // A target reached, or past its month short, waits for an answer given for that month; until then it gets nothing.
 // until: a projection's last month (step 5, part 3): months to it are worked out, and after this one a monthly head spends
 // what it gets (14a).
-export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string, ahead = false, until?: string): Month[] {
+export function headMonths(h: HeadDef, flows: Flow[], day: Day, today: string, ahead = false, until?: string): Month[] {
   const first = monthStart(h.from, day);
   const now = monthStart(today, day);
   const at = (date: string) => flowMonth(date, first, day);
@@ -188,7 +255,7 @@ export interface IncomeMonth { start: string; name: string; expected: number; gi
 // moves: to or from what's not yet given to a budget head, in the main currency (into a head: above zero).
 // came: income, in the main currency. Moves and income each count in the month their date falls in.
 export function incomeMonths(expected: { from: string; amount: number }[], main: string, heads: IncomeHead[], moves: { date: string; n: number }[],
-  came: { date: string; n: number }[], day: number, today: string): IncomeMonth[] {
+  came: { date: string; n: number }[], day: Day, today: string): IncomeMonth[] {
   const out: IncomeMonth[] = [];
   if (!expected.length) return out;
   const now = monthStart(today, day);

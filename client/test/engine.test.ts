@@ -1656,6 +1656,11 @@ test("drafts (step 5, part 1): two earners plan different heads, compare, make l
   assert.deepEqual(log.filter((r: any) => ["draft", "draft_head", "model"].includes(r.type)).map((r: any) => [r.type, r.fields.reason, r.fields.changes, r.fields.name]),
     [["model", "Salary hike", 2, "2027-01"]], "one Log row, drafts aren't in it (2a)");
   assert.match((await o.notifications()).find((n: any) => n.kind === "model")?.text ?? "", /made Salary hike live: 2 changes from January$/, "the other earner is told");
+  // The month's day changed (step 5, part 4; 1a): the other earner is told too, and the Log has it.
+  await e.setDay(ws, "2027-03", { rule: "last_working" }, dec);
+  await o.syncAll();
+  assert.match((await o.notifications()).find((n: any) => n.kind === "model" && n.entityType === "workspace")?.text ?? "", /changed the month's day to the last working day, from March$/);
+  assert.deepEqual((await o.log(ws, dec)).rows.filter((r: any) => r.type === "workspace" && r.changed.includes("days")).map((r: any) => r.fields.days), [[{ from: "2027-03", rule: "last_working" }]]);
   assert.deepEqual([e.attention(), o.attention()], [[], []]);
 });
 
@@ -1764,5 +1769,52 @@ test("the projection and what-if (step 5, part 3): twelve months, live beside a 
   await assert.rejects(e.newScenario(ws, dec), /Three at most/);
   await e.deleteScenario(ws, s);
   assert.deepEqual((await e.scenarios(ws, dec)).scenarios.map((x: any) => x.name), ["Scenario 2", "Scenario 3"]);
+  assert.deepEqual(e.attention(), []);
+});
+
+test("the month's day (step 5, part 4): the last working day from February, a draft moved, a month started early and undone", opts, async () => {
+  const { device } = await signedUp("earner");
+  const e = device.engine;
+  const ws = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id;
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const nov = "2026-11-01";
+  const bank = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 10000000, opened: nov });
+  const food = await e.addGroup(ws, "Food", "red");
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 1200000, from: nov });
+  const dec = "2026-12-21";
+  const march = await e.startDraft(ws, "2027-03-01", "Spring", dec);
+  await e.planHead(ws, march, groceries, { amount: 1300000 });
+
+  await assert.rejects(e.setDay(ws, "2026-12", { day: 5 }, dec), /already started/);
+  await e.setDay(ws, "2027-02", { rule: "last_working" }, dec);
+  const jan = await e.budget(ws, "2027-01-10");
+  assert.deepEqual([jan.month.name, jan.month.of, jan.month.nextStart], ["2027-01", 28, "2027-01-29"], "January runs short, to 28 Jan");
+  const feb = await e.budget(ws, "2027-01-29");
+  assert.deepEqual([feb.month.name, feb.month.start, feb.heads[0].month.given], ["2027-02", "2027-01-29", 1200000], "February from Fri 29 Jan: its whole amount (2a)");
+
+  // A draft keeps its date (6b): it moves before it's made live.
+  const d = await e.draft(ws, march, null, dec);
+  assert.deepEqual(d.moved, { name: "2027-03", to: "2027-02-26" });
+  await assert.rejects(e.makeLive(ws, march, dec), /Move it first/);
+  await e.editDraft(ws, march, { month: "2027-02-26" }, dec);
+  assert.equal((await e.draft(ws, march, null, dec)).moved, null);
+  await e.makeLive(ws, march, dec);
+  await assert.rejects(e.setDay(ws, "2027-03", { day: 5 }, dec), /Spring is live from March 2027: its month would move/);
+
+  // Starting March early, 4 days before Fri 26 Feb; undone the same day, then again, and a spend makes it stay (4b).
+  const day = "2027-02-22";
+  assert.deepEqual((await e.budget(ws, day)).days.early, { name: "2027-03", planned: "2027-02-26" });
+  await e.startEarly(ws, day);
+  let b = await e.budget(ws, day);
+  assert.deepEqual([b.month.name, b.month.start, b.days.undo, b.heads[0].month.given], ["2027-03", day, { name: "2027-03", spent: false }, 1300000]);
+  await assert.rejects(e.undoEarly(ws, "2027-02-23"), /Only on the day/);
+  await e.undoEarly(ws, day);
+  assert.equal((await e.budget(ws, day)).month.name, "2027-02");
+  await e.startEarly(ws, day);
+  await e.addEntry(ws, "spend", { account: bank, head: groceries, amount: 100000, date: day });
+  b = await e.budget(ws, day);
+  assert.deepEqual([b.days.undo.spent, b.heads[0].month.spent], [true, 100000], "the spend counts in March");
+  await assert.rejects(e.undoEarly(ws, day), /spent from it already/);
   assert.deepEqual(e.attention(), []);
 });

@@ -1,7 +1,7 @@
 // Home and its members (build.md, Home's ratio, Your Home head, Home's income check): who's expected to hand over what,
 // month by month. Pure: the engine reads the household and passes plain values in. Members are user ids in hex.
 
-import { monthName, monthStart, nextStart } from "./months.ts";
+import { monthName, monthStart, nextStart, type Day } from "./months.ts";
 import { SHARES } from "./limits.ts";
 
 export interface Part { member: string; part: number } // hundredths of a percent; a list adds up to 10,000
@@ -18,7 +18,7 @@ export interface ShareHead {
 // The parts that apply in the month starting `start`: a ratio set during a month, or before it, applies to it (the first one
 // to every month before it too, since heads come after it). A head's own shares come first. With no ratio at all, the only
 // member has the lot (build.md, Months: with one member a household may have no ratio).
-export function partsFor(h: ShareHead, ratio: Ratio[], start: string, day: number, only: string | null): Part[] {
+export function partsFor(h: ShareHead, ratio: Ratio[], start: string, day: Day, only: string | null): Part[] {
   const end = nextStart(start, day);
   const latest = (list: Ratio[]) => list.findLast((x) => x.from < end) ?? list[0];
   if (h.reshared?.length && h.reshared[0].from < end) return latest(h.reshared).shares;
@@ -51,7 +51,7 @@ export interface ShareMonth { start: string; currency: string; byMember: Map<str
 
 // Each member's share of the household's budget heads, by month and currency, oldest first, with each head's part.
 // main: the share in the main currency (a head in another currency at the rate its two amounts give).
-export function shareMonths(heads: ShareHead[], ratio: Ratio[], day: number, only: string | null): ShareMonth[] {
+export function shareMonths(heads: ShareHead[], ratio: Ratio[], day: Day, only: string | null): ShareMonth[] {
   const at = new Map<string, ShareMonth>();
   for (const h of heads) {
     for (const m of h.months) {
@@ -77,7 +77,7 @@ export function shareMonths(heads: ShareHead[], ratio: Ratio[], day: number, onl
 // handed: money a member handed to the household (above zero) or got back from it, on its date, in the main currency.
 export interface Handing { member: string; share: number; handed: number; carried: number; toGo: number }
 export function handing(shares: ShareMonth[], handed: { date: string; member: string; n: number }[], members: string[],
-  day: number, today: string): { start: string; name: string; byMember: Handing[] } {
+  day: Day, today: string): { start: string; name: string; byMember: Handing[] } {
   const now = monthStart(today, day);
   const end = nextStart(now, day);
   const totals = new Map<string, { before: number; share: number; handed: number }>();

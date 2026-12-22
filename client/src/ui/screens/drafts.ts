@@ -137,6 +137,8 @@ export function draftScreen(app: App): TemplateResult {
     ${d.behind ? html`<div class="notice"><i></i><p>${d.behind.reason} was made live from ${monthWord(d.behind.name)} after this draft was started. This draft's own changes stay.</p>
       ${earner ? html`<button class="link" @click=${() => app.run(() => call("bringUpToDate", app.current, d.id))}>Bring it up to date</button>` : nothing}</div>` : nothing}
     ${(d.later as Json[]).map((m) => html`<div class="notice quiet"><i></i><p>${m.reason} is live from ${monthWord(m.name)}: from then, its amounts hold.</p></div>`)}
+    ${d.moved ? html`<div class="notice"><i></i><p>The month's day has changed: ${monthWord(d.moved.name)} now starts on ${isoDay(d.moved.to)}. Move this draft to make it live.</p>
+      ${earner ? html`<button class="link" @click=${() => app.run(() => call("editDraft", app.current, d.id, { month: d.moved.to }, localDay()))}>Move it to ${isoDay(d.moved.to)}</button>` : nothing}</div>` : nothing}
     ${d.started && !d.live ? html`<div class="notice"><i></i><p>${monthWord(d.name)} has started. Move this draft to a later month to make it live.</p></div>` : nothing}
     ${fromScenario.draft === d.id && fromScenario.skipped.length ? html`<div class="notice info"><i></i><p>Made from ${fromScenario.name}. Not carried: ${fromScenario.skipped.join(", ")}: an account isn't a budget head, and a target saves by its amount and month.</p></div>` : nothing}
     ${check(d)}

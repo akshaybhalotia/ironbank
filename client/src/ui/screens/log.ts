@@ -14,6 +14,7 @@ import { termsChange } from "./loans.ts";
 import { emiSheet } from "./emis.ts";
 import { importNotice, importTitle, importing, undoSheet } from "./imports.ts";
 import { RESTORABLE } from "../../content.ts";
+import { dayChange } from "../../alerts.ts";
 import { debtWords } from "./debts.ts";
 import { howOften, ruleName, waitingCards } from "./repeat.ts";
 
@@ -292,6 +293,10 @@ function describeEntry(r: Json, accounts: Map<string, Json>, heads: Map<string, 
     if (r.action === "update" && r.was.name !== undefined && r.changed.includes("name")) out.meta = `${home} renamed by ${by}: was ${r.was.name}`;
     else if (r.changed.includes("currency")) out.meta = `Main currency set to ${currencyName(f.currency, true)}, by ${by}`;
     else if (r.changed.includes("month_day")) out.meta = `Month set to start on the ${ordinal(f.month_day)}, by ${by}`;
+    else if (r.changed.includes("days") || r.changed.includes("early")) { // version 23
+      const x = dayChange(r.was, f) ?? "changed the month's day";
+      out.meta = `${x.charAt(0).toUpperCase()}${x.slice(1)}, by ${by}`;
+    }
     else if (r.changed.includes("ratio")) out.meta = `Ratio set by ${by}`;
     else if (r.changed.includes("expected")) out.meta = `Expected income set to ${money(f.expected[0].amount, { currency: f.currency, minor: minorUnits(f.currency) })} a month, by ${by}`;
     // else: a household being made says nothing here, and stays out

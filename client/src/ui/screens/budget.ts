@@ -19,10 +19,10 @@ import { headlessSheet } from "./imports.ts";
 import { historyLink } from "./history.ts";
 import { newRepeat, repeatRows, saveRepeating } from "./repeat.ts";
 import { planNext, planWords } from "./drafts.ts";
+import { moreSheet } from "./monthday.ts";
 
 const money = (units: number, h: Json) => formatAmount(units, h.currency, h.minor);
 const signed = (units: number, h: Json) => `${units < 0 ? "−" : ""}${money(Math.abs(units), h)}`;
-const LATER = "a later version of ironbank";
 const NOT_GIVEN = "Not yet given to a budget head";
 export const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
 const gc = (g?: Json) => `g-${g?.colour ?? "neutral"}`; // sets --g and --g-bg (tokens.css)
@@ -79,9 +79,8 @@ export function budget(app: App): TemplateResult {
   return html`<div class="head-row"><div><h1 class="title">${m ? html`${monthWord(m.name)}<span class="lap"> budget</span>` : "Budget"}${m && app.view.stickers?.fresh ? sticker("fresh_page", `budget-${app.current}`) : nothing}</h1>
       ${m ? sums.length ? sums.map((x, i) => html`<p class="sum-line"><span class="amt">${signed(x.left, x.h)}</span> <span class="dim">left of</span> <span class="amt">${money(x.of, x.h)}</span><span class="dim">${i ? html`<span class="lap"> this month.</span>` : html`<span class="lap"> this month</span>. Day ${m.n} of ${m.of}`}</span></p>`)
         : html`<p class="sum-line dim">Day ${m.n} of ${m.of}</p>` : nothing}</div>${addFor(app)}</div>
-    ${m && may(app, "draft") ? html`<p class="row-l"><button class="pill quiet" @click=${() => planNext(app, b)}>Plan ${monthWord(m.next)}<kbd class="lap">P</kbd></button>
-      <a class="link" href="/budget/drafts">Drafts${(b.drafts as Json[]).length ? ` (${(b.drafts as Json[]).length})` : ""}</a><a class="link" href="/budget/projection">The next 12 months</a></p>`
-      : m ? html`<p class="row-l"><a class="link" href="/budget/projection">The next 12 months</a></p>` : nothing}
+    ${m ? html`<p class="row-l">${may(app, "draft") ? html`<button class="pill quiet" @click=${() => planNext(app, b)}>Plan ${monthWord(m.next)}<kbd class="lap">P</kbd></button>` : nothing}
+      <button class="pill quiet" @click=${() => moreSheet(app, b, () => void load(app))}>More</button></p>` : nothing}
     ${(b.planned as Json[]).map((x) => html`<div class="notice info"><i></i><p>From ${monthWord(x.name)}: ${x.reason}, ${x.changes} ${x.changes === 1 ? "change" : "changes"}.</p></div>`)}
     ${app.view.headless && may(app, "spend", "update") ? html`<div class="notice info"><i></i><p>${app.view.headless} imported ${app.view.headless === 1 ? "spend needs" : "spends need"} a budget head.</p>
       <button class="link" @click=${() => void headlessSheet(app).then(() => load(app))}>Give them heads</button></div>` : nothing}
@@ -388,7 +387,7 @@ function monthDaySheet(app: App, then: () => void): void {
   const title = household(app) ? `When does ${wsName(app.workspace)}'s month start?` : "When does your month start?";
   const without = (d: number) => (d === 31 ? "30 April, and 28 or 29 February" : d === 30 ? "28 or 29 February" : "28 February");
   const confirm = () => app.openSheet(() => html`<h2 class="title small">Start ${whose(app)} month on the ${ordinal(v.day)}?</h2>
-    <p>Every budget head gets its money on the ${ordinal(v.day)}. You can't change this until ${LATER}.</p>
+    <p>Every budget head gets its money on the ${ordinal(v.day)}. An earner can change it later, from a month that hasn't started, in the Budget's More.</p>
     ${offline(app, "This needs")}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
