@@ -240,6 +240,8 @@ def scenarios():
     log.change(joiner, entity_type="statement", note="a spender types a card's minimum due: it may pay the card (version 19)")
     log.change(joiner, "not_allowed", entity_type="draft", note="a spender can't plan the budget (version 20)")
     log.change(earner, entity_type="model", note="an earner makes a draft live")
+    log.change(joiner, "not_allowed", entity_type="scenario", note="nor keep a what-if (version 22)")
+    log.change(earner, entity_type="scenario", note="an earner keeps a what-if")
     log.control(joiner, "invite", "earners_only", invite_id=b"\2" * 16, role="viewer", expires=1, invite_pk=b"\0" * 32)
     log.control(earner, "role", member=joiner.user_id, role="viewer")
     log.change(joiner, "not_allowed", note="now a viewer: no writes")

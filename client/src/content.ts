@@ -10,7 +10,7 @@ import { afterChoice, monthStart, namedStart, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 21;
+export const RULES_VERSION = 22;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -118,6 +118,31 @@ const stopRule: FieldRule = (v, rules) => (isMap(v) && !Object.keys(v).length) |
     && v.into.every((x) => isMap(x) && Object.keys(x).length === 2 && ref(x.head, rules) && whole(1, SHARES)(x.part, rules))
     && (v.into as Fields[]).reduce((t, x) => t + (x.part as number), 0) === SHARES
     && new Set(v.into.map((x) => hexOf((x as Fields).head as Bytes))).size === v.into.length));
+// Version 22 (step 5, part 3): a what-if scenario's places (15a): each a head, group or account, with an amount (in the
+// main currency: 8a), a part of the income in SHARES, or the rest (6a, PR 3); one place each, the rest at most once.
+const PLACE_REFS = ["head", "group", "account"];
+const isPlace = (x: Value, rules: number) => isMap(x) && Object.keys(x).length === 2
+  && PLACE_REFS.filter((k) => k in x).length === 1 && PLACE_REFS.every((k) => !(k in x) || ref(x[k], rules))
+  && (("amount" in x && count(x.amount, rules)) || ("part" in x && whole(1, SHARES)(x.part, rules)) || ("rest" in x && x.rest === true));
+const places: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 60 && v.every((x) => isPlace(x, rules))
+  && v.filter((x) => (x as Fields).rest).length <= 1
+  && new Set(v.map((x) => PLACE_REFS.map((k) => ((x as Fields)[k] ? `${k}:${hexOf((x as Fields)[k] as Bytes)}` : "")).join(""))).size === v.length;
+function placeProblem(list: Fields[], ctx: Context): string | null {
+  for (const x of list) {
+    if (x.head) {
+      const h = ctx.head(x.head as Bytes);
+      if (!h || h.deleted || h.fields.kind === HOME_KIND) return "no_head";
+    } else if (x.group) {
+      const g = ctx.group(x.group as Bytes);
+      if (!g || g.deleted) return "no_group";
+    } else {
+      const a = ctx.account(x.account as Bytes);
+      if (!a || a.deleted) return "no_account";
+    }
+  }
+  return null;
+}
+
 // The heads a stop names: live, not Home, not itself, in its currency.
 function stopProblem(stop: Fields | undefined, head: Bytes, ctx: Context): string | null {
   if (!stop?.into) return null;
@@ -860,6 +885,14 @@ const ENTITIES: Record<string, EntityRule> = {
       }
       return null;
     },
+  },
+  // Version 22 (step 5, part 3): a what-if scenario, kept with the drafts for earners (15a): a name, an income in the main
+  // currency, and where it goes. Changed or deleted freely; never in the Log.
+  scenario: {
+    since: 22,
+    fields: { name: { rule: text(NAME_MAX) }, income: { rule: count }, places: { rule: places } },
+    deletable: true,
+    check: (s, _was, _id, ctx, sent) => (s && "places" in sent ? placeProblem(s.places as Fields[], ctx) : null),
   },
   // Version 19: a card's statement, one per card and statement date (2b): the minimum due as typed from it (0: none).
   statement: {

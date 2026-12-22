@@ -102,11 +102,15 @@ const FITS: Record<string, string[]> = { reached: ["pause", "raise", "stop"], sh
 // A head's months, oldest first, from its first to today's, and on to the latest entry dated ahead. An entry dated before its
 // first month counts in that month. A month gets its money when it starts, or at once with `ahead` (the Log's "went over").
 // A target reached, or past its month short, waits for an answer given for that month; until then it gets nothing.
-export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string, ahead = false): Month[] {
+// until: a projection's last month (step 5, part 3): months to it are worked out, and after this one a monthly head spends
+// what it gets (14a).
+export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string, ahead = false, until?: string): Month[] {
   const first = monthStart(h.from, day);
   const now = monthStart(today, day);
   const at = (date: string) => flowMonth(date, first, day);
   let last = now < first ? first : now;
+  if (until && until > last) [last, ahead] = [until, true];
+  else if (until) ahead = true;
   const byMonth = new Map<string, Flow[]>(); // each flow's month worked out once (review C.4.1)
   for (const f of flows) {
     const k = at(f.date);
@@ -168,6 +172,7 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
       }
     }
     if (h.kind === "target") [m.target, m.by] = [target, by];
+    if (until && start > now && h.kind === "monthly") m.spent += m.given; // assumed spent (14a)
     m.put += got(m);
     m.left = m.carried + got(m) - m.spent + m.refunded - (m.handed ?? 0);
     months.push(m);

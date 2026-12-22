@@ -14,6 +14,7 @@ import { notifications } from "./notifications.ts";
 import { account, books, mainCurrencySheet, startAdding } from "./books.ts";
 import { addList, isEarner, may, mayAdd } from "./entries.ts";
 import { compareScreen, draftScreen, draftsScreen, planNext } from "./drafts.ts";
+import { projectionScreen, whatIfScreen } from "./projection.ts";
 import { asking, budget, headPage, question } from "./budget.ts";
 import { log } from "./log.ts";
 import { reconcile } from "./reconcile.ts";
@@ -39,6 +40,9 @@ const ROUTES: [RegExp, Screen][] = [
   [/^\/budget\/drafts$/, { title: "Drafts", render: draftsScreen }],
   [/^\/budget\/drafts\/[0-9a-f]{32}$/, { title: "Draft", render: draftScreen }],
   [/^\/budget\/drafts\/[0-9a-f]{32}\/compare$/, { title: "Compare", render: compareScreen }],
+  [/^\/budget\/drafts\/[0-9a-f]{32}\/projection$/, { title: "Projection", render: projectionScreen }],
+  [/^\/budget\/projection$/, { title: "Projection", render: projectionScreen }],
+  [/^\/budget\/whatif$/, { title: "What-if", render: whatIfScreen }],
   [/^\/budget\/[0-9a-f]{32}$/, { title: "Budget", render: headPage }],
   [/^\/books\/[0-9a-f]{32}\/reconcile$/, { title: "Reconcile", render: reconcile }],
   [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],

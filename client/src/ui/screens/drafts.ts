@@ -13,6 +13,8 @@ const money = (units: number, c: Json) => formatAmount(units, c.currency, c.mino
 const pct = (part: number) => `${(part / 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}%`;
 const dayOf = (at: number | null) => isoDay(localDay(at ? new Date(at) : new Date()));
 const draftPath = (id: string) => `/budget/drafts/${id}`;
+// A draft just made from a what-if, and what it couldn't carry (7a, PR 3): said once on the draft.
+export const fromScenario: { draft: string; name: string; skipped: string[] } = { draft: "", name: "", skipped: [] };
 
 // What a draft plans for a head, in words: "₹14,000.00 a month", "₹6,00,000.00 by December 2027".
 export function planWords(h: Json, p: Json, stop: Json | null = null): string {
@@ -78,7 +80,7 @@ export function draftsScreen(app: App): TemplateResult {
       <span class="meta">${d.live ? `Made live ${dayOf(d.live.at)} by ${who(d.live.by)}, from ${monthWord(d.name)}. ${d.changes} ${d.changes === 1 ? "change" : "changes"}`
         : `From ${monthWord(d.name)}. ${d.changes} ${d.changes === 1 ? "change" : "changes"}. Started by ${who(d.by)}, ${dayOf(d.at)}${d.behind ? ". Fallen behind" : ""}`}</span></span><span></span></a>`)}</div>`
       : html`<p class="lede">No drafts yet. A draft is how the budget's amounts, shares, targets and expected income change.</p>`}
-    <p class="row-l"><button class="pill quiet" @click=${() => startSheet(app, v.list.next)}>New draft</button></p>${error(app.error)}`;
+    <p class="row-l"><button class="pill quiet" @click=${() => startSheet(app, v.list.next)}>New draft</button><a class="link" href="/budget/whatif">What-if</a></p>${error(app.error)}`;
 }
 
 // --- one draft ---------------------------------------------------------------------------------------------------
@@ -136,8 +138,9 @@ export function draftScreen(app: App): TemplateResult {
       ${earner ? html`<button class="link" @click=${() => app.run(() => call("bringUpToDate", app.current, d.id))}>Bring it up to date</button>` : nothing}</div>` : nothing}
     ${(d.later as Json[]).map((m) => html`<div class="notice quiet"><i></i><p>${m.reason} is live from ${monthWord(m.name)}: from then, its amounts hold.</p></div>`)}
     ${d.started && !d.live ? html`<div class="notice"><i></i><p>${monthWord(d.name)} has started. Move this draft to a later month to make it live.</p></div>` : nothing}
+    ${fromScenario.draft === d.id && fromScenario.skipped.length ? html`<div class="notice info"><i></i><p>Made from ${fromScenario.name}. Not carried: ${fromScenario.skipped.join(", ")}: an account isn't a budget head, and a target saves by its amount and month.</p></div>` : nothing}
     ${check(d)}
-    <p class="row-l">${changedOnly(app)}</p>
+    <p class="row-l">${changedOnly(app)}<a class="link" href="${draftPath(d.id)}/projection">The next 12 months</a></p>
     ${groups.map((g) => html`<section class="grp g-${g.colour ?? "neutral"}"><h2>${g.name}</h2><div class="group">${(g.heads as Json[]).map(row)}</div></section>`)}
     ${x.expected && (!only || x.expected.changed) ? html`<p class="sub-h">Income</p><div class="group"><button class="kv draft-row ${x.expected.changed ? "changed" : ""}" ?disabled=${!earner} @click=${() => expectedSheet(app, d)}>
       <span>Expected income</span><span class="amt">${x.expected.changed && x.expected.live !== null ? html`<s class="was">${money(x.expected.live, c)}</s> ` : nothing}${x.expected.draft === null ? "Not set" : money(x.expected.draft, c)}</span></button></div>` : nothing}

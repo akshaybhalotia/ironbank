@@ -80,7 +80,8 @@ export function budget(app: App): TemplateResult {
       ${m ? sums.length ? sums.map((x, i) => html`<p class="sum-line"><span class="amt">${signed(x.left, x.h)}</span> <span class="dim">left of</span> <span class="amt">${money(x.of, x.h)}</span><span class="dim">${i ? html`<span class="lap"> this month.</span>` : html`<span class="lap"> this month</span>. Day ${m.n} of ${m.of}`}</span></p>`)
         : html`<p class="sum-line dim">Day ${m.n} of ${m.of}</p>` : nothing}</div>${addFor(app)}</div>
     ${m && may(app, "draft") ? html`<p class="row-l"><button class="pill quiet" @click=${() => planNext(app, b)}>Plan ${monthWord(m.next)}<kbd class="lap">P</kbd></button>
-      <a class="link" href="/budget/drafts">Drafts${(b.drafts as Json[]).length ? ` (${(b.drafts as Json[]).length})` : ""}</a></p>` : nothing}
+      <a class="link" href="/budget/drafts">Drafts${(b.drafts as Json[]).length ? ` (${(b.drafts as Json[]).length})` : ""}</a><a class="link" href="/budget/projection">The next 12 months</a></p>`
+      : m ? html`<p class="row-l"><a class="link" href="/budget/projection">The next 12 months</a></p>` : nothing}
     ${(b.planned as Json[]).map((x) => html`<div class="notice info"><i></i><p>From ${monthWord(x.name)}: ${x.reason}, ${x.changes} ${x.changes === 1 ? "change" : "changes"}.</p></div>`)}
     ${app.view.headless && may(app, "spend", "update") ? html`<div class="notice info"><i></i><p>${app.view.headless} imported ${app.view.headless === 1 ? "spend needs" : "spends need"} a budget head.</p>
       <button class="link" @click=${() => void headlessSheet(app).then(() => load(app))}>Give them heads</button></div>` : nothing}

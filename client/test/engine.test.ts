@@ -1708,3 +1708,61 @@ test("merging, splitting, closing and pausing in a draft (step 5, part 2): money
   assert.deepEqual(row.open.map((x: any) => [x.name, x.left]), [["Newspaper", -10000]]);
   assert.deepEqual(e.attention(), []);
 });
+
+test("the projection and what-if (step 5, part 3): twelve months, live beside a draft; a scenario made into a draft", opts, async () => {
+  const { device } = await signedUp("earner");
+  const e = device.engine;
+  const ws = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id;
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const nov = "2026-11-01";
+  await e.setExpected(ws, nov, 18000000);
+  const bank = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 10000000, opened: nov });
+  const [food, goals] = [await e.addGroup(ws, "Food", "red"), await e.addGroup(ws, "Goals", "blue")];
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 1200000, from: nov });
+  const vegetables = await e.addHead(ws, { name: "Vegetables", group: food, currency: "INR", kind: "monthly", amount: 300000, from: nov });
+  const car = await e.addHead(ws, { name: "Car", group: goals, currency: "INR", kind: "target", target: 60000000, by: "2027-12-31", refill: false, from: nov });
+  const dec = "2026-12-21";
+
+  // Live alone, from this month (1a); monthly heads spend what they get, so Groceries holds what it has now (14a).
+  const alone = await e.projection(ws, null, dec);
+  assert.deepEqual([alone.months.length, alone.months[0].start, alone.months[0].draft, alone.draft], [12, "2026-12-01", null, null]);
+  assert.equal(alone.months[1].live.left, 18000000 - alone.months[1].live.given);
+  const g0 = alone.heads.find((h: any) => h.id === groceries);
+  assert.deepEqual([g0.live[0], g0.live[5]], [2400000, 2400000], "November's and December's, kept");
+
+  // A draft that brings the car forward and merges Vegetables into Groceries.
+  const d = await e.startDraft(ws, "2027-01-01", "Car sooner", dec);
+  await e.planHead(ws, d, car, { by: "2027-06-30" });
+  await e.planHead(ws, d, vegetables, { stop: { how: "merge", into: [{ head: groceries, part: 10000 }] } });
+  const p = await e.projection(ws, d, dec);
+  assert.deepEqual([p.from, p.months.length, p.draft.reason], ["2027-01-01", 12, "Car sooner"]);
+  assert.ok(p.months[0].draft.given > p.months[0].live.given, "the car saves faster");
+  const g = p.heads.find((h: any) => h.id === groceries);
+  const v = p.heads.find((h: any) => h.id === vegetables);
+  assert.deepEqual([g.live[0], g.draft[0], v.live[0], v.draft[0]], [2400000, 3000000, 600000, null], "what Vegetables had carries on");
+  const t = p.targets.find((x: any) => x.id === car);
+  assert.deepEqual([t.live.reached, t.draft.reached], ["2027-12", "2027-06"], "reached in its month: December live, June with the draft");
+
+  // What-if (15a): a copy of now (5a), then an income split by an amount, a percentage and the rest (6a).
+  const s = await e.newScenario(ws, dec);
+  let w = await e.scenarios(ws, dec);
+  assert.deepEqual([w.now.income, w.scenarios[0].name, w.scenarios[0].income, w.scenarios[0].places.map((x: any) => [x.kind, x.name])],
+    [18000000, "Scenario 1", 18000000, [["group", "Food"], ["group", "Goals"]]]);
+  await e.saveScenario(ws, s, { name: "Bigger savings", income: 20000000, places: [
+    { kind: "group", id: food, amount: 2000000 }, { kind: "group", id: goals, part: 3000 }, { kind: "account", id: bank, rest: true }] });
+  w = await e.scenarios(ws, dec);
+  assert.deepEqual([w.scenarios[0].places.map((x: any) => x.n), w.scenarios[0].left], [[2000000, 6000000, 12000000], 0]);
+  // Made a draft (7a): Food divides as its heads get now; an account and a target's saving aren't carried.
+  const made = await e.draftFromScenario(ws, s, dec);
+  assert.deepEqual(made.skipped, ["Savings", "Car"]);
+  const dv = await e.draft(ws, made.draft, null, dec);
+  const plan = (id: string) => dv.groups.flatMap((x: any) => x.heads).find((h: any) => h.id === id).draft.amount;
+  assert.deepEqual([dv.reason, dv.month, plan(groceries), plan(vegetables), dv.check.expected.draft], ["Bigger savings", "2027-01-01", 1600000, 400000, 20000000]);
+  await e.newScenario(ws, dec);
+  await e.newScenario(ws, dec);
+  await assert.rejects(e.newScenario(ws, dec), /Three at most/);
+  await e.deleteScenario(ws, s);
+  assert.deepEqual((await e.scenarios(ws, dec)).scenarios.map((x: any) => x.name), ["Scenario 2", "Scenario 3"]);
+  assert.deepEqual(e.attention(), []);
+});
