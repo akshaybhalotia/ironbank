@@ -17,6 +17,7 @@ import { compareScreen, draftScreen, draftsScreen, planNext } from "./drafts.ts"
 import { projectionScreen, whatIfScreen } from "./projection.ts";
 import { asking, budget, headPage, question } from "./budget.ts";
 import { log } from "./log.ts";
+import { analytics, overUnder, trend, trends, wideView } from "./analytics.ts";
 import { reconcile } from "./reconcile.ts";
 import { history } from "./history.ts";
 import { repeating, rulePage } from "./repeat.ts";
@@ -28,8 +29,9 @@ type Screen = { title: string; key?: string; render: (app: App) => TemplateResul
 const MAIN: [path: string, screen: Screen][] = [
   ["/", { title: "Log", key: "1", render: log }],
   ["/budget", { title: "Budget", key: "2", render: budget }],
-  ["/books", { title: "Books", key: "3", render: books }],
-  ["/members", { title: "Members", key: "4", render: members }],
+  ["/analytics", { title: "Analytics", key: "3", render: analytics }],
+  ["/books", { title: "Books", key: "4", render: books }],
+  ["/members", { title: "Members", key: "5", render: members }],
 ];
 const mainFor = (app: App) => MAIN.filter(([path]) => path !== "/members" || app.workspace?.kind === "household");
 
@@ -37,6 +39,10 @@ const mainFor = (app: App) => MAIN.filter(([path]) => path !== "/members" || app
 const ROUTES: [RegExp, Screen][] = [
   ...MAIN.map(([path, s]): [RegExp, Screen] => [new RegExp(`^${path}$`), s]),
   [/^\/books\/[0-9a-f]{32}$/, { title: "Books", render: account }],
+  [/^\/analytics\/wide$/, { title: "Wide view", render: wideView }],
+  [/^\/analytics\/over$/, { title: "Over and under", render: overUnder }],
+  [/^\/analytics\/trends$/, { title: "Trends", render: trends }],
+  [/^\/analytics\/trends\/[0-9a-f]{32}$/, { title: "Trends", render: trend }],
   [/^\/budget\/drafts$/, { title: "Drafts", render: draftsScreen }],
   [/^\/budget\/drafts\/[0-9a-f]{32}$/, { title: "Draft", render: draftScreen }],
   [/^\/budget\/drafts\/[0-9a-f]{32}\/compare$/, { title: "Compare", render: compareScreen }],
@@ -76,13 +82,13 @@ export function onKey(app: App, e: KeyboardEvent): void {
   }
 }
 
-const TABS: [path: string, label: string, icon: string][] = [["/", "Log", "tab-log"], ["/budget", "Budget", "tab-budget"], ["/books", "Books", "tab-books"], ["/settings", "More", "tab-more"]];
+const TABS: [path: string, label: string, icon: string][] = [["/", "Log", "tab-log"], ["/budget", "Budget", "tab-budget"], ["/analytics", "Analytics", "tab-analytics"], ["/books", "Books", "tab-books"], ["/settings", "More", "tab-more"]];
 
 export function shell(app: App): TemplateResult {
   const screen = ROUTES.find(([re]) => re.test(app.path))?.[1] ?? notFound;
   document.title = screen.title ? `${screen.title} · ironbank` : "ironbank";
   const status = !app.online ? "Offline" : app.checking ? "Checking for changes" : "Synced";
-  const isCurrent = (path: string) => (app.path === path || (["/settings", "/books", "/budget"].includes(path) && app.path.startsWith(`${path}/`)) ? "page" : undefined);
+  const isCurrent = (path: string) => (app.path === path || (["/settings", "/books", "/budget", "/analytics"].includes(path) && app.path.startsWith(`${path}/`)) ? "page" : undefined);
   // A target's question holds an earner in this workspace: only the switcher, Lock and Sign out stay (build.md, Targets' choices).
   const asked = app.workspace?.status === "ok" ? question(app) : null;
   return html`<div class="shell">

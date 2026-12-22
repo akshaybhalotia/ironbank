@@ -301,7 +301,7 @@ test("cancelling an invite: it leaves Members' open invites, and its link stops 
   await page.goto("/signup");
   await signUp(page, `canceller-${browserName}-${Date.now() % 1e7}`);
   await household(page, "Home");
-  await page.keyboard.press("4"); // Members
+  await page.keyboard.press("5"); // Members
   await page.keyboard.press("i"); // Invite someone
   await page.getByRole("button", { name: "Make invite link" }).click();
   const link = await page.locator("dialog input[readonly]").inputValue();
@@ -318,7 +318,7 @@ test("a change that didn't count: made offline, refused once the role changed, r
   await earner.goto("/signup");
   await signUp(earner, `demoter-${browserName}-${Date.now() % 1e7}`);
   await household(earner, "Home");
-  await earner.keyboard.press("4");
+  await earner.keyboard.press("5");
   await earner.keyboard.press("i");
   await earner.locator("dialog label.choice", { hasText: "Earner" }).click();
   await earner.getByRole("button", { name: "Make invite link" }).click();
@@ -1780,4 +1780,74 @@ test("stickers: First entry by the Log's title and on its row; switched off in S
   await expect(page.locator(".sticker")).toHaveCount(0);
   await page.goto("/settings");
   await expect(page.getByRole("switch", { name: "Stickers" })).not.toBeChecked();
+});
+
+test("analytics: the wide view's switch, a cell's month into the filtered Log, over and under, a trend's numbers", async ({ profile, browserName }) => {
+  const context = await profile();
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `analytics-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByText("Savings", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Salary account");
+  await dialog.getByLabel("Balance on the day you start").fill("50,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Food");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("12,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: /^Add spend/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Spend/ }).click();
+  await dialog.getByLabel("Amount").fill("13,000");
+  await dialog.getByText("Groceries", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Save spend" }).click();
+  await expect(dialog).toBeHidden();
+
+  const month = new Date().toLocaleDateString("en-GB", { month: "long" });
+  await page.locator(".side a, .tabs a").filter({ hasText: /^Analytics\b/ }).locator("visible=true").click();
+  await page.getByRole("link", { name: /^Wide view/ }).click();
+  const wide = page.locator(".numbers.wide.lap-b, .ph-b").locator("visible=true").first();
+  await expect(wide).toContainText("₹13,000.00");
+  await page.getByText("Got", { exact: true }).click();
+  await expect(wide).toContainText("₹12,000.00");
+  await expect(wide).toContainText("₹1,000.00 over");
+  await page.getByRole("button", { name: new RegExp(`^Groceries, ${month}|^Groceries`) }).locator("visible=true").last().click();
+  await expect(dialog.getByRole("heading", { name: `Groceries, ${month}` })).toBeVisible();
+  await expect(dialog).toContainText("₹13,000.00");
+  await expect(dialog).toContainText("Owes");
+  await dialog.getByRole("button", { name: "Open in the Log" }).click();
+  await expect(page).toHaveURL(/\/\?head=[0-9a-f]{32}&month=\d{4}-\d{2}$/);
+  await expect(page.getByLabel("Month")).not.toHaveValue("");
+  await expect(page.getByLabel("Budget head")).not.toHaveValue("");
+  await expect(page.locator(".log-row", { hasText: "₹13,000.00" })).toHaveCount(1);
+
+  await page.goto("/analytics/over");
+  await expect(page.locator(".numbers.wide").first()).toContainText("₹1,000.00 over");
+  await page.getByText("By year", { exact: true }).click();
+  await expect(page.locator(".numbers.wide").first()).toContainText(String(new Date().getFullYear()));
+
+  await page.goto("/analytics/trends?range=6");
+  await expect(page.getByText("Last 6 months", { exact: true })).toBeVisible();
+  await page.getByRole("link", { name: /^Groceries/ }).click();
+  await expect(page).toHaveURL(/\/analytics\/trends\/[0-9a-f]{32}\?range=6$/);
+  await page.getByRole("button", { name: "Show the numbers" }).click();
+  await expect(page.locator(".numbers.wide")).toContainText("₹13,000.00");
+  await expect(page.locator(".numbers.wide tbody tr")).toHaveCount(1); // from the first month anything had
 });

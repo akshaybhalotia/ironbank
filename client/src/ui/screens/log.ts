@@ -1,9 +1,10 @@
 // The Log (build.md, Step 2): everything in a workspace, newest first, as this device holds it. A dot marks what others
-// did since the Log was last shown here. Filters by kind, account, person and budget head, and search from one letter, in any script:
+// did since the Log was last shown here. Filters by kind, account, person, budget head and month, and search from one letter, in any script:
 // exact matches, then word starts, then the rest, newest first in each. It all runs on the device.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, error, type Json, loadOnce, marked, sentence } from "../util.ts";
+import { monthName, monthStart } from "../../months.ts";
 import { loadStickers, sticker } from "../stickers.ts";
 import { dayLabel, incomeKind, initial, isPreset, isoDay, kindLine, matchRank, monthOf, monthWord, movedTitle, roleLabel, localDay, wsName } from "../words.ts";
 import { currencyName, formatAmount, minorUnits } from "../../money.ts";
@@ -48,7 +49,8 @@ const logSticker = (app: App) => {
 export function log(app: App): TemplateResult {
   const v = app.view;
   loadOnce(v, app, () => {
-    Object.assign(v, { q: v.q ?? "", kind: v.kind ?? "", account: v.account ?? "", person: v.person ?? "", head: v.head ?? "", shown: v.shown ?? PAGE });
+    const asked = new URLSearchParams(location.search); // from a wide view's cell: a head and a month (7a, step 6 PR 1)
+    Object.assign(v, { q: v.q ?? "", kind: v.kind ?? "", account: v.account ?? "", person: v.person ?? "", head: v.head ?? asked.get("head") ?? "", month: v.month ?? asked.get("month") ?? "", shown: v.shown ?? PAGE });
     void load(app);
   });
   if (!v.log) return html`${error(app.error)}`;
@@ -73,10 +75,17 @@ export function log(app: App): TemplateResult {
   const searchable = (r: Json): string[] => v.searchable.get(r) ?? v.searchable.set(r, searchWords(r, said.get(r)!, accounts, heads, names)).get(r);
   const types = KIND_FILTERS.find((k) => k[0] === v.kind)![2];
   const people = [...new Set(rows.map((r) => r.by))];
+  const day = v.budget?.monthDay ?? null;
+  const monthOfRow = (r: Json): string | null => {
+    const d = (r.now ?? r.fields)?.date as string | undefined;
+    return d && day !== null ? monthName(monthStart(d, day), day) : null;
+  };
+  const months = [...new Set([...rows.map(monthOfRow).filter(Boolean) as string[], ...(v.month ? [v.month] : [])])].sort().reverse();
   let list = rows.filter((r) => said.get(r)!.meta && (!types.length || types.includes(r.type))
     && (!v.account || accountsOf(r).includes(v.account))
     && (!v.person || r.by === v.person || r.member === v.person)
-    && (!v.head || headsOf(r).includes(v.head)));
+    && (!v.head || headsOf(r).includes(v.head))
+    && (!v.month || monthOfRow(r) === v.month));
   const q = String(v.q).trim();
   if (q) {
     const ranked = list.map((r) => ({ r, rank: Math.min(...searchable(r).map((w) => matchRank(q, w) ?? 9)) })).filter((x) => x.rank < 9);
@@ -102,6 +111,7 @@ export function log(app: App): TemplateResult {
       <select class="fchip" aria-label="Person" @change=${set("person")}><option value="">Everyone</option>${people.filter(Boolean).map((p) => html`<option value=${p} ?selected=${v.person === p}>${p === me ? "You" : `${names[p]?.name ?? "A member"}${names[p]?.username ? " (username)" : ""}`}</option>`)}</select>
       ${groups.some((g) => g.heads.length) ? html`<select class="fchip" aria-label="Budget head" @change=${set("head")}><option value="">All budget heads</option>${groups.filter((g) => g.heads.length).map((g) => html`<optgroup label=${g.name}>
         ${(g.heads as Json[]).map((h) => html`<option value=${h.id} ?selected=${v.head === h.id}>${h.name}</option>`)}</optgroup>`)}</select>` : nothing}
+      ${months.length ? html`<select class="fchip" aria-label="Month" @change=${set("month")}><option value="">Every month</option>${months.map((m) => html`<option value=${m} ?selected=${v.month === m}>${monthOf(m)}</option>`)}</select>` : nothing}
     </div>
     ${importNotice(app, (v.imports ?? []) as Json[])}
     ${waitingCards(app, (v.waiting ?? []) as Json[], (d) => confirmWaiting(app, d))}

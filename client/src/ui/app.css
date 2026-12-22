@@ -12,3 +12,23 @@
 .draft-row.changed > :first-child, .kv.changed > :first-child { color: var(--ink); font-weight: 600; }
 .lap-b { display: none; }
 @media (min-width: 900px) { .lap-b { display: block; } .ph-b { display: none; } }
+
+/* Analytics (step 6): tables with heads down the side and months across, a cell that opens its month, small charts. */
+.numbers.wide { max-height: none; }
+.numbers.wide table { background: var(--sheet); }
+.numbers.wide th[scope="row"], .numbers.wide th[scope="rowgroup"] { text-align: left; font-weight: 500; color: var(--ink); white-space: nowrap; }
+.numbers.wide th[scope="row"] .meta { display: block; font-size: 11px; color: var(--ink-2); }
+.numbers.wide th:nth-child(-n+2), .numbers.wide td:nth-child(-n+2) { text-align: right; }
+.numbers.wide th:first-child { text-align: left; }
+.numbers.wide td:nth-child(2) { font-family: var(--mono); }
+.numbers.wide tr.g-row th { padding-top: 12px; font-weight: 600; }
+.numbers.wide tfoot th, .numbers.wide tfoot td { border-top: 1px solid var(--line); font-weight: 600; }
+.numbers .cell { border: 0; background: none; padding: 0; font: inherit; color: inherit; cursor: pointer; }
+.numbers .cell:hover { text-decoration: underline; }
+.numbers .cell:focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.chips.scroll { flex-wrap: nowrap; overflow-x: auto; }
+.smalls { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr)); gap: 12px; margin-top: 12px; }
+.smalls .small-c { margin: 0; padding: 10px 12px; color: inherit; text-decoration: none; }
+.smalls .chart-t { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; color: var(--ink); }
+.smalls .chart-t span { color: var(--ink-2); font-size: 12px; }
+ib-icon.flip { transform: rotate(180deg); }

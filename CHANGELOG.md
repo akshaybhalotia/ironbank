@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Analytics:** a new tab. The wide view shows every budget head month by month (spent, got or left), with each month's over or under; tap a cell for that head's month and its entries, and open them in the Log. Over and under shows monthly heads by month or year, and long-term heads against their plan. Trends draws each head's spends against what it got, with small ones side by side. Pick the last 12 or 6 months, this year, last year or any months, by currency or added up in your main one. The Log can filter by month.
   - **The month's day can change:** from the Budget's More, set a new day or the last working day from a month that hasn't started; start next month up to 7 days early when the salary comes early, and undo it the same day.
   - **The next 12 months and what-if:** see the budget a year ahead, live alone or beside a draft, with when each target is reached. Try what-if scenarios (an income and where it goes, up to three beside now) and make a draft from one.
   - **Merging, splitting, pausing and closing:** in a draft, merge a budget head into another, split it into new heads (what's left goes all to the first, or by %), pause or resume it, or close it once it's at zero. From the draft's month, its money carries on where it went, and spends typed late count there too.
