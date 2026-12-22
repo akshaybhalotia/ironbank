@@ -580,6 +580,12 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **`paused`:** true or false; carried into later models like an amount.
 - **Worked out on the device, never written:** a head that stops has no months from its model's month; what it had then carries into the heads named, by their parts; its entries dated from then count in the first one named, or, closed, need a head. A close whose head isn't at zero on its month's first day doesn't happen.
 
+**Content rules version 22 (2026-12-22)** adds what-if scenarios, step 5's third part: a `scenario` record, for earners only, like a draft.
+
+- **Fields:** `name` (text), `income` (a count, in the main currency), `places`: up to 60, each exactly one of `head`, `group` or `account` (a reference) with exactly one of `amount` (a count), `part` (1 to 10,000 of the income) or `rest` (true).
+- **Checks:** each place once, `rest` at most once; a head must be live and not a Home head (`no_head`), a group live (`no_group`), an account live (`no_account`).
+- **Deletable;** never shown in the Log. The projection is worked out on the device from the models and a draft; nothing is written for it.
+
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
 **What a device does when a check fails:**

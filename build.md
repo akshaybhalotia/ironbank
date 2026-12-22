@@ -1514,3 +1514,18 @@ Asked in its checklist on 2026-12-22. Answers 1a, 2a, 3a and 6a as recommended. 
   - **A head can't merge into one that's stopping** in the same draft or earlier; making the draft live says which.
 
 **Verified (locally, in capped containers):** the typecheck; lint; 206 unit tests, among them the new stop rules; the rule vectors (unchanged); 17 engine tests touching the budget, the new one among them; the drafts and merging browser tests in Chromium.
+
+### PR 3: the projection and what-if (as built)
+
+Asked in its checklist on 2026-12-22; answered 1a to 8a, as recommended.
+
+- **Content rules version 22** (`client/src/content.ts`, protocol.md): a `scenario` record for earners, like a draft. It has a name, an income in the main currency and its places. Each place is a head, group or account, with an amount, a part of the income in 10,000ths, or the rest. A place appears once, the rest at most once, and each must be live and not a Home head. Changed or deleted freely; never in the Log.
+- **The projection** (`projection()` in `client/src/engine.ts`): twelve months from a draft's month, live beside the draft as if it were made live; or from this month, live alone, from the Budget, for everyone (1a, 2a). Months are worked out ahead with the models applied, merges and the rest included; from next month a monthly head spends what it gets, and long-term heads save (14a). Each month has expected income, what heads get and what's left; in a household, what heads get only. Each head's balance at a month's end, for "Show a head" (3a). Each target's month it's reached is looked for up to ten years ahead, or when it falls short or stops.
+- **What-if** (`scenarios()`, `newScenario()`, `saveScenario()`, `deleteScenario()`, `draftFromScenario()`): "Now" first, from this month's expected income and what each head and group gets (5a); a new scenario is a copy of it, one place per group. Three at most. A place's amount is as given, a part of the income, or what's left after the others (6a). Everything is in the main currency, a head in another currency at its rate (8a).
+- **Making a draft from one** (7a): next month's draft, named as the scenario, with its income as the draft's expected income. A group's amount divides among its heads as they get now, unless a head is named on its own. Long-term heads get their amount a year, or every few years.
+- **Screens,** as in "Agreed in step 5, part 3": "The next 12 months" from the Budget and from a draft (a table on a laptop; a month per row on a phone, its heads on a tap: 4a); targets below; What-if from Drafts, with Edit, Make a draft from each, and Add a scenario.
+- **Found while building:**
+  - **A target named in a scenario isn't carried either,** as an account isn't: a target saves by its amount and month, not an amount a month. The draft says which places weren't carried, once, when it's made, rather than in its reason (60 characters).
+  - **The what-if table on a phone** scrolls sideways, as the laptop's (not asked; only drawn on a laptop).
+
+**Verified (locally, in capped containers):** the typecheck; lint; 207 unit tests, among them the scenario rules; the rule vectors (two new entries: a spender can't keep a what-if, an earner can); the server's workspace, accounts and push tests; 18 engine tests touching the budget, the new one among them; the drafts, merging and what-if browser tests in Chromium.
