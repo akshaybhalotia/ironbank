@@ -1462,3 +1462,40 @@ Asked in its checklist on 2026-12-21. Answers 1a, 3a, 4a, 6a and 7a as recommend
   - **A payment dated on the statement day counts in that statement,** as a bank's statement includes that day: the statement then owes less, rather than showing it as paid since.
 
 **Verified (locally, in capped containers):** the typecheck; lint; 205 unit tests, among them the dates and the new rules; the regenerated rule vectors (200 entries) on both sides; the server's workspace tests (75); the cards and reminders engine tests against a real server. The browser test runs in CI.
+
+## Step 5: budget models
+
+Drafts and the budget's copies, merging and splitting budget heads, the projection and what-if, and the month's day, in four pull requests, each merged before the next starts. Asked in two rounds on 2026-12-22.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Pull requests | 1. Drafts: the budget's copies, comparing and making live, with amounts, shares, targets, Home's ratio and expected income. 2. Merging, splitting, pausing and closing. 3. The projection and what-if. 4. The month's day. |
+| Drafts | Every change to the budget's money goes through a draft: amounts, shares, targets, Home's ratio and expected income (1b, 3b). Adding a budget head, and its name, group and colour, stay immediate; a head nothing names yet can still be changed or deleted at once (17a). Drafts are kept in the workspace, for earners; spenders don't see them (4a). |
+| Copies | Making a draft live saves a whole copy of the budget from its month, a model; the months before keep theirs (2b). |
+| A draft's screen | The whole budget by group, every head, changed ones with the old amount struck out; the check at the top (expected income, what heads get, what's left), following each change; "Changes only" is a switch, off at first (asked for in round 2). A reason per draft and a note per head (10a). |
+| Plan next month | Always on the Budget, "Plan January", and `P` (11b). |
+| Comparing | Against what's live, or another draft (12a): a table on a laptop, one column on a phone, like the draft (5a, round 2). |
+| Making live | An earner, online, with a confirm, for a month that hasn't started; a draft another was made live ahead of has fallen behind and is brought up to date first, its own changes kept (13a; 2a in the checklist). A row in the Log for everyone, and the other earners are told (2a, round 2). |
+| Home's ratio and targets | When someone joins or leaves, Home's ratio goes into a draft, and so does a target's answer (18b). A target's answer counts from next month; the month it was asked gets nothing (1b, round 2). Earners are still asked on opening the workspace; the answer starts next month's draft, or joins it, and the question stops (1a in the checklist). |
+| Merging and closing (PR 2) | A head that stops keeps its entries and its page (5a, 6a); pausing keeps what it has (7a); closing needs it at zero (8b); a head's type and currency never change: close it and add another (9b). |
+| Projection (PR 3) | Twelve months ahead, live and a draft side by side (14a); what-if: up to three scenarios, kept with the drafts, one made into a draft (15a). |
+| The month's day (PR 4) | It can change from a month, a rule (the last working day: pay that day starts the next budget month) can replace it (3a, round 2), and an earner can start next month up to 7 days early, only from the Budget's menu (16a; 4b, round 2). |
+| Screens | Drawn on 2026-12-22 and agreed the same day; each pull request adds its part to `design/mockups/` as "Agreed in step 5" |
+
+### PR 1: drafts and the budget's copies (as built)
+
+Asked in its checklist on 2026-12-22. Answers 1a, 2a, 3a and 4a, all as recommended.
+
+- **Content rules version 20** (`client/src/content.ts`, `client/src/rules.ts`, `server/workspaces/projection.py`, protocol.md): three new types. `draft`: its month (a month's first day), reason, the model it was planned from, and expected income or Home's ratio when it changes them; deleted only while not live. `draft_head`: what a draft plans for one budget head, under an ID derived from the draft and the head, so two earners changing different heads don't overwrite each other. `model`: a draft made live, the whole budget from its month, never changed or deleted. All three for whoever may update budget heads. A used head's name may change (4a).
+- **Reading a month** (`client/src/models.ts`, `client/src/months.ts`): a month reads the latest model from on or before its start; before the first, the heads' and workspace's own fields, so nothing already recorded is rewritten. A model's ratio, own shares and expected income join the existing lists from its month; a target's answer in a model counts from its month and lets a head waiting since then go on.
+- **Engine:** drafts (start, change, compare with live or another draft, bring up to date, make live, delete), each head's "From January" marker, the target's and ratio's questions answered into next month's draft, the Log's row and the other earners' alert and notification.
+- **Screens,** as in "Agreed in step 5, part 1": Plan January and Drafts on the Budget; the drafts list; a draft with every head; a head's sheet in a draft (its amount or target and month, its own shares in Home, a note, As live); expected income and Home's ratio in a draft; comparing; the make-live confirm; "From January" on the Budget and the head's page; Rename and "Change its amount in a draft" on a used head's page; the Log's "Budget changes" filter.
+- **Differs from the drawing:** a draft that's fallen behind offers only "Bring it up to date" (2a); its own changes stay, read against the newer model.
+- **Found while building:**
+  - **The first expected income and the first ratio are still set directly,** as adding a head is: there's nothing live to change yet. Every change after goes through a draft.
+  - **A later model holds from its month.** A draft made live for January while February already has a model changes January only; the draft says so.
+  - **A field can't be removed once set,** so a head put back "As live" in a draft is written with the live values, and a target's answer with an empty one.
+
+**Verified (locally, in capped containers):** the typecheck; lint; 205 unit tests; the regenerated rule vectors (202 entries); the drafts, target, Home and budget heads engine tests against a server. The browser test runs in CI: this machine's Playwright image is older than main's.
