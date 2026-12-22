@@ -17,6 +17,7 @@ export const may = (app: App, type: string, action = "create"): boolean => {
   const s = (app.workspace?.scopes ?? []) as string[];
   if (type === "rule") return s.includes("*") || ["spend", "income", "transfer", "emi"].some((k) => s.includes(`${k}:create`)); // as rules.ts
   if (type === "statement") return s.includes("*") || s.includes("transfer:create"); // as rules.ts: whoever may pay the card
+  if (["draft", "draft_head", "model"].includes(type)) return s.includes("*") || s.includes("head:update"); // as rules.ts: earners
   return s.includes("*") || s.includes(`${type}:${action}`);
 };
 // The earner preset: it manages members, which the rules decide by role, not scope.

@@ -40,3 +40,9 @@ export function debtText(p: DebtNews): string {
   if (debt) return p.you === "owe" ? `${p.other} paid ${p.amount} for you` : `${p.by} recorded that you paid ${p.amount} for ${whom}`;
   return p.you === "owe" ? `${p.other} settled ${p.amount} with you` : `${p.by} recorded that you settled ${p.amount} with ${whom}`;
 }
+
+// A draft made live (step 5; 2a, round 2): "Partner made Salary hike live: 3 changes from January". month: "YYYY-MM".
+export function modelText(by: string, reason: string, changes: number, month: string): string {
+  const name = new Date(+month.slice(0, 4), +month.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long" });
+  return `${by} made ${reason} live: ${changes} ${changes === 1 ? "change" : "changes"} from ${name}`;
+}

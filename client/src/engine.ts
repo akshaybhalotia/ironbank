@@ -8,7 +8,7 @@ import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
 import { ENTRY_TYPES, HOME_KIND, RESTORABLE, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_NONE, RULES_VERSION, SHARES, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
-import { debtText, paidFromText } from "./alerts.ts";
+import { debtText, modelText, paidFromText } from "./alerts.ts";
 import { allSquare, netDebts, type DebtRec, type SettleRec } from "./debts.ts";
 import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
@@ -17,7 +17,8 @@ import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerH
 import { QUEUE_DAYS, dates, prevDay, releaseAt, shift } from "./repeat.ts";
 import { plan, type Loan } from "./loan.ts";
 import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
-import { headInMain, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, type Flow, type HeadDef, type IncomeHead } from "./months.ts";
+import { fixedMonth, headInMain, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, targetMonth, type Flow, type HeadDef, type IncomeHead } from "./months.ts";
+import { headWithModels, modelAt, modelsOf, PLAN_KEYS, planAt, samePlan, workspaceWithModels, type Model } from "./models.ts";
 
 const { sodium } = wire;
 type Bytes = Uint8Array;
@@ -788,6 +789,12 @@ export class Engine {
     const out: { to: Bytes; what: wire.AlertWhat }[] = [];
     const seen = new Set<string>(); // one per entry: its edits sent together say it once
     for (const p of items) {
+      if (p.entity_type === "model" && p.action === "create") { // a draft made live: to the other earners (2a, round 2)
+        for (const [u, m] of ws.state.members) {
+          if (m.active && u !== this.userHex && rules.may(ws.state, u, "model", "create")) out.push({ to: wire.fromHex(u), what: { workspace: ws.id, type: "model", action: "create", entity: p.entity_id } });
+        }
+        continue;
+      }
       if (DEBT_TYPES.includes(p.entity_type) && !seen.has(wire.hex(p.entity_id))) { // its two people, not you (9a)
         seen.add(wire.hex(p.entity_id));
         const x = ws.entity(p.entity_type, p.entity_id)?.fields ?? {};
@@ -815,6 +822,7 @@ export class Engine {
   // Credit card", "Partner moved ₹35,000.00 from your Savings to Joint savings". Null if the copy doesn't have it yet.
   private alertText(ws: Workspace, type: string, action: string, x: wire.Fields, by: string): string | null {
     if (DEBT_TYPES.includes(type)) return this.debtNews(ws, type, action, x, by);
+    if (type === "model") return modelText(by, x.reason as string, (x.changed as unknown[]).length, monthName(x.from as string, monthDayOf(ws.entity("workspace", ws.id)?.fields)));
     const ctx = ws.context();
     const mine = (a: unknown) => {
       const m = a instanceof Uint8Array ? ctx.member(a) : null;
@@ -951,13 +959,14 @@ export class Engine {
         data.byName = names.get(hex!)![data.by].name;
         data.byIsUsername = !!data.byName && !ws.entity("profile", wire.fromHex(data.by)); // labelled, as above
       }
-      if (ws && data.entity) data.entry = this.entryJson(ws, data.entityType, wire.fromHex(data.entity));
+      if (ws && data.entity && r.kind !== "model") data.entry = this.entryJson(ws, data.entityType, wire.fromHex(data.entity));
       if (ws && r.kind === "paid-from" && data.entry) data.yours = this.yourSide(ws, data.entityType, wire.fromHex(data.entity), data.seq);
       if (ws && r.kind === "debt") { // as it was when it happened, named as now
         const x = ws.fieldsAt(data.entityType, wire.fromHex(data.entity), data.action === "delete" ? data.seq - 1 : data.seq).fields;
         data.text = this.debtNews(ws, data.entityType, data.action, x, data.byName ?? "Someone");
       }
       if (ws && r.kind === "reminder") Object.assign(data, this.reminderText(ws, data));
+      if (ws && r.kind === "model") data.text = this.alertText(ws, "model", "create", ws.entity("model", wire.fromHex(data.entity))?.fields ?? {}, data.byName ?? "Someone");
       if (ws && data.role) data.roleName = this.roleName(ws, data.role);
       return { id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data };
     });
@@ -1126,7 +1135,7 @@ export class Engine {
         }
         if (notified != null) this.noteControl(ws, control, notified);
         for (const c of touched) {
-          const kind = c.debt ? "debt" : c.paidFrom ? "paid-from" : c.action === "delete" ? "entry-deleted" : c.action === "restore" ? "entry-restored" : "entry-changed"; // paid-from: action says which
+          const kind = c.model ? "model" : c.debt ? "debt" : c.paidFrom ? "paid-from" : c.action === "delete" ? "entry-deleted" : c.action === "restore" ? "entry-restored" : "entry-changed"; // paid-from: action says which
           if (notified != null && c.seq > notified) this.notify(`entry:${ws.hex}:${c.seq}`, kind, ws.id, c.at, { entityType: c.type, entity: wire.hex(c.id), by: wire.hex(c.author), seq: c.seq, action: c.action });
         }
         this.db.exec({ sql: "update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?", bind: [ws.appliedSeq, ws.id] });
@@ -1616,13 +1625,14 @@ export class Engine {
   // Each member's share of a household's budget heads, by month and currency, to this month (home.ts). With no ratio, the
   // member who made the household has the lot, until an earner sets one (build.md, Months).
   private homeShares(home: Workspace, today: string): { shares: ShareMonth[]; day: number; main: string | null; members: string[] } {
-    const w = home.entity("workspace", home.id)?.fields ?? {};
+    const models = this.modelsIn(home);
+    const w = this.wsFields(home, models);
     const day = monthDayOf(w);
     const main = (w.currency as string) ?? null;
     const flows = this.headFlows(home);
     const members = [...home.state.members].filter(([, m]) => m.active).map(([u]) => u);
     const parts = (x: unknown) => ((x ?? []) as wire.Fields[]).map((p) => ({ member: wire.hex(p.member as Bytes), part: p.part as number }));
-    const heads = home.entities("head").filter((h) => h.fields.kind !== HOME_KIND).map(({ id, fields: h }): ShareHead => {
+    const heads = this.modelHeads(home, models).filter((h) => h.fields.kind !== HOME_KIND).map(({ id, fields: h }): ShareHead => {
       const months = headMonths(h as unknown as HeadDef, flows.get(wire.hex(id)) ?? [], day, today).filter((m) => m.state !== "ahead");
       return {
         name: h.name as string, currency: h.currency as string, shares: parts(h.shares),
@@ -2589,17 +2599,28 @@ export class Engine {
     return this.write(hex, "held", wire.fromHex(id), "delete", {});
   }
 
-  // A target's answer when it's reached or its month passed short: c is {month, choice, target?, by?}. Works offline, like a
-  // spend, so earners are never held up; of two answers to one question, the first to arrive counts (build.md, Targets' choices).
-  async answerTarget(hex: string, headId: string, c: wire.Fields, today = localDay()): Promise<void> {
+  // A target's answer when it's reached or its month passed short: c is {month, choice, target?, by?}. It goes into next
+  // month's draft (18b; 1a in the checklist), started for it if there's none, and counts from that month once it's made
+  // live; the month it was asked gets nothing (1b, round 2). Works offline. Returns the draft's id.
+  async answerTarget(hex: string, headId: string, c: wire.Fields, today = localDay()): Promise<string> {
     const ws = await this.open(hex);
-    const id = wire.fromHex(headId);
-    const head = ws.entity("head", id)?.fields;
-    const day = monthDayOf(ws.entity("workspace", ws.id)?.fields);
-    const asks = head && headMonths(head as unknown as HeadDef, this.headFlows(ws).get(headId) ?? [], day, today).some((m) => m.start === c.month && m.state === "waiting");
-    if (!asks) throw new Error("someone had already answered that by then"); // answered here, or on another device first
-    const was = (head.choices ?? []) as wire.Fields[];
-    await this.write(hex, "head", id, "update", { choices: [...was, c] });
+    const b = await this.budget(hex, today);
+    const h = (b.heads as Json[]).find((x) => x.id === headId);
+    const w = h?.months.find((m: Json) => m.start === c.month && m.state === "waiting");
+    if (!h || !w || (this.draftAnswers(ws).get(headId)?.month ?? "") > (c.month as string)) throw new Error("someone had already answered that by then"); // here, or on another device first
+    const { month: _m, ...answer } = c;
+    const draft = await this.draftFor(hex, ws, today, `${h.name} ${w.ask === "short" ? "fell short" : "reached its target"}`.slice(0, 60));
+    await this.planHead(hex, draft, headId, { answer });
+    return draft;
+  }
+
+  // Next month's draft, the newest not yet live, or a new one with this reason.
+  private async draftFor(hex: string, ws: Workspace, today: string, reason: string): Promise<string> {
+    const day = monthDayOf(this.wsFields(ws));
+    const next = nextStart(monthStart(today, day), day);
+    const have = ws.entities("draft").filter((d) => !d.fields.live && d.fields.month === next).map((d) => ({ id: wire.hex(d.id), at: ws.creator("draft", d.id)?.at ?? Infinity }))
+      .sort((x, y) => x.at - y.at).at(-1);
+    return have?.id ?? this.startDraft(hex, next, reason, today);
   }
 
   // Set once, with a confirm on the screen. A personal workspace may have no record of its own yet.
@@ -2688,15 +2709,285 @@ export class Engine {
   }
 
   // After someone joins or leaves (answers 6c, 11): Home's ratio from the next month, if it's asked, then each budget head
-  // with its own shares, from the same month. heads: [{id, shares}], shares as setRatio's.
-  async setShares(hex: string, from: string, shares: wire.Fields[] | null, heads: { id: string; shares: wire.Fields[] }[]): Promise<void> {
-    this.needOnline();
-    if (shares) await this.setRatio(hex, from, shares);
+  // with its own shares, into next month's draft (18b), started for it if there's none. heads: [{id, shares}], shares as
+  // setRatio's. Returns the draft's id.
+  async setShares(hex: string, shares: wire.Fields[] | null, heads: { id: string; shares: wire.Fields[] }[], reason = "Members changed", today = localDay()): Promise<string> {
     const ws = await this.open(hex);
-    for (const h of heads) {
-      const was = (ws.entity("head", wire.fromHex(h.id))?.fields.reshared ?? []) as wire.Fields[];
-      await this.write(hex, "head", wire.fromHex(h.id), "update", { reshared: [...was, { from, shares: sharesIn(h.shares) }] });
+    const draft = await this.draftFor(hex, ws, today, reason.slice(0, 60));
+    if (shares) await this.editDraft(hex, draft, { ratio: shares }, today);
+    for (const h of heads) await this.planHead(hex, draft, h.id, { shares: h.shares });
+    return draft;
+  }
+
+  // --- budget models and drafts (step 5, part 1; version 20) ------------------------------------------------------
+
+  private modelsIn(ws: Workspace): Model[] {
+    return modelsOf(ws.entities("model").map((e) => ({ id: wire.hex(e.id), fields: e.fields })));
+  }
+
+  // The workspace's record, and its budget heads, as the models leave them (models.ts).
+  private wsFields(ws: Workspace, models = this.modelsIn(ws)): wire.Fields {
+    return workspaceWithModels(ws.entity("workspace", ws.id)?.fields ?? {}, models);
+  }
+
+  private modelHeads(ws: Workspace, models = this.modelsIn(ws)): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
+    return ws.entities("head").map((e) => ({ ...e, fields: headWithModels(e.fields, wire.hex(e.id), models) }));
+  }
+
+  // A draft's budget heads it plans, by head id.
+  private draftHeads(ws: Workspace, draft: string): Map<string, wire.Fields> {
+    const out = new Map<string, wire.Fields>();
+    for (const e of ws.entities("draft_head")) if (wire.hex(e.fields.draft as Bytes) === draft) out.set(wire.hex(e.fields.head as Bytes), e.fields);
+    return out;
+  }
+
+  // The model a draft's month reads now, when it isn't the one the draft was planned from: it has fallen behind (13a).
+  private behind(models: Model[], d: wire.Fields): Model | null {
+    if (d.live) return null;
+    const m = modelAt(models, d.month as string);
+    return m && m.id !== (d.base ? wire.hex(d.base as Bytes) : null) ? m : null;
+  }
+
+  // Each budget head's target answer given in a draft, by head: the draft, its month and reason (1a in the checklist).
+  private draftAnswers(ws: Workspace): Map<string, { draft: string; month: string; reason: string }> {
+    const out = new Map<string, { draft: string; month: string; reason: string }>();
+    for (const e of ws.entities("draft_head")) {
+      if (!(e.fields.answer as wire.Fields | undefined)?.choice) continue;
+      const d = ws.entity("draft", e.fields.draft as Bytes);
+      if (!d || d.deleted) continue;
+      out.set(wire.hex(e.fields.head as Bytes), { draft: wire.hex(e.fields.draft as Bytes), month: d.fields.month as string, reason: d.fields.reason as string });
     }
+    return out;
+  }
+
+  // Drafts: those not live first, by month, then those made live, newest first (3a).
+  async drafts(hex: string, today = localDay()): Promise<Json> {
+    const ws = await this.open(hex);
+    const models = this.modelsIn(ws);
+    const day = monthDayOf(this.wsFields(ws, models));
+    const rows = ws.entities("draft").map(({ id, fields: d }) => {
+      const made = ws.creator("draft", id);
+      const live = d.live ? models.find((m) => m.id === wire.hex(d.live as Bytes)) : undefined;
+      const liveMade = live ? ws.creator("model", wire.fromHex(live.id)) : null;
+      return {
+        id: wire.hex(id), month: d.month, name: monthName(d.month as string, day), reason: d.reason,
+        by: made ? wire.hex(made.author) : this.userHex, at: made?.at ?? null, changes: live ? live.changed.length : this.draftChanges(ws, wire.hex(id), d, models).length,
+        live: live ? { by: liveMade ? wire.hex(liveMade.author) : this.userHex, at: liveMade?.at ?? null } : null, behind: !!this.behind(models, d),
+      };
+    });
+    rows.sort((a, b) => +!!a.live - +!!b.live || (a.live ? (b.live!.at ?? Infinity) - (a.live.at ?? Infinity) : (a.month as string).localeCompare(b.month as string) || (a.at ?? Infinity) - (b.at ?? Infinity)));
+    const next = nextStart(monthStart(today, day), day);
+    const names = await this.nameMap(hex, ws, new Set(rows.flatMap((r) => [r.by, r.live?.by].filter((x): x is string => !!x))));
+    return { drafts: rows, next, nextName: monthName(next, day), names };
+  }
+
+  // What a draft changes from what's live for its month: heads by id, then "expected" and "ratio".
+  private draftChanges(ws: Workspace, id: string, d: wire.Fields, models: Model[]): string[] {
+    const month = d.month as string;
+    const out: string[] = [];
+    for (const [h, p] of this.draftHeads(ws, id)) {
+      const head = ws.entity("head", wire.fromHex(h));
+      if (!head || head.deleted) continue;
+      if (!samePlan(planAt(head.fields, h, models, month), { ...planAt(head.fields, h, models, month), ...planOnly(p) }) || (p.answer as wire.Fields | undefined)?.choice) out.push(h);
+    }
+    const w = this.wsFields(ws, models);
+    const expectedNow = ((w.expected ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= month)?.amount;
+    if (d.expected && d.expected !== expectedNow) out.push("expected");
+    const ratioNow = ((w.ratio ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= month)?.shares;
+    if ((d.ratio as unknown[] | undefined)?.length && JSON.stringify(sharesOut(d.ratio as wire.Fields[])) !== JSON.stringify(sharesOut((ratioNow ?? []) as wire.Fields[]))) out.push("ratio");
+    return out;
+  }
+
+  // A draft as its screen shows it (round 2): every budget head by group, what's live for its month beside what the draft
+  // plans, and the check: what heads get each month, against expected income. against: another draft to compare with (12a).
+  // A draft made live compares with the budget as it was before it.
+  async draft(hex: string, id: string, against: string | null = null, today = localDay()): Promise<Json> {
+    const ws = await this.open(hex);
+    const all = this.modelsIn(ws);
+    const d = ws.entity("draft", wire.fromHex(id));
+    if (!d || d.deleted) throw new Error("That draft isn't here any more");
+    const liveModel = d.fields.live ? all.find((m) => m.id === wire.hex(d.fields.live as Bytes)) : undefined;
+    const models = liveModel ? all.slice(0, all.indexOf(liveModel)) : all;
+    const w = this.wsFields(ws, models);
+    const day = monthDayOf(w);
+    const month = d.fields.month as string;
+    const main = (w.currency as string | undefined) ?? null;
+    const b = await this.budget(hex, today);
+    const mine = this.draftHeads(ws, id);
+    const other = against ? ws.entity("draft", wire.fromHex(against)) : null;
+    const theirs = other ? this.draftHeads(ws, against!) : null;
+    const saved = new Map((b.heads as Json[]).map((h) => [h.id, h.month ? (h.refill ? h.month.left : h.month.put) - (h.refill ? 0 : h.month.given) : 0]));
+    const perMonth = (h: wire.Fields, p: wire.Fields, hid: string): number => {
+      if (h.kind === "target") return p.target ? targetMonth(p.target as number, ((p.by as string) || "").slice(0, 7), saved.get(hid) ?? 0, month, day) : 0;
+      return fixedMonth(h.kind as string, (p.amount as number) ?? 0, ((p.every as number) || (h.every as number)) ?? 1) ?? 0;
+    };
+    const asMain = (h: wire.Fields, p: wire.Fields, n: number) => (h.currency === main ? n : headInMain({ ...h, ...p }, n));
+    const total = { live: 0, draft: 0 };
+    let changes = 0;
+    const plansOut = (p: wire.Fields) => ({ ...p, ...(p.shares ? { shares: sharesOut(p.shares as wire.Fields[]) } : {}) });
+    const groups = ws.entities("group").map(({ id: gid, fields: g }) => {
+      const heads = ws.entities("head").filter((e) => wire.equal(e.fields.group as Bytes, gid) && e.fields.kind !== HOME_KIND).map(({ id: eid, fields: h }) => {
+        const hid = wire.hex(eid);
+        const live = planAt(h, hid, models, month);
+        const was = theirs ? { ...live, ...planOnly(theirs.get(hid) ?? {}) } : live;
+        const plan = liveModel ? { ...live, ...planOnly(liveModel.heads[hid] ?? {}) } : { ...live, ...planOnly(mine.get(hid) ?? {}) };
+        const own = liveModel ? liveModel.heads[hid] ?? {} : mine.get(hid) ?? {};
+        const answer = (own.answer as wire.Fields | undefined)?.choice ? own.answer : null;
+        const changed = !samePlan(was, plan) || !!answer;
+        if (changed) changes++;
+        const [a, n] = [perMonth(h, was, hid), perMonth(h, plan, hid)];
+        total.live += asMain(h, was, a);
+        total.draft += asMain(h, plan, n);
+        return {
+          id: hid, name: h.name, kind: h.kind, currency: h.currency, minor: h.minor, refill: h.refill === true, own: ((h.shares ?? []) as unknown[]).length > 0,
+          live: plansOut(was), draft: plansOut(plan), perMonth: { live: a, draft: n }, changed, note: (own.note as string | undefined) || null, answer,
+        };
+      });
+      return { id: wire.hex(gid), name: g.name, colour: g.colour, heads };
+    }).filter((g) => g.heads.length);
+    // Your share of each household, as given this month: the same in both (Home heads aren't planned here).
+    for (const h of b.heads as Json[]) if (h.kind === HOME_KIND && h.currency === main) [total.live, total.draft] = [total.live + h.month.given, total.draft + h.month.given];
+    const expectedAt = (list: wire.Fields[]) => (list.findLast((x) => (x.from as string) <= month)?.amount as number | undefined) ?? null;
+    const liveExpected = expectedAt((w.expected ?? []) as wire.Fields[]);
+    const was = { expected: other?.fields.expected || liveExpected, ratio: (other?.fields.ratio as wire.Fields[] | undefined)?.length ? other!.fields.ratio : ((w.ratio ?? []) as wire.Fields[]).findLast((x) => (x.from as string) < nextStart(month, day))?.shares };
+    const plan = liveModel ? { expected: liveModel.expected || was.expected, ratio: liveModel.ratio?.length ? liveModel.ratio : was.ratio }
+      : { expected: d.fields.expected || was.expected, ratio: (d.fields.ratio as wire.Fields[] | undefined)?.length ? d.fields.ratio : was.ratio };
+    const expectedChanged = !!plan.expected && plan.expected !== was.expected;
+    const ratioChanged = JSON.stringify(plan.ratio ?? null) !== JSON.stringify(was.ratio ?? null);
+    changes += +expectedChanged + +ratioChanged;
+    const behind = this.behind(all, d.fields);
+    const made = ws.creator("draft", wire.fromHex(id));
+    const liveMade = liveModel ? ws.creator("model", wire.fromHex(liveModel.id)) : null;
+    const later = all.filter((m) => m.from > month && m !== liveModel).map((m) => ({ from: m.from, name: monthName(m.from, day), reason: m.reason }));
+    const household = ws.state.kind === "household";
+    const names = await this.nameMap(hex, ws, new Set([made ? wire.hex(made.author) : this.userHex, ...(liveMade ? [wire.hex(liveMade.author)] : []), ...[...ws.state.members].filter(([, m]) => m.active).map(([u]) => u)]));
+    return {
+      id, month, name: monthName(month, day), prev: monthName(monthStart(prevDay(month), day), day), reason: d.fields.reason,
+      by: made ? wire.hex(made.author) : this.userHex, live: liveModel ? { by: liveMade ? wire.hex(liveMade.author) : this.userHex, at: liveMade?.at ?? null } : null,
+      started: monthStart(today, day) >= month, behind: behind ? { id: behind.id, reason: behind.reason, name: monthName(behind.from, day) } : null, later,
+      against: other ? { id: against, reason: other.fields.reason, name: monthName(other.fields.month as string, day) } : null,
+      currency: main, minor: main ? minorUnits(main) : 2, groups, changes, household, names,
+      members: [...ws.state.members].filter(([, m]) => m.active).map(([u]) => u),
+      check: {
+        heads: total,
+        expected: household ? null : { live: was.expected ?? null, draft: plan.expected ?? null, changed: expectedChanged },
+        ratio: household ? { live: was.ratio ? sharesOut(was.ratio as wire.Fields[]) : null, draft: plan.ratio ? sharesOut(plan.ratio as wire.Fields[]) : null, changed: ratioChanged } : null,
+      },
+    };
+  }
+
+  // A new draft for a month that hasn't started (13a), as a copy of what's live then: it holds only what it changes.
+  async startDraft(hex: string, month: string, reason: string, today = localDay()): Promise<string> {
+    const ws = await this.open(hex);
+    const models = this.modelsIn(ws);
+    const day = monthDayOf(this.wsFields(ws, models));
+    if (month <= monthStart(today, day)) throw new Error("That month has already started. Plan a later month.");
+    const id = f.newId();
+    const base = modelAt(models, month);
+    await this.write(hex, "draft", id, "create", { month, reason, ...(base ? { base: wire.fromHex(base.id) } : {}) });
+    return wire.hex(id);
+  }
+
+  // A draft's reason or month; expected income (0: as live) or Home's ratio ([]: as live), as [{member, part}].
+  async editDraft(hex: string, id: string, x: { reason?: string; month?: string; expected?: number; ratio?: wire.Fields[] }, today = localDay()): Promise<void> {
+    const ws = await this.open(hex);
+    const d = ws.entity("draft", wire.fromHex(id))?.fields;
+    if (!d || d.live) throw new Error("That draft can't be changed now");
+    const models = this.modelsIn(ws);
+    const day = monthDayOf(this.wsFields(ws, models));
+    const sent: wire.Fields = {};
+    if (x.reason !== undefined) sent.reason = x.reason;
+    if (x.month !== undefined) {
+      if (x.month <= monthStart(today, day)) throw new Error("That month has already started. Pick a later month.");
+      sent.month = x.month;
+    }
+    if (x.expected !== undefined) sent.expected = x.expected;
+    if (x.ratio !== undefined) sent.ratio = sharesIn(x.ratio);
+    if (Object.keys(sent).length) await this.write(hex, "draft", wire.fromHex(id), "update", sent);
+  }
+
+  // What a draft plans for a budget head: {amount?, every?, target?, by?, shares?, amount_main?, note?, answer?}, each
+  // replacing what's there. As live again: the live values, with no note and no answer.
+  async planHead(hex: string, draft: string, head: string, plan: Json): Promise<void> {
+    const ws = await this.open(hex);
+    const d = ws.entity("draft", wire.fromHex(draft))?.fields;
+    if (!d || d.live) throw new Error("That draft can't be changed now");
+    const id = f.draftHeadId(wire.fromHex(draft), wire.fromHex(head));
+    const sent: wire.Fields = { ...plan, ...(plan.shares ? { shares: sharesIn(plan.shares) } : {}) };
+    const was = ws.existing("draft_head", id);
+    if (was.exists && !was.deleted) await this.write(hex, "draft_head", id, "update", sent);
+    else await this.write(hex, "draft_head", id, "create", { draft: wire.fromHex(draft), head: wire.fromHex(head), ...sent });
+  }
+
+  // A head back to what's live in a draft.
+  async unplanHead(hex: string, draft: string, head: string): Promise<void> {
+    const ws = await this.open(hex);
+    const d = ws.entity("draft", wire.fromHex(draft))?.fields;
+    const h = ws.entity("head", wire.fromHex(head))?.fields;
+    const was = ws.entity("draft_head", f.draftHeadId(wire.fromHex(draft), wire.fromHex(head)))?.fields;
+    if (!d || !h || !was) return;
+    const live = planAt(h, head, this.modelsIn(ws), d.month as string);
+    const back: Json = { note: "", ...(was.answer ? { answer: {} } : {}) };
+    for (const k of PLAN_KEYS) if (was[k] !== undefined) back[k] = live[k] ?? (k === "shares" ? [] : k === "by" ? "" : 0);
+    if (back.shares) back.shares = sharesOut(back.shares);
+    await this.planHead(hex, draft, head, back);
+  }
+
+  // After another draft was made live for its month (13a): planned from that one now, its own changes kept.
+  async bringUpToDate(hex: string, id: string): Promise<void> {
+    const ws = await this.open(hex);
+    const d = ws.entity("draft", wire.fromHex(id))?.fields;
+    const m = d && this.behind(this.modelsIn(ws), d);
+    if (m) await this.write(hex, "draft", wire.fromHex(id), "update", { base: wire.fromHex(m.id) });
+  }
+
+  // A draft not yet live, and its budget heads (3a).
+  async deleteDraft(hex: string, id: string): Promise<void> {
+    const ws = await this.open(hex);
+    const d = ws.entity("draft", wire.fromHex(id))?.fields;
+    if (!d || d.live) throw new Error("A draft made live stays");
+    for (const e of ws.entities("draft_head")) if (wire.hex(e.fields.draft as Bytes) === id) await this.write(hex, "draft_head", e.id, "delete", {}, false);
+    await this.write(hex, "draft", wire.fromHex(id), "delete", {});
+  }
+
+  // Making a draft live (2b, 13a): an earner online, for a month that hasn't started, planned from what's live now. Saves
+  // the whole budget from its month as a model; the months before keep theirs.
+  async makeLive(hex: string, id: string, today = localDay()): Promise<void> {
+    this.needOnline();
+    const v = await this.draft(hex, id, null, today);
+    if (v.live) throw new Error("It's live already");
+    if (v.behind) throw new Error(`${v.behind.reason} was made live after this draft was started. Bring it up to date first.`);
+    if (v.started) throw new Error("Its month has already started. Move this draft to a later month.");
+    const ws = await this.open(hex);
+    const mine = this.draftHeads(ws, id);
+    const heads: wire.Fields = {};
+    const changed: string[] = [];
+    for (const g of v.groups as Json[]) {
+      for (const h of g.heads as Json[]) {
+        const p: wire.Fields = {};
+        for (const k of PLAN_KEYS) if (h.draft[k] !== undefined) p[k] = k === "shares" ? sharesIn(h.draft.shares) : h.draft[k];
+        if (h.changed) {
+          changed.push(h.id);
+          const note = mine.get(h.id)?.note as string | undefined;
+          if (note) p.note = note;
+          if (h.answer) p.answer = h.answer;
+        }
+        heads[h.id] = p;
+      }
+    }
+    const c = v.check;
+    if (c.expected?.changed) changed.push("expected");
+    if (c.ratio?.changed) changed.push("ratio");
+    if (!changed.length) throw new Error("This draft doesn't change anything yet");
+    const base = modelAt(this.modelsIn(ws), v.month);
+    const model = f.newId();
+    await this.write(hex, "model", model, "create", {
+      from: v.month, reason: v.reason, draft: wire.fromHex(id), heads, changed,
+      ...(base ? { base: wire.fromHex(base.id) } : {}),
+      ...(c.expected?.draft ? { expected: c.expected.draft } : {}),
+      ...(c.ratio?.draft ? { ratio: sharesIn(c.ratio.draft) } : {}),
+    }, false);
+    await this.write(hex, "draft", wire.fromHex(id), "update", { live: model });
   }
 
   // Budget: groups with their heads, oldest first, each head with its months (months.ts) and what it has, in its own units.
@@ -2719,13 +3010,27 @@ export class Engine {
   private async workBudget(hex: string, today: string): Promise<Json> {
     const ws = await this.open(hex);
     const live = ws.liveEntries();
-    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const models = this.modelsIn(ws);
+    const w = this.wsFields(ws, models);
     const day = monthDayOf(w);
     const flows = this.headFlows(ws);
-    const heads = ws.entities("head").map(({ id, fields }): Json => {
-      const months = headMonths(fields as unknown as HeadDef, flows.get(wire.hex(id)) ?? [], day, today);
+    const thisMonth = monthStart(today, day);
+    const answered = this.draftAnswers(ws);
+    const heads = ws.entities("head").map(({ id, fields: own }): Json => {
+      const hid = wire.hex(id);
+      const fields = headWithModels(own, hid, models);
+      const months = headMonths(fields as unknown as HeadDef, flows.get(hid) ?? [], day, today);
       const now = months.findLast((m) => m.start <= today) ?? months[0];
-      return { id: wire.hex(id), ...headOut(fields), months, month: now, balance: months.at(-1)!.left, used: flows.has(wire.hex(id)) };
+      // As this month's model plans it, and the latest model from this month on that changes it ("From January", 10a).
+      const { plans: _p, ...rest } = fields;
+      const at = own.kind === HOME_KIND ? {} : planOnly(modelAt(models.filter((m) => m.heads[hid]), thisMonth)?.heads[hid] ?? {});
+      const next = models.findLast((m) => m.from >= thisMonth && m.changed.includes(hid));
+      const a = answered.get(hid);
+      return {
+        id: hid, ...headOut({ ...rest, ...at, ...(at.shares ? { shares: own.shares } : {}) }), months, month: now, balance: months.at(-1)!.left, used: flows.has(hid),
+        planned: next ? { from: next.from, name: monthName(next.from, day), reason: next.reason, note: (next.heads[hid].note as string | undefined) ?? null, ...idsOut(planOnly(next.heads[hid])), ...(next.heads[hid].shares ? { shares: sharesOut(next.heads[hid].shares as wire.Fields[]) } : {}) } : null,
+        answeredIn: a && a.month > thisMonth ? { draft: a.draft, reason: a.reason, name: monthName(a.month, day) } : null,
+      };
     });
     for (const h of heads) if (h.kind === HOME_KIND) Object.assign(h, await this.homeHeadView(ws, h, today));
     const household = ws.state.kind === "household" ? this.homeCheck(ws, today) : null;
@@ -2747,7 +3052,8 @@ export class Engine {
     for (const x of Object.values(sums) as Json[]) x.notYetGiven = x.inAccounts - x.heads;
     const groups = ws.entities("group").map(({ id, fields }) => ({ id: wire.hex(id), ...fields, heads: heads.filter((h) => h.group === wire.hex(id)) }));
     const order = groups.flatMap((g) => g.heads);
-    const waiting = order.flatMap((h, i) => h.months.filter((m: Json) => m.ask).map((m: Json) => ({ head: h.id, i, ...m })))
+    // A target answered in a draft for a later month isn't asked again (1a); the month it was asked gets nothing (1b).
+    const waiting = order.flatMap((h, i) => h.months.filter((m: Json) => m.ask && !((answered.get(h.id)?.month ?? "") > m.start)).map((m: Json) => ({ head: h.id, i, ...m })))
       .sort((a, b) => a.start.localeCompare(b.start) || a.i - b.i);
     // The heads of your own latest spends and refunds, newest first; unsent ones (no creator yet) are yours and newest.
     const creators = { spend: ws.creators("spend"), refund: ws.creators("refund") };
@@ -2762,7 +3068,10 @@ export class Engine {
       notMatching: order.filter((h) => h.holding && h.holding.gap !== 0).map((h) => ({ head: h.id, name: h.name, currency: h.currency, minor: h.minor, ...h.holding })),
       income: this.income(ws, heads as IncomeHead[], day, today, household?.forIncome), // your Home head's share counts as given (8a)
       home: household ? { month: household.month, ask: household.ask } : null,
-      month: w.month_day ? { start, name: monthName(start, day), next: monthName(nextStart(start, day), day), ...dayOf(today, day) } : null,
+      month: w.month_day ? { start, name: monthName(start, day), next: monthName(nextStart(start, day), day), nextStart: nextStart(start, day), ...dayOf(today, day) } : null,
+      // Budget models from this month on, for "From January: Salary hike" (10a), and drafts not yet live (11b).
+      planned: models.filter((m) => m.from >= start).map((m) => ({ from: m.from, name: monthName(m.from, day), reason: m.reason, changes: m.changed.length })),
+      drafts: ws.entities("draft").filter((d) => !d.fields.live).map((d) => ({ id: wire.hex(d.id), month: d.fields.month, reason: d.fields.reason })),
       ratio: ((w.ratio ?? []) as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })),
     };
   }
@@ -2805,7 +3114,7 @@ export class Engine {
   // A household's (answer 7c): expected income is what members are expected to hand over, and what came in counts what
   // they handed over as well as its income.
   private income(ws: Workspace, heads: IncomeHead[], day: number, today: string, home?: HomeIncome): Json | null {
-    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const w = this.wsFields(ws);
     const expected = home?.expected ?? ((w.expected ?? []) as { from: string; amount: number }[]);
     const main = w.currency as string | undefined;
     if (!expected.length || !main) return null;
@@ -2832,7 +3141,7 @@ export class Engine {
     const out: Json = { share: share ? { month: share.month, amount: share.amount, heads: share.heads } : null, part: null, left: gone ? { at: gone.at, removed: gone.removed } : null };
     if (gone || this.workspaceStatus(h.household) !== "ok") return out;
     const home = await this.open(h.household);
-    const w = home.entity("workspace", home.id)?.fields ?? {};
+    const w = this.wsFields(home);
     const own = home.entities("head").some((x) => ((x.fields.shares ?? []) as unknown[]).length);
     const ratio = (w.ratio ?? []) as wire.Fields[];
     const end = nextStart(monthStart(today, monthDayOf(w)), monthDayOf(w));
@@ -2908,8 +3217,9 @@ export class Engine {
   // When someone has joined or left since the ratio that applies now, earners are asked for the next month's (answers 6a,
   // 6b, 6c, 11): Home's ratio, and each budget head with its own shares that no longer covers every member.
   private ratioAsk(ws: Workspace, today: string, members: string[]): Json | null {
-    const w = ws.entity("workspace", ws.id)?.fields ?? {};
-    const heads = ws.entities("head").filter((x) => x.fields.kind !== HOME_KIND);
+    const models = this.modelsIn(ws);
+    const w = this.wsFields(ws, models);
+    const heads = this.modelHeads(ws, models).filter((x) => x.fields.kind !== HOME_KIND);
     if (!heads.length) return null;
     const day = monthDayOf(w);
     const same = (list: string[]) => list.length === members.length && list.every((m) => members.includes(m));
@@ -2920,10 +3230,15 @@ export class Engine {
       const latest = ((x.reshared ?? []) as wire.Fields[]).at(-1)?.shares ?? x.shares;
       return { id: wire.hex(id), name: x.name, shares: sharesOut(latest as wire.Fields[]) };
     }).filter((x) => !same(x.shares.map((y) => y.member as string)));
-    if (same(inRatio) && !own.length) return null;
+    // Already answered in a draft not yet live (18b): not asked again.
+    const pending = ws.entities("draft").filter((d) => !d.fields.live);
+    const covers = (shares: unknown) => ((shares ?? []) as unknown[]).length > 0 && same(sharesOut(shares as wire.Fields[]).map((y) => y.member as string));
+    const ratioDone = same(inRatio) || pending.some((d) => covers(d.fields.ratio));
+    const left = own.filter((x) => !pending.some((d) => covers(ws.entity("draft_head", f.draftHeadId(d.id, wire.fromHex(x.id)))?.fields.shares)));
+    if (ratioDone && !left.length) return null;
     return {
-      from: nextStart(monthStart(today, day), day), until: now, heads: own,
-      joined: members.filter((m) => !inRatio.includes(m)), left: inRatio.filter((m) => !members.includes(m)),
+      from: nextStart(monthStart(today, day), day), until: now, heads: left,
+      joined: ratioDone ? [] : members.filter((m) => !inRatio.includes(m)), left: ratioDone ? [] : inRatio.filter((m) => !members.includes(m)),
     };
   }
 
@@ -3005,10 +3320,12 @@ export class Engine {
     const flows = new Map<string, Map<string, Flow[]>>(); // head -> entry key -> what the entry adds to it, for the "went over" rows (build.md, Months)
     // Each head's months below zero after the last change that touched it, reused as the next one's "before" (review C.4.1).
     const lastUnder = new Map<string, Map<string, number>>();
+    const madeLive: { id: string; fields: wire.Fields }[] = []; // models so far, as each month read them then
+    let models: Model[] = [];
     const under = (h: string) => { // the months a head ends below zero, each month's money counted, those ahead too
       const def = now.get(`head:${h}`);
       if (!def?.from) return new Map<string, number>();
-      const ms = headMonths(def as unknown as HeadDef, [...(flows.get(h)?.values() ?? [])].flat(), day, today, true);
+      const ms = headMonths(headWithModels(def, h, models) as unknown as HeadDef, [...(flows.get(h)?.values() ?? [])].flat(), day, today, true);
       return new Map(ms.filter((m) => m.left < 0).map((m) => [m.start, -m.left]));
     };
     for (const c of [...sentRows, ...unsentRows] as Json[]) {
@@ -3031,7 +3348,13 @@ export class Engine {
       const after = { ...before, ...sent };
       now.set(key, after);
       if (c.action === "create" && !made.has(key)) made.set(key, { by: wire.hex(c.author as Bytes), at: c.client_time as number });
-      const shown = type === "leftover" ? { ...after, name: monthName(after.month as string, day) } : after; // a leftover's month by name
+      if (type === "draft" || type === "draft_head") continue; // drafts are earners' planning, not the Log's (4a)
+      if (type === "model") {
+        madeLive.push({ id: wire.hex(c.entity_id as Bytes), fields: after });
+        models = modelsOf(madeLive);
+        for (const h of Object.keys(after.heads as wire.Fields)) lastUnder.delete(h);
+      }
+      const shown = type === "leftover" ? { ...after, name: monthName(after.month as string, day) } : type === "model" ? { ...after, name: monthName(after.from as string, day), changes: (after.changed as unknown[]).length, heads: {} } : after;
       const folded = c.action === "create" && after.import !== undefined; // one row for an import, not one per entry (2a)
       if (!folded) rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: idsOut(shown), was: idsOut(was), changed: Object.keys(sent), key, unsent: !!c.unsent });
       // A change that leaves a month of a budget head below zero, that wasn't before, gets a row nobody made just above it,
@@ -3389,6 +3712,8 @@ const DEBT_PEOPLE = ["paid_by", "paid_for", "paid_to"];
 const HISTORY_AMOUNTS = ["amount", "amount_to", "amount_head", "amount_main", "principal", "target", "opening", "refill_to"];
 // A workspace's month day: 1 until one is set.
 const monthDayOf = (w: wire.Fields | undefined): number => (w?.month_day as number | undefined) ?? 1;
+// What a draft or model holds for a head's money, without its note or answer.
+const planOnly = (p: wire.Fields): wire.Fields => Object.fromEntries(PLAN_KEYS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]));
 // Who has it all while a household has no ratio: its first member (home.ts, partsFor).
 const firstMember = (ws: Workspace): string | null => [...ws.state.members.keys()][0] ?? null;
 

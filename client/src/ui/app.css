@@ -3,3 +3,12 @@
 @import "./fonts.css";
 @import "./base.css";
 @import "./layout.css";
+
+/* Drafts (step 5): what's live, struck out beside what a draft plans; a table on a laptop, a list on a phone. */
+.was { color: var(--ink-2); font-weight: 400; }
+.draft-row { width: 100%; border: 0; background: none; text-align: left; font: inherit; color: inherit; cursor: pointer; }
+.draft-row:disabled { cursor: default; }
+.draft-row .meta { display: block; font-size: 13px; color: var(--ink-2); }
+.draft-row.changed > :first-child, .kv.changed > :first-child { color: var(--ink); font-weight: 600; }
+.lap-b { display: none; }
+@media (min-width: 900px) { .lap-b { display: block; } .ph-b { display: none; } }

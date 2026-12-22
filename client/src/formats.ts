@@ -138,6 +138,10 @@ export const occurrenceId = (rule: Bytes, due: string, tag: "entry" | "due"): By
 export const statementId = (account: Bytes, date: string): Bytes =>
   sodium.crypto_generichash(16, wire.concat(account, new TextEncoder().encode(`statement:${date}`)), null);
 
+// Version 20: a budget head's plan in a draft, by draft and head, so two earners changing it write one record.
+export const draftHeadId = (draft: Bytes, head: Bytes): Bytes =>
+  sodium.crypto_generichash(16, wire.concat(draft, new TextEncoder().encode("draft_head:"), head), null);
+
 // Time-ordered (version 7) ids for change_id, as the envelope asks.
 export function newChangeId(now = Date.now()): Bytes {
   const b = random(16);

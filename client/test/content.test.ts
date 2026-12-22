@@ -16,6 +16,7 @@ const NO_CONTEXT: Context = {
   homeHead: () => null, share: () => false, held: () => false, holds: () => false, headNamed: () => false, emiFor: () => null, importRec: () => null, columnsFor: () => null,
   author: null, isEarner: () => false, settles: () => false, may: () => true, rule: () => null, due: () => null, occurrenceId: () => new Uint8Array(16),
   statementId: (a: Uint8Array, d: string) => Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? a[0] : i === 1 ? +d.slice(5, 7) : 0)),
+  draftHeadId: (d: Uint8Array, h: Uint8Array) => Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? d[0] : i === 1 ? h[0] : 0)),
 };
 const check = (type: string, action: string, payload: Fields, existing: Existing = none, rules = RULES_VERSION) =>
   contentProblem(WS, type, type === "workspace" ? WS : ID, action, payload, existing, rules, NO_CONTEXT);
@@ -137,6 +138,7 @@ function ctx(entries: [Uint8Array, number, string][] = [], ws: Fields | null = H
     rule: () => null,
     due: () => null,
     statementId: (a: Uint8Array, d: string) => Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? a[0] : i === 1 ? +d.slice(5, 7) : 0)),
+    draftHeadId: (d: Uint8Array, h: Uint8Array) => Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? d[0] : i === 1 ? h[0] : 0)),
     occurrenceId: (r: Uint8Array, d: string, t: string) => Uint8Array.from({ length: 16 }, (_, i) => (i === 0 ? r[0] : i === 1 ? +d.slice(8, 10) : i === 2 ? (t === "due" ? 1 : 0) : 0)),
   };
 }
@@ -482,11 +484,12 @@ test("a budget head's own shares: every current member once, adding up to 100%",
   assert.equal(v3("head", "create", { ...groceries, shares: [share(ME, 6000), share(LEFT, 4000)] }), "bad_shares", "not a member");
 });
 
-test("a used budget head: only its group changes, and it stays", () => {
+test("a used budget head: only its group and name change (name from version 20), and it stays", () => {
   const used = whole(groceries);
-  const at = (action: string, payload: Fields) => v3("head", action, payload, used, ctx(), RULES_VERSION, "35".repeat(16));
+  const at = (action: string, payload: Fields, rules = RULES_VERSION) => v3("head", action, payload, used, ctx(), rules, "35".repeat(16));
   assert.equal(at("update", { group: FOOD }), null);
-  assert.equal(at("update", { name: "Food shopping" }), "head_used");
+  assert.equal(at("update", { name: "Food shopping" }), null);
+  assert.equal(at("update", { name: "Food shopping" }, 19), "head_used");
   assert.equal(at("update", { amount: 900000, group: FOOD }), "head_used");
   assert.equal(at("delete", {}), "head_used");
   assert.equal(v3("head", "delete", {}, used), null, "unused: it can go");

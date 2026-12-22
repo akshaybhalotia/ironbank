@@ -50,7 +50,7 @@ export const signControl = (body: Bytes, sk: Bytes): Entry & { kind: "control" }
 export type Attention = { seq: number; code: string; entityType: string; entityId: Bytes; action: string; payload: Bytes | null; clientTime: number };
 
 // An accepted change by someone else to an entry this user added.
-export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number; paidFrom?: boolean; debt?: boolean };
+export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number; paidFrom?: boolean; debt?: boolean; model?: boolean };
 
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
 
@@ -199,6 +199,9 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   // deleted a spend or refund on an account of theirs (version 9; answers 10b, 15c).
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
     const type = env.entity_type as string;
+    if (type === "model" && env.action === "create" && !wire.equal(env.author as Bytes, me.userId) && rules.may(this.state, wire.hex(me.userId), "model", "create")) { // a draft made live: other earners (2a, round 2)
+      return { seq, type, id: env.entity_id as Bytes, action: "create", author: env.author as Bytes, at: env.client_time as number, model: true };
+    }
     if ((type === "debt" || type === "settle") && !wire.equal(env.author as Bytes, me.userId)) { // version 16: one that names you (9a)
       const x = this.fieldsAt(type, env.entity_id as Bytes, env.action === "delete" ? seq - 1 : seq).fields;
       const named = [x.paid_by, x.paid_for, x.paid_to].some((u) => u instanceof Uint8Array && wire.equal(u, me.userId));
@@ -501,6 +504,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       due: (id) => this.entity("due", id)?.fields ?? null,
       occurrenceId: f.occurrenceId,
       statementId: f.statementId,
+      draftHeadId: f.draftHeadId,
     };
   }
 

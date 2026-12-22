@@ -205,6 +205,8 @@ export function noteRow(n: Json, household: string): NoteRow {
     }
     case "reminder": // your own, in words from your copy as it is now (step 4, part 4; 3a)
       return { what: n.text ?? "A reminder", meta: `In ${household}.`, path: n.path ?? "/", label: "Open" };
+    case "model": // a draft made live by another earner (step 5; 2a, round 2)
+      return { what: n.text ?? `${n.byName ?? "Someone"} changed the budget`, meta: `In ${household}.`, path: "/budget", label: "Budget" };
     case "debt": // a debt or settling that names you (step 4, part 2; 9a)
       return { what: n.text ?? `${n.byName ?? "Someone"} recorded a debt with you`, meta: `In ${household}.`, path: "/books", label: "Books" };
     case "server-problem":
