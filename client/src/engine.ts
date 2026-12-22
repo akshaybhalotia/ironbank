@@ -17,7 +17,8 @@ import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerH
 import { QUEUE_DAYS, dates, prevDay, releaseAt, shift } from "./repeat.ts";
 import { plan, type Loan } from "./loan.ts";
 import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
-import { fixedMonth, flowMonth, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
+import { fixedMonth, flowMonth, got, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
+import { resolveRange, monthsIn, type Cell, type MainCell } from "./analytics.ts";
 import { headWithModels, modelAt, modelsOf, PLAN_KEYS, planAt, samePlan, workspaceWithModels, type Model } from "./models.ts";
 
 const { sodium } = wire;
@@ -3160,6 +3161,112 @@ export class Engine {
       from: v.month, reason: v.reason, heads, changed,
       ...(c.expected?.draft ? { expected: c.expected.draft } : {}),
       ...(c.ratio?.draft ? { ratio: sharesIn(c.ratio.draft) } : {}),
+    };
+  }
+
+  // --- analytics (step 6, part 1) -------------------------------------------------------------------------------------
+
+  // The wide view, over and under, and trends, for a range of budget months (round 2: 2b, 7a): each head's months as the
+  // Budget works them out, by group, in its own currency and in the main one (7a; 5a, PR 1). A head shows only for the
+  // months it existed (6a, PR 1). Nothing is stored.
+  async analytics(hex: string, range: string | null = null, today = localDay()): Promise<Json> {
+    const ws = await this.open(hex);
+    const b = await this.budget(hex, today);
+    const models = this.modelsIn(ws);
+    const w = this.wsFields(ws, models);
+    const day = monthDayOf(w);
+    const main = (w.currency as string | undefined) ?? null;
+    const now = monthName(monthStart(today, day), day);
+    const r = resolveRange(range, now);
+    const months = monthsIn(r.from, r.to);
+    const spentMain = this.spentInMain(ws, b, main, day);
+    const heads = (b.heads as Json[]).map((h): Json | null => {
+      const byName = new Map((h.months as Month[]).map((m) => [m.name, m]));
+      if (!months.some((n) => byName.has(n))) return null;
+      const fields = headWithModels(ws.entity("head", wire.fromHex(h.id))!.fields, h.id, models);
+      const home = h.kind === HOME_KIND;
+      const cells = months.map((n): Cell | null => {
+        const m = byName.get(n);
+        if (!m) return null;
+        const plan = ((fields.plans ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= m.start);
+        const planned = home || h.kind === "target" ? null
+          : fixedMonth(h.kind, (plan?.amount as number | undefined) ?? (fields.amount as number), (plan?.every as number | undefined) || (fields.every as number | undefined)) ?? null;
+        return { given: m.given, got: got(m), spent: m.spent - m.refunded + (m.handed ?? 0), left: m.left, carried: m.carried, paused: !!m.paused, waiting: m.state === "waiting", planned };
+      });
+      const rate = (n: number): number | null => (h.currency === main ? n : fields.amount_main ? headInMain(fields, n) : null);
+      const mainCells = months.map((n, i): MainCell | null => {
+        const m = byName.get(n);
+        const c = cells[i];
+        if (!m || !c) return null;
+        if (h.currency === main) return { got: c.got, spent: c.spent, missing: 0 };
+        if (home) { // its share says what it is in the main currency (answer 19b); what you handed over goes at that rate
+          const g = m.givenMain ?? null;
+          const handed = m.handed ? (g !== null && m.given ? Math.round((m.handed * g) / m.given) : null) : 0;
+          const x = spentMain.get(`${h.id}|${n}`) ?? { n: 0, missing: 0 };
+          return { got: g, spent: x.n + (handed ?? 0), missing: x.missing + (handed === null ? 1 : 0) };
+        }
+        const x = spentMain.get(`${h.id}|${n}`) ?? { n: 0, missing: 0 };
+        return { got: rate(c.got), spent: x.n, missing: x.missing };
+      });
+      return {
+        id: h.id, name: h.name, group: h.group, kind: h.kind, currency: h.currency, minor: h.minor, colour: h.colour ?? null,
+        closed: h.stop && !h.stop.open ? { name: h.stop.name, how: h.stop.how } : null, cells, main: mainCells,
+      };
+    }).filter((h): h is Json => h !== null);
+    const shown = new Set(heads.map((h) => h.id));
+    // Months before any head had one aren't shown: the range starts at the first that has something.
+    const lead = Math.max(0, months.findIndex((_, i) => heads.some((h) => h.cells[i])));
+    for (const h of heads) [h.cells, h.main] = [h.cells.slice(lead), h.main.slice(lead)];
+    const kept = heads.length ? months.slice(lead) : months;
+    return {
+      now, range: r.key, from: kept[0], to: r.to, months: kept, main, mainMinor: main ? minorUnits(main) : 2,
+      groups: (b.groups as Json[]).map((g) => ({ id: g.id, name: g.name, colour: g.colour ?? null, heads: (g.heads as Json[]).filter((h) => shown.has(h.id)).map((h) => h.id) })).filter((g) => g.heads.length),
+      heads, currencies: [...new Set(heads.map((h) => h.currency as string))].sort((a, c) => (a === main ? -1 : c === main ? 1 : a.localeCompare(c))),
+    };
+  }
+
+  // Each head's spends less refunds by month in the main currency, from each entry's own main-currency amount (7a); an
+  // entry without one is counted as missing. Entries after a head stopped count in the head that took over (3a, PR 2).
+  private spentInMain(ws: Workspace, b: Json, main: string | null, day: Day): Map<string, { n: number; missing: number }> {
+    const out = new Map<string, { n: number; missing: number }>();
+    const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
+    for (const e of ws.liveEntries()) {
+      if (!["spend", "refund", "emi"].includes(e.type)) continue;
+      for (const [hb, n] of headEffects(e.type, e.fields)) {
+        let hid = wire.hex(hb);
+        const h0 = heads.get(hid);
+        if (!h0) continue;
+        const first = monthStart(ws.entity("head", hb)?.fields.from as string, day);
+        const at = flowMonth(e.fields.date as string, first, day);
+        if (h0.stop && !h0.stop.open && h0.stop.into?.length && at >= h0.stop.from) hid = h0.stop.into[0].head;
+        const h = heads.get(hid);
+        if (!h || h.currency === main) continue;
+        const acct = e.fields.account ? ws.entity("account", e.fields.account as Bytes)?.fields.currency : undefined;
+        const v = e.type !== "emi" && acct ? inMain(acct, main, e.fields.amount as number, e.fields.amount_main) : 0;
+        const k = `${hid}|${monthName(at, day)}`;
+        const x = out.get(k) ?? { n: 0, missing: 0 };
+        if (v) x.n += Math.sign(-n) * v;
+        else x.missing += 1;
+        out.set(k, x);
+      }
+    }
+    return out;
+  }
+
+  // A head's month, from a cell of the wide view (17a): its figures and the entries counted in it.
+  async headMonth(hex: string, headId: string, name: string, today = localDay()): Promise<Json> {
+    const ws = await this.open(hex);
+    const b = await this.budget(hex, today);
+    const h = (b.heads as Json[]).find((x) => x.id === headId);
+    const m = (h?.months as Month[] | undefined)?.find((x) => x.name === name);
+    if (!h || !m) throw new Error("That month isn't there any more");
+    const day = monthDayOf(this.wsFields(ws));
+    const first = monthStart(ws.entity("head", wire.fromHex(headId))!.fields.from as string, day);
+    const entries = (await this.headEntries(hex, headId, today)).filter((e) => e.type !== "move" && monthName(flowMonth(e.date, first, day), day) === name);
+    return {
+      head: { id: h.id, name: h.name, kind: h.kind, currency: h.currency, minor: h.minor }, name, start: m.start,
+      given: m.given, movedIn: m.movedIn, movedOut: m.movedOut, carried: m.carried, spent: m.spent, refunded: m.refunded, handed: m.handed ?? 0,
+      got: got(m), left: m.left, paused: !!m.paused, entries,
     };
   }
 

@@ -351,7 +351,7 @@ function homePage(app: App, h: Json, entries: Json[]): TemplateResult {
 }
 
 
-function headEntryRow(app: App, h: Json, e: Json): TemplateResult {
+export function headEntryRow(app: App, h: Json, e: Json): TemplateResult {
   const into = e.moved > 0;
   const was = e.wasHead ? ` (was ${e.wasHead})` : ""; // a head that stopped into this one (3a, PR 2)
   const [icon, title, meta] = e.type === "spend" ? ["cart", `${e.note || "Spend"}${was}`, `From ${e.accountName ?? "an account"}`]

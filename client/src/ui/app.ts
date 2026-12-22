@@ -195,7 +195,7 @@ export class App extends LitElement {
     const a = (e.target as Element).closest("a");
     if (!a || a.origin !== location.origin || a.target || (e as MouseEvent).metaKey || (e as MouseEvent).ctrlKey) return;
     e.preventDefault();
-    this.go(a.pathname);
+    this.go(a.pathname + a.search);
   };
 
   // --- actions -----------------------------------------------------------------------------------------------

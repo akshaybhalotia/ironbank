@@ -6,6 +6,7 @@ import * as wire from "../src/wire.ts";
 import * as f from "../src/formats.ts";
 import { localDay, monthStart, nextStart } from "../src/months.ts";
 import { plan, type Segment } from "../src/loan.ts";
+import { totals } from "../src/analytics.ts";
 
 await wire.ready;
 
@@ -1817,4 +1818,46 @@ test("the month's day (step 5, part 4): the last working day from February, a dr
   assert.deepEqual([b.days.undo.spent, b.heads[0].month.spent], [true, 100000], "the spend counts in March");
   await assert.rejects(e.undoEarly(ws, day), /spent from it already/);
   assert.deepEqual(e.attention(), []);
+});
+
+test("analytics (step 6, part 1): a range of months, moves in got, refunds in spent, a model's change, dollars added up in rupees", opts, async () => {
+  const { device } = await signedUp("earner");
+  const e = device.engine;
+  const ws = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id;
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const nov = "2026-11-01";
+  const bank = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 100000000, opened: nov });
+  const usd = await e.addAccount(ws, { name: "Travel card", type: "wallet", currency: "USD", opening: 100000, opened: nov });
+  const food = await e.addGroup(ws, "Food", "red");
+  const fun = await e.addGroup(ws, "Fun", "blue");
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 1200000, from: nov });
+  const holiday = await e.addHead(ws, { name: "Holiday", group: food, currency: "INR", kind: "yearly", amount: 12000000, from: nov });
+  const travel = await e.addHead(ws, { name: "Travel", group: fun, currency: "USD", kind: "monthly", amount: 10000, amount_main: 830000, from: nov }); // $100.00 = ₹8,300.00
+  await e.addEntry(ws, "spend", { account: bank, head: groceries, amount: 1300000, date: "2026-11-10" });
+  await e.addEntry(ws, "refund", { account: bank, head: groceries, amount: 50000, date: "2026-11-12" });
+  await e.addMove(ws, { from: holiday, to: groceries, amount: 200000, date: "2026-12-02" });
+  await e.addEntry(ws, "spend", { account: bank, head: travel, amount: 420000, amount_head: 5000, date: "2026-12-05" }); // rupees for dollars: ₹4,200.00
+  await e.addEntry(ws, "spend", { account: usd, head: travel, amount: 1000, date: "2026-12-06" }); // dollars only: no rupee amount
+  const d = await e.startDraft(ws, "2027-01-01", "More for food", "2026-12-21");
+  await e.planHead(ws, d, groceries, { amount: 1400000 });
+  await e.makeLive(ws, d, "2026-12-21");
+  await e.syncAll();
+
+  const today = "2027-01-15";
+  const a = await e.analytics(ws, "2026-11..2027-01", today);
+  const h = (id: string) => a.heads.find((x: any) => x.id === id);
+  assert.deepEqual([a.months, a.currencies, a.groups.map((g: any) => g.name)], [["2026-11", "2026-12", "2027-01"], ["INR", "USD"], ["Food", "Fun"]]);
+  assert.deepEqual(h(groceries).cells.map((c: any) => [c.got, c.spent]), [[1200000, 1250000], [1400000, 0], [1400000, 0]], "a move counts in got (1a); refunds come off spent (2a); January's model");
+  assert.deepEqual(h(holiday).cells.map((c: any) => [c.got, c.planned]), [[1000000, 1000000], [800000, 1000000], [1000000, 1000000]]);
+  assert.deepEqual(h(travel).cells.map((c: any) => c.spent), [0, 6000, 0]);
+  assert.deepEqual(h(travel).main, [{ got: 830000, spent: 0, missing: 0 }, { got: 830000, spent: 420000, missing: 1 }, { got: 830000, spent: 0, missing: 0 }], "at the head's rate; spends at their own, or left out (5a)");
+  const rows = (cur: string | null) => a.heads.filter((x: any) => !cur || x.currency === cur).map((x: any) => ({ kind: x.kind, cells: x.cells, main: x.main }));
+  assert.deepEqual(totals(rows("INR"), 3, false).map((t) => t.under), [-50000, 1400000, 1400000], "monthly heads only (4a)");
+  assert.deepEqual(totals(rows(null), 3, true).map((t) => [t.monthlyGot, t.monthlySpent, t.missing]), [[2030000, 1250000, 0], [2230000, 420000, 1], [2230000, 0, 0]]);
+  const last12 = await e.analytics(ws, null, today);
+  assert.deepEqual([last12.range, last12.from, last12.to, last12.months.length], ["12", "2026-11", "2027-01", 3], "from the first month anything had");
+  const m = await e.headMonth(ws, groceries, "2026-11", today);
+  assert.deepEqual([m.given, m.spent, m.refunded, m.got, m.left, m.entries.map((x: any) => x.type)], [1200000, 1300000, 50000, 1200000, -50000, ["refund", "spend"]]);
+  await assert.rejects(e.headMonth(ws, groceries, "2026-10", today), /isn't there/);
 });
