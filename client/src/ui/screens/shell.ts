@@ -12,7 +12,8 @@ import { changes, workspaceStatus } from "./status.ts";
 import { lockSettings } from "./lock.ts";
 import { notifications } from "./notifications.ts";
 import { account, books, mainCurrencySheet, startAdding } from "./books.ts";
-import { addList, isEarner, mayAdd } from "./entries.ts";
+import { addList, isEarner, may, mayAdd } from "./entries.ts";
+import { compareScreen, draftScreen, draftsScreen, planNext } from "./drafts.ts";
 import { asking, budget, headPage, question } from "./budget.ts";
 import { log } from "./log.ts";
 import { reconcile } from "./reconcile.ts";
@@ -35,6 +36,9 @@ const mainFor = (app: App) => MAIN.filter(([path]) => path !== "/members" || app
 const ROUTES: [RegExp, Screen][] = [
   ...MAIN.map(([path, s]): [RegExp, Screen] => [new RegExp(`^${path}$`), s]),
   [/^\/books\/[0-9a-f]{32}$/, { title: "Books", render: account }],
+  [/^\/budget\/drafts$/, { title: "Drafts", render: draftsScreen }],
+  [/^\/budget\/drafts\/[0-9a-f]{32}$/, { title: "Draft", render: draftScreen }],
+  [/^\/budget\/drafts\/[0-9a-f]{32}\/compare$/, { title: "Compare", render: compareScreen }],
   [/^\/budget\/[0-9a-f]{32}$/, { title: "Budget", render: headPage }],
   [/^\/books\/[0-9a-f]{32}\/reconcile$/, { title: "Reconcile", render: reconcile }],
   [/^\/members\/[0-9a-f]{32}$/, { title: "Members", render: member }],
@@ -61,6 +65,7 @@ export function onKey(app: App, e: KeyboardEvent): void {
   if (main) app.go(main[0]);
   else if (e.key.toLowerCase() === "i" && app.path === "/members" && isEarner(app)) inviteSheet(app);
   else if (e.key.toLowerCase() === "n" && ["/", "/books", "/budget"].includes(app.path) && mayAdd(app)) addList(app, () => startAdding(app));
+  else if (e.key.toLowerCase() === "p" && app.path === "/budget" && may(app, "draft") && app.view.budget) planNext(app, app.view.budget); // Plan next month (11b)
   else if (e.key === "/" && app.path === "/") {
     e.preventDefault();
     document.querySelector<HTMLInputElement>("#log-search")?.focus();

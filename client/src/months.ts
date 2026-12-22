@@ -76,8 +76,10 @@ export function targetMonth(target: number, by: string, counted: number, start: 
   return need > 0 && start <= last ? Math.ceil(need / (index(last) - index(start) + 1)) : 0;
 }
 
-export interface Choice { month: string; choice: string; target?: number; by?: string }
-export interface HeadDef { kind: string; amount?: number; every?: number; target?: number; by?: string; from: string; refill?: boolean; choices?: Choice[] }
+export interface Choice { month: string; choice: string; target?: number; by?: string; model?: boolean } // model: given in a draft made live
+// plans: what each budget model gave it from its month (models.ts; version 20), oldest first.
+export interface Plan { from: string; amount?: number; every?: number; target?: number; by?: string }
+export interface HeadDef { kind: string; amount?: number; every?: number; target?: number; by?: string; from: string; refill?: boolean; choices?: Choice[]; plans?: Plan[] }
 // What an entry adds to a head, on its date: a move in or out, a spend (below zero) or a refund; for a Home head, a month's
 // share (version 9; its date is the household's month's first day) and a copy of what you handed over or got back.
 export interface Flow { date: string; type: string; n: number; main?: number } // main: a share's amount in your main currency
@@ -130,9 +132,12 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
       else if (f.type === "spend") m.spent -= f.n;
       else m.refunded += f.n;
     }
+    const plan = h.plans?.findLast((p) => p.from <= start);
+    if (plan?.from === start && h.kind === "target") [target, by] = [plan.target ?? target, plan.by?.slice(0, 7) || by];
+    if (waiting && choices.some((c) => c.model && c.month === start)) waiting = false; // an answer from a model's month (1b, round 2)
     if (start > now && !ahead) m.state = "ahead";
     else if (h.kind === HOME_KIND) m.given = shared; // your share of the household's heads, as your device wrote it
-    else if (h.kind !== "target") m.given = fixedMonth(h.kind, h.amount!, h.every) ?? 0;
+    else if (h.kind !== "target") m.given = fixedMonth(h.kind, plan?.amount ?? h.amount!, plan?.every || h.every) ?? 0;
     else if (stopped || waiting) m.state = stopped ? "stopped" : "waiting";
     else {
       const need = () => target - (h.refill ? carried : m.put);

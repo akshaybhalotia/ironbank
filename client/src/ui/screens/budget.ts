@@ -18,6 +18,7 @@ import { mainCurrencySheet, pickCurrency, startAdding } from "./books.ts";
 import { headlessSheet } from "./imports.ts";
 import { historyLink } from "./history.ts";
 import { newRepeat, repeatRows, saveRepeating } from "./repeat.ts";
+import { planNext, planWords } from "./drafts.ts";
 
 const money = (units: number, h: Json) => formatAmount(units, h.currency, h.minor);
 const signed = (units: number, h: Json) => `${units < 0 ? "−" : ""}${money(Math.abs(units), h)}`;
@@ -78,6 +79,9 @@ export function budget(app: App): TemplateResult {
   return html`<div class="head-row"><div><h1 class="title">${m ? html`${monthWord(m.name)}<span class="lap"> budget</span>` : "Budget"}${m && app.view.stickers?.fresh ? sticker("fresh_page", `budget-${app.current}`) : nothing}</h1>
       ${m ? sums.length ? sums.map((x, i) => html`<p class="sum-line"><span class="amt">${signed(x.left, x.h)}</span> <span class="dim">left of</span> <span class="amt">${money(x.of, x.h)}</span><span class="dim">${i ? html`<span class="lap"> this month.</span>` : html`<span class="lap"> this month</span>. Day ${m.n} of ${m.of}`}</span></p>`)
         : html`<p class="sum-line dim">Day ${m.n} of ${m.of}</p>` : nothing}</div>${addFor(app)}</div>
+    ${m && may(app, "draft") ? html`<p class="row-l"><button class="pill quiet" @click=${() => planNext(app, b)}>Plan ${monthWord(m.next)}<kbd class="lap">P</kbd></button>
+      <a class="link" href="/budget/drafts">Drafts${(b.drafts as Json[]).length ? ` (${(b.drafts as Json[]).length})` : ""}</a></p>` : nothing}
+    ${(b.planned as Json[]).map((x) => html`<div class="notice info"><i></i><p>From ${monthWord(x.name)}: ${x.reason}, ${x.changes} ${x.changes === 1 ? "change" : "changes"}.</p></div>`)}
     ${app.view.headless && may(app, "spend", "update") ? html`<div class="notice info"><i></i><p>${app.view.headless} imported ${app.view.headless === 1 ? "spend needs" : "spends need"} a budget head.</p>
       <button class="link" @click=${() => void headlessSheet(app).then(() => load(app))}>Give them heads</button></div>` : nothing}
     ${household(app) && b.home?.ask && !earner ? html`<div class="panel sum"><p>Waiting for a new ratio. An earner sets how ${wsName(app.workspace)}'s budget heads are shared from ${monthWord(monthName(b.home.ask.from, b.monthDay ?? 1))}.</p></div>` : nothing}
@@ -248,11 +252,13 @@ export function headPage(app: App): TemplateResult {
   const x = figure(h);
   const of = h.kind === "target" ? (h.month?.target ?? h.target) : h.amount;
   const there = (n: number) => `${Math.max(0, Math.floor((100 * n) / of))}% there`;
+  const ahead = html`${h.planned ? html`<div class="notice info"><i></i><p>From ${monthWord(h.planned.name)}: ${planWords(h, h.planned)}. ${h.planned.reason}${h.planned.note ? `: ${h.planned.note}` : ""}.</p></div>` : nothing}
+    ${h.answeredIn ? html`<div class="notice quiet"><i></i><p>Answered in ${h.answeredIn.reason}, from ${monthWord(h.answeredIn.name)}.</p>${may(app, "draft") ? html`<a class="link" href="/budget/drafts/${h.answeredIn.draft}">Open</a>` : nothing}</div>` : nothing}`;
   const top = html`<a class="back" href="/budget"><ib-icon name="back"></ib-icon>Budget</a><h1 class="title">${h.name}</h1>
     <p class="lede">${group?.name ?? "No group"}. ${headLede(h)} <a class="link" href="/history/head/${h.id}">History</a></p>
     <p class="big-amt ${x.amt < 0 ? "over" : ""}">${signed(x.amt, h)} <span class="big-sub">${x.amt < 0 ? "over" : isLongTerm(h) && !spentEarly(h) ? "saved" : "left"}</span></p>
     ${!isLongTerm(h) || x.amt < 0 ? nothing : spentEarly(h) ? html`<p class="help">${money(h.month.put, h)} of ${money(of, h)} put in, ${there(h.month.put)}.</p>`
-      : html`<p class="help">Of ${money(of, h)}, ${there(h.balance)}.</p>`}`;
+      : html`<p class="help">Of ${money(of, h)}, ${there(h.balance)}.</p>`}${ahead}`;
   const lines = (m: Json, i: number) => html`<p class="sub-h">${monthWord(m.name)}</p><div class="group">
       ${i ? html`<div class="kv"><span>Carried over from ${monthWord(months[i - 1].name)}</span><span class="amt ${m.carried < 0 ? "over" : ""}">${signed(m.carried, h)}</span></div>` : nothing}
       <div class="kv"><span>Given for ${monthWord(m.name)}</span><span class="amt">${money(m.given, h)}</span></div>
@@ -282,11 +288,30 @@ export function headPage(app: App): TemplateResult {
   }
   return html`${top}
     ${may(app, "move") ? html`<p class="row-l"><button class="pill quiet" @click=${() => void moveSheet(app, undefined, h.id)}>Move money</button></p>` : nothing}
-    <p class="small-note">${earner ? html`<button class="link" @click=${() => groupPicker(app, b, h.group, (g) => app.run(async () => {
+    ${earner ? html`<p class="foot-links"><button class="link" @click=${() => renameSheet(app, h)}>Rename</button>
+      <button class="link" @click=${() => groupPicker(app, b, h.group, (g) => app.run(async () => {
       await call("editHead", app.current, h.id, { group: g });
       app.closeSheet();
-    }))}>Change group</button> ` : nothing}Other changes come with ${LATER}.</p>
+    }))}>Change group</button>${may(app, "draft") && b.month ? html` <button class="link" @click=${() => planNext(app, b, h.id)}>Change its amount in a draft</button>` : nothing}</p>` : nothing}
     ${heldIn(app, h)}${yearView}${list}${error(app.error)}`;
+}
+
+// A used head's name changes at once, by any earner (17a; 4a in the checklist).
+function renameSheet(app: App, h: Json): void {
+  const v = { name: h.name as string };
+  const save = (ev: SubmitEvent) => {
+    ev.preventDefault();
+    void app.run(async () => {
+      if (!v.name.trim()) throw new Error("Give it a name");
+      await call("editHead", app.current, h.id, { name: v.name.trim() });
+      app.closeSheet();
+    });
+  };
+  app.openSheet(() => html`<h2 class="title small">Rename ${h.name}</h2>
+    <form @submit=${save} novalidate><div class="group"><label class="field"><span>Name</span><input maxlength=${NAME_MAX} .value=${v.name} autofocus
+      @input=${(e: Event) => { v.name = (e.target as HTMLInputElement).value; }}></label></div>
+      <p class="help">Its entries and months keep it, under its new name.</p>${error(app.error)}
+      <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div></form>`);
 }
 
 // Your Home head's page: your share of each of the household's heads this month, and what you've handed over. It stays
@@ -394,7 +419,7 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
   const confirm = (): TemplateResult => {
     const shares = parts(v.pcts)!;
     const said = shares.map((s) => `${label(members.find((m) => m.userId === s.member)!)} ${pct(s.part)}`).join(", ");
-    return html`<h2 class="title small">Save this ratio?</h2><p>${said}. You can't change this until ${LATER}.</p>
+    return html`<h2 class="title small">Save this ratio?</h2><p>${said}. Changes after this go through a draft.</p>
       ${offline(app, "This needs")}${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
         <button class="pill" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
@@ -450,7 +475,7 @@ function expectedSheet(app: App, b: Json, main = app.workspace?.currency as stri
   const v = { amount: "" };
   const name = monthWord(b.month.name);
   const confirm = (units: number): TemplateResult => html`<h2 class="title small">Expect ${money(units, c)} each month?</h2>
-    <p>Your income check uses it from ${name}. You can't change this until ${LATER}.</p>
+    <p>Your income check uses it from ${name}. Changes after this go through a draft.</p>
     ${offline(app, "This needs")}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
@@ -896,16 +921,16 @@ function ratioQuestion(app: App, asked: Json): TemplateResult {
     }
     const ratio = ratioNeeded ? q.answers[0] : null;
     const heads = steps.flatMap((s, i) => (s.kind === "head" ? [{ id: s.id, shares: q.answers[i] }] : []));
-    await call("setShares", app.current, ask.from, ratio, heads);
+    await call("setShares", app.current, ratio, heads, title, localDay());
     asked.b.home.ask = null; // not offered again before the reload
   });
   return html`<div class="panel asking"><h2 class="title small">${title}</h2>
     <p>${step.kind === "ratio" ? `How should ${home}'s budget heads be shared from ${from}?` : `From ${from}. ${home}'s ratio is filled in; change it if ${step.name} differs.`}</p>
     <div class="group">${members.map((id) => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${q.pcts[id] ?? ""}
       @input=${(e: Event) => { q.pcts[id] = (e.target as HTMLInputElement).value; }}><span class="dim">%</span></span></label>`)}</div>
-    <p class="help">${step.kind === "ratio" ? "Adds up to 100%. " : ""}Until then, ${until(step.was)}.</p>
-    ${offline(app, "This needs")}${error(app.error)}
-    <div class="actions"><button class="pill" ?disabled=${app.busy || !app.online} @click=${next}>Save from ${from}</button></div>
+    <p class="help">${step.kind === "ratio" ? "Adds up to 100%. " : ""}It goes into the draft for ${from}, to make live there. Until then, ${until(step.was)}.</p>
+    ${error(app.error)}
+    <div class="actions"><button class="pill" ?disabled=${app.busy} @click=${next}>Add to ${from}'s draft</button></div>
     <p class="foot-links">${signedInAs(app)}</p></div>`;
 }
 
@@ -938,6 +963,7 @@ export function question(app: App): TemplateResult | null {
   if (!w) return null;
   const h = (asked.b.heads as Json[]).find((x) => x.id === w.head)!;
   const [target, by, has] = [money(w.target, h), monthOf(w.by), money(w.carried, h)];
+  const next = monthWord(asked.b.month?.next ?? w.name);
   const answer = (c: Json) => app.run(async () => {
     await call("answerTarget", app.current, h.id, { month: w.start, ...c }, localDay());
     asked.b.waiting = (asked.b.waiting as Json[]).slice(1); // not offered again before the reload
@@ -946,7 +972,7 @@ export function question(app: App): TemplateResult | null {
   const pick = (icon: string, what: string, meta: string, go: () => void) => html`<button class="item" ?disabled=${app.busy} @click=${go}><span class="ico neutral"><ib-icon name=${icon}></ib-icon></span>
     <span><span class="what">${what}</span><span class="meta">${meta}</span></span><span></span></button>`;
   const choices = w.ask === "short"
-    ? [pick("in", "Give it the rest now", `${money(w.need, h)} in ${monthWord(w.name)}`, () => void answer({ choice: "rest" })),
+    ? [pick("in", "Give it the rest", `${money(w.need, h)} in ${next}`, () => void answer({ choice: "rest" })),
       pick("plus", "Give it more time", "Pick a new month to reach it by", () => form("more_time")),
       pick("tick", "Stop here", `It keeps ${has} and gets nothing more`, () => void answer({ choice: "stop" }))]
     : [h.refill ? pick("star", "Stop until something's spent", `It gets nothing while it holds ${target}`, () => void answer({ choice: "pause" })) : nothing,
@@ -981,6 +1007,7 @@ export function question(app: App): TemplateResult | null {
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => { asked.form = null; app.error = ""; app.requestUpdate(); }}>Back</button>
           <button class="pill" ?disabled=${app.busy}>${f.kind === "raise" ? "Raise the target" : "Give it more time"}</button></div></form>`
-      : html`<p>${w.ask === "short" ? `It has ${has}. ` : ""}What should it do now?</p><div class="list kinds">${choices}</div>${error(app.error)}`}
+      : html`<p>${w.ask === "short" ? `It has ${has}. ` : ""}What should it do from ${next}?</p><div class="list kinds">${choices}</div>
+        <p class="help">Your answer goes into the draft for ${next}, and counts once that's made live. ${monthWord(w.name)} gets nothing more.</p>${error(app.error)}`}
     <p class="foot-links">${signedInAs(app)}</p></div>`;
 }

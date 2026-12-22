@@ -84,11 +84,13 @@ export function scopes(state: State, userId: string): Set<string> {
 // Version 17: a recurring rule, and an occurrence waiting for a yes, are for whoever may add an entry a rule can make; the
 // content rules check the kind (answer 2).
 const REPEATS = ["spend", "income", "transfer", "emi"];
+const MODELS = ["draft", "draft_head", "model"];
 
 export function may(state: State, userId: string, entityType: string, action: string): boolean {
   const s = scopes(state, userId);
   if (entityType === "rule" || entityType === "due") return s.has("*") || REPEATS.some((k) => s.has(`${k}:create`));
   if (entityType === "statement") return s.has("*") || s.has("transfer:create"); // version 19: whoever may pay the card (5b)
+  if (MODELS.includes(entityType)) return s.has("*") || s.has("head:update"); // version 20: drafts and models, for earners
   return s.has("*") || s.has(`${entityType}:${action === "restore" ? "create" : action}`); // whoever may add it may restore it
 }
 

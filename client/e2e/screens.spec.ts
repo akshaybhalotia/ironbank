@@ -752,8 +752,9 @@ test("budget heads: the month's day, then a head in a new group with its month's
   await expect(page.getByRole("heading", { name: /^Holiday has reached/ })).toHaveCount(0);
   await expect(page.locator(".tabs")).toHaveCount(1); // back, though a laptop hides it
   await context.setOffline(false);
-  await page.goto("/");
-  await expect(page.locator(".log-row", { hasText: "Stopped, by you" })).toHaveCount(1, { timeout: 30_000 });
+  // The answer goes into the next month's draft (18b), to count once that's made live (1b, round 2); not asked again.
+  await page.goto("/budget/drafts");
+  await expect(page.locator(".item", { hasText: "Holiday reached its target" })).toContainText("1 change");
   await expect(page.getByRole("heading", { name: /^Holiday has reached/ })).toHaveCount(0);
 
   // Next month: its name and day, and Groceries' new money repays last month's ₹1,000.00 first.
@@ -763,6 +764,78 @@ test("budget heads: the month's day, then a head in a new group with its month's
   await expect(page.locator(".bhead", { hasText: "Groceries" })).toContainText("₹7,000.00");
   await page.locator(".bhead", { hasText: "Groceries" }).click();
   await expect(page.locator(".kv", { hasText: /^Carried over from / })).toContainText("−₹1,000.00");
+});
+
+test("drafts: Plan next month, change a budget head with a note, compare, make it live; the Budget and the head's page say from when", async ({ profile, browserName }) => {
+  const context = await profile();
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `drafts-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByText("Savings", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Salary account");
+  await dialog.getByLabel("Balance on the day you start").fill("50,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Food");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("12,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+
+  const next = new Date();
+  next.setDate(1);
+  next.setMonth(next.getMonth() + 1);
+  const month = next.toLocaleDateString("en-GB", { month: "long" });
+  await page.goto("/budget");
+  await page.getByRole("button", { name: /^Plan / }).click();
+  await expect(dialog.getByRole("heading", { name: `Plan ${month}` })).toBeVisible();
+  await dialog.getByLabel("Reason").fill("Salary hike");
+  await dialog.getByRole("button", { name: "Start the draft" }).click();
+  await expect(page.getByRole("heading", { name: "Salary hike" })).toBeVisible();
+  await expect(page.locator(".draft-row", { hasText: "Groceries" })).toContainText("₹12,000.00 a month");
+
+  await page.locator(".draft-row", { hasText: "Groceries" }).click();
+  await dialog.getByLabel("Amount").fill("14,000");
+  await dialog.getByLabel("Note").fill("Vegetables cost more");
+  await dialog.getByRole("button", { name: "Done" }).click();
+  await expect(dialog).toBeHidden();
+  const row = page.locator(".draft-row", { hasText: "Groceries" });
+  await expect(row.locator(".was")).toHaveText("₹12,000.00 a month");
+  await expect(row).toContainText("₹14,000.00 a month");
+  await expect(row).toContainText("Vegetables cost more");
+  await expect(page.locator(".draft-check")).toContainText("₹14,000.00");
+
+  await page.getByRole("link", { name: "Compare" }).click();
+  await expect(page.getByRole("heading", { name: "Salary hike, compared with live" })).toBeVisible();
+  await expect(page.locator(".ph-b .kv, .lap-b tr", { hasText: "Groceries" }).locator("visible=true")).toContainText("+₹2,000.00");
+  await page.getByRole("link", { name: "Salary hike" }).click();
+
+  await page.getByRole("button", { name: "Make live" }).click();
+  await expect(dialog.getByRole("heading", { name: "Make Salary hike live?" })).toBeVisible();
+  await dialog.getByRole("button", { name: "Make live" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(page.locator(".lede")).toContainText("Made live");
+
+  await page.goto("/budget");
+  await expect(page.locator(".notice", { hasText: `From ${month}` })).toContainText("Salary hike, 1 change.");
+  await expect(page.locator(".bhead", { hasText: "Groceries" })).toContainText("₹12,000.00"); // this month keeps its amount
+  await page.locator(".bhead", { hasText: "Groceries" }).click();
+  await expect(page.locator(".notice", { hasText: `From ${month}` })).toContainText("₹14,000.00 a month. Salary hike: Vegetables cost more.");
 });
 
 test("income: set once from Budget, the check counting a head in dollars at its rupees, what came in, and last month's leftover put in an account", async ({ profile, browserName }) => {

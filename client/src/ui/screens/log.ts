@@ -20,7 +20,7 @@ import { howOften, ruleName, waitingCards } from "./repeat.ts";
 const PAGE = 100;
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
   ["", "All kinds", []], ["spend", "Spends", ["spend"]], ["refund", "Refunds", ["refund"]], ["move", "Moves", ["move"]], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["emi", "EMIs", ["emi"]], ["correction", "Corrections", ["correction"]], ["import", "Imports", ["import"]],
-  ["account", "Accounts", ["account", "workspace", "reconcile", "shared", "leftover"]], ["member", "Members", ["member"]], ["debt", "Debts", ["debt", "settle"]],
+  ["account", "Accounts", ["account", "workspace", "reconcile", "shared", "leftover"]], ["member", "Members", ["member"]], ["debt", "Debts", ["debt", "settle"]], ["model", "Budget changes", ["model"]],
 ];
 
 async function load(app: App): Promise<void> {
@@ -230,6 +230,9 @@ function describeEntry(r: Json, accounts: Map<string, Json>, heads: Map<string, 
         : c.choice === "rest" ? "Given the rest now" : c.choice === "pause" ? "Stopped until something's spent" : "Stopped"}, by ${by}`
       : r.action === "create" ? `Budget head, added by ${by}. ${kindLine(heads.get(r.id) ?? f)}`
       : r.action === "delete" ? `Budget head, deleted by ${by}${restore}` : r.action === "restore" ? `Budget head, restored by ${by}` : `Budget head, changed by ${by}`;
+  } else if (r.type === "model") { // a draft made live (step 5; 2a, round 2)
+    out.title = f.reason;
+    out.meta = `Made live by ${by}: ${f.changes} ${f.changes === 1 ? "change" : "changes"} from ${monthWord(f.name)}`;
   } else if (r.type === "group") {
     out.title = f.name;
     out.meta = r.action === "create" ? `Group, added by ${by}` : r.action === "delete" ? `Group, deleted by ${by}${restore}` : r.action === "restore" ? `Group, restored by ${by}` : `Group, changed by ${by}`;

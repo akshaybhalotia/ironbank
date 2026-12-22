@@ -95,6 +95,8 @@ class State:
             return "*" in s or any(f"{k}:create" in s for k in REPEATS)
         if entity_type == "statement":  # a card's statement: for whoever may pay the card (version 19, answer 5b)
             return "*" in s or "transfer:create" in s
+        if entity_type in ("draft", "draft_head", "model"):  # budget models: for earners (version 20)
+            return "*" in s or "head:update" in s
         scope = "create" if action == "restore" else action  # whoever may add a record may restore it
         return "*" in s or f"{entity_type}:{scope}" in s
 

@@ -699,10 +699,11 @@ test("budget heads: groups, heads, moves; a spender's spend works offline and sh
   assert.equal((await e.log(ws, T)).rows.filter((r: any) => r.type === "over").length, 1, "already over that month: no new row");
   assert.equal((await e.budget(ws, T)).heads.find((h: any) => h.id === groceries).balance, -77000);
 
-  // Used: only its group changes, and it stays. A group with heads stays too.
+  // Used: its group and name change at once (17a), its money only through a draft, and it stays. A group with heads stays too.
   const drinks = await e.addGroup(ws, "Drinks", "teal");
-  await assert.rejects(e.editHead(ws, groceries, { name: "Food shopping" }), /head_used/);
-  await e.editHead(ws, groceries, { group: drinks });
+  await assert.rejects(e.editHead(ws, groceries, { amount: 1 }), /head_used/);
+  await e.editHead(ws, groceries, { name: "Food shopping" });
+  await e.editHead(ws, groceries, { name: "Groceries", group: drinks });
   await assert.rejects(e.deleteHead(ws, groceries), /head_used/);
   await assert.rejects(e.deleteGroup(ws, drinks), /has_heads/);
   await assert.rejects(e.editHead(ws, trip, { kind: "monthly", amount: 5000 }), /head_used/, "a move names it");
@@ -718,7 +719,7 @@ test("budget heads: groups, heads, moves; a spender's spend works offline and sh
   assert.deepEqual([told?.entityType, told?.entry.headName, told?.entry.accountName], ["spend", "Groceries", "Joint savings"]);
 });
 
-test("a target: waits for a choice once reached, answered offline, and a second answer to the same question is refused", opts, async () => {
+test("a target: waits for a choice once reached, answered offline into next month's draft, counted once that's live", opts, async () => {
   const { earner, ws } = await household();
   const e = earner.device.engine;
   await e.setMainCurrency(ws, "INR");
@@ -732,12 +733,17 @@ test("a target: waits for a choice once reached, answered offline, and a second 
   assert.deepEqual(b.waiting.map((w: any) => [w.head, w.start, w.ask]), [[trip, "2027-01-01", "reached"]]);
   earner.device.offline = true;
   await assert.rejects(e.answerTarget(ws, trip, { month: "2027-01-01", choice: "pause" }, "2026-12-20"), /already answered/, "not asked yet in December");
-  await e.answerTarget(ws, trip, { month: "2027-01-01", choice: "pause" }, jan);
-  assert.deepEqual([(await e.budget(ws, jan)).waiting, (await e.budget(ws, jan)).heads[0].month.state], [[], "reached"], "shown at once, offline");
-  await assert.rejects(e.write(ws, "head", wire.fromHex(trip), "update", { choices: [{ month: "2027-01-01", choice: "stop" }] }), /already_answered/);
+  const draft = await e.answerTarget(ws, trip, { month: "2027-01-01", choice: "pause" }, jan);
+  const now = await e.budget(ws, jan);
+  assert.deepEqual([now.waiting, now.heads[0].month.state, now.heads[0].answeredIn?.name], [[], "waiting", "2027-02"], "not asked again; January gets nothing (1b)");
+  await assert.rejects(e.answerTarget(ws, trip, { month: "2027-01-01", choice: "stop" }, jan), /already answered/);
+  await assert.rejects(e.makeLive(ws, draft, jan), /offline/, "making it live needs a connection");
   earner.device.offline = false;
   await e.syncAll();
-  assert.deepEqual([(await e.budget(ws, jan)).heads[0].month.state, e.attention()], ["reached", []]);
+  await e.makeLive(ws, draft, jan);
+  await e.syncAll();
+  const feb = (await e.budget(ws, "2027-02-05")).heads[0].months.map((m: any) => [m.start, m.given, m.state]);
+  assert.deepEqual([feb, e.attention()], [[["2026-12-01", 14286, "saving"], ["2027-01-01", 0, "waiting"], ["2027-02-01", 0, "reached"]], []]);
 });
 
 test("income: set once, the check's figures with amounts in rupees, an ended month's leftover answered offline, and a second answer refused", opts, async () => {
@@ -1161,8 +1167,8 @@ test("Home and its members: your Home head gets your share and what you hand ove
   await e.syncAll();
   const ask = (await check()).ask;
   assert.deepEqual([ask.from, ask.joined, ask.left, ask.heads], [nextStart(first, 1), [hex(third.device.engine.whoami())], [], []]);
-  await e.setShares(ws, ask.from, [{ member: you, part: 5000 }, { member: them, part: 3000 }, { member: ask.joined[0], part: 2000 }], []);
-  assert.equal((await check()).ask, null);
+  await e.setShares(ws, [{ member: you, part: 5000 }, { member: them, part: 3000 }, { member: ask.joined[0], part: 2000 }], [], "Housemate joined", today);
+  assert.equal((await check()).ask, null, "answered in next month's draft (18b)");
   assert.equal((await homeHead()).month.given, 3810000, "this month keeps the old ratio");
 
   // Partner is removed: their Home head stays (6d), with the day the server tells them alone (24).
@@ -1594,4 +1600,61 @@ test("cards' dates (step 4, part 5): the statement, what's paid and left, the mi
   assert.equal((await status()).left, 0);
   await e.syncAll();
   assert.equal((await cards()).length, 0, "withdrawn once paid");
+});
+
+test("drafts (step 5, part 1): two earners plan different heads, compare, make live from a month, a later draft falls behind", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  const other = await join(earner.device, ws, "earner");
+  const o = other.device.engine;
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const hex = (x: Record<string, any> | null) => (x!.userId as string).replaceAll("-", "");
+  await e.setRatio(ws, "2026-11-01", [{ member: hex(e.whoami()), part: 6000 }, { member: hex(o.whoami()), part: 4000 }]);
+  const food = await e.addGroup(ws, "Food", "red");
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 1200000, from: "2026-11-01" });
+  const rent = await e.addHead(ws, { name: "Rent", group: food, currency: "INR", kind: "monthly", amount: 4200000, from: "2026-11-01" });
+  await e.addMove(ws, { to: groceries, amount: 1000, date: "2026-11-02" }); // used: its money changes only through a draft
+  const dec = "2026-12-21";
+  await assert.rejects(e.startDraft(ws, "2026-12-01", "Too late", dec), /already started/);
+  const hike = await e.startDraft(ws, "2027-01-01", "Salary hike", dec);
+  await e.planHead(ws, hike, groceries, { amount: 1400000, note: "Vegetables cost more" });
+  await e.syncAll();
+  await o.syncAll();
+  await o.planHead(ws, hike, rent, { amount: 4500000 });
+  await o.syncAll();
+  await e.syncAll();
+  const v = await e.draft(ws, hike, null, dec);
+  const rows = v.groups[0].heads.map((h: any) => [h.name, h.live.amount, h.draft.amount, h.changed, h.note]);
+  assert.deepEqual(rows, [["Groceries", 1200000, 1400000, true, "Vegetables cost more"], ["Rent", 4200000, 4500000, true, null]], "both earners' changes, every head shown");
+  assert.deepEqual([v.changes, v.check.heads], [2, { live: 5400000, draft: 5900000 }]);
+
+  const cheaper = await e.startDraft(ws, "2027-01-01", "Cheaper groceries", dec);
+  await e.planHead(ws, cheaper, groceries, { amount: 1000000 });
+  const vs = await e.draft(ws, hike, cheaper, dec);
+  assert.deepEqual([vs.against.reason, vs.groups[0].heads.map((h: any) => [h.live.amount, h.draft.amount, h.changed])],
+    ["Cheaper groceries", [[1000000, 1400000, true], [4200000, 4500000, true]]], "compared with another draft (12a)");
+
+  await e.makeLive(ws, hike, dec);
+  await e.syncAll();
+  const now = (await e.budget(ws, dec)).heads.find((h: any) => h.id === groceries);
+  assert.deepEqual([now.amount, now.planned?.name, now.planned?.reason, now.planned?.note, now.planned?.amount], [1200000, "2027-01", "Salary hike", "Vegetables cost more", 1400000], "December keeps its amount; January's is marked");
+  const jan = (await e.budget(ws, "2027-01-05")).heads.find((h: any) => h.id === groceries);
+  assert.deepEqual(jan.months.map((m: any) => [m.start, m.given]), [["2026-11-01", 1200000], ["2026-12-01", 1200000], ["2027-01-01", 1400000]]);
+  await assert.rejects(e.deleteDraft(ws, hike), /stays/, "a draft made live stays (3a)");
+
+  const list = (await e.drafts(ws, dec)).drafts.map((d: any) => [d.reason, !!d.live, d.behind]);
+  assert.deepEqual(list, [["Cheaper groceries", false, true], ["Salary hike", true, false]]);
+  await assert.rejects(e.makeLive(ws, cheaper, dec), /Bring it up to date/);
+  await e.bringUpToDate(ws, cheaper);
+  const up = await e.draft(ws, cheaper, null, dec);
+  assert.deepEqual([up.behind, up.groups[0].heads.map((h: any) => [h.live.amount, h.draft.amount, h.changed])], [null, [[1400000, 1000000, true], [4500000, 4500000, false]]]);
+  await assert.rejects(e.makeLive(ws, cheaper, "2027-01-02"), /already started/, "a month that's started can't change (13a)");
+
+  await o.syncAll();
+  const log = (await o.log(ws, dec)).rows;
+  assert.deepEqual(log.filter((r: any) => ["draft", "draft_head", "model"].includes(r.type)).map((r: any) => [r.type, r.fields.reason, r.fields.changes, r.fields.name]),
+    [["model", "Salary hike", 2, "2027-01"]], "one Log row, drafts aren't in it (2a)");
+  assert.match((await o.notifications()).find((n: any) => n.kind === "model")?.text ?? "", /made Salary hike live: 2 changes from January$/, "the other earner is told");
+  assert.deepEqual([e.attention(), o.attention()], [[], []]);
 });

@@ -10,7 +10,7 @@ import { afterChoice, monthStart, namedStart, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 19;
+export const RULES_VERSION = 20;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -94,6 +94,28 @@ const ratio: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
 const expected: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100
   && v.every((x) => isMap(x) && Object.keys(x).length === 2 && date(x.from, rules) && positive(x.amount, rules))
   && v.every((x, i) => i === 0 || ((x as Fields).from as string) > ((v[i - 1] as Fields).from as string));
+// Version 20: what a draft or model holds for a budget head; a draft's may also hold a target's answer and a note (10a).
+const answer: FieldRule = (v, rules) => (isMap(v) && !Object.keys(v).length) || isMap(v) && CHOICES.includes(v.choice as string)
+  && (v.choice === "raise" ? positive(v.target, rules) : !("target" in v))
+  && (v.choice === "more_time" || (v.choice === "raise" && "by" in v) ? date(v.by, rules) : !("by" in v))
+  && Object.keys(v).length === 1 + +("target" in v) + +("by" in v);
+const PLAN: Record<string, FieldRule> = {
+  amount: (v, r) => count(v, r), every: (v, r) => v === 0 || whole(2, 50)(v, r), target: (v, r) => count(v, r), by: (v, r) => v === "" || date(v, r),
+  shares: (v, r) => shares(v, r), amount_main: (v, r) => count(v, r), note: (v, r) => note(v, r), answer,
+};
+function planFields(optional: boolean): Record<string, { rule: FieldRule; optional: boolean }> {
+  return Object.fromEntries(Object.entries(PLAN).map(([k, rule]) => [k, { rule, optional }]));
+}
+const plan: FieldRule = (v, rules) => isMap(v) && Object.entries(v).every(([k, x]) => Object.hasOwn(PLAN, k) && PLAN[k](x, rules));
+const planHeads: FieldRule = (v, rules) => isMap(v) && Object.keys(v).length <= 2000
+  && Object.entries(v).every(([k, x]) => /^[0-9a-f]{32}$/.test(k) && plan(x, rules));
+const changedList: FieldRule = (v) => Array.isArray(v) && v.length <= 2000 && v.every((x) => typeof x === "string" && /^([0-9a-f]{32}|expected|ratio)$/.test(x));
+const fromHexId = (h: string): Bytes => Uint8Array.from(h.match(/../g)!.map((b) => parseInt(b, 16)));
+const isMonthStart = (d: string, ctx: Context): boolean => {
+  const day = ctx.workspace()?.month_day as number | undefined;
+  return day !== undefined && monthStart(d, day) === d;
+};
+
 // A target's choices, when it's reached or its month passes short (build.md, Targets' choices): month is the first day of the month
 // each was asked for; raise has a new target, and may have a new month; more_time has a new month.
 export const CHOICES = ["pause", "raise", "stop", "rest", "more_time"];
@@ -143,6 +165,7 @@ export type Context = {
   due(id: Bytes): Fields | null; // version 17: an occurrence waiting for a yes
   occurrenceId(rule: Bytes, due: string, tag: "entry" | "due"): Bytes; // version 17: derived from the rule and the date
   statementId(account: Bytes, date: string): Bytes; // version 19: a card's statement, derived from the card and its date
+  draftHeadId(draft: Bytes, head: Bytes): Bytes; // version 20: a budget head's plan in a draft, derived from both
 };
 
 type EntityRule = {
@@ -645,7 +668,8 @@ const ENTITIES: Record<string, EntityRule> = {
       const named = () => rules >= 10 && was !== null && ctx.headNamed(id); // a transfer or starting amount is for it
       if (!h) return was?.kind === HOME_KIND ? "not_deletable" : used() || named() ? "head_used" : null;
       if ("kind" in sent && !LONG_KINDS.includes(h.kind as string) && named()) return "head_used";
-      if (Object.keys(sent).some((k) => k !== "group" && k !== "choices" && k !== "reshared") && used()) return "head_used";
+      const free = rules >= 20 ? ["group", "choices", "reshared", "name"] : ["group", "choices", "reshared"]; // a used head's name, from 20 (17a)
+      if (Object.keys(sent).some((k) => !free.includes(k)) && used()) return "head_used";
       if (was && (was.kind === HOME_KIND) !== (h.kind === HOME_KIND)) return "bad_field"; // never to or from a Home head
       if ("choices" in sent) {
         const before = (was?.choices ?? []) as Fields[];
@@ -762,6 +786,52 @@ const ENTITIES: Record<string, EntityRule> = {
       if (r.fields.ask !== true) return "bad_field";
       if (!sameId(id, ctx.occurrenceId(d.rule as Bytes, d.rule_due as string, "due"))) return "wrong_entity_id";
       return dueProblem(r.fields, d.rule_due as string, ctx);
+    },
+  },
+  // Version 20 (step 5): budget models. A draft for a month, its reason, the model it started from, and expected income and
+  // Home's ratio if it changes them; each head it changes is a draft_head of its own. Made live, it's a model: the whole budget
+  // from its month (2b), never changed. Earners' (the control rules).
+  draft: {
+    since: 20,
+    fields: {
+      month: { rule: date }, reason: { rule: text(NAME_MAX) }, base: { rule: ref, optional: true },
+      expected: { rule: count, optional: true }, ratio: { rule: shares, optional: true }, live: { rule: ref, optional: true },
+    },
+    deletable: true,
+    check: (d, was, _id, ctx) => {
+      if (!d) return was?.live ? "not_deletable" : null; // one made live stays, read-only (3a)
+      if (was?.live) return "already_set";
+      return isMonthStart(d.month as string, ctx) ? null : "bad_field";
+    },
+  },
+  draft_head: {
+    since: 20,
+    fields: { draft: { rule: ref, fixed: true }, head: { rule: ref, fixed: true }, ...planFields(true) },
+    deletable: true, // back to what's live
+    check: (p, was, id, ctx) => {
+      if (!p || was) return null;
+      if (!sameId(id, ctx.draftHeadId(p.draft as Bytes, p.head as Bytes))) return "wrong_entity_id";
+      const h = ctx.head(p.head as Bytes);
+      return !h || h.deleted || h.fields.kind === HOME_KIND ? "no_head" : null;
+    },
+  },
+  model: {
+    since: 20,
+    fields: {
+      from: { rule: date, fixed: true }, reason: { rule: text(NAME_MAX), fixed: true }, draft: { rule: ref, fixed: true },
+      heads: { rule: planHeads, fixed: true }, ratio: { rule: shares, optional: true, fixed: true }, expected: { rule: count, optional: true, fixed: true },
+      base: { rule: ref, optional: true, fixed: true }, // the model it was planned from, if any
+      changed: { rule: changedList, fixed: true }, // what it changed: heads by id, and "expected" or "ratio"
+    },
+    deletable: false,
+    check: (m, was, _id, ctx) => {
+      if (!m || was) return was ? "already_set" : null;
+      if (!isMonthStart(m.from as string, ctx)) return "bad_field";
+      for (const k of Object.keys(m.heads as Fields)) {
+        const h = ctx.head(fromHexId(k));
+        if (!h || h.fields.kind === HOME_KIND) return "no_head";
+      }
+      return null;
     },
   },
   // Version 19: a card's statement, one per card and statement date (2b): the minimum due as typed from it (0: none).
