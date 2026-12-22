@@ -1134,3 +1134,20 @@ test("a draft's head stopping (version 21): merged into a live head in its curre
   assert.equal(at({ how: "close" }, 20), "bad_field", "not before version 21");
   assert.equal(v3("draft_head", "update", { paused: true }, plan, ctx(), RULES_VERSION, "35".repeat(16)), null);
 });
+
+test("a what-if scenario (version 22): heads, groups and accounts, each an amount, a part or the rest, once each", () => {
+  const at = (places: Fields[], rules = RULES_VERSION) => v3("scenario", "create", { name: "Bigger savings", income: 20000000, places }, none, ctx(), rules);
+  assert.equal(at([{ head: acct(50), amount: 1200000 }, { group: acct(40), part: 3000 }, { account: acct(1), rest: true }]), null);
+  assert.equal(at([]), null, "nothing placed yet");
+  assert.equal(at([{ head: acct(50), amount: 1 }, { head: acct(50), part: 10 }]), "bad_field", "a place once");
+  assert.equal(at([{ head: acct(50), rest: true }, { account: acct(1), rest: true }]), "bad_field", "the rest goes to one place");
+  assert.equal(at([{ head: acct(50), amount: 1, part: 10 }]), "bad_field", "an amount or a part, not both");
+  assert.equal(at([{ head: acct(50), group: acct(40), amount: 1 }]), "bad_field", "one place each");
+  assert.equal(at([{ group: acct(40), part: 10001 }]), "bad_field", "a part up to the whole");
+  assert.equal(at([{ head: acct(52), amount: 1 }]), "no_head", "a deleted head");
+  assert.equal(at([{ head: acct(54), amount: 1 }]), "no_head", "a Home head");
+  assert.equal(at([{ group: acct(41), amount: 1 }]), "no_group", "a deleted group");
+  assert.equal(at([{ account: acct(9), amount: 1 }]), "no_account");
+  assert.equal(at([], 21), "unknown_entity_type", "not before version 22");
+  assert.equal(v3("scenario", "delete", {}, whole({ name: "x", income: 0, places: [] })), null, "deletable");
+});

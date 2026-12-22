@@ -84,7 +84,7 @@ export function scopes(state: State, userId: string): Set<string> {
 // Version 17: a recurring rule, and an occurrence waiting for a yes, are for whoever may add an entry a rule can make; the
 // content rules check the kind (answer 2).
 const REPEATS = ["spend", "income", "transfer", "emi"];
-const MODELS = ["draft", "draft_head", "model"];
+const MODELS = ["draft", "draft_head", "model", "scenario"];
 
 export function may(state: State, userId: string, entityType: string, action: string): boolean {
   const s = scopes(state, userId);
