@@ -78,10 +78,12 @@ export function targetMonth(target: number, by: string, counted: number, start: 
 
 export interface Choice { month: string; choice: string; target?: number; by?: string; model?: boolean } // model: given in a draft made live
 // plans: what each budget model gave it from its month (models.ts; version 20), oldest first.
-export interface Plan { from: string; amount?: number; every?: number; target?: number; by?: string }
-export interface HeadDef { kind: string; amount?: number; every?: number; target?: number; by?: string; from: string; refill?: boolean; choices?: Choice[]; plans?: Plan[] }
+// stopAt: the first month it no longer has (version 21): its months end before it, and later entries count elsewhere.
+export interface Plan { from: string; amount?: number; every?: number; target?: number; by?: string; paused?: boolean }
+export interface HeadDef { kind: string; amount?: number; every?: number; target?: number; by?: string; from: string; refill?: boolean; choices?: Choice[]; plans?: Plan[]; stopAt?: string }
 // What an entry adds to a head, on its date: a move in or out, a spend (below zero) or a refund; for a Home head, a month's
-// share (version 9; its date is the household's month's first day) and a copy of what you handed over or got back.
+// share (version 9; its date is the household's month's first day) and a copy of what you handed over or got back; or
+// what a head that stopped carried into it (version 21; dated the first day of the month it stopped).
 export interface Flow { date: string; type: string; n: number; main?: number } // main: a share's amount in your main currency
 export interface Month {
   start: string; name: string; carried: number; given: number; movedIn: number; movedOut: number; spent: number; refunded: number;
@@ -91,6 +93,7 @@ export interface Month {
   target?: number; by?: string; // a target's, as its choices left it: the amount, and its month as "YYYY-MM"
   ask?: "reached" | "short"; again?: boolean; need?: number; // the question a target waits on, and what it needs then; again: an earlier answer no longer fits
   handed?: number; // a Home head's: what you handed over that month, less what came back
+  mergedIn?: number; paused?: boolean; // version 21: carried in from a head that stopped; paused, so it got nothing
   givenMain?: number; // a Home head's in another currency: its share in your main currency (answer 19b)
 }
 
@@ -107,6 +110,7 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
   const byMonth = new Map<string, Flow[]>(); // each flow's month worked out once (review C.4.1)
   for (const f of flows) {
     const k = at(f.date);
+    if (h.stopAt && k >= h.stopAt) continue; // counted where it went (3a, PR 2)
     if (k > last) last = k;
     const list = byMonth.get(k);
     if (list) list.push(f);
@@ -117,7 +121,7 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
   let [target, by] = [h.target ?? 0, (h.by ?? "").slice(0, 7)];
   let [paused, stopped, waiting] = [false, false, false];
   const months: Month[] = [];
-  for (let start = first; start <= last; start = nextStart(start, day)) {
+  for (let start = first; start <= last && !(h.stopAt && start >= h.stopAt); start = nextStart(start, day)) {
     const prev = months.at(-1);
     const carried = prev?.left ?? 0;
     const m: Month = { start, name: monthName(start, day), carried, given: 0, movedIn: 0, movedOut: 0, spent: 0, refunded: 0, left: 0, put: prev?.put ?? 0, state: "saving" };
@@ -128,6 +132,7 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
         if (f.main !== undefined) m.givenMain = (m.givenMain ?? 0) + f.main;
       }
       else if (f.type === "moved") m.handed = (m.handed ?? 0) - f.n;
+      else if (f.type === "carry") [m.carried, m.mergedIn, m.put] = [m.carried + f.n, (m.mergedIn ?? 0) + f.n, m.put + f.n];
       else if (f.type === "move") f.n > 0 ? (m.movedIn += f.n) : (m.movedOut -= f.n);
       else if (f.type === "spend") m.spent -= f.n;
       else m.refunded += f.n;
@@ -137,12 +142,13 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
     if (waiting && choices.some((c) => c.model && c.month === start)) waiting = false; // an answer from a model's month (1b, round 2)
     if (start > now && !ahead) m.state = "ahead";
     else if (h.kind === HOME_KIND) m.given = shared; // your share of the household's heads, as your device wrote it
+    else if (plan?.paused) m.paused = true; // nothing new until resumed (7a)
     else if (h.kind !== "target") m.given = fixedMonth(h.kind, plan?.amount ?? h.amount!, plan?.every || h.every) ?? 0;
     else if (stopped || waiting) m.state = stopped ? "stopped" : "waiting";
     else {
-      const need = () => target - (h.refill ? carried : m.put);
+      const need = () => target - (h.refill ? m.carried : m.put);
       const lastStart = () => namedStart(by, day);
-      const save = () => targetMonth(target, by, h.refill ? carried : m.put, start, day);
+      const save = () => targetMonth(target, by, h.refill ? m.carried : m.put, start, day);
       const ask = need() <= 0 ? (paused ? null : "reached") : start > lastStart() ? "short" : null;
       let i = -1;
       if (ask) for (let j = choices.length - 1; j >= 0 && i < 0; j--) if (choices[j].month === start && FITS[ask].includes(choices[j].choice)) i = j;
@@ -163,7 +169,7 @@ export function headMonths(h: HeadDef, flows: Flow[], day: number, today: string
     }
     if (h.kind === "target") [m.target, m.by] = [target, by];
     m.put += got(m);
-    m.left = carried + got(m) - m.spent + m.refunded - (m.handed ?? 0);
+    m.left = m.carried + got(m) - m.spent + m.refunded - (m.handed ?? 0);
     months.push(m);
   }
   return months;

@@ -15,13 +15,19 @@ const dayOf = (at: number | null) => isoDay(localDay(at ? new Date(at) : new Dat
 const draftPath = (id: string) => `/budget/drafts/${id}`;
 
 // What a draft plans for a head, in words: "₹14,000.00 a month", "₹6,00,000.00 by December 2027".
-export function planWords(h: Json, p: Json): string {
+export function planWords(h: Json, p: Json, stop: Json | null = null): string {
+  if (stop) return stopWords(stop);
+  if (p.paused) return "Paused";
   if (h.kind === "target") return p.by ? `${money(p.target ?? 0, h)} by ${monthOf(p.by)}` : money(p.target ?? 0, h);
   if (h.kind === "yearly") return `${money(p.amount ?? 0, h)} a year`;
   if (h.kind === "years") return `${money(p.amount ?? 0, h)} every ${p.every || h.every || 2} years`;
   return `${money(p.amount ?? 0, h)} a month`;
 }
 
+// A head stopping in a draft (step 5, part 2): "Merges into Groceries", "Splits into Cleaning 30%, Repairs 70%", "Closes".
+export const stopWords = (s: Json): string => s.how === "close" ? "Closes"
+  : s.how === "merge" ? `Merges into ${s.into[0]?.name ?? "another head"}`
+  : `Splits into ${(s.into as Json[]).map((x) => `${x.name ?? "a head"} ${pct(x.part)}`).join(", ")}`;
 const ANSWERS: Record<string, string> = { pause: "Stops until something's spent", raise: "Target raised", stop: "Stops", rest: "Gets the rest", more_time: "Given more time" };
 
 // "Plan January" (11b): next month's draft if there's one, the list if there are several, or a new one.
@@ -119,7 +125,7 @@ export function draftScreen(app: App): TemplateResult {
   }
   const row = (h: Json) => html`<button class="kv draft-row ${h.changed ? "changed" : ""}" ?disabled=${!earner} @click=${() => headSheet(app, d, h)}>
       <span>${h.name}<span class="meta">${h.answer ? `${ANSWERS[h.answer.choice] ?? "Answered"}. ` : ""}${h.note ?? ""}</span></span>
-      <span class="amt">${h.changed && planWords(h, h.live) !== planWords(h, h.draft) ? html`<s class="was">${planWords(h, h.live)}</s> ` : nothing}${planWords(h, h.draft)}</span></button>`;
+      <span class="amt">${h.changed && planWords(h, h.live) !== planWords(h, h.draft, h.stop) ? html`<s class="was">${planWords(h, h.live)}</s> ` : nothing}${planWords(h, h.draft, h.stop)}${h.added ? html`<span class="meta">New, from ${monthWord(d.name)}</span>` : nothing}</span></button>`;
   const groups = (d.groups as Json[]).map((g): Json => ({ ...g, heads: (g.heads as Json[]).filter((h) => !only || h.changed) })).filter((g) => g.heads.length);
   const x = d.check;
   const ratioWords = (list: Json[] | null) => (list ?? []).map((s) => `${who(s.member) === "you" ? "You" : who(s.member)} ${pct(s.part)}`).join(", ") || "Not set";
@@ -181,6 +187,12 @@ function headSheet(app: App, d: Json, h: Json): void {
         <label class="field"><span>Note</span><input maxlength=${NOTE_MAX} .value=${v.note} @input=${set("note")} placeholder="Why it changes"></label></div>
       ${h.answer ? html`<p class="help">${ANSWERS[h.answer.choice] ?? "Answered"}, from ${monthWord(d.name)}: its target's answer.</p>` : nothing}
       <p class="help">Its name and group change on its own page, at once.</p>
+      ${h.stop ? nothing : html`<div class="list kinds">
+        ${pick("swap", "Merge into…", "Another head takes over", () => mergeSheet(app, d, h))}
+        ${pick("plus", "Split…", "New heads take over", () => splitSheet(app, d, h))}
+        ${h.draft.paused ? pick("star", "Resume", `Paused since ${monthWord(h.pausedFrom ?? d.name)}`, () => resumeSheet(app, d, h))
+          : pick("star", "Pause", "Nothing new until resumed", () => app.run(async () => { await call("planHead", app.current, d.id, h.id, { paused: true }); app.closeSheet(); }))}
+        ${pick("lock", "Close", "Stops for good, once at zero", () => closeSheet(app, d, h))}</div>`}
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
         ${h.changed && !h.answer ? html`<button type="button" class="pill quiet" @click=${() => app.run(async () => { await call("unplanHead", app.current, d.id, h.id); app.closeSheet(); })}>As live</button>` : nothing}
@@ -256,7 +268,7 @@ function liveSheet(app: App, d: Json): void {
   const heads = (d.groups as Json[]).flatMap((g) => g.heads).filter((h: Json) => h.changed);
   const x = d.check;
   app.openSheet(() => html`<h2 class="title small">Make ${d.reason} live?</h2>
-    <div class="group">${heads.map((h: Json) => html`<div class="kv"><span>${h.name}</span><span class="amt">${planWords(h, h.live) !== planWords(h, h.draft) ? html`<s class="was">${planWords(h, h.live)}</s> ` : nothing}${h.answer ? ANSWERS[h.answer.choice] : planWords(h, h.draft)}</span></div>`)}
+    <div class="group">${heads.map((h: Json) => html`<div class="kv"><span>${h.name}</span><span class="amt">${planWords(h, h.live) !== planWords(h, h.draft) ? html`<s class="was">${planWords(h, h.live)}</s> ` : nothing}${h.answer ? ANSWERS[h.answer.choice] : planWords(h, h.draft, h.stop)}</span></div>`)}
       ${x.expected?.changed ? html`<div class="kv"><span>Expected income</span><span class="amt">${x.expected.live !== null ? html`<s class="was">${money(x.expected.live, c)}</s> ` : nothing}${money(x.expected.draft, c)}</span></div>` : nothing}
       ${x.ratio?.changed ? html`<div class="kv"><span>Home's ratio</span><span class="amt">Changed</span></div>` : nothing}</div>
     <p class="small-note">From the start of ${monthWord(d.name)}. ${monthWord(d.prev)} stays as it is.${d.household ? " Everyone sees it in the Log; the other earners are told." : ""}</p>
@@ -284,11 +296,11 @@ export function compareScreen(app: App): TemplateResult {
   const x = d.check;
   const table = html`<div class="numbers lap-b"><table><thead><tr><th>Budget head</th><th></th><th>${d.against ? d.against.reason : "Live"}</th><th>This draft</th><th>A month</th></tr></thead>
     <tbody>${groups.map((g) => html`<tr><td colspan="5"><b>${g.name}</b></td></tr>${(g.heads as Json[]).map((h) => html`<tr><td>${h.name}${h.changed ? " ✱" : ""}</td><td></td>
-      <td>${planWords(h, h.live)}</td><td>${planWords(h, h.draft)}</td><td>${sign(diff(h), h)}</td></tr>`)}`)}</tbody>
+      <td>${planWords(h, h.live)}</td><td>${planWords(h, h.draft, h.stop)}</td><td>${sign(diff(h), h)}</td></tr>`)}`)}</tbody>
     <tfoot><tr><th>What budget heads get</th><th></th><th>${money(x.heads.live, c)}</th><th>${money(x.heads.draft, c)}</th><th>${sign(x.heads.draft - x.heads.live, c)}</th></tr></tfoot></table></div>`;
   const list = html`<div class="ph-b">${groups.map((g) => html`<section class="grp g-${g.colour ?? "neutral"}"><h2>${g.name}</h2><div class="group">${(g.heads as Json[]).map((h) => html`<div class="kv ${h.changed ? "changed" : ""}">
       <span>${h.name}${diff(h) ? html`<span class="meta">${sign(diff(h), h)} a month</span>` : nothing}</span>
-      <span class="amt">${h.changed && planWords(h, h.live) !== planWords(h, h.draft) ? html`<s class="was">${planWords(h, h.live)}</s> ` : nothing}${planWords(h, h.draft)}</span></div>`)}</div></section>`)}</div>`;
+      <span class="amt">${h.changed && planWords(h, h.live) !== planWords(h, h.draft, h.stop) ? html`<s class="was">${planWords(h, h.live)}</s> ` : nothing}${planWords(h, h.draft, h.stop)}</span></div>`)}</div></section>`)}</div>`;
   return html`${back}<h1 class="title">${d.reason}, compared with ${vs}</h1><p class="lede">From ${monthWord(d.name)}.</p>
     ${check(d)}
     <p class="row-l">${changedOnly(app)}
@@ -296,3 +308,83 @@ export function compareScreen(app: App): TemplateResult {
         <option value="" ?selected=${!v.against}>What's live</option>${others.map((o) => html`<option value=${o.id} ?selected=${v.against === o.id}>${o.reason}</option>`)}</select></label>` : nothing}</p>
     ${table}${list}${error(app.error)}`;
 }
+
+// --- merging, splitting, pausing and closing (step 5, part 2) ---------------------------------------------------------
+
+const pick = (icon: string, what: string, meta: string, go: () => void) => html`<button type="button" class="item" @click=${go}><span class="ico neutral"><ib-icon name=${icon}></ib-icon></span>
+    <span><span class="what">${what}</span><span class="meta">${meta}</span></span><span></span></button>`;
+const others = (d: Json, h: Json): Json[] => (d.groups as Json[]).flatMap((g) => g.heads).filter((x: Json) => x.id !== h.id && !x.stop && x.currency === h.currency);
+const leftNow = (h: Json) => `${h.name} has ${money(Math.abs(h.balance), h)} ${h.balance < 0 ? "over" : "left"} now`;
+
+// What it has left, or owes, at its last month's end moves into the head that stays (5a; 1a in PR 2), which keeps its shares (6a).
+function mergeSheet(app: App, d: Json, h: Json): void {
+  const list = others(d, h);
+  const v = { into: list[0]?.id ?? "" };
+  const save = () => app.run(async () => {
+    if (!v.into) throw new Error("Pick the head that takes over");
+    await call("planHead", app.current, d.id, h.id, { stop: { how: "merge", into: [{ head: v.into, part: SHARES }] } });
+    app.closeSheet();
+  });
+  app.openSheet(() => html`<h2 class="title small">Merge ${h.name}</h2>
+    <div class="group"><label class="field"><span>Into</span><select @change=${(e: Event) => { v.into = (e.target as HTMLSelectElement).value; app.requestUpdate(); }}>
+      ${list.map((x) => html`<option value=${x.id} ?selected=${v.into === x.id}>${x.name}</option>`)}</select></label></div>
+    <p class="help">${leftNow(h)}. What it has at the end of ${monthWord(d.prev)} moves into ${list.find((x) => x.id === v.into)?.name ?? "it"} in ${monthWord(d.name)}, and ${h.name} stops. Spends dated later count there.${d.household ? " The head that stays keeps its own shares." : ""}</p>
+    ${list.length ? nothing : html`<p class="help">No other head in ${h.currency} to merge into.</p>`}${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy || !list.length} @click=${save}>Add to draft</button></div>`);
+}
+
+// New heads take over, each with an amount a month; what's left goes all to one, or by % (6a; 2a in PR 2).
+function splitSheet(app: App, d: Json, h: Json): void {
+  const v: Json = { rows: [{ name: "", amount: "", pct: "50" }, { name: "", amount: "", pct: "50" }], all: false };
+  const save = () => app.run(async () => {
+    const parts = (v.rows as Json[]).map((r, i) => ({ name: r.name.trim(), amount: parseAmount(r.amount, h.minor), part: v.all ? (i === 0 ? SHARES : 0) : Math.round(Number(r.pct) * 100) }));
+    if (parts.some((p) => !p.name)) throw new Error("Give each new head a name");
+    if (parts.some((p) => !p.amount || p.amount <= 0)) throw new Error(`Type each amount as a number, like ${typedAmount(300000, h)}`);
+    if (!v.all && (parts.some((p) => !(p.part > 0)) || parts.reduce((t, p) => t + p.part, 0) !== SHARES)) throw new Error("The parts need to add up to 100%");
+    await call("splitHead", app.current, d.id, h.id, parts.map((p) => ({ name: p.name, amount: p.amount!, part: p.part })));
+    app.closeSheet();
+  });
+  const set = (r: Json, k: string) => (e: Event) => { r[k] = (e.target as HTMLInputElement).value; };
+  app.openSheet(() => html`<h2 class="title small">Split ${h.name}</h2>
+    ${(v.rows as Json[]).map((r, i) => html`<div class="group">
+      <label class="field"><span>New head ${i + 1}</span><input maxlength=${NAME_MAX} .value=${r.name} @input=${set(r, "name")} placeholder=${i ? "Repairs" : "Cleaning"}></label>
+      <label class="field"><span>A month</span><input class="amt-in" inputmode="decimal" .value=${r.amount} @input=${set(r, "amount")} placeholder="0.00"></label>
+      ${v.all ? nothing : html`<label class="field"><span>Of what's left</span><span class="line"><input inputmode="decimal" .value=${r.pct} @input=${set(r, "pct")}><span class="dim">%</span></span></label>`}</div>`)}
+    <p class="row-l"><button class="link" @click=${() => { (v.rows as Json[]).push({ name: "", amount: "", pct: "0" }); app.requestUpdate(); }}>Add another</button></p>
+    <div class="seg" role="radiogroup" aria-label="What's left">
+      <label><input type="radio" name="split-left" .checked=${v.all} @change=${() => { v.all = true; app.requestUpdate(); }}><span>All to the first</span></label>
+      <label><input type="radio" name="split-left" .checked=${!v.all} @change=${() => { v.all = false; app.requestUpdate(); }}><span>By %</span></label></div>
+    <p class="help">${leftNow(h)}. What it has at the end of ${monthWord(d.prev)} divides between them in ${monthWord(d.name)}; spends dated later count in the first. The new heads are added now, starting in ${monthWord(d.name)}.</p>
+    ${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy} @click=${save}>Add to draft</button></div>`);
+}
+
+// Resuming a paused target: keep its month, or move it later by the months it was paused (4, PR 2).
+function resumeSheet(app: App, d: Json, h: Json): void {
+  const resume = (by?: string) => app.run(async () => { await call("planHead", app.current, d.id, h.id, { paused: false, ...(by ? { by } : {}) }); app.closeSheet(); });
+  if (h.kind !== "target" || !h.draft.by || !h.pausedFrom) return void resume();
+  const n = monthsBetween(h.pausedFrom, d.name);
+  const later = monthEnd(addMonthsYm(h.draft.by.slice(0, 7), n));
+  app.openSheet(() => html`<h2 class="title small">Resume ${h.name}</h2>
+    <p>Paused since ${monthWord(h.pausedFrom)}: ${n} ${n === 1 ? "month" : "months"}.</p>
+    <div class="list kinds">${pick("tick", `Keep ${monthOf(h.draft.by)}`, "What's still to save spreads over the months left", () => void resume())}
+      ${pick("plus", `Move it to ${monthOf(later)}`, `Later by the ${n === 1 ? "month" : "months"} it was paused`, () => void resume(later))}</div>
+    ${error(app.error)}<div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button></div>`);
+}
+
+// Closing needs it at zero first (8b): checked when the draft is made live, and again on its month's first day (5, PR 2).
+function closeSheet(app: App, d: Json, h: Json): void {
+  const save = () => app.run(async () => { await call("planHead", app.current, d.id, h.id, { stop: { how: "close" } }); app.closeSheet(); });
+  app.openSheet(() => html`<h2 class="title small">Close ${h.name}</h2>
+    ${h.balance !== 0 ? html`<div class="notice"><i></i><p>${leftNow(h)}. Move it to another head first: the draft can't be made live until it's at zero.</p>
+      <a class="link" href="/budget/${h.id}">Move money</a></div>` : nothing}
+    <p class="help">It stops for good from ${monthWord(d.name)}; its page keeps its past. If it isn't at zero on ${monthWord(d.name)}'s first day, it stays open and the Log says so.</p>
+    ${error(app.error)}
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy} @click=${save}>Add to draft</button></div>`);
+}
+
+const monthsBetween = (a: string, b: string) => (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+const addMonthsYm = (ym: string, n: number) => {
+  const t = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+};

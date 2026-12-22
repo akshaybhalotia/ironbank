@@ -1658,3 +1658,53 @@ test("drafts (step 5, part 1): two earners plan different heads, compare, make l
   assert.match((await o.notifications()).find((n: any) => n.kind === "model")?.text ?? "", /made Salary hike live: 2 changes from January$/, "the other earner is told");
   assert.deepEqual([e.attention(), o.attention()], [[], []]);
 });
+
+test("merging, splitting, closing and pausing in a draft (step 5, part 2): money left carries on, late spends count where they went", opts, async () => {
+  const { device } = await signedUp("earner");
+  const e = device.engine;
+  const ws = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id;
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const nov = "2026-11-01";
+  const bank = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 10000000, opened: nov });
+  const food = await e.addGroup(ws, "Food", "red");
+  const head = (name: string, amount: number) => e.addHead(ws, { name, group: food, currency: "INR", kind: "monthly", amount, from: nov });
+  const [groceries, vegetables, newspaper, household, gym] = [await head("Groceries", 1200000), await head("Vegetables", 300000), await head("Newspaper", 50000), await head("Household", 500000), await head("Gym", 200000)];
+  const spend = (h: string, amount: number, date: string) => e.addEntry(ws, "spend", { account: bank, head: h, amount, date });
+  await spend(vegetables, 475000, "2026-12-10"); // ₹1,250.00 left
+  await spend(newspaper, 65000, "2026-12-10"); // ₹350.00 left
+  const dec = "2026-12-21";
+  const d = await e.startDraft(ws, "2027-01-01", "Tidy up", dec);
+  await e.planHead(ws, d, vegetables, { stop: { how: "merge", into: [{ head: groceries, part: 10000 }] } });
+  const [cleaning, repairs] = await e.splitHead(ws, d, household, [{ name: "Cleaning", amount: 300000, part: 3000 }, { name: "Repairs", amount: 200000, part: 7000 }]);
+  await e.planHead(ws, d, newspaper, { stop: { how: "close" } });
+  await e.planHead(ws, d, gym, { paused: true });
+  const v = await e.draft(ws, d, null, dec);
+  assert.deepEqual(v.groups[0].heads.map((h: any) => [h.name, h.stop?.how ?? null, h.draft.paused ?? false, h.perMonth.draft]),
+    [["Groceries", null, false, 1200000], ["Vegetables", "merge", false, 0], ["Newspaper", "close", false, 0], ["Household", "split", false, 0], ["Gym", null, true, 0], ["Cleaning", null, false, 300000], ["Repairs", null, false, 200000]]);
+  await assert.rejects(e.makeLive(ws, d, dec), /Newspaper has ₹350.00 left/, "closing needs it at zero (8b)");
+  await spend(newspaper, 35000, "2026-12-11");
+  await e.makeLive(ws, d, dec);
+  await e.syncAll();
+
+  const jan = "2027-01-05";
+  await spend(vegetables, 100000, "2027-01-03"); // typed late: counts in Groceries
+  await spend(newspaper, 20000, "2027-01-03"); // a closed head's: needs a head
+  const b = await e.budget(ws, jan);
+  const h = (id: string) => b.heads.find((x: any) => x.id === id);
+  assert.deepEqual([h(groceries).month.mergedIn, h(groceries).month.spent, h(groceries).came.map((x: any) => [x.name, x.n])], [125000, 100000, [["Vegetables", 125000]]]);
+  assert.deepEqual([h(cleaning).month.carried, h(repairs).month.carried, h(cleaning).month.given], [300000, 700000, 300000], "split by parts of what Household had: ₹10,000.00");
+  assert.deepEqual([h(vegetables).stopped, h(vegetables).months.at(-1).start, h(newspaper).stopped, h(household).stopped], [true, "2026-12-01", true, true]);
+  assert.deepEqual([h(gym).month.given, h(gym).month.paused], [0, true], "paused: nothing new (7a)");
+  assert.equal(b.sums.INR.heads, [groceries, cleaning, repairs, gym].reduce((t, x) => t + h(x).balance, 0), "stopped heads' money counted once");
+  assert.deepEqual((await e.headEntries(ws, groceries, jan)).filter((r: any) => r.wasHead).map((r: any) => [r.wasHead, r.amount]), [["Vegetables", 100000]]);
+  assert.deepEqual((await e.headless(ws, jan)).rows.map((r: any) => r.amount), [20000]);
+
+  // A spend dated before the close, typed late, leaves it not at zero on January's first day: it stays open, and the Log says so (5).
+  await spend(newspaper, 10000, "2026-12-30");
+  const after = await e.budget(ws, jan);
+  assert.deepEqual([after.heads.find((x: any) => x.id === newspaper).stopped, (await e.headless(ws, jan)).rows.length], [false, 0]);
+  const row = (await e.log(ws, jan)).rows.find((r: any) => r.type === "model");
+  assert.deepEqual(row.open.map((x: any) => [x.name, x.left]), [["Newspaper", -10000]]);
+  assert.deepEqual(e.attention(), []);
+});

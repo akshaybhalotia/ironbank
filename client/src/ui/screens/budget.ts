@@ -65,7 +65,7 @@ export function budget(app: App): TemplateResult {
   // What's left this month, per currency, over monthly heads only; other heads show what's saved.
   const line = new Map<string, Json>();
   for (const h of b.heads as Json[]) {
-    if (h.kind !== "monthly") continue;
+    if (h.kind !== "monthly" || h.stopped) continue;
     const x = line.get(h.currency) ?? { left: 0, of: 0, h };
     [x.left, x.of] = [x.left + h.balance, x.of + h.amount];
     line.set(h.currency, x);
@@ -90,7 +90,9 @@ export function budget(app: App): TemplateResult {
     ${m && earner ? toMoveList(app, b) : nothing}
     ${earner ? html`<p class="row-l"><button class="pill quiet" @click=${() => startHead(app)}>Add a budget head</button></p>` : nothing}
     ${(b.groups as Json[]).map((g) => html`<section class="grp ${gc(g)}"><h2>${g.name}${earner && !isHomeGroup(g) ? html`<button class="link" @click=${() => groupSheet(app, g)}>Edit</button>` : nothing}</h2>
-      ${isHomeGroup(g) && b.monthDay === null ? dayFirst(app) : (g.heads as Json[]).map((h) => headRow(h, m?.next ?? ""))}</section>`)}
+      ${isHomeGroup(g) && b.monthDay === null ? dayFirst(app) : (g.heads as Json[]).filter((h) => !h.stopped).map((h) => headRow(h, m?.next ?? ""))}</section>`)}
+    ${(b.heads as Json[]).some((h) => h.stopped) ? html`<p class="sub-h">Stopped</p><div class="list">${(b.heads as Json[]).filter((h) => h.stopped).map((h) => html`<a class="item" href="/budget/${h.id}">
+      <span><span class="what">${h.name}</span><span class="meta">${stoppedWords(h)}</span></span><span></span></a>`)}</div>` : nothing}
     ${error(app.error)}${fabFor(app)}`;
 }
 
@@ -252,7 +254,11 @@ export function headPage(app: App): TemplateResult {
   const x = figure(h);
   const of = h.kind === "target" ? (h.month?.target ?? h.target) : h.amount;
   const there = (n: number) => `${Math.max(0, Math.floor((100 * n) / of))}% there`;
-  const ahead = html`${h.planned ? html`<div class="notice info"><i></i><p>From ${monthWord(h.planned.name)}: ${planWords(h, h.planned)}. ${h.planned.reason}${h.planned.note ? `: ${h.planned.note}` : ""}.</p></div>` : nothing}
+  const ahead = html`${h.stop && !h.stop.open ? html`<div class="notice ${h.stopped ? "quiet" : "info"}"><i></i><p>${stoppedWords(h)}.</p></div>` : nothing}
+    ${h.stop?.open ? html`<div class="notice"><i></i><p>It was to close from ${monthWord(h.stop.name)}, but had ${money(Math.abs(h.stop.left), h)} ${h.stop.left < 0 ? "over" : "left"} on its first day, so it stays open.</p></div>` : nothing}
+    ${(h.came as Json[]).map((x) => html`<p class="small-note">${x.started ? `${x.name} stopped from ${monthWord(x.fromName)}: ${money(x.n, h)} came in from it.`
+      : `${x.name} goes into it from ${monthWord(x.fromName)}, with what it has then.`} Its later spends count here.</p>`)}
+    ${h.planned && !h.stop ? html`<div class="notice info"><i></i><p>From ${monthWord(h.planned.name)}: ${planWords(h, h.planned)}. ${h.planned.reason}${h.planned.note ? `: ${h.planned.note}` : ""}.</p></div>` : nothing}
     ${h.answeredIn ? html`<div class="notice quiet"><i></i><p>Answered in ${h.answeredIn.reason}, from ${monthWord(h.answeredIn.name)}.</p>${may(app, "draft") ? html`<a class="link" href="/budget/drafts/${h.answeredIn.draft}">Open</a>` : nothing}</div>` : nothing}`;
   const top = html`<a class="back" href="/budget"><ib-icon name="back"></ib-icon>Budget</a><h1 class="title">${h.name}</h1>
     <p class="lede">${group?.name ?? "No group"}. ${headLede(h)} <a class="link" href="/history/head/${h.id}">History</a></p>
@@ -296,6 +302,16 @@ export function headPage(app: App): TemplateResult {
     ${heldIn(app, h)}${yearView}${list}${error(app.error)}`;
 }
 
+// Where a head that stops goes (step 5, part 2): "Merged into Groceries in January: ₹1,250.00".
+function stoppedWords(h: Json): string {
+  const s = h.stop;
+  const when = monthWord(s.name);
+  const n = (x: Json) => (s.started ? `: ${money(x.n, h)}` : "");
+  if (s.how === "close") return h.stopped ? `Closed from ${when}` : `Closes from ${when}`;
+  const to = (s.into as Json[]).map((x) => `${x.name ?? "a head"}${n(x)}`).join(", ");
+  return `${h.stopped ? (s.how === "merge" ? "Merged" : "Split") : s.how === "merge" ? "Merges" : "Splits"} into ${to} from ${when}`;
+}
+
 // A used head's name changes at once, by any earner (17a; 4a in the checklist).
 function renameSheet(app: App, h: Json): void {
   const v = { name: h.name as string };
@@ -337,7 +353,8 @@ function homePage(app: App, h: Json, entries: Json[]): TemplateResult {
 
 function headEntryRow(app: App, h: Json, e: Json): TemplateResult {
   const into = e.moved > 0;
-  const [icon, title, meta] = e.type === "spend" ? ["cart", e.note || "Spend", `From ${e.accountName ?? "an account"}`]
+  const was = e.wasHead ? ` (was ${e.wasHead})` : ""; // a head that stopped into this one (3a, PR 2)
+  const [icon, title, meta] = e.type === "spend" ? ["cart", `${e.note || "Spend"}${was}`, `From ${e.accountName ?? "an account"}`]
     : e.type === "refund" ? ["in", "Refund", `Into ${e.accountName ?? "an account"}${e.note ? `. ${e.note}` : ""}`]
     : e.type === "emi" ? ["loan", `EMI, ${e.loanName ?? "a loan"}`, `From ${e.accountName ?? "an account"}${e.note ? `. ${e.note}` : ""}`]
     : ["swap", into ? `From ${e.fromName ?? NOT_GIVEN}` : `To ${e.toName ?? NOT_GIVEN}`, e.note || (into ? "Moved in" : "Moved out")];

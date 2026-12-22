@@ -10,7 +10,7 @@ import { afterChoice, monthStart, namedStart, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 20;
+export const RULES_VERSION = 21;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -102,6 +102,7 @@ const answer: FieldRule = (v, rules) => (isMap(v) && !Object.keys(v).length) || 
 const PLAN: Record<string, FieldRule> = {
   amount: (v, r) => count(v, r), every: (v, r) => v === 0 || whole(2, 50)(v, r), target: (v, r) => count(v, r), by: (v, r) => v === "" || date(v, r),
   shares: (v, r) => shares(v, r), amount_main: (v, r) => count(v, r), note: (v, r) => note(v, r), answer,
+  paused: (v, r) => r >= 21 && bool(v, r), stop: (v, r) => r >= 21 && stopRule(v, r), // version 21 (step 5, part 2)
 };
 function planFields(optional: boolean): Record<string, { rule: FieldRule; optional: boolean }> {
   return Object.fromEntries(Object.entries(PLAN).map(([k, rule]) => [k, { rule, optional }]));
@@ -109,6 +110,25 @@ function planFields(optional: boolean): Record<string, { rule: FieldRule; option
 const plan: FieldRule = (v, rules) => isMap(v) && Object.entries(v).every(([k, x]) => Object.hasOwn(PLAN, k) && PLAN[k](x, rules));
 const planHeads: FieldRule = (v, rules) => isMap(v) && Object.keys(v).length <= 2000
   && Object.entries(v).every(([k, x]) => /^[0-9a-f]{32}$/.test(k) && plan(x, rules));
+// Version 21: a head stopping from a model's month (5a, 6a, 8b): merged into one head, split among others by parts of
+// SHARES (2a, PR 2), or closed.
+export const STOPS = ["merge", "split", "close"];
+const stopRule: FieldRule = (v, rules) => (isMap(v) && !Object.keys(v).length) || isMap(v) && STOPS.includes(v.how as string) && Object.keys(v).length === (v.how === "close" ? 1 : 2)
+  && (v.how === "close" || (Array.isArray(v.into) && v.into.length >= 1 && v.into.length <= 20 && (v.how === "split" || v.into.length === 1)
+    && v.into.every((x) => isMap(x) && Object.keys(x).length === 2 && ref(x.head, rules) && whole(1, SHARES)(x.part, rules))
+    && (v.into as Fields[]).reduce((t, x) => t + (x.part as number), 0) === SHARES
+    && new Set(v.into.map((x) => hexOf((x as Fields).head as Bytes))).size === v.into.length));
+// The heads a stop names: live, not Home, not itself, in its currency.
+function stopProblem(stop: Fields | undefined, head: Bytes, ctx: Context): string | null {
+  if (!stop?.into) return null;
+  const from = ctx.head(head);
+  for (const x of stop.into as Fields[]) {
+    const h = ctx.head(x.head as Bytes);
+    if (!h || h.deleted || h.fields.kind === HOME_KIND || sameId(x.head as Bytes, head)) return "no_head";
+    if (h.fields.currency !== from?.fields.currency) return "bad_field";
+  }
+  return null;
+}
 const changedList: FieldRule = (v) => Array.isArray(v) && v.length <= 2000 && v.every((x) => typeof x === "string" && /^([0-9a-f]{32}|expected|ratio)$/.test(x));
 const fromHexId = (h: string): Bytes => Uint8Array.from(h.match(/../g)!.map((b) => parseInt(b, 16)));
 const isMonthStart = (d: string, ctx: Context): boolean => {
@@ -808,8 +828,13 @@ const ENTITIES: Record<string, EntityRule> = {
     since: 20,
     fields: { draft: { rule: ref, fixed: true }, head: { rule: ref, fixed: true }, ...planFields(true) },
     deletable: true, // back to what's live
-    check: (p, was, id, ctx) => {
-      if (!p || was) return null;
+    check: (p, was, id, ctx, sent) => {
+      if (!p) return null;
+      if ("stop" in sent) {
+        const problem = stopProblem(p.stop as Fields, p.head as Bytes, ctx);
+        if (problem) return problem;
+      }
+      if (was) return null;
       if (!sameId(id, ctx.draftHeadId(p.draft as Bytes, p.head as Bytes))) return "wrong_entity_id";
       const h = ctx.head(p.head as Bytes);
       return !h || h.deleted || h.fields.kind === HOME_KIND ? "no_head" : null;
@@ -827,9 +852,11 @@ const ENTITIES: Record<string, EntityRule> = {
     check: (m, was, _id, ctx) => {
       if (!m || was) return was ? "already_set" : null;
       if (!isMonthStart(m.from as string, ctx)) return "bad_field";
-      for (const k of Object.keys(m.heads as Fields)) {
+      for (const [k, p] of Object.entries(m.heads as Fields)) {
         const h = ctx.head(fromHexId(k));
         if (!h || h.fields.kind === HOME_KIND) return "no_head";
+        const problem = stopProblem((p as Fields).stop as Fields | undefined, fromHexId(k), ctx);
+        if (problem) return problem;
       }
       return null;
     },

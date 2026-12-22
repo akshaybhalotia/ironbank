@@ -39,8 +39,9 @@ export function headWithModels(h: Fields, id: string, models: Model[]): Fields {
   if (!plans.length) return h;
   const reshared = plans.filter((p) => Array.isArray(p.shares) && (p.shares as Value[]).length).map((p) => ({ from: p.from, shares: p.shares as Value }));
   const answers = plans.filter((p) => (p.answer as Fields | undefined)?.choice).map((p) => ({ month: p.from, ...(p.answer as Fields), model: true }));
+  const stop = plans.find((p) => (p.stop as Fields | undefined)?.how); // version 21: from the first model that stops it
   return {
-    ...h, plans,
+    ...h, plans, ...(stop ? { stop: { from: stop.from, ...(stop.stop as Fields) } } : {}),
     ...(reshared.length && Array.isArray(h.shares) && (h.shares as Value[]).length ? { reshared: merged((h.reshared ?? []) as Fields[], reshared) } : {}),
     ...(answers.length ? { choices: [...((h.choices ?? []) as Fields[]), ...answers] } : {}),
   };
@@ -59,7 +60,7 @@ export function workspaceWithModels(w: Fields, models: Model[]): Fields {
 }
 
 // A head's values as a draft starting `start` plans them: its own, as the latest model before then left them.
-export const PLAN_KEYS = ["amount", "every", "target", "by", "shares", "amount_main"] as const;
+export const PLAN_KEYS = ["amount", "every", "target", "by", "shares", "amount_main", "paused"] as const;
 export function planAt(h: Fields, id: string, models: Model[], start: string): Fields {
   const m = models.findLast((x) => x.from <= start && x.heads[id]);
   const own: Fields = {};
@@ -75,6 +76,7 @@ export function planAt(h: Fields, id: string, models: Model[], start: string): F
   const p = { ...m.heads[id] };
   delete p.note;
   delete p.answer;
+  delete p.stop;
   return { ...own, ...p };
 }
 
