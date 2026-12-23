@@ -2,6 +2,7 @@
 // invite, cancelling an invite, a change that didn't count, passkeys and approving a device, the app lock, opening
 // offline, and budget heads.
 // Persistent profiles, as people use (see profile.ts).
+import { readFile } from "node:fs/promises";
 import { expect, type Page } from "@playwright/test";
 import { test } from "./profile.ts";
 
@@ -1956,4 +1957,98 @@ test("tags and saved views: a spend tagged, the Log filtered by a tag, a pivot b
   await expect(spender.locator(".viewbar")).toContainText("My food by tag");
   await spender.goto("/analytics");
   await expect(spender.getByText("Your views")).toBeVisible();
+});
+
+test("exports: the whole workspace as CSV from Settings, a database copy, the reminder snoozed, Backups, Backed up, and a trend's numbers", async ({ profile, browserName }) => {
+  const context = await profile();
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `exports-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByText("Savings", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Salary account");
+  await dialog.getByLabel("Balance on the day you start").fill("50,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Food");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("12,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: /^Add spend/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Spend/ }).click();
+  await dialog.getByLabel("Amount").fill("1,250.50");
+  await dialog.getByText("Groceries", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Save spend" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/settings");
+  await page.getByRole("link", { name: "CSV, JSON or a database" }).click();
+  await expect(page.getByRole("heading", { name: /^Export/ })).toBeVisible();
+  await expect(page.getByText("This month's reminder")).toHaveCount(0); // a new month's first day brings it
+  await page.locator("a.back").click();
+  await page.getByRole("link", { name: "The reminder and automated exports" }).click();
+  await expect(page.locator(".kv", { hasText: "Export reminder" })).toContainText("On");
+  await page.getByRole("button", { name: "Don't remind me again" }).click();
+  await expect(page.locator(".kv", { hasText: "Export reminder" })).toContainText("Off for you");
+  await page.getByRole("button", { name: "Turn the reminder back on" }).click();
+  await expect(page.locator(".kv", { hasText: "Export reminder" })).toContainText("On");
+  await page.getByLabel("Every").first().selectOption("month");
+  await expect(page.getByLabel("Every").first()).toHaveValue("month");
+  await expect(page.getByText("Not yet: comes in a later version. What you set here is kept.")).toBeVisible();
+
+  await page.getByRole("link", { name: "Export now" }).click();
+  const csv = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^CSV files/ }).click();
+  const zipped = await csv;
+  expect(zipped.suggestedFilename()).toMatch(/^ironbank-Personal-\d{4}-\d\d-\d\d\.zip$/);
+  const bytes = await readFile((await zipped.path())!);
+  expect(bytes.subarray(0, 2).toString()).toBe("PK");
+  expect(bytes.toString()).toContain("spend,");
+  expect(bytes.toString()).toContain("Salary account,1250.50,INR");
+  await expect(page.locator("h1 .sticker")).toContainText("Backed up");
+  await expect(page.locator(".lede")).toContainText("by you");
+  const db = page.waitForEvent("download");
+  await page.getByRole("button", { name: /^A database file/ }).click();
+  expect((await readFile((await (await db).path())!)).subarray(0, 15).toString()).toBe("SQLite format 3");
+  await page.goto("/");
+  await expect(page.locator("h1 .sticker", { hasText: "Backed up" })).toBeVisible();
+
+  await page.locator(".side a, .tabs a").filter({ hasText: /^Analytics\b/ }).locator("visible=true").click();
+  await page.getByRole("link", { name: /^Trends/ }).click();
+  await page.locator("a.chart").first().click();
+  await page.locator(".viewbar button:visible", { hasText: /^(Export|…)$/ }).click();
+  const numbers = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: /^Numbers \(CSV\)/ }).click();
+  const n = await readFile((await (await numbers).path())!, "utf8");
+  expect(n).toContain("Month,Spent,Got,Currency");
+  expect(n).toMatch(/\d{4}-\d\d,1250\.50,12000\.00,INR/);
+  await page.locator(".viewbar button:visible", { hasText: /^(Export|…)$/ }).click();
+  const picture = page.waitForEvent("download");
+  await dialog.getByRole("button", { name: /^Picture \(SVG\)/ }).click();
+  expect(await readFile((await (await picture).path())!, "utf8")).toMatch(/^<svg[^>]*xmlns="http:\/\/www.w3.org\/2000\/svg"/);
+
+  const d = new Date();
+  await page.clock.setFixedTime(new Date(d.getFullYear(), d.getMonth() + 1, 1, 12)); // next month's first day
+  await page.goto("/settings/export");
+  await expect(page.getByText("This month's reminder")).toBeVisible();
+  await page.getByRole("button", { name: "Snooze a week" }).click();
+  await expect(page.getByText("This month's reminder")).toHaveCount(0);
+  await page.goto("/settings/backups");
+  await expect(page.locator(".kv", { hasText: "Export reminder" })).toContainText("Snoozed until");
 });

@@ -7,7 +7,8 @@ import { localDay, monthOf, monthWord } from "../words.ts";
 import { currencySymbol, formatAmount } from "../../money.ts";
 import { isMonthly, longTerm, PRESETS, totals, yearsOf, type Row, type Totals } from "../../analytics.ts";
 import { headEntryRow } from "./budget.ts";
-import { viewBar, viewList } from "../views.ts";
+import { viewBar, viewList, type Numbers } from "../views.ts";
+import { decimal } from "../../exports.ts";
 
 const gc = (g?: Json) => `g-${g?.colour ?? "neutral"}`;
 const short = (ym: string) => new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "short" });
@@ -46,6 +47,22 @@ function curOf(a: Json): Cur {
 }
 const rowsIn = (a: Json, c: Cur): Json[] => (a.heads as Json[]).filter((h) => c.main || h.currency === c.code);
 const money = (n: number, c: Json) => formatAmount(n, c.code ?? c.currency, c.minor);
+const dec = (n: number | null, c: Json) => (n === null ? null : decimal(n, c.minor));
+
+// A chart as a picture (11a): its colours written in, since the page's styles don't go with it.
+export function svgOf(el: SVGSVGElement | null): string {
+  if (!el) return "";
+  const copy = el.cloneNode(true) as SVGSVGElement;
+  copy.querySelector(".tip")?.remove();
+  copy.querySelector(".cross")?.remove();
+  const from = [el, ...el.querySelectorAll("*")];
+  [copy, ...copy.querySelectorAll("*")].forEach((x, i) => {
+    const st = getComputedStyle(from[i] as Element);
+    for (const k of ["fill", "stroke", "stroke-width", "stroke-dasharray", "stroke-linecap", "font-family", "font-size", "opacity"]) (x as SVGElement).style.setProperty(k, st.getPropertyValue(k));
+  });
+  copy.setAttribute("xmlns", "http://www.w3.org/2000/svg");
+  return new XMLSerializer().serializeToString(copy);
+}
 const overWords = (n: number, c: Cur) => (n < 0 ? html`<span class="amt over">${money(-n, c)} over</span>` : html`<span class="amt">${money(n, c)} under</span>`);
 
 // The range's presets, or months picked (round 2, 7a): the same for every view and a pivot.
@@ -152,7 +169,11 @@ export function wideView(app: App): TemplateResult {
     ${t[at] ? html`<div class="group"><div class="kv"><span>${fig === "spent" ? "Spent" : fig === "got" ? "Got" : "Left"}</span><span class="amt">${money(foot(at), c)}</span></div>
       <div class="kv"><span>Monthly heads</span>${overWords(t[at].under, c)}</div></div>` : nothing}</div>`;
   return html`${back}<h1 class="title">Wide view</h1><p class="lede">${rangeWords(a)}, in ${c.main ? `${currencySymbol(c.code)}, added up` : c.code}</p>
-    ${controls(app, a, c)}${seg}${viewBar(app)}${empty(a)}${heads.length ? html`${lap}${phone}` : nothing}${missingNote(t, c)}${error(app.error)}`;
+    ${controls(app, a, c)}${seg}${viewBar(app, { name: "Wide view", csv: (): Numbers => ({
+      columns: ["Group", "Budget head", ...(a.months as string[]), "Currency"],
+      rows: [...groups.flatMap((g) => (g.rows as Json[]).map((h) => [g.name, h.name, ...(a.months as string[]).map((_, i) => { const x = cellValue(h, i, fig, c); return typeof x === "number" ? dec(x, c.main ? c : h) : null; }), c.main ? c.code : h.currency])),
+        ["", fig === "spent" ? "Spent" : fig === "got" ? "Got" : "Left", ...t.map((_, i) => (any(i) ? dec(foot(i), c) : null)), c.code]],
+    }) })}${empty(a)}${heads.length ? html`${lap}${phone}` : nothing}${missingNote(t, c)}${error(app.error)}`;
 }
 
 // The wide table opens on the latest months, scrolled to its right end, once per load.
@@ -203,7 +224,10 @@ export function overUnder(app: App): TemplateResult {
     ${controls(app, a, c)}
     <div class="seg" role="radiogroup" aria-label="By"><label><input type="radio" name="by" .checked=${!byYear} @change=${() => setParam(app, "by", null)}><span>By month</span></label>
       <label><input type="radio" name="by" .checked=${byYear} @change=${() => setParam(app, "by", "year")}><span>By year</span></label></div>
-    ${viewBar(app)}
+    ${viewBar(app, { name: "Over and under", csv: (): Numbers => ({
+      columns: [byYear ? "Year" : "Month", "Got", "Spent", "Under (over, less than 0)", "Currency"],
+      rows: [...span, { label: "All", ...all }].map((x) => [x.label, dec(x.got, c), dec(x.spent, c), dec(x.under, c), c.code]),
+    }) })}
     ${empty(a)}
     <div class="numbers wide" tabindex="0" role="region" aria-label="Over and under"><table>
       <thead><tr><th scope="col">${byYear ? "Year" : "Month"}</th><th scope="col">Got</th><th scope="col">Spent</th><th scope="col">Over or under</th></tr></thead>
@@ -307,7 +331,10 @@ export function trends(app: App): TemplateResult {
   return html`${back}<h1 class="title">Trends</h1><p class="lede">${rangeWords(a)}</p>${controls(app, a, c)}
     ${groups.length > 1 ? html`<div class="chips" role="radiogroup" aria-label="Group">${groups.map((x) => html`<label><input type="radio" name="grp" .checked=${x.id === g?.id}
       @change=${() => setParam(app, "group", x.id)}><span>${x.name}</span></label>`)}</div>` : nothing}
-    ${viewBar(app)}${empty(a)}
+    ${viewBar(app, { name: g ? `Trends, ${g.name}` : "Trends", csv: (): Numbers => {
+      const all = [{ name: g ? `All of ${g.name}` : "All", l: whole, c }, ...lines.map(({ h, l }) => ({ name: h.name as string, l, c: c.main ? c : h }))];
+      return { columns: ["Month", ...all.flatMap((x) => [`${x.name}, spent`, `${x.name}, got`])], rows: (a.months as string[]).map((m, i) => [m, ...all.flatMap((x) => [dec(x.l.spent[i], x.c), dec(x.l.got[i], x.c)])]) };
+    } })}${empty(a)}
     ${g ? html`<div class="smalls">${card(`/analytics/trends/${g.id}`, `All of ${g.name}`, whole)}
       ${lines.map(({ h, l }) => card(`/analytics/trends/${h.id}`, h.name, l))}</div>` : nothing}${error(app.error)}`;
 }
@@ -327,5 +354,6 @@ export function trend(app: App): TemplateResult {
   const l = lineOf(rows, a.months.length, c);
   return html`${backT}<h1 class="title">${name}</h1>
     <p class="lede">${rangeWords(a)}. Spent ${money(sumOf(l.spent), c)} of ${money(sumOf(l.got), c)} got</p>
-    ${controls(app, a, c)}${viewBar(app)}${chart(app, a.months, l, c, name)}${error(app.error)}`;
+    ${controls(app, a, c)}${viewBar(app, { name, csv: (): Numbers => ({ columns: ["Month", "Spent", "Got", "Currency"], rows: (a.months as string[]).map((m, i) => [m, dec(l.spent[i], c), dec(l.got[i], c), c.code]) }),
+      svg: () => svgOf(document.querySelector<SVGSVGElement>("main svg.burn")) })}${chart(app, a.months, l, c, name)}${error(app.error)}`;
 }

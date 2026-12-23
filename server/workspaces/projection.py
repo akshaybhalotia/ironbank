@@ -14,11 +14,12 @@ from ironbank import wire
 log = logging.getLogger(__name__)
 
 ROLE_PRESETS = {
-    "viewer": frozenset(),
+    "viewer": frozenset({"export:create"}),  # exports made (content rules version 25)
     "spender": frozenset(
         {f"{e}:{a}" for e in ("spend", "refund", "transfer", "emi", "debt", "settle") for a in ("create", "update", "delete")}
         | {"import:create", "columns:create", "columns:update"}  # importing; undoing one is an earner's
         | {"view:create", "view:update", "view:delete"}  # saved views (content rules version 24)
+        | {"export:create"}  # exports made (version 25)
     ),
     "earner": frozenset({"*"}),
 }

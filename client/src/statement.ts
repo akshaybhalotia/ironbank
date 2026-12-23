@@ -64,7 +64,7 @@ export function findTable(cells: string[][]): Table | null {
 // ironbank's own template: its headings, as downloaded.
 export const isTemplate = (header: string[]): boolean => {
   const h = header.map((x) => x.toLowerCase());
-  return h.includes("date") && h.includes("amount") && h.every((x) => ["date", "amount", "note", "kind", "head", "account", ""].includes(x));
+  return h.includes("date") && h.includes("amount") && h.every((x) => ["date", "amount", "note", "kind", "head", "account", "tags", ""].includes(x));
 };
 export const TEMPLATE_COLUMNS: Columns = { amounts: "signed", names: { date: "date", amount: "amount", note: "note" }, date_format: "ymd" };
 

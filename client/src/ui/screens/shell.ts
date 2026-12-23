@@ -5,6 +5,7 @@ import type { App } from "../app.ts";
 import { call, deviceWord, error, type Json } from "../util.ts";
 import { initial, wsName } from "../words.ts";
 import { settings } from "./settings.ts";
+import { backupsPage, exportPage } from "./backups.ts";
 import { approveScanned, devices } from "./devices.ts";
 import { inviteSheet, member, members } from "./members.ts";
 import { join, waitingScreen } from "./join.ts";
@@ -63,6 +64,8 @@ const ROUTES: [RegExp, Screen][] = [
   [/^\/settings$/, { title: "Settings", render: settings }],
   [/^\/settings\/devices$/, { title: "Signed-in devices", render: devices }],
   [/^\/settings\/lock$/, { title: "App lock", render: lockSettings }],
+  [/^\/settings\/export$/, { title: "Export", render: exportPage }],
+  [/^\/settings\/backups$/, { title: "Backups", render: backupsPage }],
   [/^\/pair$/, { title: "Approve a new device", render: approveScanned }],
   [/^\/join\/[0-9a-f-]{36}\/[0-9a-f-]{36}$/, { title: "Join a household", render: join }],
   [/^\/waiting\/[0-9a-f]{32}$/, { title: "Waiting to be let in", render: waitingScreen }],

@@ -1249,3 +1249,36 @@ test("version 24: a saved view, who sees it, and who changes it (8, 18b)", () =>
   assert.equal(v3("view", "update", { who: "roles" }, shared, as(ME)), "missing_field");
   assert.equal(v3("view", "update", { who: "me", roles: [] }, whole({ ...view, who: "roles", roles: ["earner"] }), as(ME)), null, "roles emptied once not used");
 });
+
+// --- version 25 (step 6, part 3): exports, the reminder's snoozes, automated exports' settings ----------------------
+
+test("version 25: an export recorded in its workspace, by whoever made it, kept as is", () => {
+  const as = (who: Uint8Array): Context => ({ ...ctx(), author: who });
+  const x: Fields = { kind: "csv", day: "2026-12-23", made_by: ME };
+  assert.equal(v3("export", "create", x, none, as(ME)), null);
+  for (const kind of ["json", "db"]) assert.equal(v3("export", "create", { ...x, kind }, none, as(ME)), null, kind);
+  assert.equal(v3("export", "create", { ...x, kind: "zip" }, none, as(ME)), "bad_field");
+  assert.equal(v3("export", "create", x, none, as(PARTNER)), "bad_field", "made by whoever writes it");
+  assert.equal(v3("export", "create", x, none, as(ME), 24), "unknown_entity_type");
+  assert.equal(v3("export", "update", { day: "2026-12-24" }, whole(x), as(ME)), "fixed_field");
+  assert.notEqual(v3("export", "delete", {}, whole(x), as(ME)), null, "never deleted");
+});
+
+test("version 25: your exports, each workspace's reminder snoozed or off, and your automated exports, on your personal record only", () => {
+  const personal = whole({ currency: "INR" });
+  const home = acct(77);
+  const ok = (f: Fields) => v3("workspace", "update", f, personal, ctx(), 25, WS);
+  assert.equal(ok({ my_exports: [{ workspace: home, kind: "csv", day: "2026-12-23" }] }), null);
+  assert.equal(ok({ my_exports: [{ workspace: home, kind: "csv" }] }), "bad_field");
+  assert.equal(ok({ export_remind: [{ workspace: home, until: 1798000000000 }, { workspace: acct(78), off: true }] }), null);
+  assert.equal(ok({ export_remind: [{ workspace: home, until: 1798000000000, off: true }] }), "bad_field", "one or the other");
+  assert.equal(ok({ export_remind: [{ workspace: home, off: true }, { workspace: home, until: 1 }] }), "bad_field", "each workspace once");
+  assert.equal(ok({ export_remind: [{ workspace: home, off: false }] }), "bad_field");
+  assert.equal(ok({ my_auto_export: [{ workspace: home, every: "month", to: "folder" }] }), null);
+  assert.equal(ok({ my_auto_export: [{ workspace: home, every: "day", to: "folder" }] }), "bad_field");
+  assert.equal(ok({ remind_off: ["export"] }), null, "the export reminder's switch");
+  assert.equal(v3("workspace", "update", { remind_off: ["export"] }, personal, ctx(), 24, WS), "bad_field", "an older app's");
+  assert.equal(v3("workspace", "update", { export_remind: [] }, whole({ name: "Home", currency: "INR" }), ctx(), 25, WS), "bad_field", "not a household's");
+  assert.equal(v3("workspace", "update", { auto_export: { every: "week", to: "bucket" } }, whole({ name: "Home", currency: "INR" }), ctx(), 25, WS), null, "the workspace's own");
+  assert.equal(v3("workspace", "update", { auto_export: { every: "week" } }, whole({ name: "Home", currency: "INR" }), ctx(), 25, WS), "bad_field");
+});

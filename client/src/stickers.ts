@@ -6,6 +6,7 @@ export const STICKER_WORDS = {
   on_track: "On track", came_in_under: "Came in under", under_3: "3 months under", under_6: "6 months under", under_12: "12 months under",
   quarter: "Quarter there", halfway: "Halfway there", three_quarters: "Three-quarters there", goal: "Goal reached",
   fresh_page: "Fresh page!", first_entry: "First entry", loan_paid_off: "Loan paid off", all_square: "All square",
+  backed_up: "Backed up", // an export this month, after its reminder (step 6, part 3)
 } as const;
 export type Sticker = keyof typeof STICKER_WORDS;
 
