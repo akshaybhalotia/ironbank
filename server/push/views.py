@@ -42,7 +42,11 @@ def reminders(request):
     """Queue reminders written ahead of time. Each is sealed to its recipient; recipients share the workspace."""
     items = field(request.data, "reminders", list)
     counted = 0  # to someone else, and not a queued occurrence's (review A.10, A.25)
+    # Looked up once for the request, not per reminder (review C.4.14).
+    members_of: dict[uuid.UUID, set] = {}
+    ids = [field(item, "id", uuid.UUID) for item in items]
     with transaction.atomic():
+        taken = set(Reminder.objects.filter(id__in=ids).exclude(created_by=request.user).values_list("id", flat=True))
         for i, item in enumerate(items):
             ws = field(item, "workspace_id", uuid.UUID)
             recipient = field(item, "recipient", uuid.UUID)
@@ -50,7 +54,9 @@ def reminders(request):
             send_at = field(item, "send_at", int)
             if len(sealed) > MAX_SEALED:
                 raise ApiError(400, "too_large", f"reminder {i} is too long", index=i)
-            members = set(Membership.objects.filter(workspace_id=ws, active=True).values_list("user_id", flat=True))
+            if ws not in members_of:
+                members_of[ws] = set(Membership.objects.filter(workspace_id=ws, active=True).values_list("user_id", flat=True))
+            members = members_of[ws]
             if request.user.id not in members or recipient not in members:
                 raise ApiError(403, "not_a_member", f"reminder {i}: both people must be members of the workspace", index=i)
             change_id = field(item, "change_id", uuid.UUID) if item.get("change_id") is not None else None
@@ -58,8 +64,8 @@ def reminders(request):
             if change_id and not queued.exists():
                 raise ApiError(400, "bad_field", f"reminder {i}: that occurrence isn't one of yours in the queue", index=i)
             counted += recipient != request.user.id and not change_id
-            reminder_id = field(item, "id", uuid.UUID)
-            if Reminder.objects.filter(id=reminder_id).exclude(created_by=request.user).exists():
+            reminder_id = ids[i]
+            if reminder_id in taken:
                 raise ApiError(409, "conflict", f"reminder {i}: that id belongs to someone else", index=i)
             Reminder.objects.update_or_create(
                 id=reminder_id,

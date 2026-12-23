@@ -5,6 +5,7 @@ from dataclasses import dataclass
 
 from django.conf import settings
 from django.db import transaction
+from django.db.models import Min
 from django.utils import timezone
 
 from accounts.models import Device, User
@@ -266,13 +267,20 @@ def append(
                 except (wire.WireError, KeyError, TypeError, ValueError):
                     pass
         stored = set(LogEntry.objects.filter(change_id__in=change_ids).values_list("change_id", flat=True))
-        firsts = {}
-        for entity_id, author, body in (
+        # Each entity's first entry only: its seq found first, then just those rows read (review C.4.14).
+        first_seqs = (
             LogEntry.objects.filter(workspace=workspace, entity_id__in=entity_ids)
-            .order_by("seq")
-            .values_list("entity_id", "author", "body")
-        ):
-            firsts.setdefault(entity_id, (author, body))
+            .order_by()
+            .values("entity_id")
+            .annotate(first=Min("seq"))
+            .values_list("first", flat=True)
+        )
+        firsts = {
+            entity_id: (author, body)
+            for entity_id, author, body in LogEntry.objects.filter(workspace=workspace, seq__in=list(first_seqs)).values_list(
+                "entity_id", "author", "body"
+            )
+        }
         rows = []
         for i, e in enumerate(entries):
             seq += 1

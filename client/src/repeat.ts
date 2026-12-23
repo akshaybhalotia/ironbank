@@ -66,10 +66,17 @@ export function releaseAt(day: string, tz: string): number {
   return t;
 }
 
+// One formatter per zone: making one costs far more than using it (review C.4.1).
+const formatters = new Map<string, Intl.DateTimeFormat>();
+const formatter = (tz: string): Intl.DateTimeFormat => {
+  let f = formatters.get(tz);
+  if (!f) formatters.set(tz, (f = new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })));
+  return f;
+};
+
 function offset(t: number, tz: string): number {
   try {
-    const p = Object.fromEntries(new Intl.DateTimeFormat("en-US", { timeZone: tz, hourCycle: "h23", year: "numeric", month: "2-digit", day: "2-digit", hour: "2-digit", minute: "2-digit", second: "2-digit" })
-      .formatToParts(new Date(t)).map((x) => [x.type, x.value]));
+    const p = Object.fromEntries(formatter(tz).formatToParts(new Date(t)).map((x) => [x.type, x.value]));
     return Date.UTC(+p.year, +p.month - 1, +p.day, +p.hour, +p.minute, +p.second) - Math.floor(t / 1000) * 1000;
   } catch {
     return 0;

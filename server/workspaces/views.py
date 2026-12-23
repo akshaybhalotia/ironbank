@@ -215,16 +215,22 @@ def withdraw_queued(request, workspace_id):
 def queued_list(request, workspace_id):
     """What's queued, so a device can check and top up the next 60 days."""
     _membership(request, workspace_id)
-    rows = QueuedChange.objects.filter(workspace_id=workspace_id).order_by("release_at")
-    return {
-        "items": [
+    # What a device checks, from each envelope: no ciphertext or signature, which it never reads here (review C.4.1).
+    rows = QueuedChange.objects.filter(workspace_id=workspace_id).order_by("release_at").only("release_at", "envelope")
+    items = []
+    for r in rows:
+        env = wire.decode(bytes(r.envelope))
+        items.append(
             {
                 "release_at": int(r.release_at.timestamp() * 1000),
-                "entry": _entry_json(LogEntry.CHANGE, r.signature, r.envelope, r.nonce, r.ciphertext),
+                "change_id": wire.b64e(env["change_id"]),
+                "entity_type": env["entity_type"],
+                "entity_id": wire.b64e(env["entity_id"]),
+                "author": wire.b64e(env["author"]),
+                "seen_seq": env["seen_seq"],
             }
-            for r in rows
-        ]
-    }
+        )
+    return {"items": items}
 
 
 # --- invites and join requests (protocol.md, Inviting someone; D9) ----------------------------------------

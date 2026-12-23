@@ -99,6 +99,15 @@ export class Engine {
   private reauthAt = 0;
   private running = new Map<string, Promise<void>>(); // per workspace (and "all"): the latest sync
   private waiting = new Map<string, Promise<void>>(); // per workspace (and "all"): one queued, not yet started
+  private toppedUp = new Map<string, string>(); // what each top-up last ran on (review C.4.1)
+  private currencyMemo = new WeakMap<Workspace, { key: string; map: Map<string, string> }>();
+  private cardKept: { k: string; c: Json } | null = null;
+  private liveKept: { ws: Workspace; v: number; list: ReturnType<Workspace["liveEntries"]> } | null = null;
+  // Live entries, read once while nothing changes (review C.4.8).
+  private liveOnce(ws: Workspace): ReturnType<Workspace["liveEntries"]> {
+    if (this.liveKept?.ws !== ws || this.liveKept.v !== ws.version) this.liveKept = { ws, v: ws.version, list: ws.liveEntries() };
+    return this.liveKept.list;
+  }
   private needsProfile = new Set<string>(); // joined workspaces where this member's display name isn't set yet
   private failures = new Map<string, string>(); // workspace hex -> why its last sync failed, until one works
   online = true;
@@ -551,6 +560,7 @@ export class Engine {
   async wipe(): Promise<void> {
     await this.storage.wipe();
     this.workspaces.clear();
+    this.toppedUp.clear();
     this.account = null;
     this.lastMe = null;
     this.copied.clear();
@@ -797,6 +807,7 @@ export class Engine {
 
   private dropWorkspace(hex: string): void {
     this.discardCopy(hex);
+    for (const k of [`rules:${hex}`, `reminders:${hex}`]) this.toppedUp.delete(k);
     for (const t of ["workspaces", "outbox", "import_queue", "attention", "notifications"]) this.db.exec({ sql: `delete from ${t} where ${t === "workspaces" ? "id" : "workspace_id"} = ?`, bind: [wire.fromHex(hex)] });
     this.emit({ type: "workspaces" });
   }
@@ -1074,8 +1085,34 @@ export class Engine {
     this.dropWorkspace(hex);
   }
 
-  sync(hex: string): Promise<void> {
-    return this.coalesce(hex, () => this.noteFailure(hex, () => this.syncOnce(hex)));
+  // topUps "after": a save's sync, which doesn't wait for the recurring and reminder top-ups (review C.4.1).
+  async sync(hex: string, topUps: "wait" | "after" = "wait"): Promise<void> {
+    await this.coalesce(hex, () => this.noteFailure(hex, () => this.syncOnce(hex)));
+    if (topUps === "wait") await this.topUps(hex);
+    else void this.topUps(hex).catch(() => {}); // tried again with the next sync
+  }
+
+  // The recurring entries queued ahead and your own reminders, each skipped when nothing it reads has changed
+  // since it last ran: the types it reads, its member's role and devices, and the hour.
+  private topUps(hex: string): Promise<void> {
+    return this.coalesce(`top:${hex}`, async () => {
+      const ws = await this.open(hex);
+      if (!this.online || this.status !== "ready" || this.workspaceStatus(hex) !== "ok" || !rules.isMember(ws.state, this.userHex)) return;
+      const me = ws.state.members.get(this.userHex);
+      const at = `${Math.floor(Date.now() / 3_600_000)}|${me?.role}|${ws.state.epoch}|${ws.state.devices.size}|${ws.state.members.size}`;
+      const of = (types: string[]) => `${at}|${types.map((t) => ws.typeVersion(t)).join(",")}`;
+      const rulesKey = of(["rule", "due", "account", "head", "workspace", "profile", "emi"]); // an EMI recorded by hand makes its date
+      if (this.toppedUp.get(`rules:${hex}`) !== rulesKey) {
+        await this.topUpRules(ws);
+        this.toppedUp.set(`rules:${hex}`, rulesKey);
+      }
+      const ps = this.personalHex();
+      const remindersKey = `${of(["rule", "due", "account", "export", "workspace", ...ENTRY_TYPES])}|${ps ? (await this.open(ps)).version : ""}|${JSON.stringify(await this.reminderPrefs())}`;
+      if (this.toppedUp.get(`reminders:${hex}`) !== remindersKey) {
+        await this.topUpReminders(ws);
+        this.toppedUp.set(`reminders:${hex}`, remindersKey);
+      }
+    });
   }
 
   isOnline(): boolean {
@@ -1152,8 +1189,6 @@ export class Engine {
     }
     await this.push(ws);
     if (ws.state.kind === "household") await this.copyMoves(ws);
-    await this.topUpRules(ws);
-    await this.topUpReminders(ws);
   }
 
   private workspaceStatus(hex: string): string {
@@ -1259,7 +1294,7 @@ export class Engine {
     this.me(); // unlocked
     this.toOutbox(ws, entityType, entityId, action, fields);
     this.emit({ type: "workspace", id: hex });
-    if (sync) await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    if (sync) await this.sync(hex, "after").catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
   }
 
   private toOutbox(ws: Workspace, entityType: string, entityId: Bytes, action: string, fields: wire.Fields): void {
@@ -1297,8 +1332,18 @@ export class Engine {
   }
 
   // Oldest first. balance is in the currency's smallest unit, signed as held; side says where Books totals it.
+  // Kept until anything changes or the day turns: the spend sheet and the palette ask for names (review C.4.12).
   async accounts(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
+    const key = `${localDay()}|${ws.version}|${ws.appliedSeq}`;
+    const kept = this.accountsKept.get(hex);
+    if (kept?.key === key && kept.ws === ws) return kept.value; // a workspace opened again counts its versions from 0
+    const value = this.workAccounts(ws);
+    this.accountsKept.set(hex, { ws, key, value });
+    return value;
+  }
+
+  private workAccounts(ws: Workspace): Json[] {
     const live = ws.liveEntries();
     const reconciles = ws.entities("reconcile");
     const moved = new Map<string, number>();
@@ -1664,7 +1709,21 @@ export class Engine {
 
   // An account's currency, the household's own or a member's.
   private accountCurrency(ws: Workspace, id: Bytes): string | null {
-    return (ws.entity("account", id)?.fields.currency as string) ?? (ws.context().member(id)?.fields.currency as string) ?? null;
+    const key = `${ws.typeVersion("account")}|${ws.typeVersion("profile")}`;
+    let c = this.currencyMemo.get(ws);
+    if (c?.key !== key) { // every live account's and member account's currency, once per change to them (review C.4.3)
+      const map = new Map<string, string>();
+      for (const a of ws.entities("account")) map.set(wire.hex(a.id), a.fields.currency as string);
+      for (const p of ws.entities("profile")) for (const x of (p.fields.accounts ?? []) as wire.Fields[]) if (!map.has(wire.hex(x.id as Bytes))) map.set(wire.hex(x.id as Bytes), x.currency as string);
+      this.currencyMemo.set(ws, (c = { key, map }));
+    }
+    return c.map.get(wire.hex(id)) ?? (ws.entity("account", id)?.fields.currency as string) ?? null; // a deleted one: looked up
+  }
+
+  // Each head's first day, from the kept list; a deleted head's looked up (review C.4.3).
+  private headFrom(ws: Workspace): (hid: string) => string {
+    const froms = new Map(ws.entities("head").map((h) => [wire.hex(h.id), h.fields.from as string]));
+    return (hid) => froms.get(hid) ?? (ws.entity("head", wire.fromHex(hid))?.fields.from as string);
   }
 
   // The seq of the change from which a household entry has named this account, replaying its changes.
@@ -1965,15 +2024,14 @@ export class Engine {
     const back = new Date(now - QUEUE_DAYS * 86_400_000).toISOString().slice(0, 10);
     let queued: { entity: string; seen: number; change: Bytes; author: string; release: number }[];
     try {
-      const list = (await this.get(`workspaces/${uuid(ws.id)}/queue/list`)) as { items: { release_at: number; entry: { envelope: string } }[] };
-      queued = list.items.map((x) => {
-        const env = wire.decode(wire.b64d(x.entry.envelope));
-        return { entity: wire.hex(env.entity_id as Bytes), seen: env.seen_seq as number, change: env.change_id as Bytes, author: wire.hex(env.author as Bytes), release: x.release_at };
-      });
+      const list = (await this.get(`workspaces/${uuid(ws.id)}/queue/list`)) as { items: { release_at: number; change_id: string; entity_id: string; author: string; seen_seq: number }[] };
+      queued = list.items.map((x) => ({ entity: wire.hex(wire.b64d(x.entity_id)), seen: x.seen_seq, change: wire.b64d(x.change_id), author: wire.hex(wire.b64d(x.author)), release: x.release_at }));
     } catch (e) {
       if (e instanceof ApiError && !e.endsSession) return;
       throw e;
     }
+    const byEntity = new Map<string, typeof queued>(); // not a scan of the queue per date (review C.4.1)
+    for (const q of queued) byEntity.set(q.entity, [...(byEntity.get(q.entity) ?? []), q]);
     const fresh: { p: Pending; at: number; alerts: Bytes[] }[] = [];
     const keep = new Set<string>(); // queued copies still as their rule makes them
     const earner = rules.isEarner(ws.state, this.userHex);
@@ -1990,7 +2048,7 @@ export class Engine {
         const fields: wire.Fields = ask ? { rule: id, rule_due: d.due } : { ...this.ruleEntry(r, d.due), rule: id, rule_due: d.due };
         const at = releaseAt(d.day, r.tz as string);
         // A copy still listed 2 hours past its release won't be released: it's withdrawn, and written here (review A.18).
-        const good = queued.find((q) => q.entity === wire.hex(eid) && q.seen >= lastSeq && q.release >= now - 2 * 3_600_000);
+        const good = (byEntity.get(wire.hex(eid)) ?? []).find((q) => q.seen >= lastSeq && q.release >= now - 2 * 3_600_000);
         if (good) {
           keep.add(wire.hex(good.change));
           continue;
@@ -2051,7 +2109,9 @@ export class Engine {
     const all = ws.entities("rule");
     const followed = new Set(all.filter((r) => r.fields.follows).map((r) => wire.hex(r.fields.follows as Bytes)));
     const list = all.filter((r) => !followed.has(wire.hex(r.id))).map(({ id, fields: r }) => {
-      const next = this.ruleDates(ws, id, r, today, localDay(new Date(Date.now() + 400 * 86_400_000))).find((d) => d.state !== "made" && d.state !== "skipped");
+      // A month ahead first, the rest only if nothing's next in it: a daily rule needn't work out 400 dates (review C.4.10).
+      const within = (days: number) => this.ruleDates(ws, id, r, today, localDay(new Date(Date.now() + days * 86_400_000))).find((d) => d.state !== "made" && d.state !== "skipped");
+      const next = within(35) ?? within(400);
       return { ...this.ruleSummary(ws, id, r), next: next?.day ?? null };
     });
     return { rules: list.sort((a, b) => ((a.next ?? "~") as string).localeCompare((b.next ?? "~") as string)), may: rules.may(ws.state, this.userHex, "rule", "create") };
@@ -2094,13 +2154,20 @@ export class Engine {
   // What's waiting for a yes (5a), for the top of the Log: oldest first, with what it would post.
   async waitingDues(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
+    // Each rule's latest entry, found in one pass, not a sort per due (review C.4.14).
+    const latest = new Map<string, wire.Fields>();
+    for (const e of ws.liveEntries()) {
+      if (!(e.fields.rule instanceof Uint8Array)) continue;
+      const k = wire.hex(e.fields.rule);
+      if (!latest.has(k) || (latest.get(k)!.date as string) < (e.fields.date as string)) latest.set(k, e.fields);
+    }
     return ws.entities("due").filter((d) => !d.fields.skipped).flatMap(({ id, fields: d }) => {
       const r = ws.entity("rule", d.rule as Bytes);
       const due = d.rule_due as string;
       if (!r || r.deleted || ws.existing(entryType(r.fields.kind as string), f.occurrenceId(d.rule as Bytes, due, "entry")).exists) return [];
       if (r.fields.kind === "emi" && ws.context().emiFor((r.fields.entry as wire.Fields).loan as Bytes, due)) return [];
-      const last = ws.liveEntries().filter((e) => e.fields.rule instanceof Uint8Array && wire.equal(e.fields.rule, d.rule as Bytes)).sort((a, b) => (b.fields.date as string).localeCompare(a.fields.date as string))[0];
-      return [{ id: wire.hex(id), due, rule: this.ruleSummary(ws, d.rule as Bytes, r.fields), entry: idsOut({ ...this.ruleEntry(r.fields, due), ...(last?.fields.amount !== undefined ? { amount: last.fields.amount } : {}) }),
+      const last = latest.get(wire.hex(d.rule as Bytes));
+      return [{ id: wire.hex(id), due, rule: this.ruleSummary(ws, d.rule as Bytes, r.fields), entry: idsOut({ ...this.ruleEntry(r.fields, due), ...(last?.amount !== undefined ? { amount: last.amount } : {}) }),
         may: rules.may(ws.state, this.userHex, entryType(r.fields.kind as string), "create") }];
     }).sort((a, b) => (a.due as string).localeCompare(b.due as string));
   }
@@ -2244,7 +2311,10 @@ export class Engine {
       const a = ws.entity("account", id);
       const name = (a?.fields.name as string) ?? "A card";
       if (!a || a.deleted || a.fields.statement_day === undefined) return { text: `${name}: no longer has a due date`, path: "/books" };
-      const c = this.cardStatus(ws, id, a.fields, undefined, today);
+      // Kept until anything changes: Notifications asks again for each reminder row (review C.4.8).
+      const k = `${ws.hex}|${d.ref}|${today}|${ws.version}`;
+      if (this.cardKept?.k !== k) this.cardKept = { k, c: this.cardStatus(ws, id, a.fields, this.liveOnce(ws), today) };
+      const c = this.cardKept.c;
       const money = (n: number) => formatAmount(n, a.fields.currency as string, a.fields.minor as number);
       if (c.due !== d.due) return { text: `${name} was due ${d.due}`, path: `/books/${d.ref}` }; // a later statement since
       if (!c.left) return { text: `${name}: paid`, path: `/books/${d.ref}` };
@@ -2601,7 +2671,8 @@ export class Engine {
   // and whether everyone's square. Names as members signed them, kept once they've left (7a).
   async debts(hex: string): Promise<Json> {
     const ws = await this.open(hex);
-    const at = (type: string, id: Bytes) => ws.creator(type, id)?.seq ?? Number.MAX_SAFE_INTEGER; // unsent: last
+    const made = new Map(["debt", "settle"].map((t) => [t, ws.creators(t)])); // one query per type, not per record (review C.4.14)
+    const at = (type: string, id: Bytes) => made.get(type)!.get(wire.hex(id))?.seq ?? Number.MAX_SAFE_INTEGER; // unsent: last
     const rec = (type: string) => ws.entities(type).map((e) => ({ ...idsOut(e.fields), id: wire.hex(e.id), seq: at(type, e.id) }) as Json);
     const debts = rec("debt");
     const settles = rec("settle");
@@ -3247,7 +3318,19 @@ export class Engine {
   // The wide view, over and under, and trends, for a range of budget months (round 2: 2b, 7a): each head's months as the
   // Budget works them out, by group, in its own currency and in the main one (7a; 5a, PR 1). A head shows only for the
   // months it existed (6a, PR 1). Nothing is stored.
+  // Kept per range until anything changes, as budget() is: the pivot and exports ask for it again (review C.4.3).
   async analytics(hex: string, range: string | null = null, today = localDay()): Promise<Json> {
+    await this.open(hex);
+    const key = `${today}|${range}|${[...this.workspaces].map(([h, w]) => `${h}:${w.version}:${w.appliedSeq}`).join(",")}`;
+    const kept = this.analyticsKept.get(hex);
+    if (kept?.key === key) return kept.value;
+    const value = this.workAnalytics(hex, range, today);
+    this.analyticsKept.set(hex, { key, value });
+    value.catch(() => this.analyticsKept.delete(hex));
+    return value;
+  }
+
+  private async workAnalytics(hex: string, range: string | null, today: string): Promise<Json> {
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
     const models = this.modelsIn(ws);
@@ -3325,16 +3408,18 @@ export class Engine {
     const out = new Map<string, { n: number; missing: number }>();
     const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
     const countsIn = this.countsIn(ws, b, day);
+    const fromOf = this.headFrom(ws);
+    if (!(b.heads as Json[]).some((h) => h.currency !== main)) return out; // all in the main currency: nothing to work out
     for (const e of ws.liveEntries()) {
       if (!["spend", "refund", "emi"].includes(e.type)) continue;
       for (const [hb, n] of headEffects(e.type, e.fields)) {
         const h0 = wire.hex(hb);
         if (!heads.has(h0)) continue;
-        const at = flowMonth(e.fields.date as string, monthStart(ws.entity("head", hb)?.fields.from as string, day), day);
         const hid = countsIn(h0, e.fields.date as string);
         const h = heads.get(hid);
-        if (!h || h.currency === main) continue;
-        const acct = e.fields.account ? ws.entity("account", e.fields.account as Bytes)?.fields.currency : undefined;
+        if (!h || h.currency === main) continue; // before any lookup (review C.4.3)
+        const at = flowMonth(e.fields.date as string, monthStart(fromOf(h0), day), day);
+        const acct = e.fields.account ? this.accountCurrency(ws, e.fields.account as Bytes) : undefined;
         const v = e.type !== "emi" && acct ? inMain(acct, main, e.fields.amount as number, e.fields.amount_main) : 0;
         const k = `${hid}|${monthName(at, day)}`;
         const x = out.get(k) ?? { n: 0, missing: 0 };
@@ -3355,7 +3440,7 @@ export class Engine {
     if (!h || !m) throw new Error("That month isn't there any more");
     const day = monthDayOf(this.wsFields(ws));
     const first = monthStart(ws.entity("head", wire.fromHex(headId))!.fields.from as string, day);
-    const entries = (await this.headEntries(hex, headId, today)).filter((e) => e.type !== "move" && monthName(flowMonth(e.date, first, day), day) === name);
+    const entries = await this.headRows(hex, headId, today, (type, x) => type !== "move" && monthName(flowMonth(x.date as string, first, day), day) === name);
     return {
       head: { id: h.id, name: h.name, kind: h.kind, currency: h.currency, minor: h.minor }, name, start: m.start,
       given: m.given, movedIn: m.movedIn, movedOut: m.movedOut, carried: m.carried, spent: m.spent, refunded: m.refunded, handed: m.handed ?? 0,
@@ -3447,6 +3532,7 @@ export class Engine {
     const creators = new Map(["spend", "refund", "emi", "income", "transfer"].map((t) => [t, ws.creators(t)]));
     const ctx = ws.context();
     const tagOf = (e: wire.Fields) => (e.tags ?? []) as string[];
+    const owners = new Map<string, string>(); // each account's owner, looked up once (review C.4.3)
     const facts: Fact[] = [];
     const seen = new Set<string>(); // the currencies counted, before any are added up in the main one
     let missing = 0;
@@ -3483,7 +3569,7 @@ export class Engine {
         const head = x.head ? countsIn(wire.hex(x.head as Bytes), x.date as string) : undefined;
         const accounts = (e.type === "transfer" ? [x.from, x.to] : [x.account]).map((y) => wire.hex(y as Bytes));
         if ((q.head && head !== q.head) || (q.group && groupOf(head) !== q.group) || (q.account && !accounts.includes(q.account)) || (q.tag && !tagOf(x).includes(q.tag))) continue;
-        const owner = (a: string) => (ctx.member(wire.fromHex(a)) ? wire.hex(ctx.member(wire.fromHex(a))!.owner) : "home");
+        const owner = (a: string) => owners.get(a) ?? (owners.set(a, ((m) => (m ? wire.hex(m.owner) : "home"))(ctx.member(wire.fromHex(a)))), owners.get(a)!);
         const rows = rowsBy === "group" ? [groupOf(head)] : rowsBy === "head" ? [head ?? ""] : rowsBy === "account" ? accounts
           : rowsBy === "recorded" ? [wire.hex(creators.get(e.type)?.get(wire.hex(e.id))?.author ?? new Uint8Array())]
           : rowsBy === "whose" ? (e.type === "income" ? [wire.hex(x.whose as Bytes)] : accounts.map(owner))
@@ -3603,6 +3689,11 @@ export class Engine {
       tables: tables.map((t) => ({ name: t.name, about: TABLE_ABOUT[t.name] ?? "", columns: t.columns.map((c) => ({ name: c, type: TABLE_TYPES[c] ?? "text", about: columnAbout(t.name, c), samples: samples(t, c) })) })),
       snippets: this.snippetsOf(ws), console: rules.may(ws.state, this.userHex, "console", "create"),
     };
+  }
+
+  // The snippets alone, after one's saved: not the whole copy again (review C.4.9).
+  async snippets(hex: string): Promise<Json[]> {
+    return this.snippetsOf(await this.open(hex));
   }
 
   private snippetsOf(ws: Workspace): Json[] {
@@ -3758,11 +3849,17 @@ export class Engine {
   // A database file of the plain tables, made in memory (1a; part 4's console copy too).
   private tablesFile(tables: Table[]): Uint8Array {
     return this.storage.fileOf((db) => {
+      db.exec("begin"); // one transaction, and one statement per table, not per row (review C.4.9)
       for (const t of tables) {
         db.exec(createSql(t));
-        const sql = `insert into "${t.name}" values (${t.columns.map(() => "?").join(",")})`;
-        for (const r of t.rows) db.exec({ sql, bind: r });
+        const st = db.prepare(`insert into "${t.name}" values (${t.columns.map(() => "?").join(",")})`);
+        try {
+          for (const r of t.rows) st.bind(r as never).stepReset();
+        } finally {
+          st.finalize();
+        }
       }
+      db.exec("commit");
     });
   }
 
@@ -3772,7 +3869,8 @@ export class Engine {
     const ps = this.personalHex();
     if (!ps) return;
     const p = await this.open(ps);
-    const mine = ((p.entity("workspace", p.id)?.fields.my_exports ?? []) as wire.Fields[]).slice(-399);
+    // Only each workspace's latest is read, so it replaces the one before: the list stays small (review C.4.13).
+    const mine = ((p.entity("workspace", p.id)?.fields.my_exports ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, ws.id)).slice(-399);
     await this.write(ps, "workspace", p.id, p.existing("workspace", p.id).exists ? "update" : "create", { my_exports: [...mine, { workspace: ws.id, kind, day: today }] });
   }
 
@@ -4025,6 +4123,9 @@ export class Engine {
   // Kept until any open workspace's records or outbox move, so the screen, its question and its stickers share one (review
   // C.4.2). Callers in the page get copies, by message.
   private budgets = new Map<string, { key: string; value: Promise<Json> }>();
+  private flowsKept = new WeakMap<Workspace, { v: number; flows: Map<string, Flow[]> }>();
+  private accountsKept = new Map<string, { ws: Workspace; key: string; value: Json[] }>();
+  private analyticsKept = new Map<string, { key: string; value: Promise<Json> }>(); // the last range asked for, per workspace
   async budget(hex: string, today = localDay()): Promise<Json> {
     await this.open(hex);
     const key = `${today}|${[...this.workspaces].map(([h, w]) => `${h}:${w.version}:${w.appliedSeq}`).join(",")}`;
@@ -4316,7 +4417,16 @@ export class Engine {
   }
 
   // What each live spend, refund and move adds to its heads, on its date, by head.
+  // Kept until anything changes: a household's budget asked for it three times (review C.4.14). Read, never changed.
   private headFlows(ws: Workspace): Map<string, Flow[]> {
+    const kept = this.flowsKept.get(ws);
+    if (kept?.v === ws.version) return kept.flows;
+    const flows = this.workFlows(ws);
+    this.flowsKept.set(ws, { v: ws.version, flows });
+    return flows;
+  }
+
+  private workFlows(ws: Workspace): Map<string, Flow[]> {
     const flows = new Map<string, Flow[]>();
     for (const e of [...ws.liveEntries(), ...ws.entities("move").map((m) => ({ type: "move", ...m }))]) {
       for (const [h, n] of headEffects(e.type, e.fields)) {
@@ -4354,10 +4464,16 @@ export class Engine {
 
   // A budget head's spends, refunds and moves, newest first by their own date, with what each added to it.
   // Those dated after a head stopped count in the first head that took over, and say where they were (3a, PR 2).
-  async headEntries(hex: string, headId: string, today = localDay()): Promise<Json[]> {
+  headEntries(hex: string, headId: string, today = localDay()): Promise<Json[]> {
+    return this.headRows(hex, headId, today);
+  }
+
+  // keep: which entries to make rows of, judged on their fields first, so a month's rows don't cost the head's (review C.4.4).
+  private async headRows(hex: string, headId: string, today: string, keep: (type: string, x: wire.Fields) => boolean = () => true): Promise<Json[]> {
     const ws = await this.open(hex);
     const countsIn = this.countsIn(ws, await this.budget(hex, today), monthDayOf(this.wsFields(ws)));
     const rows = [...ws.liveEntries(), ...ws.entities("move").map((m) => ({ type: "move", ...m }))]
+      .filter((e) => keep(e.type, e.fields))
       .flatMap((e): Json[] => headEffects(e.type, e.fields).filter(([h]) => countsIn(wire.hex(h), e.fields.date as string) === headId).map(([h, n]) => ({
         ...this.entryJson(ws, e.type, e.id), moved: n, ...(wire.hex(h) !== headId ? { wasHead: ws.entity("head", h)?.fields.name ?? null } : {}),
       })))
@@ -4398,10 +4514,26 @@ export class Engine {
     const lastUnder = new Map<string, Map<string, number>>();
     const madeLive: { id: string; fields: wire.Fields }[] = []; // models so far, as each month read them then
     let models: Model[] = [];
+    // Each head's flows summed by month and kind, kept up to date entry by entry: headMonths adds them up the same way,
+    // so a change costs a pass over months, not over every entry (review C.4.2).
+    const ledger = new Map<string, Map<string, Flow>>();
+    const monthOf = new Map<string, string>();
+    const post = (h: string, list: Flow[], sign: 1 | -1) => {
+      let l = ledger.get(h);
+      if (!l) ledger.set(h, (l = new Map()));
+      for (const f of list) {
+        let m = monthOf.get(f.date);
+        if (m === undefined) monthOf.set(f.date, (m = monthStart(f.date, day)));
+        const k = `${m}|${f.type}|${f.type === "move" && f.n < 0 ? "-" : "+"}`; // a move's sign says in or out
+        const x = l.get(k);
+        if (x) x.n += sign * f.n;
+        else l.set(k, { date: m, type: f.type, n: sign * f.n });
+      }
+    };
     const under = (h: string) => { // the months a head ends below zero, each month's money counted, those ahead too
       const def = now.get(`head:${h}`);
       if (!def?.from) return new Map<string, number>();
-      const ms = headMonths(headWithModels(def, h, models) as unknown as HeadDef, [...(flows.get(h)?.values() ?? [])].flat(), day, today, true);
+      const ms = headMonths(headWithModels(def, h, models) as unknown as HeadDef, [...(ledger.get(h)?.values() ?? [])], day, today, true);
       return new Map(ms.filter((m) => m.left < 0).map((m) => [m.start, -m.left]));
     };
     for (const c of [...sentRows, ...unsentRows] as Json[]) {
@@ -4441,7 +4573,10 @@ export class Engine {
         const prior = lastUnder.get(h) ?? under(h);
         const mine = flows.get(h) ?? new Map<string, Flow[]>();
         const add = c.action === "delete" ? [] : headEffects(type, after).filter(([x]) => wire.hex(x) === h);
-        mine.set(key, add.map(([, n]) => ({ date: after.date as string, type, n })));
+        const list = add.map(([, n]) => ({ date: after.date as string, type, n }));
+        post(h, mine.get(key) ?? [], -1);
+        post(h, list, 1);
+        mine.set(key, list);
         flows.set(h, mine);
         const next = under(h);
         lastUnder.set(h, next);
@@ -4481,11 +4616,18 @@ export class Engine {
       Object.assign(r, { now: idsOut(now.get(r.key)!), gone: gone.has(r.key), addedBy: made.get(r.key)?.by ?? null, addedAt: made.get(r.key)?.at ?? null });
     }
     // Recurring (10a): an entry a rule made says so, and a rule's own rows name it.
-    const ruleRec = (id: string) => ws.entity("rule", wire.fromHex(id));
+    const summaries = new Map<string, Json | null>(); // once per rule, not per row (review C.4.7)
+    const summary = (id: string): Json | null => {
+      if (!summaries.has(id)) {
+        const rec = ws.entity("rule", wire.fromHex(id));
+        summaries.set(id, rec ? this.ruleSummary(ws, wire.fromHex(id), rec.fields) : null);
+      }
+      return summaries.get(id)!;
+    };
     for (const r of rows) {
       const rid = r.type === "rule" ? r.id : typeof r.fields?.rule === "string" && ENTRY_TYPES.includes(r.type) ? r.fields.rule : null;
-      const rec = rid && ruleRec(rid);
-      if (rec) r.repeat = this.ruleSummary(ws, wire.fromHex(rid), rec.fields);
+      const s = rid && summary(rid);
+      if (s) r.repeat = s;
     }
     for (const r of ws.db.selectObjects("select seq, body from control order by seq")) {
       const b = wire.decode(r.body as Bytes);

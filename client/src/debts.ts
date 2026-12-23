@@ -25,7 +25,7 @@ export function netDebts(debts: DebtRec[], settles: SettleRec[]): Pair[] {
   };
   type Ev = { date: string; seq: number; id: string; owes: string; to: string; amount: number; debt: boolean };
   const evs = new Map<Pair, Ev[]>();
-  const add = (p: Pair, e: Ev) => evs.set(p, [...(evs.get(p) ?? []), e]);
+  const add = (p: Pair, e: Ev) => (evs.get(p) ?? evs.set(p, []).get(p)!).push(e); // no copy per add (review C.4.14)
   for (const d of debts) {
     const p = pairOf(d.paid_by, d.paid_for, d.currency);
     p.debts.push(d);

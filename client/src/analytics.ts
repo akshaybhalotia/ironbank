@@ -107,8 +107,13 @@ export interface PivotTable { currency: string; rows: PivotRow[]; foot: { cells:
 // totals, however many rows it's under (6a: two tags, the total once).
 export function pivotTables(facts: Fact[], cols: string[], last = false): PivotTable[] {
   const at = new Map(cols.map((c, i) => [c, i]));
-  const by = new Map<string, Fact[]>();
-  for (const x of facts) if (at.has(x.col)) by.set(x.currency, [...(by.get(x.currency) ?? []), x]);
+  const by = new Map<string, Fact[]>(); // grouped once, by currency, row and column: no rescans (review C.4.11)
+  for (const x of facts) if (at.has(x.col)) (by.get(x.currency) ?? by.set(x.currency, []).get(x.currency)!).push(x);
+  const byCol = (xs: Fact[]) => {
+    const m = new Map<string, Fact[]>();
+    for (const x of xs) (m.get(x.col) ?? m.set(x.col, []).get(x.col)!).push(x);
+    return m;
+  };
   return [...by].map(([currency, list]) => {
     const sum = (xs: Fact[]): number | null => {
       if (!xs.length) return null;
@@ -117,11 +122,13 @@ export function pivotTables(facts: Fact[], cols: string[], last = false): PivotT
       for (const x of xs) if (!latest.has(x.src!) || latest.get(x.src!)!.month! < x.month!) latest.set(x.src!, x);
       return [...latest.values()].reduce((t, x) => t + x.n, 0);
     };
-    const keys = [...new Set(list.flatMap((x) => [...new Set(x.rows)]))];
-    const rows = keys.map((key): PivotRow => {
-      const mine = list.filter((x) => x.rows.includes(key));
-      return { key, cells: cols.map((c) => sum(mine.filter((x) => x.col === c))), total: sum(mine) };
+    const byRow = new Map<string, Fact[]>();
+    for (const x of list) for (const key of new Set(x.rows)) (byRow.get(key) ?? byRow.set(key, []).get(key)!).push(x);
+    const rows = [...byRow].map(([key, mine]): PivotRow => {
+      const cells = byCol(mine);
+      return { key, cells: cols.map((c) => sum(cells.get(c) ?? [])), total: sum(mine) };
     });
-    return { currency, rows, foot: { cells: cols.map((c) => sum(list.filter((x) => x.col === c))), total: sum(list) } };
+    const foot = byCol(list);
+    return { currency, rows, foot: { cells: cols.map((c) => sum(foot.get(c) ?? [])), total: sum(list) } };
   });
 }
