@@ -430,7 +430,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 - **Roles are sets of scopes.** A scope is an entity type and an action, for example `spend:edit`.
 - **The server enforces scopes** on every data change, using the readable envelope.
 - **Devices enforce them as well,** reading the author's role from the control entries before that change in the log. That's the check the server can't fake.
-- **The presets:** `viewer` writes nothing; `spender` may create, update and delete `spend`, `refund`, `transfer` and, since 2026-12-19, `emi`, and since 2026-12-20 create `import` and create and update `columns`, and since 2026-12-23 create, update and delete `view`; `earner` may do everything (`*`), including undoing an import (`import:update`).
+- **The presets:** `viewer` writes nothing but, since content rules version 25, `export:create`, the note that they made an export; `spender` may create, update and delete `spend`, `refund`, `transfer` and, since 2026-12-19, `emi`, and since 2026-12-20 create `import` and create and update `columns`, and since 2026-12-23 create, update and delete `view` and create `export`; `earner` may do everything (`*`), including undoing an import (`import:update`).
 - **Custom role names are content,** so they're encrypted. Their scope lists are readable, because the server needs them.
 - **Display names:** each member sets their own, in each workspace, as a `profile` entity whose ID is their user ID. Every member may create and update their own, viewers included, and nobody else may, earners included; nobody deletes one. The server and devices both enforce this, as part of rule 2. Devices show the username the server reports only as a fallback, labelled as such, because the server could relabel usernames.
 
@@ -599,6 +599,12 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **A transfer's `amount_main`:** required when neither side is in the main currency, and otherwise absent or 0. Checked as a spend's is, on `from`, `to` and `amount_main`.
 - **An import's `columns`** may name a `tags` column.
 - **`view`:** `name` (1–60 characters), `path` (the page: `/`, `/analytics/wide`, `/analytics/over`, `/analytics/pivot`, `/analytics/trends` or `/analytics/trends/` and an ID), `query` (its settings, the page's query string, up to 2,000 characters), `who` (`me`, `all`, `roles` or `members`), `roles` (up to 50 presets or custom roles' IDs, only with `roles`), `members` (up to 200 members' user IDs, only with `members`: `not_member`), and `made_by`, the author's user ID (`bad_field`), fixed. Its maker changes or deletes it; any earner one shared with others; nobody else (`not_allowed`). Every member's device holds every view, and shows each to those it names.
+
+**Content rules version 25 (2026-12-23)** adds exports and the monthly reminder, step 6's third part. Every preset gains `export:create`, viewers too, on the server and every device.
+
+- **`export`:** `kind` (`csv`, `json` or `db`), `day` (`YYYY-MM-DD`) and `made_by`, the author's user ID (`bad_field`), all fixed; never deleted. Written when someone exports the whole workspace on their device; the file itself never leaves it. One made on or after a month's first day ends that month's reminder for every earner.
+- **On your personal workspace's record** (only there: `bad_field`): `my_exports`, up to 400 of {`workspace`, `kind`, `day`}, your own exports of any workspace, newest last; `export_remind`, up to 1,000 of {`workspace`, and `until` (a time in milliseconds) or `off`: true}, each workspace once; `my_auto_export`, up to 1,000 of {`workspace`, `every`, `to`}, each workspace once. `remind_off` may hold `export`, which turns the reminder off for every workspace.
+- **On a workspace's record:** `auto_export`, {`every`: `off`, `week` or `month`; `to`: `download`, `folder` or `bucket`}, kept for automated exports in a later version; nothing runs them yet.
 
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
