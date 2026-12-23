@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Faster, from the fourth review:** saving no longer waits for recurring entries and reminders to be topped up; the Log with a long history and a last-working-day month (a head with 1,000 spends went from about 3 s to 0.15 s); Analytics, pivots, Notifications, the SQL console's snippets and the account list do less work each time.
   - **Security and fixes, from a fourth external review:**
     - the SQL console no longer hangs on an unclosed `/*`;
     - your own devices get past a username's sign-in limit only by proving they hold their key;
