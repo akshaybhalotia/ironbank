@@ -1948,7 +1948,7 @@ test("exports and the monthly reminder (step 6, part 3): the files, recorded, th
   const text = new TextDecoder().decode(zipped.bytes);
   assert.equal(text.slice(0, 2), "PK");
   for (const f of ["entries.csv", "accounts.csv", "heads.csv", "months.csv", "import.csv"]) assert.ok(text.includes(f), f);
-  assert.match(text, /spend,2026-11-10,Savings,1250\.50,INR,,,,Groceries,,INR,,,'=SUM\(A1\),guests;diwali,/, "names and decimals; a formula kept from running");
+  assert.match(text, /spend,2026-11-10,Savings,1250\.50,INR,,,,Groceries,,INR,,,,'=SUM\(A1\),guests;diwali,/, "names and decimals; a formula kept from running");
   assert.match(text, /2026-11-10,-1250\.50,'=SUM\(A1\),spend,Groceries,Savings,guests;diwali/, "Import's template (3b)");
   await e.syncAll();
   const status = await e.exportStatus(ws, today);
@@ -1956,7 +1956,7 @@ test("exports and the monthly reminder (step 6, part 3): the files, recorded, th
   assert.equal((await exports()).find((r: any) => r.when.startsWith("snooze")), undefined, "done this month: the snooze withdrawn");
 
   const json = JSON.parse(new TextDecoder().decode((await e.exportData(ws, "json", today)).bytes));
-  assert.deepEqual([json.rules, json.records.spend.length, json.records.spend[0].tags], [25, 1, ["guests", "diwali"]]);
+  assert.deepEqual([json.rules, json.records.spend.length, json.records.spend[0].tags], [26, 1, ["guests", "diwali"]]);
   assert.ok(json.history.some((c: any) => c.type === "spend" && c.action === "create" && c.fields.account === bank), "the history, IDs as hex (4b)");
   const db = await e.exportData(ws, "db", today);
   assert.equal(new TextDecoder().decode(db.bytes.slice(0, 15)), "SQLite format 3");
@@ -1971,4 +1971,48 @@ test("exports and the monthly reminder (step 6, part 3): the files, recorded, th
   assert.deepEqual(await exports(), [], "the switch in Settings' Reminders (8a)");
   await e.setAutoExport(ws, { every: "month", to: "folder" }, true);
   assert.deepEqual((await e.exportStatus(ws, today)).myAuto, { every: "month", to: "folder" });
+});
+
+test("the SQL console (step 6, part 4): a read-only copy in minor units with currencies and changes, snippets, a saved query with its variables", opts, async () => {
+  const { device } = await signedUp("earner");
+  const e = device.engine;
+  const ws = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id;
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const bank = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 100000000, opened: "2026-11-01" });
+  await e.addAccount(ws, { name: "Yen", type: "cash", currency: "JPY", opening: 5000, opened: "2026-11-01" });
+  const food = await e.addGroup(ws, "Food", "red");
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 1200000, from: "2026-11-01" });
+  await e.addEntry(ws, "spend", { account: bank, head: groceries, amount: 125050, date: "2026-11-10", tags: ["diwali"] });
+  await e.syncAll();
+
+  const c = await e.consoleCopy(ws);
+  assert.equal(c.console, true, "an earner has the console (2a)");
+  assert.deepEqual(c.tables.map((t: any) => t.name), ["entries", "accounts", "heads", "months", "groups", "entry_tags", "members", "currencies", "changes"]);
+  assert.deepEqual(c.tables.find((t: any) => t.name === "currencies")!.columns.map((x: any) => [x.name, x.type]), [["currency", "text"], ["minor", "integer"]]);
+  for (const t of c.tables) {
+    assert.ok(t.about, `${t.name} says what it holds`);
+    for (const col of t.columns) assert.ok(col.about, `${t.name}.${col.name} says what it holds`);
+  }
+  assert.deepEqual(c.tables.find((t: any) => t.name === "accounts")!.columns.find((x: any) => x.name === "name")!.samples, ["Savings", "Yen"], "a few of its values");
+  const { default: init } = await import("@sqlite.org/sqlite-wasm");
+  const { openCopy, runQuery } = await import("../src/sqlcopy.ts");
+  const s = await init();
+  const db = openCopy(s, c.bytes);
+  const q = (sql: string) => runQuery(s, db, sql, []).rows;
+  assert.deepEqual(q("select kind, amount, currency, minor, main_currency from entries"), [["spend", 125050, "INR", 2, null]], "minor units, exact (1a)");
+  assert.deepEqual(q("select currency, minor from currencies order by currency"), [["INR", 2], ["JPY", 0]]);
+  assert.deepEqual(q("select name, opening from accounts order by name"), [["Savings", 100000000], ["Yen", 5000]]);
+  assert.ok((q("select count(*) from changes where kind = 'spend' and action = 'create'")[0][0] as number) === 1, "the history of changes (9b)");
+  db.close();
+
+  const snip = await e.saveSnippet(ws, null, "spends", "kind = 'spend'");
+  await assert.rejects(e.saveSnippet(ws, null, "spends", "1"), /a snippet with that name/);
+  await e.saveSnippet(ws, snip, "spends", "kind = 'spend' and amount > 0");
+  assert.deepEqual((await e.consoleCopy(ws)).snippets.map((x: any) => [x.name, x.sql]), [["spends", "kind = 'spend' and amount > 0"]]);
+  const id = await e.saveView(ws, null, { name: "Since", path: "/analytics/sql", query: "select * from entries where {{snippet: spends}} and date >= {{from}}", who: "all", vars: [{ name: "from", type: "date", default: "2026-11-01" }] });
+  const v = (await e.views(ws)).find((x: any) => x.id === id)!;
+  assert.deepEqual([v.path, v.vars, v.may], ["/analytics/sql", [{ name: "from", type: "date", default: "2026-11-01" }], true]);
+  await e.deleteSnippet(ws, snip);
+  assert.deepEqual((await e.consoleCopy(ws)).snippets, []);
 });

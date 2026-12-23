@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { crc32, csv, decimal, fileName, slug, zip } from "../src/exports.ts";
+import { asDecimals, createSql, crc32, csv, decimal, fileName, slug, zip } from "../src/exports.ts";
 
 test("amounts as decimals, from the smallest unit", () => {
   assert.equal(decimal(123450, 2), "1234.50");
@@ -40,4 +40,13 @@ test("a stored zip: CRC-32, headers, each file's bytes and the directory", () =>
   assert.equal(v.getUint32(dirAt, true), 0x02014b50);
   assert.equal(v.getUint16(dirAt + 12, true) >> 0, 0, "no time");
   assert.equal(v.getUint16(dirAt + 14, true), ((2026 - 1980) << 9) | (12 << 5) | 23, "the day");
+});
+
+test("the tables in minor units (part 4, 1a); CSV's decimals by each amount's own currency, without minor", () => {
+  const t = { name: "entries", columns: ["amount", "currency", "minor", "head_amount", "head_currency", "main_amount", "main_currency", "note"],
+    rows: [[125050, "INR", 2, 1500, "USD", null, null, "x"], [500, "JPY", 0, null, null, 41500, "INR", "y"]] };
+  assert.equal(createSql(t), 'create table "entries" ("amount" integer, "currency" text, "minor" integer, "head_amount" integer, "head_currency" text, "main_amount" integer, "main_currency" text, "note" text)');
+  const minor = (c: string) => (c === "JPY" ? 0 : 2);
+  assert.deepEqual(asDecimals(t, minor), { name: "entries", columns: ["amount", "currency", "head_amount", "head_currency", "main_amount", "main_currency", "note"],
+    rows: [["1250.50", "INR", "15.00", "USD", null, null, "x"], ["500", "JPY", null, null, "415.00", "INR", "y"]] });
 });

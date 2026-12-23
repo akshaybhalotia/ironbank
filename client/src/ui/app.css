@@ -48,3 +48,26 @@ details.filters summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
 .viewbar .ph-i { min-width: 44px; padding-inline: 14px; }
 .lap-i { display: none; }
 @media (min-width: 900px) { .lap-i { display: inline-flex; } .viewbar .ph-i { display: none; } }
+
+/* The SQL console (step 6, part 4): the box and the result, with the tables and snippets beside them, as Metabase's. */
+.sql-grid { display: grid; grid-template-columns: minmax(0, 1fr) 260px; gap: 20px; align-items: start; }
+.sql-editor { border: 1px solid var(--line); border-radius: var(--r-group); background: var(--sheet); min-height: 180px; overflow: hidden; }
+.sql, .sql-text { font-family: var(--mono); }
+.sql-text { width: 100%; resize: vertical; }
+.sql-vars .field select { margin-left: 8px; }
+.sql-acts .meta { color: var(--ink-2); font-size: 13px; }
+.sql-count { color: var(--ink-2); font-size: 13px; margin: 12px 0 6px; }
+.sql-result { max-height: 60vh; overflow: auto; }
+.sql-result td, .sql-result th { font-family: var(--mono); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.numbers.wide.sql-result td, .numbers.wide.sql-result th { text-align: right; font-family: var(--mono); }
+.numbers.wide.sql-result td.text, .numbers.wide.sql-result th.text { text-align: left; }
+.sql-side { border-left: 1px solid var(--rule); padding-left: 16px; font-size: 14px; }
+.sql-side details summary { cursor: pointer; padding: 2px 0; }
+.sql-cols, .sql-snips { list-style: none; margin: 4px 0 8px 14px; padding: 0; }
+.sql-side .meta { color: var(--ink-2); font-size: 12px; }
+.sql-cols li { margin-bottom: 6px; }
+.sql-side .link { text-align: left; }
+.sql-about, .sql-eg { display: block; color: var(--ink-2); font-size: 12px; line-height: 1.35; }
+.sql-eg { font-family: var(--mono); overflow-wrap: anywhere; }
+.sql { background: var(--paper); padding: 12px 14px; border-radius: var(--r-group); white-space: pre-wrap; font-size: 13px; line-height: 1.5; }
+.sql-shown summary { cursor: pointer; color: var(--ink-2); margin-top: 16px; }

@@ -2052,3 +2052,88 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
   await page.goto("/settings/backups");
   await expect(page.locator(".kv", { hasText: "Export reminder" })).toContainText("Snoozed until");
 });
+
+test("the SQL console: a query on the copy, a change refused, a variable and a snippet, saved for everyone, and on a phone only its result", async ({ profile, browserName }) => {
+  const context = await profile();
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `console-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByText("Savings", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Salary account");
+  await dialog.getByLabel("Balance on the day you start").fill("50,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+
+  await page.goto("/analytics");
+  await page.getByRole("link", { name: /^SQL console/ }).click();
+  await expect(page.getByText(/A read-only copy of .*, made just now/)).toBeVisible();
+  const box = page.locator(".sql-editor .cm-content");
+  await expect(box).toBeVisible();
+  await expect(page.locator(".sql-editor .cm-editor")).toHaveCSS("display", "flex"); // its styles got past the CSP
+  await box.click();
+  await page.keyboard.type("select name, balance / 100 as rupees from accounts");
+  await page.keyboard.press("ControlOrMeta+Enter");
+  await expect(page.getByText("1 row, in")).toBeVisible();
+  await expect(page.getByRole("region", { name: "The result" })).toContainText("Salary account");
+  await expect(page.getByRole("region", { name: "The result" })).toContainText("50000");
+  await page.locator(".sql-side summary", { hasText: "accounts" }).click();
+  await expect(page.locator(".sql-side")).toContainText("Whole minor units: 123450 in INR (minor 2) is ₹1,234.50");
+  await expect(page.locator(".sql-side")).toContainText("e.g. Salary account");
+  await page.getByRole("button", { name: "The 20 biggest spends" }).click();
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByText("0 rows, in")).toBeVisible();
+
+  await box.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("delete from entries");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Only reading here");
+  await box.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("select 1; select 2");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("One statement at a time");
+
+  await page.getByRole("button", { name: "New snippet" }).click();
+  await dialog.getByLabel("Name").fill("rich");
+  await dialog.getByLabel("SQL").fill("balance >= {{min}}");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await box.click();
+  await page.keyboard.press("ControlOrMeta+a");
+  await page.keyboard.type("select name from accounts where {{snippet: rich}}");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByRole("alert")).toContainText("Fill in min");
+  await page.getByLabel("min's type").selectOption("number");
+  await page.getByLabel("min", { exact: true }).fill("100000000");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByText("0 rows, in")).toBeVisible();
+  await page.getByLabel("min", { exact: true }).fill("1000");
+  await page.getByRole("button", { name: "Run", exact: true }).click();
+  await expect(page.getByText("1 row, in")).toBeVisible();
+
+  await page.getByRole("button", { name: "Save as a view" }).click();
+  await dialog.getByLabel("Name").fill("Rich accounts");
+  await dialog.getByText("Everyone", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(page.getByRole("heading", { name: "Rich accounts" })).toBeVisible();
+  expect(page.url()).toMatch(/\/analytics\/sql\?view=[0-9a-f]{32}$/);
+  await page.goto("/analytics");
+  await expect(page.getByRole("link", { name: /Rich accounts.*A query/ })).toBeVisible();
+
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("link", { name: /Rich accounts/ }).click();
+  await expect(page.getByText("Made with SQL by you")).toBeVisible();
+  await expect(page.locator(".cm-content")).toHaveCount(0);
+  await expect(page.getByRole("region", { name: "The result" })).toContainText("Salary account");
+  await page.getByText("Show the SQL").click();
+  await expect(page.locator("pre.sql")).toHaveText("select name from accounts where {{snippet: rich}}");
+});

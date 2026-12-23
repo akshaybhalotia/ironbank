@@ -93,6 +93,7 @@ export function may(state: State, userId: string, entityType: string, action: st
   if (entityType === "rule" || entityType === "due") return s.has("*") || REPEATS.some((k) => s.has(`${k}:create`));
   if (entityType === "statement") return s.has("*") || s.has("transfer:create"); // version 19: whoever may pay the card (5b)
   if (MODELS.includes(entityType)) return s.has("*") || s.has("head:update"); // version 20: drafts and models, for earners
+  if (entityType === "snippet") return s.has("*") || s.has("console:create"); // version 26: for whoever has the console
   return s.has("*") || s.has(`${entityType}:${action === "restore" ? "create" : action}`); // whoever may add it may restore it
 }
 

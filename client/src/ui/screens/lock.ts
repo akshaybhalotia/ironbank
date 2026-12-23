@@ -34,6 +34,7 @@ export function watchLock(app: App): void {
     if (document.hidden) hiddenAt = Date.now();
     else if (lock && hiddenAt && Date.now() - hiddenAt > lock.after * 60000) {
       app.locked = true;
+      app.letGo(true);
       app.requestUpdate();
     }
   });

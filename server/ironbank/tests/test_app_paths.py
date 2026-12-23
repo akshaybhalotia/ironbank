@@ -25,3 +25,19 @@ class AppPathTests(TestCase):
         self.assertTrue(self.client.get("/api/v1/setup").json()["landing"])
         with override_settings(LANDING_PAGE=False):
             self.assertFalse(self.client.get("/api/v1/setup").json()["landing"])
+
+    def test_the_sql_console_is_left_out_unless_turned_on(self):
+        from django.http import HttpResponse
+        from django.test import RequestFactory
+
+        from ironbank.middleware import LeaveOutConsole
+
+        served = LeaveOutConsole(lambda r: HttpResponse("file"))
+        get = RequestFactory().get
+        self.assertFalse(self.client.get("/api/v1/setup").json()["console"])
+        for path in ("/assets/console-ABCD1234.js", "/assets/console-ABCD1234.js.map"):
+            self.assertEqual(served(get(path)).status_code, 404, path)
+        self.assertEqual(served(get("/assets/app-ABCD1234.js")).status_code, 200, "the rest is served")
+        with override_settings(SQL_CONSOLE=True):
+            self.assertTrue(self.client.get("/api/v1/setup").json()["console"])
+            self.assertEqual(served(get("/assets/console-ABCD1234.js")).status_code, 200)

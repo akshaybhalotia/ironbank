@@ -1,6 +1,9 @@
+import re
 import time
 
+from django.conf import settings
 from django.contrib.auth import logout
+from django.http import HttpResponseNotFound
 from django.utils import timezone
 
 from .http import ApiError, error_response
@@ -43,3 +46,18 @@ class RenewSession:
             request.session["renewed_at"] = time.time()  # a modified session is saved with a fresh expiry
             Device.objects.filter(id=request.session.get("device_id"), user=user).update(last_seen_at=timezone.now())
         return response
+
+
+CONSOLE_FILE = re.compile(r"^/assets/console-[A-Z0-9]{8}\.js(\.map)?$")
+
+
+class LeaveOutConsole:
+    """An install without the SQL console (IRONBANK_SQL_CONSOLE) doesn't serve its file either."""
+
+    def __init__(self, get_response):
+        self.get_response = get_response
+
+    def __call__(self, request):
+        if not settings.SQL_CONSOLE and CONSOLE_FILE.match(request.path):
+            return HttpResponseNotFound()
+        return self.get_response(request)

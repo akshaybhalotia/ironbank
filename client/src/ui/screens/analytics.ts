@@ -1,6 +1,7 @@
 // Analytics (step 6, part 1): the wide view, over and under, and trends, for a range of budget months, by currency or
 // in the main one (round 1: 2a–7a, 17a; round 2: 1a–3a, 7a; PR 1: 1a–8a). Worked out on the device; nothing is stored.
 import { html, nothing, svg, type TemplateResult } from "lit";
+import { may } from "./entries.ts";
 import type { App } from "../app.ts";
 import { call, error, type Json, sentence } from "../util.ts";
 import { localDay, monthOf, monthWord } from "../words.ts";
@@ -111,7 +112,8 @@ export function analytics(app: App): TemplateResult {
       ${item("/analytics/over", "Over and under", "Monthly heads, month by month and by year")}
       ${item("/analytics/trends", "Trends", "Each head's spends against what it got")}
       ${item("/analytics/pivot", "Pivot", "Pick the rows, the columns and the figure")}
-      ${item("/analytics/tags", "Tags", "Every tag, and what's under it")}</div>
+      ${item("/analytics/tags", "Tags", "Every tag, and what's under it")}
+      ${app.hasConsole && may(app, "console") ? item("/analytics/sql", "SQL console", "Ask your own questions, in SQL") : nothing}</div>
     ${viewList(app, item)}`;
 }
 

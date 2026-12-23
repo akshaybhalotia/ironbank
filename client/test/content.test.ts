@@ -1282,3 +1282,37 @@ test("version 25: your exports, each workspace's reminder snoozed or off, and yo
   assert.equal(v3("workspace", "update", { auto_export: { every: "week", to: "bucket" } }, whole({ name: "Home", currency: "INR" }), ctx(), 25, WS), null, "the workspace's own");
   assert.equal(v3("workspace", "update", { auto_export: { every: "week" } }, whole({ name: "Home", currency: "INR" }), ctx(), 25, WS), "bad_field");
 });
+
+// --- version 26 (step 6, part 4): saved queries --------------------------------------------------------------------
+
+test("version 26: a saved query is a view of the console's page, saved and changed only with the console", () => {
+  const as = (who: Uint8Array, console = true, earner = false): Context => ({ ...ctx(), author: who, isEarner: () => earner, may: (_u, t) => console && t === "console" });
+  const q: Fields = { name: "Big spends", path: "/analytics/sql", query: "select * from entries where amount > 1000000", who: "all", made_by: ME };
+  assert.equal(v3("view", "create", q, none, as(ME)), null);
+  assert.equal(v3("view", "create", { ...q, query: "x".repeat(8000) }, none, as(ME)), null, "8,000 characters");
+  assert.equal(v3("view", "create", { ...q, query: "x".repeat(8001) }, none, as(ME)), "bad_field");
+  assert.equal(v3("view", "create", { ...q, path: "/analytics/pivot", query: "x".repeat(2001) }, none, as(ME)), "bad_field", "other views keep 2,000");
+  assert.equal(v3("view", "create", q, none, as(ME, false)), "not_allowed", "without the console");
+  assert.equal(v3("view", "create", q, none, as(ME), 25), "bad_field", "version 25 knows no console");
+  const shared = whole(q);
+  assert.equal(v3("view", "update", { query: "select 1" }, shared, as(PARTNER, true, true)), null, "any earner, a shared one");
+  assert.equal(v3("view", "update", { name: "Big" }, shared, as(ME, false)), "not_allowed", "its maker, the console taken away");
+  assert.equal(v3("view", "delete", {}, shared, as(ME, false)), null, "but they can delete it");
+  assert.equal(v3("view", "update", { path: "/analytics/sql", query: "select 1" }, whole({ ...q, path: "/analytics/wide", query: "" }), as(ME, false)), "not_allowed", "nor turn a view into one");
+});
+
+test("version 26: a saved query's variables, and SQL snippets", () => {
+  const as = (who: Uint8Array): Context => ({ ...ctx(), author: who });
+  const q: Fields = { name: "Spends since", path: "/analytics/sql", query: "select * from entries where date >= {{from}}", who: "me", made_by: ME, vars: [{ name: "from", type: "date", default: "2026-01-01" }] };
+  assert.equal(v3("view", "create", q, none, as(ME)), null);
+  assert.equal(v3("view", "create", { ...q, vars: [{ name: "From", type: "date" }] }, none, as(ME)), "bad_field", "lower-case names");
+  assert.equal(v3("view", "create", { ...q, vars: [{ name: "x", type: "list" }] }, none, as(ME)), "bad_field");
+  assert.equal(v3("view", "create", { ...q, vars: [{ name: "x", type: "text" }, { name: "x", type: "number" }] }, none, as(ME)), "bad_field", "each once");
+  assert.equal(v3("view", "create", { ...q, path: "/analytics/wide", query: "" }, none, as(ME)), "bad_field", "only a query has variables");
+  const s: Fields = { name: "Spends only", sql: "kind = 'spend'", made_by: ME };
+  assert.equal(v3("snippet", "create", s, none, as(ME)), null);
+  assert.equal(v3("snippet", "create", s, none, as(PARTNER)), "bad_field", "made by whoever writes it");
+  assert.equal(v3("snippet", "create", { ...s, sql: "" }, none, as(ME)), "bad_field");
+  assert.equal(v3("snippet", "update", { sql: "kind = 'refund'" }, whole(s), as(PARTNER)), null, "anyone with the console changes one");
+  assert.equal(v3("snippet", "create", s, none, as(ME), 25), "unknown_entity_type");
+});

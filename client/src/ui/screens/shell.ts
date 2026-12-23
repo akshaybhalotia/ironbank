@@ -20,6 +20,7 @@ import { asking, budget, headPage, question } from "./budget.ts";
 import { log } from "./log.ts";
 import { analytics, overUnder, trend, trends, wideView } from "./analytics.ts";
 import { pivot, tagList, tagPage } from "./pivot.ts";
+import { sqlConsole } from "./sqlpage.ts";
 import { reconcile } from "./reconcile.ts";
 import { history } from "./history.ts";
 import { repeating, rulePage } from "./repeat.ts";
@@ -47,6 +48,7 @@ const ROUTES: [RegExp, Screen][] = [
   [/^\/analytics\/trends\/[0-9a-f]{32}$/, { title: "Trends", render: trend }],
   [/^\/analytics\/pivot$/, { title: "Pivot", render: pivot }],
   [/^\/analytics\/tags$/, { title: "Tags", render: tagList }],
+  [/^\/analytics\/sql$/, { title: "SQL console", render: sqlConsole }],
   [/^\/analytics\/tags\/[^/]+$/, { title: "Tag", render: tagPage }],
   [/^\/budget\/drafts$/, { title: "Drafts", render: draftsScreen }],
   [/^\/budget\/drafts\/[0-9a-f]{32}$/, { title: "Draft", render: draftScreen }],

@@ -7,7 +7,7 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
-import { ENTRY_TYPES, HOME_KIND, RESTORABLE, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_NONE, RULES_VERSION, SHARES, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
+import { ENTRY_TYPES, HOME_KIND, RESTORABLE, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_NONE, RULES_VERSION, SHARES, SQL_PATH, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
 import { dayText, debtText, modelText, paidFromText } from "./alerts.ts";
 import { allSquare, netDebts, type DebtRec, type SettleRec } from "./debts.ts";
 import { headHeld, into } from "./holdings.ts";
@@ -19,7 +19,8 @@ import { plan, type Loan } from "./loan.ts";
 import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
 import { fixedMonth, flowMonth, got, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, addMonths, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
 import { BUDGET_FIGURES, COLS, FIGURES, ROWS, colOf, monthsIn, pick, pivotTables, resolveRange, type Cell, type Fact, type MainCell } from "./analytics.ts";
-import { createSql, csv, decimal, fileName, TABLE_TYPES, zip, type Cell as ExportCell, type Table } from "./exports.ts";
+import { asDecimals, createSql, csv, decimal, fileName, TABLE_TYPES, zip, type Cell as ExportCell, type Table } from "./exports.ts";
+import { columnAbout, samples, TABLE_ABOUT, type ConsoleTable } from "./sqldocs.ts";
 import { headWithModels, modelAt, modelsOf, PLAN_KEYS, planAt, samePlan, workspaceWithModels, type Model } from "./models.ts";
 
 const { sodium } = wire;
@@ -3491,6 +3492,7 @@ export class Engine {
     const role = ws.state.members.get(me)?.role;
     const mayKeep = rules.may(ws.state, me, "view", "create");
     const earner = rules.isEarner(ws.state, me);
+    const sql = rules.may(ws.state, me, "console", "create");
     return ws.entities("view").map((v): Json | null => {
       const x = v.fields;
       const by = wire.hex(x.made_by as Bytes);
@@ -3501,13 +3503,14 @@ export class Engine {
       return {
         id: wire.hex(v.id), name: x.name, path: x.path, query: x.query, who: x.who, roles: x.roles ?? [], members: ((x.members ?? []) as Bytes[]).map(wire.hex),
         by, byName: mine ? "You" : ((ws.entity("profile", x.made_by as Bytes)?.fields.name as string) ?? "A member"), mine,
-        may: rules.may(ws.state, me, "view", "update") && (mine || earner), copy: mayKeep && !mine,
+        may: rules.may(ws.state, me, "view", "update") && (mine || earner) && (x.path !== SQL_PATH || sql), copy: mayKeep && !mine && (x.path !== SQL_PATH || sql),
+        vars: x.vars ?? [],
       };
     }).filter((v): v is Json => v !== null).sort((a, b) => Number(b.mine) - Number(a.mine) || (a.name as string).localeCompare(b.name));
   }
 
   // Saves a view, new (id null) or changed. Who sees it: "me", "all", "roles" (role ids) or "members" (user ids, hex).
-  async saveView(hex: string, id: string | null, v: { name: string; path: string; query: string; who: string; roles?: string[]; members?: string[] }): Promise<string> {
+  async saveView(hex: string, id: string | null, v: { name: string; path: string; query: string; who: string; roles?: string[]; members?: string[]; vars?: Json[] }): Promise<string> {
     this.needOnline();
     const ws = await this.ws(hex);
     const vid = id ? wire.fromHex(id) : f.newId();
@@ -3517,6 +3520,7 @@ export class Engine {
     const members = v.who === "members" ? (v.members ?? []).map(wire.fromHex) : [];
     if (roles.length || was?.roles) fields.roles = roles; // a field stays once set
     if (members.length || was?.members) fields.members = members;
+    if (v.path === SQL_PATH && (v.vars?.length || was?.vars)) fields.vars = (v.vars ?? []).map((x): wire.Fields => (x.default ? { name: x.name, type: x.type, default: x.default } : { name: x.name, type: x.type }));
     if (!id) fields.made_by = wire.fromHex(this.userHex);
     await this.write(hex, "view", vid, id ? "update" : "create", fields);
     return wire.hex(vid);
@@ -3527,10 +3531,46 @@ export class Engine {
     return this.write(hex, "view", wire.fromHex(id), "delete", {});
   }
 
+  // --- the SQL console (step 6, part 4; version 26) -------------------------------------------------------------------
+  // A read-only copy of what you can see, as the database export's tables (14a, 1a, 9b), handed to the console's own
+  // worker as bytes; it lives only in memory there (8a). Anyone who sees a saved query gets one to run it on (19a).
+
+  async consoleCopy(hex: string, today = localDay()): Promise<{ bytes: Uint8Array; made: number; tables: ConsoleTable[]; snippets: Json[]; console: boolean }> {
+    const ws = await this.open(hex);
+    const { tables } = await this.exportTables(hex, today);
+    return {
+      bytes: this.tablesFile(tables), made: Date.now(),
+      tables: tables.map((t) => ({ name: t.name, about: TABLE_ABOUT[t.name] ?? "", columns: t.columns.map((c) => ({ name: c, type: TABLE_TYPES[c] ?? "text", about: columnAbout(t.name, c), samples: samples(t, c) })) })),
+      snippets: this.snippetsOf(ws), console: rules.may(ws.state, this.userHex, "console", "create"),
+    };
+  }
+
+  private snippetsOf(ws: Workspace): Json[] {
+    return ws.entities("snippet").map((x) => ({ id: wire.hex(x.id), name: x.fields.name, sql: x.fields.sql, by: wire.hex(x.fields.made_by as Bytes) }))
+      .sort((a, b) => (a.name as string).localeCompare(b.name as string));
+  }
+
+  // A snippet, new (id null) or changed (12): for whoever has the console.
+  async saveSnippet(hex: string, id: string | null, name: string, sql: string): Promise<string> {
+    this.needOnline();
+    const ws = await this.ws(hex);
+    const n = name.trim();
+    if (ws.entities("snippet").some((x) => x.fields.name === n && wire.hex(x.id) !== id)) throw new Refused("There's a snippet with that name already.", "name_taken");
+    const sid = id ? wire.fromHex(id) : f.newId();
+    await this.write(hex, "snippet", sid, id ? "update" : "create", id ? { name: n, sql } : { name: n, sql, made_by: wire.fromHex(this.userHex) });
+    return wire.hex(sid);
+  }
+
+  deleteSnippet(hex: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "snippet", wire.fromHex(id), "delete", {});
+  }
+
   // --- exports (step 6, part 3; version 25) ---------------------------------------------------------------------------
   // Made on this device from what you can see (10a, 11a); nothing goes to the server but the record that one was made.
 
-  // The plain tables a CSV export and a database copy hold (1a, 3a): names, not IDs (an id column last), amounts as decimals.
+  // The plain tables a CSV export, a database copy and the console hold (1a, 3a): names, not IDs (an id column last),
+  // amounts in minor units with their currency (part 4, 1a); CSV turns them into decimals.
   private async exportTables(hex: string, today: string): Promise<{ tables: Table[]; template: Table }> {
     const ws = await this.open(hex);
     const ctx = ws.context();
@@ -3544,12 +3584,13 @@ export class Engine {
     const b = await this.budget(hex, today);
     const groupName = new Map((b.groups as Json[]).map((g) => [g.id as string, g.name as string]));
     const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
-    const accounts = (await this.accounts(hex)).map((a) => [a.name, a.type, a.currency, decimal(a.opening, a.minor), a.opened, a.closed ? 1 : 0, decimal(a.balance, a.minor), "Home", a.id]);
-    for (const a of await this.memberAccounts(hex)) accounts.push([a.name, "member", a.currency, null, a.opened, a.closed ? 1 : 0, null, a.ownerName ?? "A member", a.id]);
+    const accounts = (await this.accounts(hex)).map((a) => [a.name, a.type, a.currency, a.minor, a.opening, a.opened, a.closed ? 1 : 0, a.balance, "Home", a.id]);
+    for (const a of await this.memberAccounts(hex)) accounts.push([a.name, "member", a.currency, minorUnits(a.currency as string), null, a.opened, a.closed ? 1 : 0, null, a.ownerName ?? "A member", a.id]);
     const creators = new Map(ENTRY_TYPES.map((t) => [t, ws.creators(t)]));
     const entries: ExportCell[][] = [];
     const tags: ExportCell[][] = [];
     const template: ExportCell[][] = [];
+    const main = (b.main as string | undefined) ?? (ws.entity("workspace", ws.id)?.fields.currency as string | undefined);
     const live = ws.liveEntries().sort((x, y) => (x.fields.date as string).localeCompare(y.fields.date as string));
     for (const e of live) {
       const x = e.fields;
@@ -3557,14 +3598,12 @@ export class Engine {
       const one = acct((x.account ?? x.from) as Bytes);
       const other = e.type === "transfer" ? acct(x.to as Bytes) : e.type === "emi" ? acct(x.loan as Bytes) : null;
       const head = x.head ? heads.get(wire.hex(x.head as Bytes)) : undefined;
-      const main = (b.main as string | undefined) ?? (ws.entity("workspace", ws.id)?.fields.currency as string | undefined);
-      const mainMinor = main ? minorUnits(main) : 2;
       const otherAmount = e.type === "transfer" ? ((x.amount_to as number) || (x.amount as number)) : e.type === "emi" ? (x.principal as number) : null;
       entries.push([
-        e.type, x.date as string, one?.name ?? "", decimal(x.amount as number, one?.minor ?? 2), one?.currency ?? "",
-        other?.name ?? null, other && otherAmount !== null ? decimal(otherAmount, other.minor) : null, other?.currency ?? null,
-        (head?.name as string) ?? null, head && x.amount_head ? decimal(x.amount_head as number, head.minor as number) : null, (head?.currency as string) ?? null,
-        x.amount_main ? decimal(x.amount_main as number, mainMinor) : null, (x.kind as string) ?? null, (x.note as string) ?? "",
+        e.type, x.date as string, one?.name ?? "", x.amount as number, one?.currency ?? "", one?.minor ?? 2,
+        other?.name ?? null, other && otherAmount !== null ? otherAmount : null, other?.currency ?? null,
+        (head?.name as string) ?? null, head && x.amount_head ? (x.amount_head as number) : null, (head?.currency as string) ?? null,
+        x.amount_main ? (x.amount_main as number) : null, x.amount_main ? (main ?? null) : null, (x.kind as string) ?? null, (x.note as string) ?? "",
         ((x.tags ?? []) as string[]).join(";"), nameOf(creators.get(e.type)?.get(id) ? wire.hex(creators.get(e.type)!.get(id)!.author) : null), id,
       ]);
       for (const t of (x.tags ?? []) as string[]) tags.push([id, t]);
@@ -3575,7 +3614,7 @@ export class Engine {
       else if (e.type === "transfer") { row(one, -(x.amount as number)); row(other, otherAmount!); }
     }
     const groups = (b.groups as Json[]).map((g) => [g.name, g.id]);
-    const headRows = (b.heads as Json[]).map((h) => [groupName.get(h.group) ?? "", h.name, h.kind, h.currency, h.stopped ? 1 : 0, h.id]);
+    const headRows = (b.heads as Json[]).map((h) => [groupName.get(h.group) ?? "", h.name, h.kind, h.currency, h.minor, h.stopped ? 1 : 0, h.id]);
     const day = monthDayOf(this.wsFields(ws, this.modelsIn(ws)));
     const now = monthName(monthStart(today, day), day);
     const a = await this.analytics(hex, `${addMonths(now, -119)}..${now}`, today); // ten years, the most a range holds
@@ -3583,19 +3622,32 @@ export class Engine {
     for (const h of a.heads as Json[]) {
       (a.months as string[]).forEach((m, i) => {
         const c = h.cells[i] as { got: number; spent: number; left: number } | null;
-        if (c) months.push([m, groupName.get(h.group) ?? "", h.name, h.currency, decimal(c.got, h.minor), decimal(c.spent, h.minor), decimal(c.left, h.minor), h.id]);
+        if (c) months.push([m, groupName.get(h.group) ?? "", h.name, h.currency, h.minor, c.got, c.spent, c.left, h.id]);
       });
     }
     const people = members.map((m) => [m.name ?? "", m.roleName ?? m.role, m.userId]);
+    const seen = new Set((await this.views(hex)).map((v) => v.id as string));
+    const changes = ws.db.selectObjects("select author, entity_type, entity_id, action, client_time from changes where verdict = 'accept' and entity_type is not null order by seq")
+      .filter((c) => c.entity_type !== "view" || seen.has(wire.hex(c.entity_id as Bytes)))
+      .map((c) => [new Date(c.client_time as number).toISOString(), nameOf(wire.hex(c.author as Bytes)), c.entity_type as string, c.action as string, wire.hex(c.entity_id as Bytes)]);
+    const used = new Set<string>();
+    const take = (rows: ExportCell[][], at: number[]) => { for (const r of rows) for (const i of at) if (typeof r[i] === "string" && r[i]) used.add(r[i] as string); };
+    take(entries, [4, 8, 11, 13]);
+    take(accounts, [2]);
+    take(headRows, [3]);
+    if (main) used.add(main);
+    const currencies = [...used].sort().map((c) => [c, minorUnits(c)]);
     return {
       tables: [
-        { name: "entries", columns: ["kind", "date", "account", "amount", "currency", "other_account", "other_amount", "other_currency", "head", "head_amount", "head_currency", "main_amount", "income_kind", "note", "tags", "recorded_by", "id"], rows: entries },
-        { name: "accounts", columns: ["name", "type", "currency", "opening", "opened", "closed", "balance", "whose", "id"], rows: accounts },
-        { name: "heads", columns: ["group", "name", "kind", "currency", "stopped", "id"], rows: headRows },
-        { name: "months", columns: ["month", "group", "head", "currency", "got", "spent", "left", "head_id"], rows: months },
+        { name: "entries", columns: ["kind", "date", "account", "amount", "currency", "minor", "other_account", "other_amount", "other_currency", "head", "head_amount", "head_currency", "main_amount", "main_currency", "income_kind", "note", "tags", "recorded_by", "id"], rows: entries },
+        { name: "accounts", columns: ["name", "type", "currency", "minor", "opening", "opened", "closed", "balance", "whose", "id"], rows: accounts },
+        { name: "heads", columns: ["group", "name", "kind", "currency", "minor", "stopped", "id"], rows: headRows },
+        { name: "months", columns: ["month", "group", "head", "currency", "minor", "got", "spent", "left", "head_id"], rows: months },
         { name: "groups", columns: ["name", "id"], rows: groups },
         { name: "entry_tags", columns: ["entry_id", "tag"], rows: tags },
         { name: "members", columns: ["name", "role", "id"], rows: people },
+        { name: "currencies", columns: ["currency", "minor"], rows: currencies },
+        { name: "changes", columns: ["at", "who", "kind", "action", "record_id"], rows: changes }, // 9b
       ],
       template: { name: "import", columns: ["date", "amount", "note", "kind", "head", "account", "tags"], rows: template },
     };
@@ -3636,20 +3688,25 @@ export class Engine {
       const { tables, template } = await this.exportTables(hex, today);
       if (kind === "csv") {
         const enc = new TextEncoder();
-        const files = [...tables.filter((t) => ["entries", "accounts", "heads", "months"].includes(t.name)), template].map((t) => ({ name: `${t.name}.csv`, data: enc.encode(csv(t)) }));
+        const files = [...tables.filter((t) => ["entries", "accounts", "heads", "months"].includes(t.name)).map((t) => asDecimals(t, minorUnits)), template].map((t) => ({ name: `${t.name}.csv`, data: enc.encode(csv(t)) }));
         out = { name: fileName(name, today, "zip"), type: "application/zip", bytes: zip(files, today) };
       } else {
-        out = { name: fileName(name, today, "sqlite"), type: "application/vnd.sqlite3", bytes: this.storage.fileOf((db) => {
-          for (const t of tables) {
-            db.exec(createSql(t));
-            const sql = `insert into "${t.name}" values (${t.columns.map(() => "?").join(",")})`;
-            for (const r of t.rows) db.exec({ sql, bind: r.map((c, i) => (c !== null && TABLE_TYPES[t.columns[i]] === "real" ? Number(c) : c)) });
-          }
-        }) };
+        out = { name: fileName(name, today, "sqlite"), type: "application/vnd.sqlite3", bytes: this.tablesFile(tables) };
       }
     }
     await this.recordExport(ws, kind, today).catch(() => {}); // a refused record never loses the file
     return out;
+  }
+
+  // A database file of the plain tables, made in memory (1a; part 4's console copy too).
+  private tablesFile(tables: Table[]): Uint8Array {
+    return this.storage.fileOf((db) => {
+      for (const t of tables) {
+        db.exec(createSql(t));
+        const sql = `insert into "${t.name}" values (${t.columns.map(() => "?").join(",")})`;
+        for (const r of t.rows) db.exec({ sql, bind: r });
+      }
+    });
   }
 
   private async recordExport(ws: Workspace, kind: string, today: string): Promise<void> {
