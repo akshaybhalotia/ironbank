@@ -1,7 +1,16 @@
 // The command palette's finding (step 6, part 5): every word typed must match the item's name or its kind's words;
 // best first in each section, cut to its limit (5a), with the matched spans for the underline. Pure.
 
-import { matchRank } from "./ui/words.ts";
+// How well text matches what someone typed, as search ranks it: 0 exact, 1 a word starts with it, 2 it's inside, else
+// null. Case doesn't count; accents and vowel signs do.
+export function matchRank(query: string, text: string): 0 | 1 | 2 | null {
+  const q = query.trim().toLowerCase();
+  const t = text.toLowerCase();
+  if (!q) return null;
+  if (t === q) return 0;
+  if (t.split(/[\s\p{P}]+/u).some((w) => w.startsWith(q))) return 1;
+  return t.includes(q) ? 2 : null;
+}
 
 export type Section = "action" | "place" | "view";
 export type Item = { id: string; section: Section; label: string; words?: string; meta?: string; key?: string };

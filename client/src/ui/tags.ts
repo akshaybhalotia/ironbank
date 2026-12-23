@@ -2,8 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "./app.ts";
 import { call, type Json } from "./util.ts";
-import { normTag } from "../analytics.ts";
-import { TAGS_MAX, TAG_MAX } from "../content.ts";
+import { normTag, TAGS_MAX } from "../content.ts";
 
 export type Tagged = { tags: string[]; tagText: string };
 
@@ -12,7 +11,7 @@ export const usedTags = (app: App): Promise<string[]> => call("tags", app.curren
 
 // What's typed, added as a tag; true if one was.
 function addTyped(v: Tagged, text = v.tagText): boolean {
-  const t = normTag(text, TAG_MAX);
+  const t = normTag(text);
   v.tagText = "";
   if (!t || v.tags.includes(t) || v.tags.length >= TAGS_MAX) return false;
   v.tags = [...v.tags, t];

@@ -10,7 +10,7 @@ import {
   parseCsv, parseDate, readRows, type Row, type Table, template,
 } from "../../statement.ts";
 import { COLUMNS_NEEDED, TAGS_MAX } from "../../content.ts";
-import { splitTags } from "../../analytics.ts";
+import { splitTags } from "../../content.ts";
 
 type Item = Row & {
   account: string; kind: string; head: string; keep: boolean; flag: string; pair: number | null; known: Json | null; join: boolean; open: boolean;

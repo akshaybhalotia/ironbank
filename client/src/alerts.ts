@@ -68,7 +68,8 @@ export function dayChange(before: DayFields, after: DayFields): string | null {
   const gone = e0.find((x) => !e1.some((y) => y.month === x.month));
   if (gone) return `undid ${monthWord(gone.month)}'s early start`;
   const d1 = list<{ from: string; day?: number; rule?: string }>(after.days);
-  if (JSON.stringify(d1) === JSON.stringify(before.days ?? [])) return null;
+  const d0 = list<{ from: string; day?: number; rule?: string }>(before.days);
+  if (d0.length === d1.length && d0.every((x, i) => x.from === d1[i].from && x.day === d1[i].day && x.rule === d1[i].rule)) return null; // not by JSON: keys' order (review C.2.10)
   const last = d1.at(-1);
   return last ? `changed the month's day to ${settingWords(last)}, from ${monthWord(last.from)}` : null;
 }

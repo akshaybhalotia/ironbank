@@ -2,7 +2,7 @@
 // never kept (16a). Amounts are whole units of the account's smallest unit, signed: money in above zero, money out below.
 
 import { clip, NOTE_MAX } from "./limits.ts";
-import { splitTags } from "./analytics.ts";
+import { splitTags } from "./content.ts";
 import { TAGS_MAX } from "./content.ts";
 
 export type Layout = "two" | "signed" | "drcr";
@@ -207,14 +207,7 @@ const day = (s: string) => Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice
 export const daysApart = (a: string, b: string): number => Math.abs(day(a) - day(b));
 
 // A likely duplicate (10a): on the same account, the same amount, within 3 days, of an entry already recorded or of the
-// file's own earlier row. Returns what it may duplicate: { id } or { line }.
-export function likelyDuplicate(r: Row & { account: string }, known: Known[], earlier: (Row & { account: string })[]): { id?: string; line?: number; date: string; amount: number } | null {
-  const find = duplicates(known);
-  for (const e of earlier) find.add(e);
-  return find.check(r);
-}
-
-// The same, for a file's rows in order: each checked against what's recorded and the rows before it, looked up by account
+// file's own earlier row. For a file's rows in order: each checked against what's recorded and the rows before it, looked up by account
 // and amount rather than compared with every one (review C.4.9). Matches come in the same order as a scan would find them.
 export function duplicates(known: Known[]) {
   const key = (account: string, amount: number) => `${account}|${amount}`;

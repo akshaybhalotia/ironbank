@@ -24,6 +24,14 @@ ROLE_PRESETS = {
     "earner": frozenset({"*"}),
 }
 REPEATS = ("spend", "income", "transfer", "emi")  # entries a recurring rule can make (content rules version 17)
+# Records whose writing another scope decides: any one of these allows it. Emitted into rules-v1.json (review C.2.1).
+DERIVED = {
+    "rule": tuple(f"{k}:create" for k in REPEATS),  # recurring: whoever may add an entry a rule makes (v17, answer 2)
+    "due": tuple(f"{k}:create" for k in REPEATS),
+    "statement": ("transfer:create",),  # a card's statement: whoever may pay the card (v19, answer 5b)
+    **{t: ("head:update",) for t in ("draft", "draft_head", "model", "scenario")},  # models and what-ifs: earners (v20, v22)
+    "snippet": ("console:create",),  # a saved bit of SQL: whoever has the console (v26)
+}
 ACTIONS = ("create", "update", "delete", "restore")  # restore: content rules version 15, a deleted record back
 # Entry kinds whose author is told when someone else changes or deletes one (protocol.md, Push notifications). The
 # rule vectors carry it, so the app's list is checked against it.
@@ -68,6 +76,15 @@ class Invite:
     used: bool = False  # taken by a join, or cancelled
 
 
+def allows(scopes, entity_type: str, action: str) -> bool:
+    """Whether these scopes allow the action: DERIVED's records by any of theirs, the rest by their own (rules.ts allows)."""
+    if "*" in scopes:
+        return True
+    if entity_type in DERIVED:
+        return any(x in scopes for x in DERIVED[entity_type])
+    return f"{entity_type}:{'create' if action == 'restore' else action}" in scopes  # who may add a record may restore it
+
+
 @dataclass(frozen=True)
 class State:
     workspace_id: bytes = b""
@@ -96,17 +113,7 @@ class State:
         return any(x != "export:create" for x in self.scopes(user_id))
 
     def may(self, user_id: bytes, entity_type: str, action: str) -> bool:
-        s = self.scopes(user_id)
-        if entity_type in ("rule", "due"):  # recurring: for whoever may add an entry a rule makes (answer 2)
-            return "*" in s or any(f"{k}:create" in s for k in REPEATS)
-        if entity_type == "statement":  # a card's statement: for whoever may pay the card (version 19, answer 5b)
-            return "*" in s or "transfer:create" in s
-        if entity_type in ("draft", "draft_head", "model", "scenario"):  # models and what-ifs: earners (v20, v22)
-            return "*" in s or "head:update" in s
-        if entity_type == "snippet":  # a saved bit of SQL: for whoever has the console (version 26)
-            return "*" in s or "console:create" in s
-        scope = "create" if action == "restore" else action  # whoever may add a record may restore it
-        return "*" in s or f"{entity_type}:{scope}" in s
+        return allows(self.scopes(user_id), entity_type, action)
 
     def is_member(self, user_id: bytes) -> bool:
         m = self.members.get(user_id)

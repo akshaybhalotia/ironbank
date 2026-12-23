@@ -1,6 +1,7 @@
 // Budget models (step 5, part 1; version 20): each draft made live is a model, the whole budget from its month (2b).
 // A month reads the latest model from on or before its start; before the first, the heads' and workspace's own fields.
-import { type Fields, hex, type Value } from "./wire.ts";
+import { PLAN_KEYS } from "./content.ts";
+import { type Fields, hex, same, type Value } from "./wire.ts";
 
 export interface Model {
   id: string; from: string; reason: string; base: string | null; draft: string;
@@ -60,7 +61,7 @@ export function workspaceWithModels(w: Fields, models: Model[]): Fields {
 }
 
 // A head's values as a draft starting `start` plans them: its own, as the latest model before then left them.
-export const PLAN_KEYS = ["amount", "every", "target", "by", "shares", "amount_main", "paused"] as const;
+export { PLAN_KEYS }; // from content.ts's PLAN (review C.2.4)
 export function planAt(h: Fields, id: string, models: Model[], start: string): Fields {
   const m = models.findLast((x) => x.from <= start && x.heads[id]);
   const own: Fields = {};
@@ -80,4 +81,4 @@ export function planAt(h: Fields, id: string, models: Model[], start: string): F
   return { ...own, ...p };
 }
 
-export const samePlan = (a: Fields, b: Fields): boolean => PLAN_KEYS.every((k) => JSON.stringify(a[k] ?? null) === JSON.stringify(b[k] ?? null));
+export const samePlan = (a: Fields, b: Fields): boolean => PLAN_KEYS.every((k) => same(a[k], b[k])); // keys in any order (review C.2.10)

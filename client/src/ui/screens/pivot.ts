@@ -2,11 +2,11 @@
 // entries, renamed or removed on those you may change (9b). Worked out on the device; nothing is stored but saved views.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, error, type Json, sentence } from "../util.ts";
+import { call, error, type Json, loadKeyed } from "../util.ts";
 import { isoDay, localDay, monthOf } from "../words.ts";
 import { currencySymbol, formatAmount, minorUnits } from "../../money.ts";
-import { BUDGET_FIGURES, COLS, FIGURES, ROWS, normTag } from "../../analytics.ts";
-import { TAG_MAX } from "../../content.ts";
+import { BUDGET_FIGURES, COLS, FIGURES, ROWS } from "../../analytics.ts";
+import { normTag } from "../../content.ts";
 import { rangeChips, rangeWords, setParam } from "./analytics.ts";
 import { viewBar, type Numbers } from "../views.ts";
 import { decimal } from "../../exports.ts";
@@ -18,11 +18,7 @@ const backTo = (href: string, label: string) => html`<a class="back" href=${href
 
 function loadPivot(app: App): Json | undefined {
   const v = app.view;
-  const key = `${location.search}:${app.generation}`;
-  if (v.key !== key) {
-    v.key = key;
-    void call("pivot", app.current, Object.fromEntries(params()), localDay()).then((x: Json) => { v.data = x; app.requestUpdate(); }, (e: unknown) => { app.error = sentence(e); app.requestUpdate(); });
-  }
+  loadKeyed(app, v, location.search, () => call("pivot", app.current, Object.fromEntries(params()), localDay()), (x: Json) => { v.data = x; });
   return v.data;
 }
 
@@ -74,11 +70,7 @@ export function pivot(app: App): TemplateResult {
 
 export function tagList(app: App): TemplateResult {
   const v = app.view;
-  const key = `${app.current}:${app.generation}`;
-  if (v.key !== key) {
-    v.key = key;
-    void call("tags", app.current).then((x: Json[]) => { v.tags = x; app.requestUpdate(); }, (e: unknown) => { app.error = sentence(e); app.requestUpdate(); });
-  }
+  loadKeyed(app, v, app.current, () => call("tags", app.current), (x: Json[]) => { v.tags = x; });
   const list = v.tags as Json[] | undefined;
   return html`${backTo("/analytics", "Analytics")}<h1 class="title">Tags</h1><p class="lede">On spends, refunds, transfers and income</p>
     ${!list ? nothing : list.length ? html`<div class="group">${list.map((t) => html`<a class="kv member" href="/analytics/tags/${encodeURIComponent(t.tag)}"><span class="tags-line">#${t.tag}</span>
@@ -89,11 +81,7 @@ export function tagList(app: App): TemplateResult {
 export function tagPage(app: App): TemplateResult {
   const v = app.view;
   const tag = decodeURIComponent(app.path.split("/")[3] ?? "");
-  const key = `${app.current}:${tag}:${app.generation}`;
-  if (v.key !== key) {
-    v.key = key;
-    void call("tagEntries", app.current, tag).then((x: Json) => { v.data = x; app.requestUpdate(); }, (e: unknown) => { app.error = sentence(e); app.requestUpdate(); });
-  }
+  loadKeyed(app, v, `${app.current}:${tag}`, () => call("tagEntries", app.current, tag), (x: Json) => { v.data = x; });
   const back = backTo("/analytics/tags", "Tags");
   const t = v.data as Json | undefined;
   if (!t || t.tag !== tag) return html`${back}${error(app.error)}`;
@@ -122,7 +110,7 @@ const doneWords = (r: { changed: number; left: number }, what: string) =>
 function renameSheet(app: App, t: Json): void {
   const v = { to: t.tag as string, done: "" };
   const save = () => app.run(async () => {
-    const to = normTag(v.to, TAG_MAX);
+    const to = normTag(v.to);
     if (!to) throw new Error("Type a tag: letters, numbers and hyphens");
     if (to === t.tag) return app.closeSheet();
     const r = await call("retag", app.current, t.tag, to);

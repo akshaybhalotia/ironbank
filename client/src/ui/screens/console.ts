@@ -11,7 +11,7 @@ import { EditorView, keymap, lineNumbers, placeholder } from "@codemirror/view";
 import { format } from "sql-formatter";
 import type { ConsoleTable } from "../../sqldocs.ts";
 
-export type Editor = { text(): string; selected(): string; set(text: string): void; insert(text: string): void; format(): void; focus(): void; destroy(): void };
+export type Editor = { selected(): string; set(text: string): void; insert(text: string): void; format(): void; destroy(): void };
 
 // Metabase's {{tags}} and [[optional parts]] kept through formatting as names and comments it leaves alone.
 export function formatSql(text: string): string {
@@ -61,12 +61,10 @@ export function mountEditor(parent: HTMLElement, o: { doc: string; tables: Conso
   mirrorStyles();
   const replace = (text: string) => view.dispatch({ changes: { from: 0, to: view.state.doc.length, insert: text } });
   return {
-    text: () => view.state.doc.toString(),
     selected: () => view.state.selection.ranges.map((r) => view.state.sliceDoc(r.from, r.to)).join("\n").trim(),
     set: replace,
     insert: (text) => { view.dispatch(view.state.replaceSelection(text)); view.focus(); },
     format: () => replace(formatSql(view.state.doc.toString())),
-    focus: () => view.focus(),
     destroy: () => view.destroy(),
   };
 }

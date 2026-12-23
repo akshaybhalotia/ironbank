@@ -4,7 +4,7 @@
 
 import { same, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS, type Loan } from "./loan.ts";
-import { REPEAT_KINDS, WEEKENDS, makes, shift } from "./repeat.ts";
+import { EMI_RULE_KEYS, EVERY_MAX, REPEAT_KINDS, WEEKENDS, makes, onceFor, ruleEntry, ruleLoan, shift } from "./repeat.ts";
 import { isStatementDate, type CardDays } from "./card.ts";
 import { afterChoice, monthDays, monthEnd, monthStart, namedStart, scheduleProblem, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
@@ -32,7 +32,18 @@ const refs: FieldRule = (v) => Array.isArray(v) && v.length <= 100000 && v.every
 // Version 24 (step 6, part 2): tags, lower-case words joined by hyphens (1a), up to TAG_MAX each and TAGS_MAX an entry (12b).
 export const TAG_MAX = 50;
 export const TAGS_MAX = 30;
-export const isTag = (v: unknown): v is string => typeof v === "string" && [...v].length <= TAG_MAX && /^[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}]+(-[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}]+)*$/u.test(v);
+// Tags' alphabet, one place for the rule and the typing (review C.2.9).
+const TAG_WORD = "[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}]";
+const TAG_RE = new RegExp(`^${TAG_WORD}+(-${TAG_WORD}+)*$`, "u");
+const NOT_TAG = new RegExp(`[^${TAG_WORD.slice(1, -1)}-]`, "gu");
+export const isTag = (v: unknown): v is string => typeof v === "string" && [...v].length <= TAG_MAX && TAG_RE.test(v);
+// A tag as typed (1a): lower case, spaces as hyphens, other marks dropped, at most TAG_MAX characters; "" if none's left.
+export function normTag(s: string): string {
+  const t = s.normalize("NFC").toLowerCase().replace(/[\s_]+/g, "-").replace(NOT_TAG, "").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  return [...t].slice(0, TAG_MAX).join("").replace(/-$/, "");
+}
+// Typed tags, split on commas, semicolons or spaces after a "#": each normalised, once, in order (an import's column too).
+export const splitTags = (s: string): string[] => [...new Set(s.split(/[;,]|\s+#|^#/).map((x) => normTag(x)).filter(Boolean))];
 const tagList: FieldRule = (v) => Array.isArray(v) && v.length <= TAGS_MAX && v.every(isTag) && new Set(v).size === v.length;
 const date: FieldRule = (v) => {
   const m = typeof v === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
@@ -109,6 +120,9 @@ const PLAN: Record<string, FieldRule> = {
   shares: (v, r) => shares(v, r), amount_main: (v, r) => count(v, r), note: (v, r) => note(v, r), answer,
   paused: (v, r) => r >= 21 && bool(v, r), stop: (v, r) => r >= 21 && stopRule(v, r), // version 21 (step 5, part 2)
 };
+// The values a plan holds, which drafts and models carry, from PLAN (review C.2.4); each one's empty value.
+export const PLAN_KEYS = Object.keys(PLAN).filter((k) => !["note", "answer", "stop"].includes(k));
+export const PLAN_EMPTY: Fields = { amount: 0, every: 0, target: 0, by: "", shares: [], amount_main: 0, paused: false };
 function planFields(optional: boolean): Record<string, { rule: FieldRule; optional: boolean }> {
   return Object.fromEntries(Object.entries(PLAN).map(([k, rule]) => [k, { rule, optional }]));
 }
@@ -202,7 +216,7 @@ export const VIEW_WHO = ["me", "all", "roles", "members"];
 export const EXPORT_KINDS = ["csv", "json", "db"];
 export const AUTO_EVERY = ["off", "week", "month"];
 export const AUTO_TO = ["download", "folder", "bucket"];
-const MY_EXPORTS_MAX = 400;
+export const MY_EXPORTS_MAX = 400;
 const fieldsOf = (spec: Record<string, FieldRule>, need: string[]): FieldRule => (v, rules) =>
   isMap(v) && need.every((k) => k in v) && Object.keys(v).every((k) => Object.hasOwn(spec, k) && spec[k](v[k], rules));
 const listOf = (item: FieldRule, max: number, key?: string): FieldRule => (v, rules) =>
@@ -503,21 +517,15 @@ const isOnce = (v: Value): boolean => {
   if (o.skip !== undefined && o.skip !== true) return false;
   return o.fields === undefined || (isMap(o.fields) && Object.keys(o.fields as Fields).every((k) => ONCE_FIELDS.includes(k)));
 };
-const onceFor = (r: Fields, due: string): Fields | undefined => ((r.once ?? []) as Fields[]).find((o) => o.due === due);
 
 // An EMI rule's loan, with its schedule, or null.
-function ruleLoan(r: Fields, ctx: Context): Loan | null {
-  if (r.kind !== "emi") return null;
-  const a = ctx.account((r.entry as Fields).loan as Bytes);
-  const terms = a?.fields.terms as Value[] | undefined;
-  if (!a || a.deleted || !LOAN_TYPES.includes(a.fields.type as string) || !terms?.length) return null;
-  return a.fields as unknown as Loan;
-}
+const ctxLoan = (r: Fields, ctx: Context): Loan | null => ruleLoan(r, (id) => ctx.account(id as Bytes));
 
 // The rule makes this date, and it isn't skipped.
 function dueProblem(r: Fields, due: string, ctx: Context): string | null {
-  if (r.kind === "emi" && !ruleLoan(r, ctx)) return "not_due";
-  if (!makes(r as never, due, ruleLoan(r, ctx))) return "not_due";
+  const loan = ctxLoan(r, ctx);
+  if (r.kind === "emi" && !loan) return "not_due";
+  if (!makes(r as never, due, loan)) return "not_due";
   return onceFor(r, due)?.skip ? "skipped" : null;
 }
 
@@ -552,7 +560,7 @@ function occurrenceProblem(type: string, now: Fields, id: Bytes, ctx: Context): 
     return !d ? "not_due" : d.skipped ? "skipped" : null;
   }
   const { rule: _r, rule_due: _d, ...got } = now;
-  const want: Fields = { ...(R.entry as Fields), date: shift(due, R.weekends as never), ...((onceFor(R, due)?.fields ?? {}) as Fields) };
+  const want = ruleEntry<Fields>(R, due); // the engine's own (review A.4)
   const keys = new Set([...Object.keys(got), ...Object.keys(want)]);
   return [...keys].every((k) => k in got && k in want && same(got[k], want[k])) ? null : "not_as_rule";
 }
@@ -856,7 +864,7 @@ const ENTITIES: Record<string, EntityRule> = {
     fields: {
       kind: { rule: oneOf(REPEAT_KINDS), fixed: true },
       entry: { rule: (v) => isMap(v), fixed: true }, // the entry's fields, as Add saves them, without its date
-      every: { rule: (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= 999, optional: true, fixed: true },
+      every: { rule: (v) => Number.isInteger(v) && (v as number) >= 1 && (v as number) <= EVERY_MAX, optional: true, fixed: true },
       unit: { rule: oneOf(UNITS), optional: true, fixed: true },
       start: { rule: date, fixed: true }, // its first date
       last_day: { rule: bool, optional: true, fixed: true }, // the month's last day, whatever its length
@@ -877,8 +885,8 @@ const ENTITIES: Record<string, EntityRule> = {
         if (kind === "emi") {
           if (r.ask !== true || r.every !== undefined || r.unit !== undefined || r.last_day !== undefined) return "bad_field"; // 7b
           const e = r.entry as Fields;
-          if (Object.keys(e).some((k) => !["loan", "account", "head", "whose", "note"].includes(k))) return "bad_field";
-          if (!ruleLoan(r, ctx)) return "bad_field";
+          if (Object.keys(e).some((k) => !EMI_RULE_KEYS.includes(k))) return "bad_field";
+          if (!ctxLoan(r, ctx)) return "bad_field";
         } else {
           if (r.every === undefined || r.unit === undefined) return "missing_field";
           if (r.last_day !== undefined && r.unit !== "m" && r.unit !== "y") return "bad_field";
@@ -890,7 +898,7 @@ const ENTITIES: Record<string, EntityRule> = {
       }
       if ((!was || "once" in sent) && r.once !== undefined) {
         for (const o of r.once as Fields[]) {
-          if (!makes(r as never, o.due as string, ruleLoan(r, ctx))) return "bad_field";
+          if (!makes(r as never, o.due as string, ctxLoan(r, ctx))) return "bad_field";
           if (o.fields !== undefined && r.ask === true) return "bad_field"; // asked on the day instead
         }
       }
@@ -1194,7 +1202,8 @@ const ENTITIES: Record<string, EntityRule> = {
       if ((v.who === "roles") !== roles.length > 0 || (v.who === "members") !== members.length > 0) return v.who === "roles" || v.who === "members" ? "missing_field" : "bad_field";
       return members.every((m) => ctx.isMember(m)) ? null : "not_member";
     },
-  },  // Version 26 (step 6, part 4): a saved bit of SQL, put into a query as {{snippet: name}} (12); for whoever has the console.
+  },
+  // Version 26 (step 6, part 4): a saved bit of SQL, put into a query as {{snippet: name}} (12); for whoever has the console.
   snippet: {
     since: 26,
     fields: {
@@ -1241,6 +1250,9 @@ const ENTITIES: Record<string, EntityRule> = {
     },
   },
 };
+// For the screens' words: every type, and the workspace record's fields (review C.3.5).
+export const CONTENT_TYPES = Object.keys(ENTITIES);
+export const WORKSPACE_FIELDS = Object.keys(ENTITIES.workspace.fields);
 
 export type Existing = { exists: boolean; deleted: boolean; fields?: Fields };
 

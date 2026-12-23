@@ -103,14 +103,24 @@ def client_ip(request) -> str:
     return request.META.get("REMOTE_ADDR", "unknown")
 
 
-def rate_limit(bucket: str, key: str, limit: int, window_seconds: int):
-    """Fixed-window counter in the cache. Raises 429 once `limit` is exceeded within the window."""
+def count_attempt(bucket: str, key: str, window_seconds: int) -> int:
+    """One more in a fixed-window counter in the cache; returns the count. The window starts with the first."""
     cache_key = f"rl:{bucket}:{key}"
     cache.add(cache_key, 0, window_seconds)
     try:
-        count = cache.incr(cache_key)
+        return cache.incr(cache_key)
     except ValueError:  # expired between add and incr
         cache.set(cache_key, 1, window_seconds)
-        count = 1
-    if count > limit:
+        return 1
+
+
+def too_many(bucket: str, key: str, limit: int):
+    """Raises 429 if a counter is already at its limit, without counting this one (review C.1.24)."""
+    if cache.get(f"rl:{bucket}:{key}", 0) >= limit:
+        raise ApiError(429, "too_many_attempts", "Too many attempts. Wait a few minutes and try again.")
+
+
+def rate_limit(bucket: str, key: str, limit: int, window_seconds: int):
+    """Fixed-window counter in the cache. Raises 429 once `limit` is exceeded within the window."""
+    if count_attempt(bucket, key, window_seconds) > limit:
         raise ApiError(429, "too_many_attempts", "Too many attempts. Wait a few minutes and try again.")

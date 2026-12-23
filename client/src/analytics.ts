@@ -85,13 +85,6 @@ export const FIGURES: [key: string, label: string][] = [["spent", "Spent"], ["go
 export const BUDGET_FIGURES = ["got", "left", "over"]; // a head's, so blank for other rows (7b)
 export const pick = (list: [string, string][], key: unknown): string => (list.some(([k]) => k === key) ? (key as string) : list[0][0]);
 
-// A tag as typed (1a): lower case, spaces as hyphens, other marks dropped, at most TAG_MAX characters; "" if none's left.
-export function normTag(s: string, max = 50): string {
-  const t = s.normalize("NFC").toLowerCase().replace(/[\s_]+/g, "-").replace(/[^\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}-]/gu, "").replace(/-+/g, "-").replace(/^-|-$/g, "");
-  return [...t].slice(0, max).join("").replace(/-$/, "");
-}
-// Typed tags, split on commas, semicolons or spaces after a "#": each normalised, once, in order (an import's column too).
-export const splitTags = (s: string): string[] => [...new Set(s.split(/[;,]|\s+#|^#/).map((x) => normTag(x)).filter(Boolean))];
 
 // The column a budget month falls in.
 export const colOf = (month: string, cols: string): string =>

@@ -16,7 +16,7 @@ const current = (months: Month[], today: string): number => {
   const i = months.findLastIndex((m) => m.start <= today);
   return i < 0 ? 0 : i;
 };
-// What a month had to spend of its own: what it got, plus moves in, less moves out.
+// What a month spent, less its refunds.
 const net = (m: Month) => m.spent - m.refunded;
 
 // Spending so far this month, over monthly heads, at or below the expected pace: their month's money × days gone ÷ days in

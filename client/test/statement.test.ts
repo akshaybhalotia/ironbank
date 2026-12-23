@@ -1,7 +1,7 @@
 // Reading a bank's statement or ironbank's template (version 12).
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { TEMPLATE_COLUMNS, currencyIn, dateFormats, decimalMarks, duplicates, findPairs, findTable, guessColumns, isTemplate, likelyDuplicate, parseCsv, parseDate, readAmount, readRows, template } from "../src/statement.ts";
+import { TEMPLATE_COLUMNS, currencyIn, dateFormats, decimalMarks, duplicates, findPairs, findTable, guessColumns, isTemplate, parseCsv, parseDate, readAmount, readRows, template } from "../src/statement.ts";
 
 const BANK = `\uFEFFStatement of account,,,,,
 Account: Joint savings,,,,,
@@ -12,6 +12,13 @@ Txn Date,Narration,Ref No.,Withdrawal Amt.,Deposit Amt.,Closing Balance
 ,,,,,
 Total,,,4500.00,412.00,
 `;
+
+// One row against what's recorded and the file's earlier rows: duplicates()' check, as the import screen uses it.
+const likelyDuplicate = (r: Parameters<ReturnType<typeof duplicates>["check"]>[0], known: Parameters<typeof duplicates>[0], earlier: typeof r[]) => {
+  const find = duplicates(known);
+  for (const e of earlier) find.add(e);
+  return find.check(r);
+};
 
 test("a bank's CSV: lines above and below the table left out, quotes and BOM handled", () => {
   const cells = parseCsv(BANK);

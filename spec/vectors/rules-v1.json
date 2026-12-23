@@ -41,6 +41,38 @@
    "*"
   ]
  },
+ "derived_scopes": {
+  "rule": [
+   "spend:create",
+   "income:create",
+   "transfer:create",
+   "emi:create"
+  ],
+  "due": [
+   "spend:create",
+   "income:create",
+   "transfer:create",
+   "emi:create"
+  ],
+  "statement": [
+   "transfer:create"
+  ],
+  "draft": [
+   "head:update"
+  ],
+  "draft_head": [
+   "head:update"
+  ],
+  "model": [
+   "head:update"
+  ],
+  "scenario": [
+   "head:update"
+  ],
+  "snippet": [
+   "console:create"
+  ]
+ },
  "codes": {
   "malformed": "Bytes or fields that don't follow the format (missing, wrong size or type, non-canonical CBOR)",
   "unknown_version": "A protocol version this code doesn't know",

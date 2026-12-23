@@ -15,7 +15,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 
 from ironbank import instance_secrets, wire
-from ironbank.http import ApiError, api, client_ip, field, key32, rate_limit
+from ironbank.http import ApiError, api, client_ip, count_attempt, field, key32, rate_limit, too_many
 from workspaces import log as wslog
 from workspaces.models import Membership
 
@@ -247,18 +247,15 @@ def signin(request):
     # from elsewhere can't keep its owner out (review B.1.3).
     device = _device(d)
     known = bool(user) and _proven(d, username, user, device["id"])
-    if not known and cache.get(f"rl:signin-user:{username}", 0) >= SIGNIN_USER_LIMIT:
-        raise ApiError(429, "too_many_attempts", "Too many attempts. Wait a few minutes and try again.")
+    if not known:
+        too_many("signin-user", username, SIGNIN_USER_LIMIT)
     if user and user.has_password:
         ok = user.check_password(wire.b64e(auth_key))
     else:
         User().set_password(wire.b64e(auth_key))  # same hashing cost, so timing doesn't reveal which usernames exist
         ok = False
     if not (user and ok):
-        try:
-            cache.incr(f"rl:signin-user:{username}")
-        except ValueError:  # none yet, or expired
-            cache.set(f"rl:signin-user:{username}", 1, 3600)
+        count_attempt("signin-user", username, 3600)
         raise ApiError(401, "wrong_credentials", "That username and password don't match.")
     _sign_in(request, user, _device_for(user, device))
     return _account(user)

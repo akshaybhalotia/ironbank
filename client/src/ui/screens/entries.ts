@@ -7,6 +7,7 @@ import { INCOME_KINDS, inMain, isoDay, localDay, wsName } from "../words.ts";
 import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
 import { LOAN_TYPES, NOTE_MAX, needsMain, needsSecond } from "../../content.ts";
 import { moveSheet, spendSheet } from "./budget.ts";
+import { allows } from "../../rules.ts";
 import { emiSheet } from "./emis.ts";
 import { debtSheet } from "./debts.ts";
 import { historyLink } from "./history.ts";
@@ -14,13 +15,7 @@ import { newRepeat, repeatRows, saveRepeating } from "./repeat.ts";
 import { tagField, tagsToSave, usedTags, type Tagged } from "../tags.ts";
 
 // What this user's role lets them write here.
-export const may = (app: App, type: string, action = "create"): boolean => {
-  const s = (app.workspace?.scopes ?? []) as string[];
-  if (type === "rule") return s.includes("*") || ["spend", "income", "transfer", "emi"].some((k) => s.includes(`${k}:create`)); // as rules.ts
-  if (type === "statement") return s.includes("*") || s.includes("transfer:create"); // as rules.ts: whoever may pay the card
-  if (["draft", "draft_head", "model", "scenario"].includes(type)) return s.includes("*") || s.includes("head:update"); // as rules.ts: earners
-  return s.includes("*") || s.includes(`${type}:${action}`);
-};
+export const may = (app: App, type: string, action = "create"): boolean => allows(new Set((app.workspace?.scopes ?? []) as string[]), type, action); // the rules' own test (review C.2.1)
 // The earner preset: it manages members, which the rules decide by role, not scope.
 export const isEarner = (app: App): boolean => app.workspace?.role === "earner";
 export const mayAdd = (app: App): boolean => ["spend", "refund", "move", "transfer", "income", "account"].some((t) => may(app, t));

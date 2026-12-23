@@ -4,6 +4,7 @@ import { currencyName, formatAmount } from "../money.ts";
 import { fixedMonth, localDay, monthIndex, monthStart, targetMonth } from "../months.ts";
 import { LONG_KINDS } from "../limits.ts";
 import { paidFromText } from "../alerts.ts";
+export { matchRank } from "../palette.ts"; // where it lives: palette.ts is pure (review C.1.22)
 
 export type Json = Record<string, any>;
 
@@ -113,7 +114,9 @@ const PROBLEMS: Record<string, string> = {
 export const problemLine = (seq: number, verdict: string): string => `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
 // One of your changes that didn't count: what it was, and why.
-const ENTITIES: Record<string, string> = { workspace: "the name", leftover: "a month's leftover", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move", emi: "an EMI", held: "where long-term money is held", import: "an import", columns: "how a bank's file is read", share: "a month's share of a household" };
+const ENTITIES: Record<string, string> = { workspace: "the name", leftover: "a month's leftover", profile: "your name", account: "an account", spend: "a spend", refund: "a refund", transfer: "a transfer", income: "income", correction: "a correction", reconcile: "a reconcile", moved: "a copy from a household", group: "a group", head: "a budget head", move: "a move", emi: "an EMI", held: "where long-term money is held", import: "an import", columns: "how a bank's file is read", share: "a month's share of a household",
+  rule: "a recurring entry", due: "an entry waiting for a yes", draft: "a draft budget", draft_head: "a draft's budget head", model: "a budget model", scenario: "a what-if",
+  statement: "a card's statement", debt: "a debt", settle: "a settling-up", view: "a saved view", snippet: "a SQL snippet", export: "an export" }; // every content type (review C.3.5)
 const WHY: Record<string, string> = {
   not_allowed: "Your role no longer allows this",
   no_such_entity: "It was deleted on another device first",
@@ -139,11 +142,31 @@ const WHY: Record<string, string> = {
   already_answered: "Someone had already answered that by then",
   stale_epoch: "The household's keys changed before it synced",
   unreadable: "It couldn't be read",
+  // Versions 15 to 27, and the malformed (review C.3.5).
+  bad_field: "Something in it wasn't valid",
+  missing_field: "Something it needs was missing",
+  fixed_field: "It changed something that can't be changed",
+  wrong_entity_id: "It couldn't be read",
+  unknown_entity_type: "It needs a newer version of the app",
+  not_due: "It wasn't due on that day",
+  skipped: "That day had been skipped by then",
+  no_rule: "Its recurring entry was gone by then",
+  not_as_rule: "It didn't match its recurring entry",
+  settles_debt: "That transfer settles a debt",
+  same_member: "Both sides were the same member",
+  nothing_to_change: "There was nothing to change",
+  no_transfer: "Its transfer was gone by then",
+  no_ratio: "The household had no ratio to share it by",
+  no_month_day: "The month's day wasn't set by then",
+  no_import: "Its import was gone or undone by then",
+  holds_money: "That account still held long-term money by then",
 };
 
 // A change to the workspace's record is named by the setting it changed.
 const SETTINGS: [field: string, name: (workspace: string) => string][] = [
   ["expected", () => "your expected income"], ["ratio", (w) => `${w}'s ratio`], ["month_day", () => "the month's day"], ["currency", () => "the main currency"], ["name", () => "the name"], ["stickers", () => "the stickers setting"],
+  ["days", () => "the month's day"], ["early", () => "a month's early start"], ["remind_at", () => "your reminders' time"], ["remind_off", () => "which reminders you get"],
+  ["my_exports", () => "your exports"], ["export_remind", () => "the export reminder"], ["my_auto_export", () => "your automated exports"], ["auto_export", () => "automated exports"],
 ];
 
 export function changeTitle(a: Json, workspace: string): string {
@@ -155,6 +178,8 @@ export function changeTitle(a: Json, workspace: string): string {
 }
 
 export const changeWhy = (code: string): string => WHY[code] ?? "It wasn't allowed any more";
+// What has words of its own, for the coverage test.
+export const worded = { type: (t: string) => Object.hasOwn(ENTITIES, t), code: (c: string) => Object.hasOwn(WHY, c), setting: (k: string) => SETTINGS.some(([f]) => f === k) };
 
 // --- notifications -------------------------------------------------------------------------------------------------
 
@@ -253,16 +278,6 @@ export function daysWord(days: string[], now = Date.now()): string {
 // A second amount's label, for something in another currency than the workspace's main one: "In Indian rupees".
 export const inMain = (main: string): string => `In ${currencyName(main, true)}`;
 
-// How well text matches what someone typed, as search ranks it: 0 exact, 1 a word starts with it, 2 it's inside, else
-// null. Case doesn't count; accents and vowel signs do.
-export function matchRank(query: string, text: string): 0 | 1 | 2 | null {
-  const q = query.trim().toLowerCase();
-  const t = text.toLowerCase();
-  if (!q) return null;
-  if (t === q) return 0;
-  if (t.split(/[\s\p{P}]+/u).some((w) => w.startsWith(q))) return 1;
-  return t.includes(q) ? 2 : null;
-}
 
 // --- entries (build.md, Step 2) -------------------------------------------------------------------------------------
 

@@ -1,7 +1,8 @@
 // Analytics (step 6, part 1): ranges of months and the sums the views show.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { longTerm, monthsIn, resolveRange, totals, yearsOf, type Cell, colOf, normTag, pick, pivotTables, ROWS, splitTags, type Fact } from "../src/analytics.ts";
+import { isTag, normTag, splitTags } from "../src/content.ts";
+import { longTerm, monthsIn, resolveRange, totals, yearsOf, type Cell, colOf, pick, pivotTables, ROWS, type Fact } from "../src/analytics.ts";
 
 const cell = (x: Partial<Cell>): Cell => ({ given: 0, got: 0, spent: 0, left: 0, carried: 0, paused: false, waiting: false, planned: null, ...x });
 
@@ -95,4 +96,11 @@ test("a pivot's left: each head's latest month in the column, summed over heads"
   const [t] = pivotTables(facts, ["2026"], true);
   assert.equal(t.rows[0].total, 3500);
   assert.equal(t.foot.total, 3500);
+});
+
+test("a typed tag, once normalised, always passes the content rules' own test (review C.2.9)", () => {
+  for (const x of ["Diwali", "  a__b  ", "#x!", "दिवाली पूजा", "e\u0301t\u00e9", "Ünïcode-Tag", "1-2--3", "x".repeat(49) + " y", "日本 語", "-a-", "A😀B"]) {
+    const t = normTag(x);
+    assert.ok(t === "" || isTag(t), `${x} → ${t}`);
+  }
 });
