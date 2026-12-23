@@ -4743,6 +4743,52 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
     <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-an"/></svg>Analytics</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
   </div>
 </figure>
+<style>.sql{font:13px/1.5 var(--mono);background:var(--paper);padding:12px 14px;border-radius:14px;box-shadow:0 0 0 1px var(--edge);white-space:pre;margin:10px 0 0}.smalls{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.smalls .chart{margin:0;padding:10px 12px}.numbers.v th:nth-child(2){text-align:right}.numbers.v td:nth-child(2){text-align:right;font-family:var(--mono)}.numbers.v td:first-child{font-family:var(--body)}.numbers.t td,.numbers.t td:nth-child(2){font-family:var(--body);text-align:left}.numbers.t th:nth-child(2){text-align:left}.numbers.t td:last-child{font-family:var(--mono);text-align:right}.numbers.t th{text-align:left}.numbers.t th:last-child{text-align:right}.numbers.v tfoot th{text-align:right}.numbers.v tfoot th:first-child{text-align:left}.smalls p{margin:0 0 4px;font-size:13px}.smalls p span{float:right;color:var(--ink-2)}</style>
+<div class="board-h"><h2>Agreed in step 6, part 2: tags, pivots and saved views</h2><p>Tags on spends, refunds, transfers and income, several each (9b). A pivot picks its rows, columns and figure (6a). A saved view's maker picks who sees it; any earner can change or delete a shared one (18b). Views are kept in the workspace they're about (2b); spenders can share them too (3b), and viewers open those shared with them (17b).</p></div>
+
+<figure>
+  <figcaption><b>Phone: tagging a spend</b><span>Typed freely, suggested from tags already used: lower-case words joined by hyphens, up to 30 of 50 characters (1a, 12b). Whoever may change the entry may tag it (9b). From an account not in rupees, its rupee amount is asked too (15b).</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="link">Cancel</button><button class="link">Save</button></div>
+    <div class="pmain"><h2 class="title center">Big basket</h2><div class="amount"><span class="amt "><span class="cur">₹</span>4,100.00</span></div><div class="fieldset"><div class="f"><span>Budget head</span><span class="">Groceries</span></div><div class="f"><span>From</span><span class="">Your card</span></div><div class="f"><span>Tags</span><span class="">#monthly-shop #diwali</span></div></div><p class="day">Suggested</p><div class="chips left"><span class="chip">#guests</span><span class="chip">#offer</span><span class="chip">#bulk</span></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: a pivot</b><span>Rows: group, budget head, account, who recorded it, whose account, or tag (13a). Columns: month, quarter, year or none. The figure: spent, got, left, over or under, how many, came in or moved; got, left and over or under are blank but for groups and heads (7b). The range as part 1's, filters in a fold (6a). Export comes in part 3.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Analytics <kbd>3</kbd></span><span class="nav">Books <kbd>4</kbd></span><span class="nav">Members <kbd>5</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">New pivot</h2><div class="fieldset"><div class="f"><span>Rows</span><span class="">Tag</span></div><div class="f"><span>Columns</span><span class="">Quarter</span></div><div class="f"><span>Figure</span><span class="">Spent</span></div><div class="f"><span>Dates</span><span class="">2026</span></div><div class="f"><span>Filter</span><span class="">Group is Food</span></div></div><div class="numbers v"><table><thead><tr><th>Tag</th><th>Q1</th><th>Q2</th><th>Q3</th><th>Q4</th><th>2026</th></tr></thead><tbody><tr><td>#monthly-shop</td><td>₹28,400.00</td><td>₹29,100.00</td><td>₹30,200.00</td><td>₹27,600.00</td><td>₹1,15,300.00</td></tr><tr><td>#guests</td><td>₹2,100.00</td><td>₹0.00</td><td>₹3,400.00</td><td>₹6,900.00</td><td>₹12,400.00</td></tr><tr><td>#diwali</td><td></td><td></td><td></td><td>₹4,800.00</td><td>₹4,800.00</td></tr><tr><td>No tag</td><td>₹8,300.00</td><td>₹7,700.00</td><td>₹6,900.00</td><td>₹7,100.00</td><td>₹30,000.00</td></tr></tbody><tfoot><tr><th>Food</th><th>₹38,800.00</th><th>₹36,800.00</th><th>₹40,500.00</th><th>₹46,400.00</th><th>₹1,62,500.00</th></tr></tfoot></table></div><p class="small-note">An entry with two tags counts under each; the total counts it once.</p><div class="actions"><button class="pill quiet">Export</button><button class="pill">Save view</button></div></div></section>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: saving a view</b><span>The maker picks who sees it: only them (Me) at first, everyone, by role, or named members (8, 18b). Each person sees only the rows they could see anyway. The Log filtered, the wide view, over and under, trends and pivots can each be saved (4b), and show in Analytics' list (5b).</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico"><svg width="18" height="18"><use href="#search"/></svg></span><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Food by tag</span></div>
+    <div class="veil"></div>
+    <div class="psheet"><h2 class="title">Save view</h2><div class="fieldset"><div class="f"><span>Name</span><span class="">Food by tag</span></div></div><p class="day">Who sees it</p><div class="seg"><label><input type="radio" name="who"><span>Me</span></label><label><input type="radio" name="who"><span>Everyone</span></label><label><input type="radio" name="who" checked><span>Roles</span></label><label><input type="radio" name="who"><span>Members</span></label></div><div class="fieldset"><div class="f"><span>Earners</span><span class="">✓</span></div><div class="f"><span>Spenders</span><span class="">✓</span></div><div class="f"><span>Viewers</span><span class=""></span></div></div><p class="small-note">Any earner can change or delete a shared view.</p><div class="actions"><button class="pill quiet">Cancel</button><button class="pill">Save</button></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-an"/></svg>Analytics</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a shared view, opened by a spender</b><span>The same view, worked out on what they can see. They can't change it; Copy as mine keeps one of their own (18b).</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico"><svg width="18" height="18"><use href="#search"/></svg></span><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Analytics</span><h2 class="title">Holiday plan</h2><p class="lede">A pivot by Partner. Shared with everyone</p><div class="numbers v"><table><thead><tr><th>Head</th><th>Spent</th><th>Left</th></tr></thead><tbody><tr><td>Holiday</td><td>₹64,000.00</td><td>₹56,000.00</td></tr></tbody></table></div><div class="actions"><button class="pill quiet">Copy as mine</button></div></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-an"/></svg>Analytics</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: a tag's page</b><span>From a tag anywhere. Renaming one changes each entry you may change; the rest keep it, and the page says how many (9b). A name that's already used merges the two.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Analytics <kbd>3</kbd></span><span class="nav">Books <kbd>4</kbd></span><span class="nav">Members <kbd>5</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Tags</span><h2 class="title">#guests</h2><p class="lede">14 entries in 2026, ₹12,400.00</p><div class="actions"><button class="pill quiet">Rename</button><button class="pill quiet">Remove from every entry</button></div><div class="numbers v t"><table><thead><tr><th>Date</th><th>What</th><th>Budget head</th><th>Amount</th></tr></thead><tbody><tr><td>14 Dec</td><td>Sweets</td><td>Groceries</td><td>₹1,800.00</td></tr><tr><td>2 Nov</td><td>Dinner</td><td>Eating out</td><td>₹5,100.00</td></tr></tbody></table></div></div></section>
+  </div>
+</figure>
 </main>
 
 <script>

@@ -430,7 +430,7 @@ Every control entry is signed with an identity key, under the label `ironbank/co
 - **Roles are sets of scopes.** A scope is an entity type and an action, for example `spend:edit`.
 - **The server enforces scopes** on every data change, using the readable envelope.
 - **Devices enforce them as well,** reading the author's role from the control entries before that change in the log. That's the check the server can't fake.
-- **The presets:** `viewer` writes nothing; `spender` may create, update and delete `spend`, `refund`, `transfer` and, since 2026-12-19, `emi`, and since 2026-12-20 create `import` and create and update `columns`; `earner` may do everything (`*`), including undoing an import (`import:update`).
+- **The presets:** `viewer` writes nothing; `spender` may create, update and delete `spend`, `refund`, `transfer` and, since 2026-12-19, `emi`, and since 2026-12-20 create `import` and create and update `columns`, and since 2026-12-23 create, update and delete `view`; `earner` may do everything (`*`), including undoing an import (`import:update`).
 - **Custom role names are content,** so they're encrypted. Their scope lists are readable, because the server needs them.
 - **Display names:** each member sets their own, in each workspace, as a `profile` entity whose ID is their user ID. Every member may create and update their own, viewers included, and nobody else may, earners included; nobody deletes one. The server and devices both enforce this, as part of rule 2. Devices show the username the server reports only as a fallback, labelled as such, because the server could relabel usernames.
 
@@ -591,6 +591,14 @@ A data change is accepted only if all of these hold, judged by its position in t
 - **`days`:** up to 120 of {`from`: "YYYY-MM", the first month it's for; and `day` (1 to 31) or `rule`: "last_working"}, oldest first. The last working day is the last Monday to Friday of the month before the one it starts.
 - **`early`:** up to 400 of {`month`: "YYYY-MM"; `on`: a date}, oldest first: that month starts on `on`, up to 7 days before its planned start.
 - **Checks:** around each change and early start, each month starts after the one before (`bad_field`). Which months haven't started yet is checked on the device that writes it.
+
+**Content rules version 24 (2026-12-23)** adds tags, a spend's and a transfer's main-currency amount, and saved views, step 6's second part. The spender preset gains `view:create`, `view:update` and `view:delete`, on the server and every device.
+
+- **`tags`** on `spend`, `refund`, `transfer` and `income`: up to 30, each once, each up to 50 characters of lower-case letters (any script) and digits, in words joined by single hyphens. `[]` takes them all off. A recurring rule's entry may carry them, so each entry it makes does.
+- **A spend's or refund's `amount_main`:** required when its account isn't in the workspace's main currency, and otherwise absent or 0. When its budget head is in the main currency, it equals `amount_head`. Checked on a new one, and on a change to its `account`, `head`, `amount_head` or `amount_main`; not on a restore, a recurring rule's entry (its rule was checked when it was made), an import's entry, or an imported spend given its first head. One without it is left out of main-currency sums, and counted.
+- **A transfer's `amount_main`:** required when neither side is in the main currency, and otherwise absent or 0. Checked as a spend's is, on `from`, `to` and `amount_main`.
+- **An import's `columns`** may name a `tags` column.
+- **`view`:** `name` (1–60 characters), `path` (the page: `/`, `/analytics/wide`, `/analytics/over`, `/analytics/pivot`, `/analytics/trends` or `/analytics/trends/` and an ID), `query` (its settings, the page's query string, up to 2,000 characters), `who` (`me`, `all`, `roles` or `members`), `roles` (up to 50 presets or custom roles' IDs, only with `roles`), `members` (up to 200 members' user IDs, only with `members`: `not_member`), and `made_by`, the author's user ID (`bad_field`), fixed. Its maker changes or deletes it; any earner one shared with others; nobody else (`not_allowed`). Every member's device holds every view, and shows each to those it names.
 
 **Invalid changes are ignored everywhere.** The author's devices list them under "needs attention".
 
