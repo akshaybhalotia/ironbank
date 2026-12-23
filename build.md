@@ -1672,3 +1672,57 @@ Asked in its checklist on 2026-12-23: 1a, 2a, 3a, 4a, 5a, 6a, 7a. No new content
   - **No engine call of its own,** where the checklist planned `paletteItems()`: the budget, accounts, members, tags and saved views it needs each have one.
 
 **Verified (locally, in capped containers):** the typecheck; lint; 240 unit tests, among them the palette's matching, underlines, limits and recent choices; the new browser test (⌘K in a field, "Add spend to Groceries" by Enter with its head picked, an account by ↓ and Enter, ⌘K refused over a sheet, the recent choice first and kept by its ID, the Log searched, and the phone's button full screen) in Chromium, Firefox and WebKit.
+
+## The fourth review
+
+An external review of `main` at `6f50292` (2026-12-23), read from the code. As for the last two, three pull requests one after another: fixes, then efficiency, then structure; then snapshots.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Sign-in limit (Q1a) | A device gets past the per-username limit only once it proves it holds its key: `/salt` hands out a one-time challenge, and `/signin` takes the device key's signature over it. No extra round trip: sign-in already asks for the salt first |
+| Alerts' words (Q2b) | The sender's name stays, cut at its first punctuation and in quotes; the action is the one the log has from that sender, or general words until the log has it. `remind` only from yourself; an alert is shown once, and its hash kept 2 days |
+| Occurrence alerts and the cap (Q3b) | An alert for a queued occurrence names its change and doesn't count towards the 30 an hour. One that fails withdraws its occurrence, so the next sync queues both again |
+| A copy never released (Q4a) | A copy still listed 2 hours past its release is withdrawn and written by the device, as protocol.md's fallback says |
+| The console's switch (Q5a) | Off hides the console and the server refuses snippets (`not_allowed`); saved queries can't be told from other views, and show nothing without it |
+| v1 (Q6a) | Kept as it stands; test instances are reset. Before real data, v1 is frozen, and every change after it is a new version |
+| Console schema (Q7a) | One table of tables and columns in `exports.ts`, "console schema 1", in the third pull request |
+| The order (Q8a) | Fixes, efficiency, structure, each merged before the next; then snapshots |
+
+### Fixed here (the first pull request)
+
+- **Fix first:**
+  - an unclosed `/*` no longer hangs the SQL console (A.20);
+  - sign-in's device proof (A.13, above);
+  - viewers keep no saved copy and can't upload a snapshot: "can write" leaves out `export:create`, on the device and the server alike (A.14);
+  - matching's decimal commas are saved with the columns, so the next import reads them too (A.1);
+  - a bank file 3 cells wide with 2 filled imports again (A.21);
+  - protocol.md gives the derived record IDs' hash as the code has it, with known-answer tests (A.8);
+  - JSON exports, the CSV's changes and the console's copy read the same records and history as the screens: unsent changes in, ignored duplicate creates out (A.9).
+- **Recurring entries and reminders:**
+  - a reminder whose withdrawal failed is tried again (A.22);
+  - "Change from now on" keeps "the month's last day" only from a month's end, and content rules version 27 refuses it otherwise (A.23);
+  - whoever withdraws a queued occurrence withdraws its alerts, on the server, and one dropped at release takes its alerts too (A.24);
+  - occurrence alerts (A.25, above); a copy never released (A.18, above);
+  - an EMI rule that has an end date no longer doubles its reminders (A.26);
+  - the 60 days queued are counted in UTC, so devices in different time zones agree (A.19).
+- **Money:**
+  - the Drafts list counts a draft's changes as its page does, stops included (A.2);
+  - the leftover picker leaves out what the rule refuses (A.3);
+  - where an entry counts after its head stops is worked out in one place, following a chain of stops; the pivot uses it, and its months, as Budget does (A.5, A.11);
+  - a stopped head's leftover is split by the largest remainder, never −1 (A.6); splitting a head with no amount doesn't divide by 0 (A.7);
+  - Home's check and the pivot share one main-currency rule, version 24's `amount_main` included (A.10);
+  - version 24's main-currency amount is filled in on every write path: a rule changed from now on, a one-off date, a confirmed occurrence (A.12).
+- **Sync and import:**
+  - an import's joined entry is deleted only once its transfer is in the log; a refused transfer leaves it be (A.16);
+  - a change refused as `device_not_current` or `device_seq_gap` is tried once more after a pull, not dropped (A.17).
+- **Security, lower:** alert words (A.15, above); a saved view drops members who've left when saved again (A.27); the 30 an hour counts only alerts that pass the checks (A.19); snippets refused with the console off (C.3.6).
+
+Choices made while building, for review:
+
+- **The challenge rides on `/salt`,** where the checklist planned its own request.
+- **"First punctuation" includes hyphens and apostrophes,** so "Mary-Jane" shows as “Mary”.
+- **`stale_epoch` isn't tried again:** a change keeps the epoch and `seen_seq` it was written with, so a pull can't cure it.
+- **An import whose transfers don't go stops,** after two rounds, for Resume to try again.
+- **The Drafts list leaves out heads added for a later month,** as the draft's page does.

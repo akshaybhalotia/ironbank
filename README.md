@@ -130,7 +130,7 @@ Put settings in `.env` next to `compose.yaml`. Every setting has a default, so m
 | `IRONBANK_VERSION` | `latest` | The image tag to run, e.g. `0.1.0` to stay on one release |
 | `IRONBANK_ALLOW_SIGNUPS` | `false` | Whether new people can sign up after the first account. The console's `signups` command overrides it |
 | `IRONBANK_LANDING_PAGE` | `true` | Whether the address shows a short page about ironbank to people who aren't signed in. `false` opens on sign-in |
-| `IRONBANK_SQL_CONSOLE` | `false` | Whether earners (and custom roles given it) get the SQL console in Analytics. It runs on each device on a copy of what that person can see; the server never sees a query. `false` leaves it out, and its files aren't served |
+| `IRONBANK_SQL_CONSOLE` | `false` | Whether earners (and custom roles given it) get the SQL console in Analytics. It runs on each device on a copy of what that person can see; the server never sees a query. `false` leaves it out: its files aren't served, and the server refuses SQL snippets. Saved queries look like any other view to the server, so it keeps them; they show nothing without the console |
 | `IRONBANK_BACKUP_DIR` | `./backups` | Host folder for the continuous backup copy. Point it at another disk (see [Backups](#backups)). Not used when `LITESTREAM_REPLICA_URL` is set |
 | `LITESTREAM_REPLICA_URL` | unset | An S3-compatible bucket, e.g. `s3://bucket/ironbank`. When set, the backup goes there instead of to the folder |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | unset | Credentials for that bucket |
