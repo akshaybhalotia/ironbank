@@ -13,7 +13,7 @@ playwright=$(sed -n 's/.*"@playwright\/test": "\([^"]*\)".*/\1/p' client/package
 docker build -q --target build -t ironbank-build . >/dev/null
 name="ironbank-e2e-$$"
 docker run -d --rm --name "$name" -v "$PWD":/repo -w /repo/server -e IRONBANK_DATA_DIR=/tmp/data \
-  -e IRONBANK_URL=http://localhost:8000 -e IRONBANK_ALLOW_SIGNUPS=true -e DJANGO_SETTINGS_MODULE=ironbank.settings_e2e \
+  -e IRONBANK_URL=http://localhost:8000 -e IRONBANK_ALLOW_SIGNUPS=true -e IRONBANK_SQL_CONSOLE=true -e DJANGO_SETTINGS_MODULE=ironbank.settings_e2e \
   ironbank-build python3 -m ironbank.serve >/dev/null
 # On failure, the server's errors first (requests that succeeded or were refused left out), then remove it.
 trap '[ $? -eq 0 ] || docker logs "$name" 2>&1 | grep -vE "\" [234][0-9]{2} " | tail -n 400; docker rm -f "$name" >/dev/null 2>&1' EXIT

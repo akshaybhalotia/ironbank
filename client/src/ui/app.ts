@@ -33,6 +33,7 @@ export class App extends LitElement {
   attention = 0; // the user's changes that didn't count, for the "Review" notice
   unread = 0; // notifications not yet read on this device: the bell's dot and the sidebar's number
   locked = false; // the app lock (screens/lock.ts) covers everything until it's passed
+  held: ((lock: boolean) => void) | null = null; // what a screen holds in memory, let go on leaving or locking (the SQL console's copy)
   updateReady: ServiceWorker | null = null; // a new version, waiting for Reload
   private askedPassword = false;
   private retry = 0; // a sync that failed is tried again a minute later
@@ -73,8 +74,15 @@ export class App extends LitElement {
     if (this.setupAsked) return;
     this.setupAsked = true;
     this.setup = await call("setup").catch(() => ({}));
+    if (typeof this.setup.console === "boolean") saved.set("console", this.setup.console ? "1" : "0");
     this.setupLoaded = true;
     this.requestUpdate();
+  }
+
+  // Whether this install has the SQL console (IRONBANK_SQL_CONSOLE): asked once, and kept for when offline.
+  get hasConsole(): boolean {
+    void this.loadSetup();
+    return typeof this.setup.console === "boolean" ? this.setup.console : saved.get("console") === "1";
   }
 
   // Unlocked after a reset link: its password signs in but can't unlock data until it's set again.
@@ -91,6 +99,7 @@ export class App extends LitElement {
       if (e.status === "session_expired") this.signedOutBecause = "expired";
       if (e.status === "signed_out" && was !== "signed_out") this.signedOutBecause = this.view.signingOut ? "" : "revoked";
       this.keysReplaced = e.status === "locked" && was === "ready";
+      if (e.status !== "ready") this.letGo(true);
       // Signed in, up or unlocked: on to the link that brought them, or the log. Here, before anyone can tap.
       const fromAuth = ["/signup", "/signin", "/reset-signin", "/unlock/recovery"].includes(this.path);
       const link = e.status === "ready" ? takeLink() : null;
@@ -181,7 +190,14 @@ export class App extends LitElement {
     this.arrive(url.pathname);
   }
 
+  letGo(lock: boolean): void {
+    const h = this.held;
+    this.held = null;
+    h?.(lock);
+  }
+
   private arrive(path: string): void {
+    if (path !== this.path) this.letGo(false);
     this.path = path;
     this.view = {};
     this.error = "";

@@ -76,11 +76,28 @@ export function zip(files: { name: string; data: Uint8Array }[], day: string): U
   return out;
 }
 
-// The database copy's tables (1a), and the SQL console's (part 4): plain columns, amounts as decimals.
+// The database copy's tables, and the SQL console's (part 4, 1a): plain columns, amounts in minor units with their currency.
 export const TABLE_TYPES: Record<string, string> = {
-  amount: "real", other_amount: "real", head_amount: "real", main_amount: "real", opening: "real", balance: "real",
-  got: "real", spent: "real", left: "real", closed: "integer",
+  amount: "integer", other_amount: "integer", head_amount: "integer", main_amount: "integer", opening: "integer", balance: "integer",
+  got: "integer", spent: "integer", left: "integer", closed: "integer", stopped: "integer", minor: "integer",
 };
 export function createSql(t: Table): string {
   return `create table "${t.name}" (${t.columns.map((c) => `"${c}" ${TABLE_TYPES[c] ?? "text"}`).join(", ")})`;
+}
+
+// Each amount column and the column naming its currency.
+const AMOUNT_CURRENCY: Record<string, string> = {
+  amount: "currency", opening: "currency", balance: "currency", got: "currency", spent: "currency", left: "currency",
+  other_amount: "other_currency", head_amount: "head_currency", main_amount: "main_currency",
+};
+
+// For spreadsheets (CSV, 3a): amounts as decimals in their currency, and no minor column.
+export function asDecimals(t: Table, minorOf: (currency: string) => number): Table {
+  const keep = t.columns.map((c, i) => (c === "minor" ? -1 : i)).filter((i) => i >= 0);
+  const conv = t.columns.map((c) => (AMOUNT_CURRENCY[c] ? t.columns.indexOf(AMOUNT_CURRENCY[c]) : -1));
+  return {
+    name: t.name,
+    columns: keep.map((i) => t.columns[i]),
+    rows: t.rows.map((r) => keep.map((i) => (conv[i] >= 0 && typeof r[i] === "number" && r[conv[i]] ? decimal(r[i] as number, minorOf(r[conv[i]] as string)) : r[i]))),
+  };
 }

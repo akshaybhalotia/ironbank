@@ -99,6 +99,8 @@ class State:
             return "*" in s or "transfer:create" in s
         if entity_type in ("draft", "draft_head", "model", "scenario"):  # models and what-ifs: earners (v20, v22)
             return "*" in s or "head:update" in s
+        if entity_type == "snippet":  # a saved bit of SQL: for whoever has the console (version 26)
+            return "*" in s or "console:create" in s
         scope = "create" if action == "restore" else action  # whoever may add a record may restore it
         return "*" in s or f"{entity_type}:{scope}" in s
 

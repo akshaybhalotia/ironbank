@@ -10,7 +10,7 @@ import { afterChoice, monthDays, monthStart, namedStart, scheduleProblem, target
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 25;
+export const RULES_VERSION = 26;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -190,6 +190,12 @@ const shared: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100 && v
 
 // A saved view's pages, and who sees it (version 24).
 const VIEW_PATH = /^\/(|analytics\/(wide|over|pivot|trends(\/[0-9a-f]{32})?))$/;
+export const SQL_PATH = "/analytics/sql"; // version 26: a saved query, its SQL in query (step 6, part 4)
+export const SQL_MAX = 8000;
+export const VAR_TYPES = ["text", "number", "date"];
+const VAR_SPEC: Record<string, FieldRule> = { name: (v) => typeof v === "string" && /^[a-z_][a-z0-9_]{0,39}$/.test(v), type: oneOf(VAR_TYPES), default: (v) => typeof v === "string" && v.length <= 200 };
+const sqlVars: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 20 && v.every((x) => isMap(x) && "name" in x && "type" in x && Object.keys(x).every((k) => Object.hasOwn(VAR_SPEC, k) && VAR_SPEC[k](x[k], rules)))
+  && new Set(v.map((x) => (x as Fields).name)).size === v.length;
 export const VIEW_WHO = ["me", "all", "roles", "members"];
 
 // Version 25 (step 6, part 3): exports, the reminder's snoozes, and automated exports' settings (kept, not run).
@@ -1166,11 +1172,12 @@ const ENTITIES: Record<string, EntityRule> = {
     since: 24,
     fields: {
       name: { rule: text(NAME_MAX) },
-      path: { rule: (v) => typeof v === "string" && VIEW_PATH.test(v) },
-      query: { rule: (v) => typeof v === "string" && v.length <= 2000 },
+      path: { rule: (v, r) => typeof v === "string" && (VIEW_PATH.test(v) || (r >= 26 && v === SQL_PATH)) },
+      query: { rule: (v, r) => typeof v === "string" && v.length <= (r >= 26 ? SQL_MAX : 2000) },
       who: { rule: oneOf(VIEW_WHO) },
       roles: { rule: (v) => Array.isArray(v) && v.length <= 50 && v.every((r) => typeof r === "string" && /^(earner|spender|viewer|[0-9a-f]{32})$/.test(r)) && new Set(v).size === v.length, optional: true },
       members: { rule: (v, r) => refs(v, r) && (v as Value[]).length <= 200, optional: true },
+      vars: { rule: sqlVars, since: 26, optional: true }, // a saved query's {{variables}} (12b)
       made_by: { rule: ref, fixed: true },
     },
     deletable: true,
@@ -1178,13 +1185,26 @@ const ENTITIES: Record<string, EntityRule> = {
       const by = ctx.author;
       if (!was && v && by && !sameId(v.made_by as Bytes, by)) return "bad_field";
       if (was && by && !sameId(was.made_by as Bytes, by) && (was.who === "me" || !ctx.isEarner(by))) return "not_allowed";
+      if (by && v && (v.path === SQL_PATH || was?.path === SQL_PATH) && !ctx.may(by, "console")) return "not_allowed"; // version 26: saving a query
       if (!v) return null;
+      if (v.path !== SQL_PATH && ((v.query as string).length > 2000 || v.vars !== undefined)) return "bad_field";
       const roles = (v.roles ?? []) as string[];
       const members = (v.members ?? []) as Bytes[];
       if ((v.who === "roles") !== roles.length > 0 || (v.who === "members") !== members.length > 0) return v.who === "roles" || v.who === "members" ? "missing_field" : "bad_field";
       return members.every((m) => ctx.isMember(m)) ? null : "not_member";
     },
+  },  // Version 26 (step 6, part 4): a saved bit of SQL, put into a query as {{snippet: name}} (12); for whoever has the console.
+  snippet: {
+    since: 26,
+    fields: {
+      name: { rule: text(NAME_MAX) },
+      sql: { rule: (v) => typeof v === "string" && v.length > 0 && v.length <= SQL_MAX },
+      made_by: { rule: ref, fixed: true },
+    },
+    deletable: true,
+    check: (x, was, _id, ctx) => (!was && x && ctx.author && !sameId(x.made_by as Bytes, ctx.author) ? "bad_field" : null),
   },
+
   // Version 25 (step 6, part 3): an export someone made of the whole workspace, on their device; kept as is.
   export: {
     since: 25,

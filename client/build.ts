@@ -19,7 +19,7 @@ const svgText: esbuild.Plugin = {
 const options: esbuild.BuildOptions = {
   bundle: true, minify: true, sourcemap: true, target: "es2023", logLevel: "warning", format: "esm", outdir: `${out}/assets`,
   entryPoints: [
-    { in: "src/main.ts", out: "main" }, { in: "src/worker.ts", out: "worker" }, { in: "src/ui/app.css", out: "app" },
+    { in: "src/main.ts", out: "main" }, { in: "src/worker.ts", out: "worker" }, { in: "src/sqlrun.ts", out: "sqlrun" }, { in: "src/ui/app.css", out: "app" },
     ...(gallery ? [{ in: "src/gallery.ts", out: "gallery" }] : []),
   ],
   loader: { ".svg": "file", ".woff2": "file" }, assetNames: "[name]-[hash]", chunkNames: "[name]-[hash]", plugins: [svgText], metafile: true,
@@ -34,9 +34,10 @@ await cp("index.html", `${out}/index.html`);
 await cp("manifest.webmanifest", `${out}/manifest.webmanifest`); // installing to a Home Screen, with a placeholder icon
 await cp("assets/app-icon", `${out}/icons`, { recursive: true });
 
-// The service worker: kept files are everything but the password word lists (they load on first use), and its
+// The service worker: kept files are everything but the password word lists and the SQL console's editor (they load
+// on first use; an install may leave the console out), and its
 // version is a hash of every file, so any change makes a new version that waits for Reload.
-const lazy = new Set(Object.entries(metafile!.outputs).filter(([, o]) => Object.keys(o.inputs).some((i) => i.includes("@zxcvbn-ts"))).map(([p]) => p.replace(`${out}/`, "/")));
+const lazy = new Set(Object.entries(metafile!.outputs).filter(([, o]) => Object.keys(o.inputs).some((i) => i.includes("@zxcvbn-ts") || i.includes("@codemirror") || i.includes("sql-formatter"))).map(([p]) => p.replace(`${out}/`, "/")));
 const files = (await readdir(`${out}/assets`)).map((f) => `/assets/${f}`).filter((f) => !f.endsWith(".map") && !f.includes("/gallery") && !lazy.has(f));
 const hash = createHash("sha256");
 for (const f of [...(await readdir(`${out}/assets`)).map((f) => `/assets/${f}`).sort(), "/index.html"]) hash.update(f).update(await readFile(out + f));

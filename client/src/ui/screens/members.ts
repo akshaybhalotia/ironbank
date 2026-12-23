@@ -179,6 +179,7 @@ function roleSheet(app: App): void {
     <form @submit=${submit} novalidate>
       <div class="group"><label class="field"><span>Name</span><input name="name" maxlength="40" required autofocus></label></div>
       ${KINDS.map(([entity, label]) => html`<p class="day">${label}</p><div class="checks">${ACTIONS.map(([action, l]) => html`<label class="check"><input type="checkbox" name="scope" value="${entity}:${action}"><i></i><span>${l}</span></label>`)}</div>`)}
+      ${app.hasConsole ? html`<p class="day">Analytics</p><div class="checks"><label class="check"><input type="checkbox" name="scope" value="console:create"><i></i><span>SQL console</span></label></div>` : ""}
       <p class="help">With nothing ticked, it works like Viewer: its members' devices keep no saved copy.</p>
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Make role</button></div>

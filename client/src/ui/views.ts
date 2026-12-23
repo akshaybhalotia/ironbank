@@ -6,7 +6,7 @@ import { call, error, type Json } from "./util.ts";
 import { fileName } from "../exports.ts";
 import { localDay } from "../months.ts";
 import { roleLabel } from "./words.ts";
-import { NAME_MAX } from "../content.ts";
+import { NAME_MAX, SQL_PATH } from "../content.ts";
 import { may } from "./screens/entries.ts";
 
 const cache = new Map<string, Json[] | null>(); // workspace and generation -> its views; null while loading
@@ -22,7 +22,7 @@ export function savedViews(app: App): Json[] | undefined {
   return cache.get(key) ?? undefined;
 }
 
-export const viewHref = (x: Json): string => `${x.path}?${x.query ? `${x.query}&` : ""}view=${x.id}`;
+export const viewHref = (x: Json): string => (x.path === SQL_PATH ? `${x.path}?view=${x.id}` : `${x.path}?${x.query ? `${x.query}&` : ""}view=${x.id}`); // a query's SQL stays out of the address
 // The page's settings, as saved: its address's query, without which saved view it came from.
 const queryNow = (): string => {
   const p = new URLSearchParams(location.search);
@@ -72,7 +72,8 @@ export function viewBar(app: App, exp?: ViewExport): TemplateResult | typeof not
 }
 
 // Saving a view, new or changed: its name and who sees it (8, 18b). Any earner sees that they may change a shared one.
-export async function saveSheet(app: App, x?: Json): Promise<void> {
+// `content`: what to keep when it isn't the address's (a saved query's SQL and variables).
+export async function saveSheet(app: App, x?: Json, content?: { path: string; query: string; vars: Json[] }): Promise<void> {
   const [members, roles] = await Promise.all([call("members", app.current), call("roles", app.current)]).catch(() => [[], []] as Json[][]);
   const v: Json = { name: x?.name ?? "", who: x?.who ?? "me", roles: [...(x?.roles ?? [])], members: [...(x?.members ?? [])] };
   const others = (members as Json[]).filter((m) => !m.me);
@@ -83,10 +84,12 @@ export async function saveSheet(app: App, x?: Json): Promise<void> {
     if (v.who === "roles" && !v.roles.length) throw new Error("Tick a role at least");
     if (v.who === "members" && !v.members.length) throw new Error("Tick a member at least");
     const editing = x?.id && !x.copy;
-    const id = await call("saveView", app.current, editing ? x!.id : null, { name, path: x?.path ?? location.pathname, query: x && !editing ? x.query : editing ? x!.query : queryNow(), who: v.who, roles: v.roles, members: v.members });
+    const path = content?.path ?? x?.path ?? location.pathname;
+    const query = content?.query ?? (x ? x.query : queryNow());
+    const id = await call("saveView", app.current, editing ? x!.id : null, { name, path, query, who: v.who, roles: v.roles, members: v.members, vars: content?.vars ?? x?.vars });
     app.closeSheet();
     app.generation++;
-    app.go(viewHref({ path: x?.path ?? location.pathname, query: x?.query ?? queryNow(), id }));
+    app.go(viewHref({ path, query, id }));
   });
   const remove = () => app.run(async () => {
     await call("deleteView", app.current, x!.id);
@@ -110,12 +113,12 @@ export async function saveSheet(app: App, x?: Json): Promise<void> {
 
 // Analytics' list: your views, then those shared with you (5b).
 export function viewList(app: App, item: (href: string, what: string, meta: string) => TemplateResult): TemplateResult | typeof nothing {
-  const list = savedViews(app);
+  const list = savedViews(app)?.filter((x) => x.path !== SQL_PATH || app.hasConsole);
   if (!list?.length) return nothing;
   const mine = list.filter((x) => x.mine);
   const shared = list.filter((x) => !x.mine);
   const kind = (x: Json) => x.path === "/" ? "The Log, filtered" : x.path.startsWith("/analytics/pivot") ? "A pivot" : x.path.startsWith("/analytics/wide") ? "The wide view"
-    : x.path.startsWith("/analytics/over") ? "Over and under" : "Trends";
+    : x.path.startsWith("/analytics/over") ? "Over and under" : x.path === SQL_PATH ? "A query" : "Trends";
   return html`${mine.length ? html`<p class="sub-h">Your views</p><div class="group">${mine.map((x) => item(viewHref(x), x.name, `${kind(x)}. ${whoWords(x, [])}`))}</div>` : nothing}
     ${shared.length ? html`<p class="sub-h">Shared with you</p><div class="group">${shared.map((x) => item(viewHref(x), x.name, `${kind(x)} by ${x.byName}`))}</div>` : nothing}`;
 }

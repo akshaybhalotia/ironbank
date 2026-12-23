@@ -70,6 +70,7 @@ export function describeRole(r: Json): string {
     const can = ACTIONS.filter(([action]) => r.scopes.includes(`${entity}:${action}`)).map(([, l]) => l.toLowerCase());
     return can.length ? `${can.join(", ")} ${label === "EMIs" ? label : label.toLowerCase()}` : "";
   }).filter(Boolean);
+  if (r.scopes.includes("console:create")) parts.push("the SQL console");
   return parts.length ? `Your own role: ${parts.join("; ")}` : "Your own role: sees everything, changes nothing";
 }
 

@@ -242,6 +242,7 @@ def scenarios():
     log.change(earner, entity_type="model", note="an earner makes a draft live")
     log.change(joiner, "not_allowed", entity_type="scenario", note="nor keep a what-if (version 22)")
     log.change(earner, entity_type="scenario", note="an earner keeps a what-if")
+    log.change(joiner, "not_allowed", entity_type="snippet", note="a spender has no SQL console (version 26)")
     log.control(joiner, "invite", "earners_only", invite_id=b"\2" * 16, role="viewer", expires=1, invite_pk=b"\0" * 32)
     log.control(earner, "role", member=joiner.user_id, role="viewer")
     log.change(joiner, "not_allowed", note="now a viewer: no writes")
@@ -347,6 +348,11 @@ def scenarios():
     log.control(earner, "role", member=joiner.user_id, role=income_role.hex())
     log.change(joiner, entity_type="income", note="the custom role allows income")
     log.change(joiner, "not_allowed", note="but not spends")
+    log.change(joiner, "not_allowed", entity_type="snippet", note="nor SQL snippets: no console (version 26)")
+    console_role = uuid.UUID(int=0x97).bytes
+    log.control(earner, "define-role", role_id=console_role, scopes=["console:create"], name_box=b"\0" * 40)
+    log.control(earner, "role", member=joiner.user_id, role=console_role.hex())
+    log.change(joiner, entity_type="snippet", note="a custom role with the console saves a snippet")
     log.control(earner, "role", "unknown_role", member=joiner.user_id, role="treasurer")
     done("custom_roles", "Earners define roles from entity:action scopes; members get exactly those.", log)
 
