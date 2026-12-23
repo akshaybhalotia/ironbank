@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Tidier, from the fourth review:** a change that's refused now says why for every kind of record; a saved view seen by a custom role names the role; the screens and the server agree on who may write a recurring entry, a snippet or a restore; the SQL console's tables are a named, pinned schema.
   - **Faster, from the fourth review:** saving no longer waits for recurring entries and reminders to be topped up; the Log with a long history and a last-working-day month (a head with 1,000 spends went from about 3 s to 0.15 s); Analytics, pivots, Notifications, the SQL console's snippets and the account list do less work each time.
   - **Security and fixes, from a fourth external review:**
     - the SQL console no longer hangs on an unclosed `/*`;

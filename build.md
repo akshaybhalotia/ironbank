@@ -1743,3 +1743,23 @@ Choices made while building, for review:
 - **The top-ups' skip counts the hour,** so with nothing else changed, a queued copy listed past its release waits up to an hour more to be noticed (A.18's 2 hours become up to 3).
 - **`my_exports` keeps one entry per workspace,** where it kept the last 400; nothing reads the older ones.
 - **A save of a rule returns before its dates are queued;** they're queued a moment later, or at the next sync if that fails.
+
+### Structure (the fourth review's third pull request)
+
+The places where two copies already disagreed come first, then duplicates and dead code by the review's ranking:
+
+- **Who may write what (C.2.1):** the records another scope decides (a rule or due by any entry it can make, a statement by `transfer:create`, models by `head:update`, a snippet by `console:create`) are one table, `DERIVED`, on both sides, emitted into `rules-v1.json` and checked against it. The screens ask `allows()`, the rules' own test, where they had a third copy that lacked `due`, `snippet` and restore-as-create.
+- **Console schema 1 (C.3.1, Q7a):** one table of tables and columns in `exports.ts`, with types, currency pairs and words, makes the export, the console's copy, its docs panel and the CSV. Rows are built by column name and refused for a name the schema lacks. protocol.md names it, a test pins it, and the entries table's words now say it holds `moved` copies, not moves between heads.
+- **One of each (C.2.4, C.2.6, C.2.7, C.2.9, C.2.10):** plan keys come from `PLAN`; draft names are cut with `clip()`, so an emoji at the limit isn't split; Backups' "due" and the reminder ask the same `exportReminded()`, and "exported since" is one function; tags' alphabet, `normTag` and `splitTags` live beside `isTag`, with a test that a typed tag always passes the rule; equality is by `wire.same`, not by JSON with its key order.
+- **Refusal words (C.3.5):** every content type, workspace setting and content code has words, with a test that reads `content.ts` for them.
+- **What a rule posts (A.4):** `ruleEntry`, `onceFor` and `ruleLoan` are in `repeat.ts`, used by the engine and the content rules; the engine's copy of the loan check now checks the account is a loan, as the rules do. The EMI rule's keys and "every 1 to 999" are named once too.
+- **Duplicates and dead code:** `Workspace.record()` for the workspace's own record, and no `monthDayOf` (C.1.5, C.1.7); `Touched` has a `kind` (C.1.8); `loadKeyed()` for five screens' "load when the key changes" (C.1.6, part); a custom role in a view's "seen by" shows its name, not its ID; `likelyDuplicate` moved into its test, the console editor's unused `text()` and `focus()` gone, `matchRank` moved into `palette.ts`, which is pure; stale comments fixed (C.1.22, C.1.23); the server's sign-in limiter shares `rate_limit`'s counter, and `append` decodes each change or control body one time fewer (C.1.24).
+
+Held out, 2026-12-24, as refactors with no disagreement found today: C.1.1 (budget maths into `months.ts`), C.1.2 (one split rule), C.1.3 (one save path for the entry sheet), C.1.4 (date arithmetic), C.1.9 (alert loops), C.1.10 to C.1.14, C.1.16 to C.1.21, C.1.25, C.2.3, C.2.5, C.2.8 (beyond the schema), C.2.11, C.2.12, C.3.2 to C.3.4, C.3.6, and the rest of C.1.6.
+
+Choices made while building, for review:
+
+- **Console schema 1 allows a new column** without a new number; a rename, a removal or a type change is schema 2.
+- **The screens' JSON comparisons stay** (a view's variables, a loan's schedule, an import's names): their values aren't all wire values, such as a decimal rate, so `wire.same` can't encode them.
+- **Backups' "due" now needs something to back up,** as the reminder did; an empty workspace isn't due.
+- **New words**, for the 12 types, 8 settings and 16 codes that had none: for example, "Its recurring entry was gone by then" and "It didn't match its recurring entry".
