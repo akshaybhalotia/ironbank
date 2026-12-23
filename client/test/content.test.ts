@@ -104,6 +104,7 @@ const ACCOUNTS = new Map<number, { fields: Fields; deleted: boolean }>([
   [26, { fields: { ...account, name: "Cousin", type: "loan_given", opening: 6000000, lent_to: "Cousin", principal: 6000000, first_emi: "2026-01-10", terms: [{}] }, deleted: false }],
   [27, { fields: { ...account, name: "Bike loan", type: "loan_taken", opening: -20000000, principal: 20000000, terms: [] }, deleted: false }],
   [29, { fields: { ...account, name: "Overdraft", type: "own", own_type: "Overdraft", owed: true, opening: 0 }, deleted: false }],
+  [43, { fields: { ...account, name: "Dollar wallet", type: "wallet", currency: "USD" }, deleted: false }],
   [28, { fields: { ...account, name: "Friend abroad", type: "loan_given", currency: "USD", opening: 500000, principal: 500000, first_emi: "2026-01-10", terms: [{}] }, deleted: false }],
 ]);
 // entries: [account, amount, date] already on the books.
@@ -529,7 +530,8 @@ test("a spend or refund: on an open account, against a live budget head, both am
     assert.equal(v3(type, "create", { ...spend, date: "2026-11-30" }), "before_start", type);
     assert.equal(v3(type, "create", { ...spend, amount_head: 125000 }), "bad_field", `${type}: one currency, one amount`);
     assert.equal(v3(type, "create", { ...spend, account: TRAVEL, amount: 4200 }), "missing_field", `${type}: dollars on a rupee head`);
-    assert.equal(v3(type, "create", { ...spend, account: TRAVEL, amount: 4200, amount_head: 352000 }), null, type);
+    assert.equal(v3(type, "create", { ...spend, account: TRAVEL, amount: 4200, amount_head: 352000, amount_main: 352000 }), null, type);
+    assert.equal(v3(type, "create", { ...spend, account: TRAVEL, amount: 4200, amount_head: 352000 }, none, ctx(), 23), null, `${type}: version 23 asked no main amount`);
     assert.equal(v3(type, "create", { ...spend, account: P_SAV }), null, `${type}: on a member's account, from version 9`);
     assert.equal(v3(type, "create", { ...spend, account: P_SAV }, none, ctx(), 8), "member_account", `${type}: version 8`);
     assert.equal(v3(type, "update", { head: TRIP }, whole(spend)), "missing_field", `${type}: moved to a dollar head`);
@@ -1166,4 +1168,84 @@ test("the month's day from a month on, and months started early (version 23)", (
   assert.equal(at({ early: [] }), null, "undone");
   assert.equal(at({ days: [{ from: "2027-02", day: 5 }] }, {}), "missing_field", "after the day is set");
   assert.equal(at({ days: [{ from: "2027-02", day: 5 }] }, { month_day: 1 }, 22), "bad_field", "not before version 23");
+});
+
+// --- version 24 (step 6, part 2): tags, a spend's and a transfer's main-currency amount, saved views ---------------
+
+test("version 24: tags on spends, refunds, transfers and income, lower-case words joined by hyphens, 50 characters and 30 an entry", () => {
+  const tagged = { ...spend, tags: ["diwali", "monthly-shop", "दिवाली", "2026"] };
+  for (const type of ["spend", "refund"]) assert.equal(v3(type, "create", tagged), null, type);
+  assert.equal(v3("transfer", "create", { from: SAV, to: CASH, amount: 150000, date: "2026-12-13", tags: ["atm"] }), null);
+  assert.equal(v3("income", "create", { account: SAV, amount: 31200, kind: "interest", whose: ME, date: "2026-12-11", tags: ["fd"] }), null);
+  for (const bad of [["Diwali"], ["two words"], ["-x"], ["x-"], ["a--b"], ["#x"], ["x", "x"], ["x".repeat(51)], Array.from({ length: 31 }, (_, i) => `t${i}`), "x"]) {
+    assert.equal(v3("spend", "create", { ...spend, tags: bad as never }), "bad_field", JSON.stringify(bad));
+  }
+  assert.equal(v3("spend", "create", { ...spend, tags: ["x".repeat(50)] }), null, "50 characters");
+  assert.equal(v3("spend", "create", { ...spend, tags: Array.from({ length: 30 }, (_, i) => `t${i}`) }), null, "30 tags");
+  assert.equal(v3("spend", "create", tagged, none, ctx(), 23), "bad_field", "version 23 knows no tags");
+  assert.equal(v3("spend", "update", { tags: [] }, whole(tagged)), null, "all taken off");
+  const old = { ...spend, account: TRAVEL, amount: 4200, amount_head: 352000 }; // from before version 24, no main amount
+  assert.equal(v3("spend", "update", { tags: ["trip"] }, whole(old)), null, "tagging an old one asks nothing more");
+  assert.equal(v3("spend", "update", { note: "Duty free" }, whole(old)), null);
+});
+
+test("version 24: a spend or refund from an account not in the main currency says what it is in it (15b)", () => {
+  const usd = { ...spend, account: TRAVEL, amount: 4200, amount_head: 352000 }; // dollars on a rupee head
+  for (const type of ["spend", "refund"]) {
+    assert.equal(v3(type, "create", usd), "missing_field", type);
+    assert.equal(v3(type, "create", { ...usd, amount_main: 352000 }), null, `${type}: the head's amount`);
+    assert.equal(v3(type, "create", { ...usd, amount_main: 350000 }), "bad_field", `${type}: the head is in rupees, so its amount`);
+    assert.equal(v3(type, "create", { ...spend, account: TRAVEL, head: TRIP, amount: 4200 }), "missing_field", `${type}: dollars on a dollar head`);
+    assert.equal(v3(type, "create", { ...spend, account: TRAVEL, head: TRIP, amount: 4200, amount_main: 352000 }), null, type);
+    assert.equal(v3(type, "create", { ...spend, amount_main: 125000 }), "bad_field", `${type}: rupees need none`);
+  }
+  assert.equal(v3("spend", "update", { account: TRAVEL, amount: 4200, amount_head: 352000 }, whole(spend)), "missing_field", "moved to a dollar account");
+  assert.equal(v3("spend", "update", { account: SAV, amount: 125000, amount_head: 0, amount_main: 0 }, whole({ ...usd, amount_main: 352000 })), null, "back to rupees");
+  assert.equal(v3("spend", "restore", {}, { exists: true, deleted: true, fields: usd }), null, "a restore comes back as it was");
+});
+
+test("version 24: a transfer with neither side in the main currency says what it is in it (16a)", () => {
+  const t = { from: TRAVEL, to: acct(43), amount: 20000, date: "2026-12-13" };
+  assert.equal(v3("transfer", "create", t), "missing_field");
+  assert.equal(v3("transfer", "create", { ...t, amount_main: 1680000 }), null);
+  assert.equal(v3("transfer", "create", t, none, ctx(), 23), null, "version 23");
+  assert.equal(v3("transfer", "create", { from: SAV, to: TRAVEL, amount: 1680000, amount_to: 20000, amount_main: 1680000, date: "2026-12-13" }), "bad_field", "one side in rupees: that side's amount");
+  assert.equal(v3("transfer", "update", { note: "Top up" }, whole(t)), null, "an old one stays as it is");
+  assert.equal(v3("transfer", "update", { to: TRAVEL, from: acct(43) }, whole(t)), "missing_field", "its accounts change");
+  assert.equal(v3("transfer", "create", { ...t, import: acct(70) }, none, ctx(), RULES_VERSION), "bad_field", "an import's isn't asked (this one isn't in the import's accounts)");
+});
+
+test("version 24: an import's columns may name a tags column", () => {
+  const cols: Fields = { account: SAV, amounts: "signed", names: { date: "Date", amount: "Amount", tags: "Labels" }, date_format: "dmy" };
+  assert.equal(v3("columns", "create", cols), null);
+  assert.equal(v3("columns", "create", cols, none, ctx(), 23), "bad_field");
+});
+
+test("version 24: a saved view, who sees it, and who changes it (8, 18b)", () => {
+  const as = (who: Uint8Array, earner = false): Context => ({ ...ctx(), author: who, isEarner: () => earner });
+  const view: Fields = { name: "Food by tag", path: "/analytics/pivot", query: "rows=tag&cols=quarter", who: "all", made_by: ME };
+  const make = (f: Fields, c = as(ME)) => v3("view", "create", f, none, c);
+  assert.equal(make(view), null);
+  for (const path of ["/", "/analytics/wide", "/analytics/over", "/analytics/trends", `/analytics/trends/${"ab".repeat(16)}`]) assert.equal(make({ ...view, path }), null, path);
+  assert.equal(make({ ...view, path: "/books" }), "bad_field");
+  assert.equal(make({ ...view, who: "everyone" }), "bad_field");
+  assert.equal(make(view, as(PARTNER)), "bad_field", "made by whoever writes it");
+  assert.equal(make({ ...view, who: "roles" }), "missing_field");
+  assert.equal(make({ ...view, who: "roles", roles: ["earner", "spender", "ab".repeat(16)] }), null);
+  assert.equal(make({ ...view, who: "roles", roles: ["boss"] }), "bad_field");
+  assert.equal(make({ ...view, roles: ["earner"] }), "bad_field", "roles only for who: roles");
+  assert.equal(make({ ...view, who: "members", members: [PARTNER] }), null);
+  assert.equal(make({ ...view, who: "members", members: [acct(99)] }), "not_member");
+  assert.equal(make({ ...view, who: "me" }), null);
+  assert.equal(v3("view", "create", view, none, as(ME), 23), "unknown_entity_type");
+  const shared = whole(view);
+  const mine = whole({ ...view, who: "me" });
+  assert.equal(v3("view", "update", { query: "rows=head" }, shared, as(ME)), null, "its maker");
+  assert.equal(v3("view", "update", { query: "rows=head" }, shared, as(PARTNER)), "not_allowed", "not an earner");
+  assert.equal(v3("view", "update", { query: "rows=head" }, shared, as(PARTNER, true)), null, "any earner, a shared one");
+  assert.equal(v3("view", "delete", {}, shared, as(PARTNER, true)), null);
+  assert.equal(v3("view", "update", { name: "Mine" }, mine, as(PARTNER, true)), "not_allowed", "only its maker, one only they see");
+  assert.equal(v3("view", "update", { made_by: PARTNER }, shared, as(ME)), "fixed_field");
+  assert.equal(v3("view", "update", { who: "roles" }, shared, as(ME)), "missing_field");
+  assert.equal(v3("view", "update", { who: "me", roles: [] }, whole({ ...view, who: "roles", roles: ["earner"] }), as(ME)), null, "roles emptied once not used");
 });

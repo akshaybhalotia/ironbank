@@ -2,13 +2,16 @@
 // never kept (16a). Amounts are whole units of the account's smallest unit, signed: money in above zero, money out below.
 
 import { clip, NOTE_MAX } from "./limits.ts";
+import { splitTags } from "./analytics.ts";
+import { TAGS_MAX } from "./content.ts";
 
 export type Layout = "two" | "signed" | "drcr";
 export type DateFormat = "dmy" | "mdy" | "ymd";
 export type Decimal = "dot" | "comma"; // version 14: how amounts mark their decimals, "1,234.50" or "1.234,50"
 export type Columns = { amounts: Layout; names: Record<string, string>; date_format: DateFormat; decimal?: Decimal };
 export type Table = { header: string[]; rows: { line: number; cells: string[] }[] };
-export type Row = { line: number; date: string; amount: number; note: string; kind?: string; head?: string; account?: string };
+// tags: from a Tags column (version 24, 14a); cut: how many were past TAGS_MAX, left off.
+export type Row = { line: number; date: string; amount: number; note: string; kind?: string; head?: string; account?: string; tags?: string[]; cut?: number };
 // An entry already recorded, for duplicates and pairs. waiting: an imported spend or income nobody has changed since.
 export type Known = { id: string; type: string; account: string; amount: number; date: string; waiting?: boolean };
 
@@ -167,6 +170,7 @@ export function readRows(t: Table, c: Columns, minor: number | ((account: string
   const plain = (k: string) => t.header.findIndex((h) => h.toLowerCase() === k);
   const [d, o, i, a, dc, n] = ["date", "out", "in", "amount", "drcr", "note"].map(col);
   const [kind, head, account] = isTemplate(t.header) ? ["kind", "head", "account"].map(plain) : [-1, -1, -1];
+  const tagCol = c.names.tags !== undefined ? col("tags") : isTemplate(t.header) ? plain("tags") : -1;
   const rows: Row[] = [];
   const skipped: number[] = [];
   for (const r of t.rows) {
@@ -190,6 +194,9 @@ export function readRows(t: Table, c: Columns, minor: number | ((account: string
     if (TEMPLATE_KINDS.includes(k)) row.kind = k;
     if (cell(head)) row.head = cell(head);
     if (cell(account)) row.account = cell(account);
+    const tags = splitTags(cell(tagCol));
+    if (tags.length) row.tags = tags.slice(0, TAGS_MAX);
+    if (tags.length > TAGS_MAX) row.cut = tags.length - TAGS_MAX;
     rows.push(row);
   }
   return { rows, skipped };

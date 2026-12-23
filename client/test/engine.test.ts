@@ -1838,7 +1838,7 @@ test("analytics (step 6, part 1): a range of months, moves in got, refunds in sp
   await e.addEntry(ws, "refund", { account: bank, head: groceries, amount: 50000, date: "2026-11-12" });
   await e.addMove(ws, { from: holiday, to: groceries, amount: 200000, date: "2026-12-02" });
   await e.addEntry(ws, "spend", { account: bank, head: travel, amount: 420000, amount_head: 5000, date: "2026-12-05" }); // rupees for dollars: ₹4,200.00
-  await e.addEntry(ws, "spend", { account: usd, head: travel, amount: 1000, date: "2026-12-06" }); // dollars only: no rupee amount
+  await e.addEntry(ws, "spend", { account: usd, head: travel, amount: 1000, amount_main: 83000, date: "2026-12-06" }); // dollars, with rupees (version 24)
   const d = await e.startDraft(ws, "2027-01-01", "More for food", "2026-12-21");
   await e.planHead(ws, d, groceries, { amount: 1400000 });
   await e.makeLive(ws, d, "2026-12-21");
@@ -1851,13 +1851,69 @@ test("analytics (step 6, part 1): a range of months, moves in got, refunds in sp
   assert.deepEqual(h(groceries).cells.map((c: any) => [c.got, c.spent]), [[1200000, 1250000], [1400000, 0], [1400000, 0]], "a move counts in got (1a); refunds come off spent (2a); January's model");
   assert.deepEqual(h(holiday).cells.map((c: any) => [c.got, c.planned]), [[1000000, 1000000], [800000, 1000000], [1000000, 1000000]]);
   assert.deepEqual(h(travel).cells.map((c: any) => c.spent), [0, 6000, 0]);
-  assert.deepEqual(h(travel).main, [{ got: 830000, spent: 0, missing: 0 }, { got: 830000, spent: 420000, missing: 1 }, { got: 830000, spent: 0, missing: 0 }], "at the head's rate; spends at their own, or left out (5a)");
+  assert.deepEqual(h(travel).main, [{ got: 830000, spent: 0, missing: 0 }, { got: 830000, spent: 503000, missing: 0 }, { got: 830000, spent: 0, missing: 0 }], "at the head's rate; spends at their own (5a)");
   const rows = (cur: string | null) => a.heads.filter((x: any) => !cur || x.currency === cur).map((x: any) => ({ kind: x.kind, cells: x.cells, main: x.main }));
   assert.deepEqual(totals(rows("INR"), 3, false).map((t) => t.under), [-50000, 1400000, 1400000], "monthly heads only (4a)");
-  assert.deepEqual(totals(rows(null), 3, true).map((t) => [t.monthlyGot, t.monthlySpent, t.missing]), [[2030000, 1250000, 0], [2230000, 420000, 1], [2230000, 0, 0]]);
+  assert.deepEqual(totals(rows(null), 3, true).map((t) => [t.monthlyGot, t.monthlySpent, t.missing]), [[2030000, 1250000, 0], [2230000, 503000, 0], [2230000, 0, 0]]);
   const last12 = await e.analytics(ws, null, today);
   assert.deepEqual([last12.range, last12.from, last12.to, last12.months.length], ["12", "2026-11", "2027-01", 3], "from the first month anything had");
   const m = await e.headMonth(ws, groceries, "2026-11", today);
   assert.deepEqual([m.given, m.spent, m.refunded, m.got, m.left, m.entries.map((x: any) => x.type)], [1200000, 1300000, 50000, 1200000, -50000, ["refund", "spend"]]);
   await assert.rejects(e.headMonth(ws, groceries, "2026-10", today), /isn't there/);
+});
+
+test("tags, pivots and saved views (step 6, part 2): two tags counted once, a spend's rupees filled from its head, renaming a tag, a view", opts, async () => {
+  const { device } = await signedUp("earner");
+  const e = device.engine;
+  const ws = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id;
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const nov = "2026-11-01";
+  const bank = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 100000000, opened: nov });
+  const usd = await e.addAccount(ws, { name: "Dollar wallet", type: "wallet", currency: "USD", opening: 100000, opened: nov });
+  const food = await e.addGroup(ws, "Food", "red");
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 1200000, from: nov });
+  const travel = await e.addHead(ws, { name: "Travel", group: food, currency: "USD", kind: "monthly", amount: 10000, amount_main: 830000, from: nov });
+  const sweets = await e.addEntry(ws, "spend", { account: bank, head: groceries, amount: 300000, date: "2026-12-10", tags: ["guests", "diwali"] });
+  await e.addEntry(ws, "spend", { account: bank, head: groceries, amount: 100000, date: "2026-11-10", tags: ["guests"] });
+  await e.addEntry(ws, "spend", { account: bank, head: groceries, amount: 50000, date: "2026-11-12" });
+  const duty = await e.addEntry(ws, "spend", { account: usd, head: groceries, amount: 1000, amount_head: 83000, date: "2026-12-15" });
+  await assert.rejects(e.addEntry(ws, "spend", { account: usd, head: travel, amount: 2000, date: "2026-12-15" }), /missing_field|missing/, "dollars on a dollar head: rupees asked (15b)");
+  await e.addEntry(ws, "spend", { account: usd, head: travel, amount: 2000, amount_main: 166000, date: "2026-12-15" });
+  await e.addEntry(ws, "income", { account: bank, amount: 5000000, kind: "salary", whose: (await e.members(ws))[0].userId, date: "2026-12-01", tags: ["salary"] });
+  await e.syncAll();
+  const today = "2026-12-20";
+  const range = "2026-11..2026-12";
+  assert.deepEqual((await e.tagEntries(ws, "guests")).entries.map((x: any) => x.amount), [300000, 100000]);
+  assert.equal((await e.headEntries(ws, groceries, today)).find((x: any) => x.id === duty)?.amount_main, 83000, "filled from its head's amount (15b)");
+
+  const byTag = await e.pivot(ws, { rows: "tag", cols: "month", fig: "spent", range }, today);
+  const [inr, dollars] = byTag.tables;
+  const row = (k: string) => inr.rows.find((r: any) => r.key === k);
+  assert.deepEqual([byTag.cols_, inr.currency, dollars.currency], [["2026-11", "2026-12"], "INR", "USD"]);
+  assert.deepEqual([row("guests").cells, row("diwali").cells, row("").cells, row("").label], [[100000, 300000], [null, 300000], [50000, 83000], "No tag"]);
+  assert.deepEqual([inr.foot.cells, inr.foot.total], [[150000, 383000], 533000], "the two-tag spend once in the totals");
+  assert.deepEqual(dollars.foot.cells, [null, 2000]);
+  const added = await e.pivot(ws, { rows: "tag", cols: "none", fig: "spent", range, in: "main" }, today);
+  assert.deepEqual([added.tables.length, added.tables[0].foot.total, added.missing], [1, 699000, 0], "rupees and the dollars' rupees");
+  const got = await e.pivot(ws, { rows: "head", cols: "none", fig: "got", range, in: "main" }, today);
+  assert.deepEqual(got.tables[0].rows.map((r: any) => [r.label, r.total]), [["Groceries", 2400000], ["Travel", 1660000]]);
+  assert.equal((await e.pivot(ws, { rows: "tag", fig: "got", range }, today)).blank, true, "got is a head's (7b)");
+  const who = await e.pivot(ws, { rows: "recorded", cols: "none", fig: "count", range }, today);
+  assert.deepEqual(who.tables[0].rows.map((r: any) => [r.label, r.total]), [["You", 6]]);
+  const filtered = await e.pivot(ws, { rows: "head", cols: "none", fig: "spent", range, tag: "guests" }, today);
+  assert.equal(filtered.tables[0].foot.total, 400000);
+
+  assert.deepEqual(await e.retag(ws, "guests", "family"), { changed: 2, left: 0 });
+  assert.deepEqual(await e.retag(ws, "diwali", "family"), { changed: 1, left: 0 }, "merged with one already there");
+  assert.deepEqual((await e.tags(ws)).map((t: any) => [t.tag, t.count]), [["family", 2], ["salary", 1]]);
+  assert.deepEqual((await e.tagEntries(ws, "family")).entries.find((x: any) => x.id === sweets).tags, ["family"]);
+  assert.deepEqual(await e.retag(ws, "family", null), { changed: 2, left: 0 });
+
+  const v = await e.saveView(ws, null, { name: "Food by tag", path: "/analytics/pivot", query: "rows=tag&cols=quarter", who: "all" });
+  assert.deepEqual((await e.views(ws)).map((x: any) => [x.id, x.name, x.mine, x.may, x.copy]), [[v, "Food by tag", true, true, false]]);
+  await e.saveView(ws, v, { name: "Food by tag", path: "/analytics/pivot", query: "rows=head", who: "me" });
+  assert.equal((await e.views(ws))[0].query, "rows=head");
+  await e.deleteView(ws, v);
+  assert.deepEqual(await e.views(ws), []);
 });

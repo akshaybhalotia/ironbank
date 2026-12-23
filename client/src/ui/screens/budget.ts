@@ -20,6 +20,7 @@ import { historyLink } from "./history.ts";
 import { newRepeat, repeatRows, saveRepeating } from "./repeat.ts";
 import { planNext, planWords } from "./drafts.ts";
 import { moreSheet } from "./monthday.ts";
+import { tagField, tagsToSave, usedTags, type Tagged } from "../tags.ts";
 
 const money = (units: number, h: Json) => formatAmount(units, h.currency, h.minor);
 const signed = (units: number, h: Json) => `${units < 0 ? "−" : ""}${money(Math.abs(units), h)}`;
@@ -725,8 +726,8 @@ function groupSheet(app: App, g?: Json, made?: (g: Json) => void): void {
 // --- spends and refunds: they work offline -----------------------------------------------------------------------------
 
 export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, preset?: { account?: string; head?: string; confirm?: string; entry?: Json }): Promise<void> {
-  const [b, own, theirs] = await Promise.all([call("budget", app.current, localDay()), call("accounts", app.current),
-    household(app) ? call("memberAccounts", app.current) : []]).catch(() => [null, [], []] as [null, Json[], Json[]]);
+  const [b, own, theirs, used] = await Promise.all([call("budget", app.current, localDay()), call("accounts", app.current),
+    household(app) ? call("memberAccounts", app.current) : [], usedTags(app)]).catch(() => [null, [], [], []] as [null, Json[], Json[], string[]]);
   if (!b) return;
   // A member's account Home may use counts as theirs, handed over (version 9). Shown by its label, "Partner's Credit card".
   const members: Json[] = (theirs as Json[]).map((a) => ({ ...a, name: a.label }));
@@ -740,6 +741,10 @@ export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, p
     ? { amount: typedAmount(e.amount, accounts.get(e.account) ?? { currency: "XXX", minor: 2 }), account: e.account, head: e.head, date: e.date, note: e.note ?? "",
         amountHead: e.amount_head ? typedAmount(e.amount_head, heads.get(e.head) ?? { currency: "XXX", minor: 2 }) : "" }
     : { amount: "", account: open.some((a) => a.id === preset?.account) ? preset!.account : open[0]?.id ?? "", head: preset?.head ?? recent.find((id) => heads.has(id)) ?? "", date: localDay(), note: "", amountHead: "" };
+  const main = app.workspace?.currency as string | undefined;
+  Object.assign(v, { tags: [...((e?.tags ?? preset?.entry?.tags ?? []) as string[])], tagText: "", amountMain: e?.amount_main && main ? typedAmount(e.amount_main, { currency: main, minor: minorUnits(main) }) : "" });
+  // Version 24 (15b): from an account not in the main currency, its amount there too; the head's amount when that's in it.
+  const askMain = (a?: Json, h?: Json) => !!(a && h && main && needsMain(a.currency, main) && h.currency !== main);
   const p = preset?.entry; // a waiting occurrence, to change before confirming (5a)
   if (p && accounts.get(p.account)) Object.assign(v, { amount: typedAmount(p.amount, accounts.get(p.account)!), account: p.account, head: p.head, date: p.date, note: p.note ?? "",
     amountHead: p.amount_head && heads.get(p.head) ? typedAmount(p.amount_head, heads.get(p.head)!) : "" });
@@ -762,7 +767,13 @@ export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, p
       if (v.date < a.opened) throw new Error(`Pick a day from ${isoDay(a.opened)}, when ${a.name} starts`);
       const note = String(v.note).trim();
       if ([...note].length > NOTE_MAX) throw new Error(`Keep the note to ${NOTE_MAX} characters`);
-      const fields: Json = { account: v.account, head: v.head, amount: units, date: v.date, ...(two ? { amount_head: unitsHead } : e?.amount_head ? { amount_head: 0 } : {}), ...(note || e?.note ? { note } : {}) };
+      const fields: Json = { account: v.account, head: v.head, amount: units, date: v.date, ...(two ? { amount_head: unitsHead } : e?.amount_head ? { amount_head: 0 } : {}), ...(note || e?.note ? { note } : {}), ...tagsToSave(v as Tagged, e) };
+      if (askMain(a, h)) { // asked of a new one, or one whose account, head or head amount changes; old ones may stay without
+        const n = parseAmount(String(v.amountMain), minorUnits(main!));
+        const needed = !e || ["account", "head", "amount_head"].some((k) => k in changedFields(fields, e));
+        if (n && n > 0) fields.amount_main = n;
+        else if (needed) throw new Error(`Add its amount in ${currencyName(main!, true)}`);
+      }
       if (e) {
         const changed = changedFields(fields, e);
         if (Object.keys(changed).length) await call("editEntry", app.current, type, e.id, changed);
@@ -788,10 +799,13 @@ export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, p
         <div class="group">
           <label class="field"><span>${spend ? "From" : "Into"}</span><select @change=${set("account")}>${open.map((x) => html`<option value=${x.id} ?selected=${x.id === v.account}>${x.name}</option>`)}</select></label>
           ${two ? html`<label class="field"><span>${spend ? "From" : "To"} ${h!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountHead} @input=${set("amountHead")} placeholder=${formatAmount(0, h!.currency, h!.minor)}></label>` : nothing}
+          ${askMain(a, h) ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")} placeholder=${formatAmount(0, main!, minorUnits(main!))}></label>` : nothing}
           <label class="field"><span>When</span><input type="date" .value=${v.date} min=${a?.opened ?? nothing} @input=${set("date")} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
           ${!e && spend && !preset?.confirm && may(app, "rule") ? repeatRows(app, rep, v.date) : nothing}
         </div>
+        ${tagField(app, v as Tagged, used as string[])}
+        ${askMain(a, h) ? html`<p class="help">The ${a!.type === "card" ? "card" : "account"} isn't in ${currencyName(main!, true)}, so its amount there is asked too, for sums in it.</p>` : nothing}
         ${two ? html`<p class="help">The ${a!.type === "card" ? "card" : "account"} and the budget head are in different currencies, so both amounts are asked.</p>` : nothing}
         ${a?.member ? html`<p class="help">${spend ? `${whoseWords(a)[0]}, so this counts as ${whoseWords(a)[1]}: handed to ${wsName(app.workspace)}.`
           : `${whoseWords(a)[0]}, so it comes off what ${whoseWords(a)[2]} handed to ${wsName(app.workspace)}.`}</p>` : nothing}

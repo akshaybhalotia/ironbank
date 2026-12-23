@@ -29,7 +29,10 @@
    "spend:update",
    "transfer:create",
    "transfer:delete",
-   "transfer:update"
+   "transfer:update",
+   "view:create",
+   "view:delete",
+   "view:update"
   ],
   "earner": [
    "*"
