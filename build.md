@@ -1726,3 +1726,20 @@ Choices made while building, for review:
 - **`stale_epoch` isn't tried again:** a change keeps the epoch and `seen_seq` it was written with, so a pull can't cure it.
 - **An import whose transfers don't go stops,** after two rounds, for Resume to try again.
 - **The Drafts list leaves out heads added for a later month,** as the draft's page does.
+
+### Efficiency (the fourth review's second pull request)
+
+C.4, measured where it could be:
+
+- **Saves don't wait for the top-ups (C.4.1).** A save's sync returns once its change is sent. The recurring entries queued ahead and your own reminders are topped up after it, and only when something they read has changed: their record types' versions, your role and devices, or the hour. Opening the app and other syncs still wait for them. `queue/list` returns each queued change's IDs, `seen_seq` and release time, not its envelope, ciphertext and signature. Queued copies are found by entity, and the time-zone formatter is made once per zone.
+- **The Log's "went over" rows (C.4.2)** keep each head's flows summed by month, updated entry by entry, so a change costs a pass over months, not over every entry. A schedule's month starts and names are worked out once. One head with 1,000 spends over 3 years, with a last-working-day schedule: 3.0 s before, 0.15 s after, the same 36 rows.
+- **Analytics and the pivot (C.4.3, C.4.4):** account currencies kept per change to accounts or profiles, heads read from the kept list, the main-currency work skipped when every head is in it, analytics kept per range until anything changes, and each account's owner looked up once. A cell's rows are picked by month before they're built.
+- **Caches by type (C.4.5):** each record type has its own version, so a spend doesn't throw away what's kept of rules; members' accounts are indexed once per profile change.
+- **The rest:** the Log's months worked out once per load (C.4.6); a rule's summary once per Log (C.4.7); live entries and a card's status kept for Notifications (C.4.8); the snippets list on its own after a save, and the console's copy written in one transaction with one statement per table (C.4.9); `repeating()` looks a month ahead before 400 days (C.4.10); the pivot's tables grouped once (C.4.11); `accounts()` kept until anything changes (C.4.12); `my_exports` keeps each workspace's latest only, which is all that's read (C.4.13); debts' authors in one query, `netDebts` without copies, waiting dues' last amounts in one pass, `headFlows` kept, and on the server, each entity's first entry read alone and the reminders' members and IDs looked up once a request (C.4.14).
+- **C.4.8 of the last review** (round trips per edit) stays as chosen then (11a), apart from what C.4.1 moves out of the save.
+
+Choices made while building, for review:
+
+- **The top-ups' skip counts the hour,** so with nothing else changed, a queued copy listed past its release waits up to an hour more to be noticed (A.18's 2 hours become up to 3).
+- **`my_exports` keeps one entry per workspace,** where it kept the last 400; nothing reads the older ones.
+- **A save of a rule returns before its dates are queued;** they're queued a moment later, or at the next sync if that fails.
