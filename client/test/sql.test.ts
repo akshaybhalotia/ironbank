@@ -33,3 +33,9 @@ test("snippets put in by name, inside one another, before variables are bound", 
   assert.throws(() => withSnippets("{{snippet: nope}}", snippets), /no snippet called "nope"/);
   assert.throws(() => withSnippets("{{snippet: loop}}", new Map([["loop", "{{snippet: loop}}"]])), /five deep/);
 });
+
+test("an unclosed /* comment runs to the end, and never hangs the scan (review A.20)", () => {
+  assert.deepEqual(varsIn("select {{a}} /* {{b}}"), ["a"]);
+  assert.equal(oneStatement("select 1 /* ; select 2"), "select 1 /* ; select 2");
+  assert.deepEqual(varsIn("/*"), []);
+});

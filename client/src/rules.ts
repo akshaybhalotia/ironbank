@@ -83,6 +83,10 @@ export function scopes(state: State, userId: string): Set<string> {
   return ROLE_PRESETS.get(m.role) ?? state.roles.get(m.role)?.scopes ?? new Set();
 }
 
+// Whether a member writes the workspace, and so keeps a saved copy and may upload snapshots: recording an export
+// doesn't count, since every role has it from version 25 (review A.14). The server's State.writes is the same test.
+export const writes = (state: State, userId: string): boolean => [...scopes(state, userId)].some((x) => x !== "export:create");
+
 // Version 17: a recurring rule, and an occurrence waiting for a yes, are for whoever may add an entry a rule can make; the
 // content rules check the kind (answer 2).
 const REPEATS = ["spend", "income", "transfer", "emi"];

@@ -130,7 +130,7 @@ REAUTH_WINDOW_SECONDS = 5 * 60  # sensitive actions (protocol.md, D6)
 # Changes written under an older content-rules version are refused (protocol.md, Rules versions). Raised in code
 # when a release changes the content rules; not a setting. MAX is the newest this release knows (content.ts).
 MIN_RULES_VERSION = 1
-MAX_RULES_VERSION = 26
+MAX_RULES_VERSION = 27
 ALLOW_SIGNUPS_DEFAULT = os.environ.get("IRONBANK_ALLOW_SIGNUPS", "false").lower() == "true"
 LANDING_PAGE = os.environ.get("IRONBANK_LANDING_PAGE", "true").lower() == "true"  # off: the address opens on sign-in
 SQL_CONSOLE = os.environ.get("IRONBANK_SQL_CONSOLE", "false").lower() == "true"  # off: no SQL console, nor its files

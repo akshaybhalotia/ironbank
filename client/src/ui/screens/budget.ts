@@ -9,7 +9,7 @@ import { copyTitle, daysWord, headLede, headLine, inMain, isLongTerm, isoDay, mo
 import { addMonths, flowMonth, monthEnd, monthName, monthStart, targetNow } from "../../months.ts";
 import { GROUPS } from "../colours.ts";
 import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
-import { HOME_KIND, LOAN_TYPES, NAME_MAX, NOTE_MAX, SHARES, needsMain, needsSecond } from "../../content.ts";
+import { HOME_KIND, LOAN_TYPES, NAME_MAX, NOTE_MAX, SHARES, needsMain, needsSecond, owes } from "../../content.ts";
 import { type Part, split } from "../../home.ts";
 import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
 import { emiSheet } from "./emis.ts";
@@ -522,7 +522,7 @@ function expectedSheet(app: App, b: Json, main = app.workspace?.currency as stri
 // Which account holds each ended month's leftover, oldest first; Save waits for an account for each.
 async function leftoverSheet(app: App, i: Json): Promise<void> {
   const accounts = ((await call("accounts", app.current).catch(() => [])) as Json[])
-    .filter((a) => !a.closed && a.currency === i.currency && !["card", ...LOAN_TYPES].includes(a.type));
+    .filter((a) => !a.closed && a.currency === i.currency && !LOAN_TYPES.includes(a.type) && !owes(a.type, a.owed === true)); // as the rule (review A.3)
   const months = i.waiting as Json[];
   const c = { currency: i.currency, minor: minorUnits(i.currency) };
   const one = months.length === 1;

@@ -1,6 +1,7 @@
 """Sign-up, sign-in and the account's locked key material (protocol.md, Signing up and signing in)."""
 
 import hmac
+import os
 import re
 import time
 import uuid
@@ -129,10 +130,14 @@ def salt(request):
     username = _username(request.data)
     rate_limit("salt-ip", client_ip(request), limit=60, window_seconds=60)
     user = User.objects.filter(username=username).only("kdf_salt", "kdf_opslimit", "kdf_memlimit").first()
+    # A one-time challenge, for a device this account already has to sign at sign-in (review A.13); for any username alike.
+    challenge = os.urandom(32)
+    cache.set(f"signin-challenge:{challenge.hex()}", username, SIGNIN_CHALLENGE_SECONDS)
     if user:
-        return {"salt": wire.b64e(bytes(user.kdf_salt)), "opslimit": user.kdf_opslimit, "memlimit": user.kdf_memlimit}
+        kdf = {"salt": wire.b64e(bytes(user.kdf_salt)), "opslimit": user.kdf_opslimit, "memlimit": user.kdf_memlimit}
+        return {**kdf, "challenge": wire.b64e(challenge)}
     made_up = hmac.digest(instance_secrets.salt_key(settings.DATA_DIR), username.encode(), "sha256")[:16]
-    return {"salt": wire.b64e(made_up), **DEFAULT_KDF}
+    return {"salt": wire.b64e(made_up), **DEFAULT_KDF, "challenge": wire.b64e(challenge)}
 
 
 @api(methods=("POST",), auth=False)
@@ -206,6 +211,25 @@ def _check_personal_entries(user: User, device: Device, entries):
 
 
 SIGNIN_USER_LIMIT = 100  # wrong passwords per username an hour
+SIGNIN_CHALLENGE_SECONDS = 600
+
+
+def _proven(d, username: str, user: User, device_id: uuid.UUID) -> bool:
+    """A current device of this account that signed the salt call's challenge with its key (review A.13). A device ID
+    alone proves nothing: it's in every household log the device is in."""
+    proof = d.get("device_proof")
+    if not isinstance(proof, dict):
+        return False
+    try:
+        challenge, signature = wire.b64d(proof.get("challenge", "")), wire.b64d(proof.get("signature", ""))
+    except wire.WireError:
+        return False
+    if cache.get(f"signin-challenge:{challenge.hex()}") != username:
+        return False
+    cache.delete(f"signin-challenge:{challenge.hex()}")  # once only
+    row = Device.objects.filter(id=device_id, user=user, revoked_at__isnull=True).first()
+    signed = wire.signin_device_signing_input(challenge, device_id.bytes, username)
+    return bool(row) and wire.verify(bytes(row.sign_pk), signed, signature)
 
 
 @api(methods=("POST",), auth=False)
@@ -222,7 +246,7 @@ def signin(request):
     # The per-username limit counts wrong passwords only, and devices this account already has get past it, so guessing
     # from elsewhere can't keep its owner out (review B.1.3).
     device = _device(d)
-    known = bool(user) and Device.objects.filter(id=device["id"], user=user, revoked_at__isnull=True).exists()
+    known = bool(user) and _proven(d, username, user, device["id"])
     if not known and cache.get(f"rl:signin-user:{username}", 0) >= SIGNIN_USER_LIMIT:
         raise ApiError(429, "too_many_attempts", "Too many attempts. Wait a few minutes and try again.")
     if user and user.has_password:

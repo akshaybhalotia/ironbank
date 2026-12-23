@@ -17,6 +17,7 @@ from accounts.views import recently_reauthed, require_recent_reauth
 from ironbank import live, wire
 from ironbank.http import ApiError, api, error_response, field, from_ms
 from push import alerts
+from push.models import drop_alerts
 
 from . import log as wslog
 from . import projection
@@ -204,7 +205,9 @@ def withdraw_queued(request, workspace_id):
     qs = QueuedChange.objects.filter(workspace_id=workspace_id, change_id__in=ids)
     if m.role != "earner":
         qs = qs.filter(author=request.user.id)
-    n, _ = qs.delete()
+    with transaction.atomic():
+        drop_alerts(qs.values_list("change_id", flat=True))  # whoever may withdraw it withdraws its alerts (review A.24)
+        n, _ = qs.delete()
     return {"withdrawn": n}
 
 
@@ -348,7 +351,7 @@ def snapshots(request, workspace_id):
     cert = state.current_device(device_id.bytes, request.user.id.bytes)
     if not cert:
         raise ApiError(403, "unknown_device", "Snapshots come from one of your current devices.")
-    if not state.scopes(request.user.id.bytes):
+    if not state.writes(request.user.id.bytes):  # review A.14: every role records exports since version 25
         raise ApiError(403, "not_allowed", "Viewers keep no saved copy, so they don't upload snapshots.")
     if not 0 < seq <= workspace.last_seq or epoch != state.epoch:
         raise ApiError(400, "bad_snapshot", "seq must be in the log and epoch current")

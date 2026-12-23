@@ -35,6 +35,7 @@ export class Device {
   offline = false;
   failOnce: RegExp | null = null; // the next request to a matching path fails, as if the network dropped
   refuseOnce: RegExp | null = null; // the next request to a matching path is refused, as for a stale password check
+  rejectOnce: { path: RegExp; reason: string } | null = null; // the next matching POST is refused with this reason, entry 0
   posts: { path: string; body: Json }[] = []; // what this device sent, to count attempts
   requests: string[] = []; // every request, as "GET workspaces/…/log" (IDs and queries left out), to count them
 
@@ -50,6 +51,11 @@ export class Device {
       if (device.failOnce?.test(new URL(url).pathname)) {
         device.failOnce = null;
         throw new TypeError("network dropped");
+      }
+      if (init?.method === "POST" && device.rejectOnce?.path.test(new URL(url).pathname)) {
+        const reason = device.rejectOnce.reason;
+        device.rejectOnce = null;
+        return Response.json({ error: "entry_rejected", message: "refused", index: 0, reason }, { status: 409 });
       }
       if (device.refuseOnce?.test(new URL(url).pathname)) {
         device.refuseOnce = null;

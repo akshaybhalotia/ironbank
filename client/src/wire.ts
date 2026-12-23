@@ -19,6 +19,7 @@ const PAIRING_KEY_LABEL = label("ironbank/pairing-key/v1");
 const PAIRING_MAC_LABEL = label("ironbank/pairing/v1");
 const REPLACE_KEYS_LABEL = label("ironbank/replace-keys/v1");
 const SNAPSHOT_LABEL = label("ironbank/snapshot/v1");
+const SIGNIN_DEVICE_LABEL = label("ironbank/signin-device/v1");
 const ALERT_LABEL = label("ironbank/alert/v1");
 
 // What an alert says, with no text: its recipient writes the words from its own copy (review A.7).
@@ -210,6 +211,10 @@ export const keyCommitment = (workspaceId: Uint8Array, epoch: number, key: Uint8
 // blobHash is BLAKE2b-256 of the encrypted snapshot file.
 export const snapshotSigningInput = (workspaceId: Uint8Array, seq: number, epoch: number, blobHash: Uint8Array) =>
   concat(SNAPSHOT_LABEL, workspaceId, u64be(seq), u32be(epoch), blobHash);
+
+// What a device signs to show sign-in it holds its key (review A.13): the salt call's one-time challenge.
+export const signinDeviceSigningInput = (challenge: Uint8Array, deviceId: Uint8Array, username: string) =>
+  concat(SIGNIN_DEVICE_LABEL, challenge, deviceId, new TextEncoder().encode(username));
 
 // What a sealed alert's sender signs: who it's from and to, when, and its text (protocol.md, Push notifications).
 export const alertSigningInput = (from: Uint8Array, to: Uint8Array, at: number, w: AlertWhat) =>

@@ -205,6 +205,16 @@ test("offline changes wait, then go out with the next sync", opts, async () => {
   assert.deepEqual([w.name, w.pending], ["Written offline", 0]);
 });
 
+test("a refusal that a pull cures is tried again, not dropped (review A.17)", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  earner.device.rejectOnce = { path: /\/log$/, reason: "device_seq_gap" };
+  await e.renameWorkspace(ws, "Sent after a pull");
+  const [, w] = await e.listWorkspaces();
+  assert.deepEqual([w.name, w.pending], ["Sent after a pull", 0]);
+  assert.deepEqual(e.attention(), [], "nothing in Changes that didn't count");
+});
+
 test("signing out sends what's waiting first, and asks before erasing what it can't send", opts, async () => {
   const { earner, ws } = await household();
   earner.device.offline = true;
@@ -1103,6 +1113,28 @@ test("a member's account: a viewer lets Home use it, transfers either way are co
   assert.deepEqual((await v.sharing(sav)).map((h) => [h.name, h.listed, h.uses]), [["Home", true, false]]);
 });
 
+test("Home's check counts a hand-over between two other currencies by its amount_main (review A.10)", opts, async () => {
+  const { earner, ws } = await household();
+  const e = earner.device.engine;
+  const today = localDay();
+  const first = monthStart(today, 1);
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const hex = (x: Record<string, any> | null) => (x!.userId as string).replaceAll("-", "");
+  const you = hex(e.whoami());
+  await e.setRatio(ws, first, [{ member: you, part: 10000 }]);
+  const jointUsd = await e.addAccount(ws, { name: "Joint dollars", type: "savings", currency: "USD", opening: 0, opened: first });
+  const vp = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id as string;
+  await e.setMainCurrency(vp, "INR");
+  const usd = await e.addAccount(vp, { name: "Dollar savings", type: "savings", currency: "USD", opening: 1000000, opened: first });
+  await e.shareAccount(ws, usd);
+  await e.syncAll();
+  await e.addEntry(ws, "transfer", { from: usd, to: jointUsd, amount: 10000, amount_main: 830000, date: today });
+  await e.syncAll();
+  const me = (await e.budget(ws, today)).home.month.members.find((m: any) => m.member === you);
+  assert.equal(me.handed, 830000, "$100.00 handed over, ₹8,300.00 as typed");
+});
+
 test("Home and its members: your Home head gets your share and what you hand over; Home's check; spends and refunds from your card; the ratio asked again", opts, async () => {
   const { earner, ws } = await household();
   const e = earner.device.engine;
@@ -1216,8 +1248,9 @@ test("import: a spender's, sent in batches and resumed; one Log row; a pair join
   assert.equal(view.may.income, false, "a spender's money-in rows are left out (1b)");
   assert.equal(view.may.undo, false);
   await s.saveColumns(ws, savings, { amounts: "two", names: { date: "Txn Date", out: "Withdrawal Amt.", in: "Deposit Amt.", note: "Narration" }, date_format: "dmy" });
-  await s.saveColumns(ws, savings, { amounts: "signed", names: { date: "Date", amount: "Amount" }, date_format: "dmy" });
+  await s.saveColumns(ws, savings, { amounts: "signed", names: { date: "Date", amount: "Amount" }, date_format: "dmy", decimal: "comma" });
   assert.equal((await s.importView(ws)).accounts[0].columns.amounts, "signed", "changed whole, still one record");
+  assert.equal((await s.importView(ws)).accounts[0].columns.decimal, "comma", "the decimal mark comes back (review A.1)");
 
   // The spender's import: a spend with a head, one without, a refund, and a card payment out of savings.
   const first = await s.saveImport(ws, {
@@ -1250,8 +1283,11 @@ test("import: a spender's, sent in batches and resumed; one Log row; a pair join
   // The card's statement: the payment's other half joins the waiting spend as one transfer (11a).
   const known = (await e.importView(ws)).known.find((k: any) => k.amount === -1240000);
   assert.equal(known.waiting, true);
+  // The connection drops: the transfer waits to be sent, and the spend's delete waits for it to be in the log (review A.16).
+  earner.device.failOnce = /\/log$/;
   const second = await e.saveImport(ws, { accounts: [card], entries: [], joins: [{ known: known.id, knownType: "spend", fields: { from: savings, to: card, amount: 1240000, date: "2026-12-08", note: "Card payment" } }] });
-  assert.equal(second.done, true);
+  assert.deepEqual([second.done, (await e.imports(ws)).find((i) => i.id === second.id)!.queued], [false, 1], "the delete still queued");
+  assert.equal(await e.drain(ws), true);
   assert.ok(!(await e.accountEntries(ws, savings)).some((r: any) => r.type === "spend" && r.amount === 1240000), "the spend is replaced");
   assert.ok((await e.accountEntries(ws, card)).some((r: any) => r.type === "transfer"));
 
@@ -1405,7 +1441,9 @@ test("an alert carries what happened, not words: its recipient writes them from 
   assert.equal(sent.length, 1, "one alert, to the card's owner");
   await e.syncAll();
   const read = e.openAlert(sent[0].sealed);
-  assert.match(read!.body, new RegExp(`^${partner.username} paid ₹340\\.00 for Cabs from your Credit card$`));
+  const shown = partner.username.split(/[\p{P}\p{S}]/u)[0];
+  assert.match(read!.body, new RegExp(`^“${shown}” paid ₹340\\.00 for Cabs from your Credit card$`), "the name cut and quoted (review A.15)");
+  assert.equal(e.openAlert(sent[0].sealed), null, "shown once: a replay gets nothing (review A.15)");
   assert.equal(s.openAlert(sent[0].sealed), null, "not sealed to the sender");
 });
 
@@ -1493,6 +1531,14 @@ test("recurring entries (step 4, part 3): the first now, gone-by dates caught up
   assert.deepEqual(q.map((x: any) => x.entity_type), Array(8).fill("transfer"), "days 6 to 55: queued, with no device_seq");
   let list = (await e.repeating(ws)).rules;
   assert.deepEqual(list.map((r: any) => [r.id, r.next]), [[rule, day(6)]]);
+
+  // A copy the server still lists 2 hours past its release won't be released: it's withdrawn and made again (review A.18).
+  const firstCopy = wire.hex(q[0].change_id);
+  earner.device.rewrite = (path, body: any) => (/queue\/list/.test(path) ? { ...body, items: body.items.map((x: any, i: number) => (i === 0 ? { ...x, release_at: Date.now() - 3 * 3_600_000 } : x)) } : null);
+  await e.syncAll();
+  earner.device.rewrite = null;
+  const again = await queued();
+  assert.deepEqual([again.length, again.some((x: any) => wire.hex(x.change_id) === firstCopy)], [8, false]);
 
   // One date skipped (4a): the next is the week after; the stale copy is withdrawn and the rest queued again.
   await e.ruleOnce(ws, rule, day(6), { skip: true });
@@ -1688,6 +1734,7 @@ test("merging, splitting, closing and pausing in a draft (step 5, part 2): money
   const v = await e.draft(ws, d, null, dec);
   assert.deepEqual(v.groups[0].heads.map((h: any) => [h.name, h.stop?.how ?? null, h.draft.paused ?? false, h.perMonth.draft]),
     [["Groceries", null, false, 1200000], ["Vegetables", "merge", false, 0], ["Newspaper", "close", false, 0], ["Household", "split", false, 0], ["Gym", null, true, 0], ["Cleaning", null, false, 300000], ["Repairs", null, false, 200000]]);
+  assert.deepEqual([(await e.drafts(ws, dec)).drafts[0].changes, v.changes], [4, 4], "the list counts stops as the page does (review A.2)");
   await assert.rejects(e.makeLive(ws, d, dec), /Newspaper has ₹350.00 left/, "closing needs it at zero (8b)");
   await spend(newspaper, 35000, "2026-12-11");
   await e.makeLive(ws, d, dec);
@@ -1712,6 +1759,19 @@ test("merging, splitting, closing and pausing in a draft (step 5, part 2): money
   assert.deepEqual([after.heads.find((x: any) => x.id === newspaper).stopped, (await e.headless(ws, jan)).rows.length], [false, 0]);
   const row = (await e.log(ws, jan)).rows.find((r: any) => r.type === "model");
   assert.deepEqual(row.open.map((x: any) => [x.name, x.left]), [["Newspaper", -10000]]);
+
+  // A chain (review A.11): Groceries, which took in Vegetables, merges into Cleaning from February. A Vegetables spend
+  // typed late for February counts in Cleaning, on its page and in its month.
+  const d2 = await e.startDraft(ws, "2027-02-01", "Fold food", jan);
+  await e.planHead(ws, d2, groceries, { stop: { how: "merge", into: [{ head: cleaning, part: 10000 }] } });
+  await e.makeLive(ws, d2, jan);
+  const feb = "2027-02-05";
+  await spend(vegetables, 5000, "2027-02-03");
+  const fb = await e.budget(ws, feb);
+  assert.equal(fb.heads.find((x: any) => x.id === cleaning).month.spent, 5000);
+  assert.deepEqual((await e.headEntries(ws, cleaning, feb)).filter((r: any) => r.wasHead).map((r: any) => [r.wasHead, r.amount]), [["Vegetables", 5000]]);
+  const pv = await e.pivot(ws, { rows: "head", cols: "none", fig: "spent", range: "2027-02..2027-02" }, feb);
+  assert.deepEqual(pv.tables[0].rows.map((r: any) => [r.key, r.total]), [[cleaning, 5000]], "the pivot agrees with Budget (review A.5)");
   assert.deepEqual(e.attention(), []);
 });
 
@@ -1956,10 +2016,18 @@ test("exports and the monthly reminder (step 6, part 3): the files, recorded, th
   assert.equal((await exports()).find((r: any) => r.when.startsWith("snooze")), undefined, "done this month: the snooze withdrawn");
 
   const json = JSON.parse(new TextDecoder().decode((await e.exportData(ws, "json", today)).bytes));
-  assert.deepEqual([json.rules, json.records.spend.length, json.records.spend[0].tags], [26, 1, ["guests", "diwali"]]);
+  assert.deepEqual([json.rules, json.records.spend.length, json.records.spend[0].tags], [27, 1, ["guests", "diwali"]]);
   assert.ok(json.history.some((c: any) => c.type === "spend" && c.action === "create" && c.fields.account === bank), "the history, IDs as hex (4b)");
   const db = await e.exportData(ws, "db", today);
   assert.equal(new TextDecoder().decode(db.bytes.slice(0, 15)), "SQLite format 3");
+  // Offline, the JSON is what the screens show: a spend not sent yet is in it, one deleted here and not sent isn't (review A.9).
+  device.offline = true;
+  const later = await e.addEntry(ws, "spend", { account: bank, head: groceries, amount: 5000, date: "2026-11-12" });
+  await e.deleteEntry(ws, "spend", json.records.spend[0].id);
+  const off = JSON.parse(new TextDecoder().decode((await e.exportData(ws, "json", today)).bytes));
+  assert.deepEqual(off.records.spend.map((x: any) => x.id), [later]);
+  device.offline = false;
+  await e.syncAll();
 
   await e.setExportRemind(ws, "off");
   await e.syncAll();

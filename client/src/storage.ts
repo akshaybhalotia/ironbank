@@ -138,6 +138,8 @@ export const DEVICE_SCHEMA = [
    );`,
   // Your own reminders this device has sent (step 4, PR 4): sent again only if moved, withdrawn once no longer due.
   `create table reminders_sent (id text primary key, workspace_id blob not null, send_at integer not null, data text not null);`,
+  // Alerts this device has shown, by hash, for 2 days: a server replaying one gets nothing (review A.15).
+  `create table seen_alerts (hash blob primary key, at integer not null);`,
 ];
 
 export const WORKSPACE_SCHEMA = [

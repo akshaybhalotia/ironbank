@@ -37,6 +37,33 @@ class HouseholdPermissionTests(TestCase):
     def log(self, client, *entries, **extra):
         return post(client, f"workspaces/{self.ws}/log", {"entries": list(entries), **extra})
 
+    def test_viewer_uploads_no_snapshot(self):
+        """Every role records exports since version 25; that alone doesn't make a writer (review A.14)."""
+        r = self.log(self.cv, self.viewer.device_entry(self.ws))
+        assert r.status_code == 200, r.content
+        blob = os.urandom(1000)
+        sig = self.viewer.device_sign.sign(wire.snapshot_signing_input(self.ws.bytes, 2, 0, wire.blake2b(blob))).signature
+        r = self.cv.post(
+            f"/api/v1/workspaces/{self.ws}/snapshots",
+            blob,
+            content_type="application/octet-stream",
+            headers={
+                "X-Ironbank-Seq": "2",
+                "X-Ironbank-Epoch": "0",
+                "X-Ironbank-Device": str(self.viewer.device_id),
+                "X-Ironbank-Signature": wire.b64e(sig),
+            },
+        )
+        self.assertEqual(r.status_code, 403, r.content)
+        self.assertIn("Viewers", r.json()["message"])
+
+    def test_no_snippets_without_the_console(self):
+        """The console's switch is the install's: off, the server refuses snippets too (review C.3.6)."""
+        snippet = self.earner.change(self.ws, entity_type="snippet", payload={"name": "x", "sql": "select 1"}, rules=26)
+        with override_settings(SQL_CONSOLE=False):
+            r = self.log(self.ce, snippet)
+        self.assertEqual((r.status_code, r.json()["reason"]), (409, "not_allowed"))
+
     def test_non_earner_cannot_hand_out_keys(self):
         r = self.log(
             self.cv, self.viewer.device_entry(self.ws), wrapped_keys=[self.earner.wrapped(self.earner, 0, os.urandom(32))]

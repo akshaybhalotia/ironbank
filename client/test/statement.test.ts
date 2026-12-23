@@ -160,3 +160,10 @@ test("an imported note is cut by code points, as the rule counts, never inside a
   assert.equal([...rows[0].note].length, 200);
   assert.equal(rows[0].note, "a".repeat(199) + "🙂");
 });
+
+test("a two-column file with a trailing comma on each line still finds its header (review A.21)", () => {
+  const t = findTable(parseCsv("Date,Amount,\n01/12/2026,-340,\n02/12/2026,1200,\n"))!;
+  assert.deepEqual(t.header, ["Date", "Amount", ""]);
+  assert.equal(t.rows.length, 2);
+  assert.doesNotThrow(() => isTemplate(t.header));
+});

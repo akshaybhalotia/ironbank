@@ -80,8 +80,9 @@ class SaltAndSigninTests(TestCase):
         a = post(self.client, "salt", {"username": "nobody-here"}).json()
         b = post(self.client, "salt", {"username": "nobody-here"}).json()
         real = post(self.client, "salt", {"username": "first-user"}).json()
+        self.assertNotEqual(a.pop("challenge"), b.pop("challenge"), "a new challenge each time (review A.13)")
         self.assertEqual(a, b)
-        self.assertEqual(set(a), set(real))
+        self.assertEqual(set(a) | {"challenge"}, set(real))
         self.assertEqual(len(wire.b64d(a["salt"])), 16)
         self.assertEqual((a["opslimit"], a["memlimit"]), (real["opslimit"], real["memlimit"]))
 
@@ -117,8 +118,12 @@ class SaltAndSigninTests(TestCase):
             elsewhere = self.owner.signin_payload(device=Member("new-phone"))
             new = post(self.client_class(REMOTE_ADDR="198.51.100.9"), "signin", elsewhere)
             self.assertEqual(new.status_code, 429, "a new device waits, even with the right password")
-            own = post(self.client_class(REMOTE_ADDR="198.51.100.10"), "signin", good)
-            self.assertEqual(own.status_code, 200, "a device the account already has still signs in")
+            claimed = post(self.client_class(REMOTE_ADDR="203.0.113.20"), "signin", good)
+            self.assertEqual(claimed.status_code, 429, "a known device's ID alone doesn't get past (review A.13)")
+            c = self.client_class(REMOTE_ADDR="198.51.100.10")
+            proven = self.owner.proven_signin_payload(c)
+            self.assertEqual(post(c, "signin", proven).status_code, 200, "a device that signs the challenge still signs in")
+            self.assertEqual(post(c, "signin", proven).status_code, 429, "a challenge works once")
 
     def test_me_needs_a_session(self):
         self.assertEqual(self.client_class().get("/api/v1/me").status_code, 401)

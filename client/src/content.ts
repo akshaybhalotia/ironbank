@@ -6,11 +6,11 @@ import { same, type Fields, type Value } from "./wire.ts";
 import { MAX_EMIS, UNITS, type Loan } from "./loan.ts";
 import { REPEAT_KINDS, WEEKENDS, makes, shift } from "./repeat.ts";
 import { isStatementDate, type CardDays } from "./card.ts";
-import { afterChoice, monthDays, monthStart, namedStart, scheduleProblem, targetNow } from "./months.ts";
+import { afterChoice, monthDays, monthEnd, monthStart, namedStart, scheduleProblem, targetNow } from "./months.ts";
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 26;
+export const RULES_VERSION = 27;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -882,6 +882,7 @@ const ENTITIES: Record<string, EntityRule> = {
         } else {
           if (r.every === undefined || r.unit === undefined) return "missing_field";
           if (r.last_day !== undefined && r.unit !== "m" && r.unit !== "y") return "bad_field";
+          if (rules >= 27 && r.last_day === true && monthEnd(r.start as string) !== r.start) return "bad_field"; // the month's last day only from one (review A.23)
           const problem = asEntry(kind, { ...(r.entry as Fields), date: shift(r.start as string, r.weekends as never) }, ctx, rules);
           if (problem) return problem;
         }
