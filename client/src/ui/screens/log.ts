@@ -80,11 +80,16 @@ export function log(app: App): TemplateResult {
   const types = KIND_FILTERS.find((k) => k[0] === v.kind)![2];
   const people = [...new Set(rows.map((r) => r.by))];
   const day = v.budget?.monthDay ?? null;
-  const monthOfRow = (r: Json): string | null => {
-    const d = (r.now ?? r.fields)?.date as string | undefined;
-    return d && day !== null ? monthName(monthStart(d, day), day) : null;
-  };
-  const months = [...new Set([...rows.map(monthOfRow).filter(Boolean) as string[], ...(v.month ? [v.month] : [])])].sort().reverse();
+  if (v.monthsFor !== v.log || v.monthsDay !== day) { // each row's month once per load, not on every keystroke (review C.4.6)
+    [v.monthsFor, v.monthsDay] = [v.log, day];
+    v.rowMonth = new Map(rows.map((r) => {
+      const d = (r.now ?? r.fields)?.date as string | undefined;
+      return [r, d && day !== null ? monthName(monthStart(d, day), day) : null];
+    }));
+    v.rowMonths = [...new Set([...(v.rowMonth as Map<Json, string | null>).values()].filter(Boolean) as string[])];
+  }
+  const monthOfRow = (r: Json): string | null => (v.rowMonth as Map<Json, string | null>).get(r) ?? null;
+  const months = [...new Set([...(v.rowMonths as string[]), ...(v.month ? [v.month] : [])])].sort().reverse();
   let list = rows.filter((r) => said.get(r)!.meta && (!types.length || types.includes(r.type))
     && (!v.account || accountsOf(r).includes(v.account))
     && (!v.person || r.by === v.person || r.member === v.person)

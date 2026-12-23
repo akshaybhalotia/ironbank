@@ -189,7 +189,7 @@ function snippetSheet(app: App, s: State, x?: Json): void {
     if (!v.name.trim() || !v.sql.trim()) throw new Error("Give it a name and its SQL");
     if (v.sql.length > SQL_MAX) throw new Error(`Up to ${SQL_MAX.toLocaleString("en-IN")} characters`);
     await call("saveSnippet", s.hex, x?.id ?? null, v.name, v.sql);
-    s.snippets = (await call("consoleCopy", s.hex, localDay())).snippets; // the list only; the copy stays as it was
+    s.snippets = await call("snippets", s.hex); // the list only: the copy stays as it was (review C.4.9)
     app.closeSheet();
   });
   const remove = () => app.run(async () => {

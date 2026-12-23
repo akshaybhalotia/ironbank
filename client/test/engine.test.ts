@@ -1516,7 +1516,7 @@ test("recurring entries (step 4, part 3): the first now, gone-by dates caught up
   const joint = await e.addAccount(ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 5000000, opened: day(-40) });
   const cash = await e.addAccount(ws, { name: "Cash in hand", type: "cash", currency: "INR", opening: 0, opened: day(-40) });
   const queued = async () => ((await e.api.get(`workspaces/${f.uuidText(wire.fromHex(ws))}/queue/list`)) as any).items
-    .map((x: any) => wire.decode(wire.b64d(x.entry.envelope))).filter((x: any) => !("device_seq" in x));
+    .map((x: any) => ({ ...x, change_id: wire.b64d(x.change_id) }));
   const transfers = async () => (await e.log(ws)).rows.filter((r: any) => r.type === "transfer" && r.action === "create");
 
   // Weekly, from 15 days ago: that one now, the two gone by written by this device (8b's catch-up), the rest queued.

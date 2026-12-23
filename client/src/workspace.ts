@@ -188,7 +188,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       });
     } catch (err) {
       ({ state: this.state, appliedSeq: this.appliedSeq, deviceSeqs: this.deviceSeqs } = before); // the database rolled back
-      this.gen++;
+      this.bumpAll();
       throw err;
     }
     if (stop) throw stop;
@@ -363,7 +363,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, existing, env.rules as number, this.context(env.author as Bytes));
     if (problem) return record(problem, env, plain);
 
-    this.gen++; // what entities() kept is out of date
+    this.bump(type); // what entities() kept of this type is out of date
     if (env.action === "create") {
       if (existing.exists) return record("accept", env, plain); // already exists: a duplicate (recurring occurrence, mirror), ignored
       this.db.exec({ sql: "insert into entities (entity_type, entity_id, created_seq) values (?, ?, ?)", bind: [type, entityId, e.seq] });
@@ -423,22 +423,37 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
 
   forgetUnsent(): void {
     this.unsentMemo = null;
-    this.gen++;
+    this.bumpAll();
   }
 
   // One more change written here: added to what's kept, not read again with the rest (review C.4.5).
   addUnsent(p: Pending): void {
     if (this.unsentMemo?.at === this.appliedSeq) this.unsentMemo = { at: this.appliedSeq, list: [...this.unsentMemo.list, p] };
     else this.unsentMemo = null;
-    this.gen++;
+    this.bump(p.entity_type);
   }
 
   // Bumped by every write to the entities, a rollback and every outbox change: entities() keeps its answer until then.
+  // Each type has its own count too, so a spend doesn't throw away what's kept of rules (review C.4.5).
   private gen = 0;
+  private all = 0;
+  private gens = new Map<string, number>();
   get version(): number {
     return this.gen;
   }
-  private kept = new Map<string, { gen: number; list: { id: Bytes; fields: wire.Fields; conflict: boolean }[] }>();
+  // A type's version: changes only when something of that type may have.
+  typeVersion(type: string): string {
+    return `${this.all}.${this.gens.get(type) ?? 0}`;
+  }
+  private bump(type: string): void {
+    this.gen++;
+    this.gens.set(type, (this.gens.get(type) ?? 0) + 1);
+  }
+  private bumpAll(): void {
+    this.gen++;
+    this.all++;
+  }
+  private kept = new Map<string, { gen: string; list: { id: Bytes; fields: wire.Fields; conflict: boolean }[] }>();
 
   // Who last set a field, and when: its change's own time, as the author's device gave it.
   fieldChange(type: string, id: Bytes, field: string): { author: Bytes; at: number } | null {
@@ -450,9 +465,9 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   entities(type: string): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
     const key = this.raw ? `raw ${type}` : type; // while applying, the log alone: unsent changes left out
     const k = this.kept.get(key);
-    if (k?.gen === this.gen) return [...k.list];
+    if (k?.gen === this.typeVersion(type)) return [...k.list];
     const list = this.readEntities(type);
-    this.kept.set(key, { gen: this.gen, list });
+    this.kept.set(key, { gen: this.typeVersion(type), list });
     return [...list];
   }
 
@@ -485,6 +500,18 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     return ENTRY_TYPES.flatMap((type) => this.entities(type).map((e) => ({ type, ...e })));
   }
 
+  // Members' accounts by ID, with whose they are: rebuilt only when a profile changes (review C.4.5).
+  private memberIndex: { v: string; map: Map<string, { owner: Bytes; fields: wire.Fields }> } | null = null;
+  private memberAccounts(): Map<string, { owner: Bytes; fields: wire.Fields }> {
+    const v = `${this.raw}|${this.typeVersion("profile")}`;
+    if (this.memberIndex?.v !== v) {
+      const map = new Map<string, { owner: Bytes; fields: wire.Fields }>();
+      for (const p of this.entities("profile")) for (const x of (p.fields.accounts ?? []) as wire.Fields[]) if (!map.has(wire.hex(x.id as Bytes))) map.set(wire.hex(x.id as Bytes), { owner: p.id, fields: x });
+      this.memberIndex = { v, map };
+    }
+    return this.memberIndex.map;
+  }
+
   // ponytail: every question reads all live entries; a running total per account if workspaces grow large.
   // author: who wrote the change being checked (version 16's debts), when known.
   context(author: Bytes | null = null): Context {
@@ -498,10 +525,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       moved: (a) => on(a).reduce((sum, x) => sum + x.n, 0),
       firstEntry: (a) => on(a).map((x) => x.date).sort()[0] ?? null,
       isMember: (u) => rules.isMember(this.state, wire.hex(u)),
-      member: (id) => {
-        for (const p of this.entities("profile")) for (const x of (p.fields.accounts ?? []) as wire.Fields[]) if (wire.equal(x.id as Bytes, id)) return { owner: p.id, fields: x };
-        return null;
-      },
+      member: (id) => this.memberAccounts().get(wire.hex(id)) ?? null,
       entry: (id) => {
         for (const type of ENTRY_TYPES) {
           const e = this.entity(type, id);

@@ -38,26 +38,40 @@ export const plannedStart = (ym: string, d: Day): string => startWith(ym, typeof
 export const namedStart = (ym: string, d: Day): string =>
   (typeof d === "number" ? undefined : d.early.find((e) => e.month === ym)?.on) ?? plannedStart(ym, d);
 
+// A schedule's answers, kept per schedule object: working them out walks several months each time (review C.4.2).
+const memo = new WeakMap<Schedule, Map<string, string>>();
+const kept = (day: Schedule, key: string, work: () => string): string => {
+  let m = memo.get(day);
+  if (!m) memo.set(day, (m = new Map()));
+  let v = m.get(key);
+  if (v === undefined) m.set(key, (v = work()));
+  return v;
+};
+
 // The first day of the month that holds `iso`.
 export function monthStart(iso: string, day: Day): string {
   if (typeof day === "number") {
     const here = startIn(iso, 0, day);
     return iso >= here ? here : startIn(iso, -1, day);
   }
-  for (let k = 2; k >= -2; k--) {
-    const s = namedStart(addMonths(iso, k), day);
-    if (s <= iso) return s;
-  }
-  return namedStart(addMonths(iso, -2), day);
+  return kept(day, `s${iso}`, () => {
+    for (let k = 2; k >= -2; k--) {
+      const s = namedStart(addMonths(iso, k), day);
+      if (s <= iso) return s;
+    }
+    return namedStart(addMonths(iso, -2), day);
+  });
 }
 
 // A month's name, as "YYYY-MM": from the 1st to the 15th, the month it starts in; from the 16th, the month it ends in. With a
 // schedule, the month whose start it is (or that holds it).
 export function monthName(start: string, day: Day): string {
   if (typeof day === "number") return (day <= 15 ? start : startIn(start, 1, 1)).slice(0, 7);
-  const at = monthStart(start, day);
-  for (let k = -1; k <= 2; k++) if (namedStart(addMonths(at, k), day) === at) return addMonths(at, k);
-  return at.slice(0, 7);
+  return kept(day, `n${start}`, () => {
+    const at = monthStart(start, day);
+    for (let k = -1; k <= 2; k++) if (namedStart(addMonths(at, k), day) === at) return addMonths(at, k);
+    return at.slice(0, 7);
+  });
 }
 
 // The first day of the month after the one starting on `start`.
