@@ -43,3 +43,8 @@ ib-icon.flip { transform: rotate(180deg); }
 .viewbar .meta { flex: 1 1 100%; margin: 0; font-size: 14px; color: var(--ink-2); }
 details.filters { margin: 10px 0; }
 details.filters summary { cursor: pointer; font-weight: 600; padding: 6px 0; }
+
+/* step 6, part 3: Export on a view's bar, a button on a laptop and "…" on a phone (9b) */
+.viewbar .ph-i { min-width: 44px; padding-inline: 14px; }
+.lap-i { display: none; }
+@media (min-width: 900px) { .lap-i { display: inline-flex; } .viewbar .ph-i { display: none; } }

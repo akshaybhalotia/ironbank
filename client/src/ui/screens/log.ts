@@ -18,7 +18,7 @@ import { RESTORABLE } from "../../content.ts";
 import { dayChange } from "../../alerts.ts";
 import { debtWords } from "./debts.ts";
 import { howOften, ruleName, waitingCards } from "./repeat.ts";
-import { viewBar } from "../views.ts";
+import { viewBar, type Numbers } from "../views.ts";
 
 const PAGE = 100;
 const FILTERS = ["q", "kind", "account", "person", "head", "month", "tag"];
@@ -45,7 +45,7 @@ async function load(app: App): Promise<void> {
 // First entry in place of On track, the month a workspace's first spend comes (8a).
 const logSticker = (app: App) => {
   const s = app.view.stickers;
-  return s?.firstEntry ? sticker("first_entry", `log-${app.current}`, "coin") : s?.onTrack ? sticker("on_track", `log-${app.current}`) : nothing;
+  return html`${s?.firstEntry ? sticker("first_entry", `log-${app.current}`, "coin") : s?.onTrack ? sticker("on_track", `log-${app.current}`) : nothing}${s?.backedUp ? sticker("backed_up", `log-b-${app.current}`) : nothing}`;
 };
 
 export function log(app: App): TemplateResult {
@@ -128,7 +128,10 @@ export function log(app: App): TemplateResult {
       ${months.length ? html`<select class="fchip" aria-label="Month" @change=${set("month")}><option value="">Every month</option>${months.map((m) => html`<option value=${m} ?selected=${v.month === m}>${monthOf(m)}</option>`)}</select>` : nothing}
       ${tags.length ? html`<select class="fchip" aria-label="Tag" @change=${set("tag")}><option value="">Any tag</option>${tags.map((t) => html`<option value=${t} ?selected=${v.tag === t}>#${t}</option>`)}</select>` : nothing}
     </div>
-    ${FILTERS.some((k) => v[k]) || new URLSearchParams(location.search).get("view") ? viewBar(app) : nothing}
+    ${FILTERS.some((k) => v[k]) || new URLSearchParams(location.search).get("view") ? viewBar(app, { name: "Log", csv: (): Numbers => ({
+      columns: ["When", "Date", "What", "Details", "Amount", "Note", "Tags"],
+      rows: list.map((r) => { const w = said.get(r)!; return [new Date(r.at).toISOString(), (r.fields?.date as string) ?? "", w.title, w.meta, w.amount, w.note, tagsOf(r).join(";")]; }),
+    }) }) : nothing}
     ${importNotice(app, (v.imports ?? []) as Json[])}
     ${waitingCards(app, (v.waiting ?? []) as Json[], (d) => confirmWaiting(app, d))}
     ${q ? html`<p class="help" role="status">${list.length ? `${list.length} found` : "Nothing found"}</p>` : nothing}

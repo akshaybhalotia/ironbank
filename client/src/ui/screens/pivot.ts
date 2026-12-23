@@ -8,7 +8,8 @@ import { currencySymbol, formatAmount, minorUnits } from "../../money.ts";
 import { BUDGET_FIGURES, COLS, FIGURES, ROWS, normTag } from "../../analytics.ts";
 import { TAG_MAX } from "../../content.ts";
 import { rangeChips, rangeWords, setParam } from "./analytics.ts";
-import { viewBar } from "../views.ts";
+import { viewBar, type Numbers } from "../views.ts";
+import { decimal } from "../../exports.ts";
 import { entrySheet, may } from "./entries.ts";
 import { spendSheet } from "./budget.ts";
 
@@ -38,6 +39,7 @@ export function pivot(app: App): TemplateResult {
   const fmt = (n: number | null, t: Json) => n === null ? "" : p.fig === "count" ? String(n)
     : p.fig === "over" ? html`<span class="amt ${n < 0 ? "over" : ""}">${formatAmount(Math.abs(n), t.currency, t.minor)} ${n < 0 ? "over" : "under"}</span>` : formatAmount(n, t.currency, t.minor);
   const cols = p.cols_ as string[];
+  const num = (n: number | null, t: Json) => (n === null ? null : p.fig === "count" ? n : decimal(n, t.minor));
   const many = cols.length > 1;
   const table = (t: Json) => html`${(p.tables as Json[]).length > 1 ? html`<p class="sub-h">In ${t.currency}</p>` : nothing}
     <div class="numbers wide" tabindex="0" role="region" aria-label="${fig}, by ${ROWS.find(([k]) => k === p.rows)![1].toLowerCase()}"><table>
@@ -55,7 +57,10 @@ export function pivot(app: App): TemplateResult {
       ${sel("head", "Budget head", [["", "Every budget head"], ...(o.heads as Json[]).map((h): [string, string] => [h.id, h.name])], params().get("head") ?? "")}
       ${sel("account", "Account", [["", "Every account"], ...(o.accounts as Json[]).map((a): [string, string] => [a.id, a.name])], params().get("account") ?? "")}
       ${(o.tags as string[]).length ? sel("tag", "Tag", [["", "Any tag"], ...(o.tags as string[]).map((t): [string, string] => [t, `#${t}`])], params().get("tag") ?? "") : nothing}</div></details>
-    ${viewBar(app)}
+    ${viewBar(app, { name: "Pivot", csv: (): Numbers => ({
+      columns: [ROWS.find(([k]) => k === p.rows)![1], ...(many ? cols.map((c) => colLabel(c, p.cols)) : []), many ? "All" : fig, "Currency"],
+      rows: (p.tables as Json[]).flatMap((t) => [...(t.rows as Json[]), { label: "All", ...t.foot }].map((r) => [r.label, ...(many ? r.cells : []).map((n: number | null) => num(n, t)), num(r.total, t), p.fig === "count" ? "" : t.currency])),
+    }) })}
     ${p.blank ? html`<p class="help">${fig} belongs to budget heads: pick rows by group or budget head to see it.</p>` : nothing}
     ${!(p.tables as Json[]).length && !p.blank ? html`<p class="help">Nothing to count in ${rangeWords(p)}.</p>` : nothing}
     ${(p.tables as Json[]).map(table)}

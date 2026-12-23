@@ -34,6 +34,17 @@ export class Storage {
     return db;
   }
 
+  // A database made in memory and given back as a file's bytes (an export's copy, 1a); never kept.
+  fileOf(build: (db: Db) => void): Uint8Array {
+    const db = new this.sqlite3.oo1.DB(":memory:");
+    try {
+      build(db);
+      return this.sqlite3.capi.sqlite3_js_db_export(db);
+    } finally {
+      db.close();
+    }
+  }
+
   drop(name: string): void {
     this.dbs.get(name)?.close();
     this.dbs.delete(name);

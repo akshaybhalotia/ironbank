@@ -1917,3 +1917,58 @@ test("tags, pivots and saved views (step 6, part 2): two tags counted once, a sp
   await e.deleteView(ws, v);
   assert.deepEqual(await e.views(ws), []);
 });
+
+test("exports and the monthly reminder (step 6, part 3): the files, recorded, the reminder snoozed, done and off, Backed up", opts, async () => {
+  const { device } = await signedUp("earner");
+  const e = device.engine;
+  const ws = (await e.listWorkspaces()).find((w) => w.kind === "personal")!.id;
+  await e.setMainCurrency(ws, "INR");
+  await e.setMonthDay(ws, 1);
+  const today = localDay();
+  await e.syncAll();
+  assert.deepEqual((await e.upcomingReminders(ws)).filter((r: any) => r.kind === "export"), [], "nothing to back up yet");
+  const bank = await e.addAccount(ws, { name: "Savings", type: "savings", currency: "INR", opening: 100000000, opened: "2026-11-01" });
+  const food = await e.addGroup(ws, "Food", "red");
+  const groceries = await e.addHead(ws, { name: "Groceries", group: food, currency: "INR", kind: "monthly", amount: 1200000, from: "2026-11-01" });
+  await e.addEntry(ws, "spend", { account: bank, head: groceries, amount: 125050, date: "2026-11-10", note: "=SUM(A1)", tags: ["guests", "diwali"] });
+  await e.syncAll();
+  const exports = async () => (await e.upcomingReminders(ws)).filter((r: any) => r.kind === "export");
+  const first = await exports();
+  assert.ok(first.length >= 1 && first.every((r: any) => r.due > today && r.due.endsWith("-01")), "each next month's first day (8a)");
+  assert.match(first[0].text, /^Export your data: \w+ started$/);
+
+  const until = Date.now() + 3_600_000;
+  await e.setExportRemind(ws, until);
+  await e.syncAll();
+  assert.equal((await exports()).find((r: any) => r.when.startsWith("snooze"))?.sendAt, until, "snoozed to its time (7a)");
+  assert.equal((await e.exportStatus(ws, today)).backedUp, false);
+
+  const zipped = await e.exportData(ws, "csv", today);
+  assert.equal(zipped.name, `ironbank-Personal-${today}.zip`);
+  const text = new TextDecoder().decode(zipped.bytes);
+  assert.equal(text.slice(0, 2), "PK");
+  for (const f of ["entries.csv", "accounts.csv", "heads.csv", "months.csv", "import.csv"]) assert.ok(text.includes(f), f);
+  assert.match(text, /spend,2026-11-10,Savings,1250\.50,INR,,,,Groceries,,INR,,,'=SUM\(A1\),guests;diwali,/, "names and decimals; a formula kept from running");
+  assert.match(text, /2026-11-10,-1250\.50,'=SUM\(A1\),spend,Groceries,Savings,guests;diwali/, "Import's template (3b)");
+  await e.syncAll();
+  const status = await e.exportStatus(ws, today);
+  assert.deepEqual([status.last.kind, status.last.byName, status.mine, status.backedUp], ["csv", "you", today, true]);
+  assert.equal((await exports()).find((r: any) => r.when.startsWith("snooze")), undefined, "done this month: the snooze withdrawn");
+
+  const json = JSON.parse(new TextDecoder().decode((await e.exportData(ws, "json", today)).bytes));
+  assert.deepEqual([json.rules, json.records.spend.length, json.records.spend[0].tags], [25, 1, ["guests", "diwali"]]);
+  assert.ok(json.history.some((c: any) => c.type === "spend" && c.action === "create" && c.fields.account === bank), "the history, IDs as hex (4b)");
+  const db = await e.exportData(ws, "db", today);
+  assert.equal(new TextDecoder().decode(db.bytes.slice(0, 15)), "SQLite format 3");
+
+  await e.setExportRemind(ws, "off");
+  await e.syncAll();
+  assert.deepEqual(await exports(), [], "Don't remind me again (20a)");
+  assert.equal((await e.exportStatus(ws, today)).off, true);
+  await e.setExportRemind(ws, null);
+  await e.setReminderPrefs({ off: ["export"] });
+  await e.syncAll();
+  assert.deepEqual(await exports(), [], "the switch in Settings' Reminders (8a)");
+  await e.setAutoExport(ws, { every: "month", to: "folder" }, true);
+  assert.deepEqual((await e.exportStatus(ws, today)).myAuto, { every: "month", to: "folder" });
+});

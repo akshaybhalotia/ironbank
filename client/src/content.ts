@@ -10,7 +10,7 @@ import { afterChoice, monthDays, monthStart, namedStart, scheduleProblem, target
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 24;
+export const RULES_VERSION = 25;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -192,6 +192,23 @@ const shared: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100 && v
 const VIEW_PATH = /^\/(|analytics\/(wide|over|pivot|trends(\/[0-9a-f]{32})?))$/;
 export const VIEW_WHO = ["me", "all", "roles", "members"];
 
+// Version 25 (step 6, part 3): exports, the reminder's snoozes, and automated exports' settings (kept, not run).
+export const EXPORT_KINDS = ["csv", "json", "db"];
+export const AUTO_EVERY = ["off", "week", "month"];
+export const AUTO_TO = ["download", "folder", "bucket"];
+const MY_EXPORTS_MAX = 400;
+const fieldsOf = (spec: Record<string, FieldRule>, need: string[]): FieldRule => (v, rules) =>
+  isMap(v) && need.every((k) => k in v) && Object.keys(v).every((k) => Object.hasOwn(spec, k) && spec[k](v[k], rules));
+const listOf = (item: FieldRule, max: number, key?: string): FieldRule => (v, rules) =>
+  Array.isArray(v) && v.length <= max && v.every((x) => item(x, rules)) && (!key || new Set(v.map((x) => hexOf((x as Fields)[key] as Bytes))).size === v.length);
+const autoExport = fieldsOf({ every: oneOf(AUTO_EVERY), to: oneOf(AUTO_TO) }, ["every", "to"]);
+// Yours, in your personal workspace: your exports of any workspace, newest last; each workspace's reminder snoozed or off;
+// and your own automated exports' settings for each.
+const myExports = listOf(fieldsOf({ workspace: ref, kind: oneOf(EXPORT_KINDS), day: date }, ["workspace", "kind", "day"]), MY_EXPORTS_MAX);
+const exportRemind = listOf((x, r) => fieldsOf({ workspace: ref, until: count, off: (v) => v === true }, ["workspace"])(x, r)
+  && ("until" in (x as Fields)) !== ("off" in (x as Fields)), 1000, "workspace");
+const myAuto = listOf((x, r) => fieldsOf({ workspace: ref, every: oneOf(AUTO_EVERY), to: oneOf(AUTO_TO) }, ["workspace", "every", "to"])(x, r), 1000, "workspace");
+
 // since: the rules version that brought it. optional: a create may leave it out (a number: from that version on).
 // fixed: set at create, never changed. once: may be added later, then never changed.
 type Field = { rule: FieldRule; since?: number; optional?: boolean | number; fixed?: boolean; once?: boolean };
@@ -245,7 +262,7 @@ export const ENTRY_TYPES = ["transfer", "income", "correction", "moved", "spend"
 export const ALERTED_ENTRY_TYPES = ["transfer", "income", "spend", "refund", "emi"];
 // Version 15: what a `restore` can bring back once deleted (step 4, part 1).
 // Version 18: the reminders each person can turn off (step 4, part 4); cards come with their dates.
-export const REMIND_KINDS = ["waiting", "day_before", "emi", "card"]; // card: version 19
+export const REMIND_KINDS = ["waiting", "day_before", "emi", "card", "export"]; // card: version 19; export: 25
 export const RESTORABLE = ["transfer", "income", "spend", "refund", "emi", "head", "group", "debt", "settle", "rule"]; // debts: 16; rules: 17
 
 // The accounts an entry touches, and what it adds to each.
@@ -550,7 +567,11 @@ const ENTITIES: Record<string, EntityRule> = {
       stickers: { rule: bool, since: 13, optional: true }, // the user's, on all their devices: only in their personal workspace
       // Version 18: when your reminders come, and the kinds you've turned off; yours, so only in your personal workspace.
       remind_at: { rule: (v) => typeof v === "string" && /^([01]\d|2[0-3]):[0-5]\d$/.test(v), since: 18, optional: true },
-      remind_off: { rule: (v, rules) => Array.isArray(v) && v.every((k) => REMIND_KINDS.includes(k as string) && (k !== "card" || rules >= 19)) && new Set(v).size === v.length, since: 18, optional: true },
+      remind_off: { rule: (v, rules) => Array.isArray(v) && v.every((k) => REMIND_KINDS.includes(k as string) && (k !== "card" || rules >= 19) && (k !== "export" || rules >= 25)) && new Set(v).size === v.length, since: 18, optional: true },
+      my_exports: { rule: myExports, since: 25, optional: true },
+      export_remind: { rule: exportRemind, since: 25, optional: true },
+      my_auto_export: { rule: myAuto, since: 25, optional: true },
+      auto_export: { rule: autoExport, since: 25, optional: true }, // the workspace's, set by earners (13b: kept, not run)
     },
     deletable: false,
     entityIdIs: "workspace",
@@ -558,7 +579,7 @@ const ENTITIES: Record<string, EntityRule> = {
     // currency stays once set, and expected income is set once, from a month's first day, once the month's day and currency are.
     check: (w, was, _id, ctx, sent, rules) => {
       if (!w) return null;
-      if (["stickers", "remind_at", "remind_off"].some((k) => k in sent) && w.name !== undefined) return "bad_field";
+      if (["stickers", "remind_at", "remind_off", "my_exports", "export_remind", "my_auto_export"].some((k) => k in sent) && w.name !== undefined) return "bad_field";
       if (rules >= 8 && "currency" in sent && was?.currency !== undefined && sent.currency !== was.currency) return "already_set";
       if ("expected" in sent) {
         const [before, now] = [(was?.expected ?? []) as Fields[], w.expected as Fields[]];
@@ -1163,6 +1184,17 @@ const ENTITIES: Record<string, EntityRule> = {
       if ((v.who === "roles") !== roles.length > 0 || (v.who === "members") !== members.length > 0) return v.who === "roles" || v.who === "members" ? "missing_field" : "bad_field";
       return members.every((m) => ctx.isMember(m)) ? null : "not_member";
     },
+  },
+  // Version 25 (step 6, part 3): an export someone made of the whole workspace, on their device; kept as is.
+  export: {
+    since: 25,
+    fields: {
+      kind: { rule: oneOf(EXPORT_KINDS), fixed: true },
+      day: { rule: date, fixed: true },
+      made_by: { rule: ref, fixed: true },
+    },
+    deletable: false,
+    check: (x, was, _id, ctx) => (!was && x && ctx.author && !sameId(x.made_by as Bytes, ctx.author) ? "bad_field" : null),
   },
   // An account that balanced: the statement's day, the bank's balance (signed as held) and the entries it ticked. Kept as is.
   reconcile: {

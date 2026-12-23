@@ -17,8 +17,9 @@ import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerH
 import { QUEUE_DAYS, dates, prevDay, releaseAt, shift } from "./repeat.ts";
 import { plan, type Loan } from "./loan.ts";
 import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
-import { fixedMonth, flowMonth, got, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
+import { fixedMonth, flowMonth, got, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, addMonths, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
 import { BUDGET_FIGURES, COLS, FIGURES, ROWS, colOf, monthsIn, pick, pivotTables, resolveRange, type Cell, type Fact, type MainCell } from "./analytics.ts";
+import { createSql, csv, decimal, fileName, TABLE_TYPES, zip, type Cell as ExportCell, type Table } from "./exports.ts";
 import { headWithModels, modelAt, modelsOf, PLAN_KEYS, planAt, samePlan, workspaceWithModels, type Model } from "./models.ts";
 
 const { sodium } = wire;
@@ -2094,7 +2095,7 @@ export class Engine {
 
   // What reminders you should get from this workspace in the next 60 days: what waits for a yes on its day; the day
   // before each entry that posts by itself; an EMI no rule pays, 3 days before and on the day (6a: in Home, earners).
-  private wantedReminders(ws: Workspace, prefs: { at: string; off: string[] }, now = Date.now()): { id: string; sendAt: number; data: Json }[] {
+  private wantedReminders(ws: Workspace, prefs: { at: string; off: string[]; exportRemind?: wire.Fields[] }, now = Date.now()): { id: string; sendAt: number; data: Json }[] {
     const today = localDay(new Date(now));
     const horizon = localDay(new Date(now + QUEUE_DAYS * 86_400_000));
     const home = ws.state.kind === "household";
@@ -2127,6 +2128,24 @@ export class Engine {
         }
       }
     }
+    // The month's export (12a, 8a): on each month's first day at your time, to its earners (you, in your personal one),
+    // unless it's off for this workspace or done; a snooze sends it at its time instead, until the next month comes.
+    const something = ws.entities("account").length > 0 || ws.entities("head").length > 0; // nothing to back up yet: no reminder
+    if (something && (!home || rules.isEarner(ws.state, this.userHex))) {
+      const w = ws.entity("workspace", ws.id)?.fields;
+      const day = monthDays(w);
+      const mine = ((prefs.exportRemind ?? []) as wire.Fields[]).find((x) => wire.equal(x.workspace as Bytes, ws.id));
+      const done = (start: string) => ws.entities("export").some((x) => (x.fields.day as string) >= start);
+      if (mine?.off !== true && !prefs.off.includes("export")) {
+        const cur = monthStart(today, day);
+        const until = mine?.until as number | undefined;
+        if (until && until > now && localDay(new Date(until)) < nextStart(cur, day) && !done(cur)) {
+          const id = uuid(sodium.crypto_generichash(16, wire.concat(ws.id, new TextEncoder().encode(`export:${cur}:${until}`)), null));
+          out.push({ id, sendAt: until, data: { kind: "export", ref: wire.hex(ws.id), due: cur, when: `snooze:${until}` } });
+        }
+        for (let s = nextStart(cur, day); s <= horizon; s = nextStart(s, day)) if (!done(s)) add("export", ws.id, s, s, "day");
+      }
+    }
     // A card's statement, until paid, 3 days before and on its due day: in Home, to whoever may pay it (5b).
     if (!home || rules.may(ws.state, this.userHex, "transfer", "create")) {
       const live = ws.liveEntries();
@@ -2149,7 +2168,9 @@ export class Engine {
     const cert = [...ws.state.devices.values()].filter((d) => d.userId === this.userHex && !d.revoked).at(-1);
     if (!cert) return;
     const now = Date.now();
-    const wanted = this.wantedReminders(ws, await this.reminderPrefs(), now);
+    const ps = this.personalHex();
+    const exportRemind = (ps ? (await this.open(ps)).entity("workspace", wire.fromHex(ps))?.fields.export_remind ?? [] : []) as wire.Fields[];
+    const wanted = this.wantedReminders(ws, { ...(await this.reminderPrefs()), exportRemind }, now);
     const had = new Map(this.db.selectObjects("select id, send_at, data from reminders_sent where workspace_id = ?", [ws.id]).map((r) => [r.id as string, r]));
     const fresh = wanted.filter((w) => had.get(w.id)?.send_at !== w.sendAt && !(had.has(w.id) && (had.get(w.id)!.send_at as number) <= now));
     const keep = new Set(wanted.map((w) => w.id));
@@ -2195,6 +2216,13 @@ export class Engine {
       if (c.due !== d.due) return { text: `${name} was due ${d.due}`, path: `/books/${d.ref}` }; // a later statement since
       if (!c.left) return { text: `${name}: paid`, path: `/books/${d.ref}` };
       return { text: `${name} is due ${rel(d.due)}: ${money(c.left)}${c.minimum ? `, minimum ${money(c.minimum)}` : ""}`, path: `/books/${d.ref}` };
+    }
+    if (d.kind === "export") { // "Export Home: January started. Last export 1 Dec" (12a), or that it's done
+      const name = (ws.entity("workspace", ws.id)?.fields.name as string | undefined) ?? "your data";
+      const xs = ws.entities("export").map((x) => x.fields.day as string).sort();
+      if (xs.some((x) => x >= d.due)) return { text: `${name === "your data" ? "Your data" : name}: exported this month`, path: "/settings/backups" };
+      const month = new Date(`${d.due}T12:00:00`).toLocaleDateString("en-GB", { month: "long" });
+      return { text: `Export ${name}: ${month} started${xs.length ? `. Last export ${new Date(`${xs.at(-1)}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}`, path: "/settings/export" };
     }
     if (d.kind === "emi") {
       const a = ws.entity("account", id)?.fields;
@@ -2798,6 +2826,8 @@ export class Engine {
       fresh: b.month?.n === 1,
       firstEntry: first && firstOn! >= start ? wire.hex(first.e.id) : null,
       onTrack: onTrack(b.heads as StickerHead[], today, b.month ?? dayOf(today, 1)),
+      // An export of the whole workspace this month, after its reminder on the month's first day (design.md; 10b).
+      backedUp: ws.entities("export").some((x) => (x.fields.day as string) >= start && (x.fields.day as string) <= today),
     };
   }
 
@@ -3495,6 +3525,204 @@ export class Engine {
   deleteView(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, "view", wire.fromHex(id), "delete", {});
+  }
+
+  // --- exports (step 6, part 3; version 25) ---------------------------------------------------------------------------
+  // Made on this device from what you can see (10a, 11a); nothing goes to the server but the record that one was made.
+
+  // The plain tables a CSV export and a database copy hold (1a, 3a): names, not IDs (an id column last), amounts as decimals.
+  private async exportTables(hex: string, today: string): Promise<{ tables: Table[]; template: Table }> {
+    const ws = await this.open(hex);
+    const ctx = ws.context();
+    const members = await this.members(hex);
+    const nameOf = (u: string | null) => (u ? ((members.find((m) => m.userId === u)?.name as string | undefined) ?? (ws.entity("profile", wire.fromHex(u))?.fields.name as string | undefined) ?? "A member") : "");
+    const acct = (id: Bytes | undefined) => {
+      if (!id) return null;
+      const a = ws.entity("account", id)?.fields ?? ctx.member(id)?.fields;
+      return a ? { name: a.name as string, currency: a.currency as string, minor: a.minor as number } : { name: "", currency: "", minor: 2 };
+    };
+    const b = await this.budget(hex, today);
+    const groupName = new Map((b.groups as Json[]).map((g) => [g.id as string, g.name as string]));
+    const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
+    const accounts = (await this.accounts(hex)).map((a) => [a.name, a.type, a.currency, decimal(a.opening, a.minor), a.opened, a.closed ? 1 : 0, decimal(a.balance, a.minor), "Home", a.id]);
+    for (const a of await this.memberAccounts(hex)) accounts.push([a.name, "member", a.currency, null, a.opened, a.closed ? 1 : 0, null, a.ownerName ?? "A member", a.id]);
+    const creators = new Map(ENTRY_TYPES.map((t) => [t, ws.creators(t)]));
+    const entries: ExportCell[][] = [];
+    const tags: ExportCell[][] = [];
+    const template: ExportCell[][] = [];
+    const live = ws.liveEntries().sort((x, y) => (x.fields.date as string).localeCompare(y.fields.date as string));
+    for (const e of live) {
+      const x = e.fields;
+      const id = wire.hex(e.id);
+      const one = acct((x.account ?? x.from) as Bytes);
+      const other = e.type === "transfer" ? acct(x.to as Bytes) : e.type === "emi" ? acct(x.loan as Bytes) : null;
+      const head = x.head ? heads.get(wire.hex(x.head as Bytes)) : undefined;
+      const main = (b.main as string | undefined) ?? (ws.entity("workspace", ws.id)?.fields.currency as string | undefined);
+      const mainMinor = main ? minorUnits(main) : 2;
+      const otherAmount = e.type === "transfer" ? ((x.amount_to as number) || (x.amount as number)) : e.type === "emi" ? (x.principal as number) : null;
+      entries.push([
+        e.type, x.date as string, one?.name ?? "", decimal(x.amount as number, one?.minor ?? 2), one?.currency ?? "",
+        other?.name ?? null, other && otherAmount !== null ? decimal(otherAmount, other.minor) : null, other?.currency ?? null,
+        (head?.name as string) ?? null, head && x.amount_head ? decimal(x.amount_head as number, head.minor as number) : null, (head?.currency as string) ?? null,
+        x.amount_main ? decimal(x.amount_main as number, mainMinor) : null, (x.kind as string) ?? null, (x.note as string) ?? "",
+        ((x.tags ?? []) as string[]).join(";"), nameOf(creators.get(e.type)?.get(id) ? wire.hex(creators.get(e.type)!.get(id)!.author) : null), id,
+      ]);
+      for (const t of (x.tags ?? []) as string[]) tags.push([id, t]);
+      // Import's own template (3b): signed as the account saw it, a transfer as its two rows.
+      const row = (a: typeof one, n: number) => template.push([x.date as string, decimal(n, a?.minor ?? 2), (x.note as string) ?? "", e.type, (head?.name as string) ?? "", a?.name ?? "", ((x.tags ?? []) as string[]).join(";")]);
+      if (e.type === "spend") row(one, -(x.amount as number));
+      else if (e.type === "refund" || e.type === "income") row(one, x.amount as number);
+      else if (e.type === "transfer") { row(one, -(x.amount as number)); row(other, otherAmount!); }
+    }
+    const groups = (b.groups as Json[]).map((g) => [g.name, g.id]);
+    const headRows = (b.heads as Json[]).map((h) => [groupName.get(h.group) ?? "", h.name, h.kind, h.currency, h.stopped ? 1 : 0, h.id]);
+    const day = monthDayOf(this.wsFields(ws, this.modelsIn(ws)));
+    const now = monthName(monthStart(today, day), day);
+    const a = await this.analytics(hex, `${addMonths(now, -119)}..${now}`, today); // ten years, the most a range holds
+    const months: ExportCell[][] = [];
+    for (const h of a.heads as Json[]) {
+      (a.months as string[]).forEach((m, i) => {
+        const c = h.cells[i] as { got: number; spent: number; left: number } | null;
+        if (c) months.push([m, groupName.get(h.group) ?? "", h.name, h.currency, decimal(c.got, h.minor), decimal(c.spent, h.minor), decimal(c.left, h.minor), h.id]);
+      });
+    }
+    const people = members.map((m) => [m.name ?? "", m.roleName ?? m.role, m.userId]);
+    return {
+      tables: [
+        { name: "entries", columns: ["kind", "date", "account", "amount", "currency", "other_account", "other_amount", "other_currency", "head", "head_amount", "head_currency", "main_amount", "income_kind", "note", "tags", "recorded_by", "id"], rows: entries },
+        { name: "accounts", columns: ["name", "type", "currency", "opening", "opened", "closed", "balance", "whose", "id"], rows: accounts },
+        { name: "heads", columns: ["group", "name", "kind", "currency", "stopped", "id"], rows: headRows },
+        { name: "months", columns: ["month", "group", "head", "currency", "got", "spent", "left", "head_id"], rows: months },
+        { name: "groups", columns: ["name", "id"], rows: groups },
+        { name: "entry_tags", columns: ["entry_id", "tag"], rows: tags },
+        { name: "members", columns: ["name", "role", "id"], rows: people },
+      ],
+      template: { name: "import", columns: ["date", "amount", "note", "kind", "head", "account", "tags"], rows: template },
+    };
+  }
+
+  // Every record as you can see it, and its history (4b): others' views not shown to you are left out of both.
+  private async exportJson(hex: string, today: string): Promise<Json> {
+    const ws = await this.open(hex);
+    const seen = new Set((await this.views(hex)).map((v) => v.id as string));
+    const hidden = (type: string, id: Bytes) => type === "view" && !seen.has(wire.hex(id));
+    const names = new Map((await this.members(hex)).map((m) => [m.userId as string, m.name as string | null]));
+    const records: Record<string, Json[]> = {};
+    for (const r of ws.db.selectObjects("select entity_type, entity_id from entities where deleted = 0 order by entity_type, created_seq")) {
+      const [type, id] = [r.entity_type as string, r.entity_id as Bytes];
+      const e = ws.entity(type, id);
+      if (!e || hidden(type, id)) continue;
+      (records[type] ??= []).push({ id: wire.hex(id), ...jsonOut(e.fields) });
+    }
+    const history = ws.db.selectObjects("select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' and entity_type is not null order by seq")
+      .filter((c) => !hidden(c.entity_type as string, c.entity_id as Bytes))
+      .map((c) => ({
+        seq: c.seq, at: new Date(c.client_time as number).toISOString(), by: wire.hex(c.author as Bytes), by_name: names.get(wire.hex(c.author as Bytes)) ?? null,
+        type: c.entity_type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: c.payload ? jsonOut(wire.decode(c.payload as Bytes)) : {},
+      }));
+    const w = ws.entity("workspace", ws.id)?.fields;
+    return { ironbank: 1, rules: RULES_VERSION, made: today, workspace: { id: hex, name: (w?.name as string) ?? "Personal", kind: ws.state.kind }, records, history };
+  }
+
+  // A whole-workspace export (CSV in a zip, JSON or a database copy), recorded in the workspace (5a) and in your own list
+  // (5c) where you may; it's made either way.
+  async exportData(hex: string, kind: "csv" | "json" | "db", today = localDay()): Promise<{ name: string; type: string; bytes: Uint8Array }> {
+    const ws = await this.open(hex);
+    const name = (ws.entity("workspace", ws.id)?.fields.name as string | undefined) ?? "Personal";
+    let out: { name: string; type: string; bytes: Uint8Array };
+    if (kind === "json") {
+      out = { name: fileName(name, today, "json"), type: "application/json", bytes: new TextEncoder().encode(JSON.stringify(await this.exportJson(hex, today), null, 1)) };
+    } else {
+      const { tables, template } = await this.exportTables(hex, today);
+      if (kind === "csv") {
+        const enc = new TextEncoder();
+        const files = [...tables.filter((t) => ["entries", "accounts", "heads", "months"].includes(t.name)), template].map((t) => ({ name: `${t.name}.csv`, data: enc.encode(csv(t)) }));
+        out = { name: fileName(name, today, "zip"), type: "application/zip", bytes: zip(files, today) };
+      } else {
+        out = { name: fileName(name, today, "sqlite"), type: "application/vnd.sqlite3", bytes: this.storage.fileOf((db) => {
+          for (const t of tables) {
+            db.exec(createSql(t));
+            const sql = `insert into "${t.name}" values (${t.columns.map(() => "?").join(",")})`;
+            for (const r of t.rows) db.exec({ sql, bind: r.map((c, i) => (c !== null && TABLE_TYPES[t.columns[i]] === "real" ? Number(c) : c)) });
+          }
+        }) };
+      }
+    }
+    await this.recordExport(ws, kind, today).catch(() => {}); // a refused record never loses the file
+    return out;
+  }
+
+  private async recordExport(ws: Workspace, kind: string, today: string): Promise<void> {
+    const hex = wire.hex(ws.id);
+    if (rules.may(ws.state, this.userHex, "export", "create")) await this.write(hex, "export", f.newId(), "create", { kind, day: today, made_by: wire.fromHex(this.userHex) });
+    const ps = this.personalHex();
+    if (!ps) return;
+    const p = await this.open(ps);
+    const mine = ((p.entity("workspace", p.id)?.fields.my_exports ?? []) as wire.Fields[]).slice(-399);
+    await this.write(ps, "workspace", p.id, p.existing("workspace", p.id).exists ? "update" : "create", { my_exports: [...mine, { workspace: ws.id, kind, day: today }] });
+  }
+
+  // What a view shows, as CSV (9a): the screens give the table; this names the file. No record: a view isn't a backup (6a).
+  viewExport(name: string, t: Pick<Table, "columns" | "rows">, today = localDay()): { name: string; type: string; bytes: Uint8Array } {
+    return { name: fileName(name, today, "csv"), type: "text/csv", bytes: new TextEncoder().encode(csv(t)) };
+  }
+
+  // For Backups and the reminder: the last export of this workspace and who made it, yours, your snooze or "off", the
+  // reminder's switch, and automated exports' settings, the workspace's and yours (11, both).
+  async exportStatus(hex: string, today = localDay()): Promise<Json> {
+    const ws = await this.open(hex);
+    const xs = ws.entities("export").map((x) => x.fields).sort((a, c) => (a.day as string).localeCompare(c.day as string));
+    const last = xs.at(-1);
+    const ps = this.personalHex();
+    const p = ps ? (await this.open(ps)).entity("workspace", wire.fromHex(ps))?.fields : undefined;
+    const mineFor = (list: unknown) => ((list ?? []) as wire.Fields[]).filter((x) => wire.equal(x.workspace as Bytes, ws.id));
+    const remind = mineFor(p?.export_remind)[0];
+    const myAuto = mineFor(p?.my_auto_export)[0];
+    const auto = ws.entity("workspace", ws.id)?.fields.auto_export as wire.Fields | undefined;
+    const home = ws.state.kind === "household";
+    const start = monthStart(today, monthDays(ws.entity("workspace", ws.id)?.fields));
+    const first = (ws.db.selectValue("select min(client_time) from changes") as number | undefined) ?? Date.now();
+    return {
+      last: last ? { day: last.day, kind: last.kind, by: wire.hex(last.made_by as Bytes), byName: wire.hex(last.made_by as Bytes) === this.userHex ? "you" : ((ws.entity("profile", last.made_by as Bytes)?.fields.name as string) ?? "a member") } : null,
+      mine: mineFor(p?.my_exports).at(-1)?.day ?? null,
+      reminded: !home || rules.isEarner(ws.state, this.userHex),
+      off: remind?.off === true, until: (remind?.until as number | undefined) ?? null,
+      allOff: ((p?.remind_off ?? []) as string[]).includes("export"),
+      auto: auto ? { every: auto.every, to: auto.to } : { every: "off", to: "download" },
+      myAuto: myAuto ? { every: myAuto.every, to: myAuto.to } : { every: "off", to: "download" },
+      mayAuto: rules.may(ws.state, this.userHex, "workspace", "update"),
+      backedUp: !!(await this.stickers(hex, today)).backedUp,
+      // This month's reminder came: the workspace was there on its first day, and it isn't done, off or snoozed past now.
+      due: (!home || rules.isEarner(ws.state, this.userHex)) && !xs.some((x) => (x.day as string) >= start) && remind?.off !== true
+        && !((p?.remind_off ?? []) as string[]).includes("export") && localDay(new Date(first)) <= start && (((remind?.until as number | undefined) ?? 0) <= Date.now()),
+    };
+  }
+
+  // Snooze this workspace's reminder until a time (ms), turn it off ("off"), or back on (null): yours, on every device (7a).
+  async setExportRemind(hex: string, v: number | "off" | null): Promise<void> {
+    this.needOnline();
+    const ps = this.personalHex();
+    if (!ps) throw new Error("no personal workspace");
+    const p = await this.open(ps);
+    const id = wire.fromHex(hex);
+    const rest = ((p.entity("workspace", p.id)?.fields.export_remind ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, id));
+    const next = v === null ? rest : [...rest, v === "off" ? { workspace: id, off: true } : { workspace: id, until: v }];
+    await this.write(ps, "workspace", p.id, p.existing("workspace", p.id).exists ? "update" : "create", { export_remind: next });
+  }
+
+  // Automated exports' settings, kept for a later version (13b): the workspace's (earners), or your own for it.
+  async setAutoExport(hex: string, v: { every: string; to: string }, mine: boolean): Promise<void> {
+    this.needOnline();
+    if (!mine) {
+      const ws = await this.open(hex);
+      return this.write(hex, "workspace", ws.id, "update", { auto_export: { every: v.every, to: v.to } });
+    }
+    const ps = this.personalHex();
+    if (!ps) throw new Error("no personal workspace");
+    const p = await this.open(ps);
+    const id = wire.fromHex(hex);
+    const rest = ((p.entity("workspace", p.id)?.fields.my_auto_export ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, id));
+    await this.write(ps, "workspace", p.id, p.existing("workspace", p.id).exists ? "update" : "create", { my_auto_export: [...rest, { workspace: id, every: v.every, to: v.to }] });
   }
 
   // --- the projection and what-if (step 5, part 3; version 22) -------------------------------------------------------
@@ -4490,6 +4718,9 @@ const addDays = (day: string, n: number): string => new Date(Date.parse(day) + n
 const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
 const alertId = (change: Bytes, to: Bytes): string => uuid(sodium.crypto_generichash(16, wire.concat(change, to), null));
 const idsIn = (x: wire.Fields): wire.Fields => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, ID_FIELDS.includes(k) ? wire.fromHex(v as string) : v]));
+// For JSON: bytes as hex, all the way down.
+const jsonOut = (v: unknown): any => (v instanceof Uint8Array ? wire.hex(v) : Array.isArray(v) ? v.map(jsonOut)
+  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, jsonOut(x)])) : v);
 const idsOut = (x: wire.Fields): Json => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v instanceof Uint8Array ? wire.hex(v) : v]));
 function entryType(type: string): string {
   if (!ENTRY_TYPES.includes(type)) throw new Error("not an entry");

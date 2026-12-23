@@ -247,6 +247,8 @@ def scenarios():
     log.change(joiner, "not_allowed", note="now a viewer: no writes")
     log.change(joiner, "not_allowed", entity_type="rule", note="nor recurring rules: a viewer may add no entry")
     log.change(joiner, "not_allowed", entity_type="statement", note="nor a card's statement")
+    log.change(joiner, entity_type="export", note="a viewer records an export it made (version 25)")
+    log.change(joiner, "not_allowed", entity_type="export", action="delete", note="but can't delete one")
     log.control(earner, "leave", "last_earner", note="the last earner can't leave")
     log.control(other, "remove", "not_a_member", member=joiner.user_id, note="an outsider signs a control entry")
     done("roles_and_scopes", "Invite, join, roles: what spenders, viewers and outsiders may do.", log)

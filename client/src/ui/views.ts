@@ -3,6 +3,8 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "./app.ts";
 import { call, error, type Json } from "./util.ts";
+import { fileName } from "../exports.ts";
+import { localDay } from "../months.ts";
 import { roleLabel } from "./words.ts";
 import { NAME_MAX } from "../content.ts";
 import { may } from "./screens/entries.ts";
@@ -31,16 +33,42 @@ const whoWords = (x: Json, roles: Json[]): string => x.who === "me" ? "Only you"
   : x.who === "roles" ? (x.roles as string[]).map((r) => roleLabel(roles.find((y) => y.id === r) ?? { preset: true, name: r })).join(", ") : `${(x.members as string[]).length} chosen`;
 
 // Above a view's page: its name and who sees it, with what you may do; or Save view.
-export function viewBar(app: App): TemplateResult | typeof nothing {
+// What a view can export (9a): its numbers as CSV, and a chart as an SVG picture.
+export type Numbers = { columns: string[]; rows: (string | number | null)[][] };
+export type ViewExport = { name: string; csv: () => Numbers; svg?: () => string };
+
+// A file made on this device, handed to the browser to save.
+export function saveFile(f: { name: string; type: string; bytes: Uint8Array }): void {
+  const a = Object.assign(document.createElement("a"), { href: URL.createObjectURL(new Blob([f.bytes as BlobPart], { type: f.type })), download: f.name });
+  a.click();
+  setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+}
+
+const exportCsv = (app: App, exp: ViewExport) => app.run(async () => saveFile(await call("viewExport", exp.name, exp.csv())));
+const exportSvg = (exp: ViewExport) => saveFile({ name: fileName(exp.name, localDay(), "svg"), type: "image/svg+xml", bytes: new TextEncoder().encode(exp.svg!()) });
+
+// A chart's export (11a), or a phone's "…" (9b): the choices in a sheet.
+function exportSheet(app: App, exp: ViewExport, phone: boolean): void {
+  const choice = (label: string, help: string, go: () => unknown) => html`<button class="item" @click=${() => { app.closeSheet(); void go(); }}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>
+    <span><span class="what">${label}</span><span class="meta">${help}</span></span><span></span></button>`;
+  app.openSheet(() => html`<h2 class="title small">${phone ? "More" : `Export ${exp.name}`}</h2><div class="list kinds">
+    ${exp.svg ? choice("Picture (SVG)", "The chart as you see it", () => exportSvg(exp)) : nothing}
+    ${choice(exp.svg ? "Numbers (CSV)" : "Export these (CSV)", exp.svg ? "Month, spent, got" : "What's shown, as a spreadsheet", () => exportCsv(app, exp))}</div>
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button></div>`);
+}
+
+export function viewBar(app: App, exp?: ViewExport): TemplateResult | typeof nothing {
   const list = savedViews(app);
   const id = new URLSearchParams(location.search).get("view");
   const x = id ? list?.find((y) => y.id === id) : undefined;
-  if (!x) return may(app, "view") ? html`<div class="viewbar"><button class="pill quiet" @click=${() => void saveSheet(app)}>Save view</button></div>` : nothing;
+  const out = exp ? html`<button class="pill quiet lap-i" @click=${() => (exp.svg ? exportSheet(app, exp, false) : void exportCsv(app, exp))}>Export</button>
+    <button class="pill quiet ph-i" aria-label="More" @click=${() => exportSheet(app, exp, true)}>…</button>` : nothing;
+  if (!x) return may(app, "view") || exp ? html`<div class="viewbar">${may(app, "view") ? html`<button class="pill quiet" @click=${() => void saveSheet(app)}>Save view</button>` : nothing}${out}</div>` : nothing;
   const changed = queryNow() !== x.query;
   return html`<div class="viewbar"><p class="meta"><b>${x.name}</b>. ${x.mine ? "Yours" : `By ${x.byName}`}. Seen by ${x.who === "me" ? "only its maker" : x.who === "all" ? "everyone" : x.who === "roles" ? "some roles" : "some members"}</p>
     ${x.may && changed ? html`<button class="pill" @click=${() => app.run(async () => { await call("saveView", app.current, x.id, { ...x, query: queryNow() }); app.generation++; })}>Save changes</button>` : nothing}
     ${x.may ? html`<button class="pill quiet" @click=${() => void saveSheet(app, x)}>Name and who sees it</button>` : nothing}
-    ${x.copy ? html`<button class="pill quiet" @click=${() => void saveSheet(app, { ...x, id: null, who: "me", copy: true })}>Copy as mine</button>` : nothing}</div>`;
+    ${x.copy ? html`<button class="pill quiet" @click=${() => void saveSheet(app, { ...x, id: null, who: "me", copy: true })}>Copy as mine</button>` : nothing}${out}</div>`;
 }
 
 // Saving a view, new or changed: its name and who sees it (8, 18b). Any earner sees that they may change a shared one.

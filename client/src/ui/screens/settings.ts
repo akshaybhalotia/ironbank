@@ -17,10 +17,11 @@ const REMINDER_KINDS: [kind: string, label: string, help: string][] = [
   ["day_before", "The day before", "An entry that posts by itself, the day before it does."],
   ["emi", "EMIs due", "3 days before and on the day, for a loan no repeating EMI pays."],
   ["card", "Cards due", "3 days before and on the day, until the statement is paid."],
+  ["export", "Export reminder", "On each workspace's month's first day, until someone exports it."],
 ];
 
 // A setting waits for any action still running, rather than being dropped by app.run while it's busy.
-async function save(app: App, fn: () => Promise<unknown>): Promise<boolean> {
+export async function save(app: App, fn: () => Promise<unknown>): Promise<boolean> {
   app.waiting++;
   app.requestUpdate();
   try {
@@ -81,7 +82,9 @@ export function settings(app: App): TemplateResult {
         <div class="kv"><span>Name</span>${may(app, "workspace", "update") ? html`<button class="link" @click=${() => renameSheet(app)}>${wsName(w)}</button>` : html`<span>${wsName(w)}</span>`}</div>
         <div class="kv"><span>Members</span><a class="link" href="/members">See all</a></div>
       </div>` : nothing}
-    ${w ? html`<div class="group"><div class="kv"><span>Repeating</span><a class="link" href="/repeating">See all</a></div></div>` : nothing}
+    ${w ? html`<div class="group"><div class="kv"><span>Repeating</span><a class="link" href="/repeating">See all</a></div>
+      <div class="kv"><span>Export</span><a class="link" href="/settings/export">CSV, JSON or a database</a></div>
+      <div class="kv"><span>Backups</span><a class="link" href="/settings/backups">The reminder and automated exports</a></div></div>` : nothing}
     <p class="day">Appearance</p>
     <div class="group">
       <div class="kv"><span>Light or dark</span>
