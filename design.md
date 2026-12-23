@@ -253,7 +253,7 @@ The gallery shows each in every state, with its HTML.
 
 ## Keyboard
 
-- `⌘K` (or `Ctrl K`) opens the command palette. It finds actions ("Add spend to Groceries") and places ("Groceries budget head"). Matches are underlined in the accent.
+- `⌘K` (or `Ctrl K`) opens the command palette, anywhere once unlocked, in fields too, but not over a sheet; so do the sidebar's Search row and, on a phone, the search button at the top. It finds actions ("Add spend to Groceries"), places ("Groceries budget head"), views and saved views, and searches the Log for what's typed. Matches are underlined in the accent. Before typing, recent choices show, kept by ID only.
 - `N` adds a spend, `P` plans the next period, `I` invites someone (on Members), and `1` to `4` switch screens. Until spends arrive, `N` on Log and Books opens the Add list.
 - `/` searches the Log.
 - In the palette and dialogs: `↑` `↓` to choose, `Enter` to run, `Esc` to close.

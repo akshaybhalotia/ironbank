@@ -1568,7 +1568,7 @@ Analytics and its views, tags and pivots with saved views, exports and the month
 | Exports | CSV, JSON and a copy of the device's database, made on the device (10a), by everyone, of what they can see; a chart as SVG with its numbers as CSV (11a). From the workspace's settings, and Export on any view (5a, round 2). |
 | The reminder | On each workspace's month's first day, to its earners; snoozed to a time picked, or "Don't remind me again", per person and workspace, turned back on in its settings (12a, 20a). Automated exports keep their settings for a later version (13b). |
 | The SQL console | A read-only copy in plain tables, made when the console opens and only in memory, gone when you leave it (14a; 6a, 8a, round 2); a query kept as a saved view (15a); someone without the console sees its result (19a) and, since PR 4's 11a, its SQL, read-only. Laid out as Metabase's (PR 4). |
-| The command palette | `⌘K`: actions, places, views and saved views; on a phone, a search button (16a). |
+| The command palette | `⌘K`: actions, places, views and saved views; on a phone, a search button (16a). Entries through searching the Log, recent choices by ID, and a sidebar row (PR 5). |
 | Screens | Drawn on 2026-12-22 and agreed the same day; each pull request adds its part to `design/mockups/` as "Agreed in step 6" |
 
 ### PR 1: Analytics, the wide view, over and under, and trends (as built)
@@ -1653,3 +1653,22 @@ Asked in its checklist on 2026-12-23: 1a, 2a, 5a, 6b (laptop only; a phone shows
   - **sql-formatter brings 8 packages with it** (its parser and command line's); approved knowing that.
 
 **Verified (locally, in capped containers):** the typecheck; lint; 237 unit tests, among them the version 26 rules (saved queries, variables, snippets), one statement, variables and optional parts, snippets, the copy read-only (a delete, an attach and a write refused), and the tables in minor units; the regenerated rule vectors (211 entries); the server's workspace, accounts, app and push tests (the install setting, and the editor's file refused without it); 9 engine tests touching step 6, the new one among them (the copy's tables in minor units, currencies and changes, every table and column described, a column's values, snippets, a saved query's variables); the new browser test (the editor's styles applied, a query run, a column's description and values, an example, a delete and two statements refused, a snippet with a variable, saved for everyone, opened on a phone as its result and SQL) in Chromium, Firefox and WebKit, and the exports one in Firefox and WebKit.
+
+### PR 5: the command palette (as built)
+
+Asked in its checklist on 2026-12-23: 1a, 2a, 3a, 4a, 5a, 6a, 7a. No new content rules version and no new dependencies.
+
+- **Finding** (`client/src/palette.ts`, pure): every word typed must match the name, by `matchRank()` (exact, then word starts, then the rest, in any script), or its kind's words ("budget head", "account"), one worse; best first in each section, shorter names first on a tie; up to 5 actions, 8 places and 5 views, with "and 4 more" that shows the rest of that section (5a). The matched spans, joined where they touch, are underlined in the accent.
+- **What it finds** (`client/src/ui/palette.ts`, read from the engine's existing calls when it opens): actions your role may use: Add spend, "Add spend to <head>" for each live budget head, Add refund, Move between budget heads, Add transfer, Paid for someone, Add income, Add account, Add budget head, Plan next month, Invite someone, Export this workspace, Make a new view (a pivot), Lock ironbank (with an app lock), "Switch to <workspace>", and, while you type, "Search the Log for "…"" (1a, 3a). Places: every screen and Settings page, budget heads (with their group), groups, accounts, members and tags (2a). Views: the Analytics ones, the SQL console where you have it, "Trends: <head>", and your saved views and those shared with you.
+- **Before you type:** your 5 most recent choices still there, then Add spend (or Add) and Search the Log (4a). Kept in `localStorage` by ID only (`head:<id>`, `screen:/budget`); a tag is its name, and what's typed is the search, so neither is kept.
+- **Keys and buttons:** `⌘K` (`Ctrl K`) anywhere once unlocked, in fields too, but not over a sheet or a target's question (6a); `↑` `↓` to choose, Enter to run, Esc to close; an action with a key shows it. The sidebar has a "Search… ⌘K" row at its top (7a); a phone, a search button beside notifications, opening it full screen with Cancel.
+- **Differs from the drawing:**
+  - **"Search the Log for "…""** is the last action, which the drawing didn't show.
+- **Found while building:**
+  - **Esc then a quick ⌘K closed the new palette:** the dialog's `close` event for the sheet Esc closed came after the palette had opened. A `close` now leaves an open dialog alone.
+- **Choices made while building** (flagged for review):
+  - **"Make a new view" opens a pivot,** as a pivot is where a new view starts.
+  - **A group opens the Budget,** which has no page per group.
+  - **No engine call of its own,** where the checklist planned `paletteItems()`: the budget, accounts, members, tags and saved views it needs each have one.
+
+**Verified (locally, in capped containers):** the typecheck; lint; 240 unit tests, among them the palette's matching, underlines, limits and recent choices; the new browser test (⌘K in a field, "Add spend to Groceries" by Enter with its head picked, an account by ↓ and Enter, ⌘K refused over a sheet, the recent choice first and kept by its ID, the Log searched, and the phone's button full screen) in Chromium, Firefox and WebKit.
