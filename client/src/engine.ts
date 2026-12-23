@@ -12,12 +12,12 @@ import { dayText, debtText, modelText, paidFromText } from "./alerts.ts";
 import { allSquare, netDebts, type DebtRec, type SettleRec } from "./debts.ts";
 import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
-import { handing, shareMonths, type ShareHead, type ShareMonth } from "./home.ts";
+import { handing, shareMonths, split, type ShareHead, type ShareMonth } from "./home.ts";
 import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerHead } from "./stickers.ts";
 import { QUEUE_DAYS, dates, prevDay, releaseAt, shift } from "./repeat.ts";
 import { plan, type Loan } from "./loan.ts";
 import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
-import { fixedMonth, flowMonth, got, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, addMonths, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
+import { fixedMonth, flowMonth, monthEnd, got, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, addMonths, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
 import { BUDGET_FIGURES, COLS, FIGURES, ROWS, colOf, monthsIn, pick, pivotTables, resolveRange, type Cell, type Fact, type MainCell } from "./analytics.ts";
 import { asDecimals, createSql, csv, decimal, fileName, TABLE_TYPES, zip, type Cell as ExportCell, type Table } from "./exports.ts";
 import { columnAbout, samples, TABLE_ABOUT, type ConsoleTable } from "./sqldocs.ts";
@@ -283,7 +283,7 @@ export class Engine {
     return [signControl(create, me.identitySk), signControl(device, me.identitySk)];
   }
 
-  private async stretchFor(username: string, password: string): Promise<{ authKey: Bytes; passwordKey: Bytes }> {
+  private async stretchFor(username: string, password: string): Promise<{ authKey: Bytes; passwordKey: Bytes; challenge: Bytes | null }> {
     const s = await this.api.post("salt", { username });
     const salt = wire.b64d(s.salt);
     // T2b: a server that lowers these gets a password that's cheap to guess, so never go below protocol.md's minimum;
@@ -293,17 +293,21 @@ export class Engine {
       throw new Error("the server asked for password settings ironbank doesn't allow; it may have been tampered with");
     }
     const [authKey, passwordKey] = wire.splitPassword(wire.stretchPassword(password, salt, s.opslimit, s.memlimit));
-    return { authKey, passwordKey };
+    return { authKey, passwordKey, challenge: s.challenge ? wire.b64d(s.challenge) : null };
   }
 
   async signIn(o: { username: string; password: string; deviceName: string }): Promise<Status> {
     const username = o.username.trim().toLowerCase();
-    const { authKey, passwordKey } = await this.stretchFor(username, o.password);
+    const { authKey, passwordKey, challenge } = await this.stretchFor(username, o.password);
     // Signing in again on this device (its session expired) keeps the device and its saved copy.
     const same = this.account?.username === username;
     if (this.account && !same) await this.wipe();
     const device = same ? this.account! : this.newDevice(o.deviceName);
-    const me = await this.post("signin", { username, auth_key: wire.b64e(authKey), device: this.devicePayload(device) });
+    // A device this account already has signs the challenge, so the server can let it past the per-username limit (review A.13).
+    const proof = same && challenge
+      ? { challenge: wire.b64e(challenge), signature: wire.b64e(sodium.crypto_sign_detached(wire.signinDeviceSigningInput(challenge, device.device_id, username), signKeys(device.device_sign_seed).privateKey)) }
+      : undefined;
+    const me = await this.post("signin", { username, auth_key: wire.b64e(authKey), device: this.devicePayload(device), ...(proof ? { device_proof: proof } : {}) });
     if (!same) this.saveAccount({ ...device, user_id: f.uuidBytes(me.user_id), username, ...LOCKED });
     this.reauthAt = Date.now();
     if (this.account!.umk) {
@@ -756,7 +760,7 @@ export class Engine {
         // Viewers keep no saved copy (prompt_enhancement.md, Decisions).
         this.db.exec({
           sql: "insert into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)",
-          bind: [wire.fromHex(hex), w.kind, w.role !== "viewer" ? 1 : 0, (joining?.create_hash as Bytes) ?? null],
+          bind: [wire.fromHex(hex), w.kind, ["earner", "spender"].includes(w.role) ? 1 : 0, (joining?.create_hash as Bytes) ?? null], // a custom role starts unsaved; the first sync saves it if it writes
         });
       }
       if (joining) {
@@ -891,16 +895,17 @@ export class Engine {
 
   // Once the changes are in the log (15c). Not again if this fails: your copy in their books still tells them.
   // Queued with a recurring occurrence: sent on its day, under IDs from its change, so withdrawing it withdraws them (9a).
-  private async sendAlerts(ws: Workspace, alerts: { to: Bytes; what: wire.AlertWhat }[], at = Date.now(), change: Bytes | null = null): Promise<void> {
-    if (!alerts.length) return;
+  // change: the queued occurrence they tell about; the server drops them with it (review A.24). False if they didn't go.
+  private async sendAlerts(ws: Workspace, alerts: { to: Bytes; what: wire.AlertWhat }[], at = Date.now(), change: Bytes | null = null): Promise<boolean> {
+    if (!alerts.length) return true;
     const me = this.me();
     const reminders = alerts.flatMap(({ to, what }) => {
       const cert = [...ws.state.devices.values()].filter((d) => d.userId === wire.hex(to) && !d.revoked).at(-1);
       if (!cert) return [];
       const sealed = f.sealAlert(what, me.userId, to, at, me.identitySk, cert.notifyPk);
-      return [{ id: change ? alertId(change, to) : uuid(f.random(16)), workspace_id: uuid(ws.id), recipient: uuid(to), sealed: wire.b64e(sealed), send_at: at }];
+      return [{ id: change ? alertId(change, to) : uuid(f.random(16)), workspace_id: uuid(ws.id), recipient: uuid(to), sealed: wire.b64e(sealed), send_at: at, ...(change ? { change_id: uuid(change) } : {}) }];
     });
-    if (reminders.length) await this.post("reminders", { reminders }).catch(() => {});
+    return !reminders.length || this.post("reminders", { reminders }).then(() => true, () => false);
   }
 
   // A sealed alert the service worker was sent, opened by this tab (15a b): its text, or null if it doesn't check out.
@@ -913,15 +918,23 @@ export class Engine {
     });
     const ws = x && this.workspaces.get(wire.hex(x.workspace));
     if (!x || !ws) return null;
+    // Each shown once: a replay within its 2 days gets nothing (review A.15).
+    const hash = sodium.crypto_generichash(32, wire.b64d(sealed), null);
+    this.db.exec({ sql: "delete from seen_alerts where at < ?", bind: [Date.now() - 2 * 86_400_000] });
+    if (this.db.selectValue("select 1 from seen_alerts where hash = ?", [hash])) return null;
+    this.db.exec({ sql: "insert into seen_alerts (hash, at) values (?, ?)", bind: [hash, Date.now()] });
     if (x.type === "remind") { // your own reminder (step 4, part 4): its words from your copy, now
+      if (!wire.equal(x.from, a.user_id)) return null; // only from yourself (review A.15)
       const [kind, due, when] = x.action.split(":");
       const r = this.reminderText(ws, { kind, due, when, ref: wire.hex(x.entity) });
       return { title: (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank", body: r.text };
     }
-    const by = (ws.entity("profile", x.from)?.fields.name as string) ?? "A member";
-    const e = ws.entity(x.type, x.entity);
-    const body = (e && this.alertText(ws, x.type, x.action, e.fields, by))
-      ?? `${by} ${x.action === "create" ? "added" : x.action === "delete" ? "deleted" : x.action === "restore" ? "restored" : "changed"} an entry with one of your accounts. Open ironbank to see which.`;
+    const by = alertName(ws.entity("profile", x.from)?.fields.name);
+    // The action as the log has it, not as the sender says; one not read yet gets the general words (review A.15).
+    const did = ws.lastActionBy(x.type, x.entity, x.from) === x.action ? x.action : null;
+    const e = did ? ws.entity(x.type, x.entity) : null;
+    const body = (e && this.alertText(ws, x.type, did!, e.fields, by))
+      ?? `${by} ${did === "create" ? "added" : did === "delete" ? "deleted" : did === "restore" ? "restored" : did ? "changed" : "made a change to"} an entry with one of your accounts. Open ironbank to see which.`;
     return { title: (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank", body };
   }
 
@@ -1112,7 +1125,7 @@ export class Engine {
     if (this.status !== "ready" || this.workspaceStatus(hex) !== "ok" || !rules.isMember(ws.state, this.userHex)) return;
     // Members who can't write keep no saved copy: viewers, or a custom role with no scopes, as the server judges it
     // for snapshots. The role comes from the verified log, not the server's word: on a change, the copy moves.
-    const saved = rules.scopes(ws.state, this.userHex).size > 0;
+    const saved = rules.writes(ws.state, this.userHex);
     if (saved !== !!this.db.selectValue("select saved from workspaces where id = ?", [ws.id])) {
       this.discardCopy(hex);
       this.db.exec({ sql: "update workspaces set saved = ? where id = ?", bind: [saved ? 1 : 0, ws.id] });
@@ -1202,6 +1215,7 @@ export class Engine {
   // Send unsent changes. A refused one goes to "needs attention", and the next reuses its device_seq (protocol.md).
   private async push(ws: Workspace): Promise<void> {
     const me = this.me();
+    let pulled = false; // once a batch: a refusal that a pull can cure is tried again after one (review A.17)
     for (;;) {
       // At most SEND_MAX a request: the server takes bodies up to 5 MB (an import fills the outbox 500 at a time).
       const items = this.db.selectObjects("select * from outbox where workspace_id = ? order by id limit ?", [ws.id, SEND_MAX]) as unknown as Pending[];
@@ -1215,6 +1229,12 @@ export class Engine {
         if (e instanceof ApiError && e.code === "entry_rejected" && typeof e.data.index === "number" && items[e.data.index]) {
           const bad = items[e.data.index];
           if (e.data.reason === "rules_too_old") return this.setWorkspaceStatus(ws.hex, "update_app", e.message);
+          if (!pulled && AFTER_PULL.includes(e.data.reason)) {
+            pulled = true;
+            await this.pull(ws); // a key rotation or another device's changes landed first
+            if (this.status !== "ready" || this.workspaceStatus(ws.hex) !== "ok") return;
+            continue;
+          }
           const refused = { code: e.data.reason ?? "refused", entityType: bad.entity_type, entityId: bad.entity_id, action: bad.action, payload: bad.payload, clientTime: bad.client_time };
           this.recordAttention(ws, refused, (id) => `refused:${id}`); // never in the log, so never read again
           // Its edits and delete, queued behind it, go too: one row for it in "Changes that didn't count".
@@ -1225,6 +1245,7 @@ export class Engine {
         throw e;
       }
       await this.pull(ws); // sent: each leaves the outbox once the log holds it, so a pull that fails doesn't lose it
+      pulled = false;
       await this.sendAlerts(ws, alerts);
       if (items.length < SEND_MAX) return;
       // A pull that stopped leaves the batch unread: the next one's device_seq would be wrong, and the server would refuse it.
@@ -1851,9 +1872,10 @@ export class Engine {
     if (!old) throw new Refused("that rule is gone", "no_rule");
     const nid = f.newId();
     const unit = c.unit ?? (old.unit as string | undefined);
-    const lastDay = c.last_day ?? old.last_day === true;
+    const lastDay = (c.last_day ?? old.last_day === true) && monthEnd(from) === from; // only from a month's end (review A.23)
     const rule: wire.Fields = {
-      kind: old.kind, entry: c.entry ? idsIn(c.entry) : old.entry, start: from, weekends: c.weekends ?? old.weekends, ask: old.kind === "emi" || (c.ask ?? old.ask === true), tz: zone(),
+      kind: old.kind, entry: this.withMain(ws, old.kind as string, c.entry ? idsIn(c.entry) : (old.entry as wire.Fields)), // review A.12
+      start: from, weekends: c.weekends ?? old.weekends, ask: old.kind === "emi" || (c.ask ?? old.ask === true), tz: zone(),
       follows: wire.fromHex(id),
       ...(old.kind === "emi" ? {} : { every: c.every ?? old.every, unit: unit!, ...(lastDay && (unit === "m" || unit === "y") ? { last_day: true } : {}) }),
     };
@@ -1870,7 +1892,7 @@ export class Engine {
     const r = ws.entity("rule", wire.fromHex(id))?.fields;
     if (!r) throw new Refused("that rule is gone", "no_rule");
     const once = ((r.once ?? []) as wire.Fields[]).filter((o) => o.due !== due);
-    if (change) once.push({ due, ...("skip" in change ? { skip: true } : { fields: change.fields }) });
+    if (change) once.push({ due, ...("skip" in change ? { skip: true } : { fields: this.withMain(ws, r.kind as string, change.fields, r.entry as wire.Fields) }) }); // review A.12
     once.sort((a, b) => (a.due as string).localeCompare(b.due as string));
     await this.write(hex, "rule", wire.fromHex(id), "update", { once });
   }
@@ -1895,7 +1917,7 @@ export class Engine {
     if (!d || !r) throw new Refused("that's gone", "no_rule");
     const due = d.rule_due as string;
     const extra: wire.Fields = r.kind === "emi" ? { due } : {};
-    await this.write(hex, entryType(r.kind as string), f.occurrenceId(d.rule as Bytes, due, "entry"), "create", { ...idsIn(fields), ...extra, rule: d.rule, rule_due: due });
+    await this.write(hex, entryType(r.kind as string), f.occurrenceId(d.rule as Bytes, due, "entry"), "create", { ...this.withMain(ws, r.kind as string, idsIn(fields)), ...extra, rule: d.rule, rule_due: due }); // review A.12
   }
 
   skipDue(hex: string, dueId: string): Promise<void> {
@@ -1938,8 +1960,9 @@ export class Engine {
     if (!this.online || !ws.entities("rule").length) return;
     const me = this.me();
     const now = Date.now();
-    const horizon = localDay(new Date(now + QUEUE_DAYS * 86_400_000));
-    const back = localDay(new Date(now - QUEUE_DAYS * 86_400_000));
+    // In UTC, so devices in different time zones agree on the last day queued (review A.19).
+    const horizon = new Date(now + QUEUE_DAYS * 86_400_000).toISOString().slice(0, 10);
+    const back = new Date(now - QUEUE_DAYS * 86_400_000).toISOString().slice(0, 10);
     let queued: { entity: string; seen: number; change: Bytes; author: string; release: number }[];
     try {
       const list = (await this.get(`workspaces/${uuid(ws.id)}/queue/list`)) as { items: { release_at: number; entry: { envelope: string } }[] };
@@ -1966,7 +1989,8 @@ export class Engine {
         const eid = f.occurrenceId(id, d.due, ask ? "due" : "entry");
         const fields: wire.Fields = ask ? { rule: id, rule_due: d.due } : { ...this.ruleEntry(r, d.due), rule: id, rule_due: d.due };
         const at = releaseAt(d.day, r.tz as string);
-        const good = queued.find((q) => q.entity === wire.hex(eid) && q.seen >= lastSeq);
+        // A copy still listed 2 hours past its release won't be released: it's withdrawn, and written here (review A.18).
+        const good = queued.find((q) => q.entity === wire.hex(eid) && q.seen >= lastSeq && q.release >= now - 2 * 3_600_000);
         if (good) {
           keep.add(wire.hex(good.change));
           continue;
@@ -1987,8 +2011,7 @@ export class Engine {
     // The rest are stale (a rule changed, skipped, stopped or deleted since), or doubles: withdrawn where this member may.
     const stale = queued.filter((q) => !keep.has(wire.hex(q.change)) && (earner || q.author === this.userHex)).map((q) => q.change);
     if (stale.length) {
-      await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, { change_ids: stale.map(uuid) }).catch(() => {});
-      await this.post("reminders/withdraw", { ids: stale.flatMap((c) => ws.state.members.size ? [...ws.state.members.keys()].map((u) => alertId(c, wire.fromHex(u))) : []) }).catch(() => {});
+      await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, { change_ids: stale.map(uuid) }).catch(() => {}); // their alerts go with them
     }
     for (let i = 0; i < fresh.length; i += 100) {
       const batch = fresh.slice(i, i + 100);
@@ -1998,7 +2021,14 @@ export class Engine {
         if (e instanceof ApiError && !e.endsSession) break; // full (too_many_queued), or refused: the next sync tries again
         throw e;
       }
-      for (const x of batch) if (x.alerts.length) await this.sendAlerts(ws, x.alerts.map((to) => ({ to, what: { workspace: ws.id, type: x.p.entity_type, action: "create", entity: x.p.entity_id } })), x.at, x.p.change_id);
+      const failed: Bytes[] = [];
+      for (const x of batch) {
+        if (x.alerts.length && !(await this.sendAlerts(ws, x.alerts.map((to) => ({ to, what: { workspace: ws.id, type: x.p.entity_type, action: "create", entity: x.p.entity_id } })), x.at, x.p.change_id))) failed.push(x.p.change_id);
+      }
+      if (failed.length) { // withdrawn, so the next sync queues them again with their alerts (review A.25)
+        await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, { change_ids: failed.map(uuid) }).catch(() => {});
+        break;
+      }
     }
     if (wrote) await this.push(ws);
   }
@@ -2117,13 +2147,13 @@ export class Engine {
       }
     }
     if (!home || rules.isEarner(ws.state, this.userHex)) {
-      const paidByRule = ws.entities("rule").filter((r) => r.fields.kind === "emi" && !r.fields.ends);
+      const paidByRule = ws.entities("rule").filter((r) => r.fields.kind === "emi"); // an ended rule still pays before its end (review A.26)
       for (const { id, fields: a } of ws.entities("account")) {
         if (!LOAN_TYPES.includes(a.type as string) || a.closed === true || !(a.terms as unknown[] | undefined)?.length) continue;
         const ctx = ws.context();
         for (const row of plan(a as unknown as Loan)) {
           if (row.date < today || row.date > horizon || ctx.emiFor(id, row.date)) continue;
-          if (paidByRule.some((r) => wire.equal((r.fields.entry as wire.Fields).loan as Bytes, id) && row.date >= (r.fields.start as string))) continue;
+          if (paidByRule.some((r) => wire.equal((r.fields.entry as wire.Fields).loan as Bytes, id) && row.date >= (r.fields.start as string) && (!r.fields.ends || row.date < (r.fields.ends as string)))) continue;
           add("emi", id, row.date, addDays(row.date, -3), "before");
           add("emi", id, row.date, row.date, "day");
         }
@@ -2177,7 +2207,10 @@ export class Engine {
     const keep = new Set(wanted.map((w) => w.id));
     const stale = [...had.values()].filter((r) => !keep.has(r.id as string) && (r.send_at as number) > now).map((r) => r.id as string);
     try {
-      if (stale.length) await this.post("reminders/withdraw", { ids: stale });
+      if (stale.length) {
+        await this.post("reminders/withdraw", { ids: stale });
+        this.db.exec({ sql: `delete from reminders_sent where id in (${stale.map(() => "?").join(",")})`, bind: stale }); // only once withdrawn: a failure retries next sync (review A.22)
+      }
       for (let i = 0; i < fresh.length; i += 100) {
         const batch = fresh.slice(i, i + 100);
         const reminders = batch.map((w) => {
@@ -2193,7 +2226,6 @@ export class Engine {
     } catch (e) {
       if (!(e instanceof ApiError) || e.endsSession) throw e;
     }
-    if (stale.length) this.db.exec({ sql: `delete from reminders_sent where id in (${stale.map(() => "?").join(",")})`, bind: stale });
     for (const r of this.db.selectObjects("select id, send_at, data from reminders_sent where workspace_id = ? and send_at <= ?", [ws.id, now])) {
       this.notify(`reminder:${r.id}`, "reminder", ws.id, r.send_at as number, JSON.parse(r.data as string));
     }
@@ -2284,11 +2316,11 @@ export class Engine {
   }
 
   // How an account's bank files are read (4a): made the first time, changed whole after.
-  async saveColumns(hex: string, accountId: string, c: { amounts: string; names: Record<string, string>; date_format: string }): Promise<void> {
+  async saveColumns(hex: string, accountId: string, c: { amounts: string; names: Record<string, string>; date_format: string; decimal?: string }): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
     const had = ws.context().columnsFor(wire.fromHex(accountId));
-    const fields = { amounts: c.amounts, names: c.names, date_format: c.date_format };
+    const fields = { amounts: c.amounts, names: c.names, date_format: c.date_format, ...(c.decimal ? { decimal: c.decimal } : {}) }; // decimal kept (review A.1)
     if (had) await this.write(hex, "columns", had, "update", fields);
     else await this.write(hex, "columns", f.newId(), "create", { account: wire.fromHex(accountId), ...fields });
   }
@@ -2342,8 +2374,10 @@ export class Engine {
   // Resume (12a), for a stopped import or undo: tried even while marked offline, as a drop may have passed.
   async drain(hex: string): Promise<boolean> {
     const ws = await this.ws(hex);
+    let stalled = 0;
     for (;;) {
       const batch = this.db.selectObjects("select * from import_queue where workspace_id = ? order by import_id, n limit ?", [ws.id, SEND_MAX]);
+      let waiting = 0;
       if (batch.length) {
         this.db.exec("begin");
         try {
@@ -2352,7 +2386,10 @@ export class Engine {
             const join = fields.join as Bytes | undefined;
             delete fields.join;
             try {
-              if (!join || ws.entity("transfer", join)) this.toOutbox(ws, r.entity_type as string, r.entity_id as Bytes, r.action as string, fields);
+              // A joined entry goes only once its transfer is in the log; one refused leaves it be (review A.16).
+              const logged = join ? ws.db.selectValue("select deleted from entities where entity_type = 'transfer' and entity_id = ?", [join]) : 0;
+              if (logged === undefined && ws.unsent().some((u) => u.entity_type === "transfer" && wire.equal(u.entity_id, join!))) { waiting += 1; continue; }
+              if (logged === 0) this.toOutbox(ws, r.entity_type as string, r.entity_id as Bytes, r.action as string, fields);
             } catch (e) {
               if (!(e instanceof Refused)) throw e;
             }
@@ -2373,6 +2410,8 @@ export class Engine {
         throw e;
       }
       if (!batch.length) return !this.db.selectValue("select 1 from outbox where workspace_id = ? limit 1", [ws.id]);
+      stalled = waiting === batch.length ? stalled + 1 : 0;
+      if (stalled > 1) return false; // its transfers didn't go: Resume tries again
     }
   }
 
@@ -2438,8 +2477,9 @@ export class Engine {
     const ws = await this.open(hex);
     const day = monthDayOf(this.wsFields(ws));
     const closed = new Map([...this.allMonths(ws, today)].filter(([, x]) => x.stop?.how === "close" && !x.stop.open).map(([h, x]) => [h, { at: x.stop!.from as string, first: monthStart(x.fields.from as string, day) }]));
-    const late = (e: { fields: wire.Fields }) => {
-      const c = e.fields.head ? closed.get(wire.hex(e.fields.head as Bytes)) : undefined;
+    const countsIn = this.countsIn(ws, await this.budget(hex, today), day);
+    const late = (e: { fields: wire.Fields }) => { // a head that took over may itself have closed since (review A.11)
+      const c = e.fields.head ? closed.get(countsIn(wire.hex(e.fields.head as Bytes), e.fields.date as string)) : undefined;
       return !!c && flowMonth(e.fields.date as string, c.first, day) >= c.at;
     };
     const rows = ws.entities("spend").filter((e) => e.fields.head === undefined || late(e))
@@ -2931,20 +2971,23 @@ export class Engine {
     return { drafts: rows, next, nextName: monthName(next, day), names };
   }
 
-  // What a draft changes from what's live for its month: heads by id, then "expected" and "ratio".
+  // What a draft changes from what's live for its month: heads by id, then "expected" and "ratio". The draft's page
+  // counts with the same rules (review A.2).
   private draftChanges(ws: Workspace, id: string, d: wire.Fields, models: Model[]): string[] {
     const month = d.month as string;
+    const day = monthDayOf(this.wsFields(ws, models));
     const out: string[] = [];
     for (const [h, p] of this.draftHeads(ws, id)) {
       const head = ws.entity("head", wire.fromHex(h));
-      if (!head || head.deleted) continue;
-      if (!samePlan(planAt(head.fields, h, models, month), { ...planAt(head.fields, h, models, month), ...planOnly(p) }) || (p.answer as wire.Fields | undefined)?.choice) out.push(h);
+      if (!head || head.deleted || monthStart(head.fields.from as string, day) > month) continue;
+      const live = planAt(head.fields, h, models, month);
+      if (headChanged(live, { ...live, ...planOnly(p) }, p, null)) out.push(h);
     }
     const w = this.wsFields(ws, models);
-    const expectedNow = ((w.expected ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= month)?.amount;
-    if (d.expected && d.expected !== expectedNow) out.push("expected");
-    const ratioNow = ((w.ratio ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= month)?.shares;
-    if ((d.ratio as unknown[] | undefined)?.length && JSON.stringify(sharesOut(d.ratio as wire.Fields[])) !== JSON.stringify(sharesOut((ratioNow ?? []) as wire.Fields[]))) out.push("ratio");
+    const now = draftTotals(w, month, day, null);
+    const plan = { expected: d.expected || now.expected, ratio: (d.ratio as wire.Fields[] | undefined)?.length ? d.ratio : now.ratio };
+    if (!!plan.expected && plan.expected !== now.expected) out.push("expected");
+    if (JSON.stringify(plan.ratio ?? null) !== JSON.stringify(now.ratio ?? null)) out.push("ratio");
     return out;
   }
 
@@ -2987,9 +3030,9 @@ export class Engine {
         const plan = liveModel ? { ...live, ...planOnly(liveModel.heads[hid] ?? {}) } : { ...live, ...planOnly(mine.get(hid) ?? {}) };
         const own = liveModel ? liveModel.heads[hid] ?? {} : mine.get(hid) ?? {};
         const answer = (own.answer as wire.Fields | undefined)?.choice ? own.answer : null;
-        const stop = (own.stop as wire.Fields | undefined)?.how ? own.stop as wire.Fields : null; // version 21
-        const wasStop = ((theirs?.get(hid)?.stop as wire.Fields | undefined)?.how ? theirs!.get(hid)!.stop : null) as wire.Fields | null;
-        const changed = !samePlan(was, plan) || !!answer || JSON.stringify(stop) !== JSON.stringify(wasStop);
+        const stop = stopOf(own); // version 21
+        const wasStop = stopOf(theirs?.get(hid) ?? {});
+        const changed = headChanged(was, plan, own, wasStop);
         if (changed) changes++;
         const pay = (p: wire.Fields, s: wire.Fields | null) => (s || p.paused ? 0 : perMonth(h, p, hid));
         const [a, n] = [pay(was, wasStop), pay(plan, stop)];
@@ -3006,9 +3049,7 @@ export class Engine {
     }).filter((g) => g.heads.length);
     // Your share of each household, as given this month: the same in both (Home heads aren't planned here).
     for (const h of b.heads as Json[]) if (h.kind === HOME_KIND && h.currency === main) [total.live, total.draft] = [total.live + h.month.given, total.draft + h.month.given];
-    const expectedAt = (list: wire.Fields[]) => (list.findLast((x) => (x.from as string) <= month)?.amount as number | undefined) ?? null;
-    const liveExpected = expectedAt((w.expected ?? []) as wire.Fields[]);
-    const was = { expected: other?.fields.expected || liveExpected, ratio: (other?.fields.ratio as wire.Fields[] | undefined)?.length ? other!.fields.ratio : ((w.ratio ?? []) as wire.Fields[]).findLast((x) => (x.from as string) < nextStart(month, day))?.shares };
+    const was = draftTotals(w, month, day, other?.fields ?? null);
     const plan = liveModel ? { expected: liveModel.expected || was.expected, ratio: liveModel.ratio?.length ? liveModel.ratio : was.ratio }
       : { expected: d.fields.expected || was.expected, ratio: (d.fields.ratio as wire.Fields[] | undefined)?.length ? d.fields.ratio : was.ratio };
     const expectedChanged = !!plan.expected && plan.expected !== was.expected;
@@ -3092,7 +3133,8 @@ export class Engine {
     const h = ws.entity("head", wire.fromHex(head))?.fields;
     if (!d || d.live || !h) throw new Error("That draft can't be changed now");
     if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES) throw new Error("The parts need to add up to 100%");
-    const rate = h.amount_main !== undefined ? (h.amount_main as number) / ((h.amount ?? h.target) as number) : null;
+    const base = ((h.amount as number) || (h.target as number)) ?? 0; // a target once monthly keeps amount 0 (review A.7)
+    const rate = h.amount_main !== undefined && base ? (h.amount_main as number) / base : null;
     const ids: string[] = [];
     for (const x of parts) {
       ids.push(await this.addHead(hex, {
@@ -3264,18 +3306,32 @@ export class Engine {
 
   // Each head's spends less refunds by month in the main currency, from each entry's own main-currency amount (7a); an
   // entry without one is counted as missing. Entries after a head stopped count in the head that took over (3a, PR 2).
+  // Which head an entry on a head counts in on a date: the head, or, from a stop's month on, the head that took over,
+  // following a chain of stops (A into B, then B into C). The one place it's worked out (review A.5, A.11).
+  private countsIn(ws: Workspace, b: Json, day: Day): (hid: string, date: string) => string {
+    const first = (hid: string) => monthStart(ws.entity("head", wire.fromHex(hid))?.fields.from as string, day);
+    const takers = new Map((b.heads as Json[]).filter((h) => h.stop && !h.stop.open && h.stop.into?.length).map((h) => [h.id as string, { to: h.stop.into[0].head as string, at: h.stop.from as string, first: first(h.id) }]));
+    return (hid, date) => {
+      for (let hops = 0; hops < 50; hops++) { // a cycle can't be made, but don't trust that
+        const t = takers.get(hid);
+        if (!t || flowMonth(date, t.first, day) < t.at) return hid;
+        hid = t.to;
+      }
+      return hid;
+    };
+  }
+
   private spentInMain(ws: Workspace, b: Json, main: string | null, day: Day): Map<string, { n: number; missing: number }> {
     const out = new Map<string, { n: number; missing: number }>();
     const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
+    const countsIn = this.countsIn(ws, b, day);
     for (const e of ws.liveEntries()) {
       if (!["spend", "refund", "emi"].includes(e.type)) continue;
       for (const [hb, n] of headEffects(e.type, e.fields)) {
-        let hid = wire.hex(hb);
-        const h0 = heads.get(hid);
-        if (!h0) continue;
-        const first = monthStart(ws.entity("head", hb)?.fields.from as string, day);
-        const at = flowMonth(e.fields.date as string, first, day);
-        if (h0.stop && !h0.stop.open && h0.stop.into?.length && at >= h0.stop.from) hid = h0.stop.into[0].head;
+        const h0 = wire.hex(hb);
+        if (!heads.has(h0)) continue;
+        const at = flowMonth(e.fields.date as string, monthStart(ws.entity("head", hb)?.fields.from as string, day), day);
+        const hid = countsIn(h0, e.fields.date as string);
         const h = heads.get(hid);
         if (!h || h.currency === main) continue;
         const acct = e.fields.account ? ws.entity("account", e.fields.account as Bytes)?.fields.currency : undefined;
@@ -3387,6 +3443,7 @@ export class Engine {
     const b = await this.budget(hex, today);
     const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
     const groupOf = (h: string | undefined) => (h ? (heads.get(h)?.group as string | undefined) ?? "" : "");
+    const countsIn = this.countsIn(ws, b, day);
     const creators = new Map(["spend", "refund", "emi", "income", "transfer"].map((t) => [t, ws.creators(t)]));
     const ctx = ws.context();
     const tagOf = (e: wire.Fields) => (e.tags ?? []) as string[];
@@ -3419,9 +3476,11 @@ export class Engine {
       for (const e of ws.liveEntries()) {
         if (!kinds.includes(e.type) || (e.type === "emi" && !emiPaid(e.fields))) continue;
         const x = e.fields;
-        const month = monthName(monthStart(x.date as string, day), day);
+        // As Budget counts it: an early-dated entry in its head's first month, a stopped head's in the head that took over (review A.5).
+        const headFrom = x.head ? ws.entity("head", x.head as Bytes)?.fields.from as string | undefined : undefined;
+        const month = monthName(headFrom ? flowMonth(x.date as string, monthStart(headFrom, day), day) : monthStart(x.date as string, day), day);
         if (!inRange.has(month)) continue;
-        const head = x.head ? wire.hex(x.head as Bytes) : undefined;
+        const head = x.head ? countsIn(wire.hex(x.head as Bytes), x.date as string) : undefined;
         const accounts = (e.type === "transfer" ? [x.from, x.to] : [x.account]).map((y) => wire.hex(y as Bytes));
         if ((q.head && head !== q.head) || (q.group && groupOf(head) !== q.group) || (q.account && !accounts.includes(q.account)) || (q.tag && !tagOf(x).includes(q.tag))) continue;
         const owner = (a: string) => (ctx.member(wire.fromHex(a)) ? wire.hex(ctx.member(wire.fromHex(a))!.owner) : "home");
@@ -3436,13 +3495,13 @@ export class Engine {
         } else if (e.type === "transfer") {
           const toCur = this.accountCurrency(ws, wire.fromHex(accounts[1])) ?? "";
           [n, currency] = [x.amount as number, fromCur];
-          inMainN = fromCur === main ? n : toCur === main ? ((x.amount_to as number) || n) : (x.amount_main as number) || null;
+          inMainN = entryInMain("transfer", x, fromCur, main, toCur) || null;
         } else {
           const hc = head ? (heads.get(head)?.currency as string | undefined) ?? fromCur : fromCur;
           const sign = e.type === "refund" ? -1 : 1;
           const own = (x.amount_head as number) || (x.amount as number);
           [n, currency] = [sign * (head ? own : (x.amount as number)), hc];
-          const m = fromCur === main ? (x.amount as number) : (x.amount_main as number) || (hc === main && head ? own : 0);
+          const m = entryInMain(e.type, x, fromCur, main, head ? hc : undefined);
           inMainN = m ? sign * m : null;
         }
         if (currency) seen.add(currency);
@@ -3517,7 +3576,8 @@ export class Engine {
     const was = id ? ws.entity("view", vid)?.fields : undefined;
     const fields: wire.Fields = { name: v.name.trim(), path: v.path, query: v.query, who: v.who };
     const roles = v.who === "roles" ? (v.roles ?? []) : [];
-    const members = v.who === "members" ? (v.members ?? []).map(wire.fromHex) : [];
+    const members = v.who === "members" ? (v.members ?? []).map(wire.fromHex).filter((m) => rules.isMember(ws.state, wire.hex(m))) : []; // who left drops out (review A.27)
+    if (v.who === "members" && !members.length) fields.who = "me"; // all of them left: only the maker sees it
     if (roles.length || was?.roles) fields.roles = roles; // a field stays once set
     if (members.length || was?.members) fields.members = members;
     if (v.path === SQL_PATH && (v.vars?.length || was?.vars)) fields.vars = (v.vars ?? []).map((x): wire.Fields => (x.default ? { name: x.name, type: x.type, default: x.default } : { name: x.name, type: x.type }));
@@ -3627,9 +3687,9 @@ export class Engine {
     }
     const people = members.map((m) => [m.name ?? "", m.roleName ?? m.role, m.userId]);
     const seen = new Set((await this.views(hex)).map((v) => v.id as string));
-    const changes = ws.db.selectObjects("select author, entity_type, entity_id, action, client_time from changes where verdict = 'accept' and entity_type is not null order by seq")
-      .filter((c) => c.entity_type !== "view" || seen.has(wire.hex(c.entity_id as Bytes)))
-      .map((c) => [new Date(c.client_time as number).toISOString(), nameOf(wire.hex(c.author as Bytes)), c.entity_type as string, c.action as string, wire.hex(c.entity_id as Bytes)]);
+    const changes = ws.history()
+      .filter((c) => c.entity_type !== "view" || seen.has(wire.hex(c.entity_id)))
+      .map((c) => [new Date(c.client_time).toISOString(), nameOf(wire.hex(c.author)), c.entity_type, c.action, wire.hex(c.entity_id)]);
     const used = new Set<string>();
     const take = (rows: ExportCell[][], at: number[]) => { for (const r of rows) for (const i of at) if (typeof r[i] === "string" && r[i]) used.add(r[i] as string); };
     take(entries, [4, 8, 11, 13]);
@@ -3660,17 +3720,14 @@ export class Engine {
     const hidden = (type: string, id: Bytes) => type === "view" && !seen.has(wire.hex(id));
     const names = new Map((await this.members(hex)).map((m) => [m.userId as string, m.name as string | null]));
     const records: Record<string, Json[]> = {};
-    for (const r of ws.db.selectObjects("select entity_type, entity_id from entities where deleted = 0 order by entity_type, created_seq")) {
-      const [type, id] = [r.entity_type as string, r.entity_id as Bytes];
-      const e = ws.entity(type, id);
-      if (!e || hidden(type, id)) continue;
-      (records[type] ??= []).push({ id: wire.hex(id), ...jsonOut(e.fields) });
+    for (const [type, list] of ws.records()) {
+      for (const e of list) if (!hidden(type, e.id)) (records[type] ??= []).push({ id: wire.hex(e.id), ...jsonOut(e.fields) });
     }
-    const history = ws.db.selectObjects("select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' and entity_type is not null order by seq")
-      .filter((c) => !hidden(c.entity_type as string, c.entity_id as Bytes))
+    const history = ws.history()
+      .filter((c) => !hidden(c.entity_type, c.entity_id))
       .map((c) => ({
-        seq: c.seq, at: new Date(c.client_time as number).toISOString(), by: wire.hex(c.author as Bytes), by_name: names.get(wire.hex(c.author as Bytes)) ?? null,
-        type: c.entity_type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: c.payload ? jsonOut(wire.decode(c.payload as Bytes)) : {},
+        seq: c.seq, at: new Date(c.client_time).toISOString(), by: wire.hex(c.author), by_name: names.get(wire.hex(c.author)) ?? null,
+        type: c.entity_type, id: wire.hex(c.entity_id), action: c.action, fields: c.payload ? jsonOut(wire.decode(c.payload)) : {},
       }));
     const w = ws.entity("workspace", ws.id)?.fields;
     return { ironbank: 1, rules: RULES_VERSION, made: today, workspace: { id: hex, name: (w?.name as string) ?? "Personal", kind: ws.state.kind }, records, history };
@@ -3940,12 +3997,8 @@ export class Engine {
       const list = heads.filter((h) => h.group === p.id && !want.has(h.id));
       const weight = (h: Json) => now.head[h.id] ?? 0;
       const sum = list.reduce((t, h) => t + weight(h), 0);
-      let given = 0;
-      list.forEach((h, i) => {
-        const n = i === list.length - 1 ? p.n - given : Math.round(sum ? (p.n * weight(h)) / sum : p.n / list.length);
-        given += n;
-        want.set(h.id, n);
-      });
+      const cut = split(p.n, list.map((h) => ({ member: h.id as string, part: sum ? weight(h) : 1 }))); // review A.6
+      for (const h of list) want.set(h.id, cut.get(h.id) ?? 0);
     }
     const month = b.month.nextStart as string;
     const draft = await this.startDraft(hex, month, (s.name as string).slice(0, 60), today);
@@ -4008,15 +4061,12 @@ export class Engine {
         continue;
       }
       const into = ((s.into ?? []) as wire.Fields[]).map((x) => ({ head: wire.hex(x.head as Bytes), part: x.part as number }));
-      let given = 0;
-      const shares = into.map((x, i) => {
-        const n = i === into.length - 1 ? left - given : Math.round((left * x.part) / SHARES);
-        given += n;
-        return { ...x, n };
-      });
+      const cut = split(left, into.map((x, i) => ({ member: String(i), part: x.part }))); // largest remainder: never a −1 (review A.6)
+      const shares = into.map((x, i) => ({ ...x, n: cut.get(String(i)) ?? 0 }));
       for (const x of shares) if (x.n) add(x.head, { date: at, type: "carry", n: x.n });
       const first = monthStart(h.from as string, day);
-      for (const f of flows.get(hid) ?? []) if (into.length && flowMonth(f.date, first, day) >= at) add(into[0].head, f);
+      const later = [...(flows.get(hid) ?? []), ...(extra.get(hid) ?? []).filter((f) => f.type !== "carry")]; // what it took in goes on too: chains (review A.11)
+      for (const f of later) if (into.length && flowMonth(f.date, first, day) >= at) add(into[0].head, f);
       out.set(hid, { fields: h, months, stop: { from: at, how: s.how, into: shares, left, started: at <= now } });
     }
     for (const [hid, h] of heads) if (!out.has(hid)) out.set(hid, { fields: h, months: run(hid, h), stop: null });
@@ -4194,17 +4244,18 @@ export class Engine {
       const date = e.fields.date as string;
       if (e.type === "transfer") {
         const [[a, na], [b, nb]] = effects("transfer", e.fields);
-        for (const [mine, theirs, nTheirs, nMine] of [[a, b, nb, na], [b, a, na, nb]] as [Bytes, Bytes, number, number][]) {
+        for (const [mine, theirs, nTheirs] of [[a, b, nb], [b, a, na]] as [Bytes, Bytes, number][]) {
           const m = ctx.member(mine);
           if (!m || ctx.member(theirs)) continue;
-          const n = currencyOf(theirs) === main ? nTheirs : currencyOf(mine) === main ? -nMine : 0;
+          const [from, to] = [currencyOf(e.fields.from as Bytes), currencyOf(e.fields.to as Bytes)];
+          const n = Math.sign(nTheirs) * entryInMain("transfer", e.fields, from, main, to); // review A.10
           if (n) out.push({ date, member: wire.hex(m.owner), n, kind: "transfer" });
         }
       } else if (e.type === "spend" || e.type === "refund") {
         const m = ctx.member(e.fields.account as Bytes);
         if (!m) continue;
         const head = e.fields.head ? (heads.get(wire.hex(e.fields.head as Bytes)) ?? ws.entity("head", e.fields.head as Bytes)?.fields) : undefined; // a deleted one too
-        const n = currencyOf(e.fields.account as Bytes) === main ? (e.fields.amount as number) : head?.currency === main ? ((e.fields.amount_head as number) ?? 0) : 0;
+        const n = entryInMain(e.type, e.fields, currencyOf(e.fields.account as Bytes), main, head?.currency as string | undefined); // review A.10
         if (n) out.push({ date, member: wire.hex(m.owner), n: e.type === "spend" ? n : -n, kind: e.type });
       } else if (e.type === "income" && e.fields.whose) {
         const n = inMain(currencyOf(e.fields.account as Bytes), main, e.fields.amount as number, e.fields.amount_main);
@@ -4305,13 +4356,7 @@ export class Engine {
   // Those dated after a head stopped count in the first head that took over, and say where they were (3a, PR 2).
   async headEntries(hex: string, headId: string, today = localDay()): Promise<Json[]> {
     const ws = await this.open(hex);
-    const all = this.allMonths(ws, today);
-    const day = monthDayOf(this.wsFields(ws));
-    const takers = new Map([...all].filter(([, x]) => x.stop && !x.stop.open && x.stop.into?.length).map(([h, x]) => [h, { to: x.stop!.into[0].head as string, at: x.stop!.from as string, first: monthStart(x.fields.from as string, day) }]));
-    const countsIn = (h: string, date: string) => {
-      const t = takers.get(h);
-      return t && flowMonth(date, t.first, day) >= t.at ? t.to : h;
-    };
+    const countsIn = this.countsIn(ws, await this.budget(hex, today), monthDayOf(this.wsFields(ws)));
     const rows = [...ws.liveEntries(), ...ws.entities("move").map((m) => ({ type: "move", ...m }))]
       .flatMap((e): Json[] => headEffects(e.type, e.fields).filter(([h]) => countsIn(wire.hex(h), e.fields.date as string) === headId).map(([h, n]) => ({
         ...this.entryJson(ws, e.type, e.id), moved: n, ...(wire.hex(h) !== headId ? { wasHead: ws.entity("head", h)?.fields.name ?? null } : {}),
@@ -4752,6 +4797,29 @@ const HISTORY_AMOUNTS = ["amount", "amount_to", "amount_head", "amount_main", "p
 // A workspace's month day: 1 until one is set.
 const monthDayOf = (w: wire.Fields | undefined): Day => monthDays(w);
 // What a draft or model holds for a head's money, without its note or answer.
+// A member's name in a pushed alert: cut at its first punctuation and quoted, so it can't pass for the app's own words (review A.15).
+const alertName = (name: unknown): string => {
+  const cut = typeof name === "string" ? name.split(/[\p{P}\p{S}]/u)[0].trim().slice(0, 30) : "";
+  return cut ? `“${cut}”` : "A member";
+};
+// A spend's, refund's or transfer's amount in the main currency, or 0 when nothing says it: the one rule (review A.10).
+// A transfer's is the from side's.
+const entryInMain = (type: string, x: wire.Fields, cur: string, main: string | null, other?: string): number => {
+  if (!main) return 0;
+  if (cur === main) return x.amount as number;
+  if (type === "transfer") return other === main ? ((x.amount_to as number) || (x.amount as number)) : ((x.amount_main as number) ?? 0);
+  return (x.amount_main as number) || (other === main ? ((x.amount_head as number) ?? 0) : 0);
+};
+// A head's stop in a draft, if it has one (version 21).
+const stopOf = (p: wire.Fields): wire.Fields | null => ((p.stop as wire.Fields | undefined)?.how ? (p.stop as wire.Fields) : null);
+// Whether a draft changes a head: its plan, an answer to a question, or a stop (review A.2).
+const headChanged = (was: wire.Fields, plan: wire.Fields, own: wire.Fields, wasStop: wire.Fields | null): boolean =>
+  !samePlan(was, plan) || !!(own.answer as wire.Fields | undefined)?.choice || JSON.stringify(stopOf(own)) !== JSON.stringify(wasStop);
+// Expected income and the ratio a draft is compared with: what's live for its month, or another draft's where it has them.
+const draftTotals = (w: wire.Fields, month: string, day: Day, other: wire.Fields | null): { expected: wire.Value | null; ratio: wire.Value | undefined } => {
+  const live = { expected: (((w.expected ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= month)?.amount as number | undefined) ?? null, ratio: ((w.ratio ?? []) as wire.Fields[]).findLast((x) => (x.from as string) < nextStart(month, day))?.shares };
+  return { expected: other?.expected || live.expected, ratio: (other?.ratio as wire.Fields[] | undefined)?.length ? other!.ratio : live.ratio };
+};
 const planOnly = (p: wire.Fields): wire.Fields => Object.fromEntries(PLAN_KEYS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]));
 // Who has it all while a household has no ratio: its first member (home.ts, partsFor).
 const firstMember = (ws: Workspace): string | null => [...ws.state.members.keys()][0] ?? null;
@@ -4759,6 +4827,8 @@ const firstMember = (ws: Workspace): string | null => [...ws.state.members.keys(
 // Ids in entries' fields: hex from the screens, bytes in the log.
 const ID_FIELDS = ["from", "to", "account", "whose", "head", "group", "loan", "import"];
 const SEND_MAX = 500;
+// Refusals that can pass once this device has read the log again: a device change, or its own changes (review A.17).
+const AFTER_PULL = ["device_not_current", "device_seq_gap"];
 type HomeIncome = { expected: { from: string; amount: number }[]; came: { date: string; n: number }[] };
 const sharesIn = (x: wire.Fields[]) => x.map((s) => ({ member: wire.fromHex(s.member as string), part: s.part }));
 const sharesOut = (x: wire.Fields[]) => x.map((s) => ({ member: wire.hex(s.member as Bytes), part: s.part }));

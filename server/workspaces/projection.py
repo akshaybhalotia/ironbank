@@ -91,6 +91,10 @@ class State:
             return frozenset()
         return ROLE_PRESETS.get(m.role) or self.roles.get(m.role, frozenset())
 
+    def writes(self, user_id: bytes) -> bool:
+        """Whether a member writes the workspace (keeps a saved copy, may upload snapshots); recording an export doesn't count."""
+        return any(x != "export:create" for x in self.scopes(user_id))
+
     def may(self, user_id: bytes, entity_type: str, action: str) -> bool:
         s = self.scopes(user_id)
         if entity_type in ("rule", "due"):  # recurring: for whoever may add an entry a rule makes (answer 2)

@@ -101,3 +101,16 @@ test("a sealed alert: what happened, no text; opened and checked by its recipien
   assert.equal(open(sealed, undefined, to, notifySk, at + f.ALERT_MAX_AGE + 1), null, "more than two days old: a replay");
   assert.equal(f.openAlert(f.sealAlert({ ...what, type: "transfer" }, from, to, at, sender.privateKey, notifyPk), notifySk, to, keys(sender.publicKey), at)?.type, "transfer");
 });
+
+test("the derived record IDs are BLAKE2b with a 16-byte digest, pinned against Python's hashlib (review A.8)", () => {
+  const rule = Uint8Array.from({ length: 16 }, (_, i) => i);
+  assert.equal(w.hex(f.occurrenceId(rule, "2026-12-01", "entry")), "2ae1699c51e625e700e9514f3dd416c8");
+  assert.equal(w.hex(f.occurrenceId(rule, "2026-12-01", "due")), "e6709ec40ccbec26df470ab74ad3ef6c");
+  assert.equal(w.hex(f.statementId(new Uint8Array(16).fill(7), "2026-12-15")), "a2118b716ef82041556722f3344d02e6");
+  assert.equal(w.hex(f.draftHeadId(new Uint8Array(16).fill(9), new Uint8Array(16).fill(3))), "3c4d6a268ef5ed2a91ca3810e10b04c8");
+});
+
+test("what a device signs at sign-in, byte for byte as the server builds it (review A.13)", () => {
+  const input = w.signinDeviceSigningInput(new Uint8Array(32).fill(1), new Uint8Array(16).fill(2), "first-user");
+  assert.equal(w.hex(input), "69726f6e62616e6b2f7369676e696e2d6465766963652f763101010101010101010101010101010101010101010101010101010101010101010202020202020202020202020202020266697273742d75736572");
+});

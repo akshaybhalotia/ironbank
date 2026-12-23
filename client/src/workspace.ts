@@ -235,6 +235,26 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     return out;
   }
 
+  // Every accepted change that took effect, oldest first: a create after an entity's first is left out, as applied()
+  // does. History, every export and the console's copy read this (review A.9).
+  history(): { seq: number; author: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes | null; client_time: number }[] {
+    const made = new Set<string>();
+    const out = [];
+    for (const c of this.db.selectObjects("select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' and entity_type is not null order by seq")) {
+      const k = `${c.entity_type}:${wire.hex(c.entity_id as Bytes)}`;
+      if (c.action === "create" && made.has(k)) continue;
+      made.add(k);
+      out.push(c as unknown as ReturnType<Workspace["history"]>[number]);
+    }
+    return out;
+  }
+
+  // Every live record by type, as the screens see them: this device's unsent changes included (review A.9).
+  records(): [string, { id: Bytes; fields: wire.Fields }[]][] {
+    const types = new Set([...this.db.selectObjects("select distinct entity_type from entities").map((r) => r.entity_type as string), ...this.unsent().map((p) => p.entity_type)]);
+    return [...types].sort().map((t) => [t, this.entities(t)]);
+  }
+
   // An entity's fields as they stood at seq, and whether it was live then.
   fieldsAt(type: string, id: Bytes, seq: number): { fields: wire.Fields; live: boolean } {
     let fields: wire.Fields = {};
@@ -244,6 +264,11 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       fields = { ...fields, ...c.fields };
     }
     return { fields, live };
+  }
+
+  // What a member last did to an entity, as the log has it: an alert's claim is checked against this (review A.15).
+  lastActionBy(type: string, id: Bytes, author: Bytes): string | null {
+    return (this.db.selectValue("select action from changes where entity_type = ? and entity_id = ? and author = ? and verdict = 'accept' order by seq desc limit 1", [type, id, author]) as string | undefined) ?? null;
   }
 
   // The last accepted change to an entity after seq: who made it, when, and what it did.

@@ -5,7 +5,7 @@ import uuid
 from pathlib import Path
 
 import cbor2
-from django.test import TestCase
+from django.test import TestCase, override_settings
 
 from . import log as wslog
 from . import projection
@@ -19,6 +19,7 @@ def decoded(entry):
     return {k: (bytes.fromhex(v) if k in BYTE_FIELDS else v) for k, v in entry.items()}
 
 
+@override_settings(SQL_CONSOLE=True)  # the shared rules; an install without the console also refuses snippets
 class RuleVectorTests(TestCase):
     def test_role_presets_match(self):
         self.assertEqual({r: sorted(s) for r, s in projection.ROLE_PRESETS.items()}, RULES["role_presets"])

@@ -1023,6 +1023,9 @@ test("a rule (17): what it posts is a valid entry of its kind; how often is fixe
   const { every: _e, ...noEvery } = r;
   assert.equal(v3("rule", "create", noEvery), "missing_field");
   assert.equal(v3("rule", "create", { ...r, unit: "w", last_day: true }), "bad_field", "the last day is for months and years");
+  assert.equal(v3("rule", "create", { ...r, last_day: true }), "bad_field", "version 27: the last day only from one (review A.23)");
+  assert.equal(v3("rule", "create", { ...r, last_day: true }, none, ctx(), 26), null, "older changes keep their verdict");
+  assert.equal(v3("rule", "create", { ...r, start: "2027-01-31", last_day: true }), null);
   const was = { ...there, fields: r };
   assert.equal(v3("rule", "update", { every: 2 }, was), "fixed_field", "a change from now on is a new rule (answer 1)");
   assert.equal(v3("rule", "update", { ends: "2027-03-01" }, was), null);

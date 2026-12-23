@@ -4,6 +4,12 @@
 export type SqlVar = { name: string; type: "text" | "number" | "date"; default?: string };
 export class SqlProblem extends Error {}
 
+// Where a /* comment ends (its last character), or -1 if it never does (review A.20).
+const closeOf = (sql: string, i: number): number => {
+  const at = sql.indexOf("*/", i + 2);
+  return at < 0 ? -1 : at + 1;
+};
+
 // The spans of text that aren't strings, quoted names or comments: where tags and semicolons count.
 function code(sql: string): [number, number][] {
   const out: [number, number][] = [];
@@ -12,7 +18,7 @@ function code(sql: string): [number, number][] {
   while (i < sql.length) {
     const c = sql[i];
     const end = c === "'" || c === '"' || c === "`" ? sql.indexOf(c, i + 1)
-      : sql.startsWith("--", i) ? sql.indexOf("\n", i) : sql.startsWith("/*", i) ? sql.indexOf("*/", i + 2) + 1 : -2;
+      : sql.startsWith("--", i) ? sql.indexOf("\n", i) : sql.startsWith("/*", i) ? closeOf(sql, i) : -2;
     if (end === -2) { i++; continue; }
     out.push([from, i]);
     i = end < 0 ? sql.length : end + 1;

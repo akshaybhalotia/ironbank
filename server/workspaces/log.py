@@ -11,6 +11,7 @@ from accounts.models import Device, User
 from ironbank import live, wire
 from ironbank.http import ApiError, field
 from push import alerts
+from push.models import drop_alerts
 
 from . import projection
 from .models import JoinRequest, LogEntry, Membership, QueuedChange, Workspace, WrappedKey
@@ -139,7 +140,9 @@ def _side_effects(
         elif body["type"] == "revoke-device":
             device_id, signer = uuid.UUID(bytes=body["device_id"]), uuid.UUID(bytes=body["signer"])
             # protocol.md: a revoked device's queued recurring entries are dropped; another earner's device re-queues them.
-            QueuedChange.objects.filter(workspace=workspace, device_id=device_id, author=signer).delete()
+            gone = QueuedChange.objects.filter(workspace=workspace, device_id=device_id, author=signer)
+            drop_alerts(gone.values_list("change_id", flat=True))
+            gone.delete()
             # Signed out, as if by POST devices/<id>/revoke, which may not have got through. One alert, whichever is first.
             if Device.objects.filter(id=device_id, user_id=signer, revoked_at__isnull=True).update(revoked_at=timezone.now()):
                 alerts.after_commit("device-signed-out", [signer], except_device=device)
@@ -183,6 +186,13 @@ def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_k
         else:
             new[epoch, user_id] = WrappedKey(workspace=workspace, epoch=epoch, user_id=user_id, sealed=sealed)
     WrappedKey.objects.bulk_create(new.values())
+
+
+def _entity_type(body: bytes):
+    try:
+        return wire.decode(body).get("entity_type")
+    except wire.WireError, AttributeError:
+        return None  # left to check_change
 
 
 def _check_rules_version(envelope: bytes):
@@ -279,6 +289,8 @@ def append(
                     row.author = uuid.UUID(bytes=bodies[-1]["signer"])
                 elif e.kind == LogEntry.CHANGE:
                     _check_rules_version(e.body)
+                    if not settings.SQL_CONSOLE and _entity_type(e.body) == "snippet":  # off: no snippets either (review C.3.6)
+                        raise Rejected(i, "the SQL console is off on this server", "not_allowed")
                     change = projection.check_change(
                         state,
                         e.body,

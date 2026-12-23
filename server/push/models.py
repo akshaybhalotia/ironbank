@@ -24,6 +24,13 @@ class Reminder(models.Model):
     send_at = models.DateTimeField(db_index=True)
     sealed = models.BinaryField(max_length=2048)
     sent_at = models.DateTimeField(null=True)
+    # The queued occurrence it tells someone about: withdrawn or dropped with it, by whoever does that (review A.24).
+    change_id = models.UUIDField(null=True, db_index=True)
 
     class Meta:
         indexes = [models.Index(fields=["sent_at", "send_at"])]
+
+
+def drop_alerts(change_ids) -> None:
+    """The unsent alerts of queued occurrences that won't be released."""
+    Reminder.objects.filter(change_id__in=list(change_ids), sent_at__isnull=True).delete()

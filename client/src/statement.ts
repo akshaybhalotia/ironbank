@@ -56,7 +56,8 @@ export function findTable(cells: string[][]): Table | null {
   for (const r of cells) if (filled(r) >= 2) widths.set(r.length, (widths.get(r.length) ?? 0) + 1);
   if (!widths.size) return null;
   const width = [...widths].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
-  const at = cells.findIndex((r) => r.length === width && filled(r) >= Math.min(3, width));
+  const wide = (n: number) => cells.findIndex((r) => r.length === width && filled(r) >= n);
+  const at = wide(Math.min(3, width)) >= 0 ? wide(Math.min(3, width)) : wide(2); // "Date,Amount," is 3 wide, 2 filled (review A.21)
   const rows = cells.map((c, i) => ({ line: i + 1, cells: c })).slice(at + 1).filter((r) => r.cells.length === width && filled(r.cells) >= 2);
   return { header: cells[at], rows };
 }

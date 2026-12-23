@@ -4,6 +4,8 @@ from datetime import timedelta
 from celery import shared_task
 from django.utils import timezone
 
+from push.models import drop_alerts
+
 from . import log as wslog
 from . import projection
 from .models import QueuedChange
@@ -36,7 +38,9 @@ def release_due(batch: int = 200) -> int:
                 wslog.append(workspace_id, entries, reauthed=True)  # signed when queued; the release adds no control entry
             except wslog.Rejected as e:
                 log.info("dropped a queued change that's no longer valid: %s", e.reason)
-                items.pop(e.index).delete()
+                dropped = items.pop(e.index)
+                drop_alerts([dropped.change_id])  # nobody's told about an entry that won't be made (review A.24)
+                dropped.delete()
                 continue
             except projection.Damaged:
                 log.exception("workspace %s is damaged; its queued changes wait an hour", workspace_id)

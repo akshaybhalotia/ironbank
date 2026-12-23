@@ -5,7 +5,7 @@ from django.db import transaction
 from accounts.devices import current_device
 from ironbank import wire
 from ironbank.http import ApiError, api, field, from_ms, rate_limit
-from workspaces.models import Membership
+from workspaces.models import Membership, QueuedChange
 
 from . import vapid
 from .models import PushSubscription, Reminder
@@ -41,9 +41,7 @@ def subscription(request):
 def reminders(request):
     """Queue reminders written ahead of time. Each is sealed to its recipient; recipients share the workspace."""
     items = field(request.data, "reminders", list)
-    for item in items:  # each to someone else counts (review A.10)
-        if str(field(item, "recipient", uuid.UUID)) != str(request.user.id):
-            rate_limit("reminders-sender", str(request.user.id), limit=MAX_REMINDERS_AN_HOUR, window_seconds=3600)
+    counted = 0  # to someone else, and not a queued occurrence's (review A.10, A.25)
     with transaction.atomic():
         for i, item in enumerate(items):
             ws = field(item, "workspace_id", uuid.UUID)
@@ -55,6 +53,11 @@ def reminders(request):
             members = set(Membership.objects.filter(workspace_id=ws, active=True).values_list("user_id", flat=True))
             if request.user.id not in members or recipient not in members:
                 raise ApiError(403, "not_a_member", f"reminder {i}: both people must be members of the workspace", index=i)
+            change_id = field(item, "change_id", uuid.UUID) if item.get("change_id") is not None else None
+            queued = QueuedChange.objects.filter(workspace_id=ws, change_id=change_id, author=request.user.id)
+            if change_id and not queued.exists():
+                raise ApiError(400, "bad_field", f"reminder {i}: that occurrence isn't one of yours in the queue", index=i)
+            counted += recipient != request.user.id and not change_id
             reminder_id = field(item, "id", uuid.UUID)
             if Reminder.objects.filter(id=reminder_id).exclude(created_by=request.user).exists():
                 raise ApiError(409, "conflict", f"reminder {i}: that id belongs to someone else", index=i)
@@ -67,8 +70,12 @@ def reminders(request):
                     "sealed": sealed,
                     "send_at": from_ms(send_at),
                     "sent_at": None,
+                    "change_id": change_id,
                 },
             )
+        # Counted once checked (review A.19); a refusal rolls the request back.
+        for _ in range(counted):
+            rate_limit("reminders-sender", str(request.user.id), limit=MAX_REMINDERS_AN_HOUR, window_seconds=3600)
         own = Reminder.objects.filter(created_by=request.user, recipient=request.user, sent_at__isnull=True).count()
         if own > MAX_OWN_WAITING:
             raise ApiError(429, "too_many_reminders", f"at most {MAX_OWN_WAITING} reminders to yourself can wait to be sent")

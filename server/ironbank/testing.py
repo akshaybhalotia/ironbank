@@ -203,6 +203,12 @@ class Member:
         """Signing in with this member's password, from `device` (another Member standing for a second device)."""
         return {"username": self.username, "auth_key": wire.b64e(self.auth_key), "device": (device or self).device_payload()}
 
+    def proven_signin_payload(self, client) -> dict:
+        """signin_payload from this member's own device, with the salt call's challenge signed (review A.13)."""
+        challenge = wire.b64d(post(client, "salt", {"username": self.username}).json()["challenge"])
+        sig = self.device_sign.sign(wire.signin_device_signing_input(challenge, self.device_id.bytes, self.username)).signature
+        return {**self.signin_payload(), "device_proof": {"challenge": wire.b64e(challenge), "signature": wire.b64e(sig)}}
+
     def reauth(self, client):
         """Confirm this member's password on `client`, as sensitive actions need (D6)."""
         return post(client, "reauth", {"auth_key": wire.b64e(self.auth_key)})

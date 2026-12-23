@@ -21,6 +21,7 @@ PAIRING_KEY_LABEL = b"ironbank/pairing-key/v1"
 PAIRING_MAC_LABEL = b"ironbank/pairing/v1"
 REPLACE_KEYS_LABEL = b"ironbank/replace-keys/v1"
 SNAPSHOT_LABEL = b"ironbank/snapshot/v1"
+SIGNIN_DEVICE_LABEL = b"ironbank/signin-device/v1"
 KEY_COMMITMENT_LABEL = b"ironbank/key-commitment/v1"
 
 
@@ -192,6 +193,11 @@ def key_commitment(workspace_id: bytes, epoch: int, key: bytes) -> bytes:
 def snapshot_signing_input(workspace_id: bytes, seq: int, epoch: int, blob_hash: bytes) -> bytes:
     """blob_hash is BLAKE2b-256 of the encrypted snapshot file."""
     return SNAPSHOT_LABEL + workspace_id + seq.to_bytes(8, "big") + epoch.to_bytes(4, "big") + blob_hash
+
+
+def signin_device_signing_input(challenge: bytes, device_id: bytes, username: str) -> bytes:
+    """What a device signs to show sign-in it holds its key (review A.13): the salt call's one-time challenge."""
+    return SIGNIN_DEVICE_LABEL + challenge + device_id + username.encode()
 
 
 def verify(public_key: bytes, message: bytes, signature: bytes) -> bool:
