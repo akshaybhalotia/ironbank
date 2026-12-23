@@ -89,17 +89,25 @@ export const writes = (state: State, userId: string): boolean => [...scopes(stat
 
 // Version 17: a recurring rule, and an occurrence waiting for a yes, are for whoever may add an entry a rule can make; the
 // content rules check the kind (answer 2).
-const REPEATS = ["spend", "income", "transfer", "emi"];
-const MODELS = ["draft", "draft_head", "model", "scenario"];
+const REPEATS = ["spend", "income", "transfer", "emi"].map((k) => `${k}:create`);
+const MODELS = ["head:update"];
 
-export function may(state: State, userId: string, entityType: string, action: string): boolean {
-  const s = scopes(state, userId);
-  if (entityType === "rule" || entityType === "due") return s.has("*") || REPEATS.some((k) => s.has(`${k}:create`));
-  if (entityType === "statement") return s.has("*") || s.has("transfer:create"); // version 19: whoever may pay the card (5b)
-  if (MODELS.includes(entityType)) return s.has("*") || s.has("head:update"); // version 20: drafts and models, for earners
-  if (entityType === "snippet") return s.has("*") || s.has("console:create"); // version 26: for whoever has the console
-  return s.has("*") || s.has(`${entityType}:${action === "restore" ? "create" : action}`); // whoever may add it may restore it
+// Records whose writing another scope decides: any one of these allows it (versions 17, 19, 20, 26). As projection.py's
+// DERIVED, checked against rules-v1.json; the screens use allows() too (review C.2.1).
+export const DERIVED: Record<string, string[]> = {
+  rule: REPEATS, due: REPEATS, statement: ["transfer:create"], // whoever may pay the card (5b)
+  draft: MODELS, draft_head: MODELS, model: MODELS, scenario: MODELS, // drafts and models, for earners
+  snippet: ["console:create"], // whoever has the console
+};
+
+export function allows(s: ReadonlySet<string>, entityType: string, action: string): boolean {
+  if (s.has("*")) return true;
+  const any = DERIVED[entityType];
+  if (any) return any.some((x) => s.has(x));
+  return s.has(`${entityType}:${action === "restore" ? "create" : action}`); // whoever may add it may restore it
 }
+
+export const may = (state: State, userId: string, entityType: string, action: string): boolean => allows(scopes(state, userId), entityType, action);
 
 export const isMember = (state: State, userId: string) => state.members.get(userId)?.active === true;
 

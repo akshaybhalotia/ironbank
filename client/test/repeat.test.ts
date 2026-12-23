@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { dates, makes, nth, releaseAt, shift } from "../src/repeat.ts";
+import { dates, makes, nth, onceFor, releaseAt, ruleEntry, ruleLoan, shift } from "../src/repeat.ts";
 
 test("a rule's dates: every so many units, the 29th to 31st on a shorter month's last day, or the last day", () => {
   const monthly = { every: 1, unit: "m" as const, start: "2027-01-31" };
@@ -29,4 +29,17 @@ test("weekends move to the Friday before or the Monday after, per rule; 00:05 in
   assert.equal(new Date(releaseAt("2027-01-05", "Asia/Kolkata")).toISOString(), "2027-01-04T18:35:00.000Z");
   assert.equal(new Date(releaseAt("2027-07-05", "Europe/London")).toISOString(), "2027-07-04T23:05:00.000Z", "summer time");
   assert.equal(new Date(releaseAt("2027-01-05", "Nowhere/Else")).toISOString(), "2027-01-05T00:05:00.000Z");
+});
+
+test("what a rule posts, and its loan, written once for the engine and the content rules (review A.4)", () => {
+  const r = { kind: "spend", entry: { amount: 100, note: "Rent" }, weekends: "before", once: [{ due: "2027-01-01", fields: { amount: 150 } }, { due: "2027-02-01", skip: true }] };
+  assert.deepEqual(ruleEntry(r, "2027-01-01"), { amount: 150, note: "Rent", date: "2027-01-01" });
+  assert.deepEqual(ruleEntry(r, "2027-05-01"), { amount: 100, note: "Rent", date: "2027-04-30" }, "a Saturday, moved back");
+  assert.equal(onceFor(r, "2027-02-01")?.skip, true);
+  const loan = (type: string, deleted = false) => () => ({ deleted, fields: { type, terms: [{ from: 1 }] } });
+  const emi = { kind: "emi", entry: { loan: new Uint8Array(16) } };
+  assert.ok(ruleLoan(emi, loan("loan_taken")));
+  assert.equal(ruleLoan(emi, loan("savings")), null, "not a loan's type: the engine's copy used to allow it");
+  assert.equal(ruleLoan(emi, loan("loan_taken", true)), null);
+  assert.equal(ruleLoan(r, loan("loan_taken")), null);
 });

@@ -7,27 +7,25 @@ import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
 import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
-import { ENTRY_TYPES, HOME_KIND, RESTORABLE, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_NONE, RULES_VERSION, SHARES, SQL_PATH, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
+import { ENTRY_TYPES, MY_EXPORTS_MAX, HOME_KIND, RESTORABLE, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_EMPTY, PLAN_NONE, RULES_VERSION, SHARES, SQL_PATH, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
+import { clip, NAME_MAX } from "./limits.ts";
 import { dayText, debtText, modelText, paidFromText } from "./alerts.ts";
 import { allSquare, netDebts, type DebtRec, type SettleRec } from "./debts.ts";
 import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
 import { handing, shareMonths, split, type ShareHead, type ShareMonth } from "./home.ts";
 import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerHead } from "./stickers.ts";
-import { QUEUE_DAYS, dates, prevDay, releaseAt, shift } from "./repeat.ts";
+import { QUEUE_DAYS, dates, onceFor, prevDay, releaseAt, ruleEntry, ruleLoan, shift } from "./repeat.ts";
 import { plan, type Loan } from "./loan.ts";
 import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
 import { fixedMonth, flowMonth, monthEnd, got, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, addMonths, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
 import { BUDGET_FIGURES, COLS, FIGURES, ROWS, colOf, monthsIn, pick, pivotTables, resolveRange, type Cell, type Fact, type MainCell } from "./analytics.ts";
-import { asDecimals, createSql, csv, decimal, fileName, TABLE_TYPES, zip, type Cell as ExportCell, type Table } from "./exports.ts";
-import { columnAbout, samples, TABLE_ABOUT, type ConsoleTable } from "./sqldocs.ts";
+import { asDecimals, createSql, csv, decimal, fileName, specOf, tableOf, zip, type Cell as ExportCell, type Table } from "./exports.ts";
+import { samples, type ConsoleTable } from "./sqldocs.ts";
 import { headWithModels, modelAt, modelsOf, PLAN_KEYS, planAt, samePlan, workspaceWithModels, type Model } from "./models.ts";
 
 const { sodium } = wire;
 type Bytes = Uint8Array;
-
-// A change this device won't write, with the rule's code (shared with the server), so callers switch on the code, not the
-// words (review C.1.1). The worker passes `code` to the page.
 
 // A what-if's place, as the screen sends it and the record keeps it (version 22).
 type Place = { kind: "head" | "group" | "account"; id: string; amount?: number; part?: number; rest?: boolean };
@@ -43,6 +41,8 @@ export function placeAmounts(income: number, list: Place[]): (Place & { n: numbe
   return fixed.map((p) => (p.rest ? { ...p, n: Math.max(0, rest) } : p));
 }
 
+// A change this device won't write, with the rule's code (shared with the server), so callers switch on the code, not the
+// words (review C.1.1). The worker passes `code` to the page.
 export class Refused extends Error {
   readonly code: string;
   constructor(message: string, code: string) {
@@ -701,7 +701,7 @@ export class Engine {
       const hex = wire.hex(r.id as Bytes);
       const ws = await this.open(hex);
       const member = ws.state.members.get(this.userHex);
-      const own = ws.entity("workspace", ws.id)?.fields;
+      const own = ws.record();
       out.push({
         id: hex,
         kind: r.kind,
@@ -871,7 +871,7 @@ export class Engine {
       if (action === "early" && early.length) return dayText(by, { early: early.slice(0, -1) }, { early });
       return action === "undo" ? `${by} undid an early start` : null;
     }
-    if (type === "model") return modelText(by, x.reason as string, (x.changed as unknown[]).length, monthName(x.from as string, monthDayOf(ws.entity("workspace", ws.id)?.fields)));
+    if (type === "model") return modelText(by, x.reason as string, (x.changed as unknown[]).length, monthName(x.from as string, monthDays(ws.record())));
     const ctx = ws.context();
     const mine = (a: unknown) => {
       const m = a instanceof Uint8Array ? ctx.member(a) : null;
@@ -938,7 +938,7 @@ export class Engine {
       if (!wire.equal(x.from, a.user_id)) return null; // only from yourself (review A.15)
       const [kind, due, when] = x.action.split(":");
       const r = this.reminderText(ws, { kind, due, when, ref: wire.hex(x.entity) });
-      return { title: (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank", body: r.text };
+      return { title: (ws.record()?.name as string) ?? "ironbank", body: r.text };
     }
     const by = alertName(ws.entity("profile", x.from)?.fields.name);
     // The action as the log has it, not as the sender says; one not read yet gets the general words (review A.15).
@@ -946,7 +946,7 @@ export class Engine {
     const e = did ? ws.entity(x.type, x.entity) : null;
     const body = (e && this.alertText(ws, x.type, did!, e.fields, by))
       ?? `${by} ${did === "create" ? "added" : did === "delete" ? "deleted" : did === "restore" ? "restored" : did ? "changed" : "made a change to"} an entry with one of your accounts. Open ironbank to see which.`;
-    return { title: (ws.entity("workspace", ws.id)?.fields.name as string) ?? "ironbank", body };
+    return { title: (ws.record()?.name as string) ?? "ironbank", body };
   }
 
   // A change that didn't count: kept for "needs attention", and told once in the notifications under key, if any.
@@ -1220,7 +1220,7 @@ export class Engine {
         }
         if (notified != null) this.noteControl(ws, control, notified);
         for (const c of touched) {
-          const kind = c.model ? "model" : c.debt ? "debt" : c.paidFrom ? "paid-from" : c.action === "delete" ? "entry-deleted" : c.action === "restore" ? "entry-restored" : "entry-changed"; // paid-from: action says which
+          const kind = c.kind ?? (c.action === "delete" ? "entry-deleted" : c.action === "restore" ? "entry-restored" : "entry-changed"); // paid-from: action says which
           if (notified != null && c.seq > notified) this.notify(`entry:${ws.hex}:${c.seq}`, kind, ws.id, c.at, { entityType: c.type, entity: wire.hex(c.id), by: wire.hex(c.author), seq: c.seq, action: c.action });
         }
         this.db.exec({ sql: "update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?", bind: [ws.appliedSeq, ws.id] });
@@ -1563,7 +1563,7 @@ export class Engine {
       const ws = await this.open(hex);
       if (!rules.isMember(ws.state, this.userHex)) continue;
       const x = ws.profileAccounts(this.account!.user_id).find((y) => wire.equal(y.id as Bytes, id));
-      out.push({ id: hex, name: (ws.entity("workspace", ws.id)?.fields.name as string) ?? null, listed: !!x, uses: !!x && x.stopped !== true, waiting: this.failures.has(hex) });
+      out.push({ id: hex, name: (ws.record()?.name as string) ?? null, listed: !!x, uses: !!x && x.stopped !== true, waiting: this.failures.has(hex) });
     }
     return out;
   }
@@ -1612,7 +1612,7 @@ export class Engine {
     const at = `${home.appliedSeq}:${ps.appliedSeq}`; // the copies follow from these two logs alone
     if (this.copied.get(home.hex) === at) return;
     const umk = this.account!.umk!;
-    const where = (home.entity("workspace", home.id)?.fields.name as string) ?? "A household";
+    const where = (home.record()?.name as string) ?? "A household";
     // Your Home head by what it is, not an id from your keys, which "Report lost" changes (as in copyShares, review A.6).
     const pctx = ps.context();
     const homeHead = (currency: string) => pctx.homeHead(home.id, currency);
@@ -1744,7 +1744,7 @@ export class Engine {
   private homeShares(home: Workspace, today: string): { shares: ShareMonth[]; day: Day; main: string | null; members: string[] } {
     const models = this.modelsIn(home);
     const w = this.wsFields(home, models);
-    const day = monthDayOf(w);
+    const day = monthDays(w);
     const main = (w.currency as string) ?? null;
     const all = this.allMonths(home, today, false, models);
     const members = [...home.state.members].filter(([, m]) => m.active).map(([u]) => u);
@@ -1774,7 +1774,7 @@ export class Engine {
     if (this.shared.get(home.hex) === at) return;
     const umk = this.account!.umk!;
     const all = this.homeShares(home, today);
-    const myMain = ps.entity("workspace", ps.id)?.fields.currency as string | undefined;
+    const myMain = ps.record()?.currency as string | undefined;
     const mine = all.shares.flatMap((m) => {
       const s = m.byMember.get(this.userHex);
       // In your main currency too, at Home's rate, when Home's main currency is yours (8b, 19b).
@@ -1793,7 +1793,7 @@ export class Engine {
         failed = true; // tried again on the next sync
       }
     };
-    const where = (home.entity("workspace", home.id)?.fields.name as string) ?? "A household";
+    const where = (home.record()?.name as string) ?? "A household";
     // Found by what they are, not by the ids they were made with: "Report lost" (D7) changes the key those come from (review
     // A.6). A derived id names a new one, so each device writes it once; one already used (deleted since) gets a random id.
     const fresh = (type: string, label: string, scope = home.id) => {
@@ -1983,16 +1983,13 @@ export class Engine {
     return this.write(hex, "due", wire.fromHex(dueId), "update", { skipped: true });
   }
 
-  // What a rule would post on a date: its entry, on the day (weekends moved), with that date's one-off.
+  // What a rule posts and its loan: repeat.ts's, which the content rules use too (review A.4).
   private ruleEntry(r: wire.Fields, due: string): wire.Fields {
-    const once = ((r.once ?? []) as wire.Fields[]).find((o) => o.due === due);
-    return { ...(r.entry as wire.Fields), date: shift(due, r.weekends as never), ...((once?.fields ?? {}) as wire.Fields) };
+    return ruleEntry<wire.Fields>(r, due);
   }
 
   private ruleLoan(ws: Workspace, r: wire.Fields): Loan | null {
-    if (r.kind !== "emi") return null;
-    const a = ws.entity("account", (r.entry as wire.Fields).loan as Bytes);
-    return a && !a.deleted && (a.fields.terms as unknown[] | undefined)?.length ? (a.fields as unknown as Loan) : null;
+    return ruleLoan(r, (id) => ws.entity("account", id));
   }
 
   // Each date's state, from `from` to `to`: made (its entry, or its waiting record, exists), skipped, or still to come.
@@ -2002,7 +1999,7 @@ export class Engine {
     const type = entryType(r.kind as string);
     return dates(r as never, from, to, loan).map((due) => {
       const eid = f.occurrenceId(id, due, "entry");
-      const once = ((r.once ?? []) as wire.Fields[]).find((o) => o.due === due);
+      const once = onceFor(r, due);
       const day = ((once?.fields as wire.Fields | undefined)?.date as string) ?? shift(due, r.weekends as never);
       if (ws.existing(type, eid).exists || (loan && ws.context().emiFor((r.entry as wire.Fields).loan as Bytes, due))) return { due, day, state: "made" as const, entry: wire.hex(eid) };
       if (once?.skip) return { due, day, state: "skipped" as const, entry: null };
@@ -2139,7 +2136,7 @@ export class Engine {
     const chain: Bytes[] = [rid];
     for (let p = r.follows as Bytes | undefined; p && chain.length < 100; p = ws.entity("rule", p)?.fields.follows as Bytes | undefined) chain.push(p);
     const coming = rec.deleted ? [] : this.ruleDates(ws, rid, r, today, localDay(new Date(Date.now() + QUEUE_DAYS * 86_400_000))).filter((d) => d.state !== "made")
-      .map((d) => ({ ...d, entry: idsOut(this.ruleEntry(r, d.due)), once: ((r.once ?? []) as wire.Fields[]).some((o) => o.due === d.due) }));
+      .map((d) => ({ ...d, entry: idsOut(this.ruleEntry(r, d.due)), once: !!onceFor(r, d.due) }));
     const made = ws.liveEntries().filter((e) => e.fields.rule instanceof Uint8Array && chain.some((c) => wire.equal(c, e.fields.rule as Bytes)))
       .sort((a, b) => (b.fields.date as string).localeCompare(a.fields.date as string)).slice(0, 24)
       .map((e) => ({ id: wire.hex(e.id), type: e.type, date: e.fields.date, amount: e.fields.amount }));
@@ -2179,7 +2176,7 @@ export class Engine {
   // Your time and the kinds you've turned off, kept on your personal workspace's record (4a), the same on every device.
   async reminderPrefs(): Promise<{ at: string; off: string[] }> {
     const ps = this.personalHex();
-    const w = ps ? (await this.open(ps)).entity("workspace", wire.fromHex(ps))?.fields : undefined;
+    const w = ps ? (await this.open(ps)).record() : undefined;
     return { at: (w?.remind_at as string) ?? REMIND_AT, off: ((w?.remind_off ?? []) as string[]) };
   }
 
@@ -2228,21 +2225,17 @@ export class Engine {
     }
     // The month's export (12a, 8a): on each month's first day at your time, to its earners (you, in your personal one),
     // unless it's off for this workspace or done; a snooze sends it at its time instead, until the next month comes.
-    const something = ws.entities("account").length > 0 || ws.entities("head").length > 0; // nothing to back up yet: no reminder
-    if (something && (!home || rules.isEarner(ws.state, this.userHex))) {
-      const w = ws.entity("workspace", ws.id)?.fields;
-      const day = monthDays(w);
-      const mine = ((prefs.exportRemind ?? []) as wire.Fields[]).find((x) => wire.equal(x.workspace as Bytes, ws.id));
-      const done = (start: string) => ws.entities("export").some((x) => (x.fields.day as string) >= start);
-      if (mine?.off !== true && !prefs.off.includes("export")) {
-        const cur = monthStart(today, day);
-        const until = mine?.until as number | undefined;
-        if (until && until > now && localDay(new Date(until)) < nextStart(cur, day) && !done(cur)) {
-          const id = uuid(sodium.crypto_generichash(16, wire.concat(ws.id, new TextEncoder().encode(`export:${cur}:${until}`)), null));
-          out.push({ id, sendAt: until, data: { kind: "export", ref: wire.hex(ws.id), due: cur, when: `snooze:${until}` } });
-        }
-        for (let s = nextStart(cur, day); s <= horizon; s = nextStart(s, day)) if (!done(s)) add("export", ws.id, s, s, "day");
+    const mine = ((prefs.exportRemind ?? []) as wire.Fields[]).find((x) => wire.equal(x.workspace as Bytes, ws.id));
+    if (this.exportReminded(ws, mine?.off === true || prefs.off.includes("export"))) {
+      const day = monthDays(ws.record());
+      const done = (start: string) => exportedSince(ws, start);
+      const cur = monthStart(today, day);
+      const until = mine?.until as number | undefined;
+      if (until && until > now && localDay(new Date(until)) < nextStart(cur, day) && !done(cur)) {
+        const id = uuid(sodium.crypto_generichash(16, wire.concat(ws.id, new TextEncoder().encode(`export:${cur}:${until}`)), null));
+        out.push({ id, sendAt: until, data: { kind: "export", ref: wire.hex(ws.id), due: cur, when: `snooze:${until}` } });
       }
+      for (let s = nextStart(cur, day); s <= horizon; s = nextStart(s, day)) if (!done(s)) add("export", ws.id, s, s, "day");
     }
     // A card's statement, until paid, 3 days before and on its due day: in Home, to whoever may pay it (5b).
     if (!home || rules.may(ws.state, this.userHex, "transfer", "create")) {
@@ -2267,7 +2260,7 @@ export class Engine {
     if (!cert) return;
     const now = Date.now();
     const ps = this.personalHex();
-    const exportRemind = (ps ? (await this.open(ps)).entity("workspace", wire.fromHex(ps))?.fields.export_remind ?? [] : []) as wire.Fields[];
+    const exportRemind = (ps ? (await this.open(ps)).record()?.export_remind ?? [] : []) as wire.Fields[];
     const wanted = this.wantedReminders(ws, { ...(await this.reminderPrefs()), exportRemind }, now);
     const had = new Map(this.db.selectObjects("select id, send_at, data from reminders_sent where workspace_id = ?", [ws.id]).map((r) => [r.id as string, r]));
     const fresh = wanted.filter((w) => had.get(w.id)?.send_at !== w.sendAt && !(had.has(w.id) && (had.get(w.id)!.send_at as number) <= now));
@@ -2321,9 +2314,9 @@ export class Engine {
       return { text: `${name} is due ${rel(d.due)}: ${money(c.left)}${c.minimum ? `, minimum ${money(c.minimum)}` : ""}`, path: `/books/${d.ref}` };
     }
     if (d.kind === "export") { // "Export Home: January started. Last export 1 Dec" (12a), or that it's done
-      const name = (ws.entity("workspace", ws.id)?.fields.name as string | undefined) ?? "your data";
+      const name = (ws.record()?.name as string | undefined) ?? "your data";
       const xs = ws.entities("export").map((x) => x.fields.day as string).sort();
-      if (xs.some((x) => x >= d.due)) return { text: `${name === "your data" ? "Your data" : name}: exported this month`, path: "/settings/backups" };
+      if (exportedSince(ws, d.due)) return { text: `${name === "your data" ? "Your data" : name}: exported this month`, path: "/settings/backups" };
       const month = new Date(`${d.due}T12:00:00`).toLocaleDateString("en-GB", { month: "long" });
       return { text: `Export ${name}: ${month} started${xs.length ? `. Last export ${new Date(`${xs.at(-1)}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}`, path: "/settings/export" };
     }
@@ -2379,7 +2372,7 @@ export class Engine {
     const heads = ws.entities("head").filter((h) => h.fields.kind !== HOME_KIND).map((h) => ({ id: wire.hex(h.id), name: h.fields.name, currency: h.fields.currency, kind: h.fields.kind }));
     const may = (t: string, a = "create") => rules.may(ws.state, this.userHex, t, a);
     return {
-      accounts, known, heads, noteHeads, me: this.userHex, main: ws.entity("workspace", ws.id)?.fields.currency ?? null, monthDay: ws.entity("workspace", ws.id)?.fields.month_day ?? null,
+      accounts, known, heads, noteHeads, me: this.userHex, main: ws.record()?.currency ?? null, monthDay: ws.record()?.month_day ?? null,
       may: { import: may("import"), spend: may("spend"), refund: may("refund"), income: may("income"), transfer: may("transfer"), columns: may("columns"),
         joinSpend: may("spend", "delete"), joinIncome: may("income", "delete"), undo: may("import", "update") },
     };
@@ -2545,7 +2538,7 @@ export class Engine {
   // A spend on a closed head dated from its month on needs one too (3a, PR 2).
   async headless(hex: string, today = localDay()): Promise<Json> {
     const ws = await this.open(hex);
-    const day = monthDayOf(this.wsFields(ws));
+    const day = monthDays(ws.record());
     const closed = new Map([...this.allMonths(ws, today)].filter(([, x]) => x.stop?.how === "close" && !x.stop.open).map(([h, x]) => [h, { at: x.stop!.from as string, first: monthStart(x.fields.from as string, day) }]));
     const countsIn = this.countsIn(ws, await this.budget(hex, today), day);
     const late = (e: { fields: wire.Fields }) => { // a head that took over may itself have closed since (review A.11)
@@ -2698,16 +2691,15 @@ export class Engine {
   async history(hex: string, type: string, id: string): Promise<{ deleted: boolean; changes: Json[]; now: Json[] }> {
     const ws = await this.open(hex);
     if (![...ENTRY_TYPES, "head", "group", "account", ...DEBT_TYPES, "rule"].includes(type)) throw new Error("no history for that");
-    const t = type;
     const eid = wire.fromHex(id);
-    const all = ws.applied(t, eid);
+    const all = ws.applied(type, eid);
     const names = await this.nameMap(hex, ws, new Set(all.map((c) => wire.hex(c.author))));
-    const main = ws.entity("workspace", ws.id)?.fields.currency as string | undefined;
+    const main = ws.record()?.currency as string | undefined;
     const changes: Json[] = [];
     let was: wire.Fields = {};
     for (const c of all) {
       const now = { ...was, ...c.fields };
-      const named = (k: string, v: wire.Value | undefined): string | null => (v === undefined ? null : this.historyValue(ws, t, k, v, now, c.seq, main));
+      const named = (k: string, v: wire.Value | undefined): string | null => (v === undefined ? null : this.historyValue(ws, type, k, v, now, c.seq, main));
       const fields = c.action === "update" || c.action === "restore" ? Object.keys(c.fields).filter((k) => !HISTORY_SKIP.includes(k) && !wire.same(was[k], c.fields[k]))
         .map((k) => ({ field: k, from: named(k, was[k]), to: named(k, c.fields[k]) })) : [];
       const summary = c.action === "create" ? Object.keys(now).filter((k) => !HISTORY_SKIP.includes(k)).map((k) => ({ field: k, to: named(k, now[k]) })) : [];
@@ -2716,8 +2708,8 @@ export class Engine {
       was = now;
     }
     // What a restore brings back: its fields as last changed, named as they're called today (2b's note).
-    const today = Object.keys(was).filter((k) => !HISTORY_SKIP.includes(k)).map((k) => ({ field: k, to: this.historyValue(ws, t, k, was[k], was, Number.MAX_SAFE_INTEGER, main) }));
-    return { deleted: !!ws.entity(t, eid)?.deleted, changes, now: today };
+    const today = Object.keys(was).filter((k) => !HISTORY_SKIP.includes(k)).map((k) => ({ field: k, to: this.historyValue(ws, type, k, was[k], was, Number.MAX_SAFE_INTEGER, main) }));
+    return { deleted: !!ws.entity(type, eid)?.deleted, changes, now: today };
   }
 
   // One value in a history, in words: an ID as the name it had at seq, an amount in its currency, a date as it's stored.
@@ -2748,16 +2740,15 @@ export class Engine {
   async restore(hex: string, type: string, id: string, today = localDay()): Promise<void> {
     this.needOnline();
     if (!RESTORABLE.includes(type)) throw new Refused("that change isn't valid (not_restorable)", "not_restorable");
-    const t = type;
     const eid = wire.fromHex(id);
-    if (t === "head") {
+    if (type === "head") {
       const ws = await this.open(hex);
       const group = ws.entity("head", eid)?.fields.group as Bytes | undefined;
       if (group && ws.entity("group", group)?.deleted) await this.write(hex, "group", group, "restore", {});
-      const day = monthDayOf(ws.entity("workspace", ws.id)?.fields);
-      return this.write(hex, t, eid, "restore", { from: nextStart(monthStart(today, day), day) });
+      const day = monthDays(ws.record());
+      return this.write(hex, type, eid, "restore", { from: nextStart(monthStart(today, day), day) });
     }
-    await this.write(hex, t, eid, "restore", {});
+    await this.write(hex, type, eid, "restore", {});
   }
 
   // m: from and to (heads, or left out for "Not yet given to a budget head"), amount, date, note. Never changed: deleted and made again.
@@ -2796,14 +2787,14 @@ export class Engine {
     const w = h?.months.find((m: Json) => m.start === c.month && m.state === "waiting");
     if (!h || !w || (this.draftAnswers(ws).get(headId)?.month ?? "") > (c.month as string)) throw new Error("someone had already answered that by then"); // here, or on another device first
     const { month: _m, ...answer } = c;
-    const draft = await this.draftFor(hex, ws, today, `${h.name} ${w.ask === "short" ? "fell short" : "reached its target"}`.slice(0, 60));
+    const draft = await this.draftFor(hex, ws, today, clip(`${h.name} ${w.ask === "short" ? "fell short" : "reached its target"}`, NAME_MAX));
     await this.planHead(hex, draft, headId, { answer });
     return draft;
   }
 
   // Next month's draft, the newest not yet live, or a new one with this reason.
   private async draftFor(hex: string, ws: Workspace, today: string, reason: string): Promise<string> {
-    const day = monthDayOf(this.wsFields(ws));
+    const day = monthDays(ws.record());
     const next = nextStart(monthStart(today, day), day);
     const have = ws.entities("draft").filter((d) => !d.fields.live && d.fields.month === next).map((d) => ({ id: wire.hex(d.id), at: ws.creator("draft", d.id)?.at ?? Infinity }))
       .sort((x, y) => x.at - y.at).at(-1);
@@ -2825,7 +2816,7 @@ export class Engine {
   async setDay(hex: string, from: string, set: { day?: number; rule?: "last_working" }, today = localDay()): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
-    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const w = ws.record() ?? {};
     if (w.month_day === undefined) throw new Error("Set the month's day first");
     const now = monthDays(w);
     if (namedStart(from, now) <= today) throw new Error("That month has already started. Pick a later one.");
@@ -2845,7 +2836,7 @@ export class Engine {
   async startEarly(hex: string, today = localDay()): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
-    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const w = ws.record() ?? {};
     const day = monthDays(w);
     const next = monthName(nextStart(monthStart(today, day), day), day);
     const planned = plannedStart(next, day);
@@ -2858,7 +2849,7 @@ export class Engine {
   async undoEarly(hex: string, today = localDay()): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
-    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const w = ws.record() ?? {};
     const list = (w.early ?? []) as { month: string; on: string }[];
     const e = list.find((x) => x.on === today);
     if (!e) throw new Error("Only on the day it was started");
@@ -2869,7 +2860,7 @@ export class Engine {
   // The month's day as the Budget's menu shows it: the setting now and any change planned, whether next month can start
   // early (and when it would have), and an early start that can be undone today.
   private dayView(ws: Workspace, today: string): Json {
-    const w = ws.entity("workspace", ws.id)?.fields ?? {};
+    const w = ws.record() ?? {};
     const day = monthDays(w);
     const start = monthStart(today, day);
     const name = monthName(start, day);
@@ -2889,7 +2880,7 @@ export class Engine {
   // Stickers (PR 8; version 13): the user's switch, on their personal workspace's record, so it reaches all their devices (1a).
   async stickersOn(): Promise<boolean> {
     const ps = this.personalHex();
-    return !ps || (await this.open(ps)).entity("workspace", wire.fromHex(ps))?.fields.stickers !== false;
+    return !ps || (await this.open(ps)).record()?.stickers !== false;
   }
 
   async setStickers(on: boolean): Promise<void> {
@@ -2939,7 +2930,7 @@ export class Engine {
       firstEntry: first && firstOn! >= start ? wire.hex(first.e.id) : null,
       onTrack: onTrack(b.heads as StickerHead[], today, b.month ?? dayOf(today, 1)),
       // An export of the whole workspace this month, after its reminder on the month's first day (design.md; 10b).
-      backedUp: ws.entities("export").some((x) => (x.fields.day as string) >= start && (x.fields.day as string) <= today),
+      backedUp: exportedSince(ws, start, today),
     };
   }
 
@@ -2962,7 +2953,7 @@ export class Engine {
   async setRatio(hex: string, from: string, shares: wire.Fields[]): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
-    const ratio = (ws.entity("workspace", ws.id)?.fields.ratio ?? []) as wire.Fields[];
+    const ratio = (ws.record()?.ratio ?? []) as wire.Fields[];
     await this.write(hex, "workspace", ws.id, "update", { ratio: [...ratio, { from, shares: sharesIn(shares) }] });
   }
 
@@ -2971,7 +2962,7 @@ export class Engine {
   // setRatio's. Returns the draft's id.
   async setShares(hex: string, shares: wire.Fields[] | null, heads: { id: string; shares: wire.Fields[] }[], reason = "Members changed", today = localDay()): Promise<string> {
     const ws = await this.open(hex);
-    const draft = await this.draftFor(hex, ws, today, reason.slice(0, 60));
+    const draft = await this.draftFor(hex, ws, today, clip(reason, NAME_MAX));
     if (shares) await this.editDraft(hex, draft, { ratio: shares }, today);
     for (const h of heads) await this.planHead(hex, draft, h.id, { shares: h.shares });
     return draft;
@@ -2981,14 +2972,14 @@ export class Engine {
 
   // Each from its month's first day as it is now: a month started early takes its model with it (16a, PR 4).
   private modelsIn(ws: Workspace): Model[] {
-    const day = monthDayOf(ws.entity("workspace", ws.id)?.fields);
+    const day = monthDays(ws.record());
     const list = modelsOf(ws.entities("model").map((e) => ({ id: wire.hex(e.id), fields: e.fields })));
     return typeof day === "number" ? list : list.map((m) => ({ ...m, from: monthStart(m.from, day) }));
   }
 
   // The workspace's record, and its budget heads, as the models leave them (models.ts).
   private wsFields(ws: Workspace, models = this.modelsIn(ws)): wire.Fields {
-    return workspaceWithModels(ws.entity("workspace", ws.id)?.fields ?? {}, models);
+    return workspaceWithModels(ws.record() ?? {}, models);
   }
 
   private modelHeads(ws: Workspace, models = this.modelsIn(ws)): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
@@ -3025,7 +3016,7 @@ export class Engine {
   async drafts(hex: string, today = localDay()): Promise<Json> {
     const ws = await this.open(hex);
     const models = this.modelsIn(ws);
-    const day = monthDayOf(this.wsFields(ws, models));
+    const day = monthDays(ws.record());
     const rows = ws.entities("draft").map(({ id, fields: d }) => {
       const made = ws.creator("draft", id);
       const live = d.live ? models.find((m) => m.id === wire.hex(d.live as Bytes)) : undefined;
@@ -3046,7 +3037,7 @@ export class Engine {
   // counts with the same rules (review A.2).
   private draftChanges(ws: Workspace, id: string, d: wire.Fields, models: Model[]): string[] {
     const month = d.month as string;
-    const day = monthDayOf(this.wsFields(ws, models));
+    const day = monthDays(ws.record());
     const out: string[] = [];
     for (const [h, p] of this.draftHeads(ws, id)) {
       const head = ws.entity("head", wire.fromHex(h));
@@ -3058,7 +3049,7 @@ export class Engine {
     const now = draftTotals(w, month, day, null);
     const plan = { expected: d.expected || now.expected, ratio: (d.ratio as wire.Fields[] | undefined)?.length ? d.ratio : now.ratio };
     if (!!plan.expected && plan.expected !== now.expected) out.push("expected");
-    if (JSON.stringify(plan.ratio ?? null) !== JSON.stringify(now.ratio ?? null)) out.push("ratio");
+    if (!wire.same(plan.ratio, now.ratio)) out.push("ratio");
     return out;
   }
 
@@ -3073,7 +3064,7 @@ export class Engine {
     const liveModel = d.fields.live ? all.find((m) => m.id === wire.hex(d.fields.live as Bytes)) : undefined;
     const models = liveModel ? all.slice(0, all.indexOf(liveModel)) : all;
     const w = this.wsFields(ws, models);
-    const day = monthDayOf(w);
+    const day = monthDays(w);
     const month = d.fields.month as string;
     const main = (w.currency as string | undefined) ?? null;
     const b = await this.budget(hex, today);
@@ -3124,7 +3115,7 @@ export class Engine {
     const plan = liveModel ? { expected: liveModel.expected || was.expected, ratio: liveModel.ratio?.length ? liveModel.ratio : was.ratio }
       : { expected: d.fields.expected || was.expected, ratio: (d.fields.ratio as wire.Fields[] | undefined)?.length ? d.fields.ratio : was.ratio };
     const expectedChanged = !!plan.expected && plan.expected !== was.expected;
-    const ratioChanged = JSON.stringify(plan.ratio ?? null) !== JSON.stringify(was.ratio ?? null);
+    const ratioChanged = !wire.same(plan.ratio, was.ratio);
     changes += +expectedChanged + +ratioChanged;
     const behind = this.behind(all, d.fields);
     const made = ws.creator("draft", wire.fromHex(id));
@@ -3154,7 +3145,7 @@ export class Engine {
   async startDraft(hex: string, month: string, reason: string, today = localDay()): Promise<string> {
     const ws = await this.open(hex);
     const models = this.modelsIn(ws);
-    const day = monthDayOf(this.wsFields(ws, models));
+    const day = monthDays(ws.record());
     if (month <= monthStart(today, day)) throw new Error("That month has already started. Plan a later month.");
     const id = f.newId();
     const base = modelAt(models, month);
@@ -3167,8 +3158,7 @@ export class Engine {
     const ws = await this.open(hex);
     const d = ws.entity("draft", wire.fromHex(id))?.fields;
     if (!d || d.live) throw new Error("That draft can't be changed now");
-    const models = this.modelsIn(ws);
-    const day = monthDayOf(this.wsFields(ws, models));
+    const day = monthDays(ws.record());
     const sent: wire.Fields = {};
     if (x.reason !== undefined) sent.reason = x.reason;
     if (x.month !== undefined) {
@@ -3237,7 +3227,7 @@ export class Engine {
     if (!d || !h || !was) return;
     const live = planAt(h, head, this.modelsIn(ws), d.month as string);
     const back: Json = { note: "", ...(was.answer ? { answer: {} } : {}), ...(was.stop ? { stop: {} } : {}) };
-    for (const k of PLAN_KEYS) if (was[k] !== undefined) back[k] = live[k] ?? (k === "shares" ? [] : k === "by" ? "" : k === "paused" ? false : 0);
+    for (const k of PLAN_KEYS) if (was[k] !== undefined) back[k] = live[k] ?? PLAN_EMPTY[k];
     if (back.shares) back.shares = sharesOut(back.shares);
     await this.planHead(hex, draft, head, back);
   }
@@ -3335,7 +3325,7 @@ export class Engine {
     const b = await this.budget(hex, today);
     const models = this.modelsIn(ws);
     const w = this.wsFields(ws, models);
-    const day = monthDayOf(w);
+    const day = monthDays(w);
     const main = (w.currency as string | undefined) ?? null;
     const now = monthName(monthStart(today, day), day);
     const r = resolveRange(range, now);
@@ -3438,7 +3428,7 @@ export class Engine {
     const h = (b.heads as Json[]).find((x) => x.id === headId);
     const m = (h?.months as Month[] | undefined)?.find((x) => x.name === name);
     if (!h || !m) throw new Error("That month isn't there any more");
-    const day = monthDayOf(this.wsFields(ws));
+    const day = monthDays(ws.record());
     const first = monthStart(ws.entity("head", wire.fromHex(headId))!.fields.from as string, day);
     const entries = await this.headRows(hex, headId, today, (type, x) => type !== "move" && monthName(flowMonth(x.date as string, first, day), day) === name);
     return {
@@ -3505,7 +3495,7 @@ export class Engine {
   private withMain(ws: Workspace, type: string, fields: wire.Fields, was: wire.Fields | null = null): wire.Fields {
     if (type !== "spend" && type !== "refund") return fields;
     const x = { ...(was ?? {}), ...fields };
-    const main = ws.entity("workspace", ws.id)?.fields.currency;
+    const main = ws.record()?.currency;
     if (!x.head || !x.account || !main || !(was === null || ["account", "head", "amount_head"].some((k) => k in fields))) return fields;
     const acct = this.accountCurrency(ws, x.account as Bytes);
     if (acct === main) return was?.amount_main ? { ...fields, amount_main: 0 } : fields;
@@ -3519,7 +3509,7 @@ export class Engine {
     const ws = await this.open(hex);
     const [rowsBy, colsBy, fig] = [pick(ROWS, q.rows), pick(COLS, q.cols), pick(FIGURES, q.fig)];
     const w = this.wsFields(ws, this.modelsIn(ws));
-    const day = monthDayOf(w);
+    const day = monthDays(w);
     const main = (w.currency as string | undefined) ?? null;
     const inMainCur = q.in === "main" && !!main && fig !== "count";
     const r = resolveRange(q.range ?? null, monthName(monthStart(today, day), day));
@@ -3649,7 +3639,7 @@ export class Engine {
         id: wire.hex(v.id), name: x.name, path: x.path, query: x.query, who: x.who, roles: x.roles ?? [], members: ((x.members ?? []) as Bytes[]).map(wire.hex),
         by, byName: mine ? "You" : ((ws.entity("profile", x.made_by as Bytes)?.fields.name as string) ?? "A member"), mine,
         may: rules.may(ws.state, me, "view", "update") && (mine || earner) && (x.path !== SQL_PATH || sql), copy: mayKeep && !mine && (x.path !== SQL_PATH || sql),
-        vars: x.vars ?? [],
+        vars: x.vars ?? [], roleNames: ((x.roles ?? []) as string[]).map((r) => this.roleName(ws, r)), // a custom role by its name (review C.1.22)
       };
     }).filter((v): v is Json => v !== null).sort((a, b) => Number(b.mine) - Number(a.mine) || (a.name as string).localeCompare(b.name));
   }
@@ -3686,7 +3676,7 @@ export class Engine {
     const { tables } = await this.exportTables(hex, today);
     return {
       bytes: this.tablesFile(tables), made: Date.now(),
-      tables: tables.map((t) => ({ name: t.name, about: TABLE_ABOUT[t.name] ?? "", columns: t.columns.map((c) => ({ name: c, type: TABLE_TYPES[c] ?? "text", about: columnAbout(t.name, c), samples: samples(t, c) })) })),
+      tables: tables.map((t) => { const spec = specOf(t.name)!; return { name: t.name, about: spec.about, columns: spec.columns.map((c) => ({ name: c.name, type: c.type, about: c.about, samples: samples(t, c.name) })) }; }),
       snippets: this.snippetsOf(ws), console: rules.may(ws.state, this.userHex, "console", "create"),
     };
   }
@@ -3735,13 +3725,14 @@ export class Engine {
     const b = await this.budget(hex, today);
     const groupName = new Map((b.groups as Json[]).map((g) => [g.id as string, g.name as string]));
     const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
-    const accounts = (await this.accounts(hex)).map((a) => [a.name, a.type, a.currency, a.minor, a.opening, a.opened, a.closed ? 1 : 0, a.balance, "Home", a.id]);
-    for (const a of await this.memberAccounts(hex)) accounts.push([a.name, "member", a.currency, minorUnits(a.currency as string), null, a.opened, a.closed ? 1 : 0, null, a.ownerName ?? "A member", a.id]);
+    type Row = Record<string, ExportCell>; // keyed by the schema's columns (review C.3.1)
+    const accounts: Row[] = (await this.accounts(hex)).map((a) => ({ name: a.name, type: a.type, currency: a.currency, minor: a.minor, opening: a.opening, opened: a.opened, closed: a.closed ? 1 : 0, balance: a.balance, whose: "Home", id: a.id }));
+    for (const a of await this.memberAccounts(hex)) accounts.push({ name: a.name, type: "member", currency: a.currency, minor: minorUnits(a.currency as string), opened: a.opened, closed: a.closed ? 1 : 0, whose: a.ownerName ?? "A member", id: a.id });
     const creators = new Map(ENTRY_TYPES.map((t) => [t, ws.creators(t)]));
-    const entries: ExportCell[][] = [];
-    const tags: ExportCell[][] = [];
+    const entries: Row[] = [];
+    const tags: Row[] = [];
     const template: ExportCell[][] = [];
-    const main = (b.main as string | undefined) ?? (ws.entity("workspace", ws.id)?.fields.currency as string | undefined);
+    const main = (b.main as string | undefined) ?? (ws.record()?.currency as string | undefined);
     const live = ws.liveEntries().sort((x, y) => (x.fields.date as string).localeCompare(y.fields.date as string));
     for (const e of live) {
       const x = e.fields;
@@ -3750,55 +3741,51 @@ export class Engine {
       const other = e.type === "transfer" ? acct(x.to as Bytes) : e.type === "emi" ? acct(x.loan as Bytes) : null;
       const head = x.head ? heads.get(wire.hex(x.head as Bytes)) : undefined;
       const otherAmount = e.type === "transfer" ? ((x.amount_to as number) || (x.amount as number)) : e.type === "emi" ? (x.principal as number) : null;
-      entries.push([
-        e.type, x.date as string, one?.name ?? "", x.amount as number, one?.currency ?? "", one?.minor ?? 2,
-        other?.name ?? null, other && otherAmount !== null ? otherAmount : null, other?.currency ?? null,
-        (head?.name as string) ?? null, head && x.amount_head ? (x.amount_head as number) : null, (head?.currency as string) ?? null,
-        x.amount_main ? (x.amount_main as number) : null, x.amount_main ? (main ?? null) : null, (x.kind as string) ?? null, (x.note as string) ?? "",
-        ((x.tags ?? []) as string[]).join(";"), nameOf(creators.get(e.type)?.get(id) ? wire.hex(creators.get(e.type)!.get(id)!.author) : null), id,
-      ]);
-      for (const t of (x.tags ?? []) as string[]) tags.push([id, t]);
+      entries.push({
+        kind: e.type, date: x.date as string, account: one?.name ?? "", amount: x.amount as number, currency: one?.currency ?? "", minor: one?.minor ?? 2,
+        other_account: other?.name ?? null, other_amount: other && otherAmount !== null ? otherAmount : null, other_currency: other?.currency ?? null,
+        head: (head?.name as string) ?? null, head_amount: head && x.amount_head ? (x.amount_head as number) : null, head_currency: (head?.currency as string) ?? null,
+        main_amount: x.amount_main ? (x.amount_main as number) : null, main_currency: x.amount_main ? (main ?? null) : null, income_kind: (x.kind as string) ?? null, note: (x.note as string) ?? "",
+        tags: ((x.tags ?? []) as string[]).join(";"), recorded_by: nameOf(creators.get(e.type)?.get(id) ? wire.hex(creators.get(e.type)!.get(id)!.author) : null), id,
+      });
+      for (const t of (x.tags ?? []) as string[]) tags.push({ entry_id: id, tag: t });
       // Import's own template (3b): signed as the account saw it, a transfer as its two rows.
       const row = (a: typeof one, n: number) => template.push([x.date as string, decimal(n, a?.minor ?? 2), (x.note as string) ?? "", e.type, (head?.name as string) ?? "", a?.name ?? "", ((x.tags ?? []) as string[]).join(";")]);
       if (e.type === "spend") row(one, -(x.amount as number));
       else if (e.type === "refund" || e.type === "income") row(one, x.amount as number);
       else if (e.type === "transfer") { row(one, -(x.amount as number)); row(other, otherAmount!); }
     }
-    const groups = (b.groups as Json[]).map((g) => [g.name, g.id]);
-    const headRows = (b.heads as Json[]).map((h) => [groupName.get(h.group) ?? "", h.name, h.kind, h.currency, h.minor, h.stopped ? 1 : 0, h.id]);
-    const day = monthDayOf(this.wsFields(ws, this.modelsIn(ws)));
+    const groups: Row[] = (b.groups as Json[]).map((g) => ({ name: g.name, id: g.id }));
+    const headRows: Row[] = (b.heads as Json[]).map((h) => ({ group: groupName.get(h.group) ?? "", name: h.name, kind: h.kind, currency: h.currency, minor: h.minor, stopped: h.stopped ? 1 : 0, id: h.id }));
+    const day = monthDays(ws.record());
     const now = monthName(monthStart(today, day), day);
     const a = await this.analytics(hex, `${addMonths(now, -119)}..${now}`, today); // ten years, the most a range holds
-    const months: ExportCell[][] = [];
+    const months: Row[] = [];
     for (const h of a.heads as Json[]) {
       (a.months as string[]).forEach((m, i) => {
         const c = h.cells[i] as { got: number; spent: number; left: number } | null;
-        if (c) months.push([m, groupName.get(h.group) ?? "", h.name, h.currency, h.minor, c.got, c.spent, c.left, h.id]);
+        if (c) months.push({ month: m, group: groupName.get(h.group) ?? "", head: h.name, currency: h.currency, minor: h.minor, got: c.got, spent: c.spent, left: c.left, head_id: h.id });
       });
     }
-    const people = members.map((m) => [m.name ?? "", m.roleName ?? m.role, m.userId]);
+    const people: Row[] = members.map((m) => ({ name: m.name ?? "", role: m.roleName ?? m.role, id: m.userId }));
     const seen = new Set((await this.views(hex)).map((v) => v.id as string));
     const changes = ws.history()
       .filter((c) => c.entity_type !== "view" || seen.has(wire.hex(c.entity_id)))
-      .map((c) => [new Date(c.client_time).toISOString(), nameOf(wire.hex(c.author)), c.entity_type, c.action, wire.hex(c.entity_id)]);
+      .map((c): Row => ({ at: new Date(c.client_time).toISOString(), who: nameOf(wire.hex(c.author)), kind: c.entity_type, action: c.action, record_id: wire.hex(c.entity_id) }));
     const used = new Set<string>();
-    const take = (rows: ExportCell[][], at: number[]) => { for (const r of rows) for (const i of at) if (typeof r[i] === "string" && r[i]) used.add(r[i] as string); };
-    take(entries, [4, 8, 11, 13]);
-    take(accounts, [2]);
-    take(headRows, [3]);
+    const take = (table: string, rows: Row[]) => { // every currency column: currency, or ending _currency
+      const at = specOf(table)!.columns.map((c) => c.name).filter((c) => c === "currency" || c.endsWith("_currency"));
+      for (const r of rows) for (const k of at) if (typeof r[k] === "string" && r[k]) used.add(r[k] as string);
+    };
+    take("entries", entries);
+    take("accounts", accounts);
+    take("heads", headRows);
     if (main) used.add(main);
-    const currencies = [...used].sort().map((c) => [c, minorUnits(c)]);
+    const currencies = [...used].sort().map((c): Row => ({ currency: c, minor: minorUnits(c) }));
     return {
       tables: [
-        { name: "entries", columns: ["kind", "date", "account", "amount", "currency", "minor", "other_account", "other_amount", "other_currency", "head", "head_amount", "head_currency", "main_amount", "main_currency", "income_kind", "note", "tags", "recorded_by", "id"], rows: entries },
-        { name: "accounts", columns: ["name", "type", "currency", "minor", "opening", "opened", "closed", "balance", "whose", "id"], rows: accounts },
-        { name: "heads", columns: ["group", "name", "kind", "currency", "minor", "stopped", "id"], rows: headRows },
-        { name: "months", columns: ["month", "group", "head", "currency", "minor", "got", "spent", "left", "head_id"], rows: months },
-        { name: "groups", columns: ["name", "id"], rows: groups },
-        { name: "entry_tags", columns: ["entry_id", "tag"], rows: tags },
-        { name: "members", columns: ["name", "role", "id"], rows: people },
-        { name: "currencies", columns: ["currency", "minor"], rows: currencies },
-        { name: "changes", columns: ["at", "who", "kind", "action", "record_id"], rows: changes }, // 9b
+        tableOf("entries", entries), tableOf("accounts", accounts), tableOf("heads", headRows), tableOf("months", months), tableOf("groups", groups),
+        tableOf("entry_tags", tags), tableOf("members", people), tableOf("currencies", currencies), tableOf("changes", changes), // 9b
       ],
       template: { name: "import", columns: ["date", "amount", "note", "kind", "head", "account", "tags"], rows: template },
     };
@@ -3820,7 +3807,7 @@ export class Engine {
         seq: c.seq, at: new Date(c.client_time).toISOString(), by: wire.hex(c.author), by_name: names.get(wire.hex(c.author)) ?? null,
         type: c.entity_type, id: wire.hex(c.entity_id), action: c.action, fields: c.payload ? jsonOut(wire.decode(c.payload)) : {},
       }));
-    const w = ws.entity("workspace", ws.id)?.fields;
+    const w = ws.record();
     return { ironbank: 1, rules: RULES_VERSION, made: today, workspace: { id: hex, name: (w?.name as string) ?? "Personal", kind: ws.state.kind }, records, history };
   }
 
@@ -3828,7 +3815,7 @@ export class Engine {
   // (5c) where you may; it's made either way.
   async exportData(hex: string, kind: "csv" | "json" | "db", today = localDay()): Promise<{ name: string; type: string; bytes: Uint8Array }> {
     const ws = await this.open(hex);
-    const name = (ws.entity("workspace", ws.id)?.fields.name as string | undefined) ?? "Personal";
+    const name = (ws.record()?.name as string | undefined) ?? "Personal";
     let out: { name: string; type: string; bytes: Uint8Array };
     if (kind === "json") {
       out = { name: fileName(name, today, "json"), type: "application/json", bytes: new TextEncoder().encode(JSON.stringify(await this.exportJson(hex, today), null, 1)) };
@@ -3870,7 +3857,7 @@ export class Engine {
     if (!ps) return;
     const p = await this.open(ps);
     // Only each workspace's latest is read, so it replaces the one before: the list stays small (review C.4.13).
-    const mine = ((p.entity("workspace", p.id)?.fields.my_exports ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, ws.id)).slice(-399);
+    const mine = ((p.record()?.my_exports ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, ws.id)).slice(1 - MY_EXPORTS_MAX);
     await this.write(ps, "workspace", p.id, p.existing("workspace", p.id).exists ? "update" : "create", { my_exports: [...mine, { workspace: ws.id, kind, day: today }] });
   }
 
@@ -3886,13 +3873,13 @@ export class Engine {
     const xs = ws.entities("export").map((x) => x.fields).sort((a, c) => (a.day as string).localeCompare(c.day as string));
     const last = xs.at(-1);
     const ps = this.personalHex();
-    const p = ps ? (await this.open(ps)).entity("workspace", wire.fromHex(ps))?.fields : undefined;
+    const p = ps ? (await this.open(ps)).record() : undefined;
     const mineFor = (list: unknown) => ((list ?? []) as wire.Fields[]).filter((x) => wire.equal(x.workspace as Bytes, ws.id));
     const remind = mineFor(p?.export_remind)[0];
     const myAuto = mineFor(p?.my_auto_export)[0];
-    const auto = ws.entity("workspace", ws.id)?.fields.auto_export as wire.Fields | undefined;
+    const auto = ws.record()?.auto_export as wire.Fields | undefined;
     const home = ws.state.kind === "household";
-    const start = monthStart(today, monthDays(ws.entity("workspace", ws.id)?.fields));
+    const start = monthStart(today, monthDays(ws.record()));
     const first = (ws.db.selectValue("select min(client_time) from changes") as number | undefined) ?? Date.now();
     return {
       last: last ? { day: last.day, kind: last.kind, by: wire.hex(last.made_by as Bytes), byName: wire.hex(last.made_by as Bytes) === this.userHex ? "you" : ((ws.entity("profile", last.made_by as Bytes)?.fields.name as string) ?? "a member") } : null,
@@ -3903,11 +3890,19 @@ export class Engine {
       auto: auto ? { every: auto.every, to: auto.to } : { every: "off", to: "download" },
       myAuto: myAuto ? { every: myAuto.every, to: myAuto.to } : { every: "off", to: "download" },
       mayAuto: rules.may(ws.state, this.userHex, "workspace", "update"),
-      backedUp: !!(await this.stickers(hex, today)).backedUp,
-      // This month's reminder came: the workspace was there on its first day, and it isn't done, off or snoozed past now.
-      due: (!home || rules.isEarner(ws.state, this.userHex)) && !xs.some((x) => (x.day as string) >= start) && remind?.off !== true
-        && !((p?.remind_off ?? []) as string[]).includes("export") && localDay(new Date(first)) <= start && (((remind?.until as number | undefined) ?? 0) <= Date.now()),
+      backedUp: (await this.stickersOn()) && exportedSince(ws, start, today), // the sticker, without working out the rest (review C.1.22)
+      // This month's reminder came: it's sent for this workspace, which was there on the month's first day, and it isn't
+      // done or snoozed past now. The reminder's own test, so the two agree (review C.2.7).
+      due: this.exportReminded(ws, remind?.off === true || ((p?.remind_off ?? []) as string[]).includes("export")) && !exportedSince(ws, start)
+        && localDay(new Date(first)) <= start && (((remind?.until as number | undefined) ?? 0) <= Date.now()),
     };
+  }
+
+  // Whether the month's export reminder is sent to you for this workspace: there's something to back up, you're an earner
+  // there (or it's yours), and it isn't off (12a, 8a). Backups' "due" and the reminders both ask this (review C.2.7).
+  private exportReminded(ws: Workspace, off: boolean): boolean {
+    if (off || (ws.state.kind === "household" && !rules.isEarner(ws.state, this.userHex))) return false;
+    return ws.entities("account").length > 0 || ws.entities("head").length > 0;
   }
 
   // Snooze this workspace's reminder until a time (ms), turn it off ("off"), or back on (null): yours, on every device (7a).
@@ -3917,7 +3912,7 @@ export class Engine {
     if (!ps) throw new Error("no personal workspace");
     const p = await this.open(ps);
     const id = wire.fromHex(hex);
-    const rest = ((p.entity("workspace", p.id)?.fields.export_remind ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, id));
+    const rest = ((p.record()?.export_remind ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, id));
     const next = v === null ? rest : [...rest, v === "off" ? { workspace: id, off: true } : { workspace: id, until: v }];
     await this.write(ps, "workspace", p.id, p.existing("workspace", p.id).exists ? "update" : "create", { export_remind: next });
   }
@@ -3933,7 +3928,7 @@ export class Engine {
     if (!ps) throw new Error("no personal workspace");
     const p = await this.open(ps);
     const id = wire.fromHex(hex);
-    const rest = ((p.entity("workspace", p.id)?.fields.my_auto_export ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, id));
+    const rest = ((p.record()?.my_auto_export ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, id));
     await this.write(ps, "workspace", p.id, p.existing("workspace", p.id).exists ? "update" : "create", { my_auto_export: [...rest, { workspace: id, every: v.every, to: v.to }] });
   }
 
@@ -3946,7 +3941,7 @@ export class Engine {
     const ws = await this.open(hex);
     const all = this.modelsIn(ws);
     const w0 = this.wsFields(ws, all);
-    const day = monthDayOf(w0);
+    const day = monthDays(w0);
     const now = monthStart(today, day);
     let [from, live, planned, v]: [string, Model[], Model[] | null, Json | null] = [now, all, null, null];
     if (draft) {
@@ -4099,7 +4094,7 @@ export class Engine {
       for (const h of list) want.set(h.id, cut.get(h.id) ?? 0);
     }
     const month = b.month.nextStart as string;
-    const draft = await this.startDraft(hex, month, (s.name as string).slice(0, 60), today);
+    const draft = await this.startDraft(hex, month, clip(s.name as string, NAME_MAX), today);
     for (const [hid, n] of want) {
       const h = heads.find((x) => x.id === hid);
       if (!h) continue;
@@ -4142,7 +4137,7 @@ export class Engine {
   // of them (3a); a closed one's are left for a head to be picked. A close that isn't at zero once its month has started
   // doesn't happen (5): the head goes on.
   private allMonths(ws: Workspace, today: string, ahead = false, models = this.modelsIn(ws), until?: string): Map<string, { fields: wire.Fields; months: Month[]; stop: Json | null }> {
-    const day = monthDayOf(this.wsFields(ws, models));
+    const day = monthDays(ws.record());
     const now = monthStart(today, day);
     const flows = this.headFlows(ws);
     const heads = new Map(ws.entities("head").map((e) => [wire.hex(e.id), headWithModels(e.fields, wire.hex(e.id), models)]));
@@ -4179,7 +4174,7 @@ export class Engine {
     const live = ws.liveEntries();
     const models = this.modelsIn(ws);
     const w = this.wsFields(ws, models);
-    const day = monthDayOf(w);
+    const day = monthDays(w);
     const flows = this.headFlows(ws);
     const thisMonth = monthStart(today, day);
     const answered = this.draftAnswers(ws);
@@ -4317,7 +4312,7 @@ export class Engine {
     const w = this.wsFields(home);
     const own = home.entities("head").some((x) => ((x.fields.shares ?? []) as unknown[]).length);
     const ratio = (w.ratio ?? []) as wire.Fields[];
-    const end = nextStart(monthStart(today, monthDayOf(w)), monthDayOf(w));
+    const end = nextStart(monthStart(today, monthDays(w)), monthDays(w));
     const now = ratio.findLast((r) => (r.from as string) < end) ?? ratio[0];
     // No ratio: the first member has it all, as partsFor() writes the shares (review C.2.11), not you.
     if (!own) out.part = now ? (((now.shares as wire.Fields[]).find((x) => wire.hex(x.member as Bytes) === this.userHex)?.part as number) ?? 0) : firstMember(home) === this.userHex ? SHARES : 0;
@@ -4395,7 +4390,7 @@ export class Engine {
     const w = this.wsFields(ws, models);
     const heads = this.modelHeads(ws, models).filter((x) => x.fields.kind !== HOME_KIND);
     if (!heads.length) return null;
-    const day = monthDayOf(w);
+    const day = monthDays(w);
     const same = (list: string[]) => list.length === members.length && list.every((m) => members.includes(m));
     const ratio = (w.ratio ?? []) as wire.Fields[];
     const now = ratio.length ? sharesOut(ratio.at(-1)!.shares as wire.Fields[]) : [{ member: firstMember(ws), part: SHARES }];
@@ -4471,7 +4466,7 @@ export class Engine {
   // keep: which entries to make rows of, judged on their fields first, so a month's rows don't cost the head's (review C.4.4).
   private async headRows(hex: string, headId: string, today: string, keep: (type: string, x: wire.Fields) => boolean = () => true): Promise<Json[]> {
     const ws = await this.open(hex);
-    const countsIn = this.countsIn(ws, await this.budget(hex, today), monthDayOf(this.wsFields(ws)));
+    const countsIn = this.countsIn(ws, await this.budget(hex, today), monthDays(ws.record()));
     const rows = [...ws.liveEntries(), ...ws.entities("move").map((m) => ({ type: "move", ...m }))]
       .filter((e) => keep(e.type, e.fields))
       .flatMap((e): Json[] => headEffects(e.type, e.fields).filter(([h]) => countsIn(wire.hex(h), e.fields.date as string) === headId).map(([h, n]) => ({
@@ -4500,7 +4495,7 @@ export class Engine {
   // and search the rows. ponytail: every row at once; page here if logs grow past a few thousand rows.
   async log(hex: string, today = localDay()): Promise<Json> {
     const ws = await this.open(hex);
-    const day = monthDayOf(ws.entity("workspace", ws.id)?.fields);
+    const day = monthDays(ws.record());
     const now = new Map<string, wire.Fields>(); // entity key -> its fields so far
     const made = new Map<string, { by: string; at: number }>(); // entity key -> who added it, and when
     const gone = new Set<string>();
@@ -4936,8 +4931,6 @@ const DEBT_TYPES = ["debt", "settle"]; // version 16
 const HISTORY_SKIP = ["minor", "import", "join", "household", "entry", "recorded_by", "batch", "transfer", "rule", "rule_due", "tz", "follows"];
 const DEBT_PEOPLE = ["paid_by", "paid_for", "paid_to"];
 const HISTORY_AMOUNTS = ["amount", "amount_to", "amount_head", "amount_main", "principal", "target", "opening", "refill_to"];
-// A workspace's month day: 1 until one is set.
-const monthDayOf = (w: wire.Fields | undefined): Day => monthDays(w);
 // What a draft or model holds for a head's money, without its note or answer.
 // A member's name in a pushed alert: cut at its first punctuation and quoted, so it can't pass for the app's own words (review A.15).
 const alertName = (name: unknown): string => {
@@ -4956,7 +4949,7 @@ const entryInMain = (type: string, x: wire.Fields, cur: string, main: string | n
 const stopOf = (p: wire.Fields): wire.Fields | null => ((p.stop as wire.Fields | undefined)?.how ? (p.stop as wire.Fields) : null);
 // Whether a draft changes a head: its plan, an answer to a question, or a stop (review A.2).
 const headChanged = (was: wire.Fields, plan: wire.Fields, own: wire.Fields, wasStop: wire.Fields | null): boolean =>
-  !samePlan(was, plan) || !!(own.answer as wire.Fields | undefined)?.choice || JSON.stringify(stopOf(own)) !== JSON.stringify(wasStop);
+  !samePlan(was, plan) || !!(own.answer as wire.Fields | undefined)?.choice || !wire.same(stopOf(own) as wire.Value, wasStop as wire.Value);
 // Expected income and the ratio a draft is compared with: what's live for its month, or another draft's where it has them.
 const draftTotals = (w: wire.Fields, month: string, day: Day, other: wire.Fields | null): { expected: wire.Value | null; ratio: wire.Value | undefined } => {
   const live = { expected: (((w.expected ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= month)?.amount as number | undefined) ?? null, ratio: ((w.ratio ?? []) as wire.Fields[]).findLast((x) => (x.from as string) < nextStart(month, day))?.shares };
@@ -4995,3 +4988,7 @@ function entryType(type: string): string {
   if (!ENTRY_TYPES.includes(type)) throw new Error("not an entry");
   return type;
 }
+
+// Whether the workspace was exported since a day (and up to another): the reminder, Backups and the sticker (review C.2.7).
+const exportedSince = (ws: Workspace, start: string, until = "9999"): boolean =>
+  ws.entities("export").some((x) => (x.fields.day as string) >= start && (x.fields.day as string) <= until);

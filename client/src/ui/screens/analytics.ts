@@ -3,7 +3,7 @@
 import { html, nothing, svg, type TemplateResult } from "lit";
 import { may } from "./entries.ts";
 import type { App } from "../app.ts";
-import { call, error, type Json, sentence } from "../util.ts";
+import { call, error, type Json, loadKeyed, sentence } from "../util.ts";
 import { localDay, monthOf, monthWord } from "../words.ts";
 import { currencySymbol, formatAmount } from "../../money.ts";
 import { isMonthly, longTerm, PRESETS, totals, yearsOf, type Row, type Totals } from "../../analytics.ts";
@@ -29,11 +29,7 @@ export function setParam(app: App, k: string, val: string | null): void {
 function load(app: App): Json | undefined {
   const v = app.view;
   const range = params().get("range");
-  const key = `${range}:${app.generation}`;
-  if (v.key !== key) {
-    v.key = key;
-    void call("analytics", app.current, range, localDay()).then((x: Json) => { v.data = x; app.requestUpdate(); }, (e: unknown) => { app.error = sentence(e); app.requestUpdate(); });
-  }
+  loadKeyed(app, v, `${range}`, () => call("analytics", app.current, range, localDay()), (x: Json) => { v.data = x; });
   return v.data;
 }
 

@@ -1,7 +1,7 @@
 // What the screens share: calling the engine, a few per-device conveniences, and wording helpers.
 import { html, nothing, type TemplateResult } from "lit";
 import { ironbank } from "../ironbank.ts";
-import { day, type Json } from "./words.ts";
+import { day, sentence, type Json } from "./words.ts";
 
 export type { Json } from "./words.ts";
 export { day, sentence } from "./words.ts";
@@ -12,6 +12,15 @@ export function loadOnce(v: Json, app: { generation: number }, load: () => void)
   if (v.loaded === app.generation) return;
   v.loaded = app.generation;
   load();
+}
+
+// Asks the engine again when the key or the app's generation changes, then redraws with the answer; a failure is the
+// page's error, unless quiet. The screens' "load when the key changes" (review C.1.6).
+export function loadKeyed<T>(app: { generation: number; error?: string | null; requestUpdate(): void }, v: Json, key: string, load: () => Promise<T>, put: (x: T) => void, quiet = false): void {
+  const k = `${key}:${app.generation}`;
+  if (v.key === k) return;
+  v.key = k;
+  void load().then((x) => { put(x); app.requestUpdate(); }, (e: unknown) => { if (!quiet) { app.error = sentence(e); app.requestUpdate(); } });
 }
 
 // Saved per device, for convenience only: the app works without them (private windows, cleared storage).

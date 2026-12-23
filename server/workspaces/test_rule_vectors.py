@@ -21,6 +21,9 @@ def decoded(entry):
 
 @override_settings(SQL_CONSOLE=True)  # the shared rules; an install without the console also refuses snippets
 class RuleVectorTests(TestCase):
+    def test_derived_scopes_match(self):
+        self.assertEqual({t: list(x) for t, x in projection.DERIVED.items()}, RULES["derived_scopes"])
+
     def test_role_presets_match(self):
         self.assertEqual({r: sorted(s) for r, s in projection.ROLE_PRESETS.items()}, RULES["role_presets"])
 

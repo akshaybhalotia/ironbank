@@ -5,6 +5,7 @@ import { call, error, type Json, loadOnce, sentence } from "../util.ts";
 import { isoDay } from "../words.ts";
 import { formatAmount, parseAmount, typedAmount } from "../../money.ts";
 import { localDay } from "../../months.ts";
+import { EMI_RULE_KEYS, EVERY_MAX } from "../../repeat.ts";
 import { historyLink } from "./history.ts";
 
 export type Repeat = { on: boolean; every: string; unit: string; lastDay: boolean; weekends: string; ask: boolean };
@@ -48,10 +49,10 @@ export function repeatRows(app: App, r: Repeat, date: string, opts: { emi?: bool
 // Saves the entry as a rule's first, when Repeats is on.
 export async function saveRepeating(app: App, kind: string, fields: Json, r: Repeat): Promise<void> {
   const every = Number(r.every);
-  if (kind !== "emi" && !(Number.isInteger(every) && every >= 1 && every <= 999)) throw new Error("Repeat every 1 to 999 days, weeks, months or years");
+  if (kind !== "emi" && !(Number.isInteger(every) && every >= 1 && every <= EVERY_MAX)) throw new Error(`Repeat every 1 to ${EVERY_MAX} days, weeks, months or years`);
   const { date: _d, due: _due, ...entry } = fields;
   const monthEnd = (() => { const d = new Date(`${fields.date}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + 1); return d.getUTCDate() === 1; })();
-  const keep = kind === "emi" ? Object.fromEntries(Object.entries(entry).filter(([k]) => ["loan", "account", "head", "whose", "note"].includes(k))) : entry;
+  const keep = kind === "emi" ? Object.fromEntries(Object.entries(entry).filter(([k]) => EMI_RULE_KEYS.includes(k))) : entry;
   await call("addRule", app.current, { kind, entry: keep, every, unit: r.unit, last_day: r.lastDay && monthEnd && (r.unit === "m" || r.unit === "y"), weekends: r.weekends, ask: r.ask, first: fields });
 }
 

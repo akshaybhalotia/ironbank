@@ -1,7 +1,7 @@
 // Content rules (rule 4): each change judged by the rules version it carries.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { GROUP_COLOURS, HOME_KIND, RULES_VERSION, contentProblem, effects, emiInterest, foldHoldings, headEffects, heldEffects, type Context, type Existing } from "../src/content.ts";
+import { GROUP_COLOURS, HOME_KIND, PLAN_EMPTY, PLAN_KEYS, PLAN_NONE, RULES_VERSION, contentProblem, effects, emiInterest, foldHoldings, headEffects, heldEffects, type Context, type Existing } from "../src/content.ts";
 import type { Fields } from "../src/wire.ts";
 import { GROUPS as COLOUR_NAMES } from "../src/ui/colours.ts";
 
@@ -1318,4 +1318,10 @@ test("version 26: a saved query's variables, and SQL snippets", () => {
   assert.equal(v3("snippet", "create", { ...s, sql: "" }, none, as(ME)), "bad_field");
   assert.equal(v3("snippet", "update", { sql: "kind = 'refund'" }, whole(s), as(PARTNER)), null, "anyone with the console changes one");
   assert.equal(v3("snippet", "create", s, none, as(ME), 25), "unknown_entity_type");
+});
+
+test("a plan's values come from the content rules' PLAN, each with an empty value (review C.2.4)", () => {
+  assert.deepEqual(PLAN_KEYS, ["amount", "every", "target", "by", "shares", "amount_main", "paused"]);
+  assert.deepEqual(Object.keys(PLAN_EMPTY), PLAN_KEYS);
+  assert.ok(Object.keys(PLAN_NONE).filter((k) => k !== "refill").every((k) => PLAN_KEYS.includes(k)));
 });

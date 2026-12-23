@@ -189,17 +189,10 @@ def _store_wrapped_keys(workspace: Workspace, state: projection.State, wrapped_k
     WrappedKey.objects.bulk_create(new.values())
 
 
-def _entity_type(body: bytes):
-    try:
-        return wire.decode(body).get("entity_type")
-    except wire.WireError, AttributeError:
-        return None  # left to check_change
-
-
-def _check_rules_version(envelope: bytes):
+def _check_rules_version(env):
     """protocol.md, Rules versions: too old to write, or newer than any app this server serves (which would stop
-    every device for good)."""
-    rules = wire.decode(envelope).get("rules")
+    every device for good). Takes the decoded envelope: a change is decoded once here (review C.1.24)."""
+    rules = env.get("rules") if isinstance(env, dict) else None
     if isinstance(rules, int) and rules < settings.MIN_RULES_VERSION:
         raise projection.Invalid("rules_too_old", "this app is too old to write here; update it")
     if isinstance(rules, int) and rules > settings.MAX_RULES_VERSION:
@@ -219,7 +212,7 @@ def _check_keys_complete(state: projection.State, wrapped_keys, joined: set, rot
 def check_queued(workspace: Workspace, state: projection.State, e: Incoming) -> projection.Change:
     """Check a change to be released later as if it were appended now. It's checked again at release. `state` is
     current_state(workspace), worked out once for the whole batch."""
-    _check_rules_version(e.body)
+    _check_rules_version(wire.decode(e.body))
     return projection.check_change(
         state, e.body, e.nonce or b"", e.ciphertext or b"", e.signature, workspace.last_seq + 1, lambda _: 0, queued=True
     )
@@ -287,17 +280,20 @@ def append(
             row = LogEntry(workspace=workspace, seq=seq, kind=e.kind, body=e.body, signature=e.signature)
             try:
                 if e.kind == LogEntry.CONTROL:
-                    kind = wire.decode(e.body).get("type")
+                    body = wire.decode(e.body)
+                    kind = body.get("type")
                     # A due rotation only protects, and earners' devices make it unasked. Judged here, under the lock.
                     sensitive = isinstance(kind, str) and kind in SENSITIVE_CONTROL  # any other type is refused below
                     if not reauthed and sensitive and not (kind == "rotate" and state.rotation_due):
                         raise ReauthRequired()
                     state = projection.apply_control(state, e.body, e.signature, seq)
-                    bodies.append(wire.decode(e.body))
+                    bodies.append(body)
                     row.author = uuid.UUID(bytes=bodies[-1]["signer"])
                 elif e.kind == LogEntry.CHANGE:
-                    _check_rules_version(e.body)
-                    if not settings.SQL_CONSOLE and _entity_type(e.body) == "snippet":  # off: no snippets either (review C.3.6)
+                    env = wire.decode(e.body)
+                    _check_rules_version(env)
+                    snippet = isinstance(env, dict) and env.get("entity_type") == "snippet"
+                    if not settings.SQL_CONSOLE and snippet:  # off: no snippets either (review C.3.6)
                         raise Rejected(i, "the SQL console is off on this server", "not_allowed")
                     change = projection.check_change(
                         state,

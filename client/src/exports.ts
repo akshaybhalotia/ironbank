@@ -76,25 +76,72 @@ export function zip(files: { name: string; data: Uint8Array }[], day: string): U
   return out;
 }
 
-// The database copy's tables, and the SQL console's (part 4, 1a): plain columns, amounts in minor units with their currency.
-export const TABLE_TYPES: Record<string, string> = {
-  amount: "integer", other_amount: "integer", head_amount: "integer", main_amount: "integer", opening: "integer", balance: "integer",
-  got: "integer", spent: "integer", left: "integer", closed: "integer", stopped: "integer", minor: "integer",
-};
-export function createSql(t: Table): string {
-  return `create table "${t.name}" (${t.columns.map((c) => `"${c}" ${TABLE_TYPES[c] ?? "text"}`).join(", ")})`;
+// Console schema 1 (protocol.md): the tables a CSV export, a database copy and the SQL console hold, with each column's
+// type, the column naming an amount's currency, and its words. Saved queries run on it: a rename is schema 2 (review C.3.1).
+export const SCHEMA_VERSION = 1;
+export type Column = { name: string; type: "integer" | "text"; currency?: string; about: string };
+export type TableSpec = { name: string; about: string; columns: Column[] };
+
+const AMOUNT = "Whole minor units: 123450 in INR (minor 2) is ₹1,234.50. Divide by 10 to the power of minor";
+const CODE = "Three letters, as INR";
+const txt = (name: string, about: string): Column => ({ name, type: "text", about });
+const int = (name: string, about: string): Column => ({ name, type: "integer", about });
+const money = (name: string, currency: string, about = AMOUNT): Column => ({ name, type: "integer", currency, about });
+const minor = int("minor", "Places after the point: 2 for INR, 0 for JPY");
+
+export const SCHEMA: TableSpec[] = [
+  { name: "entries", about: "Every spend, refund, transfer, income, EMI and correction, and your copies of a household's entries with your accounts (moved), one row each", columns: [
+    txt("kind", "spend, refund, transfer, income, emi, correction or moved"), txt("date", "YYYY-MM-DD"), txt("account", "The account's name"),
+    money("amount", "currency"), txt("currency", CODE), minor, txt("other_account", "A transfer's other account, or the loan an EMI pays"),
+    money("other_amount", "other_currency", `The other side's, in its currency. ${AMOUNT}`), txt("other_currency", CODE), txt("head", "The budget head's name"),
+    money("head_amount", "head_currency", `In the budget head's currency. ${AMOUNT}`), txt("head_currency", CODE),
+    money("main_amount", "main_currency", `In the main currency, where the entry has one. ${AMOUNT}`), txt("main_currency", CODE),
+    txt("income_kind", "For income: salary, interest, gain or other"), txt("note", "As typed"), txt("tags", "Joined with ;"), txt("recorded_by", "Who added it"),
+    txt("id", "Its ID, to join on"),
+  ] },
+  { name: "accounts", about: "Your accounts, and the ones members let this household use", columns: [
+    txt("name", "Its name"), txt("type", "savings, current, card, cash, wallet, deposit, pf, mf, own, a loan's kind, or member"), txt("currency", CODE), minor,
+    money("opening", "currency"), txt("opened", "YYYY-MM-DD"), int("closed", "1 if closed"), money("balance", "currency"),
+    txt("whose", "Home, or the member whose account it is"), txt("id", "Its ID, to join on"),
+  ] },
+  { name: "heads", about: "Budget heads, by group", columns: [
+    txt("group", "The group's name"), txt("name", "Its name"), txt("kind", "monthly, yearly, years or target"), txt("currency", CODE), minor,
+    int("stopped", "1 if stopped"), txt("id", "Its ID, to join on"),
+  ] },
+  { name: "months", about: "Each budget head's months: what it got, spent and had left", columns: [
+    txt("month", "YYYY-MM, the budget month"), txt("group", "The group's name"), txt("head", "The budget head's name"), txt("currency", CODE), minor,
+    money("got", "currency"), money("spent", "currency"), money("left", "currency"), txt("head_id", "The budget head's ID (heads.id)"),
+  ] },
+  { name: "groups", about: "Groups of budget heads", columns: [txt("name", "Its name"), txt("id", "Its ID, to join on")] },
+  { name: "entry_tags", about: "Each entry's tags, one row per tag", columns: [txt("entry_id", "The entry's ID (entries.id)"), txt("tag", "One tag")] },
+  { name: "members", about: "Who's in this workspace, and their role", columns: [txt("name", "Its name"), txt("role", "earner, spender, viewer, or a role's name"), txt("id", "Its ID, to join on")] },
+  { name: "currencies", about: "Each currency here and its minor: the places after the point", columns: [txt("currency", CODE), minor] },
+  { name: "changes", about: "Every change accepted: when, who, to what kind of record", columns: [
+    txt("at", "When, in UTC, as 2026-12-23T10:15:00.000Z"), txt("who", "Who made the change"), txt("kind", "The kind of record changed: spend, head, account…"),
+    txt("action", "create, update, delete or restore"), txt("record_id", "The record's ID"),
+  ] },
+];
+const SPEC = new Map(SCHEMA.map((t) => [t.name, t]));
+export const specOf = (name: string): TableSpec | undefined => SPEC.get(name);
+
+// A schema table from rows keyed by column: a key the schema doesn't name is a mistake, so it throws.
+export function tableOf(name: string, rows: Record<string, Cell>[]): Table {
+  const columns = SPEC.get(name)!.columns.map((c) => c.name);
+  const known = new Set(columns);
+  for (const r of rows) for (const k in r) if (!known.has(k)) throw new Error(`${name} has no column ${k}`);
+  return { name, columns, rows: rows.map((r) => columns.map((c) => r[c] ?? null)) };
 }
 
-// Each amount column and the column naming its currency.
-const AMOUNT_CURRENCY: Record<string, string> = {
-  amount: "currency", opening: "currency", balance: "currency", got: "currency", spent: "currency", left: "currency",
-  other_amount: "other_currency", head_amount: "head_currency", main_amount: "main_currency",
-};
+export function createSql(t: Table): string {
+  const spec = SPEC.get(t.name);
+  return `create table "${t.name}" (${t.columns.map((c) => `"${c}" ${spec?.columns.find((x) => x.name === c)?.type ?? "text"}`).join(", ")})`;
+}
 
 // For spreadsheets (CSV, 3a): amounts as decimals in their currency, and no minor column.
 export function asDecimals(t: Table, minorOf: (currency: string) => number): Table {
   const keep = t.columns.map((c, i) => (c === "minor" ? -1 : i)).filter((i) => i >= 0);
-  const conv = t.columns.map((c) => (AMOUNT_CURRENCY[c] ? t.columns.indexOf(AMOUNT_CURRENCY[c]) : -1));
+  const spec = SPEC.get(t.name)?.columns ?? [];
+  const conv = t.columns.map((c) => { const cur = spec.find((x) => x.name === c)?.currency; return cur ? t.columns.indexOf(cur) : -1; });
   return {
     name: t.name,
     columns: keep.map((i) => t.columns[i]),

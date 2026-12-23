@@ -1,11 +1,14 @@
 // Recurring entries (step 4, part 3): the dates a rule makes. Pure, so every device gives the same answer.
 
 import { addPeriod, plan, type Loan, type Unit } from "./loan.ts";
+import { LOAN_TYPES } from "./limits.ts";
 
 export type Weekends = "keep" | "before" | "after";
 export const WEEKENDS: Weekends[] = ["keep", "before", "after"];
 export const REPEAT_KINDS = ["spend", "income", "transfer", "emi"];
 export const QUEUE_DAYS = 60; // queued this far ahead (16a)
+export const EVERY_MAX = 999; // a rule repeats every 1 to this many units
+export const EMI_RULE_KEYS = ["loan", "account", "head", "whose", "note"]; // what an EMI rule's entry keeps (7b)
 
 // How often: every so many units from the first date; the 29th to 31st fall on a shorter month's last day, and
 // last_day keeps to the month's last day. ends: no date on or after it. An EMI rule follows its loan's schedule instead.
@@ -81,4 +84,21 @@ function offset(t: number, tz: string): number {
   } catch {
     return 0;
   }
+}
+
+// --- what a rule posts (review A.4): the engine and the content rules both use these, so they can't drift apart ---
+
+type Rec = { [key: string]: unknown };
+// A date's one-off, if it has one: a skip, or fields that differ that once.
+export const onceFor = (r: Rec, due: string): Rec | undefined => ((r.once ?? []) as Rec[]).find((o) => o.due === due);
+
+// What a rule would post on a date: its entry, on the day (weekends moved), with that date's one-off.
+export const ruleEntry = <F>(r: Rec, due: string): F => ({ ...(r.entry as Rec), date: shift(due, r.weekends as Weekends), ...((onceFor(r, due)?.fields ?? {}) as Rec) }) as F;
+
+// An EMI rule's loan: an account of a loan's type, not deleted, with terms; null otherwise, or for other kinds.
+export function ruleLoan(r: Rec, account: (id: Uint8Array) => { fields: Rec; deleted: boolean } | null | undefined): Loan | null {
+  if (r.kind !== "emi") return null;
+  const a = account((r.entry as Rec).loan as Uint8Array);
+  if (!a || a.deleted || !LOAN_TYPES.includes(a.fields.type as string) || !(a.fields.terms as unknown[] | undefined)?.length) return null;
+  return a.fields as unknown as Loan;
 }

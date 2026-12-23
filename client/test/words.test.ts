@@ -182,3 +182,14 @@ test("a change that didn't count: a month's leftover, and a change to the worksp
   assert.equal(t("spend", ["amount"]), "An edit to a spend in Home", "other types as before");
 });
 
+
+test("refusals have words for every content type, workspace setting and code (review C.3.5)", async () => {
+  const { CONTENT_TYPES, WORKSPACE_FIELDS } = await import("../src/content.ts");
+  const { readFileSync } = await import("node:fs");
+  for (const t of CONTENT_TYPES) assert.ok(w.worded.type(t), t);
+  for (const k of WORKSPACE_FIELDS) assert.ok(w.worded.setting(k), k);
+  const source = readFileSync(new URL("../src/content.ts", import.meta.url), "utf8");
+  const codes = new Set(source.split("\n").filter((l) => l.includes("return")).flatMap((l) => [...l.matchAll(/(?:return|\?|:) "([a-z]+(?:_[a-z]+)*)"/g)].map((m) => m[1])));
+  assert.ok(codes.size > 30);
+  for (const c of codes) assert.ok(w.worded.code(c), c);
+});

@@ -29,8 +29,8 @@ const queryNow = (): string => {
   p.delete("view");
   return p.toString();
 };
-const whoWords = (x: Json, roles: Json[]): string => x.who === "me" ? "Only you" : x.who === "all" ? "Everyone here"
-  : x.who === "roles" ? (x.roles as string[]).map((r) => roleLabel(roles.find((y) => y.id === r) ?? { preset: true, name: r })).join(", ") : `${(x.members as string[]).length} chosen`;
+const whoWords = (x: Json): string => x.who === "me" ? "Only you" : x.who === "all" ? "Everyone here"
+  : x.who === "roles" ? (x.roles as string[]).map((r, i) => roleLabel({ preset: ["earner", "spender", "viewer"].includes(r), name: x.roleNames?.[i] ?? r })).join(", ") : `${(x.members as string[]).length} chosen`;
 
 // Above a view's page: its name and who sees it, with what you may do; or Save view.
 // What a view can export (9a): its numbers as CSV, and a chart as an SVG picture.
@@ -119,6 +119,6 @@ export function viewList(app: App, item: (href: string, what: string, meta: stri
   const shared = list.filter((x) => !x.mine);
   const kind = (x: Json) => x.path === "/" ? "The Log, filtered" : x.path.startsWith("/analytics/pivot") ? "A pivot" : x.path.startsWith("/analytics/wide") ? "The wide view"
     : x.path.startsWith("/analytics/over") ? "Over and under" : x.path === SQL_PATH ? "A query" : "Trends";
-  return html`${mine.length ? html`<p class="sub-h">Your views</p><div class="group">${mine.map((x) => item(viewHref(x), x.name, `${kind(x)}. ${whoWords(x, [])}`))}</div>` : nothing}
+  return html`${mine.length ? html`<p class="sub-h">Your views</p><div class="group">${mine.map((x) => item(viewHref(x), x.name, `${kind(x)}. ${whoWords(x)}`))}</div>` : nothing}
     ${shared.length ? html`<p class="sub-h">Shared with you</p><div class="group">${shared.map((x) => item(viewHref(x), x.name, `${kind(x)} by ${x.byName}`))}</div>` : nothing}`;
 }

@@ -1,7 +1,7 @@
 // Exports and backups (step 6, part 3): a workspace's whole export, the monthly reminder's snoozes, and Backups.
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
-import { call, deviceWord, error, type Json } from "../util.ts";
+import { call, deviceWord, error, type Json, loadKeyed } from "../util.ts";
 import { localDay, wsName } from "../words.ts";
 import { sticker } from "../stickers.ts";
 import { saveFile } from "../views.ts";
@@ -14,11 +14,7 @@ const when = (ms: number) => new Date(ms).toLocaleString("en-GB", { day: "numeri
 
 function load(app: App): Json | undefined {
   const v = app.view;
-  const key = `${app.current}:${app.generation}`;
-  if (v.key !== key) {
-    v.key = key;
-    void call("exportStatus", app.current, localDay()).then((x: Json) => { v.s = x; app.requestUpdate(); }, () => {});
-  }
+  loadKeyed(app, v, app.current, () => call("exportStatus", app.current, localDay()), (x: Json) => { v.s = x; }, true);
   return v.s;
 }
 

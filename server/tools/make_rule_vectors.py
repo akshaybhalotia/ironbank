@@ -624,6 +624,8 @@ def main():
         "alerted_entry_types": list(projection.ALERTED_ENTRY_TYPES),
         # Each preset role's scopes in full, so the client's and the server's can't drift apart (review C.1.8).
         "role_presets": {role: sorted(scopes) for role, scopes in projection.ROLE_PRESETS.items()},
+        # Records another scope decides, so the client's screens and rules can't drift from the server's (review C.2.1).
+        "derived_scopes": {t: list(x) for t, x in projection.DERIVED.items()},
         "codes": CODES,
         "format": "ironbank rule vectors v1",
         "note": "Bytes are hex. Apply entries in order with seq = index + 1; an invalid entry is ignored and the rest "
