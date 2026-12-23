@@ -25,6 +25,7 @@ import { reconcile } from "./reconcile.ts";
 import { history } from "./history.ts";
 import { repeating, rulePage } from "./repeat.ts";
 import { NAME_MAX } from "../../content.ts";
+import { openPalette, paletteKey } from "../palette.ts";
 
 type Screen = { title: string; key?: string; render: (app: App) => TemplateResult };
 
@@ -79,6 +80,10 @@ const ROUTES: [RegExp, Screen][] = [
 // (design.md, Keyboard).
 // Not while typing or in a sheet.
 export function onKey(app: App, e: KeyboardEvent): void {
+  if ((e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k" && app.status === "ready" && !app.locked && !app.sheet && !asking(app)) {
+    e.preventDefault(); // ⌘K, in fields too; not over a sheet (6a)
+    return openPalette(app);
+  }
   if (app.status !== "ready" || app.sheet || asking(app) || e.metaKey || e.ctrlKey || e.altKey || (e.target as Element).closest("input, textarea, select, [contenteditable]")) return;
   const main = mainFor(app).find(([, s]) => s.key === e.key);
   if (main) app.go(main[0]);
@@ -103,7 +108,8 @@ export function shell(app: App): TemplateResult {
   return html`<div class="shell">
     <aside class="side" aria-label="Screens">
       ${switcher(app, true)}
-      ${asked ? html`<span class="grow"></span>` : html`${mainFor(app).map(([path, s]) => html`<a class="nav" href=${path} aria-current=${isCurrent(path) ?? nothing}>${s.title} <kbd>${s.key}</kbd></a>`)}
+      ${asked ? html`<span class="grow"></span>` : html`<button class="nav find" @click=${() => openPalette(app)}><ib-icon name="search"></ib-icon>Search… <kbd>${paletteKey()}</kbd></button>
+      ${mainFor(app).map(([path, s]) => html`<a class="nav" href=${path} aria-current=${isCurrent(path) ?? nothing}>${s.title} <kbd>${s.key}</kbd></a>`)}
       <span class="grow"></span>
       <a class="nav" href="/notifications" aria-current=${isCurrent("/notifications") ?? nothing}>Notifications${app.unread ? html` <span class="count" aria-label="${app.unread} unread">${app.unread}</span>` : nothing}</a>
       <a class="nav" href="/settings" aria-current=${isCurrent("/settings") ?? nothing}>Settings</a>`}
@@ -111,6 +117,7 @@ export function shell(app: App): TemplateResult {
     </aside>
     <div>
       <header class="topbar">${switcher(app, false)}<span class="end">
+        ${asked ? nothing : html`<button class="badge" aria-label="Search" @click=${() => openPalette(app)}><ib-icon name="search"></ib-icon></button>`}
         <a class="badge bell" href="/notifications" aria-label=${app.unread ? `Notifications, ${app.unread} unread` : "Notifications"}><ib-icon name="bell"></ib-icon>${app.unread ? html`<i></i>` : nothing}</a>
         ${app.online && !app.checking ? html`<span class="badge" title="End-to-end encrypted"><ib-icon name="lock"></ib-icon></span>` : html`<span class="dim">${status}</span>`}</span></header>
       <main class="content" aria-busy=${app.busy || app.waiting > 0 ? "true" : "false"}><div class="inner">${asked ?? html`${notices(app)}${screen.render(app)}`}</div></main>

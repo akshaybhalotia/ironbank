@@ -264,7 +264,7 @@ export class App extends LitElement {
       : this.status === "locked" ? locked(this)
       : this.locked ? lockedScreen(this)
       : shell(this);
-    return html`<div @click=${this.link}>${screen}</div><dialog @close=${() => this.sheet && this.closeSheet()} @cancel=${() => this.closeSheet()}>${(!this.locked && this.sheet?.()) || nothing}</dialog>`;
+    return html`<div @click=${this.link}>${screen}</div><dialog @close=${(e: Event) => this.sheet && !(e.target as HTMLDialogElement).open && this.closeSheet()} @cancel=${() => this.closeSheet()}>${(!this.locked && this.sheet?.()) || nothing}</dialog>`;
   }
 
   updated(): void {

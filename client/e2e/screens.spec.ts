@@ -2137,3 +2137,91 @@ test("the SQL console: a query on the copy, a change refused, a variable and a s
   await page.getByText("Show the SQL").click();
   await expect(page.locator("pre.sql")).toHaveText("select name from accounts where {{snippet: rich}}");
 });
+
+test("the command palette: ⌘K in a field, an action that adds to a head, a place by the keys, a recent choice, the Log searched, and the phone's button", async ({ profile, browserName }) => {
+  const context = await profile();
+  const page = await context.newPage();
+  await page.goto("/");
+  await page.getByRole("link", { name: "Create an account" }).click();
+  await signUp(page, `palette-${browserName}-${Date.now() % 1e7}`);
+  const dialog = page.locator("dialog");
+  await page.goto("/books");
+  await page.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByRole("button", { name: "Change" }).click();
+  await dialog.getByLabel("Find a currency").fill("rup");
+  await dialog.getByRole("button", { name: /^Indian rupee/ }).click();
+  await dialog.getByRole("button", { name: "Use Indian rupee" }).click();
+  await dialog.getByText("Savings", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Joint savings");
+  await dialog.getByLabel("Balance on the day you start").fill("50,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await page.goto("/budget");
+  await page.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Food");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("12,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(page.getByRole("heading", { name: "Groceries" })).toBeVisible();
+
+  // ⌘K works in a field (6a); typing narrows it, actions first, the match underlined; Enter does the first.
+  await page.goto("/");
+  await page.locator("#log-search").click();
+  await page.keyboard.press("ControlOrMeta+k");
+  const find = dialog.getByRole("combobox", { name: "Search for an action, a place or a view" });
+  await expect(find).toBeFocused();
+  await find.fill("groc");
+  const first = dialog.getByRole("option").first();
+  await expect(first).toHaveText(/Add spend to Groceries/);
+  await expect(first).toHaveAttribute("aria-selected", "true");
+  await expect(first.locator("u")).toHaveText("Groc");
+  await expect(dialog.getByRole("option", { name: /^Groceries\s*Budget head, Food/ })).toBeVisible();
+  await expect(dialog.getByRole("option", { name: /^Trends: Groceries/ })).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(dialog.getByRole("radiogroup", { name: "Budget head" }).getByRole("radio", { name: "Groceries" })).toBeChecked();
+  await dialog.getByLabel("Amount").fill("340");
+  await dialog.getByRole("button", { name: "Save spend" }).click();
+  await expect(dialog).toBeHidden();
+
+  // ↓ to choose a place, Enter to open it; ⌘K doesn't open over a sheet.
+  await page.keyboard.press("ControlOrMeta+k");
+  await find.fill("savings");
+  const savings = dialog.getByRole("option", { name: /^Joint savings\s*Account/ });
+  await expect(savings).toBeVisible(); // read when it opens: ↓ once it's there
+  await page.keyboard.press("ArrowDown");
+  await expect(savings).toHaveAttribute("aria-selected", "true");
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL(/\/books\/[0-9a-f]{32}$/);
+  await page.getByRole("button", { name: /^Add/ }).locator("visible=true").first().click();
+  await expect(dialog).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(find).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toBeHidden();
+
+  // Before typing, the recent choice; kept by its ID, never its name (4a). Then the Log searched for what's typed (3a).
+  await page.keyboard.press("ControlOrMeta+k");
+  await expect(dialog.getByRole("option").first()).toHaveText(/^\s*Joint savings/);
+  const kept = await page.evaluate(() => Object.entries(localStorage).filter(([k]) => k.startsWith("palette:")).map(([, v]) => v).join(""));
+  expect(kept).toContain("account:");
+  expect(kept).not.toMatch(/Joint|Groceries/);
+  await find.fill("340");
+  await dialog.getByRole("option", { name: 'Search the Log for "340"' }).click();
+  await expect(page.locator("#log-search")).toHaveValue("340");
+  await expect(page.locator(".log-row", { hasText: "Groceries" })).toHaveCount(1);
+
+  // On a phone, the search button at the top opens it, full screen.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Search", exact: true }).click();
+  await find.fill("budget");
+  await expect(dialog.getByRole("option", { name: /^Budget\s*Screen/ })).toBeVisible();
+  const box = await dialog.boundingBox();
+  expect(box?.height).toBeGreaterThan(800);
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog).toBeHidden();
+});
