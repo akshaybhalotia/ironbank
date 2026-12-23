@@ -4838,6 +4838,53 @@ mark.hit { background:none; color:inherit; text-decoration:underline; text-decor
     <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span><svg><use href="#t-an"/></svg>Analytics</span><span><svg><use href="#t-book"/></svg>Books</span><span class="on"><svg><use href="#t-more"/></svg>More</span></nav>
   </div>
 </figure>
+<style>.sql{font:13px/1.5 var(--mono);background:var(--paper);padding:12px 14px;border-radius:14px;box-shadow:0 0 0 1px var(--edge);white-space:pre;margin:10px 0 0}.smalls{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}.smalls .chart{margin:0;padding:10px 12px}.numbers.v th:nth-child(2){text-align:right}.numbers.v td:nth-child(2){text-align:right;font-family:var(--mono)}.numbers.v td:first-child{font-family:var(--body)}.numbers.t td,.numbers.t td:nth-child(2){font-family:var(--body);text-align:left}.numbers.t th:nth-child(2){text-align:left}.numbers.t td:last-child{font-family:var(--mono);text-align:right}.numbers.t th{text-align:left}.numbers.t th:last-child{text-align:right}.numbers.v tfoot th{text-align:right}.numbers.v tfoot th:first-child{text-align:left}.smalls p{margin:0 0 4px;font-size:13px}.smalls p span{float:right;color:var(--ink-2)}</style>
+<div class="board-h"><h2>Agreed in step 6, part 4: the SQL console</h2><p>Laid out as Metabase's (3, 4, 7: see how Metabase does it), built in ironbank: on a read-only copy made on the device from what you can see (14a, 1a), for earners and roles given it (2a), on a laptop (6b). A query is kept as a saved view (5a); anyone who sees it gets its result and its SQL, read-only (11a). The install turns it on (IRONBANK_SQL_CONSOLE).</p></div>
+
+<figure>
+  <figcaption><b>Laptop: the console</b><span>The box colours SQLite's words and completes tables and columns; ⌘ Enter runs it, or the highlighted part (10a). Each {{variable}} is a box over the result with its type beside it; [[ ]] parts drop out when empty; snippets go in by name (12b, c). The first 2,000 rows show, with the count; Export CSV has them all. Amounts are whole minor units (1a).</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Analytics <kbd>3</kbd></span><span class="nav">Books <kbd>4</kbd></span><span class="nav">Members <kbd>5</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">SQL console</h2><p class="lede">A read-only copy of Home, made 2 minutes ago. It's gone when you leave the console. <u>Make a fresh copy</u></p><div style="display:grid;grid-template-columns:1fr 200px;gap:16px"><div><pre class="sql">SELECT head, sum(amount) / 100.0 AS spent
+FROM entries
+WHERE {{snippet: spends}}
+  AND date &gt;= {{from}}
+  [[AND amount &gt; {{min}}]]
+GROUP BY head ORDER BY spent DESC;</pre><div class="fieldset"><div class="f"><span>from</span><span class="">2026-01-01 &nbsp;<span class="meta">Date</span></span></div><div class="f"><span>min</span><span class="">&nbsp;<span class="meta">Number</span></span></div></div><div class="actions"><button class="pill">Run</button><button class="pill quiet">Format</button></div><p class="meta">3 rows, in 4 ms</p><div class="numbers v"><table><thead><tr><th>head</th><th>spent</th></tr></thead><tbody><tr><td>Rent</td><td>5040.0</td></tr><tr><td>Groceries</td><td>1468.0</td></tr><tr><td>Holiday</td><td>640.0</td></tr></tbody></table></div><div class="actions"><button class="pill quiet">Export CSV</button><button class="pill quiet">Save as a view</button></div></div><aside style="border-left:1px solid var(--edge);padding-left:14px;font-size:13px"><p class="day">Tables</p><p style="margin:2px 0">&#9656; entries</p><p style="margin:2px 0">&#9662; accounts</p><p class="meta" style="margin:0 0 0 14px">name <i>text</i><br>currency <i>text</i><br>minor <i>integer</i><br>balance <i>integer</i></p><p style="margin:2px 0">&#9656; heads</p><p style="margin:2px 0">&#9656; months</p><p style="margin:2px 0">&#9656; currencies</p><p style="margin:2px 0">&#9656; changes</p><p class="day">Snippets</p><p style="margin:2px 0"><u>spends</u> <span class="meta">Edit</span></p><button class="pill quiet">New snippet</button></aside></div></div></section>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: a query that would change something</b><span>The copy is opened read-only, and SQLite checks each statement reads; one statement at a time, as in Metabase (10a).</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Analytics <kbd>3</kbd></span><span class="nav">Books <kbd>4</kbd></span><span class="nav">Members <kbd>5</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">SQL console</h2><pre class="sql">delete from entries;</pre><div class="actions"><button class="pill">Run</button></div><div class="notice"><span class="dot over"></span><p>Only reading here: the console can't change anything.</p></div></div></section>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Laptop: a new snippet</b><span>From what's highlighted, or typed; everyone here with the console sees and can change it, as in Metabase.</span></figcaption>
+  <div class="desk">
+    <aside class="side"><button class="wsbtn"><span class="avatar">H</span><span>Home<small>With Partner</small></span><svg width="16" height="16" style="margin-left:auto"><use href="#down"/></svg></button><span class="nav">Log <kbd>1</kbd></span><span class="nav">Budget <kbd>2</kbd></span><span class="nav on">Analytics <kbd>3</kbd></span><span class="nav">Books <kbd>4</kbd></span><span class="nav">Members <kbd>5</kbd></span><span class="grow"></span><span class="nav">Notifications</span><span class="nav" style="margin-bottom:8px">Settings</span><span class="lock"><svg width="14" height="14"><use href="#lock"/></svg>End-to-end encrypted. Synced just now</span></aside>
+    <section class="main"><div class="inner"><h2 class="title">SQL console</h2><pre class="sql">SELECT head, sum(amount) / 100.0 AS spent
+FROM entries
+WHERE {{snippet: spends}}
+  AND date &gt;= {{from}}
+  [[AND amount &gt; {{min}}]]
+GROUP BY head ORDER BY spent DESC;</pre></div></section>
+    <div class="veil"></div>
+    <div class="dialog"><h2 class="title">New snippet</h2><div class="fieldset"><div class="f"><span>Name</span><span class="">spends</span></div><div class="f"><span>SQL</span><span class=""><code>kind = 'spend'</code></span></div></div><p class="small-note">Everyone here with the console sees and can change it.</p><div class="actions"><button class="pill quiet">Cancel</button><button class="pill">Save</button></div></div>
+  </div>
+</figure>
+
+<figure>
+  <figcaption><b>Phone: a saved query</b><span>Its result, run when it opens and worked out on what they can see, with its variables' boxes and Export CSV; its SQL under it, read-only (11a). The same for anyone without the console, and on a phone for everyone (6b).</span></figcaption>
+  <div class="phone">
+    <div class="ptop"><button class="wsbtn"><span class="avatar">H</span>Home<svg width="16" height="16"><use href="#down"/></svg></button><span class="tb-end"><span class="lockico"><svg width="18" height="18"><use href="#search"/></svg></span><span class="lockico bellico"><svg width="18" height="18"><use href="#bell"/></svg></span><span class="lockico"><svg width="16" height="16"><use href="#lock"/></svg></span></span></div>
+    <div class="pmain"><span class="back"><svg width="16" height="16"><use href="#back"/></svg>Analytics</span><h2 class="title">Big spends</h2><p class="lede">Made with SQL by you. Worked out on what you can see</p><div class="fieldset"><div class="f"><span>from</span><span class="">2026-01-01</span></div></div><div class="numbers v"><table><thead><tr><th>head</th><th>spent</th></tr></thead><tbody><tr><td>Rent</td><td>5040.0</td></tr><tr><td>Groceries</td><td>1468.0</td></tr></tbody></table></div><div class="actions"><button class="pill">Export CSV</button></div><p class="meta">&#9662; Show the SQL</p><pre class="sql">SELECT head, sum(amount) / 100.0 ...</pre></div>
+    <nav class="ptabs"><span><svg><use href="#t-log"/></svg>Log</span><span><svg><use href="#t-bud"/></svg>Budget</span><span class="on"><svg><use href="#t-an"/></svg>Analytics</span><span><svg><use href="#t-book"/></svg>Books</span><span><svg><use href="#t-more"/></svg>More</span></nav>
+  </div>
+</figure>
 </main>
 
 <script>
