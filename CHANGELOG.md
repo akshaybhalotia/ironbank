@@ -1,5 +1,20 @@
 - Unreleased
 
+  - **Security and fixes, from a fourth external review:**
+    - the SQL console no longer hangs on an unclosed `/*`;
+    - your own devices get past a username's sign-in limit only by proving they hold their key;
+    - viewers keep no saved copy on the device;
+    - a bank file's decimal commas are remembered for the next import, and a file with a trailing comma on each line imports again;
+    - JSON exports and the console show what the screens show, changes not sent yet included;
+    - a member's name in a push alert is quoted and cut short, the action is checked against the log, and an alert is shown only once;
+    - a recurring entry's alerts aren't lost to the hourly limit, and go when the entry is withdrawn, by whoever withdraws it;
+    - a reminder that failed to be withdrawn is tried again; an EMI rule with an end date no longer doubles its reminders;
+    - "Change from now on" keeps "the month's last day" only from a month's end;
+    - an entry typed late for a head merged twice counts in the last one, in Budget, the head's page and pivots alike;
+    - the Drafts list counts changes as the draft's page does; the leftover picker offers only accounts that can hold it;
+    - an import's joined entry is replaced only once its transfer is saved; a change refused while another device changed keys is sent again;
+    - a saved view can be saved after a member it's shared with leaves;
+    - with the SQL console off, the server refuses SQL snippets.
   - **The command palette:** press ⌘K (Ctrl K), or Search at the top of the sidebar or a phone's screen, and type to find what to do or where to go: add a spend to a budget head, plan next month, invite someone, switch workspace; any budget head, group, account, member, tag, screen or setting; the Analytics views and your saved ones. Search the Log for what you typed from there too. Matches are underlined; ↑ ↓ and Enter pick one. Before you type, your recent choices show.
   - **The SQL console:** ask your own questions of your data in SQL, on a laptop, laid out as Metabase's: SQLite's words coloured, tables and columns completed, ⌘ Enter to run all or the highlighted part, Format, `{{variables}}` as boxes over the result, `[[optional parts]]`, saved snippets, examples to start from, and each table and column described with a few of its values. It runs on a read-only copy made on your device when the console opens, gone when you leave or lock. Save a query as a view, shared as any view is; anyone who sees it gets its result worked out on what they can see, and its SQL, on a phone too. Earners have the console; a custom role can be given it. Installs turn it on with `IRONBANK_SQL_CONSOLE=true`. The database export now has amounts in minor units, with each currency's places and the history of changes.
   - **Exports and backups:** export a whole workspace from Settings as CSV files in a zip, as JSON with its history, or as a database file for any SQL tool, all made on your device. Export what any view shows as CSV, and a trend as a picture. On each month's first day, earners are reminded to export; snooze it a week or to a time you pick, or turn it off for a workspace. Backups shows the last export and by whom, and keeps automated exports' settings for a later version. An export this month earns Backed up.
