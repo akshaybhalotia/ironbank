@@ -11,6 +11,7 @@ import { emiSheet } from "./emis.ts";
 import { debtSheet } from "./debts.ts";
 import { historyLink } from "./history.ts";
 import { newRepeat, repeatRows, saveRepeating } from "./repeat.ts";
+import { tagField, tagsToSave, usedTags, type Tagged } from "../tags.ts";
 
 // What this user's role lets them write here.
 export const may = (app: App, type: string, action = "create"): boolean => {
@@ -96,8 +97,11 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
   const words = transfer ? "transfer" : "income";
   // Income into an account in another currency than the main one also says what it is in the main one (build.md, Income).
   const main = app.workspace?.currency as string | undefined;
-  const needMain = (a?: Json) => !transfer && !!a && needsMain(a.currency, main);
+  // A transfer with neither side in the main currency says what it is there (version 24, 16a).
+  const needMain = (a?: Json, b?: Json | null) => !!a && needsMain(a.currency, main) && (!transfer || (!!b && needsMain(b.currency, main)));
   v.amountMain = e?.amount_main && main ? typedAmount(e.amount_main, { currency: main, minor: minorUnits(main) }) : "";
+  Object.assign(v, { tags: [...((e?.tags ?? confirm?.entry?.tags ?? []) as string[])], tagText: "" });
+  const used = await usedTags(app);
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -118,11 +122,14 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
       const fields: Json = transfer
         ? { from: v.from, to: v.to, amount: units, date: v.date, ...(two ? { amount_to: unitsTo } : e?.amount_to ? { amount_to: 0 } : {}) }
         : { account: v.account, amount: units, kind: v.kind, whose: v.whose ?? me, date: v.date };
-      if (needMain(out)) {
+      if (needMain(out, into)) {
         const n = parseAmount(String(v.amountMain), minorUnits(main!));
-        if (!n || n <= 0) throw new Error(`Add its amount in ${currencyName(main!, true)}`);
-        fields.amount_main = n;
-      } else if (!transfer && e?.amount_main) fields.amount_main = 0;
+        // A transfer from before version 24 may stay without one while its accounts stay as they are.
+        const optional = transfer && e && !["from", "to"].some((k) => k in changedFields(fields, e));
+        if (n && n > 0) fields.amount_main = n;
+        else if (!optional) throw new Error(`Add its amount in ${currencyName(main!, true)}`);
+      } else if (e?.amount_main) fields.amount_main = 0;
+      Object.assign(fields, tagsToSave(v as Tagged, e));
       if (note || e?.note) fields.note = note;
       if (transfer && v.head && v.head !== e?.head) fields.head = v.head;
       if (e) {
@@ -172,7 +179,9 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
           ${transfer
             ? html`<label class="field"><span>From</span><select @change=${set("from")}>${pick(v.from)}${options(v.from, v.to)}</select></label>
               <label class="field"><span>To</span><select @change=${set("to")}>${pick(v.to)}${options(v.to, v.from)}</select></label>
-              ${two ? html`<label class="field"><span>Into ${into!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountTo} @input=${set("amountTo")} placeholder=${formatAmount(0, into!.currency, into!.minor)}></label>` : nothing}`
+              ${two ? html`<label class="field"><span>Into ${into!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountTo} @input=${set("amountTo")} placeholder=${formatAmount(0, into!.currency, into!.minor)}></label>` : nothing}
+              ${needMain(out, into) ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")}
+                placeholder=${formatAmount(0, main!, minorUnits(main!))}></label>` : nothing}`
             : html`<label class="field"><span>Into</span><select @change=${set("account")}>${options(v.account)}</select></label>
               ${needMain(out) ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")}
                 placeholder=${formatAmount(0, main!, minorUnits(main!))}></label>` : nothing}
@@ -181,7 +190,7 @@ export async function entrySheet(app: App, type: "transfer" | "income", e?: Json
           <label class="field"><span>When</span><input type="date" .value=${v.date} min=${min || nothing} @input=${set("date")} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
           ${!e && !confirm && !forHead && may(app, "rule") ? repeatRows(app, rep, v.date) : nothing}
-        </div></fieldset>
+        </div>${tagField(app, v as Tagged, used)}</fieldset>
         ${two ? html`<p class="help">The accounts are in different currencies, so both amounts are asked.</p>` : nothing}
         ${transfer && v.head && headName ? html`<p class="help">For ${headName}</p>` : nothing}
         ${e && by ? html`<p class="help">${byLine("Added by", e, me)}.${e.unsent ? nothing : historyLink(app, type, e.id)}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}

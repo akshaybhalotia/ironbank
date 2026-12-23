@@ -10,7 +10,7 @@ import { afterChoice, monthDays, monthStart, namedStart, scheduleProblem, target
 import { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES } from "./limits.ts";
 export { HOME_KIND, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, NAME_MAX, NOTE_MAX, SHARES };
 
-export const RULES_VERSION = 23;
+export const RULES_VERSION = 24;
 
 type Bytes = Uint8Array;
 type FieldRule = (v: Value, rules: number) => boolean; // rules: the version the change carries
@@ -29,6 +29,11 @@ const ref: FieldRule = (v) => v instanceof Uint8Array && v.length === 16; // ano
 const oneOf = (keys: string[]): FieldRule => (v) => typeof v === "string" && keys.includes(v);
 const nonZero: FieldRule = (v) => Number.isSafeInteger(v) && v !== 0;
 const refs: FieldRule = (v) => Array.isArray(v) && v.length <= 100000 && v.every(ref);
+// Version 24 (step 6, part 2): tags, lower-case words joined by hyphens (1a), up to TAG_MAX each and TAGS_MAX an entry (12b).
+export const TAG_MAX = 50;
+export const TAGS_MAX = 30;
+export const isTag = (v: unknown): v is string => typeof v === "string" && [...v].length <= TAG_MAX && /^[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}]+(-[\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}]+)*$/u.test(v);
+const tagList: FieldRule = (v) => Array.isArray(v) && v.length <= TAGS_MAX && v.every(isTag) && new Set(v).size === v.length;
 const date: FieldRule = (v) => {
   const m = typeof v === "string" && /^(\d{4})-(\d{2})-(\d{2})$/.exec(v);
   if (!m) return false;
@@ -65,7 +70,7 @@ const terms: FieldRule = (v, rules) => {
 export const INCOME_KINDS = ["salary", "interest", "gain", "other"];
 // A bank's file (version 12): amounts in two columns (out, in), one signed column, or one column with Dr/Cr beside it.
 export const AMOUNT_LAYOUTS = ["two", "signed", "drcr"];
-export const COLUMN_KEYS = ["date", "out", "in", "amount", "drcr", "note"];
+export const COLUMN_KEYS = ["date", "out", "in", "amount", "drcr", "note", "tags"]; // tags: version 24 (14a)
 export const COLUMNS_NEEDED: Record<string, string[]> = { two: ["out", "in"], signed: ["amount"], drcr: ["amount", "drcr"] };
 export const DATE_FORMATS = ["dmy", "mdy", "ymd"];
 // A budget group's colours (version 7): neutral and design.md's 24. Kept here, since a new one needs a new version.
@@ -182,6 +187,10 @@ const SHARED: Record<string, FieldRule> = { id: ref, name: text(NAME_MAX), curre
 const shared: FieldRule = (v, rules) => Array.isArray(v) && v.length <= 100 && v.every((x) =>
   isMap(x) && Object.keys(x).length === Object.keys(SHARED).length && Object.keys(x).every((k) => Object.hasOwn(SHARED, k) && SHARED[k](x[k], rules)))
   && new Set(v.map((x) => hexOf((x as Fields).id as Bytes))).size === v.length;
+
+// A saved view's pages, and who sees it (version 24).
+const VIEW_PATH = /^\/(|analytics\/(wide|over|pivot|trends(\/[0-9a-f]{32})?))$/;
+export const VIEW_WHO = ["me", "all", "roles", "members"];
 
 // since: the rules version that brought it. optional: a create may leave it out (a number: from that version on).
 // fixed: set at create, never changed. once: may be added later, then never changed.
@@ -394,18 +403,39 @@ const between = (other: string) => (now: Fields | null, was: Fields | null, _id:
   return null;
 };
 
+// Version 24 (16a): a transfer with neither side in the main currency says what it is in it.
+function transferMain(now: Fields, was: Fields | null, ctx: Context, sent: Fields, rules: number, restoring: boolean): string | null {
+  if (!asksMain(now, was, sent, rules, restoring, ["from", "to", "amount_main"])) return null;
+  const main = ctx.workspace()?.currency;
+  const [a, b] = [now.from, now.to].map((x) => find(ctx, x as Bytes)!.fields.currency);
+  return pair(needsMain(a, main) && needsMain(b, main), now.amount_main);
+}
+
 // A spend or refund (version 7): an entry on one account, against one live budget head, with both amounts when their currencies differ.
-const onHead = (type: string) => (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields, rules: number): string | null => {
+const onHead = (type: string) => (now: Fields | null, was: Fields | null, id: Bytes, ctx: Context, sent: Fields, rules: number, restoring = false): string | null => {
   const problem = entry(type)(now, was, id, ctx, sent, rules);
   if (problem || !now) return problem;
   if (now.head === undefined) { // version 12: only an imported spend waits for its budget head
     if (type !== "spend" || now.import === undefined) return "missing_field";
-    return now.amount_head !== undefined ? "bad_field" : null;
+    return now.amount_head !== undefined || now.amount_main !== undefined ? "bad_field" : null;
   }
   const h = ctx.head(now.head as Bytes);
   if (!h || h.deleted) return "no_head";
-  return pair(needsSecond(find(ctx, now.account as Bytes)!.fields.currency, h.fields.currency), now.amount_head);
+  const currency = find(ctx, now.account as Bytes)!.fields.currency;
+  const second = pair(needsSecond(currency, h.fields.currency), now.amount_head);
+  if (second || !asksMain(now, was, sent, rules, restoring, ["account", "head", "amount_head", "amount_main"])) return second;
+  // Version 24 (15b): from an account not in the main currency, its amount in it; the head's amount when that's in it.
+  const main = ctx.workspace()?.currency;
+  const p = pair(needsMain(currency, main), now.amount_main);
+  if (p) return p;
+  return h.fields.currency === main && ((now.amount_main as number) ?? 0) > 0 && now.amount_main !== now.amount_head ? "bad_field" : null;
 };
+// Version 24: when a spend's, refund's or transfer's main-currency amount is checked: a new one, or one whose accounts,
+// head or amounts in other currencies change. Not a restore, a rule's entry (its rule was checked when it was made), an
+// import's, nor an imported spend given its first head: those without one are left out of main-currency sums, and counted.
+const asksMain = (now: Fields, was: Fields | null, sent: Fields, rules: number, restoring: boolean, keys: string[]): boolean =>
+  rules >= 24 && !restoring && (was ? keys.some((k) => k in sent) && !(was.head === undefined && was.import !== undefined && "head" in sent && !("amount_main" in sent))
+    : now.rule === undefined && now.import === undefined);
 
 // Version 8: an amount in another currency than the workspace's main one also says what it is in the main one (0: none).
 const mainAmount = (currency: Value, now: Fields, ctx: Context, rules: number): string | null => {
@@ -420,11 +450,14 @@ const IMPORT: Field = { rule: ref, since: 12, optional: true, fixed: true }; // 
 // Version 17: the recurring rule that made it, and the date it was due (before any weekend move).
 const RULE: Field = { rule: ref, since: 17, optional: true, fixed: true };
 const RULE_DUE: Field = { rule: date, since: 17, optional: true, fixed: true };
+const TAGS: Field = { rule: tagList, since: 24, optional: true }; // [] once there were some
 const ON_HEAD: Record<string, Field> = {
   account: { rule: ref },
   head: { rule: ref, optional: 12 },
   amount: { rule: positive }, // in the account's currency
   amount_head: { rule: count, optional: true }, // in the head's, only when the two differ; 0: none
+  amount_main: { rule: count, since: 24, optional: true }, // in the main currency, when the account's differs; 0: none
+  tags: TAGS,
   date: { rule: date },
   note: { rule: note, optional: true },
   import: IMPORT,
@@ -618,13 +651,15 @@ const ENTITIES: Record<string, EntityRule> = {
       date: { rule: date },
       note: { rule: note, optional: true },
       head: { rule: ref, since: 10, optional: true }, // the long-term head it's for; an account on either side holds it
+      amount_main: { rule: count, since: 24, optional: true }, // in the main currency, when neither side is in it (16a)
+      tags: TAGS,
       import: IMPORT,
       rule: RULE,
       rule_due: RULE_DUE,
     },
     deletable: true,
-    check: (now, was, id, ctx, sent, rules) => {
-      const problem = entry("transfer")(now, was, id, ctx, sent, rules);
+    check: (now, was, id, ctx, sent, rules, restoring = false) => {
+      const problem = entry("transfer")(now, was, id, ctx, sent, rules) ?? (now ? transferMain(now, was, ctx, sent, rules, restoring) : null);
       if (problem || !now || now.head === undefined || !(!was || "head" in sent || "from" in sent || "to" in sent)) return problem;
       const h = ctx.head(now.head as Bytes);
       if (!h || h.deleted || !LONG_KINDS.includes(h.fields.kind as string)) return "no_head";
@@ -641,6 +676,7 @@ const ENTITIES: Record<string, EntityRule> = {
       date: { rule: date },
       note: { rule: note, optional: true },
       amount_main: { rule: count, since: 8, optional: true }, // in the main currency, when the account's differs
+      tags: TAGS,
       import: IMPORT,
       rule: RULE,
       rule_due: RULE_DUE,
@@ -1000,7 +1036,7 @@ const ENTITIES: Record<string, EntityRule> = {
     fields: {
       account: { rule: ref, fixed: true },
       amounts: { rule: oneOf(AMOUNT_LAYOUTS) },
-      names: { rule: (v) => isMap(v) && Object.keys(v).length <= COLUMN_KEYS.length && Object.entries(v).every(([k, x]) => COLUMN_KEYS.includes(k) && text(NAME_MAX)(x, 12)) },
+      names: { rule: (v, r) => isMap(v) && Object.keys(v).length <= COLUMN_KEYS.length && Object.entries(v).every(([k, x]) => COLUMN_KEYS.includes(k) && (k !== "tags" || r >= 24) && text(NAME_MAX)(x, 12)) },
       date_format: { rule: oneOf(DATE_FORMATS) },
       decimal: { rule: oneOf(["dot", "comma"]), since: 14, optional: true }, // how amounts mark decimals; absent: dot (review A.14)
     },
@@ -1016,7 +1052,7 @@ const ENTITIES: Record<string, EntityRule> = {
       }
       const names = now.names as Fields;
       const need = COLUMNS_NEEDED[now.amounts as string];
-      const has = Object.keys(names).filter((k) => k !== "date" && k !== "note");
+      const has = Object.keys(names).filter((k) => k !== "date" && k !== "note" && k !== "tags");
       if (names.date === undefined || need.some((k) => !has.includes(k))) return "missing_field";
       return has.some((k) => !need.includes(k)) ? "bad_field" : null;
     },
@@ -1101,6 +1137,31 @@ const ENTITIES: Record<string, EntityRule> = {
       if (!h || h.deleted || h.fields.kind !== HOME_KIND) return "no_head";
       if ((x.heads as Fields[]).reduce((sum, y) => sum + (y.amount as number), 0) !== x.amount) return "bad_field";
       return !was && ctx.share(x.head as Bytes, x.month as string) ? "already_set" : null;
+    },
+  },
+  // Version 24 (step 6, part 2): a saved view, a page with its settings (its address's query), and who sees it (8, 18b):
+  // only its maker, everyone, some roles or some members. Its maker changes or deletes it; any earner a shared one too.
+  view: {
+    since: 24,
+    fields: {
+      name: { rule: text(NAME_MAX) },
+      path: { rule: (v) => typeof v === "string" && VIEW_PATH.test(v) },
+      query: { rule: (v) => typeof v === "string" && v.length <= 2000 },
+      who: { rule: oneOf(VIEW_WHO) },
+      roles: { rule: (v) => Array.isArray(v) && v.length <= 50 && v.every((r) => typeof r === "string" && /^(earner|spender|viewer|[0-9a-f]{32})$/.test(r)) && new Set(v).size === v.length, optional: true },
+      members: { rule: (v, r) => refs(v, r) && (v as Value[]).length <= 200, optional: true },
+      made_by: { rule: ref, fixed: true },
+    },
+    deletable: true,
+    check: (v, was, _id, ctx) => {
+      const by = ctx.author;
+      if (!was && v && by && !sameId(v.made_by as Bytes, by)) return "bad_field";
+      if (was && by && !sameId(was.made_by as Bytes, by) && (was.who === "me" || !ctx.isEarner(by))) return "not_allowed";
+      if (!v) return null;
+      const roles = (v.roles ?? []) as string[];
+      const members = (v.members ?? []) as Bytes[];
+      if ((v.who === "roles") !== roles.length > 0 || (v.who === "members") !== members.length > 0) return v.who === "roles" || v.who === "members" ? "missing_field" : "bad_field";
+      return members.every((m) => ctx.isMember(m)) ? null : "not_member";
     },
   },
   // An account that balanced: the statement's day, the bank's balance (signed as held) and the entries it ticked. Kept as is.

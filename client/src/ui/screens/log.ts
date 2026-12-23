@@ -18,8 +18,10 @@ import { RESTORABLE } from "../../content.ts";
 import { dayChange } from "../../alerts.ts";
 import { debtWords } from "./debts.ts";
 import { howOften, ruleName, waitingCards } from "./repeat.ts";
+import { viewBar } from "../views.ts";
 
 const PAGE = 100;
+const FILTERS = ["q", "kind", "account", "person", "head", "month", "tag"];
 const KIND_FILTERS: [key: string, label: string, types: string[]][] = [
   ["", "All kinds", []], ["spend", "Spends", ["spend"]], ["refund", "Refunds", ["refund"]], ["move", "Moves", ["move"]], ["transfer", "Transfers", ["transfer", "moved"]], ["income", "Income", ["income"]], ["emi", "EMIs", ["emi"]], ["correction", "Corrections", ["correction"]], ["import", "Imports", ["import"]],
   ["account", "Accounts", ["account", "workspace", "reconcile", "shared", "leftover"]], ["member", "Members", ["member"]], ["debt", "Debts", ["debt", "settle"]], ["model", "Budget changes", ["model"]],
@@ -49,8 +51,10 @@ const logSticker = (app: App) => {
 export function log(app: App): TemplateResult {
   const v = app.view;
   loadOnce(v, app, () => {
-    const asked = new URLSearchParams(location.search); // from a wide view's cell: a head and a month (7a, step 6 PR 1)
-    Object.assign(v, { q: v.q ?? "", kind: v.kind ?? "", account: v.account ?? "", person: v.person ?? "", head: v.head ?? asked.get("head") ?? "", month: v.month ?? asked.get("month") ?? "", shown: v.shown ?? PAGE });
+    // The filters live in the address (a wide view's cell sets a head and a month; a saved view all of them: step 6).
+    const asked = new URLSearchParams(location.search);
+    for (const k of FILTERS) v[k] ??= asked.get(k) ?? "";
+    v.shown ??= PAGE;
     void load(app);
   });
   if (!v.log) return html`${error(app.error)}`;
@@ -85,7 +89,8 @@ export function log(app: App): TemplateResult {
     && (!v.account || accountsOf(r).includes(v.account))
     && (!v.person || r.by === v.person || r.member === v.person)
     && (!v.head || headsOf(r).includes(v.head))
-    && (!v.month || monthOfRow(r) === v.month));
+    && (!v.month || monthOfRow(r) === v.month)
+    && (!v.tag || tagsOf(r).includes(v.tag)));
   const q = String(v.q).trim();
   if (q) {
     const ranked = list.map((r) => ({ r, rank: Math.min(...searchable(r).map((w) => matchRank(q, w) ?? 9)) })).filter((x) => x.rank < 9);
@@ -100,7 +105,16 @@ export function log(app: App): TemplateResult {
     requestAnimationFrame(() => document.getElementById(`log-${at}`)?.scrollIntoView({ block: "center" }));
   }
   const shown = list.slice(0, v.shown);
-  const set = (k: string) => (e: Event) => { v[k] = (e.target as HTMLInputElement).value; v.shown = PAGE; app.requestUpdate(); };
+  const set = (k: string) => (e: Event) => {
+    v[k] = (e.target as HTMLInputElement).value;
+    v.shown = PAGE;
+    const p = new URLSearchParams(location.search);
+    if (v[k]) p.set(k, v[k]);
+    else p.delete(k);
+    history.replaceState(null, "", `${location.pathname}${p.size ? `?${p}` : ""}`);
+    app.requestUpdate();
+  };
+  const tags = [...new Set([...rows.flatMap(tagsOf), ...(v.tag ? [v.tag] : [])])].sort();
   let last = "";
   return html`<div class="head-row"><div><h1 class="title">Log${logSticker(app)}</h1><p class="lede">Everything in ${wsName(app.workspace)}, newest first</p></div>
       ${mayAdd(app) ? html`<button class="pill add" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)} <kbd>N</kbd></button>` : nothing}</div>
@@ -112,7 +126,9 @@ export function log(app: App): TemplateResult {
       ${groups.some((g) => g.heads.length) ? html`<select class="fchip" aria-label="Budget head" @change=${set("head")}><option value="">All budget heads</option>${groups.filter((g) => g.heads.length).map((g) => html`<optgroup label=${g.name}>
         ${(g.heads as Json[]).map((h) => html`<option value=${h.id} ?selected=${v.head === h.id}>${h.name}</option>`)}</optgroup>`)}</select>` : nothing}
       ${months.length ? html`<select class="fchip" aria-label="Month" @change=${set("month")}><option value="">Every month</option>${months.map((m) => html`<option value=${m} ?selected=${v.month === m}>${monthOf(m)}</option>`)}</select>` : nothing}
+      ${tags.length ? html`<select class="fchip" aria-label="Tag" @change=${set("tag")}><option value="">Any tag</option>${tags.map((t) => html`<option value=${t} ?selected=${v.tag === t}>#${t}</option>`)}</select>` : nothing}
     </div>
+    ${FILTERS.some((k) => v[k]) || new URLSearchParams(location.search).get("view") ? viewBar(app) : nothing}
     ${importNotice(app, (v.imports ?? []) as Json[])}
     ${waitingCards(app, (v.waiting ?? []) as Json[], (d) => confirmWaiting(app, d))}
     ${q ? html`<p class="help" role="status">${list.length ? `${list.length} found` : "Nothing found"}</p>` : nothing}
@@ -144,10 +160,13 @@ function logRow(app: App, r: Json, w: Words, dot: boolean, me: string | null, na
     : null;
   const inner = html`<span class="face ${r.by === me ? "me" : ""}">${initial(face)}</span>
     <span><span class="what">${dot ? html`<i class="nd" aria-label="New"></i>` : nothing}${marked(w.title, q)}${r.type === "spend" && r.action === "create" && r.id === app.view.stickers?.firstEntry ? sticker("first_entry", `entry-${r.id}`, "coin") : nothing}</span>${tagged ? html`<span class="tag">Username</span>` : nothing}
-      <span class="meta">${w.meta}${w.note ? html`. Note: ${marked(w.note, q)}` : nothing}</span></span>
+      <span class="meta">${w.meta}${w.note ? html`. Note: ${marked(w.note, q)}` : nothing}</span>${tagsOf(r).length ? html`<span class="meta tags-line">${tagsOf(r).map((t) => `#${t}`).join(" ")}</span>` : nothing}</span>
     <span class="amt ${w.cls}">${w.amount}</span>`;
   return edit ? html`<button class="item log-row" id="log-${r.seq}" @click=${edit}>${inner}</button>` : html`<div class="item log-row" id="log-${r.seq}">${inner}</div>`;
 }
+
+// An entry's tags as the change left it (step 6, part 2).
+const tagsOf = (r: Json): string[] => ((r.now ?? r.fields)?.tags ?? []) as string[];
 
 const importOf = (app: App, id: string): Json | undefined => ((app.view.imports ?? []) as Json[]).find((i) => i.id === id);
 
@@ -334,7 +353,7 @@ function searchWords(r: Json, w: Words, accounts: Map<string, Json>, heads: Map<
   const headNames = headsOf(r).map((id) => heads.get(id)?.name ?? "");
   const ids = accountsOf(r);
   return [w.title, w.meta, w.note, ...ids.map((id) => accounts.get(id)?.name ?? ""), ...headNames, names[r.by]?.name ?? "", names[r.member]?.name ?? "",
-    r.type, w.amount.replace(/[^\d.]/g, ""), f.amount_to ? String(f.amount_to) : ""].filter(Boolean);
+    r.type, w.amount.replace(/[^\d.]/g, ""), f.amount_to ? String(f.amount_to) : "", ...tagsOf(r)].filter(Boolean);
 }
 
 // Confirming what waits (5a): as last time, at once; an EMI, or "Change first", opens its sheet filled in.

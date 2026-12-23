@@ -32,3 +32,14 @@
 .smalls .chart-t { display: flex; justify-content: space-between; gap: 8px; margin: 0 0 4px; color: var(--ink); }
 .smalls .chart-t span { color: var(--ink-2); font-size: 12px; }
 ib-icon.flip { transform: rotate(180deg); }
+
+/* Tags (step 6, part 2) */
+.tagbox .chips.tags { margin: 6px 0; }
+.tagchip { display: inline-flex; align-items: center; gap: 2px; padding: 2px 4px 2px 12px; border-radius: var(--r-pill); background: var(--sheet); box-shadow: 0 0 0 1px var(--line); font-size: 14px; }
+.tagchip .x { border: 0; background: none; font: inherit; color: var(--ink-2); cursor: pointer; padding: 4px 8px; border-radius: var(--r-pill); }
+.tagchip .link { max-width: 16em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tags-line { display: block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--ink-2); }
+.viewbar { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 12px 0; }
+.viewbar .meta { flex: 1 1 100%; margin: 0; font-size: 14px; color: var(--ink-2); }
+details.filters { margin: 10px 0; }
+details.filters summary { cursor: pointer; font-weight: 600; padding: 6px 0; }

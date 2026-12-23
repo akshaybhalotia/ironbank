@@ -1851,3 +1851,109 @@ test("analytics: the wide view's switch, a cell's month into the filtered Log, o
   await expect(page.locator(".numbers.wide")).toContainText("₹13,000.00");
   await expect(page.locator(".numbers.wide tbody tr")).toHaveCount(1); // from the first month anything had
 });
+
+test("tags and saved views: a spend tagged, the Log filtered by a tag, a pivot by tag saved for everyone, a spender opening and copying it", async ({ profile, browserName }) => {
+  const earner = await (await profile()).newPage();
+  await earner.goto("/signup");
+  await signUp(earner, `tags-${browserName}-${Date.now() % 1e7}`);
+  await household(earner, "Home");
+  const dialog = earner.locator("dialog");
+  await earner.goto("/books");
+  await earner.getByRole("button", { name: "Add an account" }).click();
+  await dialog.getByText("Savings", { exact: true }).click();
+  await dialog.getByLabel("Name").fill("Joint savings");
+  await dialog.getByLabel("Balance on the day you start").fill("50,000");
+  await dialog.getByRole("button", { name: "Add account" }).click();
+  await expect(dialog).toBeHidden();
+  await earner.goto("/budget");
+  await earner.getByRole("button", { name: "Add a budget head" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Start on the 1st" }).click();
+  await dialog.getByRole("button", { name: "Save the ratio" }).click(); // Home's ratio, before its first head
+  await dialog.getByRole("button", { name: "Save the ratio" }).click();
+  await dialog.getByLabel("Name").fill("Groceries");
+  await dialog.getByRole("button", { name: /^Group/ }).click();
+  await dialog.getByRole("button", { name: "New group" }).click();
+  await dialog.getByLabel("Name").fill("Food");
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await dialog.getByLabel("A month").fill("12,000");
+  await dialog.getByRole("button", { name: "Add budget head" }).click();
+  await expect(earner.getByRole("heading", { name: "Groceries" })).toBeVisible();
+
+  // Tags typed freely, made lower case with hyphens (1a).
+  await earner.goto("/budget");
+  await earner.getByRole("button", { name: /^Add spend/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Spend/ }).click();
+  await dialog.getByLabel("Amount").fill("4,100");
+  await dialog.getByText("Groceries", { exact: true }).click();
+  await dialog.getByLabel("Add a tag").fill("Monthly shop");
+  await dialog.getByLabel("Add a tag").press("Enter");
+  await dialog.getByLabel("Add a tag").fill("diwali");
+  await dialog.getByRole("button", { name: "Save spend" }).click();
+  await expect(dialog).toBeHidden();
+  await earner.getByRole("button", { name: /^Add spend/ }).locator("visible=true").click();
+  await dialog.getByRole("button", { name: /^Spend/ }).click();
+  await dialog.getByLabel("Amount").fill("900");
+  await dialog.getByText("Groceries", { exact: true }).click();
+  await dialog.getByRole("button", { name: "#monthly-shop" }).click(); // suggested from those used
+  await dialog.getByRole("button", { name: "Save spend" }).click();
+  await expect(dialog).toBeHidden();
+
+  await earner.goto("/");
+  await expect(earner.locator(".log-row", { hasText: "4,100.00" })).toContainText("#monthly-shop #diwali");
+  await earner.getByLabel("Tag").selectOption({ label: "#diwali" });
+  await expect(earner).toHaveURL(/[?&]tag=diwali/);
+  await expect(earner.locator(".log-row", { hasText: "Groceries" })).toHaveCount(1);
+
+  // A pivot by tag: the spend with two tags under each, once in the total (6a).
+  await earner.goto("/analytics/pivot?rows=tag&cols=none");
+  const table = earner.locator(".numbers.wide").first();
+  await expect(table.locator("tr", { hasText: "#monthly-shop" })).toContainText("5,000.00");
+  await expect(table.locator("tr", { hasText: "#diwali" })).toContainText("4,100.00");
+  await expect(table.locator("tfoot")).toContainText("5,000.00");
+  await earner.getByRole("button", { name: "Save view" }).click();
+  await dialog.getByLabel("Name").fill("Food by tag");
+  await dialog.getByText("Everyone", { exact: true }).click();
+  await dialog.getByRole("button", { name: "Save" }).click();
+  await expect(dialog).toBeHidden();
+  await expect(earner).toHaveURL(/\/analytics\/pivot\?rows=tag&cols=none&view=[0-9a-f]{32}$/);
+  await expect(earner.locator(".viewbar")).toContainText("Food by tag");
+
+  // A spender opens it from Shared with you, and copies it as their own (18b).
+  await earner.goto("/members");
+  await earner.getByRole("button", { name: /Invite someone/ }).click();
+  await earner.locator("dialog label.choice", { hasText: "Spender" }).click();
+  await earner.getByRole("button", { name: "Make invite link" }).click();
+  await expect(earner.getByRole("heading", { name: "Confirm it's you" })).toBeVisible();
+  await earner.locator("dialog input[name=password]").fill(PASSWORD);
+  await earner.getByRole("button", { name: "Confirm" }).click();
+  const link = await earner.locator("dialog input[readonly]").inputValue();
+  const spender = await (await profile()).newPage();
+  await spender.goto(link);
+  await spender.getByRole("link", { name: "Create an account" }).click();
+  await signUp(spender, `tagged-${browserName}-${Date.now() % 1e7}`);
+  await spender.getByRole("button", { name: "Ask to join" }).click();
+  await expect(spender.getByRole("heading", { name: "Waiting to be let in" })).toBeVisible();
+  await earner.reload();
+  const asking = earner.locator(".panel.asking"); // how Home shares its heads with them, asked first
+  await asking.locator("input").first().fill("50", { timeout: 30_000 });
+  await asking.locator("input").last().fill("50");
+  await asking.getByRole("button", { name: /^Add to .*'s draft$/ }).click();
+  await expect(asking).toHaveCount(0);
+  await expect(earner.locator(".item a.what")).toHaveCount(1, { timeout: 30_000 });
+  await spender.goto("/");
+  await spender.locator(".wsbtn").locator("visible=true").click();
+  await spender.locator("dialog .ws", { hasText: "Home" }).click();
+  await spender.goto("/analytics");
+  await expect(spender.getByText("Shared with you")).toBeVisible({ timeout: 30_000 });
+  await spender.getByRole("link", { name: /^Food by tag/ }).click();
+  await expect(spender.locator(".viewbar")).toContainText("By ");
+  await expect(spender.getByRole("button", { name: "Name and who sees it" })).toHaveCount(0); // only its maker or an earner
+  await expect(spender.locator(".numbers.wide").first()).toContainText("#diwali");
+  await spender.getByRole("button", { name: "Copy as mine" }).click();
+  await spender.locator("dialog").getByLabel("Name").fill("My food by tag");
+  await spender.locator("dialog").getByRole("button", { name: "Save" }).click();
+  await expect(spender.locator(".viewbar")).toContainText("My food by tag");
+  await spender.goto("/analytics");
+  await expect(spender.getByText("Your views")).toBeVisible();
+});

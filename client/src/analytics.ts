@@ -75,3 +75,53 @@ export function longTerm(cells: (Cell | null)[]): { got: number; spent: number; 
 
 // The calendar years a range's months fall in, for over and under by year.
 export const yearsOf = (months: string[]): string[] => [...new Set(months.map((m) => m.slice(0, 4)))];
+
+// --- step 6, part 2: tags and pivots ---------------------------------------------------------------------------------
+
+// A pivot's rows, columns and figure (6a; round 2 4a; 13a): who recorded an entry, or whose account it came out of.
+export const ROWS: [key: string, label: string][] = [["group", "Group"], ["head", "Budget head"], ["account", "Account"], ["recorded", "Who recorded it"], ["whose", "Whose account"], ["tag", "Tag"]];
+export const COLS: [key: string, label: string][] = [["month", "Month"], ["quarter", "Quarter"], ["year", "Year"], ["none", "None"]];
+export const FIGURES: [key: string, label: string][] = [["spent", "Spent"], ["got", "Got"], ["left", "Left"], ["over", "Over or under"], ["count", "How many"], ["in", "Came in"], ["moved", "Moved"]];
+export const BUDGET_FIGURES = ["got", "left", "over"]; // a head's, so blank for other rows (7b)
+export const pick = (list: [string, string][], key: unknown): string => (list.some(([k]) => k === key) ? (key as string) : list[0][0]);
+
+// A tag as typed (1a): lower case, spaces as hyphens, other marks dropped, at most TAG_MAX characters; "" if none's left.
+export function normTag(s: string, max = 50): string {
+  const t = s.normalize("NFC").toLowerCase().replace(/[\s_]+/g, "-").replace(/[^\p{Ll}\p{Lo}\p{Lm}\p{M}\p{N}-]/gu, "").replace(/-+/g, "-").replace(/^-|-$/g, "");
+  return [...t].slice(0, max).join("").replace(/-$/, "");
+}
+// Typed tags, split on commas, semicolons or spaces after a "#": each normalised, once, in order (an import's column too).
+export const splitTags = (s: string): string[] => [...new Set(s.split(/[;,]|\s+#|^#/).map((x) => normTag(x)).filter(Boolean))];
+
+// The column a budget month falls in.
+export const colOf = (month: string, cols: string): string =>
+  cols === "month" ? month : cols === "quarter" ? `${month.slice(0, 4)}-Q${Math.floor((+month.slice(5, 7) - 1) / 3) + 1}` : cols === "year" ? month.slice(0, 4) : "all";
+
+// One thing a pivot counts: under each of its rows (an entry with two tags, both), in one column and currency. src and
+// month: for "left", what a head holds at the end of each column (the latest month's), summed over heads.
+export interface Fact { rows: string[]; col: string; currency: string; n: number; src?: string; month?: string }
+export interface PivotRow { key: string; cells: (number | null)[]; total: number | null }
+export interface PivotTable { currency: string; rows: PivotRow[]; foot: { cells: (number | null)[]; total: number | null } }
+
+// Facts into a table per currency. Each fact counts once in each of its rows, once in its column's foot, and once in the
+// totals, however many rows it's under (6a: two tags, the total once).
+export function pivotTables(facts: Fact[], cols: string[], last = false): PivotTable[] {
+  const at = new Map(cols.map((c, i) => [c, i]));
+  const by = new Map<string, Fact[]>();
+  for (const x of facts) if (at.has(x.col)) by.set(x.currency, [...(by.get(x.currency) ?? []), x]);
+  return [...by].map(([currency, list]) => {
+    const sum = (xs: Fact[]): number | null => {
+      if (!xs.length) return null;
+      if (!last) return xs.reduce((t, x) => t + x.n, 0);
+      const latest = new Map<string, Fact>(); // each head's latest month
+      for (const x of xs) if (!latest.has(x.src!) || latest.get(x.src!)!.month! < x.month!) latest.set(x.src!, x);
+      return [...latest.values()].reduce((t, x) => t + x.n, 0);
+    };
+    const keys = [...new Set(list.flatMap((x) => [...new Set(x.rows)]))];
+    const rows = keys.map((key): PivotRow => {
+      const mine = list.filter((x) => x.rows.includes(key));
+      return { key, cells: cols.map((c) => sum(mine.filter((x) => x.col === c))), total: sum(mine) };
+    });
+    return { currency, rows, foot: { cells: cols.map((c) => sum(list.filter((x) => x.col === c))), total: sum(list) } };
+  });
+}

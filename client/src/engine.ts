@@ -18,7 +18,7 @@ import { QUEUE_DAYS, dates, prevDay, releaseAt, shift } from "./repeat.ts";
 import { plan, type Loan } from "./loan.ts";
 import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
 import { fixedMonth, flowMonth, got, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
-import { resolveRange, monthsIn, type Cell, type MainCell } from "./analytics.ts";
+import { BUDGET_FIGURES, COLS, FIGURES, ROWS, colOf, monthsIn, pick, pivotTables, resolveRange, type Cell, type Fact, type MainCell } from "./analytics.ts";
 import { headWithModels, modelAt, modelsOf, PLAN_KEYS, planAt, samePlan, workspaceWithModels, type Model } from "./models.ts";
 
 const { sodium } = wire;
@@ -1791,13 +1791,16 @@ export class Engine {
   async addEntry(hex: string, type: string, fields: wire.Fields): Promise<string> {
     if (!OFFLINE.includes(type)) this.needOnline();
     const id = f.newId();
-    await this.write(hex, entryType(type), id, "create", idsIn(fields));
+    const ws = await this.ws(hex);
+    await this.write(hex, entryType(type), id, "create", this.withMain(ws, type, idsIn(fields)));
     return wire.hex(id);
   }
 
-  editEntry(hex: string, type: string, id: string, changes: wire.Fields): Promise<void> {
+  async editEntry(hex: string, type: string, id: string, changes: wire.Fields): Promise<void> {
     if (!OFFLINE.includes(type)) this.needOnline();
-    return this.write(hex, entryType(type), wire.fromHex(id), "update", idsIn(changes));
+    const ws = await this.ws(hex);
+    const was = ws.entity(entryType(type), wire.fromHex(id))?.fields ?? null;
+    return this.write(hex, entryType(type), wire.fromHex(id), "update", this.withMain(ws, type, idsIn(changes), was));
   }
 
   deleteEntry(hex: string, type: string, id: string): Promise<void> {
@@ -1828,12 +1831,12 @@ export class Engine {
     const id = f.newId();
     const start = r.kind === "emi" ? (r.first.due as string) : (r.first.date as string);
     const rule: wire.Fields = {
-      kind: r.kind, entry: idsIn(r.entry), start, weekends: r.weekends, ask: r.kind === "emi" || r.ask, tz: zone(),
+      kind: r.kind, entry: this.withMain(ws, r.kind, idsIn(r.entry)), start, weekends: r.weekends, ask: r.kind === "emi" || r.ask, tz: zone(),
       ...(r.kind === "emi" ? {} : { every: r.every!, unit: r.unit!, ...(r.last_day ? { last_day: true } : {}) }),
       ...(r.follows ? { follows: wire.fromHex(r.follows) } : {}),
     };
     this.toOutbox(ws, "rule", id, "create", rule);
-    this.toOutbox(ws, entryType(r.kind), f.occurrenceId(id, start, "entry"), "create", { ...idsIn(r.first), rule: id, rule_due: start });
+    this.toOutbox(ws, entryType(r.kind), f.occurrenceId(id, start, "entry"), "create", { ...this.withMain(ws, r.kind, idsIn(r.first)), rule: id, rule_due: start });
     await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
     return wire.hex(id);
   }
@@ -2271,7 +2274,9 @@ export class Engine {
     // Each transfer is checked before anything is saved: a refused one would leave a joined entry deleted with nothing in its
     // place (review A.3). Checked without its import, which isn't written yet; the rest of its checks are the same.
     for (const t of [...plan.entries.filter((e) => e.type === "transfer"), ...plan.joins]) {
-      const problem = contentProblem(ws.hex, "transfer", wire.hex(f.newId()), "create", idsIn(t.fields), { exists: false, deleted: false, fields: undefined }, RULES_VERSION, ws.context());
+      const check = (x: wire.Fields) => contentProblem(ws.hex, "transfer", wire.hex(f.newId()), "create", x, { exists: false, deleted: false, fields: undefined }, RULES_VERSION, ws.context());
+      // An import's transfer needs no main-currency amount (version 24), so one that only lacks it passes.
+      const problem = check(idsIn(t.fields)) && check({ ...idsIn(t.fields), amount_main: 1 });
       if (problem) throw new Error(`The transfer on ${t.fields.date} can't be saved (${problem}): save its rows apart instead`);
     }
     this.toOutbox(ws, "import", id, "create", { accounts: plan.accounts.map(wire.fromHex), rows });
@@ -3211,6 +3216,7 @@ export class Engine {
       return {
         id: h.id, name: h.name, group: h.group, kind: h.kind, currency: h.currency, minor: h.minor, colour: h.colour ?? null,
         closed: h.stop && !h.stop.open ? { name: h.stop.name, how: h.stop.how } : null, cells, main: mainCells,
+        rate: h.currency === main ? 1 : fields.amount_main ? headInMain(fields, 1_000_000) / 1_000_000 : null, // for what's left, in a pivot
       };
     }).filter((h): h is Json => h !== null);
     const shown = new Set(heads.map((h) => h.id));
@@ -3268,6 +3274,227 @@ export class Engine {
       given: m.given, movedIn: m.movedIn, movedOut: m.movedOut, carried: m.carried, spent: m.spent, refunded: m.refunded, handed: m.handed ?? 0,
       got: got(m), left: m.left, paused: !!m.paused, entries,
     };
+  }
+
+  // --- tags, pivots and saved views (step 6, part 2; version 24) -------------------------------------------------------
+
+  // Every tag in use, with how many live entries carry it, most used first (9b).
+  async tags(hex: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    const out = new Map<string, number>();
+    for (const e of ws.liveEntries()) for (const t of (e.fields.tags ?? []) as string[]) out.set(t, (out.get(t) ?? 0) + 1);
+    return [...out].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+  }
+
+  // A tag's page: its entries, newest first, and how many of them you may change (9b: renaming changes only those).
+  async tagEntries(hex: string, tag: string): Promise<Json> {
+    const ws = await this.open(hex);
+    const list = ws.liveEntries().filter((e) => ((e.fields.tags ?? []) as string[]).includes(tag));
+    const entries = list.map((e): Json => ({ ...this.entryJson(ws, e.type, e.id), currency: this.accountCurrency(ws, (e.fields.account ?? e.fields.from) as Bytes) }))
+      .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
+    return { tag, entries, mine: list.filter((e) => this.mayRetag(ws, e)).length };
+  }
+
+  // You may change an entry's tags when your role may change its kind and its accounts are open.
+  private mayRetag(ws: Workspace, e: { type: string; fields: wire.Fields }): boolean {
+    if (!rules.may(ws.state, this.userHex, e.type, "update")) return false;
+    const ctx = ws.context();
+    return effects(e.type, e.fields).every(([a]) => {
+      const m = ctx.member(a);
+      return m ? !memberAccountClosed(m.fields, ctx.isMember(m.owner)) : ws.entity("account", a)?.fields.closed !== true;
+    });
+  }
+
+  // Renames a tag on every entry you may change, or removes it (to: null); one already there merges with it. The rest
+  // keep it (9b). Sent together, as a budget head given to imported spends is.
+  async retag(hex: string, from: string, to: string | null): Promise<{ changed: number; left: number }> {
+    this.needOnline();
+    const ws = await this.ws(hex);
+    let [changed, left] = [0, 0];
+    for (const e of ws.liveEntries()) {
+      const tags = (e.fields.tags ?? []) as string[];
+      if (!tags.includes(from)) continue;
+      if (!this.mayRetag(ws, e)) { left += 1; continue; }
+      const next = [...new Set(tags.map((t) => (t === from ? to : t)).filter((t): t is string => !!t))];
+      try {
+        await this.write(hex, e.type, e.id, "update", { tags: next }, false);
+        changed += 1;
+      } catch (err) {
+        if (!(err instanceof Refused)) throw err;
+        left += 1;
+      }
+    }
+    await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    return { changed, left };
+  }
+
+  // Version 24 (15b): a spend or refund from an account not in the main currency, on a head that is, says what it is in
+  // the main currency: its head amount. Not from an account in the main currency: none.
+  private withMain(ws: Workspace, type: string, fields: wire.Fields, was: wire.Fields | null = null): wire.Fields {
+    if (type !== "spend" && type !== "refund") return fields;
+    const x = { ...(was ?? {}), ...fields };
+    const main = ws.entity("workspace", ws.id)?.fields.currency;
+    if (!x.head || !x.account || !main || !(was === null || ["account", "head", "amount_head"].some((k) => k in fields))) return fields;
+    const acct = this.accountCurrency(ws, x.account as Bytes);
+    if (acct === main) return was?.amount_main ? { ...fields, amount_main: 0 } : fields;
+    return ws.entity("head", x.head as Bytes)?.fields.currency === main && x.amount_head ? { ...fields, amount_main: x.amount_head } : fields;
+  }
+
+  // A pivot (6a): rows, columns and a figure over a range of budget months, filtered as the Log is, by currency or in the
+  // main one (7a). Spent, how many, came in and moved count entries; got, left and over or under are a head's months as
+  // the Budget works them out, so only rows by group or head have them (7b), and only group and head filters apply.
+  async pivot(hex: string, q: Json, today = localDay()): Promise<Json> {
+    const ws = await this.open(hex);
+    const [rowsBy, colsBy, fig] = [pick(ROWS, q.rows), pick(COLS, q.cols), pick(FIGURES, q.fig)];
+    const w = this.wsFields(ws, this.modelsIn(ws));
+    const day = monthDayOf(w);
+    const main = (w.currency as string | undefined) ?? null;
+    const inMainCur = q.in === "main" && !!main && fig !== "count";
+    const r = resolveRange(q.range ?? null, monthName(monthStart(today, day), day));
+    const months = monthsIn(r.from, r.to);
+    const cols = [...new Set(months.map((m) => colOf(m, colsBy)))];
+    const b = await this.budget(hex, today);
+    const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
+    const groupOf = (h: string | undefined) => (h ? (heads.get(h)?.group as string | undefined) ?? "" : "");
+    const creators = new Map(["spend", "refund", "emi", "income", "transfer"].map((t) => [t, ws.creators(t)]));
+    const ctx = ws.context();
+    const tagOf = (e: wire.Fields) => (e.tags ?? []) as string[];
+    const facts: Fact[] = [];
+    const seen = new Set<string>(); // the currencies counted, before any are added up in the main one
+    let missing = 0;
+    if (BUDGET_FIGURES.includes(fig)) {
+      const a = await this.analytics(hex, r.key, today);
+      if (rowsBy === "group" || rowsBy === "head") {
+        for (const h of a.heads as Json[]) {
+          if ((q.head && h.id !== q.head) || (q.group && h.group !== q.group)) continue;
+          (a.months as string[]).forEach((m, i) => {
+            const c = h.cells[i] as Cell | null;
+            if (!c) return;
+            let n: number | null = fig === "got" ? c.got : fig === "left" ? c.left : c.got - c.spent;
+            seen.add(h.currency);
+            if (inMainCur) {
+              const x = h.main[i] as MainCell;
+              n = h.currency === main ? n : fig === "got" ? x.got : fig === "over" ? (x.got === null ? null : x.got - x.spent) : h.rate ? Math.round(c.left * h.rate) : null;
+              if (n === null) { missing += 1; return; }
+              missing += fig === "over" ? x.missing : 0;
+            }
+            facts.push({ rows: [rowsBy === "group" ? h.group : h.id], col: colOf(m, colsBy), currency: inMainCur ? main! : h.currency, n, src: h.id, month: m });
+          });
+        }
+      }
+    } else {
+      const kinds = fig === "spent" ? ["spend", "refund", "emi"] : fig === "in" ? ["income"] : fig === "moved" ? ["transfer"] : ["spend", "refund", "emi", "income", "transfer"];
+      const inRange = new Set(months);
+      for (const e of ws.liveEntries()) {
+        if (!kinds.includes(e.type) || (e.type === "emi" && !emiPaid(e.fields))) continue;
+        const x = e.fields;
+        const month = monthName(monthStart(x.date as string, day), day);
+        if (!inRange.has(month)) continue;
+        const head = x.head ? wire.hex(x.head as Bytes) : undefined;
+        const accounts = (e.type === "transfer" ? [x.from, x.to] : [x.account]).map((y) => wire.hex(y as Bytes));
+        if ((q.head && head !== q.head) || (q.group && groupOf(head) !== q.group) || (q.account && !accounts.includes(q.account)) || (q.tag && !tagOf(x).includes(q.tag))) continue;
+        const owner = (a: string) => (ctx.member(wire.fromHex(a)) ? wire.hex(ctx.member(wire.fromHex(a))!.owner) : "home");
+        const rows = rowsBy === "group" ? [groupOf(head)] : rowsBy === "head" ? [head ?? ""] : rowsBy === "account" ? accounts
+          : rowsBy === "recorded" ? [wire.hex(creators.get(e.type)?.get(wire.hex(e.id))?.author ?? new Uint8Array())]
+          : rowsBy === "whose" ? (e.type === "income" ? [wire.hex(x.whose as Bytes)] : accounts.map(owner))
+          : tagOf(x).length ? tagOf(x) : [""];
+        const fromCur = this.accountCurrency(ws, wire.fromHex(accounts[0])) ?? "";
+        let [n, currency, inMainN]: [number, string, number | null] = [1, "", null];
+        if (fig === "count") { [n, currency] = [1, ""]; } else if (e.type === "income") {
+          [n, currency, inMainN] = [x.amount as number, fromCur, inMain(fromCur, main, x.amount as number, x.amount_main) || null];
+        } else if (e.type === "transfer") {
+          const toCur = this.accountCurrency(ws, wire.fromHex(accounts[1])) ?? "";
+          [n, currency] = [x.amount as number, fromCur];
+          inMainN = fromCur === main ? n : toCur === main ? ((x.amount_to as number) || n) : (x.amount_main as number) || null;
+        } else {
+          const hc = head ? (heads.get(head)?.currency as string | undefined) ?? fromCur : fromCur;
+          const sign = e.type === "refund" ? -1 : 1;
+          const own = (x.amount_head as number) || (x.amount as number);
+          [n, currency] = [sign * (head ? own : (x.amount as number)), hc];
+          const m = fromCur === main ? (x.amount as number) : (x.amount_main as number) || (hc === main && head ? own : 0);
+          inMainN = m ? sign * m : null;
+        }
+        if (currency) seen.add(currency);
+        if (inMainCur) {
+          if (inMainN === null) { missing += 1; continue; }
+          [n, currency] = [inMainN, main!];
+        }
+        facts.push({ rows, col: colOf(month, colsBy), currency, n });
+      }
+    }
+    const tables = pivotTables(facts, cols, fig === "left");
+    const name = (k: string): string => {
+      if (rowsBy === "group") return k ? ((b.groups as Json[]).find((g) => g.id === k)?.name ?? "A group") : "No budget head";
+      if (rowsBy === "head") return k ? (heads.get(k)?.name ?? (ws.entity("head", wire.fromHex(k))?.fields.name as string) ?? "A budget head") : "No budget head";
+      if (rowsBy === "account") return this.accountName(ws, wire.fromHex(k)) ?? "An account";
+      if (rowsBy === "tag") return k ? `#${k}` : "No tag";
+      if (k === "home") return (w.name as string | undefined) ?? "Home";
+      return k === this.userHex ? "You" : ((ws.entity("profile", wire.fromHex(k))?.fields.name as string) ?? "A member");
+    };
+    const order = rowsBy === "group" ? (b.groups as Json[]).map((g) => g.id as string) : rowsBy === "head" ? [...heads.keys()] : [];
+    const rank = (k: string) => (k === "" ? 1e9 : order.includes(k) ? order.indexOf(k) : -1);
+    for (const t of tables) {
+      t.rows.sort((x, y) => rank(x.key) - rank(y.key) || (order.length ? 0 : Math.abs(y.total ?? 0) - Math.abs(x.total ?? 0)) || x.key.localeCompare(y.key));
+      (t as Json).minor = t.currency ? minorUnits(t.currency) : 0;
+      (t as Json).rows = t.rows.map((x) => ({ ...x, label: name(x.key), colour: rowsBy === "group" ? ((b.groups as Json[]).find((g) => g.id === x.key)?.colour ?? null) : null }));
+    }
+    tables.sort((x, y) => (x.currency === main ? -1 : y.currency === main ? 1 : x.currency.localeCompare(y.currency)));
+    const accounts = new Set<string>();
+    for (const e of ws.liveEntries()) for (const [a] of effects(e.type, e.fields)) accounts.add(wire.hex(a));
+    return {
+      rows: rowsBy, cols: colsBy, fig, in: inMainCur ? "main" : "", range: r.key, from: r.from, to: r.to, cols_: cols, main, mainMinor: main ? minorUnits(main) : 2,
+      missing, tables, currencies: [...seen].sort(), blank: BUDGET_FIGURES.includes(fig) && rowsBy !== "group" && rowsBy !== "head",
+      options: {
+        groups: (b.groups as Json[]).map((g) => ({ id: g.id, name: g.name })),
+        heads: (b.heads as Json[]).map((h) => ({ id: h.id, name: h.name, group: h.group })),
+        accounts: [...accounts].map((a) => ({ id: a, name: this.accountName(ws, wire.fromHex(a)) ?? "An account" })).sort((x, y) => x.name.localeCompare(y.name)),
+        tags: (await this.tags(hex)).map((t) => t.tag),
+      },
+    };
+  }
+
+  // The saved views you can see (8, 18b): yours, and those shared with everyone, your role or you. may: you may change
+  // or delete it (its maker, or any earner a shared one); copy: you may keep views of your own.
+  async views(hex: string): Promise<Json[]> {
+    const ws = await this.open(hex);
+    const me = this.userHex;
+    const role = ws.state.members.get(me)?.role;
+    const mayKeep = rules.may(ws.state, me, "view", "create");
+    const earner = rules.isEarner(ws.state, me);
+    return ws.entities("view").map((v): Json | null => {
+      const x = v.fields;
+      const by = wire.hex(x.made_by as Bytes);
+      const mine = by === me;
+      const sees = mine || x.who === "all" || (x.who === "roles" && ((x.roles ?? []) as string[]).includes(role ?? ""))
+        || (x.who === "members" && ((x.members ?? []) as Bytes[]).some((m) => wire.hex(m) === me));
+      if (!sees) return null;
+      return {
+        id: wire.hex(v.id), name: x.name, path: x.path, query: x.query, who: x.who, roles: x.roles ?? [], members: ((x.members ?? []) as Bytes[]).map(wire.hex),
+        by, byName: mine ? "You" : ((ws.entity("profile", x.made_by as Bytes)?.fields.name as string) ?? "A member"), mine,
+        may: rules.may(ws.state, me, "view", "update") && (mine || earner), copy: mayKeep && !mine,
+      };
+    }).filter((v): v is Json => v !== null).sort((a, b) => Number(b.mine) - Number(a.mine) || (a.name as string).localeCompare(b.name));
+  }
+
+  // Saves a view, new (id null) or changed. Who sees it: "me", "all", "roles" (role ids) or "members" (user ids, hex).
+  async saveView(hex: string, id: string | null, v: { name: string; path: string; query: string; who: string; roles?: string[]; members?: string[] }): Promise<string> {
+    this.needOnline();
+    const ws = await this.ws(hex);
+    const vid = id ? wire.fromHex(id) : f.newId();
+    const was = id ? ws.entity("view", vid)?.fields : undefined;
+    const fields: wire.Fields = { name: v.name.trim(), path: v.path, query: v.query, who: v.who };
+    const roles = v.who === "roles" ? (v.roles ?? []) : [];
+    const members = v.who === "members" ? (v.members ?? []).map(wire.fromHex) : [];
+    if (roles.length || was?.roles) fields.roles = roles; // a field stays once set
+    if (members.length || was?.members) fields.members = members;
+    if (!id) fields.made_by = wire.fromHex(this.userHex);
+    await this.write(hex, "view", vid, id ? "update" : "create", fields);
+    return wire.hex(vid);
+  }
+
+  deleteView(hex: string, id: string): Promise<void> {
+    this.needOnline();
+    return this.write(hex, "view", wire.fromHex(id), "delete", {});
   }
 
   // --- the projection and what-if (step 5, part 3; version 22) -------------------------------------------------------
@@ -3867,7 +4094,7 @@ export class Engine {
       const after = { ...before, ...sent };
       now.set(key, after);
       if (c.action === "create" && !made.has(key)) made.set(key, { by: wire.hex(c.author as Bytes), at: c.client_time as number });
-      if (type === "draft" || type === "draft_head" || type === "scenario") continue; // earners' planning, not the Log's (4a; 15a)
+      if (type === "draft" || type === "draft_head" || type === "scenario" || type === "view") continue; // earners' planning, not the Log's (4a; 15a); saved views
       if (type === "model") {
         madeLive.push({ id: wire.hex(c.entity_id as Bytes), fields: after });
         models = modelsOf(madeLive);

@@ -9,7 +9,8 @@ import {
   type Columns, currencyIn, type DateFormat, type Decimal, dateFormats, decimalMarks, findPairs, findTable, guessColumns, isTemplate, type Known, duplicates, MAX_ROWS,
   parseCsv, parseDate, readRows, type Row, type Table, template,
 } from "../../statement.ts";
-import { COLUMNS_NEEDED } from "../../content.ts";
+import { COLUMNS_NEEDED, TAGS_MAX } from "../../content.ts";
+import { splitTags } from "../../analytics.ts";
 
 type Item = Row & {
   account: string; kind: string; head: string; keep: boolean; flag: string; pair: number | null; known: Json | null; join: boolean; open: boolean;
@@ -88,7 +89,10 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         html`<label><input type="radio" name="amounts" .checked=${c.amounts === l} @change=${layout(l)}><span>${w}</span></label>`)}</div>
       <div class="group">${pick("date", "Date")}
         ${c.amounts === "two" ? html`${pick("out", "Money out")}${pick("in", "Money in")}` : pick("amount", "Amount")}
-        ${c.amounts === "drcr" ? pick("drcr", "Dr/Cr") : nothing}${pick("note", "Note")}</div>
+        ${c.amounts === "drcr" ? pick("drcr", "Dr/Cr") : nothing}${pick("note", "Note")}
+        <label class="field"><span>Tags</span><select @change=${(ev: Event) => { const x = (ev.target as HTMLSelectElement).value; if (x) c.names.tags = x; else delete c.names.tags; app.requestUpdate(); }}>
+          <option value="" ?selected=${c.names.tags === undefined}>No tags column</option>${t.header.filter((h) => h !== "").map((h) => html`<option ?selected=${c.names.tags === h}>${h}</option>`)}</select></label></div>
+      ${c.names.tags !== undefined ? html`<p class="help">Several tags in one cell are split at ";" or ",".</p>` : nothing}
       <p class="sub-h">Dates are written as</p>
       ${dates.possible.length ? html`<div class="seg" role="radiogroup" aria-label="Dates are written as">${dates.possible.map((f) =>
         html`<label><input type="radio" name="dates" .checked=${c.date_format === f} @change=${() => { c.date_format = f; app.requestUpdate(); }}><span>${FORMAT_WORD(f, dates.example!)}</span></label>`)}</div>`
@@ -184,19 +188,27 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     app.requestUpdate();
   };
 
+  // Each row's tags, then those for every row (14a): those past TAGS_MAX are left off, and counted.
+  const tagged = (own: string[]): Json => {
+    const all = [...new Set([...own, ...splitTags(v.allTags ?? "")])];
+    if (all.length > TAGS_MAX) v.cut += all.length - TAGS_MAX;
+    return all.length ? { tags: all.slice(0, TAGS_MAX) } : {};
+  };
   const saving = () => {
+    v.cut = (v.items as Item[]).reduce((n, it) => n + (it.keep ? (it.cut ?? 0) : 0), 0);
     const items = v.items as Item[];
     const entries: Json[] = [];
     const joins: Json[] = [];
     const done = new Set<number>();
     items.forEach((it, i) => {
       if (!it.keep || done.has(i)) return;
-      const base = { date: it.date, ...(it.note ? { note: it.note } : {}) };
+      const base: Json = { date: it.date, ...(it.note ? { note: it.note } : {}), ...tagged(it.tags ?? []) };
       const amount = Math.abs(it.amount);
       if (it.kind === "transfer" && it.pair !== null && it.join) {
         const o = items[it.pair];
         done.add(it.pair);
         if (!o.keep) return void entries.push(alone(it, base, amount));
+        Object.assign(base, tagged([...(it.tags ?? []), ...(o.tags ?? [])]));
         const [from, to] = it.amount < 0 ? [it, o] : [o, it];
         return void entries.push({ type: "transfer", fields: { from: from.account, to: to.account, amount, ...base, date: from.date } });
       }
@@ -269,6 +281,8 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       return html`<h2 class="title small">${items.length} rows from ${where}</h2>
         ${v.left ? html`<div class="notice info"><i></i><p>${v.left} ${v.left === 1 ? "row" : "rows"} of money in ${v.left === 1 ? "is" : "are"} left out: ${view.may.income ? `income on an account not in ${currencyName(view.main, true)} needs its amount in ${currencyName(view.main, true)}, so add ${v.left === 1 ? "it" : "them"} by hand` : "your role can't record income"}.</p></div>` : nothing}
         ${v.unknown ? html`<p class="help">${v.unknown} ${v.unknown === 1 ? "line isn't an entry" : "lines aren't entries"} (no date or amount, or another account), so ${v.unknown === 1 ? "it's" : "they're"} left out.</p>` : nothing}
+        <div class="group"><label class="field"><span>Tag every row with</span><input placeholder="Tags, split at ; or ," .value=${v.allTags ?? ""} @input=${(ev: Event) => { v.allTags = (ev.target as HTMLInputElement).value; app.requestUpdate(); }}></label></div>
+        ${v.cut ? html`<p class="help">${v.cut === 1 ? "1 tag is" : `${v.cut} tags are`} past the ${TAGS_MAX} an entry can have, so ${v.cut === 1 ? "it's" : "they're"} left off.</p>` : nothing}
         <div class="list">${items.map(rowView)}</div>
         ${v.saving ? html`<p class="help" role="status">Saving ${v.saving.toLocaleString("en-IN")} entries…</p>` : nothing}
         ${error(app.error)}${offline(app, "Importing needs")}

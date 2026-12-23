@@ -18,6 +18,7 @@ ROLE_PRESETS = {
     "spender": frozenset(
         {f"{e}:{a}" for e in ("spend", "refund", "transfer", "emi", "debt", "settle") for a in ("create", "update", "delete")}
         | {"import:create", "columns:create", "columns:update"}  # importing; undoing one is an earner's
+        | {"view:create", "view:update", "view:delete"}  # saved views (content rules version 24)
     ),
     "earner": frozenset({"*"}),
 }
