@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, deviceWord, error, type Json } from "../util.ts";
-import { initial, wsName } from "../words.ts";
+import { downloadLine, initial, wsName } from "../words.ts";
 import { settings } from "./settings.ts";
 import { backupsPage, exportPage } from "./backups.ts";
 import { approveScanned, devices } from "./devices.ts";
@@ -200,6 +200,7 @@ function notices(app: App): TemplateResult | typeof nothing {
   const w = app.workspace;
   if (app.updateReady) out.push(html`<div class="notice info"><i></i><p>A new version of ironbank is ready.</p><button class="link" @click=${() => app.updateReady!.postMessage("update")}>Reload</button></div>`);
   if (!app.online) out.push(html`<div class="notice info"><i></i><p>Offline. Showing what's saved on this ${deviceWord()}.</p></div>`);
+  if (w?.download) out.push(html`<div class="notice info"><i></i><p>${downloadLine(wsName(w), w.download)}</p></div>`);
   if (w?.syncFailure && app.online) out.push(html`<div class="notice info"><i></i><p>Couldn't sync ${wsName(w)}. Trying again in a minute.</p><button class="link" @click=${() => call("syncAll").catch(() => {})}>Try now</button></div>`);
   if (w?.serverProblems) out.push(html`<div class="notice"><i></i><p>The server stored ${w.serverProblems === 1 ? "a change" : `${w.serverProblems} changes`} to ${wsName(w)} that ${w.serverProblems === 1 ? "doesn't" : "don't"} check out.</p><a class="link" href="/workspace">Details</a></div>`);
   if (app.attention) out.push(html`<div class="notice"><i></i><p>${app.attention === 1 ? "One of your changes wasn't allowed any more." : `${app.attention} of your changes weren't allowed any more.`}</p><a class="link" href="/changes">Review</a></div>`);

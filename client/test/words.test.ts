@@ -65,6 +65,16 @@ test("problems and refused changes in words", () => {
   assert.equal(w.changeWhy("anything_else"), "It wasn't allowed any more");
 });
 
+test("snapshots in words: the download line, Status' details, and the earners' notification", () => {
+  assert.equal(w.downloadLine("Home", { got: 3_200_000, size: 8_400_000 }), "Downloading a saved copy of Home: 3.2 of 8.4 MB");
+  assert.equal(w.snapshotLine({ kind: "bad", seq: 3120, maker: "Partner's Phone", why: "its signature doesn't match" }),
+    "The saved copy up to change 3,120, made by Partner's Phone, didn't check out: its signature doesn't match. This device replayed the log instead.");
+  assert.match(w.snapshotLine({ kind: "too_big", size: 214_000_000 }), /^This device's saved copy, 214\.0 MB, is over the server's 200 MB/);
+  const n = w.noteRow({ kind: "snapshot-bad", maker: "Partner's Phone", madeAt: NOW }, "Home");
+  assert.deepEqual([n.what, n.path, n.label], ["Home's saved copy didn't check out", "/settings/backups", "Backups"]);
+  assert.equal(n.meta, `Made by Partner's Phone on ${w.day(NOW)}. Your devices use the log`);
+});
+
 test("notifications in words, and where each one opens", () => {
   assert.equal(w.dayLabel(NOW - 60_000, NOW), "Today");
   assert.equal(w.dayLabel(NOW - 86_400_000, NOW), "Yesterday");

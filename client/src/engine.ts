@@ -6,10 +6,11 @@ import * as rules from "./rules.ts";
 import * as f from "./formats.ts";
 import { Api, ApiError, type Json } from "./api.ts";
 import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
-import { MissingKey, NotSealedToYou, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending } from "./workspace.ts";
+import * as snap from "./snapshot.ts";
+import { MissingKey, NotSealedToYou, openKey, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending, type ServerEntry } from "./workspace.ts";
 import { ENTRY_TYPES, MY_EXPORTS_MAX, HOME_KIND, RESTORABLE, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_EMPTY, PLAN_NONE, RULES_VERSION, SHARES, SQL_PATH, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
 import { clip, NAME_MAX } from "./limits.ts";
-import { dayText, debtText, modelText, paidFromText } from "./alerts.ts";
+import { dayText, debtText, modelText, paidFromText, snapshotText } from "./alerts.ts";
 import { allSquare, netDebts, type DebtRec, type SettleRec } from "./debts.ts";
 import { headHeld, into } from "./holdings.ts";
 import { formatAmount, minorUnits, type Side } from "./money.ts";
@@ -714,6 +715,7 @@ export class Engine {
         pending: Number(this.db.selectValue("select count(*) from outbox where workspace_id = ?", [r.id as Bytes])),
         syncFailure: this.failures.get(hex) ?? null,
         serverProblems: ws.serverProblems().length,
+        download: this.downloads.get(hex) ?? null, // a snapshot coming in (7a)
       });
     }
     return out;
@@ -808,7 +810,7 @@ export class Engine {
   private dropWorkspace(hex: string): void {
     this.discardCopy(hex);
     for (const k of [`rules:${hex}`, `reminders:${hex}`]) this.toppedUp.delete(k);
-    for (const t of ["workspaces", "outbox", "import_queue", "attention", "notifications"]) this.db.exec({ sql: `delete from ${t} where ${t === "workspaces" ? "id" : "workspace_id"} = ?`, bind: [wire.fromHex(hex)] });
+    for (const t of ["workspaces", "outbox", "import_queue", "attention", "notifications", "snapshot_notes"]) this.db.exec({ sql: `delete from ${t} where ${t === "workspaces" ? "id" : "workspace_id"} = ?`, bind: [wire.fromHex(hex)] });
     this.emit({ type: "workspaces" });
   }
 
@@ -940,6 +942,15 @@ export class Engine {
       const r = this.reminderText(ws, { kind, due, when, ref: wire.hex(x.entity) });
       return { title: (ws.record()?.name as string) ?? "ironbank", body: r.text };
     }
+    if (x.type === "snapshot") { // a snapshot that didn't check out on another member's device (Q4 b)
+      const [seq, madeAt] = x.action.split(":").map(Number);
+      const device = wire.hex(x.entity);
+      this.notify(`snapshot-bad:${ws.hex}:${seq}`, "snapshot-bad", ws.id, Date.now(), { by: wire.hex(x.from), device, seq, madeAt: madeAt || null });
+      const owner = ws.state.devices.get(device)?.userId;
+      const maker = owner ? `${alertName(ws.entity("profile", wire.fromHex(owner))?.fields.name)}'s device` : null;
+      const name = (ws.record()?.name as string) ?? "ironbank";
+      return { title: name, body: snapshotText(name, maker, madeAt ? new Date(madeAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : null) };
+    }
     const by = alertName(ws.entity("profile", x.from)?.fields.name);
     // The action as the log has it, not as the sender says; one not read yet gets the general words (review A.15).
     const did = ws.lastActionBy(x.type, x.entity, x.from) === x.action ? x.action : null;
@@ -1028,6 +1039,7 @@ export class Engine {
         const at = (seq: number) => ws.fieldsAt("workspace", ws.id, seq).fields;
         data.text = dayText(data.byName ?? "Someone", at(data.seq - 1), at(data.seq)) ?? `${data.byName ?? "Someone"} changed the month's day`;
       } else if (ws && r.kind === "model") data.text = this.alertText(ws, "model", "create", ws.entity("model", wire.fromHex(data.entity))?.fields ?? {}, data.byName ?? "Someone");
+      if (ws && r.kind === "snapshot-bad") data.maker = this.deviceName(ws, data.device);
       if (ws && data.role) data.roleName = this.roleName(ws, data.role);
       return { id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data };
     });
@@ -1076,7 +1088,12 @@ export class Engine {
   async reverify(hex: string): Promise<string> {
     this.discardCopy(hex);
     this.setWorkspaceStatus(hex, "ok", null);
-    await this.sync(hex);
+    this.replayAll.add(hex); // never from a snapshot: this is the check of one
+    try {
+      await this.sync(hex);
+    } finally {
+      this.replayAll.delete(hex);
+    }
     return this.workspaceStatus(hex);
   }
 
@@ -1156,10 +1173,12 @@ export class Engine {
   }
 
   private async syncOnce(hex: string): Promise<void> {
-    const ws = await this.open(hex);
+    let ws = await this.open(hex);
     if (this.workspaceStatus(hex) !== "ok") return;
+    if (ws.appliedSeq === 0 && !this.replayAll.has(hex)) ws = await this.fromSnapshot(ws);
     await this.pull(ws);
     if (this.status !== "ready" || this.workspaceStatus(hex) !== "ok" || !rules.isMember(ws.state, this.userHex)) return;
+    await this.tellSnapshotFaults(ws);
     // Members who can't write keep no saved copy: viewers, or a custom role with no scopes, as the server judges it
     // for snapshots. The role comes from the verified log, not the server's word: on a change, the copy moves.
     const saved = rules.writes(ws.state, this.userHex);
@@ -1189,6 +1208,7 @@ export class Engine {
     }
     await this.push(ws);
     if (ws.state.kind === "household") await this.copyMoves(ws);
+    this.snapshotLater(ws);
   }
 
   private workspaceStatus(hex: string): string {
@@ -1238,6 +1258,7 @@ export class Engine {
       if (!page.more) break;
     }
     if (applied) this.emit({ type: "workspace", id: ws.hex });
+    if (notified == null) this.db.exec({ sql: "update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?", bind: [ws.appliedSeq, ws.id] }); // started from a snapshot, nothing after it
     const found = ws.serverProblems().filter((p) => p.seq > counted);
     if (notified != null && found.length) this.notify(`server-problem:${ws.hex}:${found.at(-1)!.seq}`, "server-problem", ws.id, Date.now(), { count: found.length });
     // Sent changes that the log now holds (a send whose answer was lost) leave the outbox.
@@ -1286,6 +1307,164 @@ export class Engine {
       // A pull that stopped leaves the batch unread: the next one's device_seq would be wrong, and the server would refuse it.
       if (this.status !== "ready" || this.workspaceStatus(ws.hex) !== "ok" || this.db.selectValue("select 1 from outbox where change_id = ?", [items[0].change_id])) return;
     }
+  }
+
+  // --- snapshots (step 7) --------------------------------------------------------------------------------------
+
+  private downloads = new Map<string, { got: number; size: number }>(); // for the line that says how much (7a)
+  private snapshotting: Promise<void> = Promise.resolve(); // one at a time on this device (Q2)
+  private snapshotQueued = new Set<string>();
+  private replayAll = new Set<string>(); // rebuilding from the whole log ("verify this workspace")
+
+  // An empty copy (a new device, or a viewer's open) starts from the latest snapshot when it saves enough changes (4a)
+  // and checks out (5a). Otherwise the log is replayed as before; one that fails its checks is noted in Status and
+  // told to every earner (Q4 b).
+  private async fromSnapshot(ws: Workspace): Promise<Workspace> {
+    const row = this.db.selectObject("select saved, create_hash, notified_seq from workspaces where id = ?", [ws.id])!;
+    const head = (this.lastMe?.workspaces as Json[] | undefined)?.find((w) => w.id === uuid(ws.id))?.last_seq;
+    if (typeof head === "number" && head < snap.SAVES_AT_LEAST) return ws; // too short for one: not asked
+    const quietly = (e: unknown) => { if (e instanceof ApiError && e.code !== "offline" && !e.endsSession) return null; throw e; }; // replayed instead
+    const latest = (await this.get(`workspaces/${uuid(ws.id)}/snapshots`).then((r) => r.snapshot, quietly)) as snap.Latest | null;
+    if (!latest || !Number.isSafeInteger(latest.seq) || !Number.isSafeInteger(latest.epoch) || latest.seq < snap.SAVES_AT_LEAST) return ws;
+    // A viewer's device away since before it replays, so it still hears what happened meanwhile.
+    if (row.notified_seq != null && latest.seq > (row.notified_seq as number)) return ws;
+    const device = /^[0-9a-f]{32}$/.test(String(latest.device_id).replaceAll("-", "").toLowerCase()) ? latest.device_id.replaceAll("-", "").toLowerCase() : "00".repeat(16);
+    let maker: { userId: string; name: string } | null = null;
+    try {
+      const { control, keys } = await this.controlEntries(ws);
+      const { at, now } = snap.controlStates(control, ws.id, (row.create_hash as Bytes) ?? null, latest.seq);
+      const made = snap.checkMaker(latest, at, now);
+      maker = made;
+      const sealedKey = keys.get(latest.epoch);
+      if (!sealedKey) throw new snap.NotUsed("this member has no key for it", true);
+      const key = openKey(ws.id, latest.epoch, sealedKey, now.keyCommitments.get(latest.epoch)!, this.me());
+      let shown = 0;
+      const progress = (got: number) => {
+        this.downloads.set(ws.hex, { got, size: latest.size });
+        if (Date.now() - shown < 250 && got < latest.size) return;
+        shown = Date.now();
+        this.emit({ type: "workspace", id: ws.hex });
+      };
+      progress(0);
+      const sealed = await this.call(() => this.api.download(`workspaces/${uuid(ws.id)}/snapshots/${latest.seq}`, progress));
+      snap.checkSigned(sealed, latest, ws.id, made.signPk);
+      const file = snap.open(sealed, key, ws.id, latest.seq, latest.epoch);
+      snap.checkFile(this.readSnapshot(file), latest.seq, control, ws.id, now);
+      this.workspaces.delete(ws.hex);
+      await this.storage.restore(`ws-${ws.hex}`, !!row.saved, file, WORKSPACE_SCHEMA);
+      // Its own first one a week on, as if it had made this one (12b).
+      this.db.exec({ sql: "update workspaces set started_from = ?, snapshot_at = coalesce(snapshot_at, ?), snapshot_epoch = coalesce(snapshot_epoch, ?) where id = ?", bind: [latest.seq, Date.now(), latest.epoch, ws.id] });
+      return await this.open(ws.hex);
+    } catch (e) {
+      if (e instanceof snap.NotUsed) {
+        if (!e.quiet) this.db.exec({ sql: "insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at) values (?, ?, 'bad', ?, ?)", bind: [ws.id, latest.seq, JSON.stringify({ why: e.message, device, by: maker?.userId ?? null, name: maker?.name ?? null, madeAt: latest.made_at ?? null }), Date.now()] });
+        return ws;
+      }
+      if (e instanceof StopApplying || (e instanceof ApiError && e.code !== "offline" && !e.endsSession)) return ws; // the replay says why, if it's anything
+      throw e;
+    } finally {
+      if (this.downloads.delete(ws.hex)) this.emit({ type: "workspace", id: ws.hex });
+    }
+  }
+
+  // The log's control entries alone (Q1), and this member's sealed keys.
+  private async controlEntries(ws: Workspace): Promise<{ control: { seq: number; body: Bytes; signature: Bytes }[]; keys: Map<number, Bytes> }> {
+    const control: { seq: number; body: Bytes; signature: Bytes }[] = [];
+    let keys: { epoch: number; sealed: string }[] = [];
+    for (let after = 0; ;) {
+      const page = await this.get(`workspaces/${uuid(ws.id)}/log?kind=control&after=${after}`);
+      keys = page.keys;
+      for (const e of page.entries as ServerEntry[]) {
+        if (e.kind !== "control" || e.seq <= after) throw new snap.NotUsed("the server sent the control entries out of order");
+        control.push({ seq: e.seq, body: wire.b64d(e.body!), signature: wire.b64d(e.signature) });
+        after = e.seq;
+      }
+      if (!page.more || !page.entries.length) break;
+    }
+    return { control, keys: new Map(keys.map((k) => [k.epoch, wire.b64d(k.sealed)])) };
+  }
+
+  // What checkFile reads from the opened file. One from a newer app isn't read further.
+  private readSnapshot(file: Bytes): Parameters<typeof snap.checkFile>[0] {
+    let db: Db;
+    try {
+      db = this.storage.openBytes(file);
+    } catch {
+      throw new snap.NotUsed("the file inside isn't a saved copy");
+    }
+    try {
+      const version = Number(db.selectValue("pragma user_version"));
+      if (version > WORKSPACE_SCHEMA.length) throw new snap.NotUsed("it was made by a newer version of the app", true);
+      return {
+        ok: db.selectValue("pragma quick_check") === "ok",
+        appliedSeq: Number(db.selectValue("select v from meta where k = 'applied_seq'") ?? 0),
+        control: db.selectObjects("select seq, body, signature from control order by seq") as { seq: number; body: Bytes; signature: Bytes }[],
+        keys: db.selectObjects("select epoch, key from keys") as { epoch: number; key: Bytes }[],
+      };
+    } catch (e) {
+      if (e instanceof snap.NotUsed) throw e;
+      throw new snap.NotUsed("the file inside isn't a saved copy");
+    } finally {
+      db.close();
+    }
+  }
+
+  // "Partner's Phone": a device by its member's name here and its own.
+  private deviceName(ws: Workspace, deviceHex: string): string | null {
+    const d = ws.state.devices.get(deviceHex);
+    if (!d) return null;
+    const who = ws.entity("profile", wire.fromHex(d.userId))?.fields.name as string | undefined;
+    return who ? `${who}'s ${d.name}` : d.name;
+  }
+
+  // Every other earner, at once, about each snapshot this device found wrong (Q4 b); tried again until it goes.
+  private async tellSnapshotFaults(ws: Workspace): Promise<void> {
+    for (const r of this.db.selectObjects("select seq, data from snapshot_notes where workspace_id = ? and kind = 'bad' and told = 0", [ws.id])) {
+      const d = JSON.parse(r.data as string) as Json;
+      const what: wire.AlertWhat = { workspace: ws.id, type: "snapshot", action: `${r.seq}:${d.madeAt ?? 0}`, entity: wire.fromHex(d.device) };
+      const to = [...ws.state.members.keys()].filter((id) => id !== this.userHex && rules.isEarner(ws.state, id));
+      if (await this.sendAlerts(ws, to.map((id) => ({ to: wire.fromHex(id), what })))) {
+        this.db.exec({ sql: "update snapshot_notes set told = 1 where workspace_id = ? and seq = ? and kind = 'bad'", bind: [ws.id, r.seq as number] });
+      }
+    }
+  }
+
+  // This device's own, after a sync that worked: once a week, or when the epoch has changed since (Q2, 11b, 12b);
+  // not before the log holds enough changes for one to be used (4a).
+  private snapshotDue(ws: Workspace): boolean {
+    if (this.workspaceStatus(ws.hex) !== "ok" || !rules.writes(ws.state, this.userHex) || ws.appliedSeq < snap.SAVES_AT_LEAST) return false;
+    const r = this.db.selectObject("select snapshot_at, snapshot_epoch from workspaces where id = ?", [ws.id]);
+    return r?.snapshot_at == null || Date.now() - (r.snapshot_at as number) >= snap.EVERY_MS || r.snapshot_epoch !== ws.state.epoch;
+  }
+
+  // In the background, one at a time; a failure waits for the next sync, without a word.
+  private snapshotLater(ws: Workspace): void {
+    if (this.snapshotQueued.has(ws.hex) || !this.snapshotDue(ws)) return;
+    this.snapshotQueued.add(ws.hex);
+    this.snapshotting = this.snapshotting.then(() => this.makeSnapshot(ws.hex)).catch(() => {}).finally(() => this.snapshotQueued.delete(ws.hex));
+  }
+
+  private async makeSnapshot(hex: string, force = false): Promise<void> {
+    const ws = await this.open(hex);
+    if (this.status !== "ready" || (!force && !this.snapshotDue(ws))) return;
+    const me = this.me();
+    const { appliedSeq: seq } = ws;
+    const epoch = ws.state.epoch;
+    const key = ws.key(epoch, me);
+    if (!key) return;
+    const sealed = snap.seal(this.storage.bytesOf(ws.db), key, ws.id, seq, epoch);
+    const done = () => void this.db.exec({ sql: "update workspaces set snapshot_at = ?, snapshot_epoch = ? where id = ?", bind: [Date.now(), epoch, ws.id] });
+    if (sealed.length > snap.MAX_BYTES) { // noted once, tried again in a week (Q3)
+      this.db.exec({ sql: "insert or replace into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, 0, 'too_big', ?, ?, 1)", bind: [ws.id, JSON.stringify({ size: sealed.length, seq }), Date.now()] });
+      done();
+      return;
+    }
+    const signature = snap.signature(sealed, me.deviceSignSk, ws.id, seq, epoch);
+    await this.call(() => this.api.upload(`workspaces/${uuid(ws.id)}/snapshots`, sealed, {
+      "X-Ironbank-Seq": String(seq), "X-Ironbank-Epoch": String(epoch), "X-Ironbank-Device": uuid(me.deviceId), "X-Ironbank-Signature": wire.b64e(signature),
+    }));
+    this.db.exec({ sql: "delete from snapshot_notes where workspace_id = ? and kind = 'too_big'", bind: [ws.id] });
+    done();
   }
 
   // Record a change. It's sent with the next sync, so it works offline (protocol.md, Data changes).
@@ -4902,7 +5081,12 @@ export class Engine {
 
   workspaceProblems(hex: string): Json {
     const ws = this.workspaces.get(hex);
-    return { status: this.workspaceStatus(hex), serverProblems: ws?.serverProblems() ?? [] };
+    const snapshots = this.db.selectObjects("select kind, seq, data, at from snapshot_notes where workspace_id = ? order by at", [wire.fromHex(hex)]).map((r) => {
+      const d = JSON.parse(r.data as string) as Json;
+      const member = d.by && ws ? (ws.entity("profile", wire.fromHex(d.by))?.fields.name as string | undefined) : undefined;
+      return { kind: r.kind, seq: d.seq ?? r.seq, at: r.at, why: d.why ?? null, size: d.size ?? null, maker: d.name ? (member ? `${member}'s ${d.name}` : d.name) : null };
+    });
+    return { status: this.workspaceStatus(hex), serverProblems: ws?.serverProblems() ?? [], snapshots };
   }
 
   entity(hex: string, type: string, id: string): Json | null {

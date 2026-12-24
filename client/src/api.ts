@@ -65,6 +65,56 @@ export class Api {
     return res.json().catch(() => ({}));
   }
 
+  // A file as the raw body, its details in headers (a snapshot).
+  async upload(path: string, bytes: Uint8Array, headers: Record<string, string>): Promise<Json> {
+    if (!this.csrf) await this.request("GET", "setup");
+    let res: Response;
+    try {
+      res = await this.fetchFn(`${this.base}/api/v1/${path}`, {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/octet-stream", "X-CSRFToken": this.csrf, ...headers },
+        body: bytes as BodyInit,
+      });
+    } catch {
+      throw new ApiError(0, "offline");
+    }
+    if (!res.ok) throw await failure(res);
+    return res.json().catch(() => ({}));
+  }
+
+  // A file's bytes, read as they come, so `progress` can say how much.
+  async download(path: string, progress: (got: number) => void = () => {}): Promise<Uint8Array> {
+    let res: Response;
+    try {
+      res = await this.fetchFn(`${this.base}/api/v1/${path}`, { credentials: "same-origin" });
+    } catch {
+      throw new ApiError(0, "offline");
+    }
+    if (!res.ok || !res.body) throw new ApiError(res.status, res.status === 404 ? "not_found" : "server_error");
+    const parts: Uint8Array[] = [];
+    let got = 0;
+    const reader = res.body.getReader();
+    try {
+      for (;;) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        parts.push(value);
+        got += value.length;
+        progress(got);
+      }
+    } catch {
+      throw new ApiError(0, "offline");
+    }
+    const out = new Uint8Array(got);
+    let at = 0;
+    for (const p of parts) {
+      out.set(p, at);
+      at += p.length;
+    }
+    return out;
+  }
+
   get = (path: string) => this.request("GET", path);
   post = (path: string, body: Json = {}) => this.request("POST", path, body);
 

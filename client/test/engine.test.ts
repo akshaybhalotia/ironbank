@@ -7,6 +7,7 @@ import * as f from "../src/formats.ts";
 import { localDay, monthStart, nextStart } from "../src/months.ts";
 import { plan, type Segment } from "../src/loan.ts";
 import { totals } from "../src/analytics.ts";
+import * as snap from "../src/snapshot.ts";
 
 await wire.ready;
 
@@ -2083,4 +2084,129 @@ test("the SQL console (step 6, part 4): a read-only copy in minor units with cur
   assert.deepEqual([v.path, v.vars, v.may], ["/analytics/sql", [{ name: "from", type: "date", default: "2026-11-01" }], true]);
   await e.deleteSnippet(ws, snip);
   assert.deepEqual((await e.consoleCopy(ws)).snippets, []);
+});
+
+// --- snapshots (step 7) ------------------------------------------------------------------------------------------
+
+// A household past 500 changes: two earners and a viewer; the first earner's laptop has made the first snapshot.
+let big: Promise<{ a: Awaited<ReturnType<typeof household>>["earner"]; b: Awaited<ReturnType<typeof join>>; viewer: Awaited<ReturnType<typeof join>>; ws: string; account: string; head: string }> | null = null;
+function bigHousehold() {
+  return (big ??= (async () => {
+    const { earner: a, ws } = await household("Big");
+    const b = await join(a.device, ws, "earner");
+    const viewer = await join(a.device, ws, "viewer");
+    const e = a.device.engine;
+    const day = "2026-01-01";
+    await e.setMainCurrency(ws, "INR");
+    const account = await e.addAccount(ws, { name: "Joint", type: "savings", currency: "INR", opening: 100000000, opened: day });
+    await e.setMonthDay(ws, 1);
+    const id = (d: { device: Device }) => (d.device.engine.whoami()!.userId as string).replaceAll("-", "");
+    await e.setRatio(ws, day, [{ member: id(a), part: 5000 }, { member: id(b), part: 3000 }, { member: id(viewer), part: 2000 }]);
+    const head = await e.addHead(ws, { name: "Groceries", group: await e.addGroup(ws, "Food", "red"), currency: "INR", kind: "monthly", amount: 800000, from: day });
+    for (let i = 0; i < 520; i++) {
+      await (e as any).write(ws, "spend", crypto.getRandomValues(new Uint8Array(16)), "create", { account: wire.fromHex(account), head: wire.fromHex(head), amount: 1000 + i, date: day, note: `Row ${i}` }, false);
+    }
+    await e.sync(ws);
+    await (e as any).snapshotting;
+    return { a, b, viewer, ws, account, head };
+  })());
+}
+const latestSnapshot = (d: Device, ws: string) => (d.engine as any).get(`workspaces/${f.uuidText(wire.fromHex(ws))}/snapshots`).then((r: any) => r.snapshot);
+const startedFrom = (d: Device, ws: string) => (d.engine as any).db.selectValue("select started_from from workspaces where id = ?", [wire.fromHex(ws)]) ?? null;
+const downloads = (d: Device) => d.requests.filter((r) => /^GET workspaces\/…\/snapshots\/\d+$/.test(r)).length;
+
+test("a device past 500 changes uploads a snapshot; a new device starts from it and catches up from the log", opts, async () => {
+  const { a, b, ws, account, head } = await bigHousehold();
+  const made = await latestSnapshot(a.device, ws);
+  assert.ok(made.seq >= 500 && made.device_id === a.device.engine.whoami()!.deviceId, "the laptop's, at its head");
+  await a.device.engine.addEntry(ws, "spend", { account, head, amount: 5, date: "2026-01-02", note: "After it" }); // the log moves on
+  const phone = await Device.create();
+  const seen: { got: number; size: number }[] = [];
+  phone.engine.on(() => { const d = (phone.engine as any).downloads.get(ws); if (d) seen.push(d); });
+  await phone.engine.signIn({ username: b.username, password: PASSWORD, deviceName: "Phone" });
+  assert.equal(startedFrom(phone, ws), made.seq);
+  assert.equal(downloads(phone), 1);
+  assert.ok(seen.length && seen.at(-1)!.size === made.size, "the line says how much");
+  assert.deepEqual((await phone.engine.accountEntries(ws, account)).length, (await a.device.engine.accountEntries(ws, account)).length);
+  assert.equal(await latestSnapshot(phone, ws).then((s: any) => s.seq), made.seq, "nor does it upload its own for a week");
+  phone.requests.length = 0;
+  assert.equal(await phone.engine.reverify(ws), "ok");
+  assert.equal(downloads(phone), 0, "checking the workspace replays the whole log");
+});
+
+test("a viewer's device starts from it on every open, unless it's been away since before it", opts, async () => {
+  const { viewer, ws } = await bigHousehold();
+  const v = viewer.device;
+  const reopen = async (notified: number) => {
+    (v.engine as any).discardCopy(ws);
+    (v.engine as any).db.exec({ sql: "update workspaces set notified_seq = ?, started_from = null where id = ?", bind: [notified, wire.fromHex(ws)] });
+    v.requests.length = 0;
+    await v.engine.syncAll(); // as opening does: the account's list first
+    return startedFrom(v, ws);
+  };
+  const made = await latestSnapshot(v, ws);
+  assert.equal(await reopen(made.seq + 1), made.seq);
+  assert.equal(await reopen(made.seq - 1), null, "replayed, so it hears what happened meanwhile");
+  assert.equal(downloads(v), 0);
+});
+
+// The first earner's laptop uploads a snapshot it spoiled, signed as its own.
+async function uploadSpoiled(d: Device, ws: string, spoil: (file: Uint8Array, e: any) => Uint8Array, piece = false) {
+  await d.engine.sync(ws); // at the head, so it's the latest
+  const e = d.engine as any;
+  const w = await e.open(ws);
+  const me = e.me();
+  const epoch = w.state.epoch;
+  const seq = w.appliedSeq;
+  let sealed = snap.seal(spoil(e.storage.bytesOf(w.db), e), w.key(epoch, me), w.id, seq, epoch);
+  if (piece) (sealed = sealed.slice())[sealed.length - 30] ^= 1;
+  const sig = snap.signature(sealed, me.deviceSignSk, w.id, seq, epoch);
+  await e.api.upload(`workspaces/${f.uuidText(w.id)}/snapshots`, sealed, { "X-Ironbank-Seq": String(seq), "X-Ironbank-Epoch": String(epoch), "X-Ironbank-Device": f.uuidText(me.deviceId), "X-Ironbank-Signature": wire.b64e(sig) });
+  return seq;
+}
+
+test("a snapshot that fails its checks: the log is replayed, Status says why, and every other earner is told", opts, async () => {
+  const { a, b, ws, account } = await bigHousehold();
+  const cases: [string, (file: Uint8Array, e: any) => Uint8Array, boolean, RegExp][] = [
+    ["a changed piece", (x) => x, true, /piece of the file was changed/],
+    ["changed control entries", (x, e) => {
+      const db = e.storage.openBytes(x);
+      db.exec("delete from control where seq = (select max(seq) from control)");
+      const out = e.storage.bytesOf(db);
+      db.close();
+      return out;
+    }, false, /control entries aren't the log's/],
+  ];
+  for (const [what, spoil, piece, why] of cases) {
+    const seq = await uploadSpoiled(a.device, ws, spoil, piece);
+    const phone = await Device.create();
+    await phone.engine.signIn({ username: b.username, password: PASSWORD, deviceName: "Phone" });
+    assert.equal(startedFrom(phone, ws), null, what);
+    assert.deepEqual((await phone.engine.accountEntries(ws, account)).length, (await a.device.engine.accountEntries(ws, account)).length, `${what}: replayed`);
+    const notes = phone.engine.workspaceProblems(ws).snapshots;
+    assert.equal(notes.length, 1);
+    assert.match(notes[0].why, why, what);
+    assert.equal(notes[0].seq, seq);
+    const told = () => phone.posts.filter((p) => p.path === "reminders").flatMap((p) => p.body.reminders).filter((r: any) => r.recipient !== phone.engine.whoami()!.userId); // not its own reminders
+    assert.deepEqual(told().map((r: any) => r.recipient), [a.device.engine.whoami()!.userId], `${what}: the other earner, not the viewer`);
+    const shown = a.device.engine.openAlert(told()[0].sealed);
+    assert.match(shown!.body, /^“?Big”?'s saved copy didn't check out\. Made by .+'s device on \d+ \w+\. Your devices use the log\.$/);
+    const note = (await a.device.engine.notifications()).find((n) => n.kind === "snapshot-bad" && n.seq === seq);
+    assert.ok(note && /^earner-.+'s Laptop$/.test(note.maker), `${what}: in the earner's notifications, naming the device`);
+    await phone.engine.syncAll();
+    assert.equal(told().length, 1, "told once");
+    await (phone.engine as any).snapshotting; // its own, made after replaying: done before the next upload
+  }
+});
+
+test("after a key rotation a device uploads one at once, under the new key, and a new device opens it", opts, async () => {
+  const { a, b, viewer, ws } = await bigHousehold();
+  await a.device.engine.removeMember(ws, viewer.device.engine.whoami()!.userId.replaceAll("-", ""));
+  await a.device.engine.syncAll();
+  await (a.device.engine as any).snapshotting;
+  const made = await latestSnapshot(a.device, ws);
+  assert.deepEqual([made.epoch, made.device_id], [1, a.device.engine.whoami()!.deviceId]);
+  const phone = await Device.create();
+  await phone.engine.signIn({ username: b.username, password: PASSWORD, deviceName: "Tablet" });
+  assert.equal(startedFrom(phone, ws), made.seq);
 });

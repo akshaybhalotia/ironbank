@@ -125,7 +125,12 @@ def workspace_log(request, workspace_id):
         after = int(request.GET.get("after", "0"))
     except ValueError as e:
         raise ApiError(400, "bad_field", "after must be a number", field="after") from e
-    rows = list(LogEntry.objects.filter(workspace_id=workspace_id, seq__gt=after).order_by("seq")[: PAGE + 1])
+    kind = request.GET.get("kind")
+    if kind not in (None, LogEntry.CONTROL):
+        raise ApiError(400, "bad_field", "kind must be control", field="kind")
+    # kind=control: the control entries alone, for checking a snapshot before using it (step 7, 5a).
+    found = LogEntry.objects.filter(workspace_id=workspace_id, seq__gt=after, **({"kind": kind} if kind else {}))
+    rows = list(found.order_by("seq")[: PAGE + 1])
     more = len(rows) > PAGE
     rows = rows[:PAGE]
     # The caller's keys, read after the entries: a rotation in this page stored its keys with it, so they're all here.
@@ -344,6 +349,7 @@ def snapshots(request, workspace_id):
                 "size": s.size,
                 "hash": wire.b64e(bytes(s.blob_hash)),
                 "signature": wire.b64e(bytes(s.signature)),
+                "made_at": int(s.created_at.timestamp() * 1000),
             }
         }
     try:

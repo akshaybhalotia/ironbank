@@ -276,6 +276,20 @@ class SnapshotTests(TestCase):
             got = b"".join(self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots/2"))
         self.assertEqual(got, blob)
 
+    def test_latest_says_when_it_was_received(self):
+        self.upload(b"x" * 100)
+        meta = self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots").json()["snapshot"]
+        self.assertLess(abs(meta["made_at"] - ms(timezone.now())), 60_000)
+
+    def test_control_entries_alone(self):
+        post(self.c, f"workspaces/{self.ws}/log", {"entries": [self.owner.change(self.ws, seen_seq=2)]})
+        log = self.c.get(f"/api/v1/workspaces/{self.ws}/log?after=0").json()
+        control = self.c.get(f"/api/v1/workspaces/{self.ws}/log?kind=control&after=0").json()
+        self.assertIn("change", {e["kind"] for e in log["entries"]})
+        self.assertEqual([e for e in log["entries"] if e["kind"] == "control"], control["entries"])
+        self.assertEqual((control["more"], len(control["keys"])), (False, len(log["keys"])))
+        self.assertEqual(self.c.get(f"/api/v1/workspaces/{self.ws}/log?kind=change").status_code, 400)
+
     def test_bad_signature_refused(self):
         from nacl import signing
 
