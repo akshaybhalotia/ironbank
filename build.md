@@ -1981,3 +1981,33 @@ More decisions:
   - Python: 293 functions. 191 have no doc comment, and 90 do not have all the fields.
   - TypeScript: 2,148 functions. 2,134 have no doc comment.
 - **Tests:** 5 server tests and 7 client tests for the checks, for each rule and each exception. The code of the checks agrees with the checks.
+
+## The code style guides (as built)
+
+The owner's rule: the code follows PEP 8 and the Django coding style for Python, and the Google TypeScript style guide for TypeScript, with Oxlint. There are no exceptions. All of Ruff's rule groups are used. STYLE.md, "Code style", gives the rules.
+
+### Decisions
+
+- **The length of a line:** 88 characters in Python code and 79 in comments and docstrings, from the Django guide. PEP 8 lets other style guides replace its limits. In TypeScript, 80 characters, from gts.
+- **The TypeScript formatter:** oxfmt, with the settings of gts. oxfmt does not change the text in Lit templates (`embeddedLanguageFormatting: off`), because a change in its spaces can show on the screen.
+- **`any` and type assertions:** the owner selected to type the UI and to remove all type assertions that make a type narrower, in this PR. Data that comes from sources other than the code is read with the checked readers in `client/src/check.ts`.
+- **`unicorn/require-post-message-target-origin`:** a BroadcastChannel has no target origin. The owner selected a disable comment, with this cause, on each of its 6 calls. The rule stays on for all other code.
+- **Imports for side effects:** the Google guide lets you use `import './x';`. The 3 modules that the app imports in this form are in the `allow` list of `import/no-unassigned-import`.
+- **The default export of `playwright.config.ts`:** Playwright reads its settings from the default export. A disable comment in the file gives this cause.
+
+### As built
+
+- **Python:** `server/pyproject.toml` selects E, W, F, I, B, UP, S, SIM, C4, PIE, RET, PERF, DTZ, DJ, RUF, ERA, BLE and PTH. `ruff format` formats the code. Each model has a `__str__` that shows only IDs, numbers and status. The indexes and constraints in `Meta` are tuples; `makemigrations --check` finds no changes.
+- **TypeScript:**
+  - `client/.oxlintrc.json`: the correctness and suspicious categories, the rules of the Google guide, and type-aware rules (`oxlint-tsgolint`).
+  - `client/.oxfmtrc.json`: the settings of gts.
+  - `client/tools/check_names.ts`: the case of names, and no private fields (`#name`). Oxlint does not have these rules.
+  - The names of files use snake_case. Exports are named.
+- **The checked readers:** `str`, `num`, `bool`, `bytes`, `rec`, `listOf`, `opt`, `nullable`, `elementOf` and `definedOnly`. `opt` reads undefined and null as missing, as `??` does.
+- **The engine and the UI:** The result of `ironbank.call` has the type of the result of the engine method. The engine methods give their types, not `Json`, and the UI uses these types (`Result<K>`).
+- **Problems that the work found:**
+  - The test build for the phone did not build after the update check, because 2 tests used Node modules.
+  - The copies of the browser tests for the phone found their imports and titles by text between the symbols ".
+  - The common field handlers of the sheets did not accept a `<select>`.
+- **Editors:** `.vscode/extensions.json`, `.vscode/settings.json` and `.editorconfig`.
+- **`bin/lint`** (and CI): `ruff check`, `ruff format --check`, Oxlint, `oxfmt --check` and the name check.
