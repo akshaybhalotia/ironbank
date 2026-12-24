@@ -2626,7 +2626,7 @@ export class Engine {
         ...stored,
       };
       const ws = hex ? open.get(hex) : null;
-      const kind = data.kind;
+      const kind = readers.str(r.kind, 'kind'); // the row's: a reminder's data has a kind of its own
       if (ws && data.member) {
         data.who = names.get(hex!)![data.member].name;
         data.whoIsUsername = !ws.entity('profile', wire.fromHex(data.member)); // labelled: the server could relabel it
@@ -3297,7 +3297,7 @@ export class Engine {
           );
         control.push({
           seq: e.seq,
-          body: wire.b64d(e.body!),
+          body: wire.b64d(e.body),
           signature: wire.b64d(e.signature),
         });
         after = e.seq;
@@ -11420,7 +11420,7 @@ export class Engine {
       try {
         state = rules.applyControl(
           state,
-          wire.b64d(readers.str(e.body, 'body')),
+          wire.b64d(e.body),
           wire.b64d(e.signature),
           e.seq
         );

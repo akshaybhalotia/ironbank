@@ -95,7 +95,8 @@ export function u64be(n: number): Uint8Array {
 export const b64e = (b: Uint8Array) =>
   to_base64(b, base64_variants.URLSAFE_NO_PADDING);
 
-export function b64d(s: string): Uint8Array {
+// Missing (undefined) is a WireError too: a log entry from the server without the field.
+export function b64d(s: string | undefined): Uint8Array {
   if (typeof s !== 'string') throw new WireError('expected base64url text');
   try {
     return from_base64(s, base64_variants.URLSAFE_NO_PADDING);

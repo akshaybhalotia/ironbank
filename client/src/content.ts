@@ -2471,6 +2471,49 @@ export function contentProblem(
   rules: number,
   ctx: Context
 ): string | null {
+  // A field of the wrong type, from another member's app, is refused like any bad field: it must not stop sync.
+  try {
+    return problemOf(
+      workspaceIdHex,
+      entityType,
+      entityIdHex,
+      action,
+      payload,
+      existing,
+      rules,
+      ctx
+    );
+  } catch (e) {
+    if (e instanceof readers.Malformed) return 'bad_field';
+    throw e;
+  }
+}
+
+/**
+ * Find why a change breaks the content rules (contentProblem, without its
+ * guard for fields of the wrong type).
+ *
+ * @param workspaceIdHex - The workspace's ID, as hex.
+ * @param entityType - The record's type.
+ * @param entityIdHex - The record's ID, as hex.
+ * @param action - create, update, delete or restore.
+ * @param payload - The fields the change sends.
+ * @param existing - The record as it is before the change.
+ * @param rules - The content rules version the change carries.
+ * @param ctx - What the rules can look up in the workspace.
+ * @returns The problem's code, or null.
+ * @throws Malformed if a field has the wrong type.
+ */
+function problemOf(
+  workspaceIdHex: string,
+  entityType: string,
+  entityIdHex: string,
+  action: string,
+  payload: Fields,
+  existing: Existing,
+  rules: number,
+  ctx: Context
+): string | null {
   const rule = Object.hasOwn(ENTITIES, entityType)
     ? ENTITIES[entityType]
     : null;
