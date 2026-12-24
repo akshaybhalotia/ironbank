@@ -1,6 +1,7 @@
-"""Adds a release to releases.json, the list devices check updates against (README, "Checking the app's updates"),
-and writes its entry alone to releases/<version>.json, which the release attests.
-    python3 add_release.py <hashes.json> <version> <commit>      (run in the gh-pages checkout)
+"""Adds a release to releases.json, the list devices check updates against
+(README, "Checking the app's updates"), and writes its entry alone to
+releases/<version>.json, which the release attests. python3 add_release.py
+<hashes.json> <version> <commit>      (run in the gh-pages checkout)
 """
 
 import json

@@ -16,7 +16,10 @@ class Command(BaseCommand):
             row.allow_signups = {"on": True, "off": False, "default": None}[state]
             row.save()
         source = (
-            "IRONBANK_ALLOW_SIGNUPS" if (ServerSettings.objects.first() or ServerSettings()).allow_signups is None else "set here"
+            "IRONBANK_ALLOW_SIGNUPS"
+            if (ServerSettings.objects.first() or ServerSettings()).allow_signups
+            is None
+            else "set here"
         )
         self.stdout.write(
             f"Sign-up is {'open' if ServerSettings.signups_open() else 'closed'} "

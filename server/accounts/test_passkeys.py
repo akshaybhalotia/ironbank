@@ -14,7 +14,14 @@ class PasskeyTests(TestCase):
 
     def add_passkey(self):
         options = post(self.c, "passkeys/register/options", {}).json()
-        r = post(self.c, "passkeys/register", {"name": "Laptop passkey", "credential": self.authenticator.create(options)})
+        r = post(
+            self.c,
+            "passkeys/register",
+            {
+                "name": "Laptop passkey",
+                "credential": self.authenticator.create(options),
+            },
+        )
         self.assertEqual(r.json(), {"ok": True}, r.content)
 
     def passkey_signin(self, client, device_member):
@@ -22,7 +29,10 @@ class PasskeyTests(TestCase):
         return post(
             client,
             "passkeys/signin",
-            {"credential": self.authenticator.get(options, self.owner.user_id.bytes), "device": device_member.device_payload()},
+            {
+                "credential": self.authenticator.get(options, self.owner.user_id.bytes),
+                "device": device_member.device_payload(),
+            },
         )
 
     def test_add_then_sign_in_on_a_new_device(self):
@@ -38,21 +48,40 @@ class PasskeyTests(TestCase):
         phone = self.client_class()
         options = post(phone, "passkeys/signin/options", {}).json()
         assertion = self.authenticator.get(options, self.owner.user_id.bytes)
-        body = {"credential": assertion, "device": Member("first-user", "Phone").device_payload()}
+        body = {
+            "credential": assertion,
+            "device": Member("first-user", "Phone").device_payload(),
+        }
         self.assertEqual(post(phone, "passkeys/signin", body).status_code, 200)
-        self.assertEqual(post(phone, "passkeys/signin", body).json()["error"], "challenge_expired")
+        self.assertEqual(
+            post(phone, "passkeys/signin", body).json()["error"], "challenge_expired"
+        )
 
     def test_reauth_with_passkey(self):
         self.add_passkey()
         options = post(self.c, "passkeys/reauth/options", {}).json()
-        self.assertEqual(post(self.c, "passkeys/reauth", {"credential": self.authenticator.get(options)}).json(), {"ok": True})
+        self.assertEqual(
+            post(
+                self.c,
+                "passkeys/reauth",
+                {"credential": self.authenticator.get(options)},
+            ).json(),
+            {"ok": True},
+        )
 
     def test_become_passkey_only(self):
-        self.assertEqual(post(self.c, "password/remove", {}).json()["error"], "last_sign_in_method")
+        self.assertEqual(
+            post(self.c, "password/remove", {}).json()["error"], "last_sign_in_method"
+        )
         self.add_passkey()
         r = post(self.c, "password/remove", {})
-        self.assertEqual((r.json()["has_password"], r.json()["umk_by_password"]), (False, None))
+        self.assertEqual(
+            (r.json()["has_password"], r.json()["umk_by_password"]), (False, None)
+        )
         bad = post(self.client_class(), "signin", self.owner.signin_payload())
         self.assertEqual(bad.json()["error"], "wrong_credentials")
         passkey_id = self.c.get("/api/v1/passkeys").json()["passkeys"][0]["id"]
-        self.assertEqual(post(self.c, f"passkeys/{passkey_id}/remove", {}).json()["error"], "last_sign_in_method")
+        self.assertEqual(
+            post(self.c, f"passkeys/{passkey_id}/remove", {}).json()["error"],
+            "last_sign_in_method",
+        )

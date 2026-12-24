@@ -15,7 +15,15 @@ class SetupAndSignupTests(TestCase):
 
     def test_fresh_install_offers_the_first_account(self):
         r = self.client.get("/api/v1/setup")
-        self.assertEqual(r.json(), {"first_account": True, "signups_open": True, "landing": True, "console": False})
+        self.assertEqual(
+            r.json(),
+            {
+                "first_account": True,
+                "signups_open": True,
+                "landing": True,
+                "console": False,
+            },
+        )
         self.assertIn("csrftoken", r.cookies)
 
     def test_first_account_then_signups_follow_the_setting(self):
@@ -80,11 +88,17 @@ class SaltAndSigninTests(TestCase):
         a = post(self.client, "salt", {"username": "nobody-here"}).json()
         b = post(self.client, "salt", {"username": "nobody-here"}).json()
         real = post(self.client, "salt", {"username": "first-user"}).json()
-        self.assertNotEqual(a.pop("challenge"), b.pop("challenge"), "a new challenge each time (review A.13)")
+        self.assertNotEqual(
+            a.pop("challenge"),
+            b.pop("challenge"),
+            "a new challenge each time (review A.13)",
+        )
         self.assertEqual(a, b)
         self.assertEqual(set(a) | {"challenge"}, set(real))
         self.assertEqual(len(wire.b64d(a["salt"])), 16)
-        self.assertEqual((a["opslimit"], a["memlimit"]), (real["opslimit"], real["memlimit"]))
+        self.assertEqual(
+            (a["opslimit"], a["memlimit"]), (real["opslimit"], real["memlimit"])
+        )
 
     def test_signin_right_and_wrong(self):
         good = self.owner.signin_payload()
@@ -94,13 +108,24 @@ class SaltAndSigninTests(TestCase):
         self.assertEqual(self.client.get("/api/v1/me").status_code, 200)
 
         bad = {**good, "auth_key": wire.b64e(os.urandom(32))}
-        self.assertEqual(post(self.client_class(), "signin", bad).json()["error"], "wrong_credentials")
+        self.assertEqual(
+            post(self.client_class(), "signin", bad).json()["error"],
+            "wrong_credentials",
+        )
         unknown = {**good, "username": "nobody-here"}
-        self.assertEqual(post(self.client_class(), "signin", unknown).json()["error"], "wrong_credentials")
+        self.assertEqual(
+            post(self.client_class(), "signin", unknown).json()["error"],
+            "wrong_credentials",
+        )
 
     def test_failed_signins_lock_out_an_address_not_the_account(self):
         bad = {**self.owner.signin_payload(), "auth_key": wire.b64e(os.urandom(32))}
-        codes = [post(self.client_class(REMOTE_ADDR="203.0.113.9"), "signin", bad).status_code for _ in range(11)]
+        codes = [
+            post(
+                self.client_class(REMOTE_ADDR="203.0.113.9"), "signin", bad
+            ).status_code
+            for _ in range(11)
+        ]
         self.assertEqual(codes[:10], [401] * 10)
         self.assertEqual(codes[10], 429)
         good = {**bad, "auth_key": wire.b64e(self.owner.auth_key)}
@@ -109,21 +134,54 @@ class SaltAndSigninTests(TestCase):
 
     def test_only_wrong_passwords_count_towards_the_per_username_limit(self):
         good = self.owner.signin_payload()
-        bad = {**self.owner.signin_payload(device=Member("guesser")), "auth_key": wire.b64e(os.urandom(32))}
+        bad = {
+            **self.owner.signin_payload(device=Member("guesser")),
+            "auth_key": wire.b64e(os.urandom(32)),
+        }
         with mock.patch("accounts.views.SIGNIN_USER_LIMIT", 3):
             for i in range(4):
-                self.assertEqual(post(self.client_class(REMOTE_ADDR=f"198.51.100.{i}"), "signin", good).status_code, 200)
-            codes = [post(self.client_class(REMOTE_ADDR=f"203.0.113.{i}"), "signin", bad).status_code for i in range(4)]
-            self.assertEqual(codes, [401, 401, 401, 429], "right passwords didn't count; three wrong ones did")
+                self.assertEqual(
+                    post(
+                        self.client_class(REMOTE_ADDR=f"198.51.100.{i}"), "signin", good
+                    ).status_code,
+                    200,
+                )
+            codes = [
+                post(
+                    self.client_class(REMOTE_ADDR=f"203.0.113.{i}"), "signin", bad
+                ).status_code
+                for i in range(4)
+            ]
+            self.assertEqual(
+                codes,
+                [401, 401, 401, 429],
+                "right passwords didn't count; three wrong ones did",
+            )
             elsewhere = self.owner.signin_payload(device=Member("new-phone"))
-            new = post(self.client_class(REMOTE_ADDR="198.51.100.9"), "signin", elsewhere)
-            self.assertEqual(new.status_code, 429, "a new device waits, even with the right password")
-            claimed = post(self.client_class(REMOTE_ADDR="203.0.113.20"), "signin", good)
-            self.assertEqual(claimed.status_code, 429, "a known device's ID alone doesn't get past (review A.13)")
+            new = post(
+                self.client_class(REMOTE_ADDR="198.51.100.9"), "signin", elsewhere
+            )
+            self.assertEqual(
+                new.status_code, 429, "a new device waits, even with the right password"
+            )
+            claimed = post(
+                self.client_class(REMOTE_ADDR="203.0.113.20"), "signin", good
+            )
+            self.assertEqual(
+                claimed.status_code,
+                429,
+                "a known device's ID alone doesn't get past (review A.13)",
+            )
             c = self.client_class(REMOTE_ADDR="198.51.100.10")
             proven = self.owner.proven_signin_payload(c)
-            self.assertEqual(post(c, "signin", proven).status_code, 200, "a device that signs the challenge still signs in")
-            self.assertEqual(post(c, "signin", proven).status_code, 429, "a challenge works once")
+            self.assertEqual(
+                post(c, "signin", proven).status_code,
+                200,
+                "a device that signs the challenge still signs in",
+            )
+            self.assertEqual(
+                post(c, "signin", proven).status_code, 429, "a challenge works once"
+            )
 
     def test_me_needs_a_session(self):
         self.assertEqual(self.client_class().get("/api/v1/me").status_code, 401)
@@ -131,7 +189,9 @@ class SaltAndSigninTests(TestCase):
     def test_reauth(self):
         c = self.client_class()
         post(c, "signin", self.owner.signin_payload())
-        self.assertEqual(post(c, "reauth", {"auth_key": wire.b64e(os.urandom(32))}).status_code, 401)
+        self.assertEqual(
+            post(c, "reauth", {"auth_key": wire.b64e(os.urandom(32))}).status_code, 401
+        )
         self.assertEqual(self.owner.reauth(c).status_code, 200)
 
 
@@ -168,13 +228,28 @@ class ConsoleAndResetTests(TestCase):
         }
         r = post(self.client, "reset-signin", payload)
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertIsNone(r.json()["umk_by_password"], "the old locked copy no longer matches the password")
-        self.assertEqual(post(self.client_class(), "reset-signin", payload).json()["error"], "bad_link")
-        # re-lock the master key with the new password, from the signed-in session
-        r = post(self.client, "password", {**payload, "umk_by_password": wire.b64e(os.urandom(72))})
+        self.assertIsNone(
+            r.json()["umk_by_password"],
+            "the old locked copy no longer matches the password",
+        )
+        self.assertEqual(
+            post(self.client_class(), "reset-signin", payload).json()["error"],
+            "bad_link",
+        )
+        # re-lock the master key with the new password, from the signed-in
+        # session
+        r = post(
+            self.client,
+            "password",
+            {**payload, "umk_by_password": wire.b64e(os.urandom(72))},
+        )
         self.assertEqual(r.status_code, 200, r.content)
         self.assertIsNotNone(r.json()["umk_by_password"])
-        self.assertEqual(self.client.get("/api/v1/me").status_code, 200, "still signed in on this device")
+        self.assertEqual(
+            self.client.get("/api/v1/me").status_code,
+            200,
+            "still signed in on this device",
+        )
 
     def test_password_change_needs_recent_reauth(self):
         c = self.client_class()

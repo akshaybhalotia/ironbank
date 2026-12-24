@@ -1,4 +1,5 @@
-"""Where two OCI image archives differ: the config, then each differing layer's files (CI's reproducible job)."""
+"""Where two OCI image archives differ: the config, then each differing layer's
+files (CI's reproducible job)."""
 
 import gzip
 import hashlib

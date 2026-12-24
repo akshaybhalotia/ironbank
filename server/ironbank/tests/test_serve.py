@@ -8,18 +8,25 @@ from ironbank import serve
 
 
 class LitestreamConfigTests(SimpleTestCase):
-    """One replica: the off-site bucket if it's set, otherwise the backup folder (build.md)."""
+    """One replica: the off-site bucket if it's set, otherwise the backup
+    folder (build.md)."""
 
     def config(self, env, backup_writable=True):
-        with tempfile.TemporaryDirectory() as tmp, mock.patch.dict("os.environ", env, clear=True):
+        with (
+            tempfile.TemporaryDirectory() as tmp,
+            mock.patch.dict("os.environ", env, clear=True),
+        ):
             backup = Path(tmp) / "backup"
             backup.mkdir()
-            # (tests run as root, which ignores file permissions, so writability is patched)
+            # (tests run as root, which ignores file permissions, so
+            # writability is patched)
             with (
                 mock.patch.object(serve, "BACKUP_DIR", backup),
                 mock.patch.object(serve, "_writable", return_value=backup_writable),
             ):
-                path = serve.litestream_config(Path("/data/ironbank.sqlite3"), Path(tmp))
+                path = serve.litestream_config(
+                    Path("/data/ironbank.sqlite3"), Path(tmp)
+                )
                 return path.read_text() if path else None
 
     def test_backup_folder_by_default(self):

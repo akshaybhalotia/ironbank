@@ -10,9 +10,13 @@ class Command(BaseCommand):
 
     def handle(self, **options):
         users = User.objects.annotate(
-            device_count=Count("devices", filter=Q(devices__revoked_at__isnull=True), distinct=True),
+            device_count=Count(
+                "devices", filter=Q(devices__revoked_at__isnull=True), distinct=True
+            ),
             last_seen=Max("devices__last_seen_at"),
-            workspace_count=Count("memberships", filter=Q(memberships__active=True), distinct=True),
+            workspace_count=Count(
+                "memberships", filter=Q(memberships__active=True), distinct=True
+            ),
         ).order_by("created_at")
         self.stdout.write("Users")
         for u in users:
@@ -22,8 +26,10 @@ class Command(BaseCommand):
                 f"workspaces {u.workspace_count}  last seen {seen}"
             )
         self.stdout.write("Workspaces")
-        for w in Workspace.objects.annotate(member_count=Count("memberships", filter=Q(memberships__active=True))).order_by(
-            "created_at"
-        ):
-            self.stdout.write(f"  {w.id}  {w.kind:<9}  members {w.member_count}  entries {w.last_seq}")  # ty: ignore[missing-attribute]: annotated above
+        for w in Workspace.objects.annotate(
+            member_count=Count("memberships", filter=Q(memberships__active=True))
+        ).order_by("created_at"):
+            self.stdout.write(
+                f"  {w.id}  {w.kind:<9}  members {w.member_count}  entries {w.last_seq}"
+            )  # ty: ignore[missing-attribute]: annotated above
         self.stdout.write(f"Total log entries: {LogEntry.objects.count()}")

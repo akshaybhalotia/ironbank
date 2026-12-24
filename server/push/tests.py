@@ -14,7 +14,10 @@ from workspaces.models import Membership, QueuedChange, Workspace
 from . import tasks
 from .models import PushSubscription, Reminder
 
-SUB = {"endpoint": "https://push.example.test/abc", "keys": {"p256dh": "BPk", "auth": "xyz"}}
+SUB = {
+    "endpoint": "https://push.example.test/abc",
+    "keys": {"p256dh": "BPk", "auth": "xyz"},
+}
 
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
@@ -31,7 +34,12 @@ class PushTests(TestCase):
         self.assertEqual((len(key), key[0]), (65, 4))
 
     def test_subscription_must_be_https(self):
-        self.assertEqual(post(self.c, "push/subscription", {**SUB, "endpoint": "http://x"}).status_code, 400)
+        self.assertEqual(
+            post(
+                self.c, "push/subscription", {**SUB, "endpoint": "http://x"}
+            ).status_code,
+            400,
+        )
         self.assertEqual(post(self.c, "push/subscription", SUB).json(), {"ok": True})
         self.assertEqual(PushSubscription.objects.count(), 1)
 
@@ -54,49 +62,98 @@ class PushTests(TestCase):
         )
 
     def shared(self):
-        """A household of the owner and the outsider, made directly: these tests are about alerts, not the log."""
+        """A household of the owner and the outsider, made directly: these
+        tests are about alerts, not the log."""
         ws = Workspace.objects.create(id=uuid.uuid4(), kind="household")
-        Membership.objects.create(workspace=ws, user_id=self.owner.user_id, role="earner")
-        Membership.objects.create(workspace=ws, user_id=self.outsider.user_id, role="spender")
+        Membership.objects.create(
+            workspace=ws, user_id=self.owner.user_id, role="earner"
+        )
+        Membership.objects.create(
+            workspace=ws, user_id=self.outsider.user_id, role="spender"
+        )
         return ws
 
     def queued(self, ws, author):
         blob = b"x"
         return QueuedChange.objects.create(
-            workspace=ws, change_id=uuid.uuid4(), author=author, device_id=uuid.uuid4(), envelope=blob, nonce=blob,
-            ciphertext=blob, signature=blob, release_at=timezone.now() + timedelta(days=1),
+            workspace=ws,
+            change_id=uuid.uuid4(),
+            author=author,
+            device_id=uuid.uuid4(),
+            envelope=blob,
+            nonce=blob,
+            ciphertext=blob,
+            signature=blob,
+            release_at=timezone.now() + timedelta(days=1),
         )
 
     def test_at_most_thirty_an_hour_from_one_sender(self):
         ws = self.shared()
         with mock.patch("push.views.MAX_REMINDERS_AN_HOUR", 2):
-            refused = [self.reminder(self.c, self.outsider.user_id, timezone.now()).status_code for _ in range(3)]
-            codes = [self.reminder(self.c, self.outsider.user_id, timezone.now(), ws.id).status_code for _ in range(3)]
-        self.assertEqual(refused, [403, 403, 403], "refused ones don't count (review A.19)")
+            refused = [
+                self.reminder(self.c, self.outsider.user_id, timezone.now()).status_code
+                for _ in range(3)
+            ]
+            codes = [
+                self.reminder(
+                    self.c, self.outsider.user_id, timezone.now(), ws.id
+                ).status_code
+                for _ in range(3)
+            ]
+        self.assertEqual(
+            refused, [403, 403, 403], "refused ones don't count (review A.19)"
+        )
         self.assertEqual(codes, [200, 200, 429])
 
-    def test_a_queued_occurrences_alerts_are_not_limited_by_the_hour_and_go_with_it(self):
+    def test_a_queued_occurrences_alerts_are_not_limited_by_the_hour_and_go_with_it(
+        self,
+    ):
         ws = self.shared()
         mine = self.queued(ws, self.owner.user_id)
         with mock.patch("push.views.MAX_REMINDERS_AN_HOUR", 2):
             to = self.outsider.user_id
-            codes = [self.reminder(self.c, to, timezone.now(), ws.id, mine.change_id).status_code for _ in range(4)]
+            codes = [
+                self.reminder(
+                    self.c, to, timezone.now(), ws.id, mine.change_id
+                ).status_code
+                for _ in range(4)
+            ]
         self.assertEqual(codes, [200] * 4, "exempt from the cap (review A.25)")
         theirs = self.queued(ws, self.outsider.user_id)
-        r = self.reminder(self.c, self.outsider.user_id, timezone.now(), ws.id, theirs.change_id)
-        self.assertEqual(r.json()["error"], "bad_field", "only for your own queued occurrence")
-        # The outsider, a spender, can't withdraw the owner's; the owner, an earner, withdraws it, and its alerts go too (A.24).
+        r = self.reminder(
+            self.c, self.outsider.user_id, timezone.now(), ws.id, theirs.change_id
+        )
+        self.assertEqual(
+            r.json()["error"], "bad_field", "only for your own queued occurrence"
+        )
+
+        # The outsider, a spender, can't withdraw the owner's; the owner, an
+        # earner, withdraws it, and its alerts go too (A.24).
         def withdraw(c):
-            return post(c, f"workspaces/{ws.id}/queue/withdraw", {"change_ids": [str(mine.change_id)]}).json()
+            return post(
+                c,
+                f"workspaces/{ws.id}/queue/withdraw",
+                {"change_ids": [str(mine.change_id)]},
+            ).json()
 
         self.assertEqual(withdraw(self.co)["withdrawn"], 0)
         self.assertEqual(Reminder.objects.filter(change_id=mine.change_id).count(), 4)
         self.assertEqual(withdraw(self.c)["withdrawn"], 1)
         self.assertEqual(Reminder.objects.filter(change_id=mine.change_id).count(), 0)
 
-    def test_reminders_to_yourself_are_not_limited_by_the_hour_but_by_how_many_wait(self):
-        with mock.patch("push.views.MAX_REMINDERS_AN_HOUR", 2), mock.patch("push.views.MAX_OWN_WAITING", 4):
-            codes = [self.reminder(self.c, self.owner.user_id, timezone.now() + timedelta(days=1)).status_code for _ in range(5)]
+    def test_reminders_to_yourself_are_not_limited_by_the_hour_but_by_how_many_wait(
+        self,
+    ):
+        with (
+            mock.patch("push.views.MAX_REMINDERS_AN_HOUR", 2),
+            mock.patch("push.views.MAX_OWN_WAITING", 4),
+        ):
+            codes = [
+                self.reminder(
+                    self.c, self.owner.user_id, timezone.now() + timedelta(days=1)
+                ).status_code
+                for _ in range(5)
+            ]
         self.assertEqual(codes, [200, 200, 200, 200, 429])
         self.assertEqual(Reminder.objects.count(), 4, "the fifth isn't kept")
 
@@ -122,7 +179,9 @@ class PushTests(TestCase):
         from pywebpush import WebPushException
 
         post(self.c, "push/subscription", SUB)
-        webpush.side_effect = WebPushException("gone", response=mock.Mock(status_code=410))
+        webpush.side_effect = WebPushException(
+            "gone", response=mock.Mock(status_code=410)
+        )
         self.reminder(self.c, self.owner.user_id, timezone.now() - timedelta(seconds=1))
         tasks.send_due_reminders()
         self.assertEqual(PushSubscription.objects.count(), 0)
