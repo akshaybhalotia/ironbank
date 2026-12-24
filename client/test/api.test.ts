@@ -20,3 +20,18 @@ test("requests made together before there's a token go one at a time, and the fi
   await Promise.all([api.get("me"), api.get("devices")]);
   assert.equal(most, 2, "once there's a token, they go together");
 });
+
+test("a request with no answer in time counts as offline, its answer's body included, and the next one goes", async () => {
+  let calls = 0;
+  const stall = (signal: AbortSignal) => new Promise<never>((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
+  const api = new Api(async (_url, init) => {
+    calls++;
+    if (calls === 1) return stall(init!.signal!); // no answer at all
+    if (calls === 2) return new Response(new ReadableStream({ start: (c) => { c.enqueue(new TextEncoder().encode("{")); init!.signal!.addEventListener("abort", () => c.error(init!.signal!.reason)); } }), { headers: { "X-CSRFToken": "t" } }); // half an answer
+    return new Response('{"ok":true}', { headers: { "X-CSRFToken": "t" } });
+  }, "", 50);
+  await assert.rejects(api.get("me"), { code: "offline" });
+  await assert.rejects(api.get("me"), { code: "offline" });
+  assert.deepEqual(await api.get("me"), { ok: true });
+  await assert.rejects(new Api(async () => new Response('{"error":"nope"}', { status: 400 }), "", 50).get("me"), { code: "nope", status: 400 });
+});
