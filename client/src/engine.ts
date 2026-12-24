@@ -716,6 +716,7 @@ export class Engine {
         syncFailure: this.failures.get(hex) ?? null,
         serverProblems: ws.serverProblems().length,
         download: this.downloads.get(hex) ?? null, // a snapshot coming in (7a)
+        snapshotNotice: this.snapshotNotice(ws), // a difference a check found (13a)
       });
     }
     return out;
@@ -943,13 +944,14 @@ export class Engine {
       return { title: (ws.record()?.name as string) ?? "ironbank", body: r.text };
     }
     if (x.type === "snapshot") { // a snapshot that didn't check out on another member's device (Q4 b)
-      const [seq, madeAt] = x.action.split(":").map(Number);
+      const [seqText, madeText, kind] = x.action.split(":");
+      const [seq, madeAt, differed] = [Number(seqText), Number(madeText), kind === "differed"]; // a check found it didn't match (13b)
       const device = wire.hex(x.entity);
-      this.notify(`snapshot-bad:${ws.hex}:${seq}`, "snapshot-bad", ws.id, Date.now(), { by: wire.hex(x.from), device, seq, madeAt: madeAt || null });
+      this.notify(`snapshot-bad:${ws.hex}:${seq}${differed ? ":differed" : ""}`, "snapshot-bad", ws.id, Date.now(), { by: wire.hex(x.from), device, seq, madeAt: madeAt || null, differed });
       const owner = ws.state.devices.get(device)?.userId;
       const maker = owner ? `${alertName(ws.entity("profile", wire.fromHex(owner))?.fields.name)}'s device` : null;
       const name = (ws.record()?.name as string) ?? "ironbank";
-      return { title: name, body: snapshotText(name, maker, madeAt ? new Date(madeAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : null) };
+      return { title: name, body: snapshotText(name, maker, madeAt ? new Date(madeAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : null, differed) };
     }
     const by = alertName(ws.entity("profile", x.from)?.fields.name);
     // The action as the log has it, not as the sender says; one not read yet gets the general words (review A.15).
@@ -1209,6 +1211,7 @@ export class Engine {
     await this.push(ws);
     if (ws.state.kind === "household") await this.copyMoves(ws);
     this.snapshotLater(ws);
+    this.checkLater(ws);
   }
 
   private workspaceStatus(hex: string): string {
@@ -1320,24 +1323,15 @@ export class Engine {
   // and checks out (5a). Otherwise the log is replayed as before; one that fails its checks is noted in Status and
   // told to every earner (Q4 b).
   private async fromSnapshot(ws: Workspace): Promise<Workspace> {
-    const row = this.db.selectObject("select saved, create_hash, notified_seq from workspaces where id = ?", [ws.id])!;
+    const row = this.db.selectObject("select saved, notified_seq from workspaces where id = ?", [ws.id])!;
     const head = (this.lastMe?.workspaces as Json[] | undefined)?.find((w) => w.id === uuid(ws.id))?.last_seq;
     if (typeof head === "number" && head < snap.SAVES_AT_LEAST) return ws; // too short for one: not asked
-    const quietly = (e: unknown) => { if (e instanceof ApiError && e.code !== "offline" && !e.endsSession) return null; throw e; }; // replayed instead
-    const latest = (await this.get(`workspaces/${uuid(ws.id)}/snapshots`).then((r) => r.snapshot, quietly)) as snap.Latest | null;
-    if (!latest || !Number.isSafeInteger(latest.seq) || !Number.isSafeInteger(latest.epoch) || latest.seq < snap.SAVES_AT_LEAST) return ws;
+    const latest = await this.latestSnapshot(ws);
+    if (!latest || latest.seq < snap.SAVES_AT_LEAST) return ws;
     // A viewer's device away since before it replays, so it still hears what happened meanwhile.
     if (row.notified_seq != null && latest.seq > (row.notified_seq as number)) return ws;
-    const device = /^[0-9a-f]{32}$/.test(String(latest.device_id).replaceAll("-", "").toLowerCase()) ? latest.device_id.replaceAll("-", "").toLowerCase() : "00".repeat(16);
-    let maker: { userId: string; name: string } | null = null;
+    const seen: { maker?: snap.Maker } = {};
     try {
-      const { control, keys } = await this.controlEntries(ws);
-      const { at, now } = snap.controlStates(control, ws.id, (row.create_hash as Bytes) ?? null, latest.seq);
-      const made = snap.checkMaker(latest, at, now);
-      maker = made;
-      const sealedKey = keys.get(latest.epoch);
-      if (!sealedKey) throw new snap.NotUsed("this member has no key for it", true);
-      const key = openKey(ws.id, latest.epoch, sealedKey, now.keyCommitments.get(latest.epoch)!, this.me());
       let shown = 0;
       const progress = (got: number) => {
         this.downloads.set(ws.hex, { got, size: latest.size });
@@ -1345,19 +1339,18 @@ export class Engine {
         shown = Date.now();
         this.emit({ type: "workspace", id: ws.hex });
       };
-      progress(0);
-      const sealed = await this.call(() => this.api.download(`workspaces/${uuid(ws.id)}/snapshots/${latest.seq}`, progress));
-      snap.checkSigned(sealed, latest, ws.id, made.signPk);
-      const file = snap.open(sealed, key, ws.id, latest.seq, latest.epoch);
-      snap.checkFile(this.readSnapshot(file), latest.seq, control, ws.id, now);
+      const file = await this.fetchSnapshot(ws, latest, seen, progress);
       this.workspaces.delete(ws.hex);
       await this.storage.restore(`ws-${ws.hex}`, !!row.saved, file, WORKSPACE_SCHEMA);
       // Its own first one a week on, as if it had made this one (12b).
-      this.db.exec({ sql: "update workspaces set started_from = ?, snapshot_at = coalesce(snapshot_at, ?), snapshot_epoch = coalesce(snapshot_epoch, ?) where id = ?", bind: [latest.seq, Date.now(), latest.epoch, ws.id] });
+      this.db.exec({
+        sql: "update workspaces set started_from = ?, started_made_at = ?, started_device = ?, snapshot_at = coalesce(snapshot_at, ?), snapshot_epoch = coalesce(snapshot_epoch, ?) where id = ?",
+        bind: [latest.seq, latest.made_at ?? null, snapshotDevice(latest), Date.now(), latest.epoch, ws.id],
+      });
       return await this.open(ws.hex);
     } catch (e) {
       if (e instanceof snap.NotUsed) {
-        if (!e.quiet) this.db.exec({ sql: "insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at) values (?, ?, 'bad', ?, ?)", bind: [ws.id, latest.seq, JSON.stringify({ why: e.message, device, by: maker?.userId ?? null, name: maker?.name ?? null, madeAt: latest.made_at ?? null }), Date.now()] });
+        if (!e.quiet) this.snapshotNote(ws, "bad", latest, seen.maker ?? null, { why: e.message });
         return ws;
       }
       if (e instanceof StopApplying || (e instanceof ApiError && e.code !== "offline" && !e.endsSession)) return ws; // the replay says why, if it's anything
@@ -1365,6 +1358,39 @@ export class Engine {
     } finally {
       if (this.downloads.delete(ws.hex)) this.emit({ type: "workspace", id: ws.hex });
     }
+  }
+
+  // What the server says of the latest snapshot; null if none, or if asking fails other than offline.
+  private async latestSnapshot(ws: Workspace): Promise<snap.Latest | null> {
+    const quietly = (e: unknown) => { if (e instanceof ApiError && e.code !== "offline" && !e.endsSession) return null; throw e; };
+    const latest = (await this.get(`workspaces/${uuid(ws.id)}/snapshots`).then((r) => r.snapshot, quietly)) as snap.Latest | null;
+    return latest && Number.isSafeInteger(latest.seq) && Number.isSafeInteger(latest.epoch) ? latest : null;
+  }
+
+  // The latest snapshot's file, checked against the control entries before and after downloading (5a). Throws NotUsed;
+  // `seen.maker` is set once the maker checks out, for the note.
+  private async fetchSnapshot(ws: Workspace, latest: snap.Latest, seen: { maker?: snap.Maker }, progress: (got: number) => void = () => {}): Promise<Bytes> {
+    const createHash = (this.db.selectValue("select create_hash from workspaces where id = ?", [ws.id]) as Bytes | undefined) ?? null;
+    const { control, keys } = await this.controlEntries(ws);
+    const { at, now } = snap.controlStates(control, ws.id, createHash, latest.seq);
+    const made = (seen.maker = snap.checkMaker(latest, at, now));
+    const sealedKey = keys.get(latest.epoch);
+    if (!sealedKey) throw new snap.NotUsed("this member has no key for it", true);
+    const key = openKey(ws.id, latest.epoch, sealedKey, now.keyCommitments.get(latest.epoch)!, this.me());
+    progress(0);
+    const sealed = await this.call(() => this.api.download(`workspaces/${uuid(ws.id)}/snapshots/${latest.seq}`, progress));
+    snap.checkSigned(sealed, latest, ws.id, made.signPk);
+    const file = snap.open(sealed, key, ws.id, latest.seq, latest.epoch);
+    snap.checkFile(this.readSnapshot(file), latest.seq, control, ws.id, now);
+    return file;
+  }
+
+  // A snapshot that failed its checks ("bad", Q4) or didn't match the log ("differed", 13): kept for Status, told to
+  // every other earner once, and a difference shown until dismissed (4a, round 2).
+  private snapshotNote(ws: Workspace, kind: "bad" | "differed", latest: { seq: number; made_at?: number }, maker: { userId: string; name: string } | null, more: Json, device = ""): void {
+    const data = { ...more, device: device || snapshotDevice(latest as snap.Latest), by: maker?.userId ?? null, name: maker?.name ?? null, madeAt: latest.made_at ?? null };
+    this.db.exec({ sql: "insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at) values (?, ?, ?, ?, ?)", bind: [ws.id, latest.seq, kind, JSON.stringify(data), Date.now()] });
+    if (kind === "differed") this.emit({ type: "workspace", id: ws.hex });
   }
 
   // The log's control entries alone (Q1), and this member's sealed keys.
@@ -1417,16 +1443,158 @@ export class Engine {
     return who ? `${who}'s ${d.name}` : d.name;
   }
 
-  // Every other earner, at once, about each snapshot this device found wrong (Q4 b); tried again until it goes.
+  // Every other earner, at once, about each snapshot this device found wrong (Q4 b, 13b); tried again until it goes.
   private async tellSnapshotFaults(ws: Workspace): Promise<void> {
-    for (const r of this.db.selectObjects("select seq, data from snapshot_notes where workspace_id = ? and kind = 'bad' and told = 0", [ws.id])) {
+    for (const r of this.db.selectObjects("select seq, kind, data from snapshot_notes where workspace_id = ? and kind in ('bad', 'differed') and told = 0", [ws.id])) {
       const d = JSON.parse(r.data as string) as Json;
-      const what: wire.AlertWhat = { workspace: ws.id, type: "snapshot", action: `${r.seq}:${d.madeAt ?? 0}`, entity: wire.fromHex(d.device) };
+      const what: wire.AlertWhat = { workspace: ws.id, type: "snapshot", action: `${r.seq}:${d.madeAt ?? 0}:${r.kind}`, entity: wire.fromHex(d.device) };
       const to = [...ws.state.members.keys()].filter((id) => id !== this.userHex && rules.isEarner(ws.state, id));
       if (await this.sendAlerts(ws, to.map((id) => ({ to: wire.fromHex(id), what })))) {
-        this.db.exec({ sql: "update snapshot_notes set told = 1 where workspace_id = ? and seq = ? and kind = 'bad'", bind: [ws.id, r.seq as number] });
+        this.db.exec({ sql: "update snapshot_notes set told = 1 where workspace_id = ? and seq = ? and kind = ?", bind: [ws.id, r.seq as number, r.kind as string] });
       }
     }
+  }
+
+  // --- checking a workspace (step 7, PR 2: 6b, 13) ---------------------------------------------------------------
+
+  private checks = new Map<string, { done: number; total: number; stop: boolean }>(); // in progress, for Backups
+  private latestKept = new Map<string, { at: number; latest: snap.Latest | null }>(); // Backups reloads often while checking
+
+  // "Check this workspace": the whole log replayed into a second copy, compared with this device's copy and with the
+  // latest snapshot brought up to date. A copy that differs gives way to the rebuilt one; a snapshot that differs is
+  // shown until dismissed and told to every other earner (13a, 13b).
+  checkWorkspace(hex: string): Promise<void> {
+    return this.coalesce(`check:${hex}`, () => this.runCheck(hex));
+  }
+
+  stopCheck(hex: string): void {
+    const c = this.checks.get(hex);
+    if (c) c.stop = true;
+  }
+
+  private async runCheck(hex: string): Promise<void> {
+    await this.sync(hex); // to the log's head
+    const ws = await this.ws(hex);
+    if (!rules.writes(ws.state, this.userHex)) throw new Error("Only earners and spenders keep a copy to check");
+    const c = { done: 0, total: ws.appliedSeq, stop: false };
+    this.checks.set(hex, c);
+    this.emit({ type: "workspace", id: hex });
+    try {
+      const rebuilt = await this.replayInto(this.storage.scratch(WORKSPACE_SCHEMA), ws, () => ws.appliedSeq, (done) => {
+        c.done = done;
+        c.total = Math.max(ws.appliedSeq, done);
+        this.emit({ type: "workspace", id: hex });
+      });
+      if (!rebuilt) return; // stopped
+      const latest = await this.latestSnapshot(ws);
+      let theirs: Workspace | null = null;
+      const seen: { maker?: snap.Maker } = {};
+      if (latest && latest.seq <= rebuilt.appliedSeq) {
+        try {
+          const at = rebuilt.appliedSeq;
+          theirs = await this.replayInto(this.storage.scratch(WORKSPACE_SCHEMA, await this.fetchSnapshot(ws, latest, seen)), ws, () => at, () => {});
+          if (!theirs) return rebuilt.db.close(); // stopped
+        } catch (e) {
+          if (!(e instanceof snap.NotUsed)) throw e;
+          if (!e.quiet) this.snapshotNote(ws, "bad", latest, seen.maker ?? null, { why: e.message });
+        }
+      }
+      // Compared at the same seq: the latest brought up to date, then this device's copy, which may have moved on.
+      const theirsDiffer = !!theirs && theirs.appliedSeq === rebuilt.appliedSeq && digest(theirs.db) !== digest(rebuilt.db);
+      theirs?.db.close();
+      while (rebuilt.appliedSeq < ws.appliedSeq) if (!(await this.replayInto(rebuilt.db, ws, () => ws.appliedSeq, () => {}, rebuilt))) return;
+      const mineDiffers = digest(ws.db) !== digest(rebuilt.db);
+      const row = this.db.selectObject("select saved, started_from, started_made_at, started_device from workspaces where id = ?", [ws.id])!;
+      const from = row.started_from as number | null;
+      if (theirsDiffer) this.snapshotNote(ws, "differed", latest!, seen.maker ?? null, { replaced: true, mine: mineDiffers && from === latest!.seq });
+      if (mineDiffers) {
+        // Blamed on the snapshot this copy started from, if any; with none, there's no one to tell.
+        if (from && !(theirsDiffer && from === latest!.seq)) {
+          const device = (row.started_device as string) ?? "00".repeat(16);
+          const d = ws.state.devices.get(device);
+          this.snapshotNote(ws, "differed", { seq: from, made_at: (row.started_made_at as number) ?? undefined }, d ? { userId: d.userId, name: d.name } : null, { mine: true }, device);
+        } else if (!from) {
+          this.db.exec({ sql: "insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, 0, 'differed', ?, ?, 1)", bind: [ws.id, JSON.stringify({ mine: true, device: "00".repeat(16) }), Date.now()] });
+        }
+        const bytes = this.storage.bytesOf(rebuilt.db);
+        rebuilt.db.close();
+        this.workspaces.delete(hex);
+        await this.storage.restore(`ws-${hex}`, !!row.saved, bytes, WORKSPACE_SCHEMA);
+        this.db.exec({ sql: "update workspaces set started_from = null, started_made_at = null, started_device = null where id = ?", bind: [ws.id] });
+        await this.open(hex);
+      } else rebuilt.db.close();
+      this.db.exec({ sql: "update workspaces set checked_at = ?, check_result = ? where id = ?", bind: [Date.now(), mineDiffers || theirsDiffer ? "differed" : "matched", ws.id] });
+      if (mineDiffers) await this.sync(hex); // the rebuilt copy is offered this member's keys
+      if (theirsDiffer) await this.makeSnapshot(hex, true).catch(() => {}); // so new devices stop starting from it
+      this.latestKept.delete(hex);
+      await this.tellSnapshotFaults(await this.open(hex));
+    } finally {
+      this.checks.delete(hex);
+      this.emit({ type: "workspace", id: hex });
+    }
+  }
+
+  // The log applied to `db` (a fresh copy, or a snapshot's file) up to `until()`, as a Workspace apart from the one this
+  // device uses; null if stopped. `onto` carries on with one already made.
+  private async replayInto(db: Db, ws: Workspace, until: () => number, progress: (done: number) => void, onto?: Workspace): Promise<Workspace | null> {
+    const createHash = (this.db.selectValue("select create_hash from workspaces where id = ?", [ws.id]) as Bytes | undefined) ?? null;
+    const copy = onto ?? new Workspace(ws.id, db, createHash);
+    const me = this.me();
+    while (copy.appliedSeq < until()) {
+      if (this.checks.get(ws.hex)?.stop) {
+        copy.db.close();
+        return null;
+      }
+      const page = await this.get(`workspaces/${uuid(ws.id)}/log?after=${copy.appliedSeq}`);
+      copy.offerKeys(page.keys);
+      const entries = (page.entries as ServerEntry[]).filter((e) => e.seq <= until());
+      if (!entries.length) break;
+      copy.apply(entries, me);
+      progress(copy.appliedSeq);
+    }
+    return copy;
+  }
+
+  // Once a month on an earner's device, in the background, after a sync, once the log is long enough to have snapshots
+  // (6b); the first a month after this device got its copy.
+  private checkLater(ws: Workspace): void {
+    if (!rules.isEarner(ws.state, this.userHex) || ws.appliedSeq < snap.SAVES_AT_LEAST || this.checks.has(ws.hex)) return;
+    const at = this.db.selectValue("select checked_at from workspaces where id = ?", [ws.id]) as number | null | undefined;
+    if (at == null) return void this.db.exec({ sql: "update workspaces set checked_at = ? where id = ?", bind: [Date.now(), ws.id] });
+    if (Date.now() - at < CHECK_EVERY_MS) return;
+    this.snapshotting = this.snapshotting.then(() => this.checkWorkspace(ws.hex)).catch(() => {});
+  }
+
+  // Backups' Saved copy section (7a): the latest on the server, where this device's copy started, the last check.
+  async savedCopy(hex: string): Promise<Json> {
+    const ws = await this.open(hex);
+    let kept = this.latestKept.get(hex);
+    if (this.online && (!kept || Date.now() - kept.at > 30_000)) this.latestKept.set(hex, (kept = { at: Date.now(), latest: await this.latestSnapshot(ws).catch(() => null) }));
+    const latest = kept?.latest ?? null;
+    const row = this.db.selectObject("select started_from, started_made_at, checked_at, check_result from workspaces where id = ?", [ws.id]) ?? {};
+    const c = this.checks.get(hex);
+    return {
+      latest: latest ? { seq: latest.seq, madeAt: latest.made_at ?? null, maker: this.deviceName(ws, snapshotDevice(latest)) } : null,
+      unknown: !kept, // offline, and not asked yet
+      startedFrom: row.started_from ? { seq: row.started_from, madeAt: row.started_made_at ?? null } : null,
+      checked: rules.writes(ws.state, this.userHex) && row.check_result ? { at: row.checked_at, result: row.check_result } : null,
+      checking: c ? { done: c.done, total: c.total } : null,
+      mayCheck: rules.writes(ws.state, this.userHex),
+      monthly: rules.isEarner(ws.state, this.userHex),
+    };
+  }
+
+  // The difference shown at the top of every screen, until dismissed (4a, round 2).
+  dismissSnapshotNotice(hex: string): void {
+    this.db.exec({ sql: "update snapshot_notes set dismissed = 1 where workspace_id = ? and kind = 'differed'", bind: [wire.fromHex(hex)] });
+    this.emit({ type: "workspace", id: hex });
+  }
+
+  private snapshotNotice(ws: Workspace): Json | null {
+    const r = this.db.selectObject("select seq, data from snapshot_notes where workspace_id = ? and kind = 'differed' and dismissed = 0 order by at desc limit 1", [ws.id]);
+    if (!r) return null;
+    const d = JSON.parse(r.data as string) as Json;
+    return { seq: r.seq, madeAt: d.madeAt ?? null, maker: this.deviceName(ws, d.device) ?? d.name ?? null, mine: !!d.mine, replaced: !!d.replaced };
   }
 
   // This device's own, after a sync that worked: once a week, or when the epoch has changed since (Q2, 11b, 12b);
@@ -5117,6 +5285,30 @@ const DEBT_PEOPLE = ["paid_by", "paid_for", "paid_to"];
 const HISTORY_AMOUNTS = ["amount", "amount_to", "amount_head", "amount_main", "principal", "target", "opening", "refill_to"];
 // What a draft or model holds for a head's money, without its note or answer.
 // A member's name in a pushed alert: cut at its first punctuation and quoted, so it can't pass for the app's own words (review A.15).
+const CHECK_EVERY_MS = 30 * 86_400_000; // earners' devices check each workspace once a month (6b)
+
+// A database's contents read in order and hashed, to compare two copies. Keys are left out: each copy opens those it
+// needs, and they're checked against the log's commitments anyway.
+function digest(db: Db): string {
+  const h = sodium.crypto_generichash_init(null, 32);
+  const te = new TextEncoder();
+  const tables: [string, string][] = [["control", "seq"], ["changes", "seq"], ["entities", "entity_type, entity_id"], ["fields", "entity_type, entity_id, field"], ["device_seqs", "device_id"]];
+  for (const [t, order] of tables) {
+    sodium.crypto_generichash_update(h, te.encode(`${t}\n`));
+    db.exec({
+      sql: `select * from ${t} order by ${order}`,
+      rowMode: "array",
+      callback: (row: unknown) => void sodium.crypto_generichash_update(h, te.encode(`${JSON.stringify((row as unknown[]).map((v) => (v instanceof Uint8Array ? wire.hex(v) : v)))}\n`)),
+    });
+  }
+  return wire.hex(sodium.crypto_generichash_final(h, 32));
+}
+
+// The device a snapshot names, as hex; zeros for one the server garbled, so it never breaks a sync.
+const snapshotDevice = (latest: snap.Latest): string => {
+  const id = String(latest.device_id ?? "").replaceAll("-", "").toLowerCase();
+  return /^[0-9a-f]{32}$/.test(id) ? id : "00".repeat(16);
+};
 const alertName = (name: unknown): string => {
   const cut = typeof name === "string" ? name.split(/[\p{P}\p{S}]/u)[0].trim().slice(0, 30) : "";
   return cut ? `“${cut}”` : "A member";

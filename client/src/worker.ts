@@ -17,6 +17,7 @@ const CALLS = new Set([
   "addEntry", "editEntry", "giveHead", "deleteEntry", "emiFromTransfer", "importView", "saveColumns", "saveImport", "drain", "imports", "undoView", "undoImport", "headless", "stickers", "stickersOn", "setStickers", "accountEntries", "log", "markLogSeen", "reconcileView", "saveReconcileDraft", "saveReconcile",
   "memberAccounts", "sharing", "shareAccount",
   "budget", "analytics", "headMonth", "tags", "tagEntries", "retag", "pivot", "views", "saveView", "deleteView", "exportData", "viewExport", "exportStatus", "setExportRemind", "setAutoExport", "consoleCopy", "snippets", "saveSnippet", "deleteSnippet", "drafts", "draft", "startDraft", "editDraft", "setDay", "startEarly", "undoEarly", "planHead", "unplanHead", "splitHead", "projection", "scenarios", "newScenario", "saveScenario", "deleteScenario", "draftFromScenario", "bringUpToDate", "deleteDraft", "makeLive", "headEntries", "addGroup", "editGroup", "deleteGroup", "addHead", "editHead", "deleteHead", "history", "restore", "addDebt", "editDebt", "deleteDebt", "settleUp", "deleteSettle", "debts", "addRule", "changeRule", "ruleOnce", "stopRule", "deleteRule", "confirmDue", "skipDue", "repeating", "rulePage", "waitingDues", "reminderPrefs", "setReminderPrefs", "setStatementMinimum", "upcomingReminders", "addMove", "deleteMove", "addHeld", "deleteHeld", "setMonthDay", "setRatio", "setShares", "answerTarget", "setExpected", "answerLeftovers",
+  "savedCopy", "checkWorkspace", "stopCheck", "dismissSnapshotNotice",
 ]);
 
 // Calls safe to run twice. Any other call, sent to a leader that closed before answering, may have run already.
@@ -26,6 +27,7 @@ const SAFE_AGAIN = new Set([
   "notifications", "unreadNotifications", "markRead", "openAlert", "accounts", "accountEntries", "log", "markLogSeen", "reconcileView", "saveReconcileDraft",
   "memberAccounts", "sharing", "setup", "newRecoveryCode", "requireReauth", "forgetJoin", "dismissAttention", "budget", "headEntries",
   "importView", "imports", "undoView", "headless", "stickers", "stickersOn", "history", "debts", "repeating", "rulePage", "waitingDues", "reminderPrefs", "upcomingReminders",
+  "savedCopy", "stopCheck", "dismissSnapshotNotice",
 ]);
 
 type Call = { id: string; method: string; args: unknown[] };

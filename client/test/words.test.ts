@@ -75,6 +75,17 @@ test("snapshots in words: the download line, Status' details, and the earners' n
   assert.equal(n.meta, `Made by Partner's Phone on ${w.day(NOW)}. Your devices use the log`);
 });
 
+test("checking a workspace in words: progress, the notice until dismissed, and Status", () => {
+  assert.equal(w.checkWords("Home", { done: 1240, total: 3000 }), "Checking Home: 1,240 of 3,000 changes replayed");
+  const n = { seq: 3120, madeAt: NOW, maker: "Partner's phone" };
+  assert.equal(w.differedLine("Home", { ...n, mine: true }, "laptop"), `Home's saved copy of ${w.day(NOW)}, made by Partner's phone, didn't match the log. This laptop now uses a copy rebuilt from the log.`);
+  assert.match(w.differedLine("Home", { ...n, replaced: true }, "laptop"), /This laptop uploaded a new one, rebuilt from the log\.$/);
+  assert.match(w.differedLine("Home", { ...n, mine: true, replaced: true }, "phone"), /This phone now uses a copy rebuilt from the log, and uploaded it in its place\.$/);
+  assert.equal(w.differedLine("Home", { seq: 0, mine: true }, "laptop"), "Home's copy on this laptop didn't match the log. It now uses a copy rebuilt from the log.");
+  assert.match(w.snapshotLine({ kind: "differed", seq: 3120, maker: "Partner's phone", at: NOW }), /^The saved copy up to change 3,120, made by Partner's phone, didn't match the log when this device checked it on /);
+  assert.equal(w.noteRow({ kind: "snapshot-bad", differed: true, maker: "Partner's phone" }, "Home").what, "Home's saved copy didn't match its log");
+});
+
 test("notifications in words, and where each one opens", () => {
   assert.equal(w.dayLabel(NOW - 60_000, NOW), "Today");
   assert.equal(w.dayLabel(NOW - 86_400_000, NOW), "Yesterday");

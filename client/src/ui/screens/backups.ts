@@ -2,7 +2,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, deviceWord, error, type Json, loadKeyed } from "../util.ts";
-import { localDay, wsName } from "../words.ts";
+import { checkWords, localDay, wsName } from "../words.ts";
 import { sticker } from "../stickers.ts";
 import { saveFile } from "../views.ts";
 import { AUTO_EVERY, AUTO_TO } from "../../content.ts";
@@ -65,6 +65,27 @@ export function exportPage(app: App): TemplateResult {
     ${error(app.error)}`;
 }
 
+// The saved copy (step 7, 7a; 2a and 3a, round 2): everyone sees it; earners and spenders can check it.
+function savedCopy(app: App): TemplateResult {
+  const v = (app.view.copy ??= {}) as Json;
+  loadKeyed(app, v, app.current, () => call("savedCopy", app.current), (x: Json) => { v.c = x; }, true);
+  const c = v.c as Json | undefined;
+  if (!c) return html``;
+  const day = (ms: number | null) => (ms ? new Date(ms).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+  const check = () => void call("checkWorkspace", app.current).catch((e: unknown) => { app.error = String((e as Error).message ?? e); app.requestUpdate(); });
+  const server = c.unknown ? "Can't tell while offline" : c.latest ? `Up to ${day(c.latest.madeAt) || `change ${c.latest.seq.toLocaleString("en-GB")}`}${c.latest.maker ? `, made by ${c.latest.maker}` : ""}` : "None yet";
+  const mine = c.startedFrom ? `Started from the one of ${day(c.startedFrom.madeAt) || `change ${c.startedFrom.seq.toLocaleString("en-GB")}`}` : "Built from the log";
+  return html`<p class="day">Saved copy</p>
+    <div class="group">
+      <div class="kv"><span>On the server</span><span>${server}</span></div>
+      <div class="kv"><span>This ${deviceWord()}'s copy</span><span>${mine}</span></div>
+      ${c.mayCheck ? html`<div class="kv"><span>Last checked</span><span>${c.checked ? `${day(c.checked.at)}: ${c.checked.result === "matched" ? "it matched the log" : "it didn't match the log"}` : "Not yet"}</span></div>` : nothing}
+    </div>
+    ${c.checking ? html`<div class="notice info"><i></i><p>${checkWords(wsName(app.workspace), c.checking)}</p><button class="link" @click=${() => call("stopCheck", app.current)}>Stop</button></div>`
+      : c.mayCheck ? html`<div class="actions left"><button class="link" ?disabled=${!app.online} @click=${check}>Check this workspace</button></div>` : nothing}
+    <p class="help">A saved copy lets a new device start without replaying every change. Each earner's and spender's device uploads one a week, sealed like everything else.${c.mayCheck ? ` Checking replays the whole log and compares${c.monthly ? `; this ${deviceWord()} also does it once a month` : ""}.` : ""}</p>`;
+}
+
 export function backupsPage(app: App): TemplateResult {
   const s = load(app);
   if (!s) return html`${back}<h1 class="title">Backups</h1>${error(app.error)}`;
@@ -86,6 +107,7 @@ export function backupsPage(app: App): TemplateResult {
     ${s.reminded && !s.allOff ? html`<div class="actions left">${off ? html`<button class="link" @click=${() => setRemind(app, null)}>Turn the reminder back on</button>`
       : html`<button class="link" @click=${() => setRemind(app, "off")}>Don't remind me again</button>`}</div>` : nothing}
     <p class="help">On each month's first day, to its earners, until someone exports it. All your workspaces' reminders can be turned off in Settings, Reminders.</p>
+    ${savedCopy(app)}
     <p class="day">Automated exports</p>
     <div class="notice quiet"><i></i><p>Not yet: comes in a later version. What you set here is kept.</p></div>
     <p class="sub-h">For ${wsName(app.workspace)}</p>

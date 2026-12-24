@@ -2263,3 +2263,19 @@ test("snapshots: a new device says how much of the saved copy it has downloaded,
   await phone.goto("/books");
   await expect(phone.getByText("Joint savings")).toBeVisible();
 });
+
+test("snapshots: Backups' saved copy, and Check this workspace matching the log", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await page.waitForFunction(() => typeof ironbank !== "undefined");
+  await engine(page, "signUp", { username: `check-${browserName}-${Date.now() % 1e7}`, password: PASSWORD, deviceName: "Laptop", recoveryCode: await engine(page, "newRecoveryCode") });
+  await page.goto("/settings/backups");
+  const kv = (label: string) => page.locator(".kv", { hasText: label });
+  await expect(page.locator("p.day", { hasText: "Saved copy" })).toBeVisible();
+  await expect(kv("On the server")).toContainText("None yet");
+  await expect(kv("'s copy")).toContainText("Built from the log");
+  await expect(kv("Last checked")).toContainText("Not yet");
+  await page.getByRole("button", { name: "Check this workspace" }).click();
+  await expect(kv("Last checked")).toContainText("it matched the log", { timeout: 30_000 });
+  await expect(page.getByText("this laptop also does it once a month")).toBeVisible();
+});
