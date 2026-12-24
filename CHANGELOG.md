@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **The landing page catches up:** what the app does now (planning, logging, households, accounts, analytics, reminders) and why it's safe to keep your money there (encrypted on your devices, offline, no reset that opens your data, exports, verifiable releases, open source), with a way in at the end too.
   - **Updates are checked before you move onto them:**
     - each device looks a waiting version up in the list of published releases, and warns if it isn't one;
     - the service worker refuses any file that isn't its version's;

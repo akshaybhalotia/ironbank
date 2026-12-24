@@ -1902,3 +1902,16 @@ The design note's answers (the owner, 2026-12-24): the list on GitHub Pages (1a)
   - browser, all three: this version as a release, not one, and couldn't check; the switch; the CSP; the notice's states and buttons;
   - Chromium only: a changed file refused by the worker. A real update can't be stood in for in a browser test, because the browser fetches the worker's script itself.
 
+## The landing page, brought up to date (as built)
+
+The landing page was approved in step 1, when the app had sign-up and little else. The owner asked to expand it and bring it up to speed (2026-12-24).
+
+- **Kept as approved:** the headline, the sample sheet, the closing line about whose server it is, and the switch that turns the page off.
+- **Added:**
+  - "What it does": six cards, one per thing people come to do (plan the month, log it, share it with the household, accounts, see where it went, reminders), each with the screen's own icon;
+  - "Yours, and only yours": the first page's three points, plus three more (no reset that opens your data, take it all with you, check what's running);
+  - a way in again at the end: "Start your money diary" (only when sign-ups are open) and "I already have an account", named apart from the top's links so each name stays unique.
+- **The lede** adds sharing a budget with the people you live with.
+- **Choices made:** the wording, which features lead, and the grouping. Every claim matches the CHANGELOG. "Check what's running" relies on the update check (#72), so this lands after it.
+- **The mock-up page** (`design/mockups/index.html`) still shows the step-1 landing page. The gallery and the app are the reference for built screens.
+
