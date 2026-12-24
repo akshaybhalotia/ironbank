@@ -67,6 +67,23 @@ test("a second tab works through the first, and takes over when it closes", asyn
   expect((await call(second, "listWorkspaces")).map((w: any) => w.name)).toContain("After the hand-over");
 });
 
+// iPhone Safari keeps a page you leave, frozen, in its back-forward cache: these are the events it sends then.
+test("a page the browser caches stops leading, so a new tab isn't left waiting on it; shown again, it works through the new one", async ({ profile, browserName }) => {
+  const context = await profile();
+  const first = await context.newPage();
+  await open(first);
+  await signUp(first, "cached", browserName);
+  const locks = (page: Page) => page.evaluate(async () => { const q = await navigator.locks.query(); return { held: q.held?.length ?? 0, waiting: q.pending?.length ?? 0 }; });
+  await first.evaluate(() => dispatchEvent(new PageTransitionEvent("pagehide", { persisted: true })));
+  const second = await context.newPage();
+  await open(second);
+  await expect.poll(() => call(second, "status")).toBe("ready");
+  expect(await locks(second)).toEqual({ held: 1, waiting: 0 }); // the cached page's worker let go
+  await first.evaluate(() => dispatchEvent(new PageTransitionEvent("pageshow", { persisted: true })));
+  await expect.poll(() => call(first, "status")).toBe("ready");
+  expect(await locks(second)).toEqual({ held: 1, waiting: 1 });
+});
+
 test("a private window: the app works, kept in memory where the private file system is refused", async ({ page, browserName }) => {
   await open(page);
   await signUp(page, "private", browserName);
