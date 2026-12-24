@@ -93,7 +93,11 @@ async function filesIn(dir: string): Promise<string[]> {
   for (const entry of await readdir(dir, {withFileTypes: true})) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      if (!['node_modules', 'dist'].includes(entry.name)) {
+      // device/pw/out holds generated copies of the browser tests (git ignores it).
+      if (
+        !['node_modules', 'dist'].includes(entry.name) &&
+        path !== join('device', 'pw', 'out')
+      ) {
         out.push(...(await filesIn(path)));
       }
     } else if (entry.name.endsWith('.ts')) {

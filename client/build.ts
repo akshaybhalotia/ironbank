@@ -89,7 +89,7 @@ const files = (await readdir(`${out}/assets`))
 const hash = createHash('sha256');
 const hashes: Record<string, string> = {}; // every file the worker hands the app, so it can refuse a changed one
 for (const f of [
-  ...(await readdir(`${out}/assets`)).map(f => `/assets/${f}`).sort(),
+  ...(await readdir(`${out}/assets`)).map(name => `/assets/${name}`).toSorted(),
   '/index.html',
 ]) {
   const bytes = await readFile(out + f);
