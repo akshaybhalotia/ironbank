@@ -17,7 +17,7 @@ const show = (v: unknown): string => {
         ? `${v}n`
         : v instanceof Uint8Array
           ? `Uint8Array[${v.length}]`
-          : (JSON.stringify(v, (_, x) =>
+          : (JSON.stringify(v, (key, x) =>
               x instanceof Map
                 ? {Map: [...x]}
                 : x instanceof Set
@@ -30,6 +30,27 @@ const show = (v: unknown): string => {
     return String(v);
   }
 };
+
+/**
+ * Tell if an object has a numeric length, to read by index.
+ *
+ * @param v - The object.
+ * @returns True if it has a numeric length.
+ */
+function isIndexed(v: object): v is ArrayLike<unknown> {
+  return 'length' in v && typeof v.length === 'number';
+}
+
+/**
+ * Tell if a value can be called as a check of an error.
+ *
+ * @param v - The value.
+ * @returns True if it is a function.
+ */
+function isCheck(v: unknown): v is (e: unknown) => unknown {
+  return typeof v === 'function';
+}
+
 const fail = (
   msg: string | Error | undefined,
   dflt: string,
@@ -56,24 +77,27 @@ export function isDeepStrictEqual(
   if (Object.getPrototypeOf(a) !== Object.getPrototypeOf(b)) return false;
   if (seen.get(a) === b) return true;
   seen.set(a, b);
-  if (a instanceof Date) return a.getTime() === (b as Date).getTime();
-  if (a instanceof RegExp) return String(a) === String(b);
+  if (a instanceof Date && b instanceof Date)
+    return a.getTime() === b.getTime();
+  if (a instanceof RegExp && b instanceof RegExp)
+    return String(a) === String(b);
   if (ArrayBuffer.isView(a)) {
-    const x = a as unknown as ArrayLike<unknown>,
-      y = b as unknown as ArrayLike<unknown>;
+    // A DataView has no length: it reads as empty, as before.
+    const x: ArrayLike<unknown> = isIndexed(a) ? a : [],
+      y: ArrayLike<unknown> = isIndexed(b) ? b : [];
     if (x.length !== y.length) return false;
     for (let i = 0; i < x.length; i++) if (!Object.is(x[i], y[i])) return false;
     return true;
   }
-  if (a instanceof Map) {
-    const m = b as Map<unknown, unknown>;
+  if (a instanceof Map && b instanceof Map) {
+    const m: Map<unknown, unknown> = b;
     if (a.size !== m.size) return false;
     for (const [k, v] of a)
       if (!m.has(k) || !isDeepStrictEqual(v, m.get(k), seen)) return false;
     return true;
   }
-  if (a instanceof Set) {
-    const s = b as Set<unknown>;
+  if (a instanceof Set && b instanceof Set) {
+    const s: Set<unknown> = b;
     if (a.size !== s.size) return false;
     outer: for (const v of a) {
       if (s.has(v)) continue;
@@ -85,7 +109,7 @@ export function isDeepStrictEqual(
   }
   if (
     a instanceof Error &&
-    (a.message !== (b as Error).message || a.name !== (b as Error).name)
+    (!(b instanceof Error) || a.message !== b.message || a.name !== b.name)
   )
     return false;
   const ka = Reflect.ownKeys(a).filter(k =>
@@ -97,7 +121,8 @@ export function isDeepStrictEqual(
   if (ka.length !== kb.length) return false;
   for (const k of ka) {
     if (!Object.prototype.propertyIsEnumerable.call(b, k)) return false;
-    if (!isDeepStrictEqual((a as any)[k], (b as any)[k], seen)) return false;
+    if (!isDeepStrictEqual(Reflect.get(a, k), Reflect.get(b, k), seen))
+      return false;
   }
   return true;
 }
@@ -110,15 +135,16 @@ function matches(err: unknown, expected: unknown): boolean {
       expected.test(String(err instanceof Error ? err.message : err)) ||
       expected.test(String(err))
     );
-  if (typeof expected === 'function') {
-    if (expected.prototype !== undefined && err instanceof (expected as any))
+  if (isCheck(expected)) {
+    if (expected.prototype !== undefined && err instanceof expected)
       return true;
     if (Error.isPrototypeOf(expected) || expected === Error) return false;
-    return (expected as (e: unknown) => unknown)(err) === true;
+    return expected(err) === true;
   }
   if (typeof expected === 'object' && expected) {
     for (const [k, v] of Object.entries(expected)) {
-      const got = (err as any)?.[k];
+      const got: unknown =
+        err == null ? undefined : Reflect.get(Object(err), k);
       if (v instanceof RegExp && typeof got === 'string') {
         if (!v.test(got)) return false;
       } else if (!isDeepStrictEqual(got, v)) return false;
@@ -127,10 +153,15 @@ function matches(err: unknown, expected: unknown): boolean {
   }
   return false;
 }
-const describeErr = (e: unknown) =>
-  e instanceof Error
-    ? `${e.name}: ${e.message}${(e as any).code ? ` (code ${(e as any).code})` : ''}`
-    : show(e);
+const describeErr = (e: unknown) => {
+  if (!(e instanceof Error)) return show(e);
+  const code: unknown = Reflect.get(e, 'code');
+  const shown =
+    typeof code === 'string' || typeof code === 'number'
+      ? String(code)
+      : show(code);
+  return `${e.name}: ${e.message}${code ? ` (code ${shown})` : ''}`;
+};
 
 const assert = Object.assign(
   (v: unknown, msg?: string | Error) => {
@@ -256,5 +287,5 @@ const assert = Object.assign(
     AssertionError,
   }
 );
-(assert as any).strict = assert;
+Object.assign(assert, {strict: assert});
 export {assert as strict};

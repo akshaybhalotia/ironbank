@@ -62,7 +62,7 @@ export function readFileSync(url) { const p = String(url); const k = Object.keys
       };
       swap(
         'const res = await fetch(url, {...init, headers}).catch(() => fetch(url, {...init, headers}));',
-        'const res = await (globalThis as any).__relayFetch(url, {...init, headers});'
+        'const res = await (globalThis as any).relayFetch(url, {...init, headers});'
       );
       swap('res.headers.getSetCookie()', '(res as any).setCookies');
       return {contents: s, loader: 'ts'};

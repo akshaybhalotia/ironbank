@@ -53,6 +53,26 @@ async function household(page: Page, name: string): Promise<void> {
   await expect(page.locator('dialog')).toBeHidden();
 }
 
+/**
+ * Get the time some days from now.
+ *
+ * @param n - How many days ahead; negative for days ago.
+ * @returns That time.
+ */
+function daysAhead(n: number): Date {
+  return new Date(Date.now() + n * 86_400_000);
+}
+
+/**
+ * Get the day of the month some days from now.
+ *
+ * @param n - How many days ahead; negative for days ago.
+ * @returns That day of the month.
+ */
+function inDays(n: number): number {
+  return daysAhead(n).getDate();
+}
+
 const pin = async (page: Page, digits: string) => {
   for (const d of digits)
     await page
@@ -386,8 +406,6 @@ test("a card's dates: set on the card, its statement and due date on its page an
   await expect(dialog).toBeHidden();
 
   // Opened 5 days ago, its statement yesterday, due in 10 days (1a): today's payment comes after the statement.
-  const at = (n: number) => new Date(Date.now() + n * 86_400_000);
-  const inDays = (n: number) => at(n).getDate();
   await page
     .getByRole('button', {name: /^Add/})
     .locator('visible=true')
@@ -398,7 +416,7 @@ test("a card's dates: set on the card, its statement and due date on its page an
   await dialog.getByLabel('Owed on that day').fill('12,400');
   await dialog
     .getByLabel('That day', {exact: true})
-    .fill(at(-5).toISOString().slice(0, 10));
+    .fill(daysAhead(-5).toISOString().slice(0, 10));
   await dialog.getByLabel('Statement day').selectOption(String(inDays(-1)));
   await dialog.getByLabel('Due day').selectOption(String(inDays(10)));
   await dialog.getByRole('button', {name: 'Add account'}).click();
@@ -634,17 +652,17 @@ test('the app lock: a PIN chosen twice, asked for on opening, a wrong one says h
   await expect(page.locator('dialog input[name=password]')).toBeVisible(); // changing the PIN asks for the password too
   await page.evaluate(() => {
     // away for longer than the lock waits, with that sheet open
-    const hidden = (v: boolean) => {
+    for (const away of [true, false]) {
       Object.defineProperty(document, 'hidden', {
         configurable: true,
-        get: () => v,
+        get: () => away,
       });
       document.dispatchEvent(new Event('visibilitychange'));
-    };
-    hidden(true);
-    const now = Date.now();
-    Date.now = () => now + 60 * 60000;
-    hidden(false);
+      if (away) {
+        const now = Date.now();
+        Date.now = () => now + 60 * 60000;
+      }
+    }
   });
   await expect(page.getByRole('heading', {name: 'Locked'})).toBeVisible();
   await expect(page.locator('dialog')).toBeHidden(); // nothing stays open on top of the lock
@@ -686,37 +704,32 @@ test("notifications: turned on in Settings, the device registers with the server
     // Headless browsers have no notification prompt or push service: stand in for both, kept across reloads as a
     // browser keeps them. The server still checks the subscription. Answers are slow, so opening the app on
     // Settings asks twice at once (registering again, and the switch).
-    const kept = (k: string, v?: string | null) =>
-      v === undefined
-        ? localStorage.getItem(k)
-        : v === null
-          ? localStorage.removeItem(k)
-          : localStorage.setItem(k, v);
     Object.defineProperty(Notification, 'permission', {
-      get: () => kept('stub-permission') ?? 'default',
+      get: () => localStorage.getItem('stub-permission') ?? 'default',
     });
     Notification.requestPermission = async () => (
-      kept('stub-permission', 'granted'),
+      localStorage.setItem('stub-permission', 'granted'),
       'granted'
     );
     const keys = {p256dh: 'BPk', auth: 'xyz'};
     const sub = {
       endpoint: 'https://push.example.test/ironbank',
       toJSON: () => ({endpoint: 'https://push.example.test/ironbank', keys}),
-      unsubscribe: async () => (kept('stub-sub', null), true),
+      unsubscribe: async () => (localStorage.removeItem('stub-sub'), true),
     };
-    PushManager.prototype.subscribe = async () => (
-      kept('stub-sub', '1'),
-      sub as unknown as PushSubscription
-    );
-    PushManager.prototype.getSubscription = () =>
-      new Promise(r =>
-        setTimeout(
-          () =>
-            r(kept('stub-sub') ? (sub as unknown as PushSubscription) : null),
-          300
-        )
-      );
+    // defineProperty takes the stand-in subscription as it is: it isn't a PushSubscription.
+    Object.defineProperty(PushManager.prototype, 'subscribe', {
+      value: async () => (localStorage.setItem('stub-sub', '1'), sub),
+    });
+    Object.defineProperty(PushManager.prototype, 'getSubscription', {
+      value: () =>
+        new Promise(r =>
+          setTimeout(
+            () => r(localStorage.getItem('stub-sub') ? sub : null),
+            300
+          )
+        ),
+    });
   });
   const page = await context.newPage();
   await page.goto('/signup');
@@ -2761,7 +2774,7 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
   expect(zipped.suggestedFilename()).toMatch(
     /^ironbank-Personal-\d{4}-\d\d-\d\d\.zip$/
   );
-  const bytes = await readFile((await zipped.path())!);
+  const bytes = await readFile(await zipped.path());
   expect(bytes.subarray(0, 2).toString()).toBe('PK');
   expect(bytes.toString()).toContain('spend,');
   expect(bytes.toString()).toContain('Salary account,1250.50,INR');
@@ -2770,7 +2783,7 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
   const db = page.waitForEvent('download');
   await page.getByRole('button', {name: /^A database file/}).click();
   expect(
-    (await readFile((await (await db).path())!)).subarray(0, 15).toString()
+    (await readFile(await (await db).path())).subarray(0, 15).toString()
   ).toBe('SQLite format 3');
   await page.goto('/');
   await expect(
@@ -2789,7 +2802,7 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
     .click();
   const numbers = page.waitForEvent('download');
   await dialog.getByRole('button', {name: /^Numbers \(CSV\)/}).click();
-  const n = await readFile((await (await numbers).path())!, 'utf8');
+  const n = await readFile(await (await numbers).path(), 'utf8');
   expect(n).toContain('Month,Spent,Got,Currency');
   expect(n).toMatch(/\d{4}-\d\d,1250\.50,12000\.00,INR/);
   await page
@@ -2797,7 +2810,7 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
     .click();
   const picture = page.waitForEvent('download');
   await dialog.getByRole('button', {name: /^Picture \(SVG\)/}).click();
-  expect(await readFile((await (await picture).path())!, 'utf8')).toMatch(
+  expect(await readFile(await (await picture).path(), 'utf8')).toMatch(
     /^<svg[^>]*xmlns="http:\/\/www.w3.org\/2000\/svg"/
   );
 
@@ -3047,13 +3060,10 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
 });
 
 declare const ironbank: {
-  call: (method: string, ...args: unknown[]) => Promise<any>;
+  call: (method: string, ...args: unknown[]) => Promise<unknown>;
 };
 const engine = (page: Page, method: string, ...args: unknown[]) =>
-  page.evaluate(([m, a]) => ironbank.call(m as string, ...(a as unknown[])), [
-    method,
-    args,
-  ] as const);
+  page.evaluate(([m, a]) => ironbank.call(m, ...a), [method, args] as const);
 
 test('snapshots: a new device says how much of the saved copy it has downloaded, then shows the books', async ({
   profile,
@@ -3073,7 +3083,9 @@ test('snapshots: a new device says how much of the saved copy it has downloaded,
     deviceName: 'Laptop',
     recoveryCode: await engine(laptop, 'newRecoveryCode'),
   });
-  const ws = readers.str((await engine(laptop, 'listWorkspaces'))[0].id);
+  const ws = readers.str(
+    readers.listOf(await engine(laptop, 'listWorkspaces'), readers.rec)[0].id
+  );
   const day = '2026-01-01';
   await engine(laptop, 'setMainCurrency', ws, 'INR');
   const account = await engine(laptop, 'addAccount', ws, {
@@ -3092,11 +3104,11 @@ test('snapshots: a new device says how much of the saved copy it has downloaded,
     amount: 800000,
     from: day,
   });
-  const entries = Array.from({length: 520}, (_, i) => ({
+  const entries = Array.from({length: 520}, (slot, i) => ({
     type: 'spend',
     fields: {account, head, amount: 1000 + i, date: day, note: `Row ${i}`},
   }));
-  let done = (
+  let done: unknown = readers.rec(
     await engine(laptop, 'saveImport', ws, {
       accounts: [account],
       entries,

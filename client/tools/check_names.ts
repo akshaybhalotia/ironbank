@@ -113,7 +113,7 @@ export async function main(): Promise<number> {
   const files = [
     ...top,
     ...(await Promise.all(ROOTS.map(filesIn))).flat(),
-  ].sort();
+  ].toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
   const api = new API();
   const problems: string[] = [];
   for (const path of files) {

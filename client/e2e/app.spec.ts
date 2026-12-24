@@ -2,13 +2,54 @@
 // Most tests use a persistent profile, as people do: Playwright's default contexts are ephemeral, like private
 // windows, where WebKit refuses the private file system.
 import {createHash} from 'node:crypto';
-import {expect, type BrowserContext, type Page} from '@playwright/test';
+import {
+  expect,
+  type BrowserContext,
+  type Locator,
+  type Page,
+} from '@playwright/test';
 import {test} from './profile.ts';
 import * as readers from '../src/check.ts';
+import type {App} from '../src/ui/app.ts';
 
 declare const ironbank: {
-  call: (method: string, ...args: unknown[]) => Promise<any>;
+  call: (method: string, ...args: unknown[]) => Promise<unknown>;
 };
+
+/**
+ * Read the names of the workspaces the engine lists.
+ *
+ * @param list - What listWorkspaces gave.
+ * @returns The names.
+ */
+function workspaceNames(list: unknown): string[] {
+  return readers.listOf(list, (w, what) =>
+    readers.str(readers.rec(w, what).name, `${what}.name`)
+  );
+}
+
+/**
+ * Find the row that says which version this is, in Settings.
+ *
+ * @param page - The page.
+ * @returns The row.
+ */
+function versionRow(page: Page): Locator {
+  return page.locator('.kv', {hasText: 'This version'});
+}
+
+/**
+ * Count the Web Locks this page's origin holds, and the ones waiting.
+ *
+ * @param page - The page.
+ * @returns How many are held, and how many wait.
+ */
+function locks(page: Page): Promise<{held: number; waiting: number}> {
+  return page.evaluate(async () => {
+    const q = await navigator.locks.query();
+    return {held: q.held?.length ?? 0, waiting: q.pending?.length ?? 0};
+  });
+}
 
 const PASSWORD = 'a long enough test passphrase';
 
@@ -20,10 +61,7 @@ async function open(page: Page): Promise<void> {
 }
 
 const call = (page: Page, method: string, ...args: unknown[]) =>
-  page.evaluate(([m, a]) => ironbank.call(m as string, ...(a as unknown[])), [
-    method,
-    args,
-  ] as const);
+  page.evaluate(([m, a]) => ironbank.call(m, ...a), [method, args] as const);
 
 async function signUp(
   page: Page,
@@ -147,12 +185,11 @@ test('updates: this version, checked against the published releases as the devic
     await page.goto('/settings');
     return page;
   };
-  const row = (page: Page) => page.locator('.kv', {hasText: 'This version'});
 
   const listed = await thisVersion(hash => ({
     releases: [{version: 'v9.9.9', sw_sha256: hash}],
   }));
-  await expect(row(listed)).toContainText(
+  await expect(versionRow(listed)).toContainText(
     /ironbank v9\.9\.9: a published release, checked \d/
   );
   const off = listed.getByRole('switch', {name: 'Check updates'});
@@ -163,13 +200,13 @@ test('updates: this version, checked against the published releases as the devic
   ).toBe('1');
 
   await expect(
-    row(
+    versionRow(
       await thisVersion(() => ({
         releases: [{version: 'v9.9.8', sw_sha256: '0'.repeat(64)}],
       }))
     )
   ).toContainText("A build that isn't a published release");
-  await expect(row(await thisVersion(() => null))).toContainText(
+  await expect(versionRow(await thisVersion(() => null))).toContainText(
     "Not checked: the list of releases couldn't be reached"
   );
 });
@@ -187,16 +224,20 @@ test("updates: the notice says what the check found; one that isn't a release is
   const notice = page.locator('.notice', {hasText: /is ready|update/});
   const waiting = (check: object | null) =>
     page.evaluate(c => {
-      const app = document.querySelector('ib-app') as any;
-      (window as any).sent = [];
-      app.updateReady = {
-        postMessage: (m: string) => (window as any).sent.push(m),
-      };
-      app.updateCheck = c;
-      app.updateHidden = false;
+      const app = document.querySelector<App>('ib-app');
+      if (!app) throw new Error('no ib-app');
+      const sent: string[] = [];
+      Object.assign(window, {sent});
+      // Object.assign takes the stand-in worker as it is: it isn't a ServiceWorker.
+      Object.assign(app, {
+        updateReady: {postMessage: (m: string) => sent.push(m)},
+        updateCheck: c,
+        updateHidden: false,
+      });
       app.requestUpdate();
     }, check);
-  const sent = () => page.evaluate(() => (window as any).sent);
+  const sent = () =>
+    page.evaluate(() => ('sent' in window ? window.sent : undefined));
 
   await waiting(null);
   await expect(notice).toContainText(
@@ -279,8 +320,11 @@ test('signed up, the device stays signed in and unlocked across reloads', async 
   await page.reload();
   await page.waitForFunction(() => typeof ironbank !== 'undefined');
   expect(await call(page, 'status')).toBe('ready');
-  expect((await call(page, 'whoami')).username).toBe(username);
-  const [personal] = await call(page, 'listWorkspaces');
+  expect(readers.rec(await call(page, 'whoami')).username).toBe(username);
+  const [personal] = readers.listOf(
+    await call(page, 'listWorkspaces'),
+    readers.rec
+  );
   expect([personal.kind, personal.pending]).toEqual(['personal', 0]);
 });
 
@@ -299,9 +343,9 @@ test('a second tab works through the first, and takes over when it closes', asyn
     'createHousehold',
     'From the second tab'
   );
-  expect(
-    (await call(first, 'listWorkspaces')).map((w: any) => w.name)
-  ).toContain('From the second tab');
+  expect(workspaceNames(await call(first, 'listWorkspaces'))).toContain(
+    'From the second tab'
+  );
   await first.close();
   await expect.poll(() => call(second, 'status')).toBe('ready');
   // A closing tab's worker can answer for a moment after the tab goes; a write sent to it then comes back as "try
@@ -312,9 +356,9 @@ test('a second tab works through the first, and takes over when it closes', asyn
       return call(second, 'renameWorkspace', household, 'After the hand-over');
     }
   );
-  expect(
-    (await call(second, 'listWorkspaces')).map((w: any) => w.name)
-  ).toContain('After the hand-over');
+  expect(workspaceNames(await call(second, 'listWorkspaces'))).toContain(
+    'After the hand-over'
+  );
 });
 
 // iPhone Safari keeps a page you leave, frozen, in its back-forward cache: these are the events it sends then.
@@ -326,11 +370,6 @@ test("a page the browser caches stops leading, so a new tab isn't left waiting o
   const first = await context.newPage();
   await open(first);
   await signUp(first, 'cached', browserName);
-  const locks = (page: Page) =>
-    page.evaluate(async () => {
-      const q = await navigator.locks.query();
-      return {held: q.held?.length ?? 0, waiting: q.pending?.length ?? 0};
-    });
   await first.evaluate(() =>
     dispatchEvent(new PageTransitionEvent('pagehide', {persisted: true}))
   );
@@ -351,7 +390,7 @@ test('a private window: the app works, kept in memory where the private file sys
 }) => {
   await open(page);
   await signUp(page, 'private', browserName);
-  expect((await call(page, 'listWorkspaces')).length).toBe(1);
+  expect(await call(page, 'listWorkspaces')).toHaveLength(1);
   await page.reload();
   await page.waitForFunction(() => typeof ironbank !== 'undefined');
   expect(await call(page, 'status')).toBe(
@@ -378,9 +417,8 @@ test('live updates reach another signed-in device', async ({
   ).toBe('ready');
   await call(laptop, 'renameWorkspace', household, 'Changed on the laptop');
   await expect
-    .poll(
-      async () => (await call(phone, 'listWorkspaces')).map((w: any) => w.name),
-      {timeout: 15_000}
-    )
+    .poll(async () => workspaceNames(await call(phone, 'listWorkspaces')), {
+      timeout: 15_000,
+    })
     .toContain('Changed on the laptop');
 });
