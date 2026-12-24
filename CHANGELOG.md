@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Reproducible images:** the same commit builds the same image: base images pinned by digest, the commit's time for every timestamp, and bytecode without times. `bin/reproduce --compare` rebuilds a release and checks it against the published one, and CI builds every change twice to keep it so (README, "Checking a release's image").
   - **What's running:** signed in, `/api/v1/status` shows the server's version, commit, build time, uptime, the versions it has run and when each first started, a hash of the app's files and the database's migrations. Each release's images now come with signed attestations of what built them, and an SBOM (README, "What's running").
   - **iPhones, found by running the tests on one:**
     - leaving ironbank for another site in the same tab, then opening it again, no longer leaves the app stuck at its logo: Safari kept the page you left, frozen, still holding the app's lock, and now it lets go;
