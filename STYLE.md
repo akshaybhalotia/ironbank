@@ -9,6 +9,11 @@ All this text follows ASD-STE100 Simplified Technical English (STE), Issue 9. Th
 
 ## Table of Contents
 
+- [Code style](#code-style)
+  - [Python: PEP 8 and the Django guide](#python-pep-8-and-the-django-guide)
+  - [TypeScript: the Google guide](#typescript-the-google-guide)
+  - [Data that the compiler cannot see](#data-that-the-compiler-cannot-see)
+  - [Editors](#editors)
 - [Comments](#comments)
 - [Doc comments](#doc-comments)
   - [Which functions must have a doc comment](#which-functions-must-have-a-doc-comment)
@@ -20,6 +25,53 @@ All this text follows ASD-STE100 Simplified Technical English (STE), Issue 9. Th
   - [Technical nouns and technical verbs](#technical-nouns-and-technical-verbs)
 - [Product copy](#product-copy)
 - [The check: bin/docs](#the-check-bindocs)
+
+## Code style
+
+The code follows 3 style guides, with no exceptions:
+- [PEP 8](https://peps.python.org/pep-0008/) and the [Django coding style](https://docs.djangoproject.com/en/dev/internals/contributing/writing-code/coding-style/), for Python.
+- [The Google TypeScript style guide](https://google.github.io/styleguide/tsguide.html), for TypeScript.
+
+`bin/lint` examines the code with the tools below, and CI runs `bin/lint`. If a tool finds a problem, correct the code. Do not turn off the rule.
+
+### Python: PEP 8 and the Django guide
+
+- **The tool:** Ruff, with the settings in `server/pyproject.toml`. `ruff check` finds the problems and `ruff format` formats the code.
+- **The rule groups:** E, W, F, I, B, UP, S, SIM, C4, PIE, RET, PERF, DTZ, DJ, RUF, ERA, BLE and PTH. The comments in `server/pyproject.toml` tell what each group examines.
+- **The length of a line:** a maximum of 88 characters in code, and 79 in comments and docstrings. These are the limits of the Django guide. PEP 8 lets other style guides replace the limits of PEP 8 (79 and 72).
+- **The sequence in a model:** the fields, the managers, `Meta`, `__str__` and the other special methods, `save`, `get_absolute_url`, and then the other methods.
+- **`__str__` in a model** shows only IDs, numbers and status. It does not show names, usernames, endpoints, tokens or sealed data.
+
+### TypeScript: the Google guide
+
+- **The tools:**
+  - Oxlint, with the settings in `client/.oxlintrc.json`. Its rules use the types (`options.typeAware`, with `oxlint-tsgolint`).
+  - oxfmt, with the settings in `client/.oxfmtrc.json`. These are the settings of gts, the TypeScript tool of Google. Strings start and end with the symbol '. A line has a maximum of 80 characters. Other settings tell where to put spaces, commas and parentheses.
+  - `client/tools/check_names.ts`, for two rules that Oxlint does not have: the case of names, and no private fields (`#name`).
+- **oxfmt does not change the text in a Lit template** (`html```), because a change in its spaces can show on the screen.
+- **Names:**
+  - Types are UpperCamelCase.
+  - Functions, methods and parameters are lowerCamelCase.
+  - Variables are lowerCamelCase or CONSTANT_CASE. A variable that holds a class is UpperCamelCase.
+  - A name does not start or end with an underscore (_). A parameter that the code does not use also has a name that tells what it is.
+- **Files:** the names of files use snake_case, for example `check_names.ts`.
+- **Exports:** use named exports only. Playwright reads its settings from the default export of `playwright.config.ts`. That file is the only exception, and a comment in it tells this.
+- **Types:** do not use `any`. Use `unknown` for a value that has no known type.
+
+### Data that the compiler cannot see
+
+Some data comes from outside the code: rows from SQLite, CBOR from the log, JSON from the server, messages from other tabs and events from the page. TypeScript cannot know the types of this data.
+
+- **Read this data with the checked readers** in `client/src/check.ts`: `readers.str`, `readers.num`, `readers.bool`, `readers.bytes`, `readers.rec`, `readers.listOf`, `readers.opt`, `readers.nullable` and `readers.elementOf`.
+- **Each reader gives the value with its type.** If the value has a different type, the reader throws `Malformed`, with the name of the value.
+- **Do not use a type assertion** (`x as T`) to make a value narrower. The Google guide prefers a check at runtime, and Oxlint finds the assertions (`no-unsafe-type-assertion`).
+- **If a value can be missing,** use `readers.opt` (for undefined) or `readers.nullable` (for null).
+
+### Editors
+
+- **`.vscode/extensions.json`** recommends the extensions for VS Code: Ruff (`charliermarsh.ruff`), Oxc (`oxc.oxc-vscode`) and Python (`ms-python.python`).
+- **`.vscode/settings.json`** formats each file when you save it. It also shows lines at the limits of the length of a line.
+- **`.editorconfig`** gives the line endings, the indents and the limits to other text editors.
 
 ## Comments
 

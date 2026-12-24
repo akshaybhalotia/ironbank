@@ -1,5 +1,7 @@
 - Unreleased
 
+  - **The code follows PEP 8, the Django guide and Google's TypeScript guide, with no exceptions** (STYLE.md, "Code style"). Ruff checks and formats the Python, with all its rule groups; Oxlint and oxfmt check and format the TypeScript, and `bin/lint` runs them all in CI. Data from outside the code (SQLite, the log, the server, other tabs) is now read with checked readers instead of type assertions, so a value of the wrong type stops at the read and says which value. The editor settings for VS Code come with the repository.
+  - **The phone's test build works again:** two tests needed Node.
   - **A style guide for comments, copy and docs** (STYLE.md). It tells you to write many comments that give the cause for the code. Each function has a doc comment (TSDoc, and Sphinx fields in Python). The text follows Simplified Technical English, but friendly copy stays playful. `bin/docs` shows the functions that do not have a doc comment, and CI shows the totals.
   - **The landing page catches up:** what the app does now (planning, logging, households, accounts, analytics, reminders) and why it's safe to keep your money there (encrypted on your devices, offline, no reset that opens your data, exports, verifiable releases, open source), with a way in at the end too.
   - **Updates are checked before you move onto them:**
