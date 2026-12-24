@@ -12,6 +12,8 @@ import { confirmItsYou } from "./screens/sheets.ts";
 import { applyAppearance, passwordSheet } from "./screens/settings.ts";
 import { lockedScreen, watchLock } from "./screens/lock.ts";
 import { keepRegistered } from "./push.ts";
+import type { Check } from "../appcheck.ts";
+import { checkWorker } from "./updates.ts";
 
 export class App extends LitElement {
   status = "starting";
@@ -35,6 +37,8 @@ export class App extends LitElement {
   locked = false; // the app lock (screens/lock.ts) covers everything until it's passed
   held: ((lock: boolean) => void) | null = null; // what a screen holds in memory, let go on leaving or locking (the SQL console's copy)
   updateReady: ServiceWorker | null = null; // a new version, waiting for Reload
+  updateCheck: Check | null = null; // whether it's a published release; null while checking
+  updateHidden = false; // "Not now" on an update that isn't a release
   private askedPassword = false;
   private retry = 0; // a sync that failed is tried again a minute later
   private refreshing: Promise<void> | null = null;
@@ -124,11 +128,19 @@ export class App extends LitElement {
     const reg = await navigator.serviceWorker.register("/sw.js").catch(() => null);
     if (!reg) return;
     const check = () => {
-      if (reg.waiting && navigator.serviceWorker.controller) {
-        this.updateReady = reg.waiting;
+      if (reg.waiting && navigator.serviceWorker.controller && this.updateReady !== reg.waiting) {
+        const waiting = (this.updateReady = reg.waiting);
+        this.updateCheck = null;
+        this.updateHidden = false;
         this.requestUpdate();
+        void checkWorker(waiting).then((c) => {
+          if (this.updateReady === waiting) this.updateCheck = c;
+          this.requestUpdate();
+        });
       }
     };
+    // The first install is checked too, once it runs.
+    if (!navigator.serviceWorker.controller) void navigator.serviceWorker.ready.then((r) => r.active && checkWorker(r.active));
     reg.addEventListener("updatefound", () => reg.installing?.addEventListener("statechange", check));
     navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
     navigator.serviceWorker.addEventListener("message", (e) => {

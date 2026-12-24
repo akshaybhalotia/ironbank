@@ -26,6 +26,8 @@ WORKDIR /client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
 COPY client/ ./
+# Where releases' hashes are listed, for the app's update check: a fork sets its own, or "off" to leave it out.
+ARG IRONBANK_RELEASE_LIST
 RUN npm run build
 
 # Litestream (continuous SQLite replication), copied from its official image.

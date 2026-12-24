@@ -1,7 +1,8 @@
 // The engine in real browsers, under the app's real CSP, through the page's `ironbank` handle (no screens yet).
 // Most tests use a persistent profile, as people do: Playwright's default contexts are ephemeral, like private
 // windows, where WebKit refuses the private file system.
-import { expect, type Page } from "@playwright/test";
+import { createHash } from "node:crypto";
+import { expect, type BrowserContext, type Page } from "@playwright/test";
 import { test } from "./profile.ts";
 
 declare const ironbank: { call: (method: string, ...args: unknown[]) => Promise<any> };
@@ -46,6 +47,103 @@ test("what's running: refused signed out; signed in, the version, when this serv
   expect(s.deployments[0]).toMatchObject({ version: "dev" }); // bin/e2e starts the server as the image does
   expect(s.uptime_s).toBeGreaterThanOrEqual(0);
   expect(s.client_sha256).toMatch(/^[0-9a-f]{64}$/);
+});
+
+// The test build's list of releases, answered here (build.ts); null: unreachable.
+async function releases(context: BrowserContext, list: () => object | null): Promise<void> {
+  await context.route("https://releases.example.test/**", (r) => {
+    const body = list();
+    return body ? r.fulfill({ json: body, headers: { "access-control-allow-origin": "*" } }) : r.abort();
+  });
+}
+
+test("updates: this version, checked against the published releases as the device took it; the check can be turned off", async ({ profile, browserName }) => {
+  const thisVersion = async (list: (hash: string) => object | null) => {
+    const context = await profile();
+    const page = await context.newPage();
+    const res = await page.goto("/");
+    expect(res!.headers()["content-security-policy"]).toMatch(/connect-src 'self' https:\/\/releases\.example\.test/);
+    const hash = createHash("sha256").update(await (await page.request.get("/sw.js")).body()).digest("hex");
+    await releases(context, () => list(hash));
+    await page.reload(); // a fresh check: the route is in place now
+    await page.evaluate(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); localStorage.clear(); });
+    await page.reload();
+    await page.waitForFunction(() => typeof ironbank !== "undefined");
+    await signUp(page, "updates", browserName);
+    await page.waitForFunction(() => localStorage.getItem("ironbank.appcheck.versions"));
+    await page.reload(); // now the worker runs this page, as on every later open
+    await page.goto("/settings");
+    return page;
+  };
+  const row = (page: Page) => page.locator(".kv", { hasText: "This version" });
+
+  const listed = await thisVersion((hash) => ({ releases: [{ version: "v9.9.9", sw_sha256: hash }] }));
+  await expect(row(listed)).toContainText(/ironbank v9\.9\.9: a published release, checked \d/);
+  const off = listed.getByRole("switch", { name: "Check updates" });
+  await expect(off).toBeChecked();
+  await off.uncheck();
+  expect(await listed.evaluate(() => localStorage.getItem("ironbank.appcheck.off"))).toBe("1");
+
+  await expect(row(await thisVersion(() => ({ releases: [{ version: "v9.9.8", sw_sha256: "0".repeat(64) }] })))).toContainText("A build that isn't a published release");
+  await expect(row(await thisVersion(() => null))).toContainText("Not checked: the list of releases couldn't be reached");
+});
+
+// Chromium fetches a service worker's own script itself, beyond Playwright's reach, so the update is stood in for here:
+// the waiting worker and its check, as app.ts sets them (unit tests cover the check; the test above, the first install's).
+test("updates: the notice says what the check found; one that isn't a release is a warning, and Not now keeps this version", async ({ profile, browserName }) => {
+  const context = await profile();
+  const page = await context.newPage();
+  await open(page);
+  await signUp(page, "update", browserName);
+  const notice = page.locator(".notice", { hasText: /is ready|update/ });
+  const waiting = (check: object | null) => page.evaluate((c) => {
+    const app = document.querySelector("ib-app") as any;
+    (window as any).sent = [];
+    app.updateReady = { postMessage: (m: string) => (window as any).sent.push(m) };
+    app.updateCheck = c;
+    app.updateHidden = false;
+    app.requestUpdate();
+  }, check);
+  const sent = () => page.evaluate(() => (window as any).sent);
+
+  await waiting(null);
+  await expect(notice).toContainText("A new version of ironbank is ready. Checking it…");
+  await waiting({ state: "release", version: "v9.9.9" });
+  await expect(notice).toContainText("ironbank v9.9.9 is ready, a published release.");
+  await notice.getByRole("button", { name: "Reload" }).click();
+  expect(await sent()).toEqual(["update"]);
+  await waiting({ state: "unchecked" });
+  await expect(notice).toContainText("A new version of ironbank is ready. Couldn't check it against the published releases.");
+  await waiting({ state: "off" });
+  await expect(notice).toHaveText(/A new version of ironbank is ready\.\s*Reload/);
+
+  await waiting({ state: "not-release" });
+  await expect(notice).toContainText("This update isn't a published ironbank release. It may have been changed on the server.");
+  await expect(notice.getByRole("button", { name: "Reload" })).toHaveCount(0);
+  await notice.getByRole("button", { name: "Use it anyway" }).click();
+  expect(await sent()).toEqual(["update"]);
+  await waiting({ state: "not-release" });
+  await notice.getByRole("button", { name: "Not now" }).click();
+  await expect(notice).toHaveCount(0);
+  expect(await sent()).toEqual([]);
+});
+
+test("the service worker refuses a file that isn't this version's", async ({ profile, browserName }) => {
+  test.skip(browserName !== "chromium", "Playwright answers a service worker's own requests in Chromium");
+  const context = await profile();
+  const page = await context.newPage();
+  await open(page);
+  await page.evaluate(() => navigator.serviceWorker.ready);
+  await page.reload();
+  await page.waitForFunction(() => !!navigator.serviceWorker.controller);
+  const main = await page.evaluate(() => new URL((document.querySelector("script[src*='/assets/main']") as HTMLScriptElement).src).pathname);
+  const fetched = () => page.evaluate(async (path) => {
+    for (const k of await caches.keys()) await (await caches.open(k)).delete(path); // as if loaded for the first time
+    return (await fetch(path)).status;
+  }, main);
+  expect(await fetched()).toBe(200);
+  await context.route(`**${main}`, (r) => r.fulfill({ body: "alert('changed on the server')", contentType: "text/javascript" }));
+  expect(await fetched()).toBe(502);
 });
 
 test("signed up, the device stays signed in and unlocked across reloads", async ({ profile, browserName }) => {

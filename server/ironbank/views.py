@@ -35,6 +35,7 @@ def status(request):
             for v in ServerVersion.objects.order_by("-first_started")[:20]
         ],
         "client_sha256": about.client_sha256(),
+        "sw_sha256": about.sw_sha256(),
         "migrations": about.migrations(),
     }
 

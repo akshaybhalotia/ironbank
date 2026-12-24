@@ -11,6 +11,7 @@ import { pushState, turnOff, turnOn } from "../push.ts";
 import { codeGroups, wsName } from "../words.ts";
 import { may } from "./entries.ts";
 import { NAME_MAX } from "../../content.ts";
+import { checksOn, hasList, type Kept, lastWarned, setChecks, thisVersion } from "../updates.ts";
 
 const REMINDER_KINDS: [kind: string, label: string, help: string][] = [
   ["waiting", "Waiting for you", "On its day, an entry that asks first."],
@@ -54,6 +55,7 @@ export function settings(app: App): TemplateResult {
     void call("passkeys").then((p) => { v.passkeys = p; app.requestUpdate(); }, () => {});
     void call("stickersOn").then((on) => { v.stickersOn = on; app.requestUpdate(); }, () => {});
     void call("reminderPrefs").then((r) => { v.remind = { ...r, ...v.remindUnsaved }; app.requestUpdate(); }, () => {});
+    void thisVersion().then((k) => { v.version = k ?? "none"; app.requestUpdate(); });
   });
   // Reminders (step 4, part 4): your time and a switch per kind, on your personal workspace's record (4a), so on every device.
   // Shown at once and kept over reloads until saved; each save sends all of them as they are by its turn.
@@ -114,6 +116,7 @@ export function settings(app: App): TemplateResult {
       <div class="kv"><span>Signed-in devices</span><a class="link" href="/settings/devices">${v.devices ? (v.devices as Json[]).filter((d) => !d.unfinished).length : "See all"}</a></div>
     </div>
     <p class="help">Alerts say only that someone is waiting to join one of your households. They never include names or amounts.</p>
+    ${about(app)}
     <p class="day">Signing in</p>
     <div class="group">
       <div class="kv"><span>Username</span><span>${app.me?.username}</span></div>
@@ -129,6 +132,25 @@ export function settings(app: App): TemplateResult {
     ${error(app.error)}
     <button class="pill quiet wide" ?disabled=${app.busy} @click=${() => signOut(app)}>Sign out of this ${deviceWord()}</button>
     <p class="note">Anything not yet synced is sent first. Then what's saved on this ${deviceWord()} is erased; everything synced stays on the server.</p>`;
+}
+
+// This version, as checked when the device moved onto it, and the switch for checking updates (README, "Checking the
+// app's updates"). Each device's own: the server can't turn it off.
+function about(app: App): TemplateResult {
+  const k = app.view.version as Kept | "none" | undefined;
+  const c = k && k !== "none" ? k.check : null;
+  const line = !hasList() ? "Not checked: this build has no list of releases"
+    : c?.state === "release" ? `ironbank ${c.version}: a published release, checked ${day(Date.parse((k as Kept).at))}`
+    : c?.state === "not-release" ? "A build that isn't a published release"
+    : c?.state === "unchecked" ? "Not checked: the list of releases couldn't be reached" : "Not checked";
+  const warned = lastWarned();
+  return html`<p class="day">About</p>
+    <div class="group">
+      <div class="kv"><span>This version</span><span class="dim">${k === undefined ? "…" : line}</span></div>
+      ${hasList() ? html`<div class="field"><label class="field switch"><span>Check updates</span><input type="checkbox" role="switch" .checked=${checksOn()}
+        @change=${(e: Event) => { setChecks((e.target as HTMLInputElement).checked); app.requestUpdate(); }}><i></i></label>
+        <p class="help">Before moving to a new version, this ${deviceWord()} checks it's a published ironbank release, against the list each release adds to.${warned ? ` On ${day(Date.parse(warned))}, an update wasn't one.` : ""}</p></div>` : nothing}
+    </div>`;
 }
 
 function addPasskey(app: App): void {

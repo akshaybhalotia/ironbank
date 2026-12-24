@@ -1,7 +1,6 @@
 """What's running, for /api/v1/status: the build (build.json, written when the image is built), when this server
 started, the versions it has run, the app's files it serves, and the database's migrations."""
 
-import hashlib
 import json
 import os
 from datetime import datetime
@@ -10,6 +9,8 @@ from functools import cache
 from django.conf import settings
 from django.db.migrations.recorder import MigrationRecorder
 from django.utils import timezone
+
+from . import treehash
 
 BUILD_FILE = settings.BASE_DIR / "build.json"
 STARTED = "IRONBANK_STARTED"  # set once by serve(); Litestream's child and the web workers inherit it
@@ -47,14 +48,12 @@ def record_version() -> None:
 
 @cache
 def client_sha256() -> str | None:
-    """One hash of the app's files as served: each file's path and SHA-256, in path order (README, 'What's running')."""
-    root = settings.CLIENT_DIR
-    if not root.is_dir():
-        return None
-    total = hashlib.sha256()
-    for f in sorted((p for p in root.rglob("*") if p.is_file()), key=lambda p: p.relative_to(root).as_posix()):
-        total.update(f.relative_to(root).as_posix().encode() + b"\0" + hashlib.sha256(f.read_bytes()).digest())
-    return total.hexdigest()
+    return treehash.client_sha256(settings.CLIENT_DIR)
+
+
+@cache
+def sw_sha256() -> str | None:
+    return treehash.sw_sha256(settings.CLIENT_DIR)
 
 
 def migrations() -> dict[str, str]:
