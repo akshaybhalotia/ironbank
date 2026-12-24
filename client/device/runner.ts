@@ -1,10 +1,6 @@
-// Runs the bundled Node tests in this page, one at a time, keeping results on window.__device for the Mac to read.
-type Case = {
-  name: string;
-  file: string;
-  skip: string | false;
-  fn: () => unknown;
-};
+// Runs the bundled Node tests in this page, one at a time, keeping results on window.deviceState for the Mac to read.
+import type {Case} from './shims/test.ts';
+
 type Result = {
   file: string;
   name: string;
@@ -12,27 +8,35 @@ type Result = {
   ms: number;
   error?: string;
 };
-const g = globalThis as any;
+type State = {
+  done: boolean;
+  results: Result[];
+  current: string;
+  unhandled: string[];
+};
+declare global {
+  /** The run's progress and results, for device/drive.mjs to read. */
+  var deviceState: State | undefined;
+}
 const LIMIT = 180_000; // a test that runs longer on the phone fails
 
 export function start(files: string[], only?: string): string {
-  const state = {
+  const state: State = {
     done: false,
-    results: [] as Result[],
+    results: [],
     current: '',
-    unhandled: [] as string[],
+    unhandled: [],
   };
-  g.__device = state;
+  globalThis.deviceState = state;
   addEventListener('unhandledrejection', e =>
-    state.unhandled.push(
-      `${state.current}: ${String((e as PromiseRejectionEvent).reason)}`
-    )
+    state.unhandled.push(`${state.current}: ${String(e.reason)}`)
   );
   void (async () => {
     const pattern = only ? new RegExp(only) : null;
     for (const file of files) {
-      g.__cases = [];
-      g.__file = file;
+      const cases: Case[] = [];
+      globalThis.deviceCases = cases;
+      globalThis.deviceFile = file;
       try {
         await import(`/assets/device/tests/${file}.js`);
       } catch (e) {
@@ -41,11 +45,11 @@ export function start(files: string[], only?: string): string {
           name: '(loading the file)',
           status: 'fail',
           ms: 0,
-          error: String((e as Error)?.stack ?? e),
+          error: String((e instanceof Error ? e.stack : undefined) ?? e),
         });
         continue;
       }
-      for (const c of g.__cases as Case[]) {
+      for (const c of cases) {
         if (pattern && !pattern.test(c.name)) continue;
         state.current = `${file} › ${c.name}`;
         if (c.skip) {
@@ -62,9 +66,9 @@ export function start(files: string[], only?: string): string {
         try {
           await Promise.race([
             c.fn(),
-            new Promise((_, no) =>
+            new Promise((resolve, reject) =>
               setTimeout(
-                () => no(new Error(`over ${LIMIT / 1000} s on the device`)),
+                () => reject(new Error(`over ${LIMIT / 1000} s on the device`)),
                 LIMIT
               )
             ),
@@ -76,13 +80,13 @@ export function start(files: string[], only?: string): string {
             ms: Math.round(performance.now() - t),
           });
         } catch (e) {
-          const err = e as Error;
+          const err = e instanceof Error ? e : undefined;
           state.results.push({
             file,
             name: c.name,
             status: 'fail',
             ms: Math.round(performance.now() - t),
-            error: `${err?.message ?? e}\n${(err?.stack ?? '').split('\n').slice(0, 6).join('\n')}`,
+            error: `${err?.message ?? String(e)}\n${(err?.stack ?? '').split('\n').slice(0, 6).join('\n')}`,
           });
         }
       }

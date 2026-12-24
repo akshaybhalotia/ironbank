@@ -1,14 +1,21 @@
 // Argon2id on this device, as the app runs it (protocol.md, real-phone checks): time, and the memory ceiling.
 import {ready, sodium, stretchPassword} from '../src/wire.ts';
 
+/**
+ * Time a function.
+ *
+ * @param f - The function.
+ * @returns How long it took, in whole milliseconds.
+ */
+function ms(f: () => void): number {
+  const t = performance.now();
+  f();
+  return Math.round(performance.now() - t);
+}
+
 export async function run(): Promise<Record<string, unknown>> {
   await ready;
   const salt = sodium.randombytes_buf(16);
-  const ms = (f: () => void) => {
-    const t = performance.now();
-    f();
-    return Math.round(performance.now() - t);
-  };
   const app = [1, 2, 3].map(() =>
     ms(() =>
       stretchPassword(

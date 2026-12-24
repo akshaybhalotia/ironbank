@@ -9,11 +9,11 @@ async function connect(n) {
   const sock = new WebSocket(`${INSPECTOR.replace(/^http/, "ws")}/devtools/page/${n}`);
   let target = null, inner = 0;
   const waiting = new Map();
-  sock.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Target.targetCreated") target ??= m.params.targetInfo.targetId; if (m.method === "Target.dispatchMessageFromTarget") { const x = JSON.parse(m.params.message); waiting.get(x.id)?.(x); waiting.delete(x.id); } };
-  await new Promise((r, no) => { sock.onopen = r; sock.onerror = no; });
+  sock.addEventListener("message", (e) => { const m = JSON.parse(e.data); if (m.method === "Target.targetCreated") target ??= m.params.targetInfo.targetId; if (m.method === "Target.dispatchMessageFromTarget") { const x = JSON.parse(m.params.message); waiting.get(x.id)?.(x); waiting.delete(x.id); } });
+  await new Promise((r, no) => { sock.addEventListener("open", r); sock.addEventListener("error", no); });
   await new Promise((r) => setTimeout(r, 800));
   const send = (method, params = {}, ms = 15_000) => new Promise((res, no) => {
-    if (!target) return no(new Error("no target"));
+    if (!target) { no(new Error("no target")); return; }
     const i = ++inner;
     const t = setTimeout(() => { waiting.delete(i); no(new Error(`${method}: no answer`)); }, ms);
     waiting.set(i, (x) => { clearTimeout(t); res(x); });
@@ -52,13 +52,13 @@ if (mode === "check") {
 
 const files = which ? which.split(",") : (await (await fetch(`${base}/assets/device/tests/`).catch(() => null))?.text().catch(() => "")) || "";
 const list = Array.isArray(files) ? files : which.split(",").filter(Boolean);
-await c.value(`window.__device = null; import("/assets/device/runner.js").then((m) => m.start(${JSON.stringify(list)}, ${JSON.stringify(only || undefined)})), 0`);
+await c.value(`window.deviceState = null; import("/assets/device/runner.js").then((m) => m.start(${JSON.stringify(list)}, ${JSON.stringify(only || undefined)})), 0`);
 let shown = 0, last = Date.now();
 const t0 = Date.now();
 for (;;) {
   await sleep(2000);
   let s;
-  try { s = await c.value(`JSON.stringify(window.__device && { done: window.__device.done, current: window.__device.current, results: window.__device.results.slice(${shown}), unhandled: window.__device.unhandled })`); } catch (e) { console.log(`(lost the page: ${e.message})`); process.exit(2); }
+  try { s = await c.value(`JSON.stringify(window.deviceState && { done: window.deviceState.done, current: window.deviceState.current, results: window.deviceState.results.slice(${shown}), unhandled: window.deviceState.unhandled })`); } catch (e) { console.log(`(lost the page: ${e.message})`); process.exit(2); }
   if (!s) continue;
   const st = JSON.parse(s);
   for (const r of st.results) {
@@ -68,7 +68,7 @@ for (;;) {
     console.log(`${mark} ${r.file} › ${r.name} (${r.ms} ms)${r.status === "fail" ? `\n    ${r.error.replaceAll("\n", "\n    ")}` : r.status === "skip" ? ` [${r.error}]` : ""}`);
   }
   if (st.done) {
-    const all = JSON.parse(await c.value("JSON.stringify(window.__device.results.map((r) => r.status))"));
+    const all = JSON.parse(await c.value("JSON.stringify(window.deviceState.results.map((r) => r.status))"));
     const count = (k) => all.filter((x) => x === k).length;
     console.log(`ℹ pass ${count("pass")}\nℹ fail ${count("fail")}\nℹ skipped ${count("skip")}\nℹ duration ${Math.round((Date.now() - t0) / 1000)} s`);
     if (st.unhandled.length) console.log(`ℹ unhandled rejections:\n  ${st.unhandled.join("\n  ")}`);

@@ -6,15 +6,45 @@ export type Case = {
   skip: string | false;
   fn: () => unknown;
 };
-const g = globalThis as any;
-g.__cases ??= [];
+declare global {
+  /** The cases the test files have declared, for device/runner.ts to run. */
+  var deviceCases: Case[] | undefined;
+  /** The test file device/runner.ts is importing. */
+  var deviceFile: string | undefined;
+}
+globalThis.deviceCases ??= [];
+
+/**
+ * Tell if a value is a test's function.
+ *
+ * @param v - The value.
+ * @returns True if it is a function.
+ */
+function isFn(v: unknown): v is () => unknown {
+  return typeof v === 'function';
+}
+
 export function test(name: string, a: unknown, b?: unknown): void {
-  const fn = (typeof a === 'function' ? a : b) as () => unknown;
-  const o = (typeof a === 'object' && a ? a : {}) as {skip?: string | boolean};
-  (g.__cases as Case[]).push({
+  const fn = isFn(a) ? a : isFn(b) ? b : missing;
+  const skip: unknown =
+    typeof a === 'object' && a !== null && 'skip' in a ? a.skip : undefined;
+  (globalThis.deviceCases ??= []).push({
     name,
-    file: g.__file ?? '',
-    skip: o.skip ? String(o.skip) : false,
+    file: globalThis.deviceFile ?? '',
+    skip: skip
+      ? typeof skip === 'string'
+        ? skip
+        : JSON.stringify(skip)
+      : false,
     fn,
   });
+}
+
+/**
+ * Stand in for a test given no function: it fails when it runs.
+ *
+ * @throws TypeError always.
+ */
+function missing(): never {
+  throw new TypeError('the test has no function');
 }

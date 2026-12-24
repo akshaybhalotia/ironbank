@@ -8,9 +8,26 @@
 import {readdir, readFile} from 'node:fs/promises';
 import {join, relative} from 'node:path';
 import {
+  type ArrowFunction,
+  type ConstructorDeclaration,
+  type FunctionDeclaration,
+  type FunctionExpression,
+  type FunctionLikeDeclaration,
+  type GetAccessorDeclaration,
+  type MethodDeclaration,
   type Node,
+  type SetAccessorDeclaration,
   SyntaxKind as K,
   getLeadingCommentRanges,
+  isAsExpression,
+  isIdentifier,
+  isObjectLiteralExpression,
+  isParenthesizedExpression,
+  isPropertyAssignment,
+  isPropertyDeclaration,
+  isReturnStatement,
+  isSatisfiesExpression,
+  isVariableStatement,
 } from 'typescript/ast';
 import {API} from 'typescript/sync';
 
@@ -44,18 +61,64 @@ const FUNCTIONS = new Set([
 const FUNCTION_VALUES = new Set([K.ArrowFunction, K.FunctionExpression]);
 
 /**
+ * Tell if a node is a function declaration, a method, a constructor or an accessor.
+ *
+ * @param n - The node.
+ * @returns True if its kind is one of those.
+ */
+function isNamedFunction(
+  n: Node
+): n is
+  | FunctionDeclaration
+  | MethodDeclaration
+  | ConstructorDeclaration
+  | GetAccessorDeclaration
+  | SetAccessorDeclaration {
+  return FUNCTIONS.has(n.kind);
+}
+
+/**
+ * Tell if a node is an arrow function or a function expression.
+ *
+ * @param n - The node.
+ * @returns True if its kind is one of those.
+ */
+function isFunctionValue(
+  n: Node | undefined
+): n is ArrowFunction | FunctionExpression {
+  return n !== undefined && FUNCTION_VALUES.has(n.kind);
+}
+
+/**
+ * Tell if a value has a text range, as a node does.
+ *
+ * @param x - The value.
+ * @returns True if it has numeric pos and end.
+ */
+function hasRange(x: unknown): x is {pos: number; end: number} {
+  return (
+    typeof x === 'object' &&
+    x !== null &&
+    'pos' in x &&
+    typeof x.pos === 'number' &&
+    'end' in x &&
+    typeof x.end === 'number'
+  );
+}
+
+/**
  * Remove brackets, `as` and `satisfies` from an expression, to find the value in it.
  *
  * @param node - The expression.
  * @returns The expression inside, or the same expression.
  */
 function unwrap(node: Node | undefined): Node | undefined {
-  let n = node as any;
+  let n = node;
   while (
     n &&
-    (n.kind === K.ParenthesizedExpression ||
-      n.kind === K.AsExpression ||
-      n.kind === K.SatisfiesExpression)
+    (isParenthesizedExpression(n) ||
+      isAsExpression(n) ||
+      isSatisfiesExpression(n))
   )
     n = n.expression;
   return n;
@@ -67,7 +130,10 @@ function unwrap(node: Node | undefined): Node | undefined {
  * @param node - The function.
  * @param visit - Called for each node that belongs to the function itself.
  */
-function ownNodes(node: Node, visit: (n: Node) => void): void {
+function ownNodes(
+  node: FunctionLikeDeclaration,
+  visit: (n: Node) => void
+): void {
   /**
    * Visit a node, then the nodes in it, unless the node starts a new function or class.
    *
@@ -85,7 +151,7 @@ function ownNodes(node: Node, visit: (n: Node) => void): void {
       step(c);
     });
   };
-  (node as any).body?.forEachChild((c: Node) => {
+  node.body?.forEachChild(c => {
     step(c);
   });
 }
@@ -97,7 +163,7 @@ function ownNodes(node: Node, visit: (n: Node) => void): void {
  * @param text - The text of the file.
  * @returns True if the doc comment needs a `@returns` tag.
  */
-function givesValue(fn: any, text: string): boolean {
+function givesValue(fn: FunctionLikeDeclaration, text: string): boolean {
   if (fn.kind === K.Constructor || fn.kind === K.SetAccessor) return false;
   if (fn.type)
     return !NO_VALUE.has(
@@ -106,11 +172,8 @@ function givesValue(fn: any, text: string): boolean {
   if (fn.body && fn.body.kind !== K.Block)
     return unwrap(fn.body)?.kind !== K.VoidExpression; // a concise arrow gives back its expression
   let found = false;
-  ownNodes(fn, (n: any) => {
-    if (
-      (n.kind === K.ReturnStatement && n.expression) ||
-      n.kind === K.YieldExpression
-    )
+  ownNodes(fn, n => {
+    if ((isReturnStatement(n) && n.expression) || n.kind === K.YieldExpression)
       found = true;
   });
   return found;
@@ -122,7 +185,7 @@ function givesValue(fn: any, text: string): boolean {
  * @param fn - The function.
  * @returns True if the doc comment needs a `@throws` tag.
  */
-function throws(fn: Node): boolean {
+function throws(fn: FunctionLikeDeclaration): boolean {
   let found = false;
   ownNodes(fn, n => {
     if (n.kind === K.ThrowStatement) found = true;
@@ -158,7 +221,7 @@ function docBefore(text: string, anchor: Node): {doc?: string; start: number} {
  * @returns One problem for each item that is missing. An empty list if the doc comment agrees.
  */
 function checkFunction(
-  fn: any,
+  fn: FunctionLikeDeclaration,
   anchor: Node,
   name: string,
   text: string,
@@ -177,14 +240,14 @@ function checkFunction(
   const missing: string[] = [];
   let unnamed = 0;
   for (const p of fn.parameters ?? []) {
-    if (p.name.kind === K.Identifier) {
+    if (isIdentifier(p.name)) {
       if (p.name.text === 'this') continue;
       if (!tagged.includes(p.name.text)) missing.push(`@param ${p.name.text}`);
     } else unnamed++; // a destructured parameter: any tag that names no other parameter counts for it
   }
-  const named = (fn.parameters ?? [])
-    .filter((p: any) => p.name.kind === K.Identifier)
-    .map((p: any) => p.name.text);
+  const named = (fn.parameters ?? []).flatMap(p =>
+    isIdentifier(p.name) ? [p.name.text] : []
+  );
   if (unnamed > tagged.filter(t => !named.includes(t)).length)
     missing.push('@param for a destructured parameter');
   if (givesValue(fn, text) && !/@returns?\b/.test(doc))
@@ -200,11 +263,12 @@ function checkFunction(
  * @param text - The text of the file.
  * @returns The name, or "(anonymous)".
  */
-function nameOf(node: any, text: string): string {
+function nameOf(node: Node, text: string): string {
   if (node.kind === K.Constructor) return 'constructor';
-  return node.name
+  const name = 'name' in node ? node.name : undefined;
+  return name && hasRange(name)
     ? text
-        .slice(node.name.pos, node.name.end)
+        .slice(name.pos, name.end)
         .replace(/^(\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*/, '')
         .trim()
     : '(anonymous)';
@@ -238,7 +302,11 @@ export function checkSource(
    * @param anchor - The node that the doc comment belongs to.
    * @param name - The name of the function, for the report.
    */
-  const check = (fn: any, anchor: Node, name: string): void => {
+  const check = (
+    fn: FunctionLikeDeclaration,
+    anchor: Node,
+    name: string
+  ): void => {
     const key = `${fn.parent?.pos}:${name}`;
     if (!fn.body) {
       // an overload: its doc comment counts for the function with the body
@@ -256,9 +324,9 @@ export function checkSource(
    * @param node - The node.
    * @param owner - The name of the const that holds the object, if the node is a member of that object.
    */
-  const visit = (node: any, owner?: string): void => {
+  const visit = (node: Node, owner?: string): void => {
     if (
-      FUNCTIONS.has(node.kind) &&
+      isNamedFunction(node) &&
       (node.kind === K.FunctionDeclaration ||
         node.parent?.kind !== K.ObjectLiteralExpression ||
         owner)
@@ -268,19 +336,18 @@ export function checkSource(
         node,
         owner ? `${owner}.${nameOf(node, text)}` : nameOf(node, text)
       );
-    } else if (node.kind === K.VariableStatement) {
+    } else if (isVariableStatement(node)) {
       const decls = node.declarationList.declarations;
       for (const d of decls) {
-        const value = unwrap(d.initializer) as any;
-        if (value && FUNCTION_VALUES.has(value.kind))
+        const value = unwrap(d.initializer);
+        if (isFunctionValue(value))
           check(value, decls.length === 1 ? node : d, nameOf(d, text));
-        if (value?.kind === K.ObjectLiteralExpression) {
-          value.forEachChild((m: any) => {
-            const v =
-              m.kind === K.PropertyAssignment
-                ? (unwrap(m.initializer) as any)
-                : undefined;
-            if (v && FUNCTION_VALUES.has(v.kind))
+        if (value && isObjectLiteralExpression(value)) {
+          value.forEachChild(m => {
+            const v = isPropertyAssignment(m)
+              ? unwrap(m.initializer)
+              : undefined;
+            if (isFunctionValue(v))
               check(v, m, `${nameOf(d, text)}.${nameOf(m, text)}`);
             visit(m, nameOf(d, text));
           });
@@ -289,12 +356,11 @@ export function checkSource(
         if (d.initializer) visit(d.initializer);
       }
       return;
-    } else if (node.kind === K.PropertyDeclaration) {
-      const value = unwrap(node.initializer) as any;
-      if (value && FUNCTION_VALUES.has(value.kind))
-        check(value, node, nameOf(node, text));
+    } else if (isPropertyDeclaration(node)) {
+      const value = unwrap(node.initializer);
+      if (isFunctionValue(value)) check(value, node, nameOf(node, text));
     }
-    node.forEachChild((c: Node) => {
+    node.forEachChild(c => {
       visit(c);
     });
   };
@@ -321,7 +387,7 @@ async function files(client: string): Promise<string[]> {
         .map(f => join(root, f))
     );
   }
-  return found.sort();
+  return found.toSorted((a, b) => (a < b ? -1 : a > b ? 1 : 0));
 }
 
 /**
