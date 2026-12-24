@@ -1,13 +1,15 @@
-import { test } from "node:test";
-import assert from "node:assert/strict";
-import { createHash } from "node:crypto";
-import { checkScript, lookup } from "../src/appcheck.ts";
-import { sha256hex } from "../src/integrity.ts";
+import {test} from 'node:test';
+import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
+import {checkScript, lookup} from '../src/appcheck.ts';
+import {sha256hex} from '../src/integrity.ts';
 
-const SW = new TextEncoder().encode("self.addEventListener('fetch', () => {});");
-const HASH = createHash("sha256").update(SW).digest("hex");
-const LIST = "https://releases.example.test/releases.json";
-const listing = (...rows: object[]) => ({ releases: rows });
+const SW = new TextEncoder().encode(
+  "self.addEventListener('fetch', () => {});"
+);
+const HASH = createHash('sha256').update(SW).digest('hex');
+const LIST = 'https://releases.example.test/releases.json';
+const listing = (...rows: object[]) => ({releases: rows});
 
 // A stand-in for fetch: the worker's script from the server, the list from wherever `list` says.
 function server(list: (init?: RequestInit) => Response | Promise<Response>) {
@@ -16,37 +18,85 @@ function server(list: (init?: RequestInit) => Response | Promise<Response>) {
     asked.push([String(url), init]);
     return url === LIST ? list(init) : new Response(SW);
   }) as typeof fetch;
-  return { f, asked };
+  return {f, asked};
 }
 
-test("sha256hex is SHA-256 as hex", async () => {
+test('sha256hex is SHA-256 as hex', async () => {
   assert.equal(await sha256hex(SW), HASH);
 });
 
 test("the list: a release by its worker's hash; anything else isn't one; a list that isn't one can't be read", () => {
-  assert.deepEqual(lookup(listing({ version: "v1.4.0", sw_sha256: HASH }), HASH), { state: "release", version: "v1.4.0" });
-  assert.deepEqual(lookup(listing({ version: "v1.4.0", sw_sha256: "0".repeat(64) }), HASH), { state: "not-release" });
-  assert.deepEqual(lookup(listing({ sw_sha256: HASH }), HASH), { state: "not-release" }, "an entry without a version");
-  for (const junk of [null, {}, { releases: "x" }, []]) assert.deepEqual(lookup(junk, HASH), { state: "unchecked" });
+  assert.deepEqual(
+    lookup(listing({version: 'v1.4.0', sw_sha256: HASH}), HASH),
+    {state: 'release', version: 'v1.4.0'}
+  );
+  assert.deepEqual(
+    lookup(listing({version: 'v1.4.0', sw_sha256: '0'.repeat(64)}), HASH),
+    {state: 'not-release'}
+  );
+  assert.deepEqual(
+    lookup(listing({sw_sha256: HASH}), HASH),
+    {state: 'not-release'},
+    'an entry without a version'
+  );
+  for (const junk of [null, {}, {releases: 'x'}, []])
+    assert.deepEqual(lookup(junk, HASH), {state: 'unchecked'});
 });
 
 test("a waiting worker's script is hashed and looked up; the list is asked for without cookies or a referrer", async () => {
-  const { f, asked } = server(() => Response.json(listing({ version: "v1.4.0", sw_sha256: HASH })));
-  assert.deepEqual(await checkScript("/sw.js", { on: true, list: LIST, fetch: f }), { check: { state: "release", version: "v1.4.0" }, hash: HASH });
-  assert.deepEqual(asked.map(([u]) => u), ["/sw.js", LIST]);
-  assert.equal(asked[1][1]?.credentials, "omit");
-  assert.equal(asked[1][1]?.referrerPolicy, "no-referrer");
-  assert.equal(asked[0][1]?.cache, "no-store", "the server's script now, not a kept copy");
+  const {f, asked} = server(() =>
+    Response.json(listing({version: 'v1.4.0', sw_sha256: HASH}))
+  );
+  assert.deepEqual(
+    await checkScript('/sw.js', {on: true, list: LIST, fetch: f}),
+    {check: {state: 'release', version: 'v1.4.0'}, hash: HASH}
+  );
+  assert.deepEqual(
+    asked.map(([u]) => u),
+    ['/sw.js', LIST]
+  );
+  assert.equal(asked[1][1]?.credentials, 'omit');
+  assert.equal(asked[1][1]?.referrerPolicy, 'no-referrer');
+  assert.equal(
+    asked[0][1]?.cache,
+    'no-store',
+    "the server's script now, not a kept copy"
+  );
 });
 
 test("not a release, couldn't check, and off", async () => {
-  const other = server(() => Response.json(listing({ version: "v1.3.0", sw_sha256: "f".repeat(64) })));
-  assert.deepEqual((await checkScript("/sw.js", { on: true, list: LIST, fetch: other.f })).check, { state: "not-release" });
-  for (const list of [() => new Response("", { status: 404 }), () => Promise.reject(new TypeError("offline")), () => new Response("not json")]) {
-    assert.deepEqual((await checkScript("/sw.js", { on: true, list: LIST, fetch: server(list).f })).check, { state: "unchecked" });
+  const other = server(() =>
+    Response.json(listing({version: 'v1.3.0', sw_sha256: 'f'.repeat(64)}))
+  );
+  assert.deepEqual(
+    (await checkScript('/sw.js', {on: true, list: LIST, fetch: other.f})).check,
+    {state: 'not-release'}
+  );
+  for (const list of [
+    () => new Response('', {status: 404}),
+    () => Promise.reject(new TypeError('offline')),
+    () => new Response('not json'),
+  ]) {
+    assert.deepEqual(
+      (
+        await checkScript('/sw.js', {
+          on: true,
+          list: LIST,
+          fetch: server(list).f,
+        })
+      ).check,
+      {state: 'unchecked'}
+    );
   }
   const off = server(() => Response.json(listing()));
-  assert.deepEqual(await checkScript("/sw.js", { on: false, list: LIST, fetch: off.f }), { check: { state: "off" } });
-  assert.deepEqual(await checkScript("/sw.js", { on: true, list: "", fetch: off.f }), { check: { state: "off" } }, "a build with no list");
-  assert.equal(off.asked.length, 0, "off asks nobody");
+  assert.deepEqual(
+    await checkScript('/sw.js', {on: false, list: LIST, fetch: off.f}),
+    {check: {state: 'off'}}
+  );
+  assert.deepEqual(
+    await checkScript('/sw.js', {on: true, list: '', fetch: off.f}),
+    {check: {state: 'off'}},
+    'a build with no list'
+  );
+  assert.equal(off.asked.length, 0, 'off asks nobody');
 });

@@ -2,7 +2,11 @@
 // Saved ones live in the browser's private file system (OPFS); the rest are in memory: viewers keep no saved copy,
 // and private windows (or Node, in tests) have no private file system.
 
-import sqlite3InitModule, { type Database, type SAHPoolUtil, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
+import sqlite3InitModule, {
+  type Database,
+  type SAHPoolUtil,
+  type Sqlite3Static,
+} from '@sqlite.org/sqlite-wasm';
 
 export type Db = Database;
 
@@ -24,10 +28,11 @@ export class Storage {
     if (db) return db;
     if (saved && this.pool) {
       // Each database takes two slots: the file and its journal.
-      if (this.pool.getFileCount() + 2 > this.pool.getCapacity()) await this.pool.addCapacity(4);
+      if (this.pool.getFileCount() + 2 > this.pool.getCapacity())
+        await this.pool.addCapacity(4);
       db = new this.pool.OpfsSAHPoolDb(`/${name}.sqlite3`);
     } else {
-      db = new this.sqlite3.oo1.DB(":memory:");
+      db = new this.sqlite3.oo1.DB(':memory:');
     }
     migrate(db, schema);
     this.dbs.set(name, db);
@@ -36,7 +41,7 @@ export class Storage {
 
   // A database made in memory and given back as a file's bytes (an export's copy, 1a); never kept.
   fileOf(build: (db: Db) => void): Uint8Array {
-    const db = new this.sqlite3.oo1.DB(":memory:");
+    const db = new this.sqlite3.oo1.DB(':memory:');
     try {
       build(db);
       return this.sqlite3.capi.sqlite3_js_db_export(db);
@@ -48,9 +53,18 @@ export class Storage {
   // A file's bytes opened in memory, to read before keeping it (a snapshot). The caller closes it.
   openBytes(bytes: Uint8Array): Db {
     const s = this.sqlite3;
-    const db = new s.oo1.DB(":memory:");
-    const flags = s.capi.SQLITE_DESERIALIZE_FREEONCLOSE | s.capi.SQLITE_DESERIALIZE_RESIZEABLE;
-    const rc = s.capi.sqlite3_deserialize(db.pointer!, "main", s.wasm.allocFromTypedArray(bytes), bytes.length, bytes.length, flags);
+    const db = new s.oo1.DB(':memory:');
+    const flags =
+      s.capi.SQLITE_DESERIALIZE_FREEONCLOSE |
+      s.capi.SQLITE_DESERIALIZE_RESIZEABLE;
+    const rc = s.capi.sqlite3_deserialize(
+      db.pointer!,
+      'main',
+      s.wasm.allocFromTypedArray(bytes),
+      bytes.length,
+      bytes.length,
+      flags
+    );
     if (rc) {
       db.close();
       throw new Error(`not a database file (${rc})`);
@@ -60,17 +74,25 @@ export class Storage {
 
   // A database in memory, never kept: empty, or from a file's bytes, brought up to this app's schema (a check's copies).
   scratch(schema: string[], bytes?: Uint8Array): Db {
-    const db = bytes ? this.openBytes(bytes) : new this.sqlite3.oo1.DB(":memory:");
+    const db = bytes
+      ? this.openBytes(bytes)
+      : new this.sqlite3.oo1.DB(':memory:');
     migrate(db, schema);
     return db;
   }
 
   // A checked file kept as this database, in place of what it held: saved, or in memory as `open` would.
-  async restore(name: string, saved: boolean, bytes: Uint8Array, schema: string[]): Promise<Db> {
+  async restore(
+    name: string,
+    saved: boolean,
+    bytes: Uint8Array,
+    schema: string[]
+  ): Promise<Db> {
     this.drop(name);
     let db: Db;
     if (saved && this.pool) {
-      if (this.pool.getFileCount() + 2 > this.pool.getCapacity()) await this.pool.addCapacity(4);
+      if (this.pool.getFileCount() + 2 > this.pool.getCapacity())
+        await this.pool.addCapacity(4);
       await this.pool.importDb(`/${name}.sqlite3`, bytes);
       db = new this.pool.OpfsSAHPoolDb(`/${name}.sqlite3`);
     } else {
@@ -101,8 +123,9 @@ export class Storage {
 
 // Schemas are lists of steps; user_version counts the steps applied, so a new step is a migration.
 function migrate(db: Db, steps: string[]): void {
-  const version = Number(db.selectValue("pragma user_version"));
-  if (version > steps.length) throw new Error("this saved copy is from a newer version of the app");
+  const version = Number(db.selectValue('pragma user_version'));
+  if (version > steps.length)
+    throw new Error('this saved copy is from a newer version of the app');
   db.transaction(() => {
     for (const step of steps.slice(version)) db.exec(step);
     db.exec(`pragma user_version = ${steps.length}`);
@@ -114,10 +137,10 @@ export async function openStorage(privateFiles: boolean): Promise<Storage> {
   if (!privateFiles) return new Storage(s, null);
   for (let attempt = 0; ; attempt++) {
     try {
-      return new Storage(s, await s.installOpfsSAHPoolVfs({ name: "ironbank" }));
+      return new Storage(s, await s.installOpfsSAHPoolVfs({name: 'ironbank'}));
     } catch {
       if (attempt === 2) return new Storage(s, null); // refused: e.g. a private window in Safari
-      await new Promise((r) => setTimeout(r, 200)); // or a passing failure: try again before giving up the saved copy
+      await new Promise(r => setTimeout(r, 200)); // or a passing failure: try again before giving up the saved copy
     }
   }
 }

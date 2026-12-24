@@ -1,45 +1,213 @@
 // The engine: everything the app does that isn't drawing screens. It runs in the database worker (worker.ts),
 // and in Node for tests. Accounts, unlocking, devices, workspaces, membership and sync (protocol.md).
 
-import * as wire from "./wire.ts";
-import * as rules from "./rules.ts";
-import * as f from "./formats.ts";
-import { Api, ApiError, type Json } from "./api.ts";
-import { DEVICE_SCHEMA, WORKSPACE_SCHEMA, type Db, type Storage } from "./storage.ts";
-import * as snap from "./snapshot.ts";
-import { MissingKey, NotSealedToYou, openKey, signControl, StopApplying, UpdateApp, Workspace, type Attention, type Entry, type Me, type Pending, type ServerEntry } from "./workspace.ts";
-import { ENTRY_TYPES, MY_EXPORTS_MAX, HOME_KIND, RESTORABLE, INVITE_DAYS, LOAN_TYPES, LONG_KINDS, MEMBER_ACCOUNT_TYPES, PLAN_EMPTY, PLAN_NONE, RULES_VERSION, SHARES, SQL_PATH, sideAmount, canHold, contentProblem, effects, emiInterest, emiPaid, headEffects, heldEffects, memberAccountClosed, owes } from "./content.ts";
-import { clip, NAME_MAX } from "./limits.ts";
-import { dayText, debtText, modelText, paidFromText, snapshotText } from "./alerts.ts";
-import { allSquare, netDebts, type DebtRec, type SettleRec } from "./debts.ts";
-import { headHeld, into } from "./holdings.ts";
-import { formatAmount, minorUnits, type Side } from "./money.ts";
-import { handing, shareMonths, split, type ShareHead, type ShareMonth } from "./home.ts";
-import { cameInUnder, milestone, onTrack, paidOffOn, type Sticker, type StickerHead } from "./stickers.ts";
-import { QUEUE_DAYS, dates, onceFor, prevDay, releaseAt, ruleEntry, ruleLoan, shift } from "./repeat.ts";
-import { plan, type Loan } from "./loan.ts";
-import { dueFor, statementAfter, statementOn, statementsBetween, type CardDays } from "./card.ts";
-import { fixedMonth, flowMonth, monthEnd, got, headInMain, monthDays, namedStart, plannedStart, scheduleProblem, settingAt, type Day, type DaySet, type Schedule, headMonths, incomeMonths, inMain, localDay, monthName, monthStart, nextStart, dayOf, addMonths, targetMonth, type Flow, type HeadDef, type IncomeHead, type Month } from "./months.ts";
-import { BUDGET_FIGURES, COLS, FIGURES, ROWS, colOf, monthsIn, pick, pivotTables, resolveRange, type Cell, type Fact, type MainCell } from "./analytics.ts";
-import { asDecimals, createSql, csv, decimal, fileName, specOf, tableOf, zip, type Cell as ExportCell, type Table } from "./exports.ts";
-import { samples, type ConsoleTable } from "./sqldocs.ts";
-import { headWithModels, modelAt, modelsOf, PLAN_KEYS, planAt, samePlan, workspaceWithModels, type Model } from "./models.ts";
+import * as wire from './wire.ts';
+import * as rules from './rules.ts';
+import * as f from './formats.ts';
+import {Api, ApiError, type Json} from './api.ts';
+import {
+  DEVICE_SCHEMA,
+  WORKSPACE_SCHEMA,
+  type Db,
+  type Storage,
+} from './storage.ts';
+import * as snap from './snapshot.ts';
+import {
+  MissingKey,
+  NotSealedToYou,
+  openKey,
+  signControl,
+  StopApplying,
+  UpdateApp,
+  Workspace,
+  type Attention,
+  type Entry,
+  type Me,
+  type Pending,
+  type ServerEntry,
+} from './workspace.ts';
+import {
+  ENTRY_TYPES,
+  MY_EXPORTS_MAX,
+  HOME_KIND,
+  RESTORABLE,
+  INVITE_DAYS,
+  LOAN_TYPES,
+  LONG_KINDS,
+  MEMBER_ACCOUNT_TYPES,
+  PLAN_EMPTY,
+  PLAN_NONE,
+  RULES_VERSION,
+  SHARES,
+  SQL_PATH,
+  sideAmount,
+  canHold,
+  contentProblem,
+  effects,
+  emiInterest,
+  emiPaid,
+  headEffects,
+  heldEffects,
+  memberAccountClosed,
+  owes,
+} from './content.ts';
+import {clip, NAME_MAX} from './limits.ts';
+import {
+  dayText,
+  debtText,
+  modelText,
+  paidFromText,
+  snapshotText,
+} from './alerts.ts';
+import {allSquare, netDebts, type DebtRec, type SettleRec} from './debts.ts';
+import {headHeld, into} from './holdings.ts';
+import {formatAmount, minorUnits, type Side} from './money.ts';
+import {
+  handing,
+  shareMonths,
+  split,
+  type ShareHead,
+  type ShareMonth,
+} from './home.ts';
+import {
+  cameInUnder,
+  milestone,
+  onTrack,
+  paidOffOn,
+  type Sticker,
+  type StickerHead,
+} from './stickers.ts';
+import {
+  QUEUE_DAYS,
+  dates,
+  onceFor,
+  prevDay,
+  releaseAt,
+  ruleEntry,
+  ruleLoan,
+  shift,
+} from './repeat.ts';
+import {plan, type Loan} from './loan.ts';
+import {
+  dueFor,
+  statementAfter,
+  statementOn,
+  statementsBetween,
+  type CardDays,
+} from './card.ts';
+import {
+  fixedMonth,
+  flowMonth,
+  monthEnd,
+  got,
+  headInMain,
+  monthDays,
+  namedStart,
+  plannedStart,
+  scheduleProblem,
+  settingAt,
+  type Day,
+  type DaySet,
+  type Schedule,
+  headMonths,
+  incomeMonths,
+  inMain,
+  localDay,
+  monthName,
+  monthStart,
+  nextStart,
+  dayOf,
+  addMonths,
+  targetMonth,
+  type Flow,
+  type HeadDef,
+  type IncomeHead,
+  type Month,
+} from './months.ts';
+import {
+  BUDGET_FIGURES,
+  COLS,
+  FIGURES,
+  ROWS,
+  colOf,
+  monthsIn,
+  pick,
+  pivotTables,
+  resolveRange,
+  type Cell,
+  type Fact,
+  type MainCell,
+} from './analytics.ts';
+import {
+  asDecimals,
+  createSql,
+  csv,
+  decimal,
+  fileName,
+  specOf,
+  tableOf,
+  zip,
+  type Cell as ExportCell,
+  type Table,
+} from './exports.ts';
+import {samples, type ConsoleTable} from './sqldocs.ts';
+import {
+  headWithModels,
+  modelAt,
+  modelsOf,
+  PLAN_KEYS,
+  planAt,
+  samePlan,
+  workspaceWithModels,
+  type Model,
+} from './models.ts';
 
-const { sodium } = wire;
+const {sodium} = wire;
 type Bytes = Uint8Array;
 
 // A what-if's place, as the screen sends it and the record keeps it (version 22).
-type Place = { kind: "head" | "group" | "account"; id: string; amount?: number; part?: number; rest?: boolean };
-const placeOut = (x: wire.Fields): Place => {
-  const kind = (["head", "group", "account"] as const).find((k) => x[k])!;
-  return { kind, id: wire.hex(x[kind] as Bytes), ...(x.amount !== undefined ? { amount: x.amount as number } : x.part !== undefined ? { part: x.part as number } : { rest: true }) };
+type Place = {
+  kind: 'head' | 'group' | 'account';
+  id: string;
+  amount?: number;
+  part?: number;
+  rest?: boolean;
 };
-const placeIn = (p: Json): wire.Fields => ({ [p.kind]: wire.fromHex(p.id), ...(p.rest ? { rest: true } : p.part !== undefined ? { part: p.part } : { amount: p.amount }) });
+const placeOut = (x: wire.Fields): Place => {
+  const kind = (['head', 'group', 'account'] as const).find(k => x[k])!;
+  return {
+    kind,
+    id: wire.hex(x[kind] as Bytes),
+    ...(x.amount !== undefined
+      ? {amount: x.amount as number}
+      : x.part !== undefined
+        ? {part: x.part as number}
+        : {rest: true}),
+  };
+};
+const placeIn = (p: Json): wire.Fields => ({
+  [p.kind]: wire.fromHex(p.id),
+  ...(p.rest
+    ? {rest: true}
+    : p.part !== undefined
+      ? {part: p.part}
+      : {amount: p.amount}),
+});
 // Each place's amount: as given, a part of the income, or what's left after the others (6a, PR 3), never below zero.
-export function placeAmounts(income: number, list: Place[]): (Place & { n: number })[] {
-  const fixed = list.map((p) => ({ ...p, n: p.rest ? 0 : p.part !== undefined ? Math.round((income * p.part) / SHARES) : p.amount ?? 0 }));
+export function placeAmounts(
+  income: number,
+  list: Place[]
+): (Place & {n: number})[] {
+  const fixed = list.map(p => ({
+    ...p,
+    n: p.rest
+      ? 0
+      : p.part !== undefined
+        ? Math.round((income * p.part) / SHARES)
+        : (p.amount ?? 0),
+  }));
   const rest = income - fixed.reduce((t, p) => t + p.n, 0);
-  return fixed.map((p) => (p.rest ? { ...p, n: Math.max(0, rest) } : p));
+  return fixed.map(p => (p.rest ? {...p, n: Math.max(0, rest)} : p));
 }
 
 // A change this device won't write, with the rule's code (shared with the server), so callers switch on the code, not the
@@ -52,41 +220,82 @@ export class Refused extends Error {
   }
 }
 
-const KDF = { opslimit: 3, memlimit: 64 * 1024 * 1024 }; // protocol.md: Argon2id, 64 MiB and 3 passes
-const KDF_MAX = { opslimit: 10, memlimit: 1024 * 1024 * 1024 }; // more would hang the device
+const KDF = {opslimit: 3, memlimit: 64 * 1024 * 1024}; // protocol.md: Argon2id, 64 MiB and 3 passes
+const KDF_MAX = {opslimit: 10, memlimit: 1024 * 1024 * 1024}; // more would hang the device
 // Not used, cancelled or past the 7 more days a request made before expiry stays valid.
-const inviteOpen = (i: rules.Invite) => !i.used && Date.now() <= i.expires + INVITE_DAYS * 86400000;
+const inviteOpen = (i: rules.Invite) =>
+  !i.used && Date.now() <= i.expires + INVITE_DAYS * 86400000;
 const REAUTH_MS = 5 * 60 * 1000;
 
-export type Status = "signed_out" | "session_expired" | "locked" | "ready";
+export type Status = 'signed_out' | 'session_expired' | 'locked' | 'ready';
 export type EngineEvent =
-  | { type: "status"; status: Status }
-  | { type: "online"; online: boolean }
-  | { type: "workspace"; id: string }
-  | { type: "workspaces" }
-  | { type: "notifications" };
+  | {type: 'status'; status: Status}
+  | {type: 'online'; online: boolean}
+  | {type: 'workspace'; id: string}
+  | {type: 'workspaces'}
+  | {type: 'notifications'};
 
-type DeviceRow = { device_id: Bytes; device_name: string; device_sign_seed: Bytes; device_exchange_sk: Bytes };
-type AccountKeys = { umk: Bytes | null; identity_seed: Bytes | null; exchange_sk: Bytes | null; notify_sk: Bytes | null; recovery_code: Bytes | null };
-type AccountRow = { user_id: Bytes; username: string } & DeviceRow & AccountKeys;
+type DeviceRow = {
+  device_id: Bytes;
+  device_name: string;
+  device_sign_seed: Bytes;
+  device_exchange_sk: Bytes;
+};
+type AccountKeys = {
+  umk: Bytes | null;
+  identity_seed: Bytes | null;
+  exchange_sk: Bytes | null;
+  notify_sk: Bytes | null;
+  recovery_code: Bytes | null;
+};
+type AccountRow = {user_id: Bytes; username: string} & DeviceRow & AccountKeys;
 
 const signKeys = (seed: Bytes) => sodium.crypto_sign_seed_keypair(seed);
 const exchangePk = (sk: Bytes) => sodium.crypto_scalarmult_base(sk);
 const uuid = (b: Bytes) => f.uuidText(b);
 
 // Signed in but locked: no master key, and none of the keys it opens.
-const LOCKED: AccountKeys = { umk: null, identity_seed: null, exchange_sk: null, notify_sk: null, recovery_code: null };
-const keysOf = (umk: Bytes, b: f.KeyBundle): AccountKeys => ({ umk, identity_seed: b.identitySeed, exchange_sk: b.exchangeSk, notify_sk: b.notifySk, recovery_code: b.recoveryCode });
-const bundleOf = (k: AccountKeys): f.KeyBundle => ({ identitySeed: k.identity_seed!, exchangeSk: k.exchange_sk!, notifySk: k.notify_sk!, recoveryCode: k.recovery_code! });
+const LOCKED: AccountKeys = {
+  umk: null,
+  identity_seed: null,
+  exchange_sk: null,
+  notify_sk: null,
+  recovery_code: null,
+};
+const keysOf = (umk: Bytes, b: f.KeyBundle): AccountKeys => ({
+  umk,
+  identity_seed: b.identitySeed,
+  exchange_sk: b.exchangeSk,
+  notify_sk: b.notifySk,
+  recovery_code: b.recoveryCode,
+});
+const bundleOf = (k: AccountKeys): f.KeyBundle => ({
+  identitySeed: k.identity_seed!,
+  exchangeSk: k.exchange_sk!,
+  notifySk: k.notify_sk!,
+  recoveryCode: k.recovery_code!,
+});
 
 // A workspace key sealed to a member's exchange key, as the server stores it.
-const wrapKey = (epoch: number, userId: Bytes, key: Bytes, pk: Bytes) => ({ epoch, user_id: uuid(userId), sealed: wire.b64e(sodium.crypto_box_seal(key, pk)) });
+const wrapKey = (epoch: number, userId: Bytes, key: Bytes, pk: Bytes) => ({
+  epoch,
+  user_id: uuid(userId),
+  sealed: wire.b64e(sodium.crypto_box_seal(key, pk)),
+});
 
 // A new password: what the server stores (Argon2 settings, auth key), and the key that locks the master key.
-function newPassword(password: string): { fields: Json; passwordKey: Bytes } {
+function newPassword(password: string): {fields: Json; passwordKey: Bytes} {
   const salt = f.random(16);
-  const [authKey, passwordKey] = wire.splitPassword(wire.stretchPassword(password, salt, KDF.opslimit, KDF.memlimit));
-  return { fields: { kdf: { salt: wire.b64e(salt), ...KDF }, auth_key: wire.b64e(authKey) }, passwordKey };
+  const [authKey, passwordKey] = wire.splitPassword(
+    wire.stretchPassword(password, salt, KDF.opslimit, KDF.memlimit)
+  );
+  return {
+    fields: {
+      kdf: {salt: wire.b64e(salt), ...KDF},
+      auth_key: wire.b64e(authKey),
+    },
+    passwordKey,
+  };
 }
 
 export class Engine {
@@ -101,18 +310,26 @@ export class Engine {
   private running = new Map<string, Promise<void>>(); // per workspace (and "all"): the latest sync
   private waiting = new Map<string, Promise<void>>(); // per workspace (and "all"): one queued, not yet started
   private toppedUp = new Map<string, string>(); // what each top-up last ran on (review C.4.1)
-  private currencyMemo = new WeakMap<Workspace, { key: string; map: Map<string, string> }>();
-  private cardKept: { k: string; c: Json } | null = null;
-  private liveKept: { ws: Workspace; v: number; list: ReturnType<Workspace["liveEntries"]> } | null = null;
+  private currencyMemo = new WeakMap<
+    Workspace,
+    {key: string; map: Map<string, string>}
+  >();
+  private cardKept: {k: string; c: Json} | null = null;
+  private liveKept: {
+    ws: Workspace;
+    v: number;
+    list: ReturnType<Workspace['liveEntries']>;
+  } | null = null;
   // Live entries, read once while nothing changes (review C.4.8).
-  private liveOnce(ws: Workspace): ReturnType<Workspace["liveEntries"]> {
-    if (this.liveKept?.ws !== ws || this.liveKept.v !== ws.version) this.liveKept = { ws, v: ws.version, list: ws.liveEntries() };
+  private liveOnce(ws: Workspace): ReturnType<Workspace['liveEntries']> {
+    if (this.liveKept?.ws !== ws || this.liveKept.v !== ws.version)
+      this.liveKept = {ws, v: ws.version, list: ws.liveEntries()};
     return this.liveKept.list;
   }
   private needsProfile = new Set<string>(); // joined workspaces where this member's display name isn't set yet
   private failures = new Map<string, string>(); // workspace hex -> why its last sync failed, until one works
   online = true;
-  status: Status = "signed_out";
+  status: Status = 'signed_out';
 
   constructor(api: Api, storage: Storage, origin: string) {
     this.api = api;
@@ -131,14 +348,21 @@ export class Engine {
 
   private setStatus(status: Status): void {
     this.status = status;
-    this.emit({ type: "status", status });
+    this.emit({type: 'status', status});
   }
 
   async start(): Promise<Status> {
     await wire.ready;
-    this.db = await this.storage.open("device", true, DEVICE_SCHEMA);
-    this.account = (this.db.selectObject("select * from account") as AccountRow | undefined) ?? null;
-    this.status = !this.account ? "signed_out" : this.account.umk ? "ready" : "locked";
+    this.db = await this.storage.open('device', true, DEVICE_SCHEMA);
+    this.account =
+      (this.db.selectObject('select * from account') as
+        | AccountRow
+        | undefined) ?? null;
+    this.status = !this.account
+      ? 'signed_out'
+      : this.account.umk
+        ? 'ready'
+        : 'locked';
     return this.status;
   }
 
@@ -146,13 +370,19 @@ export class Engine {
 
   private me(): Me {
     const a = this.account;
-    if (!a?.umk) throw new Error("locked");
-    const pending = this.db.selectObject("select exchange_sk, identity_seed from pending_keys") as { exchange_sk: Bytes; identity_seed: Bytes } | undefined;
+    if (!a?.umk) throw new Error('locked');
+    const pending = this.db.selectObject(
+      'select exchange_sk, identity_seed from pending_keys'
+    ) as {exchange_sk: Bytes; identity_seed: Bytes} | undefined;
     const next = pending && signKeys(pending.identity_seed);
     const identity = signKeys(a.identity_seed!);
     return {
-      nextExchange: pending ? { pk: exchangePk(pending.exchange_sk), sk: pending.exchange_sk } : undefined,
-      nextIdentity: next ? { pk: next.publicKey, sk: next.privateKey } : undefined,
+      nextExchange: pending
+        ? {pk: exchangePk(pending.exchange_sk), sk: pending.exchange_sk}
+        : undefined,
+      nextIdentity: next
+        ? {pk: next.publicKey, sk: next.privateKey}
+        : undefined,
       userId: a.user_id,
       deviceId: a.device_id,
       deviceSignSk: signKeys(a.device_sign_seed).privateKey,
@@ -170,14 +400,21 @@ export class Engine {
   whoami(): Json | null {
     const a = this.account;
     if (!a) return null;
-    return { userId: uuid(a.user_id), username: a.username, deviceId: uuid(a.device_id), deviceName: a.device_name };
+    return {
+      userId: uuid(a.user_id),
+      username: a.username,
+      deviceId: uuid(a.device_id),
+      deviceName: a.device_name,
+    };
   }
 
   // Fingerprint: BLAKE2b of the identity and exchange public keys, as 8 groups of 4 digits (protocol.md, Keys).
   static fingerprint(identityPk: Bytes, exchangePk: Bytes): string {
     const h = wire.blake2b(wire.concat(identityPk, exchangePk));
     const view = new DataView(h.buffer, h.byteOffset, h.length);
-    return Array.from({ length: 8 }, (_, i) => String(view.getUint32(i * 4) % 10000).padStart(4, "0")).join(" ");
+    return Array.from({length: 8}, (_, i) =>
+      String(view.getUint32(i * 4) % 10000).padStart(4, '0')
+    ).join(' ');
   }
 
   // --- requests, with the session's state --------------------------------------------------------------------
@@ -185,7 +422,7 @@ export class Engine {
   private setOnline(online: boolean): void {
     if (online === this.online) return;
     this.online = online;
-    this.emit({ type: "online", online });
+    this.emit({type: 'online', online});
   }
 
   private async call<T>(fn: () => Promise<T>): Promise<T> {
@@ -194,21 +431,23 @@ export class Engine {
       this.setOnline(true);
       return result;
     } catch (e) {
-      if (e instanceof ApiError) this.setOnline(e.code !== "offline");
-      if (e instanceof ApiError && e.code === "device_revoked") {
+      if (e instanceof ApiError) this.setOnline(e.code !== 'offline');
+      if (e instanceof ApiError && e.code === 'device_revoked') {
         await this.wipe(); // revoked from another device: this copy goes (protocol.md, Data on the device)
         throw e;
       }
-      if (e instanceof ApiError && e.code === "not_signed_in" && this.account) this.setStatus("session_expired");
+      if (e instanceof ApiError && e.code === 'not_signed_in' && this.account)
+        this.setStatus('session_expired');
       throw e;
     }
   }
 
   private get = (path: string) => this.call(() => this.api.get(path));
-  private post = (path: string, body: Json = {}) => this.call(() => this.api.post(path, body));
+  private post = (path: string, body: Json = {}) =>
+    this.call(() => this.api.post(path, body));
 
   setup(): Promise<Json> {
-    return this.api.get("setup");
+    return this.api.get('setup');
   }
 
   // --- signing up and in -------------------------------------------------------------------------------------
@@ -218,11 +457,21 @@ export class Engine {
   }
 
   private newDevice(name: string): DeviceRow {
-    return { device_id: f.newId(), device_name: name, device_sign_seed: f.random(32), device_exchange_sk: f.random(32) };
+    return {
+      device_id: f.newId(),
+      device_name: name,
+      device_sign_seed: f.random(32),
+      device_exchange_sk: f.random(32),
+    };
   }
 
   private devicePayload(d: DeviceRow): Json {
-    return { id: uuid(d.device_id), name: d.device_name, sign_pk: wire.b64e(signKeys(d.device_sign_seed).publicKey), exchange_pk: wire.b64e(exchangePk(d.device_exchange_sk)) };
+    return {
+      id: uuid(d.device_id),
+      name: d.device_name,
+      sign_pk: wire.b64e(signKeys(d.device_sign_seed).publicKey),
+      exchange_pk: wire.b64e(exchangePk(d.device_exchange_sk)),
+    };
   }
 
   private deviceEntryFields(): wire.Fields {
@@ -239,28 +488,55 @@ export class Engine {
   private saveAccount(a: AccountRow): void {
     this.db.exec({
       sql: `insert or replace into account values (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      bind: [a.user_id, a.username, a.device_id, a.device_name, a.device_sign_seed, a.device_exchange_sk, a.umk, a.identity_seed, a.exchange_sk, a.notify_sk, a.recovery_code],
+      bind: [
+        a.user_id,
+        a.username,
+        a.device_id,
+        a.device_name,
+        a.device_sign_seed,
+        a.device_exchange_sk,
+        a.umk,
+        a.identity_seed,
+        a.exchange_sk,
+        a.notify_sk,
+        a.recovery_code,
+      ],
     });
     this.account = a;
   }
 
   // The recovery code comes from newRecoveryCode(), shown and confirmed as saved before signing up.
-  async signUp(o: { username: string; password: string; deviceName: string; recoveryCode: string }): Promise<void> {
-    if (this.account) throw new Error("already signed in on this device");
+  async signUp(o: {
+    username: string;
+    password: string;
+    deviceName: string;
+    recoveryCode: string;
+  }): Promise<void> {
+    if (this.account) throw new Error('already signed in on this device');
     const userId = f.newId();
     const device = this.newDevice(o.deviceName);
     const umk = f.random(32);
-    const bundle: f.KeyBundle = { identitySeed: f.random(32), exchangeSk: f.random(32), notifySk: f.random(32), recoveryCode: wire.recoveryCodeBytes(o.recoveryCode) };
-    const { fields, passwordKey } = newPassword(o.password);
-    const account: AccountRow = { user_id: userId, username: o.username, ...device, ...keysOf(umk, bundle) };
+    const bundle: f.KeyBundle = {
+      identitySeed: f.random(32),
+      exchangeSk: f.random(32),
+      notifySk: f.random(32),
+      recoveryCode: wire.recoveryCodeBytes(o.recoveryCode),
+    };
+    const {fields, passwordKey} = newPassword(o.password);
+    const account: AccountRow = {
+      user_id: userId,
+      username: o.username,
+      ...device,
+      ...keysOf(umk, bundle),
+    };
     this.account = account; // in memory only until the server accepts it
     const me = this.me();
     const ws = f.newId();
     const key = f.random(32);
-    const entries = this.newWorkspaceEntries(me, ws, "personal", key);
+    const entries = this.newWorkspaceEntries(me, ws, 'personal', key);
     let given: Json;
     try {
-      given = await this.api.post("signup", {
+      given = await this.api.post('signup', {
         user_id: uuid(userId),
         username: o.username,
         ...fields,
@@ -268,10 +544,18 @@ export class Engine {
         exchange_pk: wire.b64e(me.exchangePk),
         notify_pk: wire.b64e(exchangePk(bundle.notifySk)),
         private_bundle: wire.b64e(f.sealBundle(umk, userId, bundle)),
-        umk_by_password: wire.b64e(f.lockUmk("password", passwordKey, userId, umk)),
-        umk_by_recovery: wire.b64e(f.lockUmk("recovery", wire.recoveryKey(o.recoveryCode), userId, umk)),
+        umk_by_password: wire.b64e(
+          f.lockUmk('password', passwordKey, userId, umk)
+        ),
+        umk_by_recovery: wire.b64e(
+          f.lockUmk('recovery', wire.recoveryKey(o.recoveryCode), userId, umk)
+        ),
         device: this.devicePayload(device),
-        personal_workspace: { id: uuid(ws), entries, wrapped_key: wrapKey(0, userId, key, me.exchangePk).sealed },
+        personal_workspace: {
+          id: uuid(ws),
+          entries,
+          wrapped_key: wrapKey(0, userId, key, me.exchangePk).sealed,
+        },
       });
     } catch (e) {
       this.account = null;
@@ -279,119 +563,229 @@ export class Engine {
     }
     this.saveAccount(account);
     this.reauthAt = Date.now(); // signing up counts as a password check, on the server too
-    await this.addWorkspace(ws, "personal", true, null, false);
+    await this.addWorkspace(ws, 'personal', true, null, false);
     this.needsProfile.add(wire.hex(ws)); // written in its first sync, and sent with it
-    this.setStatus("ready");
+    this.setStatus('ready');
     await this.syncAll(given); // one pass, with sign-up's answer for the account
   }
 
   // A new workspace's first entries: create, then this device's certificate.
-  private newWorkspaceEntries(me: Me, ws: Bytes, kind: string, key: Bytes): Entry[] {
-    const base = { v: 1, workspace_id: ws, signer: me.userId, time: Date.now() };
-    const create = wire.encode({ ...base, type: "create", kind, key_commitment: wire.keyCommitment(ws, 0, key), identity_pk: me.identityPk, exchange_pk: me.exchangePk });
-    const device = wire.encode({ ...base, type: "device", prev: wire.controlHash(create), ...this.deviceEntryFields() });
-    return [signControl(create, me.identitySk), signControl(device, me.identitySk)];
+  private newWorkspaceEntries(
+    me: Me,
+    ws: Bytes,
+    kind: string,
+    key: Bytes
+  ): Entry[] {
+    const base = {v: 1, workspace_id: ws, signer: me.userId, time: Date.now()};
+    const create = wire.encode({
+      ...base,
+      type: 'create',
+      kind,
+      key_commitment: wire.keyCommitment(ws, 0, key),
+      identity_pk: me.identityPk,
+      exchange_pk: me.exchangePk,
+    });
+    const device = wire.encode({
+      ...base,
+      type: 'device',
+      prev: wire.controlHash(create),
+      ...this.deviceEntryFields(),
+    });
+    return [
+      signControl(create, me.identitySk),
+      signControl(device, me.identitySk),
+    ];
   }
 
-  private async stretchFor(username: string, password: string): Promise<{ authKey: Bytes; passwordKey: Bytes; challenge: Bytes | null }> {
-    const s = await this.api.post("salt", { username });
+  private async stretchFor(
+    username: string,
+    password: string
+  ): Promise<{authKey: Bytes; passwordKey: Bytes; challenge: Bytes | null}> {
+    const s = await this.api.post('salt', {username});
     const salt = wire.b64d(s.salt);
     // T2b: a server that lowers these gets a password that's cheap to guess, so never go below protocol.md's minimum;
     // one that raises them far enough hangs the device.
-    const within = (k: "opslimit" | "memlimit") => s[k] >= KDF[k] && s[k] <= KDF_MAX[k];
-    if (salt.length !== 16 || !within("opslimit") || !within("memlimit")) {
-      throw new Error("the server asked for password settings ironbank doesn't allow; it may have been tampered with");
+    const within = (k: 'opslimit' | 'memlimit') =>
+      s[k] >= KDF[k] && s[k] <= KDF_MAX[k];
+    if (salt.length !== 16 || !within('opslimit') || !within('memlimit')) {
+      throw new Error(
+        "the server asked for password settings ironbank doesn't allow; it may have been tampered with"
+      );
     }
-    const [authKey, passwordKey] = wire.splitPassword(wire.stretchPassword(password, salt, s.opslimit, s.memlimit));
-    return { authKey, passwordKey, challenge: s.challenge ? wire.b64d(s.challenge) : null };
+    const [authKey, passwordKey] = wire.splitPassword(
+      wire.stretchPassword(password, salt, s.opslimit, s.memlimit)
+    );
+    return {
+      authKey,
+      passwordKey,
+      challenge: s.challenge ? wire.b64d(s.challenge) : null,
+    };
   }
 
-  async signIn(o: { username: string; password: string; deviceName: string }): Promise<Status> {
+  async signIn(o: {
+    username: string;
+    password: string;
+    deviceName: string;
+  }): Promise<Status> {
     const username = o.username.trim().toLowerCase();
-    const { authKey, passwordKey, challenge } = await this.stretchFor(username, o.password);
+    const {authKey, passwordKey, challenge} = await this.stretchFor(
+      username,
+      o.password
+    );
     // Signing in again on this device (its session expired) keeps the device and its saved copy.
     const same = this.account?.username === username;
     if (this.account && !same) await this.wipe();
     const device = same ? this.account! : this.newDevice(o.deviceName);
     // A device this account already has signs the challenge, so the server can let it past the per-username limit (review A.13).
-    const proof = same && challenge
-      ? { challenge: wire.b64e(challenge), signature: wire.b64e(sodium.crypto_sign_detached(wire.signinDeviceSigningInput(challenge, device.device_id, username), signKeys(device.device_sign_seed).privateKey)) }
-      : undefined;
-    const me = await this.post("signin", { username, auth_key: wire.b64e(authKey), device: this.devicePayload(device), ...(proof ? { device_proof: proof } : {}) });
-    if (!same) this.saveAccount({ ...device, user_id: f.uuidBytes(me.user_id), username, ...LOCKED });
+    const proof =
+      same && challenge
+        ? {
+            challenge: wire.b64e(challenge),
+            signature: wire.b64e(
+              sodium.crypto_sign_detached(
+                wire.signinDeviceSigningInput(
+                  challenge,
+                  device.device_id,
+                  username
+                ),
+                signKeys(device.device_sign_seed).privateKey
+              )
+            ),
+          }
+        : undefined;
+    const me = await this.post('signin', {
+      username,
+      auth_key: wire.b64e(authKey),
+      device: this.devicePayload(device),
+      ...(proof ? {device_proof: proof} : {}),
+    });
+    if (!same)
+      this.saveAccount({
+        ...device,
+        user_id: f.uuidBytes(me.user_id),
+        username,
+        ...LOCKED,
+      });
     this.reauthAt = Date.now();
     if (this.account!.umk) {
-      this.setStatus("ready");
+      this.setStatus('ready');
     } else if (me.umk_by_password) {
-      this.unlock(f.unlockUmk("password", passwordKey, this.account!.user_id, wire.b64d(me.umk_by_password)), me);
+      this.unlock(
+        f.unlockUmk(
+          'password',
+          passwordKey,
+          this.account!.user_id,
+          wire.b64d(me.umk_by_password)
+        ),
+        me
+      );
     } else {
-      this.setStatus("locked"); // after a sign-in reset: unlock with another device or the recovery code
+      this.setStatus('locked'); // after a sign-in reset: unlock with another device or the recovery code
     }
-    if (this.status === "ready") await this.syncAll(me);
+    if (this.status === 'ready') await this.syncAll(me);
     return this.status;
   }
 
   // --- passkeys: the page runs the browser's prompt (it can't run in a worker) and hands the result back ---------
 
-  async passkeyOptions(kind: "register" | "signin" | "reauth"): Promise<Json> {
-    return kind === "signin" ? this.api.post("passkeys/signin/options") : this.post(`passkeys/${kind}/options`);
+  async passkeyOptions(kind: 'register' | 'signin' | 'reauth'): Promise<Json> {
+    return kind === 'signin'
+      ? this.api.post('passkeys/signin/options')
+      : this.post(`passkeys/${kind}/options`);
   }
 
   async passkeys(): Promise<Json[]> {
-    return (await this.get("passkeys")).passkeys;
+    return (await this.get('passkeys')).passkeys;
   }
 
   async addPasskey(credential: Json, name: string): Promise<void> {
-    await this.post("passkeys/register", { credential, name });
+    await this.post('passkeys/register', {credential, name});
   }
 
   async reauthWithPasskey(credential: Json): Promise<void> {
-    await this.post("passkeys/reauth", { credential });
+    await this.post('passkeys/reauth', {credential});
     this.reauthAt = Date.now();
   }
 
   // --- push: the page subscribes in the browser; the server keeps one subscription per device ---------------
 
   async pushKey(): Promise<string> {
-    return (await this.get("push/key")).public_key;
+    return (await this.get('push/key')).public_key;
   }
 
   async savePushSubscription(subscription: Json): Promise<void> {
     // Again when the browser's changed, and daily anyway: the server drops one the push service calls gone.
-    const sent = JSON.stringify({ endpoint: subscription.endpoint, keys: subscription.keys });
-    if (this.db.selectValue("select 1 from push_sent where subscription = ? and at > ?", [sent, Date.now() - 86_400_000])) return;
-    await this.post("push/subscription", JSON.parse(sent));
-    this.db.exec({ sql: "insert or replace into push_sent values (1, ?, ?)", bind: [sent, Date.now()] });
+    const sent = JSON.stringify({
+      endpoint: subscription.endpoint,
+      keys: subscription.keys,
+    });
+    if (
+      this.db.selectValue(
+        'select 1 from push_sent where subscription = ? and at > ?',
+        [sent, Date.now() - 86_400_000]
+      )
+    )
+      return;
+    await this.post('push/subscription', JSON.parse(sent));
+    this.db.exec({
+      sql: 'insert or replace into push_sent values (1, ?, ?)',
+      bind: [sent, Date.now()],
+    });
   }
 
   async removePushSubscription(): Promise<void> {
-    await this.call(() => this.api.request("DELETE", "push/subscription"));
-    this.db.exec("delete from push_sent");
+    await this.call(() => this.api.request('DELETE', 'push/subscription'));
+    this.db.exec('delete from push_sent');
   }
 
   // A passkey signs in but doesn't unlock data (protocol.md): a new device stays locked until approved or the recovery
   // code is used. Signing in again on this device (its session expired) keeps it as it was.
-  async signInWithPasskey(credential: Json, deviceName: string): Promise<Status> {
+  async signInWithPasskey(
+    credential: Json,
+    deviceName: string
+  ): Promise<Status> {
     const a = this.account;
     const device = a ?? this.newDevice(deviceName);
-    const me = await this.post("passkeys/signin", { credential, device: this.devicePayload(device) });
-    if (!a) this.saveAccount({ ...device, user_id: f.uuidBytes(me.user_id), username: me.username, ...LOCKED });
+    const me = await this.post('passkeys/signin', {
+      credential,
+      device: this.devicePayload(device),
+    });
+    if (!a)
+      this.saveAccount({
+        ...device,
+        user_id: f.uuidBytes(me.user_id),
+        username: me.username,
+        ...LOCKED,
+      });
     this.reauthAt = Date.now();
-    this.setStatus(this.account!.umk ? "ready" : "locked");
-    if (this.status === "ready") await this.syncAll(me);
+    this.setStatus(this.account!.umk ? 'ready' : 'locked');
+    if (this.status === 'ready') await this.syncAll(me);
     return this.status;
   }
 
   // The one-time link the server admin printed (`reset_signin`): sets a new password and signs in, but data stays
   // locked until a device approval or the recovery code; then changePassword() locks the master key with it.
-  async resetSignIn(o: { link: string; password: string; deviceName: string }): Promise<Status> {
-    const token = o.link.slice(o.link.indexOf("#") + 1);
+  async resetSignIn(o: {
+    link: string;
+    password: string;
+    deviceName: string;
+  }): Promise<Status> {
+    const token = o.link.slice(o.link.indexOf('#') + 1);
     if (this.account) await this.wipe();
     const device = this.newDevice(o.deviceName);
-    const me = await this.api.post("reset-signin", { token, ...newPassword(o.password).fields, device: this.devicePayload(device) });
-    this.saveAccount({ ...device, user_id: f.uuidBytes(me.user_id), username: me.username, ...LOCKED });
+    const me = await this.api.post('reset-signin', {
+      token,
+      ...newPassword(o.password).fields,
+      device: this.devicePayload(device),
+    });
+    this.saveAccount({
+      ...device,
+      user_id: f.uuidBytes(me.user_id),
+      username: me.username,
+      ...LOCKED,
+    });
     this.reauthAt = Date.now();
-    this.setStatus("locked");
+    this.setStatus('locked');
     return this.status;
   }
 
@@ -405,19 +799,28 @@ export class Engine {
       throw new Error("the master key doesn't open this account's keys");
     }
     const ok =
-      wire.equal(signKeys(b.identitySeed).publicKey, wire.b64d(me.identity_pk)) &&
+      wire.equal(
+        signKeys(b.identitySeed).publicKey,
+        wire.b64d(me.identity_pk)
+      ) &&
       wire.equal(exchangePk(b.exchangeSk), wire.b64d(me.exchange_pk)) &&
       wire.equal(exchangePk(b.notifySk), wire.b64d(me.notify_pk));
-    if (!ok) throw new Error("the account's public keys don't match its private keys");
-    this.saveAccount({ ...a, ...keysOf(umk, b) });
-    this.setStatus("ready");
+    if (!ok)
+      throw new Error("the account's public keys don't match its private keys");
+    this.saveAccount({...a, ...keysOf(umk, b)});
+    this.setStatus('ready');
   }
 
   async unlockWithRecoveryCode(code: string): Promise<void> {
-    const me = await this.get("me");
+    const me = await this.get('me');
     let umk: Bytes;
     try {
-      umk = f.unlockUmk("recovery", wire.recoveryKey(code), this.account!.user_id, wire.b64d(me.umk_by_recovery));
+      umk = f.unlockUmk(
+        'recovery',
+        wire.recoveryKey(code),
+        this.account!.user_id,
+        wire.b64d(me.umk_by_recovery)
+      );
     } catch {
       throw new Error("that recovery code isn't right");
     }
@@ -428,34 +831,50 @@ export class Engine {
   // After unlocking without the password (device approval, recovery code), a user whose sign-in was reset sets a
   // password again, so it unlocks data too.
   async needsPassword(): Promise<boolean> {
-    const me = this.lastMe ?? (await this.get("me")); // the sync's, when there's been one
+    const me = this.lastMe ?? (await this.get('me')); // the sync's, when there's been one
     return me.has_password && !me.umk_by_password;
   }
 
   // --- approving a new device (protocol.md, Adding a device) ---------------------------------------------------
 
   // On the new device: signed in, still locked. Shows the link (as a QR code) and the code to type.
-  async startPairing(): Promise<{ link: string; code: string }> {
+  async startPairing(): Promise<{link: string; code: string}> {
     const a = this.account!;
     const secret = f.random(15);
     const pk = exchangePk(a.device_exchange_sk);
-    const r = await this.post("pairing", { exchange_pk: wire.b64e(pk), mac: wire.b64e(wire.pairingMac(secret, pk)) });
-    this.db.exec({ sql: "insert or replace into pairing values (1, ?, ?)", bind: [r.id, secret] });
-    return { link: f.pairingLink(this.origin, { secret, exchangePk: pk }), code: f.pairingCode(secret) };
+    const r = await this.post('pairing', {
+      exchange_pk: wire.b64e(pk),
+      mac: wire.b64e(wire.pairingMac(secret, pk)),
+    });
+    this.db.exec({
+      sql: 'insert or replace into pairing values (1, ?, ?)',
+      bind: [r.id, secret],
+    });
+    return {
+      link: f.pairingLink(this.origin, {secret, exchangePk: pk}),
+      code: f.pairingCode(secret),
+    };
   }
 
   // On the new device: one check for approval. Returns true once unlocked.
   async checkPairing(): Promise<boolean> {
     const a = this.account!;
-    const p = this.db.selectObject("select pairing_id, secret from pairing") as { pairing_id: string; secret: Bytes } | undefined;
-    if (!p) throw new Error("start approving this device again");
+    const p = this.db.selectObject('select pairing_id, secret from pairing') as
+      | {pairing_id: string; secret: Bytes}
+      | undefined;
+    if (!p) throw new Error('start approving this device again');
     const r = await this.get(`pairing/${p.pairing_id}`);
-    if (r.status !== "approved") return false;
+    if (r.status !== 'approved') return false;
     const sealed = wire.b64d(r.sealed_umk);
-    if (!wire.equal(wire.pairingMac(p.secret, sealed), wire.b64d(r.mac))) throw new Error("the approval didn't come from your other device");
-    const umk = sodium.crypto_box_seal_open(sealed, exchangePk(a.device_exchange_sk), a.device_exchange_sk);
-    this.db.exec("delete from pairing");
-    const me = await this.get("me");
+    if (!wire.equal(wire.pairingMac(p.secret, sealed), wire.b64d(r.mac)))
+      throw new Error("the approval didn't come from your other device");
+    const umk = sodium.crypto_box_seal_open(
+      sealed,
+      exchangePk(a.device_exchange_sk),
+      a.device_exchange_sk
+    );
+    this.db.exec('delete from pairing');
+    const me = await this.get('me');
     this.unlock(umk, me);
     await this.syncAll(me);
     return true;
@@ -469,29 +888,40 @@ export class Engine {
 
   async approveDevice(scannedOrTyped: string): Promise<string> {
     this.requireReauth(); // D6
-    const { match, secret } = await this.waitingPairing(scannedOrTyped);
-    const sealed = sodium.crypto_box_seal(this.account!.umk!, wire.b64d(match.exchange_pk));
-    await this.post(`pairing/${match.id}`, { sealed_umk: wire.b64e(sealed), mac: wire.b64e(wire.pairingMac(secret, sealed)) });
+    const {match, secret} = await this.waitingPairing(scannedOrTyped);
+    const sealed = sodium.crypto_box_seal(
+      this.account!.umk!,
+      wire.b64d(match.exchange_pk)
+    );
+    await this.post(`pairing/${match.id}`, {
+      sealed_umk: wire.b64e(sealed),
+      mac: wire.b64e(wire.pairingMac(secret, sealed)),
+    });
     return match.device_name;
   }
 
   // The waiting device the link or code points to, matched by its secret, never by anything the page passes.
-  private async waitingPairing(scannedOrTyped: string): Promise<{ match: Json; secret: Bytes }> {
+  private async waitingPairing(
+    scannedOrTyped: string
+  ): Promise<{match: Json; secret: Bytes}> {
     let secret: Bytes;
     let pk: Bytes | null = null;
     try {
-      ({ secret, exchangePk: pk } = f.parsePairingLink(scannedOrTyped));
+      ({secret, exchangePk: pk} = f.parsePairingLink(scannedOrTyped));
     } catch {
       secret = f.pairingCodeSecret(scannedOrTyped);
     }
-    const { pairings } = await this.get("pairing/waiting");
+    const {pairings} = await this.get('pairing/waiting');
     // Typed: the key comes from the server, so the MAC under the typed secret proves it's the new device's.
     const match = pairings.find((p: Json) => {
       const key = wire.b64d(p.exchange_pk);
-      return (!pk || wire.equal(pk, key)) && wire.equal(wire.pairingMac(secret, key), wire.b64d(p.mac));
+      return (
+        (!pk || wire.equal(pk, key)) &&
+        wire.equal(wire.pairingMac(secret, key), wire.b64d(p.mac))
+      );
     });
-    if (!match) throw new Error("no new device is waiting with that code");
-    return { match, secret };
+    if (!match) throw new Error('no new device is waiting with that code');
+    return {match, secret};
   }
 
   // --- sensitive actions (D6) ----------------------------------------------------------------------------------
@@ -502,23 +932,31 @@ export class Engine {
 
   // The password_key, once the server has confirmed the password.
   private async checkPassword(password: string): Promise<Bytes> {
-    const { authKey, passwordKey } = await this.stretchFor(this.account!.username, password);
-    await this.post("reauth", { auth_key: wire.b64e(authKey) });
+    const {authKey, passwordKey} = await this.stretchFor(
+      this.account!.username,
+      password
+    );
+    await this.post('reauth', {auth_key: wire.b64e(authKey)});
     this.reauthAt = Date.now();
     return passwordKey;
   }
 
   // Also for the page's own sensitive steps, such as turning the app lock on or off.
   requireReauth(): void {
-    if (Date.now() - this.reauthAt > REAUTH_MS) throw new ApiError(403, "reauth_required", { message: "Confirm your password first." });
+    if (Date.now() - this.reauthAt > REAUTH_MS)
+      throw new ApiError(403, 'reauth_required', {
+        message: 'Confirm your password first.',
+      });
   }
 
   async changePassword(password: string): Promise<void> {
     const a = this.account!;
-    const { fields, passwordKey } = newPassword(password);
-    await this.post("password", {
+    const {fields, passwordKey} = newPassword(password);
+    await this.post('password', {
       ...fields,
-      umk_by_password: wire.b64e(f.lockUmk("password", passwordKey, a.user_id, a.umk!)),
+      umk_by_password: wire.b64e(
+        f.lockUmk('password', passwordKey, a.user_id, a.umk!)
+      ),
     });
     this.reauthAt = Date.now();
   }
@@ -534,12 +972,14 @@ export class Engine {
     const a = this.account!;
     const code = this.newRecoveryCode();
     const raw = wire.recoveryCodeBytes(code);
-    const bundle = { ...bundleOf(a), recoveryCode: raw };
-    await this.post("recovery", {
-      umk_by_recovery: wire.b64e(f.lockUmk("recovery", wire.recoveryKey(code), a.user_id, a.umk!)),
+    const bundle = {...bundleOf(a), recoveryCode: raw};
+    await this.post('recovery', {
+      umk_by_recovery: wire.b64e(
+        f.lockUmk('recovery', wire.recoveryKey(code), a.user_id, a.umk!)
+      ),
       private_bundle: wire.b64e(f.sealBundle(a.umk!, a.user_id, bundle)),
     });
-    this.saveAccount({ ...a, recovery_code: raw });
+    this.saveAccount({...a, recovery_code: raw});
     return code;
   }
 
@@ -548,11 +988,17 @@ export class Engine {
   // Sends what's waiting first. What still can't be sent (offline, say) is returned, and nothing is erased unless
   // `erase` is set: the page asks first.
   async signOut(erase = false): Promise<Json[]> {
-    if (this.status === "ready") await this.syncAll().catch(() => {});
-    const unsent = this.db.selectObjects("select workspace_id, entity_type, action from outbox order by id");
-    if (unsent.length && !erase) return unsent.map((r) => ({ ...r, workspace_id: wire.hex(r.workspace_id as Bytes) }));
+    if (this.status === 'ready') await this.syncAll().catch(() => {});
+    const unsent = this.db.selectObjects(
+      'select workspace_id, entity_type, action from outbox order by id'
+    );
+    if (unsent.length && !erase)
+      return unsent.map(r => ({
+        ...r,
+        workspace_id: wire.hex(r.workspace_id as Bytes),
+      }));
     await this.removePushSubscription().catch(() => {}); // no alerts to a browser nobody is signed in on
-    await this.api.post("signout").catch(() => {});
+    await this.api.post('signout').catch(() => {});
     this.account = null; // a request still in flight now finds no session: it's signed out, not "session expired"
     await this.wipe();
     return [];
@@ -565,23 +1011,32 @@ export class Engine {
     this.account = null;
     this.lastMe = null;
     this.copied.clear();
-    this.db = await this.storage.open("device", true, DEVICE_SCHEMA);
-    this.setStatus("signed_out");
+    this.db = await this.storage.open('device', true, DEVICE_SCHEMA);
+    this.setStatus('signed_out');
   }
 
   // --- devices -----------------------------------------------------------------------------------------------
 
   // The server's list, and any revocation this device started but didn't finish (the server no longer lists those).
   async devices(): Promise<Json[]> {
-    const unfinished = this.db.selectObjects("select device_id, name, lost from revoking").map((r) => ({ id: uuid(r.device_id as Bytes), name: r.name, unfinished: r.lost ? "lost" : "signed_out" }));
-    const listed = (await this.get("devices")).devices.filter((d: Json) => !unfinished.some((u) => u.id === d.id));
+    const unfinished = this.db
+      .selectObjects('select device_id, name, lost from revoking')
+      .map(r => ({
+        id: uuid(r.device_id as Bytes),
+        name: r.name,
+        unfinished: r.lost ? 'lost' : 'signed_out',
+      }));
+    const listed = (await this.get('devices')).devices.filter(
+      (d: Json) => !unfinished.some(u => u.id === d.id)
+    );
     // Certificates of yours in the logs that the server didn't list: it can't hide one from you (review B.1.2).
-    const shown = new Set([...listed, ...unfinished].map((d) => d.id as string));
+    const shown = new Set([...listed, ...unfinished].map(d => d.id as string));
     const unlisted = new Map<string, Json>();
     for (const ws of await this.activeWorkspaces()) {
       for (const [hex, c] of ws.state.devices) {
         const id = uuid(wire.fromHex(hex));
-        if (c.userId === this.userHex && !c.revoked && !shown.has(id)) unlisted.set(id, { id, name: c.name, unlisted: true });
+        if (c.userId === this.userHex && !c.revoked && !shown.has(id))
+          unlisted.set(id, {id, name: c.name, unlisted: true});
       }
     }
     return [...listed, ...unfinished, ...unlisted.values()];
@@ -590,15 +1045,31 @@ export class Engine {
   // Revoke another of your devices (after reauth). Lost or stolen: the account's keys are replaced too (D7), and
   // the password is needed to lock the new master key; the new recovery code is returned and must be shown.
   // Safe to run again after a failure: what's done is skipped.
-  async revokeDevice(deviceId: string, lost: boolean, password?: string): Promise<string | null> {
+  async revokeDevice(
+    deviceId: string,
+    lost: boolean,
+    password?: string
+  ): Promise<string | null> {
     // D7 locks the new master key with the password, so it's checked before anything changes.
-    const passwordKey = lost && password !== undefined ? await this.checkPassword(password) : null;
-    if (lost && !passwordKey && (await this.get("me")).has_password) throw new Error("your password is needed to replace your keys");
+    const passwordKey =
+      lost && password !== undefined
+        ? await this.checkPassword(password)
+        : null;
+    if (lost && !passwordKey && (await this.get('me')).has_password)
+      throw new Error('your password is needed to replace your keys');
     // Listed, with Finish, until every step is done. Named while the server still lists it; a retry keeps that name.
     const id = f.uuidBytes(deviceId);
-    const retry = !!this.db.selectValue("select 1 from revoking where device_id = ?", [id]);
-    const name = (await this.get("devices")).devices.find((d: Json) => d.id === deviceId)?.name ?? "A device";
-    this.db.exec({ sql: "insert into revoking values (?, ?, ?) on conflict (device_id) do update set lost = max(lost, excluded.lost)", bind: [id, name, lost ? 1 : 0] });
+    const retry = !!this.db.selectValue(
+      'select 1 from revoking where device_id = ?',
+      [id]
+    );
+    const name =
+      (await this.get('devices')).devices.find((d: Json) => d.id === deviceId)
+        ?.name ?? 'A device';
+    this.db.exec({
+      sql: 'insert into revoking values (?, ?, ?) on conflict (device_id) do update set lost = max(lost, excluded.lost)',
+      bind: [id, name, lost ? 1 : 0],
+    });
     try {
       await this.post(`devices/${deviceId}/revoke`);
     } catch (e) {
@@ -607,17 +1078,30 @@ export class Engine {
       } else {
         // Refused on a first try (say, the password check is stale): nothing happened, so nothing to finish. A retry, a
         // server error or no connection stays listed: an earlier try may have got through.
-        if (!retry && e instanceof ApiError && e.status >= 400 && e.status < 500) this.db.exec({ sql: "delete from revoking where device_id = ?", bind: [id] });
+        if (
+          !retry &&
+          e instanceof ApiError &&
+          e.status >= 400 &&
+          e.status < 500
+        )
+          this.db.exec({
+            sql: 'delete from revoking where device_id = ?',
+            bind: [id],
+          });
         throw e;
       }
     }
     for (const ws of await this.activeWorkspaces()) {
       await this.pull(ws); // its certificate may have arrived since this device last read the log
       const cert = ws.state.devices.get(wire.hex(id));
-      if (cert && !cert.revoked) await this.postControl(ws, () => ({ type: "revoke-device", fields: { device_id: id, lost } }));
+      if (cert && !cert.revoked)
+        await this.postControl(ws, () => ({
+          type: 'revoke-device',
+          fields: {device_id: id, lost},
+        }));
     }
     const code = lost ? await this.replaceKeys(passwordKey) : null;
-    this.db.exec({ sql: "delete from revoking where device_id = ?", bind: [id] });
+    this.db.exec({sql: 'delete from revoking where device_id = ?', bind: [id]});
     return code;
   }
 
@@ -625,39 +1109,81 @@ export class Engine {
   private async replaceKeys(passwordKey: Bytes | null): Promise<string> {
     const a = this.account!;
     const old = this.me();
-    let p = this.db.selectObject("select umk, identity_seed, exchange_sk, notify_sk, recovery_code from pending_keys") as AccountKeys | undefined;
+    let p = this.db.selectObject(
+      'select umk, identity_seed, exchange_sk, notify_sk, recovery_code from pending_keys'
+    ) as AccountKeys | undefined;
     if (!p) {
-      p = { umk: f.random(32), identity_seed: f.random(32), exchange_sk: f.random(32), notify_sk: f.random(32), recovery_code: f.random(20) };
-      this.db.exec({ sql: "insert into pending_keys values (1, ?, ?, ?, ?, ?)", bind: [p.umk, p.identity_seed, p.exchange_sk, p.notify_sk, p.recovery_code] });
+      p = {
+        umk: f.random(32),
+        identity_seed: f.random(32),
+        exchange_sk: f.random(32),
+        notify_sk: f.random(32),
+        recovery_code: f.random(20),
+      };
+      this.db.exec({
+        sql: 'insert into pending_keys values (1, ?, ?, ?, ?, ?)',
+        bind: [
+          p.umk,
+          p.identity_seed,
+          p.exchange_sk,
+          p.notify_sk,
+          p.recovery_code,
+        ],
+      });
     }
     const umk = p.umk!;
     const bundle = bundleOf(p);
     const code = wire.recoveryCodeText(bundle.recoveryCode);
     const identity = signKeys(bundle.identitySeed);
     const newExchangePk = exchangePk(bundle.exchangeSk);
-    for (const ws of await this.activeWorkspaces()) { // each just read by revokeDevice, its only caller
-      if (wire.equal(ws.state.members.get(this.userHex)!.identityPk, identity.publicKey)) continue; // done on an earlier run
+    for (const ws of await this.activeWorkspaces()) {
+      // each just read by revokeDevice, its only caller
+      if (
+        wire.equal(
+          ws.state.members.get(this.userHex)!.identityPk,
+          identity.publicKey
+        )
+      )
+        continue; // done on an earlier run
       const proof = sodium.crypto_sign_detached(
-        wire.replaceKeysProofInput(ws.id, old.identityPk, identity.publicKey, newExchangePk),
-        identity.privateKey,
+        wire.replaceKeysProofInput(
+          ws.id,
+          old.identityPk,
+          identity.publicKey,
+          newExchangePk
+        ),
+        identity.privateKey
       );
       // Every epoch's key, sealed to the new exchange key, worked out after reading the latest log.
       await this.postControl(ws, () => ({
-        type: "replace-keys",
-        fields: { identity_pk: identity.publicKey, exchange_pk: newExchangePk, proof, keep: a.device_id }, // its other certificates go
-        wrapped: [...ws.allKeys(old)].map(([epoch, key]) => wrapKey(epoch, a.user_id, key, newExchangePk)),
+        type: 'replace-keys',
+        fields: {
+          identity_pk: identity.publicKey,
+          exchange_pk: newExchangePk,
+          proof,
+          keep: a.device_id,
+        }, // its other certificates go
+        wrapped: [...ws.allKeys(old)].map(([epoch, key]) =>
+          wrapKey(epoch, a.user_id, key, newExchangePk)
+        ),
       }));
     }
-    await this.post("account/keys", {
+    await this.post('account/keys', {
       identity_pk: wire.b64e(identity.publicKey),
       exchange_pk: wire.b64e(newExchangePk),
       notify_pk: wire.b64e(exchangePk(bundle.notifySk)),
       private_bundle: wire.b64e(f.sealBundle(umk, a.user_id, bundle)),
-      umk_by_recovery: wire.b64e(f.lockUmk("recovery", wire.recoveryKey(code), a.user_id, umk)),
-      ...(passwordKey && { umk_by_password: wire.b64e(f.lockUmk("password", passwordKey, a.user_id, umk)) }), // none for passkey-only accounts
+      umk_by_recovery: wire.b64e(
+        f.lockUmk('recovery', wire.recoveryKey(code), a.user_id, umk)
+      ),
+      ...(passwordKey && {
+        umk_by_password: wire.b64e(
+          f.lockUmk('password', passwordKey, a.user_id, umk)
+        ),
+      }), // none for passkey-only accounts
     });
-    this.saveAccount({ ...a, ...p });
-    this.db.exec("delete from pending_keys");
+    this.saveAccount({...a, ...p});
+    this.db.exec('delete from pending_keys');
     await this.syncAll(); // earners' devices (this one included) rotate every workspace
     return code;
   }
@@ -668,11 +1194,20 @@ export class Engine {
   private adds = 0;
   private addedAt = new Map<string, number>();
 
-  private async addWorkspace(id: Bytes, kind: string, saved: boolean, createHash: Bytes | null, sync = true): Promise<Workspace> {
+  private async addWorkspace(
+    id: Bytes,
+    kind: string,
+    saved: boolean,
+    createHash: Bytes | null,
+    sync = true
+  ): Promise<Workspace> {
     const hex = wire.hex(id);
-    this.db.exec({ sql: "insert or ignore into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)", bind: [id, kind, saved ? 1 : 0, createHash] });
+    this.db.exec({
+      sql: 'insert or ignore into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)',
+      bind: [id, kind, saved ? 1 : 0, createHash],
+    });
     this.addedAt.set(hex, ++this.adds);
-    this.emit({ type: "workspaces" });
+    this.emit({type: 'workspaces'});
     const ws = await this.open(hex);
     if (sync) await this.sync(hex);
     return ws;
@@ -681,24 +1216,42 @@ export class Engine {
   private async open(hex: string): Promise<Workspace> {
     let ws = this.workspaces.get(hex);
     if (ws) return ws;
-    const row = this.db.selectObject("select * from workspaces where id = ?", [wire.fromHex(hex)]);
-    if (!row) throw new Error("no such workspace on this device");
-    const db = await this.storage.open(`ws-${hex}`, !!row.saved, WORKSPACE_SCHEMA);
-    ws = new Workspace(wire.fromHex(hex), db, (row.create_hash as Bytes) ?? null);
+    const row = this.db.selectObject('select * from workspaces where id = ?', [
+      wire.fromHex(hex),
+    ]);
+    if (!row) throw new Error('no such workspace on this device');
+    const db = await this.storage.open(
+      `ws-${hex}`,
+      !!row.saved,
+      WORKSPACE_SCHEMA
+    );
+    ws = new Workspace(
+      wire.fromHex(hex),
+      db,
+      (row.create_hash as Bytes) ?? null
+    );
     const id = ws.id;
-    ws.pending = () => this.db.selectObjects("select * from outbox where workspace_id = ? order by id", [id]) as unknown as Pending[];
+    ws.pending = () =>
+      this.db.selectObjects(
+        'select * from outbox where workspace_id = ? order by id',
+        [id]
+      ) as unknown as Pending[];
     this.workspaces.set(hex, ws);
     return ws;
   }
 
   private async activeWorkspaces(): Promise<Workspace[]> {
-    const rows = this.db.selectObjects("select id from workspaces where status = 'ok'");
-    return Promise.all(rows.map((r) => this.open(wire.hex(r.id as Bytes))));
+    const rows = this.db.selectObjects(
+      "select id from workspaces where status = 'ok'"
+    );
+    return Promise.all(rows.map(r => this.open(wire.hex(r.id as Bytes))));
   }
 
   async listWorkspaces(): Promise<Json[]> {
     const out = [];
-    for (const r of this.db.selectObjects("select id, kind, status, reason from workspaces order by rowid")) {
+    for (const r of this.db.selectObjects(
+      'select id, kind, status, reason from workspaces order by rowid'
+    )) {
       const hex = wire.hex(r.id as Bytes);
       const ws = await this.open(hex);
       const member = ws.state.members.get(this.userHex);
@@ -712,7 +1265,12 @@ export class Engine {
         currency: (own?.currency as string) ?? null, // the main currency, once set
         role: member?.active ? member.role : null,
         scopes: member?.active ? [...rules.scopes(ws.state, this.userHex)] : [], // what this user may write here
-        pending: Number(this.db.selectValue("select count(*) from outbox where workspace_id = ?", [r.id as Bytes])),
+        pending: Number(
+          this.db.selectValue(
+            'select count(*) from outbox where workspace_id = ?',
+            [r.id as Bytes]
+          )
+        ),
         syncFailure: this.failures.get(hex) ?? null,
         serverProblems: ws.serverProblems().length,
         download: this.downloads.get(hex) ?? null, // a snapshot coming in (7a)
@@ -726,15 +1284,22 @@ export class Engine {
     const me = this.me();
     const id = f.newId();
     const key = f.random(32);
-    await this.post("workspaces", {
+    await this.post('workspaces', {
       id: uuid(id),
-      entries: this.newWorkspaceEntries(me, id, "household", key),
+      entries: this.newWorkspaceEntries(me, id, 'household', key),
       wrapped_keys: [wrapKey(0, me.userId, key, me.exchangePk)],
     });
     const hex = wire.hex(id);
-    await this.addWorkspace(id, "household", true, null);
-    await this.write(hex, "workspace", id, "create", { name }, false);
-    await this.write(hex, "profile", me.userId, "create", { name: this.account!.username }, false);
+    await this.addWorkspace(id, 'household', true, null);
+    await this.write(hex, 'workspace', id, 'create', {name}, false);
+    await this.write(
+      hex,
+      'profile',
+      me.userId,
+      'create',
+      {name: this.account!.username},
+      false
+    );
     await this.sync(hex); // both in one send
     return hex;
   }
@@ -746,46 +1311,89 @@ export class Engine {
   // a household made while a refresh was under way was taken for gone, and its first changes refused.
   private lastMe: Json | null = null;
   private async refresh(given?: Json, asOf = this.adds): Promise<void> {
-    const me = (this.lastMe = given ?? (await this.get("me")));
+    const me = (this.lastMe = given ?? (await this.get('me')));
     if (this.lockIfReplaced(me)) return;
-    const listed = new Map<string, Json>(me.workspaces.map((w: Json) => [wire.hex(f.uuidBytes(w.id)), w]));
+    const listed = new Map<string, Json>(
+      me.workspaces.map((w: Json) => [wire.hex(f.uuidBytes(w.id)), w])
+    );
     let changed = false; // the list itself: a status change announces its own workspace
-    for (const r of this.db.selectObjects("select id, status, saved from workspaces")) {
+    for (const r of this.db.selectObjects(
+      'select id, status, saved from workspaces'
+    )) {
       const hex = wire.hex(r.id as Bytes);
       const w = listed.get(hex);
       if (!w) {
         if ((this.addedAt.get(hex) ?? 0) > asOf) continue;
-        if (r.status !== "gone") {
-          this.setWorkspaceStatus(hex, "gone", "you're no longer a member, or the server lost it");
-          this.notify(`gone:${hex}:${Date.now()}`, "gone", r.id as Bytes, Date.now()); // leaving drops the row first
+        if (r.status !== 'gone') {
+          this.setWorkspaceStatus(
+            hex,
+            'gone',
+            "you're no longer a member, or the server lost it"
+          );
+          this.notify(
+            `gone:${hex}:${Date.now()}`,
+            'gone',
+            r.id as Bytes,
+            Date.now()
+          ); // leaving drops the row first
         }
         continue;
       }
-      if (r.status === "gone") this.setWorkspaceStatus(hex, "ok", null);
+      if (r.status === 'gone') this.setWorkspaceStatus(hex, 'ok', null);
     }
     for (const [hex, w] of listed) {
       // Let in: new here, or a former member back in a workspace this device still holds, marked gone.
-      const joining = this.db.selectObject("select invite_id, create_hash from joining where workspace_id = ?", [wire.fromHex(hex)]);
-      this.db.exec({ sql: "delete from joining where workspace_id = ?", bind: [wire.fromHex(hex)] });
+      const joining = this.db.selectObject(
+        'select invite_id, create_hash from joining where workspace_id = ?',
+        [wire.fromHex(hex)]
+      );
+      this.db.exec({
+        sql: 'delete from joining where workspace_id = ?',
+        bind: [wire.fromHex(hex)],
+      });
       changed ||= this.db.changes() > 0;
-      if (!this.db.selectValue("select 1 from workspaces where id = ?", [wire.fromHex(hex)])) {
+      if (
+        !this.db.selectValue('select 1 from workspaces where id = ?', [
+          wire.fromHex(hex),
+        ])
+      ) {
         changed = true;
         // Viewers keep no saved copy (prompt_enhancement.md, Decisions).
         this.db.exec({
-          sql: "insert into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)",
-          bind: [wire.fromHex(hex), w.kind, ["earner", "spender"].includes(w.role) ? 1 : 0, (joining?.create_hash as Bytes) ?? null], // a custom role starts unsaved; the first sync saves it if it writes
+          sql: 'insert into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)',
+          bind: [
+            wire.fromHex(hex),
+            w.kind,
+            ['earner', 'spender'].includes(w.role) ? 1 : 0,
+            (joining?.create_hash as Bytes) ?? null,
+          ], // a custom role starts unsaved; the first sync saves it if it writes
         });
       }
       if (joining) {
         this.needsProfile.add(hex);
-        this.notify(`let-in:${hex}:${wire.hex(joining.invite_id as Bytes)}`, "let-in", wire.fromHex(hex), Date.now());
+        this.notify(
+          `let-in:${hex}:${wire.hex(joining.invite_id as Bytes)}`,
+          'let-in',
+          wire.fromHex(hex),
+          Date.now()
+        );
       }
     }
     for (const d of me.waiting_devices ?? []) {
-      if (d.id !== uuid(this.me().deviceId)) this.notify(`device-waiting:${d.pairing}`, "device-waiting", null, Date.parse(d.since), { device: d.id, name: d.name }); // each time it waits
+      if (d.id !== uuid(this.me().deviceId))
+        this.notify(
+          `device-waiting:${d.pairing}`,
+          'device-waiting',
+          null,
+          Date.parse(d.since),
+          {device: d.id, name: d.name}
+        ); // each time it waits
     }
-    this.db.exec({ sql: "delete from notifications where at < ?", bind: [Date.now() - 90 * 86_400_000] });
-    if (changed) this.emit({ type: "workspaces" });
+    this.db.exec({
+      sql: 'delete from notifications where at < ?',
+      bind: [Date.now() - 90 * 86_400_000],
+    });
+    if (changed) this.emit({type: 'workspaces'});
   }
 
   // Another device replaced the account's keys (D7): this one locks, and unlocks again (password, recovery code or
@@ -793,12 +1401,16 @@ export class Engine {
   // itself (pending_keys) isn't another device's.
   private lockIfReplaced(me: Json): boolean {
     const a = this.account!;
-    if (this.db.selectValue("select 1 from pending_keys")) return false;
+    if (this.db.selectValue('select 1 from pending_keys')) return false;
     if (!a.umk) return true; // another workspace's sync, at the same time, just locked it
     const mine = this.me();
-    if (wire.equal(mine.identityPk, wire.b64d(me.identity_pk)) && wire.equal(mine.exchangePk, wire.b64d(me.exchange_pk))) return false;
-    this.saveAccount({ ...a, ...LOCKED });
-    this.setStatus("locked");
+    if (
+      wire.equal(mine.identityPk, wire.b64d(me.identity_pk)) &&
+      wire.equal(mine.exchangePk, wire.b64d(me.exchange_pk))
+    )
+      return false;
+    this.saveAccount({...a, ...LOCKED});
+    this.setStatus('locked');
     return true;
   }
 
@@ -810,9 +1422,21 @@ export class Engine {
 
   private dropWorkspace(hex: string): void {
     this.discardCopy(hex);
-    for (const k of [`rules:${hex}`, `reminders:${hex}`]) this.toppedUp.delete(k);
-    for (const t of ["workspaces", "outbox", "import_queue", "attention", "notifications", "snapshot_notes"]) this.db.exec({ sql: `delete from ${t} where ${t === "workspaces" ? "id" : "workspace_id"} = ?`, bind: [wire.fromHex(hex)] });
-    this.emit({ type: "workspaces" });
+    for (const k of [`rules:${hex}`, `reminders:${hex}`])
+      this.toppedUp.delete(k);
+    for (const t of [
+      'workspaces',
+      'outbox',
+      'import_queue',
+      'attention',
+      'notifications',
+      'snapshot_notes',
+    ])
+      this.db.exec({
+        sql: `delete from ${t} where ${t === 'workspaces' ? 'id' : 'workspace_id'} = ?`,
+        bind: [wire.fromHex(hex)],
+      });
+    this.emit({type: 'workspaces'});
   }
 
   // --- notifications ---------------------------------------------------------------------------------------------
@@ -820,106 +1444,260 @@ export class Engine {
   // Recorded once each (by key), kept 90 days, read or unread on this device only. `at` is when it happened.
   // Sealed alerts (answers 5b, 10, 15): to whoever owns an account a spend or refund you're sending names, sealed to their
   // notification key and signed with your identity key, so the server learns only that one member alerted another.
-  private alertsFor(ws: Workspace, items: Pending[]): { to: Bytes; what: wire.AlertWhat }[] {
+  private alertsFor(
+    ws: Workspace,
+    items: Pending[]
+  ): {to: Bytes; what: wire.AlertWhat}[] {
     const ctx = ws.context();
-    const out: { to: Bytes; what: wire.AlertWhat }[] = [];
+    const out: {to: Bytes; what: wire.AlertWhat}[] = [];
     const seen = new Set<string>(); // one per entry: its edits sent together say it once
     for (const p of items) {
-      if (p.entity_type === "workspace" && p.action === "update") { // the month's day changed, or a month started early: other earners (1a, PR 4)
+      if (p.entity_type === 'workspace' && p.action === 'update') {
+        // the month's day changed, or a month started early: other earners (1a, PR 4)
         const sent = wire.decode(p.payload);
-        if (!("days" in sent) && !("early" in sent)) continue;
+        if (!('days' in sent) && !('early' in sent)) continue;
         const on = localDay(new Date(p.client_time));
-        const action = "days" in sent ? "day" : ((sent.early ?? []) as wire.Fields[]).some((x) => x.on === on) ? "early" : "undo";
+        const action =
+          'days' in sent
+            ? 'day'
+            : ((sent.early ?? []) as wire.Fields[]).some(x => x.on === on)
+              ? 'early'
+              : 'undo';
         for (const [u, m] of ws.state.members) {
-          if (m.active && u !== this.userHex && rules.may(ws.state, u, "model", "create")) out.push({ to: wire.fromHex(u), what: { workspace: ws.id, type: "workspace", action, entity: ws.id } });
+          if (
+            m.active &&
+            u !== this.userHex &&
+            rules.may(ws.state, u, 'model', 'create')
+          )
+            out.push({
+              to: wire.fromHex(u),
+              what: {
+                workspace: ws.id,
+                type: 'workspace',
+                action,
+                entity: ws.id,
+              },
+            });
         }
         continue;
       }
-      if (p.entity_type === "model" && p.action === "create") { // a draft made live: to the other earners (2a, round 2)
+      if (p.entity_type === 'model' && p.action === 'create') {
+        // a draft made live: to the other earners (2a, round 2)
         for (const [u, m] of ws.state.members) {
-          if (m.active && u !== this.userHex && rules.may(ws.state, u, "model", "create")) out.push({ to: wire.fromHex(u), what: { workspace: ws.id, type: "model", action: "create", entity: p.entity_id } });
+          if (
+            m.active &&
+            u !== this.userHex &&
+            rules.may(ws.state, u, 'model', 'create')
+          )
+            out.push({
+              to: wire.fromHex(u),
+              what: {
+                workspace: ws.id,
+                type: 'model',
+                action: 'create',
+                entity: p.entity_id,
+              },
+            });
         }
         continue;
       }
-      if (DEBT_TYPES.includes(p.entity_type) && !seen.has(wire.hex(p.entity_id))) { // its two people, not you (9a)
+      if (
+        DEBT_TYPES.includes(p.entity_type) &&
+        !seen.has(wire.hex(p.entity_id))
+      ) {
+        // its two people, not you (9a)
         seen.add(wire.hex(p.entity_id));
         const x = ws.entity(p.entity_type, p.entity_id)?.fields ?? {};
         for (const u of [x.paid_by, x.paid_for ?? x.paid_to]) {
-          if (u instanceof Uint8Array && wire.hex(u) !== this.userHex) out.push({ to: u, what: { workspace: ws.id, type: p.entity_type, action: p.action, entity: p.entity_id } });
+          if (u instanceof Uint8Array && wire.hex(u) !== this.userHex)
+            out.push({
+              to: u,
+              what: {
+                workspace: ws.id,
+                type: p.entity_type,
+                action: p.action,
+                entity: p.entity_id,
+              },
+            });
         }
         continue;
       }
-      if (!MEMBER_ACCOUNT_TYPES.includes(p.entity_type) || seen.has(wire.hex(p.entity_id))) continue;
+      if (
+        !MEMBER_ACCOUNT_TYPES.includes(p.entity_type) ||
+        seen.has(wire.hex(p.entity_id))
+      )
+        continue;
       const e = ws.entity(p.entity_type, p.entity_id);
       if (!e || e.fields.import !== undefined) continue; // an import, or undoing one, alerts nobody per entry
       seen.add(wire.hex(p.entity_id));
-      const sides = p.entity_type === "transfer" ? [e.fields.from, e.fields.to] : [e.fields.account];
+      const sides =
+        p.entity_type === 'transfer'
+          ? [e.fields.from, e.fields.to]
+          : [e.fields.account];
       const owners = new Set<string>();
       for (const a of sides) {
         const m = ctx.member(a as Bytes);
-        if (m && wire.hex(m.owner) !== this.userHex) owners.add(wire.hex(m.owner)); // your own: no alert (10c, 23b)
+        if (m && wire.hex(m.owner) !== this.userHex)
+          owners.add(wire.hex(m.owner)); // your own: no alert (10c, 23b)
       }
-      for (const o of owners) out.push({ to: wire.fromHex(o), what: { workspace: ws.id, type: p.entity_type, action: p.action, entity: p.entity_id } });
+      for (const o of owners)
+        out.push({
+          to: wire.fromHex(o),
+          what: {
+            workspace: ws.id,
+            type: p.entity_type,
+            action: p.action,
+            entity: p.entity_id,
+          },
+        });
     }
     return out;
   }
 
   // An alert's words, written by its recipient from its own copy (review A.7): "Partner paid ₹340.00 for Cabs from your
   // Credit card", "Partner moved ₹35,000.00 from your Savings to Joint savings". Null if the copy doesn't have it yet.
-  private alertText(ws: Workspace, type: string, action: string, x: wire.Fields, by: string): string | null {
-    if (DEBT_TYPES.includes(type)) return this.debtNews(ws, type, action, x, by);
-    if (type === "workspace") { // the month's day (version 23): its newest change, as the copy has it
+  private alertText(
+    ws: Workspace,
+    type: string,
+    action: string,
+    x: wire.Fields,
+    by: string
+  ): string | null {
+    if (DEBT_TYPES.includes(type))
+      return this.debtNews(ws, type, action, x, by);
+    if (type === 'workspace') {
+      // the month's day (version 23): its newest change, as the copy has it
       const early = (x.early ?? []) as wire.Fields[];
-      if (action === "day") return dayText(by, { days: ((x.days ?? []) as wire.Fields[]).slice(0, -1) }, { days: x.days });
-      if (action === "early" && early.length) return dayText(by, { early: early.slice(0, -1) }, { early });
-      return action === "undo" ? `${by} undid an early start` : null;
+      if (action === 'day')
+        return dayText(
+          by,
+          {days: ((x.days ?? []) as wire.Fields[]).slice(0, -1)},
+          {days: x.days}
+        );
+      if (action === 'early' && early.length)
+        return dayText(by, {early: early.slice(0, -1)}, {early});
+      return action === 'undo' ? `${by} undid an early start` : null;
     }
-    if (type === "model") return modelText(by, x.reason as string, (x.changed as unknown[]).length, monthName(x.from as string, monthDays(ws.record())));
+    if (type === 'model')
+      return modelText(
+        by,
+        x.reason as string,
+        (x.changed as unknown[]).length,
+        monthName(x.from as string, monthDays(ws.record()))
+      );
     const ctx = ws.context();
     const mine = (a: unknown) => {
       const m = a instanceof Uint8Array ? ctx.member(a) : null;
       return m && wire.hex(m.owner) === this.userHex ? m : null;
     };
-    const money = (n: number, m: { fields: wire.Fields }) => formatAmount(n, m.fields.currency as string, m.fields.minor as number); // a member account always says its minor (content.ts, SHARED)
-    const yours = (m: { fields: wire.Fields }) => `your ${(m.fields.name as string) ?? "account"}`;
-    if (type === "transfer") {
-      const side = mine(x.from) ? "from" : mine(x.to) ? "to" : null;
+    const money = (n: number, m: {fields: wire.Fields}) =>
+      formatAmount(n, m.fields.currency as string, m.fields.minor as number); // a member account always says its minor (content.ts, SHARED)
+    const yours = (m: {fields: wire.Fields}) =>
+      `your ${(m.fields.name as string) ?? 'account'}`;
+    if (type === 'transfer') {
+      const side = mine(x.from) ? 'from' : mine(x.to) ? 'to' : null;
       if (!side) return null;
       const m = mine(x[side])!;
       const n = sideAmount(x, side);
-      const other = this.accountName(ws, x[side === "from" ? "to" : "from"] as Bytes) ?? undefined;
-      return paidFromText({ by, type, action, yours: yours(m), amount: money(n, m), side, other });
+      const other =
+        this.accountName(ws, x[side === 'from' ? 'to' : 'from'] as Bytes) ??
+        undefined;
+      return paidFromText({
+        by,
+        type,
+        action,
+        yours: yours(m),
+        amount: money(n, m),
+        side,
+        other,
+      });
     }
     const m = mine(x.account);
-    if (!m || (type !== "spend" && type !== "refund")) return null;
-    const head = (ws.entity("head", x.head as Bytes)?.fields.name as string) ?? undefined;
-    return paidFromText({ by, type, action, yours: yours(m), amount: money(x.amount as number, m), head });
+    if (!m || (type !== 'spend' && type !== 'refund')) return null;
+    const head =
+      (ws.entity('head', x.head as Bytes)?.fields.name as string) ?? undefined;
+    return paidFromText({
+      by,
+      type,
+      action,
+      yours: yours(m),
+      amount: money(x.amount as number, m),
+      head,
+    });
   }
 
   // A debt or settling that names you, in words (9a); null if it doesn't name you.
-  private debtNews(ws: Workspace, type: string, action: string, x: wire.Fields, by: string): string | null {
-    const other = type === "debt" ? x.paid_for : x.paid_to;
-    if (!(x.paid_by instanceof Uint8Array) || !(other instanceof Uint8Array)) return null;
+  private debtNews(
+    ws: Workspace,
+    type: string,
+    action: string,
+    x: wire.Fields,
+    by: string
+  ): string | null {
+    const other = type === 'debt' ? x.paid_for : x.paid_to;
+    if (!(x.paid_by instanceof Uint8Array) || !(other instanceof Uint8Array))
+      return null;
     const paid = wire.hex(x.paid_by) === this.userHex;
     if (!paid && wire.hex(other) !== this.userHex) return null;
-    const name = (u: Bytes) => (ws.entity("profile", u)?.fields.name as string) ?? "A member"; // kept once they've left (7a)
-    const amount = formatAmount(x.amount as number, x.currency as string, x.minor as number);
-    return debtText({ by, type, action, amount, other: name(paid ? other : x.paid_by), you: paid ? "paid" : "owe" });
+    const name = (u: Bytes) =>
+      (ws.entity('profile', u)?.fields.name as string) ?? 'A member'; // kept once they've left (7a)
+    const amount = formatAmount(
+      x.amount as number,
+      x.currency as string,
+      x.minor as number
+    );
+    return debtText({
+      by,
+      type,
+      action,
+      amount,
+      other: name(paid ? other : x.paid_by),
+      you: paid ? 'paid' : 'owe',
+    });
   }
 
   // Once the changes are in the log (15c). Not again if this fails: your copy in their books still tells them.
   // Queued with a recurring occurrence: sent on its day, under IDs from its change, so withdrawing it withdraws them (9a).
   // change: the queued occurrence they tell about; the server drops them with it (review A.24). False if they didn't go.
-  private async sendAlerts(ws: Workspace, alerts: { to: Bytes; what: wire.AlertWhat }[], at = Date.now(), change: Bytes | null = null): Promise<boolean> {
+  private async sendAlerts(
+    ws: Workspace,
+    alerts: {to: Bytes; what: wire.AlertWhat}[],
+    at = Date.now(),
+    change: Bytes | null = null
+  ): Promise<boolean> {
     if (!alerts.length) return true;
     const me = this.me();
-    const reminders = alerts.flatMap(({ to, what }) => {
-      const cert = [...ws.state.devices.values()].filter((d) => d.userId === wire.hex(to) && !d.revoked).at(-1);
+    const reminders = alerts.flatMap(({to, what}) => {
+      const cert = [...ws.state.devices.values()]
+        .filter(d => d.userId === wire.hex(to) && !d.revoked)
+        .at(-1);
       if (!cert) return [];
-      const sealed = f.sealAlert(what, me.userId, to, at, me.identitySk, cert.notifyPk);
-      return [{ id: change ? alertId(change, to) : uuid(f.random(16)), workspace_id: uuid(ws.id), recipient: uuid(to), sealed: wire.b64e(sealed), send_at: at, ...(change ? { change_id: uuid(change) } : {}) }];
+      const sealed = f.sealAlert(
+        what,
+        me.userId,
+        to,
+        at,
+        me.identitySk,
+        cert.notifyPk
+      );
+      return [
+        {
+          id: change ? alertId(change, to) : uuid(f.random(16)),
+          workspace_id: uuid(ws.id),
+          recipient: uuid(to),
+          sealed: wire.b64e(sealed),
+          send_at: at,
+          ...(change ? {change_id: uuid(change)} : {}),
+        },
+      ];
     });
-    return !reminders.length || this.post("reminders", { reminders }).then(() => true, () => false);
+    return (
+      !reminders.length ||
+      this.post('reminders', {reminders}).then(
+        () => true,
+        () => false
+      )
+    );
   }
 
   // A sealed alert the service worker was sent, opened by this tab (15a b): its text, or null if it doesn't check out.
@@ -927,77 +1705,174 @@ export class Engine {
     const a = this.account;
     if (!a?.notify_sk) return null;
     const x = f.openAlert(wire.b64d(sealed), a.notify_sk, a.user_id, (u, w) => {
-      const m = this.workspaces.get(wire.hex(w))?.state.members.get(wire.hex(u));
+      const m = this.workspaces
+        .get(wire.hex(w))
+        ?.state.members.get(wire.hex(u));
       return m?.active ? m.identityPk : null; // a member of the workspace it names, now
     });
     const ws = x && this.workspaces.get(wire.hex(x.workspace));
     if (!x || !ws) return null;
     // Each shown once: a replay within its 2 days gets nothing (review A.15).
     const hash = sodium.crypto_generichash(32, wire.b64d(sealed), null);
-    this.db.exec({ sql: "delete from seen_alerts where at < ?", bind: [Date.now() - 2 * 86_400_000] });
-    if (this.db.selectValue("select 1 from seen_alerts where hash = ?", [hash])) return null;
-    this.db.exec({ sql: "insert into seen_alerts (hash, at) values (?, ?)", bind: [hash, Date.now()] });
-    if (x.type === "remind") { // your own reminder (step 4, part 4): its words from your copy, now
+    this.db.exec({
+      sql: 'delete from seen_alerts where at < ?',
+      bind: [Date.now() - 2 * 86_400_000],
+    });
+    if (this.db.selectValue('select 1 from seen_alerts where hash = ?', [hash]))
+      return null;
+    this.db.exec({
+      sql: 'insert into seen_alerts (hash, at) values (?, ?)',
+      bind: [hash, Date.now()],
+    });
+    if (x.type === 'remind') {
+      // your own reminder (step 4, part 4): its words from your copy, now
       if (!wire.equal(x.from, a.user_id)) return null; // only from yourself (review A.15)
-      const [kind, due, when] = x.action.split(":");
-      const r = this.reminderText(ws, { kind, due, when, ref: wire.hex(x.entity) });
-      return { title: (ws.record()?.name as string) ?? "ironbank", body: r.text };
+      const [kind, due, when] = x.action.split(':');
+      const r = this.reminderText(ws, {
+        kind,
+        due,
+        when,
+        ref: wire.hex(x.entity),
+      });
+      return {title: (ws.record()?.name as string) ?? 'ironbank', body: r.text};
     }
-    if (x.type === "snapshot") { // a snapshot that didn't check out on another member's device (Q4 b)
-      const [seqText, madeText, kind] = x.action.split(":");
-      const [seq, madeAt, differed] = [Number(seqText), Number(madeText), kind === "differed"]; // a check found it didn't match (13b)
+    if (x.type === 'snapshot') {
+      // a snapshot that didn't check out on another member's device (Q4 b)
+      const [seqText, madeText, kind] = x.action.split(':');
+      const [seq, madeAt, differed] = [
+        Number(seqText),
+        Number(madeText),
+        kind === 'differed',
+      ]; // a check found it didn't match (13b)
       const device = wire.hex(x.entity);
-      this.notify(`snapshot-bad:${ws.hex}:${seq}${differed ? ":differed" : ""}`, "snapshot-bad", ws.id, Date.now(), { by: wire.hex(x.from), device, seq, madeAt: madeAt || null, differed });
+      this.notify(
+        `snapshot-bad:${ws.hex}:${seq}${differed ? ':differed' : ''}`,
+        'snapshot-bad',
+        ws.id,
+        Date.now(),
+        {by: wire.hex(x.from), device, seq, madeAt: madeAt || null, differed}
+      );
       const owner = ws.state.devices.get(device)?.userId;
-      const maker = owner ? `${alertName(ws.entity("profile", wire.fromHex(owner))?.fields.name)}'s device` : null;
-      const name = (ws.record()?.name as string) ?? "ironbank";
-      return { title: name, body: snapshotText(name, maker, madeAt ? new Date(madeAt).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : null, differed) };
+      const maker = owner
+        ? `${alertName(ws.entity('profile', wire.fromHex(owner))?.fields.name)}'s device`
+        : null;
+      const name = (ws.record()?.name as string) ?? 'ironbank';
+      return {
+        title: name,
+        body: snapshotText(
+          name,
+          maker,
+          madeAt
+            ? new Date(madeAt).toLocaleDateString('en-GB', {
+                day: 'numeric',
+                month: 'short',
+              })
+            : null,
+          differed
+        ),
+      };
     }
-    const by = alertName(ws.entity("profile", x.from)?.fields.name);
+    const by = alertName(ws.entity('profile', x.from)?.fields.name);
     // The action as the log has it, not as the sender says; one not read yet gets the general words (review A.15).
-    const did = ws.lastActionBy(x.type, x.entity, x.from) === x.action ? x.action : null;
+    const did =
+      ws.lastActionBy(x.type, x.entity, x.from) === x.action ? x.action : null;
     const e = did ? ws.entity(x.type, x.entity) : null;
-    const body = (e && this.alertText(ws, x.type, did!, e.fields, by))
-      ?? `${by} ${did === "create" ? "added" : did === "delete" ? "deleted" : did === "restore" ? "restored" : did ? "changed" : "made a change to"} an entry with one of your accounts. Open ironbank to see which.`;
-    return { title: (ws.record()?.name as string) ?? "ironbank", body };
+    const body =
+      (e && this.alertText(ws, x.type, did!, e.fields, by)) ??
+      `${by} ${did === 'create' ? 'added' : did === 'delete' ? 'deleted' : did === 'restore' ? 'restored' : did ? 'changed' : 'made a change to'} an entry with one of your accounts. Open ironbank to see which.`;
+    return {title: (ws.record()?.name as string) ?? 'ironbank', body};
   }
 
   // A change that didn't count: kept for "needs attention", and told once in the notifications under key, if any.
-  private recordAttention(ws: Workspace, a: Omit<Attention, "seq">, key: (id: number) => string | null): void {
+  private recordAttention(
+    ws: Workspace,
+    a: Omit<Attention, 'seq'>,
+    key: (id: number) => string | null
+  ): void {
     this.db.exec({
-      sql: "insert into attention (workspace_id, code, entity_type, entity_id, action, payload, client_time) values (?, ?, ?, ?, ?, ?, ?)",
-      bind: [ws.id, a.code, a.entityType, a.entityId, a.action, a.payload, a.clientTime],
+      sql: 'insert into attention (workspace_id, code, entity_type, entity_id, action, payload, client_time) values (?, ?, ?, ?, ?, ?, ?)',
+      bind: [
+        ws.id,
+        a.code,
+        a.entityType,
+        a.entityId,
+        a.action,
+        a.payload,
+        a.clientTime,
+      ],
     });
-    const k = key(Number(this.db.selectValue("select last_insert_rowid()")));
-    if (k) this.notify(k, "didnt-count", ws.id, Date.now(), { code: a.code, entityType: a.entityType, action: a.action });
+    const k = key(Number(this.db.selectValue('select last_insert_rowid()')));
+    if (k)
+      this.notify(k, 'didnt-count', ws.id, Date.now(), {
+        code: a.code,
+        entityType: a.entityType,
+        action: a.action,
+      });
   }
 
-  private notify(key: string, kind: string, workspaceId: Bytes | null, at: number, data: Json = {}, read = false): void {
+  private notify(
+    key: string,
+    kind: string,
+    workspaceId: Bytes | null,
+    at: number,
+    data: Json = {},
+    read = false
+  ): void {
     this.db.exec({
-      sql: "insert or ignore into notifications (key, kind, workspace_id, data, at, read) values (?, ?, ?, ?, ?, ?)",
+      sql: 'insert or ignore into notifications (key, kind, workspace_id, data, at, read) values (?, ?, ?, ?, ?, ?)',
       bind: [key, kind, workspaceId, JSON.stringify(data), at, read ? 1 : 0],
     });
-    if (this.db.changes() > 0) this.emit({ type: "notifications" });
+    if (this.db.changes() > 0) this.emit({type: 'notifications'});
   }
 
   // From the log: someone joining, this user's role changed by someone else, and another of their devices signed out
   // (one entry per workspace, so keyed by the device).
-  private noteControl(ws: Workspace, control: { seq: number; body: wire.Fields }[], after: number): void {
+  private noteControl(
+    ws: Workspace,
+    control: {seq: number; body: wire.Fields}[],
+    after: number
+  ): void {
     const me = this.userHex;
-    for (const { seq, body } of control) {
+    for (const {seq, body} of control) {
       if (seq <= after) continue;
       const signer = wire.hex(body.signer as Bytes);
       const at = body.time as number;
-      if (body.type === "join" && wire.hex(body.member as Bytes) !== me) {
+      if (body.type === 'join' && wire.hex(body.member as Bytes) !== me) {
         const member = wire.hex(body.member as Bytes);
-        this.notify(`joined:${ws.hex}:${seq}`, "joined", ws.id, at, { member, role: ws.state.invites.get(wire.hex(body.invite_id as Bytes))?.role ?? null });
-      } else if (body.type === "role" && wire.hex(body.member as Bytes) === me && signer !== me) {
-        this.notify(`role:${ws.hex}:${seq}`, "role", ws.id, at, { role: body.role, by: signer });
-      } else if (body.type === "revoke-device" && signer === me) {
+        this.notify(`joined:${ws.hex}:${seq}`, 'joined', ws.id, at, {
+          member,
+          role:
+            ws.state.invites.get(wire.hex(body.invite_id as Bytes))?.role ??
+            null,
+        });
+      } else if (
+        body.type === 'role' &&
+        wire.hex(body.member as Bytes) === me &&
+        signer !== me
+      ) {
+        this.notify(`role:${ws.hex}:${seq}`, 'role', ws.id, at, {
+          role: body.role,
+          by: signer,
+        });
+      } else if (body.type === 'revoke-device' && signer === me) {
         const device = wire.hex(body.device_id as Bytes);
         if (device === wire.hex(this.me().deviceId)) continue;
-        const mine = !!this.db.selectValue("select 1 from revoking where device_id = ?", [wire.fromHex(device)]); // this device is doing it: read
-        this.notify(`device-revoked:${device}`, "device-revoked", null, at, { device, name: ws.state.devices.get(device)?.name ?? null, lost: body.lost === true }, mine);
+        const mine = !!this.db.selectValue(
+          'select 1 from revoking where device_id = ?',
+          [wire.fromHex(device)]
+        ); // this device is doing it: read
+        this.notify(
+          `device-revoked:${device}`,
+          'device-revoked',
+          null,
+          at,
+          {
+            device,
+            name: ws.state.devices.get(device)?.name ?? null,
+            lost: body.lost === true,
+          },
+          mine
+        );
       }
     }
   }
@@ -1005,7 +1880,9 @@ export class Engine {
   // Newest first, with names as this device knows them now: a member's own name for their household (or, before
   // they've set it, their username, when online), and role names.
   async notifications(): Promise<Json[]> {
-    const rows = this.db.selectObjects("select id, kind, workspace_id, data, at, read from notifications order by at desc, id desc");
+    const rows = this.db.selectObjects(
+      'select id, kind, workspace_id, data, at, read from notifications order by at desc, id desc'
+    );
     const open = new Map<string, Workspace | null>();
     const ids = new Map<string, Set<string>>(); // the people each held workspace's notifications name
     const parsed = [];
@@ -1013,48 +1890,103 @@ export class Engine {
       const hex = r.workspace_id ? wire.hex(r.workspace_id as Bytes) : null;
       const data = JSON.parse(r.data as string) as Json;
       // Only households this device holds: never a copy of one it asked to join and wasn't let in to.
-      const held = hex && this.db.selectValue("select 1 from workspaces where id = ?", [r.workspace_id as Bytes]);
-      if (hex && !open.has(hex)) open.set(hex, held ? await this.open(hex).catch(() => null) : null);
-      if (hex && open.get(hex)) for (const id of [data.member, data.by]) if (id) ids.set(hex, (ids.get(hex) ?? new Set()).add(id));
-      parsed.push({ r, hex, data });
+      const held =
+        hex &&
+        this.db.selectValue('select 1 from workspaces where id = ?', [
+          r.workspace_id as Bytes,
+        ]);
+      if (hex && !open.has(hex))
+        open.set(hex, held ? await this.open(hex).catch(() => null) : null);
+      if (hex && open.get(hex))
+        for (const id of [data.member, data.by])
+          if (id) ids.set(hex, (ids.get(hex) ?? new Set()).add(id));
+      parsed.push({r, hex, data});
     }
     const names = new Map<string, Json>();
-    for (const [hex, people] of ids) names.set(hex, await this.nameMap(hex, open.get(hex)!, people));
-    return parsed.map(({ r, hex, data }) => {
+    for (const [hex, people] of ids)
+      names.set(hex, await this.nameMap(hex, open.get(hex)!, people));
+    return parsed.map(({r, hex, data}) => {
       const ws = hex ? open.get(hex) : null;
       if (ws && data.member) {
         data.who = names.get(hex!)![data.member].name;
-        data.whoIsUsername = !ws.entity("profile", wire.fromHex(data.member)); // labelled: the server could relabel it
+        data.whoIsUsername = !ws.entity('profile', wire.fromHex(data.member)); // labelled: the server could relabel it
       }
       if (ws && data.by) {
         data.byName = names.get(hex!)![data.by].name;
-        data.byIsUsername = !!data.byName && !ws.entity("profile", wire.fromHex(data.by)); // labelled, as above
+        data.byIsUsername =
+          !!data.byName && !ws.entity('profile', wire.fromHex(data.by)); // labelled, as above
       }
-      if (ws && data.entity && r.kind !== "model") data.entry = this.entryJson(ws, data.entityType, wire.fromHex(data.entity));
-      if (ws && r.kind === "paid-from" && data.entry) data.yours = this.yourSide(ws, data.entityType, wire.fromHex(data.entity), data.seq);
-      if (ws && r.kind === "debt") { // as it was when it happened, named as now
-        const x = ws.fieldsAt(data.entityType, wire.fromHex(data.entity), data.action === "delete" ? data.seq - 1 : data.seq).fields;
-        data.text = this.debtNews(ws, data.entityType, data.action, x, data.byName ?? "Someone");
+      if (ws && data.entity && r.kind !== 'model')
+        data.entry = this.entryJson(
+          ws,
+          data.entityType,
+          wire.fromHex(data.entity)
+        );
+      if (ws && r.kind === 'paid-from' && data.entry)
+        data.yours = this.yourSide(
+          ws,
+          data.entityType,
+          wire.fromHex(data.entity),
+          data.seq
+        );
+      if (ws && r.kind === 'debt') {
+        // as it was when it happened, named as now
+        const x = ws.fieldsAt(
+          data.entityType,
+          wire.fromHex(data.entity),
+          data.action === 'delete' ? data.seq - 1 : data.seq
+        ).fields;
+        data.text = this.debtNews(
+          ws,
+          data.entityType,
+          data.action,
+          x,
+          data.byName ?? 'Someone'
+        );
       }
-      if (ws && r.kind === "reminder") Object.assign(data, this.reminderText(ws, data));
-      if (ws && r.kind === "model" && data.entityType === "workspace") { // the month's day (version 23)
-        const at = (seq: number) => ws.fieldsAt("workspace", ws.id, seq).fields;
-        data.text = dayText(data.byName ?? "Someone", at(data.seq - 1), at(data.seq)) ?? `${data.byName ?? "Someone"} changed the month's day`;
-      } else if (ws && r.kind === "model") data.text = this.alertText(ws, "model", "create", ws.entity("model", wire.fromHex(data.entity))?.fields ?? {}, data.byName ?? "Someone");
-      if (ws && r.kind === "snapshot-bad") data.maker = this.deviceName(ws, data.device);
+      if (ws && r.kind === 'reminder')
+        Object.assign(data, this.reminderText(ws, data));
+      if (ws && r.kind === 'model' && data.entityType === 'workspace') {
+        // the month's day (version 23)
+        const at = (seq: number) => ws.fieldsAt('workspace', ws.id, seq).fields;
+        data.text =
+          dayText(data.byName ?? 'Someone', at(data.seq - 1), at(data.seq)) ??
+          `${data.byName ?? 'Someone'} changed the month's day`;
+      } else if (ws && r.kind === 'model')
+        data.text = this.alertText(
+          ws,
+          'model',
+          'create',
+          ws.entity('model', wire.fromHex(data.entity))?.fields ?? {},
+          data.byName ?? 'Someone'
+        );
+      if (ws && r.kind === 'snapshot-bad')
+        data.maker = this.deviceName(ws, data.device);
       if (ws && data.role) data.roleName = this.roleName(ws, data.role);
-      return { id: r.id, kind: r.kind, workspaceId: hex, at: r.at, read: !!r.read, ...data };
+      return {
+        id: r.id,
+        kind: r.kind,
+        workspaceId: hex,
+        at: r.at,
+        read: !!r.read,
+        ...data,
+      };
     });
   }
 
   unreadNotifications(): number {
-    return Number(this.db.selectValue("select count(*) from notifications where read = 0"));
+    return Number(
+      this.db.selectValue('select count(*) from notifications where read = 0')
+    );
   }
 
   // One, or all (no id).
   markRead(id?: number): void {
-    this.db.exec({ sql: `update notifications set read = 1 where read = 0${id === undefined ? "" : " and id = ?"}`, bind: id === undefined ? [] : [id] });
-    if (this.db.changes() > 0) this.emit({ type: "notifications" });
+    this.db.exec({
+      sql: `update notifications set read = 1 where read = 0${id === undefined ? '' : ' and id = ?'}`,
+      bind: id === undefined ? [] : [id],
+    });
+    if (this.db.changes() > 0) this.emit({type: 'notifications'});
   }
 
   // --- sync ------------------------------------------------------------------------------------------------------
@@ -1065,31 +1997,37 @@ export class Engine {
   private freshMe: Json | null = null;
   syncAll(me?: Json): Promise<void> {
     if (me) this.freshMe = me;
-    return this.coalesce("all", () => this.syncAllOnce());
+    return this.coalesce('all', () => this.syncAllOnce());
   }
 
   // Opening or waking: one pass, which the worker and the page share. syncAll would queue a second one after it.
   private catchingUp: Promise<void> | null = null;
   catchUp(): Promise<void> {
-    return (this.catchingUp ??= this.syncAll().finally(() => (this.catchingUp = null)));
+    return (this.catchingUp ??= this.syncAll().finally(
+      () => (this.catchingUp = null)
+    ));
   }
 
   private async syncAllOnce(): Promise<void> {
     const me = this.freshMe ?? undefined; // taken even if this pass stops here, so a later one can't use it stale
     this.freshMe = null;
-    if (this.status !== "ready") return;
+    if (this.status !== 'ready') return;
     await this.refresh(me);
-    if (this.status !== "ready") return;
-    const rows = this.db.selectObjects("select id from workspaces where status = 'ok'");
-    const results = await Promise.allSettled(rows.map((r) => this.sync(wire.hex(r.id as Bytes)))); // all at once
-    const failed = results.find((r) => r.status === "rejected");
+    if (this.status !== 'ready') return;
+    const rows = this.db.selectObjects(
+      "select id from workspaces where status = 'ok'"
+    );
+    const results = await Promise.allSettled(
+      rows.map(r => this.sync(wire.hex(r.id as Bytes)))
+    ); // all at once
+    const failed = results.find(r => r.status === 'rejected');
     if (failed) throw (failed as PromiseRejectedResult).reason;
   }
 
   // "Verify this workspace": rebuild the local copy from the whole log, e.g. after it stopped as unverifiable.
   async reverify(hex: string): Promise<string> {
     this.discardCopy(hex);
-    this.setWorkspaceStatus(hex, "ok", null);
+    this.setWorkspaceStatus(hex, 'ok', null);
     this.replayAll.add(hex); // never from a snapshot: this is the check of one
     try {
       await this.sync(hex);
@@ -1105,9 +2043,11 @@ export class Engine {
   }
 
   // topUps "after": a save's sync, which doesn't wait for the recurring and reminder top-ups (review C.4.1).
-  async sync(hex: string, topUps: "wait" | "after" = "wait"): Promise<void> {
-    await this.coalesce(hex, () => this.noteFailure(hex, () => this.syncOnce(hex)));
-    if (topUps === "wait") await this.topUps(hex);
+  async sync(hex: string, topUps: 'wait' | 'after' = 'wait'): Promise<void> {
+    await this.coalesce(hex, () =>
+      this.noteFailure(hex, () => this.syncOnce(hex))
+    );
+    if (topUps === 'wait') await this.topUps(hex);
     else void this.topUps(hex).catch(() => {}); // tried again with the next sync
   }
 
@@ -1116,17 +2056,32 @@ export class Engine {
   private topUps(hex: string): Promise<void> {
     return this.coalesce(`top:${hex}`, async () => {
       const ws = await this.open(hex);
-      if (!this.online || this.status !== "ready" || this.workspaceStatus(hex) !== "ok" || !rules.isMember(ws.state, this.userHex)) return;
+      if (
+        !this.online ||
+        this.status !== 'ready' ||
+        this.workspaceStatus(hex) !== 'ok' ||
+        !rules.isMember(ws.state, this.userHex)
+      )
+        return;
       const me = ws.state.members.get(this.userHex);
       const at = `${Math.floor(Date.now() / 3_600_000)}|${me?.role}|${ws.state.epoch}|${ws.state.devices.size}|${ws.state.members.size}`;
-      const of = (types: string[]) => `${at}|${types.map((t) => ws.typeVersion(t)).join(",")}`;
-      const rulesKey = of(["rule", "due", "account", "head", "workspace", "profile", "emi"]); // an EMI recorded by hand makes its date
+      const of = (types: string[]) =>
+        `${at}|${types.map(t => ws.typeVersion(t)).join(',')}`;
+      const rulesKey = of([
+        'rule',
+        'due',
+        'account',
+        'head',
+        'workspace',
+        'profile',
+        'emi',
+      ]); // an EMI recorded by hand makes its date
       if (this.toppedUp.get(`rules:${hex}`) !== rulesKey) {
         await this.topUpRules(ws);
         this.toppedUp.set(`rules:${hex}`, rulesKey);
       }
       const ps = this.personalHex();
-      const remindersKey = `${of(["rule", "due", "account", "export", "workspace", ...ENTRY_TYPES])}|${ps ? (await this.open(ps)).version : ""}|${JSON.stringify(await this.reminderPrefs())}`;
+      const remindersKey = `${of(['rule', 'due', 'account', 'export', 'workspace', ...ENTRY_TYPES])}|${ps ? (await this.open(ps)).version : ''}|${JSON.stringify(await this.reminderPrefs())}`;
       if (this.toppedUp.get(`reminders:${hex}`) !== remindersKey) {
         await this.topUpReminders(ws);
         this.toppedUp.set(`reminders:${hex}`, remindersKey);
@@ -1140,14 +2095,17 @@ export class Engine {
 
   // A failed sync is noted once, here, for the screens; the next one that works clears it. Being offline, signed out or
   // revoked isn't a failure of this workspace.
-  private async noteFailure(hex: string, run: () => Promise<void>): Promise<void> {
+  private async noteFailure(
+    hex: string,
+    run: () => Promise<void>
+  ): Promise<void> {
     try {
       await run();
-      if (this.failures.delete(hex)) this.emit({ type: "workspace", id: hex });
+      if (this.failures.delete(hex)) this.emit({type: 'workspace', id: hex});
     } catch (e) {
-      if (!(e instanceof ApiError && (e.code === "offline" || e.endsSession))) {
+      if (!(e instanceof ApiError && (e.code === 'offline' || e.endsSession))) {
         this.failures.set(hex, e instanceof Error ? e.message : String(e));
-        this.emit({ type: "workspace", id: hex });
+        this.emit({type: 'workspace', id: hex});
       }
       throw e;
     }
@@ -1165,10 +2123,12 @@ export class Engine {
   private coalesce(key: string, run: () => Promise<void>): Promise<void> {
     const queued = this.waiting.get(key);
     if (queued) return queued;
-    const next = (this.running.get(key) ?? Promise.resolve()).catch(() => {}).then(() => {
-      this.waiting.delete(key);
-      return run();
-    });
+    const next = (this.running.get(key) ?? Promise.resolve())
+      .catch(() => {})
+      .then(() => {
+        this.waiting.delete(key);
+        return run();
+      });
     this.waiting.set(key, next);
     this.running.set(key, next);
     return next;
@@ -1176,25 +2136,51 @@ export class Engine {
 
   private async syncOnce(hex: string): Promise<void> {
     let ws = await this.open(hex);
-    if (this.workspaceStatus(hex) !== "ok") return;
-    if (ws.appliedSeq === 0 && !this.replayAll.has(hex)) ws = await this.fromSnapshot(ws);
+    if (this.workspaceStatus(hex) !== 'ok') return;
+    if (ws.appliedSeq === 0 && !this.replayAll.has(hex))
+      ws = await this.fromSnapshot(ws);
     await this.pull(ws);
-    if (this.status !== "ready" || this.workspaceStatus(hex) !== "ok" || !rules.isMember(ws.state, this.userHex)) return;
+    if (
+      this.status !== 'ready' ||
+      this.workspaceStatus(hex) !== 'ok' ||
+      !rules.isMember(ws.state, this.userHex)
+    )
+      return;
     await this.tellSnapshotFaults(ws);
     // Members who can't write keep no saved copy: viewers, or a custom role with no scopes, as the server judges it
     // for snapshots. The role comes from the verified log, not the server's word: on a change, the copy moves.
     const saved = rules.writes(ws.state, this.userHex);
-    if (saved !== !!this.db.selectValue("select saved from workspaces where id = ?", [ws.id])) {
+    if (
+      saved !==
+      !!this.db.selectValue('select saved from workspaces where id = ?', [
+        ws.id,
+      ])
+    ) {
       this.discardCopy(hex);
-      this.db.exec({ sql: "update workspaces set saved = ? where id = ?", bind: [saved ? 1 : 0, ws.id] });
+      this.db.exec({
+        sql: 'update workspaces set saved = ? where id = ?',
+        bind: [saved ? 1 : 0, ws.id],
+      });
       return this.syncOnce(hex);
     }
     const me = this.me();
     // A device's certificate must be in the log before its changes count (protocol.md, Control entries); one a key
     // replacement revoked is signed for again under the new key, once this device has it (review B.1.2).
     const cert = ws.state.devices.get(wire.hex(me.deviceId));
-    if (!cert || cert.replaced) await this.postControl(ws, () => ({ type: "device", fields: this.deviceEntryFields() }));
-    if (this.needsProfile.delete(hex) && !ws.entity("profile", me.userId)) await this.write(hex, "profile", me.userId, "create", { name: this.account!.username }, false); // kept from before, if let back in
+    if (!cert || cert.replaced)
+      await this.postControl(ws, () => ({
+        type: 'device',
+        fields: this.deviceEntryFields(),
+      }));
+    if (this.needsProfile.delete(hex) && !ws.entity('profile', me.userId))
+      await this.write(
+        hex,
+        'profile',
+        me.userId,
+        'create',
+        {name: this.account!.username},
+        false
+      ); // kept from before, if let back in
     if (rules.isEarner(ws.state, this.userHex)) {
       // Another earner's device may be doing the same: a failure here mustn't hold up this device's own changes.
       const tolerate = async (step: () => Promise<void>) => {
@@ -1205,68 +2191,148 @@ export class Engine {
         }
       };
       // Separately, so a failed admission never holds up a due rotation.
-      if (ws.state.kind === "household" && [...ws.state.invites.values()].some(inviteOpen)) await tolerate(() => this.admitWaiting(ws));
+      if (
+        ws.state.kind === 'household' &&
+        [...ws.state.invites.values()].some(inviteOpen)
+      )
+        await tolerate(() => this.admitWaiting(ws));
       if (ws.state.rotationDue) await tolerate(() => this.rotate(hex, true));
     }
     await this.push(ws);
-    if (ws.state.kind === "household") await this.copyMoves(ws);
+    if (ws.state.kind === 'household') await this.copyMoves(ws);
     this.snapshotLater(ws);
     this.checkLater(ws);
   }
 
   private workspaceStatus(hex: string): string {
-    return (this.db.selectValue("select status from workspaces where id = ?", [wire.fromHex(hex)]) as string) ?? "gone";
+    return (
+      (this.db.selectValue('select status from workspaces where id = ?', [
+        wire.fromHex(hex),
+      ]) as string) ?? 'gone'
+    );
   }
 
-  private setWorkspaceStatus(hex: string, status: string, reason: string | null): void {
-    this.db.exec({ sql: "update workspaces set status = ?, reason = ? where id = ?", bind: [status, reason, wire.fromHex(hex)] });
-    this.emit({ type: "workspace", id: hex });
+  private setWorkspaceStatus(
+    hex: string,
+    status: string,
+    reason: string | null
+  ): void {
+    this.db.exec({
+      sql: 'update workspaces set status = ?, reason = ? where id = ?',
+      bind: [status, reason, wire.fromHex(hex)],
+    });
+    this.emit({type: 'workspace', id: hex});
   }
 
   private async pull(ws: Workspace): Promise<void> {
     const me = this.me();
     // Notifications count entries above where this device's first sync of the workspace ended. Null: this is it.
-    const notified = this.db.selectValue("select notified_seq from workspaces where id = ?", [ws.id]) as number | null | undefined;
-    const counted = Math.max(notified ?? 0, ...ws.serverProblems().map((p) => p.seq)); // problems above it are new
+    const notified = this.db.selectValue(
+      'select notified_seq from workspaces where id = ?',
+      [ws.id]
+    ) as number | null | undefined;
+    const counted = Math.max(
+      notified ?? 0,
+      ...ws.serverProblems().map(p => p.seq)
+    ); // problems above it are new
     let applied = false; // the screen reloads once per pull, not once per page (review C.4.3)
     for (;;) {
       // The caller's keys come with each page, read after its entries: a missing one is withheld, not late.
-      const page = await this.get(`workspaces/${uuid(ws.id)}/log?after=${ws.appliedSeq}`);
+      const page = await this.get(
+        `workspaces/${uuid(ws.id)}/log?after=${ws.appliedSeq}`
+      );
       ws.offerKeys(page.keys);
       if (!page.entries.length) break;
       try {
-        const { attention, control, touched } = ws.apply(page.entries, me);
+        const {attention, control, touched} = ws.apply(page.entries, me);
         for (const a of attention) {
-          if (a.entityType === "moved") continue; // a copy is worked out again from the household; nothing to do
-          if (a.code === "no_such_entity" && !ws.entity(a.entityType, a.entityId)) continue; // an edit queued behind a refused create: one row is enough
-          this.recordAttention(ws, a, () => (notified != null && a.seq > notified ? `attention:${ws.hex}:${a.seq}` : null));
+          if (a.entityType === 'moved') continue; // a copy is worked out again from the household; nothing to do
+          if (
+            a.code === 'no_such_entity' &&
+            !ws.entity(a.entityType, a.entityId)
+          )
+            continue; // an edit queued behind a refused create: one row is enough
+          this.recordAttention(ws, a, () =>
+            notified != null && a.seq > notified
+              ? `attention:${ws.hex}:${a.seq}`
+              : null
+          );
         }
         if (notified != null) this.noteControl(ws, control, notified);
         for (const c of touched) {
-          const kind = c.kind ?? (c.action === "delete" ? "entry-deleted" : c.action === "restore" ? "entry-restored" : "entry-changed"); // paid-from: action says which
-          if (notified != null && c.seq > notified) this.notify(`entry:${ws.hex}:${c.seq}`, kind, ws.id, c.at, { entityType: c.type, entity: wire.hex(c.id), by: wire.hex(c.author), seq: c.seq, action: c.action });
+          const kind =
+            c.kind ??
+            (c.action === 'delete'
+              ? 'entry-deleted'
+              : c.action === 'restore'
+                ? 'entry-restored'
+                : 'entry-changed'); // paid-from: action says which
+          if (notified != null && c.seq > notified)
+            this.notify(`entry:${ws.hex}:${c.seq}`, kind, ws.id, c.at, {
+              entityType: c.type,
+              entity: wire.hex(c.id),
+              by: wire.hex(c.author),
+              seq: c.seq,
+              action: c.action,
+            });
         }
-        this.db.exec({ sql: "update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?", bind: [ws.appliedSeq, ws.id] });
+        this.db.exec({
+          sql: 'update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?',
+          bind: [ws.appliedSeq, ws.id],
+        });
       } catch (e) {
         // Replaced on another device (D7)? Then this device unlocks again; otherwise the key was planted.
-        if (e instanceof NotSealedToYou && this.lockIfReplaced(await this.get("me"))) return;
-        if (e instanceof MissingKey) this.setWorkspaceStatus(ws.hex, "unverifiable", `${e.message}: the server may be withholding it`);
-        else if (e instanceof UpdateApp) this.setWorkspaceStatus(ws.hex, "update_app", e.message);
-        else if (e instanceof StopApplying) this.setWorkspaceStatus(ws.hex, "unverifiable", e.message);
+        if (
+          e instanceof NotSealedToYou &&
+          this.lockIfReplaced(await this.get('me'))
+        )
+          return;
+        if (e instanceof MissingKey)
+          this.setWorkspaceStatus(
+            ws.hex,
+            'unverifiable',
+            `${e.message}: the server may be withholding it`
+          );
+        else if (e instanceof UpdateApp)
+          this.setWorkspaceStatus(ws.hex, 'update_app', e.message);
+        else if (e instanceof StopApplying)
+          this.setWorkspaceStatus(ws.hex, 'unverifiable', e.message);
         else throw e;
-        if (applied) this.emit({ type: "workspace", id: ws.hex });
+        if (applied) this.emit({type: 'workspace', id: ws.hex});
         return;
       }
       applied = true;
       if (!page.more) break;
     }
-    if (applied) this.emit({ type: "workspace", id: ws.hex });
-    if (notified == null) this.db.exec({ sql: "update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?", bind: [ws.appliedSeq, ws.id] }); // started from a snapshot, nothing after it
-    const found = ws.serverProblems().filter((p) => p.seq > counted);
-    if (notified != null && found.length) this.notify(`server-problem:${ws.hex}:${found.at(-1)!.seq}`, "server-problem", ws.id, Date.now(), { count: found.length });
+    if (applied) this.emit({type: 'workspace', id: ws.hex});
+    if (notified == null)
+      this.db.exec({
+        sql: 'update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?',
+        bind: [ws.appliedSeq, ws.id],
+      }); // started from a snapshot, nothing after it
+    const found = ws.serverProblems().filter(p => p.seq > counted);
+    if (notified != null && found.length)
+      this.notify(
+        `server-problem:${ws.hex}:${found.at(-1)!.seq}`,
+        'server-problem',
+        ws.id,
+        Date.now(),
+        {count: found.length}
+      );
     // Sent changes that the log now holds (a send whose answer was lost) leave the outbox.
-    for (const r of this.db.selectObjects("select id, change_id from outbox where workspace_id = ?", [ws.id])) {
-      if (ws.db.selectValue("select 1 from changes where change_id = ?", [r.change_id as Bytes])) this.db.exec({ sql: "delete from outbox where id = ?", bind: [r.id as number] });
+    for (const r of this.db.selectObjects(
+      'select id, change_id from outbox where workspace_id = ?',
+      [ws.id]
+    )) {
+      if (
+        ws.db.selectValue('select 1 from changes where change_id = ?', [
+          r.change_id as Bytes,
+        ])
+      )
+        this.db.exec({
+          sql: 'delete from outbox where id = ?',
+          bind: [r.id as number],
+        });
     }
     ws.forgetUnsent();
   }
@@ -1277,27 +2343,51 @@ export class Engine {
     let pulled = false; // once a batch: a refusal that a pull can cure is tried again after one (review A.17)
     for (;;) {
       // At most SEND_MAX a request: the server takes bodies up to 5 MB (an import fills the outbox 500 at a time).
-      const items = this.db.selectObjects("select * from outbox where workspace_id = ? order by id limit ?", [ws.id, SEND_MAX]) as unknown as Pending[];
+      const items = this.db.selectObjects(
+        'select * from outbox where workspace_id = ? order by id limit ?',
+        [ws.id, SEND_MAX]
+      ) as unknown as Pending[];
       if (!items.length) return;
       let seq = ws.lastDeviceSeq(me.deviceId);
-      const entries = items.map((p) => ws.change(me, p, ++seq));
-      const alerts = ws.state.kind === "household" ? this.alertsFor(ws, items) : [];
+      const entries = items.map(p => ws.change(me, p, ++seq));
+      const alerts =
+        ws.state.kind === 'household' ? this.alertsFor(ws, items) : [];
       try {
-        await this.post(`workspaces/${uuid(ws.id)}/log`, { entries });
+        await this.post(`workspaces/${uuid(ws.id)}/log`, {entries});
       } catch (e) {
-        if (e instanceof ApiError && e.code === "entry_rejected" && typeof e.data.index === "number" && items[e.data.index]) {
+        if (
+          e instanceof ApiError &&
+          e.code === 'entry_rejected' &&
+          typeof e.data.index === 'number' &&
+          items[e.data.index]
+        ) {
           const bad = items[e.data.index];
-          if (e.data.reason === "rules_too_old") return this.setWorkspaceStatus(ws.hex, "update_app", e.message);
+          if (e.data.reason === 'rules_too_old')
+            return this.setWorkspaceStatus(ws.hex, 'update_app', e.message);
           if (!pulled && AFTER_PULL.includes(e.data.reason)) {
             pulled = true;
             await this.pull(ws); // a key rotation or another device's changes landed first
-            if (this.status !== "ready" || this.workspaceStatus(ws.hex) !== "ok") return;
+            if (
+              this.status !== 'ready' ||
+              this.workspaceStatus(ws.hex) !== 'ok'
+            )
+              return;
             continue;
           }
-          const refused = { code: e.data.reason ?? "refused", entityType: bad.entity_type, entityId: bad.entity_id, action: bad.action, payload: bad.payload, clientTime: bad.client_time };
-          this.recordAttention(ws, refused, (id) => `refused:${id}`); // never in the log, so never read again
+          const refused = {
+            code: e.data.reason ?? 'refused',
+            entityType: bad.entity_type,
+            entityId: bad.entity_id,
+            action: bad.action,
+            payload: bad.payload,
+            clientTime: bad.client_time,
+          };
+          this.recordAttention(ws, refused, id => `refused:${id}`); // never in the log, so never read again
           // Its edits and delete, queued behind it, go too: one row for it in "Changes that didn't count".
-          this.db.exec({ sql: "delete from outbox where workspace_id = ? and entity_type = ? and entity_id = ? and id >= ?", bind: [ws.id, bad.entity_type, bad.entity_id, bad.id] });
+          this.db.exec({
+            sql: 'delete from outbox where workspace_id = ? and entity_type = ? and entity_id = ? and id >= ?',
+            bind: [ws.id, bad.entity_type, bad.entity_id, bad.id],
+          });
           ws.forgetUnsent();
           continue;
         }
@@ -1308,13 +2398,20 @@ export class Engine {
       await this.sendAlerts(ws, alerts);
       if (items.length < SEND_MAX) return;
       // A pull that stopped leaves the batch unread: the next one's device_seq would be wrong, and the server would refuse it.
-      if (this.status !== "ready" || this.workspaceStatus(ws.hex) !== "ok" || this.db.selectValue("select 1 from outbox where change_id = ?", [items[0].change_id])) return;
+      if (
+        this.status !== 'ready' ||
+        this.workspaceStatus(ws.hex) !== 'ok' ||
+        this.db.selectValue('select 1 from outbox where change_id = ?', [
+          items[0].change_id,
+        ])
+      )
+        return;
     }
   }
 
   // --- snapshots (step 7) --------------------------------------------------------------------------------------
 
-  private downloads = new Map<string, { got: number; size: number }>(); // for the line that says how much (7a)
+  private downloads = new Map<string, {got: number; size: number}>(); // for the line that says how much (7a)
   private snapshotting: Promise<void> = Promise.resolve(); // one at a time on this device (Q2)
   private snapshotQueued = new Set<string>();
   private replayAll = new Set<string>(); // rebuilding from the whole log ("verify this workspace")
@@ -1323,62 +2420,124 @@ export class Engine {
   // and checks out (5a). Otherwise the log is replayed as before; one that fails its checks is noted in Status and
   // told to every earner (Q4 b).
   private async fromSnapshot(ws: Workspace): Promise<Workspace> {
-    const row = this.db.selectObject("select saved, notified_seq from workspaces where id = ?", [ws.id])!;
-    const head = (this.lastMe?.workspaces as Json[] | undefined)?.find((w) => w.id === uuid(ws.id))?.last_seq;
-    if (typeof head === "number" && head < snap.SAVES_AT_LEAST) return ws; // too short for one: not asked
+    const row = this.db.selectObject(
+      'select saved, notified_seq from workspaces where id = ?',
+      [ws.id]
+    )!;
+    const head = (this.lastMe?.workspaces as Json[] | undefined)?.find(
+      w => w.id === uuid(ws.id)
+    )?.last_seq;
+    if (typeof head === 'number' && head < snap.SAVES_AT_LEAST) return ws; // too short for one: not asked
     const latest = await this.latestSnapshot(ws);
     if (!latest || latest.seq < snap.SAVES_AT_LEAST) return ws;
     // A viewer's device away since before it replays, so it still hears what happened meanwhile.
-    if (row.notified_seq != null && latest.seq > (row.notified_seq as number)) return ws;
-    const seen: { maker?: snap.Maker } = {};
+    if (row.notified_seq != null && latest.seq > (row.notified_seq as number))
+      return ws;
+    const seen: {maker?: snap.Maker} = {};
     try {
       let shown = 0;
       const progress = (got: number) => {
-        this.downloads.set(ws.hex, { got, size: latest.size });
+        this.downloads.set(ws.hex, {got, size: latest.size});
         if (Date.now() - shown < 250 && got < latest.size) return;
         shown = Date.now();
-        this.emit({ type: "workspace", id: ws.hex });
+        this.emit({type: 'workspace', id: ws.hex});
       };
       const file = await this.fetchSnapshot(ws, latest, seen, progress);
       this.workspaces.delete(ws.hex);
-      await this.storage.restore(`ws-${ws.hex}`, !!row.saved, file, WORKSPACE_SCHEMA);
+      await this.storage.restore(
+        `ws-${ws.hex}`,
+        !!row.saved,
+        file,
+        WORKSPACE_SCHEMA
+      );
       // Its own first one a week on, as if it had made this one (12b).
       this.db.exec({
-        sql: "update workspaces set started_from = ?, started_made_at = ?, started_device = ?, snapshot_at = coalesce(snapshot_at, ?), snapshot_epoch = coalesce(snapshot_epoch, ?) where id = ?",
-        bind: [latest.seq, latest.made_at ?? null, snapshotDevice(latest), Date.now(), latest.epoch, ws.id],
+        sql: 'update workspaces set started_from = ?, started_made_at = ?, started_device = ?, snapshot_at = coalesce(snapshot_at, ?), snapshot_epoch = coalesce(snapshot_epoch, ?) where id = ?',
+        bind: [
+          latest.seq,
+          latest.made_at ?? null,
+          snapshotDevice(latest),
+          Date.now(),
+          latest.epoch,
+          ws.id,
+        ],
       });
       return await this.open(ws.hex);
     } catch (e) {
       if (e instanceof snap.NotUsed) {
-        if (!e.quiet) this.snapshotNote(ws, "bad", latest, seen.maker ?? null, { why: e.message });
+        if (!e.quiet)
+          this.snapshotNote(ws, 'bad', latest, seen.maker ?? null, {
+            why: e.message,
+          });
         return ws;
       }
-      if (e instanceof StopApplying || (e instanceof ApiError && e.code !== "offline" && !e.endsSession)) return ws; // the replay says why, if it's anything
+      if (
+        e instanceof StopApplying ||
+        (e instanceof ApiError && e.code !== 'offline' && !e.endsSession)
+      )
+        return ws; // the replay says why, if it's anything
       throw e;
     } finally {
-      if (this.downloads.delete(ws.hex)) this.emit({ type: "workspace", id: ws.hex });
+      if (this.downloads.delete(ws.hex))
+        this.emit({type: 'workspace', id: ws.hex});
     }
   }
 
   // What the server says of the latest snapshot; null if none, or if asking fails other than offline.
   private async latestSnapshot(ws: Workspace): Promise<snap.Latest | null> {
-    const quietly = (e: unknown) => { if (e instanceof ApiError && e.code !== "offline" && !e.endsSession) return null; throw e; };
-    const latest = (await this.get(`workspaces/${uuid(ws.id)}/snapshots`).then((r) => r.snapshot, quietly)) as snap.Latest | null;
-    return latest && Number.isSafeInteger(latest.seq) && Number.isSafeInteger(latest.epoch) ? latest : null;
+    const quietly = (e: unknown) => {
+      if (e instanceof ApiError && e.code !== 'offline' && !e.endsSession)
+        return null;
+      throw e;
+    };
+    const latest = (await this.get(`workspaces/${uuid(ws.id)}/snapshots`).then(
+      r => r.snapshot,
+      quietly
+    )) as snap.Latest | null;
+    return latest &&
+      Number.isSafeInteger(latest.seq) &&
+      Number.isSafeInteger(latest.epoch)
+      ? latest
+      : null;
   }
 
   // The latest snapshot's file, checked against the control entries before and after downloading (5a). Throws NotUsed;
   // `seen.maker` is set once the maker checks out, for the note.
-  private async fetchSnapshot(ws: Workspace, latest: snap.Latest, seen: { maker?: snap.Maker }, progress: (got: number) => void = () => {}): Promise<Bytes> {
-    const createHash = (this.db.selectValue("select create_hash from workspaces where id = ?", [ws.id]) as Bytes | undefined) ?? null;
-    const { control, keys } = await this.controlEntries(ws);
-    const { at, now } = snap.controlStates(control, ws.id, createHash, latest.seq);
+  private async fetchSnapshot(
+    ws: Workspace,
+    latest: snap.Latest,
+    seen: {maker?: snap.Maker},
+    progress: (got: number) => void = () => {}
+  ): Promise<Bytes> {
+    const createHash =
+      (this.db.selectValue('select create_hash from workspaces where id = ?', [
+        ws.id,
+      ]) as Bytes | undefined) ?? null;
+    const {control, keys} = await this.controlEntries(ws);
+    const {at, now} = snap.controlStates(
+      control,
+      ws.id,
+      createHash,
+      latest.seq
+    );
     const made = (seen.maker = snap.checkMaker(latest, at, now));
     const sealedKey = keys.get(latest.epoch);
-    if (!sealedKey) throw new snap.NotUsed("this member has no key for it", true);
-    const key = openKey(ws.id, latest.epoch, sealedKey, now.keyCommitments.get(latest.epoch)!, this.me());
+    if (!sealedKey)
+      throw new snap.NotUsed('this member has no key for it', true);
+    const key = openKey(
+      ws.id,
+      latest.epoch,
+      sealedKey,
+      now.keyCommitments.get(latest.epoch)!,
+      this.me()
+    );
     progress(0);
-    const sealed = await this.call(() => this.api.download(`workspaces/${uuid(ws.id)}/snapshots/${latest.seq}`, progress));
+    const sealed = await this.call(() =>
+      this.api.download(
+        `workspaces/${uuid(ws.id)}/snapshots/${latest.seq}`,
+        progress
+      )
+    );
     snap.checkSigned(sealed, latest, ws.id, made.signPk);
     const file = snap.open(sealed, key, ws.id, latest.seq, latest.epoch);
     snap.checkFile(this.readSnapshot(file), latest.seq, control, ws.id, now);
@@ -1387,27 +2546,58 @@ export class Engine {
 
   // A snapshot that failed its checks ("bad", Q4) or didn't match the log ("differed", 13): kept for Status, told to
   // every other earner once, and a difference shown until dismissed (4a, round 2).
-  private snapshotNote(ws: Workspace, kind: "bad" | "differed", latest: { seq: number; made_at?: number }, maker: { userId: string; name: string } | null, more: Json, device = ""): void {
-    const data = { ...more, device: device || snapshotDevice(latest as snap.Latest), by: maker?.userId ?? null, name: maker?.name ?? null, madeAt: latest.made_at ?? null };
-    this.db.exec({ sql: "insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at) values (?, ?, ?, ?, ?)", bind: [ws.id, latest.seq, kind, JSON.stringify(data), Date.now()] });
-    if (kind === "differed") this.emit({ type: "workspace", id: ws.hex });
+  private snapshotNote(
+    ws: Workspace,
+    kind: 'bad' | 'differed',
+    latest: {seq: number; made_at?: number},
+    maker: {userId: string; name: string} | null,
+    more: Json,
+    device = ''
+  ): void {
+    const data = {
+      ...more,
+      device: device || snapshotDevice(latest as snap.Latest),
+      by: maker?.userId ?? null,
+      name: maker?.name ?? null,
+      madeAt: latest.made_at ?? null,
+    };
+    this.db.exec({
+      sql: 'insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at) values (?, ?, ?, ?, ?)',
+      bind: [ws.id, latest.seq, kind, JSON.stringify(data), Date.now()],
+    });
+    if (kind === 'differed') this.emit({type: 'workspace', id: ws.hex});
   }
 
   // The log's control entries alone (Q1), and this member's sealed keys.
-  private async controlEntries(ws: Workspace): Promise<{ control: { seq: number; body: Bytes; signature: Bytes }[]; keys: Map<number, Bytes> }> {
-    const control: { seq: number; body: Bytes; signature: Bytes }[] = [];
-    let keys: { epoch: number; sealed: string }[] = [];
+  private async controlEntries(ws: Workspace): Promise<{
+    control: {seq: number; body: Bytes; signature: Bytes}[];
+    keys: Map<number, Bytes>;
+  }> {
+    const control: {seq: number; body: Bytes; signature: Bytes}[] = [];
+    let keys: {epoch: number; sealed: string}[] = [];
     for (let after = 0; ;) {
-      const page = await this.get(`workspaces/${uuid(ws.id)}/log?kind=control&after=${after}`);
+      const page = await this.get(
+        `workspaces/${uuid(ws.id)}/log?kind=control&after=${after}`
+      );
       keys = page.keys;
       for (const e of page.entries as ServerEntry[]) {
-        if (e.kind !== "control" || e.seq <= after) throw new snap.NotUsed("the server sent the control entries out of order");
-        control.push({ seq: e.seq, body: wire.b64d(e.body!), signature: wire.b64d(e.signature) });
+        if (e.kind !== 'control' || e.seq <= after)
+          throw new snap.NotUsed(
+            'the server sent the control entries out of order'
+          );
+        control.push({
+          seq: e.seq,
+          body: wire.b64d(e.body!),
+          signature: wire.b64d(e.signature),
+        });
         after = e.seq;
       }
       if (!page.more || !page.entries.length) break;
     }
-    return { control, keys: new Map(keys.map((k) => [k.epoch, wire.b64d(k.sealed)])) };
+    return {
+      control,
+      keys: new Map(keys.map(k => [k.epoch, wire.b64d(k.sealed)])),
+    };
   }
 
   // What checkFile reads from the opened file. One from a newer app isn't read further.
@@ -1419,13 +2609,24 @@ export class Engine {
       throw new snap.NotUsed("the file inside isn't a saved copy");
     }
     try {
-      const version = Number(db.selectValue("pragma user_version"));
-      if (version > WORKSPACE_SCHEMA.length) throw new snap.NotUsed("it was made by a newer version of the app", true);
+      const version = Number(db.selectValue('pragma user_version'));
+      if (version > WORKSPACE_SCHEMA.length)
+        throw new snap.NotUsed(
+          'it was made by a newer version of the app',
+          true
+        );
       return {
-        ok: db.selectValue("pragma quick_check") === "ok",
-        appliedSeq: Number(db.selectValue("select v from meta where k = 'applied_seq'") ?? 0),
-        control: db.selectObjects("select seq, body, signature from control order by seq") as { seq: number; body: Bytes; signature: Bytes }[],
-        keys: db.selectObjects("select epoch, key from keys") as { epoch: number; key: Bytes }[],
+        ok: db.selectValue('pragma quick_check') === 'ok',
+        appliedSeq: Number(
+          db.selectValue("select v from meta where k = 'applied_seq'") ?? 0
+        ),
+        control: db.selectObjects(
+          'select seq, body, signature from control order by seq'
+        ) as {seq: number; body: Bytes; signature: Bytes}[],
+        keys: db.selectObjects('select epoch, key from keys') as {
+          epoch: number;
+          key: Bytes;
+        }[],
       };
     } catch (e) {
       if (e instanceof snap.NotUsed) throw e;
@@ -1439,26 +2640,52 @@ export class Engine {
   private deviceName(ws: Workspace, deviceHex: string): string | null {
     const d = ws.state.devices.get(deviceHex);
     if (!d) return null;
-    const who = ws.entity("profile", wire.fromHex(d.userId))?.fields.name as string | undefined;
+    const who = ws.entity('profile', wire.fromHex(d.userId))?.fields.name as
+      | string
+      | undefined;
     return who ? `${who}'s ${d.name}` : d.name;
   }
 
   // Every other earner, at once, about each snapshot this device found wrong (Q4 b, 13b); tried again until it goes.
   private async tellSnapshotFaults(ws: Workspace): Promise<void> {
-    for (const r of this.db.selectObjects("select seq, kind, data from snapshot_notes where workspace_id = ? and kind in ('bad', 'differed') and told = 0", [ws.id])) {
+    for (const r of this.db.selectObjects(
+      "select seq, kind, data from snapshot_notes where workspace_id = ? and kind in ('bad', 'differed') and told = 0",
+      [ws.id]
+    )) {
       const d = JSON.parse(r.data as string) as Json;
-      const what: wire.AlertWhat = { workspace: ws.id, type: "snapshot", action: `${r.seq}:${d.madeAt ?? 0}:${r.kind}`, entity: wire.fromHex(d.device) };
-      const to = [...ws.state.members.keys()].filter((id) => id !== this.userHex && rules.isEarner(ws.state, id));
-      if (await this.sendAlerts(ws, to.map((id) => ({ to: wire.fromHex(id), what })))) {
-        this.db.exec({ sql: "update snapshot_notes set told = 1 where workspace_id = ? and seq = ? and kind = ?", bind: [ws.id, r.seq as number, r.kind as string] });
+      const what: wire.AlertWhat = {
+        workspace: ws.id,
+        type: 'snapshot',
+        action: `${r.seq}:${d.madeAt ?? 0}:${r.kind}`,
+        entity: wire.fromHex(d.device),
+      };
+      const to = [...ws.state.members.keys()].filter(
+        id => id !== this.userHex && rules.isEarner(ws.state, id)
+      );
+      if (
+        await this.sendAlerts(
+          ws,
+          to.map(id => ({to: wire.fromHex(id), what}))
+        )
+      ) {
+        this.db.exec({
+          sql: 'update snapshot_notes set told = 1 where workspace_id = ? and seq = ? and kind = ?',
+          bind: [ws.id, r.seq as number, r.kind as string],
+        });
       }
     }
   }
 
   // --- checking a workspace (step 7, PR 2: 6b, 13) ---------------------------------------------------------------
 
-  private checks = new Map<string, { done: number; total: number; stop: boolean }>(); // in progress, for Backups
-  private latestKept = new Map<string, { at: number; latest: snap.Latest | null }>(); // Backups reloads often while checking
+  private checks = new Map<
+    string,
+    {done: number; total: number; stop: boolean}
+  >(); // in progress, for Backups
+  private latestKept = new Map<
+    string,
+    {at: number; latest: snap.Latest | null}
+  >(); // Backups reloads often while checking
 
   // "Check this workspace": the whole log replayed into a second copy, compared with this device's copy and with the
   // latest snapshot brought up to date. A copy that differs gives way to the rebuilt one; a snapshot that differs is
@@ -1475,69 +2702,144 @@ export class Engine {
   private async runCheck(hex: string): Promise<void> {
     await this.sync(hex); // to the log's head
     const ws = await this.ws(hex);
-    if (!rules.writes(ws.state, this.userHex)) throw new Error("Only earners and spenders keep a copy to check");
-    const c = { done: 0, total: ws.appliedSeq, stop: false };
+    if (!rules.writes(ws.state, this.userHex))
+      throw new Error('Only earners and spenders keep a copy to check');
+    const c = {done: 0, total: ws.appliedSeq, stop: false};
     this.checks.set(hex, c);
-    this.emit({ type: "workspace", id: hex });
+    this.emit({type: 'workspace', id: hex});
     try {
-      const rebuilt = await this.replayInto(this.storage.scratch(WORKSPACE_SCHEMA), ws, () => ws.appliedSeq, (done) => {
-        c.done = done;
-        c.total = Math.max(ws.appliedSeq, done);
-        this.emit({ type: "workspace", id: hex });
-      });
+      const rebuilt = await this.replayInto(
+        this.storage.scratch(WORKSPACE_SCHEMA),
+        ws,
+        () => ws.appliedSeq,
+        done => {
+          c.done = done;
+          c.total = Math.max(ws.appliedSeq, done);
+          this.emit({type: 'workspace', id: hex});
+        }
+      );
       if (!rebuilt) return; // stopped
       const latest = await this.latestSnapshot(ws);
       let theirs: Workspace | null = null;
-      const seen: { maker?: snap.Maker } = {};
+      const seen: {maker?: snap.Maker} = {};
       if (latest && latest.seq <= rebuilt.appliedSeq) {
         try {
           const at = rebuilt.appliedSeq;
-          theirs = await this.replayInto(this.storage.scratch(WORKSPACE_SCHEMA, await this.fetchSnapshot(ws, latest, seen)), ws, () => at, () => {});
+          theirs = await this.replayInto(
+            this.storage.scratch(
+              WORKSPACE_SCHEMA,
+              await this.fetchSnapshot(ws, latest, seen)
+            ),
+            ws,
+            () => at,
+            () => {}
+          );
           if (!theirs) return rebuilt.db.close(); // stopped
         } catch (e) {
           if (!(e instanceof snap.NotUsed)) throw e;
-          if (!e.quiet) this.snapshotNote(ws, "bad", latest, seen.maker ?? null, { why: e.message });
+          if (!e.quiet)
+            this.snapshotNote(ws, 'bad', latest, seen.maker ?? null, {
+              why: e.message,
+            });
         }
       }
       // Compared at the same seq: the latest brought up to date, then this device's copy, which may have moved on.
-      const theirsDiffer = !!theirs && theirs.appliedSeq === rebuilt.appliedSeq && digest(theirs.db) !== digest(rebuilt.db);
+      const theirsDiffer =
+        !!theirs &&
+        theirs.appliedSeq === rebuilt.appliedSeq &&
+        digest(theirs.db) !== digest(rebuilt.db);
       theirs?.db.close();
-      while (rebuilt.appliedSeq < ws.appliedSeq) if (!(await this.replayInto(rebuilt.db, ws, () => ws.appliedSeq, () => {}, rebuilt))) return;
+      while (rebuilt.appliedSeq < ws.appliedSeq)
+        if (
+          !(await this.replayInto(
+            rebuilt.db,
+            ws,
+            () => ws.appliedSeq,
+            () => {},
+            rebuilt
+          ))
+        )
+          return;
       const mineDiffers = digest(ws.db) !== digest(rebuilt.db);
-      const row = this.db.selectObject("select saved, started_from, started_made_at, started_device from workspaces where id = ?", [ws.id])!;
+      const row = this.db.selectObject(
+        'select saved, started_from, started_made_at, started_device from workspaces where id = ?',
+        [ws.id]
+      )!;
       const from = row.started_from as number | null;
-      if (theirsDiffer) this.snapshotNote(ws, "differed", latest!, seen.maker ?? null, { replaced: true, mine: mineDiffers && from === latest!.seq });
+      if (theirsDiffer)
+        this.snapshotNote(ws, 'differed', latest!, seen.maker ?? null, {
+          replaced: true,
+          mine: mineDiffers && from === latest!.seq,
+        });
       if (mineDiffers) {
         // Blamed on the snapshot this copy started from, if any; with none, there's no one to tell.
         if (from && !(theirsDiffer && from === latest!.seq)) {
-          const device = (row.started_device as string) ?? "00".repeat(16);
+          const device = (row.started_device as string) ?? '00'.repeat(16);
           const d = ws.state.devices.get(device);
-          this.snapshotNote(ws, "differed", { seq: from, made_at: (row.started_made_at as number) ?? undefined }, d ? { userId: d.userId, name: d.name } : null, { mine: true }, device);
+          this.snapshotNote(
+            ws,
+            'differed',
+            {seq: from, made_at: (row.started_made_at as number) ?? undefined},
+            d ? {userId: d.userId, name: d.name} : null,
+            {mine: true},
+            device
+          );
         } else if (!from) {
-          this.db.exec({ sql: "insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, 0, 'differed', ?, ?, 1)", bind: [ws.id, JSON.stringify({ mine: true, device: "00".repeat(16) }), Date.now()] });
+          this.db.exec({
+            sql: "insert or ignore into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, 0, 'differed', ?, ?, 1)",
+            bind: [
+              ws.id,
+              JSON.stringify({mine: true, device: '00'.repeat(16)}),
+              Date.now(),
+            ],
+          });
         }
         const bytes = this.storage.bytesOf(rebuilt.db);
         rebuilt.db.close();
         this.workspaces.delete(hex);
-        await this.storage.restore(`ws-${hex}`, !!row.saved, bytes, WORKSPACE_SCHEMA);
-        this.db.exec({ sql: "update workspaces set started_from = null, started_made_at = null, started_device = null where id = ?", bind: [ws.id] });
+        await this.storage.restore(
+          `ws-${hex}`,
+          !!row.saved,
+          bytes,
+          WORKSPACE_SCHEMA
+        );
+        this.db.exec({
+          sql: 'update workspaces set started_from = null, started_made_at = null, started_device = null where id = ?',
+          bind: [ws.id],
+        });
         await this.open(hex);
       } else rebuilt.db.close();
-      this.db.exec({ sql: "update workspaces set checked_at = ?, check_result = ? where id = ?", bind: [Date.now(), mineDiffers || theirsDiffer ? "differed" : "matched", ws.id] });
+      this.db.exec({
+        sql: 'update workspaces set checked_at = ?, check_result = ? where id = ?',
+        bind: [
+          Date.now(),
+          mineDiffers || theirsDiffer ? 'differed' : 'matched',
+          ws.id,
+        ],
+      });
       if (mineDiffers) await this.sync(hex); // the rebuilt copy is offered this member's keys
       if (theirsDiffer) await this.makeSnapshot(hex, true).catch(() => {}); // so new devices stop starting from it
       this.latestKept.delete(hex);
       await this.tellSnapshotFaults(await this.open(hex));
     } finally {
       this.checks.delete(hex);
-      this.emit({ type: "workspace", id: hex });
+      this.emit({type: 'workspace', id: hex});
     }
   }
 
   // The log applied to `db` (a fresh copy, or a snapshot's file) up to `until()`, as a Workspace apart from the one this
   // device uses; null if stopped. `onto` carries on with one already made.
-  private async replayInto(db: Db, ws: Workspace, until: () => number, progress: (done: number) => void, onto?: Workspace): Promise<Workspace | null> {
-    const createHash = (this.db.selectValue("select create_hash from workspaces where id = ?", [ws.id]) as Bytes | undefined) ?? null;
+  private async replayInto(
+    db: Db,
+    ws: Workspace,
+    until: () => number,
+    progress: (done: number) => void,
+    onto?: Workspace
+  ): Promise<Workspace | null> {
+    const createHash =
+      (this.db.selectValue('select create_hash from workspaces where id = ?', [
+        ws.id,
+      ]) as Bytes | undefined) ?? null;
     const copy = onto ?? new Workspace(ws.id, db, createHash);
     const me = this.me();
     while (copy.appliedSeq < until()) {
@@ -1545,9 +2847,13 @@ export class Engine {
         copy.db.close();
         return null;
       }
-      const page = await this.get(`workspaces/${uuid(ws.id)}/log?after=${copy.appliedSeq}`);
+      const page = await this.get(
+        `workspaces/${uuid(ws.id)}/log?after=${copy.appliedSeq}`
+      );
       copy.offerKeys(page.keys);
-      const entries = (page.entries as ServerEntry[]).filter((e) => e.seq <= until());
+      const entries = (page.entries as ServerEntry[]).filter(
+        e => e.seq <= until()
+      );
       if (!entries.length) break;
       copy.apply(entries, me);
       progress(copy.appliedSeq);
@@ -1558,27 +2864,63 @@ export class Engine {
   // Once a month on an earner's device, in the background, after a sync, once the log is long enough to have snapshots
   // (6b); the first a month after this device got its copy.
   private checkLater(ws: Workspace): void {
-    if (!rules.isEarner(ws.state, this.userHex) || ws.appliedSeq < snap.SAVES_AT_LEAST || this.checks.has(ws.hex)) return;
-    const at = this.db.selectValue("select checked_at from workspaces where id = ?", [ws.id]) as number | null | undefined;
-    if (at == null) return void this.db.exec({ sql: "update workspaces set checked_at = ? where id = ?", bind: [Date.now(), ws.id] });
+    if (
+      !rules.isEarner(ws.state, this.userHex) ||
+      ws.appliedSeq < snap.SAVES_AT_LEAST ||
+      this.checks.has(ws.hex)
+    )
+      return;
+    const at = this.db.selectValue(
+      'select checked_at from workspaces where id = ?',
+      [ws.id]
+    ) as number | null | undefined;
+    if (at == null)
+      return void this.db.exec({
+        sql: 'update workspaces set checked_at = ? where id = ?',
+        bind: [Date.now(), ws.id],
+      });
     if (Date.now() - at < CHECK_EVERY_MS) return;
-    this.snapshotting = this.snapshotting.then(() => this.checkWorkspace(ws.hex)).catch(() => {});
+    this.snapshotting = this.snapshotting
+      .then(() => this.checkWorkspace(ws.hex))
+      .catch(() => {});
   }
 
   // Backups' Saved copy section (7a): the latest on the server, where this device's copy started, the last check.
   async savedCopy(hex: string): Promise<Json> {
     const ws = await this.open(hex);
     let kept = this.latestKept.get(hex);
-    if (this.online && (!kept || Date.now() - kept.at > 30_000)) this.latestKept.set(hex, (kept = { at: Date.now(), latest: await this.latestSnapshot(ws).catch(() => null) }));
+    if (this.online && (!kept || Date.now() - kept.at > 30_000))
+      this.latestKept.set(
+        hex,
+        (kept = {
+          at: Date.now(),
+          latest: await this.latestSnapshot(ws).catch(() => null),
+        })
+      );
     const latest = kept?.latest ?? null;
-    const row = this.db.selectObject("select started_from, started_made_at, checked_at, check_result from workspaces where id = ?", [ws.id]) ?? {};
+    const row =
+      this.db.selectObject(
+        'select started_from, started_made_at, checked_at, check_result from workspaces where id = ?',
+        [ws.id]
+      ) ?? {};
     const c = this.checks.get(hex);
     return {
-      latest: latest ? { seq: latest.seq, madeAt: latest.made_at ?? null, maker: this.deviceName(ws, snapshotDevice(latest)) } : null,
+      latest: latest
+        ? {
+            seq: latest.seq,
+            madeAt: latest.made_at ?? null,
+            maker: this.deviceName(ws, snapshotDevice(latest)),
+          }
+        : null,
       unknown: !kept, // offline, and not asked yet
-      startedFrom: row.started_from ? { seq: row.started_from, madeAt: row.started_made_at ?? null } : null,
-      checked: rules.writes(ws.state, this.userHex) && row.check_result ? { at: row.checked_at, result: row.check_result } : null,
-      checking: c ? { done: c.done, total: c.total } : null,
+      startedFrom: row.started_from
+        ? {seq: row.started_from, madeAt: row.started_made_at ?? null}
+        : null,
+      checked:
+        rules.writes(ws.state, this.userHex) && row.check_result
+          ? {at: row.checked_at, result: row.check_result}
+          : null,
+      checking: c ? {done: c.done, total: c.total} : null,
       mayCheck: rules.writes(ws.state, this.userHex),
       monthly: rules.isEarner(ws.state, this.userHex),
     };
@@ -1586,96 +2928,214 @@ export class Engine {
 
   // The difference shown at the top of every screen, until dismissed (4a, round 2).
   dismissSnapshotNotice(hex: string): void {
-    this.db.exec({ sql: "update snapshot_notes set dismissed = 1 where workspace_id = ? and kind = 'differed'", bind: [wire.fromHex(hex)] });
-    this.emit({ type: "workspace", id: hex });
+    this.db.exec({
+      sql: "update snapshot_notes set dismissed = 1 where workspace_id = ? and kind = 'differed'",
+      bind: [wire.fromHex(hex)],
+    });
+    this.emit({type: 'workspace', id: hex});
   }
 
   private snapshotNotice(ws: Workspace): Json | null {
-    const r = this.db.selectObject("select seq, data from snapshot_notes where workspace_id = ? and kind = 'differed' and dismissed = 0 order by at desc limit 1", [ws.id]);
+    const r = this.db.selectObject(
+      "select seq, data from snapshot_notes where workspace_id = ? and kind = 'differed' and dismissed = 0 order by at desc limit 1",
+      [ws.id]
+    );
     if (!r) return null;
     const d = JSON.parse(r.data as string) as Json;
-    return { seq: r.seq, madeAt: d.madeAt ?? null, maker: this.deviceName(ws, d.device) ?? d.name ?? null, mine: !!d.mine, replaced: !!d.replaced };
+    return {
+      seq: r.seq,
+      madeAt: d.madeAt ?? null,
+      maker: this.deviceName(ws, d.device) ?? d.name ?? null,
+      mine: !!d.mine,
+      replaced: !!d.replaced,
+    };
   }
 
   // This device's own, after a sync that worked: once a week, or when the epoch has changed since (Q2, 11b, 12b);
   // not before the log holds enough changes for one to be used (4a).
   private snapshotDue(ws: Workspace): boolean {
-    if (this.workspaceStatus(ws.hex) !== "ok" || !rules.writes(ws.state, this.userHex) || ws.appliedSeq < snap.SAVES_AT_LEAST) return false;
-    const r = this.db.selectObject("select snapshot_at, snapshot_epoch from workspaces where id = ?", [ws.id]);
-    return r?.snapshot_at == null || Date.now() - (r.snapshot_at as number) >= snap.EVERY_MS || r.snapshot_epoch !== ws.state.epoch;
+    if (
+      this.workspaceStatus(ws.hex) !== 'ok' ||
+      !rules.writes(ws.state, this.userHex) ||
+      ws.appliedSeq < snap.SAVES_AT_LEAST
+    )
+      return false;
+    const r = this.db.selectObject(
+      'select snapshot_at, snapshot_epoch from workspaces where id = ?',
+      [ws.id]
+    );
+    return (
+      r?.snapshot_at == null ||
+      Date.now() - (r.snapshot_at as number) >= snap.EVERY_MS ||
+      r.snapshot_epoch !== ws.state.epoch
+    );
   }
 
   // In the background, one at a time; a failure waits for the next sync, without a word.
   private snapshotLater(ws: Workspace): void {
     if (this.snapshotQueued.has(ws.hex) || !this.snapshotDue(ws)) return;
     this.snapshotQueued.add(ws.hex);
-    this.snapshotting = this.snapshotting.then(() => this.makeSnapshot(ws.hex)).catch(() => {}).finally(() => this.snapshotQueued.delete(ws.hex));
+    this.snapshotting = this.snapshotting
+      .then(() => this.makeSnapshot(ws.hex))
+      .catch(() => {})
+      .finally(() => this.snapshotQueued.delete(ws.hex));
   }
 
   private async makeSnapshot(hex: string, force = false): Promise<void> {
     const ws = await this.open(hex);
-    if (this.status !== "ready" || (!force && !this.snapshotDue(ws))) return;
+    if (this.status !== 'ready' || (!force && !this.snapshotDue(ws))) return;
     const me = this.me();
-    const { appliedSeq: seq } = ws;
+    const {appliedSeq: seq} = ws;
     const epoch = ws.state.epoch;
     const key = ws.key(epoch, me);
     if (!key) return;
-    const sealed = snap.seal(this.storage.bytesOf(ws.db), key, ws.id, seq, epoch);
-    const done = () => void this.db.exec({ sql: "update workspaces set snapshot_at = ?, snapshot_epoch = ? where id = ?", bind: [Date.now(), epoch, ws.id] });
-    if (sealed.length > snap.MAX_BYTES) { // noted once, tried again in a week (Q3)
-      this.db.exec({ sql: "insert or replace into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, 0, 'too_big', ?, ?, 1)", bind: [ws.id, JSON.stringify({ size: sealed.length, seq }), Date.now()] });
+    const sealed = snap.seal(
+      this.storage.bytesOf(ws.db),
+      key,
+      ws.id,
+      seq,
+      epoch
+    );
+    const done = () =>
+      void this.db.exec({
+        sql: 'update workspaces set snapshot_at = ?, snapshot_epoch = ? where id = ?',
+        bind: [Date.now(), epoch, ws.id],
+      });
+    if (sealed.length > snap.MAX_BYTES) {
+      // noted once, tried again in a week (Q3)
+      this.db.exec({
+        sql: "insert or replace into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, 0, 'too_big', ?, ?, 1)",
+        bind: [ws.id, JSON.stringify({size: sealed.length, seq}), Date.now()],
+      });
       done();
       return;
     }
-    const signature = snap.signature(sealed, me.deviceSignSk, ws.id, seq, epoch);
-    await this.call(() => this.api.upload(`workspaces/${uuid(ws.id)}/snapshots`, sealed, {
-      "X-Ironbank-Seq": String(seq), "X-Ironbank-Epoch": String(epoch), "X-Ironbank-Device": uuid(me.deviceId), "X-Ironbank-Signature": wire.b64e(signature),
-    }));
-    this.db.exec({ sql: "delete from snapshot_notes where workspace_id = ? and kind = 'too_big'", bind: [ws.id] });
+    const signature = snap.signature(
+      sealed,
+      me.deviceSignSk,
+      ws.id,
+      seq,
+      epoch
+    );
+    await this.call(() =>
+      this.api.upload(`workspaces/${uuid(ws.id)}/snapshots`, sealed, {
+        'X-Ironbank-Seq': String(seq),
+        'X-Ironbank-Epoch': String(epoch),
+        'X-Ironbank-Device': uuid(me.deviceId),
+        'X-Ironbank-Signature': wire.b64e(signature),
+      })
+    );
+    this.db.exec({
+      sql: "delete from snapshot_notes where workspace_id = ? and kind = 'too_big'",
+      bind: [ws.id],
+    });
     done();
   }
 
   // Record a change. It's sent with the next sync, so it works offline (protocol.md, Data changes).
-  async write(hex: string, entityType: string, entityId: Bytes, action: "create" | "update" | "delete" | "restore", fields: wire.Fields, sync = true): Promise<void> {
+  async write(
+    hex: string,
+    entityType: string,
+    entityId: Bytes,
+    action: 'create' | 'update' | 'delete' | 'restore',
+    fields: wire.Fields,
+    sync = true
+  ): Promise<void> {
     const ws = await this.ws(hex); // not on a workspace that's gone or can't be verified: the change would never be sent
     this.me(); // unlocked
     this.toOutbox(ws, entityType, entityId, action, fields);
-    this.emit({ type: "workspace", id: hex });
-    if (sync) await this.sync(hex, "after").catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    this.emit({type: 'workspace', id: hex});
+    if (sync)
+      await this.sync(hex, 'after').catch(e => {
+        if (!(e instanceof ApiError && e.code === 'offline')) throw e;
+      });
   }
 
-  private toOutbox(ws: Workspace, entityType: string, entityId: Bytes, action: string, fields: wire.Fields): void {
-    if (!rules.mayWrite(ws.state, this.userHex, entityType, wire.hex(entityId), action)) throw new Refused("your role doesn't allow this", "not_allowed");
-    const problem = contentProblem(ws.hex, entityType, wire.hex(entityId), action, fields, ws.existing(entityType, entityId), RULES_VERSION, ws.context(this.account!.user_id));
-    if (problem) throw new Refused(`that change isn't valid (${problem})`, problem);
-    const row = { change_id: f.newChangeId(), entity_type: entityType, entity_id: entityId, action, payload: wire.encode(fields), seen_seq: ws.appliedSeq, epoch: ws.state.epoch, client_time: Date.now() };
+  private toOutbox(
+    ws: Workspace,
+    entityType: string,
+    entityId: Bytes,
+    action: string,
+    fields: wire.Fields
+  ): void {
+    if (
+      !rules.mayWrite(
+        ws.state,
+        this.userHex,
+        entityType,
+        wire.hex(entityId),
+        action
+      )
+    )
+      throw new Refused("your role doesn't allow this", 'not_allowed');
+    const problem = contentProblem(
+      ws.hex,
+      entityType,
+      wire.hex(entityId),
+      action,
+      fields,
+      ws.existing(entityType, entityId),
+      RULES_VERSION,
+      ws.context(this.account!.user_id)
+    );
+    if (problem)
+      throw new Refused(`that change isn't valid (${problem})`, problem);
+    const row = {
+      change_id: f.newChangeId(),
+      entity_type: entityType,
+      entity_id: entityId,
+      action,
+      payload: wire.encode(fields),
+      seen_seq: ws.appliedSeq,
+      epoch: ws.state.epoch,
+      client_time: Date.now(),
+    };
     this.db.exec({
-      sql: "insert into outbox (workspace_id, change_id, entity_type, entity_id, action, payload, seen_seq, epoch, client_time) values (?, ?, ?, ?, ?, ?, ?, ?, ?)",
-      bind: [ws.id, row.change_id, row.entity_type, row.entity_id, row.action, row.payload, row.seen_seq, row.epoch, row.client_time],
+      sql: 'insert into outbox (workspace_id, change_id, entity_type, entity_id, action, payload, seen_seq, epoch, client_time) values (?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      bind: [
+        ws.id,
+        row.change_id,
+        row.entity_type,
+        row.entity_id,
+        row.action,
+        row.payload,
+        row.seen_seq,
+        row.epoch,
+        row.client_time,
+      ],
     });
-    ws.addUnsent({ id: Number(this.db.selectValue("select last_insert_rowid()")), ...row });
+    ws.addUnsent({
+      id: Number(this.db.selectValue('select last_insert_rowid()')),
+      ...row,
+    });
   }
 
   renameWorkspace(hex: string, name: string): Promise<void> {
-    return this.write(hex, "workspace", wire.fromHex(hex), "update", { name });
+    return this.write(hex, 'workspace', wire.fromHex(hex), 'update', {name});
   }
 
   setDisplayName(hex: string, name: string): Promise<void> {
-    return this.write(hex, "profile", this.account!.user_id, "update", { name });
+    return this.write(hex, 'profile', this.account!.user_id, 'update', {name});
   }
 
   // --- accounts (build.md, Step 2) ---------------------------------------------------------------------------------
   // Everything here needs a connection; only spends and refunds work offline.
 
   private needOnline(): void {
-    if (!this.online) throw new ApiError(0, "offline");
+    if (!this.online) throw new ApiError(0, 'offline');
   }
 
   // A personal workspace has no record of its own until this makes one (it has no name).
   async setMainCurrency(hex: string, currency: string): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
-    await this.write(hex, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", { currency });
+    await this.write(
+      hex,
+      'workspace',
+      ws.id,
+      ws.existing('workspace', ws.id).exists ? 'update' : 'create',
+      {currency}
+    );
   }
 
   // Oldest first. balance is in the currency's smallest unit, signed as held; side says where Books totals it.
@@ -1686,26 +3146,50 @@ export class Engine {
     const kept = this.accountsKept.get(hex);
     if (kept?.key === key && kept.ws === ws) return kept.value; // a workspace opened again counts its versions from 0
     const value = this.workAccounts(ws);
-    this.accountsKept.set(hex, { ws, key, value });
+    this.accountsKept.set(hex, {ws, key, value});
     return value;
   }
 
   private workAccounts(ws: Workspace): Json[] {
     const live = ws.liveEntries();
-    const reconciles = ws.entities("reconcile");
+    const reconciles = ws.entities('reconcile');
     const moved = new Map<string, number>();
-    for (const e of live) for (const [a, n] of effects(e.type, e.fields)) moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
-    const emis = live.filter((e) => e.type === "emi").map((e) => e.fields);
-    return ws.entities("account").map(({ id, fields: a }) => {
-      const side: Side = owes(a.type as string, a.owed === true) ? "owed" : "held";
-      const closedAt = a.closed === true ? (ws.fieldChange("account", id, "closed")?.at ?? null) : null;
+    for (const e of live)
+      for (const [a, n] of effects(e.type, e.fields))
+        moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
+    const emis = live.filter(e => e.type === 'emi').map(e => e.fields);
+    return ws.entities('account').map(({id, fields: a}) => {
+      const side: Side = owes(a.type as string, a.owed === true)
+        ? 'owed'
+        : 'held';
+      const closedAt =
+        a.closed === true
+          ? (ws.fieldChange('account', id, 'closed')?.at ?? null)
+          : null;
       const k = wire.hex(id);
       const r = this.reconciled(ws, id, a.opening as number, live, reconciles);
       return {
-        id: k, ...a, closed: a.closed === true, closedAt, side, balance: (a.opening as number) + (moved.get(k) ?? 0), hasEntries: moved.has(k),
-        balancedOn: r.balancedOn, balancedSeq: r.balancedSeq, changedSince: r.changedSince, corrections: r.corrections,
-        ...(LOAN_TYPES.includes(a.type as string) ? { emiDues: emis.filter((e) => wire.equal(e.loan as Bytes, id) && e.due).map((e) => e.due as string) } : {}),
-        ...(a.type === "card" && a.statement_day !== undefined ? { card: this.cardStatus(ws, id, a, live) } : {}),
+        id: k,
+        ...a,
+        closed: a.closed === true,
+        closedAt,
+        side,
+        balance: (a.opening as number) + (moved.get(k) ?? 0),
+        hasEntries: moved.has(k),
+        balancedOn: r.balancedOn,
+        balancedSeq: r.balancedSeq,
+        changedSince: r.changedSince,
+        corrections: r.corrections,
+        ...(LOAN_TYPES.includes(a.type as string)
+          ? {
+              emiDues: emis
+                .filter(e => wire.equal(e.loan as Bytes, id) && e.due)
+                .map(e => e.due as string),
+            }
+          : {}),
+        ...(a.type === 'card' && a.statement_day !== undefined
+          ? {card: this.cardStatus(ws, id, a, live)}
+          : {}),
       };
     });
   }
@@ -1713,47 +3197,149 @@ export class Engine {
   // A card's latest statement (step 4, part 5), worked out from what's recorded, never stored: what was owed at its day,
   // what's been paid in since (transfers into it), what's left, the minimum typed from it, and when it's due. With its
   // earlier statements, newest first (2b). Before its first statement, only when that is.
-  private cardStatus(ws: Workspace, id: Bytes, a: wire.Fields, live = ws.liveEntries(), today = localDay()): Json {
+  private cardStatus(
+    ws: Workspace,
+    id: Bytes,
+    a: wire.Fields,
+    live = ws.liveEntries(),
+    today = localDay()
+  ): Json {
     const days = a as unknown as CardDays;
     const latest = statementOn(days, today);
-    if (latest < (a.opened as string)) return { next: statementsBetween(days, a.opened as string, statementAfter(days, a.opened as string))[0] };
-    const on = live.flatMap((e) => effects(e.type, e.fields).filter(([x]) => wire.equal(x, id)).map(([, n]) => ({ e, n })));
-    const owedAt = (day: string) => Math.max(0, -((a.opening as number) + on.filter((x) => (x.e.fields.date as string) <= day).reduce((s, x) => s + x.n, 0)));
-    const minimumOf = (day: string) => (ws.entity("statement", f.statementId(id, day))?.fields.minimum as number | undefined) || undefined;
-    const paid = on.filter((x) => x.e.type === "transfer" && x.n > 0 && (x.e.fields.date as string) > latest).reduce((s, x) => s + x.n, 0);
+    if (latest < (a.opened as string))
+      return {
+        next: statementsBetween(
+          days,
+          a.opened as string,
+          statementAfter(days, a.opened as string)
+        )[0],
+      };
+    const on = live.flatMap(e =>
+      effects(e.type, e.fields)
+        .filter(([x]) => wire.equal(x, id))
+        .map(([, n]) => ({e, n}))
+    );
+    const owedAt = (day: string) =>
+      Math.max(
+        0,
+        -(
+          (a.opening as number) +
+          on
+            .filter(x => (x.e.fields.date as string) <= day)
+            .reduce((s, x) => s + x.n, 0)
+        )
+      );
+    const minimumOf = (day: string) =>
+      (ws.entity('statement', f.statementId(id, day))?.fields.minimum as
+        | number
+        | undefined) || undefined;
+    const paid = on
+      .filter(
+        x =>
+          x.e.type === 'transfer' &&
+          x.n > 0 &&
+          (x.e.fields.date as string) > latest
+      )
+      .reduce((s, x) => s + x.n, 0);
     const owed = owedAt(latest);
-    const earlier = statementsBetween(days, a.opened as string, latest).reverse().slice(1, 12)
-      .map((day) => ({ date: day, owed: owedAt(day), minimum: minimumOf(day), due: dueFor(days, day) }));
-    return { statement: latest, owed, paid, left: Math.max(0, owed - paid), minimum: minimumOf(latest), due: dueFor(days, latest), next: statementAfter(days, latest), earlier };
+    const earlier = statementsBetween(days, a.opened as string, latest)
+      .reverse()
+      .slice(1, 12)
+      .map(day => ({
+        date: day,
+        owed: owedAt(day),
+        minimum: minimumOf(day),
+        due: dueFor(days, day),
+      }));
+    return {
+      statement: latest,
+      owed,
+      paid,
+      left: Math.max(0, owed - paid),
+      minimum: minimumOf(latest),
+      due: dueFor(days, latest),
+      next: statementAfter(days, latest),
+      earlier,
+    };
   }
 
   // The minimum due as typed from a statement (2b), one record per card and statement date; 0 for none.
-  async setStatementMinimum(hex: string, accountId: string, date: string, minimum: number): Promise<void> {
+  async setStatementMinimum(
+    hex: string,
+    accountId: string,
+    date: string,
+    minimum: number
+  ): Promise<void> {
     const ws = await this.open(hex);
     const account = wire.fromHex(accountId);
     const id = f.statementId(account, date);
-    if (ws.existing("statement", id).exists) await this.write(hex, "statement", id, "update", { minimum });
-    else await this.write(hex, "statement", id, "create", { account, date, minimum });
+    if (ws.existing('statement', id).exists)
+      await this.write(hex, 'statement', id, 'update', {minimum});
+    else
+      await this.write(hex, 'statement', id, 'create', {
+        account,
+        date,
+        minimum,
+      });
   }
 
   // Where an account stands against the bank (build.md, Step 2: Reconciling), worked out each time, never stored.
   // base: its starting balance plus every entry a reconcile ticked, as they are now, so a later edit shows as a difference.
   // ponytail: reads every reconcile and entry per account; keep a per-account index if workspaces grow large.
-  private reconciled(ws: Workspace, account: Bytes, opening: number, live: { type: string; id: Bytes; fields: wire.Fields }[], reconciles = ws.entities("reconcile")) {
-    const mine = reconciles.filter((r) => wire.equal(r.fields.account as Bytes, account));
-    const ticked = new Set(mine.flatMap((r) => (r.fields.ticked as Bytes[]).map((x) => wire.hex(x))));
-    const on = live.flatMap((e) => effects(e.type, e.fields).filter(([a]) => wire.equal(a, account)).map(([, n]) => ({ e, n })));
-    const base = opening + on.filter((x) => ticked.has(wire.hex(x.e.id))).reduce((sum, x) => sum + x.n, 0);
+  private reconciled(
+    ws: Workspace,
+    account: Bytes,
+    opening: number,
+    live: {type: string; id: Bytes; fields: wire.Fields}[],
+    reconciles = ws.entities('reconcile')
+  ) {
+    const mine = reconciles.filter(r =>
+      wire.equal(r.fields.account as Bytes, account)
+    );
+    const ticked = new Set(
+      mine.flatMap(r => (r.fields.ticked as Bytes[]).map(x => wire.hex(x)))
+    );
+    const on = live.flatMap(e =>
+      effects(e.type, e.fields)
+        .filter(([a]) => wire.equal(a, account))
+        .map(([, n]) => ({e, n}))
+    );
+    const base =
+      opening +
+      on
+        .filter(x => ticked.has(wire.hex(x.e.id)))
+        .reduce((sum, x) => sum + x.n, 0);
     const last = mine.at(-1);
     let changedSince = false;
-    const lastSeq = last ? (ws.creator("reconcile", last.id)?.seq ?? 0) : 0;
+    const lastSeq = last ? (ws.creator('reconcile', last.id)?.seq ?? 0) : 0;
     if (last) {
       // Its numbers no longer add up, or an entry dated before its statement's day was added afterwards.
-      changedSince = base !== last.fields.balance
-        || on.some((x) => !ticked.has(wire.hex(x.e.id)) && (x.e.fields.date as string) < (last.fields.date as string) && (ws.creator(x.e.type, x.e.id)?.seq ?? 0) > lastSeq);
+      changedSince =
+        base !== last.fields.balance ||
+        on.some(
+          x =>
+            !ticked.has(wire.hex(x.e.id)) &&
+            (x.e.fields.date as string) < (last.fields.date as string) &&
+            (ws.creator(x.e.type, x.e.id)?.seq ?? 0) > lastSeq
+        );
     }
-    const corrections = on.filter((x) => x.e.type === "correction").map((x) => ({ id: wire.hex(x.e.id), amount: x.n, date: x.e.fields.date as string, note: (x.e.fields.note as string) ?? "" }));
-    return { base, ticked, on, balancedOn: (last?.fields.date as string) ?? null, balancedSeq: lastSeq, changedSince, corrections };
+    const corrections = on
+      .filter(x => x.e.type === 'correction')
+      .map(x => ({
+        id: wire.hex(x.e.id),
+        amount: x.n,
+        date: x.e.fields.date as string,
+        note: (x.e.fields.note as string) ?? '',
+      }));
+    return {
+      base,
+      ticked,
+      on,
+      balancedOn: (last?.fields.date as string) ?? null,
+      balancedSeq: lastSeq,
+      changedSince,
+      corrections,
+    };
   }
 
   // A reconcile's starting point: the base, since when, the entries not yet ticked (oldest first), the account's
@@ -1761,30 +3347,63 @@ export class Engine {
   async reconcileView(hex: string, accountId: string): Promise<Json> {
     const ws = await this.open(hex);
     const id = wire.fromHex(accountId);
-    const a = ws.entity("account", id);
-    if (!a || a.deleted) throw new Error("no such account");
-    const r = this.reconciled(ws, id, a.fields.opening as number, ws.liveEntries());
-    const entries = r.on.filter((x) => !r.ticked.has(wire.hex(x.e.id))).map((x): Json => ({ ...this.entryJson(ws, x.e.type, x.e.id), moved: x.n }))
+    const a = ws.entity('account', id);
+    if (!a || a.deleted) throw new Error('no such account');
+    const r = this.reconciled(
+      ws,
+      id,
+      a.fields.opening as number,
+      ws.liveEntries()
+    );
+    const entries = r.on
+      .filter(x => !r.ticked.has(wire.hex(x.e.id)))
+      .map((x): Json => ({...this.entryJson(ws, x.e.type, x.e.id), moved: x.n}))
       .sort((p, q) => p.date.localeCompare(q.date) || p.seq - q.seq);
-    const draft = this.db.selectValue("select data from reconcile_drafts where workspace_id = ? and account_id = ?", [ws.id, id]);
+    const draft = this.db.selectValue(
+      'select data from reconcile_drafts where workspace_id = ? and account_id = ?',
+      [ws.id, id]
+    );
     const changed = r.balancedSeq ? this.changedSince(ws, id, r) : [];
-    const names = await this.nameMap(hex, ws, new Set(changed.map((c) => c.by).filter(Boolean)));
-    for (const c of changed) Object.assign(c, { byName: names[c.by]?.name ?? null, byIsUsername: !!names[c.by]?.username });
+    const names = await this.nameMap(
+      hex,
+      ws,
+      new Set(changed.map(c => c.by).filter(Boolean))
+    );
+    for (const c of changed)
+      Object.assign(c, {
+        byName: names[c.by]?.name ?? null,
+        byIsUsername: !!names[c.by]?.username,
+      });
     return {
-      base: r.base, since: r.balancedOn ?? a.fields.opened, first: !r.balancedOn, entries, corrections: r.corrections, draft: draft ? JSON.parse(draft as string) : null,
-      changed, changedTotal: changed.filter((c) => c.change !== "added").reduce((sum, c) => sum + c.now - c.was, 0),
+      base: r.base,
+      since: r.balancedOn ?? a.fields.opened,
+      first: !r.balancedOn,
+      entries,
+      corrections: r.corrections,
+      draft: draft ? JSON.parse(draft as string) : null,
+      changed,
+      changedTotal: changed
+        .filter(c => c.change !== 'added')
+        .reduce((sum, c) => sum + c.now - c.was, 0),
     };
   }
 
   // What changed since the account last balanced, so a reconcile can name it: ticked entries edited or deleted since (by
   // what they add to the account), entries dated before its statement but added afterwards, and the starting balance.
-  private changedSince(ws: Workspace, account: Bytes, r: ReturnType<Engine["reconciled"]>): Json[] {
+  private changedSince(
+    ws: Workspace,
+    account: Bytes,
+    r: ReturnType<Engine['reconciled']>
+  ): Json[] {
     const seq = r.balancedSeq;
-    const on = (type: string, f: wire.Fields) => effects(type, f).filter(([x]) => wire.equal(x, account)).reduce((sum, [, n]) => sum + n, 0);
+    const on = (type: string, f: wire.Fields) =>
+      effects(type, f)
+        .filter(([x]) => wire.equal(x, account))
+        .reduce((sum, [, n]) => sum + n, 0);
     const out: Json[] = [];
     for (const idHex of r.ticked) {
       const id = wire.fromHex(idHex);
-      const type = ENTRY_TYPES.find((t) => ws.entity(t, id));
+      const type = ENTRY_TYPES.find(t => ws.entity(t, id));
       if (!type) continue;
       const then = ws.fieldsAt(type, id, seq);
       const now = ws.entity(type, id)!;
@@ -1792,18 +3411,47 @@ export class Engine {
       const is = now.deleted ? 0 : on(type, now.fields);
       const change = ws.lastChangeAfter(type, id, seq);
       if (was === is || !change) continue;
-      out.push({ ...this.entryJson(ws, type, id), change: now.deleted ? "deleted" : "edited", moved: was || is, was, now: is, by: wire.hex(change.author), at: change.at });
+      out.push({
+        ...this.entryJson(ws, type, id),
+        change: now.deleted ? 'deleted' : 'edited',
+        moved: was || is,
+        was,
+        now: is,
+        by: wire.hex(change.author),
+        at: change.at,
+      });
     }
     for (const x of r.on) {
       const made = ws.creator(x.e.type, x.e.id);
-      if (r.ticked.has(wire.hex(x.e.id)) || !made || made.seq <= seq || (x.e.fields.date as string) >= (r.balancedOn as string)) continue;
-      out.push({ ...this.entryJson(ws, x.e.type, x.e.id), change: "added", moved: x.n, was: 0, now: x.n, by: wire.hex(made.author), at: made.at });
+      if (
+        r.ticked.has(wire.hex(x.e.id)) ||
+        !made ||
+        made.seq <= seq ||
+        (x.e.fields.date as string) >= (r.balancedOn as string)
+      )
+        continue;
+      out.push({
+        ...this.entryJson(ws, x.e.type, x.e.id),
+        change: 'added',
+        moved: x.n,
+        was: 0,
+        now: x.n,
+        by: wire.hex(made.author),
+        at: made.at,
+      });
     }
-    const opening = (s: number) => ws.fieldsAt("account", account, s).fields.opening as number;
-    const nowOpening = ws.entity("account", account)!.fields.opening as number;
+    const opening = (s: number) =>
+      ws.fieldsAt('account', account, s).fields.opening as number;
+    const nowOpening = ws.entity('account', account)!.fields.opening as number;
     if (opening(seq) !== nowOpening) {
-      const c = ws.fieldChange("account", account, "opening"); // set after seq: it differs from then
-      out.push({ change: "opening", was: opening(seq), now: nowOpening, by: c ? wire.hex(c.author) : null, at: c?.at ?? null });
+      const c = ws.fieldChange('account', account, 'opening'); // set after seq: it differs from then
+      out.push({
+        change: 'opening',
+        was: opening(seq),
+        now: nowOpening,
+        by: c ? wire.hex(c.author) : null,
+        at: c?.at ?? null,
+      });
     }
     return out;
   }
@@ -1811,23 +3459,53 @@ export class Engine {
   // Ticks kept on this device until the reconcile balances (null: forget them).
   saveReconcileDraft(hex: string, accountId: string, data: Json | null): void {
     const key = [wire.fromHex(hex), wire.fromHex(accountId)];
-    if (data) this.db.exec({ sql: "insert or replace into reconcile_drafts values (?, ?, ?)", bind: [...key, JSON.stringify(data)] });
-    else this.db.exec({ sql: "delete from reconcile_drafts where workspace_id = ? and account_id = ?", bind: key });
+    if (data)
+      this.db.exec({
+        sql: 'insert or replace into reconcile_drafts values (?, ?, ?)',
+        bind: [...key, JSON.stringify(data)],
+      });
+    else
+      this.db.exec({
+        sql: 'delete from reconcile_drafts where workspace_id = ? and account_id = ?',
+        bind: key,
+      });
   }
 
   // Saved once the two agree: the statement's day, the bank's balance (signed as held) and the entries ticked. Ticks for
   // entries no longer on the account (deleted, or moved off since) are dropped, and it must still balance as things are now.
-  async saveReconcile(hex: string, accountId: string, r: { date: string; balance: number; ticked: string[] }): Promise<void> {
+  async saveReconcile(
+    hex: string,
+    accountId: string,
+    r: {date: string; balance: number; ticked: string[]}
+  ): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
     const id = wire.fromHex(accountId);
-    const a = ws.entity("account", id);
-    if (!a || a.deleted) throw new Error("no such account");
-    const now = this.reconciled(ws, id, a.fields.opening as number, ws.liveEntries());
-    const open = new Map(now.on.filter((x) => !now.ticked.has(wire.hex(x.e.id))).map((x) => [wire.hex(x.e.id), x.n]));
-    const ticked = [...new Set(r.ticked)].filter((t) => open.has(t));
-    if (now.base + ticked.reduce((sum, t) => sum + open.get(t)!, 0) !== r.balance) throw new Error("it doesn't balance any more: look at it again");
-    await this.write(hex, "reconcile", f.newId(), "create", { account: id, date: r.date, balance: r.balance, ticked: ticked.map((x) => wire.fromHex(x)) });
+    const a = ws.entity('account', id);
+    if (!a || a.deleted) throw new Error('no such account');
+    const now = this.reconciled(
+      ws,
+      id,
+      a.fields.opening as number,
+      ws.liveEntries()
+    );
+    const open = new Map(
+      now.on
+        .filter(x => !now.ticked.has(wire.hex(x.e.id)))
+        .map(x => [wire.hex(x.e.id), x.n])
+    );
+    const ticked = [...new Set(r.ticked)].filter(t => open.has(t));
+    if (
+      now.base + ticked.reduce((sum, t) => sum + open.get(t)!, 0) !==
+      r.balance
+    )
+      throw new Error("it doesn't balance any more: look at it again");
+    await this.write(hex, 'reconcile', f.newId(), 'create', {
+      account: id,
+      date: r.date,
+      balance: r.balance,
+      ticked: ticked.map(x => wire.fromHex(x)),
+    });
     this.saveReconcileDraft(hex, accountId, null);
   }
 
@@ -1836,16 +3514,27 @@ export class Engine {
   async addAccount(hex: string, a: wire.Fields): Promise<string> {
     this.needOnline();
     const id = f.newId();
-    await this.write(hex, "account", id, "create", { ...a, minor: minorUnits(a.currency as string) });
+    await this.write(hex, 'account', id, 'create', {
+      ...a,
+      minor: minorUnits(a.currency as string),
+    });
     return wire.hex(id);
   }
 
-  async editAccount(hex: string, id: string, changes: wire.Fields): Promise<void> {
+  async editAccount(
+    hex: string,
+    id: string,
+    changes: wire.Fields
+  ): Promise<void> {
     this.needOnline();
     // A household that can use it sees its name and starting day: those go there first, since Home may refuse the day.
-    const follow = Object.fromEntries(Object.entries(changes).filter(([k]) => k === "name" || k === "opened"));
-    if (hex === this.personalHex() && Object.keys(follow).length) for (const h of await this.sharing(id)) if (h.listed) await this.setShared(h.id, id, follow);
-    return this.write(hex, "account", wire.fromHex(id), "update", changes);
+    const follow = Object.fromEntries(
+      Object.entries(changes).filter(([k]) => k === 'name' || k === 'opened')
+    );
+    if (hex === this.personalHex() && Object.keys(follow).length)
+      for (const h of await this.sharing(id))
+        if (h.listed) await this.setShared(h.id, id, follow);
+    return this.write(hex, 'account', wire.fromHex(id), 'update', changes);
   }
 
   // Only at a zero balance. Every device checks it too (not_zero); asking first gives a plainer error. Closing stops any
@@ -1853,14 +3542,17 @@ export class Engine {
   async closeAccount(hex: string, id: string): Promise<void> {
     this.needOnline();
     const zero = async () => {
-      const a = (await this.accounts(hex)).find((x) => x.id === id);
-      if (!a) throw new Error("no such account");
-      if (a.balance !== 0) throw new Error("only an account at a zero balance can be closed");
+      const a = (await this.accounts(hex)).find(x => x.id === id);
+      if (!a) throw new Error('no such account');
+      if (a.balance !== 0)
+        throw new Error('only an account at a zero balance can be closed');
     };
     await zero();
-    if (hex === this.personalHex()) for (const h of await this.sharing(id)) if (h.uses) await this.setShared(h.id, id, { stopped: true });
+    if (hex === this.personalHex())
+      for (const h of await this.sharing(id))
+        if (h.uses) await this.setShared(h.id, id, {stopped: true});
     await zero(); // a copy written on stopping may have moved it
-    await this.editAccount(hex, id, { closed: true });
+    await this.editAccount(hex, id, {closed: true});
   }
 
   // --- a member's account a household can use (build.md, Step 2; protocol.md, D2) ------------------------------------
@@ -1868,18 +3560,20 @@ export class Engine {
   // and starting day; the owner's devices copy each transfer with it into their personal books.
 
   private personalHex(): string | null {
-    const id = this.db.selectValue("select id from workspaces where kind = 'personal' and status = 'ok'") as Bytes | undefined;
+    const id = this.db.selectValue(
+      "select id from workspaces where kind = 'personal' and status = 'ok'"
+    ) as Bytes | undefined;
     return id ? wire.hex(id) : null;
   }
 
   // How a household names a member's account: "Partner's Savings", or "Your Savings".
   private memberLabel(ws: Workspace, owner: Bytes, name: string): string {
     if (wire.hex(owner) === this.userHex) return `Your ${name}`;
-    return `${(ws.entity("profile", owner)?.fields.name as string) ?? "A member"}'s ${name}`;
+    return `${(ws.entity('profile', owner)?.fields.name as string) ?? 'A member'}'s ${name}`;
   }
 
   private accountName(ws: Workspace, id: Bytes): string | null {
-    const own = ws.entity("account", id)?.fields.name as string | undefined;
+    const own = ws.entity('account', id)?.fields.name as string | undefined;
     if (own !== undefined) return own;
     const m = ws.context().member(id);
     return m ? this.memberLabel(ws, m.owner, m.fields.name as string) : null;
@@ -1889,15 +3583,30 @@ export class Engine {
   async memberAccounts(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
     const live = ws.liveEntries();
-    return ws.entities("profile").flatMap((p) => ((p.fields.accounts ?? []) as wire.Fields[]).map((x) => {
-      const owner = wire.hex(p.id);
-      return {
-        id: wire.hex(x.id as Bytes), name: x.name, label: this.memberLabel(ws, p.id, x.name as string), currency: x.currency, minor: x.minor, opened: x.opened,
-        owner, ownerName: (p.fields.name as string) ?? null, mine: owner === this.userHex, member: true, stopped: x.stopped === true,
-        closed: memberAccountClosed(x, rules.isMember(ws.state, owner)),
-        hasEntries: live.some((e) => effects(e.type, e.fields).some(([a]) => wire.equal(a, x.id as Bytes))),
-      };
-    }));
+    return ws.entities('profile').flatMap(p =>
+      ((p.fields.accounts ?? []) as wire.Fields[]).map(x => {
+        const owner = wire.hex(p.id);
+        return {
+          id: wire.hex(x.id as Bytes),
+          name: x.name,
+          label: this.memberLabel(ws, p.id, x.name as string),
+          currency: x.currency,
+          minor: x.minor,
+          opened: x.opened,
+          owner,
+          ownerName: (p.fields.name as string) ?? null,
+          mine: owner === this.userHex,
+          member: true,
+          stopped: x.stopped === true,
+          closed: memberAccountClosed(x, rules.isMember(ws.state, owner)),
+          hasEntries: live.some(e =>
+            effects(e.type, e.fields).some(([a]) =>
+              wire.equal(a, x.id as Bytes)
+            )
+          ),
+        };
+      })
+    );
   }
 
   // Each household you're in, and whether it lists this personal account (listed), can use it now (uses), and whether
@@ -1905,38 +3614,77 @@ export class Engine {
   async sharing(accountId: string): Promise<Json[]> {
     const id = wire.fromHex(accountId);
     const out = [];
-    for (const r of this.db.selectObjects("select id from workspaces where kind = 'household' and status = 'ok' order by rowid")) {
+    for (const r of this.db.selectObjects(
+      "select id from workspaces where kind = 'household' and status = 'ok' order by rowid"
+    )) {
       const hex = wire.hex(r.id as Bytes);
       const ws = await this.open(hex);
       if (!rules.isMember(ws.state, this.userHex)) continue;
-      const x = ws.profileAccounts(this.account!.user_id).find((y) => wire.equal(y.id as Bytes, id));
-      out.push({ id: hex, name: (ws.record()?.name as string) ?? null, listed: !!x, uses: !!x && x.stopped !== true, waiting: this.failures.has(hex) });
+      const x = ws
+        .profileAccounts(this.account!.user_id)
+        .find(y => wire.equal(y.id as Bytes, id));
+      out.push({
+        id: hex,
+        name: (ws.record()?.name as string) ?? null,
+        listed: !!x,
+        uses: !!x && x.stopped !== true,
+        waiting: this.failures.has(hex),
+      });
     }
     return out;
   }
 
   // Let a household use one of your personal accounts (stopped: false), or stop (true).
-  async shareAccount(homeHex: string, accountId: string, stopped = false): Promise<void> {
+  async shareAccount(
+    homeHex: string,
+    accountId: string,
+    stopped = false
+  ): Promise<void> {
     this.needOnline();
     const personal = this.personalHex();
-    const a = personal ? (await this.open(personal)).entity("account", wire.fromHex(accountId)) : null;
-    if (!a || a.deleted || (a.fields.closed === true && !stopped)) throw new Error("no such account");
-    await this.setShared(homeHex, accountId, { name: a.fields.name, currency: a.fields.currency, minor: a.fields.minor, opened: a.fields.opened, stopped });
+    const a = personal
+      ? (await this.open(personal)).entity('account', wire.fromHex(accountId))
+      : null;
+    if (!a || a.deleted || (a.fields.closed === true && !stopped))
+      throw new Error('no such account');
+    await this.setShared(homeHex, accountId, {
+      name: a.fields.name,
+      currency: a.fields.currency,
+      minor: a.fields.minor,
+      opened: a.fields.opened,
+      stopped,
+    });
   }
 
   // Changes this account's entry on your profile in a household, adding it if it's new. Stopping copies what came before.
-  private async setShared(homeHex: string, accountId: string, changes: wire.Fields): Promise<void> {
+  private async setShared(
+    homeHex: string,
+    accountId: string,
+    changes: wire.Fields
+  ): Promise<void> {
     const home = await this.ws(homeHex);
     await this.pull(home); // the whole list is written back: start from the latest
     const me = this.account!.user_id;
     const id = wire.fromHex(accountId);
-    const profile = home.entity("profile", me);
+    const profile = home.entity('profile', me);
     const items = home.profileAccounts(me).slice();
-    const at = items.findIndex((x) => wire.equal(x.id as Bytes, id));
-    if (at >= 0 && Object.entries(changes).every(([k, v]) => items[at][k] === v)) return;
-    if (at < 0) items.push({ id, ...changes } as wire.Fields);
-    else items[at] = { ...items[at], ...changes };
-    await this.write(homeHex, "profile", me, profile ? "update" : "create", profile ? { accounts: items } : { name: this.account!.username, accounts: items });
+    const at = items.findIndex(x => wire.equal(x.id as Bytes, id));
+    if (
+      at >= 0 &&
+      Object.entries(changes).every(([k, v]) => items[at][k] === v)
+    )
+      return;
+    if (at < 0) items.push({id, ...changes} as wire.Fields);
+    else items[at] = {...items[at], ...changes};
+    await this.write(
+      homeHex,
+      'profile',
+      me,
+      profile ? 'update' : 'create',
+      profile
+        ? {accounts: items}
+        : {name: this.account!.username, accounts: items}
+    );
     if (changes.stopped === true) await this.copyMoves(home);
   }
 
@@ -1952,14 +3700,16 @@ export class Engine {
   // sync tries again.
   private copied = new Map<string, string>(); // per household: both logs' seqs at its last pass that changed nothing
   private async copyEntries(home: Workspace): Promise<void> {
-    const mine = home.profileAccounts(this.account!.user_id).map((x) => x.id as Bytes);
+    const mine = home
+      .profileAccounts(this.account!.user_id)
+      .map(x => x.id as Bytes);
     const personal = this.personalHex();
     if (!mine.length || !personal) return;
     const ps = await this.open(personal);
     const at = `${home.appliedSeq}:${ps.appliedSeq}`; // the copies follow from these two logs alone
     if (this.copied.get(home.hex) === at) return;
     const umk = this.account!.umk!;
-    const where = (home.record()?.name as string) ?? "A household";
+    const where = (home.record()?.name as string) ?? 'A household';
     // Your Home head by what it is, not an id from your keys, which "Report lost" changes (as in copyShares, review A.6).
     const pctx = ps.context();
     const homeHead = (currency: string) => pctx.homeHead(home.id, currency);
@@ -1972,115 +3722,220 @@ export class Engine {
         return m.get(h)!;
       };
     };
-    const currencyOf = once((a) => this.accountCurrency(home, a));
-    const nameOf = once((a) => this.accountName(home, a));
-    const headOf = once((h) => home.entity("head", h)?.fields);
-    const nameBy = once((u) => home.entity("profile", u)?.fields.name as string | undefined);
-    const creators = new Map(MEMBER_ACCOUNT_TYPES.map((t) => [t, home.creators(t)]));
+    const currencyOf = once(a => this.accountCurrency(home, a));
+    const nameOf = once(a => this.accountName(home, a));
+    const headOf = once(h => home.entity('head', h)?.fields);
+    const nameBy = once(
+      u => home.entity('profile', u)?.fields.name as string | undefined
+    );
+    const creators = new Map(
+      MEMBER_ACCOUNT_TYPES.map(t => [t, home.creators(t)])
+    );
     // The copy's id needs the entry's history replayed and two key derivations: only for a copy about to be made.
-    const want = new Map<string, { id: () => Bytes; fields: wire.Fields }>(); // by entry and account: a key replacement (D7) changes the UMK, not the copies
+    const want = new Map<string, {id: () => Bytes; fields: wire.Fields}>(); // by entry and account: a key replacement (D7) changes the UMK, not the copies
     for (const e of home.liveEntries()) {
-      if (e.type !== "transfer" && e.type !== "spend" && e.type !== "refund") continue;
+      if (e.type !== 'transfer' && e.type !== 'spend' && e.type !== 'refund')
+        continue;
       for (const [a, n] of effects(e.type, e.fields)) {
-        if (!mine.some((m) => wire.equal(m, a))) continue;
+        if (!mine.some(m => wire.equal(m, a))) continue;
         const by = creators.get(e.type)!.get(wire.hex(e.id))!.author;
         const byName = nameBy(by);
         const currency = currencyOf(a);
-        const fields: wire.Fields = { account: a, amount: n, date: e.fields.date, household: home.id, entry: e.id, where, recorded_by: by, kind: e.type, ...(byName ? { recorded_by_name: byName } : {}) };
+        const fields: wire.Fields = {
+          account: a,
+          amount: n,
+          date: e.fields.date,
+          household: home.id,
+          entry: e.id,
+          where,
+          recorded_by: by,
+          kind: e.type,
+          ...(byName ? {recorded_by_name: byName} : {}),
+        };
         let head = currency ? homeHead(currency) : null;
         let there = 0; // the household's side, in its own currency, when your Home head is in that one
-        if (e.type === "transfer") {
-          const other = (wire.equal(a, e.fields.from as Bytes) ? e.fields.to : e.fields.from) as Bytes;
-          fields.other = nameOf(other) ?? "An account";
+        if (e.type === 'transfer') {
+          const other = (
+            wire.equal(a, e.fields.from as Bytes) ? e.fields.to : e.fields.from
+          ) as Bytes;
+          fields.other = nameOf(other) ?? 'An account';
           const otherCurrency = currencyOf(other);
-          if (!head && otherCurrency) [head, there] = [homeHead(otherCurrency), wire.equal(other, e.fields.to as Bytes) ? ((e.fields.amount_to as number) || (e.fields.amount as number)) : (e.fields.amount as number)];
+          if (!head && otherCurrency)
+            [head, there] = [
+              homeHead(otherCurrency),
+              wire.equal(other, e.fields.to as Bytes)
+                ? (e.fields.amount_to as number) || (e.fields.amount as number)
+                : (e.fields.amount as number),
+            ];
         } else {
           const h = e.fields.head ? headOf(e.fields.head as Bytes) : undefined; // an import's may have none
-          fields.other = fields.spent_on = (h?.name as string) ?? "A budget head";
-          if (!head && h) [head, there] = [homeHead(h.currency as string), (e.fields.amount_head as number) || 0];
+          fields.other = fields.spent_on =
+            (h?.name as string) ?? 'A budget head';
+          if (!head && h)
+            [head, there] = [
+              homeHead(h.currency as string),
+              (e.fields.amount_head as number) || 0,
+            ];
         }
         if (head) fields.head = head;
         if (head && there) fields.amount_head = there;
-        want.set(`${wire.hex(e.id)}:${wire.hex(a)}`, { id: () => f.copyId(umk, home.id, e.id, this.namedSince(home, e.type, e.id, a)), fields });
+        want.set(`${wire.hex(e.id)}:${wire.hex(a)}`, {
+          id: () =>
+            f.copyId(
+              umk,
+              home.id,
+              e.id,
+              this.namedSince(home, e.type, e.id, a)
+            ),
+          fields,
+        });
       }
     }
     let wrote = false;
     let failed = false;
-    const put = async (id: Bytes, action: "create" | "update" | "delete", fields: wire.Fields) => {
+    const put = async (
+      id: Bytes,
+      action: 'create' | 'update' | 'delete',
+      fields: wire.Fields
+    ) => {
       try {
-        await this.write(personal, "moved", id, action, fields, false);
+        await this.write(personal, 'moved', id, action, fields, false);
         wrote = true;
       } catch {
         failed = true; // stays waiting, e.g. on an account closed since
       }
     };
     // Not twice: copies written but not yet sent wait for their sync.
-    const unsent = new Set(this.db.selectObjects("select entity_id from outbox where workspace_id = ? and entity_type = 'moved'", [ps.id]).map((r) => wire.hex(r.entity_id as Bytes)));
-    for (const c of ps.entities("moved")) {
-      if (!wire.equal(c.fields.household as Bytes, home.id) || unsent.has(wire.hex(c.id))) continue;
+    const unsent = new Set(
+      this.db
+        .selectObjects(
+          "select entity_id from outbox where workspace_id = ? and entity_type = 'moved'",
+          [ps.id]
+        )
+        .map(r => wire.hex(r.entity_id as Bytes))
+    );
+    for (const c of ps.entities('moved')) {
+      if (
+        !wire.equal(c.fields.household as Bytes, home.id) ||
+        unsent.has(wire.hex(c.id))
+      )
+        continue;
       const k = `${wire.hex(c.fields.entry as Bytes)}:${wire.hex(c.fields.account as Bytes)}`;
       const w = want.get(k);
       want.delete(k);
       if (!w) {
-        await put(c.id, "delete", {});
+        await put(c.id, 'delete', {});
         continue;
       }
       // A copy written before version 9 keeps having no kind: it's fixed once written.
-      const diff = Object.fromEntries(Object.entries(w.fields).filter(([n, v]) => !["account", "household", "entry", "kind"].includes(n) && !wire.same(c.fields[n], v)));
+      const diff = Object.fromEntries(
+        Object.entries(w.fields).filter(
+          ([n, v]) =>
+            !['account', 'household', 'entry', 'kind'].includes(n) &&
+            !wire.same(c.fields[n], v)
+        )
+      );
       // A field stays once set: a second amount the copy no longer needs (no Home head, or one in its own currency) goes to 0 (review A.19).
-      if (c.fields.amount_head && !w.fields.amount_head) Object.assign(diff, { amount_head: 0 });
-      if (Object.keys(diff).length) await put(c.id, "update", diff);
+      if (c.fields.amount_head && !w.fields.amount_head)
+        Object.assign(diff, {amount_head: 0});
+      if (Object.keys(diff).length) await put(c.id, 'update', diff);
     }
     for (const w of want.values()) {
       const id = w.id();
-      if (!unsent.has(wire.hex(id)) && !ps.existing("moved", id).exists) await put(id, "create", w.fields);
+      if (!unsent.has(wire.hex(id)) && !ps.existing('moved', id).exists)
+        await put(id, 'create', w.fields);
     }
     if (!wrote && !failed) this.copied.set(home.hex, at);
-    if (wrote) await this.sync(personal).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    if (wrote)
+      await this.sync(personal).catch(e => {
+        if (!(e instanceof ApiError && e.code === 'offline')) throw e;
+      });
   }
 
   // For "paid from your account" (10, 23): which of yours an entry named, as it stood at seq (a delete: just before), by its
   // own name, and its amount on your side.
-  private yourSide(ws: Workspace, type: string, id: Bytes, seq: number): Json | null {
-    const x = ws.fieldsAt(type, id, ws.applied(type, id).some((c) => c.seq === seq && c.action === "delete") ? seq - 1 : seq).fields;
-    for (const k of ["account", "from", "to"]) {
-      const m = x[k] instanceof Uint8Array ? ws.context().member(x[k] as Bytes) : null;
+  private yourSide(
+    ws: Workspace,
+    type: string,
+    id: Bytes,
+    seq: number
+  ): Json | null {
+    const x = ws.fieldsAt(
+      type,
+      id,
+      ws.applied(type, id).some(c => c.seq === seq && c.action === 'delete')
+        ? seq - 1
+        : seq
+    ).fields;
+    for (const k of ['account', 'from', 'to']) {
+      const m =
+        x[k] instanceof Uint8Array ? ws.context().member(x[k] as Bytes) : null;
       if (!m || wire.hex(m.owner) !== this.userHex) continue;
       const amount = sideAmount(x, k);
-      const other = k === "from" ? x.to : k === "to" ? x.from : null;
-      return { id: wire.hex(x[k] as Bytes), side: k, name: m.fields.name, currency: m.fields.currency, minor: m.fields.minor, amount,
-        head: x.head ? ((ws.entity("head", x.head as Bytes)?.fields.name as string) ?? null) : null, other: other ? this.accountName(ws, other as Bytes) : null };
+      const other = k === 'from' ? x.to : k === 'to' ? x.from : null;
+      return {
+        id: wire.hex(x[k] as Bytes),
+        side: k,
+        name: m.fields.name,
+        currency: m.fields.currency,
+        minor: m.fields.minor,
+        amount,
+        head: x.head
+          ? ((ws.entity('head', x.head as Bytes)?.fields.name as string) ??
+            null)
+          : null,
+        other: other ? this.accountName(ws, other as Bytes) : null,
+      };
     }
     return null;
   }
 
   // An account's currency, the household's own or a member's.
   private accountCurrency(ws: Workspace, id: Bytes): string | null {
-    const key = `${ws.typeVersion("account")}|${ws.typeVersion("profile")}`;
+    const key = `${ws.typeVersion('account')}|${ws.typeVersion('profile')}`;
     let c = this.currencyMemo.get(ws);
-    if (c?.key !== key) { // every live account's and member account's currency, once per change to them (review C.4.3)
+    if (c?.key !== key) {
+      // every live account's and member account's currency, once per change to them (review C.4.3)
       const map = new Map<string, string>();
-      for (const a of ws.entities("account")) map.set(wire.hex(a.id), a.fields.currency as string);
-      for (const p of ws.entities("profile")) for (const x of (p.fields.accounts ?? []) as wire.Fields[]) if (!map.has(wire.hex(x.id as Bytes))) map.set(wire.hex(x.id as Bytes), x.currency as string);
-      this.currencyMemo.set(ws, (c = { key, map }));
+      for (const a of ws.entities('account'))
+        map.set(wire.hex(a.id), a.fields.currency as string);
+      for (const p of ws.entities('profile'))
+        for (const x of (p.fields.accounts ?? []) as wire.Fields[])
+          if (!map.has(wire.hex(x.id as Bytes)))
+            map.set(wire.hex(x.id as Bytes), x.currency as string);
+      this.currencyMemo.set(ws, (c = {key, map}));
     }
-    return c.map.get(wire.hex(id)) ?? (ws.entity("account", id)?.fields.currency as string) ?? null; // a deleted one: looked up
+    return (
+      c.map.get(wire.hex(id)) ??
+      (ws.entity('account', id)?.fields.currency as string) ??
+      null
+    ); // a deleted one: looked up
   }
 
   // Each head's first day, from the kept list; a deleted head's looked up (review C.4.3).
   private headFrom(ws: Workspace): (hid: string) => string {
-    const froms = new Map(ws.entities("head").map((h) => [wire.hex(h.id), h.fields.from as string]));
-    return (hid) => froms.get(hid) ?? (ws.entity("head", wire.fromHex(hid))?.fields.from as string);
+    const froms = new Map(
+      ws.entities('head').map(h => [wire.hex(h.id), h.fields.from as string])
+    );
+    return hid =>
+      froms.get(hid) ??
+      (ws.entity('head', wire.fromHex(hid))?.fields.from as string);
   }
 
   // The seq of the change from which a household entry has named this account, replaying its changes.
-  private namedSince(home: Workspace, type: string, entry: Bytes, account: Bytes): number {
+  private namedSince(
+    home: Workspace,
+    type: string,
+    entry: Bytes,
+    account: Bytes
+  ): number {
     let fields: wire.Fields = {};
     let since = 0;
-    const names = (x: wire.Fields) => effects(type, x).some(([a]) => a !== undefined && wire.equal(a, account));
+    const names = (x: wire.Fields) =>
+      effects(type, x).some(([a]) => a !== undefined && wire.equal(a, account));
     for (const c of home.applied(type, entry)) {
       const was = names(fields);
-      fields = { ...fields, ...c.fields };
+      fields = {...fields, ...c.fields};
       if (!was && names(fields)) since = c.seq;
     }
     return since;
@@ -2088,25 +3943,51 @@ export class Engine {
 
   // Each member's share of a household's budget heads, by month and currency, to this month (home.ts). With no ratio, the
   // member who made the household has the lot, until an earner sets one (build.md, Months).
-  private homeShares(home: Workspace, today: string): { shares: ShareMonth[]; day: Day; main: string | null; members: string[] } {
+  private homeShares(
+    home: Workspace,
+    today: string
+  ): {shares: ShareMonth[]; day: Day; main: string | null; members: string[]} {
     const models = this.modelsIn(home);
     const w = this.wsFields(home, models);
     const day = monthDays(w);
     const main = (w.currency as string) ?? null;
     const all = this.allMonths(home, today, false, models);
-    const members = [...home.state.members].filter(([, m]) => m.active).map(([u]) => u);
-    const parts = (x: unknown) => ((x ?? []) as wire.Fields[]).map((p) => ({ member: wire.hex(p.member as Bytes), part: p.part as number }));
-    const heads = this.modelHeads(home, models).filter((h) => h.fields.kind !== HOME_KIND).map(({ id, fields: h }): ShareHead => {
-      const months = all.get(wire.hex(id))!.months.filter((m) => m.state !== "ahead");
-      return {
-        name: h.name as string, currency: h.currency as string, shares: parts(h.shares),
-        reshared: ((h.reshared ?? []) as wire.Fields[]).map((r) => ({ from: r.from as string, shares: parts(r.shares) })),
-        months: months.map((m) => ({ start: m.start, given: m.given })),
-        inMain: h.currency === main ? undefined : (n) => headInMain(h, n),
-      };
-    });
-    const ratio = ((w.ratio ?? []) as wire.Fields[]).map((r) => ({ from: r.from as string, shares: parts(r.shares) }));
-    return { shares: shareMonths(heads, ratio, day, firstMember(home)), day, main, members };
+    const members = [...home.state.members]
+      .filter(([, m]) => m.active)
+      .map(([u]) => u);
+    const parts = (x: unknown) =>
+      ((x ?? []) as wire.Fields[]).map(p => ({
+        member: wire.hex(p.member as Bytes),
+        part: p.part as number,
+      }));
+    const heads = this.modelHeads(home, models)
+      .filter(h => h.fields.kind !== HOME_KIND)
+      .map(({id, fields: h}): ShareHead => {
+        const months = all
+          .get(wire.hex(id))!
+          .months.filter(m => m.state !== 'ahead');
+        return {
+          name: h.name as string,
+          currency: h.currency as string,
+          shares: parts(h.shares),
+          reshared: ((h.reshared ?? []) as wire.Fields[]).map(r => ({
+            from: r.from as string,
+            shares: parts(r.shares),
+          })),
+          months: months.map(m => ({start: m.start, given: m.given})),
+          inMain: h.currency === main ? undefined : n => headInMain(h, n),
+        };
+      });
+    const ratio = ((w.ratio ?? []) as wire.Fields[]).map(r => ({
+      from: r.from as string,
+      shares: parts(r.shares),
+    }));
+    return {
+      shares: shareMonths(heads, ratio, day, firstMember(home)),
+      day,
+      main,
+      members,
+    };
   }
 
   // Your Home head per currency, in a "Households" group, and your share of each month, kept in step with the household
@@ -2122,16 +4003,41 @@ export class Engine {
     const umk = this.account!.umk!;
     const all = this.homeShares(home, today);
     const myMain = ps.record()?.currency as string | undefined;
-    const mine = all.shares.flatMap((m) => {
+    const mine = all.shares.flatMap(m => {
       const s = m.byMember.get(this.userHex);
       // In your main currency too, at Home's rate, when Home's main currency is yours (8b, 19b).
-      const main = m.currency !== myMain && all.main === myMain ? { amount_main: s?.main ?? 0 } : {};
-      return s ? [{ start: m.start, currency: m.currency, amount: s.amount, heads: s.heads, ...main }] : [];
+      const main =
+        m.currency !== myMain && all.main === myMain
+          ? {amount_main: s?.main ?? 0}
+          : {};
+      return s
+        ? [
+            {
+              start: m.start,
+              currency: m.currency,
+              amount: s.amount,
+              heads: s.heads,
+              ...main,
+            },
+          ]
+        : [];
     });
-    const unsent = new Set(this.db.selectObjects("select entity_id from outbox where workspace_id = ?", [ps.id]).map((r) => wire.hex(r.entity_id as Bytes)));
-    const known = (type: string, id: Bytes) => unsent.has(wire.hex(id)) || ps.existing(type, id).exists;
+    const unsent = new Set(
+      this.db
+        .selectObjects('select entity_id from outbox where workspace_id = ?', [
+          ps.id,
+        ])
+        .map(r => wire.hex(r.entity_id as Bytes))
+    );
+    const known = (type: string, id: Bytes) =>
+      unsent.has(wire.hex(id)) || ps.existing(type, id).exists;
     let [wrote, failed] = [false, false];
-    const put = async (type: string, id: Bytes, action: "create" | "update" | "delete", fields: wire.Fields) => {
+    const put = async (
+      type: string,
+      id: Bytes,
+      action: 'create' | 'update' | 'delete',
+      fields: wire.Fields
+    ) => {
       try {
         await this.write(personal, type, id, action, fields, false);
         unsent.add(wire.hex(id));
@@ -2140,19 +4046,24 @@ export class Engine {
         failed = true; // tried again on the next sync
       }
     };
-    const where = (home.record()?.name as string) ?? "A household";
+    const where = (home.record()?.name as string) ?? 'A household';
     // Found by what they are, not by the ids they were made with: "Report lost" (D7) changes the key those come from (review
     // A.6). A derived id names a new one, so each device writes it once; one already used (deleted since) gets a random id.
     const fresh = (type: string, label: string, scope = home.id) => {
       const id = f.homeId(umk, scope, label);
       return known(type, id) ? f.newId() : id;
     };
-    const live = (type: string, id: Bytes) => !!ps.entity(type, id) && !ps.entity(type, id)!.deleted;
+    const live = (type: string, id: Bytes) =>
+      !!ps.entity(type, id) && !ps.entity(type, id)!.deleted;
     const ctx = ps.context();
-    const homeHeads = ps.entities("head").filter((h) => h.fields.kind === HOME_KIND);
-    let group = (homeHeads.map((h) => h.fields.group as Bytes).find((g) => live("group", g)) ?? null) as Bytes | null;
+    const homeHeads = ps
+      .entities('head')
+      .filter(h => h.fields.kind === HOME_KIND);
+    let group = (homeHeads
+      .map(h => h.fields.group as Bytes)
+      .find(g => live('group', g)) ?? null) as Bytes | null;
     const heads = new Map<string, Bytes>();
-    for (const currency of new Set(mine.map((x) => x.currency))) {
+    for (const currency of new Set(mine.map(x => x.currency))) {
       const had = ctx.homeHead(home.id, currency);
       if (had) {
         heads.set(currency, had);
@@ -2164,51 +4075,107 @@ export class Engine {
         continue;
       }
       if (!group) {
-        const g = f.homeId(umk, new Uint8Array(16), "group households");
-        group = unsent.has(wire.hex(g)) || live("group", g) ? g : fresh("group", "group households", new Uint8Array(16));
-        if (!unsent.has(wire.hex(group)) && !live("group", group)) await put("group", group, "create", { name: "Households", colour: "neutral" });
+        const g = f.homeId(umk, new Uint8Array(16), 'group households');
+        group =
+          unsent.has(wire.hex(g)) || live('group', g)
+            ? g
+            : fresh('group', 'group households', new Uint8Array(16));
+        if (!unsent.has(wire.hex(group)) && !live('group', group))
+          await put('group', group, 'create', {
+            name: 'Households',
+            colour: 'neutral',
+          });
       }
-      const id = fresh("head", `head ${currency}`);
+      const id = fresh('head', `head ${currency}`);
       heads.set(currency, id);
-      await put("head", id, "create", {
-        name: where, group, currency, minor: minorUnits(currency), kind: HOME_KIND, household: home.id,
-        from: mine.find((x) => x.currency === currency)!.start,
+      await put('head', id, 'create', {
+        name: where,
+        group,
+        currency,
+        minor: minorUnits(currency),
+        kind: HOME_KIND,
+        household: home.id,
+        from: mine.find(x => x.currency === currency)!.start,
       });
     }
     // Shares by head and month (review A.16): one deleted can be written again, under a new id.
     const key = (head: Bytes, month: string) => `${wire.hex(head)} ${month}`;
     const want = new Map<string, wire.Fields>();
-    for (const { start, currency, ...x } of mine) want.set(key(heads.get(currency)!, start), { head: heads.get(currency)!, month: start, ...x } as wire.Fields);
-    const ours = new Set([...ps.entities("head")].filter((h) => h.fields.kind === HOME_KIND && wire.equal(h.fields.household as Bytes, home.id)).map((h) => wire.hex(h.id)));
-    for (const c of ps.entities("share")) {
-      if (!ours.has(wire.hex(c.fields.head as Bytes)) || unsent.has(wire.hex(c.id))) continue;
+    for (const {start, currency, ...x} of mine)
+      want.set(key(heads.get(currency)!, start), {
+        head: heads.get(currency)!,
+        month: start,
+        ...x,
+      } as wire.Fields);
+    const ours = new Set(
+      [...ps.entities('head')]
+        .filter(
+          h =>
+            h.fields.kind === HOME_KIND &&
+            wire.equal(h.fields.household as Bytes, home.id)
+        )
+        .map(h => wire.hex(h.id))
+    );
+    for (const c of ps.entities('share')) {
+      if (
+        !ours.has(wire.hex(c.fields.head as Bytes)) ||
+        unsent.has(wire.hex(c.id))
+      )
+        continue;
       const k = key(c.fields.head as Bytes, c.fields.month as string);
       const w = want.get(k);
       want.delete(k);
-      if (!w) await put("share", c.id, "delete", {});
+      if (!w) await put('share', c.id, 'delete', {});
       else {
-        const diff = Object.fromEntries(Object.entries(w).filter(([n, v]) => n !== "head" && n !== "month" && !wire.same(c.fields[n], v)));
-        if (c.fields.amount_main !== undefined && w.amount_main === undefined) diff.amount_main = 0; // a field stays once set
-        if (Object.keys(diff).length) await put("share", c.id, "update", diff);
+        const diff = Object.fromEntries(
+          Object.entries(w).filter(
+            ([n, v]) =>
+              n !== 'head' && n !== 'month' && !wire.same(c.fields[n], v)
+          )
+        );
+        if (c.fields.amount_main !== undefined && w.amount_main === undefined)
+          diff.amount_main = 0; // a field stays once set
+        if (Object.keys(diff).length) await put('share', c.id, 'update', diff);
       }
     }
-    const pending = new Set(this.db.selectObjects("select entity_id, payload from outbox where workspace_id = ? and entity_type = 'share'", [ps.id])
-      .map((r) => { const p = wire.decode(r.payload as Bytes); return p.head ? key(p.head as Bytes, p.month as string) : ""; }));
+    const pending = new Set(
+      this.db
+        .selectObjects(
+          "select entity_id, payload from outbox where workspace_id = ? and entity_type = 'share'",
+          [ps.id]
+        )
+        .map(r => {
+          const p = wire.decode(r.payload as Bytes);
+          return p.head ? key(p.head as Bytes, p.month as string) : '';
+        })
+    );
     const currencyOf = new Map([...heads].map(([c, h]) => [wire.hex(h), c]));
-    for (const [k, w] of want) if (!pending.has(k)) await put("share", fresh("share", `share ${w.month} ${currencyOf.get(k.slice(0, 32))}`), "create", w);
+    for (const [k, w] of want)
+      if (!pending.has(k))
+        await put(
+          'share',
+          fresh('share', `share ${w.month} ${currencyOf.get(k.slice(0, 32))}`),
+          'create',
+          w
+        );
     if (!wrote && !failed) this.shared.set(home.hex, at);
-    if (wrote) await this.sync(personal).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    if (wrote)
+      await this.sync(personal).catch(e => {
+        if (!(e instanceof ApiError && e.code === 'offline')) throw e;
+      });
   }
 
   reopenAccount(hex: string, id: string): Promise<void> {
-    return this.editAccount(hex, id, { closed: false });
+    return this.editAccount(hex, id, {closed: false});
   }
 
   // Only while it has no entries (has_entries). Any household using it stops first, as on closing.
   async deleteAccount(hex: string, id: string): Promise<void> {
     this.needOnline();
-    if (hex === this.personalHex()) for (const h of await this.sharing(id)) if (h.uses) await this.setShared(h.id, id, { stopped: true });
-    return this.write(hex, "account", wire.fromHex(id), "delete", {});
+    if (hex === this.personalHex())
+      for (const h of await this.sharing(id))
+        if (h.uses) await this.setShared(h.id, id, {stopped: true});
+    return this.write(hex, 'account', wire.fromHex(id), 'delete', {});
   }
 
   // --- entries: transfers, income, corrections, spends and refunds ------------------------------------------------
@@ -2217,35 +4184,60 @@ export class Engine {
   // A spend or refund: account, head, amount (in the account's units), amount_head (in the head's, when they differ), date, note.
   // Ids come and go as hex. Only spends and refunds work offline.
 
-  async addEntry(hex: string, type: string, fields: wire.Fields): Promise<string> {
+  async addEntry(
+    hex: string,
+    type: string,
+    fields: wire.Fields
+  ): Promise<string> {
     if (!OFFLINE.includes(type)) this.needOnline();
     const id = f.newId();
     const ws = await this.ws(hex);
-    await this.write(hex, entryType(type), id, "create", this.withMain(ws, type, idsIn(fields)));
+    await this.write(
+      hex,
+      entryType(type),
+      id,
+      'create',
+      this.withMain(ws, type, idsIn(fields))
+    );
     return wire.hex(id);
   }
 
-  async editEntry(hex: string, type: string, id: string, changes: wire.Fields): Promise<void> {
+  async editEntry(
+    hex: string,
+    type: string,
+    id: string,
+    changes: wire.Fields
+  ): Promise<void> {
     if (!OFFLINE.includes(type)) this.needOnline();
     const ws = await this.ws(hex);
     const was = ws.entity(entryType(type), wire.fromHex(id))?.fields ?? null;
-    return this.write(hex, entryType(type), wire.fromHex(id), "update", this.withMain(ws, type, idsIn(changes), was));
+    return this.write(
+      hex,
+      entryType(type),
+      wire.fromHex(id),
+      'update',
+      this.withMain(ws, type, idsIn(changes), was)
+    );
   }
 
   deleteEntry(hex: string, type: string, id: string): Promise<void> {
     if (!OFFLINE.includes(type)) this.needOnline();
-    return this.write(hex, entryType(type), wire.fromHex(id), "delete", {});
+    return this.write(hex, entryType(type), wire.fromHex(id), 'delete', {});
   }
 
   // "This was an EMI" (10a): the EMI is recorded first, then the transfer deleted, so there's never a moment with neither.
   // If the delete fails, the EMI stays and the transfer's page offers to delete it again.
-  async emiFromTransfer(hex: string, transferId: string, fields: wire.Fields): Promise<{ id: string; deleted: boolean }> {
-    const id = await this.addEntry(hex, "emi", fields);
+  async emiFromTransfer(
+    hex: string,
+    transferId: string,
+    fields: wire.Fields
+  ): Promise<{id: string; deleted: boolean}> {
+    const id = await this.addEntry(hex, 'emi', fields);
     try {
-      await this.deleteEntry(hex, "transfer", transferId);
-      return { id, deleted: true };
+      await this.deleteEntry(hex, 'transfer', transferId);
+      return {id, deleted: true};
     } catch {
-      return { id, deleted: false };
+      return {id, deleted: false};
     }
   }
 
@@ -2254,80 +4246,183 @@ export class Engine {
   // any device whose member may add that kind (16a). A rule that asks first queues a `due` record instead (5a).
 
   // A new rule, and the entry it starts with. EMI rules ask first and follow the loan's schedule (7b).
-  async addRule(hex: string, r: { kind: string; entry: wire.Fields; every?: number; unit?: string; last_day?: boolean; weekends: string; ask: boolean; first: wire.Fields; follows?: string }): Promise<string> {
+  async addRule(
+    hex: string,
+    r: {
+      kind: string;
+      entry: wire.Fields;
+      every?: number;
+      unit?: string;
+      last_day?: boolean;
+      weekends: string;
+      ask: boolean;
+      first: wire.Fields;
+      follows?: string;
+    }
+  ): Promise<string> {
     this.needOnline();
     const ws = await this.ws(hex);
     const id = f.newId();
-    const start = r.kind === "emi" ? (r.first.due as string) : (r.first.date as string);
+    const start =
+      r.kind === 'emi' ? (r.first.due as string) : (r.first.date as string);
     const rule: wire.Fields = {
-      kind: r.kind, entry: this.withMain(ws, r.kind, idsIn(r.entry)), start, weekends: r.weekends, ask: r.kind === "emi" || r.ask, tz: zone(),
-      ...(r.kind === "emi" ? {} : { every: r.every!, unit: r.unit!, ...(r.last_day ? { last_day: true } : {}) }),
-      ...(r.follows ? { follows: wire.fromHex(r.follows) } : {}),
+      kind: r.kind,
+      entry: this.withMain(ws, r.kind, idsIn(r.entry)),
+      start,
+      weekends: r.weekends,
+      ask: r.kind === 'emi' || r.ask,
+      tz: zone(),
+      ...(r.kind === 'emi'
+        ? {}
+        : {
+            every: r.every!,
+            unit: r.unit!,
+            ...(r.last_day ? {last_day: true} : {}),
+          }),
+      ...(r.follows ? {follows: wire.fromHex(r.follows)} : {}),
     };
-    this.toOutbox(ws, "rule", id, "create", rule);
-    this.toOutbox(ws, entryType(r.kind), f.occurrenceId(id, start, "entry"), "create", { ...this.withMain(ws, r.kind, idsIn(r.first)), rule: id, rule_due: start });
-    await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    this.toOutbox(ws, 'rule', id, 'create', rule);
+    this.toOutbox(
+      ws,
+      entryType(r.kind),
+      f.occurrenceId(id, start, 'entry'),
+      'create',
+      {...this.withMain(ws, r.kind, idsIn(r.first)), rule: id, rule_due: start}
+    );
+    await this.sync(hex).catch(e => {
+      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
+    });
     return wire.hex(id);
   }
 
   // Changed from now on (answer 1): this rule ends before `from`, and a new one starts there, pointing back to it.
-  async changeRule(hex: string, id: string, from: string, c: { entry?: wire.Fields; every?: number; unit?: string; last_day?: boolean; weekends?: string; ask?: boolean }): Promise<string> {
+  async changeRule(
+    hex: string,
+    id: string,
+    from: string,
+    c: {
+      entry?: wire.Fields;
+      every?: number;
+      unit?: string;
+      last_day?: boolean;
+      weekends?: string;
+      ask?: boolean;
+    }
+  ): Promise<string> {
     this.needOnline();
     const ws = await this.ws(hex);
-    const old = ws.entity("rule", wire.fromHex(id))?.fields;
-    if (!old) throw new Refused("that rule is gone", "no_rule");
+    const old = ws.entity('rule', wire.fromHex(id))?.fields;
+    if (!old) throw new Refused('that rule is gone', 'no_rule');
     const nid = f.newId();
     const unit = c.unit ?? (old.unit as string | undefined);
-    const lastDay = (c.last_day ?? old.last_day === true) && monthEnd(from) === from; // only from a month's end (review A.23)
+    const lastDay =
+      (c.last_day ?? old.last_day === true) && monthEnd(from) === from; // only from a month's end (review A.23)
     const rule: wire.Fields = {
-      kind: old.kind, entry: this.withMain(ws, old.kind as string, c.entry ? idsIn(c.entry) : (old.entry as wire.Fields)), // review A.12
-      start: from, weekends: c.weekends ?? old.weekends, ask: old.kind === "emi" || (c.ask ?? old.ask === true), tz: zone(),
+      kind: old.kind,
+      entry: this.withMain(
+        ws,
+        old.kind as string,
+        c.entry ? idsIn(c.entry) : (old.entry as wire.Fields)
+      ), // review A.12
+      start: from,
+      weekends: c.weekends ?? old.weekends,
+      ask: old.kind === 'emi' || (c.ask ?? old.ask === true),
+      tz: zone(),
       follows: wire.fromHex(id),
-      ...(old.kind === "emi" ? {} : { every: c.every ?? old.every, unit: unit!, ...(lastDay && (unit === "m" || unit === "y") ? { last_day: true } : {}) }),
+      ...(old.kind === 'emi'
+        ? {}
+        : {
+            every: c.every ?? old.every,
+            unit: unit!,
+            ...(lastDay && (unit === 'm' || unit === 'y')
+              ? {last_day: true}
+              : {}),
+          }),
     };
-    if (!old.ends || (old.ends as string) > from) this.toOutbox(ws, "rule", wire.fromHex(id), "update", { ends: from });
-    this.toOutbox(ws, "rule", nid, "create", rule);
-    await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    if (!old.ends || (old.ends as string) > from)
+      this.toOutbox(ws, 'rule', wire.fromHex(id), 'update', {ends: from});
+    this.toOutbox(ws, 'rule', nid, 'create', rule);
+    await this.sync(hex).catch(e => {
+      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
+    });
     return wire.hex(nid);
   }
 
   // One date only (4a): skipped, or with other amounts, day or note; null puts it back as the rule has it.
-  async ruleOnce(hex: string, id: string, due: string, change: { skip: true } | { fields: wire.Fields } | null): Promise<void> {
+  async ruleOnce(
+    hex: string,
+    id: string,
+    due: string,
+    change: {skip: true} | {fields: wire.Fields} | null
+  ): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
-    const r = ws.entity("rule", wire.fromHex(id))?.fields;
-    if (!r) throw new Refused("that rule is gone", "no_rule");
-    const once = ((r.once ?? []) as wire.Fields[]).filter((o) => o.due !== due);
-    if (change) once.push({ due, ...("skip" in change ? { skip: true } : { fields: this.withMain(ws, r.kind as string, change.fields, r.entry as wire.Fields) }) }); // review A.12
+    const r = ws.entity('rule', wire.fromHex(id))?.fields;
+    if (!r) throw new Refused('that rule is gone', 'no_rule');
+    const once = ((r.once ?? []) as wire.Fields[]).filter(o => o.due !== due);
+    if (change)
+      once.push({
+        due,
+        ...('skip' in change
+          ? {skip: true}
+          : {
+              fields: this.withMain(
+                ws,
+                r.kind as string,
+                change.fields,
+                r.entry as wire.Fields
+              ),
+            }),
+      }); // review A.12
     once.sort((a, b) => (a.due as string).localeCompare(b.due as string));
-    await this.write(hex, "rule", wire.fromHex(id), "update", { once });
+    await this.write(hex, 'rule', wire.fromHex(id), 'update', {once});
   }
 
   // Stopped from a day on: nothing on or after it posts; entries already made stay.
   async stopRule(hex: string, id: string, from = localDay()): Promise<void> {
     this.needOnline();
-    const start = (await this.open(hex)).entity("rule", wire.fromHex(id))?.fields.start as string | undefined;
-    await this.write(hex, "rule", wire.fromHex(id), "update", { ends: start && start > from ? start : from }); // one not started yet: none at all
+    const start = (await this.open(hex)).entity('rule', wire.fromHex(id))
+      ?.fields.start as string | undefined;
+    await this.write(hex, 'rule', wire.fromHex(id), 'update', {
+      ends: start && start > from ? start : from,
+    }); // one not started yet: none at all
   }
 
   deleteRule(hex: string, id: string): Promise<void> {
     this.needOnline();
-    return this.write(hex, "rule", wire.fromHex(id), "delete", {});
+    return this.write(hex, 'rule', wire.fromHex(id), 'delete', {});
   }
 
   // A waiting occurrence (5a): confirmed with what it would post, or what the person changed first.
-  async confirmDue(hex: string, dueId: string, fields: wire.Fields): Promise<void> {
+  async confirmDue(
+    hex: string,
+    dueId: string,
+    fields: wire.Fields
+  ): Promise<void> {
     const ws = await this.open(hex);
-    const d = ws.entity("due", wire.fromHex(dueId))?.fields;
-    const r = d && ws.entity("rule", d.rule as Bytes)?.fields;
-    if (!d || !r) throw new Refused("that's gone", "no_rule");
+    const d = ws.entity('due', wire.fromHex(dueId))?.fields;
+    const r = d && ws.entity('rule', d.rule as Bytes)?.fields;
+    if (!d || !r) throw new Refused("that's gone", 'no_rule');
     const due = d.rule_due as string;
-    const extra: wire.Fields = r.kind === "emi" ? { due } : {};
-    await this.write(hex, entryType(r.kind as string), f.occurrenceId(d.rule as Bytes, due, "entry"), "create", { ...this.withMain(ws, r.kind as string, idsIn(fields)), ...extra, rule: d.rule, rule_due: due }); // review A.12
+    const extra: wire.Fields = r.kind === 'emi' ? {due} : {};
+    await this.write(
+      hex,
+      entryType(r.kind as string),
+      f.occurrenceId(d.rule as Bytes, due, 'entry'),
+      'create',
+      {
+        ...this.withMain(ws, r.kind as string, idsIn(fields)),
+        ...extra,
+        rule: d.rule,
+        rule_due: due,
+      }
+    ); // review A.12
   }
 
   skipDue(hex: string, dueId: string): Promise<void> {
-    return this.write(hex, "due", wire.fromHex(dueId), "update", { skipped: true });
+    return this.write(hex, 'due', wire.fromHex(dueId), 'update', {
+      skipped: true,
+    });
   }
 
   // What a rule posts and its loan: repeat.ts's, which the content rules use too (review A.4).
@@ -2336,23 +4431,50 @@ export class Engine {
   }
 
   private ruleLoan(ws: Workspace, r: wire.Fields): Loan | null {
-    return ruleLoan(r, (id) => ws.entity("account", id));
+    return ruleLoan(r, id => ws.entity('account', id));
   }
 
   // Each date's state, from `from` to `to`: made (its entry, or its waiting record, exists), skipped, or still to come.
-  private ruleDates(ws: Workspace, id: Bytes, r: wire.Fields, from: string, to: string): { due: string; day: string; state: "made" | "waiting" | "skipped" | "next"; entry: string | null }[] {
+  private ruleDates(
+    ws: Workspace,
+    id: Bytes,
+    r: wire.Fields,
+    from: string,
+    to: string
+  ): {
+    due: string;
+    day: string;
+    state: 'made' | 'waiting' | 'skipped' | 'next';
+    entry: string | null;
+  }[] {
     const loan = this.ruleLoan(ws, r);
-    if (r.kind === "emi" && !loan) return [];
+    if (r.kind === 'emi' && !loan) return [];
     const type = entryType(r.kind as string);
-    return dates(r as never, from, to, loan).map((due) => {
-      const eid = f.occurrenceId(id, due, "entry");
+    return dates(r as never, from, to, loan).map(due => {
+      const eid = f.occurrenceId(id, due, 'entry');
       const once = onceFor(r, due);
-      const day = ((once?.fields as wire.Fields | undefined)?.date as string) ?? shift(due, r.weekends as never);
-      if (ws.existing(type, eid).exists || (loan && ws.context().emiFor((r.entry as wire.Fields).loan as Bytes, due))) return { due, day, state: "made" as const, entry: wire.hex(eid) };
-      if (once?.skip) return { due, day, state: "skipped" as const, entry: null };
-      const d = r.ask === true ? ws.entity("due", f.occurrenceId(id, due, "due")) : null;
-      if (d) return { due, day, state: d.fields.skipped ? ("skipped" as const) : ("waiting" as const), entry: null };
-      return { due, day, state: "next" as const, entry: null };
+      const day =
+        ((once?.fields as wire.Fields | undefined)?.date as string) ??
+        shift(due, r.weekends as never);
+      if (
+        ws.existing(type, eid).exists ||
+        (loan &&
+          ws.context().emiFor((r.entry as wire.Fields).loan as Bytes, due))
+      )
+        return {due, day, state: 'made' as const, entry: wire.hex(eid)};
+      if (once?.skip) return {due, day, state: 'skipped' as const, entry: null};
+      const d =
+        r.ask === true
+          ? ws.entity('due', f.occurrenceId(id, due, 'due'))
+          : null;
+      if (d)
+        return {
+          due,
+          day,
+          state: d.fields.skipped ? ('skipped' as const) : ('waiting' as const),
+          entry: null,
+        };
+      return {due, day, state: 'next' as const, entry: null};
     });
   }
 
@@ -2360,75 +4482,172 @@ export class Engine {
   // what's stale where this member may. A date gone by with nothing made is written now if it still can be, or else
   // stops its rule, saying why (8b). Failures here never hold up the sync.
   private async topUpRules(ws: Workspace): Promise<void> {
-    if (!this.online || !ws.entities("rule").length) return;
+    if (!this.online || !ws.entities('rule').length) return;
     const me = this.me();
     const now = Date.now();
     // In UTC, so devices in different time zones agree on the last day queued (review A.19).
-    const horizon = new Date(now + QUEUE_DAYS * 86_400_000).toISOString().slice(0, 10);
-    const back = new Date(now - QUEUE_DAYS * 86_400_000).toISOString().slice(0, 10);
-    let queued: { entity: string; seen: number; change: Bytes; author: string; release: number }[];
+    const horizon = new Date(now + QUEUE_DAYS * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    const back = new Date(now - QUEUE_DAYS * 86_400_000)
+      .toISOString()
+      .slice(0, 10);
+    let queued: {
+      entity: string;
+      seen: number;
+      change: Bytes;
+      author: string;
+      release: number;
+    }[];
     try {
-      const list = (await this.get(`workspaces/${uuid(ws.id)}/queue/list`)) as { items: { release_at: number; change_id: string; entity_id: string; author: string; seen_seq: number }[] };
-      queued = list.items.map((x) => ({ entity: wire.hex(wire.b64d(x.entity_id)), seen: x.seen_seq, change: wire.b64d(x.change_id), author: wire.hex(wire.b64d(x.author)), release: x.release_at }));
+      const list = (await this.get(`workspaces/${uuid(ws.id)}/queue/list`)) as {
+        items: {
+          release_at: number;
+          change_id: string;
+          entity_id: string;
+          author: string;
+          seen_seq: number;
+        }[];
+      };
+      queued = list.items.map(x => ({
+        entity: wire.hex(wire.b64d(x.entity_id)),
+        seen: x.seen_seq,
+        change: wire.b64d(x.change_id),
+        author: wire.hex(wire.b64d(x.author)),
+        release: x.release_at,
+      }));
     } catch (e) {
       if (e instanceof ApiError && !e.endsSession) return;
       throw e;
     }
     const byEntity = new Map<string, typeof queued>(); // not a scan of the queue per date (review C.4.1)
-    for (const q of queued) byEntity.set(q.entity, [...(byEntity.get(q.entity) ?? []), q]);
-    const fresh: { p: Pending; at: number; alerts: Bytes[] }[] = [];
+    for (const q of queued)
+      byEntity.set(q.entity, [...(byEntity.get(q.entity) ?? []), q]);
+    const fresh: {p: Pending; at: number; alerts: Bytes[]}[] = [];
     const keep = new Set<string>(); // queued copies still as their rule makes them
     const earner = rules.isEarner(ws.state, this.userHex);
     let wrote = false;
-    for (const { id, fields: r } of ws.entities("rule")) {
-      if (!rules.may(ws.state, this.userHex, entryType(r.kind as string), "create")) continue;
-      const lastSeq = ws.applied("rule", id).at(-1)?.seq ?? 0;
+    for (const {id, fields: r} of ws.entities('rule')) {
+      if (
+        !rules.may(
+          ws.state,
+          this.userHex,
+          entryType(r.kind as string),
+          'create'
+        )
+      )
+        continue;
+      const lastSeq = ws.applied('rule', id).at(-1)?.seq ?? 0;
       const from = (r.start as string) > back ? (r.start as string) : back;
       for (const d of this.ruleDates(ws, id, r, from, horizon)) {
-        if (d.state !== "next") continue;
+        if (d.state !== 'next') continue;
         const ask = r.ask === true;
-        const type = ask ? "due" : entryType(r.kind as string);
-        const eid = f.occurrenceId(id, d.due, ask ? "due" : "entry");
-        const fields: wire.Fields = ask ? { rule: id, rule_due: d.due } : { ...this.ruleEntry(r, d.due), rule: id, rule_due: d.due };
+        const type = ask ? 'due' : entryType(r.kind as string);
+        const eid = f.occurrenceId(id, d.due, ask ? 'due' : 'entry');
+        const fields: wire.Fields = ask
+          ? {rule: id, rule_due: d.due}
+          : {...this.ruleEntry(r, d.due), rule: id, rule_due: d.due};
         const at = releaseAt(d.day, r.tz as string);
         // A copy still listed 2 hours past its release won't be released: it's withdrawn, and written here (review A.18).
-        const good = (byEntity.get(wire.hex(eid)) ?? []).find((q) => q.seen >= lastSeq && q.release >= now - 2 * 3_600_000);
+        const good = (byEntity.get(wire.hex(eid)) ?? []).find(
+          q => q.seen >= lastSeq && q.release >= now - 2 * 3_600_000
+        );
         if (good) {
           keep.add(wire.hex(good.change));
           continue;
         }
-        const problem = contentProblem(ws.hex, type, wire.hex(eid), "create", fields, ws.existing(type, eid), RULES_VERSION, ws.context(me.userId));
-        if (at < now - 2 * 3_600_000) { // gone by, and not made
-          if (!problem) this.toOutbox(ws, type, eid, "create", fields);
-          else this.toOutbox(ws, "rule", id, "update", { ends: d.due, failed: { due: d.due, code: problem } });
+        const problem = contentProblem(
+          ws.hex,
+          type,
+          wire.hex(eid),
+          'create',
+          fields,
+          ws.existing(type, eid),
+          RULES_VERSION,
+          ws.context(me.userId)
+        );
+        if (at < now - 2 * 3_600_000) {
+          // gone by, and not made
+          if (!problem) this.toOutbox(ws, type, eid, 'create', fields);
+          else
+            this.toOutbox(ws, 'rule', id, 'update', {
+              ends: d.due,
+              failed: {due: d.due, code: problem},
+            });
           wrote = true;
           if (problem) break;
           continue;
         }
         if (problem) continue; // it may be valid by its day (an account opened later, say); if not, it stops the rule then
-        const p: Pending = { id: 0, change_id: f.newChangeId(), entity_type: type, entity_id: eid, action: "create", payload: wire.encode(fields), seen_seq: ws.appliedSeq, epoch: ws.state.epoch, client_time: now };
-        fresh.push({ p, at, alerts: ask ? [] : this.queuedAlerts(ws, type, fields) });
+        const p: Pending = {
+          id: 0,
+          change_id: f.newChangeId(),
+          entity_type: type,
+          entity_id: eid,
+          action: 'create',
+          payload: wire.encode(fields),
+          seen_seq: ws.appliedSeq,
+          epoch: ws.state.epoch,
+          client_time: now,
+        };
+        fresh.push({
+          p,
+          at,
+          alerts: ask ? [] : this.queuedAlerts(ws, type, fields),
+        });
       }
     }
     // The rest are stale (a rule changed, skipped, stopped or deleted since), or doubles: withdrawn where this member may.
-    const stale = queued.filter((q) => !keep.has(wire.hex(q.change)) && (earner || q.author === this.userHex)).map((q) => q.change);
+    const stale = queued
+      .filter(
+        q =>
+          !keep.has(wire.hex(q.change)) && (earner || q.author === this.userHex)
+      )
+      .map(q => q.change);
     if (stale.length) {
-      await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, { change_ids: stale.map(uuid) }).catch(() => {}); // their alerts go with them
+      await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, {
+        change_ids: stale.map(uuid),
+      }).catch(() => {}); // their alerts go with them
     }
     for (let i = 0; i < fresh.length; i += 100) {
       const batch = fresh.slice(i, i + 100);
       try {
-        await this.post(`workspaces/${uuid(ws.id)}/queue`, { items: batch.map((x) => ({ entry: ws.change(me, x.p, null), release_at: x.at })) });
+        await this.post(`workspaces/${uuid(ws.id)}/queue`, {
+          items: batch.map(x => ({
+            entry: ws.change(me, x.p, null),
+            release_at: x.at,
+          })),
+        });
       } catch (e) {
         if (e instanceof ApiError && !e.endsSession) break; // full (too_many_queued), or refused: the next sync tries again
         throw e;
       }
       const failed: Bytes[] = [];
       for (const x of batch) {
-        if (x.alerts.length && !(await this.sendAlerts(ws, x.alerts.map((to) => ({ to, what: { workspace: ws.id, type: x.p.entity_type, action: "create", entity: x.p.entity_id } })), x.at, x.p.change_id))) failed.push(x.p.change_id);
+        if (
+          x.alerts.length &&
+          !(await this.sendAlerts(
+            ws,
+            x.alerts.map(to => ({
+              to,
+              what: {
+                workspace: ws.id,
+                type: x.p.entity_type,
+                action: 'create',
+                entity: x.p.entity_id,
+              },
+            })),
+            x.at,
+            x.p.change_id
+          ))
+        )
+          failed.push(x.p.change_id);
       }
-      if (failed.length) { // withdrawn, so the next sync queues them again with their alerts (review A.25)
-        await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, { change_ids: failed.map(uuid) }).catch(() => {});
+      if (failed.length) {
+        // withdrawn, so the next sync queues them again with their alerts (review A.25)
+        await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, {
+          change_ids: failed.map(uuid),
+        }).catch(() => {});
         break;
       }
     }
@@ -2437,12 +4656,14 @@ export class Engine {
 
   // Who an occurrence will alert on its day (9a): the owners of members' accounts it uses, other than you.
   private queuedAlerts(ws: Workspace, type: string, x: wire.Fields): Bytes[] {
-    if (ws.state.kind !== "household" || !MEMBER_ACCOUNT_TYPES.includes(type)) return [];
+    if (ws.state.kind !== 'household' || !MEMBER_ACCOUNT_TYPES.includes(type))
+      return [];
     const ctx = ws.context();
     const owners = new Set<string>();
-    for (const a of type === "transfer" ? [x.from, x.to] : [x.account]) {
+    for (const a of type === 'transfer' ? [x.from, x.to] : [x.account]) {
       const m = ctx.member(a as Bytes);
-      if (m && wire.hex(m.owner) !== this.userHex) owners.add(wire.hex(m.owner));
+      if (m && wire.hex(m.owner) !== this.userHex)
+        owners.add(wire.hex(m.owner));
     }
     return [...owners].map(wire.fromHex);
   }
@@ -2450,48 +4671,143 @@ export class Engine {
   // Repeating (More): each rule that nothing carries on from, with its next date, newest first.
   async repeating(hex: string, today = localDay()): Promise<Json> {
     const ws = await this.open(hex);
-    const all = ws.entities("rule");
-    const followed = new Set(all.filter((r) => r.fields.follows).map((r) => wire.hex(r.fields.follows as Bytes)));
-    const list = all.filter((r) => !followed.has(wire.hex(r.id))).map(({ id, fields: r }) => {
-      // A month ahead first, the rest only if nothing's next in it: a daily rule needn't work out 400 dates (review C.4.10).
-      const within = (days: number) => this.ruleDates(ws, id, r, today, localDay(new Date(Date.now() + days * 86_400_000))).find((d) => d.state !== "made" && d.state !== "skipped");
-      const next = within(35) ?? within(400);
-      return { ...this.ruleSummary(ws, id, r), next: next?.day ?? null };
-    });
-    return { rules: list.sort((a, b) => ((a.next ?? "~") as string).localeCompare((b.next ?? "~") as string)), may: rules.may(ws.state, this.userHex, "rule", "create") };
+    const all = ws.entities('rule');
+    const followed = new Set(
+      all
+        .filter(r => r.fields.follows)
+        .map(r => wire.hex(r.fields.follows as Bytes))
+    );
+    const list = all
+      .filter(r => !followed.has(wire.hex(r.id)))
+      .map(({id, fields: r}) => {
+        // A month ahead first, the rest only if nothing's next in it: a daily rule needn't work out 400 dates (review C.4.10).
+        const within = (days: number) =>
+          this.ruleDates(
+            ws,
+            id,
+            r,
+            today,
+            localDay(new Date(Date.now() + days * 86_400_000))
+          ).find(d => d.state !== 'made' && d.state !== 'skipped');
+        const next = within(35) ?? within(400);
+        return {...this.ruleSummary(ws, id, r), next: next?.day ?? null};
+      });
+    return {
+      rules: list.sort((a, b) =>
+        ((a.next ?? '~') as string).localeCompare((b.next ?? '~') as string)
+      ),
+      may: rules.may(ws.state, this.userHex, 'rule', 'create'),
+    };
   }
 
   private ruleSummary(ws: Workspace, id: Bytes, r: wire.Fields): Json {
     const e = r.entry as wire.Fields;
-    const acct = (a: unknown) => (a instanceof Uint8Array ? this.accountName(ws, a) : null);
-    const head = e.head instanceof Uint8Array ? (ws.entity("head", e.head)?.fields.name as string) ?? null : null;
-    const account = ws.entity("account", (e.account ?? e.from ?? e.loan) as Bytes)?.fields;
+    const acct = (a: unknown) =>
+      a instanceof Uint8Array ? this.accountName(ws, a) : null;
+    const head =
+      e.head instanceof Uint8Array
+        ? ((ws.entity('head', e.head)?.fields.name as string) ?? null)
+        : null;
+    const account = ws.entity(
+      'account',
+      (e.account ?? e.from ?? e.loan) as Bytes
+    )?.fields;
     return {
-      id: wire.hex(id), kind: r.kind, every: r.every ?? null, unit: r.unit ?? null, last_day: r.last_day === true, weekends: r.weekends, ask: r.ask === true, start: r.start,
-      ends: r.ends ?? null, failed: r.failed ?? null, note: e.note ?? null, head, account: acct(e.account ?? e.from), to: acct(e.to), loan: acct(e.loan),
-      amount: e.amount ?? null, currency: account?.currency ?? null, minor: account?.minor ?? null, entry: idsOut(e),
+      id: wire.hex(id),
+      kind: r.kind,
+      every: r.every ?? null,
+      unit: r.unit ?? null,
+      last_day: r.last_day === true,
+      weekends: r.weekends,
+      ask: r.ask === true,
+      start: r.start,
+      ends: r.ends ?? null,
+      failed: r.failed ?? null,
+      note: e.note ?? null,
+      head,
+      account: acct(e.account ?? e.from),
+      to: acct(e.to),
+      loan: acct(e.loan),
+      amount: e.amount ?? null,
+      currency: account?.currency ?? null,
+      minor: account?.minor ?? null,
+      entry: idsOut(e),
     };
   }
 
   // A rule's page: the rule, what's coming (each to change or skip), what it made, and the rules before it.
-  async rulePage(hex: string, id: string, today = localDay()): Promise<Json | null> {
+  async rulePage(
+    hex: string,
+    id: string,
+    today = localDay()
+  ): Promise<Json | null> {
     const ws = await this.open(hex);
     const rid = wire.fromHex(id);
-    const rec = ws.entity("rule", rid);
+    const rec = ws.entity('rule', rid);
     if (!rec) return null;
     const r = rec.fields;
     const chain: Bytes[] = [rid];
-    for (let p = r.follows as Bytes | undefined; p && chain.length < 100; p = ws.entity("rule", p)?.fields.follows as Bytes | undefined) chain.push(p);
-    const coming = rec.deleted ? [] : this.ruleDates(ws, rid, r, today, localDay(new Date(Date.now() + QUEUE_DAYS * 86_400_000))).filter((d) => d.state !== "made")
-      .map((d) => ({ ...d, entry: idsOut(this.ruleEntry(r, d.due)), once: !!onceFor(r, d.due) }));
-    const made = ws.liveEntries().filter((e) => e.fields.rule instanceof Uint8Array && chain.some((c) => wire.equal(c, e.fields.rule as Bytes)))
-      .sort((a, b) => (b.fields.date as string).localeCompare(a.fields.date as string)).slice(0, 24)
-      .map((e) => ({ id: wire.hex(e.id), type: e.type, date: e.fields.date, amount: e.fields.amount }));
-    const creator = ws.creator("rule", rid);
+    for (
+      let p = r.follows as Bytes | undefined;
+      p && chain.length < 100;
+      p = ws.entity('rule', p)?.fields.follows as Bytes | undefined
+    )
+      chain.push(p);
+    const coming = rec.deleted
+      ? []
+      : this.ruleDates(
+          ws,
+          rid,
+          r,
+          today,
+          localDay(new Date(Date.now() + QUEUE_DAYS * 86_400_000))
+        )
+          .filter(d => d.state !== 'made')
+          .map(d => ({
+            ...d,
+            entry: idsOut(this.ruleEntry(r, d.due)),
+            once: !!onceFor(r, d.due),
+          }));
+    const made = ws
+      .liveEntries()
+      .filter(
+        e =>
+          e.fields.rule instanceof Uint8Array &&
+          chain.some(c => wire.equal(c, e.fields.rule as Bytes))
+      )
+      .sort((a, b) =>
+        (b.fields.date as string).localeCompare(a.fields.date as string)
+      )
+      .slice(0, 24)
+      .map(e => ({
+        id: wire.hex(e.id),
+        type: e.type,
+        date: e.fields.date,
+        amount: e.fields.amount,
+      }));
+    const creator = ws.creator('rule', rid);
     return {
-      ...this.ruleSummary(ws, rid, r), deleted: rec.deleted, coming, made, by: creator ? ((ws.entity("profile", creator.author)?.fields.name as string) ?? "A member") : null,
-      before: chain.slice(1).map((c) => ({ id: wire.hex(c), start: ws.entity("rule", c)?.fields.start ?? null })),
-      may: !rec.deleted && rules.may(ws.state, this.userHex, entryType(r.kind as string), "create"), today,
+      ...this.ruleSummary(ws, rid, r),
+      deleted: rec.deleted,
+      coming,
+      made,
+      by: creator
+        ? ((ws.entity('profile', creator.author)?.fields.name as string) ??
+          'A member')
+        : null,
+      before: chain.slice(1).map(c => ({
+        id: wire.hex(c),
+        start: ws.entity('rule', c)?.fields.start ?? null,
+      })),
+      may:
+        !rec.deleted &&
+        rules.may(
+          ws.state,
+          this.userHex,
+          entryType(r.kind as string),
+          'create'
+        ),
+      today,
     };
   }
 
@@ -2503,17 +4819,54 @@ export class Engine {
     for (const e of ws.liveEntries()) {
       if (!(e.fields.rule instanceof Uint8Array)) continue;
       const k = wire.hex(e.fields.rule);
-      if (!latest.has(k) || (latest.get(k)!.date as string) < (e.fields.date as string)) latest.set(k, e.fields);
+      if (
+        !latest.has(k) ||
+        (latest.get(k)!.date as string) < (e.fields.date as string)
+      )
+        latest.set(k, e.fields);
     }
-    return ws.entities("due").filter((d) => !d.fields.skipped).flatMap(({ id, fields: d }) => {
-      const r = ws.entity("rule", d.rule as Bytes);
-      const due = d.rule_due as string;
-      if (!r || r.deleted || ws.existing(entryType(r.fields.kind as string), f.occurrenceId(d.rule as Bytes, due, "entry")).exists) return [];
-      if (r.fields.kind === "emi" && ws.context().emiFor((r.fields.entry as wire.Fields).loan as Bytes, due)) return [];
-      const last = latest.get(wire.hex(d.rule as Bytes));
-      return [{ id: wire.hex(id), due, rule: this.ruleSummary(ws, d.rule as Bytes, r.fields), entry: idsOut({ ...this.ruleEntry(r.fields, due), ...(last?.amount !== undefined ? { amount: last.amount } : {}) }),
-        may: rules.may(ws.state, this.userHex, entryType(r.fields.kind as string), "create") }];
-    }).sort((a, b) => (a.due as string).localeCompare(b.due as string));
+    return ws
+      .entities('due')
+      .filter(d => !d.fields.skipped)
+      .flatMap(({id, fields: d}) => {
+        const r = ws.entity('rule', d.rule as Bytes);
+        const due = d.rule_due as string;
+        if (
+          !r ||
+          r.deleted ||
+          ws.existing(
+            entryType(r.fields.kind as string),
+            f.occurrenceId(d.rule as Bytes, due, 'entry')
+          ).exists
+        )
+          return [];
+        if (
+          r.fields.kind === 'emi' &&
+          ws
+            .context()
+            .emiFor((r.fields.entry as wire.Fields).loan as Bytes, due)
+        )
+          return [];
+        const last = latest.get(wire.hex(d.rule as Bytes));
+        return [
+          {
+            id: wire.hex(id),
+            due,
+            rule: this.ruleSummary(ws, d.rule as Bytes, r.fields),
+            entry: idsOut({
+              ...this.ruleEntry(r.fields, due),
+              ...(last?.amount !== undefined ? {amount: last.amount} : {}),
+            }),
+            may: rules.may(
+              ws.state,
+              this.userHex,
+              entryType(r.fields.kind as string),
+              'create'
+            ),
+          },
+        ];
+      })
+      .sort((a, b) => (a.due as string).localeCompare(b.due as string));
   }
 
   // --- reminders (build.md, Step 4, PR 4) ---------------------------------------------------------------------------
@@ -2521,78 +4874,176 @@ export class Engine {
   // words, so the device that opens one writes them from its copy, as things stand then (3a).
 
   // Your time and the kinds you've turned off, kept on your personal workspace's record (4a), the same on every device.
-  async reminderPrefs(): Promise<{ at: string; off: string[] }> {
+  async reminderPrefs(): Promise<{at: string; off: string[]}> {
     const ps = this.personalHex();
     const w = ps ? (await this.open(ps)).record() : undefined;
-    return { at: (w?.remind_at as string) ?? REMIND_AT, off: ((w?.remind_off ?? []) as string[]) };
+    return {
+      at: (w?.remind_at as string) ?? REMIND_AT,
+      off: (w?.remind_off ?? []) as string[],
+    };
   }
 
-  async setReminderPrefs(p: { at?: string; off?: string[] }): Promise<void> {
+  async setReminderPrefs(p: {at?: string; off?: string[]}): Promise<void> {
     const ps = this.personalHex();
-    if (!ps) throw new Error("no personal workspace");
+    if (!ps) throw new Error('no personal workspace');
     const ws = await this.open(ps);
-    const fields: wire.Fields = { ...(p.at ? { remind_at: p.at } : {}), ...(p.off ? { remind_off: p.off } : {}) };
-    await this.write(ps, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", fields);
+    const fields: wire.Fields = {
+      ...(p.at ? {remind_at: p.at} : {}),
+      ...(p.off ? {remind_off: p.off} : {}),
+    };
+    await this.write(
+      ps,
+      'workspace',
+      ws.id,
+      ws.existing('workspace', ws.id).exists ? 'update' : 'create',
+      fields
+    );
   }
 
   // What reminders you should get from this workspace in the next 60 days: what waits for a yes on its day; the day
   // before each entry that posts by itself; an EMI no rule pays, 3 days before and on the day (6a: in Home, earners).
-  private wantedReminders(ws: Workspace, prefs: { at: string; off: string[]; exportRemind?: wire.Fields[] }, now = Date.now()): { id: string; sendAt: number; data: Json }[] {
+  private wantedReminders(
+    ws: Workspace,
+    prefs: {at: string; off: string[]; exportRemind?: wire.Fields[]},
+    now = Date.now()
+  ): {id: string; sendAt: number; data: Json}[] {
     const today = localDay(new Date(now));
     const horizon = localDay(new Date(now + QUEUE_DAYS * 86_400_000));
-    const home = ws.state.kind === "household";
-    const out: { id: string; sendAt: number; data: Json }[] = [];
-    const add = (kind: string, entity: Bytes, due: string, day: string, when: string) => {
+    const home = ws.state.kind === 'household';
+    const out: {id: string; sendAt: number; data: Json}[] = [];
+    const add = (
+      kind: string,
+      entity: Bytes,
+      due: string,
+      day: string,
+      when: string
+    ) => {
       if (prefs.off.includes(kind) || due < today) return;
       const at = localTime(day, prefs.at);
-      const id = uuid(sodium.crypto_generichash(16, wire.concat(ws.id, entity, new TextEncoder().encode(`${kind}:${due}:${when}`)), null));
-      out.push({ id, sendAt: Math.max(at, now), data: { kind, ref: wire.hex(entity), due, when } }); // past its time: at once (7b)
+      const id = uuid(
+        sodium.crypto_generichash(
+          16,
+          wire.concat(
+            ws.id,
+            entity,
+            new TextEncoder().encode(`${kind}:${due}:${when}`)
+          ),
+          null
+        )
+      );
+      out.push({
+        id,
+        sendAt: Math.max(at, now),
+        data: {kind, ref: wire.hex(entity), due, when},
+      }); // past its time: at once (7b)
     };
-    const creators = ws.creators("rule");
-    for (const { id, fields: r } of ws.entities("rule")) {
-      if (home && (wire.hex(creators.get(wire.hex(id))?.author ?? new Uint8Array()) !== this.userHex || !rules.isMember(ws.state, this.userHex))) continue; // 18a
+    const creators = ws.creators('rule');
+    for (const {id, fields: r} of ws.entities('rule')) {
+      if (
+        home &&
+        (wire.hex(creators.get(wire.hex(id))?.author ?? new Uint8Array()) !==
+          this.userHex ||
+          !rules.isMember(ws.state, this.userHex))
+      )
+        continue; // 18a
       for (const d of this.ruleDates(ws, id, r, today, horizon)) {
-        if (d.state === "made" || d.state === "skipped") continue;
-        if (r.ask === true) add("waiting", id, d.due, d.day, "day");
-        else add("day_before", id, d.due, prevDay(d.day), "before");
+        if (d.state === 'made' || d.state === 'skipped') continue;
+        if (r.ask === true) add('waiting', id, d.due, d.day, 'day');
+        else add('day_before', id, d.due, prevDay(d.day), 'before');
       }
     }
     if (!home || rules.isEarner(ws.state, this.userHex)) {
-      const paidByRule = ws.entities("rule").filter((r) => r.fields.kind === "emi"); // an ended rule still pays before its end (review A.26)
-      for (const { id, fields: a } of ws.entities("account")) {
-        if (!LOAN_TYPES.includes(a.type as string) || a.closed === true || !(a.terms as unknown[] | undefined)?.length) continue;
+      const paidByRule = ws
+        .entities('rule')
+        .filter(r => r.fields.kind === 'emi'); // an ended rule still pays before its end (review A.26)
+      for (const {id, fields: a} of ws.entities('account')) {
+        if (
+          !LOAN_TYPES.includes(a.type as string) ||
+          a.closed === true ||
+          !(a.terms as unknown[] | undefined)?.length
+        )
+          continue;
         const ctx = ws.context();
         for (const row of plan(a as unknown as Loan)) {
-          if (row.date < today || row.date > horizon || ctx.emiFor(id, row.date)) continue;
-          if (paidByRule.some((r) => wire.equal((r.fields.entry as wire.Fields).loan as Bytes, id) && row.date >= (r.fields.start as string) && (!r.fields.ends || row.date < (r.fields.ends as string)))) continue;
-          add("emi", id, row.date, addDays(row.date, -3), "before");
-          add("emi", id, row.date, row.date, "day");
+          if (
+            row.date < today ||
+            row.date > horizon ||
+            ctx.emiFor(id, row.date)
+          )
+            continue;
+          if (
+            paidByRule.some(
+              r =>
+                wire.equal((r.fields.entry as wire.Fields).loan as Bytes, id) &&
+                row.date >= (r.fields.start as string) &&
+                (!r.fields.ends || row.date < (r.fields.ends as string))
+            )
+          )
+            continue;
+          add('emi', id, row.date, addDays(row.date, -3), 'before');
+          add('emi', id, row.date, row.date, 'day');
         }
       }
     }
     // The month's export (12a, 8a): on each month's first day at your time, to its earners (you, in your personal one),
     // unless it's off for this workspace or done; a snooze sends it at its time instead, until the next month comes.
-    const mine = ((prefs.exportRemind ?? []) as wire.Fields[]).find((x) => wire.equal(x.workspace as Bytes, ws.id));
-    if (this.exportReminded(ws, mine?.off === true || prefs.off.includes("export"))) {
+    const mine = ((prefs.exportRemind ?? []) as wire.Fields[]).find(x =>
+      wire.equal(x.workspace as Bytes, ws.id)
+    );
+    if (
+      this.exportReminded(
+        ws,
+        mine?.off === true || prefs.off.includes('export')
+      )
+    ) {
       const day = monthDays(ws.record());
       const done = (start: string) => exportedSince(ws, start);
       const cur = monthStart(today, day);
       const until = mine?.until as number | undefined;
-      if (until && until > now && localDay(new Date(until)) < nextStart(cur, day) && !done(cur)) {
-        const id = uuid(sodium.crypto_generichash(16, wire.concat(ws.id, new TextEncoder().encode(`export:${cur}:${until}`)), null));
-        out.push({ id, sendAt: until, data: { kind: "export", ref: wire.hex(ws.id), due: cur, when: `snooze:${until}` } });
+      if (
+        until &&
+        until > now &&
+        localDay(new Date(until)) < nextStart(cur, day) &&
+        !done(cur)
+      ) {
+        const id = uuid(
+          sodium.crypto_generichash(
+            16,
+            wire.concat(
+              ws.id,
+              new TextEncoder().encode(`export:${cur}:${until}`)
+            ),
+            null
+          )
+        );
+        out.push({
+          id,
+          sendAt: until,
+          data: {
+            kind: 'export',
+            ref: wire.hex(ws.id),
+            due: cur,
+            when: `snooze:${until}`,
+          },
+        });
       }
-      for (let s = nextStart(cur, day); s <= horizon; s = nextStart(s, day)) if (!done(s)) add("export", ws.id, s, s, "day");
+      for (let s = nextStart(cur, day); s <= horizon; s = nextStart(s, day))
+        if (!done(s)) add('export', ws.id, s, s, 'day');
     }
     // A card's statement, until paid, 3 days before and on its due day: in Home, to whoever may pay it (5b).
-    if (!home || rules.may(ws.state, this.userHex, "transfer", "create")) {
+    if (!home || rules.may(ws.state, this.userHex, 'transfer', 'create')) {
       const live = ws.liveEntries();
-      for (const { id, fields: a } of ws.entities("account")) {
-        if (a.type !== "card" || a.statement_day === undefined || a.closed === true) continue;
+      for (const {id, fields: a} of ws.entities('account')) {
+        if (
+          a.type !== 'card' ||
+          a.statement_day === undefined ||
+          a.closed === true
+        )
+          continue;
         const c = this.cardStatus(ws, id, a, live, today);
         if (!c.left || c.due > horizon) continue;
-        add("card", id, c.due, addDays(c.due, -3), "before");
-        add("card", id, c.due, c.due, "day");
+        add('card', id, c.due, addDays(c.due, -3), 'before');
+        add('card', id, c.due, c.due, 'day');
       }
     }
     return out;
@@ -2603,98 +5054,218 @@ export class Engine {
   private async topUpReminders(ws: Workspace): Promise<void> {
     if (!this.online) return;
     const me = this.me();
-    const cert = [...ws.state.devices.values()].filter((d) => d.userId === this.userHex && !d.revoked).at(-1);
+    const cert = [...ws.state.devices.values()]
+      .filter(d => d.userId === this.userHex && !d.revoked)
+      .at(-1);
     if (!cert) return;
     const now = Date.now();
     const ps = this.personalHex();
-    const exportRemind = (ps ? (await this.open(ps)).record()?.export_remind ?? [] : []) as wire.Fields[];
-    const wanted = this.wantedReminders(ws, { ...(await this.reminderPrefs()), exportRemind }, now);
-    const had = new Map(this.db.selectObjects("select id, send_at, data from reminders_sent where workspace_id = ?", [ws.id]).map((r) => [r.id as string, r]));
-    const fresh = wanted.filter((w) => had.get(w.id)?.send_at !== w.sendAt && !(had.has(w.id) && (had.get(w.id)!.send_at as number) <= now));
-    const keep = new Set(wanted.map((w) => w.id));
-    const stale = [...had.values()].filter((r) => !keep.has(r.id as string) && (r.send_at as number) > now).map((r) => r.id as string);
+    const exportRemind = (
+      ps ? ((await this.open(ps)).record()?.export_remind ?? []) : []
+    ) as wire.Fields[];
+    const wanted = this.wantedReminders(
+      ws,
+      {...(await this.reminderPrefs()), exportRemind},
+      now
+    );
+    const had = new Map(
+      this.db
+        .selectObjects(
+          'select id, send_at, data from reminders_sent where workspace_id = ?',
+          [ws.id]
+        )
+        .map(r => [r.id as string, r])
+    );
+    const fresh = wanted.filter(
+      w =>
+        had.get(w.id)?.send_at !== w.sendAt &&
+        !(had.has(w.id) && (had.get(w.id)!.send_at as number) <= now)
+    );
+    const keep = new Set(wanted.map(w => w.id));
+    const stale = [...had.values()]
+      .filter(r => !keep.has(r.id as string) && (r.send_at as number) > now)
+      .map(r => r.id as string);
     try {
       if (stale.length) {
-        await this.post("reminders/withdraw", { ids: stale });
-        this.db.exec({ sql: `delete from reminders_sent where id in (${stale.map(() => "?").join(",")})`, bind: stale }); // only once withdrawn: a failure retries next sync (review A.22)
+        await this.post('reminders/withdraw', {ids: stale});
+        this.db.exec({
+          sql: `delete from reminders_sent where id in (${stale.map(() => '?').join(',')})`,
+          bind: stale,
+        }); // only once withdrawn: a failure retries next sync (review A.22)
       }
       for (let i = 0; i < fresh.length; i += 100) {
         const batch = fresh.slice(i, i + 100);
-        const reminders = batch.map((w) => {
-          const what = { workspace: ws.id, type: "remind", action: `${w.data.kind}:${w.data.due}:${w.data.when}`, entity: wire.fromHex(w.data.ref) };
-          const sealed = f.sealAlert(what, me.userId, me.userId, w.sendAt, me.identitySk, cert.notifyPk);
-          return { id: w.id, workspace_id: uuid(ws.id), recipient: uuid(me.userId), sealed: wire.b64e(sealed), send_at: w.sendAt };
+        const reminders = batch.map(w => {
+          const what = {
+            workspace: ws.id,
+            type: 'remind',
+            action: `${w.data.kind}:${w.data.due}:${w.data.when}`,
+            entity: wire.fromHex(w.data.ref),
+          };
+          const sealed = f.sealAlert(
+            what,
+            me.userId,
+            me.userId,
+            w.sendAt,
+            me.identitySk,
+            cert.notifyPk
+          );
+          return {
+            id: w.id,
+            workspace_id: uuid(ws.id),
+            recipient: uuid(me.userId),
+            sealed: wire.b64e(sealed),
+            send_at: w.sendAt,
+          };
         });
-        await this.post("reminders", { reminders });
-        this.db.exec("begin");
-        for (const w of batch) this.db.exec({ sql: "insert or replace into reminders_sent (id, workspace_id, send_at, data) values (?, ?, ?, ?)", bind: [w.id, ws.id, w.sendAt, JSON.stringify(w.data)] });
-        this.db.exec("commit");
+        await this.post('reminders', {reminders});
+        this.db.exec('begin');
+        for (const w of batch)
+          this.db.exec({
+            sql: 'insert or replace into reminders_sent (id, workspace_id, send_at, data) values (?, ?, ?, ?)',
+            bind: [w.id, ws.id, w.sendAt, JSON.stringify(w.data)],
+          });
+        this.db.exec('commit');
       }
     } catch (e) {
       if (!(e instanceof ApiError) || e.endsSession) throw e;
     }
-    for (const r of this.db.selectObjects("select id, send_at, data from reminders_sent where workspace_id = ? and send_at <= ?", [ws.id, now])) {
-      this.notify(`reminder:${r.id}`, "reminder", ws.id, r.send_at as number, JSON.parse(r.data as string));
+    for (const r of this.db.selectObjects(
+      'select id, send_at, data from reminders_sent where workspace_id = ? and send_at <= ?',
+      [ws.id, now]
+    )) {
+      this.notify(
+        `reminder:${r.id}`,
+        'reminder',
+        ws.id,
+        r.send_at as number,
+        JSON.parse(r.data as string)
+      );
     }
-    this.db.exec({ sql: "delete from reminders_sent where workspace_id = ? and send_at < ?", bind: [ws.id, now - 7 * 86_400_000] }); // long done
+    this.db.exec({
+      sql: 'delete from reminders_sent where workspace_id = ? and send_at < ?',
+      bind: [ws.id, now - 7 * 86_400_000],
+    }); // long done
   }
 
   // A reminder's words, from this device's copy as it is now (3a): "Rent ₹42,000.00 posts tomorrow", "Electricity is
   // waiting for your yes", "Car loan's EMI of ₹15,000.00 is due in 3 days", or that it's already recorded.
-  private reminderText(ws: Workspace, d: Json, today = localDay()): { text: string; path: string } {
+  private reminderText(
+    ws: Workspace,
+    d: Json,
+    today = localDay()
+  ): {text: string; path: string} {
     const rel = (day: string) => {
       const n = Math.round((Date.parse(day) - Date.parse(today)) / 86_400_000);
-      return n === 0 ? "today" : n === 1 ? "tomorrow" : n > 1 ? `in ${n} days` : `on ${day}`;
+      return n === 0
+        ? 'today'
+        : n === 1
+          ? 'tomorrow'
+          : n > 1
+            ? `in ${n} days`
+            : `on ${day}`;
     };
     const id = wire.fromHex(d.ref);
-    if (d.kind === "card") { // "Credit card is due in 3 days: ₹23,450.00, minimum ₹1,200.00" (11a), or that it's paid
-      const a = ws.entity("account", id);
-      const name = (a?.fields.name as string) ?? "A card";
-      if (!a || a.deleted || a.fields.statement_day === undefined) return { text: `${name}: no longer has a due date`, path: "/books" };
+    if (d.kind === 'card') {
+      // "Credit card is due in 3 days: ₹23,450.00, minimum ₹1,200.00" (11a), or that it's paid
+      const a = ws.entity('account', id);
+      const name = (a?.fields.name as string) ?? 'A card';
+      if (!a || a.deleted || a.fields.statement_day === undefined)
+        return {text: `${name}: no longer has a due date`, path: '/books'};
       // Kept until anything changes: Notifications asks again for each reminder row (review C.4.8).
       const k = `${ws.hex}|${d.ref}|${today}|${ws.version}`;
-      if (this.cardKept?.k !== k) this.cardKept = { k, c: this.cardStatus(ws, id, a.fields, this.liveOnce(ws), today) };
+      if (this.cardKept?.k !== k)
+        this.cardKept = {
+          k,
+          c: this.cardStatus(ws, id, a.fields, this.liveOnce(ws), today),
+        };
       const c = this.cardKept.c;
-      const money = (n: number) => formatAmount(n, a.fields.currency as string, a.fields.minor as number);
-      if (c.due !== d.due) return { text: `${name} was due ${d.due}`, path: `/books/${d.ref}` }; // a later statement since
-      if (!c.left) return { text: `${name}: paid`, path: `/books/${d.ref}` };
-      return { text: `${name} is due ${rel(d.due)}: ${money(c.left)}${c.minimum ? `, minimum ${money(c.minimum)}` : ""}`, path: `/books/${d.ref}` };
+      const money = (n: number) =>
+        formatAmount(n, a.fields.currency as string, a.fields.minor as number);
+      if (c.due !== d.due)
+        return {text: `${name} was due ${d.due}`, path: `/books/${d.ref}`}; // a later statement since
+      if (!c.left) return {text: `${name}: paid`, path: `/books/${d.ref}`};
+      return {
+        text: `${name} is due ${rel(d.due)}: ${money(c.left)}${c.minimum ? `, minimum ${money(c.minimum)}` : ''}`,
+        path: `/books/${d.ref}`,
+      };
     }
-    if (d.kind === "export") { // "Export Home: January started. Last export 1 Dec" (12a), or that it's done
-      const name = (ws.record()?.name as string | undefined) ?? "your data";
-      const xs = ws.entities("export").map((x) => x.fields.day as string).sort();
-      if (exportedSince(ws, d.due)) return { text: `${name === "your data" ? "Your data" : name}: exported this month`, path: "/settings/backups" };
-      const month = new Date(`${d.due}T12:00:00`).toLocaleDateString("en-GB", { month: "long" });
-      return { text: `Export ${name}: ${month} started${xs.length ? `. Last export ${new Date(`${xs.at(-1)}T12:00:00`).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` : ""}`, path: "/settings/export" };
+    if (d.kind === 'export') {
+      // "Export Home: January started. Last export 1 Dec" (12a), or that it's done
+      const name = (ws.record()?.name as string | undefined) ?? 'your data';
+      const xs = ws
+        .entities('export')
+        .map(x => x.fields.day as string)
+        .sort();
+      if (exportedSince(ws, d.due))
+        return {
+          text: `${name === 'your data' ? 'Your data' : name}: exported this month`,
+          path: '/settings/backups',
+        };
+      const month = new Date(`${d.due}T12:00:00`).toLocaleDateString('en-GB', {
+        month: 'long',
+      });
+      return {
+        text: `Export ${name}: ${month} started${xs.length ? `. Last export ${new Date(`${xs.at(-1)}T12:00:00`).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}` : ''}`,
+        path: '/settings/export',
+      };
     }
-    if (d.kind === "emi") {
-      const a = ws.entity("account", id)?.fields;
-      const name = (a?.name as string) ?? "A loan";
-      if (!a || ws.context().emiFor(id, d.due)) return { text: `${name}'s EMI due ${d.due}: already recorded`, path: `/books/${d.ref}` };
-      const row = plan(a as unknown as Loan).find((x) => x.date === d.due);
-      const amount = row ? ` of ${formatAmount(row.emi, a.currency as string, a.minor as number)}` : "";
-      return { text: `${name}'s EMI${amount} is due ${rel(d.due)}`, path: `/books/${d.ref}` };
+    if (d.kind === 'emi') {
+      const a = ws.entity('account', id)?.fields;
+      const name = (a?.name as string) ?? 'A loan';
+      if (!a || ws.context().emiFor(id, d.due))
+        return {
+          text: `${name}'s EMI due ${d.due}: already recorded`,
+          path: `/books/${d.ref}`,
+        };
+      const row = plan(a as unknown as Loan).find(x => x.date === d.due);
+      const amount = row
+        ? ` of ${formatAmount(row.emi, a.currency as string, a.minor as number)}`
+        : '';
+      return {
+        text: `${name}'s EMI${amount} is due ${rel(d.due)}`,
+        path: `/books/${d.ref}`,
+      };
     }
-    const rec = ws.entity("rule", id);
+    const rec = ws.entity('rule', id);
     const s = rec ? this.ruleSummary(ws, id, rec.fields) : null;
-    const name = s ? ((s.note ?? s.head ?? s.account ?? "A repeating entry") as string) : "A repeating entry";
-    const path = d.kind === "waiting" ? "/" : `/repeating/${d.ref}`;
-    if (!rec || rec.deleted) return { text: `${name}: no longer repeats`, path: "/repeating" };
-    const day = this.ruleDates(ws, id, rec.fields, d.due, d.due).find((x) => x.due === d.due);
-    if (!day) return { text: `${name}: no longer due ${d.due}`, path };
-    if (day.state === "made") return { text: `${name}: already recorded`, path };
-    if (day.state === "skipped") return { text: `${name}: skipped this time`, path };
-    if (d.kind === "waiting") return { text: `${name} is waiting for your yes`, path };
+    const name = s
+      ? ((s.note ?? s.head ?? s.account ?? 'A repeating entry') as string)
+      : 'A repeating entry';
+    const path = d.kind === 'waiting' ? '/' : `/repeating/${d.ref}`;
+    if (!rec || rec.deleted)
+      return {text: `${name}: no longer repeats`, path: '/repeating'};
+    const day = this.ruleDates(ws, id, rec.fields, d.due, d.due).find(
+      x => x.due === d.due
+    );
+    if (!day) return {text: `${name}: no longer due ${d.due}`, path};
+    if (day.state === 'made') return {text: `${name}: already recorded`, path};
+    if (day.state === 'skipped')
+      return {text: `${name}: skipped this time`, path};
+    if (d.kind === 'waiting')
+      return {text: `${name} is waiting for your yes`, path};
     const e = this.ruleEntry(rec.fields, d.due);
-    const amount = typeof e.amount === "number" && s?.currency ? ` ${formatAmount(e.amount, s.currency as string, s.minor as number)}` : "";
-    return { text: `${name}${amount} posts ${rel(day.day)}`, path };
+    const amount =
+      typeof e.amount === 'number' && s?.currency
+        ? ` ${formatAmount(e.amount, s.currency as string, s.minor as number)}`
+        : '';
+    return {text: `${name}${amount} posts ${rel(day.day)}`, path};
   }
 
   // The reminders this device has sent for a workspace, soonest first (for Settings and tests).
   async upcomingReminders(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
-    return this.db.selectObjects("select id, send_at, data from reminders_sent where workspace_id = ? order by send_at", [ws.id])
-      .map((r) => ({ id: r.id, sendAt: r.send_at, ...JSON.parse(r.data as string), ...this.reminderText(ws, JSON.parse(r.data as string)) }));
+    return this.db
+      .selectObjects(
+        'select id, send_at, data from reminders_sent where workspace_id = ? order by send_at',
+        [ws.id]
+      )
+      .map(r => ({
+        id: r.id,
+        sendAt: r.send_at,
+        ...JSON.parse(r.data as string),
+        ...this.reminderText(ws, JSON.parse(r.data as string)),
+      }));
   }
 
   // --- import (build.md, PR 7) --------------------------------------------------------------------------------------
@@ -2705,76 +5276,210 @@ export class Engine {
   // the budget heads; each note's last head; and what this member may record.
   async importView(hex: string): Promise<Json> {
     const ws = await this.open(hex);
-    const columns = new Map(ws.entities("columns").map((c) => [wire.hex(c.fields.account as Bytes), { id: wire.hex(c.id), ...idsOut(c.fields) }]));
-    const accounts = ws.entities("account").filter((a) => !a.fields.closed && !LOAN_TYPES.includes(a.fields.type as string))
-      .map((a) => ({ id: wire.hex(a.id), name: a.fields.name, type: a.fields.type, currency: a.fields.currency, minor: a.fields.minor, opened: a.fields.opened, columns: columns.get(wire.hex(a.id)) ?? null }));
-    const own = new Set(accounts.map((a) => a.id));
+    const columns = new Map(
+      ws
+        .entities('columns')
+        .map(c => [
+          wire.hex(c.fields.account as Bytes),
+          {id: wire.hex(c.id), ...idsOut(c.fields)},
+        ])
+    );
+    const accounts = ws
+      .entities('account')
+      .filter(
+        a => !a.fields.closed && !LOAN_TYPES.includes(a.fields.type as string)
+      )
+      .map(a => ({
+        id: wire.hex(a.id),
+        name: a.fields.name,
+        type: a.fields.type,
+        currency: a.fields.currency,
+        minor: a.fields.minor,
+        opened: a.fields.opened,
+        columns: columns.get(wire.hex(a.id)) ?? null,
+      }));
+    const own = new Set(accounts.map(a => a.id));
     const known: Json[] = [];
     const noteHeads: Record<string, string> = {};
-    for (const e of ws.liveEntries().sort((a, b) => (a.fields.date as string).localeCompare(b.fields.date as string))) {
-      if (e.type === "spend" && e.fields.head && e.fields.note) noteHeads[(e.fields.note as string).trim().toLowerCase()] = wire.hex(e.fields.head as Bytes);
-      const waiting = (e.type === "spend" || e.type === "income") && e.fields.import !== undefined && !ws.lastChangeAfter(e.type, e.id, 0);
-      for (const [a, n] of effects(e.type, e.fields)) if (own.has(wire.hex(a))) known.push({ id: wire.hex(e.id), type: e.type, account: wire.hex(a), amount: n, date: e.fields.date, waiting });
+    for (const e of ws
+      .liveEntries()
+      .sort((a, b) =>
+        (a.fields.date as string).localeCompare(b.fields.date as string)
+      )) {
+      if (e.type === 'spend' && e.fields.head && e.fields.note)
+        noteHeads[(e.fields.note as string).trim().toLowerCase()] = wire.hex(
+          e.fields.head as Bytes
+        );
+      const waiting =
+        (e.type === 'spend' || e.type === 'income') &&
+        e.fields.import !== undefined &&
+        !ws.lastChangeAfter(e.type, e.id, 0);
+      for (const [a, n] of effects(e.type, e.fields))
+        if (own.has(wire.hex(a)))
+          known.push({
+            id: wire.hex(e.id),
+            type: e.type,
+            account: wire.hex(a),
+            amount: n,
+            date: e.fields.date,
+            waiting,
+          });
     }
-    const heads = ws.entities("head").filter((h) => h.fields.kind !== HOME_KIND).map((h) => ({ id: wire.hex(h.id), name: h.fields.name, currency: h.fields.currency, kind: h.fields.kind }));
-    const may = (t: string, a = "create") => rules.may(ws.state, this.userHex, t, a);
+    const heads = ws
+      .entities('head')
+      .filter(h => h.fields.kind !== HOME_KIND)
+      .map(h => ({
+        id: wire.hex(h.id),
+        name: h.fields.name,
+        currency: h.fields.currency,
+        kind: h.fields.kind,
+      }));
+    const may = (t: string, a = 'create') =>
+      rules.may(ws.state, this.userHex, t, a);
     return {
-      accounts, known, heads, noteHeads, me: this.userHex, main: ws.record()?.currency ?? null, monthDay: ws.record()?.month_day ?? null,
-      may: { import: may("import"), spend: may("spend"), refund: may("refund"), income: may("income"), transfer: may("transfer"), columns: may("columns"),
-        joinSpend: may("spend", "delete"), joinIncome: may("income", "delete"), undo: may("import", "update") },
+      accounts,
+      known,
+      heads,
+      noteHeads,
+      me: this.userHex,
+      main: ws.record()?.currency ?? null,
+      monthDay: ws.record()?.month_day ?? null,
+      may: {
+        import: may('import'),
+        spend: may('spend'),
+        refund: may('refund'),
+        income: may('income'),
+        transfer: may('transfer'),
+        columns: may('columns'),
+        joinSpend: may('spend', 'delete'),
+        joinIncome: may('income', 'delete'),
+        undo: may('import', 'update'),
+      },
     };
   }
 
   // How an account's bank files are read (4a): made the first time, changed whole after.
-  async saveColumns(hex: string, accountId: string, c: { amounts: string; names: Record<string, string>; date_format: string; decimal?: string }): Promise<void> {
+  async saveColumns(
+    hex: string,
+    accountId: string,
+    c: {
+      amounts: string;
+      names: Record<string, string>;
+      date_format: string;
+      decimal?: string;
+    }
+  ): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
     const had = ws.context().columnsFor(wire.fromHex(accountId));
-    const fields = { amounts: c.amounts, names: c.names, date_format: c.date_format, ...(c.decimal ? { decimal: c.decimal } : {}) }; // decimal kept (review A.1)
-    if (had) await this.write(hex, "columns", had, "update", fields);
-    else await this.write(hex, "columns", f.newId(), "create", { account: wire.fromHex(accountId), ...fields });
+    const fields = {
+      amounts: c.amounts,
+      names: c.names,
+      date_format: c.date_format,
+      ...(c.decimal ? {decimal: c.decimal} : {}),
+    }; // decimal kept (review A.1)
+    if (had) await this.write(hex, 'columns', had, 'update', fields);
+    else
+      await this.write(hex, 'columns', f.newId(), 'create', {
+        account: wire.fromHex(accountId),
+        ...fields,
+      });
   }
 
   // Save an import (2a): its record, then its entries, 500 at a time. joins: a row that's the other half of an entry
   // already recorded (11a): the transfer replaces it. Done: all sent; otherwise Resume carries on (12a).
-  async saveImport(hex: string, plan: { accounts: string[]; entries: { type: string; fields: wire.Fields }[]; joins: { known: string; knownType: string; fields: wire.Fields }[] }): Promise<{ id: string; done: boolean }> {
+  async saveImport(
+    hex: string,
+    plan: {
+      accounts: string[];
+      entries: {type: string; fields: wire.Fields}[];
+      joins: {known: string; knownType: string; fields: wire.Fields}[];
+    }
+  ): Promise<{id: string; done: boolean}> {
     this.needOnline();
     const ws = await this.ws(hex);
     const id = f.newId();
     const rows = plan.entries.length + plan.joins.length;
     // Each transfer is checked before anything is saved: a refused one would leave a joined entry deleted with nothing in its
     // place (review A.3). Checked without its import, which isn't written yet; the rest of its checks are the same.
-    for (const t of [...plan.entries.filter((e) => e.type === "transfer"), ...plan.joins]) {
-      const check = (x: wire.Fields) => contentProblem(ws.hex, "transfer", wire.hex(f.newId()), "create", x, { exists: false, deleted: false, fields: undefined }, RULES_VERSION, ws.context());
+    for (const t of [
+      ...plan.entries.filter(e => e.type === 'transfer'),
+      ...plan.joins,
+    ]) {
+      const check = (x: wire.Fields) =>
+        contentProblem(
+          ws.hex,
+          'transfer',
+          wire.hex(f.newId()),
+          'create',
+          x,
+          {exists: false, deleted: false, fields: undefined},
+          RULES_VERSION,
+          ws.context()
+        );
       // An import's transfer needs no main-currency amount (version 24), so one that only lacks it passes.
-      const problem = check(idsIn(t.fields)) && check({ ...idsIn(t.fields), amount_main: 1 });
-      if (problem) throw new Error(`The transfer on ${t.fields.date} can't be saved (${problem}): save its rows apart instead`);
+      const problem =
+        check(idsIn(t.fields)) && check({...idsIn(t.fields), amount_main: 1});
+      if (problem)
+        throw new Error(
+          `The transfer on ${t.fields.date} can't be saved (${problem}): save its rows apart instead`
+        );
     }
-    this.toOutbox(ws, "import", id, "create", { accounts: plan.accounts.map(wire.fromHex), rows });
+    this.toOutbox(ws, 'import', id, 'create', {
+      accounts: plan.accounts.map(wire.fromHex),
+      rows,
+    });
     const changes: [string, Bytes, string, wire.Fields][] = [
-      ...plan.entries.map((e): [string, Bytes, string, wire.Fields] => [entryType(e.type), f.newId(), "create", { ...idsIn(e.fields), import: id }]),
+      ...plan.entries.map((e): [string, Bytes, string, wire.Fields] => [
+        entryType(e.type),
+        f.newId(),
+        'create',
+        {...idsIn(e.fields), import: id},
+      ]),
       ...plan.joins.flatMap((j): [string, Bytes, string, wire.Fields][] => {
         const t = f.newId();
         // The known entry goes only once its transfer is in: `join` names it, and leaves before sending.
-        return [["transfer", t, "create", { ...idsIn(j.fields), import: id }], [entryType(j.knownType), wire.fromHex(j.known), "delete", { join: t }]];
+        return [
+          ['transfer', t, 'create', {...idsIn(j.fields), import: id}],
+          [entryType(j.knownType), wire.fromHex(j.known), 'delete', {join: t}],
+        ];
       }),
     ];
     this.enqueue(ws, id, changes);
-    return { id: wire.hex(id), done: await this.drain(hex) };
+    return {id: wire.hex(id), done: await this.drain(hex)};
   }
 
-  private enqueue(ws: Workspace, importId: Bytes, changes: [string, Bytes, string, wire.Fields][]): void {
-    this.db.exec("begin");
+  private enqueue(
+    ws: Workspace,
+    importId: Bytes,
+    changes: [string, Bytes, string, wire.Fields][]
+  ): void {
+    this.db.exec('begin');
     try {
       // After any rows already waiting under this import (an undo while it's still saving), so none collides (review A.17).
-      const from = Number(this.db.selectValue("select coalesce(max(n) + 1, 0) from import_queue where workspace_id = ? and import_id = ?", [ws.id, importId]));
-      changes.forEach(([type, entity, action, fields], n) => this.db.exec({
-        sql: "insert into import_queue (workspace_id, import_id, n, entity_type, entity_id, action, payload) values (?, ?, ?, ?, ?, ?, ?)",
-        bind: [ws.id, importId, from + n, type, entity, action, wire.encode(fields)],
-      }));
-      this.db.exec("commit");
+      const from = Number(
+        this.db.selectValue(
+          'select coalesce(max(n) + 1, 0) from import_queue where workspace_id = ? and import_id = ?',
+          [ws.id, importId]
+        )
+      );
+      changes.forEach(([type, entity, action, fields], n) =>
+        this.db.exec({
+          sql: 'insert into import_queue (workspace_id, import_id, n, entity_type, entity_id, action, payload) values (?, ?, ?, ?, ?, ?, ?)',
+          bind: [
+            ws.id,
+            importId,
+            from + n,
+            type,
+            entity,
+            action,
+            wire.encode(fields),
+          ],
+        })
+      );
+      this.db.exec('commit');
     } catch (e) {
-      this.db.exec("rollback");
+      this.db.exec('rollback');
       throw e;
     }
   }
@@ -2786,10 +5491,13 @@ export class Engine {
     const ws = await this.ws(hex);
     let stalled = 0;
     for (;;) {
-      const batch = this.db.selectObjects("select * from import_queue where workspace_id = ? order by import_id, n limit ?", [ws.id, SEND_MAX]);
+      const batch = this.db.selectObjects(
+        'select * from import_queue where workspace_id = ? order by import_id, n limit ?',
+        [ws.id, SEND_MAX]
+      );
       let waiting = 0;
       if (batch.length) {
-        this.db.exec("begin");
+        this.db.exec('begin');
         try {
           for (const r of batch) {
             const fields = wire.decode(r.payload as Bytes);
@@ -2797,29 +5505,60 @@ export class Engine {
             delete fields.join;
             try {
               // A joined entry goes only once its transfer is in the log; one refused leaves it be (review A.16).
-              const logged = join ? ws.db.selectValue("select deleted from entities where entity_type = 'transfer' and entity_id = ?", [join]) : 0;
-              if (logged === undefined && ws.unsent().some((u) => u.entity_type === "transfer" && wire.equal(u.entity_id, join!))) { waiting += 1; continue; }
-              if (logged === 0) this.toOutbox(ws, r.entity_type as string, r.entity_id as Bytes, r.action as string, fields);
+              const logged = join
+                ? ws.db.selectValue(
+                    "select deleted from entities where entity_type = 'transfer' and entity_id = ?",
+                    [join]
+                  )
+                : 0;
+              if (
+                logged === undefined &&
+                ws
+                  .unsent()
+                  .some(
+                    u =>
+                      u.entity_type === 'transfer' &&
+                      wire.equal(u.entity_id, join!)
+                  )
+              ) {
+                waiting += 1;
+                continue;
+              }
+              if (logged === 0)
+                this.toOutbox(
+                  ws,
+                  r.entity_type as string,
+                  r.entity_id as Bytes,
+                  r.action as string,
+                  fields
+                );
             } catch (e) {
               if (!(e instanceof Refused)) throw e;
             }
-            this.db.exec({ sql: "delete from import_queue where workspace_id = ? and import_id = ? and n = ?", bind: [ws.id, r.import_id as Bytes, r.n as number] });
+            this.db.exec({
+              sql: 'delete from import_queue where workspace_id = ? and import_id = ? and n = ?',
+              bind: [ws.id, r.import_id as Bytes, r.n as number],
+            });
           }
-          this.db.exec("commit");
+          this.db.exec('commit');
         } catch (e) {
-          this.db.exec("rollback");
+          this.db.exec('rollback');
           ws.forgetUnsent(); // the batch's rows left the outbox with it
           throw e;
         }
-        this.emit({ type: "workspace", id: hex });
+        this.emit({type: 'workspace', id: hex});
       }
       try {
         await this.sync(hex);
       } catch (e) {
-        if (e instanceof ApiError && e.code === "offline") return false;
+        if (e instanceof ApiError && e.code === 'offline') return false;
         throw e;
       }
-      if (!batch.length) return !this.db.selectValue("select 1 from outbox where workspace_id = ? limit 1", [ws.id]);
+      if (!batch.length)
+        return !this.db.selectValue(
+          'select 1 from outbox where workspace_id = ? limit 1',
+          [ws.id]
+        );
       stalled = waiting === batch.length ? stalled + 1 : 0;
       if (stalled > 1) return false; // its transfers didn't go: Resume tries again
     }
@@ -2829,56 +5568,111 @@ export class Engine {
   // still to send from this device, and how many undoing it deleted.
   async imports(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
-    const [saved, unsent] = [new Map<string, number>(), new Map<string, number>()];
+    const [saved, unsent] = [
+      new Map<string, number>(),
+      new Map<string, number>(),
+    ];
     for (const e of ws.liveEntries()) {
       if (e.fields.import === undefined) continue;
       const k = wire.hex(e.fields.import as Bytes);
-      const m = (e as { pending?: boolean }).pending ? unsent : saved; // as entity() says, without a query each
+      const m = (e as {pending?: boolean}).pending ? unsent : saved; // as entity() says, without a query each
       m.set(k, (m.get(k) ?? 0) + 1);
     }
-    const queued = new Map((this.db.selectObjects("select import_id, count(*) as n from import_queue where workspace_id = ? group by import_id", [ws.id])).map((r) => [wire.hex(r.import_id as Bytes), r.n as number]));
-    return ws.entities("import").map((i) => {
+    const queued = new Map(
+      this.db
+        .selectObjects(
+          'select import_id, count(*) as n from import_queue where workspace_id = ? group by import_id',
+          [ws.id]
+        )
+        .map(r => [wire.hex(r.import_id as Bytes), r.n as number])
+    );
+    return ws.entities('import').map(i => {
       const k = wire.hex(i.id);
-      const made = ws.creator("import", i.id);
-      return { id: k, accounts: (i.fields.accounts as Bytes[]).map((a) => this.accountName(ws, a)), rows: i.fields.rows, saved: saved.get(k) ?? 0, queued: queued.get(k) ?? 0, unsent: unsent.get(k) ?? 0,
-        undone: i.fields.undone ?? null, by: made ? wire.hex(made.author) : null, at: made?.at ?? null };
+      const made = ws.creator('import', i.id);
+      return {
+        id: k,
+        accounts: (i.fields.accounts as Bytes[]).map(a =>
+          this.accountName(ws, a)
+        ),
+        rows: i.fields.rows,
+        saved: saved.get(k) ?? 0,
+        queued: queued.get(k) ?? 0,
+        unsent: unsent.get(k) ?? 0,
+        undone: i.fields.undone ?? null,
+        by: made ? wire.hex(made.author) : null,
+        at: made?.at ?? null,
+      };
     });
   }
 
   // What undoing an import would do (15a): its entries nobody has changed since go; those changed stay, and so does a
   // transfer it joined with an entry recorded before (one side outside its accounts), since that entry is gone.
-  async undoView(hex: string, importId: string): Promise<{ gone: string[]; stay: Json[] }> {
+  async undoView(
+    hex: string,
+    importId: string
+  ): Promise<{gone: string[]; stay: Json[]}> {
     const ws = await this.open(hex);
-    const imp = ws.entity("import", wire.fromHex(importId));
-    if (!imp) throw new Error("no such import");
+    const imp = ws.entity('import', wire.fromHex(importId));
+    if (!imp) throw new Error('no such import');
     const into = new Set((imp.fields.accounts as Bytes[]).map(wire.hex));
     const gone: string[] = [];
     const stay: Json[] = [];
     for (const e of ws.liveEntries()) {
-      if (e.fields.import === undefined || wire.hex(e.fields.import as Bytes) !== importId) continue;
+      if (
+        e.fields.import === undefined ||
+        wire.hex(e.fields.import as Bytes) !== importId
+      )
+        continue;
       const changed = ws.lastChangeAfter(e.type, e.id, 0);
-      const joined = e.type === "transfer" && effects(e.type, e.fields).some(([a]) => !into.has(wire.hex(a)));
+      const joined =
+        e.type === 'transfer' &&
+        effects(e.type, e.fields).some(([a]) => !into.has(wire.hex(a)));
       if (changed || joined || ws.entity(e.type, e.id)?.pending) {
-        const a = ws.entity("account", effects(e.type, e.fields)[0][0])?.fields;
-        stay.push({ ...this.entryJson(ws, e.type, e.id), currency: a?.currency, minor: a?.minor, why: joined && !changed ? "joined" : "changed", changedBy: changed ? wire.hex(changed.author) : null });
+        const a = ws.entity('account', effects(e.type, e.fields)[0][0])?.fields;
+        stay.push({
+          ...this.entryJson(ws, e.type, e.id),
+          currency: a?.currency,
+          minor: a?.minor,
+          why: joined && !changed ? 'joined' : 'changed',
+          changedBy: changed ? wire.hex(changed.author) : null,
+        });
       } else gone.push(`${e.type}:${wire.hex(e.id)}`);
     }
-    const names = await this.nameMap(hex, ws, new Set(stay.map((r) => r.changedBy).filter(Boolean)));
-    return { gone, stay: stay.map((r) => ({ ...r, changedByName: names[r.changedBy]?.name ?? null })) };
+    const names = await this.nameMap(
+      hex,
+      ws,
+      new Set(stay.map(r => r.changedBy).filter(Boolean))
+    );
+    return {
+      gone,
+      stay: stay.map(r => ({
+        ...r,
+        changedByName: names[r.changedBy]?.name ?? null,
+      })),
+    };
   }
 
   // Undo an import (15a, earners): delete what nobody has changed since, 500 at a time, then say how many went.
-  async undoImport(hex: string, importId: string): Promise<{ undone: number; done: boolean }> {
+  async undoImport(
+    hex: string,
+    importId: string
+  ): Promise<{undone: number; done: boolean}> {
     this.needOnline();
     const ws = await this.ws(hex);
-    if (!rules.may(ws.state, this.userHex, "import", "update")) throw new Refused("your role doesn't allow this", "not_allowed");
-    const { gone } = await this.undoView(hex, importId);
+    if (!rules.may(ws.state, this.userHex, 'import', 'update'))
+      throw new Refused("your role doesn't allow this", 'not_allowed');
+    const {gone} = await this.undoView(hex, importId);
     const id = wire.fromHex(importId);
     this.enqueue(ws, id, [
-      ...gone.map((k): [string, Bytes, string, wire.Fields] => [k.split(":")[0], wire.fromHex(k.split(":")[1]), "delete", {}]),
-      ["import", id, "update", { undone: gone.length }],
+      ...gone.map((k): [string, Bytes, string, wire.Fields] => [
+        k.split(':')[0],
+        wire.fromHex(k.split(':')[1]),
+        'delete',
+        {},
+      ]),
+      ['import', id, 'update', {undone: gone.length}],
     ]);
-    return { undone: gone.length, done: await this.drain(hex) };
+    return {undone: gone.length, done: await this.drain(hex)};
   }
 
   // Imported spends still without a budget head (14a), newest first, and recent heads to give them.
@@ -2886,28 +5680,70 @@ export class Engine {
   async headless(hex: string, today = localDay()): Promise<Json> {
     const ws = await this.open(hex);
     const day = monthDays(ws.record());
-    const closed = new Map([...this.allMonths(ws, today)].filter(([, x]) => x.stop?.how === "close" && !x.stop.open).map(([h, x]) => [h, { at: x.stop!.from as string, first: monthStart(x.fields.from as string, day) }]));
+    const closed = new Map(
+      [...this.allMonths(ws, today)]
+        .filter(([, x]) => x.stop?.how === 'close' && !x.stop.open)
+        .map(([h, x]) => [
+          h,
+          {
+            at: x.stop!.from as string,
+            first: monthStart(x.fields.from as string, day),
+          },
+        ])
+    );
     const countsIn = this.countsIn(ws, await this.budget(hex, today), day);
-    const late = (e: { fields: wire.Fields }) => { // a head that took over may itself have closed since (review A.11)
-      const c = e.fields.head ? closed.get(countsIn(wire.hex(e.fields.head as Bytes), e.fields.date as string)) : undefined;
+    const late = (e: {fields: wire.Fields}) => {
+      // a head that took over may itself have closed since (review A.11)
+      const c = e.fields.head
+        ? closed.get(
+            countsIn(wire.hex(e.fields.head as Bytes), e.fields.date as string)
+          )
+        : undefined;
       return !!c && flowMonth(e.fields.date as string, c.first, day) >= c.at;
     };
-    const rows = ws.entities("spend").filter((e) => e.fields.head === undefined || late(e))
-      .map((e): Json => ({ ...this.entryJson(ws, "spend", e.id), currency: ws.entity("account", e.fields.account as Bytes)?.fields.currency, minor: ws.entity("account", e.fields.account as Bytes)?.fields.minor }))
+    const rows = ws
+      .entities('spend')
+      .filter(e => e.fields.head === undefined || late(e))
+      .map((e): Json => ({
+        ...this.entryJson(ws, 'spend', e.id),
+        currency: ws.entity('account', e.fields.account as Bytes)?.fields
+          .currency,
+        minor: ws.entity('account', e.fields.account as Bytes)?.fields.minor,
+      }))
       .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
     const recent: string[] = [];
-    for (const e of ws.entities("spend").sort((a, b) => (b.fields.date as string).localeCompare(a.fields.date as string))) {
+    for (const e of ws
+      .entities('spend')
+      .sort((a, b) =>
+        (b.fields.date as string).localeCompare(a.fields.date as string)
+      )) {
       const h = e.fields.head as Bytes | undefined;
-      if (h && !recent.includes(wire.hex(h)) && ws.entity("head", h) && !ws.entity("head", h)!.deleted) recent.push(wire.hex(h));
+      if (
+        h &&
+        !recent.includes(wire.hex(h)) &&
+        ws.entity('head', h) &&
+        !ws.entity('head', h)!.deleted
+      )
+        recent.push(wire.hex(h));
       if (recent.length === 6) break;
     }
-    return { rows, recent };
+    return {rows, recent};
   }
 
   // One budget head for several imported spends, sent together (review C.4.7). Spends work offline.
   async giveHead(hex: string, ids: string[], head: string): Promise<void> {
-    for (const id of ids) await this.write(hex, "spend", wire.fromHex(id), "update", { head: wire.fromHex(head) }, false);
-    await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    for (const id of ids)
+      await this.write(
+        hex,
+        'spend',
+        wire.fromHex(id),
+        'update',
+        {head: wire.fromHex(head)},
+        false
+      );
+    await this.sync(hex).catch(e => {
+      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
+    });
   }
 
   // Groups, heads, moves, the month's day and Home's ratio need a connection. Ids come and go as hex.
@@ -2915,25 +5751,32 @@ export class Engine {
   async addGroup(hex: string, name: string, colour: string): Promise<string> {
     this.needOnline();
     const id = f.newId();
-    await this.write(hex, "group", id, "create", { name, colour });
+    await this.write(hex, 'group', id, 'create', {name, colour});
     return wire.hex(id);
   }
 
-  editGroup(hex: string, id: string, changes: { name?: string; colour?: string }): Promise<void> {
+  editGroup(
+    hex: string,
+    id: string,
+    changes: {name?: string; colour?: string}
+  ): Promise<void> {
     this.needOnline();
-    return this.write(hex, "group", wire.fromHex(id), "update", changes);
+    return this.write(hex, 'group', wire.fromHex(id), 'update', changes);
   }
 
   deleteGroup(hex: string, id: string): Promise<void> {
     this.needOnline();
-    return this.write(hex, "group", wire.fromHex(id), "delete", {});
+    return this.write(hex, 'group', wire.fromHex(id), 'delete', {});
   }
 
   // h: name, group, currency, kind, then amount; every; or target and by; shares as [{member, part}] to override Home's ratio.
   async addHead(hex: string, h: wire.Fields): Promise<string> {
     this.needOnline();
     const id = f.newId();
-    await this.write(hex, "head", id, "create", { ...headIn(h), minor: minorUnits(h.currency as string) });
+    await this.write(hex, 'head', id, 'create', {
+      ...headIn(h),
+      minor: minorUnits(h.currency as string),
+    });
     return wire.hex(id);
   }
 
@@ -2941,12 +5784,18 @@ export class Engine {
   editHead(hex: string, id: string, changes: wire.Fields): Promise<void> {
     this.needOnline();
     const none: wire.Fields = changes.kind !== undefined ? PLAN_NONE : {};
-    return this.write(hex, "head", wire.fromHex(id), "update", headIn({ ...none, ...changes }));
+    return this.write(
+      hex,
+      'head',
+      wire.fromHex(id),
+      'update',
+      headIn({...none, ...changes})
+    );
   }
 
   deleteHead(hex: string, id: string): Promise<void> {
     this.needOnline();
-    return this.write(hex, "head", wire.fromHex(id), "delete", {});
+    return this.write(hex, 'head', wire.fromHex(id), 'delete', {});
   }
 
   // --- debts between members (build.md, Step 4, part 2) ---------------------------------------------------------
@@ -2956,29 +5805,44 @@ export class Engine {
   async addDebt(hex: string, d: Json): Promise<string[]> {
     this.needOnline();
     const ws = await this.ws(hex);
-    const parts = (d.parts as Json[]).filter((x) => x.member !== d.paid_by && x.amount > 0);
-    if (!parts.length) throw new Refused("pick who it was for, other than whoever paid", "missing_field");
+    const parts = (d.parts as Json[]).filter(
+      x => x.member !== d.paid_by && x.amount > 0
+    );
+    if (!parts.length)
+      throw new Refused(
+        'pick who it was for, other than whoever paid',
+        'missing_field'
+      );
     const batch = f.newId();
     const ids = parts.map(() => f.newId());
     const each = parts.map((x): wire.Fields => ({
-      paid_by: wire.fromHex(d.paid_by), paid_for: wire.fromHex(x.member), amount: x.amount, currency: d.currency, minor: minorUnits(d.currency),
-      date: d.date, ...(d.note ? { note: d.note } : {}), ...(parts.length > 1 ? { batch } : {}), recorded_by: this.account!.user_id,
+      paid_by: wire.fromHex(d.paid_by),
+      paid_for: wire.fromHex(x.member),
+      amount: x.amount,
+      currency: d.currency,
+      minor: minorUnits(d.currency),
+      date: d.date,
+      ...(d.note ? {note: d.note} : {}),
+      ...(parts.length > 1 ? {batch} : {}),
+      recorded_by: this.account!.user_id,
     }));
-    each.forEach((x, i) => this.toOutbox(ws, "debt", ids[i], "create", x));
-    this.emit({ type: "workspace", id: hex });
-    await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
+    each.forEach((x, i) => this.toOutbox(ws, 'debt', ids[i], 'create', x));
+    this.emit({type: 'workspace', id: hex});
+    await this.sync(hex).catch(e => {
+      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
+    });
     return ids.map(wire.hex);
   }
 
   // A debt's amount, date or note (5a); its people stay.
   editDebt(hex: string, id: string, changes: wire.Fields): Promise<void> {
     this.needOnline();
-    return this.write(hex, "debt", wire.fromHex(id), "update", changes);
+    return this.write(hex, 'debt', wire.fromHex(id), 'update', changes);
   }
 
   deleteDebt(hex: string, id: string): Promise<void> {
     this.needOnline();
-    return this.write(hex, "debt", wire.fromHex(id), "delete", {});
+    return this.write(hex, 'debt', wire.fromHex(id), 'delete', {});
   }
 
   // Settle up: s has paid_by, paid_to, amount, currency, date, note, and from and to (account ids) for a transfer. The
@@ -2987,47 +5851,82 @@ export class Engine {
     this.needOnline();
     const id = f.newId();
     const fields: wire.Fields = {
-      paid_by: wire.fromHex(s.paid_by), paid_to: wire.fromHex(s.paid_to), amount: s.amount, currency: s.currency, minor: minorUnits(s.currency),
-      date: s.date, ...(s.note ? { note: s.note } : {}), recorded_by: this.account!.user_id,
+      paid_by: wire.fromHex(s.paid_by),
+      paid_to: wire.fromHex(s.paid_to),
+      amount: s.amount,
+      currency: s.currency,
+      minor: minorUnits(s.currency),
+      date: s.date,
+      ...(s.note ? {note: s.note} : {}),
+      recorded_by: this.account!.user_id,
     };
     if (s.from) {
-      const t = await this.addEntry(hex, "transfer", { from: s.from, to: s.to, amount: s.amount, date: s.date, ...(s.note ? { note: s.note } : {}) });
+      const t = await this.addEntry(hex, 'transfer', {
+        from: s.from,
+        to: s.to,
+        amount: s.amount,
+        date: s.date,
+        ...(s.note ? {note: s.note} : {}),
+      });
       try {
-        await this.write(hex, "settle", id, "create", { ...fields, transfer: wire.fromHex(t) });
+        await this.write(hex, 'settle', id, 'create', {
+          ...fields,
+          transfer: wire.fromHex(t),
+        });
       } catch (e) {
-        await this.deleteEntry(hex, "transfer", t).catch(() => {});
+        await this.deleteEntry(hex, 'transfer', t).catch(() => {});
         throw e;
       }
-    } else await this.write(hex, "settle", id, "create", fields);
+    } else await this.write(hex, 'settle', id, 'create', fields);
     return wire.hex(id);
   }
 
   deleteSettle(hex: string, id: string): Promise<void> {
     this.needOnline();
-    return this.write(hex, "settle", wire.fromHex(id), "delete", {});
+    return this.write(hex, 'settle', wire.fromHex(id), 'delete', {});
   }
 
   // Between members (9a): each pair and currency netted, oldest first (3a), with each debt and settling, who's named,
   // and whether everyone's square. Names as members signed them, kept once they've left (7a).
   async debts(hex: string): Promise<Json> {
     const ws = await this.open(hex);
-    const made = new Map(["debt", "settle"].map((t) => [t, ws.creators(t)])); // one query per type, not per record (review C.4.14)
-    const at = (type: string, id: Bytes) => made.get(type)!.get(wire.hex(id))?.seq ?? Number.MAX_SAFE_INTEGER; // unsent: last
-    const rec = (type: string) => ws.entities(type).map((e) => ({ ...idsOut(e.fields), id: wire.hex(e.id), seq: at(type, e.id) }) as Json);
-    const debts = rec("debt");
-    const settles = rec("settle");
+    const made = new Map(['debt', 'settle'].map(t => [t, ws.creators(t)])); // one query per type, not per record (review C.4.14)
+    const at = (type: string, id: Bytes) =>
+      made.get(type)!.get(wire.hex(id))?.seq ?? Number.MAX_SAFE_INTEGER; // unsent: last
+    const rec = (type: string) =>
+      ws.entities(type).map(
+        e =>
+          ({
+            ...idsOut(e.fields),
+            id: wire.hex(e.id),
+            seq: at(type, e.id),
+          }) as Json
+      );
+    const debts = rec('debt');
+    const settles = rec('settle');
     const pairs = netDebts(debts as DebtRec[], settles as SettleRec[]);
-    const people = new Set(pairs.flatMap((p) => [p.a, p.b]));
+    const people = new Set(pairs.flatMap(p => [p.a, p.b]));
     for (const [id, m] of ws.state.members) if (m.active) people.add(id);
     const names = await this.nameMap(hex, ws, people);
-    const members = [...ws.state.members].filter(([, m]) => m.active).map(([id]) => id);
+    const members = [...ws.state.members]
+      .filter(([, m]) => m.active)
+      .map(([id]) => id);
     return {
-      pairs: pairs.map((p) => ({
-        ...p, minor: minorUnits(p.currency), left: undefined,
-        debts: p.debts.map((d) => ({ ...d, left: p.left.get(d.id) ?? 0, settled: !p.left.get(d.id) })),
+      pairs: pairs.map(p => ({
+        ...p,
+        minor: minorUnits(p.currency),
+        left: undefined,
+        debts: p.debts.map(d => ({
+          ...d,
+          left: p.left.get(d.id) ?? 0,
+          settled: !p.left.get(d.id),
+        })),
         settles: p.settles,
       })),
-      allSquare: allSquare(pairs), names, members, me: this.userHex,
+      allSquare: allSquare(pairs),
+      names,
+      members,
+      me: this.userHex,
     };
   }
 
@@ -3035,116 +5934,247 @@ export class Engine {
 
   // A record's changes, oldest first: who, when, and each field it changed, from and to. Names (accounts, budget heads,
   // groups, people) as they were at that change; amounts in their own currency. deleted: whether it's deleted now.
-  async history(hex: string, type: string, id: string): Promise<{ deleted: boolean; changes: Json[]; now: Json[] }> {
+  async history(
+    hex: string,
+    type: string,
+    id: string
+  ): Promise<{deleted: boolean; changes: Json[]; now: Json[]}> {
     const ws = await this.open(hex);
-    if (![...ENTRY_TYPES, "head", "group", "account", ...DEBT_TYPES, "rule"].includes(type)) throw new Error("no history for that");
+    if (
+      ![
+        ...ENTRY_TYPES,
+        'head',
+        'group',
+        'account',
+        ...DEBT_TYPES,
+        'rule',
+      ].includes(type)
+    )
+      throw new Error('no history for that');
     const eid = wire.fromHex(id);
     const all = ws.applied(type, eid);
-    const names = await this.nameMap(hex, ws, new Set(all.map((c) => wire.hex(c.author))));
+    const names = await this.nameMap(
+      hex,
+      ws,
+      new Set(all.map(c => wire.hex(c.author)))
+    );
     const main = ws.record()?.currency as string | undefined;
     const changes: Json[] = [];
     let was: wire.Fields = {};
     for (const c of all) {
-      const now = { ...was, ...c.fields };
-      const named = (k: string, v: wire.Value | undefined): string | null => (v === undefined ? null : this.historyValue(ws, type, k, v, now, c.seq, main));
-      const fields = c.action === "update" || c.action === "restore" ? Object.keys(c.fields).filter((k) => !HISTORY_SKIP.includes(k) && !wire.same(was[k], c.fields[k]))
-        .map((k) => ({ field: k, from: named(k, was[k]), to: named(k, c.fields[k]) })) : [];
-      const summary = c.action === "create" ? Object.keys(now).filter((k) => !HISTORY_SKIP.includes(k)).map((k) => ({ field: k, to: named(k, now[k]) })) : [];
+      const now = {...was, ...c.fields};
+      const named = (k: string, v: wire.Value | undefined): string | null =>
+        v === undefined
+          ? null
+          : this.historyValue(ws, type, k, v, now, c.seq, main);
+      const fields =
+        c.action === 'update' || c.action === 'restore'
+          ? Object.keys(c.fields)
+              .filter(
+                k =>
+                  !HISTORY_SKIP.includes(k) && !wire.same(was[k], c.fields[k])
+              )
+              .map(k => ({
+                field: k,
+                from: named(k, was[k]),
+                to: named(k, c.fields[k]),
+              }))
+          : [];
+      const summary =
+        c.action === 'create'
+          ? Object.keys(now)
+              .filter(k => !HISTORY_SKIP.includes(k))
+              .map(k => ({field: k, to: named(k, now[k])}))
+          : [];
       const by = wire.hex(c.author);
-      changes.push({ seq: c.seq, action: c.action, by, byName: names[by]?.name ?? null, byIsUsername: !!names[by]?.username, at: c.at, fields: c.action === "create" ? summary : fields });
+      changes.push({
+        seq: c.seq,
+        action: c.action,
+        by,
+        byName: names[by]?.name ?? null,
+        byIsUsername: !!names[by]?.username,
+        at: c.at,
+        fields: c.action === 'create' ? summary : fields,
+      });
       was = now;
     }
     // What a restore brings back: its fields as last changed, named as they're called today (2b's note).
-    const today = Object.keys(was).filter((k) => !HISTORY_SKIP.includes(k)).map((k) => ({ field: k, to: this.historyValue(ws, type, k, was[k], was, Number.MAX_SAFE_INTEGER, main) }));
-    return { deleted: !!ws.entity(type, eid)?.deleted, changes, now: today };
+    const today = Object.keys(was)
+      .filter(k => !HISTORY_SKIP.includes(k))
+      .map(k => ({
+        field: k,
+        to: this.historyValue(
+          ws,
+          type,
+          k,
+          was[k],
+          was,
+          Number.MAX_SAFE_INTEGER,
+          main
+        ),
+      }));
+    return {deleted: !!ws.entity(type, eid)?.deleted, changes, now: today};
   }
 
   // One value in a history, in words: an ID as the name it had at seq, an amount in its currency, a date as it's stored.
-  private historyValue(ws: Workspace, type: string, k: string, v: wire.Value, rec: wire.Fields, seq: number, main?: string): string {
-    const at = (t: string, x: wire.Value) => (x instanceof Uint8Array ? ((ws.fieldsAt(t, x, seq).fields.name as string | undefined) ?? null) : null);
+  private historyValue(
+    ws: Workspace,
+    type: string,
+    k: string,
+    v: wire.Value,
+    rec: wire.Fields,
+    seq: number,
+    main?: string
+  ): string {
+    const at = (t: string, x: wire.Value) =>
+      x instanceof Uint8Array
+        ? ((ws.fieldsAt(t, x, seq).fields.name as string | undefined) ?? null)
+        : null;
     if (v instanceof Uint8Array) {
-      if (["account", "from", "to", "loan"].includes(k) && type !== "head") return at("account", v) ?? this.accountName(ws, v) ?? "an account";
-      if (k === "head") return at("head", v) ?? "a budget head";
-      if (k === "group") return at("group", v) ?? "a group";
-      if (k === "whose" || DEBT_PEOPLE.includes(k)) return at("profile", v) ?? (ws.entity("profile", v)?.fields.name as string) ?? "a member";
-      return "";
+      if (['account', 'from', 'to', 'loan'].includes(k) && type !== 'head')
+        return at('account', v) ?? this.accountName(ws, v) ?? 'an account';
+      if (k === 'head') return at('head', v) ?? 'a budget head';
+      if (k === 'group') return at('group', v) ?? 'a group';
+      if (k === 'whose' || DEBT_PEOPLE.includes(k))
+        return (
+          at('profile', v) ??
+          (ws.entity('profile', v)?.fields.name as string) ??
+          'a member'
+        );
+      return '';
     }
-    if (typeof v === "number" && HISTORY_AMOUNTS.includes(k)) {
-      const cur = k === "amount_main" ? main
-        : k === "amount_head" ? (ws.entity("head", rec.head as Bytes)?.fields.currency as string | undefined)
-        : k === "amount_to" ? this.accountCurrency(ws, rec.to as Bytes)
-        : type === "head" || type === "account" || DEBT_TYPES.includes(type) ? (rec.currency as string)
-        : this.accountCurrency(ws, (rec.account ?? rec.from ?? rec.loan) as Bytes);
+    if (typeof v === 'number' && HISTORY_AMOUNTS.includes(k)) {
+      const cur =
+        k === 'amount_main'
+          ? main
+          : k === 'amount_head'
+            ? (ws.entity('head', rec.head as Bytes)?.fields.currency as
+                | string
+                | undefined)
+            : k === 'amount_to'
+              ? this.accountCurrency(ws, rec.to as Bytes)
+              : type === 'head' ||
+                  type === 'account' ||
+                  DEBT_TYPES.includes(type)
+                ? (rec.currency as string)
+                : this.accountCurrency(
+                    ws,
+                    (rec.account ?? rec.from ?? rec.loan) as Bytes
+                  );
       return cur ? formatAmount(v, cur, minorUnits(cur)) : String(v);
     }
-    if (typeof v === "boolean") return v ? "yes" : "no";
-    if (typeof v === "string" || typeof v === "number") return String(v);
-    return ""; // a list (shares, choices, terms): said as changed, without values
+    if (typeof v === 'boolean') return v ? 'yes' : 'no';
+    if (typeof v === 'string' || typeof v === 'number') return String(v);
+    return ''; // a list (shares, choices, terms): said as changed, without values
   }
 
   // A deleted record back as it was (version 15), checked as if it were new. A budget head whose group was deleted too
   // brings the group back first, and starts again empty from next month. Whoever may add it may restore it, online.
-  async restore(hex: string, type: string, id: string, today = localDay()): Promise<void> {
+  async restore(
+    hex: string,
+    type: string,
+    id: string,
+    today = localDay()
+  ): Promise<void> {
     this.needOnline();
-    if (!RESTORABLE.includes(type)) throw new Refused("that change isn't valid (not_restorable)", "not_restorable");
+    if (!RESTORABLE.includes(type))
+      throw new Refused(
+        "that change isn't valid (not_restorable)",
+        'not_restorable'
+      );
     const eid = wire.fromHex(id);
-    if (type === "head") {
+    if (type === 'head') {
       const ws = await this.open(hex);
-      const group = ws.entity("head", eid)?.fields.group as Bytes | undefined;
-      if (group && ws.entity("group", group)?.deleted) await this.write(hex, "group", group, "restore", {});
+      const group = ws.entity('head', eid)?.fields.group as Bytes | undefined;
+      if (group && ws.entity('group', group)?.deleted)
+        await this.write(hex, 'group', group, 'restore', {});
       const day = monthDays(ws.record());
-      return this.write(hex, type, eid, "restore", { from: nextStart(monthStart(today, day), day) });
+      return this.write(hex, type, eid, 'restore', {
+        from: nextStart(monthStart(today, day), day),
+      });
     }
-    await this.write(hex, type, eid, "restore", {});
+    await this.write(hex, type, eid, 'restore', {});
   }
 
   // m: from and to (heads, or left out for "Not yet given to a budget head"), amount, date, note. Never changed: deleted and made again.
   async addMove(hex: string, m: wire.Fields): Promise<string> {
     this.needOnline();
     const id = f.newId();
-    await this.write(hex, "move", id, "create", idsIn(m));
+    await this.write(hex, 'move', id, 'create', idsIn(m));
     return wire.hex(id);
   }
 
   deleteMove(hex: string, id: string): Promise<void> {
     this.needOnline();
-    return this.write(hex, "move", wire.fromHex(id), "delete", {});
+    return this.write(hex, 'move', wire.fromHex(id), 'delete', {});
   }
 
   // Money a long-term head already had in an account (6b): head, account, amount. Never changed: deleted and added again (12a).
   async addHeld(hex: string, x: wire.Fields): Promise<string> {
     this.needOnline();
     const id = f.newId();
-    await this.write(hex, "held", id, "create", idsIn(x));
+    await this.write(hex, 'held', id, 'create', idsIn(x));
     return wire.hex(id);
   }
 
   deleteHeld(hex: string, id: string): Promise<void> {
     this.needOnline();
-    return this.write(hex, "held", wire.fromHex(id), "delete", {});
+    return this.write(hex, 'held', wire.fromHex(id), 'delete', {});
   }
 
   // A target's answer when it's reached or its month passed short: c is {month, choice, target?, by?}. It goes into next
   // month's draft (18b; 1a in the checklist), started for it if there's none, and counts from that month once it's made
   // live; the month it was asked gets nothing (1b, round 2). Works offline. Returns the draft's id.
-  async answerTarget(hex: string, headId: string, c: wire.Fields, today = localDay()): Promise<string> {
+  async answerTarget(
+    hex: string,
+    headId: string,
+    c: wire.Fields,
+    today = localDay()
+  ): Promise<string> {
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
-    const h = (b.heads as Json[]).find((x) => x.id === headId);
-    const w = h?.months.find((m: Json) => m.start === c.month && m.state === "waiting");
-    if (!h || !w || (this.draftAnswers(ws).get(headId)?.month ?? "") > (c.month as string)) throw new Error("someone had already answered that by then"); // here, or on another device first
-    const { month: _m, ...answer } = c;
-    const draft = await this.draftFor(hex, ws, today, clip(`${h.name} ${w.ask === "short" ? "fell short" : "reached its target"}`, NAME_MAX));
-    await this.planHead(hex, draft, headId, { answer });
+    const h = (b.heads as Json[]).find(x => x.id === headId);
+    const w = h?.months.find(
+      (m: Json) => m.start === c.month && m.state === 'waiting'
+    );
+    if (
+      !h ||
+      !w ||
+      (this.draftAnswers(ws).get(headId)?.month ?? '') > (c.month as string)
+    )
+      throw new Error('someone had already answered that by then'); // here, or on another device first
+    const {month: _m, ...answer} = c;
+    const draft = await this.draftFor(
+      hex,
+      ws,
+      today,
+      clip(
+        `${h.name} ${w.ask === 'short' ? 'fell short' : 'reached its target'}`,
+        NAME_MAX
+      )
+    );
+    await this.planHead(hex, draft, headId, {answer});
     return draft;
   }
 
   // Next month's draft, the newest not yet live, or a new one with this reason.
-  private async draftFor(hex: string, ws: Workspace, today: string, reason: string): Promise<string> {
+  private async draftFor(
+    hex: string,
+    ws: Workspace,
+    today: string,
+    reason: string
+  ): Promise<string> {
     const day = monthDays(ws.record());
     const next = nextStart(monthStart(today, day), day);
-    const have = ws.entities("draft").filter((d) => !d.fields.live && d.fields.month === next).map((d) => ({ id: wire.hex(d.id), at: ws.creator("draft", d.id)?.at ?? Infinity }))
-      .sort((x, y) => x.at - y.at).at(-1);
+    const have = ws
+      .entities('draft')
+      .filter(d => !d.fields.live && d.fields.month === next)
+      .map(d => ({
+        id: wire.hex(d.id),
+        at: ws.creator('draft', d.id)?.at ?? Infinity,
+      }))
+      .sort((x, y) => x.at - y.at)
+      .at(-1);
     return have?.id ?? this.startDraft(hex, next, reason, today);
   }
 
@@ -3152,7 +6182,13 @@ export class Engine {
   async setMonthDay(hex: string, day: number): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
-    await this.write(hex, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", { month_day: day });
+    await this.write(
+      hex,
+      'workspace',
+      ws.id,
+      ws.existing('workspace', ws.id).exists ? 'update' : 'create',
+      {month_day: day}
+    );
   }
 
   // --- the month's day (step 5, part 4; version 23) ----------------------------------------------------------------
@@ -3160,23 +6196,45 @@ export class Engine {
   // A new day from a month that hasn't started (16a; 1a in PR 4): a day of the month, or the last working day. The month
   // before runs short or long to meet it. A change already planned from that month or later gives way to this one. A live
   // budget model whose month would no longer start on its day is refused: its month would move.
-  async setDay(hex: string, from: string, set: { day?: number; rule?: "last_working" }, today = localDay()): Promise<void> {
+  async setDay(
+    hex: string,
+    from: string,
+    set: {day?: number; rule?: 'last_working'},
+    today = localDay()
+  ): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
     const w = ws.record() ?? {};
     if (w.month_day === undefined) throw new Error("Set the month's day first");
     const now = monthDays(w);
-    if (namedStart(from, now) <= today) throw new Error("That month has already started. Pick a later one.");
-    const days = [...((w.days ?? []) as DaySet[]).filter((x) => x.from < from), { from, ...(set.rule ? { rule: set.rule } : { day: set.day! }) }];
-    const next = monthDays({ ...w, days }) as Schedule;
-    if (namedStart(from, next) <= today) throw new Error("With that day, the month would already have started. Pick a later one.");
-    if (scheduleProblem(next)) throw new Error("The month before would have no days. Pick a later month.");
+    if (namedStart(from, now) <= today)
+      throw new Error('That month has already started. Pick a later one.');
+    const days = [
+      ...((w.days ?? []) as DaySet[]).filter(x => x.from < from),
+      {from, ...(set.rule ? {rule: set.rule} : {day: set.day!})},
+    ];
+    const next = monthDays({...w, days}) as Schedule;
+    if (namedStart(from, next) <= today)
+      throw new Error(
+        'With that day, the month would already have started. Pick a later one.'
+      );
+    if (scheduleProblem(next))
+      throw new Error(
+        'The month before would have no days. Pick a later month.'
+      );
     for (const m of this.modelsIn(ws)) {
       const ym = monthName(m.from, now);
-      const word = new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString("en-GB", { month: "long", year: "numeric" });
-      if (monthStart(m.from, next) !== m.from) throw new Error(`${m.reason} is live from ${word}: its month would move. Change the day from a month after it.`);
+      const word = new Date(
+        +ym.slice(0, 4),
+        +ym.slice(5, 7) - 1,
+        1
+      ).toLocaleDateString('en-GB', {month: 'long', year: 'numeric'});
+      if (monthStart(m.from, next) !== m.from)
+        throw new Error(
+          `${m.reason} is live from ${word}: its month would move. Change the day from a month after it.`
+        );
     }
-    await this.write(hex, "workspace", ws.id, "update", { days });
+    await this.write(hex, 'workspace', ws.id, 'update', {days});
   }
 
   // Starting next month early (16a): up to 7 days before it starts, for that month only. Its money is given then.
@@ -3187,9 +6245,13 @@ export class Engine {
     const day = monthDays(w);
     const next = monthName(nextStart(monthStart(today, day), day), day);
     const planned = plannedStart(next, day);
-    if (Math.round((Date.parse(planned) - Date.parse(today)) / 864e5) > 7) throw new Error("Up to 7 days early only");
-    const early = [...((w.early ?? []) as { month: string; on: string }[]), { month: next, on: today }];
-    await this.write(hex, "workspace", ws.id, "update", { early });
+    if (Math.round((Date.parse(planned) - Date.parse(today)) / 864e5) > 7)
+      throw new Error('Up to 7 days early only');
+    const early = [
+      ...((w.early ?? []) as {month: string; on: string}[]),
+      {month: next, on: today},
+    ];
+    await this.write(hex, 'workspace', ws.id, 'update', {early});
   }
 
   // Undoing an early start (4b, PR 4): on the day it was started, if nothing's been spent since.
@@ -3197,11 +6259,18 @@ export class Engine {
     this.needOnline();
     const ws = await this.open(hex);
     const w = ws.record() ?? {};
-    const list = (w.early ?? []) as { month: string; on: string }[];
-    const e = list.find((x) => x.on === today);
-    if (!e) throw new Error("Only on the day it was started");
-    if (ws.liveEntries().some((x) => x.type === "spend" && (x.fields.date as string) >= today)) throw new Error("Something's been spent from it already");
-    await this.write(hex, "workspace", ws.id, "update", { early: list.filter((x) => x !== e) });
+    const list = (w.early ?? []) as {month: string; on: string}[];
+    const e = list.find(x => x.on === today);
+    if (!e) throw new Error('Only on the day it was started');
+    if (
+      ws
+        .liveEntries()
+        .some(x => x.type === 'spend' && (x.fields.date as string) >= today)
+    )
+      throw new Error("Something's been spent from it already");
+    await this.write(hex, 'workspace', ws.id, 'update', {
+      early: list.filter(x => x !== e),
+    });
   }
 
   // The month's day as the Budget's menu shows it: the setting now and any change planned, whether next month can start
@@ -3211,16 +6280,33 @@ export class Engine {
     const day = monthDays(w);
     const start = monthStart(today, day);
     const name = monthName(start, day);
-    const s = typeof day === "number" ? null : day;
-    const setting = (ym: string) => (s ? (settingAt(ym, s) === "last_working" ? { rule: "last_working" } : { day: settingAt(ym, s) }) : { day });
+    const s = typeof day === 'number' ? null : day;
+    const setting = (ym: string) =>
+      s
+        ? settingAt(ym, s) === 'last_working'
+          ? {rule: 'last_working'}
+          : {day: settingAt(ym, s)}
+        : {day};
     const next = monthName(nextStart(start, day), day);
     const planned = plannedStart(next, day);
     const away = Math.round((Date.parse(planned) - Date.parse(today)) / 864e5);
-    const undo = s?.early.find((x) => x.on === today && x.month === name);
+    const undo = s?.early.find(x => x.on === today && x.month === name);
     return {
-      now: setting(name), planned: (s?.days ?? []).filter((x) => x.from > name).map((x) => ({ ...x, name: x.from })),
-      early: away >= 1 && away <= 7 && !undo ? { name: next, planned } : null,
-      undo: undo ? { name: undo.month, spent: ws.liveEntries().some((x) => x.type === "spend" && (x.fields.date as string) >= today) } : null,
+      now: setting(name),
+      planned: (s?.days ?? [])
+        .filter(x => x.from > name)
+        .map(x => ({...x, name: x.from})),
+      early: away >= 1 && away <= 7 && !undo ? {name: next, planned} : null,
+      undo: undo
+        ? {
+            name: undo.month,
+            spent: ws
+              .liveEntries()
+              .some(
+                x => x.type === 'spend' && (x.fields.date as string) >= today
+              ),
+          }
+        : null,
     };
   }
 
@@ -3232,50 +6318,83 @@ export class Engine {
 
   async setStickers(on: boolean): Promise<void> {
     const ps = this.personalHex();
-    if (!ps) throw new Error("no personal workspace");
+    if (!ps) throw new Error('no personal workspace');
     const ws = await this.open(ps);
-    await this.write(ps, "workspace", ws.id, ws.existing("workspace", ws.id).exists ? "update" : "create", { stickers: on }); // none until a main currency
+    await this.write(
+      ps,
+      'workspace',
+      ws.id,
+      ws.existing('workspace', ws.id).exists ? 'update' : 'create',
+      {stickers: on}
+    ); // none until a main currency
   }
 
   // Each screen's stickers, worked out from what's recorded (2a): none when switched off. Each shows until its month ends.
   async stickers(hex: string, today = localDay()): Promise<Json> {
-    if (!(await this.stickersOn())) return { on: false, heads: {}, loans: {} };
+    if (!(await this.stickersOn())) return {on: false, heads: {}, loans: {}};
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
-    const start = (b.month?.start as string | undefined) ?? monthStart(today, 1);
+    const start =
+      (b.month?.start as string | undefined) ?? monthStart(today, 1);
     const heads: Record<string, Sticker> = {};
     for (const h of b.heads as Json[]) {
-      const s = cameInUnder(h as StickerHead, today) ?? milestone(h as StickerHead, today);
+      const s =
+        cameInUnder(h as StickerHead, today) ??
+        milestone(h as StickerHead, today);
       if (s) heads[h.id] = s;
     }
     // A workspace's first spend, the earliest still recorded; unsent, it's the newest (8a, 8b).
     const live = ws.liveEntries();
-    const made = ws.creators("spend");
-    const spends = live.filter((e) => e.type === "spend").map((e) => ({ e, c: made.get(wire.hex(e.id)) }))
+    const made = ws.creators('spend');
+    const spends = live
+      .filter(e => e.type === 'spend')
+      .map(e => ({e, c: made.get(wire.hex(e.id))}))
       .sort((x, y) => (x.c?.seq ?? Infinity) - (y.c?.seq ?? Infinity));
     const first = spends[0];
-    const firstOn = first ? (first.c ? localDay(new Date(first.c.at)) : today) : null;
+    const firstOn = first
+      ? first.c
+        ? localDay(new Date(first.c.at))
+        : today
+      : null;
     const loans: Record<string, string> = {};
-    const loanIds = new Set(ws.entities("account").filter((a) => LOAN_TYPES.includes(a.fields.type as string)).map((a) => wire.hex(a.id)));
-    const byLoan = new Map<string, { date: string; n: number }[]>(); // one pass over the entries, not one per loan (review C.3.4)
+    const loanIds = new Set(
+      ws
+        .entities('account')
+        .filter(a => LOAN_TYPES.includes(a.fields.type as string))
+        .map(a => wire.hex(a.id))
+    );
+    const byLoan = new Map<string, {date: string; n: number}[]>(); // one pass over the entries, not one per loan (review C.3.4)
     for (const e of live) {
       for (const [x, n] of effects(e.type, e.fields)) {
         const k = wire.hex(x);
-        if (loanIds.has(k)) byLoan.set(k, [...(byLoan.get(k) ?? []), { date: e.fields.date as string, n }]);
+        if (loanIds.has(k))
+          byLoan.set(k, [
+            ...(byLoan.get(k) ?? []),
+            {date: e.fields.date as string, n},
+          ]);
       }
     }
-    for (const { id, fields: a } of ws.entities("account")) {
+    for (const {id, fields: a} of ws.entities('account')) {
       if (!loanIds.has(wire.hex(id))) continue;
       const sign = owes(a.type as string, a.owed === true) ? -1 : 1;
-      const changes = (byLoan.get(wire.hex(id)) ?? []).map((c) => ({ date: c.date, n: sign * c.n }));
+      const changes = (byLoan.get(wire.hex(id)) ?? []).map(c => ({
+        date: c.date,
+        n: sign * c.n,
+      }));
       const on = paidOffOn(sign * (a.opening as number), changes);
       if (on && on >= start && on <= today) loans[wire.hex(id)] = on;
     }
     return {
-      on: true, heads, loans,
+      on: true,
+      heads,
+      loans,
       fresh: b.month?.n === 1,
       firstEntry: first && firstOn! >= start ? wire.hex(first.e.id) : null,
-      onTrack: onTrack(b.heads as StickerHead[], today, b.month ?? dayOf(today, 1)),
+      onTrack: onTrack(
+        b.heads as StickerHead[],
+        today,
+        b.month ?? dayOf(today, 1)
+      ),
       // An export of the whole workspace this month, after its reminder on the month's first day (design.md; 10b).
       backedUp: exportedSince(ws, start, today),
     };
@@ -3285,33 +6404,61 @@ export class Engine {
   async setExpected(hex: string, from: string, amount: number): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
-    await this.write(hex, "workspace", ws.id, "update", { expected: [{ from, amount }] });
+    await this.write(hex, 'workspace', ws.id, 'update', {
+      expected: [{from, amount}],
+    });
   }
 
   // Which account holds each ended month's leftover: answers as [{month, account}]. Works offline, like a target's answer;
   // of two answers for one month, the first to arrive counts.
-  async answerLeftovers(hex: string, answers: { month: string; account: string }[], today = localDay()): Promise<void> {
-    const waiting = new Set((((await this.budget(hex, today)).income?.waiting ?? []) as Json[]).map((m) => m.start));
-    if (answers.some((a) => !waiting.has(a.month))) throw new Error("someone had already answered that by then");
-    for (const a of answers) await this.write(hex, "leftover", f.newId(), "create", { month: a.month, account: wire.fromHex(a.account) });
+  async answerLeftovers(
+    hex: string,
+    answers: {month: string; account: string}[],
+    today = localDay()
+  ): Promise<void> {
+    const waiting = new Set(
+      (((await this.budget(hex, today)).income?.waiting ?? []) as Json[]).map(
+        m => m.start
+      )
+    );
+    if (answers.some(a => !waiting.has(a.month)))
+      throw new Error('someone had already answered that by then');
+    for (const a of answers)
+      await this.write(hex, 'leftover', f.newId(), 'create', {
+        month: a.month,
+        account: wire.fromHex(a.account),
+      });
   }
 
   // Home's ratio from a day (today, on the screen): shares as [{member, part}] over every member, parts adding up to 10,000.
-  async setRatio(hex: string, from: string, shares: wire.Fields[]): Promise<void> {
+  async setRatio(
+    hex: string,
+    from: string,
+    shares: wire.Fields[]
+  ): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
     const ratio = (ws.record()?.ratio ?? []) as wire.Fields[];
-    await this.write(hex, "workspace", ws.id, "update", { ratio: [...ratio, { from, shares: sharesIn(shares) }] });
+    await this.write(hex, 'workspace', ws.id, 'update', {
+      ratio: [...ratio, {from, shares: sharesIn(shares)}],
+    });
   }
 
   // After someone joins or leaves (answers 6c, 11): Home's ratio from the next month, if it's asked, then each budget head
   // with its own shares, into next month's draft (18b), started for it if there's none. heads: [{id, shares}], shares as
   // setRatio's. Returns the draft's id.
-  async setShares(hex: string, shares: wire.Fields[] | null, heads: { id: string; shares: wire.Fields[] }[], reason = "Members changed", today = localDay()): Promise<string> {
+  async setShares(
+    hex: string,
+    shares: wire.Fields[] | null,
+    heads: {id: string; shares: wire.Fields[]}[],
+    reason = 'Members changed',
+    today = localDay()
+  ): Promise<string> {
     const ws = await this.open(hex);
     const draft = await this.draftFor(hex, ws, today, clip(reason, NAME_MAX));
-    if (shares) await this.editDraft(hex, draft, { ratio: shares }, today);
-    for (const h of heads) await this.planHead(hex, draft, h.id, { shares: h.shares });
+    if (shares) await this.editDraft(hex, draft, {ratio: shares}, today);
+    for (const h of heads)
+      await this.planHead(hex, draft, h.id, {shares: h.shares});
     return draft;
   }
 
@@ -3320,8 +6467,12 @@ export class Engine {
   // Each from its month's first day as it is now: a month started early takes its model with it (16a, PR 4).
   private modelsIn(ws: Workspace): Model[] {
     const day = monthDays(ws.record());
-    const list = modelsOf(ws.entities("model").map((e) => ({ id: wire.hex(e.id), fields: e.fields })));
-    return typeof day === "number" ? list : list.map((m) => ({ ...m, from: monthStart(m.from, day) }));
+    const list = modelsOf(
+      ws.entities('model').map(e => ({id: wire.hex(e.id), fields: e.fields}))
+    );
+    return typeof day === 'number'
+      ? list
+      : list.map(m => ({...m, from: monthStart(m.from, day)}));
   }
 
   // The workspace's record, and its budget heads, as the models leave them (models.ts).
@@ -3329,14 +6480,22 @@ export class Engine {
     return workspaceWithModels(ws.record() ?? {}, models);
   }
 
-  private modelHeads(ws: Workspace, models = this.modelsIn(ws)): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
-    return ws.entities("head").map((e) => ({ ...e, fields: headWithModels(e.fields, wire.hex(e.id), models) }));
+  private modelHeads(
+    ws: Workspace,
+    models = this.modelsIn(ws)
+  ): {id: Bytes; fields: wire.Fields; conflict: boolean}[] {
+    return ws.entities('head').map(e => ({
+      ...e,
+      fields: headWithModels(e.fields, wire.hex(e.id), models),
+    }));
   }
 
   // A draft's budget heads it plans, by head id.
   private draftHeads(ws: Workspace, draft: string): Map<string, wire.Fields> {
     const out = new Map<string, wire.Fields>();
-    for (const e of ws.entities("draft_head")) if (wire.hex(e.fields.draft as Bytes) === draft) out.set(wire.hex(e.fields.head as Bytes), e.fields);
+    for (const e of ws.entities('draft_head'))
+      if (wire.hex(e.fields.draft as Bytes) === draft)
+        out.set(wire.hex(e.fields.head as Bytes), e.fields);
     return out;
   }
 
@@ -3348,13 +6507,22 @@ export class Engine {
   }
 
   // Each budget head's target answer given in a draft, by head: the draft, its month and reason (1a in the checklist).
-  private draftAnswers(ws: Workspace): Map<string, { draft: string; month: string; reason: string }> {
-    const out = new Map<string, { draft: string; month: string; reason: string }>();
-    for (const e of ws.entities("draft_head")) {
+  private draftAnswers(
+    ws: Workspace
+  ): Map<string, {draft: string; month: string; reason: string}> {
+    const out = new Map<
+      string,
+      {draft: string; month: string; reason: string}
+    >();
+    for (const e of ws.entities('draft_head')) {
       if (!(e.fields.answer as wire.Fields | undefined)?.choice) continue;
-      const d = ws.entity("draft", e.fields.draft as Bytes);
+      const d = ws.entity('draft', e.fields.draft as Bytes);
       if (!d || d.deleted) continue;
-      out.set(wire.hex(e.fields.head as Bytes), { draft: wire.hex(e.fields.draft as Bytes), month: d.fields.month as string, reason: d.fields.reason as string });
+      out.set(wire.hex(e.fields.head as Bytes), {
+        draft: wire.hex(e.fields.draft as Bytes),
+        month: d.fields.month as string,
+        reason: d.fields.reason as string,
+      });
     }
     return out;
   }
@@ -3364,51 +6532,101 @@ export class Engine {
     const ws = await this.open(hex);
     const models = this.modelsIn(ws);
     const day = monthDays(ws.record());
-    const rows = ws.entities("draft").map(({ id, fields: d }) => {
-      const made = ws.creator("draft", id);
-      const live = d.live ? models.find((m) => m.id === wire.hex(d.live as Bytes)) : undefined;
-      const liveMade = live ? ws.creator("model", wire.fromHex(live.id)) : null;
+    const rows = ws.entities('draft').map(({id, fields: d}) => {
+      const made = ws.creator('draft', id);
+      const live = d.live
+        ? models.find(m => m.id === wire.hex(d.live as Bytes))
+        : undefined;
+      const liveMade = live ? ws.creator('model', wire.fromHex(live.id)) : null;
       return {
-        id: wire.hex(id), month: d.month, name: monthName(d.month as string, day), reason: d.reason,
-        by: made ? wire.hex(made.author) : this.userHex, at: made?.at ?? null, changes: live ? live.changed.length : this.draftChanges(ws, wire.hex(id), d, models).length,
-        live: live ? { by: liveMade ? wire.hex(liveMade.author) : this.userHex, at: liveMade?.at ?? null } : null, behind: !!this.behind(models, d),
+        id: wire.hex(id),
+        month: d.month,
+        name: monthName(d.month as string, day),
+        reason: d.reason,
+        by: made ? wire.hex(made.author) : this.userHex,
+        at: made?.at ?? null,
+        changes: live
+          ? live.changed.length
+          : this.draftChanges(ws, wire.hex(id), d, models).length,
+        live: live
+          ? {
+              by: liveMade ? wire.hex(liveMade.author) : this.userHex,
+              at: liveMade?.at ?? null,
+            }
+          : null,
+        behind: !!this.behind(models, d),
       };
     });
-    rows.sort((a, b) => +!!a.live - +!!b.live || (a.live ? (b.live!.at ?? Infinity) - (a.live.at ?? Infinity) : (a.month as string).localeCompare(b.month as string) || (a.at ?? Infinity) - (b.at ?? Infinity)));
+    rows.sort(
+      (a, b) =>
+        +!!a.live - +!!b.live ||
+        (a.live
+          ? (b.live!.at ?? Infinity) - (a.live.at ?? Infinity)
+          : (a.month as string).localeCompare(b.month as string) ||
+            (a.at ?? Infinity) - (b.at ?? Infinity))
+    );
     const next = nextStart(monthStart(today, day), day);
-    const names = await this.nameMap(hex, ws, new Set(rows.flatMap((r) => [r.by, r.live?.by].filter((x): x is string => !!x))));
-    return { drafts: rows, next, nextName: monthName(next, day), names };
+    const names = await this.nameMap(
+      hex,
+      ws,
+      new Set(
+        rows.flatMap(r => [r.by, r.live?.by].filter((x): x is string => !!x))
+      )
+    );
+    return {drafts: rows, next, nextName: monthName(next, day), names};
   }
 
   // What a draft changes from what's live for its month: heads by id, then "expected" and "ratio". The draft's page
   // counts with the same rules (review A.2).
-  private draftChanges(ws: Workspace, id: string, d: wire.Fields, models: Model[]): string[] {
+  private draftChanges(
+    ws: Workspace,
+    id: string,
+    d: wire.Fields,
+    models: Model[]
+  ): string[] {
     const month = d.month as string;
     const day = monthDays(ws.record());
     const out: string[] = [];
     for (const [h, p] of this.draftHeads(ws, id)) {
-      const head = ws.entity("head", wire.fromHex(h));
-      if (!head || head.deleted || monthStart(head.fields.from as string, day) > month) continue;
+      const head = ws.entity('head', wire.fromHex(h));
+      if (
+        !head ||
+        head.deleted ||
+        monthStart(head.fields.from as string, day) > month
+      )
+        continue;
       const live = planAt(head.fields, h, models, month);
-      if (headChanged(live, { ...live, ...planOnly(p) }, p, null)) out.push(h);
+      if (headChanged(live, {...live, ...planOnly(p)}, p, null)) out.push(h);
     }
     const w = this.wsFields(ws, models);
     const now = draftTotals(w, month, day, null);
-    const plan = { expected: d.expected || now.expected, ratio: (d.ratio as wire.Fields[] | undefined)?.length ? d.ratio : now.ratio };
-    if (!!plan.expected && plan.expected !== now.expected) out.push("expected");
-    if (!wire.same(plan.ratio, now.ratio)) out.push("ratio");
+    const plan = {
+      expected: d.expected || now.expected,
+      ratio: (d.ratio as wire.Fields[] | undefined)?.length
+        ? d.ratio
+        : now.ratio,
+    };
+    if (!!plan.expected && plan.expected !== now.expected) out.push('expected');
+    if (!wire.same(plan.ratio, now.ratio)) out.push('ratio');
     return out;
   }
 
   // A draft as its screen shows it (round 2): every budget head by group, what's live for its month beside what the draft
   // plans, and the check: what heads get each month, against expected income. against: another draft to compare with (12a).
   // A draft made live compares with the budget as it was before it.
-  async draft(hex: string, id: string, against: string | null = null, today = localDay()): Promise<Json> {
+  async draft(
+    hex: string,
+    id: string,
+    against: string | null = null,
+    today = localDay()
+  ): Promise<Json> {
     const ws = await this.open(hex);
     const all = this.modelsIn(ws);
-    const d = ws.entity("draft", wire.fromHex(id));
+    const d = ws.entity('draft', wire.fromHex(id));
     if (!d || d.deleted) throw new Error("That draft isn't here any more");
-    const liveModel = d.fields.live ? all.find((m) => m.id === wire.hex(d.fields.live as Bytes)) : undefined;
+    const liveModel = d.fields.live
+      ? all.find(m => m.id === wire.hex(d.fields.live as Bytes))
+      : undefined;
     const models = liveModel ? all.slice(0, all.indexOf(liveModel)) : all;
     const w = this.wsFields(ws, models);
     const day = monthDays(w);
@@ -3416,147 +6634,379 @@ export class Engine {
     const main = (w.currency as string | undefined) ?? null;
     const b = await this.budget(hex, today);
     const mine = this.draftHeads(ws, id);
-    const other = against ? ws.entity("draft", wire.fromHex(against)) : null;
+    const other = against ? ws.entity('draft', wire.fromHex(against)) : null;
     const theirs = other ? this.draftHeads(ws, against!) : null;
-    const saved = new Map((b.heads as Json[]).map((h) => [h.id, h.month ? (h.refill ? h.month.left : h.month.put) - (h.refill ? 0 : h.month.given) : 0]));
+    const saved = new Map(
+      (b.heads as Json[]).map(h => [
+        h.id,
+        h.month
+          ? (h.refill ? h.month.left : h.month.put) -
+            (h.refill ? 0 : h.month.given)
+          : 0,
+      ])
+    );
     const perMonth = (h: wire.Fields, p: wire.Fields, hid: string): number => {
-      if (h.kind === "target") return p.target ? targetMonth(p.target as number, ((p.by as string) || "").slice(0, 7), saved.get(hid) ?? 0, month, day) : 0;
-      return fixedMonth(h.kind as string, (p.amount as number) ?? 0, ((p.every as number) || (h.every as number)) ?? 1) ?? 0;
+      if (h.kind === 'target')
+        return p.target
+          ? targetMonth(
+              p.target as number,
+              ((p.by as string) || '').slice(0, 7),
+              saved.get(hid) ?? 0,
+              month,
+              day
+            )
+          : 0;
+      return (
+        fixedMonth(
+          h.kind as string,
+          (p.amount as number) ?? 0,
+          ((p.every as number) || (h.every as number)) ?? 1
+        ) ?? 0
+      );
     };
-    const asMain = (h: wire.Fields, p: wire.Fields, n: number) => (h.currency === main ? n : headInMain({ ...h, ...p }, n));
-    const total = { live: 0, draft: 0 };
+    const asMain = (h: wire.Fields, p: wire.Fields, n: number) =>
+      h.currency === main ? n : headInMain({...h, ...p}, n);
+    const total = {live: 0, draft: 0};
     let changes = 0;
-    const plansOut = (p: wire.Fields) => ({ ...p, ...(p.shares ? { shares: sharesOut(p.shares as wire.Fields[]) } : {}) });
-    const groups = ws.entities("group").map(({ id: gid, fields: g }) => {
-      const heads = ws.entities("head").filter((e) => wire.equal(e.fields.group as Bytes, gid) && e.fields.kind !== HOME_KIND).map(({ id: eid, fields: h }) => {
-        const hid = wire.hex(eid);
-        const bh = (b.heads as Json[]).find((x) => x.id === hid);
-        const st = bh?.stop;
-        if (st && !st.open && (st.from < month || (st.from === month && !(liveModel?.heads[hid]?.stop as wire.Fields | undefined)?.how))) return null; // stopped already
-        if (monthStart(h.from as string, day) > month) return null; // added for a later month
-        const live = planAt(h, hid, models, month);
-        const was = theirs ? { ...live, ...planOnly(theirs.get(hid) ?? {}) } : live;
-        const plan = liveModel ? { ...live, ...planOnly(liveModel.heads[hid] ?? {}) } : { ...live, ...planOnly(mine.get(hid) ?? {}) };
-        const own = liveModel ? liveModel.heads[hid] ?? {} : mine.get(hid) ?? {};
-        const answer = (own.answer as wire.Fields | undefined)?.choice ? own.answer : null;
-        const stop = stopOf(own); // version 21
-        const wasStop = stopOf(theirs?.get(hid) ?? {});
-        const changed = headChanged(was, plan, own, wasStop);
-        if (changed) changes++;
-        const pay = (p: wire.Fields, s: wire.Fields | null) => (s || p.paused ? 0 : perMonth(h, p, hid));
-        const [a, n] = [pay(was, wasStop), pay(plan, stop)];
-        total.live += asMain(h, was, a);
-        total.draft += asMain(h, plan, n);
-        return {
-          id: hid, name: h.name, kind: h.kind, currency: h.currency, minor: h.minor, refill: h.refill === true, own: ((h.shares ?? []) as unknown[]).length > 0,
-          live: plansOut(was), draft: plansOut(plan), perMonth: { live: a, draft: n }, changed, note: (own.note as string | undefined) || null, answer,
-          stop: stop ? { how: stop.how, into: ((stop.into ?? []) as wire.Fields[]).map((x) => ({ head: wire.hex(x.head as Bytes), part: x.part, name: ws.entity("head", x.head as Bytes)?.fields.name ?? null })) } : null,
-          added: monthStart(h.from as string, day) === month && (h.from as string) > today, balance: bh?.balance ?? 0, pausedFrom: this.pausedFrom(models, hid, month, day),
-        };
-      }).filter((x): x is NonNullable<typeof x> => x !== null);
-      return { id: wire.hex(gid), name: g.name, colour: g.colour, heads };
-    }).filter((g) => g.heads.length);
+    const plansOut = (p: wire.Fields) => ({
+      ...p,
+      ...(p.shares ? {shares: sharesOut(p.shares as wire.Fields[])} : {}),
+    });
+    const groups = ws
+      .entities('group')
+      .map(({id: gid, fields: g}) => {
+        const heads = ws
+          .entities('head')
+          .filter(
+            e =>
+              wire.equal(e.fields.group as Bytes, gid) &&
+              e.fields.kind !== HOME_KIND
+          )
+          .map(({id: eid, fields: h}) => {
+            const hid = wire.hex(eid);
+            const bh = (b.heads as Json[]).find(x => x.id === hid);
+            const st = bh?.stop;
+            if (
+              st &&
+              !st.open &&
+              (st.from < month ||
+                (st.from === month &&
+                  !(liveModel?.heads[hid]?.stop as wire.Fields | undefined)
+                    ?.how))
+            )
+              return null; // stopped already
+            if (monthStart(h.from as string, day) > month) return null; // added for a later month
+            const live = planAt(h, hid, models, month);
+            const was = theirs
+              ? {...live, ...planOnly(theirs.get(hid) ?? {})}
+              : live;
+            const plan = liveModel
+              ? {...live, ...planOnly(liveModel.heads[hid] ?? {})}
+              : {...live, ...planOnly(mine.get(hid) ?? {})};
+            const own = liveModel
+              ? (liveModel.heads[hid] ?? {})
+              : (mine.get(hid) ?? {});
+            const answer = (own.answer as wire.Fields | undefined)?.choice
+              ? own.answer
+              : null;
+            const stop = stopOf(own); // version 21
+            const wasStop = stopOf(theirs?.get(hid) ?? {});
+            const changed = headChanged(was, plan, own, wasStop);
+            if (changed) changes++;
+            const pay = (p: wire.Fields, s: wire.Fields | null) =>
+              s || p.paused ? 0 : perMonth(h, p, hid);
+            const [a, n] = [pay(was, wasStop), pay(plan, stop)];
+            total.live += asMain(h, was, a);
+            total.draft += asMain(h, plan, n);
+            return {
+              id: hid,
+              name: h.name,
+              kind: h.kind,
+              currency: h.currency,
+              minor: h.minor,
+              refill: h.refill === true,
+              own: ((h.shares ?? []) as unknown[]).length > 0,
+              live: plansOut(was),
+              draft: plansOut(plan),
+              perMonth: {live: a, draft: n},
+              changed,
+              note: (own.note as string | undefined) || null,
+              answer,
+              stop: stop
+                ? {
+                    how: stop.how,
+                    into: ((stop.into ?? []) as wire.Fields[]).map(x => ({
+                      head: wire.hex(x.head as Bytes),
+                      part: x.part,
+                      name:
+                        ws.entity('head', x.head as Bytes)?.fields.name ?? null,
+                    })),
+                  }
+                : null,
+              added:
+                monthStart(h.from as string, day) === month &&
+                (h.from as string) > today,
+              balance: bh?.balance ?? 0,
+              pausedFrom: this.pausedFrom(models, hid, month, day),
+            };
+          })
+          .filter((x): x is NonNullable<typeof x> => x !== null);
+        return {id: wire.hex(gid), name: g.name, colour: g.colour, heads};
+      })
+      .filter(g => g.heads.length);
     // Your share of each household, as given this month: the same in both (Home heads aren't planned here).
-    for (const h of b.heads as Json[]) if (h.kind === HOME_KIND && h.currency === main) [total.live, total.draft] = [total.live + h.month.given, total.draft + h.month.given];
+    for (const h of b.heads as Json[])
+      if (h.kind === HOME_KIND && h.currency === main)
+        [total.live, total.draft] = [
+          total.live + h.month.given,
+          total.draft + h.month.given,
+        ];
     const was = draftTotals(w, month, day, other?.fields ?? null);
-    const plan = liveModel ? { expected: liveModel.expected || was.expected, ratio: liveModel.ratio?.length ? liveModel.ratio : was.ratio }
-      : { expected: d.fields.expected || was.expected, ratio: (d.fields.ratio as wire.Fields[] | undefined)?.length ? d.fields.ratio : was.ratio };
+    const plan = liveModel
+      ? {
+          expected: liveModel.expected || was.expected,
+          ratio: liveModel.ratio?.length ? liveModel.ratio : was.ratio,
+        }
+      : {
+          expected: d.fields.expected || was.expected,
+          ratio: (d.fields.ratio as wire.Fields[] | undefined)?.length
+            ? d.fields.ratio
+            : was.ratio,
+        };
     const expectedChanged = !!plan.expected && plan.expected !== was.expected;
     const ratioChanged = !wire.same(plan.ratio, was.ratio);
     changes += +expectedChanged + +ratioChanged;
     const behind = this.behind(all, d.fields);
-    const made = ws.creator("draft", wire.fromHex(id));
-    const liveMade = liveModel ? ws.creator("model", wire.fromHex(liveModel.id)) : null;
-    const later = all.filter((m) => m.from > month && m !== liveModel).map((m) => ({ from: m.from, name: monthName(m.from, day), reason: m.reason }));
-    const household = ws.state.kind === "household";
-    const names = await this.nameMap(hex, ws, new Set([made ? wire.hex(made.author) : this.userHex, ...(liveMade ? [wire.hex(liveMade.author)] : []), ...[...ws.state.members].filter(([, m]) => m.active).map(([u]) => u)]));
+    const made = ws.creator('draft', wire.fromHex(id));
+    const liveMade = liveModel
+      ? ws.creator('model', wire.fromHex(liveModel.id))
+      : null;
+    const later = all
+      .filter(m => m.from > month && m !== liveModel)
+      .map(m => ({
+        from: m.from,
+        name: monthName(m.from, day),
+        reason: m.reason,
+      }));
+    const household = ws.state.kind === 'household';
+    const names = await this.nameMap(
+      hex,
+      ws,
+      new Set([
+        made ? wire.hex(made.author) : this.userHex,
+        ...(liveMade ? [wire.hex(liveMade.author)] : []),
+        ...[...ws.state.members].filter(([, m]) => m.active).map(([u]) => u),
+      ])
+    );
     return {
-      id, month, name: monthName(month, day), prev: monthName(monthStart(prevDay(month), day), day), reason: d.fields.reason,
-      by: made ? wire.hex(made.author) : this.userHex, live: liveModel ? { by: liveMade ? wire.hex(liveMade.author) : this.userHex, at: liveMade?.at ?? null } : null,
+      id,
+      month,
+      name: monthName(month, day),
+      prev: monthName(monthStart(prevDay(month), day), day),
+      reason: d.fields.reason,
+      by: made ? wire.hex(made.author) : this.userHex,
+      live: liveModel
+        ? {
+            by: liveMade ? wire.hex(liveMade.author) : this.userHex,
+            at: liveMade?.at ?? null,
+          }
+        : null,
       started: monthStart(today, day) >= month,
       // Its day no longer starts a month, since the day changed (6b, PR 4): it moves before it's made live.
-      moved: !liveModel && monthStart(month, day) !== month ? { name: monthName(month, day), to: namedStart(monthName(month, day), day) } : null,
-      behind: behind ? { id: behind.id, reason: behind.reason, name: monthName(behind.from, day) } : null, later,
-      against: other ? { id: against, reason: other.fields.reason, name: monthName(other.fields.month as string, day) } : null,
-      currency: main, minor: main ? minorUnits(main) : 2, groups, changes, household, names,
-      members: [...ws.state.members].filter(([, m]) => m.active).map(([u]) => u),
+      moved:
+        !liveModel && monthStart(month, day) !== month
+          ? {
+              name: monthName(month, day),
+              to: namedStart(monthName(month, day), day),
+            }
+          : null,
+      behind: behind
+        ? {
+            id: behind.id,
+            reason: behind.reason,
+            name: monthName(behind.from, day),
+          }
+        : null,
+      later,
+      against: other
+        ? {
+            id: against,
+            reason: other.fields.reason,
+            name: monthName(other.fields.month as string, day),
+          }
+        : null,
+      currency: main,
+      minor: main ? minorUnits(main) : 2,
+      groups,
+      changes,
+      household,
+      names,
+      members: [...ws.state.members]
+        .filter(([, m]) => m.active)
+        .map(([u]) => u),
       check: {
         heads: total,
-        expected: household ? null : { live: was.expected ?? null, draft: plan.expected ?? null, changed: expectedChanged },
-        ratio: household ? { live: was.ratio ? sharesOut(was.ratio as wire.Fields[]) : null, draft: plan.ratio ? sharesOut(plan.ratio as wire.Fields[]) : null, changed: ratioChanged } : null,
+        expected: household
+          ? null
+          : {
+              live: was.expected ?? null,
+              draft: plan.expected ?? null,
+              changed: expectedChanged,
+            },
+        ratio: household
+          ? {
+              live: was.ratio ? sharesOut(was.ratio as wire.Fields[]) : null,
+              draft: plan.ratio ? sharesOut(plan.ratio as wire.Fields[]) : null,
+              changed: ratioChanged,
+            }
+          : null,
       },
     };
   }
 
   // A new draft for a month that hasn't started (13a), as a copy of what's live then: it holds only what it changes.
-  async startDraft(hex: string, month: string, reason: string, today = localDay()): Promise<string> {
+  async startDraft(
+    hex: string,
+    month: string,
+    reason: string,
+    today = localDay()
+  ): Promise<string> {
     const ws = await this.open(hex);
     const models = this.modelsIn(ws);
     const day = monthDays(ws.record());
-    if (month <= monthStart(today, day)) throw new Error("That month has already started. Plan a later month.");
+    if (month <= monthStart(today, day))
+      throw new Error('That month has already started. Plan a later month.');
     const id = f.newId();
     const base = modelAt(models, month);
-    await this.write(hex, "draft", id, "create", { month, reason, ...(base ? { base: wire.fromHex(base.id) } : {}) });
+    await this.write(hex, 'draft', id, 'create', {
+      month,
+      reason,
+      ...(base ? {base: wire.fromHex(base.id)} : {}),
+    });
     return wire.hex(id);
   }
 
   // A draft's reason or month; expected income (0: as live) or Home's ratio ([]: as live), as [{member, part}].
-  async editDraft(hex: string, id: string, x: { reason?: string; month?: string; expected?: number; ratio?: wire.Fields[] }, today = localDay()): Promise<void> {
+  async editDraft(
+    hex: string,
+    id: string,
+    x: {
+      reason?: string;
+      month?: string;
+      expected?: number;
+      ratio?: wire.Fields[];
+    },
+    today = localDay()
+  ): Promise<void> {
     const ws = await this.open(hex);
-    const d = ws.entity("draft", wire.fromHex(id))?.fields;
+    const d = ws.entity('draft', wire.fromHex(id))?.fields;
     if (!d || d.live) throw new Error("That draft can't be changed now");
     const day = monthDays(ws.record());
     const sent: wire.Fields = {};
     if (x.reason !== undefined) sent.reason = x.reason;
     if (x.month !== undefined) {
-      if (x.month <= monthStart(today, day)) throw new Error("That month has already started. Pick a later month.");
+      if (x.month <= monthStart(today, day))
+        throw new Error('That month has already started. Pick a later month.');
       sent.month = x.month;
     }
     if (x.expected !== undefined) sent.expected = x.expected;
     if (x.ratio !== undefined) sent.ratio = sharesIn(x.ratio);
-    if (Object.keys(sent).length) await this.write(hex, "draft", wire.fromHex(id), "update", sent);
+    if (Object.keys(sent).length)
+      await this.write(hex, 'draft', wire.fromHex(id), 'update', sent);
   }
 
   // What a draft plans for a budget head: {amount?, every?, target?, by?, shares?, amount_main?, note?, answer?}, each
   // replacing what's there. As live again: the live values, with no note and no answer.
-  async planHead(hex: string, draft: string, head: string, plan: Json): Promise<void> {
+  async planHead(
+    hex: string,
+    draft: string,
+    head: string,
+    plan: Json
+  ): Promise<void> {
     const ws = await this.open(hex);
-    const d = ws.entity("draft", wire.fromHex(draft))?.fields;
+    const d = ws.entity('draft', wire.fromHex(draft))?.fields;
     if (!d || d.live) throw new Error("That draft can't be changed now");
     const id = f.draftHeadId(wire.fromHex(draft), wire.fromHex(head));
     const sent: wire.Fields = {
-      ...plan, ...(plan.shares ? { shares: sharesIn(plan.shares) } : {}),
-      ...(plan.stop?.into ? { stop: { how: plan.stop.how, into: plan.stop.into.map((x: Json) => ({ head: wire.fromHex(x.head), part: x.part })) } } : {}),
+      ...plan,
+      ...(plan.shares ? {shares: sharesIn(plan.shares)} : {}),
+      ...(plan.stop?.into
+        ? {
+            stop: {
+              how: plan.stop.how,
+              into: plan.stop.into.map((x: Json) => ({
+                head: wire.fromHex(x.head),
+                part: x.part,
+              })),
+            },
+          }
+        : {}),
     };
-    const was = ws.existing("draft_head", id);
-    if (was.exists && !was.deleted) await this.write(hex, "draft_head", id, "update", sent);
-    else await this.write(hex, "draft_head", id, "create", { draft: wire.fromHex(draft), head: wire.fromHex(head), ...sent });
+    const was = ws.existing('draft_head', id);
+    if (was.exists && !was.deleted)
+      await this.write(hex, 'draft_head', id, 'update', sent);
+    else
+      await this.write(hex, 'draft_head', id, 'create', {
+        draft: wire.fromHex(draft),
+        head: wire.fromHex(head),
+        ...sent,
+      });
   }
 
   // Splitting in a draft (6a; 2a in PR 2): the new heads are added now, in its group and currency, each with its amount a
   // month from the draft's month (17a); the head's stop gives each its part of what's left (of SHARES; one: all to it).
-  async splitHead(hex: string, draft: string, head: string, parts: { name: string; amount: number; part: number }[]): Promise<string[]> {
+  async splitHead(
+    hex: string,
+    draft: string,
+    head: string,
+    parts: {name: string; amount: number; part: number}[]
+  ): Promise<string[]> {
     const ws = await this.open(hex);
-    const d = ws.entity("draft", wire.fromHex(draft))?.fields;
-    const h = ws.entity("head", wire.fromHex(head))?.fields;
+    const d = ws.entity('draft', wire.fromHex(draft))?.fields;
+    const h = ws.entity('head', wire.fromHex(head))?.fields;
     if (!d || d.live || !h) throw new Error("That draft can't be changed now");
-    if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES) throw new Error("The parts need to add up to 100%");
+    if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES)
+      throw new Error('The parts need to add up to 100%');
     const base = ((h.amount as number) || (h.target as number)) ?? 0; // a target once monthly keeps amount 0 (review A.7)
-    const rate = h.amount_main !== undefined && base ? (h.amount_main as number) / base : null;
+    const rate =
+      h.amount_main !== undefined && base
+        ? (h.amount_main as number) / base
+        : null;
     const ids: string[] = [];
     for (const x of parts) {
-      ids.push(await this.addHead(hex, {
-        name: x.name, group: wire.hex(h.group as Bytes), currency: h.currency, kind: "monthly", amount: x.amount, from: d.month,
-        ...(rate !== null ? { amount_main: Math.round(x.amount * rate) } : {}),
-        ...(((h.shares ?? []) as unknown[]).length ? { shares: sharesOut(h.shares as wire.Fields[]) } : {}),
-      }));
+      ids.push(
+        await this.addHead(hex, {
+          name: x.name,
+          group: wire.hex(h.group as Bytes),
+          currency: h.currency,
+          kind: 'monthly',
+          amount: x.amount,
+          from: d.month,
+          ...(rate !== null ? {amount_main: Math.round(x.amount * rate)} : {}),
+          ...(((h.shares ?? []) as unknown[]).length
+            ? {shares: sharesOut(h.shares as wire.Fields[])}
+            : {}),
+        })
+      );
     }
-    await this.planHead(hex, draft, head, { stop: { how: "split", into: ids.map((id, i) => ({ head: id, part: parts[i].part })).filter((x) => x.part > 0) } }); // all to one: the rest get none
+    await this.planHead(hex, draft, head, {
+      stop: {
+        how: 'split',
+        into: ids
+          .map((id, i) => ({head: id, part: parts[i].part}))
+          .filter(x => x.part > 0),
+      },
+    }); // all to one: the rest get none
     return ids;
   }
 
   // The month a head's current pause began, as the models before `month` have it; null if it isn't paused then.
-  private pausedFrom(models: Model[], hid: string, month: string, day: Day): string | null {
+  private pausedFrom(
+    models: Model[],
+    hid: string,
+    month: string,
+    day: Day
+  ): string | null {
     let from: string | null = null;
     for (const m of models) {
       if (m.from > month || !m.heads[hid]) continue;
@@ -3568,13 +7018,21 @@ export class Engine {
   // A head back to what's live in a draft.
   async unplanHead(hex: string, draft: string, head: string): Promise<void> {
     const ws = await this.open(hex);
-    const d = ws.entity("draft", wire.fromHex(draft))?.fields;
-    const h = ws.entity("head", wire.fromHex(head))?.fields;
-    const was = ws.entity("draft_head", f.draftHeadId(wire.fromHex(draft), wire.fromHex(head)))?.fields;
+    const d = ws.entity('draft', wire.fromHex(draft))?.fields;
+    const h = ws.entity('head', wire.fromHex(head))?.fields;
+    const was = ws.entity(
+      'draft_head',
+      f.draftHeadId(wire.fromHex(draft), wire.fromHex(head))
+    )?.fields;
     if (!d || !h || !was) return;
     const live = planAt(h, head, this.modelsIn(ws), d.month as string);
-    const back: Json = { note: "", ...(was.answer ? { answer: {} } : {}), ...(was.stop ? { stop: {} } : {}) };
-    for (const k of PLAN_KEYS) if (was[k] !== undefined) back[k] = live[k] ?? PLAN_EMPTY[k];
+    const back: Json = {
+      note: '',
+      ...(was.answer ? {answer: {}} : {}),
+      ...(was.stop ? {stop: {}} : {}),
+    };
+    for (const k of PLAN_KEYS)
+      if (was[k] !== undefined) back[k] = live[k] ?? PLAN_EMPTY[k];
     if (back.shares) back.shares = sharesOut(back.shares);
     await this.planHead(hex, draft, head, back);
   }
@@ -3582,18 +7040,23 @@ export class Engine {
   // After another draft was made live for its month (13a): planned from that one now, its own changes kept.
   async bringUpToDate(hex: string, id: string): Promise<void> {
     const ws = await this.open(hex);
-    const d = ws.entity("draft", wire.fromHex(id))?.fields;
+    const d = ws.entity('draft', wire.fromHex(id))?.fields;
     const m = d && this.behind(this.modelsIn(ws), d);
-    if (m) await this.write(hex, "draft", wire.fromHex(id), "update", { base: wire.fromHex(m.id) });
+    if (m)
+      await this.write(hex, 'draft', wire.fromHex(id), 'update', {
+        base: wire.fromHex(m.id),
+      });
   }
 
   // A draft not yet live, and its budget heads (3a).
   async deleteDraft(hex: string, id: string): Promise<void> {
     const ws = await this.open(hex);
-    const d = ws.entity("draft", wire.fromHex(id))?.fields;
-    if (!d || d.live) throw new Error("A draft made live stays");
-    for (const e of ws.entities("draft_head")) if (wire.hex(e.fields.draft as Bytes) === id) await this.write(hex, "draft_head", e.id, "delete", {}, false);
-    await this.write(hex, "draft", wire.fromHex(id), "delete", {});
+    const d = ws.entity('draft', wire.fromHex(id))?.fields;
+    if (!d || d.live) throw new Error('A draft made live stays');
+    for (const e of ws.entities('draft_head'))
+      if (wire.hex(e.fields.draft as Bytes) === id)
+        await this.write(hex, 'draft_head', e.id, 'delete', {}, false);
+    await this.write(hex, 'draft', wire.fromHex(id), 'delete', {});
   }
 
   // Making a draft live (2b, 13a): an earner online, for a month that hasn't started, planned from what's live now. Saves
@@ -3602,51 +7065,100 @@ export class Engine {
     this.needOnline();
     const v = await this.draft(hex, id, null, today);
     if (v.live) throw new Error("It's live already");
-    if (v.behind) throw new Error(`${v.behind.reason} was made live after this draft was started. Bring it up to date first.`);
-    if (v.started) throw new Error("Its month has already started. Move this draft to a later month.");
-    if (v.moved) throw new Error("The month's day has changed since this draft was started. Move it first.");
+    if (v.behind)
+      throw new Error(
+        `${v.behind.reason} was made live after this draft was started. Bring it up to date first.`
+      );
+    if (v.started)
+      throw new Error(
+        'Its month has already started. Move this draft to a later month.'
+      );
+    if (v.moved)
+      throw new Error(
+        "The month's day has changed since this draft was started. Move it first."
+      );
     const ws = await this.open(hex);
     const fields = this.modelFields(v, this.draftHeads(ws, id), true);
-    if (!(fields.changed as string[]).length) throw new Error("This draft doesn't change anything yet");
+    if (!(fields.changed as string[]).length)
+      throw new Error("This draft doesn't change anything yet");
     const base = modelAt(this.modelsIn(ws), v.month);
     const model = f.newId();
-    await this.write(hex, "model", model, "create", { ...fields, draft: wire.fromHex(id), ...(base ? { base: wire.fromHex(base.id) } : {}) }, false);
-    await this.write(hex, "draft", wire.fromHex(id), "update", { live: model });
+    await this.write(
+      hex,
+      'model',
+      model,
+      'create',
+      {
+        ...fields,
+        draft: wire.fromHex(id),
+        ...(base ? {base: wire.fromHex(base.id)} : {}),
+      },
+      false
+    );
+    await this.write(hex, 'draft', wire.fromHex(id), 'update', {live: model});
   }
 
   // The model a draft's view (draft()) makes: from, reason, heads, changed, and expected income and Home's ratio if it
   // changes them. strict: refuse what can't be made live.
-  private modelFields(v: Json, mine: Map<string, wire.Fields>, strict: boolean): wire.Fields {
+  private modelFields(
+    v: Json,
+    mine: Map<string, wire.Fields>,
+    strict: boolean
+  ): wire.Fields {
     const heads: wire.Fields = {};
     const changed: string[] = [];
     for (const g of v.groups as Json[]) {
       for (const h of g.heads as Json[]) {
         const p: wire.Fields = {};
-        for (const k of PLAN_KEYS) if (h.draft[k] !== undefined) p[k] = k === "shares" ? sharesIn(h.draft.shares) : h.draft[k];
+        for (const k of PLAN_KEYS)
+          if (h.draft[k] !== undefined)
+            p[k] = k === 'shares' ? sharesIn(h.draft.shares) : h.draft[k];
         if (h.changed) {
           changed.push(h.id);
           const note = mine.get(h.id)?.note as string | undefined;
           if (note) p.note = note;
           if (h.answer) p.answer = h.answer;
-          if (h.stop) p.stop = { how: h.stop.how, ...(h.stop.how === "close" ? {} : { into: h.stop.into.map((x: Json) => ({ head: wire.fromHex(x.head), part: x.part })) }) };
+          if (h.stop)
+            p.stop = {
+              how: h.stop.how,
+              ...(h.stop.how === 'close'
+                ? {}
+                : {
+                    into: h.stop.into.map((x: Json) => ({
+                      head: wire.fromHex(x.head),
+                      part: x.part,
+                    })),
+                  }),
+            };
         }
         heads[h.id] = p;
         if (!strict) continue;
         // Closing needs it at zero now (8b; 5, PR 2); a head another stop gives to must go on.
-        if (h.stop?.how === "close" && h.balance !== 0) throw new Error(`${h.name} has ${formatAmount(Math.abs(h.balance), h.currency, h.minor)} ${h.balance < 0 ? "over" : "left"}. Move money first, then close it.`);
+        if (h.stop?.how === 'close' && h.balance !== 0)
+          throw new Error(
+            `${h.name} has ${formatAmount(Math.abs(h.balance), h.currency, h.minor)} ${h.balance < 0 ? 'over' : 'left'}. Move money first, then close it.`
+          );
         for (const x of h.stop?.into ?? []) {
-          const to = (v.groups as Json[]).flatMap((gg) => gg.heads).find((y: Json) => y.id === x.head);
-          if (!to || to.stop) throw new Error(`${x.name ?? "A head"} that ${h.name} goes into is stopping too. Pick another.`);
+          const to = (v.groups as Json[])
+            .flatMap(gg => gg.heads)
+            .find((y: Json) => y.id === x.head);
+          if (!to || to.stop)
+            throw new Error(
+              `${x.name ?? 'A head'} that ${h.name} goes into is stopping too. Pick another.`
+            );
         }
       }
     }
     const c = v.check;
-    if (c.expected?.changed) changed.push("expected");
-    if (c.ratio?.changed) changed.push("ratio");
+    if (c.expected?.changed) changed.push('expected');
+    if (c.ratio?.changed) changed.push('ratio');
     return {
-      from: v.month, reason: v.reason, heads, changed,
-      ...(c.expected?.draft ? { expected: c.expected.draft } : {}),
-      ...(c.ratio?.draft ? { ratio: sharesIn(c.ratio.draft) } : {}),
+      from: v.month,
+      reason: v.reason,
+      heads,
+      changed,
+      ...(c.expected?.draft ? {expected: c.expected.draft} : {}),
+      ...(c.ratio?.draft ? {ratio: sharesIn(c.ratio.draft)} : {}),
     };
   }
 
@@ -3656,18 +7168,26 @@ export class Engine {
   // Budget works them out, by group, in its own currency and in the main one (7a; 5a, PR 1). A head shows only for the
   // months it existed (6a, PR 1). Nothing is stored.
   // Kept per range until anything changes, as budget() is: the pivot and exports ask for it again (review C.4.3).
-  async analytics(hex: string, range: string | null = null, today = localDay()): Promise<Json> {
+  async analytics(
+    hex: string,
+    range: string | null = null,
+    today = localDay()
+  ): Promise<Json> {
     await this.open(hex);
-    const key = `${today}|${range}|${[...this.workspaces].map(([h, w]) => `${h}:${w.version}:${w.appliedSeq}`).join(",")}`;
+    const key = `${today}|${range}|${[...this.workspaces].map(([h, w]) => `${h}:${w.version}:${w.appliedSeq}`).join(',')}`;
     const kept = this.analyticsKept.get(hex);
     if (kept?.key === key) return kept.value;
     const value = this.workAnalytics(hex, range, today);
-    this.analyticsKept.set(hex, { key, value });
+    this.analyticsKept.set(hex, {key, value});
     value.catch(() => this.analyticsKept.delete(hex));
     return value;
   }
 
-  private async workAnalytics(hex: string, range: string | null, today: string): Promise<Json> {
+  private async workAnalytics(
+    hex: string,
+    range: string | null,
+    today: string
+  ): Promise<Json> {
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
     const models = this.modelsIn(ws);
@@ -3678,49 +7198,127 @@ export class Engine {
     const r = resolveRange(range, now);
     const months = monthsIn(r.from, r.to);
     const spentMain = this.spentInMain(ws, b, main, day);
-    const heads = (b.heads as Json[]).map((h): Json | null => {
-      const byName = new Map((h.months as Month[]).map((m) => [m.name, m]));
-      if (!months.some((n) => byName.has(n))) return null;
-      const fields = headWithModels(ws.entity("head", wire.fromHex(h.id))!.fields, h.id, models);
-      const home = h.kind === HOME_KIND;
-      const cells = months.map((n): Cell | null => {
-        const m = byName.get(n);
-        if (!m) return null;
-        const plan = ((fields.plans ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= m.start);
-        const planned = home || h.kind === "target" ? null
-          : fixedMonth(h.kind, (plan?.amount as number | undefined) ?? (fields.amount as number), (plan?.every as number | undefined) || (fields.every as number | undefined)) ?? null;
-        return { given: m.given, got: got(m), spent: m.spent - m.refunded + (m.handed ?? 0), left: m.left, carried: m.carried, paused: !!m.paused, waiting: m.state === "waiting", planned };
-      });
-      const rate = (n: number): number | null => (h.currency === main ? n : fields.amount_main ? headInMain(fields, n) : null);
-      const mainCells = months.map((n, i): MainCell | null => {
-        const m = byName.get(n);
-        const c = cells[i];
-        if (!m || !c) return null;
-        if (h.currency === main) return { got: c.got, spent: c.spent, missing: 0 };
-        if (home) { // its share says what it is in the main currency (answer 19b); what you handed over goes at that rate
-          const g = m.givenMain ?? null;
-          const handed = m.handed ? (g !== null && m.given ? Math.round((m.handed * g) / m.given) : null) : 0;
-          const x = spentMain.get(`${h.id}|${n}`) ?? { n: 0, missing: 0 };
-          return { got: g, spent: x.n + (handed ?? 0), missing: x.missing + (handed === null ? 1 : 0) };
-        }
-        const x = spentMain.get(`${h.id}|${n}`) ?? { n: 0, missing: 0 };
-        return { got: rate(c.got), spent: x.n, missing: x.missing };
-      });
-      return {
-        id: h.id, name: h.name, group: h.group, kind: h.kind, currency: h.currency, minor: h.minor, colour: h.colour ?? null,
-        closed: h.stop && !h.stop.open ? { name: h.stop.name, how: h.stop.how } : null, cells, main: mainCells,
-        rate: h.currency === main ? 1 : fields.amount_main ? headInMain(fields, 1_000_000) / 1_000_000 : null, // for what's left, in a pivot
-      };
-    }).filter((h): h is Json => h !== null);
-    const shown = new Set(heads.map((h) => h.id));
+    const heads = (b.heads as Json[])
+      .map((h): Json | null => {
+        const byName = new Map((h.months as Month[]).map(m => [m.name, m]));
+        if (!months.some(n => byName.has(n))) return null;
+        const fields = headWithModels(
+          ws.entity('head', wire.fromHex(h.id))!.fields,
+          h.id,
+          models
+        );
+        const home = h.kind === HOME_KIND;
+        const cells = months.map((n): Cell | null => {
+          const m = byName.get(n);
+          if (!m) return null;
+          const plan = ((fields.plans ?? []) as wire.Fields[]).findLast(
+            x => (x.from as string) <= m.start
+          );
+          const planned =
+            home || h.kind === 'target'
+              ? null
+              : (fixedMonth(
+                  h.kind,
+                  (plan?.amount as number | undefined) ??
+                    (fields.amount as number),
+                  (plan?.every as number | undefined) ||
+                    (fields.every as number | undefined)
+                ) ?? null);
+          return {
+            given: m.given,
+            got: got(m),
+            spent: m.spent - m.refunded + (m.handed ?? 0),
+            left: m.left,
+            carried: m.carried,
+            paused: !!m.paused,
+            waiting: m.state === 'waiting',
+            planned,
+          };
+        });
+        const rate = (n: number): number | null =>
+          h.currency === main
+            ? n
+            : fields.amount_main
+              ? headInMain(fields, n)
+              : null;
+        const mainCells = months.map((n, i): MainCell | null => {
+          const m = byName.get(n);
+          const c = cells[i];
+          if (!m || !c) return null;
+          if (h.currency === main)
+            return {got: c.got, spent: c.spent, missing: 0};
+          if (home) {
+            // its share says what it is in the main currency (answer 19b); what you handed over goes at that rate
+            const g = m.givenMain ?? null;
+            const handed = m.handed
+              ? g !== null && m.given
+                ? Math.round((m.handed * g) / m.given)
+                : null
+              : 0;
+            const x = spentMain.get(`${h.id}|${n}`) ?? {n: 0, missing: 0};
+            return {
+              got: g,
+              spent: x.n + (handed ?? 0),
+              missing: x.missing + (handed === null ? 1 : 0),
+            };
+          }
+          const x = spentMain.get(`${h.id}|${n}`) ?? {n: 0, missing: 0};
+          return {got: rate(c.got), spent: x.n, missing: x.missing};
+        });
+        return {
+          id: h.id,
+          name: h.name,
+          group: h.group,
+          kind: h.kind,
+          currency: h.currency,
+          minor: h.minor,
+          colour: h.colour ?? null,
+          closed:
+            h.stop && !h.stop.open
+              ? {name: h.stop.name, how: h.stop.how}
+              : null,
+          cells,
+          main: mainCells,
+          rate:
+            h.currency === main
+              ? 1
+              : fields.amount_main
+                ? headInMain(fields, 1_000_000) / 1_000_000
+                : null, // for what's left, in a pivot
+        };
+      })
+      .filter((h): h is Json => h !== null);
+    const shown = new Set(heads.map(h => h.id));
     // Months before any head had one aren't shown: the range starts at the first that has something.
-    const lead = Math.max(0, months.findIndex((_, i) => heads.some((h) => h.cells[i])));
-    for (const h of heads) [h.cells, h.main] = [h.cells.slice(lead), h.main.slice(lead)];
+    const lead = Math.max(
+      0,
+      months.findIndex((_, i) => heads.some(h => h.cells[i]))
+    );
+    for (const h of heads)
+      [h.cells, h.main] = [h.cells.slice(lead), h.main.slice(lead)];
     const kept = heads.length ? months.slice(lead) : months;
     return {
-      now, range: r.key, from: kept[0], to: r.to, months: kept, main, mainMinor: main ? minorUnits(main) : 2,
-      groups: (b.groups as Json[]).map((g) => ({ id: g.id, name: g.name, colour: g.colour ?? null, heads: (g.heads as Json[]).filter((h) => shown.has(h.id)).map((h) => h.id) })).filter((g) => g.heads.length),
-      heads, currencies: [...new Set(heads.map((h) => h.currency as string))].sort((a, c) => (a === main ? -1 : c === main ? 1 : a.localeCompare(c))),
+      now,
+      range: r.key,
+      from: kept[0],
+      to: r.to,
+      months: kept,
+      main,
+      mainMinor: main ? minorUnits(main) : 2,
+      groups: (b.groups as Json[])
+        .map(g => ({
+          id: g.id,
+          name: g.name,
+          colour: g.colour ?? null,
+          heads: (g.heads as Json[])
+            .filter(h => shown.has(h.id))
+            .map(h => h.id),
+        }))
+        .filter(g => g.heads.length),
+      heads,
+      currencies: [...new Set(heads.map(h => h.currency as string))].sort(
+        (a, c) => (a === main ? -1 : c === main ? 1 : a.localeCompare(c))
+      ),
     };
   }
 
@@ -3728,11 +7326,31 @@ export class Engine {
   // entry without one is counted as missing. Entries after a head stopped count in the head that took over (3a, PR 2).
   // Which head an entry on a head counts in on a date: the head, or, from a stop's month on, the head that took over,
   // following a chain of stops (A into B, then B into C). The one place it's worked out (review A.5, A.11).
-  private countsIn(ws: Workspace, b: Json, day: Day): (hid: string, date: string) => string {
-    const first = (hid: string) => monthStart(ws.entity("head", wire.fromHex(hid))?.fields.from as string, day);
-    const takers = new Map((b.heads as Json[]).filter((h) => h.stop && !h.stop.open && h.stop.into?.length).map((h) => [h.id as string, { to: h.stop.into[0].head as string, at: h.stop.from as string, first: first(h.id) }]));
+  private countsIn(
+    ws: Workspace,
+    b: Json,
+    day: Day
+  ): (hid: string, date: string) => string {
+    const first = (hid: string) =>
+      monthStart(
+        ws.entity('head', wire.fromHex(hid))?.fields.from as string,
+        day
+      );
+    const takers = new Map(
+      (b.heads as Json[])
+        .filter(h => h.stop && !h.stop.open && h.stop.into?.length)
+        .map(h => [
+          h.id as string,
+          {
+            to: h.stop.into[0].head as string,
+            at: h.stop.from as string,
+            first: first(h.id),
+          },
+        ])
+    );
     return (hid, date) => {
-      for (let hops = 0; hops < 50; hops++) { // a cycle can't be made, but don't trust that
+      for (let hops = 0; hops < 50; hops++) {
+        // a cycle can't be made, but don't trust that
         const t = takers.get(hid);
         if (!t || flowMonth(date, t.first, day) < t.at) return hid;
         hid = t.to;
@@ -3741,25 +7359,44 @@ export class Engine {
     };
   }
 
-  private spentInMain(ws: Workspace, b: Json, main: string | null, day: Day): Map<string, { n: number; missing: number }> {
-    const out = new Map<string, { n: number; missing: number }>();
-    const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
+  private spentInMain(
+    ws: Workspace,
+    b: Json,
+    main: string | null,
+    day: Day
+  ): Map<string, {n: number; missing: number}> {
+    const out = new Map<string, {n: number; missing: number}>();
+    const heads = new Map((b.heads as Json[]).map(h => [h.id as string, h]));
     const countsIn = this.countsIn(ws, b, day);
     const fromOf = this.headFrom(ws);
-    if (!(b.heads as Json[]).some((h) => h.currency !== main)) return out; // all in the main currency: nothing to work out
+    if (!(b.heads as Json[]).some(h => h.currency !== main)) return out; // all in the main currency: nothing to work out
     for (const e of ws.liveEntries()) {
-      if (!["spend", "refund", "emi"].includes(e.type)) continue;
+      if (!['spend', 'refund', 'emi'].includes(e.type)) continue;
       for (const [hb, n] of headEffects(e.type, e.fields)) {
         const h0 = wire.hex(hb);
         if (!heads.has(h0)) continue;
         const hid = countsIn(h0, e.fields.date as string);
         const h = heads.get(hid);
         if (!h || h.currency === main) continue; // before any lookup (review C.4.3)
-        const at = flowMonth(e.fields.date as string, monthStart(fromOf(h0), day), day);
-        const acct = e.fields.account ? this.accountCurrency(ws, e.fields.account as Bytes) : undefined;
-        const v = e.type !== "emi" && acct ? inMain(acct, main, e.fields.amount as number, e.fields.amount_main) : 0;
+        const at = flowMonth(
+          e.fields.date as string,
+          monthStart(fromOf(h0), day),
+          day
+        );
+        const acct = e.fields.account
+          ? this.accountCurrency(ws, e.fields.account as Bytes)
+          : undefined;
+        const v =
+          e.type !== 'emi' && acct
+            ? inMain(
+                acct,
+                main,
+                e.fields.amount as number,
+                e.fields.amount_main
+              )
+            : 0;
         const k = `${hid}|${monthName(at, day)}`;
-        const x = out.get(k) ?? { n: 0, missing: 0 };
+        const x = out.get(k) ?? {n: 0, missing: 0};
         if (v) x.n += Math.sign(-n) * v;
         else x.missing += 1;
         out.set(k, x);
@@ -3769,19 +7406,51 @@ export class Engine {
   }
 
   // A head's month, from a cell of the wide view (17a): its figures and the entries counted in it.
-  async headMonth(hex: string, headId: string, name: string, today = localDay()): Promise<Json> {
+  async headMonth(
+    hex: string,
+    headId: string,
+    name: string,
+    today = localDay()
+  ): Promise<Json> {
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
-    const h = (b.heads as Json[]).find((x) => x.id === headId);
-    const m = (h?.months as Month[] | undefined)?.find((x) => x.name === name);
+    const h = (b.heads as Json[]).find(x => x.id === headId);
+    const m = (h?.months as Month[] | undefined)?.find(x => x.name === name);
     if (!h || !m) throw new Error("That month isn't there any more");
     const day = monthDays(ws.record());
-    const first = monthStart(ws.entity("head", wire.fromHex(headId))!.fields.from as string, day);
-    const entries = await this.headRows(hex, headId, today, (type, x) => type !== "move" && monthName(flowMonth(x.date as string, first, day), day) === name);
+    const first = monthStart(
+      ws.entity('head', wire.fromHex(headId))!.fields.from as string,
+      day
+    );
+    const entries = await this.headRows(
+      hex,
+      headId,
+      today,
+      (type, x) =>
+        type !== 'move' &&
+        monthName(flowMonth(x.date as string, first, day), day) === name
+    );
     return {
-      head: { id: h.id, name: h.name, kind: h.kind, currency: h.currency, minor: h.minor }, name, start: m.start,
-      given: m.given, movedIn: m.movedIn, movedOut: m.movedOut, carried: m.carried, spent: m.spent, refunded: m.refunded, handed: m.handed ?? 0,
-      got: got(m), left: m.left, paused: !!m.paused, entries,
+      head: {
+        id: h.id,
+        name: h.name,
+        kind: h.kind,
+        currency: h.currency,
+        minor: h.minor,
+      },
+      name,
+      start: m.start,
+      given: m.given,
+      movedIn: m.movedIn,
+      movedOut: m.movedOut,
+      carried: m.carried,
+      spent: m.spent,
+      refunded: m.refunded,
+      handed: m.handed ?? 0,
+      got: got(m),
+      left: m.left,
+      paused: !!m.paused,
+      entries,
     };
   }
 
@@ -3791,62 +7460,111 @@ export class Engine {
   async tags(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
     const out = new Map<string, number>();
-    for (const e of ws.liveEntries()) for (const t of (e.fields.tags ?? []) as string[]) out.set(t, (out.get(t) ?? 0) + 1);
-    return [...out].map(([tag, count]) => ({ tag, count })).sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+    for (const e of ws.liveEntries())
+      for (const t of (e.fields.tags ?? []) as string[])
+        out.set(t, (out.get(t) ?? 0) + 1);
+    return [...out]
+      .map(([tag, count]) => ({tag, count}))
+      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
   }
 
   // A tag's page: its entries, newest first, and how many of them you may change (9b: renaming changes only those).
   async tagEntries(hex: string, tag: string): Promise<Json> {
     const ws = await this.open(hex);
-    const list = ws.liveEntries().filter((e) => ((e.fields.tags ?? []) as string[]).includes(tag));
-    const entries = list.map((e): Json => ({ ...this.entryJson(ws, e.type, e.id), currency: this.accountCurrency(ws, (e.fields.account ?? e.fields.from) as Bytes) }))
+    const list = ws
+      .liveEntries()
+      .filter(e => ((e.fields.tags ?? []) as string[]).includes(tag));
+    const entries = list
+      .map((e): Json => ({
+        ...this.entryJson(ws, e.type, e.id),
+        currency: this.accountCurrency(
+          ws,
+          (e.fields.account ?? e.fields.from) as Bytes
+        ),
+      }))
       .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
-    return { tag, entries, mine: list.filter((e) => this.mayRetag(ws, e)).length };
+    return {tag, entries, mine: list.filter(e => this.mayRetag(ws, e)).length};
   }
 
   // You may change an entry's tags when your role may change its kind and its accounts are open.
-  private mayRetag(ws: Workspace, e: { type: string; fields: wire.Fields }): boolean {
-    if (!rules.may(ws.state, this.userHex, e.type, "update")) return false;
+  private mayRetag(
+    ws: Workspace,
+    e: {type: string; fields: wire.Fields}
+  ): boolean {
+    if (!rules.may(ws.state, this.userHex, e.type, 'update')) return false;
     const ctx = ws.context();
     return effects(e.type, e.fields).every(([a]) => {
       const m = ctx.member(a);
-      return m ? !memberAccountClosed(m.fields, ctx.isMember(m.owner)) : ws.entity("account", a)?.fields.closed !== true;
+      return m
+        ? !memberAccountClosed(m.fields, ctx.isMember(m.owner))
+        : ws.entity('account', a)?.fields.closed !== true;
     });
   }
 
   // Renames a tag on every entry you may change, or removes it (to: null); one already there merges with it. The rest
   // keep it (9b). Sent together, as a budget head given to imported spends is.
-  async retag(hex: string, from: string, to: string | null): Promise<{ changed: number; left: number }> {
+  async retag(
+    hex: string,
+    from: string,
+    to: string | null
+  ): Promise<{changed: number; left: number}> {
     this.needOnline();
     const ws = await this.ws(hex);
     let [changed, left] = [0, 0];
     for (const e of ws.liveEntries()) {
       const tags = (e.fields.tags ?? []) as string[];
       if (!tags.includes(from)) continue;
-      if (!this.mayRetag(ws, e)) { left += 1; continue; }
-      const next = [...new Set(tags.map((t) => (t === from ? to : t)).filter((t): t is string => !!t))];
+      if (!this.mayRetag(ws, e)) {
+        left += 1;
+        continue;
+      }
+      const next = [
+        ...new Set(
+          tags.map(t => (t === from ? to : t)).filter((t): t is string => !!t)
+        ),
+      ];
       try {
-        await this.write(hex, e.type, e.id, "update", { tags: next }, false);
+        await this.write(hex, e.type, e.id, 'update', {tags: next}, false);
         changed += 1;
       } catch (err) {
         if (!(err instanceof Refused)) throw err;
         left += 1;
       }
     }
-    await this.sync(hex).catch((e) => { if (!(e instanceof ApiError && e.code === "offline")) throw e; });
-    return { changed, left };
+    await this.sync(hex).catch(e => {
+      if (!(e instanceof ApiError && e.code === 'offline')) throw e;
+    });
+    return {changed, left};
   }
 
   // Version 24 (15b): a spend or refund from an account not in the main currency, on a head that is, says what it is in
   // the main currency: its head amount. Not from an account in the main currency: none.
-  private withMain(ws: Workspace, type: string, fields: wire.Fields, was: wire.Fields | null = null): wire.Fields {
-    if (type !== "spend" && type !== "refund") return fields;
-    const x = { ...(was ?? {}), ...fields };
+  private withMain(
+    ws: Workspace,
+    type: string,
+    fields: wire.Fields,
+    was: wire.Fields | null = null
+  ): wire.Fields {
+    if (type !== 'spend' && type !== 'refund') return fields;
+    const x = {...(was ?? {}), ...fields};
     const main = ws.record()?.currency;
-    if (!x.head || !x.account || !main || !(was === null || ["account", "head", "amount_head"].some((k) => k in fields))) return fields;
+    if (
+      !x.head ||
+      !x.account ||
+      !main ||
+      !(
+        was === null ||
+        ['account', 'head', 'amount_head'].some(k => k in fields)
+      )
+    )
+      return fields;
     const acct = this.accountCurrency(ws, x.account as Bytes);
-    if (acct === main) return was?.amount_main ? { ...fields, amount_main: 0 } : fields;
-    return ws.entity("head", x.head as Bytes)?.fields.currency === main && x.amount_head ? { ...fields, amount_main: x.amount_head } : fields;
+    if (acct === main)
+      return was?.amount_main ? {...fields, amount_main: 0} : fields;
+    return ws.entity('head', x.head as Bytes)?.fields.currency === main &&
+      x.amount_head
+      ? {...fields, amount_main: x.amount_head}
+      : fields;
   }
 
   // A pivot (6a): rows, columns and a figure over a range of budget months, filtered as the Log is, by currency or in the
@@ -3854,19 +7572,32 @@ export class Engine {
   // the Budget works them out, so only rows by group or head have them (7b), and only group and head filters apply.
   async pivot(hex: string, q: Json, today = localDay()): Promise<Json> {
     const ws = await this.open(hex);
-    const [rowsBy, colsBy, fig] = [pick(ROWS, q.rows), pick(COLS, q.cols), pick(FIGURES, q.fig)];
+    const [rowsBy, colsBy, fig] = [
+      pick(ROWS, q.rows),
+      pick(COLS, q.cols),
+      pick(FIGURES, q.fig),
+    ];
     const w = this.wsFields(ws, this.modelsIn(ws));
     const day = monthDays(w);
     const main = (w.currency as string | undefined) ?? null;
-    const inMainCur = q.in === "main" && !!main && fig !== "count";
-    const r = resolveRange(q.range ?? null, monthName(monthStart(today, day), day));
+    const inMainCur = q.in === 'main' && !!main && fig !== 'count';
+    const r = resolveRange(
+      q.range ?? null,
+      monthName(monthStart(today, day), day)
+    );
     const months = monthsIn(r.from, r.to);
-    const cols = [...new Set(months.map((m) => colOf(m, colsBy)))];
+    const cols = [...new Set(months.map(m => colOf(m, colsBy)))];
     const b = await this.budget(hex, today);
-    const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
-    const groupOf = (h: string | undefined) => (h ? (heads.get(h)?.group as string | undefined) ?? "" : "");
+    const heads = new Map((b.heads as Json[]).map(h => [h.id as string, h]));
+    const groupOf = (h: string | undefined) =>
+      h ? ((heads.get(h)?.group as string | undefined) ?? '') : '';
     const countsIn = this.countsIn(ws, b, day);
-    const creators = new Map(["spend", "refund", "emi", "income", "transfer"].map((t) => [t, ws.creators(t)]));
+    const creators = new Map(
+      ['spend', 'refund', 'emi', 'income', 'transfer'].map(t => [
+        t,
+        ws.creators(t),
+      ])
+    );
     const ctx = ws.context();
     const tagOf = (e: wire.Fields) => (e.tags ?? []) as string[];
     const owners = new Map<string, string>(); // each account's owner, looked up once (review C.4.3)
@@ -3875,93 +7606,250 @@ export class Engine {
     let missing = 0;
     if (BUDGET_FIGURES.includes(fig)) {
       const a = await this.analytics(hex, r.key, today);
-      if (rowsBy === "group" || rowsBy === "head") {
+      if (rowsBy === 'group' || rowsBy === 'head') {
         for (const h of a.heads as Json[]) {
-          if ((q.head && h.id !== q.head) || (q.group && h.group !== q.group)) continue;
+          if ((q.head && h.id !== q.head) || (q.group && h.group !== q.group))
+            continue;
           (a.months as string[]).forEach((m, i) => {
             const c = h.cells[i] as Cell | null;
             if (!c) return;
-            let n: number | null = fig === "got" ? c.got : fig === "left" ? c.left : c.got - c.spent;
+            let n: number | null =
+              fig === 'got' ? c.got : fig === 'left' ? c.left : c.got - c.spent;
             seen.add(h.currency);
             if (inMainCur) {
               const x = h.main[i] as MainCell;
-              n = h.currency === main ? n : fig === "got" ? x.got : fig === "over" ? (x.got === null ? null : x.got - x.spent) : h.rate ? Math.round(c.left * h.rate) : null;
-              if (n === null) { missing += 1; return; }
-              missing += fig === "over" ? x.missing : 0;
+              n =
+                h.currency === main
+                  ? n
+                  : fig === 'got'
+                    ? x.got
+                    : fig === 'over'
+                      ? x.got === null
+                        ? null
+                        : x.got - x.spent
+                      : h.rate
+                        ? Math.round(c.left * h.rate)
+                        : null;
+              if (n === null) {
+                missing += 1;
+                return;
+              }
+              missing += fig === 'over' ? x.missing : 0;
             }
-            facts.push({ rows: [rowsBy === "group" ? h.group : h.id], col: colOf(m, colsBy), currency: inMainCur ? main! : h.currency, n, src: h.id, month: m });
+            facts.push({
+              rows: [rowsBy === 'group' ? h.group : h.id],
+              col: colOf(m, colsBy),
+              currency: inMainCur ? main! : h.currency,
+              n,
+              src: h.id,
+              month: m,
+            });
           });
         }
       }
     } else {
-      const kinds = fig === "spent" ? ["spend", "refund", "emi"] : fig === "in" ? ["income"] : fig === "moved" ? ["transfer"] : ["spend", "refund", "emi", "income", "transfer"];
+      const kinds =
+        fig === 'spent'
+          ? ['spend', 'refund', 'emi']
+          : fig === 'in'
+            ? ['income']
+            : fig === 'moved'
+              ? ['transfer']
+              : ['spend', 'refund', 'emi', 'income', 'transfer'];
       const inRange = new Set(months);
       for (const e of ws.liveEntries()) {
-        if (!kinds.includes(e.type) || (e.type === "emi" && !emiPaid(e.fields))) continue;
+        if (!kinds.includes(e.type) || (e.type === 'emi' && !emiPaid(e.fields)))
+          continue;
         const x = e.fields;
         // As Budget counts it: an early-dated entry in its head's first month, a stopped head's in the head that took over (review A.5).
-        const headFrom = x.head ? ws.entity("head", x.head as Bytes)?.fields.from as string | undefined : undefined;
-        const month = monthName(headFrom ? flowMonth(x.date as string, monthStart(headFrom, day), day) : monthStart(x.date as string, day), day);
+        const headFrom = x.head
+          ? (ws.entity('head', x.head as Bytes)?.fields.from as
+              | string
+              | undefined)
+          : undefined;
+        const month = monthName(
+          headFrom
+            ? flowMonth(x.date as string, monthStart(headFrom, day), day)
+            : monthStart(x.date as string, day),
+          day
+        );
         if (!inRange.has(month)) continue;
-        const head = x.head ? countsIn(wire.hex(x.head as Bytes), x.date as string) : undefined;
-        const accounts = (e.type === "transfer" ? [x.from, x.to] : [x.account]).map((y) => wire.hex(y as Bytes));
-        if ((q.head && head !== q.head) || (q.group && groupOf(head) !== q.group) || (q.account && !accounts.includes(q.account)) || (q.tag && !tagOf(x).includes(q.tag))) continue;
-        const owner = (a: string) => owners.get(a) ?? (owners.set(a, ((m) => (m ? wire.hex(m.owner) : "home"))(ctx.member(wire.fromHex(a)))), owners.get(a)!);
-        const rows = rowsBy === "group" ? [groupOf(head)] : rowsBy === "head" ? [head ?? ""] : rowsBy === "account" ? accounts
-          : rowsBy === "recorded" ? [wire.hex(creators.get(e.type)?.get(wire.hex(e.id))?.author ?? new Uint8Array())]
-          : rowsBy === "whose" ? (e.type === "income" ? [wire.hex(x.whose as Bytes)] : accounts.map(owner))
-          : tagOf(x).length ? tagOf(x) : [""];
-        const fromCur = this.accountCurrency(ws, wire.fromHex(accounts[0])) ?? "";
-        let [n, currency, inMainN]: [number, string, number | null] = [1, "", null];
-        if (fig === "count") { [n, currency] = [1, ""]; } else if (e.type === "income") {
-          [n, currency, inMainN] = [x.amount as number, fromCur, inMain(fromCur, main, x.amount as number, x.amount_main) || null];
-        } else if (e.type === "transfer") {
-          const toCur = this.accountCurrency(ws, wire.fromHex(accounts[1])) ?? "";
+        const head = x.head
+          ? countsIn(wire.hex(x.head as Bytes), x.date as string)
+          : undefined;
+        const accounts = (
+          e.type === 'transfer' ? [x.from, x.to] : [x.account]
+        ).map(y => wire.hex(y as Bytes));
+        if (
+          (q.head && head !== q.head) ||
+          (q.group && groupOf(head) !== q.group) ||
+          (q.account && !accounts.includes(q.account)) ||
+          (q.tag && !tagOf(x).includes(q.tag))
+        )
+          continue;
+        const owner = (a: string) =>
+          owners.get(a) ??
+          (owners.set(
+            a,
+            (m => (m ? wire.hex(m.owner) : 'home'))(ctx.member(wire.fromHex(a)))
+          ),
+          owners.get(a)!);
+        const rows =
+          rowsBy === 'group'
+            ? [groupOf(head)]
+            : rowsBy === 'head'
+              ? [head ?? '']
+              : rowsBy === 'account'
+                ? accounts
+                : rowsBy === 'recorded'
+                  ? [
+                      wire.hex(
+                        creators.get(e.type)?.get(wire.hex(e.id))?.author ??
+                          new Uint8Array()
+                      ),
+                    ]
+                  : rowsBy === 'whose'
+                    ? e.type === 'income'
+                      ? [wire.hex(x.whose as Bytes)]
+                      : accounts.map(owner)
+                    : tagOf(x).length
+                      ? tagOf(x)
+                      : [''];
+        const fromCur =
+          this.accountCurrency(ws, wire.fromHex(accounts[0])) ?? '';
+        let [n, currency, inMainN]: [number, string, number | null] = [
+          1,
+          '',
+          null,
+        ];
+        if (fig === 'count') {
+          [n, currency] = [1, ''];
+        } else if (e.type === 'income') {
+          [n, currency, inMainN] = [
+            x.amount as number,
+            fromCur,
+            inMain(fromCur, main, x.amount as number, x.amount_main) || null,
+          ];
+        } else if (e.type === 'transfer') {
+          const toCur =
+            this.accountCurrency(ws, wire.fromHex(accounts[1])) ?? '';
           [n, currency] = [x.amount as number, fromCur];
-          inMainN = entryInMain("transfer", x, fromCur, main, toCur) || null;
+          inMainN = entryInMain('transfer', x, fromCur, main, toCur) || null;
         } else {
-          const hc = head ? (heads.get(head)?.currency as string | undefined) ?? fromCur : fromCur;
-          const sign = e.type === "refund" ? -1 : 1;
+          const hc = head
+            ? ((heads.get(head)?.currency as string | undefined) ?? fromCur)
+            : fromCur;
+          const sign = e.type === 'refund' ? -1 : 1;
           const own = (x.amount_head as number) || (x.amount as number);
           [n, currency] = [sign * (head ? own : (x.amount as number)), hc];
-          const m = entryInMain(e.type, x, fromCur, main, head ? hc : undefined);
+          const m = entryInMain(
+            e.type,
+            x,
+            fromCur,
+            main,
+            head ? hc : undefined
+          );
           inMainN = m ? sign * m : null;
         }
         if (currency) seen.add(currency);
         if (inMainCur) {
-          if (inMainN === null) { missing += 1; continue; }
+          if (inMainN === null) {
+            missing += 1;
+            continue;
+          }
           [n, currency] = [inMainN, main!];
         }
-        facts.push({ rows, col: colOf(month, colsBy), currency, n });
+        facts.push({rows, col: colOf(month, colsBy), currency, n});
       }
     }
-    const tables = pivotTables(facts, cols, fig === "left");
+    const tables = pivotTables(facts, cols, fig === 'left');
     const name = (k: string): string => {
-      if (rowsBy === "group") return k ? ((b.groups as Json[]).find((g) => g.id === k)?.name ?? "A group") : "No budget head";
-      if (rowsBy === "head") return k ? (heads.get(k)?.name ?? (ws.entity("head", wire.fromHex(k))?.fields.name as string) ?? "A budget head") : "No budget head";
-      if (rowsBy === "account") return this.accountName(ws, wire.fromHex(k)) ?? "An account";
-      if (rowsBy === "tag") return k ? `#${k}` : "No tag";
-      if (k === "home") return (w.name as string | undefined) ?? "Home";
-      return k === this.userHex ? "You" : ((ws.entity("profile", wire.fromHex(k))?.fields.name as string) ?? "A member");
+      if (rowsBy === 'group')
+        return k
+          ? ((b.groups as Json[]).find(g => g.id === k)?.name ?? 'A group')
+          : 'No budget head';
+      if (rowsBy === 'head')
+        return k
+          ? (heads.get(k)?.name ??
+              (ws.entity('head', wire.fromHex(k))?.fields.name as string) ??
+              'A budget head')
+          : 'No budget head';
+      if (rowsBy === 'account')
+        return this.accountName(ws, wire.fromHex(k)) ?? 'An account';
+      if (rowsBy === 'tag') return k ? `#${k}` : 'No tag';
+      if (k === 'home') return (w.name as string | undefined) ?? 'Home';
+      return k === this.userHex
+        ? 'You'
+        : ((ws.entity('profile', wire.fromHex(k))?.fields.name as string) ??
+            'A member');
     };
-    const order = rowsBy === "group" ? (b.groups as Json[]).map((g) => g.id as string) : rowsBy === "head" ? [...heads.keys()] : [];
-    const rank = (k: string) => (k === "" ? 1e9 : order.includes(k) ? order.indexOf(k) : -1);
+    const order =
+      rowsBy === 'group'
+        ? (b.groups as Json[]).map(g => g.id as string)
+        : rowsBy === 'head'
+          ? [...heads.keys()]
+          : [];
+    const rank = (k: string) =>
+      k === '' ? 1e9 : order.includes(k) ? order.indexOf(k) : -1;
     for (const t of tables) {
-      t.rows.sort((x, y) => rank(x.key) - rank(y.key) || (order.length ? 0 : Math.abs(y.total ?? 0) - Math.abs(x.total ?? 0)) || x.key.localeCompare(y.key));
+      t.rows.sort(
+        (x, y) =>
+          rank(x.key) - rank(y.key) ||
+          (order.length
+            ? 0
+            : Math.abs(y.total ?? 0) - Math.abs(x.total ?? 0)) ||
+          x.key.localeCompare(y.key)
+      );
       (t as Json).minor = t.currency ? minorUnits(t.currency) : 0;
-      (t as Json).rows = t.rows.map((x) => ({ ...x, label: name(x.key), colour: rowsBy === "group" ? ((b.groups as Json[]).find((g) => g.id === x.key)?.colour ?? null) : null }));
+      (t as Json).rows = t.rows.map(x => ({
+        ...x,
+        label: name(x.key),
+        colour:
+          rowsBy === 'group'
+            ? ((b.groups as Json[]).find(g => g.id === x.key)?.colour ?? null)
+            : null,
+      }));
     }
-    tables.sort((x, y) => (x.currency === main ? -1 : y.currency === main ? 1 : x.currency.localeCompare(y.currency)));
+    tables.sort((x, y) =>
+      x.currency === main
+        ? -1
+        : y.currency === main
+          ? 1
+          : x.currency.localeCompare(y.currency)
+    );
     const accounts = new Set<string>();
-    for (const e of ws.liveEntries()) for (const [a] of effects(e.type, e.fields)) accounts.add(wire.hex(a));
+    for (const e of ws.liveEntries())
+      for (const [a] of effects(e.type, e.fields)) accounts.add(wire.hex(a));
     return {
-      rows: rowsBy, cols: colsBy, fig, in: inMainCur ? "main" : "", range: r.key, from: r.from, to: r.to, cols_: cols, main, mainMinor: main ? minorUnits(main) : 2,
-      missing, tables, currencies: [...seen].sort(), blank: BUDGET_FIGURES.includes(fig) && rowsBy !== "group" && rowsBy !== "head",
+      rows: rowsBy,
+      cols: colsBy,
+      fig,
+      in: inMainCur ? 'main' : '',
+      range: r.key,
+      from: r.from,
+      to: r.to,
+      cols_: cols,
+      main,
+      mainMinor: main ? minorUnits(main) : 2,
+      missing,
+      tables,
+      currencies: [...seen].sort(),
+      blank:
+        BUDGET_FIGURES.includes(fig) && rowsBy !== 'group' && rowsBy !== 'head',
       options: {
-        groups: (b.groups as Json[]).map((g) => ({ id: g.id, name: g.name })),
-        heads: (b.heads as Json[]).map((h) => ({ id: h.id, name: h.name, group: h.group })),
-        accounts: [...accounts].map((a) => ({ id: a, name: this.accountName(ws, wire.fromHex(a)) ?? "An account" })).sort((x, y) => x.name.localeCompare(y.name)),
-        tags: (await this.tags(hex)).map((t) => t.tag),
+        groups: (b.groups as Json[]).map(g => ({id: g.id, name: g.name})),
+        heads: (b.heads as Json[]).map(h => ({
+          id: h.id,
+          name: h.name,
+          group: h.group,
+        })),
+        accounts: [...accounts]
+          .map(a => ({
+            id: a,
+            name: this.accountName(ws, wire.fromHex(a)) ?? 'An account',
+          }))
+          .sort((x, y) => x.name.localeCompare(y.name)),
+        tags: (await this.tags(hex)).map(t => t.tag),
       },
     };
   }
@@ -3972,59 +7860,140 @@ export class Engine {
     const ws = await this.open(hex);
     const me = this.userHex;
     const role = ws.state.members.get(me)?.role;
-    const mayKeep = rules.may(ws.state, me, "view", "create");
+    const mayKeep = rules.may(ws.state, me, 'view', 'create');
     const earner = rules.isEarner(ws.state, me);
-    const sql = rules.may(ws.state, me, "console", "create");
-    return ws.entities("view").map((v): Json | null => {
-      const x = v.fields;
-      const by = wire.hex(x.made_by as Bytes);
-      const mine = by === me;
-      const sees = mine || x.who === "all" || (x.who === "roles" && ((x.roles ?? []) as string[]).includes(role ?? ""))
-        || (x.who === "members" && ((x.members ?? []) as Bytes[]).some((m) => wire.hex(m) === me));
-      if (!sees) return null;
-      return {
-        id: wire.hex(v.id), name: x.name, path: x.path, query: x.query, who: x.who, roles: x.roles ?? [], members: ((x.members ?? []) as Bytes[]).map(wire.hex),
-        by, byName: mine ? "You" : ((ws.entity("profile", x.made_by as Bytes)?.fields.name as string) ?? "A member"), mine,
-        may: rules.may(ws.state, me, "view", "update") && (mine || earner) && (x.path !== SQL_PATH || sql), copy: mayKeep && !mine && (x.path !== SQL_PATH || sql),
-        vars: x.vars ?? [], roleNames: ((x.roles ?? []) as string[]).map((r) => this.roleName(ws, r)), // a custom role by its name (review C.1.22)
-      };
-    }).filter((v): v is Json => v !== null).sort((a, b) => Number(b.mine) - Number(a.mine) || (a.name as string).localeCompare(b.name));
+    const sql = rules.may(ws.state, me, 'console', 'create');
+    return ws
+      .entities('view')
+      .map((v): Json | null => {
+        const x = v.fields;
+        const by = wire.hex(x.made_by as Bytes);
+        const mine = by === me;
+        const sees =
+          mine ||
+          x.who === 'all' ||
+          (x.who === 'roles' &&
+            ((x.roles ?? []) as string[]).includes(role ?? '')) ||
+          (x.who === 'members' &&
+            ((x.members ?? []) as Bytes[]).some(m => wire.hex(m) === me));
+        if (!sees) return null;
+        return {
+          id: wire.hex(v.id),
+          name: x.name,
+          path: x.path,
+          query: x.query,
+          who: x.who,
+          roles: x.roles ?? [],
+          members: ((x.members ?? []) as Bytes[]).map(wire.hex),
+          by,
+          byName: mine
+            ? 'You'
+            : ((ws.entity('profile', x.made_by as Bytes)?.fields
+                .name as string) ?? 'A member'),
+          mine,
+          may:
+            rules.may(ws.state, me, 'view', 'update') &&
+            (mine || earner) &&
+            (x.path !== SQL_PATH || sql),
+          copy: mayKeep && !mine && (x.path !== SQL_PATH || sql),
+          vars: x.vars ?? [],
+          roleNames: ((x.roles ?? []) as string[]).map(r =>
+            this.roleName(ws, r)
+          ), // a custom role by its name (review C.1.22)
+        };
+      })
+      .filter((v): v is Json => v !== null)
+      .sort(
+        (a, b) =>
+          Number(b.mine) - Number(a.mine) ||
+          (a.name as string).localeCompare(b.name)
+      );
   }
 
   // Saves a view, new (id null) or changed. Who sees it: "me", "all", "roles" (role ids) or "members" (user ids, hex).
-  async saveView(hex: string, id: string | null, v: { name: string; path: string; query: string; who: string; roles?: string[]; members?: string[]; vars?: Json[] }): Promise<string> {
+  async saveView(
+    hex: string,
+    id: string | null,
+    v: {
+      name: string;
+      path: string;
+      query: string;
+      who: string;
+      roles?: string[];
+      members?: string[];
+      vars?: Json[];
+    }
+  ): Promise<string> {
     this.needOnline();
     const ws = await this.ws(hex);
     const vid = id ? wire.fromHex(id) : f.newId();
-    const was = id ? ws.entity("view", vid)?.fields : undefined;
-    const fields: wire.Fields = { name: v.name.trim(), path: v.path, query: v.query, who: v.who };
-    const roles = v.who === "roles" ? (v.roles ?? []) : [];
-    const members = v.who === "members" ? (v.members ?? []).map(wire.fromHex).filter((m) => rules.isMember(ws.state, wire.hex(m))) : []; // who left drops out (review A.27)
-    if (v.who === "members" && !members.length) fields.who = "me"; // all of them left: only the maker sees it
+    const was = id ? ws.entity('view', vid)?.fields : undefined;
+    const fields: wire.Fields = {
+      name: v.name.trim(),
+      path: v.path,
+      query: v.query,
+      who: v.who,
+    };
+    const roles = v.who === 'roles' ? (v.roles ?? []) : [];
+    const members =
+      v.who === 'members'
+        ? (v.members ?? [])
+            .map(wire.fromHex)
+            .filter(m => rules.isMember(ws.state, wire.hex(m)))
+        : []; // who left drops out (review A.27)
+    if (v.who === 'members' && !members.length) fields.who = 'me'; // all of them left: only the maker sees it
     if (roles.length || was?.roles) fields.roles = roles; // a field stays once set
     if (members.length || was?.members) fields.members = members;
-    if (v.path === SQL_PATH && (v.vars?.length || was?.vars)) fields.vars = (v.vars ?? []).map((x): wire.Fields => (x.default ? { name: x.name, type: x.type, default: x.default } : { name: x.name, type: x.type }));
+    if (v.path === SQL_PATH && (v.vars?.length || was?.vars))
+      fields.vars = (v.vars ?? []).map((x): wire.Fields =>
+        x.default
+          ? {name: x.name, type: x.type, default: x.default}
+          : {name: x.name, type: x.type}
+      );
     if (!id) fields.made_by = wire.fromHex(this.userHex);
-    await this.write(hex, "view", vid, id ? "update" : "create", fields);
+    await this.write(hex, 'view', vid, id ? 'update' : 'create', fields);
     return wire.hex(vid);
   }
 
   deleteView(hex: string, id: string): Promise<void> {
     this.needOnline();
-    return this.write(hex, "view", wire.fromHex(id), "delete", {});
+    return this.write(hex, 'view', wire.fromHex(id), 'delete', {});
   }
 
   // --- the SQL console (step 6, part 4; version 26) -------------------------------------------------------------------
   // A read-only copy of what you can see, as the database export's tables (14a, 1a, 9b), handed to the console's own
   // worker as bytes; it lives only in memory there (8a). Anyone who sees a saved query gets one to run it on (19a).
 
-  async consoleCopy(hex: string, today = localDay()): Promise<{ bytes: Uint8Array; made: number; tables: ConsoleTable[]; snippets: Json[]; console: boolean }> {
+  async consoleCopy(
+    hex: string,
+    today = localDay()
+  ): Promise<{
+    bytes: Uint8Array;
+    made: number;
+    tables: ConsoleTable[];
+    snippets: Json[];
+    console: boolean;
+  }> {
     const ws = await this.open(hex);
-    const { tables } = await this.exportTables(hex, today);
+    const {tables} = await this.exportTables(hex, today);
     return {
-      bytes: this.tablesFile(tables), made: Date.now(),
-      tables: tables.map((t) => { const spec = specOf(t.name)!; return { name: t.name, about: spec.about, columns: spec.columns.map((c) => ({ name: c.name, type: c.type, about: c.about, samples: samples(t, c.name) })) }; }),
-      snippets: this.snippetsOf(ws), console: rules.may(ws.state, this.userHex, "console", "create"),
+      bytes: this.tablesFile(tables),
+      made: Date.now(),
+      tables: tables.map(t => {
+        const spec = specOf(t.name)!;
+        return {
+          name: t.name,
+          about: spec.about,
+          columns: spec.columns.map(c => ({
+            name: c.name,
+            type: c.type,
+            about: c.about,
+            samples: samples(t, c.name),
+          })),
+        };
+      }),
+      snippets: this.snippetsOf(ws),
+      console: rules.may(ws.state, this.userHex, 'console', 'create'),
     };
   }
 
@@ -4034,24 +8003,50 @@ export class Engine {
   }
 
   private snippetsOf(ws: Workspace): Json[] {
-    return ws.entities("snippet").map((x) => ({ id: wire.hex(x.id), name: x.fields.name, sql: x.fields.sql, by: wire.hex(x.fields.made_by as Bytes) }))
+    return ws
+      .entities('snippet')
+      .map(x => ({
+        id: wire.hex(x.id),
+        name: x.fields.name,
+        sql: x.fields.sql,
+        by: wire.hex(x.fields.made_by as Bytes),
+      }))
       .sort((a, b) => (a.name as string).localeCompare(b.name as string));
   }
 
   // A snippet, new (id null) or changed (12): for whoever has the console.
-  async saveSnippet(hex: string, id: string | null, name: string, sql: string): Promise<string> {
+  async saveSnippet(
+    hex: string,
+    id: string | null,
+    name: string,
+    sql: string
+  ): Promise<string> {
     this.needOnline();
     const ws = await this.ws(hex);
     const n = name.trim();
-    if (ws.entities("snippet").some((x) => x.fields.name === n && wire.hex(x.id) !== id)) throw new Refused("There's a snippet with that name already.", "name_taken");
+    if (
+      ws
+        .entities('snippet')
+        .some(x => x.fields.name === n && wire.hex(x.id) !== id)
+    )
+      throw new Refused(
+        "There's a snippet with that name already.",
+        'name_taken'
+      );
     const sid = id ? wire.fromHex(id) : f.newId();
-    await this.write(hex, "snippet", sid, id ? "update" : "create", id ? { name: n, sql } : { name: n, sql, made_by: wire.fromHex(this.userHex) });
+    await this.write(
+      hex,
+      'snippet',
+      sid,
+      id ? 'update' : 'create',
+      id ? {name: n, sql} : {name: n, sql, made_by: wire.fromHex(this.userHex)}
+    );
     return wire.hex(sid);
   }
 
   deleteSnippet(hex: string, id: string): Promise<void> {
     this.needOnline();
-    return this.write(hex, "snippet", wire.fromHex(id), "delete", {});
+    return this.write(hex, 'snippet', wire.fromHex(id), 'delete', {});
   }
 
   // --- exports (step 6, part 3; version 25) ---------------------------------------------------------------------------
@@ -4059,121 +8054,321 @@ export class Engine {
 
   // The plain tables a CSV export, a database copy and the console hold (1a, 3a): names, not IDs (an id column last),
   // amounts in minor units with their currency (part 4, 1a); CSV turns them into decimals.
-  private async exportTables(hex: string, today: string): Promise<{ tables: Table[]; template: Table }> {
+  private async exportTables(
+    hex: string,
+    today: string
+  ): Promise<{tables: Table[]; template: Table}> {
     const ws = await this.open(hex);
     const ctx = ws.context();
     const members = await this.members(hex);
-    const nameOf = (u: string | null) => (u ? ((members.find((m) => m.userId === u)?.name as string | undefined) ?? (ws.entity("profile", wire.fromHex(u))?.fields.name as string | undefined) ?? "A member") : "");
+    const nameOf = (u: string | null) =>
+      u
+        ? ((members.find(m => m.userId === u)?.name as string | undefined) ??
+          (ws.entity('profile', wire.fromHex(u))?.fields.name as
+            | string
+            | undefined) ??
+          'A member')
+        : '';
     const acct = (id: Bytes | undefined) => {
       if (!id) return null;
-      const a = ws.entity("account", id)?.fields ?? ctx.member(id)?.fields;
-      return a ? { name: a.name as string, currency: a.currency as string, minor: a.minor as number } : { name: "", currency: "", minor: 2 };
+      const a = ws.entity('account', id)?.fields ?? ctx.member(id)?.fields;
+      return a
+        ? {
+            name: a.name as string,
+            currency: a.currency as string,
+            minor: a.minor as number,
+          }
+        : {name: '', currency: '', minor: 2};
     };
     const b = await this.budget(hex, today);
-    const groupName = new Map((b.groups as Json[]).map((g) => [g.id as string, g.name as string]));
-    const heads = new Map((b.heads as Json[]).map((h) => [h.id as string, h]));
+    const groupName = new Map(
+      (b.groups as Json[]).map(g => [g.id as string, g.name as string])
+    );
+    const heads = new Map((b.heads as Json[]).map(h => [h.id as string, h]));
     type Row = Record<string, ExportCell>; // keyed by the schema's columns (review C.3.1)
-    const accounts: Row[] = (await this.accounts(hex)).map((a) => ({ name: a.name, type: a.type, currency: a.currency, minor: a.minor, opening: a.opening, opened: a.opened, closed: a.closed ? 1 : 0, balance: a.balance, whose: "Home", id: a.id }));
-    for (const a of await this.memberAccounts(hex)) accounts.push({ name: a.name, type: "member", currency: a.currency, minor: minorUnits(a.currency as string), opened: a.opened, closed: a.closed ? 1 : 0, whose: a.ownerName ?? "A member", id: a.id });
-    const creators = new Map(ENTRY_TYPES.map((t) => [t, ws.creators(t)]));
+    const accounts: Row[] = (await this.accounts(hex)).map(a => ({
+      name: a.name,
+      type: a.type,
+      currency: a.currency,
+      minor: a.minor,
+      opening: a.opening,
+      opened: a.opened,
+      closed: a.closed ? 1 : 0,
+      balance: a.balance,
+      whose: 'Home',
+      id: a.id,
+    }));
+    for (const a of await this.memberAccounts(hex))
+      accounts.push({
+        name: a.name,
+        type: 'member',
+        currency: a.currency,
+        minor: minorUnits(a.currency as string),
+        opened: a.opened,
+        closed: a.closed ? 1 : 0,
+        whose: a.ownerName ?? 'A member',
+        id: a.id,
+      });
+    const creators = new Map(ENTRY_TYPES.map(t => [t, ws.creators(t)]));
     const entries: Row[] = [];
     const tags: Row[] = [];
     const template: ExportCell[][] = [];
-    const main = (b.main as string | undefined) ?? (ws.record()?.currency as string | undefined);
-    const live = ws.liveEntries().sort((x, y) => (x.fields.date as string).localeCompare(y.fields.date as string));
+    const main =
+      (b.main as string | undefined) ??
+      (ws.record()?.currency as string | undefined);
+    const live = ws
+      .liveEntries()
+      .sort((x, y) =>
+        (x.fields.date as string).localeCompare(y.fields.date as string)
+      );
     for (const e of live) {
       const x = e.fields;
       const id = wire.hex(e.id);
       const one = acct((x.account ?? x.from) as Bytes);
-      const other = e.type === "transfer" ? acct(x.to as Bytes) : e.type === "emi" ? acct(x.loan as Bytes) : null;
+      const other =
+        e.type === 'transfer'
+          ? acct(x.to as Bytes)
+          : e.type === 'emi'
+            ? acct(x.loan as Bytes)
+            : null;
       const head = x.head ? heads.get(wire.hex(x.head as Bytes)) : undefined;
-      const otherAmount = e.type === "transfer" ? ((x.amount_to as number) || (x.amount as number)) : e.type === "emi" ? (x.principal as number) : null;
+      const otherAmount =
+        e.type === 'transfer'
+          ? (x.amount_to as number) || (x.amount as number)
+          : e.type === 'emi'
+            ? (x.principal as number)
+            : null;
       entries.push({
-        kind: e.type, date: x.date as string, account: one?.name ?? "", amount: x.amount as number, currency: one?.currency ?? "", minor: one?.minor ?? 2,
-        other_account: other?.name ?? null, other_amount: other && otherAmount !== null ? otherAmount : null, other_currency: other?.currency ?? null,
-        head: (head?.name as string) ?? null, head_amount: head && x.amount_head ? (x.amount_head as number) : null, head_currency: (head?.currency as string) ?? null,
-        main_amount: x.amount_main ? (x.amount_main as number) : null, main_currency: x.amount_main ? (main ?? null) : null, income_kind: (x.kind as string) ?? null, note: (x.note as string) ?? "",
-        tags: ((x.tags ?? []) as string[]).join(";"), recorded_by: nameOf(creators.get(e.type)?.get(id) ? wire.hex(creators.get(e.type)!.get(id)!.author) : null), id,
+        kind: e.type,
+        date: x.date as string,
+        account: one?.name ?? '',
+        amount: x.amount as number,
+        currency: one?.currency ?? '',
+        minor: one?.minor ?? 2,
+        other_account: other?.name ?? null,
+        other_amount: other && otherAmount !== null ? otherAmount : null,
+        other_currency: other?.currency ?? null,
+        head: (head?.name as string) ?? null,
+        head_amount: head && x.amount_head ? (x.amount_head as number) : null,
+        head_currency: (head?.currency as string) ?? null,
+        main_amount: x.amount_main ? (x.amount_main as number) : null,
+        main_currency: x.amount_main ? (main ?? null) : null,
+        income_kind: (x.kind as string) ?? null,
+        note: (x.note as string) ?? '',
+        tags: ((x.tags ?? []) as string[]).join(';'),
+        recorded_by: nameOf(
+          creators.get(e.type)?.get(id)
+            ? wire.hex(creators.get(e.type)!.get(id)!.author)
+            : null
+        ),
+        id,
       });
-      for (const t of (x.tags ?? []) as string[]) tags.push({ entry_id: id, tag: t });
+      for (const t of (x.tags ?? []) as string[])
+        tags.push({entry_id: id, tag: t});
       // Import's own template (3b): signed as the account saw it, a transfer as its two rows.
-      const row = (a: typeof one, n: number) => template.push([x.date as string, decimal(n, a?.minor ?? 2), (x.note as string) ?? "", e.type, (head?.name as string) ?? "", a?.name ?? "", ((x.tags ?? []) as string[]).join(";")]);
-      if (e.type === "spend") row(one, -(x.amount as number));
-      else if (e.type === "refund" || e.type === "income") row(one, x.amount as number);
-      else if (e.type === "transfer") { row(one, -(x.amount as number)); row(other, otherAmount!); }
+      const row = (a: typeof one, n: number) =>
+        template.push([
+          x.date as string,
+          decimal(n, a?.minor ?? 2),
+          (x.note as string) ?? '',
+          e.type,
+          (head?.name as string) ?? '',
+          a?.name ?? '',
+          ((x.tags ?? []) as string[]).join(';'),
+        ]);
+      if (e.type === 'spend') row(one, -(x.amount as number));
+      else if (e.type === 'refund' || e.type === 'income')
+        row(one, x.amount as number);
+      else if (e.type === 'transfer') {
+        row(one, -(x.amount as number));
+        row(other, otherAmount!);
+      }
     }
-    const groups: Row[] = (b.groups as Json[]).map((g) => ({ name: g.name, id: g.id }));
-    const headRows: Row[] = (b.heads as Json[]).map((h) => ({ group: groupName.get(h.group) ?? "", name: h.name, kind: h.kind, currency: h.currency, minor: h.minor, stopped: h.stopped ? 1 : 0, id: h.id }));
+    const groups: Row[] = (b.groups as Json[]).map(g => ({
+      name: g.name,
+      id: g.id,
+    }));
+    const headRows: Row[] = (b.heads as Json[]).map(h => ({
+      group: groupName.get(h.group) ?? '',
+      name: h.name,
+      kind: h.kind,
+      currency: h.currency,
+      minor: h.minor,
+      stopped: h.stopped ? 1 : 0,
+      id: h.id,
+    }));
     const day = monthDays(ws.record());
     const now = monthName(monthStart(today, day), day);
-    const a = await this.analytics(hex, `${addMonths(now, -119)}..${now}`, today); // ten years, the most a range holds
+    const a = await this.analytics(
+      hex,
+      `${addMonths(now, -119)}..${now}`,
+      today
+    ); // ten years, the most a range holds
     const months: Row[] = [];
     for (const h of a.heads as Json[]) {
       (a.months as string[]).forEach((m, i) => {
-        const c = h.cells[i] as { got: number; spent: number; left: number } | null;
-        if (c) months.push({ month: m, group: groupName.get(h.group) ?? "", head: h.name, currency: h.currency, minor: h.minor, got: c.got, spent: c.spent, left: c.left, head_id: h.id });
+        const c = h.cells[i] as {
+          got: number;
+          spent: number;
+          left: number;
+        } | null;
+        if (c)
+          months.push({
+            month: m,
+            group: groupName.get(h.group) ?? '',
+            head: h.name,
+            currency: h.currency,
+            minor: h.minor,
+            got: c.got,
+            spent: c.spent,
+            left: c.left,
+            head_id: h.id,
+          });
       });
     }
-    const people: Row[] = members.map((m) => ({ name: m.name ?? "", role: m.roleName ?? m.role, id: m.userId }));
-    const seen = new Set((await this.views(hex)).map((v) => v.id as string));
-    const changes = ws.history()
-      .filter((c) => c.entity_type !== "view" || seen.has(wire.hex(c.entity_id)))
-      .map((c): Row => ({ at: new Date(c.client_time).toISOString(), who: nameOf(wire.hex(c.author)), kind: c.entity_type, action: c.action, record_id: wire.hex(c.entity_id) }));
+    const people: Row[] = members.map(m => ({
+      name: m.name ?? '',
+      role: m.roleName ?? m.role,
+      id: m.userId,
+    }));
+    const seen = new Set((await this.views(hex)).map(v => v.id as string));
+    const changes = ws
+      .history()
+      .filter(c => c.entity_type !== 'view' || seen.has(wire.hex(c.entity_id)))
+      .map((c): Row => ({
+        at: new Date(c.client_time).toISOString(),
+        who: nameOf(wire.hex(c.author)),
+        kind: c.entity_type,
+        action: c.action,
+        record_id: wire.hex(c.entity_id),
+      }));
     const used = new Set<string>();
-    const take = (table: string, rows: Row[]) => { // every currency column: currency, or ending _currency
-      const at = specOf(table)!.columns.map((c) => c.name).filter((c) => c === "currency" || c.endsWith("_currency"));
-      for (const r of rows) for (const k of at) if (typeof r[k] === "string" && r[k]) used.add(r[k] as string);
+    const take = (table: string, rows: Row[]) => {
+      // every currency column: currency, or ending _currency
+      const at = specOf(table)!
+        .columns.map(c => c.name)
+        .filter(c => c === 'currency' || c.endsWith('_currency'));
+      for (const r of rows)
+        for (const k of at)
+          if (typeof r[k] === 'string' && r[k]) used.add(r[k] as string);
     };
-    take("entries", entries);
-    take("accounts", accounts);
-    take("heads", headRows);
+    take('entries', entries);
+    take('accounts', accounts);
+    take('heads', headRows);
     if (main) used.add(main);
-    const currencies = [...used].sort().map((c): Row => ({ currency: c, minor: minorUnits(c) }));
+    const currencies = [...used]
+      .sort()
+      .map((c): Row => ({currency: c, minor: minorUnits(c)}));
     return {
       tables: [
-        tableOf("entries", entries), tableOf("accounts", accounts), tableOf("heads", headRows), tableOf("months", months), tableOf("groups", groups),
-        tableOf("entry_tags", tags), tableOf("members", people), tableOf("currencies", currencies), tableOf("changes", changes), // 9b
+        tableOf('entries', entries),
+        tableOf('accounts', accounts),
+        tableOf('heads', headRows),
+        tableOf('months', months),
+        tableOf('groups', groups),
+        tableOf('entry_tags', tags),
+        tableOf('members', people),
+        tableOf('currencies', currencies),
+        tableOf('changes', changes), // 9b
       ],
-      template: { name: "import", columns: ["date", "amount", "note", "kind", "head", "account", "tags"], rows: template },
+      template: {
+        name: 'import',
+        columns: ['date', 'amount', 'note', 'kind', 'head', 'account', 'tags'],
+        rows: template,
+      },
     };
   }
 
   // Every record as you can see it, and its history (4b): others' views not shown to you are left out of both.
   private async exportJson(hex: string, today: string): Promise<Json> {
     const ws = await this.open(hex);
-    const seen = new Set((await this.views(hex)).map((v) => v.id as string));
-    const hidden = (type: string, id: Bytes) => type === "view" && !seen.has(wire.hex(id));
-    const names = new Map((await this.members(hex)).map((m) => [m.userId as string, m.name as string | null]));
+    const seen = new Set((await this.views(hex)).map(v => v.id as string));
+    const hidden = (type: string, id: Bytes) =>
+      type === 'view' && !seen.has(wire.hex(id));
+    const names = new Map(
+      (await this.members(hex)).map(m => [
+        m.userId as string,
+        m.name as string | null,
+      ])
+    );
     const records: Record<string, Json[]> = {};
     for (const [type, list] of ws.records()) {
-      for (const e of list) if (!hidden(type, e.id)) (records[type] ??= []).push({ id: wire.hex(e.id), ...jsonOut(e.fields) });
+      for (const e of list)
+        if (!hidden(type, e.id))
+          (records[type] ??= []).push({
+            id: wire.hex(e.id),
+            ...jsonOut(e.fields),
+          });
     }
-    const history = ws.history()
-      .filter((c) => !hidden(c.entity_type, c.entity_id))
-      .map((c) => ({
-        seq: c.seq, at: new Date(c.client_time).toISOString(), by: wire.hex(c.author), by_name: names.get(wire.hex(c.author)) ?? null,
-        type: c.entity_type, id: wire.hex(c.entity_id), action: c.action, fields: c.payload ? jsonOut(wire.decode(c.payload)) : {},
+    const history = ws
+      .history()
+      .filter(c => !hidden(c.entity_type, c.entity_id))
+      .map(c => ({
+        seq: c.seq,
+        at: new Date(c.client_time).toISOString(),
+        by: wire.hex(c.author),
+        by_name: names.get(wire.hex(c.author)) ?? null,
+        type: c.entity_type,
+        id: wire.hex(c.entity_id),
+        action: c.action,
+        fields: c.payload ? jsonOut(wire.decode(c.payload)) : {},
       }));
     const w = ws.record();
-    return { ironbank: 1, rules: RULES_VERSION, made: today, workspace: { id: hex, name: (w?.name as string) ?? "Personal", kind: ws.state.kind }, records, history };
+    return {
+      ironbank: 1,
+      rules: RULES_VERSION,
+      made: today,
+      workspace: {
+        id: hex,
+        name: (w?.name as string) ?? 'Personal',
+        kind: ws.state.kind,
+      },
+      records,
+      history,
+    };
   }
 
   // A whole-workspace export (CSV in a zip, JSON or a database copy), recorded in the workspace (5a) and in your own list
   // (5c) where you may; it's made either way.
-  async exportData(hex: string, kind: "csv" | "json" | "db", today = localDay()): Promise<{ name: string; type: string; bytes: Uint8Array }> {
+  async exportData(
+    hex: string,
+    kind: 'csv' | 'json' | 'db',
+    today = localDay()
+  ): Promise<{name: string; type: string; bytes: Uint8Array}> {
     const ws = await this.open(hex);
-    const name = (ws.record()?.name as string | undefined) ?? "Personal";
-    let out: { name: string; type: string; bytes: Uint8Array };
-    if (kind === "json") {
-      out = { name: fileName(name, today, "json"), type: "application/json", bytes: new TextEncoder().encode(JSON.stringify(await this.exportJson(hex, today), null, 1)) };
+    const name = (ws.record()?.name as string | undefined) ?? 'Personal';
+    let out: {name: string; type: string; bytes: Uint8Array};
+    if (kind === 'json') {
+      out = {
+        name: fileName(name, today, 'json'),
+        type: 'application/json',
+        bytes: new TextEncoder().encode(
+          JSON.stringify(await this.exportJson(hex, today), null, 1)
+        ),
+      };
     } else {
-      const { tables, template } = await this.exportTables(hex, today);
-      if (kind === "csv") {
+      const {tables, template} = await this.exportTables(hex, today);
+      if (kind === 'csv') {
         const enc = new TextEncoder();
-        const files = [...tables.filter((t) => ["entries", "accounts", "heads", "months"].includes(t.name)).map((t) => asDecimals(t, minorUnits)), template].map((t) => ({ name: `${t.name}.csv`, data: enc.encode(csv(t)) }));
-        out = { name: fileName(name, today, "zip"), type: "application/zip", bytes: zip(files, today) };
+        const files = [
+          ...tables
+            .filter(t =>
+              ['entries', 'accounts', 'heads', 'months'].includes(t.name)
+            )
+            .map(t => asDecimals(t, minorUnits)),
+          template,
+        ].map(t => ({name: `${t.name}.csv`, data: enc.encode(csv(t))}));
+        out = {
+          name: fileName(name, today, 'zip'),
+          type: 'application/zip',
+          bytes: zip(files, today),
+        };
       } else {
-        out = { name: fileName(name, today, "sqlite"), type: "application/vnd.sqlite3", bytes: this.tablesFile(tables) };
+        out = {
+          name: fileName(name, today, 'sqlite'),
+          type: 'application/vnd.sqlite3',
+          bytes: this.tablesFile(tables),
+        };
       }
     }
     await this.recordExport(ws, kind, today).catch(() => {}); // a refused record never loses the file
@@ -4182,101 +8377,194 @@ export class Engine {
 
   // A database file of the plain tables, made in memory (1a; part 4's console copy too).
   private tablesFile(tables: Table[]): Uint8Array {
-    return this.storage.fileOf((db) => {
-      db.exec("begin"); // one transaction, and one statement per table, not per row (review C.4.9)
+    return this.storage.fileOf(db => {
+      db.exec('begin'); // one transaction, and one statement per table, not per row (review C.4.9)
       for (const t of tables) {
         db.exec(createSql(t));
-        const st = db.prepare(`insert into "${t.name}" values (${t.columns.map(() => "?").join(",")})`);
+        const st = db.prepare(
+          `insert into "${t.name}" values (${t.columns.map(() => '?').join(',')})`
+        );
         try {
           for (const r of t.rows) st.bind(r as never).stepReset();
         } finally {
           st.finalize();
         }
       }
-      db.exec("commit");
+      db.exec('commit');
     });
   }
 
-  private async recordExport(ws: Workspace, kind: string, today: string): Promise<void> {
+  private async recordExport(
+    ws: Workspace,
+    kind: string,
+    today: string
+  ): Promise<void> {
     const hex = wire.hex(ws.id);
-    if (rules.may(ws.state, this.userHex, "export", "create")) await this.write(hex, "export", f.newId(), "create", { kind, day: today, made_by: wire.fromHex(this.userHex) });
+    if (rules.may(ws.state, this.userHex, 'export', 'create'))
+      await this.write(hex, 'export', f.newId(), 'create', {
+        kind,
+        day: today,
+        made_by: wire.fromHex(this.userHex),
+      });
     const ps = this.personalHex();
     if (!ps) return;
     const p = await this.open(ps);
     // Only each workspace's latest is read, so it replaces the one before: the list stays small (review C.4.13).
-    const mine = ((p.record()?.my_exports ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, ws.id)).slice(1 - MY_EXPORTS_MAX);
-    await this.write(ps, "workspace", p.id, p.existing("workspace", p.id).exists ? "update" : "create", { my_exports: [...mine, { workspace: ws.id, kind, day: today }] });
+    const mine = ((p.record()?.my_exports ?? []) as wire.Fields[])
+      .filter(x => !wire.equal(x.workspace as Bytes, ws.id))
+      .slice(1 - MY_EXPORTS_MAX);
+    await this.write(
+      ps,
+      'workspace',
+      p.id,
+      p.existing('workspace', p.id).exists ? 'update' : 'create',
+      {my_exports: [...mine, {workspace: ws.id, kind, day: today}]}
+    );
   }
 
   // What a view shows, as CSV (9a): the screens give the table; this names the file. No record: a view isn't a backup (6a).
-  viewExport(name: string, t: Pick<Table, "columns" | "rows">, today = localDay()): { name: string; type: string; bytes: Uint8Array } {
-    return { name: fileName(name, today, "csv"), type: "text/csv", bytes: new TextEncoder().encode(csv(t)) };
+  viewExport(
+    name: string,
+    t: Pick<Table, 'columns' | 'rows'>,
+    today = localDay()
+  ): {name: string; type: string; bytes: Uint8Array} {
+    return {
+      name: fileName(name, today, 'csv'),
+      type: 'text/csv',
+      bytes: new TextEncoder().encode(csv(t)),
+    };
   }
 
   // For Backups and the reminder: the last export of this workspace and who made it, yours, your snooze or "off", the
   // reminder's switch, and automated exports' settings, the workspace's and yours (11, both).
   async exportStatus(hex: string, today = localDay()): Promise<Json> {
     const ws = await this.open(hex);
-    const xs = ws.entities("export").map((x) => x.fields).sort((a, c) => (a.day as string).localeCompare(c.day as string));
+    const xs = ws
+      .entities('export')
+      .map(x => x.fields)
+      .sort((a, c) => (a.day as string).localeCompare(c.day as string));
     const last = xs.at(-1);
     const ps = this.personalHex();
     const p = ps ? (await this.open(ps)).record() : undefined;
-    const mineFor = (list: unknown) => ((list ?? []) as wire.Fields[]).filter((x) => wire.equal(x.workspace as Bytes, ws.id));
+    const mineFor = (list: unknown) =>
+      ((list ?? []) as wire.Fields[]).filter(x =>
+        wire.equal(x.workspace as Bytes, ws.id)
+      );
     const remind = mineFor(p?.export_remind)[0];
     const myAuto = mineFor(p?.my_auto_export)[0];
     const auto = ws.record()?.auto_export as wire.Fields | undefined;
-    const home = ws.state.kind === "household";
+    const home = ws.state.kind === 'household';
     const start = monthStart(today, monthDays(ws.record()));
-    const first = (ws.db.selectValue("select min(client_time) from changes") as number | undefined) ?? Date.now();
+    const first =
+      (ws.db.selectValue('select min(client_time) from changes') as
+        | number
+        | undefined) ?? Date.now();
     return {
-      last: last ? { day: last.day, kind: last.kind, by: wire.hex(last.made_by as Bytes), byName: wire.hex(last.made_by as Bytes) === this.userHex ? "you" : ((ws.entity("profile", last.made_by as Bytes)?.fields.name as string) ?? "a member") } : null,
+      last: last
+        ? {
+            day: last.day,
+            kind: last.kind,
+            by: wire.hex(last.made_by as Bytes),
+            byName:
+              wire.hex(last.made_by as Bytes) === this.userHex
+                ? 'you'
+                : ((ws.entity('profile', last.made_by as Bytes)?.fields
+                    .name as string) ?? 'a member'),
+          }
+        : null,
       mine: mineFor(p?.my_exports).at(-1)?.day ?? null,
       reminded: !home || rules.isEarner(ws.state, this.userHex),
-      off: remind?.off === true, until: (remind?.until as number | undefined) ?? null,
-      allOff: ((p?.remind_off ?? []) as string[]).includes("export"),
-      auto: auto ? { every: auto.every, to: auto.to } : { every: "off", to: "download" },
-      myAuto: myAuto ? { every: myAuto.every, to: myAuto.to } : { every: "off", to: "download" },
-      mayAuto: rules.may(ws.state, this.userHex, "workspace", "update"),
+      off: remind?.off === true,
+      until: (remind?.until as number | undefined) ?? null,
+      allOff: ((p?.remind_off ?? []) as string[]).includes('export'),
+      auto: auto
+        ? {every: auto.every, to: auto.to}
+        : {every: 'off', to: 'download'},
+      myAuto: myAuto
+        ? {every: myAuto.every, to: myAuto.to}
+        : {every: 'off', to: 'download'},
+      mayAuto: rules.may(ws.state, this.userHex, 'workspace', 'update'),
       backedUp: (await this.stickersOn()) && exportedSince(ws, start, today), // the sticker, without working out the rest (review C.1.22)
       // This month's reminder came: it's sent for this workspace, which was there on the month's first day, and it isn't
       // done or snoozed past now. The reminder's own test, so the two agree (review C.2.7).
-      due: this.exportReminded(ws, remind?.off === true || ((p?.remind_off ?? []) as string[]).includes("export")) && !exportedSince(ws, start)
-        && localDay(new Date(first)) <= start && (((remind?.until as number | undefined) ?? 0) <= Date.now()),
+      due:
+        this.exportReminded(
+          ws,
+          remind?.off === true ||
+            ((p?.remind_off ?? []) as string[]).includes('export')
+        ) &&
+        !exportedSince(ws, start) &&
+        localDay(new Date(first)) <= start &&
+        ((remind?.until as number | undefined) ?? 0) <= Date.now(),
     };
   }
 
   // Whether the month's export reminder is sent to you for this workspace: there's something to back up, you're an earner
   // there (or it's yours), and it isn't off (12a, 8a). Backups' "due" and the reminders both ask this (review C.2.7).
   private exportReminded(ws: Workspace, off: boolean): boolean {
-    if (off || (ws.state.kind === "household" && !rules.isEarner(ws.state, this.userHex))) return false;
-    return ws.entities("account").length > 0 || ws.entities("head").length > 0;
+    if (
+      off ||
+      (ws.state.kind === 'household' && !rules.isEarner(ws.state, this.userHex))
+    )
+      return false;
+    return ws.entities('account').length > 0 || ws.entities('head').length > 0;
   }
 
   // Snooze this workspace's reminder until a time (ms), turn it off ("off"), or back on (null): yours, on every device (7a).
-  async setExportRemind(hex: string, v: number | "off" | null): Promise<void> {
+  async setExportRemind(hex: string, v: number | 'off' | null): Promise<void> {
     this.needOnline();
     const ps = this.personalHex();
-    if (!ps) throw new Error("no personal workspace");
+    if (!ps) throw new Error('no personal workspace');
     const p = await this.open(ps);
     const id = wire.fromHex(hex);
-    const rest = ((p.record()?.export_remind ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, id));
-    const next = v === null ? rest : [...rest, v === "off" ? { workspace: id, off: true } : { workspace: id, until: v }];
-    await this.write(ps, "workspace", p.id, p.existing("workspace", p.id).exists ? "update" : "create", { export_remind: next });
+    const rest = ((p.record()?.export_remind ?? []) as wire.Fields[]).filter(
+      x => !wire.equal(x.workspace as Bytes, id)
+    );
+    const next =
+      v === null
+        ? rest
+        : [
+            ...rest,
+            v === 'off'
+              ? {workspace: id, off: true}
+              : {workspace: id, until: v},
+          ];
+    await this.write(
+      ps,
+      'workspace',
+      p.id,
+      p.existing('workspace', p.id).exists ? 'update' : 'create',
+      {export_remind: next}
+    );
   }
 
   // Automated exports' settings, kept for a later version (13b): the workspace's (earners), or your own for it.
-  async setAutoExport(hex: string, v: { every: string; to: string }, mine: boolean): Promise<void> {
+  async setAutoExport(
+    hex: string,
+    v: {every: string; to: string},
+    mine: boolean
+  ): Promise<void> {
     this.needOnline();
     if (!mine) {
       const ws = await this.open(hex);
-      return this.write(hex, "workspace", ws.id, "update", { auto_export: { every: v.every, to: v.to } });
+      return this.write(hex, 'workspace', ws.id, 'update', {
+        auto_export: {every: v.every, to: v.to},
+      });
     }
     const ps = this.personalHex();
-    if (!ps) throw new Error("no personal workspace");
+    if (!ps) throw new Error('no personal workspace');
     const p = await this.open(ps);
     const id = wire.fromHex(hex);
-    const rest = ((p.record()?.my_auto_export ?? []) as wire.Fields[]).filter((x) => !wire.equal(x.workspace as Bytes, id));
-    await this.write(ps, "workspace", p.id, p.existing("workspace", p.id).exists ? "update" : "create", { my_auto_export: [...rest, { workspace: id, every: v.every, to: v.to }] });
+    const rest = ((p.record()?.my_auto_export ?? []) as wire.Fields[]).filter(
+      x => !wire.equal(x.workspace as Bytes, id)
+    );
+    await this.write(
+      ps,
+      'workspace',
+      p.id,
+      p.existing('workspace', p.id).exists ? 'update' : 'create',
+      {my_auto_export: [...rest, {workspace: id, every: v.every, to: v.to}]}
+    );
   }
 
   // --- the projection and what-if (step 5, part 3; version 22) -------------------------------------------------------
@@ -4284,24 +8572,46 @@ export class Engine {
   // Twelve months ahead (14a): from a draft's month, live beside the draft; or from this month, live alone (1a, PR 3).
   // Monthly heads spend what they get; long-term heads save it. Each month: expected income, what heads get, what's left;
   // each head's balance at its end; each target's month it's reached, looked for up to ten years ahead.
-  async projection(hex: string, draft: string | null = null, today = localDay()): Promise<Json> {
+  async projection(
+    hex: string,
+    draft: string | null = null,
+    today = localDay()
+  ): Promise<Json> {
     const ws = await this.open(hex);
     const all = this.modelsIn(ws);
     const w0 = this.wsFields(ws, all);
     const day = monthDays(w0);
     const now = monthStart(today, day);
-    let [from, live, planned, v]: [string, Model[], Model[] | null, Json | null] = [now, all, null, null];
+    let [from, live, planned, v]: [
+      string,
+      Model[],
+      Model[] | null,
+      Json | null,
+    ] = [now, all, null, null];
     if (draft) {
       v = await this.draft(hex, draft, null, today);
       from = v.month;
-      const d = ws.entity("draft", wire.fromHex(draft))!.fields;
-      const made = d.live ? all.find((m) => m.id === wire.hex(d.live as Bytes)) : undefined;
+      const d = ws.entity('draft', wire.fromHex(draft))!.fields;
+      const made = d.live
+        ? all.find(m => m.id === wire.hex(d.live as Bytes))
+        : undefined;
       if (made) [live, planned] = [all.slice(0, all.indexOf(made)), all];
       else {
         const fields = this.modelFields(v, this.draftHeads(ws, draft), false);
         const base = modelAt(all, from);
-        planned = modelsOf([...ws.entities("model").map((e) => ({ id: wire.hex(e.id), fields: e.fields })),
-          { id: "draft", fields: { ...fields, draft: wire.fromHex(draft), ...(base ? { base: wire.fromHex(base.id) } : {}) } }]);
+        planned = modelsOf([
+          ...ws
+            .entities('model')
+            .map(e => ({id: wire.hex(e.id), fields: e.fields})),
+          {
+            id: 'draft',
+            fields: {
+              ...fields,
+              draft: wire.fromHex(draft),
+              ...(base ? {base: wire.fromHex(base.id)} : {}),
+            },
+          },
+        ]);
       }
     }
     const starts = [from];
@@ -4309,42 +8619,119 @@ export class Engine {
     const shown = starts.slice(0, 12);
     const b = await this.budget(hex, today);
     const main = (w0.currency as string | undefined) ?? null;
-    const household = ws.state.kind === "household";
-    const home = (b.heads as Json[]).filter((h) => h.kind === HOME_KIND && h.currency === main).reduce((t, h) => t + (h.month?.given ?? 0), 0);
-    const own = new Map(ws.entities("head").filter((e) => e.fields.kind !== HOME_KIND).map((e) => [wire.hex(e.id), e.fields]));
+    const household = ws.state.kind === 'household';
+    const home = (b.heads as Json[])
+      .filter(h => h.kind === HOME_KIND && h.currency === main)
+      .reduce((t, h) => t + (h.month?.given ?? 0), 0);
+    const own = new Map(
+      ws
+        .entities('head')
+        .filter(e => e.fields.kind !== HOME_KIND)
+        .map(e => [wire.hex(e.id), e.fields])
+    );
     const side = (models: Model[]) => {
       const months = this.allMonths(ws, today, true, models, starts.at(-1));
       const w = this.wsFields(ws, models);
-      const rows = shown.map((s) => {
+      const rows = shown.map(s => {
         let given = home;
         for (const [hid, h] of own) {
-          const m = months.get(hid)?.months.find((x) => x.start === s);
-          if (m) given += h.currency === main ? m.given : m.givenMain ?? headInMain(h, m.given);
+          const m = months.get(hid)?.months.find(x => x.start === s);
+          if (m)
+            given +=
+              h.currency === main
+                ? m.given
+                : (m.givenMain ?? headInMain(h, m.given));
         }
-        const expected = household ? null : ((((w.expected ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= s)?.amount as number | undefined) ?? null);
-        return { given, expected, left: expected === null ? null : expected - given };
+        const expected = household
+          ? null
+          : ((((w.expected ?? []) as wire.Fields[]).findLast(
+              x => (x.from as string) <= s
+            )?.amount as number | undefined) ?? null);
+        return {
+          given,
+          expected,
+          left: expected === null ? null : expected - given,
+        };
       });
-      const balances = new Map([...own.keys()].map((hid) => [hid, shown.map((s) => months.get(hid)?.months.find((x) => x.start === s)?.left ?? null)]));
-      const targets = new Map([...own].filter(([, h]) => h.kind === "target").map(([hid]) => {
-        const list = (months.get(hid)?.months ?? []).filter((m) => m.start >= now);
-        const hit = list.find((m) => (m.target ?? 0) > 0 && m.put >= m.target!);
-        const short = list.find((m) => m.ask === "short");
-        const stopped = months.get(hid)?.stop;
-        return [hid, stopped && !stopped.open ? { stopped: monthName(stopped.from, day) }
-          : hit ? { reached: hit.name, target: hit.target } : short ? { short: short.name, need: short.need } : { later: true }];
-      }));
-      return { rows, balances, targets };
+      const balances = new Map(
+        [...own.keys()].map(hid => [
+          hid,
+          shown.map(
+            s => months.get(hid)?.months.find(x => x.start === s)?.left ?? null
+          ),
+        ])
+      );
+      const targets = new Map(
+        [...own]
+          .filter(([, h]) => h.kind === 'target')
+          .map(([hid]) => {
+            const list = (months.get(hid)?.months ?? []).filter(
+              m => m.start >= now
+            );
+            const hit = list.find(
+              m => (m.target ?? 0) > 0 && m.put >= m.target!
+            );
+            const short = list.find(m => m.ask === 'short');
+            const stopped = months.get(hid)?.stop;
+            return [
+              hid,
+              stopped && !stopped.open
+                ? {stopped: monthName(stopped.from, day)}
+                : hit
+                  ? {reached: hit.name, target: hit.target}
+                  : short
+                    ? {short: short.name, need: short.need}
+                    : {later: true},
+            ];
+          })
+      );
+      return {rows, balances, targets};
     };
     const a = side(live);
     const z = planned ? side(planned) : null;
-    const heads = [...own].filter(([hid]) => a.balances.get(hid)!.some((x) => x !== null) || z?.balances.get(hid)!.some((x) => x !== null))
-      .map(([hid, h]) => ({ id: hid, name: h.name, kind: h.kind, currency: h.currency, minor: h.minor, group: wire.hex(h.group as Bytes), live: a.balances.get(hid), draft: z?.balances.get(hid) ?? null }));
+    const heads = [...own]
+      .filter(
+        ([hid]) =>
+          a.balances.get(hid)!.some(x => x !== null) ||
+          z?.balances.get(hid)!.some(x => x !== null)
+      )
+      .map(([hid, h]) => ({
+        id: hid,
+        name: h.name,
+        kind: h.kind,
+        currency: h.currency,
+        minor: h.minor,
+        group: wire.hex(h.group as Bytes),
+        live: a.balances.get(hid),
+        draft: z?.balances.get(hid) ?? null,
+      }));
     return {
-      from, name: monthName(from, day), currency: main, minor: main ? minorUnits(main) : 2, household,
-      draft: v ? { id: draft, reason: v.reason, live: !!v.live } : null,
-      months: shown.map((s, i) => ({ start: s, name: monthName(s, day), live: a.rows[i], draft: z?.rows[i] ?? null })),
-      heads, groups: ws.entities("group").map((g) => ({ id: wire.hex(g.id), name: g.fields.name })),
-      targets: heads.filter((h) => h.kind === "target").map((h) => ({ id: h.id, name: h.name, currency: h.currency, minor: h.minor, live: a.targets.get(h.id), draft: z?.targets.get(h.id) ?? null })),
+      from,
+      name: monthName(from, day),
+      currency: main,
+      minor: main ? minorUnits(main) : 2,
+      household,
+      draft: v ? {id: draft, reason: v.reason, live: !!v.live} : null,
+      months: shown.map((s, i) => ({
+        start: s,
+        name: monthName(s, day),
+        live: a.rows[i],
+        draft: z?.rows[i] ?? null,
+      })),
+      heads,
+      groups: ws
+        .entities('group')
+        .map(g => ({id: wire.hex(g.id), name: g.fields.name})),
+      targets: heads
+        .filter(h => h.kind === 'target')
+        .map(h => ({
+          id: h.id,
+          name: h.name,
+          currency: h.currency,
+          minor: h.minor,
+          live: a.targets.get(h.id),
+          draft: z?.targets.get(h.id) ?? null,
+        })),
     };
   }
 
@@ -4356,107 +8743,219 @@ export class Engine {
     const w = this.wsFields(ws);
     const main = (w.currency as string | undefined) ?? null;
     const now = this.nowPlaces(ws, b, main);
-    const name = (k: string, id: string) => (ws.entity(k, wire.fromHex(id))?.fields.name as string | undefined) ?? null;
-    const list = ws.entities("scenario").map(({ id, fields: s }) => {
-      const places = placeAmounts(s.income as number, (s.places as wire.Fields[]).map(placeOut));
+    const name = (k: string, id: string) =>
+      (ws.entity(k, wire.fromHex(id))?.fields.name as string | undefined) ??
+      null;
+    const list = ws.entities('scenario').map(({id, fields: s}) => {
+      const places = placeAmounts(
+        s.income as number,
+        (s.places as wire.Fields[]).map(placeOut)
+      );
       const total = places.reduce((t, p) => t + p.n, 0);
-      return { id: wire.hex(id), name: s.name, income: s.income, places: places.map((p) => ({ ...p, name: name(p.kind, p.id) })), total, left: (s.income as number) - total };
+      return {
+        id: wire.hex(id),
+        name: s.name,
+        income: s.income,
+        places: places.map(p => ({...p, name: name(p.kind, p.id)})),
+        total,
+        left: (s.income as number) - total,
+      };
     });
-    const created = ws.creators("scenario");
-    list.sort((x, y) => (created.get(x.id)?.seq ?? Infinity) - (created.get(y.id)?.seq ?? Infinity));
+    const created = ws.creators('scenario');
+    list.sort(
+      (x, y) =>
+        (created.get(x.id)?.seq ?? Infinity) -
+        (created.get(y.id)?.seq ?? Infinity)
+    );
     return {
-      currency: main, minor: main ? minorUnits(main) : 2, household: ws.state.kind === "household", now, scenarios: list,
-      heads: (b.heads as Json[]).filter((h) => h.kind !== HOME_KIND && !h.stopped).map((h) => ({ id: h.id, name: h.name, group: h.group })),
-      groups: (b.groups as Json[]).filter((g) => (g.heads as Json[]).some((h) => h.kind !== HOME_KIND && !h.stopped)).map((g) => ({ id: g.id, name: g.name })),
-      accounts: ws.entities("account").filter((x) => !LOAN_TYPES.includes(x.fields.type as string)).map((x) => ({ id: wire.hex(x.id), name: x.fields.name })),
+      currency: main,
+      minor: main ? minorUnits(main) : 2,
+      household: ws.state.kind === 'household',
+      now,
+      scenarios: list,
+      heads: (b.heads as Json[])
+        .filter(h => h.kind !== HOME_KIND && !h.stopped)
+        .map(h => ({id: h.id, name: h.name, group: h.group})),
+      groups: (b.groups as Json[])
+        .filter(g =>
+          (g.heads as Json[]).some(h => h.kind !== HOME_KIND && !h.stopped)
+        )
+        .map(g => ({id: g.id, name: g.name})),
+      accounts: ws
+        .entities('account')
+        .filter(x => !LOAN_TYPES.includes(x.fields.type as string))
+        .map(x => ({id: wire.hex(x.id), name: x.fields.name})),
     };
   }
 
   // This month as it is: expected income, and each head's and group's money in the main currency.
-  private nowPlaces(ws: Workspace, b: Json, main: string | null): { income: number; head: Record<string, number>; group: Record<string, number> } {
+  private nowPlaces(
+    ws: Workspace,
+    b: Json,
+    main: string | null
+  ): {
+    income: number;
+    head: Record<string, number>;
+    group: Record<string, number>;
+  } {
     const w = this.wsFields(ws);
-    const start = b.month?.start ?? "";
-    const income = (((w.expected ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= start)?.amount as number | undefined) ?? 0;
+    const start = b.month?.start ?? '';
+    const income =
+      (((w.expected ?? []) as wire.Fields[]).findLast(
+        x => (x.from as string) <= start
+      )?.amount as number | undefined) ?? 0;
     const head: Record<string, number> = {};
     const group: Record<string, number> = {};
     for (const h of b.heads as Json[]) {
       if (h.kind === HOME_KIND || h.stopped || !h.month) continue;
-      const n = h.currency === main ? h.month.given : h.month.givenMain ?? headInMain(h, h.month.given);
+      const n =
+        h.currency === main
+          ? h.month.given
+          : (h.month.givenMain ?? headInMain(h, h.month.given));
       head[h.id] = n;
       group[h.group] = (group[h.group] ?? 0) + n;
     }
-    return { income, head, group };
+    return {income, head, group};
   }
 
   // A new scenario (5a, PR 3): a copy of now, a place for each group. Three at most (15a).
   async newScenario(hex: string, today = localDay()): Promise<string> {
     const ws = await this.open(hex);
-    const list = ws.entities("scenario");
-    if (list.length >= 3) throw new Error("Three at most: delete one first");
+    const list = ws.entities('scenario');
+    if (list.length >= 3) throw new Error('Three at most: delete one first');
     const b = await this.budget(hex, today);
-    const now = this.nowPlaces(ws, b, (this.wsFields(ws).currency as string | undefined) ?? null);
+    const now = this.nowPlaces(
+      ws,
+      b,
+      (this.wsFields(ws).currency as string | undefined) ?? null
+    );
     const id = f.newId();
-    const names = new Set(list.map((s) => s.fields.name));
+    const names = new Set(list.map(s => s.fields.name));
     let n = list.length + 1;
     while (names.has(`Scenario ${n}`)) n++;
-    await this.write(hex, "scenario", id, "create", {
-      name: `Scenario ${n}`, income: now.income,
-      places: Object.entries(now.group).map(([g, amount]) => ({ group: wire.fromHex(g), amount })),
+    await this.write(hex, 'scenario', id, 'create', {
+      name: `Scenario ${n}`,
+      income: now.income,
+      places: Object.entries(now.group).map(([g, amount]) => ({
+        group: wire.fromHex(g),
+        amount,
+      })),
     });
     return wire.hex(id);
   }
 
   // places: [{kind: "head" | "group" | "account", id, amount? | part? | rest?}].
-  async saveScenario(hex: string, id: string, x: { name: string; income: number; places: Json[] }): Promise<void> {
-    await this.write(hex, "scenario", wire.fromHex(id), "update", { name: x.name, income: x.income, places: x.places.map(placeIn) });
+  async saveScenario(
+    hex: string,
+    id: string,
+    x: {name: string; income: number; places: Json[]}
+  ): Promise<void> {
+    await this.write(hex, 'scenario', wire.fromHex(id), 'update', {
+      name: x.name,
+      income: x.income,
+      places: x.places.map(placeIn),
+    });
   }
 
   async deleteScenario(hex: string, id: string): Promise<void> {
-    await this.write(hex, "scenario", wire.fromHex(id), "delete", {});
+    await this.write(hex, 'scenario', wire.fromHex(id), 'delete', {});
   }
 
   // "Make a draft from this" (15a; 7a, PR 3): next month's draft, named as the scenario. A group's amount divides among its
   // heads as they get now; an account isn't a budget head, nor is a target's saving an amount, so neither is carried:
   // returned in skipped, for the screen to say. Expected income goes in as the draft's.
-  async draftFromScenario(hex: string, id: string, today = localDay()): Promise<{ draft: string; skipped: string[] }> {
+  async draftFromScenario(
+    hex: string,
+    id: string,
+    today = localDay()
+  ): Promise<{draft: string; skipped: string[]}> {
     const ws = await this.open(hex);
-    const s = ws.entity("scenario", wire.fromHex(id))?.fields;
+    const s = ws.entity('scenario', wire.fromHex(id))?.fields;
     if (!s) throw new Error("That scenario isn't here any more");
     const b = await this.budget(hex, today);
     if (!b.month) throw new Error("Set the month's day first");
     const main = (this.wsFields(ws).currency as string | undefined) ?? null;
     const now = this.nowPlaces(ws, b, main);
-    const places = placeAmounts(s.income as number, (s.places as wire.Fields[]).map(placeOut));
-    const heads = (b.heads as Json[]).filter((h) => h.kind !== HOME_KIND && !h.stopped);
+    const places = placeAmounts(
+      s.income as number,
+      (s.places as wire.Fields[]).map(placeOut)
+    );
+    const heads = (b.heads as Json[]).filter(
+      h => h.kind !== HOME_KIND && !h.stopped
+    );
     const want = new Map<string, number>();
     const skipped: string[] = [];
-    for (const p of places) if (p.kind === "head") want.set(p.id, p.n);
+    for (const p of places) if (p.kind === 'head') want.set(p.id, p.n);
     for (const p of places) {
-      if (p.kind === "account") skipped.push((ws.entity("account", wire.fromHex(p.id))?.fields.name as string) ?? "An account");
-      if (p.kind !== "group") continue;
-      const list = heads.filter((h) => h.group === p.id && !want.has(h.id));
+      if (p.kind === 'account')
+        skipped.push(
+          (ws.entity('account', wire.fromHex(p.id))?.fields.name as string) ??
+            'An account'
+        );
+      if (p.kind !== 'group') continue;
+      const list = heads.filter(h => h.group === p.id && !want.has(h.id));
       const weight = (h: Json) => now.head[h.id] ?? 0;
       const sum = list.reduce((t, h) => t + weight(h), 0);
-      const cut = split(p.n, list.map((h) => ({ member: h.id as string, part: sum ? weight(h) : 1 }))); // review A.6
+      const cut = split(
+        p.n,
+        list.map(h => ({member: h.id as string, part: sum ? weight(h) : 1}))
+      ); // review A.6
       for (const h of list) want.set(h.id, cut.get(h.id) ?? 0);
     }
     const month = b.month.nextStart as string;
-    const draft = await this.startDraft(hex, month, clip(s.name as string, NAME_MAX), today);
+    const draft = await this.startDraft(
+      hex,
+      month,
+      clip(s.name as string, NAME_MAX),
+      today
+    );
     for (const [hid, n] of want) {
-      const h = heads.find((x) => x.id === hid);
+      const h = heads.find(x => x.id === hid);
       if (!h) continue;
-      if (h.kind === "target") {
+      if (h.kind === 'target') {
         skipped.push(h.name);
         continue;
       }
-      const inOwn = h.currency === main ? n : Math.round((n * (h.amount || 1)) / (h.amount_main || h.amount || 1));
-      const amount = h.kind === "yearly" ? inOwn * 12 : h.kind === "years" ? inOwn * 12 * (h.every || 2) : inOwn;
-      const live = planAt(ws.entity("head", wire.fromHex(hid))!.fields, hid, this.modelsIn(ws), month);
+      const inOwn =
+        h.currency === main
+          ? n
+          : Math.round(
+              (n * (h.amount || 1)) / (h.amount_main || h.amount || 1)
+            );
+      const amount =
+        h.kind === 'yearly'
+          ? inOwn * 12
+          : h.kind === 'years'
+            ? inOwn * 12 * (h.every || 2)
+            : inOwn;
+      const live = planAt(
+        ws.entity('head', wire.fromHex(hid))!.fields,
+        hid,
+        this.modelsIn(ws),
+        month
+      );
       if (amount === live.amount) continue;
-      await this.planHead(hex, draft, hid, { amount, ...(h.currency === main ? {} : { amount_main: h.kind === "monthly" ? n : h.kind === "yearly" ? n * 12 : n * 12 * (h.every || 2) }) });
+      await this.planHead(hex, draft, hid, {
+        amount,
+        ...(h.currency === main
+          ? {}
+          : {
+              amount_main:
+                h.kind === 'monthly'
+                  ? n
+                  : h.kind === 'yearly'
+                    ? n * 12
+                    : n * 12 * (h.every || 2),
+            }),
+      });
     }
-    if (ws.state.kind !== "household" && (s.income as number) !== now.income && (s.income as number) > 0) await this.editDraft(hex, draft, { expected: s.income as number }, today);
-    return { draft, skipped };
+    if (
+      ws.state.kind !== 'household' &&
+      (s.income as number) !== now.income &&
+      (s.income as number) > 0
+    )
+      await this.editDraft(hex, draft, {expected: s.income as number}, today);
+    return {draft, skipped};
   }
 
   // Budget: groups with their heads, oldest first, each head with its months (months.ts) and what it has, in its own units.
@@ -4464,17 +8963,26 @@ export class Engine {
   // Targets waiting for an answer, oldest month first, then in the Budget's order.
   // Kept until any open workspace's records or outbox move, so the screen, its question and its stickers share one (review
   // C.4.2). Callers in the page get copies, by message.
-  private budgets = new Map<string, { key: string; value: Promise<Json> }>();
-  private flowsKept = new WeakMap<Workspace, { v: number; flows: Map<string, Flow[]> }>();
-  private accountsKept = new Map<string, { ws: Workspace; key: string; value: Json[] }>();
-  private analyticsKept = new Map<string, { key: string; value: Promise<Json> }>(); // the last range asked for, per workspace
+  private budgets = new Map<string, {key: string; value: Promise<Json>}>();
+  private flowsKept = new WeakMap<
+    Workspace,
+    {v: number; flows: Map<string, Flow[]>}
+  >();
+  private accountsKept = new Map<
+    string,
+    {ws: Workspace; key: string; value: Json[]}
+  >();
+  private analyticsKept = new Map<
+    string,
+    {key: string; value: Promise<Json>}
+  >(); // the last range asked for, per workspace
   async budget(hex: string, today = localDay()): Promise<Json> {
     await this.open(hex);
-    const key = `${today}|${[...this.workspaces].map(([h, w]) => `${h}:${w.version}:${w.appliedSeq}`).join(",")}`;
+    const key = `${today}|${[...this.workspaces].map(([h, w]) => `${h}:${w.version}:${w.appliedSeq}`).join(',')}`;
     const kept = this.budgets.get(hex);
     if (kept?.key === key) return kept.value;
     const value = this.workBudget(hex, today);
-    this.budgets.set(hex, { key, value });
+    this.budgets.set(hex, {key, value});
     value.catch(() => this.budgets.delete(hex));
     return value;
   }
@@ -4483,36 +8991,89 @@ export class Engine {
   // then carries into the heads that took over, by their parts (1a, 2a in PR 2), and its later entries count in the first
   // of them (3a); a closed one's are left for a head to be picked. A close that isn't at zero once its month has started
   // doesn't happen (5): the head goes on.
-  private allMonths(ws: Workspace, today: string, ahead = false, models = this.modelsIn(ws), until?: string): Map<string, { fields: wire.Fields; months: Month[]; stop: Json | null }> {
+  private allMonths(
+    ws: Workspace,
+    today: string,
+    ahead = false,
+    models = this.modelsIn(ws),
+    until?: string
+  ): Map<string, {fields: wire.Fields; months: Month[]; stop: Json | null}> {
     const day = monthDays(ws.record());
     const now = monthStart(today, day);
     const flows = this.headFlows(ws);
-    const heads = new Map(ws.entities("head").map((e) => [wire.hex(e.id), headWithModels(e.fields, wire.hex(e.id), models)]));
+    const heads = new Map(
+      ws
+        .entities('head')
+        .map(e => [
+          wire.hex(e.id),
+          headWithModels(e.fields, wire.hex(e.id), models),
+        ])
+    );
     const extra = new Map<string, Flow[]>(); // carried in, and entries counted here for a head that stopped
-    const add = (hid: string, f: Flow) => extra.set(hid, [...(extra.get(hid) ?? []), f]);
-    const out = new Map<string, { fields: wire.Fields; months: Month[]; stop: Json | null }>();
+    const add = (hid: string, f: Flow) =>
+      extra.set(hid, [...(extra.get(hid) ?? []), f]);
+    const out = new Map<
+      string,
+      {fields: wire.Fields; months: Month[]; stop: Json | null}
+    >();
     const run = (hid: string, h: wire.Fields, stopAt?: string) =>
-      headMonths({ ...h, ...(stopAt ? { stopAt } : {}) } as unknown as HeadDef, [...(flows.get(hid) ?? []), ...(extra.get(hid) ?? [])], day, today, ahead, until);
-    const stopped = [...heads].filter(([, h]) => h.stop).sort(([, a], [, b]) => ((a.stop as wire.Fields).from as string).localeCompare((b.stop as wire.Fields).from as string));
+      headMonths(
+        {...h, ...(stopAt ? {stopAt} : {})} as unknown as HeadDef,
+        [...(flows.get(hid) ?? []), ...(extra.get(hid) ?? [])],
+        day,
+        today,
+        ahead,
+        until
+      );
+    const stopped = [...heads]
+      .filter(([, h]) => h.stop)
+      .sort(([, a], [, b]) =>
+        ((a.stop as wire.Fields).from as string).localeCompare(
+          (b.stop as wire.Fields).from as string
+        )
+      );
     for (const [hid, h] of stopped) {
       const s = h.stop as wire.Fields;
       const at = s.from as string;
       const months = run(hid, h, at);
       const left = months.at(-1)?.left ?? 0;
-      if (s.how === "close" && left !== 0 && at <= now) { // not at zero on its month's first day: it stays open
-        out.set(hid, { fields: h, months: run(hid, h), stop: { from: at, how: "close", open: true, left } });
+      if (s.how === 'close' && left !== 0 && at <= now) {
+        // not at zero on its month's first day: it stays open
+        out.set(hid, {
+          fields: h,
+          months: run(hid, h),
+          stop: {from: at, how: 'close', open: true, left},
+        });
         continue;
       }
-      const into = ((s.into ?? []) as wire.Fields[]).map((x) => ({ head: wire.hex(x.head as Bytes), part: x.part as number }));
-      const cut = split(left, into.map((x, i) => ({ member: String(i), part: x.part }))); // largest remainder: never a −1 (review A.6)
-      const shares = into.map((x, i) => ({ ...x, n: cut.get(String(i)) ?? 0 }));
-      for (const x of shares) if (x.n) add(x.head, { date: at, type: "carry", n: x.n });
+      const into = ((s.into ?? []) as wire.Fields[]).map(x => ({
+        head: wire.hex(x.head as Bytes),
+        part: x.part as number,
+      }));
+      const cut = split(
+        left,
+        into.map((x, i) => ({member: String(i), part: x.part}))
+      ); // largest remainder: never a −1 (review A.6)
+      const shares = into.map((x, i) => ({...x, n: cut.get(String(i)) ?? 0}));
+      for (const x of shares)
+        if (x.n) add(x.head, {date: at, type: 'carry', n: x.n});
       const first = monthStart(h.from as string, day);
-      const later = [...(flows.get(hid) ?? []), ...(extra.get(hid) ?? []).filter((f) => f.type !== "carry")]; // what it took in goes on too: chains (review A.11)
-      for (const f of later) if (into.length && flowMonth(f.date, first, day) >= at) add(into[0].head, f);
-      out.set(hid, { fields: h, months, stop: { from: at, how: s.how, into: shares, left, started: at <= now } });
+      const later = [
+        ...(flows.get(hid) ?? []),
+        ...(extra.get(hid) ?? []).filter(f => f.type !== 'carry'),
+      ]; // what it took in goes on too: chains (review A.11)
+      for (const f of later)
+        if (into.length && flowMonth(f.date, first, day) >= at)
+          add(into[0].head, f);
+      out.set(hid, {
+        fields: h,
+        months,
+        stop: {from: at, how: s.how, into: shares, left, started: at <= now},
+      });
     }
-    for (const [hid, h] of heads) if (!out.has(hid)) out.set(hid, { fields: h, months: run(hid, h), stop: null });
+    for (const [hid, h] of heads)
+      if (!out.has(hid))
+        out.set(hid, {fields: h, months: run(hid, h), stop: null});
     return out;
   }
 
@@ -4526,100 +9087,279 @@ export class Engine {
     const thisMonth = monthStart(today, day);
     const answered = this.draftAnswers(ws);
     const all = this.allMonths(ws, today, false, models);
-    const nameOf = (h: string) => (ws.entity("head", wire.fromHex(h))?.fields.name as string) ?? null;
-    const heads = ws.entities("head").map(({ id, fields: own }): Json => {
+    const nameOf = (h: string) =>
+      (ws.entity('head', wire.fromHex(h))?.fields.name as string) ?? null;
+    const heads = ws.entities('head').map(({id, fields: own}): Json => {
       const hid = wire.hex(id);
-      const { fields, months, stop } = all.get(hid)!;
-      const now = months.findLast((m) => m.start <= today) ?? months[0] ?? null;
+      const {fields, months, stop} = all.get(hid)!;
+      const now = months.findLast(m => m.start <= today) ?? months[0] ?? null;
       // Where a head that stopped went, and what came in from those that stopped into this one (version 21).
-      const came = [...all].filter(([, x]) => x.stop?.into?.some((y: Json) => y.head === hid)).map(([src, x]) =>
-        ({ head: src, name: nameOf(src), from: x.stop!.from, fromName: monthName(x.stop!.from, day), started: x.stop!.started, n: x.stop!.into.find((y: Json) => y.head === hid).n }));
+      const came = [...all]
+        .filter(([, x]) => x.stop?.into?.some((y: Json) => y.head === hid))
+        .map(([src, x]) => ({
+          head: src,
+          name: nameOf(src),
+          from: x.stop!.from,
+          fromName: monthName(x.stop!.from, day),
+          started: x.stop!.started,
+          n: x.stop!.into.find((y: Json) => y.head === hid).n,
+        }));
       // As this month's model plans it, and the latest model from this month on that changes it ("From January", 10a).
-      const { plans: _p, stop: _s, ...rest } = fields;
-      const at = own.kind === HOME_KIND ? {} : planOnly(modelAt(models.filter((m) => m.heads[hid]), thisMonth)?.heads[hid] ?? {});
-      const next = models.findLast((m) => m.from >= thisMonth && m.changed.includes(hid));
+      const {plans: _p, stop: _s, ...rest} = fields;
+      const at =
+        own.kind === HOME_KIND
+          ? {}
+          : planOnly(
+              modelAt(
+                models.filter(m => m.heads[hid]),
+                thisMonth
+              )?.heads[hid] ?? {}
+            );
+      const next = models.findLast(
+        m => m.from >= thisMonth && m.changed.includes(hid)
+      );
       const a = answered.get(hid);
       return {
-        id: hid, ...headOut({ ...rest, ...at, ...(at.shares ? { shares: own.shares } : {}) }), months, month: now, balance: months.at(-1)?.left ?? 0, used: flows.has(hid),
-        stop: stop ? { ...stop, name: monthName(stop.from, day), into: (stop.into ?? []).map((x: Json) => ({ ...x, name: nameOf(x.head) })) } : null,
-        stopped: !!stop && !stop.open && stop.from <= thisMonth, came,
-        planned: next ? { from: next.from, name: monthName(next.from, day), reason: next.reason, note: (next.heads[hid].note as string | undefined) ?? null, ...idsOut(planOnly(next.heads[hid])), ...(next.heads[hid].shares ? { shares: sharesOut(next.heads[hid].shares as wire.Fields[]) } : {}) } : null,
-        answeredIn: a && a.month > thisMonth ? { draft: a.draft, reason: a.reason, name: monthName(a.month, day) } : null,
+        id: hid,
+        ...headOut({
+          ...rest,
+          ...at,
+          ...(at.shares ? {shares: own.shares} : {}),
+        }),
+        months,
+        month: now,
+        balance: months.at(-1)?.left ?? 0,
+        used: flows.has(hid),
+        stop: stop
+          ? {
+              ...stop,
+              name: monthName(stop.from, day),
+              into: (stop.into ?? []).map((x: Json) => ({
+                ...x,
+                name: nameOf(x.head),
+              })),
+            }
+          : null,
+        stopped: !!stop && !stop.open && stop.from <= thisMonth,
+        came,
+        planned: next
+          ? {
+              from: next.from,
+              name: monthName(next.from, day),
+              reason: next.reason,
+              note: (next.heads[hid].note as string | undefined) ?? null,
+              ...idsOut(planOnly(next.heads[hid])),
+              ...(next.heads[hid].shares
+                ? {shares: sharesOut(next.heads[hid].shares as wire.Fields[])}
+                : {}),
+            }
+          : null,
+        answeredIn:
+          a && a.month > thisMonth
+            ? {draft: a.draft, reason: a.reason, name: monthName(a.month, day)}
+            : null,
       };
     });
-    for (const h of heads) if (h.kind === HOME_KIND) Object.assign(h, await this.homeHeadView(ws, h, today));
-    const household = ws.state.kind === "household" ? this.homeCheck(ws, today) : null;
+    for (const h of heads)
+      if (h.kind === HOME_KIND)
+        Object.assign(h, await this.homeHeadView(ws, h, today));
+    const household =
+      ws.state.kind === 'household' ? this.homeCheck(ws, today) : null;
     const sums: Json = {};
-    const sum = (c: string) => (sums[c] ??= { inAccounts: 0, heads: 0, notYetGiven: 0, loans: false });
+    const sum = (c: string) =>
+      (sums[c] ??= {inAccounts: 0, heads: 0, notYetGiven: 0, loans: false});
     const moved = new Map<string, number>();
     for (const e of live) {
       for (const [a, n] of effects(e.type, e.fields)) {
-        if (e.type === "emi" && emiPaid(e.fields) && wire.equal(a, e.fields.loan as Bytes)) continue; // gone, as its head counts it
+        if (
+          e.type === 'emi' &&
+          emiPaid(e.fields) &&
+          wire.equal(a, e.fields.loan as Bytes)
+        )
+          continue; // gone, as its head counts it
         moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
       }
     }
-    for (const { id, fields: a } of ws.entities("account")) {
+    for (const {id, fields: a} of ws.entities('account')) {
       const loan = LOAN_TYPES.includes(a.type as string);
-      sum(a.currency as string).inAccounts += (loan ? 0 : (a.opening as number)) + (moved.get(wire.hex(id)) ?? 0);
+      sum(a.currency as string).inAccounts +=
+        (loan ? 0 : (a.opening as number)) + (moved.get(wire.hex(id)) ?? 0);
       if (loan) sum(a.currency as string).loans = true;
     }
     for (const h of heads) if (!h.stopped) sum(h.currency).heads += h.balance; // a stopped head's money went on (1a, PR 2)
-    for (const x of Object.values(sums) as Json[]) x.notYetGiven = x.inAccounts - x.heads;
-    const groups = ws.entities("group").map(({ id, fields }) => ({ id: wire.hex(id), ...fields, heads: heads.filter((h) => h.group === wire.hex(id)) }));
-    const order = groups.flatMap((g) => g.heads);
+    for (const x of Object.values(sums) as Json[])
+      x.notYetGiven = x.inAccounts - x.heads;
+    const groups = ws.entities('group').map(({id, fields}) => ({
+      id: wire.hex(id),
+      ...fields,
+      heads: heads.filter(h => h.group === wire.hex(id)),
+    }));
+    const order = groups.flatMap(g => g.heads);
     // A target answered in a draft for a later month isn't asked again (1a); the month it was asked gets nothing (1b).
-    const waiting = order.flatMap((h, i) => h.months.filter((m: Json) => m.ask && !((answered.get(h.id)?.month ?? "") > m.start)).map((m: Json) => ({ head: h.id, i, ...m })))
+    const waiting = order
+      .flatMap((h, i) =>
+        h.months
+          .filter(
+            (m: Json) => m.ask && !((answered.get(h.id)?.month ?? '') > m.start)
+          )
+          .map((m: Json) => ({head: h.id, i, ...m}))
+      )
       .sort((a, b) => a.start.localeCompare(b.start) || a.i - b.i);
     // The heads of your own latest spends and refunds, newest first; unsent ones (no creator yet) are yours and newest.
-    const creators = { spend: ws.creators("spend"), refund: ws.creators("refund") };
-    const made = live.filter((e) => (e.type === "spend" || e.type === "refund") && e.fields.head)
-      .map((e) => ({ head: wire.hex(e.fields.head as Bytes), c: creators[e.type as "spend" | "refund"].get(wire.hex(e.id)) }));
-    const recent = [...new Set(made.filter(({ c }) => !c || wire.hex(c.author) === this.userHex).sort((a, b) => (b.c?.seq ?? Infinity) - (a.c?.seq ?? Infinity)).map((x) => x.head))];
+    const creators = {
+      spend: ws.creators('spend'),
+      refund: ws.creators('refund'),
+    };
+    const made = live
+      .filter(e => (e.type === 'spend' || e.type === 'refund') && e.fields.head)
+      .map(e => ({
+        head: wire.hex(e.fields.head as Bytes),
+        c: creators[e.type as 'spend' | 'refund'].get(wire.hex(e.id)),
+      }));
+    const recent = [
+      ...new Set(
+        made
+          .filter(({c}) => !c || wire.hex(c.author) === this.userHex)
+          .sort((a, b) => (b.c?.seq ?? Infinity) - (a.c?.seq ?? Infinity))
+          .map(x => x.head)
+      ),
+    ];
     const start = monthStart(today, day);
     this.longTerm(ws, heads, w.month_day === undefined ? null : start);
-    const toMove = order.filter((h) => h.holding?.toMove > 0).map((h) => ({ head: h.id, name: h.name, currency: h.currency, minor: h.minor, ...h.holding }));
+    const toMove = order
+      .filter(h => h.holding?.toMove > 0)
+      .map(h => ({
+        head: h.id,
+        name: h.name,
+        currency: h.currency,
+        minor: h.minor,
+        ...h.holding,
+      }));
     return {
-      groups, heads, sums, recent, waiting, monthDay: w.month_day === undefined ? null : day, toMove, days: w.month_day === undefined ? null : this.dayView(ws, today),
-      notMatching: order.filter((h) => h.holding && h.holding.gap !== 0).map((h) => ({ head: h.id, name: h.name, currency: h.currency, minor: h.minor, ...h.holding })),
-      income: this.income(ws, heads as IncomeHead[], day, today, household?.forIncome), // your Home head's share counts as given (8a)
-      home: household ? { month: household.month, ask: household.ask } : null,
-      month: w.month_day ? { start, name: monthName(start, day), next: monthName(nextStart(start, day), day), nextStart: nextStart(start, day), ...dayOf(today, day) } : null,
+      groups,
+      heads,
+      sums,
+      recent,
+      waiting,
+      monthDay: w.month_day === undefined ? null : day,
+      toMove,
+      days: w.month_day === undefined ? null : this.dayView(ws, today),
+      notMatching: order
+        .filter(h => h.holding && h.holding.gap !== 0)
+        .map(h => ({
+          head: h.id,
+          name: h.name,
+          currency: h.currency,
+          minor: h.minor,
+          ...h.holding,
+        })),
+      income: this.income(
+        ws,
+        heads as IncomeHead[],
+        day,
+        today,
+        household?.forIncome
+      ), // your Home head's share counts as given (8a)
+      home: household ? {month: household.month, ask: household.ask} : null,
+      month: w.month_day
+        ? {
+            start,
+            name: monthName(start, day),
+            next: monthName(nextStart(start, day), day),
+            nextStart: nextStart(start, day),
+            ...dayOf(today, day),
+          }
+        : null,
       // Budget models from this month on, for "From January: Salary hike" (10a), and drafts not yet live (11b).
-      planned: models.filter((m) => m.from >= start).map((m) => ({ from: m.from, name: monthName(m.from, day), reason: m.reason, changes: m.changed.length })),
-      drafts: ws.entities("draft").filter((d) => !d.fields.live).map((d) => ({ id: wire.hex(d.id), month: d.fields.month, reason: d.fields.reason })),
-      ratio: ((w.ratio ?? []) as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })),
+      planned: models
+        .filter(m => m.from >= start)
+        .map(m => ({
+          from: m.from,
+          name: monthName(m.from, day),
+          reason: m.reason,
+          changes: m.changed.length,
+        })),
+      drafts: ws
+        .entities('draft')
+        .filter(d => !d.fields.live)
+        .map(d => ({
+          id: wire.hex(d.id),
+          month: d.fields.month,
+          reason: d.fields.reason,
+        })),
+      ratio: ((w.ratio ?? []) as wire.Fields[]).map(r => ({
+        from: r.from,
+        shares: sharesOut(r.shares as wire.Fields[]),
+      })),
     };
   }
 
   // Where each long-term head's money sits (build.md, Long-term money; version 10): its accounts and what each holds, its gap,
   // this month's amount to move, and the accounts Record transfer fills in (19a, 6a, 7b). Set on each head as `holding`.
   private longTerm(ws: Workspace, heads: Json[], start: string | null): void {
-    const account = (id: Bytes) => ws.entity("account", id)?.fields;
-    const head = (id: Bytes) => ws.entity("head", id)?.fields;
+    const account = (id: Bytes) => ws.entity('account', id)?.fields;
+    const head = (id: Bytes) => ws.entity('head', id)?.fields;
     const totals = ws.holdings();
-    const last = new Map<string, { date: string; from: string; to: string | null }>();
+    const last = new Map<
+      string,
+      {date: string; from: string; to: string | null}
+    >();
     const moved = new Map<string, number>();
-    for (const { fields: t } of ws.entities("transfer")) {
+    for (const {fields: t} of ws.entities('transfer')) {
       if (t.head === undefined) continue;
       const h = wire.hex(t.head as Bytes);
-      const effs = heldEffects("transfer", t, account, head);
+      const effs = heldEffects('transfer', t, account, head);
       const to = effs.find(([a, , n]) => n > 0 && wire.equal(a, t.to as Bytes));
-      if ((t.date as string) >= (last.get(h)?.date ?? "")) last.set(h, { date: t.date as string, from: wire.hex(t.from as Bytes), to: to ? wire.hex(to[0]) : null });
+      if ((t.date as string) >= (last.get(h)?.date ?? ''))
+        last.set(h, {
+          date: t.date as string,
+          from: wire.hex(t.from as Bytes),
+          to: to ? wire.hex(to[0]) : null,
+        });
     }
-    for (const x of totals.applied ?? []) if (start && x.type === "transfer" && x.date >= start) moved.set(x.head, (moved.get(x.head) ?? 0) + x.n);
+    for (const x of totals.applied ?? [])
+      if (start && x.type === 'transfer' && x.date >= start)
+        moved.set(x.head, (moved.get(x.head) ?? 0) + x.n);
     for (const h of heads) {
       if (!LONG_KINDS.includes(h.kind) || h.stopped) continue;
-      const rows = [...totals].filter(([k, n]) => n !== 0 && k.endsWith(h.id)).map(([k, n]) => ({ account: k.slice(0, 32), n }));
+      const rows = [...totals]
+        .filter(([k, n]) => n !== 0 && k.endsWith(h.id))
+        .map(([k, n]) => ({account: k.slice(0, 32), n}));
       const named = (id: string) => account(wire.fromHex(id))?.name as string;
-      const x = headHeld(h.balance, start ? h.month : null, rows, moved.get(h.id) ?? 0);
+      const x = headHeld(
+        h.balance,
+        start ? h.month : null,
+        rows,
+        moved.get(h.id) ?? 0
+      );
       const to = into(rows, last.get(h.id)?.to ?? null);
       h.holding = {
-        ...x, into: to, intoName: to ? named(to) : null, from: last.get(h.id)?.from ?? null,
-        rows: rows.map((r) => ({ ...r, name: named(r.account), closed: account(wire.fromHex(r.account))?.closed === true })),
-        starts: ws.entities("held").filter((e) => wire.hex(e.fields.head as Bytes) === h.id)
-          .map((e) => ({ id: wire.hex(e.id), account: wire.hex(e.fields.account as Bytes), name: named(wire.hex(e.fields.account as Bytes)), amount: e.fields.amount })),
-        accounts: ws.entities("account").filter((a) => a.fields.closed !== true && canHold(a.fields, head(wire.fromHex(h.id))))
-          .map((a) => ({ id: wire.hex(a.id), name: a.fields.name })),
+        ...x,
+        into: to,
+        intoName: to ? named(to) : null,
+        from: last.get(h.id)?.from ?? null,
+        rows: rows.map(r => ({
+          ...r,
+          name: named(r.account),
+          closed: account(wire.fromHex(r.account))?.closed === true,
+        })),
+        starts: ws
+          .entities('held')
+          .filter(e => wire.hex(e.fields.head as Bytes) === h.id)
+          .map(e => ({
+            id: wire.hex(e.id),
+            account: wire.hex(e.fields.account as Bytes),
+            name: named(wire.hex(e.fields.account as Bytes)),
+            amount: e.fields.amount,
+          })),
+        accounts: ws
+          .entities('account')
+          .filter(
+            a =>
+              a.fields.closed !== true &&
+              canHold(a.fields, head(wire.fromHex(h.id)))
+          )
+          .map(a => ({id: wire.hex(a.id), name: a.fields.name})),
       };
     }
   }
@@ -4628,52 +9368,134 @@ export class Engine {
   // whose leftover (what came in less what budget heads got) is above zero and has no account yet, oldest first.
   // A household's (answer 7c): expected income is what members are expected to hand over, and what came in counts what
   // they handed over as well as its income.
-  private income(ws: Workspace, heads: IncomeHead[], day: Day, today: string, home?: HomeIncome): Json | null {
+  private income(
+    ws: Workspace,
+    heads: IncomeHead[],
+    day: Day,
+    today: string,
+    home?: HomeIncome
+  ): Json | null {
     const w = this.wsFields(ws);
-    const expected = home?.expected ?? ((w.expected ?? []) as { from: string; amount: number }[]);
+    const expected =
+      home?.expected ??
+      ((w.expected ?? []) as {from: string; amount: number}[]);
     const main = w.currency as string | undefined;
     if (!expected.length || !main) return null;
-    const asMain = (currency: unknown, x: wire.Fields) => inMain(currency, main, x.amount as number, x.amount_main);
-    const moves = ws.entities("move").filter(({ fields: m }) => !m.from !== !m.to).map(({ fields: m }) =>
-      ({ date: m.date as string, n: (m.to ? 1 : -1) * asMain(ws.entity("head", (m.to ?? m.from) as Bytes)?.fields.currency, m) }));
-    const came = ws.liveEntries().filter((e) => e.type === "income").map((e) => ({ date: e.fields.date as string, n: asMain(ws.entity("account", e.fields.account as Bytes)?.fields.currency, e.fields) }))
-      .concat(ws.entities("emi").filter((e) => !emiPaid(e.fields)).map((e) => ({ date: e.fields.date as string, n: this.emiIncome(ws, e.fields, main) })))
+    const asMain = (currency: unknown, x: wire.Fields) =>
+      inMain(currency, main, x.amount as number, x.amount_main);
+    const moves = ws
+      .entities('move')
+      .filter(({fields: m}) => !m.from !== !m.to)
+      .map(({fields: m}) => ({
+        date: m.date as string,
+        n:
+          (m.to ? 1 : -1) *
+          asMain(
+            ws.entity('head', (m.to ?? m.from) as Bytes)?.fields.currency,
+            m
+          ),
+      }));
+    const came = ws
+      .liveEntries()
+      .filter(e => e.type === 'income')
+      .map(e => ({
+        date: e.fields.date as string,
+        n: asMain(
+          ws.entity('account', e.fields.account as Bytes)?.fields.currency,
+          e.fields
+        ),
+      }))
+      .concat(
+        ws
+          .entities('emi')
+          .filter(e => !emiPaid(e.fields))
+          .map(e => ({
+            date: e.fields.date as string,
+            n: this.emiIncome(ws, e.fields, main),
+          }))
+      )
       .concat(home?.came ?? []);
     const months = incomeMonths(expected, main, heads, moves, came, day, today);
-    const answered = new Set(ws.entities("leftover").map((l) => l.fields.month as string));
+    const answered = new Set(
+      ws.entities('leftover').map(l => l.fields.month as string)
+    );
     const now = monthStart(today, day);
-    const waiting = months.filter((m) => m.start < now && m.cameIn > m.given && !answered.has(m.start)).map((m) => ({ start: m.start, name: m.name, amount: m.cameIn - m.given }));
-    return months.length ? { currency: main, from: expected[0].from, month: months.at(-1)!, waiting } : null; // none: set from a month ahead of this clock
+    const waiting = months
+      .filter(
+        m => m.start < now && m.cameIn > m.given && !answered.has(m.start)
+      )
+      .map(m => ({start: m.start, name: m.name, amount: m.cameIn - m.given}));
+    return months.length
+      ? {currency: main, from: expected[0].from, month: months.at(-1)!, waiting}
+      : null; // none: set from a month ahead of this clock
   }
 
   // Your Home head (build.md, Your Home head): its household, your part when every one of its heads follows its ratio,
   // this month's share by head, and whether you've left it.
-  private async homeHeadView(ws: Workspace, h: Json, today: string): Promise<Json> {
-    const share = ws.entities("share").filter((x) => wire.hex(x.fields.head as Bytes) === h.id && (x.fields.month as string) <= today)
-      .sort((a, b) => (a.fields.month as string).localeCompare(b.fields.month as string)).at(-1)?.fields;
+  private async homeHeadView(
+    ws: Workspace,
+    h: Json,
+    today: string
+  ): Promise<Json> {
+    const share = ws
+      .entities('share')
+      .filter(
+        x =>
+          wire.hex(x.fields.head as Bytes) === h.id &&
+          (x.fields.month as string) <= today
+      )
+      .sort((a, b) =>
+        (a.fields.month as string).localeCompare(b.fields.month as string)
+      )
+      .at(-1)?.fields;
     // left: when you left or were removed, as the server tells you alone (answer 24); null while you're a member.
-    const gone = ((this.lastMe?.left ?? []) as Json[]).find((x) => wire.hex(f.uuidBytes(x.id)) === h.household);
-    const out: Json = { share: share ? { month: share.month, amount: share.amount, heads: share.heads } : null, part: null, left: gone ? { at: gone.at, removed: gone.removed } : null };
-    if (gone || this.workspaceStatus(h.household) !== "ok") return out;
+    const gone = ((this.lastMe?.left ?? []) as Json[]).find(
+      x => wire.hex(f.uuidBytes(x.id)) === h.household
+    );
+    const out: Json = {
+      share: share
+        ? {month: share.month, amount: share.amount, heads: share.heads}
+        : null,
+      part: null,
+      left: gone ? {at: gone.at, removed: gone.removed} : null,
+    };
+    if (gone || this.workspaceStatus(h.household) !== 'ok') return out;
     const home = await this.open(h.household);
     const w = this.wsFields(home);
-    const own = home.entities("head").some((x) => ((x.fields.shares ?? []) as unknown[]).length);
+    const own = home
+      .entities('head')
+      .some(x => ((x.fields.shares ?? []) as unknown[]).length);
     const ratio = (w.ratio ?? []) as wire.Fields[];
     const end = nextStart(monthStart(today, monthDays(w)), monthDays(w));
-    const now = ratio.findLast((r) => (r.from as string) < end) ?? ratio[0];
+    const now = ratio.findLast(r => (r.from as string) < end) ?? ratio[0];
     // No ratio: the first member has it all, as partsFor() writes the shares (review C.2.11), not you.
-    if (!own) out.part = now ? (((now.shares as wire.Fields[]).find((x) => wire.hex(x.member as Bytes) === this.userHex)?.part as number) ?? 0) : firstMember(home) === this.userHex ? SHARES : 0;
+    if (!own)
+      out.part = now
+        ? (((now.shares as wire.Fields[]).find(
+            x => wire.hex(x.member as Bytes) === this.userHex
+          )?.part as number) ?? 0)
+        : firstMember(home) === this.userHex
+          ? SHARES
+          : 0;
     return out;
   }
 
   // An EMI received's interest, in the main currency (7a).
   private emiIncome(ws: Workspace, e: wire.Fields, main: string): number {
-    return inMain(this.accountCurrency(ws, e.account as Bytes), main, emiInterest(e), e.amount_main);
+    return inMain(
+      this.accountCurrency(ws, e.account as Bytes),
+      main,
+      emiInterest(e),
+      e.amount_main
+    );
   }
 
   // What members handed a household (build.md, Home's income check), in its main currency, signed as given: transfers from
   // an account a member lets it use, its spends and refunds paid from one, and its income marked as theirs. kind: what it was.
-  private handedOver(ws: Workspace, main: string | null): { date: string; member: string; n: number; kind: string }[] {
+  private handedOver(
+    ws: Workspace,
+    main: string | null
+  ): {date: string; member: string; n: number; kind: string}[] {
     const ctx = ws.context();
     const currencies = new Map<string, string | null>(); // each account's, looked up once
     const currencyOf = (a: Bytes) => {
@@ -4681,31 +9503,75 @@ export class Engine {
       if (!currencies.has(k)) currencies.set(k, this.accountCurrency(ws, a));
       return currencies.get(k)!;
     };
-    const heads = new Map(ws.entities("head").map((h) => [wire.hex(h.id), h.fields]));
-    const out: { date: string; member: string; n: number; kind: string }[] = [];
+    const heads = new Map(
+      ws.entities('head').map(h => [wire.hex(h.id), h.fields])
+    );
+    const out: {date: string; member: string; n: number; kind: string}[] = [];
     for (const e of ws.liveEntries()) {
       const date = e.fields.date as string;
-      if (e.type === "transfer") {
-        const [[a, na], [b, nb]] = effects("transfer", e.fields);
-        for (const [mine, theirs, nTheirs] of [[a, b, nb], [b, a, na]] as [Bytes, Bytes, number][]) {
+      if (e.type === 'transfer') {
+        const [[a, na], [b, nb]] = effects('transfer', e.fields);
+        for (const [mine, theirs, nTheirs] of [
+          [a, b, nb],
+          [b, a, na],
+        ] as [Bytes, Bytes, number][]) {
           const m = ctx.member(mine);
           if (!m || ctx.member(theirs)) continue;
-          const [from, to] = [currencyOf(e.fields.from as Bytes), currencyOf(e.fields.to as Bytes)];
-          const n = Math.sign(nTheirs) * entryInMain("transfer", e.fields, from, main, to); // review A.10
-          if (n) out.push({ date, member: wire.hex(m.owner), n, kind: "transfer" });
+          const [from, to] = [
+            currencyOf(e.fields.from as Bytes),
+            currencyOf(e.fields.to as Bytes),
+          ];
+          const n =
+            Math.sign(nTheirs) *
+            entryInMain('transfer', e.fields, from, main, to); // review A.10
+          if (n)
+            out.push({date, member: wire.hex(m.owner), n, kind: 'transfer'});
         }
-      } else if (e.type === "spend" || e.type === "refund") {
+      } else if (e.type === 'spend' || e.type === 'refund') {
         const m = ctx.member(e.fields.account as Bytes);
         if (!m) continue;
-        const head = e.fields.head ? (heads.get(wire.hex(e.fields.head as Bytes)) ?? ws.entity("head", e.fields.head as Bytes)?.fields) : undefined; // a deleted one too
-        const n = entryInMain(e.type, e.fields, currencyOf(e.fields.account as Bytes), main, head?.currency as string | undefined); // review A.10
-        if (n) out.push({ date, member: wire.hex(m.owner), n: e.type === "spend" ? n : -n, kind: e.type });
-      } else if (e.type === "income" && e.fields.whose) {
-        const n = inMain(currencyOf(e.fields.account as Bytes), main, e.fields.amount as number, e.fields.amount_main);
-        if (n) out.push({ date, member: wire.hex(e.fields.whose as Bytes), n, kind: "income" });
-      } else if (e.type === "emi" && e.fields.whose && main) { // an EMI received: its interest, as income
+        const head = e.fields.head
+          ? (heads.get(wire.hex(e.fields.head as Bytes)) ??
+            ws.entity('head', e.fields.head as Bytes)?.fields)
+          : undefined; // a deleted one too
+        const n = entryInMain(
+          e.type,
+          e.fields,
+          currencyOf(e.fields.account as Bytes),
+          main,
+          head?.currency as string | undefined
+        ); // review A.10
+        if (n)
+          out.push({
+            date,
+            member: wire.hex(m.owner),
+            n: e.type === 'spend' ? n : -n,
+            kind: e.type,
+          });
+      } else if (e.type === 'income' && e.fields.whose) {
+        const n = inMain(
+          currencyOf(e.fields.account as Bytes),
+          main,
+          e.fields.amount as number,
+          e.fields.amount_main
+        );
+        if (n)
+          out.push({
+            date,
+            member: wire.hex(e.fields.whose as Bytes),
+            n,
+            kind: 'income',
+          });
+      } else if (e.type === 'emi' && e.fields.whose && main) {
+        // an EMI received: its interest, as income
         const n = this.emiIncome(ws, e.fields, main);
-        if (n) out.push({ date, member: wire.hex(e.fields.whose as Bytes), n, kind: "income" });
+        if (n)
+          out.push({
+            date,
+            member: wire.hex(e.fields.whose as Bytes),
+            n,
+            kind: 'income',
+          });
       }
     }
     return out;
@@ -4713,48 +9579,98 @@ export class Engine {
 
   // A household's check (answers 7b, 7c, 7d and 12): each member's share this month, what they've handed over, what's carried
   // and what's to go; the figures its own income check uses; and the ratio question when members have changed.
-  private homeCheck(ws: Workspace, today: string): { month: Json; ask: Json | null; forIncome: HomeIncome } {
-    const { shares, day, main, members } = this.homeShares(ws, today);
+  private homeCheck(
+    ws: Workspace,
+    today: string
+  ): {month: Json; ask: Json | null; forIncome: HomeIncome} {
+    const {shares, day, main, members} = this.homeShares(ws, today);
     const handed = this.handedOver(ws, main);
     const h = handing(shares, handed, members, day, today);
-    const name = (u: string) => (ws.entity("profile", wire.fromHex(u))?.fields.name as string) ?? null;
+    const name = (u: string) =>
+      (ws.entity('profile', wire.fromHex(u))?.fields.name as string) ?? null;
     const expected = new Map<string, number>();
-    for (const m of shares) for (const s of m.byMember.values()) expected.set(m.start, (expected.get(m.start) ?? 0) + s.main);
+    for (const m of shares)
+      for (const s of m.byMember.values())
+        expected.set(m.start, (expected.get(m.start) ?? 0) + s.main);
     return {
-      month: { start: h.start, name: h.name, members: h.byMember.map((x) => ({ ...x, name: name(x.member), left: !members.includes(x.member), me: x.member === this.userHex })) },
+      month: {
+        start: h.start,
+        name: h.name,
+        members: h.byMember.map(x => ({
+          ...x,
+          name: name(x.member),
+          left: !members.includes(x.member),
+          me: x.member === this.userHex,
+        })),
+      },
       ask: this.ratioAsk(ws, today, members),
       forIncome: {
-        expected: [...expected].sort(([a], [b]) => a.localeCompare(b)).map(([from, amount]) => ({ from, amount })),
-        came: handed.filter((x) => x.kind !== "income").map((x) => ({ date: x.date, n: x.n })), // income is counted already
+        expected: [...expected]
+          .sort(([a], [b]) => a.localeCompare(b))
+          .map(([from, amount]) => ({from, amount})),
+        came: handed
+          .filter(x => x.kind !== 'income')
+          .map(x => ({date: x.date, n: x.n})), // income is counted already
       },
     };
   }
 
   // When someone has joined or left since the ratio that applies now, earners are asked for the next month's (answers 6a,
   // 6b, 6c, 11): Home's ratio, and each budget head with its own shares that no longer covers every member.
-  private ratioAsk(ws: Workspace, today: string, members: string[]): Json | null {
+  private ratioAsk(
+    ws: Workspace,
+    today: string,
+    members: string[]
+  ): Json | null {
     const models = this.modelsIn(ws);
     const w = this.wsFields(ws, models);
-    const heads = this.modelHeads(ws, models).filter((x) => x.fields.kind !== HOME_KIND);
+    const heads = this.modelHeads(ws, models).filter(
+      x => x.fields.kind !== HOME_KIND
+    );
     if (!heads.length) return null;
     const day = monthDays(w);
-    const same = (list: string[]) => list.length === members.length && list.every((m) => members.includes(m));
+    const same = (list: string[]) =>
+      list.length === members.length && list.every(m => members.includes(m));
     const ratio = (w.ratio ?? []) as wire.Fields[];
-    const now = ratio.length ? sharesOut(ratio.at(-1)!.shares as wire.Fields[]) : [{ member: firstMember(ws), part: SHARES }];
-    const inRatio = now.map((x) => x.member as string);
-    const own = heads.filter((x) => ((x.fields.shares ?? []) as unknown[]).length).map(({ id, fields: x }) => {
-      const latest = ((x.reshared ?? []) as wire.Fields[]).at(-1)?.shares ?? x.shares;
-      return { id: wire.hex(id), name: x.name, shares: sharesOut(latest as wire.Fields[]) };
-    }).filter((x) => !same(x.shares.map((y) => y.member as string)));
+    const now = ratio.length
+      ? sharesOut(ratio.at(-1)!.shares as wire.Fields[])
+      : [{member: firstMember(ws), part: SHARES}];
+    const inRatio = now.map(x => x.member as string);
+    const own = heads
+      .filter(x => ((x.fields.shares ?? []) as unknown[]).length)
+      .map(({id, fields: x}) => {
+        const latest =
+          ((x.reshared ?? []) as wire.Fields[]).at(-1)?.shares ?? x.shares;
+        return {
+          id: wire.hex(id),
+          name: x.name,
+          shares: sharesOut(latest as wire.Fields[]),
+        };
+      })
+      .filter(x => !same(x.shares.map(y => y.member as string)));
     // Already answered in a draft not yet live (18b): not asked again.
-    const pending = ws.entities("draft").filter((d) => !d.fields.live);
-    const covers = (shares: unknown) => ((shares ?? []) as unknown[]).length > 0 && same(sharesOut(shares as wire.Fields[]).map((y) => y.member as string));
-    const ratioDone = same(inRatio) || pending.some((d) => covers(d.fields.ratio));
-    const left = own.filter((x) => !pending.some((d) => covers(ws.entity("draft_head", f.draftHeadId(d.id, wire.fromHex(x.id)))?.fields.shares)));
+    const pending = ws.entities('draft').filter(d => !d.fields.live);
+    const covers = (shares: unknown) =>
+      ((shares ?? []) as unknown[]).length > 0 &&
+      same(sharesOut(shares as wire.Fields[]).map(y => y.member as string));
+    const ratioDone =
+      same(inRatio) || pending.some(d => covers(d.fields.ratio));
+    const left = own.filter(
+      x =>
+        !pending.some(d =>
+          covers(
+            ws.entity('draft_head', f.draftHeadId(d.id, wire.fromHex(x.id)))
+              ?.fields.shares
+          )
+        )
+    );
     if (ratioDone && !left.length) return null;
     return {
-      from: nextStart(monthStart(today, day), day), until: now, heads: left,
-      joined: ratioDone ? [] : members.filter((m) => !inRatio.includes(m)), left: ratioDone ? [] : inRatio.filter((m) => !members.includes(m)),
+      from: nextStart(monthStart(today, day), day),
+      until: now,
+      heads: left,
+      joined: ratioDone ? [] : members.filter(m => !inRatio.includes(m)),
+      left: ratioDone ? [] : inRatio.filter(m => !members.includes(m)),
     };
   }
 
@@ -4764,23 +9680,32 @@ export class Engine {
     const kept = this.flowsKept.get(ws);
     if (kept?.v === ws.version) return kept.flows;
     const flows = this.workFlows(ws);
-    this.flowsKept.set(ws, { v: ws.version, flows });
+    this.flowsKept.set(ws, {v: ws.version, flows});
     return flows;
   }
 
   private workFlows(ws: Workspace): Map<string, Flow[]> {
     const flows = new Map<string, Flow[]>();
-    for (const e of [...ws.liveEntries(), ...ws.entities("move").map((m) => ({ type: "move", ...m }))]) {
+    for (const e of [
+      ...ws.liveEntries(),
+      ...ws.entities('move').map(m => ({type: 'move', ...m})),
+    ]) {
       for (const [h, n] of headEffects(e.type, e.fields)) {
         const k = wire.hex(h);
         if (!flows.has(k)) flows.set(k, []);
-        flows.get(k)!.push({ date: e.fields.date as string, type: e.type, n });
+        flows.get(k)!.push({date: e.fields.date as string, type: e.type, n});
       }
     }
-    for (const { fields: x } of ws.entities("share")) { // a Home head's month money (version 9)
+    for (const {fields: x} of ws.entities('share')) {
+      // a Home head's month money (version 9)
       const k = wire.hex(x.head as Bytes);
       if (!flows.has(k)) flows.set(k, []);
-      flows.get(k)!.push({ date: x.month as string, type: "share", n: x.amount as number, ...(x.amount_main === undefined ? {} : { main: x.amount_main as number }) });
+      flows.get(k)!.push({
+        date: x.month as string,
+        type: 'share',
+        n: x.amount as number,
+        ...(x.amount_main === undefined ? {} : {main: x.amount_main as number}),
+      });
     }
     return flows;
   }
@@ -4789,50 +9714,116 @@ export class Engine {
   async accountEntries(hex: string, accountId: string): Promise<Json[]> {
     const ws = await this.open(hex);
     const account = wire.fromHex(accountId);
-    const rows = ws.liveEntries()
-      .flatMap((e): Json[] => effects(e.type, e.fields).filter(([a]) => wire.equal(a, account)).map(([, n]) => ({ ...this.entryJson(ws, e.type, e.id), moved: n })))
+    const rows = ws
+      .liveEntries()
+      .flatMap((e): Json[] =>
+        effects(e.type, e.fields)
+          .filter(([a]) => wire.equal(a, account))
+          .map(([, n]) => ({...this.entryJson(ws, e.type, e.id), moved: n}))
+      )
       .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
     // Its last edit, so an entry changed since the account balanced can say who changed it, and when.
     for (const r of rows) {
       const c = ws.lastChangeAfter(r.type, wire.fromHex(r.id), 0); // a live entry's last is an update: a delete would end it
-      if (c) Object.assign(r, { changedSeq: c.seq, changedBy: wire.hex(c.author), changedAt: c.at });
+      if (c)
+        Object.assign(r, {
+          changedSeq: c.seq,
+          changedBy: wire.hex(c.author),
+          changedAt: c.at,
+        });
     }
-    const names = await this.nameMap(hex, ws, new Set(rows.flatMap((r) => [r.by, r.changedBy]).filter(Boolean)));
-    return rows.map((r) => ({
-      ...r, byName: names[r.by]?.name ?? null, byIsUsername: !!names[r.by]?.username,
-      changedByName: names[r.changedBy]?.name ?? null, changedByIsUsername: !!names[r.changedBy]?.username,
+    const names = await this.nameMap(
+      hex,
+      ws,
+      new Set(rows.flatMap(r => [r.by, r.changedBy]).filter(Boolean))
+    );
+    return rows.map(r => ({
+      ...r,
+      byName: names[r.by]?.name ?? null,
+      byIsUsername: !!names[r.by]?.username,
+      changedByName: names[r.changedBy]?.name ?? null,
+      changedByIsUsername: !!names[r.changedBy]?.username,
     }));
   }
 
   // A budget head's spends, refunds and moves, newest first by their own date, with what each added to it.
   // Those dated after a head stopped count in the first head that took over, and say where they were (3a, PR 2).
-  headEntries(hex: string, headId: string, today = localDay()): Promise<Json[]> {
+  headEntries(
+    hex: string,
+    headId: string,
+    today = localDay()
+  ): Promise<Json[]> {
     return this.headRows(hex, headId, today);
   }
 
   // keep: which entries to make rows of, judged on their fields first, so a month's rows don't cost the head's (review C.4.4).
-  private async headRows(hex: string, headId: string, today: string, keep: (type: string, x: wire.Fields) => boolean = () => true): Promise<Json[]> {
+  private async headRows(
+    hex: string,
+    headId: string,
+    today: string,
+    keep: (type: string, x: wire.Fields) => boolean = () => true
+  ): Promise<Json[]> {
     const ws = await this.open(hex);
-    const countsIn = this.countsIn(ws, await this.budget(hex, today), monthDays(ws.record()));
-    const rows = [...ws.liveEntries(), ...ws.entities("move").map((m) => ({ type: "move", ...m }))]
-      .filter((e) => keep(e.type, e.fields))
-      .flatMap((e): Json[] => headEffects(e.type, e.fields).filter(([h]) => countsIn(wire.hex(h), e.fields.date as string) === headId).map(([h, n]) => ({
-        ...this.entryJson(ws, e.type, e.id), moved: n, ...(wire.hex(h) !== headId ? { wasHead: ws.entity("head", h)?.fields.name ?? null } : {}),
-      })))
+    const countsIn = this.countsIn(
+      ws,
+      await this.budget(hex, today),
+      monthDays(ws.record())
+    );
+    const rows = [
+      ...ws.liveEntries(),
+      ...ws.entities('move').map(m => ({type: 'move', ...m})),
+    ]
+      .filter(e => keep(e.type, e.fields))
+      .flatMap((e): Json[] =>
+        headEffects(e.type, e.fields)
+          .filter(
+            ([h]) => countsIn(wire.hex(h), e.fields.date as string) === headId
+          )
+          .map(([h, n]) => ({
+            ...this.entryJson(ws, e.type, e.id),
+            moved: n,
+            ...(wire.hex(h) !== headId
+              ? {wasHead: ws.entity('head', h)?.fields.name ?? null}
+              : {}),
+          }))
+      )
       .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
-    const names = await this.nameMap(hex, ws, new Set(rows.map((r) => r.by).filter(Boolean)));
-    return rows.map((r) => ({ ...r, byName: names[r.by]?.name ?? null, byIsUsername: !!names[r.by]?.username }));
+    const names = await this.nameMap(
+      hex,
+      ws,
+      new Set(rows.map(r => r.by).filter(Boolean))
+    );
+    return rows.map(r => ({
+      ...r,
+      byName: names[r.by]?.name ?? null,
+      byIsUsername: !!names[r.by]?.username,
+    }));
   }
 
   // An entry as the screens read it: ids as hex, with who added it and when. A deleted one keeps its last fields.
   private entryJson(ws: Workspace, type: string, id: Bytes): Json {
     const e = ws.entity(type, id);
     const made = ws.creator(type, id);
-    const name = (k: string) => (e?.fields[k] ? this.accountName(ws, e.fields[k] as Bytes) : undefined);
-    const head = (k: string) => (e?.fields[k] ? ((ws.entity("head", e.fields[k] as Bytes)?.fields.name as string) ?? null) : undefined);
+    const name = (k: string) =>
+      e?.fields[k] ? this.accountName(ws, e.fields[k] as Bytes) : undefined;
+    const head = (k: string) =>
+      e?.fields[k]
+        ? ((ws.entity('head', e.fields[k] as Bytes)?.fields.name as string) ??
+          null)
+        : undefined;
     return {
-      type, id: wire.hex(id), ...idsOut(e?.fields ?? {}), deleted: !!e?.deleted, by: made ? wire.hex(made.author) : null, at: made?.at ?? null, seq: made?.seq ?? 0,
-      fromName: type === "move" ? head("from") : name("from"), toName: type === "move" ? head("to") : name("to"), accountName: name("account"), headName: head("head"), loanName: name("loan"),
+      type,
+      id: wire.hex(id),
+      ...idsOut(e?.fields ?? {}),
+      deleted: !!e?.deleted,
+      by: made ? wire.hex(made.author) : null,
+      at: made?.at ?? null,
+      seq: made?.seq ?? 0,
+      fromName: type === 'move' ? head('from') : name('from'),
+      toName: type === 'move' ? head('to') : name('to'),
+      accountName: name('account'),
+      headName: head('head'),
+      loanName: name('loan'),
       unsent: !!e?.pending,
     };
   }
@@ -4844,17 +9835,28 @@ export class Engine {
     const ws = await this.open(hex);
     const day = monthDays(ws.record());
     const now = new Map<string, wire.Fields>(); // entity key -> its fields so far
-    const made = new Map<string, { by: string; at: number }>(); // entity key -> who added it, and when
+    const made = new Map<string, {by: string; at: number}>(); // entity key -> who added it, and when
     const gone = new Set<string>();
     const rows: Json[] = [];
-    const sentRows = ws.db.selectObjects("select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' order by seq");
+    const sentRows = ws.db.selectObjects(
+      "select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' order by seq"
+    );
     // This device's unsent changes follow, as if sent, with "Not sent yet" in place of who made them (build.md, Offline).
     const author = this.me().userId; // once, not per row (review C.4.10)
-    const unsentRows = ws.unsent().map((p, i) => ({ seq: ws.appliedSeq + i + 1, author, entity_type: p.entity_type, entity_id: p.entity_id, action: p.action, payload: p.payload, client_time: p.client_time, unsent: true }));
+    const unsentRows = ws.unsent().map((p, i) => ({
+      seq: ws.appliedSeq + i + 1,
+      author,
+      entity_type: p.entity_type,
+      entity_id: p.entity_id,
+      action: p.action,
+      payload: p.payload,
+      client_time: p.client_time,
+      unsent: true,
+    }));
     const flows = new Map<string, Map<string, Flow[]>>(); // head -> entry key -> what the entry adds to it, for the "went over" rows (build.md, Months)
     // Each head's months below zero after the last change that touched it, reused as the next one's "before" (review C.4.1).
     const lastUnder = new Map<string, Map<string, number>>();
-    const madeLive: { id: string; fields: wire.Fields }[] = []; // models so far, as each month read them then
+    const madeLive: {id: string; fields: wire.Fields}[] = []; // models so far, as each month read them then
     let models: Model[] = [];
     // Each head's flows summed by month and kind, kept up to date entry by entry: headMonths adds them up the same way,
     // so a change costs a pass over months, not over every entry (review C.4.2).
@@ -4866,56 +9868,136 @@ export class Engine {
       for (const f of list) {
         let m = monthOf.get(f.date);
         if (m === undefined) monthOf.set(f.date, (m = monthStart(f.date, day)));
-        const k = `${m}|${f.type}|${f.type === "move" && f.n < 0 ? "-" : "+"}`; // a move's sign says in or out
+        const k = `${m}|${f.type}|${f.type === 'move' && f.n < 0 ? '-' : '+'}`; // a move's sign says in or out
         const x = l.get(k);
         if (x) x.n += sign * f.n;
-        else l.set(k, { date: m, type: f.type, n: sign * f.n });
+        else l.set(k, {date: m, type: f.type, n: sign * f.n});
       }
     };
-    const under = (h: string) => { // the months a head ends below zero, each month's money counted, those ahead too
+    const under = (h: string) => {
+      // the months a head ends below zero, each month's money counted, those ahead too
       const def = now.get(`head:${h}`);
       if (!def?.from) return new Map<string, number>();
-      const ms = headMonths(headWithModels(def, h, models) as unknown as HeadDef, [...(ledger.get(h)?.values() ?? [])], day, today, true);
-      return new Map(ms.filter((m) => m.left < 0).map((m) => [m.start, -m.left]));
+      const ms = headMonths(
+        headWithModels(def, h, models) as unknown as HeadDef,
+        [...(ledger.get(h)?.values() ?? [])],
+        day,
+        today,
+        true
+      );
+      return new Map(ms.filter(m => m.left < 0).map(m => [m.start, -m.left]));
     };
     for (const c of [...sentRows, ...unsentRows] as Json[]) {
       const type = c.entity_type as string;
       const key = `${type}:${wire.hex(c.entity_id as Bytes)}`;
-      if (c.action === "create" && now.has(key)) continue; // a create for one that exists is accepted but ignored
+      if (c.action === 'create' && now.has(key)) continue; // a create for one that exists is accepted but ignored
       const sent = c.payload ? wire.decode(c.payload as Bytes) : {};
       const before = now.get(key) ?? {};
-      if (type === "profile") {
+      if (type === 'profile') {
         // Display names change in Members. A shared account gets rows when it's shared, stopped or renamed.
-        now.set(key, { ...before, ...sent });
+        now.set(key, {...before, ...sent});
         for (const x of (sent.accounts ?? []) as wire.Fields[]) {
-          const b = ((before.accounts ?? []) as wire.Fields[]).find((y) => wire.equal(y.id as Bytes, x.id as Bytes));
-          const action = !b || (b.stopped && !x.stopped) ? "share" : !b.stopped && x.stopped ? "stop" : b.name !== x.name ? "rename" : null;
-          if (action) rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type: "shared", id: wire.hex(x.id as Bytes), action, fields: { name: x.name }, was: b ? { name: b.name } : {}, changed: [] });
+          const b = ((before.accounts ?? []) as wire.Fields[]).find(y =>
+            wire.equal(y.id as Bytes, x.id as Bytes)
+          );
+          const action =
+            !b || (b.stopped && !x.stopped)
+              ? 'share'
+              : !b.stopped && x.stopped
+                ? 'stop'
+                : b.name !== x.name
+                  ? 'rename'
+                  : null;
+          if (action)
+            rows.push({
+              seq: c.seq,
+              at: c.client_time,
+              by: wire.hex(c.author as Bytes),
+              type: 'shared',
+              id: wire.hex(x.id as Bytes),
+              action,
+              fields: {name: x.name},
+              was: b ? {name: b.name} : {},
+              changed: [],
+            });
         }
         continue;
       }
-      const was = c.action === "update" ? Object.fromEntries(Object.keys(sent).filter((k) => k in before).map((k) => [k, before[k]])) : {};
-      const after = { ...before, ...sent };
+      const was =
+        c.action === 'update'
+          ? Object.fromEntries(
+              Object.keys(sent)
+                .filter(k => k in before)
+                .map(k => [k, before[k]])
+            )
+          : {};
+      const after = {...before, ...sent};
       now.set(key, after);
-      if (c.action === "create" && !made.has(key)) made.set(key, { by: wire.hex(c.author as Bytes), at: c.client_time as number });
-      if (type === "draft" || type === "draft_head" || type === "scenario" || type === "view") continue; // earners' planning, not the Log's (4a; 15a); saved views
-      if (type === "model") {
-        madeLive.push({ id: wire.hex(c.entity_id as Bytes), fields: after });
+      if (c.action === 'create' && !made.has(key))
+        made.set(key, {
+          by: wire.hex(c.author as Bytes),
+          at: c.client_time as number,
+        });
+      if (
+        type === 'draft' ||
+        type === 'draft_head' ||
+        type === 'scenario' ||
+        type === 'view'
+      )
+        continue; // earners' planning, not the Log's (4a; 15a); saved views
+      if (type === 'model') {
+        madeLive.push({id: wire.hex(c.entity_id as Bytes), fields: after});
         models = modelsOf(madeLive);
-        for (const h of Object.keys(after.heads as wire.Fields)) lastUnder.delete(h);
+        for (const h of Object.keys(after.heads as wire.Fields))
+          lastUnder.delete(h);
       }
-      const shown = type === "leftover" ? { ...after, name: monthName(after.month as string, day) } : type === "model" ? { ...after, name: monthName(after.from as string, day), changes: (after.changed as unknown[]).length, heads: {} } : after;
-      const folded = c.action === "create" && after.import !== undefined; // one row for an import, not one per entry (2a)
-      if (!folded) rows.push({ seq: c.seq, at: c.client_time, by: wire.hex(c.author as Bytes), type, id: wire.hex(c.entity_id as Bytes), action: c.action, fields: idsOut(shown), was: idsOut(was), changed: Object.keys(sent), key, unsent: !!c.unsent });
+      const shown =
+        type === 'leftover'
+          ? {...after, name: monthName(after.month as string, day)}
+          : type === 'model'
+            ? {
+                ...after,
+                name: monthName(after.from as string, day),
+                changes: (after.changed as unknown[]).length,
+                heads: {},
+              }
+            : after;
+      const folded = c.action === 'create' && after.import !== undefined; // one row for an import, not one per entry (2a)
+      if (!folded)
+        rows.push({
+          seq: c.seq,
+          at: c.client_time,
+          by: wire.hex(c.author as Bytes),
+          type,
+          id: wire.hex(c.entity_id as Bytes),
+          action: c.action,
+          fields: idsOut(shown),
+          was: idsOut(was),
+          changed: Object.keys(sent),
+          key,
+          unsent: !!c.unsent,
+        });
       // A change that leaves a month of a budget head below zero, that wasn't before, gets a row nobody made just above it,
       // with the first such month's amount: its own month, or a later one its carry-over reaches.
-      if (type === "head") lastUnder.delete(wire.hex(c.entity_id as Bytes)); // its amount or kind may have changed
-      const touched = new Set([...(c.action === "create" ? [] : headEffects(type, before)), ...(c.action === "delete" ? [] : headEffects(type, after))].map(([h]) => wire.hex(h)));
+      if (type === 'head') lastUnder.delete(wire.hex(c.entity_id as Bytes)); // its amount or kind may have changed
+      const touched = new Set(
+        [
+          ...(c.action === 'create' ? [] : headEffects(type, before)),
+          ...(c.action === 'delete' ? [] : headEffects(type, after)),
+        ].map(([h]) => wire.hex(h))
+      );
       for (const h of touched) {
         const prior = lastUnder.get(h) ?? under(h);
         const mine = flows.get(h) ?? new Map<string, Flow[]>();
-        const add = c.action === "delete" ? [] : headEffects(type, after).filter(([x]) => wire.hex(x) === h);
-        const list = add.map(([, n]) => ({ date: after.date as string, type, n }));
+        const add =
+          c.action === 'delete'
+            ? []
+            : headEffects(type, after).filter(([x]) => wire.hex(x) === h);
+        const list = add.map(([, n]) => ({
+          date: after.date as string,
+          type,
+          n,
+        }));
         post(h, mine.get(key) ?? [], -1);
         post(h, list, 1);
         mine.set(key, list);
@@ -4923,115 +10005,246 @@ export class Engine {
         const next = under(h);
         lastUnder.set(h, next);
         const first = [...next].find(([m]) => !prior.has(m));
-        if (first) rows.push({ seq: c.seq + 0.5, at: c.client_time, by: null, type: "over", id: h, action: "over", fields: { head: h, amount: first[1] }, changed: [], unsent: !!c.unsent });
+        if (first)
+          rows.push({
+            seq: c.seq + 0.5,
+            at: c.client_time,
+            by: null,
+            type: 'over',
+            id: h,
+            action: 'over',
+            fields: {head: h, amount: first[1]},
+            changed: [],
+            unsent: !!c.unsent,
+          });
       }
-      if (c.action === "delete") gone.add(key);
-      if (c.action === "restore") gone.delete(key);
+      if (c.action === 'delete') gone.add(key);
+      if (c.action === 'restore') gone.delete(key);
     }
     // A draft made live whose close didn't happen, not at zero on its month's first day (5, PR 2), says so.
-    const all = rows.some((r) => r.type === "model") ? this.allMonths(ws, today) : null;
+    const all = rows.some(r => r.type === 'model')
+      ? this.allMonths(ws, today)
+      : null;
     for (const r of rows) {
-      if (r.type !== "model" || !all) continue;
+      if (r.type !== 'model' || !all) continue;
       const heads = (now.get(`model:${r.id}`)?.heads ?? {}) as wire.Fields;
-      r.open = [...all].filter(([h, x]) => x.stop?.open && x.stop.from === r.fields.from && (heads[h] as wire.Fields | undefined)?.stop)
-        .map(([, x]) => ({ name: x.fields.name, left: x.stop!.left, currency: x.fields.currency, minor: x.fields.minor }));
+      r.open = [...all]
+        .filter(
+          ([h, x]) =>
+            x.stop?.open &&
+            x.stop.from === r.fields.from &&
+            (heads[h] as wire.Fields | undefined)?.stop
+        )
+        .map(([, x]) => ({
+          name: x.fields.name,
+          left: x.stop!.left,
+          currency: x.fields.currency,
+          minor: x.fields.minor,
+        }));
     }
     // An undo's deletes fold into the import's row too: those by whoever undid it.
-    const undoneBy = new Map(rows.filter((r) => r.type === "import" && r.action === "update").map((r) => [r.id, r.by]));
+    const undoneBy = new Map(
+      rows
+        .filter(r => r.type === 'import' && r.action === 'update')
+        .map(r => [r.id, r.by])
+    );
     for (let i = rows.length - 1; i >= 0; i--) {
       const r = rows[i];
-      if (r.action === "delete" && ENTRY_TYPES.includes(r.type) && r.fields.import && undoneBy.get(r.fields.import) === r.by) rows.splice(i, 1);
+      if (
+        r.action === 'delete' &&
+        ENTRY_TYPES.includes(r.type) &&
+        r.fields.import &&
+        undoneBy.get(r.fields.import) === r.by
+      )
+        rows.splice(i, 1);
     }
     // Debts recorded together are one row (1a): the newest part's, with every part.
     const batches = new Map<string, Json[]>();
-    for (const r of rows) if (r.type === "debt" && r.action === "create" && r.fields.batch) batches.set(r.fields.batch, [...(batches.get(r.fields.batch) ?? []), r]);
+    for (const r of rows)
+      if (r.type === 'debt' && r.action === 'create' && r.fields.batch)
+        batches.set(r.fields.batch, [
+          ...(batches.get(r.fields.batch) ?? []),
+          r,
+        ]);
     for (const parts of batches.values()) {
       const keep = parts.at(-1)!;
-      keep.parts = parts.map((r) => ({ id: r.id, paid_for: r.fields.paid_for, amount: r.fields.amount }));
+      keep.parts = parts.map(r => ({
+        id: r.id,
+        paid_for: r.fields.paid_for,
+        amount: r.fields.amount,
+      }));
       keep.total = parts.reduce((n, r) => n + (r.fields.amount as number), 0);
       for (const r of parts.slice(0, -1)) rows.splice(rows.indexOf(r), 1);
     }
-    for (const r of rows) if (r.type === "import") r.accountNames = (now.get(r.key)!.accounts as Bytes[]).map((a) => this.accountName(ws, a));
+    for (const r of rows)
+      if (r.type === 'import')
+        r.accountNames = (now.get(r.key)!.accounts as Bytes[]).map(a =>
+          this.accountName(ws, a)
+        );
     // An entry's rows open it as it is now, with who added it.
     for (const r of rows) {
       if (!ENTRY_TYPES.includes(r.type)) continue;
-      Object.assign(r, { now: idsOut(now.get(r.key)!), gone: gone.has(r.key), addedBy: made.get(r.key)?.by ?? null, addedAt: made.get(r.key)?.at ?? null });
+      Object.assign(r, {
+        now: idsOut(now.get(r.key)!),
+        gone: gone.has(r.key),
+        addedBy: made.get(r.key)?.by ?? null,
+        addedAt: made.get(r.key)?.at ?? null,
+      });
     }
     // Recurring (10a): an entry a rule made says so, and a rule's own rows name it.
     const summaries = new Map<string, Json | null>(); // once per rule, not per row (review C.4.7)
     const summary = (id: string): Json | null => {
       if (!summaries.has(id)) {
-        const rec = ws.entity("rule", wire.fromHex(id));
-        summaries.set(id, rec ? this.ruleSummary(ws, wire.fromHex(id), rec.fields) : null);
+        const rec = ws.entity('rule', wire.fromHex(id));
+        summaries.set(
+          id,
+          rec ? this.ruleSummary(ws, wire.fromHex(id), rec.fields) : null
+        );
       }
       return summaries.get(id)!;
     };
     for (const r of rows) {
-      const rid = r.type === "rule" ? r.id : typeof r.fields?.rule === "string" && ENTRY_TYPES.includes(r.type) ? r.fields.rule : null;
+      const rid =
+        r.type === 'rule'
+          ? r.id
+          : typeof r.fields?.rule === 'string' && ENTRY_TYPES.includes(r.type)
+            ? r.fields.rule
+            : null;
       const s = rid && summary(rid);
       if (s) r.repeat = s;
     }
-    for (const r of ws.db.selectObjects("select seq, body from control order by seq")) {
+    for (const r of ws.db.selectObjects(
+      'select seq, body from control order by seq'
+    )) {
       const b = wire.decode(r.body as Bytes);
-      if (!["join", "role", "leave", "remove"].includes(b.type as string)) continue;
-      const member = b.type === "leave" ? b.signer : b.member;
-      const role = b.type === "join" ? (ws.state.invites.get(wire.hex(b.invite_id as Bytes))?.role ?? null) : b.type === "role" ? (b.role as string) : null;
-      rows.push({ seq: r.seq, at: b.time, by: wire.hex(b.signer as Bytes), type: "member", action: b.type, member: wire.hex(member as Bytes), role });
+      if (!['join', 'role', 'leave', 'remove'].includes(b.type as string))
+        continue;
+      const member = b.type === 'leave' ? b.signer : b.member;
+      const role =
+        b.type === 'join'
+          ? (ws.state.invites.get(wire.hex(b.invite_id as Bytes))?.role ?? null)
+          : b.type === 'role'
+            ? (b.role as string)
+            : null;
+      rows.push({
+        seq: r.seq,
+        at: b.time,
+        by: wire.hex(b.signer as Bytes),
+        type: 'member',
+        action: b.type,
+        member: wire.hex(member as Bytes),
+        role,
+      });
     }
     rows.sort((a, b) => b.seq - a.seq);
-    const ids = new Set(rows.flatMap((r) => [r.by, r.member, r.fields?.whose, r.fields?.paid_by, r.fields?.paid_for, r.fields?.paid_to, ...(r.parts ?? []).map((x: Json) => x.paid_for)].filter(Boolean)));
+    const ids = new Set(
+      rows.flatMap(r =>
+        [
+          r.by,
+          r.member,
+          r.fields?.whose,
+          r.fields?.paid_by,
+          r.fields?.paid_for,
+          r.fields?.paid_to,
+          ...(r.parts ?? []).map((x: Json) => x.paid_for),
+        ].filter(Boolean)
+      )
+    );
     const names = await this.nameMap(hex, ws, ids);
     const roles: Json = {};
     for (const r of rows) if (r.role) roles[r.role] = this.roleName(ws, r.role);
-    const seen = Number(this.db.selectValue("select log_seen from workspaces where id = ?", [ws.id]) ?? 0) || ws.appliedSeq; // never shown: nothing's new
-    return { rows, names, roles, seen, applied: ws.appliedSeq };
+    const seen =
+      Number(
+        this.db.selectValue('select log_seen from workspaces where id = ?', [
+          ws.id,
+        ]) ?? 0
+      ) || ws.appliedSeq; // never shown: nothing's new
+    return {rows, names, roles, seen, applied: ws.appliedSeq};
   }
 
   // A member's own name, signed in the log; else the server's username for them, flagged, since the server could swap those.
-  private async nameMap(hex: string, ws: Workspace, ids: Iterable<string>): Promise<Json> {
+  private async nameMap(
+    hex: string,
+    ws: Workspace,
+    ids: Iterable<string>
+  ): Promise<Json> {
     const names: Json = {};
-    const own = (id: string) => ws.entity("profile", wire.fromHex(id))?.fields.name as string | undefined;
-    const missing = [...ids].some((id) => !own(id));
-    const usernames = new Map(missing ? (await this.members(hex).catch(() => [])).filter((m: Json) => m.nameIsUsername && m.name).map((m: Json) => [m.userId, m.name]) : []);
+    const own = (id: string) =>
+      ws.entity('profile', wire.fromHex(id))?.fields.name as string | undefined;
+    const missing = [...ids].some(id => !own(id));
+    const usernames = new Map(
+      missing
+        ? (await this.members(hex).catch(() => []))
+            .filter((m: Json) => m.nameIsUsername && m.name)
+            .map((m: Json) => [m.userId, m.name])
+        : []
+    );
     for (const id of ids) {
       const shown = own(id);
-      names[id] = shown ? { name: shown, username: false } : { name: usernames.get(id) ?? null, username: usernames.has(id) };
+      names[id] = shown
+        ? {name: shown, username: false}
+        : {name: usernames.get(id) ?? null, username: usernames.has(id)};
     }
     return names;
   }
 
   // The Log was shown up to seq: rows above it get the dot next time.
   markLogSeen(hex: string, seq: number): void {
-    this.db.exec({ sql: "update workspaces set log_seen = max(log_seen, ?) where id = ?", bind: [seq, wire.fromHex(hex)] });
+    this.db.exec({
+      sql: 'update workspaces set log_seen = max(log_seen, ?) where id = ?',
+      bind: [seq, wire.fromHex(hex)],
+    });
   }
 
   attention(): Json[] {
     // fields: what the change set, so a change to the workspace's record can say which setting it was.
-    return this.db.selectObjects("select id, workspace_id, code, entity_type, action, payload, client_time from attention order by id")
-      .map(({ payload, ...r }) => ({ ...r, workspace_id: wire.hex(r.workspace_id as Bytes), fields: payload ? Object.keys(wire.decode(payload as Bytes)) : [] }));
+    return this.db
+      .selectObjects(
+        'select id, workspace_id, code, entity_type, action, payload, client_time from attention order by id'
+      )
+      .map(({payload, ...r}) => ({
+        ...r,
+        workspace_id: wire.hex(r.workspace_id as Bytes),
+        fields: payload ? Object.keys(wire.decode(payload as Bytes)) : [],
+      }));
   }
 
   // Dismiss one entry in "needs attention", or all of them.
   dismissAttention(id?: number): void {
-    if (id === undefined) this.db.exec("delete from attention");
-    else this.db.exec({ sql: "delete from attention where id = ?", bind: [id] });
+    if (id === undefined) this.db.exec('delete from attention');
+    else this.db.exec({sql: 'delete from attention where id = ?', bind: [id]});
   }
 
   // --- control entries -------------------------------------------------------------------------------------------
 
   // Membership changes are online only. Another earner may have just added an entry: then sync and sign again.
-  private async postControl(ws: Workspace, build: () => { type: string; fields: wire.Fields; wrapped?: Json[] } | null): Promise<void> {
+  private async postControl(
+    ws: Workspace,
+    build: () => {type: string; fields: wire.Fields; wrapped?: Json[]} | null
+  ): Promise<void> {
     for (let attempt = 0; ; attempt++) {
       const built = build();
       if (!built) return; // nothing to do any more (another device did it)
-      const { type, fields, wrapped } = built;
+      const {type, fields, wrapped} = built;
       const entry = ws.control(this.me(), type, fields);
-      rules.applyControl(ws.state, wire.b64d(entry.body), wire.b64d(entry.signature), ws.appliedSeq + 1); // throws rules.Invalid: never post what the rules refuse
+      rules.applyControl(
+        ws.state,
+        wire.b64d(entry.body),
+        wire.b64d(entry.signature),
+        ws.appliedSeq + 1
+      ); // throws rules.Invalid: never post what the rules refuse
       try {
-        await this.post(`workspaces/${uuid(ws.id)}/log`, { entries: [entry], wrapped_keys: wrapped ?? [] });
+        await this.post(`workspaces/${uuid(ws.id)}/log`, {
+          entries: [entry],
+          wrapped_keys: wrapped ?? [],
+        });
         break;
       } catch (e) {
-        if (attempt === 0 && e instanceof ApiError && e.data.reason === "prev_mismatch") {
+        if (
+          attempt === 0 &&
+          e instanceof ApiError &&
+          e.data.reason === 'prev_mismatch'
+        ) {
           await this.pull(ws);
           continue;
         }
@@ -5043,23 +10256,32 @@ export class Engine {
 
   private async ws(hex: string): Promise<Workspace> {
     const ws = await this.open(hex);
-    if (this.workspaceStatus(hex) !== "ok") throw new Error("this workspace can't be changed right now");
+    if (this.workspaceStatus(hex) !== 'ok')
+      throw new Error("this workspace can't be changed right now");
     return ws;
   }
 
   async members(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
     const usernames = new Map<string, string>();
-    const unnamed = [...ws.state.members].some(([id, m]) => m.active && !ws.entity("profile", wire.fromHex(id))?.fields.name);
+    const unnamed = [...ws.state.members].some(
+      ([id, m]) =>
+        m.active && !ws.entity('profile', wire.fromHex(id))?.fields.name
+    );
     try {
-      if (unnamed) for (const m of (await this.get(`workspaces/${uuid(ws.id)}/members`)).members) usernames.set(wire.hex(f.uuidBytes(m.user_id)), m.username);
+      if (unnamed)
+        for (const m of (await this.get(`workspaces/${uuid(ws.id)}/members`))
+          .members)
+          usernames.set(wire.hex(f.uuidBytes(m.user_id)), m.username);
     } catch {
       // offline: names come from the workspace alone
     }
     const out = [];
     for (const [id, m] of ws.state.members) {
       if (!m.active) continue;
-      const shown = ws.entity("profile", wire.fromHex(id))?.fields.name as string | undefined;
+      const shown = ws.entity('profile', wire.fromHex(id))?.fields.name as
+        | string
+        | undefined;
       out.push({
         userId: id,
         name: shown ?? usernames.get(id) ?? null,
@@ -5076,9 +10298,22 @@ export class Engine {
   // The presets, then the workspace's own roles, with what each may do and how many members have it.
   async roles(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
-    const count = (role: string) => [...ws.state.members.values()].filter((m) => m.active && m.role === role).length;
-    const presets = ["earner", "spender", "viewer"].map((id) => ({ id, name: id, preset: true, members: count(id) }));
-    const custom = [...ws.state.roles].map(([id, r]) => ({ id, name: this.roleName(ws, id), preset: false, scopes: [...r.scopes], members: count(id) }));
+    const count = (role: string) =>
+      [...ws.state.members.values()].filter(m => m.active && m.role === role)
+        .length;
+    const presets = ['earner', 'spender', 'viewer'].map(id => ({
+      id,
+      name: id,
+      preset: true,
+      members: count(id),
+    }));
+    const custom = [...ws.state.roles].map(([id, r]) => ({
+      id,
+      name: this.roleName(ws, id),
+      preset: false,
+      scopes: [...r.scopes],
+      members: count(id),
+    }));
     return [...presets, ...custom];
   }
 
@@ -5086,9 +10321,14 @@ export class Engine {
     const custom = ws.state.roles.get(role);
     if (!custom) return role;
     try {
-      return f.openRoleNameBox(ws.allKeys(this.me()), ws.id, wire.fromHex(role), custom.nameBox);
+      return f.openRoleNameBox(
+        ws.allKeys(this.me()),
+        ws.id,
+        wire.fromHex(role),
+        custom.nameBox
+      );
     } catch {
-      return "Custom role";
+      return 'Custom role';
     }
   }
 
@@ -5098,63 +10338,132 @@ export class Engine {
     const secret = f.random(16);
     const inviteId = f.newId();
     await this.postControl(ws, () => ({
-      type: "invite",
-      fields: { invite_id: inviteId, role, expires: Date.now() + INVITE_DAYS * 86400000, invite_pk: signKeys(wire.inviteSeed(secret)).publicKey },
+      type: 'invite',
+      fields: {
+        invite_id: inviteId,
+        role,
+        expires: Date.now() + INVITE_DAYS * 86400000,
+        invite_pk: signKeys(wire.inviteSeed(secret)).publicKey,
+      },
     }));
-    return f.inviteLink(this.origin, { workspaceId: ws.id, inviteId, secret, createHash: ws.state.createHash! });
+    return f.inviteLink(this.origin, {
+      workspaceId: ws.id,
+      inviteId,
+      secret,
+      createHash: ws.state.createHash!,
+    });
   }
 
   // Its link stops working, and a request waiting through it is turned away. No D6 check: it only takes access away.
   async cancelInvite(hex: string, inviteId: string): Promise<void> {
     const ws = await this.ws(hex);
-    await this.postControl(ws, () => (ws.state.invites.get(inviteId)?.used === false ? { type: "cancel-invite", fields: { invite_id: wire.fromHex(inviteId) } } : null));
+    await this.postControl(ws, () =>
+      ws.state.invites.get(inviteId)?.used === false
+        ? {type: 'cancel-invite', fields: {invite_id: wire.fromHex(inviteId)}}
+        : null
+    );
   }
 
   // The invitee checks the workspace before asking to join: its control entries start from the `create` named in the
   // link and form a valid chain containing this unused invite (protocol.md, Inviting someone).
-  async checkInvite(link: string): Promise<{ workspaceId: string; kind: string; role: string; roleName: string }> {
+  async checkInvite(link: string): Promise<{
+    workspaceId: string;
+    kind: string;
+    role: string;
+    roleName: string;
+  }> {
     const l = f.parseInviteLink(link);
-    const { entries } = await this.get(`workspaces/${uuid(l.workspaceId)}/invites/${uuid(l.inviteId)}/chain`);
+    const {entries} = await this.get(
+      `workspaces/${uuid(l.workspaceId)}/invites/${uuid(l.inviteId)}/chain`
+    );
     let state = rules.emptyState();
     for (const e of entries) {
       try {
-        state = rules.applyControl(state, wire.b64d(e.body), wire.b64d(e.signature), e.seq);
+        state = rules.applyControl(
+          state,
+          wire.b64d(e.body),
+          wire.b64d(e.signature),
+          e.seq
+        );
       } catch {
-        throw new Error("can't verify this workspace; the server may have been tampered with");
+        throw new Error(
+          "can't verify this workspace; the server may have been tampered with"
+        );
       }
     }
-    if (!state.createHash || !wire.equal(state.createHash, l.createHash) || !wire.equal(state.workspaceId, l.workspaceId)) {
+    if (
+      !state.createHash ||
+      !wire.equal(state.createHash, l.createHash) ||
+      !wire.equal(state.workspaceId, l.workspaceId)
+    ) {
       throw new Error("this isn't the workspace the invite link was for");
     }
     const invite = state.invites.get(wire.hex(l.inviteId));
-    if (!invite || invite.used) throw new Refused("this invite was used or cancelled", "invite_unusable");
-    return { workspaceId: wire.hex(l.workspaceId), kind: state.kind, role: invite.role, roleName: state.roles.has(invite.role) ? "Custom role" : invite.role };
+    if (!invite || invite.used)
+      throw new Refused('this invite was used or cancelled', 'invite_unusable');
+    return {
+      workspaceId: wire.hex(l.workspaceId),
+      kind: state.kind,
+      role: invite.role,
+      roleName: state.roles.has(invite.role) ? 'Custom role' : invite.role,
+    };
   }
 
   async requestJoin(link: string): Promise<void> {
     await this.checkInvite(link);
     const l = f.parseInviteLink(link);
     const me = this.me();
-    const proof = sodium.crypto_sign_detached(wire.joinSigningInput(l.workspaceId, l.inviteId, me.userId, me.identityPk, me.exchangePk), signKeys(wire.inviteSeed(l.secret)).privateKey);
-    await this.post(`workspaces/${uuid(l.workspaceId)}/invites/${uuid(l.inviteId)}/request`, { proof: wire.b64e(proof) });
-    this.db.exec({ sql: "insert or replace into joining values (?, ?, ?, ?)", bind: [l.workspaceId, l.inviteId, l.createHash, Date.now()] });
+    const proof = sodium.crypto_sign_detached(
+      wire.joinSigningInput(
+        l.workspaceId,
+        l.inviteId,
+        me.userId,
+        me.identityPk,
+        me.exchangePk
+      ),
+      signKeys(wire.inviteSeed(l.secret)).privateKey
+    );
+    await this.post(
+      `workspaces/${uuid(l.workspaceId)}/invites/${uuid(l.inviteId)}/request`,
+      {proof: wire.b64e(proof)}
+    );
+    this.db.exec({
+      sql: 'insert or replace into joining values (?, ?, ?, ?)',
+      bind: [l.workspaceId, l.inviteId, l.createHash, Date.now()],
+    });
   }
 
   // Forget a request to join, e.g. after its invite was cancelled: only being let in clears one otherwise.
   forgetJoin(hex: string): void {
-    this.db.exec({ sql: "delete from joining where workspace_id = ?", bind: [wire.fromHex(hex)] });
+    this.db.exec({
+      sql: 'delete from joining where workspace_id = ?',
+      bind: [wire.fromHex(hex)],
+    });
   }
 
   // Requests still waiting to be let in ("Waiting to be let in"). Admitted ones become workspaces on the next sync.
   async waitingToJoin(): Promise<Json[]> {
     const out = [];
-    for (const r of this.db.selectObjects("select * from joining")) {
+    for (const r of this.db.selectObjects('select * from joining')) {
       const ws = r.workspace_id as Bytes;
-      const s = await this.get(`workspaces/${uuid(ws)}/invites/${uuid(r.invite_id as Bytes)}/request`).catch(() => null);
-      if (s?.status === "admitted") await this.syncAll();
+      const s = await this.get(
+        `workspaces/${uuid(ws)}/invites/${uuid(r.invite_id as Bytes)}/request`
+      ).catch(() => null);
+      if (s?.status === 'admitted') await this.syncAll();
       else {
-        if (s?.status === "void") this.notify(`cancelled:${wire.hex(ws)}:${wire.hex(r.invite_id as Bytes)}`, "cancelled", ws, Date.now());
-        out.push({ workspaceId: wire.hex(ws), requestedAt: r.requested_at, validUntil: s?.valid_until ?? null, cancelled: s?.status === "void" });
+        if (s?.status === 'void')
+          this.notify(
+            `cancelled:${wire.hex(ws)}:${wire.hex(r.invite_id as Bytes)}`,
+            'cancelled',
+            ws,
+            Date.now()
+          );
+        out.push({
+          workspaceId: wire.hex(ws),
+          requestedAt: r.requested_at,
+          validUntil: s?.valid_until ?? null,
+          cancelled: s?.status === 'void',
+        });
       }
     }
     return out;
@@ -5162,7 +10471,9 @@ export class Engine {
 
   // D9: an earner's device admits valid join requests without asking. The proof shows the keys came from the link.
   private async admitWaiting(ws: Workspace): Promise<void> {
-    const { requests } = await this.get(`workspaces/${uuid(ws.id)}/join-requests`);
+    const {requests} = await this.get(
+      `workspaces/${uuid(ws.id)}/join-requests`
+    );
     for (const r of requests) {
       const inviteId = f.uuidBytes(r.invite_id);
       const member = f.uuidBytes(r.user_id);
@@ -5174,15 +10485,40 @@ export class Engine {
       await this.postControl(ws, () => {
         const invite = ws.state.invites.get(wire.hex(inviteId));
         if (!invite || !inviteOpen(invite)) return null;
-        if (!wire.verify(invite.invitePk, wire.joinSigningInput(ws.id, inviteId, member, identityPk, joinerExchangePk), proof)) return null; // not from the link
+        if (
+          !wire.verify(
+            invite.invitePk,
+            wire.joinSigningInput(
+              ws.id,
+              inviteId,
+              member,
+              identityPk,
+              joinerExchangePk
+            ),
+            proof
+          )
+        )
+          return null; // not from the link
         return {
-          type: "join",
-          fields: { invite_id: inviteId, member, identity_pk: identityPk, exchange_pk: joinerExchangePk, proof },
-          wrapped: [...ws.allKeys(this.me())].map(([epoch, key]) => wrapKey(epoch, member, key, joinerExchangePk)),
+          type: 'join',
+          fields: {
+            invite_id: inviteId,
+            member,
+            identity_pk: identityPk,
+            exchange_pk: joinerExchangePk,
+            proof,
+          },
+          wrapped: [...ws.allKeys(this.me())].map(([epoch, key]) =>
+            wrapKey(epoch, member, key, joinerExchangePk)
+          ),
         };
-      }).catch((e) => {
+      }).catch(e => {
         // One the rules or the server refuse (say, someone already in) is skipped; the others can still be let in.
-        if (!(e instanceof rules.Invalid) && !(e instanceof ApiError && e.code === "entry_rejected")) throw e;
+        if (
+          !(e instanceof rules.Invalid) &&
+          !(e instanceof ApiError && e.code === 'entry_rejected')
+        )
+          throw e;
       });
     }
   }
@@ -5191,38 +10527,82 @@ export class Engine {
   // someone who asked in time is waiting.
   async openInvites(hex: string): Promise<Json[]> {
     const ws = await this.open(hex);
-    const open = rules.isEarner(ws.state, this.userHex) ? [...ws.state.invites].filter(([, i]) => inviteOpen(i)) : [];
+    const open = rules.isEarner(ws.state, this.userHex)
+      ? [...ws.state.invites].filter(([, i]) => inviteOpen(i))
+      : [];
     if (!open.length) return [];
     const made = new Map<string, Json>(); // who signed each invite's entry, and when
-    for (const r of ws.db.selectObjects("select body from control")) {
+    for (const r of ws.db.selectObjects('select body from control')) {
       const b = wire.decode(r.body as Bytes);
-      if (b.type === "invite") made.set(wire.hex(b.invite_id as Bytes), { by: wire.hex(b.signer as Bytes), at: b.time });
+      if (b.type === 'invite')
+        made.set(wire.hex(b.invite_id as Bytes), {
+          by: wire.hex(b.signer as Bytes),
+          at: b.time,
+        });
     }
-    const requests = await this.get(`workspaces/${uuid(ws.id)}/join-requests`).then((r) => r.requests, () => []); // offline: none shown
-    const waiting = new Set<string>(requests.map((r: Json) => wire.hex(f.uuidBytes(r.invite_id))));
+    const requests = await this.get(
+      `workspaces/${uuid(ws.id)}/join-requests`
+    ).then(
+      r => r.requests,
+      () => []
+    ); // offline: none shown
+    const waiting = new Set<string>(
+      requests.map((r: Json) => wire.hex(f.uuidBytes(r.invite_id)))
+    );
     return open
       .filter(([id, i]) => Date.now() <= i.expires || waiting.has(id))
-      .map(([id, i]) => ({ id, role: i.role, roleName: this.roleName(ws, i.role), by: made.get(id)?.by ?? null, madeAt: made.get(id)?.at ?? null, expires: i.expires, waiting: waiting.has(id) }));
+      .map(([id, i]) => ({
+        id,
+        role: i.role,
+        roleName: this.roleName(ws, i.role),
+        by: made.get(id)?.by ?? null,
+        madeAt: made.get(id)?.at ?? null,
+        expires: i.expires,
+        waiting: waiting.has(id),
+      }));
   }
 
   async setRole(hex: string, userId: string, role: string): Promise<void> {
     const ws = await this.ws(hex);
-    await this.postControl(ws, () => ({ type: "role", fields: { member: wire.fromHex(userId), role } }));
+    await this.postControl(ws, () => ({
+      type: 'role',
+      fields: {member: wire.fromHex(userId), role},
+    }));
   }
 
-  async defineRole(hex: string, name: string, scopes: string[]): Promise<string> {
+  async defineRole(
+    hex: string,
+    name: string,
+    scopes: string[]
+  ): Promise<string> {
     const ws = await this.ws(hex);
     const roleId = f.newId();
     await this.postControl(ws, () => {
       const epoch = ws.state.epoch;
-      return { type: "define-role", fields: { role_id: roleId, scopes, name_box: f.roleNameBox(ws.key(epoch, this.me())!, epoch, ws.id, roleId, name) } };
+      return {
+        type: 'define-role',
+        fields: {
+          role_id: roleId,
+          scopes,
+          name_box: f.roleNameBox(
+            ws.key(epoch, this.me())!,
+            epoch,
+            ws.id,
+            roleId,
+            name
+          ),
+        },
+      };
     });
     return wire.hex(roleId);
   }
 
   async removeMember(hex: string, userId: string): Promise<void> {
     const ws = await this.ws(hex);
-    await this.postControl(ws, () => ({ type: "remove", fields: { member: wire.fromHex(userId) } }));
+    await this.postControl(ws, () => ({
+      type: 'remove',
+      fields: {member: wire.fromHex(userId)},
+    }));
     await this.rotate(hex, true);
   }
 
@@ -5230,7 +10610,9 @@ export class Engine {
     const ws = await this.ws(hex);
     await this.pull(ws); // the entry names the last control entry it saw, so catch up first
     await this.copyMoves(ws); // every copy of what it recorded with your accounts, before you lose sight of it
-    await this.post(`workspaces/${uuid(ws.id)}/log`, { entries: [ws.control(this.me(), "leave", {})] });
+    await this.post(`workspaces/${uuid(ws.id)}/log`, {
+      entries: [ws.control(this.me(), 'leave', {})],
+    });
     this.dropWorkspace(hex);
   }
 
@@ -5242,19 +10624,46 @@ export class Engine {
     await this.postControl(ws, () => {
       if (ifDue && !ws.state.rotationDue) return null;
       const epoch = ws.state.epoch + 1;
-      const wrapped = [...ws.state.members].filter(([, m]) => m.active).map(([id, m]) => wrapKey(epoch, wire.fromHex(id), key, m.exchangePk));
-      return { type: "rotate", fields: { epoch, key_commitment: wire.keyCommitment(ws.id, epoch, key) }, wrapped };
+      const wrapped = [...ws.state.members]
+        .filter(([, m]) => m.active)
+        .map(([id, m]) => wrapKey(epoch, wire.fromHex(id), key, m.exchangePk));
+      return {
+        type: 'rotate',
+        fields: {epoch, key_commitment: wire.keyCommitment(ws.id, epoch, key)},
+        wrapped,
+      };
     });
   }
 
   workspaceProblems(hex: string): Json {
     const ws = this.workspaces.get(hex);
-    const snapshots = this.db.selectObjects("select kind, seq, data, at from snapshot_notes where workspace_id = ? order by at", [wire.fromHex(hex)]).map((r) => {
-      const d = JSON.parse(r.data as string) as Json;
-      const member = d.by && ws ? (ws.entity("profile", wire.fromHex(d.by))?.fields.name as string | undefined) : undefined;
-      return { kind: r.kind, seq: d.seq ?? r.seq, at: r.at, why: d.why ?? null, size: d.size ?? null, maker: d.name ? (member ? `${member}'s ${d.name}` : d.name) : null };
-    });
-    return { status: this.workspaceStatus(hex), serverProblems: ws?.serverProblems() ?? [], snapshots };
+    const snapshots = this.db
+      .selectObjects(
+        'select kind, seq, data, at from snapshot_notes where workspace_id = ? order by at',
+        [wire.fromHex(hex)]
+      )
+      .map(r => {
+        const d = JSON.parse(r.data as string) as Json;
+        const member =
+          d.by && ws
+            ? (ws.entity('profile', wire.fromHex(d.by))?.fields.name as
+                | string
+                | undefined)
+            : undefined;
+        return {
+          kind: r.kind,
+          seq: d.seq ?? r.seq,
+          at: r.at,
+          why: d.why ?? null,
+          size: d.size ?? null,
+          maker: d.name ? (member ? `${member}'s ${d.name}` : d.name) : null,
+        };
+      });
+    return {
+      status: this.workspaceStatus(hex),
+      serverProblems: ws?.serverProblems() ?? [],
+      snapshots,
+    };
   }
 
   entity(hex: string, type: string, id: string): Json | null {
@@ -5267,22 +10676,50 @@ export class Engine {
   async live(signal: AbortSignal): Promise<void> {
     await this.call(() =>
       this.api.events(signal, (event, data) => {
-        if (event !== "seq") return;
+        if (event !== 'seq') return;
         const hex = wire.hex(f.uuidBytes(data.workspace_id));
         const ws = this.workspaces.get(hex);
-        if (!this.db.selectValue("select 1 from workspaces where id = ?", [wire.fromHex(hex)])) void this.syncAll().catch(() => {}); // new to this device
-        else if (!ws || data.last_seq > ws.appliedSeq) void this.syncIfBehind(hex, data.last_seq).catch(() => {});
-      }),
+        if (
+          !this.db.selectValue('select 1 from workspaces where id = ?', [
+            wire.fromHex(hex),
+          ])
+        )
+          void this.syncAll().catch(() => {}); // new to this device
+        else if (!ws || data.last_seq > ws.appliedSeq)
+          void this.syncIfBehind(hex, data.last_seq).catch(() => {});
+      })
     );
   }
 }
 
-const OFFLINE = ["spend", "refund"];
-const DEBT_TYPES = ["debt", "settle"]; // version 16
+const OFFLINE = ['spend', 'refund'];
+const DEBT_TYPES = ['debt', 'settle']; // version 16
 // A history leaves out what nobody typed: decimals, the import it came from, a head's first month, a join.
-const HISTORY_SKIP = ["minor", "import", "join", "household", "entry", "recorded_by", "batch", "transfer", "rule", "rule_due", "tz", "follows"];
-const DEBT_PEOPLE = ["paid_by", "paid_for", "paid_to"];
-const HISTORY_AMOUNTS = ["amount", "amount_to", "amount_head", "amount_main", "principal", "target", "opening", "refill_to"];
+const HISTORY_SKIP = [
+  'minor',
+  'import',
+  'join',
+  'household',
+  'entry',
+  'recorded_by',
+  'batch',
+  'transfer',
+  'rule',
+  'rule_due',
+  'tz',
+  'follows',
+];
+const DEBT_PEOPLE = ['paid_by', 'paid_for', 'paid_to'];
+const HISTORY_AMOUNTS = [
+  'amount',
+  'amount_to',
+  'amount_head',
+  'amount_main',
+  'principal',
+  'target',
+  'opening',
+  'refill_to',
+];
 // What a draft or model holds for a head's money, without its note or answer.
 // A member's name in a pushed alert: cut at its first punctuation and quoted, so it can't pass for the app's own words (review A.15).
 const CHECK_EVERY_MS = 30 * 86_400_000; // earners' devices check each workspace once a month (6b)
@@ -5292,13 +10729,25 @@ const CHECK_EVERY_MS = 30 * 86_400_000; // earners' devices check each workspace
 function digest(db: Db): string {
   const h = sodium.crypto_generichash_init(null, 32);
   const te = new TextEncoder();
-  const tables: [string, string][] = [["control", "seq"], ["changes", "seq"], ["entities", "entity_type, entity_id"], ["fields", "entity_type, entity_id, field"], ["device_seqs", "device_id"]];
+  const tables: [string, string][] = [
+    ['control', 'seq'],
+    ['changes', 'seq'],
+    ['entities', 'entity_type, entity_id'],
+    ['fields', 'entity_type, entity_id, field'],
+    ['device_seqs', 'device_id'],
+  ];
   for (const [t, order] of tables) {
     sodium.crypto_generichash_update(h, te.encode(`${t}\n`));
     db.exec({
       sql: `select * from ${t} order by ${order}`,
-      rowMode: "array",
-      callback: (row: unknown) => void sodium.crypto_generichash_update(h, te.encode(`${JSON.stringify((row as unknown[]).map((v) => (v instanceof Uint8Array ? wire.hex(v) : v)))}\n`)),
+      rowMode: 'array',
+      callback: (row: unknown) =>
+        void sodium.crypto_generichash_update(
+          h,
+          te.encode(
+            `${JSON.stringify((row as unknown[]).map(v => (v instanceof Uint8Array ? wire.hex(v) : v)))}\n`
+          )
+        ),
     });
   }
   return wire.hex(sodium.crypto_generichash_final(h, 32));
@@ -5306,65 +10755,174 @@ function digest(db: Db): string {
 
 // The device a snapshot names, as hex; zeros for one the server garbled, so it never breaks a sync.
 const snapshotDevice = (latest: snap.Latest): string => {
-  const id = String(latest.device_id ?? "").replaceAll("-", "").toLowerCase();
-  return /^[0-9a-f]{32}$/.test(id) ? id : "00".repeat(16);
+  const id = String(latest.device_id ?? '')
+    .replaceAll('-', '')
+    .toLowerCase();
+  return /^[0-9a-f]{32}$/.test(id) ? id : '00'.repeat(16);
 };
 const alertName = (name: unknown): string => {
-  const cut = typeof name === "string" ? name.split(/[\p{P}\p{S}]/u)[0].trim().slice(0, 30) : "";
-  return cut ? `“${cut}”` : "A member";
+  const cut =
+    typeof name === 'string'
+      ? name
+          .split(/[\p{P}\p{S}]/u)[0]
+          .trim()
+          .slice(0, 30)
+      : '';
+  return cut ? `“${cut}”` : 'A member';
 };
 // A spend's, refund's or transfer's amount in the main currency, or 0 when nothing says it: the one rule (review A.10).
 // A transfer's is the from side's.
-const entryInMain = (type: string, x: wire.Fields, cur: string, main: string | null, other?: string): number => {
+const entryInMain = (
+  type: string,
+  x: wire.Fields,
+  cur: string,
+  main: string | null,
+  other?: string
+): number => {
   if (!main) return 0;
   if (cur === main) return x.amount as number;
-  if (type === "transfer") return other === main ? ((x.amount_to as number) || (x.amount as number)) : ((x.amount_main as number) ?? 0);
-  return (x.amount_main as number) || (other === main ? ((x.amount_head as number) ?? 0) : 0);
+  if (type === 'transfer')
+    return other === main
+      ? (x.amount_to as number) || (x.amount as number)
+      : ((x.amount_main as number) ?? 0);
+  return (
+    (x.amount_main as number) ||
+    (other === main ? ((x.amount_head as number) ?? 0) : 0)
+  );
 };
 // A head's stop in a draft, if it has one (version 21).
-const stopOf = (p: wire.Fields): wire.Fields | null => ((p.stop as wire.Fields | undefined)?.how ? (p.stop as wire.Fields) : null);
+const stopOf = (p: wire.Fields): wire.Fields | null =>
+  (p.stop as wire.Fields | undefined)?.how ? (p.stop as wire.Fields) : null;
 // Whether a draft changes a head: its plan, an answer to a question, or a stop (review A.2).
-const headChanged = (was: wire.Fields, plan: wire.Fields, own: wire.Fields, wasStop: wire.Fields | null): boolean =>
-  !samePlan(was, plan) || !!(own.answer as wire.Fields | undefined)?.choice || !wire.same(stopOf(own) as wire.Value, wasStop as wire.Value);
+const headChanged = (
+  was: wire.Fields,
+  plan: wire.Fields,
+  own: wire.Fields,
+  wasStop: wire.Fields | null
+): boolean =>
+  !samePlan(was, plan) ||
+  !!(own.answer as wire.Fields | undefined)?.choice ||
+  !wire.same(stopOf(own) as wire.Value, wasStop as wire.Value);
 // Expected income and the ratio a draft is compared with: what's live for its month, or another draft's where it has them.
-const draftTotals = (w: wire.Fields, month: string, day: Day, other: wire.Fields | null): { expected: wire.Value | null; ratio: wire.Value | undefined } => {
-  const live = { expected: (((w.expected ?? []) as wire.Fields[]).findLast((x) => (x.from as string) <= month)?.amount as number | undefined) ?? null, ratio: ((w.ratio ?? []) as wire.Fields[]).findLast((x) => (x.from as string) < nextStart(month, day))?.shares };
-  return { expected: other?.expected || live.expected, ratio: (other?.ratio as wire.Fields[] | undefined)?.length ? other!.ratio : live.ratio };
+const draftTotals = (
+  w: wire.Fields,
+  month: string,
+  day: Day,
+  other: wire.Fields | null
+): {expected: wire.Value | null; ratio: wire.Value | undefined} => {
+  const live = {
+    expected:
+      (((w.expected ?? []) as wire.Fields[]).findLast(
+        x => (x.from as string) <= month
+      )?.amount as number | undefined) ?? null,
+    ratio: ((w.ratio ?? []) as wire.Fields[]).findLast(
+      x => (x.from as string) < nextStart(month, day)
+    )?.shares,
+  };
+  return {
+    expected: other?.expected || live.expected,
+    ratio: (other?.ratio as wire.Fields[] | undefined)?.length
+      ? other!.ratio
+      : live.ratio,
+  };
 };
-const planOnly = (p: wire.Fields): wire.Fields => Object.fromEntries(PLAN_KEYS.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]));
+const planOnly = (p: wire.Fields): wire.Fields =>
+  Object.fromEntries(
+    PLAN_KEYS.filter(k => p[k] !== undefined).map(k => [k, p[k]])
+  );
 // Who has it all while a household has no ratio: its first member (home.ts, partsFor).
-const firstMember = (ws: Workspace): string | null => [...ws.state.members.keys()][0] ?? null;
+const firstMember = (ws: Workspace): string | null =>
+  [...ws.state.members.keys()][0] ?? null;
 
 // Ids in entries' fields: hex from the screens, bytes in the log.
-const ID_FIELDS = ["from", "to", "account", "whose", "head", "group", "loan", "import"];
+const ID_FIELDS = [
+  'from',
+  'to',
+  'account',
+  'whose',
+  'head',
+  'group',
+  'loan',
+  'import',
+];
 const SEND_MAX = 500;
 // Refusals that can pass once this device has read the log again: a device change, or its own changes (review A.17).
-const AFTER_PULL = ["device_not_current", "device_seq_gap"];
-type HomeIncome = { expected: { from: string; amount: number }[]; came: { date: string; n: number }[] };
-const sharesIn = (x: wire.Fields[]) => x.map((s) => ({ member: wire.fromHex(s.member as string), part: s.part }));
-const sharesOut = (x: wire.Fields[]) => x.map((s) => ({ member: wire.hex(s.member as Bytes), part: s.part }));
+const AFTER_PULL = ['device_not_current', 'device_seq_gap'];
+type HomeIncome = {
+  expected: {from: string; amount: number}[];
+  came: {date: string; n: number}[];
+};
+const sharesIn = (x: wire.Fields[]) =>
+  x.map(s => ({member: wire.fromHex(s.member as string), part: s.part}));
+const sharesOut = (x: wire.Fields[]) =>
+  x.map(s => ({member: wire.hex(s.member as Bytes), part: s.part}));
 // A head's from is the day it was added, not a move's head.
-const headIn = ({ from, ...h }: wire.Fields): wire.Fields => ({ ...idsIn(h), ...(from === undefined ? {} : { from }), ...(h.shares ? { shares: sharesIn(h.shares as wire.Fields[]) } : {}) });
-const headOut = (h: wire.Fields): Json => ({
-  ...idsOut(h), ...(h.shares ? { shares: sharesOut(h.shares as wire.Fields[]) } : {}),
-  ...(h.reshared ? { reshared: (h.reshared as wire.Fields[]).map((r) => ({ from: r.from, shares: sharesOut(r.shares as wire.Fields[]) })) } : {}),
+const headIn = ({from, ...h}: wire.Fields): wire.Fields => ({
+  ...idsIn(h),
+  ...(from === undefined ? {} : {from}),
+  ...(h.shares ? {shares: sharesIn(h.shares as wire.Fields[])} : {}),
 });
-const REMIND_AT = "09:00"; // until a time is picked in Settings (10b)
+const headOut = (h: wire.Fields): Json => ({
+  ...idsOut(h),
+  ...(h.shares ? {shares: sharesOut(h.shares as wire.Fields[])} : {}),
+  ...(h.reshared
+    ? {
+        reshared: (h.reshared as wire.Fields[]).map(r => ({
+          from: r.from,
+          shares: sharesOut(r.shares as wire.Fields[]),
+        })),
+      }
+    : {}),
+});
+const REMIND_AT = '09:00'; // until a time is picked in Settings (10b)
 // A day and "HH:MM" as a time, in this device's time zone (7a).
-const localTime = (day: string, hm: string): number => new Date(+day.slice(0, 4), +day.slice(5, 7) - 1, +day.slice(8, 10), +hm.slice(0, 2), +hm.slice(3, 5)).getTime();
-const addDays = (day: string, n: number): string => new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
-const zone = (): string => Intl.DateTimeFormat().resolvedOptions().timeZone || "UTC";
-const alertId = (change: Bytes, to: Bytes): string => uuid(sodium.crypto_generichash(16, wire.concat(change, to), null));
-const idsIn = (x: wire.Fields): wire.Fields => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, ID_FIELDS.includes(k) ? wire.fromHex(v as string) : v]));
+const localTime = (day: string, hm: string): number =>
+  new Date(
+    +day.slice(0, 4),
+    +day.slice(5, 7) - 1,
+    +day.slice(8, 10),
+    +hm.slice(0, 2),
+    +hm.slice(3, 5)
+  ).getTime();
+const addDays = (day: string, n: number): string =>
+  new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+const zone = (): string =>
+  Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+const alertId = (change: Bytes, to: Bytes): string =>
+  uuid(sodium.crypto_generichash(16, wire.concat(change, to), null));
+const idsIn = (x: wire.Fields): wire.Fields =>
+  Object.fromEntries(
+    Object.entries(x).map(([k, v]) => [
+      k,
+      ID_FIELDS.includes(k) ? wire.fromHex(v as string) : v,
+    ])
+  );
 // For JSON: bytes as hex, all the way down.
-const jsonOut = (v: unknown): any => (v instanceof Uint8Array ? wire.hex(v) : Array.isArray(v) ? v.map(jsonOut)
-  : v && typeof v === "object" ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, jsonOut(x)])) : v);
-const idsOut = (x: wire.Fields): Json => Object.fromEntries(Object.entries(x).map(([k, v]) => [k, v instanceof Uint8Array ? wire.hex(v) : v]));
+const jsonOut = (v: unknown): any =>
+  v instanceof Uint8Array
+    ? wire.hex(v)
+    : Array.isArray(v)
+      ? v.map(jsonOut)
+      : v && typeof v === 'object'
+        ? Object.fromEntries(Object.entries(v).map(([k, x]) => [k, jsonOut(x)]))
+        : v;
+const idsOut = (x: wire.Fields): Json =>
+  Object.fromEntries(
+    Object.entries(x).map(([k, v]) => [
+      k,
+      v instanceof Uint8Array ? wire.hex(v) : v,
+    ])
+  );
 function entryType(type: string): string {
-  if (!ENTRY_TYPES.includes(type)) throw new Error("not an entry");
+  if (!ENTRY_TYPES.includes(type)) throw new Error('not an entry');
   return type;
 }
 
 // Whether the workspace was exported since a day (and up to another): the reminder, Backups and the sticker (review C.2.7).
-const exportedSince = (ws: Workspace, start: string, until = "9999"): boolean =>
-  ws.entities("export").some((x) => (x.fields.day as string) >= start && (x.fields.day as string) <= until);
+const exportedSince = (ws: Workspace, start: string, until = '9999'): boolean =>
+  ws
+    .entities('export')
+    .some(
+      x =>
+        (x.fields.day as string) >= start && (x.fields.day as string) <= until
+    );
