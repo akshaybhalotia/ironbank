@@ -50,14 +50,33 @@ export function signedOut(app: App): TemplateResult {
 
 // --- the landing page ------------------------------------------------------------------------------------------
 
+// What the app does, by what people come to do; and why it's safe to keep money there.
+const FEATURES: [icon: string, title: string, text: string][] = [
+  ["tab-budget", "Plan the month", "Budget heads that are monthly, yearly, every few years or saving towards a target, each given its share as the month starts. Plan next month in a draft, see the year ahead, and try what-ifs before anything changes."],
+  ["tab-log", "Log it as it happens", "Spends, refunds, transfers and income in a few taps, or from the command palette (⌘K or Ctrl K). Entries that repeat post by themselves or wait for your yes. Import a bank's CSV: it's read on your device, never uploaded."],
+  ["cash", "Share it with your household", "Each member's share of the household's budget lands in their own books. Record what one paid for another and see who owes whom. Roles decide who adds, plans or only looks, and every change keeps its history, ready to restore."],
+  ["tab-books", "Every account, in any currency", "Bank accounts, cards and loans. Cards know their statement and due days; loans work out each EMI's principal and interest. Reconcile against a statement and see how far apart you are, with the likely cause."],
+  ["tab-analytics", "See where it went", "Every budget head month by month, pivots by tag, account or person, and saved views to come back to. On a laptop, an SQL console for your own questions. Small stickers when you keep to the month's pace."],
+  ["bell", "Reminders that keep quiet", "An alert on the day an entry waits for your yes, the day before one posts by itself, and before an EMI falls due. Alerts never name anyone or say an amount: the server can't read them."],
+];
+const PROMISES: [title: string, text: string][] = [
+  ["Only your devices can read it", "Spends, budgets and notes are locked on your phone or laptop. This server keeps them but can't open them."],
+  ["Works offline", "Log a spend with no signal. It syncs when you're back online."],
+  ["No reset that opens your data", "Sign in with a password or a passkey, and add a device by approving it from one you have. A recovery code gets you back in; nobody else can."],
+  ["Take it all with you", "Export a workspace as CSV files, as JSON with its history, or as a database for any SQL tool, all made on your device."],
+  ["Check what's running", "Each release is built reproducibly and signed. Before moving to an update, the app checks it's a published release."],
+  ["Free and open source", "Anyone can read the code, or run a copy on their own server."],
+];
+
 function landing(app: App): TemplateResult {
+  const join = app.setup.signups_open ? html`<a class="pill" href="/signup">Create an account</a>` : nothing;
   return html`<div class="solo wide">
     ${top(html`<a class="link top-link" href="/signin">Sign in</a>`)}
     <div class="hero">
       <div>
         <h1>A money diary for your household</h1>
-        <p class="lede">Plan each month's money into budget heads, log spends as they happen, and see who owes whom. It's encrypted on your own devices before it reaches this server.</p>
-        ${app.setup.signups_open ? html`<div class="actions"><a class="pill" href="/signup">Create an account</a></div>` : nothing}
+        <p class="lede">Plan each month's money into budget heads, log spends as they happen, share a budget with the people you live with, and see who owes whom. It's encrypted on your own devices before it reaches this server.</p>
+        ${join === nothing ? nothing : html`<div class="actions">${join}</div>`}
       </div>
       <div class="sample" aria-hidden="true">
         <p class="day">Today, 7 Dec</p>
@@ -67,11 +86,15 @@ function landing(app: App): TemplateResult {
         <span class="stamp">Balanced<small>7 Dec 2026</small></span>
       </div>
     </div>
-    <div class="points">
-      <div><h2>Only your devices can read it</h2><p>Spends, budgets and notes are locked on your phone or laptop. This server keeps them but can't open them.</p></div>
-      <div><h2>Works offline</h2><p>Log a spend with no signal. It syncs when you're back online.</p></div>
-      <div><h2>Free and open source</h2><p>Anyone can read the code, or run a copy on their own server.</p></div>
-    </div>
+    <section class="features" aria-labelledby="what-it-does">
+      <h2 class="section" id="what-it-does">What it does</h2>
+      <div class="grid">${FEATURES.map(([icon, title, text]) => html`<div class="feature"><span class="ico"><ib-icon name=${icon}></ib-icon></span><h3>${title}</h3><p>${text}</p></div>`)}</div>
+    </section>
+    <section class="points" aria-labelledby="yours">
+      <h2 class="section" id="yours">Yours, and only yours</h2>
+      <div class="grid">${PROMISES.map(([title, text]) => html`<div><h3>${title}</h3><p>${text}</p></div>`)}</div>
+    </section>
+    <div class="actions closing">${app.setup.signups_open ? html`<a class="pill" href="/signup">Start your money diary</a>` : nothing}<a class="pill ${app.setup.signups_open ? "quiet" : ""}" href="/signin">I already have an account</a></div>
     <p class="foot">This copy of ironbank runs on ${location.host}, set up by whoever owns that address. <a class="link" href="https://github.com/akshaybhalotia/ironbank">About ironbank</a></p>
   </div>`;
 }
