@@ -4,7 +4,11 @@ import * as esbuild from 'esbuild';
 import {cp, mkdir, readFile, readdir, rm} from 'node:fs/promises';
 
 const out = 'dist/assets/device';
-const tests = (await readdir('test')).filter(f => f.endsWith('.test.ts'));
+// The doc comment check is a Node tool for this repository, not app code: it stays off the phone.
+const NODE_ONLY = ['check_docs.test.ts'];
+const tests = (await readdir('test')).filter(
+  f => f.endsWith('.test.ts') && !NODE_ONLY.includes(f)
+);
 const checks = (await readdir('device')).filter(
   f => f.endsWith('.ts') && !['build.ts'].includes(f)
 );
@@ -40,16 +44,25 @@ export function readFileSync(url) { const p = String(url); const k = Object.keys
     // A browser's fetch can't send a Cookie header or show Set-Cookie: each test device's jar goes through the relay.
     b.onLoad({filter: /test[\\/]helpers\.ts$/}, async a => {
       let s = await readFile(a.path, 'utf8');
+      // Whitespace in `from` matches any whitespace, or none, so the formatter can rewrap helpers.ts.
       const swap = (from: string, to: string) => {
-        if (s.split(from).length !== 2)
+        const pattern = new RegExp(
+          from
+            .replace(/\s+/g, '')
+            .split('')
+            .map(c => c.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'))
+            .join('\\s*'),
+          'g'
+        );
+        if ((s.match(pattern) ?? []).length !== 1)
           throw new Error(
             `device/build.ts: test/helpers.ts changed, update the swap for: ${from}`
           );
-        s = s.replace(from, to);
+        s = s.replace(pattern, to);
       };
       swap(
-        'const res = await fetch(url, { ...init, headers }).catch(() => fetch(url, { ...init, headers }));',
-        'const res = await (globalThis as any).__relayFetch(url, { ...init, headers });'
+        'const res = await fetch(url, {...init, headers}).catch(() => fetch(url, {...init, headers}));',
+        'const res = await (globalThis as any).__relayFetch(url, {...init, headers});'
       );
       swap('res.headers.getSetCookie()', '(res as any).setCookies');
       return {contents: s, loader: 'ts'};
