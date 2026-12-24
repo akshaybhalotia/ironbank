@@ -9,13 +9,15 @@ from workspaces.models import JoinRequest
 
 from .models import SigninReset
 
-# Long past their use: a device still waiting on a join request reads "not found" as "still waiting".
+# Long past their use: a device still waiting on a join request reads "not
+# found" as "still waiting".
 KEEP = timedelta(days=90)
 
 
 @shared_task
 def prune() -> dict:
-    """Run daily: delete join requests, sign-in reset links and sent reminders long finished, and expired sessions."""
+    """Run daily: delete join requests, sign-in reset links and sent reminders
+    long finished, and expired sessions."""
     cutoff = timezone.now() - KEEP
     counts = {
         "join_requests": JoinRequest.objects.filter(valid_until__lt=cutoff).delete()[0],

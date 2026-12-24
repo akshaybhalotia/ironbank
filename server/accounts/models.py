@@ -16,15 +16,17 @@ class UserManager(BaseUserManager):
 class User(AbstractBaseUser):
     """An ironbank account.
 
-    `password` holds an Argon2 hash of the sign-in half of the stretched password (protocol.md), never the password.
-    Everything that unlocks data is stored only as ciphertext the server can't open.
+    `password` holds an Argon2 hash of the sign-in half of the stretched
+    password (protocol.md), never the password. Everything that unlocks data is
+    stored only as ciphertext the server can't open.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)  # ty: ignore[incompatible-attribute-override]
     username = models.CharField(max_length=40, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
-    # How the device stretches the password (Argon2id); raised per user over time.
+    # How the device stretches the password (Argon2id); raised per user over
+    # time.
     kdf_salt = models.BinaryField(max_length=16)
     kdf_opslimit = models.PositiveIntegerField()
     kdf_memlimit = models.PositiveBigIntegerField()
@@ -34,8 +36,10 @@ class User(AbstractBaseUser):
     identity_pk = models.BinaryField(max_length=32)
     exchange_pk = models.BinaryField(max_length=32)
     notify_pk = models.BinaryField(max_length=32)
-    private_bundle = models.BinaryField()  # the user's private keys, encrypted with their master key
-    umk_by_password = models.BinaryField(null=True)  # master key locked by the password key
+    # the user's private keys, encrypted with their master key
+    private_bundle = models.BinaryField()
+    # master key locked by the password key
+    umk_by_password = models.BinaryField(null=True)
     umk_by_recovery = models.BinaryField()  # master key locked by the recovery key
 
     USERNAME_FIELD = "username"
@@ -43,10 +47,13 @@ class User(AbstractBaseUser):
 
 
 class Device(models.Model):
-    """A signed-in device. Its certificate lives in each workspace's log; this row is for sessions and pairing."""
+    """A signed-in device. Its certificate lives in each workspace's log; this
+    row is for sessions and pairing."""
 
     id = models.UUIDField(primary_key=True)  # chosen by the device
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="devices")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="devices"
+    )
     sign_pk = models.BinaryField(max_length=32)
     exchange_pk = models.BinaryField(max_length=32)
     name = models.CharField(max_length=60)
@@ -56,13 +63,16 @@ class Device(models.Model):
 
     @classmethod
     def revoked(cls, user, device_id) -> bool:
-        return cls.objects.filter(id=device_id, user=user, revoked_at__isnull=False).exists()
+        return cls.objects.filter(
+            id=device_id, user=user, revoked_at__isnull=False
+        ).exists()
 
 
 class ServerSettings(models.Model):
     """Settings the server admin changes from the console. One row."""
 
-    allow_signups = models.BooleanField(null=True)  # null: follow IRONBANK_ALLOW_SIGNUPS
+    # null: follow IRONBANK_ALLOW_SIGNUPS
+    allow_signups = models.BooleanField(null=True)
 
     @classmethod
     def signups_open(cls) -> bool:
@@ -73,18 +83,24 @@ class ServerSettings(models.Model):
 
 
 class ServerVersion(models.Model):
-    """Each version this server has run, and when it first started on it: its deployments, for /api/v1/status."""
+    """Each version this server has run, and when it first started on it: its
+    deployments, for /api/v1/status."""
 
     version = models.CharField(max_length=64)
     commit = models.CharField(max_length=40, blank=True)
     first_started = models.DateTimeField()
 
     class Meta:
-        constraints = [models.UniqueConstraint(fields=["version", "commit"], name="one_row_per_version")]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["version", "commit"], name="one_row_per_version"
+            )
+        ]
 
 
 class SigninReset(models.Model):
-    """A one-time sign-in reset link, made by the server admin from the console. Only its hash is stored."""
+    """A one-time sign-in reset link, made by the server admin from the
+    console. Only its hash is stored."""
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     token_hash = models.BinaryField(max_length=32, unique=True)
@@ -98,15 +114,20 @@ class SigninReset(models.Model):
 
 
 class Pairing(models.Model):
-    """Relay for approving a new device from an existing one (protocol.md, Adding a device). Opaque to the server."""
+    """Relay for approving a new device from an existing one (protocol.md,
+    Adding a device). Opaque to the server."""
 
     TTL = timedelta(minutes=10)
 
     id = models.UUIDField(primary_key=True)
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="pairings")
-    device = models.ForeignKey(Device, on_delete=models.CASCADE)  # the new, still-locked device
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="pairings"
+    )
+    # the new, still-locked device
+    device = models.ForeignKey(Device, on_delete=models.CASCADE)
     exchange_pk = models.BinaryField(max_length=32)
-    mac = models.BinaryField(max_length=32)  # over exchange_pk, keyed by the one-time secret the server never sees
+    # over exchange_pk, keyed by the one-time secret the server never sees
+    mac = models.BinaryField(max_length=32)
     sealed_umk = models.BinaryField(null=True)
     sealed_mac = models.BinaryField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -115,14 +136,20 @@ class Pairing(models.Model):
     def waiting(cls, user):
         """The user's new devices waiting for approval, oldest first."""
         return cls.objects.filter(
-            user=user, sealed_umk__isnull=True, created_at__gt=timezone.now() - cls.TTL, device__revoked_at__isnull=True
+            user=user,
+            sealed_umk__isnull=True,
+            created_at__gt=timezone.now() - cls.TTL,
+            device__revoked_at__isnull=True,
         ).order_by("created_at")
 
 
 class Passkey(models.Model):
-    """A WebAuthn credential. It signs the user in to the server; it doesn't unlock data (no PRF in v1)."""
+    """A WebAuthn credential. It signs the user in to the server; it doesn't
+    unlock data (no PRF in v1)."""
 
-    user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="passkeys")
+    user = models.ForeignKey(
+        settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="passkeys"
+    )
     credential_id = models.BinaryField(max_length=1024, unique=True)
     public_key = models.BinaryField()
     sign_count = models.PositiveBigIntegerField(default=0)

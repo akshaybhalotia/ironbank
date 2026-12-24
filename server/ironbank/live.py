@@ -1,7 +1,9 @@
-"""Live updates over Server-Sent Events: "workspace X now ends at seq N". Never content.
+"""Live updates over Server-Sent Events: "workspace X now ends at seq N". Never
+content.
 
-Appends publish through Valkey on a channel per member, so every web process (and the worker's releases) reaches
-the open devices of the workspace's members, and nobody else's. Without REDIS_URL (tests, a bare `manage.py` run)
+Appends publish through Valkey on a channel per member, so every web process
+(and the worker's releases) reaches the open devices of the workspace's
+members, and nobody else's. Without REDIS_URL (tests, a bare `manage.py` run)
 the stream polls the database instead.
 """
 
@@ -37,7 +39,9 @@ def publish_after_commit(workspace_id, last_seq: int, user_ids):
                     p.publish(CHANNEL.format(user_id), message)
                 p.execute()
         except redis.RedisError:
-            log.warning("couldn't publish a live update; devices will catch up on their next sync")
+            log.warning(
+                "couldn't publish a live update; devices will catch up on their next sync"
+            )
 
     transaction.on_commit(send)
 
@@ -47,13 +51,18 @@ def event(workspace_id, last_seq: int) -> bytes:
 
 
 async def stream(user_id, still_allowed):
-    """Yield SSE frames for the user's workspaces until the client goes away, or `still_allowed()` (checked about
-    every heartbeat) says the session or the device has ended."""
+    """Yield SSE frames for the user's workspaces until the client goes away,
+    or `still_allowed()` (checked about every heartbeat) says the session or
+    the device has ended."""
     from workspaces.models import Membership
 
     @sync_to_async
     def current():
-        return dict(Membership.objects.filter(user_id=user_id, active=True).values_list("workspace_id", "workspace__last_seq"))
+        return dict(
+            Membership.objects.filter(user_id=user_id, active=True).values_list(
+                "workspace_id", "workspace__last_seq"
+            )
+        )
 
     if not settings.REDIS_URL:
         seen = await current()
@@ -75,13 +84,16 @@ async def stream(user_id, still_allowed):
     _subscriber = _subscriber or aioredis.Redis.from_url(settings.REDIS_URL)
     pubsub = _subscriber.pubsub()
     try:
-        # Subscribed before the opening frames are read, so an append in between still arrives.
+        # Subscribed before the opening frames are read, so an append in
+        # between still arrives.
         await pubsub.subscribe(CHANNEL.format(user_id))
         for ws, seq in (await current()).items():
             yield event(ws, seq)
         checked = time.monotonic()
         while True:
-            msg = await pubsub.get_message(ignore_subscribe_messages=True, timeout=HEARTBEAT_SECONDS)
+            msg = await pubsub.get_message(
+                ignore_subscribe_messages=True, timeout=HEARTBEAT_SECONDS
+            )
             if time.monotonic() - checked >= HEARTBEAT_SECONDS:
                 if not await still_allowed():
                     return

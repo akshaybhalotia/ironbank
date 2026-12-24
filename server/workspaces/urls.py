@@ -10,8 +10,14 @@ urlpatterns = [
     path("workspaces/<uuid:workspace_id>/queue/list", views.queued_list),
     path("workspaces/<uuid:workspace_id>/queue/withdraw", views.withdraw_queued),
     path("workspaces/<uuid:workspace_id>/join-requests", views.join_requests_waiting),
-    path("workspaces/<uuid:workspace_id>/invites/<uuid:invite_id>/chain", views.invite_chain),
-    path("workspaces/<uuid:workspace_id>/invites/<uuid:invite_id>/request", views.join_request),
+    path(
+        "workspaces/<uuid:workspace_id>/invites/<uuid:invite_id>/chain",
+        views.invite_chain,
+    ),
+    path(
+        "workspaces/<uuid:workspace_id>/invites/<uuid:invite_id>/request",
+        views.join_request,
+    ),
     path("workspaces/<uuid:workspace_id>/snapshots", views.snapshots),
     path("workspaces/<uuid:workspace_id>/snapshots/<int:seq>", views.snapshot_file),
     path("stream", views.stream),

@@ -1,4 +1,5 @@
-"""Who may hand out keys, which log entries need a fresh password check, and other permission edges."""
+"""Who may hand out keys, which log entries need a fresh password check, and
+other permission edges."""
 
 import os
 import time
@@ -22,27 +23,39 @@ from .models import QueuedChange, WrappedKey
 class HouseholdPermissionTests(TestCase):
     def setUp(self):
         cache.clear()
-        self.earner, self.viewer = Member("household-earner"), Member("household-viewer", "Phone")
+        self.earner, self.viewer = (
+            Member("household-earner"),
+            Member("household-viewer", "Phone"),
+        )
         self.ce, self.cv = self.client_class(), self.client_class()
         post(self.ce, "signup", self.earner.signup_payload())
         post(self.cv, "signup", self.viewer.signup_payload())
         self.ws, self.key0 = uuid.uuid4(), os.urandom(32)
         post(self.ce, "workspaces", self.earner.household_payload(self.ws, self.key0))
         entries = self.earner.invite_and_join(self.ws, self.viewer, "viewer")
-        r = self.log(self.ce, *entries, wrapped_keys=[self.earner.wrapped(self.viewer, 0, self.key0)])
+        r = self.log(
+            self.ce,
+            *entries,
+            wrapped_keys=[self.earner.wrapped(self.viewer, 0, self.key0)],
+        )
         assert r.status_code == 200, r.content
         self.viewer.keys[self.ws] = {0: self.key0}
         self.viewer.prev[self.ws] = self.earner.prev[self.ws]
 
     def log(self, client, *entries, **extra):
-        return post(client, f"workspaces/{self.ws}/log", {"entries": list(entries), **extra})
+        return post(
+            client, f"workspaces/{self.ws}/log", {"entries": list(entries), **extra}
+        )
 
     def test_viewer_uploads_no_snapshot(self):
-        """Every role records exports since version 25; that alone doesn't make a writer (review A.14)."""
+        """Every role records exports since version 25; that alone doesn't make
+        a writer (review A.14)."""
         r = self.log(self.cv, self.viewer.device_entry(self.ws))
         assert r.status_code == 200, r.content
         blob = os.urandom(1000)
-        sig = self.viewer.device_sign.sign(wire.snapshot_signing_input(self.ws.bytes, 2, 0, wire.blake2b(blob))).signature
+        sig = self.viewer.device_sign.sign(
+            wire.snapshot_signing_input(self.ws.bytes, 2, 0, wire.blake2b(blob))
+        ).signature
         r = self.cv.post(
             f"/api/v1/workspaces/{self.ws}/snapshots",
             blob,
@@ -58,15 +71,23 @@ class HouseholdPermissionTests(TestCase):
         self.assertIn("Viewers", r.json()["message"])
 
     def test_no_snippets_without_the_console(self):
-        """The console's switch is the install's: off, the server refuses snippets too (review C.3.6)."""
-        snippet = self.earner.change(self.ws, entity_type="snippet", payload={"name": "x", "sql": "select 1"}, rules=26)
+        """The console's switch is the install's: off, the server refuses
+        snippets too (review C.3.6)."""
+        snippet = self.earner.change(
+            self.ws,
+            entity_type="snippet",
+            payload={"name": "x", "sql": "select 1"},
+            rules=26,
+        )
         with override_settings(SQL_CONSOLE=False):
             r = self.log(self.ce, snippet)
         self.assertEqual((r.status_code, r.json()["reason"]), (409, "not_allowed"))
 
     def test_non_earner_cannot_hand_out_keys(self):
         r = self.log(
-            self.cv, self.viewer.device_entry(self.ws), wrapped_keys=[self.earner.wrapped(self.earner, 0, os.urandom(32))]
+            self.cv,
+            self.viewer.device_entry(self.ws),
+            wrapped_keys=[self.earner.wrapped(self.earner, 0, os.urandom(32))],
         )
         self.assertEqual(r.json()["reason"], "earners_only")
 
@@ -74,15 +95,26 @@ class HouseholdPermissionTests(TestCase):
         self.earner.prev[self.ws] = self.viewer.prev[self.ws]
         r = self.log(
             self.ce,
-            self.earner.control(self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, invite_pk=bytes(32)),
+            self.earner.control(
+                self.ws,
+                "invite",
+                invite_id=uuid.uuid4().bytes,
+                role="viewer",
+                expires=1,
+                invite_pk=bytes(32),
+            ),
             wrapped_keys=[self.earner.wrapped(self.viewer, 0, os.urandom(32))],
         )
         self.assertEqual(r.json()["reason"], "duplicate_id")
         from nacl.public import SealedBox
 
-        stored = WrappedKey.objects.get(workspace_id=self.ws, user_id=self.viewer.user_id, epoch=0)
+        stored = WrappedKey.objects.get(
+            workspace_id=self.ws, user_id=self.viewer.user_id, epoch=0
+        )
         self.assertEqual(
-            SealedBox(self.viewer.exchange).decrypt(bytes(stored.sealed)), self.key0, "the original copy is untouched"
+            SealedBox(self.viewer.exchange).decrypt(bytes(stored.sealed)),
+            self.key0,
+            "the original copy is untouched",
         )
 
     def test_own_key_copy_can_be_replaced(self):
@@ -96,7 +128,9 @@ class HouseholdPermissionTests(TestCase):
     def test_removing_a_member_needs_a_fresh_password_check(self):
         self.earner.prev[self.ws] = self.viewer.prev[self.ws]
         stale_reauth(self.ce)
-        remove = self.earner.control(self.ws, "remove", member=self.viewer.user_id.bytes)
+        remove = self.earner.control(
+            self.ws, "remove", member=self.viewer.user_id.bytes
+        )
         self.assertEqual(self.log(self.ce, remove).json()["error"], "reauth_required")
         self.earner.reauth(self.ce)
         self.assertEqual(self.log(self.ce, remove).status_code, 200)
@@ -111,7 +145,10 @@ class HouseholdPermissionTests(TestCase):
             sealed=b"x",
         )
         self.earner.prev[self.ws] = self.viewer.prev[self.ws]
-        self.log(self.ce, self.earner.control(self.ws, "remove", member=self.viewer.user_id.bytes))
+        self.log(
+            self.ce,
+            self.earner.control(self.ws, "remove", member=self.viewer.user_id.bytes),
+        )
         self.assertEqual(push_tasks.send_due_reminders(), 0)
         self.assertFalse(Reminder.objects.exists())
 
@@ -124,8 +161,13 @@ class HouseholdPermissionTests(TestCase):
             "send_at": int(time.time() * 1000) + 60_000,
             "sealed": wire.b64e(b"x" * 40),
         }
-        self.assertEqual(post(self.ce, "reminders", {"reminders": [item]}).status_code, 200)
-        self.assertEqual(post(self.cv, "reminders", {"reminders": [item]}).json()["error"], "conflict")
+        self.assertEqual(
+            post(self.ce, "reminders", {"reminders": [item]}).status_code, 200
+        )
+        self.assertEqual(
+            post(self.cv, "reminders", {"reminders": [item]}).json()["error"],
+            "conflict",
+        )
 
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
@@ -138,12 +180,27 @@ class QueueScopeTests(TestCase):
         post(cb, "signup", b.signup_payload())
         entry = a.change(a.personal_id, seen_seq=2, queued=True)
         release = ms(timezone.now() + timedelta(days=1))
-        post(ca, f"workspaces/{a.personal_id}/queue", {"items": [{"release_at": release, "entry": entry}]})
-        # someone registers a device with the same id in their own workspace, then revokes it
+        post(
+            ca,
+            f"workspaces/{a.personal_id}/queue",
+            {"items": [{"release_at": release, "entry": entry}]},
+        )
+        # someone registers a device with the same id in their own workspace,
+        # then revokes it
         b.device_id = a.device_id
-        post(cb, f"workspaces/{b.personal_id}/log", {"entries": [b.device_entry(b.personal_id)]})
-        post(cb, f"workspaces/{b.personal_id}/log", {"entries": [b.revoke_entry(b.personal_id)]})
-        self.assertEqual(QueuedChange.objects.count(), 1, "the other user's queue is untouched")
+        post(
+            cb,
+            f"workspaces/{b.personal_id}/log",
+            {"entries": [b.device_entry(b.personal_id)]},
+        )
+        post(
+            cb,
+            f"workspaces/{b.personal_id}/log",
+            {"entries": [b.revoke_entry(b.personal_id)]},
+        )
+        self.assertEqual(
+            QueuedChange.objects.count(), 1, "the other user's queue is untouched"
+        )
 
 
 class SessionRenewalTests(TestCase):
@@ -159,7 +216,9 @@ class SessionRenewalTests(TestCase):
         before = c.session.get_expiry_date()
         c.get("/api/v1/me")
         self.assertGreater(c.session.get_expiry_date(), before)
-        self.assertGreater(Device.objects.get().last_seen_at, timezone.now() - timedelta(minutes=1))
+        self.assertGreater(
+            Device.objects.get().last_seen_at, timezone.now() - timedelta(minutes=1)
+        )
 
 
 class AccountKeyTests(TestCase):
@@ -169,13 +228,24 @@ class AccountKeyTests(TestCase):
         c = self.client_class()
         post(c, "signup", owner.signup_payload())
         stale_reauth(c)
-        new_code = {"umk_by_recovery": wire.b64e(b"r" * 72), "private_bundle": wire.b64e(b"b" * 120)}
-        self.assertEqual(post(c, "recovery", new_code).json()["error"], "reauth_required")
+        new_code = {
+            "umk_by_recovery": wire.b64e(b"r" * 72),
+            "private_bundle": wire.b64e(b"b" * 120),
+        }
+        self.assertEqual(
+            post(c, "recovery", new_code).json()["error"], "reauth_required"
+        )
         owner.reauth(c)
         self.assertEqual(post(c, "recovery", new_code).json(), {"ok": True})
         me = c.get("/api/v1/me").json()
-        self.assertEqual((me["umk_by_recovery"], me["private_bundle"]), (new_code["umk_by_recovery"], new_code["private_bundle"]))
-        new = {k: wire.b64e(os.urandom(32)) for k in ("identity_pk", "exchange_pk", "notify_pk")}
+        self.assertEqual(
+            (me["umk_by_recovery"], me["private_bundle"]),
+            (new_code["umk_by_recovery"], new_code["private_bundle"]),
+        )
+        new = {
+            k: wire.b64e(os.urandom(32))
+            for k in ("identity_pk", "exchange_pk", "notify_pk")
+        }
         r = post(
             c,
             "account/keys",

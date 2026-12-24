@@ -37,7 +37,10 @@ class LogTests(TestCase):
         got = self.c.get(f"/api/v1/workspaces/{self.ws}/log?after=2").json()
         self.assertFalse(got["more"])
         with mock.patch.object(views, "PAGE", 1):
-            self.assertTrue(self.c.get(f"/api/v1/workspaces/{self.ws}/log").json()["more"], "a full page says so")
+            self.assertTrue(
+                self.c.get(f"/api/v1/workspaces/{self.ws}/log").json()["more"],
+                "a full page says so",
+            )
         entry = got["entries"][0]
         for k in ("envelope", "nonce", "ciphertext", "signature"):
             self.assertEqual(entry[k], change[k])
@@ -45,7 +48,9 @@ class LogTests(TestCase):
     def test_full_log_reads_back(self):
         got = self.c.get(f"/api/v1/workspaces/{self.ws}/log").json()
         self.assertEqual([e["seq"] for e in got["entries"]], [1, 2])
-        self.assertEqual(wire.decode(wire.b64d(got["entries"][0]["body"]))["type"], "create")
+        self.assertEqual(
+            wire.decode(wire.b64d(got["entries"][0]["body"]))["type"], "create"
+        )
 
     def test_tampered_signature_rejected(self):
         change = self.owner.change(self.ws, seen_seq=2)
@@ -57,7 +62,9 @@ class LogTests(TestCase):
         self.assertIn("signature", r.json()["message"])
 
     def test_device_seq_must_not_skip(self):
-        r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2, device_seq=2))
+        r = self.append(
+            self.c, self.ws, self.owner.change(self.ws, seen_seq=2, device_seq=2)
+        )
         self.assertIn("device_seq", r.json()["message"])
 
     def test_batch_is_all_or_nothing(self):
@@ -80,7 +87,11 @@ class LogTests(TestCase):
         outsider = Member("outsider")
         c = self.client_class()
         post(c, "signup", outsider.signup_payload())
-        self.assertEqual(c.get(f"/api/v1/workspaces/{self.ws}/log").status_code, 404, "nor the keys that come with it")
+        self.assertEqual(
+            c.get(f"/api/v1/workspaces/{self.ws}/log").status_code,
+            404,
+            "nor the keys that come with it",
+        )
 
     def test_cannot_post_someone_elses_entries(self):
         other = Member("other-user")
@@ -91,7 +102,8 @@ class LogTests(TestCase):
         self.assertEqual(r.json()["message"], "entries must be your own")
 
     def test_entries_come_from_this_device(self):
-        self.owner.device_id = uuid.uuid4()  # a key certified elsewhere, say from a stolen phone
+        # a key certified elsewhere, say from a stolen phone
+        self.owner.device_id = uuid.uuid4()
         r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2))
         self.assertEqual(r.json()["message"], "changes must come from this device")
         r = self.append(self.c, self.ws, self.owner.device_entry(self.ws))
@@ -103,11 +115,20 @@ class LogTests(TestCase):
         self.assertEqual(r.json()["reason"], "rules_too_old")
 
     def test_unknown_rules_version_refused(self):
-        # A made-up future version would stop every device for good (UpdateApp), so it never gets in.
-        r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2, rules=2**53 - 1))
+        # A made-up future version would stop every device for good
+        # (UpdateApp), so it never gets in.
+        r = self.append(
+            self.c, self.ws, self.owner.change(self.ws, seen_seq=2, rules=2**53 - 1)
+        )
         self.assertEqual(r.json()["reason"], "rules_too_new")
-        content = (settings.BASE_DIR.parent / "client" / "src" / "content.ts").read_text()
-        self.assertIn(f"RULES_VERSION = {settings.MAX_RULES_VERSION};", content, "the newest version the app knows")
+        content = (
+            settings.BASE_DIR.parent / "client" / "src" / "content.ts"
+        ).read_text()
+        self.assertIn(
+            f"RULES_VERSION = {settings.MAX_RULES_VERSION};",
+            content,
+            "the newest version the app knows",
+        )
 
     def test_wrapped_key_returned_untouched(self):
         keys = self.c.get(f"/api/v1/workspaces/{self.ws}/log").json()["keys"]
@@ -120,16 +141,23 @@ class HouseholdTests(TestCase):
 
     def setUp(self):
         cache.clear()
-        self.earner, self.joiner = Member("household-earner"), Member("household-joiner", "Phone")
+        self.earner, self.joiner = (
+            Member("household-earner"),
+            Member("household-joiner", "Phone"),
+        )
         self.ce, self.cj = self.client_class(), self.client_class()
         post(self.ce, "signup", self.earner.signup_payload())
         post(self.cj, "signup", self.joiner.signup_payload())
         self.ws, self.key0 = uuid.uuid4(), os.urandom(32)
-        r = post(self.ce, "workspaces", self.earner.household_payload(self.ws, self.key0))
+        r = post(
+            self.ce, "workspaces", self.earner.household_payload(self.ws, self.key0)
+        )
         assert r.status_code == 200, r.content
 
     def append(self, client, *entries, **extra):
-        return post(client, f"workspaces/{self.ws}/log", {"entries": list(entries), **extra})
+        return post(
+            client, f"workspaces/{self.ws}/log", {"entries": list(entries), **extra}
+        )
 
     def admit(self, role="spender"):
         entries, wrapped = self.invite_and_join(role)
@@ -143,63 +171,108 @@ class HouseholdTests(TestCase):
 
     def invite_and_join(self, role):
         """An invite, the joiner's join through it, and their epoch-0 key."""
-        return self.earner.invite_and_join(self.ws, self.joiner, role), [self.earner.wrapped(self.joiner, 0, self.key0)]
+        return self.earner.invite_and_join(self.ws, self.joiner, role), [
+            self.earner.wrapped(self.joiner, 0, self.key0)
+        ]
 
     def test_live_updates_go_to_members_only(self):
         self.admit("spender")
         live._publisher = None
-        remove = self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes)
-        with mock.patch("redis.Redis.from_url") as from_url, override_settings(REDIS_URL="redis://valkey"):
+        remove = self.earner.control(
+            self.ws, "remove", member=self.joiner.user_id.bytes
+        )
+        with (
+            mock.patch("redis.Redis.from_url") as from_url,
+            override_settings(REDIS_URL="redis://valkey"),
+        ):
             with self.captureOnCommitCallbacks(execute=True):
                 self.assertEqual(self.append(self.ce, remove).status_code, 200)
         live._publisher = None
         pipe = from_url.return_value.pipeline.return_value.__enter__.return_value
         channels = sorted(call.args[0] for call in pipe.publish.call_args_list)
-        expected = sorted(f"ironbank:user:{m.user_id}" for m in (self.earner, self.joiner))
-        self.assertEqual(channels, expected, "each member once; the removed one hears of it too")
+        expected = sorted(
+            f"ironbank:user:{m.user_id}" for m in (self.earner, self.joiner)
+        )
+        self.assertEqual(
+            channels, expected, "each member once; the removed one hears of it too"
+        )
 
     def test_key_handouts_must_be_complete(self):
         self.admit("spender")
         prev, key1 = self.earner.prev[self.ws], os.urandom(32)
         only_me = [self.earner.wrapped(self.earner, 1, key1)]
-        r = self.append(self.ce, self.earner.rotate_entry(self.ws, 1, key1), wrapped_keys=only_me)
-        self.assertEqual(r.json()["reason"], "keys_incomplete", "the spender would be locked out of new changes")
+        r = self.append(
+            self.ce, self.earner.rotate_entry(self.ws, 1, key1), wrapped_keys=only_me
+        )
+        self.assertEqual(
+            r.json()["reason"],
+            "keys_incomplete",
+            "the spender would be locked out of new changes",
+        )
         self.earner.prev[self.ws] = prev
         state, newcomer = projection.State(epoch=1), uuid.uuid4()
-        with self.assertRaises(wslog.Rejected, msg="a new member gets every epoch's key (D8)"):
-            wslog._check_keys_complete(state, [(0, newcomer, b"")], {newcomer.bytes}, False, 0)
+        with self.assertRaises(
+            wslog.Rejected, msg="a new member gets every epoch's key (D8)"
+        ):
+            wslog._check_keys_complete(
+                state, [(0, newcomer, b"")], {newcomer.bytes}, False, 0
+            )
 
     def test_the_largest_expiry_is_no_crash(self):
-        # 2^53-1 ms is a valid integer in an entry (rules-v1.json, encoding_edges), past what datetime holds.
+        # 2^53-1 ms is a valid integer in an entry (rules-v1.json,
+        # encoding_edges), past what datetime holds.
         invite_id, secret = uuid.uuid4(), os.urandom(16)
         pk = bytes(invite_key(secret).verify_key)
-        invite = self.earner.control(self.ws, "invite", invite_id=invite_id.bytes, role="viewer", expires=2**53 - 1, invite_pk=pk)
+        invite = self.earner.control(
+            self.ws,
+            "invite",
+            invite_id=invite_id.bytes,
+            role="viewer",
+            expires=2**53 - 1,
+            invite_pk=pk,
+        )
         self.assertEqual(self.append(self.ce, invite).status_code, 200)
         member = Member("household-late-expiry")
         c = self.client_class()
         post(c, "signup", member.signup_payload())
         proof = wire.b64e(member.join_proof(self.ws, invite_id, secret))
         self.assertEqual(
-            post(c, f"workspaces/{self.ws}/invites/{invite_id}/request", {"proof": proof}).json()["status"], "waiting"
+            post(
+                c, f"workspaces/{self.ws}/invites/{invite_id}/request", {"proof": proof}
+            ).json()["status"],
+            "waiting",
         )
 
     def test_a_former_member_can_be_let_in_again(self):
         self.admit("spender")
-        r = self.append(self.ce, self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes))
+        r = self.append(
+            self.ce,
+            self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes),
+        )
         self.assertEqual(r.status_code, 200, r.content)
         entries, wrapped = self.invite_and_join("viewer")
         r = self.append(self.ce, *entries, wrapped_keys=wrapped)
-        self.assertEqual(r.status_code, 200, "their old copy of the key is replaced, in the batch that lets them in")
+        self.assertEqual(
+            r.status_code,
+            200,
+            "their old copy of the key is replaced, in the batch that lets them in",
+        )
 
     def last_seq(self):
         return Workspace.objects.get(id=self.ws).last_seq
 
     def test_admitted_member_can_read_and_write_within_role(self):
         self.admit("spender")
-        self.assertEqual(self.cj.get(f"/api/v1/workspaces/{self.ws}/log").json()["keys"][0]["epoch"], 0)
+        self.assertEqual(
+            self.cj.get(f"/api/v1/workspaces/{self.ws}/log").json()["keys"][0]["epoch"],
+            0,
+        )
         ok = self.append(self.cj, self.joiner.change(self.ws, seen_seq=self.last_seq()))
         self.assertEqual(ok.status_code, 200, ok.content)
-        no = self.append(self.cj, self.joiner.change(self.ws, entity_type="income", seen_seq=self.last_seq()))
+        no = self.append(
+            self.cj,
+            self.joiner.change(self.ws, entity_type="income", seen_seq=self.last_seq()),
+        )
         self.assertIn("role", no.json()["message"])
 
     def test_viewer_cannot_write(self):
@@ -209,30 +282,56 @@ class HouseholdTests(TestCase):
 
     def test_viewer_sets_their_own_display_name_only(self):
         self.admit("viewer")
-        own = self.joiner.change(self.ws, entity_type="profile", entity_id=self.joiner.user_id, seen_seq=self.last_seq())
+        own = self.joiner.change(
+            self.ws,
+            entity_type="profile",
+            entity_id=self.joiner.user_id,
+            seen_seq=self.last_seq(),
+        )
         self.assertEqual(self.append(self.cj, own).status_code, 200)
-        other = self.joiner.change(self.ws, entity_type="profile", entity_id=self.earner.user_id, seen_seq=self.last_seq())
+        other = self.joiner.change(
+            self.ws,
+            entity_type="profile",
+            entity_id=self.earner.user_id,
+            seen_seq=self.last_seq(),
+        )
         self.assertEqual(self.append(self.cj, other).json()["reason"], "not_allowed")
 
     def test_members_lists_usernames_for_members_only(self):
         self.admit("viewer")
         got = self.cj.get(f"/api/v1/workspaces/{self.ws}/members").json()["members"]
-        self.assertEqual([m["username"] for m in got], ["household-earner", "household-joiner"])
+        self.assertEqual(
+            [m["username"] for m in got], ["household-earner", "household-joiner"]
+        )
         outsider = self.client_class()
         post(outsider, "signup", Member("household-outsider").signup_payload())
-        self.assertEqual(outsider.get(f"/api/v1/workspaces/{self.ws}/members").status_code, 404)
+        self.assertEqual(
+            outsider.get(f"/api/v1/workspaces/{self.ws}/members").status_code, 404
+        )
 
     def test_inviting_needs_a_recent_password_check(self):
         stale_reauth(self.ce)
         invite = self.earner.control(
-            self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, invite_pk=bytes(32)
+            self.ws,
+            "invite",
+            invite_id=uuid.uuid4().bytes,
+            role="viewer",
+            expires=1,
+            invite_pk=bytes(32),
         )
-        self.assertEqual(self.append(self.ce, invite).json()["error"], "reauth_required")
+        self.assertEqual(
+            self.append(self.ce, invite).json()["error"], "reauth_required"
+        )
 
     def test_non_earner_cannot_invite(self):
         self.admit("spender")
         invite = self.joiner.control(
-            self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=1, invite_pk=bytes(32)
+            self.ws,
+            "invite",
+            invite_id=uuid.uuid4().bytes,
+            role="viewer",
+            expires=1,
+            invite_pk=bytes(32),
         )
         r = self.append(self.cj, invite)
         self.assertIn("earner", r.json()["message"])
@@ -240,20 +339,37 @@ class HouseholdTests(TestCase):
     def test_a_due_rotation_needs_no_fresh_password_check(self):
         self.admit("viewer")
         self.joiner.prev[self.ws] = self.earner.prev[self.ws]
-        self.assertEqual(self.append(self.cj, self.joiner.control(self.ws, "leave")).status_code, 200)
+        self.assertEqual(
+            self.append(self.cj, self.joiner.control(self.ws, "leave")).status_code, 200
+        )
         self.earner.prev[self.ws] = self.joiner.prev[self.ws]
         stale_reauth(self.ce)
         key1 = os.urandom(32)
         prev = self.earner.prev[self.ws]
-        two = [self.earner.rotate_entry(self.ws, 1, key1), self.earner.rotate_entry(self.ws, 2, os.urandom(32))]
-        self.assertEqual(self.append(self.ce, *two).json()["error"], "reauth_required", "the second one isn't due")
+        two = [
+            self.earner.rotate_entry(self.ws, 1, key1),
+            self.earner.rotate_entry(self.ws, 2, os.urandom(32)),
+        ]
+        self.assertEqual(
+            self.append(self.ce, *two).json()["error"],
+            "reauth_required",
+            "the second one isn't due",
+        )
         self.earner.prev[self.ws] = prev
         wrapped = [self.earner.wrapped(self.earner, 1, key1)]
-        r = self.append(self.ce, self.earner.rotate_entry(self.ws, 1, key1), wrapped_keys=wrapped)
-        self.assertEqual(r.status_code, 200, "someone left: the rotation is due, and only protects")
+        r = self.append(
+            self.ce, self.earner.rotate_entry(self.ws, 1, key1), wrapped_keys=wrapped
+        )
+        self.assertEqual(
+            r.status_code, 200, "someone left: the rotation is due, and only protects"
+        )
         prev = self.earner.prev[self.ws]
         r = self.append(self.ce, self.earner.rotate_entry(self.ws, 2, os.urandom(32)))
-        self.assertEqual(r.json()["error"], "reauth_required", "a rotation nobody's leaving made due is a sensitive action (D6)")
+        self.assertEqual(
+            r.json()["error"],
+            "reauth_required",
+            "a rotation nobody's leaving made due is a sensitive action (D6)",
+        )
         self.earner.prev[self.ws] = prev
 
     def test_a_type_that_isnt_text_is_refused_not_a_crash(self):
@@ -266,7 +382,11 @@ class HouseholdTests(TestCase):
         self.joiner.prev[self.ws] = self.earner.prev[self.ws]
         stale_reauth(self.cj)
         r = self.append(self.cj, self.joiner.control(self.ws, "leave"))
-        self.assertEqual(r.json()["error"], "reauth_required", "a thief with an unlocked phone can't make you leave (D6)")
+        self.assertEqual(
+            r.json()["error"],
+            "reauth_required",
+            "a thief with an unlocked phone can't make you leave (D6)",
+        )
 
     def test_last_earner_cannot_leave(self):
         r = self.append(self.ce, self.earner.control(self.ws, "leave"))
@@ -286,25 +406,48 @@ class HouseholdTests(TestCase):
         r = self.append(
             self.ce,
             self.earner.rotate_entry(self.ws, 1, key1),
-            wrapped_keys=[self.earner.wrapped(u, 1, key1) for u in (self.earner, self.joiner)],
+            wrapped_keys=[
+                self.earner.wrapped(u, 1, key1) for u in (self.earner, self.joiner)
+            ],
         )
         self.assertEqual(r.status_code, 200, r.content)
         self.earner.keys[self.ws][1] = key1
         self.joiner.keys[self.ws][1] = key1
-        self.assertEqual(self.append(self.cj, offline).status_code, 200)  # old epoch, made before the rotation: accepted
+        # old epoch, made before the rotation: accepted
+        self.assertEqual(self.append(self.cj, offline).status_code, 200)
         stale = self.joiner.change(self.ws, seen_seq=self.last_seq(), epoch=0)
-        self.assertIn("epoch", self.append(self.cj, stale).json()["message"])  # old epoch after seeing it: refused
-        fresh = self.joiner.change(self.ws, seen_seq=self.last_seq(), device_seq=self.joiner.device_seq[self.ws])
-        self.assertEqual(self.append(self.cj, fresh).status_code, 200, "rejected changes don't use up a device_seq")
+        # old epoch after seeing it: refused
+        self.assertIn("epoch", self.append(self.cj, stale).json()["message"])
+        fresh = self.joiner.change(
+            self.ws,
+            seen_seq=self.last_seq(),
+            device_seq=self.joiner.device_seq[self.ws],
+        )
+        self.assertEqual(
+            self.append(self.cj, fresh).status_code,
+            200,
+            "rejected changes don't use up a device_seq",
+        )
 
     def test_removed_member_is_cut_off(self):
         self.admit("spender")
-        r = self.append(self.ce, self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes))
+        r = self.append(
+            self.ce,
+            self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes),
+        )
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(self.cj.get(f"/api/v1/workspaces/{self.ws}/log").status_code, 404)
+        self.assertEqual(
+            self.cj.get(f"/api/v1/workspaces/{self.ws}/log").status_code, 404
+        )
         left = self.cj.get("/api/v1/me").json()["left"]
-        self.assertEqual([(x["id"], x["removed"]) for x in left], [(str(self.ws), True)], "told when, and that it was a removal")
-        self.assertEqual(self.ce.get("/api/v1/me").json()["left"], [], "nobody else is told")
+        self.assertEqual(
+            [(x["id"], x["removed"]) for x in left],
+            [(str(self.ws), True)],
+            "told when, and that it was a removal",
+        )
+        self.assertEqual(
+            self.ce.get("/api/v1/me").json()["left"], [], "nobody else is told"
+        )
 
     def test_a_demotion_cancels_the_invites_and_waiting_requests(self):
         self.admit("earner")
@@ -323,14 +466,29 @@ class HouseholdTests(TestCase):
         post(waiting, "signup", waiting_member.signup_payload())
         path = f"workspaces/{self.ws}/invites/{invite_id}/request"
         proof = wire.b64e(waiting_member.join_proof(self.ws, invite_id, secret))
-        self.assertEqual(post(waiting, path, {"proof": proof}).json()["status"], "waiting")
-        r = self.append(self.ce, self.earner.control(self.ws, "role", member=self.joiner.user_id.bytes, role="viewer"))
+        self.assertEqual(
+            post(waiting, path, {"proof": proof}).json()["status"], "waiting"
+        )
+        r = self.append(
+            self.ce,
+            self.earner.control(
+                self.ws, "role", member=self.joiner.user_id.bytes, role="viewer"
+            ),
+        )
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(waiting.get(f"/api/v1/{path}").json()["status"], "void", "the link they saw can't bring them back")
+        self.assertEqual(
+            waiting.get(f"/api/v1/{path}").json()["status"],
+            "void",
+            "the link they saw can't bring them back",
+        )
 
     def test_a_removal_cancels_open_invites_and_waiting_requests(self):
         self.admit("spender")
-        invite_id, secret, expires = uuid.uuid4(), os.urandom(16), int(time.time() * 1000) + 86400000
+        invite_id, secret, expires = (
+            uuid.uuid4(),
+            os.urandom(16),
+            int(time.time() * 1000) + 86400000,
+        )
         invite = self.earner.control(
             self.ws,
             "invite",
@@ -344,27 +502,54 @@ class HouseholdTests(TestCase):
         post(waiting, "signup", waiting_member.signup_payload())
         path = f"workspaces/{self.ws}/invites/{invite_id}/request"
         proof = wire.b64e(waiting_member.join_proof(self.ws, invite_id, secret))
-        self.assertEqual(post(waiting, path, {"proof": proof}).json()["status"], "waiting")
-        r = self.append(self.ce, self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes))
+        self.assertEqual(
+            post(waiting, path, {"proof": proof}).json()["status"], "waiting"
+        )
+        r = self.append(
+            self.ce,
+            self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes),
+        )
         self.assertEqual(r.status_code, 200, r.content)
-        self.assertEqual(waiting.get(f"/api/v1/{path}").json()["status"], "void", "told the invite was cancelled")
+        self.assertEqual(
+            waiting.get(f"/api/v1/{path}").json()["status"],
+            "void",
+            "told the invite was cancelled",
+        )
         late, late_member = self.client_class(), Member("household-late")
         post(late, "signup", late_member.signup_payload())
         proof = wire.b64e(late_member.join_proof(self.ws, invite_id, secret))
-        self.assertEqual(post(late, path, {"proof": proof}).status_code, 410, "the link stops working")
-        another = self.earner.control(
-            self.ws, "invite", invite_id=uuid.uuid4().bytes, role="viewer", expires=expires, invite_pk=os.urandom(32)
+        self.assertEqual(
+            post(late, path, {"proof": proof}).status_code,
+            410,
+            "the link stops working",
         )
-        self.assertEqual(self.append(self.ce, another).status_code, 200, "a new invite works, rotation due or not")
+        another = self.earner.control(
+            self.ws,
+            "invite",
+            invite_id=uuid.uuid4().bytes,
+            role="viewer",
+            expires=expires,
+            invite_pk=os.urandom(32),
+        )
+        self.assertEqual(
+            self.append(self.ce, another).status_code,
+            200,
+            "a new invite works, rotation due or not",
+        )
 
     def alerts(self, act):
-        """The alerts `act` sends once committed, as sorted (user id, type) pairs."""
-        with mock.patch("push.send.to_user") as to_user, self.captureOnCommitCallbacks(execute=True):
+        """The alerts `act` sends once committed, as sorted (user id, type)
+        pairs."""
+        with (
+            mock.patch("push.send.to_user") as to_user,
+            self.captureOnCommitCallbacks(execute=True),
+        ):
             act()
         return sorted((str(c.args[0]), c.args[1]["t"]) for c in to_user.call_args_list)
 
     def waiting_request(self):
-        """An open invite, and someone who asked to join through it: their user id and the invite's id."""
+        """An open invite, and someone who asked to join through it: their user
+        id and the invite's id."""
         invite_id, secret = uuid.uuid4(), os.urandom(16)
         invite = self.earner.control(
             self.ws,
@@ -375,69 +560,155 @@ class HouseholdTests(TestCase):
             invite_pk=bytes(invite_key(secret).verify_key),
         )
         self.assertEqual(self.append(self.ce, invite).status_code, 200)
-        client, member = self.client_class(), Member(f"household-asker-{invite_id.hex[:6]}")
+        client, member = (
+            self.client_class(),
+            Member(f"household-asker-{invite_id.hex[:6]}"),
+        )
         post(client, "signup", member.signup_payload())
         proof = wire.b64e(member.join_proof(self.ws, invite_id, secret))
-        r = post(client, f"workspaces/{self.ws}/invites/{invite_id}/request", {"proof": proof})
+        r = post(
+            client,
+            f"workspaces/{self.ws}/invites/{invite_id}/request",
+            {"proof": proof},
+        )
         self.assertEqual(r.json()["status"], "waiting")
         return str(member.user_id), invite_id
 
     def test_alerts_go_to_whoever_each_entry_is_about(self):
-        """Fixed text only, since the server can't name anyone (protocol.md, Push notifications)."""
+        """Fixed text only, since the server can't name anyone (protocol.md,
+        Push notifications)."""
         earner, joiner = str(self.earner.user_id), str(self.joiner.user_id)
-        self.assertEqual(self.alerts(lambda: self.admit("spender")), sorted([(earner, "member-joined"), (joiner, "let-in")]))
-        role = self.earner.control(self.ws, "role", member=self.joiner.user_id.bytes, role="viewer")
-        self.assertEqual(self.alerts(lambda: self.append(self.ce, role)), [(joiner, "role-changed")])
+        self.assertEqual(
+            self.alerts(lambda: self.admit("spender")),
+            sorted([(earner, "member-joined"), (joiner, "let-in")]),
+        )
+        role = self.earner.control(
+            self.ws, "role", member=self.joiner.user_id.bytes, role="viewer"
+        )
+        self.assertEqual(
+            self.alerts(lambda: self.append(self.ce, role)), [(joiner, "role-changed")]
+        )
         asker, invite_id = self.waiting_request()
-        cancel = self.earner.control(self.ws, "cancel-invite", invite_id=invite_id.bytes)
-        self.assertEqual(self.alerts(lambda: self.append(self.ce, cancel)), [(asker, "invite-cancelled")])
+        cancel = self.earner.control(
+            self.ws, "cancel-invite", invite_id=invite_id.bytes
+        )
+        self.assertEqual(
+            self.alerts(lambda: self.append(self.ce, cancel)),
+            [(asker, "invite-cancelled")],
+        )
         asker, _ = self.waiting_request()
-        remove = self.earner.control(self.ws, "remove", member=self.joiner.user_id.bytes)
+        remove = self.earner.control(
+            self.ws, "remove", member=self.joiner.user_id.bytes
+        )
         sent = self.alerts(lambda: self.append(self.ce, remove))
-        self.assertEqual(sent, sorted([(joiner, "removed"), (asker, "invite-cancelled")]))
+        self.assertEqual(
+            sent, sorted([(joiner, "removed"), (asker, "invite-cancelled")])
+        )
 
     def test_changing_someone_elses_entry_alerts_whoever_added_it(self):
-        """Without saying which entry: the server can't read them (build.md, Step 2). Spenders may now write transfers."""
+        """Without saying which entry: the server can't read them (build.md,
+        Step 2). Spenders may now write transfers."""
         self.admit("spender")
         earner, entry = str(self.earner.user_id), uuid.uuid4()
 
         def send(client, member, action, entity_type="transfer", entity_id=entry):
-            change = member.change(self.ws, entity_type=entity_type, action=action, entity_id=entity_id, seen_seq=self.last_seq())
+            change = member.change(
+                self.ws,
+                entity_type=entity_type,
+                action=action,
+                entity_id=entity_id,
+                seen_seq=self.last_seq(),
+            )
             self.assertEqual(self.append(client, change).status_code, 200)
 
         self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "create")), [])
-        self.assertEqual(self.alerts(lambda: send(self.cj, self.joiner, "update")), [(earner, "entry-changed")])
-        self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "update")), [], "their own change")
-        account = uuid.uuid4()
-        self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "create", "account", account)), [])
-        self.assertEqual(self.alerts(lambda: send(self.cj, self.joiner, "delete")), [(earner, "entry-deleted")])
-        self.assertEqual(LogEntry.objects.filter(workspace_id=self.ws, entity_id=entry).count(), 4)
-        self.assertEqual(self.alerts(lambda: send(self.cj, self.joiner, "restore")), [(earner, "entry-restored")], "restored")
-        profile = self.earner.user_id  # a profile's id is its member's user id
-        self.assertEqual(self.alerts(lambda: send(self.ce, self.earner, "create", "profile", profile)), [])
         self.assertEqual(
-            self.alerts(lambda: send(self.cj, self.joiner, "update", entity_id=profile)), [], "not an entry of theirs"
+            self.alerts(lambda: send(self.cj, self.joiner, "update")),
+            [(earner, "entry-changed")],
+        )
+        self.assertEqual(
+            self.alerts(lambda: send(self.ce, self.earner, "update")),
+            [],
+            "their own change",
+        )
+        account = uuid.uuid4()
+        self.assertEqual(
+            self.alerts(
+                lambda: send(self.ce, self.earner, "create", "account", account)
+            ),
+            [],
+        )
+        self.assertEqual(
+            self.alerts(lambda: send(self.cj, self.joiner, "delete")),
+            [(earner, "entry-deleted")],
+        )
+        self.assertEqual(
+            LogEntry.objects.filter(workspace_id=self.ws, entity_id=entry).count(), 4
+        )
+        self.assertEqual(
+            self.alerts(lambda: send(self.cj, self.joiner, "restore")),
+            [(earner, "entry-restored")],
+            "restored",
+        )
+        profile = self.earner.user_id  # a profile's id is its member's user id
+        self.assertEqual(
+            self.alerts(
+                lambda: send(self.ce, self.earner, "create", "profile", profile)
+            ),
+            [],
+        )
+        self.assertEqual(
+            self.alerts(
+                lambda: send(self.cj, self.joiner, "update", entity_id=profile)
+            ),
+            [],
+            "not an entry of theirs",
         )
 
     def test_a_batch_alerts_each_owner_once(self):
-        """Undoing an import deletes many of someone's entries at once: one alert, not one per entry."""
+        """Undoing an import deletes many of someone's entries at once: one
+        alert, not one per entry."""
         self.admit("earner")
         earner, entries = str(self.earner.user_id), [uuid.uuid4() for _ in range(3)]
         for e in entries:
-            change = self.earner.change(self.ws, entity_type="spend", action="create", entity_id=e, seen_seq=self.last_seq())
+            change = self.earner.change(
+                self.ws,
+                entity_type="spend",
+                action="create",
+                entity_id=e,
+                seen_seq=self.last_seq(),
+            )
             self.assertEqual(self.append(self.ce, change).status_code, 200)
         seen = self.last_seq()
-        deletes = [self.joiner.change(self.ws, entity_type="spend", action="delete", entity_id=e, seen_seq=seen) for e in entries]
-        sent = self.alerts(lambda: self.assertEqual(self.append(self.cj, *deletes).status_code, 200))
+        deletes = [
+            self.joiner.change(
+                self.ws,
+                entity_type="spend",
+                action="delete",
+                entity_id=e,
+                seen_seq=seen,
+            )
+            for e in entries
+        ]
+        sent = self.alerts(
+            lambda: self.assertEqual(self.append(self.cj, *deletes).status_code, 200)
+        )
         self.assertEqual(sent, [(earner, "entry-deleted")])
 
     def test_spends_refunds_and_emis_alert_whoever_added_them_and_moves_dont(self):
-        """Members add spends, refunds and EMIs by hand; moves are earners' budgeting, as reconciling is (build.md, Step 3)."""
+        """Members add spends, refunds and EMIs by hand; moves are earners'
+        budgeting, as reconciling is (build.md, Step 3)."""
         self.admit("earner")
         earner = str(self.earner.user_id)
 
         def send(client, member, entity_type, action, entity_id):
-            change = member.change(self.ws, entity_type=entity_type, action=action, entity_id=entity_id, seen_seq=self.last_seq())
+            change = member.change(
+                self.ws,
+                entity_type=entity_type,
+                action=action,
+                entity_id=entity_id,
+                seen_seq=self.last_seq(),
+            )
             self.assertEqual(self.append(client, change).status_code, 200)
 
         for entity_type in ("spend", "refund", "emi", "move"):
@@ -452,7 +723,15 @@ class HouseholdTests(TestCase):
 
     def test_revoked_device_cannot_write(self):
         self.admit("spender")
-        r = self.append(self.cj, self.joiner.control(self.ws, "revoke-device", device_id=self.joiner.device_id.bytes, lost=False))
+        r = self.append(
+            self.cj,
+            self.joiner.control(
+                self.ws,
+                "revoke-device",
+                device_id=self.joiner.device_id.bytes,
+                lost=False,
+            ),
+        )
         self.assertEqual(r.status_code, 200, r.content)
         self.earner.prev[self.ws] = self.joiner.prev[self.ws]
         r = self.append(self.cj, self.joiner.change(self.ws, seen_seq=self.last_seq()))
@@ -461,14 +740,20 @@ class HouseholdTests(TestCase):
     def test_personal_workspace_only_takes_viewers(self):
         personal = self.earner.personal_id
         invite = self.earner.control(
-            personal, "invite", invite_id=uuid.uuid4().bytes, role="spender", expires=1, invite_pk=bytes(32)
+            personal,
+            "invite",
+            invite_id=uuid.uuid4().bytes,
+            role="spender",
+            expires=1,
+            invite_pk=bytes(32),
         )
         r = post(self.ce, f"workspaces/{personal}/log", {"entries": [invite]})
         self.assertIn("viewers", r.json()["message"])
 
 
 class ConcurrentAppendTests(TransactionTestCase):
-    """Web and worker both append. Two processes writing at once must still give gap-free, unique seqs."""
+    """Web and worker both append. Two processes writing at once must still
+    give gap-free, unique seqs."""
 
     WRITER = r"""
 import json, os, sys, time, uuid
@@ -493,23 +778,45 @@ for e in entries:
             a, b = Member("writer-one"), Member("writer-two", "Phone")
             post(self.client_class(), "signup", a.signup_payload())
         ws = a.personal_id
-        # the second writer is a second device of the same user, registered in the workspace
+        # the second writer is a second device of the same user, registered in
+        # the workspace
         b.user_id, b.identity, b.keys, b.prev = a.user_id, a.identity, a.keys, a.prev
         c = self.client_class()
         post(c, "signin", a.signin_payload(device=b))
-        assert post(c, f"workspaces/{ws}/log", {"entries": [b.device_entry(ws)]}).status_code == 200
+        assert (
+            post(
+                c, f"workspaces/{ws}/log", {"entries": [b.device_entry(ws)]}
+            ).status_code
+            == 200
+        )
         n = 40
         batches = [[x.change(ws, seen_seq=1) for _ in range(n)] for x in (a, b)]
         db, start_at = str(settings.DATABASES["default"]["NAME"]), time.time() + 3
         procs = [
-            subprocess.Popen([sys.executable, "-c", self.WRITER, db, str(ws), json.dumps(batch), str(start_at)])
+            subprocess.Popen(
+                [
+                    sys.executable,
+                    "-c",
+                    self.WRITER,
+                    db,
+                    str(ws),
+                    json.dumps(batch),
+                    str(start_at),
+                ]
+            )
             for batch in batches
         ]
         self.assertEqual([p.wait(timeout=120) for p in procs], [0, 0])
-        seqs = list(LogEntry.objects.filter(workspace_id=ws).order_by("seq").values_list("seq", flat=True))
+        seqs = list(
+            LogEntry.objects.filter(workspace_id=ws)
+            .order_by("seq")
+            .values_list("seq", flat=True)
+        )
         self.assertEqual(seqs, list(range(1, 3 + 2 * n + 1)))
         writers = list(
-            LogEntry.objects.filter(workspace_id=ws, kind="change").order_by("seq").values_list("device_id", flat=True)
+            LogEntry.objects.filter(workspace_id=ws, kind="change")
+            .order_by("seq")
+            .values_list("device_id", flat=True)
         )
         switches = sum(1 for x, y in zip(writers, writers[1:], strict=False) if x != y)
         self.assertGreater(switches, 2, "the two writers should have interleaved")

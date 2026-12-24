@@ -1,4 +1,5 @@
-"""Workspace logs: create a household, append entries, read them back with your wrapped keys."""
+"""Workspace logs: create a household, append entries, read them back with your
+wrapped keys."""
 
 import uuid
 from datetime import timedelta
@@ -21,21 +22,36 @@ from push.models import drop_alerts
 
 from . import log as wslog
 from . import projection
-from .models import JoinRequest, LogEntry, Membership, QueuedChange, Snapshot, Workspace, WrappedKey
+from .models import (
+    JoinRequest,
+    LogEntry,
+    Membership,
+    QueuedChange,
+    Snapshot,
+    Workspace,
+    WrappedKey,
+)
 
 PAGE = 500
 
 
 def _membership(request, workspace_id) -> Membership:
-    m = Membership.objects.filter(workspace_id=workspace_id, user=request.user, active=True).select_related("workspace").first()
+    m = (
+        Membership.objects.filter(
+            workspace_id=workspace_id, user=request.user, active=True
+        )
+        .select_related("workspace")
+        .first()
+    )
     if not m:
         raise ApiError(404, "not_found", "No such workspace, or you're not a member.")
     return m
 
 
 def _only_own(request, entries):
-    """Entries are signed, but each request may only carry the signed-in user's own entries, from this device: a key
-    certified from a stolen phone would otherwise outlive reporting it lost (protocol.md, D7)."""
+    """Entries are signed, but each request may only carry the signed-in user's
+    own entries, from this device: a key certified from a stolen phone would
+    otherwise outlive reporting it lost (protocol.md, D7)."""
     me = request.user.id.bytes
     device = current_device(request)
     for i, e in enumerate(entries):
@@ -46,7 +62,9 @@ def _only_own(request, entries):
         if body.get("signer" if e.kind == "control" else "author") != me:
             raise ApiError(400, "entry_rejected", "entries must be your own", index=i)
         if e.kind == "change" and body.get("device_id") != device.id.bytes:
-            raise ApiError(400, "entry_rejected", "changes must come from this device", index=i)
+            raise ApiError(
+                400, "entry_rejected", "changes must come from this device", index=i
+            )
         if (
             e.kind == "control"
             and body.get("type") == "device"
@@ -57,23 +75,36 @@ def _only_own(request, entries):
                 bytes(device.exchange_pk),
             )
         ):
-            raise ApiError(400, "entry_rejected", "a device certifies only itself", index=i)
+            raise ApiError(
+                400, "entry_rejected", "a device certifies only itself", index=i
+            )
 
 
 def _entry_json(kind, signature, body, nonce=None, ciphertext=None) -> dict:
-    """An entry as devices read it: bytes in base64url, and a change's body named envelope."""
+    """An entry as devices read it: bytes in base64url, and a change's body
+    named envelope."""
     e = {"kind": kind, "signature": wire.b64e(bytes(signature))}
     if kind == LogEntry.CONTROL:
         e["body"] = wire.b64e(bytes(body))
     else:
-        e.update(envelope=wire.b64e(bytes(body)), nonce=wire.b64e(bytes(nonce)), ciphertext=wire.b64e(bytes(ciphertext)))  # ty: ignore[invalid-argument-type]: changes always have both
+        e.update(
+            envelope=wire.b64e(bytes(body)),
+            nonce=wire.b64e(bytes(nonce)),
+            ciphertext=wire.b64e(bytes(ciphertext)),
+        )  # ty: ignore[invalid-argument-type]: changes always have both
     return e
 
 
 def _wrapped(data):
     out = []
     for w in field(data, "wrapped_keys", list, required=False, default=[]):
-        out.append((field(w, "epoch", int), field(w, "user_id", uuid.UUID), field(w, "sealed", bytes)))
+        out.append(
+            (
+                field(w, "epoch", int),
+                field(w, "user_id", uuid.UUID),
+                field(w, "sealed", bytes),
+            )
+        )
     return out
 
 
@@ -91,7 +122,9 @@ def create_household(request):
             create="household",
             requester=request.user.id,
             device=request.session.get("device_id"),
-            reauthed=True,  # a new workspace only its sender owns: nothing in it to protect yet
+            # a new workspace only its sender owns: nothing in it to protect
+            # yet
+            reauthed=True,
         )
     except wslog.Rejected as e:
         raise e.api_error() from e
@@ -128,30 +161,59 @@ def workspace_log(request, workspace_id):
     kind = request.GET.get("kind")
     if kind not in (None, LogEntry.CONTROL):
         raise ApiError(400, "bad_field", "kind must be control", field="kind")
-    # kind=control: the control entries alone, for checking a snapshot before using it (step 7, 5a).
-    found = LogEntry.objects.filter(workspace_id=workspace_id, seq__gt=after, **({"kind": kind} if kind else {}))
+    # kind=control: the control entries alone, for checking a snapshot before
+    # using it (step 7, 5a).
+    found = LogEntry.objects.filter(
+        workspace_id=workspace_id, seq__gt=after, **({"kind": kind} if kind else {})
+    )
     rows = list(found.order_by("seq")[: PAGE + 1])
     more = len(rows) > PAGE
     rows = rows[:PAGE]
-    # The caller's keys, read after the entries: a rotation in this page stored its keys with it, so they're all here.
-    keys = WrappedKey.objects.filter(workspace_id=workspace_id, user=request.user).order_by("epoch")
-    out = [{"seq": r.seq, **_entry_json(r.kind, r.signature, r.body, r.nonce, r.ciphertext)} for r in rows]
-    return {"entries": out, "more": more, "keys": [{"epoch": k.epoch, "sealed": wire.b64e(bytes(k.sealed))} for k in keys]}
+    # The caller's keys, read after the entries: a rotation in this page stored
+    # its keys with it, so they're all here.
+    keys = WrappedKey.objects.filter(
+        workspace_id=workspace_id, user=request.user
+    ).order_by("epoch")
+    out = [
+        {
+            "seq": r.seq,
+            **_entry_json(r.kind, r.signature, r.body, r.nonce, r.ciphertext),
+        }
+        for r in rows
+    ]
+    return {
+        "entries": out,
+        "more": more,
+        "keys": [
+            {"epoch": k.epoch, "sealed": wire.b64e(bytes(k.sealed))} for k in keys
+        ],
+    }
 
 
 @api()
 def members(request, workspace_id):
-    """Usernames of the current members. Devices show them only as a labelled fallback: members' own display names
-    are signed content (protocol.md, Roles and scopes), and the server could relabel these."""
+    """Usernames of the current members. Devices show them only as a labelled
+    fallback: members' own display names are signed content (protocol.md, Roles
+    and scopes), and the server could relabel these."""
     _membership(request, workspace_id)
-    rows = Membership.objects.filter(workspace_id=workspace_id, active=True).select_related("user").order_by("id")
-    return {"members": [{"user_id": str(m.user_id), "username": m.user.username} for m in rows]}
+    rows = (
+        Membership.objects.filter(workspace_id=workspace_id, active=True)
+        .select_related("user")
+        .order_by("id")
+    )
+    return {
+        "members": [
+            {"user_id": str(m.user_id), "username": m.user.username} for m in rows
+        ]
+    }
 
 
-# --- recurring entries released by the server ------------------------------------------------------------
+# --- recurring entries released by the server
+#     ------------------------------------------------------------
 
 
-MAX_QUEUE_AHEAD = timedelta(days=366)  # devices queue 60 days ahead (protocol.md); this is only a sanity cap
+# devices queue 60 days ahead (protocol.md); this is only a sanity cap
+MAX_QUEUE_AHEAD = timedelta(days=366)
 
 
 MAX_QUEUED = 1000  # per member and workspace (review A.10)
@@ -159,7 +221,8 @@ MAX_QUEUED = 1000  # per member and workspace (review A.10)
 
 @api(methods=("POST",))
 def queue(request, workspace_id):
-    """Queue occurrences of a recurring rule. Each is a fully signed change with no device_seq (protocol.md)."""
+    """Queue occurrences of a recurring rule. Each is a fully signed change
+    with no device_seq (protocol.md)."""
     workspace = _membership(request, workspace_id).workspace
     state = wslog.current_state(workspace)  # once for the batch, not per item
     items = field(request.data, "items", list)
@@ -173,10 +236,18 @@ def queue(request, workspace_id):
         try:
             change = wslog.check_queued(workspace, state, e)
         except (projection.Invalid, wire.WireError) as err:
-            raise wslog.Rejected(i, str(err), getattr(err, "code", "malformed")).api_error() from err
+            raise wslog.Rejected(
+                i, str(err), getattr(err, "code", "malformed")
+            ).api_error() from err
         release_at = from_ms(field(item, "release_at", int))
-        if not timezone.now() - timedelta(days=1) < release_at < timezone.now() + MAX_QUEUE_AHEAD:
-            raise ApiError(400, "bad_field", "release_at must be within the next year", index=i)
+        if (
+            not timezone.now() - timedelta(days=1)
+            < release_at
+            < timezone.now() + MAX_QUEUE_AHEAD
+        ):
+            raise ApiError(
+                400, "bad_field", "release_at must be within the next year", index=i
+            )
         rows.append(
             QueuedChange(
                 workspace_id=workspace_id,
@@ -192,26 +263,40 @@ def queue(request, workspace_id):
         )
     try:
         with transaction.atomic():
-            # At most MAX_QUEUED waiting per member here, so one member can't crowd out everyone's releases (review A.10).
-            waiting = QueuedChange.objects.filter(workspace_id=workspace_id, author=request.user.id).count()
+            # At most MAX_QUEUED waiting per member here, so one member can't
+            # crowd out everyone's releases (review A.10).
+            waiting = QueuedChange.objects.filter(
+                workspace_id=workspace_id, author=request.user.id
+            ).count()
             if waiting + len(rows) > MAX_QUEUED:
-                raise ApiError(429, "too_many_queued", f"at most {MAX_QUEUED} changes can wait to be released here")
+                raise ApiError(
+                    429,
+                    "too_many_queued",
+                    f"at most {MAX_QUEUED} changes can wait to be released here",
+                )
             QueuedChange.objects.bulk_create(rows)
     except IntegrityError as err:
-        raise ApiError(409, "duplicate", "one of these changes is already queued") from err
+        raise ApiError(
+            409, "duplicate", "one of these changes is already queued"
+        ) from err
     return {"queued": len(rows)}
 
 
 @api(methods=("POST",))
 def withdraw_queued(request, workspace_id):
-    """Withdraw queued occurrences, e.g. after editing a rule. Authors withdraw their own; earners any (rotation, D5)."""
+    """Withdraw queued occurrences, e.g. after editing a rule. Authors withdraw
+    their own; earners any (rotation, D5)."""
     m = _membership(request, workspace_id)
-    ids = [field({"id": x}, "id", uuid.UUID) for x in field(request.data, "change_ids", list)]
+    ids = [
+        field({"id": x}, "id", uuid.UUID)
+        for x in field(request.data, "change_ids", list)
+    ]
     qs = QueuedChange.objects.filter(workspace_id=workspace_id, change_id__in=ids)
     if m.role != "earner":
         qs = qs.filter(author=request.user.id)
     with transaction.atomic():
-        drop_alerts(qs.values_list("change_id", flat=True))  # whoever may withdraw it withdraws its alerts (review A.24)
+        # whoever may withdraw it withdraws its alerts (review A.24)
+        drop_alerts(qs.values_list("change_id", flat=True))
         n, _ = qs.delete()
     return {"withdrawn": n}
 
@@ -220,8 +305,13 @@ def withdraw_queued(request, workspace_id):
 def queued_list(request, workspace_id):
     """What's queued, so a device can check and top up the next 60 days."""
     _membership(request, workspace_id)
-    # What a device checks, from each envelope: no ciphertext or signature, which it never reads here (review C.4.1).
-    rows = QueuedChange.objects.filter(workspace_id=workspace_id).order_by("release_at").only("release_at", "envelope")
+    # What a device checks, from each envelope: no ciphertext or signature,
+    # which it never reads here (review C.4.1).
+    rows = (
+        QueuedChange.objects.filter(workspace_id=workspace_id)
+        .order_by("release_at")
+        .only("release_at", "envelope")
+    )
     items = []
     for r in rows:
         env = wire.decode(bytes(r.envelope))
@@ -238,7 +328,8 @@ def queued_list(request, workspace_id):
     return {"items": items}
 
 
-# --- invites and join requests (protocol.md, Inviting someone; D9) ----------------------------------------
+# --- invites and join requests (protocol.md, Inviting someone; D9)
+#     ----------------------------------------
 
 JOIN_GRACE = timedelta(days=7)
 
@@ -255,56 +346,99 @@ def _open_invite(workspace_id, invite_id):
 
 @api()
 def invite_chain(request, workspace_id, invite_id):
-    """The workspace's control entries, for an invitee to check against the hash in their link before joining."""
+    """The workspace's control entries, for an invitee to check against the
+    hash in their link before joining."""
     workspace, invite = _open_invite(workspace_id, invite_id)
     if invite.used:
-        raise ApiError(410, "invite_used", "This invite was used or cancelled. Ask for a new one.")
+        raise ApiError(
+            410, "invite_used", "This invite was used or cancelled. Ask for a new one."
+        )
     rows = workspace.entries.filter(kind=LogEntry.CONTROL).order_by("seq")
-    return {"entries": [{"seq": r.seq, **_entry_json(r.kind, r.signature, r.body)} for r in rows]}
+    return {
+        "entries": [
+            {"seq": r.seq, **_entry_json(r.kind, r.signature, r.body)} for r in rows
+        ]
+    }
 
 
 @api(methods=("GET", "POST"))
 def join_request(request, workspace_id, invite_id):
-    """POST: ask to join (the invitee). GET: is my request still waiting, or was I let in?"""
+    """POST: ask to join (the invitee). GET: is my request still waiting, or
+    was I let in?"""
     if request.method == "GET":
-        jr = JoinRequest.objects.filter(workspace_id=workspace_id, invite_id=invite_id, user=request.user).first()
+        jr = JoinRequest.objects.filter(
+            workspace_id=workspace_id, invite_id=invite_id, user=request.user
+        ).first()
         if not jr:
             raise ApiError(404, "not_found", "No request for this invite.")
-        return {"status": jr.status, "valid_until": int(jr.valid_until.timestamp() * 1000)}
+        return {
+            "status": jr.status,
+            "valid_until": int(jr.valid_until.timestamp() * 1000),
+        }
     workspace, invite = _open_invite(workspace_id, invite_id)
     now = timezone.now()
     expires = from_ms(invite.expires)
     if invite.used or expires < now:
-        raise ApiError(410, "invite_expired", "This invite has expired, was used or was cancelled. Ask for a new one.")
+        raise ApiError(
+            410,
+            "invite_expired",
+            "This invite has expired, was used or was cancelled. Ask for a new one.",
+        )
     proof = field(request.data, "proof", bytes)
     user = request.user
     if Membership.objects.filter(workspace=workspace, user=user, active=True).exists():
-        raise ApiError(409, "already_a_member", "You're already a member of this workspace.")
+        raise ApiError(
+            409, "already_a_member", "You're already a member of this workspace."
+        )
     signed = wire.join_signing_input(
-        workspace.id.bytes, invite_id.bytes, user.id.bytes, bytes(user.identity_pk), bytes(user.exchange_pk)
+        workspace.id.bytes,
+        invite_id.bytes,
+        user.id.bytes,
+        bytes(user.identity_pk),
+        bytes(user.exchange_pk),
     )
     if not wire.verify(invite.invite_pk, signed, proof):
-        # Only the link's holder can sign, so nobody else can take the invite's one request.
-        raise ApiError(403, "bad_proof", "This request wasn't made with the invite link.", field="proof")
+        # Only the link's holder can sign, so nobody else can take the invite's
+        # one request.
+        raise ApiError(
+            403,
+            "bad_proof",
+            "This request wasn't made with the invite link.",
+            field="proof",
+        )
     try:
         JoinRequest.objects.create(
-            workspace=workspace, invite_id=invite_id, user=user, proof=proof, valid_until=expires + JOIN_GRACE
+            workspace=workspace,
+            invite_id=invite_id,
+            user=user,
+            proof=proof,
+            valid_until=expires + JOIN_GRACE,
         )
     except IntegrityError as err:
-        raise ApiError(409, "already_requested", "Someone has already used this invite.") from err
-    earners = Membership.objects.filter(workspace=workspace, active=True, role="earner").values_list("user_id", flat=True)
-    alerts.after_commit("join-waiting", earners)  # tell the earners, without naming anyone (protocol.md, D9)
+        raise ApiError(
+            409, "already_requested", "Someone has already used this invite."
+        ) from err
+    earners = Membership.objects.filter(
+        workspace=workspace, active=True, role="earner"
+    ).values_list("user_id", flat=True)
+    # tell the earners, without naming anyone (protocol.md, D9)
+    alerts.after_commit("join-waiting", earners)
     return {"status": JoinRequest.WAITING}
 
 
 @api()
 def join_requests_waiting(request, workspace_id):
-    """For earners' devices: requests to admit, with the keys and the proof they'll check against the invite."""
+    """For earners' devices: requests to admit, with the keys and the proof
+    they'll check against the invite."""
     m = _membership(request, workspace_id)
     if m.role != "earner":
         raise ApiError(403, "earners_only", "Only earners can let people in.")
     rows = (
-        JoinRequest.objects.filter(workspace_id=workspace_id, status=JoinRequest.WAITING, valid_until__gt=timezone.now())
+        JoinRequest.objects.filter(
+            workspace_id=workspace_id,
+            status=JoinRequest.WAITING,
+            valid_until__gt=timezone.now(),
+        )
         .select_related("user")
         .order_by("created_at")
     )
@@ -323,7 +457,8 @@ def join_requests_waiting(request, workspace_id):
     }
 
 
-# --- snapshots ------------------------------------------------------------------------------------------
+# --- snapshots
+# ------------------------------------------------------------------------------------------
 
 KEEP_SNAPSHOTS = 3
 MAX_SNAPSHOT_BYTES = 200 * 1024 * 1024
@@ -335,7 +470,8 @@ def _snapshot_path(workspace_id, seq):
 
 @api(methods=("GET", "POST"), json_body=False)
 def snapshots(request, workspace_id):
-    """POST the encrypted file as the raw body, metadata in headers. GET returns the latest snapshot's metadata."""
+    """POST the encrypted file as the raw body, metadata in headers. GET
+    returns the latest snapshot's metadata."""
     m = _membership(request, workspace_id)
     if request.method == "GET":
         s = Snapshot.objects.filter(workspace_id=workspace_id).order_by("-seq").first()
@@ -353,7 +489,10 @@ def snapshots(request, workspace_id):
             }
         }
     try:
-        seq, epoch = int(request.headers["X-Ironbank-Seq"]), int(request.headers["X-Ironbank-Epoch"])
+        seq, epoch = (
+            int(request.headers["X-Ironbank-Seq"]),
+            int(request.headers["X-Ironbank-Epoch"]),
+        )
         device_id = uuid.UUID(request.headers["X-Ironbank-Device"])
         signature = wire.b64d(request.headers["X-Ironbank-Signature"])
     except (KeyError, ValueError, wire.WireError) as err:
@@ -362,15 +501,27 @@ def snapshots(request, workspace_id):
     state = wslog.current_state(workspace)
     cert = state.current_device(device_id.bytes, request.user.id.bytes)
     if not cert:
-        raise ApiError(403, "unknown_device", "Snapshots come from one of your current devices.")
-    if not state.writes(request.user.id.bytes):  # review A.14: every role records exports since version 25
-        raise ApiError(403, "not_allowed", "Viewers keep no saved copy, so they don't upload snapshots.")
+        raise ApiError(
+            403, "unknown_device", "Snapshots come from one of your current devices."
+        )
+    # review A.14: every role records exports since version 25
+    if not state.writes(request.user.id.bytes):
+        raise ApiError(
+            403,
+            "not_allowed",
+            "Viewers keep no saved copy, so they don't upload snapshots.",
+        )
     if not 0 < seq <= workspace.last_seq or epoch != state.epoch:
         raise ApiError(400, "bad_snapshot", "seq must be in the log and epoch current")
-    # Stream to disk while hashing; the body can be far bigger than Django's in-memory limit.
+    # Stream to disk while hashing; the body can be far bigger than Django's
+    # in-memory limit.
     path = _snapshot_path(workspace.id, seq)
     path.parent.mkdir(parents=True, exist_ok=True)
-    tmp, hasher, size = path.with_suffix(f".{uuid.uuid4().hex}.tmp"), nacl_hashlib.blake2b(digest_size=32), 0
+    tmp, hasher, size = (
+        path.with_suffix(f".{uuid.uuid4().hex}.tmp"),
+        nacl_hashlib.blake2b(digest_size=32),
+        0,
+    )
     try:
         with tmp.open("wb") as f:
             while chunk := request.read(1024 * 1024):
@@ -382,7 +533,11 @@ def snapshots(request, workspace_id):
         if size == 0:
             raise ApiError(400, "bad_snapshot", "empty")
         blob_hash = hasher.digest()
-        if not wire.verify(cert.sign_pk, wire.snapshot_signing_input(workspace.id.bytes, seq, epoch, blob_hash), signature):
+        if not wire.verify(
+            cert.sign_pk,
+            wire.snapshot_signing_input(workspace.id.bytes, seq, epoch, blob_hash),
+            signature,
+        ):
             raise ApiError(400, "bad_snapshot", "bad signature")
         tmp.replace(path)
     finally:
@@ -390,9 +545,17 @@ def snapshots(request, workspace_id):
     Snapshot.objects.update_or_create(
         workspace=workspace,
         seq=seq,
-        defaults={"epoch": epoch, "device_id": device_id, "size": size, "blob_hash": blob_hash, "signature": signature},
+        defaults={
+            "epoch": epoch,
+            "device_id": device_id,
+            "size": size,
+            "blob_hash": blob_hash,
+            "signature": signature,
+        },
     )
-    for old in Snapshot.objects.filter(workspace=workspace).order_by("-seq")[KEEP_SNAPSHOTS:]:
+    for old in Snapshot.objects.filter(workspace=workspace).order_by("-seq")[
+        KEEP_SNAPSHOTS:
+    ]:
         _snapshot_path(workspace.id, old.seq).unlink(missing_ok=True)
         old.delete()
     return {"seq": seq}
@@ -401,14 +564,20 @@ def snapshots(request, workspace_id):
 def snapshot_file(request, workspace_id, seq):
     if not request.user.is_authenticated:
         raise Http404
-    if not Membership.objects.filter(workspace_id=workspace_id, user=request.user, active=True).exists():
+    if not Membership.objects.filter(
+        workspace_id=workspace_id, user=request.user, active=True
+    ).exists():
         raise Http404
     path = _snapshot_path(workspace_id, seq)
-    if not Snapshot.objects.filter(workspace_id=workspace_id, seq=seq).exists() or not path.exists():
+    if (
+        not Snapshot.objects.filter(workspace_id=workspace_id, seq=seq).exists()
+        or not path.exists()
+    ):
         raise Http404
 
     async def chunks():
-        # An async iterator: under ASGI, Django reads a sync one (FileResponse's) wholly into memory first.
+        # An async iterator: under ASGI, Django reads a sync one
+        # (FileResponse's) wholly into memory first.
         with path.open("rb") as f:
             while chunk := await sync_to_async(f.read)(64 * 1024):
                 yield chunk
@@ -418,25 +587,36 @@ def snapshot_file(request, workspace_id, seq):
     return response
 
 
-# --- live updates ----------------------------------------------------------------------------------------
+# --- live updates
+# ----------------------------------------------------------------------------------------
 
 
 async def stream(request):
     user = await request.auser()
     if not user.is_authenticated:
         return error_response(ApiError(401, "not_signed_in"))
-    device_id, session_key = await request.session.aget("device_id"), request.session.session_key
+    device_id, session_key = (
+        await request.session.aget("device_id"),
+        request.session.session_key,
+    )
 
     @sync_to_async
     def still_allowed():
-        # The middleware checks every request, and a stream is one long request: so it's checked again as it runs. The
-        # session is read afresh: signed out, expired, or ended by a password change elsewhere.
+        # The middleware checks every request, and a stream is one long
+        # request: so it's checked again as it runs. The session is read
+        # afresh: signed out, expired, or ended by a password change elsewhere.
         fresh = HttpRequest()
         fresh.session = type(request.session)(session_key)
         now = get_user(fresh)
-        return now.is_authenticated and now.pk == user.pk and not Device.revoked(user, device_id)
+        return (
+            now.is_authenticated
+            and now.pk == user.pk
+            and not Device.revoked(user, device_id)
+        )
 
-    response = StreamingHttpResponse(live.stream(user.id, still_allowed), content_type="text/event-stream")
+    response = StreamingHttpResponse(
+        live.stream(user.id, still_allowed), content_type="text/event-stream"
+    )
     response["Cache-Control"] = "no-cache"
     response["X-Accel-Buffering"] = "no"  # tell proxies not to buffer the stream
     return response

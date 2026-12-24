@@ -1,4 +1,5 @@
-"""The shared wire vectors: the server must reproduce every byte. The client runs the same file in 1c."""
+"""The shared wire vectors: the server must reproduce every byte. The client
+runs the same file in 1c."""
 
 import hashlib
 import json
@@ -11,11 +12,18 @@ from nacl.exceptions import CryptoError
 
 from ironbank import wire
 
-VECTORS = json.loads((Path(__file__).resolve().parents[3] / "spec" / "vectors" / "wire-v1.json").read_text())
+VECTORS = json.loads(
+    (
+        Path(__file__).resolve().parents[3] / "spec" / "vectors" / "wire-v1.json"
+    ).read_text()
+)
 
 
 def fields(section, name):
-    raw, byte_keys = VECTORS[section][f"{name}_fields"], set(VECTORS[section][f"{name}_bytes_fields"])
+    raw, byte_keys = (
+        VECTORS[section][f"{name}_fields"],
+        set(VECTORS[section][f"{name}_bytes_fields"]),
+    )
     return {k: (bytes.fromhex(v) if k in byte_keys else v) for k, v in raw.items()}
 
 
@@ -23,11 +31,17 @@ class PasswordTests(SimpleTestCase):
     v = VECTORS["password"]
 
     def test_stretch_matches_vector(self):
-        got = wire.stretch_password(self.v["password"], bytes.fromhex(self.v["salt"]), self.v["opslimit"], self.v["memlimit"])
+        got = wire.stretch_password(
+            self.v["password"],
+            bytes.fromhex(self.v["salt"]),
+            self.v["opslimit"],
+            self.v["memlimit"],
+        )
         self.assertEqual(got.hex(), self.v["stretched"])
 
     def test_stretch_matches_an_independent_argon2id(self):
-        # argon2-cffi is a separate implementation; libsodium's Argon2id uses one lane.
+        # argon2-cffi is a separate implementation; libsodium's Argon2id uses
+        # one lane.
         got = hash_secret_raw(
             self.v["password"].encode(),
             bytes.fromhex(self.v["salt"]),
@@ -47,10 +61,15 @@ class PasswordTests(SimpleTestCase):
         self.assertNotEqual(auth_key, password_key)
 
     def test_kdf_matches_python_blake2b(self):
-        # libsodium's crypto_kdf_derive_from_key, recomputed with the standard library.
+        # libsodium's crypto_kdf_derive_from_key, recomputed with the standard
+        # library.
         master = bytes.fromhex(self.v["stretched"])
         expected = hashlib.blake2b(
-            b"", digest_size=32, key=master, salt=(1).to_bytes(8, "little") + bytes(8), person=b"ib_auth_" + bytes(8)
+            b"",
+            digest_size=32,
+            key=master,
+            salt=(1).to_bytes(8, "little") + bytes(8),
+            person=b"ib_auth_" + bytes(8),
         ).digest()
         self.assertEqual(wire.kdf_derive(master, 1, b"ib_auth_"), expected)
 
@@ -63,12 +82,21 @@ class RecoveryTests(SimpleTestCase):
     v = VECTORS["recovery"]
 
     def test_round_trip_and_key(self):
-        self.assertEqual(wire.recovery_code_text(bytes.fromhex(self.v["bytes"])), self.v["code"])
-        self.assertEqual(wire.recovery_code_bytes(self.v["code"]).hex(), self.v["bytes"])
-        self.assertEqual(wire.recovery_key(self.v["code"]).hex(), self.v["recovery_key"])
+        self.assertEqual(
+            wire.recovery_code_text(bytes.fromhex(self.v["bytes"])), self.v["code"]
+        )
+        self.assertEqual(
+            wire.recovery_code_bytes(self.v["code"]).hex(), self.v["bytes"]
+        )
+        self.assertEqual(
+            wire.recovery_key(self.v["code"]).hex(), self.v["recovery_key"]
+        )
 
     def test_forgiving_input(self):
-        self.assertEqual(wire.recovery_key(self.v["code_lowercase_no_hyphens"]).hex(), self.v["recovery_key"])
+        self.assertEqual(
+            wire.recovery_key(self.v["code_lowercase_no_hyphens"]).hex(),
+            self.v["recovery_key"],
+        )
         confusable = self.v["code"].replace("1", "l").replace("0", "O")
         self.assertEqual(wire.recovery_key(confusable).hex(), self.v["recovery_key"])
 
@@ -86,21 +114,35 @@ class ChangeTests(SimpleTestCase):
         self.assertEqual(wire.decode(envelope), fields("change", "envelope"))
 
     def test_ciphertext_binds_the_envelope(self):
-        envelope, nonce, key = (bytes.fromhex(self.v[k]) for k in ("envelope", "nonce", "workspace_key"))
-        ciphertext = bindings.crypto_aead_xchacha20poly1305_ietf_encrypt(bytes.fromhex(self.v["payload"]), envelope, nonce, key)
+        envelope, nonce, key = (
+            bytes.fromhex(self.v[k]) for k in ("envelope", "nonce", "workspace_key")
+        )
+        ciphertext = bindings.crypto_aead_xchacha20poly1305_ietf_encrypt(
+            bytes.fromhex(self.v["payload"]), envelope, nonce, key
+        )
         self.assertEqual(ciphertext.hex(), self.v["ciphertext"])
         tampered = envelope[:-1] + bytes([envelope[-1] ^ 1])
         with self.assertRaises(CryptoError):
-            bindings.crypto_aead_xchacha20poly1305_ietf_decrypt(ciphertext, tampered, nonce, key)
+            bindings.crypto_aead_xchacha20poly1305_ietf_decrypt(
+                ciphertext, tampered, nonce, key
+            )
 
     def test_signature(self):
-        signing_input = wire.change_signing_input(*(bytes.fromhex(self.v[k]) for k in ("envelope", "nonce", "ciphertext")))
+        signing_input = wire.change_signing_input(
+            *(bytes.fromhex(self.v[k]) for k in ("envelope", "nonce", "ciphertext"))
+        )
         self.assertEqual(signing_input.hex(), self.v["signing_input"])
         key = signing.SigningKey(bytes.fromhex(self.v["device_signing_seed"]))
         self.assertEqual(key.sign(signing_input).signature.hex(), self.v["signature"])
         public_key = bytes.fromhex(self.v["device_signing_public"])
-        self.assertTrue(wire.verify(public_key, signing_input, bytes.fromhex(self.v["signature"])))
-        self.assertFalse(wire.verify(public_key, signing_input + b"x", bytes.fromhex(self.v["signature"])))
+        self.assertTrue(
+            wire.verify(public_key, signing_input, bytes.fromhex(self.v["signature"]))
+        )
+        self.assertFalse(
+            wire.verify(
+                public_key, signing_input + b"x", bytes.fromhex(self.v["signature"])
+            )
+        )
 
 
 class ControlTests(SimpleTestCase):
@@ -111,31 +153,57 @@ class ControlTests(SimpleTestCase):
         self.assertEqual(body.hex(), self.v["body"])
         self.assertEqual(wire.control_hash(body).hex(), self.v["hash"])
         key = signing.SigningKey(bytes.fromhex(self.v["identity_signing_seed"]))
-        self.assertEqual(key.sign(wire.control_signing_input(body)).signature.hex(), self.v["signature"])
+        self.assertEqual(
+            key.sign(wire.control_signing_input(body)).signature.hex(),
+            self.v["signature"],
+        )
 
 
 class KeyCommitmentTests(SimpleTestCase):
     def test_commitment(self):
         v = VECTORS["key_commitment"]
-        got = wire.key_commitment(bytes.fromhex(v["workspace_id"]), v["epoch"], bytes.fromhex(v["key"]))
+        got = wire.key_commitment(
+            bytes.fromhex(v["workspace_id"]), v["epoch"], bytes.fromhex(v["key"])
+        )
         self.assertEqual(got.hex(), v["commitment"])
-        self.assertNotEqual(got, wire.key_commitment(bytes.fromhex(v["workspace_id"]), 1, bytes.fromhex(v["key"])))
+        self.assertNotEqual(
+            got,
+            wire.key_commitment(
+                bytes.fromhex(v["workspace_id"]), 1, bytes.fromhex(v["key"])
+            ),
+        )
 
 
 class MacTests(SimpleTestCase):
     def test_join_proof(self):
         v = VECTORS["join_proof"]
-        invite_key = signing.SigningKey(wire.invite_seed(bytes.fromhex(v["invite_secret"])))
+        invite_key = signing.SigningKey(
+            wire.invite_seed(bytes.fromhex(v["invite_secret"]))
+        )
         self.assertEqual(bytes(invite_key.verify_key).hex(), v["invite_pk"])
         signed = wire.join_signing_input(
-            *(bytes.fromhex(v[k]) for k in ("workspace_id", "invite_id", "member", "identity_pk", "exchange_pk"))
+            *(
+                bytes.fromhex(v[k])
+                for k in (
+                    "workspace_id",
+                    "invite_id",
+                    "member",
+                    "identity_pk",
+                    "exchange_pk",
+                )
+            )
         )
         self.assertEqual(signed.hex(), v["signing_input"])
         self.assertEqual(invite_key.sign(signed).signature.hex(), v["proof"])
 
     def test_pairing_mac(self):
         v = VECTORS["pairing_mac"]
-        self.assertEqual(wire.pairing_mac(bytes.fromhex(v["pairing_secret"]), bytes.fromhex(v["payload"])).hex(), v["mac"])
+        self.assertEqual(
+            wire.pairing_mac(
+                bytes.fromhex(v["pairing_secret"]), bytes.fromhex(v["payload"])
+            ).hex(),
+            v["mac"],
+        )
 
 
 class SealedBoxTests(SimpleTestCase):

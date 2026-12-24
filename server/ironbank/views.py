@@ -17,7 +17,8 @@ def health(request):
 
 @api()
 def status(request):
-    """What's running, for a signed-in device (README, 'What's running'). /api/v1/health stays public and says only ok."""
+    """What's running, for a signed-in device (README, 'What's running').
+    /api/v1/health stays public and says only ok."""
     current_device(request)
     from accounts.models import ServerVersion
 
@@ -31,7 +32,11 @@ def status(request):
         "started": since.isoformat(),
         "uptime_s": int((timezone.now() - since).total_seconds()),
         "deployments": [
-            {"version": v.version, "commit": v.commit or None, "first_started": v.first_started.isoformat()}
+            {
+                "version": v.version,
+                "commit": v.commit or None,
+                "first_started": v.first_started.isoformat(),
+            }
             for v in ServerVersion.objects.order_by("-first_started")[:20]
         ],
         "client_sha256": about.client_sha256(),
@@ -41,7 +46,8 @@ def status(request):
 
 
 def app(request):
-    """The app's own paths (/join/..., /pair, /settings...): the same page as /, which reads the path itself."""
+    """The app's own paths (/join/..., /pair, /settings...): the same page as
+    /, which reads the path itself."""
     index = settings.CLIENT_DIR / "index.html"
     if not index.is_file():
         raise Http404

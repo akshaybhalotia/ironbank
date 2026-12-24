@@ -21,7 +21,8 @@ RELEASE = {
 
 
 class StatusTests(TestCase):
-    """What's running: for a signed-in device only (build.md, 'Verifiable builds')."""
+    """What's running: for a signed-in device only (build.md, 'Verifiable
+    builds')."""
 
     def setUp(self):
         cache.clear()
@@ -47,19 +48,28 @@ class StatusTests(TestCase):
         self.assertEqual(self.client.get("/api/v1/health").json(), {"ok": True})
 
     def test_a_signed_out_device_is_refused(self):
-        Device.objects.filter(id=self.member.device_id).update(revoked_at=timezone.now())
-        self.assertEqual(self.laptop.get("/api/v1/status").status_code, 401)  # signed out as it asks
+        Device.objects.filter(id=self.member.device_id).update(
+            revoked_at=timezone.now()
+        )
+        # signed out as it asks
+        self.assertEqual(self.laptop.get("/api/v1/status").status_code, 401)
 
     def test_a_release_says_what_it_is_and_where_to_check_its_image(self):
         self.build_file(RELEASE)
-        with mock.patch.dict("os.environ", {about.STARTED: "2026-01-05T11:00:00+00:00"}):
+        with mock.patch.dict(
+            "os.environ", {about.STARTED: "2026-01-05T11:00:00+00:00"}
+        ):
             about.record_version()
             s = self.laptop.get("/api/v1/status").json()
-        self.assertEqual((s["version"], s["commit"], s["built"]), (RELEASE["version"], RELEASE["commit"], RELEASE["built"]))
+        self.assertEqual(
+            (s["version"], s["commit"], s["built"]),
+            (RELEASE["version"], RELEASE["commit"], RELEASE["built"]),
+        )
         self.assertEqual(
             s["image"],
             {
-                "name": "ghcr.io/owner/ironbank:1.4.0",  # the release tags images without the v
+                # the release tags images without the v
+                "name": "ghcr.io/owner/ironbank:1.4.0",
                 "find_digest": "docker buildx imagetools inspect ghcr.io/owner/ironbank:1.4.0",
                 "verify": "gh attestation verify oci://ghcr.io/owner/ironbank:1.4.0 --repo owner/ironbank",
             },
@@ -67,7 +77,14 @@ class StatusTests(TestCase):
         self.assertEqual(s["started"], "2026-01-05T11:00:00+00:00")
         self.assertGreater(s["uptime_s"], 0)
         self.assertEqual(
-            s["deployments"], [{"version": "v1.4.0", "commit": RELEASE["commit"], "first_started": "2026-01-05T11:00:00+00:00"}]
+            s["deployments"],
+            [
+                {
+                    "version": "v1.4.0",
+                    "commit": RELEASE["commit"],
+                    "first_started": "2026-01-05T11:00:00+00:00",
+                }
+            ],
         )
         self.assertEqual(s["migrations"]["accounts"], "0002_serverversion")
         self.assertEqual(set(s["migrations"]), {"accounts", "workspaces", "push"})
@@ -89,9 +106,14 @@ class StatusTests(TestCase):
                 about.record_version()
         rows = self.laptop.get("/api/v1/status").json()["deployments"]
         self.assertEqual(
-            [(r["version"], r["first_started"][:10]) for r in rows], [("v1.4.0", "2026-12-20"), ("v1.3.0", "2026-12-01")]
+            [(r["version"], r["first_started"][:10]) for r in rows],
+            [("v1.4.0", "2026-12-20"), ("v1.3.0", "2026-12-01")],
         )
-        self.assertEqual(ServerVersion.objects.count(), 2, "a restart on the same version isn't a deployment")
+        self.assertEqual(
+            ServerVersion.objects.count(),
+            2,
+            "a restart on the same version isn't a deployment",
+        )
 
     def test_the_server_records_its_version_and_start_as_it_starts(self):
         self.build_file(RELEASE)
@@ -105,22 +127,36 @@ class StatusTests(TestCase):
             serve.serve()
             started = about.started()
         self.assertLess((timezone.now() - started).total_seconds(), 60)
-        self.assertEqual(list(ServerVersion.objects.values_list("version", "first_started")), [("v1.4.0", started)])
+        self.assertEqual(
+            list(ServerVersion.objects.values_list("version", "first_started")),
+            [("v1.4.0", started)],
+        )
 
     def test_the_service_workers_hash_and_the_list_the_page_may_reach(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
             self.assertIsNone(treehash.sw_sha256(root))
             (root / "sw.js").write_text("one")
-            self.assertEqual(treehash.sw_sha256(root), "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed")
+            self.assertEqual(
+                treehash.sw_sha256(root),
+                "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed",
+            )
             with override_settings(CLIENT_DIR=root):
                 about.sw_sha256.cache_clear()
                 self.addCleanup(about.sw_sha256.cache_clear)
-                self.assertEqual(self.laptop.get("/api/v1/status").json()["sw_sha256"], treehash.sw_sha256(root))
+                self.assertEqual(
+                    self.laptop.get("/api/v1/status").json()["sw_sha256"],
+                    treehash.sw_sha256(root),
+                )
             listed = root / "release-list.txt"
-            self.assertIsNone(settings.release_list_origin(listed), "no file: nothing more allowed")
+            self.assertIsNone(
+                settings.release_list_origin(listed), "no file: nothing more allowed"
+            )
             for text, origin in (
-                ("https://owner.github.io/ironbank/releases.json\n", "https://owner.github.io"),
+                (
+                    "https://owner.github.io/ironbank/releases.json\n",
+                    "https://owner.github.io",
+                ),
                 ("", None),
                 ("http://plain.example/releases.json", None),
                 ("not a url", None),

@@ -1,9 +1,10 @@
-"""Generate spec/vectors/wire-v1.json, the byte-exact contract shared by the server and the client.
+"""Generate spec/vectors/wire-v1.json, the byte-exact contract shared by the
+server and the client.
 
 Run once when the wire format changes (never to make a failing test pass):
-    bin/run python3 -m tools.make_vectors
-Inputs are fixed, so the output is reproducible except for the sealed box, which is random by design and
-is checked by opening it.
+bin/run python3 -m tools.make_vectors Inputs are fixed, so the output is
+reproducible except for the sealed box, which is random by design and is
+checked by opening it.
 """
 
 import json
@@ -25,9 +26,13 @@ def seed(n: int) -> bytes:
 
 
 def main():
-    vectors = {"format": "ironbank wire vectors v1", "note": "All byte strings are hex. Labels are ASCII."}
+    vectors = {
+        "format": "ironbank wire vectors v1",
+        "note": "All byte strings are hex. Labels are ASCII.",
+    }
 
-    # Password stretching and split. Production settings are 64 MiB and 3 passes; these are small to keep tests fast.
+    # Password stretching and split. Production settings are 64 MiB and 3
+    # passes; these are small to keep tests fast.
     password, salt = "correct horse battery staple", bytes(range(16))
     ops, mem = 2, 8 * 1024 * 1024
     stretched = wire.stretch_password(password, salt, ops, mem)
@@ -75,17 +80,28 @@ def main():
     }
     envelope = wire.encode(envelope_fields)
     payload = wire.encode(
-        {"amount_minor": 184250, "currency": "INR", "head_id": bytes.fromhex("55" * 16), "note": "Weekly vegetables"}
+        {
+            "amount_minor": 184250,
+            "currency": "INR",
+            "head_id": bytes.fromhex("55" * 16),
+            "note": "Weekly vegetables",
+        }
     )
-    ciphertext = bindings.crypto_aead_xchacha20poly1305_ietf_encrypt(payload, envelope, nonce, workspace_key)
+    ciphertext = bindings.crypto_aead_xchacha20poly1305_ietf_encrypt(
+        payload, envelope, nonce, workspace_key
+    )
     signing_input = wire.change_signing_input(envelope, nonce, ciphertext)
     vectors["change"] = {
         "device_signing_seed": h(seed(1)),
         "device_signing_public": h(bytes(device_key.verify_key)),
         "workspace_key": h(workspace_key),
         "nonce": h(nonce),
-        "envelope_fields": {k: (h(v) if isinstance(v, bytes) else v) for k, v in envelope_fields.items()},
-        "envelope_bytes_fields": [k for k, v in envelope_fields.items() if isinstance(v, bytes)],
+        "envelope_fields": {
+            k: (h(v) if isinstance(v, bytes) else v) for k, v in envelope_fields.items()
+        },
+        "envelope_bytes_fields": [
+            k for k, v in envelope_fields.items() if isinstance(v, bytes)
+        ],
         "envelope": h(envelope),
         "payload": h(payload),
         "ciphertext": h(ciphertext),
@@ -105,33 +121,46 @@ def main():
         "time": 1796000000000,
         "identity_pk": bytes(identity_key.verify_key),
         "exchange_pk": bytes(exchange_key.public_key),
-        "key_commitment": wire.key_commitment(envelope_fields["workspace_id"], 0, workspace_key),
+        "key_commitment": wire.key_commitment(
+            envelope_fields["workspace_id"], 0, workspace_key
+        ),
     }
     body = wire.encode(body_fields)
     vectors["key_commitment"] = {
         "workspace_id": h(envelope_fields["workspace_id"]),
         "epoch": 0,
         "key": h(workspace_key),
-        "commitment": h(wire.key_commitment(envelope_fields["workspace_id"], 0, workspace_key)),
+        "commitment": h(
+            wire.key_commitment(envelope_fields["workspace_id"], 0, workspace_key)
+        ),
     }
     vectors["control"] = {
         "identity_signing_seed": h(seed(3)),
         "exchange_secret": h(seed(4)),
-        "body_fields": {k: (h(v) if isinstance(v, bytes) else v) for k, v in body_fields.items()},
-        "body_bytes_fields": [k for k, v in body_fields.items() if isinstance(v, bytes)],
+        "body_fields": {
+            k: (h(v) if isinstance(v, bytes) else v) for k, v in body_fields.items()
+        },
+        "body_bytes_fields": [
+            k for k, v in body_fields.items() if isinstance(v, bytes)
+        ],
         "body": h(body),
         "hash": h(wire.control_hash(body)),
         "signing_input": h(wire.control_signing_input(body)),
         "signature": h(identity_key.sign(wire.control_signing_input(body)).signature),
     }
 
-    # An invite's signing key, from the link's secret, and the join request it signs; then the device pairing MAC
+    # An invite's signing key, from the link's secret, and the join request it
+    # signs; then the device pairing MAC
     invite_secret, invite_id = seed(5)[:16], bytes.fromhex("55" * 16)
     invite_key = signing.SigningKey(wire.invite_seed(invite_secret))
     workspace_id = envelope_fields["workspace_id"]
     member = envelope_fields["author"]
     join_input = wire.join_signing_input(
-        workspace_id, invite_id, member, bytes(identity_key.verify_key), bytes(exchange_key.public_key)
+        workspace_id,
+        invite_id,
+        member,
+        bytes(identity_key.verify_key),
+        bytes(exchange_key.public_key),
     )
     vectors["join_proof"] = {
         "invite_secret": h(invite_secret),
@@ -151,7 +180,8 @@ def main():
         "mac": h(wire.pairing_mac(pairing_secret, bytes(exchange_key.public_key))),
     }
 
-    # Wrapping a workspace key to a member's exchange key (random each time; check by opening)
+    # Wrapping a workspace key to a member's exchange key (random each time;
+    # check by opening)
     sealed = public.SealedBox(exchange_key.public_key).encrypt(workspace_key)
     vectors["sealed_box"] = {
         "recipient_secret": h(seed(4)),
@@ -168,24 +198,36 @@ def main():
 
 
 def _aead_box(key: bytes, nonce: bytes, message: bytes, ad: bytes) -> bytes:
-    """nonce ‖ XChaCha20-Poly1305(key, nonce, message, ad): the box every client-only format uses."""
-    return nonce + bindings.crypto_aead_xchacha20poly1305_ietf_encrypt(message, ad, nonce, key)
+    """nonce ‖ XChaCha20-Poly1305(key, nonce, message, ad): the box every
+    client-only format uses."""
+    return nonce + bindings.crypto_aead_xchacha20poly1305_ietf_encrypt(
+        message, ad, nonce, key
+    )
 
 
 def client_formats():
-    """Formats only devices read (protocol.md, Formats only devices read). The server stores them as opaque bytes."""
+    """Formats only devices read (protocol.md, Formats only devices read). The
+    server stores them as opaque bytes."""
     user_id, workspace_id = bytes.fromhex("33" * 16), bytes.fromhex("11" * 16)
     umk, password_key, recovery_key = seed(20), seed(21), seed(22)
     workspace_key, epoch = seed(23), 2
     nonce = bytes(range(100, 124))
-    out: dict = {"note": "Every box is nonce (24 bytes) ‖ XChaCha20-Poly1305 ciphertext, with the associated data shown."}
+    out: dict = {
+        "note": "Every box is nonce (24 bytes) ‖ XChaCha20-Poly1305 ciphertext, with the associated data shown."
+    }
 
     for name, key, label in (
         ("umk_by_password", password_key, b"ironbank/umk-by-password/v1"),
         ("umk_by_recovery", recovery_key, b"ironbank/umk-by-recovery/v1"),
     ):
         ad = label + user_id
-        out[name] = {"user_id": h(user_id), "key": h(key), "umk": h(umk), "nonce": h(nonce), "ad": h(ad)}
+        out[name] = {
+            "user_id": h(user_id),
+            "key": h(key),
+            "umk": h(umk),
+            "nonce": h(nonce),
+            "ad": h(ad),
+        }
         out[name]["box"] = h(_aead_box(key, nonce, umk, ad))
 
     bundle_fields = {
@@ -199,7 +241,9 @@ def client_formats():
     out["key_bundle"] = {
         "user_id": h(user_id),
         "umk": h(umk),
-        "fields": {k: (h(v) if isinstance(v, bytes) else v) for k, v in bundle_fields.items()},
+        "fields": {
+            k: (h(v) if isinstance(v, bytes) else v) for k, v in bundle_fields.items()
+        },
         "plaintext": h(plain),
         "nonce": h(nonce),
         "ad": h(ad),
@@ -216,10 +260,18 @@ def client_formats():
         "name": role_name,
         "nonce": h(nonce),
         "ad": h(ad),
-        "box": h(epoch.to_bytes(4, "big") + _aead_box(workspace_key, nonce, role_name.encode(), ad)),
+        "box": h(
+            epoch.to_bytes(4, "big")
+            + _aead_box(workspace_key, nonce, role_name.encode(), ad)
+        ),
     }
 
-    secret, create_hash, pairing_secret, exchange_pk = seed(28)[:16], seed(29), seed(30)[:15], seed(31)
+    secret, create_hash, pairing_secret, exchange_pk = (
+        seed(28)[:16],
+        seed(29),
+        seed(30)[:15],
+        seed(31),
+    )
     out["invite_link"] = {
         "workspace_id": "11111111-1111-1111-1111-111111111111",
         "invite_id": "55555555-5555-5555-5555-555555555555",
