@@ -1,0 +1,187 @@
+# Style guide
+
+This guide is for the text in ironbank:
+- **code comments and doc comments**, in Python and TypeScript.
+- **product copy**, which is all the text that the app shows.
+- **the docs:** README.md, build.md, CHANGELOG.md and this file.
+
+All this text follows ASD-STE100 Simplified Technical English (STE), Issue 9. There are some exceptions, which [Where STE does not apply](#where-ste-does-not-apply) gives. This file gives the rules in different words. The STE standard is not in this repository, because ASD does not let other persons copy it. To get a copy from ASD, go to [asd-ste100.org](https://www.asd-ste100.org).
+
+## Table of Contents
+
+- [Comments](#comments)
+- [Doc comments](#doc-comments)
+  - [Which functions must have a doc comment](#which-functions-must-have-a-doc-comment)
+  - [TypeScript: TSDoc](#typescript-tsdoc)
+  - [Python: Sphinx fields](#python-sphinx-fields)
+- [Simplified Technical English](#simplified-technical-english)
+  - [The rules](#the-rules)
+  - [Where STE does not apply](#where-ste-does-not-apply)
+  - [Technical nouns and technical verbs](#technical-nouns-and-technical-verbs)
+- [Product copy](#product-copy)
+- [The check: bin/docs](#the-check-bindocs)
+
+## Comments
+
+**Write many comments.** Each function has a doc comment ([Doc comments](#doc-comments)). If the code does not show clearly the cause for a part of the code, that part has a comment.
+
+- **Give the cause for the code.** Do not write the code again in words.
+  - Bad: `// set i to 0`
+  - Good: `// Start again from the oldest change, because a snapshot can be older than the log.`
+- **Keep the decision identifier next to the cause.** For example, "(7a)" is the decision 7a in build.md. The comment must be clear without the identifier.
+- **Write full sentences.** Each sentence has one topic, a verb, and the applicable articles ("a", "the").
+- **Write short comments.** Write a long comment as a list of short sentences.
+- **When you change the code, change its comment.** A comment that is not correct causes more problems than no comment.
+
+## Doc comments
+
+### Which functions must have a doc comment
+
+These functions must have a doc comment:
+- function declarations, methods, constructors and accessors.
+- a function that has a name: a `const`, a class field, or a member of an object that a `const` holds.
+- test helpers, which are the functions that tests use.
+
+This code is boilerplate. It does not have a doc comment:
+- migrations, and other code that a tool writes.
+- Django's `Meta` classes, `__str__` and `__repr__`, and the app config (`apps.py`).
+- settings constants. They are not functions. If the cause for a constant is not clear, write a comment for it.
+- callbacks that have no name, for example the event handlers in templates.
+- test cases, and the set-up and tear-down methods of the test framework. The name of a test tells the function of the test.
+
+Each file starts with a comment that tells which items the file holds. Each class has a doc comment.
+
+### TypeScript: TSDoc
+
+```ts
+/**
+ * Find the hash of a service worker in the list of releases.
+ *
+ * The list comes from the release workflow (README, "Checking the app's updates").
+ *
+ * @param list - The list, as JSON: { releases: [{ version, sw_sha256, … }] }.
+ * @param hash - The SHA-256 of the service worker script, as hex.
+ * @returns "release" and its version if the list has the hash, or "not-release" if not.
+ * @throws TypeError if the list is not JSON.
+ */
+```
+
+- **The first line** is one sentence that starts with a verb, for example "Find", "Calculate" or "Keep".
+- **The subsequent lines** give more information, if it is necessary. Put an empty line before them.
+- **`@param name - …`:** write one tag for each parameter. For a destructured parameter, use a name for the object, for example `@param options - …`.
+- **`@returns`:** write this tag if the function gives a value. A function of the type `void` or `Promise<void>` does not have this tag.
+- **`@throws`:** write this tag if the function throws an error.
+- **Do not write types in the tags.** TypeScript shows them.
+
+### Python: Sphinx fields
+
+```python
+def client_sha256(root: Path) -> str | None:
+    """Calculate one hash for all the app files that the server sends.
+
+    For each file, in the sequence of the paths, the hash includes the path, a zero byte and the SHA-256 of the file.
+
+    :param root: The folder that holds the built app (client/dist).
+    :returns: The SHA-256 as hex, or None if the folder is not there.
+    :raises PermissionError: If the server cannot read a file.
+    """
+```
+
+- **The first line** is one sentence that starts with a verb.
+- **The subsequent lines** give more information, if it is necessary. Put an empty line before them.
+- **`:param name:`:** write one field for each parameter, but not for `self` or `cls`. For `*args` and `**kwargs`, write `:param args:` and `:param kwargs:`.
+- **`:returns:`:** write this field if the function gives a value. A generator can have `:yields:` as an alternative.
+- **`:raises Name:`:** write one field for each exception that the function raises by name. A `raise` without a name raises the same exception again, and does not have a field.
+- **Do not write types in the fields.** The annotations show them.
+
+## Simplified Technical English
+
+### The rules
+
+These are the rules of STE Issue 9 that we use. Each rule has its number in the standard.
+- **Words (rules 1.1 to 1.4):** use only the approved words of the STE dictionary. Use each word as its part of speech, with its approved meaning, and in its approved forms. You can also use [technical nouns and technical verbs](#technical-nouns-and-technical-verbs).
+- **Technical nouns (rules 1.5 to 1.11):** use one technical noun for one item. Do not use a technical noun as a verb.
+- **Technical verbs (rules 1.12 and 1.13):** do not use a technical verb as a noun.
+- **Spelling (rule 1.14):** use American spelling, for example "color" and "canceled".
+- **Multi-word nouns (rules 2.1 and 2.2):** a multi-word noun has a maximum of 3 words. Write "the date of the statement for the card", not "the card statement date".
+- **Verbs (rules 3.1 to 3.4):** use the infinitive, the imperative, and the simple present, past and future tenses. Use the past participle only as an adjective. Do not put auxiliary verbs together to make a long verb, such as "has been written".
+- **The "-ing" form (rule 3.5):** use it only in a technical noun.
+- **Voice (rule 3.6):** use the active voice. In descriptive text, you can use the passive voice only if you do not know who does the step, or if that is not important.
+- **Steps (rule 3.7):** use a verb, not a noun, to tell about a step.
+- **Sentences (rules 4.1 to 4.5):**
+  - Write short and clear sentences.
+  - Do not remove words to decrease the length of a sentence.
+  - Put text that has many parts in a vertical list.
+  - Use connecting words between sentences.
+  - Use articles ("the", "a", "an") or "this" and "these".
+- **Contractions (rule 4.2):** do not use contractions. **This rule has an exception in ironbank:** friendly copy can have contractions (see below). Instructions and error messages do not have contractions.
+- **Instructions (rules 5.1 to 5.5):**
+  - An instruction has a maximum of 20 words.
+  - Write one instruction in each sentence, and use the imperative.
+  - If there is a condition, put it first: "If the list is not available, do the check again."
+  - A note gives information, not an instruction.
+- **Descriptive text (rules 6.1 to 6.6):**
+  - A sentence in descriptive text has a maximum of 25 words.
+  - Each paragraph has one topic and a maximum of 6 sentences.
+- **Warnings (rules 7.1 to 7.3):** start a warning with a clear command or condition. Then tell about the risk. For example: "Export your data first. When you sign out, ironbank removes the copy on this device."
+- **Punctuation (rules 8.1 to 8.7):**
+  - Do not use the semicolon.
+  - For the word count, a colon in a vertical list is the same as a period.
+  - Text in parentheses counts as one word.
+- **Style (rules 9.1 to 9.4):** do not use phrasal verbs. Always use the same words for the same item.
+
+### Where STE does not apply
+
+Some text cannot follow STE. Other text cannot do its work if it follows STE.
+- **Labels, buttons, tabs, headings and menu items** are short. They use approved words, but the rules for sentences do not apply. Examples: "Reload", "Not now", "Budget heads".
+- **Quoted text in comments (category 10):** the copy of the app, error codes, SQL and code.
+- **Friendly copy:** empty states, celebrations, the names of stickers ("Came in under", "On track") and the headline of the landing page.
+  - This copy is "playful" (the word of the owner). Keep it playful. Do not change it to STE.
+  - This copy can have contractions.
+- **Text that ironbank did not write:** licenses, the names of libraries and services, and number formats such as "₹1,500.00".
+- **Test names:** the name of a test must be clear, but it can have more than 25 words.
+
+### Technical nouns and technical verbs
+
+STE lets you use the technical nouns and technical verbs of your subject field (rules 1.5 and 1.12). These are the technical nouns and technical verbs that ironbank uses. Use each one with the same meaning in all the text.
+
+- **Money:** budget head, group, entry, spend, refund, transfer, income, correction, EMI, loan, card, statement, statement day, due day, account, currency, main currency, target, budget.
+- **Persons:** workspace, household, personal workspace, member, earner, spender, viewer, role, invite, owner.
+- **Plans:** month, the month's day, draft, live, what-if, the next 12 months.
+- **Records:** the Log, tag, pivot, saved view, history, reminder, notification, sticker.
+- **Data:** offline, export, import, backup, snapshot, SQL console, command palette.
+- **Safety:** password, passkey, recovery code, app lock.
+- **Releases:** release, service worker, hash, image, provenance, workflow, version, script.
+- **Software (category 19):** app, code, repository, client, screen, module, package, parser, overload, docstring, exit status, set-up, tear-down, browser, framework, event handler, settings, config, body, expression, declaration, license, format, number format, error message, comment, doc comment, function, method, constructor, accessor, class, field, parameter, callback, handler, template, constant, type, annotation, exception, generator, file, folder, path, link, server, job, check, test, test case, test helper, boilerplate, migration, tag, tool, library, service, label, button, tab, menu, error code, PR, CI.
+- **Documentation (category 15):** text, copy, product copy, friendly copy, doc, docs, guide, style guide, standard, dictionary, rule, word, sentence, paragraph, verb, noun, adjective, article, contraction, multi-word noun, part of speech, phrasal verb, punctuation, colon, semicolon, period, parentheses, empty state, celebration, headline, landing page, heading, table of contents, decision, identifier, summary, list, line, topic.
+- **Grammar and STE (category 15):** technical noun, technical verb, subject field, infinitive, imperative, tense, simple present tense, simple past tense, simple future tense, past participle, auxiliary verb, active voice, passive voice, descriptive text, instruction, note, warning, meaning, form, spelling, connecting word, quoted text, word count.
+- **Names (category 11):** ironbank, ASD, ASD-STE100, Simplified Technical English, Issue 9, American English, Python, TypeScript, Django, TSDoc, Sphinx, GitHub, README.md, build.md, CHANGELOG.md, STYLE.md.
+- **Technical verbs (computer processes):** sync, export, import, restore, reconcile, sign in, sign out, run, build, parse, generate, commit, push, merge, report, reload, throw, raise, destructure.
+
+## Product copy
+
+- **Copy that the owner approved:** before you change it, show the words before the change and the words after the change together. Then get the approval of the owner.
+- **Tests find text.** The browser tests find buttons, links and messages by their text, and a part of a name is sufficient to find it. When you change the copy, change the tests in the same PR. Do not give a new link a name that contains the name of a different link.
+- **Keep friendly copy "playful"** ([Where STE does not apply](#where-ste-does-not-apply)).
+- **Use the same name for the same item** in all the text ([Technical nouns and technical verbs](#technical-nouns-and-technical-verbs)).
+
+## The check: bin/docs
+
+`bin/docs` examines the doc comments:
+- `server/tools/check_docs.py` examines the Python code in `server/` and `.github/scripts/`.
+- `client/tools/check-docs.ts` examines the TypeScript code in `client/`.
+
+```sh
+bin/docs            # the totals for each language
+bin/docs --list     # each function that does not have a full doc comment
+bin/docs --strict   # stop with exit status 1 if there are some
+```
+
+- **The check finds these problems.** A function that must have a doc comment does not have one. Or, the doc comment does not have one of these items:
+  - a summary line.
+  - a tag or field for each parameter.
+  - `@returns` or `:returns:`, if the function gives a value.
+  - `@throws` or `:raises:`, if the function throws.
+- **The check reads only the code.** A function gives a value if its type tells this. If there is no type, the check looks at the body. A `return` with a value, a `yield`, and an arrow function with an expression as its body give a value.
+- **The check does not examine words or the comments of files and classes.** Persons examine these. A person who has the STE standard can examine the words with it.
+- **In CI,** the `docs` job shows the totals and does not stop the build. When the code has its doc comments, the job will use `--strict`.

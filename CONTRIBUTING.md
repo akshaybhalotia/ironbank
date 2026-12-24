@@ -19,6 +19,15 @@ _Note: Contributions should be made via pull requests to the `main` branch of th
 
 ## Styleguides
 
+### Comments, doc comments and copy
+
+Follow [STYLE.md](./STYLE.md):
+- Write many comments, and give the cause for the code in them.
+- Give each function a doc comment: TSDoc in TypeScript, and Sphinx fields in Python.
+- Write comments, copy and docs in Simplified Technical English (ASD-STE100), with the exceptions that STYLE.md gives.
+
+`bin/docs` shows each function that does not have a full doc comment.
+
 ### Commit Messages
 
 Use [Conventional Commits](https://www.conventionalcommits.org/) only: every commit message starts with one of these types, a colon and a short description.

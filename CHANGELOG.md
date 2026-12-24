@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **A style guide for comments, copy and docs** (STYLE.md). It tells you to write many comments that give the cause for the code. Each function has a doc comment (TSDoc, and Sphinx fields in Python). The text follows Simplified Technical English, but friendly copy stays playful. `bin/docs` shows the functions that do not have a doc comment, and CI shows the totals.
   - **The landing page catches up:** what the app does now (planning, logging, households, accounts, analytics, reminders) and why it's safe to keep your money there (encrypted on your devices, offline, no reset that opens your data, exports, verifiable releases, open source), with a way in at the end too.
   - **Updates are checked before you move onto them:**
     - each device looks a waiting version up in the list of published releases, and warns if it isn't one;

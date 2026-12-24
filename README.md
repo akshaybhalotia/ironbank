@@ -289,7 +289,7 @@ What comes after v1 is in [`todo.md`](./todo.md). See also the [open issues](htt
 
 Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
 
-Please follow [CONTRIBUTING.md](./CONTRIBUTING.md) and the [code of conduct](./CODE_OF_CONDUCT.md). Report security problems privately, as described in [SECURITY.md](./SECURITY.md).
+Please follow [CONTRIBUTING.md](./CONTRIBUTING.md), the [style guide](./STYLE.md) for comments, copy and docs, and the [code of conduct](./CODE_OF_CONDUCT.md). Report security problems privately, as described in [SECURITY.md](./SECURITY.md).
 
 ## Support
 
