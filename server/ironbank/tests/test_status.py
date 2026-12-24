@@ -70,8 +70,13 @@ class StatusTests(TestCase):
             {
                 # the release tags images without the v
                 "name": "ghcr.io/owner/ironbank:1.4.0",
-                "find_digest": "docker buildx imagetools inspect ghcr.io/owner/ironbank:1.4.0",
-                "verify": "gh attestation verify oci://ghcr.io/owner/ironbank:1.4.0 --repo owner/ironbank",
+                "find_digest": (
+                    "docker buildx imagetools inspect ghcr.io/owner/ironbank:1.4.0"
+                ),
+                "verify": (
+                    "gh attestation verify oci://ghcr.io/owner/ironbank:1.4.0 "
+                    "--repo owner/ironbank"
+                ),
             },
         )
         self.assertEqual(s["started"], "2026-01-05T11:00:00+00:00")

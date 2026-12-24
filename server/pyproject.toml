@@ -61,8 +61,6 @@ known-first-party = ["ironbank"]
 # Tests and test helpers use assert, fixed example secrets and subprocesses by design.
 "**/test*.py" = ["S101", "S105", "S106", "S603"]
 "ironbank/testing.py" = ["S101"]
-# Scenario scripts read best one step per line, several statements to a line.
-"tools/make_rule_vectors.py" = ["E702"]
 
 [tool.ty.src]
 exclude = ["**/migrations/"]

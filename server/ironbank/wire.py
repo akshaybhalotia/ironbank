@@ -58,7 +58,7 @@ def b64d(text: str) -> bytes:
 def _check_types(value, depth=0):
     if depth > 8:
         raise WireError("nested too deep")
-    if isinstance(value, bool) or isinstance(value, (bytes, str)):
+    if isinstance(value, (bool, bytes, str)):
         return
     if isinstance(value, int):
         if not -(2**53 - 1) <= value <= 2**53 - 1:
@@ -97,8 +97,7 @@ def decode(data: bytes) -> dict:
     return value
 
 
-# --- hashes and MACs (BLAKE2b)
-# ----------------------------------------------------------------------------
+# --- hashes and MACs (BLAKE2b) -----------------------------------------------
 
 
 def blake2b(data: bytes, key: bytes = b"", size: int = 32) -> bytes:
@@ -200,8 +199,7 @@ def pairing_mac(pairing_secret: bytes, payload: bytes) -> bytes:
     return blake2b(PAIRING_MAC_LABEL + payload, key=key)
 
 
-# --- signatures (Ed25519)
-# ---------------------------------------------------------------------------------
+# --- signatures (Ed25519) ----------------------------------------------------
 
 
 def change_signing_input(envelope: bytes, nonce: bytes, ciphertext: bytes) -> bytes:

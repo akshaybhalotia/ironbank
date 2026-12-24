@@ -75,8 +75,7 @@ def api(methods=("GET",), auth=True, json_body=True):
     return decorate
 
 
-# --- reading fields from a JSON body
-# --------------------------------------------------------------------------
+# --- reading fields from a JSON body -----------------------------------------
 
 
 def field(data: dict, name: str, kind=str, *, required=True, default=None):
@@ -113,8 +112,7 @@ def key32(data: dict, name: str) -> bytes:
     return value
 
 
-# --- rate limits
-# ---------------------------------------------------------------------------------------------
+# --- rate limits -------------------------------------------------------------
 
 
 def from_ms(ms: int) -> datetime:

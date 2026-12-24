@@ -40,14 +40,16 @@ def publish_after_commit(workspace_id, last_seq: int, user_ids):
                 p.execute()
         except redis.RedisError:
             log.warning(
-                "couldn't publish a live update; devices will catch up on their next sync"
+                "couldn't publish a live update; "
+                "devices will catch up on their next sync"
             )
 
     transaction.on_commit(send)
 
 
 def event(workspace_id, last_seq: int) -> bytes:
-    return f"event: seq\ndata: {json.dumps({'workspace_id': str(workspace_id), 'last_seq': last_seq})}\n\n".encode()
+    data = json.dumps({"workspace_id": str(workspace_id), "last_seq": last_seq})
+    return f"event: seq\ndata: {data}\n\n".encode()
 
 
 async def stream(user_id, still_allowed):

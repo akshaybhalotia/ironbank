@@ -213,7 +213,10 @@ def client_formats():
     workspace_key, epoch = seed(23), 2
     nonce = bytes(range(100, 124))
     out: dict = {
-        "note": "Every box is nonce (24 bytes) ‖ XChaCha20-Poly1305 ciphertext, with the associated data shown."
+        "note": (
+            "Every box is nonce (24 bytes) ‖ XChaCha20-Poly1305 ciphertext, "
+            "with the associated data shown."
+        )
     }
 
     for name, key, label in (
@@ -277,7 +280,10 @@ def client_formats():
         "invite_id": "55555555-5555-5555-5555-555555555555",
         "secret": h(secret),
         "create_hash": h(create_hash),
-        "path": "/join/11111111-1111-1111-1111-111111111111/55555555-5555-5555-5555-555555555555",
+        "path": (
+            "/join/11111111-1111-1111-1111-111111111111"
+            "/55555555-5555-5555-5555-555555555555"
+        ),
         "fragment": f"{wire.b64e(secret)}.{wire.b64e(create_hash)}",
     }
     out["pairing_link"] = {

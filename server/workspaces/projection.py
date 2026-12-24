@@ -42,7 +42,7 @@ DERIVED = {
     # a card's statement: whoever may pay the card (v19, answer 5b)
     "statement": ("transfer:create",),
     # models and what-ifs: earners (v20, v22)
-    **{t: ("head:update",) for t in ("draft", "draft_head", "model", "scenario")},
+    **dict.fromkeys(("draft", "draft_head", "model", "scenario"), ("head:update",)),
     "snippet": ("console:create",),  # a saved bit of SQL: whoever has the console (v26)
 }
 # restore: content rules version 15, a deleted record back
@@ -147,7 +147,8 @@ class State:
         return bool(m and m.active)
 
     def current_device(self, device_id: bytes, user_id: bytes) -> DeviceCert | None:
-        """The device's certificate, if it's one of the user's and not revoked."""
+        """The device's certificate, if it's one of the user's and not
+        revoked."""
         cert = self.devices.get(device_id)
         return cert if cert and not cert.revoked and cert.user_id == user_id else None
 
@@ -166,8 +167,7 @@ class State:
         return sum(1 for m in self.members.values() if m.active and m.role == "earner")
 
 
-# --- control entries
-# -------------------------------------------------------------------------------------
+# --- control entries ---------------------------------------------------------
 
 
 def _is_version_1(body: dict) -> bool:
@@ -334,7 +334,8 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         if personal and role != ("earner" if member == state.owner else "viewer"):
             raise Invalid(
                 "personal_viewers_only",
-                "in a personal workspace the owner is the earner and everyone else a viewer",
+                "in a personal workspace the owner is the earner "
+                "and everyone else a viewer",
             )
         off_earner = members[member].role == "earner" and role != "earner"
         members[member] = replace(members[member], role=role)
@@ -369,7 +370,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         if _int(body, "epoch") != state.epoch + 1:
             raise Invalid("epoch_step", "epoch must go up by one")
         epoch = state.epoch + 1
-        epoch_since = state.epoch_since + ((seq, epoch),)
+        epoch_since = (*state.epoch_since, (seq, epoch))
         rotation_due = False
         commitments = {**state.key_commitments, epoch: _bytes(body, "key_commitment")}
 
@@ -457,8 +458,7 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
     return new
 
 
-# --- data changes
-# ----------------------------------------------------------------------------------------
+# --- data changes ------------------------------------------------------------
 
 
 @dataclass(frozen=True)

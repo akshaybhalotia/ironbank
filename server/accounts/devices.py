@@ -71,8 +71,8 @@ def revoke(request, device_id):
         [request.user.id],
         except_device=request.session.get("device_id"),
     )
-    # its session ends on its next request, with device_revoked
-    # (ironbank.middleware)
+    # Its session ends on its next request: the middleware in ironbank
+    # answers device_revoked.
     return {"ok": True}
 
 

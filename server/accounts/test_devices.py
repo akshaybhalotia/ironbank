@@ -110,11 +110,17 @@ class DeviceTests(TestCase):
 
     def test_a_waiting_device_is_listed_for_the_other_devices_and_alerts_them(self):
         exchange_pk = bytes(self.phone_member.device_exchange.public_key)
-        start = lambda: post(
-            self.phone,
-            "pairing",
-            {"exchange_pk": wire.b64e(exchange_pk), "mac": wire.b64e(os.urandom(32))},
-        )  # noqa: E731
+
+        def start():
+            return post(
+                self.phone,
+                "pairing",
+                {
+                    "exchange_pk": wire.b64e(exchange_pk),
+                    "mac": wire.b64e(os.urandom(32)),
+                },
+            )
+
         self.assertEqual(
             self.alerts(start), [(str(self.owner.user_id), "device-waiting", None)]
         )

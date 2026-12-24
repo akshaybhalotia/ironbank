@@ -87,25 +87,24 @@ def _entry_json(kind, signature, body, nonce=None, ciphertext=None) -> dict:
     if kind == LogEntry.CONTROL:
         e["body"] = wire.b64e(bytes(body))
     else:
+        # Changes always have both a nonce and a ciphertext.
         e.update(
             envelope=wire.b64e(bytes(body)),
-            nonce=wire.b64e(bytes(nonce)),
-            ciphertext=wire.b64e(bytes(ciphertext)),
-        )  # ty: ignore[invalid-argument-type]: changes always have both
+            nonce=wire.b64e(bytes(nonce)),  # ty: ignore[invalid-argument-type]
+            ciphertext=wire.b64e(bytes(ciphertext)),  # ty: ignore[invalid-argument-type]
+        )
     return e
 
 
 def _wrapped(data):
-    out = []
-    for w in field(data, "wrapped_keys", list, required=False, default=[]):
-        out.append(
-            (
-                field(w, "epoch", int),
-                field(w, "user_id", uuid.UUID),
-                field(w, "sealed", bytes),
-            )
+    return [
+        (
+            field(w, "epoch", int),
+            field(w, "user_id", uuid.UUID),
+            field(w, "sealed", bytes),
         )
-    return out
+        for w in field(data, "wrapped_keys", list, required=False, default=[])
+    ]
 
 
 @api(methods=("POST",))
@@ -457,8 +456,7 @@ def join_requests_waiting(request, workspace_id):
     }
 
 
-# --- snapshots
-# ------------------------------------------------------------------------------------------
+# --- snapshots ---------------------------------------------------------------
 
 KEEP_SNAPSHOTS = 3
 MAX_SNAPSHOT_BYTES = 200 * 1024 * 1024
@@ -587,8 +585,7 @@ def snapshot_file(request, workspace_id, seq):
     return response
 
 
-# --- live updates
-# ----------------------------------------------------------------------------------------
+# --- live updates ------------------------------------------------------------
 
 
 async def stream(request):

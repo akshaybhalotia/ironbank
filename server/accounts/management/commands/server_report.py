@@ -6,7 +6,10 @@ from workspaces.models import LogEntry, Workspace
 
 
 class Command(BaseCommand):
-    help = "What the server holds: users, devices, workspaces and entry counts. Metadata only; content is encrypted."
+    help = (
+        "What the server holds: users, devices, workspaces and entry counts. "
+        "Metadata only; content is encrypted."
+    )
 
     def handle(self, **options):
         users = User.objects.annotate(
@@ -22,14 +25,16 @@ class Command(BaseCommand):
         for u in users:
             seen = u.last_seen.strftime("%Y-%m-%d") if u.last_seen else "never"
             self.stdout.write(
-                f"  {u.username:<24} joined {u.created_at:%Y-%m-%d}  devices {u.device_count}  "
+                f"  {u.username:<24} joined {u.created_at:%Y-%m-%d}  "
+                f"devices {u.device_count}  "
                 f"workspaces {u.workspace_count}  last seen {seen}"
             )
         self.stdout.write("Workspaces")
         for w in Workspace.objects.annotate(
             member_count=Count("memberships", filter=Q(memberships__active=True))
         ).order_by("created_at"):
+            members = w.member_count  # ty: ignore[missing-attribute]: annotated above
             self.stdout.write(
-                f"  {w.id}  {w.kind:<9}  members {w.member_count}  entries {w.last_seq}"
-            )  # ty: ignore[missing-attribute]: annotated above
+                f"  {w.id}  {w.kind:<9}  members {members}  entries {w.last_seq}"
+            )
         self.stdout.write(f"Total log entries: {LogEntry.objects.count()}")

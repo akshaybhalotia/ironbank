@@ -28,8 +28,9 @@ IS_LOCAL = IRONBANK_HOST in ("localhost", "127.0.0.1", "::1")
 
 if _url.scheme == "http" and not IS_LOCAL:
     raise ImproperlyConfigured(
-        "ironbank needs HTTPS: passkeys, the offline app, push and on-device storage only work on HTTPS "
-        "(or localhost). Put it behind an HTTPS reverse proxy and set IRONBANK_URL=https://... "
+        "ironbank needs HTTPS: passkeys, the offline app, push and on-device "
+        "storage only work on HTTPS (or localhost). Put it behind an HTTPS "
+        "reverse proxy and set IRONBANK_URL=https://... "
         "See the README, 'Serving over HTTPS'."
     )
 
@@ -141,7 +142,10 @@ DATABASES = {
             # upgrading a read lock.
             "transaction_mode": "IMMEDIATE",
             "timeout": 10,
-            "init_command": "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; PRAGMA busy_timeout=10000;",
+            "init_command": (
+                "PRAGMA journal_mode=WAL; PRAGMA synchronous=NORMAL; "
+                "PRAGMA busy_timeout=10000;"
+            ),
         },
         # A file, not memory, so tests run on the same SQLite behaviour as
         # production (and other processes can open it).
