@@ -195,6 +195,25 @@ gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:1.4.0 --repo akshayb
 docker buildx imagetools inspect ghcr.io/akshaybhalotia/ironbank:1.4.0   # its digest
 ```
 
+**Rebuilding it yourself.** The same commit builds the same image:
+- base images are pinned by digest;
+- timestamps are the commit's;
+- bytecode carries hashes, not times.
+
+CI checks this on every change by building twice, the second time from nothing. To rebuild a release and compare it with the published one:
+
+```sh
+git checkout v1.4.0
+docker buildx create --use        # once: a builder that can write OCI images
+bin/reproduce --compare           # or: bin/reproduce --compare linux/amd64
+```
+
+It builds from the committed files alone, as the release does, and prints two digests:
+- **The image's manifest.**
+- **Its config:** this names every layer by its uncompressed contents, so it matches even when another BuildKit version compressed the layers differently.
+
+`--compare` fetches the release's digests for the same platform and says whether they match.
+
 ### Run project locally
 
 Everything runs in containers built from this checkout.

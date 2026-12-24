@@ -1853,3 +1853,20 @@ Asked on 2026-12-24: can you check what's deployed, and verify the build? The ow
   - the image name is reported without the tag's `v`, as the release tags it.
 - **Not run before merging:** the release workflow runs only on a tag. Its steps were checked against each action's inputs and parsed. The image was built locally with the release's arguments and run, and it recorded its version as it started.
 - **Tests:** the server's (signed out and a revoked device refused; a release's fields and commands; a local build; each version once; recorded by `serve()`; the files' hash); a browser test in all three browsers through the real server.
+
+### PR 2: reproducible images (as built)
+
+- **Pinned:**
+  - every base image in the Dockerfile, and Valkey in `compose.yaml`, by digest;
+  - Dependabot already proposed weekly image updates, and now proposes digest changes too.
+- **Timestamps:**
+  - the release builds with `SOURCE_DATE_EPOCH`, the commit's time, and BuildKit's `rewrite-timestamp`;
+  - Python's bytecode is written hash-checked (`SOURCE_DATE_EPOCH` set for `uv sync`), so it carries no times.
+- **The release** drops BuildKit's own provenance and SBOM. They're unsigned, and they would wrap each image in an index of its own, so a rebuild couldn't match the pushed digest. PR 1's signed attestations replace them.
+- **`bin/reproduce`:**
+  - builds the commit's files alone (`git archive`), with the release's arguments;
+  - prints the manifest's and the config's digests;
+  - with `--compare` on a tag, fetches the release's digests for that platform and checks them, the config first. The config names layers by their uncompressed contents, so another BuildKit's compression doesn't count as a difference.
+  - It needs a builder that writes OCI images (`docker buildx create --use`). The Mac's default Docker builder can't, so CI is where it runs.
+- **CI's `reproducible` job:** runs `bin/reproduce` twice, the second with no cache, and fails if the digests differ. `.github/scripts/compare_images.py` then prints the config fields and the files that differ, layer by layer.
+
