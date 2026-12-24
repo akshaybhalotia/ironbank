@@ -16,7 +16,6 @@ import {
   type Flow,
   type HeadDef,
   type IncomeHead,
-  type Month,
 } from '../src/months.ts';
 
 test('a month from the 1st is the calendar month', () => {
@@ -66,7 +65,7 @@ test("a month's name: the month it starts in from the 1st to the 15th, else the 
 
 const spend = (date: string, n: number): Flow => ({date, type: 'spend', n: -n});
 const sum = (
-  ms: {start: string; given: number; left: number; state: string}[]
+  ms: Array<{start: string; given: number; left: number; state: string}>
 ) => ms.map(m => [m.start, m.given, m.left, m.state]);
 
 test('a monthly head: a deficit is repaid first, and money left stays (the agreed Eating out)', () => {
@@ -227,14 +226,19 @@ test('a target reached waits for a choice, and gets nothing until one comes', ()
   );
 });
 
+/**
+ * The holiday target, due by January 2027, with the answers given.
+ * @param choices - The answers given.
+ * @returns The head.
+ */
+function dueInJanuary(choices: Choice[]): HeadDef {
+  return {...holiday(true, choices), by: '2027-01-31'};
+}
+
 test('a target past its month short: the rest now, more time, or stop', () => {
-  const h = (choices: Choice[]) => ({
-    ...holiday(true, choices),
-    by: '2027-01-31',
-  });
   const gone = [spend('2027-01-20', 15000)];
   assert.deepEqual(
-    headMonths(h([]), gone, 1, '2027-02-03').map(m => [
+    headMonths(dueInJanuary([]), gone, 1, '2027-02-03').map(m => [
       m.given,
       m.state,
       m.ask,
@@ -246,7 +250,7 @@ test('a target past its month short: the rest now, more time, or stop', () => {
     ]
   );
   const rest = headMonths(
-    h([{month: '2027-02-01', choice: 'rest'}]),
+    dueInJanuary([{month: '2027-02-01', choice: 'rest'}]),
     gone,
     1,
     '2027-03-03'
@@ -261,7 +265,9 @@ test('a target past its month short: the rest now, more time, or stop', () => {
     ]
   );
   const more = headMonths(
-    h([{month: '2027-02-01', choice: 'more_time', by: '2027-04-30'}]),
+    dueInJanuary([
+      {month: '2027-02-01', choice: 'more_time', by: '2027-04-30'},
+    ]),
     gone,
     1,
     '2027-02-03'
@@ -380,7 +386,21 @@ test('the income check: what budget heads get, each in rupees at its own rate, w
     kind: 'target',
     target: 100000,
     amount_main: 8500000,
-    months: [{start: '2026-12-01', given: 8000} as Month],
+    months: [
+      {
+        start: '2026-12-01',
+        name: '',
+        carried: 0,
+        given: 8000,
+        movedIn: 0,
+        movedOut: 0,
+        spent: 0,
+        refunded: 0,
+        left: 0,
+        put: 0,
+        state: 'saving',
+      },
+    ],
   };
   assert.equal(
     incomeMonths(

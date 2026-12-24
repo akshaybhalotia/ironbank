@@ -11,20 +11,36 @@ import {
 let seq = 0;
 const debt = (
   id: string,
-  paid_by: string,
-  paid_for: string,
+  paidBy: string,
+  paidFor: string,
   amount: number,
   date: string,
   currency = 'INR'
-): DebtRec => ({id, paid_by, paid_for, amount, currency, date, seq: ++seq});
+): DebtRec => ({
+  id,
+  paid_by: paidBy,
+  paid_for: paidFor,
+  amount,
+  currency,
+  date,
+  seq: ++seq,
+});
 const settle = (
   id: string,
-  paid_by: string,
-  paid_to: string,
+  paidBy: string,
+  paidTo: string,
   amount: number,
   date: string,
   currency = 'INR'
-): SettleRec => ({id, paid_by, paid_to, amount, currency, date, seq: ++seq});
+): SettleRec => ({
+  id,
+  paid_by: paidBy,
+  paid_to: paidTo,
+  amount,
+  currency,
+  date,
+  seq: ++seq,
+});
 
 test('debts net per pair, oldest first; a part-payment settles the oldest and leaves the rest open (3a)', () => {
   const [p] = netDebts(

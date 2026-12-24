@@ -14,11 +14,25 @@ const V = JSON.parse(
 await w.ready;
 const {sodium, fromHex, hex} = w;
 
+/**
+ * Reads a value from the vectors' JSON as a CBOR value.
+ * @param v - The JSON value.
+ * @returns The same value, checked.
+ */
+function jsonValue(v: unknown): w.Value {
+  if (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string')
+    return v;
+  if (Array.isArray(v)) return v.map(jsonValue);
+  return Object.fromEntries(
+    Object.entries(readers.rec(v)).map(([k, x]) => [k, jsonValue(x)])
+  );
+}
+
 function fields(raw: Record<string, unknown>, byteFields: string[]): w.Fields {
   return Object.fromEntries(
     Object.entries(raw).map(([k, v]) => [
       k,
-      byteFields.includes(k) ? fromHex(readers.str(v)) : (v as w.Value),
+      byteFields.includes(k) ? fromHex(readers.str(v)) : jsonValue(v),
     ])
   );
 }

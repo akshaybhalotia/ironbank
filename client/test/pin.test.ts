@@ -13,24 +13,30 @@ test("the PIN's hash: the same PIN and salt give the same hash, another salt ano
   );
 });
 
+/**
+ * Writes one half of a signature as a DER INTEGER.
+ * @param n - The half, big-endian.
+ * @returns The INTEGER's bytes.
+ */
+function int(n: Uint8Array): number[] {
+  let i = 0;
+  while (i < n.length - 1 && n[i] === 0) i++;
+  const v = n.slice(i);
+  return v[0] & 0x80 ? [0x02, v.length + 1, 0, ...v] : [0x02, v.length, ...v];
+}
+
 // DER as WebAuthn sends it, from the raw r‖s WebCrypto makes: each half an INTEGER, with a 0 byte when its top bit is set.
-function rawToDer(raw: Uint8Array): Uint8Array {
-  const int = (n: Uint8Array) => {
-    let i = 0;
-    while (i < n.length - 1 && n[i] === 0) i++;
-    const v = n.slice(i);
-    return v[0] & 0x80 ? [0x02, v.length + 1, 0, ...v] : [0x02, v.length, ...v];
-  };
+function rawToDer(raw: Uint8Array): Uint8Array<ArrayBuffer> {
   const body = [...int(raw.slice(0, 32)), ...int(raw.slice(32))];
   return new Uint8Array([0x30, body.length, ...body]);
 }
 
 test('DER signatures convert to raw r‖s', () => {
-  const raw = new Uint8Array(64).map((_, i) =>
+  const raw = new Uint8Array(64).map((byte, i) =>
     i === 0 || i === 32 ? 0x80 + i : i + 1
   );
   assert.deepEqual(derToRaw(rawToDer(raw)), raw);
-  const short = new Uint8Array(64).map((_, i) => (i < 2 ? 0 : i));
+  const short = new Uint8Array(64).map((byte, i) => (i < 2 ? 0 : i));
   assert.deepEqual(
     derToRaw(rawToDer(short)),
     short,
@@ -75,7 +81,7 @@ test("a face-or-fingerprint passkey's answer: good, or refused for each way it c
     return {
       clientDataJSON: clientDataJSON.buffer,
       authenticatorData: authenticatorData.buffer,
-      signature: rawToDer(raw).buffer as ArrayBuffer,
+      signature: rawToDer(raw).buffer,
     };
   };
   assert.equal(await assertionOk(await answer(), challenge, publicKey), true);

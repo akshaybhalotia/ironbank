@@ -243,7 +243,7 @@ test("a sealed alert: what happened, no text; opened and checked by its recipien
 });
 
 test("the derived record IDs are BLAKE2b with a 16-byte digest, pinned against Python's hashlib (review A.8)", () => {
-  const rule = Uint8Array.from({length: 16}, (_, i) => i);
+  const rule = Uint8Array.from({length: 16}, (slot, i) => i);
   assert.equal(
     w.hex(f.occurrenceId(rule, '2026-12-01', 'entry')),
     '2ae1699c51e625e700e9514f3dd416c8'

@@ -4,19 +4,20 @@ import {strict as assert} from 'node:assert';
 import {openStorage, WORKSPACE_SCHEMA} from '../src/storage.ts';
 import {Workspace} from '../src/workspace.ts';
 import * as wire from '../src/wire.ts';
+import * as readers from '../src/check.ts';
 
 await wire.ready;
 
 test("listing a workspace's problems uses its index, not a scan of every change", async () => {
-  const db = (await (
+  const db = await (
     await openStorage(false)
-  ).open('ws-test', false, WORKSPACE_SCHEMA)) as any;
+  ).open('ws-test', false, WORKSPACE_SCHEMA);
   const ws = new Workspace(new Uint8Array(16), db, null);
   const select = db.selectObjects.bind(db);
   let sql = '';
-  db.selectObjects = (q: string, ...rest: unknown[]) => {
-    sql = q;
-    return select(q, ...rest);
+  db.selectObjects = (q, bind) => {
+    sql = readers.str(q);
+    return select(q, bind);
   };
   ws.serverProblems();
   assert.match(
@@ -26,9 +27,9 @@ test("listing a workspace's problems uses its index, not a scan of every change"
 });
 
 test("history: a create after an entity's first is ignored, even once it's deleted, as when it was applied", async () => {
-  const db = (await (
+  const db = await (
     await openStorage(false)
-  ).open('ws-history', false, WORKSPACE_SCHEMA)) as any;
+  ).open('ws-history', false, WORKSPACE_SCHEMA);
   const ws = new Workspace(new Uint8Array(16), db, null);
   const id = new Uint8Array(16).fill(1);
   const change = (seq: number, action: string, fields: wire.Fields) =>
@@ -51,20 +52,17 @@ test("history: a create after an entity's first is ignored, even once it's delet
 });
 
 test("an entity's history is read through its index, not a scan of every change", async () => {
-  const db = (await (
+  const db = await (
     await openStorage(false)
-  ).open('ws-plan', false, WORKSPACE_SCHEMA)) as any;
+  ).open('ws-plan', false, WORKSPACE_SCHEMA);
   const ws = new Workspace(new Uint8Array(16), db, null);
   const select = db.selectObjects.bind(db);
   const selectOne = db.selectObject.bind(db);
   const seen: string[] = [];
-  db.selectObjects = (q: string, ...rest: unknown[]) => (
-    seen.push(q),
-    select(q, ...rest)
-  );
-  db.selectObject = (q: string, ...rest: unknown[]) => (
-    seen.push(q),
-    selectOne(q, ...rest)
+  db.selectObjects = (q, bind) => (seen.push(readers.str(q)), select(q, bind));
+  db.selectObject = (q, bind) => (
+    seen.push(readers.str(q)),
+    selectOne(q, bind)
   );
   const id = new Uint8Array(16);
   ws.creator('transfer', id);
@@ -85,9 +83,9 @@ test("an entity's history is read through its index, not a scan of every change"
 });
 
 test("entities: one query per type, with each one's fields, oldest first, and none deleted", async () => {
-  const db = (await (
+  const db = await (
     await openStorage(false)
-  ).open('ws-entities', false, WORKSPACE_SCHEMA)) as any;
+  ).open('ws-entities', false, WORKSPACE_SCHEMA);
   const ws = new Workspace(new Uint8Array(16), db, null);
   const put = (
     n: number,
@@ -112,7 +110,7 @@ test("entities: one query per type, with each one's fields, oldest first, and no
   put(3, 4, 1, {name: 'Gone'});
   const select = db.selectObjects.bind(db);
   let calls = 0;
-  db.selectObjects = (...a: unknown[]) => (calls++, select(...a));
+  db.selectObjects = (q, bind) => (calls++, select(q, bind));
   db.selectObject = () => assert.fail('one entity at a time');
   assert.deepEqual(
     ws.entities('account').map(e => [e.id[0], e.fields]),

@@ -9,7 +9,7 @@ import {
   lockedDevice,
   opts,
   signedUp,
-  username,
+  username as uniqueUsername,
 } from './helpers.ts';
 import * as wire from '../src/wire.ts';
 import * as f from '../src/formats.ts';
@@ -18,8 +18,63 @@ import {plan, type Segment} from '../src/loan.ts';
 import {totals} from '../src/analytics.ts';
 import * as snap from '../src/snapshot.ts';
 import * as readers from '../src/check.ts';
+import type {Engine} from '../src/engine.ts';
 
 await wire.ready;
+
+/**
+ * Orders two texts by their UTF-16 code units, as Array#sort does with no compare function.
+ * @param a - One text.
+ * @param b - The other.
+ * @returns Below zero if a comes first, above zero if b does, and 0 if they're the same.
+ */
+function byCodeUnits(a: string, b: string): number {
+  return a < b ? -1 : a > b ? 1 : 0;
+}
+
+/**
+ * A signed-in user's ID in hex, without the dashes.
+ * @param who - The user, as whoami gives them.
+ * @returns The ID.
+ */
+function userHex(who: ReturnType<Engine['whoami']>): string {
+  return readers.str(who?.userId).replaceAll('-', '');
+}
+
+/**
+ * The user ID of a device's owner in hex, without the dashes.
+ * @param d - The signed-up user and their device.
+ * @returns The ID.
+ */
+function deviceUserHex(d: {device: Device}): string {
+  return userHex(d.device.engine.whoami());
+}
+
+/**
+ * The kinds of a device's notifications.
+ * @param d - The device.
+ * @returns Each notification's kind, as listed.
+ */
+async function notificationKinds(d: Device): Promise<string[]> {
+  return (await d.engine.notifications()).map(n => n.kind);
+}
+
+/**
+ * A new random ID for a record.
+ * @returns The ID.
+ */
+function newEntityId(): Uint8Array {
+  return crypto.getRandomValues(new Uint8Array(16));
+}
+
+/**
+ * A day some days from today, on this device's calendar.
+ * @param n - How many days ahead; below zero for days ago.
+ * @returns The day, as YYYY-MM-DD.
+ */
+function daysFromToday(n: number): string {
+  return localDay(new Date(Date.now() + n * 86_400_000));
+}
 
 test(
   'one edit takes 3 requests, and catching up 1 plus one per workspace',
@@ -37,7 +92,7 @@ test(
     const events: string[] = [];
     earner.device.engine.on(e => events.push(e.type));
     await earner.device.engine.syncAll(); // the personal workspace and the household
-    assert.deepEqual(earner.device.requests.sort(), [
+    assert.deepEqual(earner.device.requests.toSorted(), [
       'GET me',
       'GET workspaces/…/log',
       'GET workspaces/…/log',
@@ -66,14 +121,14 @@ test(
     await listening;
     const counted = earner.device.requests
       .filter(r => r !== 'GET stream')
-      .sort();
+      .toSorted();
     const opening = ['GET me', 'GET workspaces/…/log', 'GET workspaces/…/log'];
     const edit = [
       'GET workspaces/…/log',
       'POST workspaces/…/log',
       'GET workspaces/…/log',
     ];
-    assert.deepEqual(counted, [...opening, ...edit].sort());
+    assert.deepEqual(counted, [...opening, ...edit].toSorted());
   }
 );
 
@@ -114,7 +169,7 @@ test(
         e.status === 'ready' &&
         void device.engine.catchUp().catch(() => {})
     ); // as worker.ts does
-    const name = username('new');
+    const name = uniqueUsername('new');
     await device.engine.signUp({
       username: name,
       password: PASSWORD,
@@ -165,12 +220,12 @@ test(
       [[username, false, 'earner']]
     );
     const devices = await phone.engine.devices();
-    assert.deepEqual(devices.map(d => d.name).sort(), ['Laptop', 'Phone']);
+    assert.deepEqual(devices.map(d => d.name).toSorted(), ['Laptop', 'Phone']);
 
     // the recovery code is in the key bundle, so the phone can show it again after a password check (D6).
     // Signing in with the password counts as one, for 5 minutes, as on the server; age it to see the check.
     assert.equal(phone.engine.recoveryCode(), code);
-    (phone.engine as any).reauthAt = 0;
+    phone.engine['reauthAt'] = 0;
     assert.throws(() => phone.engine.recoveryCode(), /Confirm your password/);
     await phone.engine.reauth(PASSWORD);
     assert.equal(phone.engine.recoveryCode(), code);
@@ -193,13 +248,13 @@ test(
     await earner.device.engine.syncAll();
     const names = (await earner.device.engine.members(ws))
       .map(m => m.name)
-      .sort();
-    assert.deepEqual(names, [earner.username, 'The other one'].sort());
+      .toSorted((a, b) => byCodeUnits(String(a), String(b)));
+    assert.deepEqual(names, [earner.username, 'The other one'].toSorted());
     await earner.device.engine.setDisplayName(ws, 'The first one');
     earner.device.requests.length = 0;
     const named = (await earner.device.engine.members(ws))
       .map(m => m.name)
-      .sort();
+      .toSorted((a, b) => byCodeUnits(String(a), String(b)));
     assert.deepEqual(
       [named, earner.device.requests],
       [['The first one', 'The other one'], []],
@@ -215,7 +270,7 @@ test(
     await earner.device.engine.reauth(PASSWORD);
     await earner.device.engine.removeMember(
       ws,
-      (await joiner.device.engine.whoami())!.userId.replace(/-/g, '')
+      joiner.device.engine.whoami()!.userId.replace(/-/g, '')
     );
     const after = await earner.device.engine.listWorkspaces();
     assert.equal(after.length, 2);
@@ -245,10 +300,7 @@ test(
   async () => {
     const {earner, ws} = await household();
     const joiner = await join(earner.device, ws, 'viewer');
-    const joinerId = (await joiner.device.engine.whoami())!.userId.replace(
-      /-/g,
-      ''
-    );
+    const joinerId = joiner.device.engine.whoami()!.userId.replace(/-/g, '');
     await earner.device.engine.reauth(PASSWORD);
     const role = await earner.device.engine.defineRole(ws, 'Bill payer', [
       'workspace:update',
@@ -295,7 +347,7 @@ test(
     await earner.device.engine.reauth(PASSWORD);
     await earner.device.engine.removeMember(
       ws,
-      (await joiner.device.engine.whoami())!.userId.replace(/-/g, '')
+      joiner.device.engine.whoami()!.userId.replace(/-/g, '')
     );
     await joiner.device.engine.syncAll();
     assert.equal(
@@ -384,7 +436,7 @@ test(
     const other = await earner.device.engine.invite(ws, 'viewer');
     const invitee = await signedUp('invitee');
     await invitee.device.engine.requestJoin(link);
-    (earner.device.engine as any).reauthAt = 0; // the password was checked long ago
+    earner.device.engine['reauthAt'] = 0; // the password was checked long ago
     await earner.device.engine.cancelInvite(
       ws,
       wire.hex(f.parseInviteLink(link).inviteId)
@@ -506,10 +558,7 @@ test(
     const second = await join(earner.device, ws, 'earner');
     await second.device.engine.reauth(PASSWORD);
     const link = await second.device.engine.invite(ws, 'earner');
-    const secondId = (await second.device.engine.whoami())!.userId.replace(
-      /-/g,
-      ''
-    );
+    const secondId = second.device.engine.whoami()!.userId.replace(/-/g, '');
     const invitee = await signedUp('invitee');
     await invitee.device.engine.requestJoin(link);
     const [seen] = await second.device.engine.openInvites(ws); // no sync first: it would let the invitee in
@@ -585,19 +634,14 @@ test(
   async () => {
     const {earner, ws} = await household('Home');
     const e = earner.device.engine;
-    const kinds = async (d: Device) =>
-      (await d.engine.notifications()).map(n => n.kind);
     assert.deepEqual(
-      await kinds(earner.device),
+      await notificationKinds(earner.device),
       [],
       "nothing from before this device's first sync"
     );
 
     const joiner = await join(earner.device, ws, 'spender');
-    const joinerId = (await joiner.device.engine.whoami())!.userId.replace(
-      /-/g,
-      ''
-    );
+    const joinerId = joiner.device.engine.whoami()!.userId.replace(/-/g, '');
     await e.syncAll();
     const [joined] = await e.notifications();
     assert.deepEqual(
@@ -612,11 +656,11 @@ test(
     );
     assert.equal(
       joined.who,
-      (await joiner.device.engine.whoami())!.username,
+      joiner.device.engine.whoami()!.username,
       "named, from their profile or the server's list"
     );
     assert.deepEqual(
-      await kinds(joiner.device),
+      await notificationKinds(joiner.device),
       ['let-in'],
       'not their own joining, which came with their first sync'
     );
@@ -629,18 +673,18 @@ test(
     )!;
     assert.deepEqual(
       [role.roleName, role.by],
-      ['viewer', (await e.whoami())!.userId.replace(/-/g, '')]
+      ['viewer', e.whoami()!.userId.replace(/-/g, '')]
     );
     assert.deepEqual(
-      await kinds(joiner.device),
+      await notificationKinds(joiner.device),
       ['role', 'let-in'],
       'read again, nothing recorded twice'
     );
-    (joiner.device.engine as any).db.exec('delete from notifications'); // as if pruned
-    (joiner.device.engine as any).discardCopy(ws);
+    joiner.device.engine['db'].exec('delete from notifications'); // as if pruned
+    joiner.device.engine['discardCopy'](ws);
     await joiner.device.engine.syncAll();
     assert.deepEqual(
-      await kinds(joiner.device),
+      await notificationKinds(joiner.device),
       [],
       'a copy read again from seq 0 records nothing it had passed'
     );
@@ -688,17 +732,21 @@ test(
     await e.removeMember(ws, joinerId);
     await joiner.device.engine.syncAll();
     assert.deepEqual(
-      await kinds(joiner.device),
+      await notificationKinds(joiner.device),
       ['gone'],
       "removed: the server won't send the entry, so it's seen as gone"
     );
 
-    (e as any).db.exec({
+    e['db'].exec({
       sql: 'update notifications set at = ?',
       bind: [Date.now() - 91 * 86_400_000],
     });
     await e.syncAll();
-    assert.deepEqual(await kinds(earner.device), [], 'kept 90 days');
+    assert.deepEqual(
+      await notificationKinds(earner.device),
+      [],
+      'kept 90 days'
+    );
   }
 );
 
@@ -711,10 +759,7 @@ test(
     joiner.device.offline = true;
     await joiner.device.engine.renameWorkspace(ws, 'Before the demotion');
     await earner.device.engine.reauth(PASSWORD);
-    const joinerId = (await joiner.device.engine.whoami())!.userId.replace(
-      /-/g,
-      ''
-    );
+    const joinerId = joiner.device.engine.whoami()!.userId.replace(/-/g, '');
     await earner.device.engine.setRole(ws, joinerId, 'viewer');
     await joiner.device.engine
       .setDisplayName(ws, 'Still allowed')
@@ -870,11 +915,11 @@ test(
     assert.deepEqual([d.status, d.name], ['ok', 'After the theft']);
     // its certificate went with the old key (review B.1.2); signed for again under the new one, its changes count
     await desktop.engine.syncAll();
-    const cert = (await (desktop.engine as any).open(ws)).state.devices.get(
+    const cert = (await desktop.engine['open'](ws)).state.devices.get(
       wire.hex(f.uuidBytes(ids.Desktop))
     );
     assert.deepEqual(
-      [cert.revoked, cert.replaced],
+      [cert?.revoked, cert?.replaced],
       [false, false],
       'certified again'
     );
@@ -1128,7 +1173,7 @@ test(
         opening: 0,
         opened: day,
       }),
-      (err: any) => err.code === 'offline'
+      {code: 'offline'}
     );
   }
 );
@@ -1235,7 +1280,7 @@ test(
       ]
     );
     assert.deepEqual(
-      (await e.accountEntries(ws, car)).map((x: any) => [x.date, x.moved]),
+      (await e.accountEntries(ws, car)).map(x => [x.date, x.moved]),
       [['2026-06-20', 5000000]]
     );
 
@@ -1318,9 +1363,7 @@ test(
     const spender = await join(earner.device, ws, 'spender');
     const s = spender.device.engine;
     await s.syncAll();
-    const hex = (x: Record<string, any> | null) =>
-      readers.str(x!.userId).replaceAll('-', '');
-    const [earnerId, spenderId] = [hex(e.whoami()), hex(s.whoami())];
+    const [earnerId, spenderId] = [userHex(e.whoami()), userHex(s.whoami())];
 
     const t = await s.addEntry(ws, 'transfer', {
       from: savings,
@@ -1424,7 +1467,7 @@ test(
     );
     assert.ok(
       log.rows.some(
-        (r: any) =>
+        r =>
           r.type === 'member' &&
           r.action === 'join' &&
           r.member === spenderId &&
@@ -1445,9 +1488,9 @@ test(
       date: '2026-12-13',
     });
     await e.syncAll();
-    const again = (await e.log(ws)).rows.filter((r: any) => r.id === t);
+    const again = (await e.log(ws)).rows.filter(r => r.id === t);
     assert.deepEqual(
-      again.map((r: any) => r.action),
+      again.map(r => r.action),
       ['update', 'create'],
       "the second create isn't a row"
     );
@@ -1488,7 +1531,7 @@ test(
     );
     const h = await s.history(ws, 'transfer', t);
     assert.deepEqual(
-      h.changes.map((c: any) => [c.action, c.by]),
+      h.changes.map(c => [c.action, c.by]),
       [
         ['create', spenderId],
         ['update', earnerId],
@@ -1502,15 +1545,13 @@ test(
     ]);
     assert.ok(
       h.changes[0].fields.some(
-        (x: any) => x.field === 'to' && x.to === 'Cash in hand'
+        x => x.field === 'to' && x.to === 'Cash in hand'
       ),
       'the name it had then (2b)'
     );
     assert.equal(h.deleted, false);
     assert.ok(
-      (await s.log(ws)).rows.some(
-        (r: any) => r.id === t && r.action === 'restore'
-      )
+      (await s.log(ws)).rows.some(r => r.id === t && r.action === 'restore')
     );
     await e.deleteEntry(ws, 'transfer', t);
     await e.syncAll();
@@ -1588,9 +1629,7 @@ test(
     const spender = await join(earner.device, ws, 'spender');
     const s = spender.device.engine;
     await s.syncAll();
-    const hex = (x: Record<string, any> | null) =>
-      readers.str(x!.userId).replaceAll('-', '');
-    const [earnerId, spenderId] = [hex(e.whoami()), hex(s.whoami())];
+    const [earnerId, spenderId] = [userHex(e.whoami()), userHex(s.whoami())];
 
     const food = await e.addGroup(ws, 'Food', 'red');
     const head = {
@@ -1702,11 +1741,9 @@ test(
     await s.editEntry(ws, 'spend', spend, {note: 'Vegetables'});
     await assert.rejects(
       s.addMove(ws, {to: groceries, amount: 1, date: '2026-12-13'}),
-      (err: any) => err.code === 'offline'
+      {code: 'offline'}
     );
-    const mine = (await s.budget(ws, T)).heads.find(
-      (h: any) => h.id === groceries
-    );
+    const mine = (await s.budget(ws, T)).heads.find(h => h.id === groceries);
     assert.deepEqual(
       [mine!.month.spent, mine!.balance, mine!.used],
       [125000, 1475000, true]
@@ -1720,9 +1757,9 @@ test(
       (await s.accounts(ws)).find(a => a.id === savings)!.balance,
       12000000 - 1245501 - 125000
     );
-    const waiting = (await s.log(ws)).rows.filter((r: any) => r.unsent);
+    const waiting = (await s.log(ws)).rows.filter(r => r.unsent);
     assert.deepEqual(
-      waiting.map((r: any) => [r.type, r.action, r.fields.note]),
+      waiting.map(r => [r.type, r.action, r.fields?.note]),
       [
         ['spend', 'update', 'Vegetables'],
         ['spend', 'create', 'Weekly vegetables'],
@@ -1735,14 +1772,14 @@ test(
     spender.device.offline = false;
     await s.syncAll();
     assert.deepEqual(
-      (await s.log(ws)).rows.filter((r: any) => r.unsent),
+      (await s.log(ws)).rows.filter(r => r.unsent),
       [],
       'sent'
     );
     await e.syncAll();
-    const seen = (await e.log(ws)).rows.filter((r: any) => r.id === spend);
+    const seen = (await e.log(ws)).rows.filter(r => r.id === spend);
     assert.deepEqual(
-      seen.map((r: any) => [r.action, r.by]),
+      seen.map(r => [r.action, r.by]),
       [
         ['update', spenderId],
         ['create', spenderId],
@@ -1784,23 +1821,20 @@ test(
       amount: 1200000,
       date: '2026-12-15',
     });
-    const over = (await e.log(ws, T)).rows.filter(
-      (r: any) => r.type === 'over'
-    );
+    const over = (await e.log(ws, T)).rows.filter(r => r.type === 'over');
     assert.deepEqual(
-      over.map((r: any) => [r.fields.head, r.fields.amount, r.by]),
+      over.map(r => [r.fields?.head, r.fields?.amount, r.by]),
       [[groceries, 74000, null]],
       'one row, when the month drops below zero'
     );
     await e.deleteEntry(ws, 'refund', refund);
     assert.equal(
-      (await e.log(ws, T)).rows.filter((r: any) => r.type === 'over').length,
+      (await e.log(ws, T)).rows.filter(r => r.type === 'over').length,
       1,
       'already over that month: no new row'
     );
     assert.equal(
-      (await e.budget(ws, T)).heads.find((h: any) => h.id === groceries)!
-        .balance,
+      (await e.budget(ws, T)).heads.find(h => h.id === groceries)!.balance,
       -77000
     );
 
@@ -1820,7 +1854,7 @@ test(
     await s.syncAll();
     const budget = await s.budget(ws, T);
     assert.deepEqual(
-      budget.groups.map((g: any) => [g.name, g.heads.map((h: any) => h.name)]),
+      budget.groups.map(g => [g.name, g.heads.map(h => h.name)]),
       [
         ['Food', ['Trip']],
         ['Drinks', ['Groceries']],
@@ -1863,7 +1897,7 @@ test(
     const jan = '2027-01-05';
     const b = await e.budget(ws, jan);
     assert.deepEqual(
-      b.heads[0].months.map((m: any) => [m.given, m.state]),
+      b.heads[0].months.map(m => [m.given, m.state]),
       [
         [14286, 'saving'],
         [0, 'waiting'],
@@ -1871,7 +1905,7 @@ test(
       "December's share of 7 months, then reached"
     );
     assert.deepEqual(
-      b.waiting.map((w: any) => [w.head, w.start, w.ask]),
+      b.waiting.map(w => [w.head, w.start, w.ask]),
       [[trip, '2027-01-01', 'reached']]
     );
     earner.device.offline = true;
@@ -1910,9 +1944,11 @@ test(
     await e.syncAll();
     await e.makeLive(ws, draft, jan);
     await e.syncAll();
-    const feb = (await e.budget(ws, '2027-02-05')).heads[0].months.map(
-      (m: any) => [m.start, m.given, m.state]
-    );
+    const feb = (await e.budget(ws, '2027-02-05')).heads[0].months.map(m => [
+      m.start,
+      m.given,
+      m.state,
+    ]);
     assert.deepEqual(
       [feb, e.attention()],
       [
@@ -2040,9 +2076,8 @@ test(
       [1585000, 0, []],
       'December so far'
     );
-    const id = () => crypto.getRandomValues(new Uint8Array(16));
     await assert.rejects(
-      e.write(ws, 'leftover', id(), 'create', {
+      e.write(ws, 'leftover', newEntityId(), 'create', {
         month: day,
         account: wire.fromHex(card),
       }),
@@ -2062,7 +2097,7 @@ test(
       'answered at once, offline'
     );
     await assert.rejects(
-      e.write(ws, 'leftover', id(), 'create', {
+      e.write(ws, 'leftover', newEntityId(), 'create', {
         month: day,
         account: wire.fromHex(salary),
       }),
@@ -2077,14 +2112,12 @@ test(
     const rows = (await e.log(ws, dec)).rows;
     assert.deepEqual(
       rows
-        .filter((r: any) => r.type === 'leftover')
-        .map((r: any) => [r.fields.name, r.fields.account]),
+        .filter(r => r.type === 'leftover')
+        .map(r => [r.fields?.name, r.fields?.account]),
       [['2026-11', savings]]
     );
     assert.ok(
-      rows.some(
-        (r: any) => r.type === 'workspace' && r.changed.includes('expected')
-      )
+      rows.some(r => r.type === 'workspace' && r.changed?.includes('expected'))
     );
   }
 );
@@ -2148,12 +2181,12 @@ test(
     const nov = '2026-11-05';
     const view = async (today = nov) => {
       const b = await e.budget(ws, today);
-      const of = (id: string) => b.heads.find((h: any) => h.id === id)!.holding;
+      const of = (id: string) => b.heads.find(h => h.id === id)!.holding;
       return {b, fund: of(fund), laptop: of(laptop)};
     };
     let v = await view();
     assert.deepEqual(
-      v.b.toMove.map((x: any) => [x.name, x.toMove, x.into]),
+      v.b.toMove.map(x => [x.name, x.toMove, x.into]),
       [
         ['Emergency fund', 750000, null],
         ['Laptop', 200000, null],
@@ -2162,7 +2195,7 @@ test(
     );
     assert.equal(v.b.notMatching.length, 2);
     assert.deepEqual(
-      v.fund!.accounts.map((a: any) => a.name).sort(),
+      v.fund!.accounts.map(a => a.name).toSorted(),
       ['Laptop deposit', 'Liquid fund', 'Salary account'],
       'not the card'
     );
@@ -2180,7 +2213,7 @@ test(
     v = await view();
     assert.deepEqual(
       [
-        v.fund!.rows.map((r: any) => [r.name, r.n]),
+        v.fund!.rows.map(r => [r.name, r.n]),
         v.fund!.gap,
         v.fund!.toMove,
         v.fund!.into,
@@ -2229,7 +2262,7 @@ test(
     });
     v = await view();
     assert.deepEqual(
-      [v.laptop!.rows.map((r: any) => r.n), v.laptop!.gap, v.laptop!.into],
+      [v.laptop!.rows.map(r => r.n), v.laptop!.gap, v.laptop!.into],
       [[-100000], 0, deposit]
     );
     v = await view('2026-12-03');
@@ -2250,7 +2283,7 @@ test(
     await e.editEntry(ws, 'transfer', out, {head: fund});
     v = await view();
     assert.deepEqual(
-      v.fund!.rows.map((r: any) => [r.name, r.n]),
+      v.fund!.rows.map(r => [r.name, r.n]),
       [['Salary account', 750000]],
       'it moved with the money'
     );
@@ -2277,7 +2310,7 @@ test(
     // Restored, it starts again empty: its money from the month after the restore, not from when it was first added.
     await e.restore(ws, 'head', spare, nov);
     const back = (await e.budget(ws, '2026-12-03')).heads.find(
-      (h: any) => h.id === spare
+      h => h.id === spare
     );
     assert.deepEqual(
       [back!.from, back!.months[0].start, back!.months.length],
@@ -2290,13 +2323,11 @@ test(
 
     const rows = (await e.log(ws, nov)).rows;
     assert.equal(
-      rows.filter((r: any) => r.type === 'held').length,
+      rows.filter(r => r.type === 'held').length,
       3,
       'two added, and one of them deleted'
     );
-    assert.ok(
-      rows.some((r: any) => r.type === 'transfer' && r.fields.head === fund)
-    );
+    assert.ok(rows.some(r => r.type === 'transfer' && r.fields?.head === fund));
   }
 );
 
@@ -2310,7 +2341,7 @@ test(
     const day = '2026-01-01';
     await e.setMainCurrency(ws, 'INR');
     await e.setMonthDay(ws, 1);
-    const terms = [
+    const terms: Segment[] = [
       {
         from: 1,
         rate: 90000,
@@ -2376,7 +2407,7 @@ test(
       date: '2026-06-20',
     });
     const rows = plan(
-      {principal: 60000000, first_emi: '2026-01-05', terms: terms as Segment[]},
+      {principal: 60000000, first_emi: '2026-01-05', terms},
       {paid: [{date: '2026-06-20', amount: 5000000}]}
     );
     for (const r of rows.slice(0, 11))
@@ -2446,13 +2477,13 @@ test(
     assert.deepEqual(
       (await e.headEntries(ws, head))
         .slice(0, 1)
-        .map((x: any) => [x.type, x.moved, x.loanName]),
+        .map(x => [x.type, x.moved, x.loanName]),
       [['emi', -rows[11].emi, 'Car loan']]
     );
     assert.deepEqual(
       (await e.accountEntries(ws, savings))
         .slice(0, 1)
-        .map((x: any) => [x.type, x.moved, x.principal]),
+        .map(x => [x.type, x.moved, x.principal]),
       [['emi', -rows[11].emi, rows[11].principal]]
     );
     await e.editEntry(ws, 'emi', dec, {
@@ -2475,7 +2506,7 @@ test(
       amount: 500000,
       principal: 460000,
       due: '2026-12-10',
-      whose: (await e.whoami())!.userId.replace(/-/g, ''),
+      whose: e.whoami()!.userId.replace(/-/g, ''),
       date: '2026-12-10',
     });
     assert.equal((await came()) - before, 40000);
@@ -2502,15 +2533,13 @@ test(
     });
     assert.equal(r.deleted, true);
     assert.deepEqual(
-      (await e.accountEntries(ws, car))
-        .slice(0, 1)
-        .map((x: any) => [x.type, x.id]),
+      (await e.accountEntries(ws, car)).slice(0, 1).map(x => [x.type, x.id]),
       [['emi', r.id]]
     );
 
     const log = (await e.log(ws, '2026-12-18')).rows;
     assert.equal(
-      log.filter((x: any) => x.type === 'emi').length,
+      log.filter(x => x.type === 'emi').length,
       15,
       '13 paid, one received, one edit'
     );
@@ -2554,7 +2583,7 @@ test(
       (await s.budget(ws, '2026-12-16')).heads[0].month.spent;
     const sent = () =>
       spender.device.posts
-        .filter(p => /\/log$/.test(p.path))
+        .filter(p => p.path.endsWith('/log'))
         .flatMap(p => p.body.entries).length;
 
     // Sent, then the pull after it fails: still shown, and not sent again.
@@ -2569,7 +2598,7 @@ test(
     spender.device.offline = false;
     let posted = false;
     spender.device.rewrite = path => {
-      if (/\/log$/.test(path)) posted = true;
+      if (path.endsWith('/log')) posted = true;
       else if (posted && path.includes('/log?'))
         throw new TypeError('network dropped');
     };
@@ -2583,7 +2612,7 @@ test(
     // Its answer lost: the log has it, so it isn't sent again.
     const lost = sent();
     spender.device.rewrite = path => {
-      if (/\/log$/.test(path)) {
+      if (path.endsWith('/log')) {
         spender.device.rewrite = null;
         throw new TypeError('answer lost');
       }
@@ -2620,8 +2649,8 @@ test(
     await s.syncAll();
     await e.syncAll();
     const rows = (await e.log(ws)).rows
-      .filter((r: any) => [late, gone].includes(r.id))
-      .map((r: any) => [r.id === late ? 'late' : 'gone', r.action]);
+      .filter(r => r.id === late || r.id === gone)
+      .map(r => [r.id === late ? 'late' : 'gone', r.action]);
     assert.deepEqual(rows, [
       ['gone', 'delete'],
       ['gone', 'create'],
@@ -2680,7 +2709,7 @@ test(
 
     let view = await e.reconcileView(ws, savings);
     assert.deepEqual(
-      [view.base, view.first, view.since, view.entries.map((x: any) => x.id)],
+      [view.base, view.first, view.since, view.entries.map(x => x.id)],
       [12000000, true, day, [salary, t]],
       'first: from the starting balance'
     );
@@ -2701,7 +2730,7 @@ test(
     });
     view = await e.reconcileView(ws, savings);
     assert.deepEqual(
-      [view.base, view.first, view.since, view.entries.map((x: any) => x.id)],
+      [view.base, view.first, view.since, view.entries.map(x => x.id)],
       [20500000, false, '2026-12-12', [t]],
       'next: from what was ticked'
     );
@@ -2718,7 +2747,13 @@ test(
       'and the next reconcile counts the change'
     );
     assert.deepEqual(
-      view.changed.map((c: any) => [c.change, c.id, c.was, c.now, c.by]),
+      view.changed.map(c => [
+        c.change,
+        'id' in c ? c.id : undefined,
+        c.was,
+        c.now,
+        c.by,
+      ]),
       [['edited', salary, 8500000, 8600000, me]],
       'and names it'
     );
@@ -2727,8 +2762,8 @@ test(
     view = await e.reconcileView(ws, savings);
     assert.deepEqual(
       view.changed
-        .filter((c: any) => c.change === 'opening')
-        .map((c: any) => [c.was, c.now, c.by]),
+        .filter(c => c.change === 'opening')
+        .map(c => [c.was, c.now, c.by]),
       [[12000000, 12100000, me]],
       'a changed starting balance names who changed it'
     );
@@ -2799,17 +2834,14 @@ test(
     );
     const rows = (await e.log(ws)).rows;
     assert.ok(
-      rows.some((r: any) => r.type === 'reconcile' && r.fields.account === cash)
+      rows.some(r => r.type === 'reconcile' && r.fields?.account === cash)
     );
     assert.deepEqual(
-      rows
-        .filter((r: any) => r.type === 'correction')
-        .map((r: any) => r.action),
+      rows.filter(r => r.type === 'correction').map(r => r.action),
       ['delete', 'create']
     );
     assert.equal(
-      (await s.notifications()).filter((n: any) => n.kind.startsWith('entry-'))
-        .length,
+      (await s.notifications()).filter(n => n.kind.startsWith('entry-')).length,
       0,
       'corrections send no alert'
     );
@@ -2987,7 +3019,7 @@ test(
       (await v.accounts(vp)).find(a => a.id === sav)!.balance;
     assert.equal(await balance(), 17800000);
     assert.equal(
-      (await v.attention()).length,
+      v.attention().length,
       0,
       "a refused duplicate needs nobody's attention"
     );
@@ -3034,8 +3066,8 @@ test(
       'kept as it is once stopped'
     );
     const shared = (await e.log(ws)).rows
-      .filter((r: any) => r.type === 'shared')
-      .map((r: any) => r.action);
+      .filter(r => r.type === 'shared')
+      .map(r => r.action);
     assert.deepEqual(shared, ['stop', 'rename', 'share']);
     assert.deepEqual(
       (await v.sharing(sav)).map(h => [h.name, h.listed, h.uses]),
@@ -3054,9 +3086,7 @@ test(
     const first = monthStart(today, 1);
     await e.setMainCurrency(ws, 'INR');
     await e.setMonthDay(ws, 1);
-    const hex = (x: Record<string, any> | null) =>
-      readers.str(x!.userId).replaceAll('-', '');
-    const you = hex(e.whoami());
+    const you = userHex(e.whoami());
     await e.setRatio(ws, first, [{member: you, part: 10000}]);
     const jointUsd = await e.addAccount(ws, {
       name: 'Joint dollars',
@@ -3087,7 +3117,7 @@ test(
     });
     await e.syncAll();
     const me = (await e.budget(ws, today)).home!.month.members.find(
-      (m: any) => m.member === you
+      m => m.member === you
     );
     assert.equal(me!.handed, 830000, '$100.00 handed over, ₹8,300.00 as typed');
   }
@@ -3113,15 +3143,13 @@ test(
     const partner = await join(earner.device, ws, 'spender');
     const s = partner.device.engine;
     await s.syncAll();
-    const hex = (x: Record<string, any> | null) =>
-      readers.str(x!.userId).replaceAll('-', '');
-    const [you, them] = [hex(e.whoami()), hex(s.whoami())];
+    const [you, them] = [userHex(e.whoami()), userHex(s.whoami())];
     await e.setRatio(ws, first, [
       {member: you, part: 6000},
       {member: them, part: 4000},
     ]);
     const food = await e.addGroup(ws, 'Food', 'red');
-    const rent = await e.addHead(ws, {
+    await e.addHead(ws, {
       name: 'Rent',
       group: food,
       currency: 'INR',
@@ -3161,7 +3189,7 @@ test(
     await e.shareAccount(ws, card);
     await e.syncAll();
     const homeHead = async () =>
-      (await e.budget(vp, today)).heads.find((h: any) => h.kind === 'home');
+      (await e.budget(vp, today)).heads.find(h => h.kind === 'home');
     const h = await homeHead();
     assert.ok(h, 'made for you');
     assert.deepEqual(
@@ -3173,8 +3201,8 @@ test(
       {name: 'Groceries', amount: 1410000},
     ]);
     assert.equal(
-      (await e.budget(vp, today)).groups.find((g: any) =>
-        g.heads.some((x: any) => x.kind === 'home')
+      (await e.budget(vp, today)).groups.find(g =>
+        g.heads.some(x => x.kind === 'home')
       )!.name,
       'Households'
     );
@@ -3199,31 +3227,31 @@ test(
     await e.syncAll(); // the copies, after the shares
     assert.equal((await homeHead())!.balance, 276000, '₹2,760.00 to hand over');
     const paid = (await e.notifications())
-      .filter((n: any) => n.kind === 'paid-from')
-      .map((n: any) => [n.action, n.by]);
+      .filter(n => n.kind === 'paid-from')
+      .map(n => [n.action, n.by]);
     assert.deepEqual(
       paid,
       [['create', them]],
       "Partner's spend from your card, in your Notifications"
     );
-    const copies = (await e.headEntries(vp, h.id)).map((r: any) => [
+    const copies = (await e.headEntries(vp, h.id)).map(r => [
       r.type,
       r.kind,
       r.spent_on ?? null,
       r.moved,
     ]);
     assert.deepEqual(
-      copies.sort(),
+      copies.toSorted((a, b) => byCodeUnits(a.join(), b.join())),
       [
         ['moved', 'spend', 'Groceries', -34000],
         ['moved', 'transfer', null, -3500000],
-      ].sort()
+      ].toSorted((a, b) => byCodeUnits(a.join(), b.join()))
     );
 
     // Home's check: each member's share this month, and what they've handed over.
     const check = async () => (await e.budget(ws, today)).home;
     assert.deepEqual(
-      (await check())!.month.members.map((m: any) => [
+      (await check())!.month.members.map(m => [
         m.member,
         m.share,
         m.handed,
@@ -3251,7 +3279,6 @@ test(
     await e.syncAll();
     await e.syncAll();
     assert.equal((await homeHead())!.balance, 310000);
-    void rent;
 
     // Someone joins: earners are asked for the ratio from next month; once set, nothing's asked.
     const third = await join(earner.device, ws, 'viewer');
@@ -3259,7 +3286,7 @@ test(
     const ask = (await check())!.ask;
     assert.deepEqual(
       [ask!.from, ask!.joined, ask!.left, ask!.heads],
-      [nextStart(first, 1), [hex(third.device.engine.whoami())], [], []]
+      [nextStart(first, 1), [userHex(third.device.engine.whoami())], [], []]
     );
     await e.setShares(
       ws,
@@ -3291,7 +3318,7 @@ test(
     await e.removeMember(ws, them);
     await s.syncAll();
     const theirs = (await s.budget(sp, today)).heads.find(
-      (x: any) => x.kind === 'home'
+      x => x.kind === 'home'
     );
     assert.equal(theirs!.left!.removed, true);
     assert.equal(
@@ -3307,24 +3334,22 @@ test(
   opts,
   async () => {
     const {device} = await signedUp('racer');
-    const e = device.engine as any;
-    const asOf = e.adds; // the refresh asks for its list here...
-    const stale = await e.get('me');
+    const e = device.engine;
+    const asOf = e['adds']; // the refresh asks for its list here...
+    const stale = await e['get']('me');
     const ws = await e.createHousehold('Home'); // ...the household is made...
-    await e.refresh(stale, asOf); // ...and the list, without it, arrives after
+    await e['refresh'](stale, asOf); // ...and the list, without it, arrives after
     assert.equal(
-      (await e.listWorkspaces()).find((w: any) => w.id === ws).status,
+      (await e.listWorkspaces()).find(w => w.id === ws)?.status,
       'ok'
     );
     assert.equal(
-      (await e.notifications()).filter((n: any) => n.kind === 'gone').length,
+      (await e.notifications()).filter(n => n.kind === 'gone').length,
       0,
       "no false 'no longer a member'"
     );
     await e.renameWorkspace(ws, 'Still ours');
-    assert.ok(
-      (await e.listWorkspaces()).some((w: any) => w.name === 'Still ours')
-    );
+    assert.ok((await e.listWorkspaces()).some(w => w.name === 'Still ours'));
   }
 );
 
@@ -3366,7 +3391,7 @@ test(
 
     const view = await s.importView(ws);
     assert.deepEqual(
-      view.accounts.map((a: any) => a.name),
+      view.accounts.map(a => a.name),
       ['Joint savings', 'Home card']
     );
     assert.equal(view.may.import, true);
@@ -3457,17 +3482,17 @@ test(
     );
     const log = await e.log(ws, '2026-12-10');
     assert.equal(
-      log.rows.filter((r: any) => r.type === 'import').length,
+      log.rows.filter(r => r.type === 'import').length,
       1,
       'one row for the import'
     );
     assert.equal(
-      log.rows.filter((r: any) => ['spend', 'refund'].includes(r.type)).length,
+      log.rows.filter(r => ['spend', 'refund'].includes(r.type)).length,
       0,
       'none per entry'
     );
     assert.equal(
-      (await e.notifications()).filter((n: any) => /entry/.test(n.kind)).length,
+      (await e.notifications()).filter(n => /entry/.test(n.kind)).length,
       0,
       'nobody alerted'
     );
@@ -3476,7 +3501,7 @@ test(
     const headless = await e.headless(ws);
     await e.budget(ws); // a spend with no head doesn't trip Budget
     assert.deepEqual(
-      headless.rows.map((r: any) => r.note),
+      headless.rows.map(r => r.note),
       ['Online order', 'Card payment']
     );
     assert.deepEqual(headless.recent, [groceries]);
@@ -3485,7 +3510,7 @@ test(
 
     // The card's statement: the payment's other half joins the waiting spend as one transfer (11a).
     const known = (await e.importView(ws)).known.find(
-      (k: any) => k.amount === -1240000
+      k => k.amount === -1240000
     );
     assert.equal(known!.waiting, true);
     // The connection drops: the transfer waits to be sent, and the spend's delete waits for it to be in the log (review A.16).
@@ -3518,12 +3543,12 @@ test(
     assert.equal(await e.drain(ws), true);
     assert.ok(
       !(await e.accountEntries(ws, savings)).some(
-        (r: any) => r.type === 'spend' && r.amount === 1240000
+        r => r.type === 'spend' && r.amount === 1240000
       ),
       'the spend is replaced'
     );
     assert.ok(
-      (await e.accountEntries(ws, card)).some((r: any) => r.type === 'transfer')
+      (await e.accountEntries(ws, card)).some(r => r.type === 'transfer')
     );
 
     // Undo (15a): earners only; what was changed since stays.
@@ -3531,7 +3556,7 @@ test(
     const preview = await e.undoView(ws, first.id);
     assert.equal(preview.gone.length, 2, 'the stock-up and the refund');
     assert.deepEqual(
-      preview.stay.map((r: any) => [r.note, r.why]),
+      preview.stay.map(r => [r.note, r.why]),
       [['Online order', 'changed']]
     );
     assert.deepEqual(await e.undoImport(ws, first.id), {undone: 2, done: true});
@@ -3545,18 +3570,18 @@ test(
     );
     const after = await e.log(ws, '2026-12-10');
     assert.equal(
-      after.rows.filter((r: any) => r.type === 'import').length,
+      after.rows.filter(r => r.type === 'import').length,
       3,
       'two imports, and the undo'
     );
     assert.equal(
-      after.rows.filter((r: any) => r.action === 'delete').length,
+      after.rows.filter(r => r.action === 'delete').length,
       0,
       "the undo's deletes fold into it"
     );
 
     // A large import goes 500 at a time; a dropped connection stops it, and Resume carries on with nothing saved twice.
-    const many = Array.from({length: 1200}, (_, i) => ({
+    const many = Array.from({length: 1200}, (slot, i) => ({
       type: 'spend',
       fields: {
         account: card,
@@ -3582,11 +3607,11 @@ test(
     assert.equal(await s.drain(ws), true);
     const sizes = spender.device.posts
       .slice(posts)
-      .filter(p => /\/log$/.test(p.path))
+      .filter(p => p.path.endsWith('/log'))
       .map(p => readers.listOf(p.body.entries, readers.rec).length);
     assert.ok(
       sizes.every(n => n <= 500),
-      `batches of at most 500: ${sizes}`
+      `batches of at most 500: ${sizes.join()}`
     );
     await e.syncAll();
     assert.equal((await e.imports(ws)).find(i => i.id === big.id)!.saved, 1200);
@@ -3715,9 +3740,9 @@ test(
   opts,
   async () => {
     const {device, ws} = await (async () => {
-      const {device} = await signedUp('batch');
-      const [{id}] = await device.engine.listWorkspaces();
-      return {device, ws: readers.str(id)};
+      const {device: batchDevice} = await signedUp('batch');
+      const [{id}] = await batchDevice.engine.listWorkspaces();
+      return {device: batchDevice, ws: readers.str(id)};
     })();
     const e = device.engine;
     await e.setMainCurrency(ws, 'INR');
@@ -3737,7 +3762,7 @@ test(
     });
     const [from, to] = [wire.fromHex(savings), wire.fromHex(cash)];
     for (let i = 0; i < 600; i++) {
-      await (e as any).write(
+      await e['write'](
         ws,
         'transfer',
         crypto.getRandomValues(new Uint8Array(16)),
@@ -3746,18 +3771,22 @@ test(
         false
       );
     }
-    const db = (e as any).db;
+    const db = e['db'];
     const posted = () =>
       device.posts.filter(p => p.path.endsWith('/log')).length;
     const before = posted();
     // Once the first batch is in, the server's next page skips a seq: the pull stops, and the workspace can't be verified.
-    device.rewrite = (path, body: Record<string, any>) => {
+    device.rewrite = (path, body) => {
+      const entries = body.entries;
       if (
         posted() > before &&
         /\/log\?after=/.test(path) &&
-        body.entries?.length
-      )
-        body.entries[0].seq += 1;
+        Array.isArray(entries) &&
+        entries.length
+      ) {
+        const first = readers.rec(entries[0]);
+        first.seq = readers.num(first.seq) + 1;
+      }
     };
     await e.syncAll().catch(() => {});
     device.rewrite = null;
@@ -3816,7 +3845,7 @@ test(
     await e.setMainCurrency(vp, 'INR');
     await e.syncAll();
     const home = async () =>
-      (await e.budget(vp, today)).heads.filter((h: any) => h.kind === 'home');
+      (await e.budget(vp, today)).heads.filter(h => h.kind === 'home');
     const [before] = await home();
     assert.equal(
       before.month.given,
@@ -3837,18 +3866,17 @@ test(
     await e.syncAll();
     const after = await home();
     assert.deepEqual(
-      after.map((h: any) => [h.id, h.month.given]),
+      after.map(h => [h.id, h.month.given]),
       [[before.id, 4000000]],
       'the same head, its share kept'
     );
     assert.equal(
-      (await e.budget(vp, today)).groups.filter(
-        (g: any) => g.name === 'Households'
-      ).length,
+      (await e.budget(vp, today)).groups.filter(g => g.name === 'Households')
+        .length,
       1
     );
     assert.equal(
-      (e as any).shared.get(ws)?.endsWith(today),
+      e['shared'].get(ws)?.endsWith(today),
       true,
       'in step: nothing left to write or refused'
     );
@@ -3898,10 +3926,14 @@ test(
     await s.syncAll();
     const sent = partner.device.posts
       .filter(p => p.path === 'reminders')
-      .flatMap(p => p.body.reminders as {sealed: string}[]);
+      .flatMap(p =>
+        readers
+          .listOf(p.body.reminders, readers.rec)
+          .map(r => readers.str(r.sealed))
+      );
     assert.equal(sent.length, 1, "one alert, to the card's owner");
     await e.syncAll();
-    const read = e.openAlert(sent[0].sealed);
+    const read = e.openAlert(sent[0]);
     const shown = partner.username.split(/[\p{P}\p{S}]/u)[0];
     assert.match(
       read!.body,
@@ -3909,11 +3941,11 @@ test(
       'the name cut and quoted (review A.15)'
     );
     assert.equal(
-      e.openAlert(sent[0].sealed),
+      e.openAlert(sent[0]),
       null,
       'shown once: a replay gets nothing (review A.15)'
     );
-    assert.equal(s.openAlert(sent[0].sealed), null, 'not sealed to the sender');
+    assert.equal(s.openAlert(sent[0]), null, 'not sealed to the sender');
   }
 );
 
@@ -3930,11 +3962,13 @@ test(
     });
     await phone.engine.syncAll();
     await earner.device.engine.syncAll();
-    earner.device.rewrite = (path, body: Record<string, any>) =>
+    earner.device.rewrite = (path, body) =>
       path === 'devices'
         ? {
             ...body,
-            devices: body.devices.filter((d: any) => d.name !== 'Phone'),
+            devices: readers
+              .listOf(body.devices, readers.rec)
+              .filter(d => d.name !== 'Phone'),
           }
         : undefined;
     const list = await earner.device.engine.devices();
@@ -4001,11 +4035,15 @@ test(
     });
     let d = await e.debts(ws);
     assert.deepEqual(
-      d.pairs.map((p: any) => [p.owes, p.to, p.amount]),
+      d.pairs.map(p => [p.owes, p.to, p.amount]),
       [[me, them, 25000]]
     );
     assert.deepEqual(
-      d.pairs[0].debts.map((x: any) => [x.note, x.left, x.settled]),
+      d.pairs[0].debts.map(x => [
+        'note' in x ? x.note : undefined,
+        x.left,
+        x.settled,
+      ]),
       [
         ['Concert tickets', 25000, false],
         ['Dinner', 0, true],
@@ -4048,11 +4086,7 @@ test(
     await e.syncAll();
     d = await e.debts(ws);
     assert.deepEqual(
-      [
-        d.pairs[0].amount,
-        d.allSquare,
-        d.pairs[0].debts.every((x: any) => x.settled),
-      ],
+      [d.pairs[0].amount, d.allSquare, d.pairs[0].debts.every(x => x.settled)],
       [0, true, true]
     );
     assert.ok(
@@ -4065,10 +4099,10 @@ test(
 
     // One Log row for each, and a debt's history names its people.
     const rows = (await e.log(ws, '2026-12-06')).rows.filter(
-      (r: any) => r.type === 'debt' || r.type === 'settle'
+      r => r.type === 'debt' || r.type === 'settle'
     );
     assert.deepEqual(
-      rows.map((r: any) => [r.type, r.action]),
+      rows.map(r => [r.type, r.action]),
       [
         ['settle', 'create'],
         ['settle', 'create'],
@@ -4078,9 +4112,7 @@ test(
     );
     const h = await e.history(ws, 'debt', ids[0]);
     assert.ok(
-      h.changes[0].fields.some(
-        (x: any) => x.field === 'paid_by' && x.to === 'Partner'
-      )
+      h.changes[0].fields.some(x => x.field === 'paid_by' && x.to === 'Partner')
     );
   }
 );
@@ -4092,30 +4124,37 @@ test(
     const {earner, ws} = await household();
     const e = earner.device.engine;
     await e.setMainCurrency(ws, 'INR');
-    const day = (n: number) => localDay(new Date(Date.now() + n * 86_400_000));
     const joint = await e.addAccount(ws, {
       name: 'Joint savings',
       type: 'savings',
       currency: 'INR',
       opening: 5000000,
-      opened: day(-40),
+      opened: daysFromToday(-40),
     });
     const cash = await e.addAccount(ws, {
       name: 'Cash in hand',
       type: 'cash',
       currency: 'INR',
       opening: 0,
-      opened: day(-40),
+      opened: daysFromToday(-40),
     });
     const queued = async () =>
-      (
-        (await e.api.get(
-          `workspaces/${f.uuidText(wire.fromHex(ws))}/queue/list`
-        )) as any
-      ).items.map((x: any) => ({...x, change_id: wire.b64d(x.change_id)}));
+      readers
+        .listOf(
+          (
+            await e.api.get(
+              `workspaces/${f.uuidText(wire.fromHex(ws))}/queue/list`
+            )
+          ).items,
+          readers.rec
+        )
+        .map((x): Record<string, unknown> & {change_id: Uint8Array} => ({
+          ...x,
+          change_id: wire.b64d(readers.str(x.change_id)),
+        }));
     const transfers = async () =>
       (await e.log(ws)).rows.filter(
-        (r: any) => r.type === 'transfer' && r.action === 'create'
+        r => r.type === 'transfer' && r.action === 'create'
       );
 
     // Weekly, from 15 days ago: that one now, the two gone by written by this device (8b's catch-up), the rest queued.
@@ -4127,84 +4166,83 @@ test(
       unit: 'w',
       weekends: 'keep',
       ask: false,
-      first: {...entry, date: day(-15)},
+      first: {...entry, date: daysFromToday(-15)},
     });
     await e.syncAll();
     const made = await transfers();
-    assert.deepEqual(made.map((r: any) => r.fields.date).sort(), [
-      day(-15),
-      day(-8),
-      day(-1),
+    assert.deepEqual(made.map(r => readers.str(r.fields?.date)).toSorted(), [
+      daysFromToday(-15),
+      daysFromToday(-8),
+      daysFromToday(-1),
     ]);
     assert.ok(
-      made.every((r: any) => r.repeat?.id === rule),
+      made.every(r => r.repeat?.id === rule),
       'each names its rule in the Log (10a)'
     );
     assert.match(readers.str(made[0].fields!.rule), /^[0-9a-f]{32}$/);
     const q = await queued();
     assert.deepEqual(
-      q.map((x: any) => x.entity_type),
+      q.map(x => x.entity_type),
       Array(8).fill('transfer'),
       'days 6 to 55: queued, with no device_seq'
     );
     let list = (await e.repeating(ws)).rules;
     assert.deepEqual(
-      list.map((r: any) => [r.id, r.next]),
-      [[rule, day(6)]]
+      list.map(r => [r.id, r.next]),
+      [[rule, daysFromToday(6)]]
     );
 
     // A copy the server still lists 2 hours past its release won't be released: it's withdrawn and made again (review A.18).
     const firstCopy = wire.hex(q[0].change_id);
-    earner.device.rewrite = (path, body: any) =>
+    earner.device.rewrite = (path, body) =>
       /queue\/list/.test(path)
         ? {
             ...body,
-            items: body.items.map((x: any, i: number) =>
-              i === 0 ? {...x, release_at: Date.now() - 3 * 3_600_000} : x
-            ),
+            items: readers
+              .listOf(body.items, readers.rec)
+              .map((x, i) =>
+                i === 0 ? {...x, release_at: Date.now() - 3 * 3_600_000} : x
+              ),
           }
-        : null;
+        : undefined;
     await e.syncAll();
     earner.device.rewrite = null;
     const again = await queued();
     assert.deepEqual(
-      [
-        again.length,
-        again.some((x: any) => wire.hex(x.change_id) === firstCopy),
-      ],
+      [again.length, again.some(x => wire.hex(x.change_id) === firstCopy)],
       [8, false]
     );
 
     // One date skipped (4a): the next is the week after; the stale copy is withdrawn and the rest queued again.
-    await e.ruleOnce(ws, rule, day(6), {skip: true});
+    await e.ruleOnce(ws, rule, daysFromToday(6), {skip: true});
     await e.syncAll();
-    assert.equal((await e.repeating(ws)).rules[0].next, day(13));
+    assert.equal((await e.repeating(ws)).rules[0].next, daysFromToday(13));
     assert.equal((await queued()).length, 7, 'the skipped one withdrawn');
     const page = await e.rulePage(ws, rule);
     assert.deepEqual(
-      page!.coming.slice(0, 2).map((d: any) => [d.day, d.state]),
+      page!.coming.slice(0, 2).map(d => [d.day, d.state]),
       [
-        [day(6), 'skipped'],
-        [day(13), 'next'],
+        [daysFromToday(6), 'skipped'],
+        [daysFromToday(13), 'next'],
       ]
     );
     assert.equal(page!.made.length, 3);
 
     // Changed from now on (answer 1): a new rule from day 13 carries on from this one; the list shows only the new one.
-    const next = await e.changeRule(ws, rule, day(13), {
+    const next = await e.changeRule(ws, rule, daysFromToday(13), {
       entry: {...entry, amount: 250000},
     });
     await e.syncAll();
     list = (await e.repeating(ws)).rules;
     assert.deepEqual(
-      list.map((r: any) => [r.id, r.amount, r.next]),
-      [[next, 250000, day(13)]]
+      list.map(r => [r.id, r.amount, r.next]),
+      [[next, 250000, daysFromToday(13)]]
     );
     assert.deepEqual(
-      (await e.rulePage(ws, next))!.before.map((b: any) => b.id),
+      (await e.rulePage(ws, next))!.before.map(b => b.id),
       [rule]
     );
-    assert.ok((await queued()).every((x: any) => x.seen_seq > 0));
+    assert.ok((await queued()).every(x => readers.num(x.seen_seq) > 0));
 
     // Asked first (5a): its gone-by date waits for a yes, and is confirmed with another amount.
     const income = {
@@ -4220,36 +4258,38 @@ test(
       unit: 'w',
       weekends: 'keep',
       ask: true,
-      first: {...income, date: day(-8)},
+      first: {...income, date: daysFromToday(-8)},
     });
     await e.syncAll();
     const waiting = await e.waitingDues(ws);
     assert.deepEqual(
-      waiting.map((d: any) => [d.rule.id, d.due, d.entry.amount]),
-      [[pay, day(-1), 9000000]]
+      waiting.map(d => [d.rule.id, d.due, d.entry.amount]),
+      [[pay, daysFromToday(-1), 9000000]]
     );
     await e.confirmDue(ws, waiting[0].id, {
       ...income,
       amount: 9100000,
-      date: day(-1),
+      date: daysFromToday(-1),
     });
     assert.deepEqual(await e.waitingDues(ws), []);
     const got = (await e.log(ws)).rows.find(
-      (r: any) => r.type === 'income' && r.fields.amount === 9100000
+      r => r.type === 'income' && r.fields?.amount === 9100000
     );
     assert.equal(got?.repeat?.ask, true);
 
     // Stopped: nothing next; the rule's rows say so, and it has a history.
     await e.stopRule(ws, next);
     assert.equal(
-      (await e.repeating(ws)).rules.find((r: any) => r.id === next)!.next,
+      (await e.repeating(ws)).rules.find(r => r.id === next)!.next,
       null
     );
     const words = (await e.log(ws)).rows
-      .filter((r: any) => r.type === 'rule')
-      .map((r: any) => [r.action, r.changed]);
+      .filter(r => r.type === 'rule')
+      .map(r => [r.action, r.changed]);
     assert.ok(
-      words.some(([a, c]: any) => a === 'update' && c.includes('ends'))
+      words.some(
+        ([a, c]) => a === 'update' && Array.isArray(c) && c.includes('ends')
+      )
     );
     assert.ok((await e.history(ws, 'rule', rule)).changes.length >= 2);
   }
@@ -4262,20 +4302,19 @@ test(
     const {earner, ws} = await household();
     const e = earner.device.engine;
     await e.setMainCurrency(ws, 'INR');
-    const day = (n: number) => localDay(new Date(Date.now() + n * 86_400_000));
     const joint = await e.addAccount(ws, {
       name: 'Joint savings',
       type: 'savings',
       currency: 'INR',
       opening: 5000000,
-      opened: day(-10),
+      opened: daysFromToday(-10),
     });
     const cash = await e.addAccount(ws, {
       name: 'Cash in hand',
       type: 'cash',
       currency: 'INR',
       opening: 0,
-      opened: day(-10),
+      opened: daysFromToday(-10),
     });
     const terms = [
       {
@@ -4294,9 +4333,9 @@ test(
       type: 'loan_taken',
       currency: 'INR',
       opening: -14000000,
-      opened: day(-10),
+      opened: daysFromToday(-10),
       principal: 14000000,
-      first_emi: day(5),
+      first_emi: daysFromToday(5),
       terms,
     });
     const entry = {from: joint, to: cash, amount: 200000, note: 'Pocket money'};
@@ -4307,7 +4346,7 @@ test(
       unit: 'w',
       weekends: 'keep',
       ask: false,
-      first: {...entry, date: day(-1)},
+      first: {...entry, date: daysFromToday(-1)},
     });
     const income = {
       account: joint,
@@ -4322,7 +4361,7 @@ test(
       unit: 'w',
       weekends: 'keep',
       ask: true,
-      first: {...income, date: day(-6)},
+      first: {...income, date: daysFromToday(-6)},
     });
     await e.syncAll();
     const kinds = async () => {
@@ -4330,7 +4369,7 @@ test(
       return Object.fromEntries(
         ['emi', 'day_before', 'waiting'].map(k => [
           k,
-          up.filter((r: any) => r.kind === k && r.sendAt > Date.now()).length,
+          up.filter(r => r.kind === k && r.sendAt > Date.now()).length,
         ])
       );
     };
@@ -4341,15 +4380,15 @@ test(
     );
     const up = await e.upcomingReminders(ws);
     assert.equal(
-      up.find((r: any) => r.kind === 'emi')?.text,
+      up.find(r => r.kind === 'emi')?.text,
       "Car loan's EMI of ₹12,455.01 is due in 5 days"
     );
     assert.equal(
-      up.find((r: any) => r.kind === 'day_before')?.text,
+      up.find(r => r.kind === 'day_before')?.text,
       'Pocket money ₹2,000.00 posts in 6 days'
     );
     assert.match(
-      up.find((r: any) => r.kind === 'waiting')?.text ?? '',
+      up.find(r => r.kind === 'waiting')?.text ?? '',
       /is waiting for your yes$/
     );
 
@@ -4364,11 +4403,11 @@ test(
     await e.syncAll();
     assert.deepEqual(await kinds(), {emi: 4, day_before: 0, waiting: 0});
     const later = (await e.upcomingReminders(ws)).filter(
-      (r: any) => r.sendAt > Date.now() + 86_400_000
+      r => r.sendAt > Date.now() + 86_400_000
     );
     assert.ok(
       later.every(
-        (r: any) =>
+        r =>
           new Date(r.sendAt).getHours() === 7 &&
           new Date(r.sendAt).getMinutes() === 15
       ),
@@ -4384,21 +4423,23 @@ test(
     const {earner, ws} = await household();
     const e = earner.device.engine;
     await e.setMainCurrency(ws, 'INR');
-    const day = (n: number) => localDay(new Date(Date.now() + n * 86_400_000));
-    const [stDay, dueDay] = [+day(-2).slice(8, 10), +day(10).slice(8, 10)];
+    const [stDay, dueDay] = [
+      +daysFromToday(-2).slice(8, 10),
+      +daysFromToday(10).slice(8, 10),
+    ];
     const joint = await e.addAccount(ws, {
       name: 'Joint savings',
       type: 'savings',
       currency: 'INR',
       opening: 5000000,
-      opened: day(-40),
+      opened: daysFromToday(-40),
     });
     const card = await e.addAccount(ws, {
       name: 'Credit card',
       type: 'card',
       currency: 'INR',
       opening: -500000,
-      opened: day(-40),
+      opened: daysFromToday(-40),
       statement_day: stDay,
       due_day: dueDay,
     });
@@ -4406,25 +4447,25 @@ test(
       from: card,
       to: joint,
       amount: 200000,
-      date: day(-5),
+      date: daysFromToday(-5),
     }); // cash from the card, before the statement
     await e.addEntry(ws, 'transfer', {
       from: card,
       to: joint,
       amount: 100000,
-      date: day(-1),
+      date: daysFromToday(-1),
     }); // after it: the next statement's
-    await e.setStatementMinimum(ws, card, day(-2), 50000);
+    await e.setStatementMinimum(ws, card, daysFromToday(-2), 50000);
     const status = async () =>
-      (await e.accounts(ws)).find((a: any) => a.id === card)!.card;
+      (await e.accounts(ws)).find(a => a.id === card)!.card;
     let c = await status();
     assert.deepEqual(
       [c!.statement, c!.owed, c!.paid, c!.left, c!.minimum, c!.due],
-      [day(-2), 700000, 0, 700000, 50000, day(10)]
+      [daysFromToday(-2), 700000, 0, 700000, 50000, daysFromToday(10)]
     );
     assert.equal(c!.earlier!.length, 1, 'the one before, since it was opened');
     await assert.rejects(
-      e.setStatementMinimum(ws, card, day(-3), 50000),
+      e.setStatementMinimum(ws, card, daysFromToday(-3), 50000),
       /not_due/,
       'only on a statement day'
     );
@@ -4432,7 +4473,7 @@ test(
     await e.syncAll();
     const cards = async () =>
       (await e.upcomingReminders(ws)).filter(
-        (r: any) => r.kind === 'card' && r.sendAt > Date.now()
+        r => r.kind === 'card' && r.sendAt > Date.now()
       );
     assert.equal((await cards()).length, 2, '3 days before and on the day');
     assert.equal(
@@ -4451,7 +4492,7 @@ test(
       from: joint,
       to: card,
       amount: 300000,
-      date: day(0),
+      date: daysFromToday(0),
     }); // part of it
     c = await status();
     assert.deepEqual([c!.paid, c!.left], [300000, 400000]);
@@ -4459,7 +4500,7 @@ test(
       from: joint,
       to: card,
       amount: 400000,
-      date: day(0),
+      date: daysFromToday(0),
     }); // the rest
     assert.equal((await status())!.left, 0);
     await e.syncAll();
@@ -4477,11 +4518,9 @@ test(
     const o = other.device.engine;
     await e.setMainCurrency(ws, 'INR');
     await e.setMonthDay(ws, 1);
-    const hex = (x: Record<string, any> | null) =>
-      readers.str(x!.userId).replaceAll('-', '');
     await e.setRatio(ws, '2026-11-01', [
-      {member: hex(e.whoami()), part: 6000},
-      {member: hex(o.whoami()), part: 4000},
+      {member: userHex(e.whoami()), part: 6000},
+      {member: userHex(o.whoami()), part: 4000},
     ]);
     const food = await e.addGroup(ws, 'Food', 'red');
     const groceries = await e.addHead(ws, {
@@ -4517,7 +4556,7 @@ test(
     await o.syncAll();
     await e.syncAll();
     const v = await e.draft(ws, hike, null, dec);
-    const rows = v.groups[0].heads.map((h: any) => [
+    const rows = v.groups[0].heads.map(h => [
       h.name,
       h.live.amount,
       h.draft.amount,
@@ -4548,11 +4587,7 @@ test(
     assert.deepEqual(
       [
         vs.against!.reason,
-        vs.groups[0].heads.map((h: any) => [
-          h.live.amount,
-          h.draft.amount,
-          h.changed,
-        ]),
+        vs.groups[0].heads.map(h => [h.live.amount, h.draft.amount, h.changed]),
       ],
       [
         'Cheaper groceries',
@@ -4566,9 +4601,7 @@ test(
 
     await e.makeLive(ws, hike, dec);
     await e.syncAll();
-    const now = (await e.budget(ws, dec)).heads.find(
-      (h: any) => h.id === groceries
-    );
+    const now = (await e.budget(ws, dec)).heads.find(h => h.id === groceries);
     assert.deepEqual(
       [
         now!.amount,
@@ -4581,10 +4614,10 @@ test(
       "December keeps its amount; January's is marked"
     );
     const jan = (await e.budget(ws, '2027-01-05')).heads.find(
-      (h: any) => h.id === groceries
+      h => h.id === groceries
     );
     assert.deepEqual(
-      jan!.months.map((m: any) => [m.start, m.given]),
+      jan!.months.map(m => [m.start, m.given]),
       [
         ['2026-11-01', 1200000],
         ['2026-12-01', 1200000],
@@ -4597,7 +4630,7 @@ test(
       'a draft made live stays (3a)'
     );
 
-    const list = (await e.drafts(ws, dec)).drafts.map((d: any) => [
+    const list = (await e.drafts(ws, dec)).drafts.map(d => [
       d.reason,
       !!d.live,
       d.behind,
@@ -4612,11 +4645,7 @@ test(
     assert.deepEqual(
       [
         up.behind,
-        up.groups[0].heads.map((h: any) => [
-          h.live.amount,
-          h.draft.amount,
-          h.changed,
-        ]),
+        up.groups[0].heads.map(h => [h.live.amount, h.draft.amount, h.changed]),
       ],
       [
         null,
@@ -4636,19 +4665,18 @@ test(
     const log = (await o.log(ws, dec)).rows;
     assert.deepEqual(
       log
-        .filter((r: any) => ['draft', 'draft_head', 'model'].includes(r.type))
-        .map((r: any) => [
+        .filter(r => ['draft', 'draft_head', 'model'].includes(r.type))
+        .map(r => [
           r.type,
-          r.fields.reason,
-          r.fields.changes,
-          r.fields.name,
+          r.fields?.reason,
+          r.fields?.changes,
+          r.fields?.name,
         ]),
       [['model', 'Salary hike', 2, '2027-01']],
       "one Log row, drafts aren't in it (2a)"
     );
     assert.match(
-      (await o.notifications()).find((n: any) => n.kind === 'model')?.text ??
-        '',
+      (await o.notifications()).find(n => n.kind === 'model')?.text ?? '',
       /made Salary hike live: 2 changes from January$/,
       'the other earner is told'
     );
@@ -4657,16 +4685,14 @@ test(
     await o.syncAll();
     assert.match(
       (await o.notifications()).find(
-        (n: any) => n.kind === 'model' && n.entityType === 'workspace'
+        n => n.kind === 'model' && n.entityType === 'workspace'
       )?.text ?? '',
       /changed the month's day to the last working day, from March$/
     );
     assert.deepEqual(
       (await o.log(ws, dec)).rows
-        .filter(
-          (r: any) => r.type === 'workspace' && r.changed.includes('days')
-        )
-        .map((r: any) => r.fields.days),
+        .filter(r => r.type === 'workspace' && r.changed?.includes('days'))
+        .map(r => r.fields?.days),
       [[{from: '2027-03', rule: 'last_working'}]]
     );
     assert.deepEqual([e.attention(), o.attention()], [[], []]);
@@ -4700,7 +4726,7 @@ test(
         amount,
         from: nov,
       });
-    const [groceries, vegetables, newspaper, household, gym] = [
+    const [groceries, vegetables, newspaper, householdHead, gym] = [
       await head('Groceries', 1200000),
       await head('Vegetables', 300000),
       await head('Newspaper', 50000),
@@ -4716,7 +4742,7 @@ test(
     await e.planHead(ws, d, vegetables, {
       stop: {how: 'merge', into: [{head: groceries, part: 10000}]},
     });
-    const [cleaning, repairs] = await e.splitHead(ws, d, household, [
+    const [cleaning, repairs] = await e.splitHead(ws, d, householdHead, [
       {name: 'Cleaning', amount: 300000, part: 3000},
       {name: 'Repairs', amount: 200000, part: 7000},
     ]);
@@ -4724,7 +4750,7 @@ test(
     await e.planHead(ws, d, gym, {paused: true});
     const v = await e.draft(ws, d, null, dec);
     assert.deepEqual(
-      v.groups[0].heads.map((h: any) => [
+      v.groups[0].heads.map(h => [
         h.name,
         h.stop?.how ?? null,
         h.draft.paused ?? false,
@@ -4758,12 +4784,12 @@ test(
     await spend(vegetables, 100000, '2027-01-03'); // typed late: counts in Groceries
     await spend(newspaper, 20000, '2027-01-03'); // a closed head's: needs a head
     const b = await e.budget(ws, jan);
-    const h = (id: string) => b.heads.find((x: any) => x.id === id);
+    const h = (id: string) => b.heads.find(x => x.id === id);
     assert.deepEqual(
       [
         h(groceries)!.month.mergedIn,
         h(groceries)!.month.spent,
-        h(groceries)!.came.map((x: any) => [x.name, x.n]),
+        h(groceries)!.came.map(x => [x.name, x.n]),
       ],
       [125000, 100000, [['Vegetables', 125000]]]
     );
@@ -4781,7 +4807,7 @@ test(
         h(vegetables)!.stopped,
         h(vegetables)!.months.at(-1)!.start,
         h(newspaper)!.stopped,
-        h(household)!.stopped,
+        h(householdHead)!.stopped,
       ],
       [true, '2026-12-01', true, true]
     );
@@ -4800,12 +4826,12 @@ test(
     );
     assert.deepEqual(
       (await e.headEntries(ws, groceries, jan))
-        .filter((r: any) => r.wasHead)
-        .map((r: any) => [r.wasHead, r.amount]),
+        .filter(r => r.wasHead)
+        .map(r => [r.wasHead, r.amount]),
       [['Vegetables', 100000]]
     );
     assert.deepEqual(
-      (await e.headless(ws, jan)).rows.map((r: any) => r.amount),
+      (await e.headless(ws, jan)).rows.map(r => r.amount),
       [20000]
     );
 
@@ -4814,16 +4840,14 @@ test(
     const after = await e.budget(ws, jan);
     assert.deepEqual(
       [
-        after.heads.find((x: any) => x.id === newspaper)!.stopped,
+        after.heads.find(x => x.id === newspaper)!.stopped,
         (await e.headless(ws, jan)).rows.length,
       ],
       [false, 0]
     );
-    const row = (await e.log(ws, jan)).rows.find(
-      (r: any) => r.type === 'model'
-    );
+    const row = (await e.log(ws, jan)).rows.find(r => r.type === 'model');
     assert.deepEqual(
-      row!.open!.map((x: any) => [x.name, x.left]),
+      row!.open!.map(x => [x.name, x.left]),
       [['Newspaper', -10000]]
     );
 
@@ -4837,14 +4861,11 @@ test(
     const feb = '2027-02-05';
     await spend(vegetables, 5000, '2027-02-03');
     const fb = await e.budget(ws, feb);
-    assert.equal(
-      fb.heads.find((x: any) => x.id === cleaning)!.month.spent,
-      5000
-    );
+    assert.equal(fb.heads.find(x => x.id === cleaning)!.month.spent, 5000);
     assert.deepEqual(
       (await e.headEntries(ws, cleaning, feb))
-        .filter((r: any) => r.wasHead)
-        .map((r: any) => [r.wasHead, r.amount]),
+        .filter(r => r.wasHead)
+        .map(r => [r.wasHead, r.amount]),
       [['Vegetables', 5000]]
     );
     const pv = await e.pivot(
@@ -4853,7 +4874,7 @@ test(
       feb
     );
     assert.deepEqual(
-      pv.tables[0].rows.map((r: any) => [r.key, r.total]),
+      pv.tables[0].rows.map(r => [r.key, r.total]),
       [[cleaning, 5000]],
       'the pivot agrees with Budget (review A.5)'
     );
@@ -4926,7 +4947,7 @@ test(
       alone.months[1].live.left,
       18000000 - alone.months[1].live.given
     );
-    const g0 = alone.heads.find((h: any) => h.id === groceries);
+    const g0 = alone.heads.find(h => h.id === groceries);
     assert.deepEqual(
       [g0!.live![0], g0!.live![5]],
       [2400000, 2400000],
@@ -4948,14 +4969,14 @@ test(
       p.months[0].draft!.given > p.months[0].live.given,
       'the car saves faster'
     );
-    const g = p.heads.find((h: any) => h.id === groceries);
-    const v = p.heads.find((h: any) => h.id === vegetables);
+    const g = p.heads.find(h => h.id === groceries);
+    const v = p.heads.find(h => h.id === vegetables);
     assert.deepEqual(
       [g!.live![0], g!.draft![0], v!.live![0], v!.draft![0]],
       [2400000, 3000000, 600000, null],
       'what Vegetables had carries on'
     );
-    const t = p.targets.find((x: any) => x.id === car);
+    const t = p.targets.find(x => x.id === car);
     assert.deepEqual(
       [t!.live!.reached, t!.draft!.reached],
       ['2027-12', '2027-06'],
@@ -4970,7 +4991,7 @@ test(
         w.now.income,
         w.scenarios[0].name,
         w.scenarios[0].income,
-        w.scenarios[0].places.map((x: any) => [x.kind, x.name]),
+        w.scenarios[0].places.map(x => [x.kind, x.name]),
       ],
       [
         18000000,
@@ -4993,22 +5014,21 @@ test(
     });
     w = await e.scenarios(ws, dec);
     assert.deepEqual(
-      [w.scenarios[0].places.map((x: any) => x.n), w.scenarios[0].left],
+      [w.scenarios[0].places.map(x => x.n), w.scenarios[0].left],
       [[2000000, 6000000, 12000000], 0]
     );
     // Made a draft (7a): Food divides as its heads get now; an account and a target's saving aren't carried.
     const made = await e.draftFromScenario(ws, s, dec);
     assert.deepEqual(made.skipped, ['Savings', 'Car']);
     const dv = await e.draft(ws, made.draft, null, dec);
-    const plan = (id: string) =>
-      dv.groups.flatMap((x: any) => x.heads).find((h: any) => h.id === id).draft
-        .amount;
+    const planned = (id: string) =>
+      dv.groups.flatMap(x => x.heads).find(h => h.id === id)?.draft.amount;
     assert.deepEqual(
       [
         dv.reason,
         dv.month,
-        plan(groceries),
-        plan(vegetables),
+        planned(groceries),
+        planned(vegetables),
         dv.check.expected!.draft,
       ],
       ['Bigger savings', '2027-01-01', 1600000, 400000, 20000000]
@@ -5018,7 +5038,7 @@ test(
     await assert.rejects(e.newScenario(ws, dec), /Three at most/);
     await e.deleteScenario(ws, s);
     assert.deepEqual(
-      (await e.scenarios(ws, dec)).scenarios.map((x: any) => x.name),
+      (await e.scenarios(ws, dec)).scenarios.map(x => x.name),
       ['Scenario 2', 'Scenario 3']
     );
     assert.deepEqual(e.attention(), []);
@@ -5213,9 +5233,9 @@ test(
 
     const today = '2027-01-15';
     const a = await e.analytics(ws, '2026-11..2027-01', today);
-    const h = (id: string) => a.heads.find((x: any) => x.id === id);
+    const h = (id: string) => a.heads.find(x => x.id === id);
     assert.deepEqual(
-      [a.months, a.currencies, a.groups.map((g: any) => g.name)],
+      [a.months, a.currencies, a.groups.map(g => g.name)],
       [
         ['2026-11', '2026-12', '2027-01'],
         ['INR', 'USD'],
@@ -5223,7 +5243,7 @@ test(
       ]
     );
     assert.deepEqual(
-      h(groceries)!.cells.map((c: any) => [c.got, c.spent]),
+      h(groceries)!.cells.map(c => [c?.got, c?.spent]),
       [
         [1200000, 1250000],
         [1400000, 0],
@@ -5232,7 +5252,7 @@ test(
       "a move counts in got (1a); refunds come off spent (2a); January's model"
     );
     assert.deepEqual(
-      h(holiday)!.cells.map((c: any) => [c.got, c.planned]),
+      h(holiday)!.cells.map(c => [c?.got, c?.planned]),
       [
         [1000000, 1000000],
         [800000, 1000000],
@@ -5240,7 +5260,7 @@ test(
       ]
     );
     assert.deepEqual(
-      h(travel)!.cells.map((c: any) => c.spent),
+      h(travel)!.cells.map(c => c?.spent),
       [0, 6000, 0]
     );
     assert.deepEqual(
@@ -5254,8 +5274,8 @@ test(
     );
     const rows = (cur: string | null) =>
       a.heads
-        .filter((x: any) => !cur || x.currency === cur)
-        .map((x: any) => ({kind: x.kind, cells: x.cells, main: x.main}));
+        .filter(x => !cur || x.currency === cur)
+        .map(x => ({kind: x.kind, cells: x.cells, main: x.main}));
     assert.deepEqual(
       totals(rows('INR'), 3, false).map(t => t.under),
       [-50000, 1400000, 1400000],
@@ -5281,14 +5301,7 @@ test(
     );
     const m = await e.headMonth(ws, groceries, '2026-11', today);
     assert.deepEqual(
-      [
-        m.given,
-        m.spent,
-        m.refunded,
-        m.got,
-        m.left,
-        m.entries.map((x: any) => x.type),
-      ],
+      [m.given, m.spent, m.refunded, m.got, m.left, m.entries.map(x => x.type)],
       [1200000, 1300000, 50000, 1200000, -50000, ['refund', 'spend']]
     );
     await assert.rejects(
@@ -5396,13 +5409,12 @@ test(
     const today = '2026-12-20';
     const range = '2026-11..2026-12';
     assert.deepEqual(
-      (await e.tagEntries(ws, 'guests')).entries.map((x: any) => x.amount),
+      (await e.tagEntries(ws, 'guests')).entries.map(x => x.amount),
       [300000, 100000]
     );
     assert.equal(
-      (await e.headEntries(ws, groceries, today)).find(
-        (x: any) => x.id === duty
-      )?.amount_main,
+      (await e.headEntries(ws, groceries, today)).find(x => x.id === duty)
+        ?.amount_main,
       83000,
       "filled from its head's amount (15b)"
     );
@@ -5413,9 +5425,10 @@ test(
       today
     );
     const [inr, dollars] = byTag.tables;
-    const row = (k: string) => inr.rows.find((r: any) => r.key === k);
+    const {cols_: tagCols} = byTag;
+    const row = (k: string) => inr.rows.find(r => r.key === k);
     assert.deepEqual(
-      [byTag.cols_, inr.currency, dollars.currency],
+      [tagCols, inr.currency, dollars.currency],
       [['2026-11', '2026-12'], 'INR', 'USD']
     );
     assert.deepEqual(
@@ -5449,7 +5462,7 @@ test(
       today
     );
     assert.deepEqual(
-      got.tables[0].rows.map((r: any) => [r.label, r.total]),
+      got.tables[0].rows.map(r => [r.label, r.total]),
       [
         ['Groceries', 2400000],
         ['Travel', 1660000],
@@ -5466,7 +5479,7 @@ test(
       today
     );
     assert.deepEqual(
-      who.tables[0].rows.map((r: any) => [r.label, r.total]),
+      who.tables[0].rows.map(r => [r.label, r.total]),
       [['You', 6]]
     );
     const filtered = await e.pivot(
@@ -5486,16 +5499,15 @@ test(
       'merged with one already there'
     );
     assert.deepEqual(
-      (await e.tags(ws)).map((t: any) => [t.tag, t.count]),
+      (await e.tags(ws)).map(t => [t.tag, t.count]),
       [
         ['family', 2],
         ['salary', 1],
       ]
     );
     assert.deepEqual(
-      (await e.tagEntries(ws, 'family')).entries.find(
-        (x: any) => x.id === sweets
-      )!.tags,
+      (await e.tagEntries(ws, 'family')).entries.find(x => x.id === sweets)!
+        .tags,
       ['family']
     );
     assert.deepEqual(await e.retag(ws, 'family', null), {changed: 2, left: 0});
@@ -5507,13 +5519,7 @@ test(
       who: 'all',
     });
     assert.deepEqual(
-      (await e.views(ws)).map((x: any) => [
-        x.id,
-        x.name,
-        x.mine,
-        x.may,
-        x.copy,
-      ]),
+      (await e.views(ws)).map(x => [x.id, x.name, x.mine, x.may, x.copy]),
       [[v, 'Food by tag', true, true, false]]
     );
     await e.saveView(ws, v, {
@@ -5540,7 +5546,7 @@ test(
     const today = localDay();
     await e.syncAll();
     assert.deepEqual(
-      (await e.upcomingReminders(ws)).filter((r: any) => r.kind === 'export'),
+      (await e.upcomingReminders(ws)).filter(r => r.kind === 'export'),
       [],
       'nothing to back up yet'
     );
@@ -5570,11 +5576,11 @@ test(
     });
     await e.syncAll();
     const exports = async () =>
-      (await e.upcomingReminders(ws)).filter((r: any) => r.kind === 'export');
+      (await e.upcomingReminders(ws)).filter(r => r.kind === 'export');
     const first = await exports();
     assert.ok(
       first.length >= 1 &&
-        first.every((r: any) => r.due > today && r.due.endsWith('-01')),
+        first.every(r => r.due > today && r.due.endsWith('-01')),
       "each next month's first day (8a)"
     );
     assert.match(first[0].text, /^Export your data: \w+ started$/);
@@ -5583,7 +5589,7 @@ test(
     await e.setExportRemind(ws, until);
     await e.syncAll();
     assert.equal(
-      (await exports()).find((r: any) => r.when.startsWith('snooze'))?.sendAt,
+      (await exports()).find(r => r.when.startsWith('snooze'))?.sendAt,
       until,
       'snoozed to its time (7a)'
     );
@@ -5593,14 +5599,14 @@ test(
     assert.equal(zipped.name, `ironbank-Personal-${today}.zip`);
     const text = new TextDecoder().decode(zipped.bytes);
     assert.equal(text.slice(0, 2), 'PK');
-    for (const f of [
+    for (const file of [
       'entries.csv',
       'accounts.csv',
       'heads.csv',
       'months.csv',
       'import.csv',
     ])
-      assert.ok(text.includes(f), f);
+      assert.ok(text.includes(file), file);
     assert.match(
       text,
       /spend,2026-11-10,Savings,1250\.50,INR,,,,Groceries,,INR,,,,'=SUM\(A1\),guests;diwali,/,
@@ -5618,7 +5624,7 @@ test(
       ['csv', 'you', today, true]
     );
     assert.equal(
-      (await exports()).find((r: any) => r.when.startsWith('snooze')),
+      (await exports()).find(r => r.when.startsWith('snooze')),
       undefined,
       'done this month: the snooze withdrawn'
     );
@@ -5631,12 +5637,14 @@ test(
       [27, 1, ['guests', 'diwali']]
     );
     assert.ok(
-      json.history.some(
-        (c: any) =>
-          c.type === 'spend' &&
-          c.action === 'create' &&
-          c.fields.account === bank
-      ),
+      readers
+        .listOf(json.history, readers.rec)
+        .some(
+          c =>
+            c.type === 'spend' &&
+            c.action === 'create' &&
+            readers.rec(c.fields).account === bank
+        ),
       'the history, IDs as hex (4b)'
     );
     const db = await e.exportData(ws, 'db', today);
@@ -5657,7 +5665,7 @@ test(
       new TextDecoder().decode((await e.exportData(ws, 'json', today)).bytes)
     );
     assert.deepEqual(
-      off.records.spend.map((x: any) => x.id),
+      readers.listOf(off.records.spend, readers.rec).map(x => x.id),
       [later]
     );
     device.offline = false;
@@ -5727,7 +5735,7 @@ test(
     const c = await e.consoleCopy(ws);
     assert.equal(c.console, true, 'an earner has the console (2a)');
     assert.deepEqual(
-      c.tables.map((t: any) => t.name),
+      c.tables.map(t => t.name),
       [
         'entries',
         'accounts',
@@ -5742,8 +5750,8 @@ test(
     );
     assert.deepEqual(
       c.tables
-        .find((t: any) => t.name === 'currencies')!
-        .columns.map((x: any) => [x.name, x.type]),
+        .find(t => t.name === 'currencies')!
+        .columns.map(x => [x.name, x.type]),
       [
         ['currency', 'text'],
         ['minor', 'integer'],
@@ -5756,8 +5764,8 @@ test(
     }
     assert.deepEqual(
       c.tables
-        .find((t: any) => t.name === 'accounts')!
-        .columns.find((x: any) => x.name === 'name')!.samples,
+        .find(t => t.name === 'accounts')!
+        .columns.find(x => x.name === 'name')!.samples,
       ['Savings', 'Yen'],
       'a few of its values'
     );
@@ -5799,7 +5807,7 @@ test(
     );
     await e.saveSnippet(ws, snip, 'spends', "kind = 'spend' and amount > 0");
     assert.deepEqual(
-      (await e.consoleCopy(ws)).snippets.map((x: any) => [x.name, x.sql]),
+      (await e.consoleCopy(ws)).snippets.map(x => [x.name, x.sql]),
       [['spends', "kind = 'spend' and amount > 0"]]
     );
     const id = await e.saveView(ws, null, {
@@ -5810,7 +5818,7 @@ test(
       who: 'all',
       vars: [{name: 'from', type: 'date', default: '2026-11-01'}],
     });
-    const v = (await e.views(ws)).find((x: any) => x.id === id)!;
+    const v = (await e.views(ws)).find(x => x.id === id)!;
     assert.deepEqual(
       [v.path, v.vars, v.may],
       [
@@ -5851,12 +5859,10 @@ function bigHousehold() {
       opened: day,
     });
     await e.setMonthDay(ws, 1);
-    const id = (d: {device: Device}) =>
-      readers.str(d.device.engine.whoami()!.userId).replaceAll('-', '');
     await e.setRatio(ws, day, [
-      {member: id(a), part: 5000},
-      {member: id(b), part: 3000},
-      {member: id(viewer), part: 2000},
+      {member: deviceUserHex(a), part: 5000},
+      {member: deviceUserHex(b), part: 3000},
+      {member: deviceUserHex(viewer), part: 2000},
     ]);
     const head = await e.addHead(ws, {
       name: 'Groceries',
@@ -5867,7 +5873,7 @@ function bigHousehold() {
       from: day,
     });
     for (let i = 0; i < 520; i++) {
-      await (e as any).write(
+      await e['write'](
         ws,
         'spend',
         crypto.getRandomValues(new Uint8Array(16)),
@@ -5883,16 +5889,35 @@ function bigHousehold() {
       );
     }
     await e.sync(ws);
-    await (e as any).snapshotting;
+    await e['snapshotting'];
     return {a, b, viewer, ws, account, head};
   })());
 }
-const latestSnapshot = (d: Device, ws: string) =>
-  (d.engine as any)
-    .get(`workspaces/${f.uuidText(wire.fromHex(ws))}/snapshots`)
-    .then((r: any) => r.snapshot);
+/**
+ * The latest snapshot the server lists for a workspace.
+ * @param d - The device that asks.
+ * @param ws - The workspace's ID.
+ * @returns The snapshot as listed, its sequence number, epoch and device checked.
+ */
+async function latestSnapshot(
+  d: Device,
+  ws: string
+): Promise<
+  Record<string, unknown> & {seq: number; epoch: number; device_id: string}
+> {
+  const r = await d.engine['get'](
+    `workspaces/${f.uuidText(wire.fromHex(ws))}/snapshots`
+  );
+  const s = readers.rec(r.snapshot, 'snapshot');
+  return {
+    ...s,
+    seq: readers.num(s.seq, 'seq'),
+    epoch: readers.num(s.epoch, 'epoch'),
+    device_id: readers.str(s.device_id, 'device_id'),
+  };
+}
 const startedFrom = (d: Device, ws: string) =>
-  (d.engine as any).db.selectValue(
+  d.engine['db'].selectValue(
     'select started_from from workspaces where id = ?',
     [wire.fromHex(ws)]
   ) ?? null;
@@ -5917,9 +5942,9 @@ test(
       note: 'After it',
     }); // the log moves on
     const phone = await Device.create();
-    const seen: {got: number; size: number}[] = [];
+    const seen: Array<{got: number; size: number}> = [];
     phone.engine.on(() => {
-      const d = (phone.engine as any).downloads.get(ws);
+      const d = phone.engine['downloads'].get(ws);
       if (d) seen.push(d);
     });
     await phone.engine.signIn({
@@ -5938,7 +5963,7 @@ test(
       (await a.device.engine.accountEntries(ws, account)).length
     );
     assert.equal(
-      await latestSnapshot(phone, ws).then((s: any) => s.seq),
+      await latestSnapshot(phone, ws).then(s => s.seq),
       made.seq,
       'nor does it upload its own for a week'
     );
@@ -5959,8 +5984,8 @@ test(
     const {viewer, ws} = await bigHousehold();
     const v = viewer.device;
     const reopen = async (notified: number) => {
-      (v.engine as any).discardCopy(ws);
-      (v.engine as any).db.exec({
+      v.engine['discardCopy'](ws);
+      v.engine['db'].exec({
         sql: 'update workspaces set notified_seq = ?, started_from = null where id = ?',
         bind: [notified, wire.fromHex(ws)],
       });
@@ -5983,18 +6008,18 @@ test(
 async function uploadSpoiled(
   d: Device,
   ws: string,
-  spoil: (file: Uint8Array, e: any) => Uint8Array,
+  spoil: (file: Uint8Array, e: Engine) => Uint8Array,
   piece = false
 ) {
   await d.engine.sync(ws); // at the head, so it's the latest
-  const e = d.engine as any;
-  const w = await e.open(ws);
-  const me = e.me();
+  const e = d.engine;
+  const w = await e['open'](ws);
+  const me = e['me']();
   const epoch = w.state.epoch;
   const seq = w.appliedSeq;
   let sealed = snap.seal(
-    spoil(e.storage.bytesOf(w.db), e),
-    w.key(epoch, me),
+    spoil(e['storage'].bytesOf(w.db), e),
+    readers.bytes(w.key(epoch, me)),
     w.id,
     seq,
     epoch
@@ -6015,21 +6040,18 @@ test(
   opts,
   async () => {
     const {a, b, ws, account} = await bigHousehold();
-    const cases: [
-      string,
-      (file: Uint8Array, e: any) => Uint8Array,
-      boolean,
-      RegExp,
-    ][] = [
+    const cases: Array<
+      [string, (file: Uint8Array, e: Engine) => Uint8Array, boolean, RegExp]
+    > = [
       ['a changed piece', x => x, true, /piece of the file was changed/],
       [
         'changed control entries',
         (x, e) => {
-          const db = e.storage.openBytes(x);
+          const db = e['storage'].openBytes(x);
           db.exec(
             'delete from control where seq = (select max(seq) from control)'
           );
-          const out = e.storage.bytesOf(db);
+          const out = e['storage'].bytesOf(db);
           db.close();
           return out;
         },
@@ -6059,9 +6081,9 @@ test(
         phone.posts
           .filter(p => p.path === 'reminders')
           .flatMap(p => readers.listOf(p.body.reminders, readers.rec))
-          .filter((r: any) => r.recipient !== phone.engine.whoami()!.userId); // not its own reminders
+          .filter(r => r.recipient !== phone.engine.whoami()!.userId); // not its own reminders
       assert.deepEqual(
-        told().map((r: any) => r.recipient),
+        told().map(r => r.recipient),
         [a.device.engine.whoami()!.userId],
         `${what}: the other earner, not the viewer`
       );
@@ -6079,7 +6101,7 @@ test(
       );
       await phone.engine.syncAll();
       assert.equal(told().length, 1, 'told once');
-      await (phone.engine as any).snapshotting; // its own, made after replaying: done before the next upload
+      await phone.engine['snapshotting']; // its own, made after replaying: done before the next upload
     }
   }
 );
@@ -6094,7 +6116,7 @@ test(
       viewer.device.engine.whoami()!.userId.replaceAll('-', '')
     );
     await a.device.engine.syncAll();
-    await (a.device.engine as any).snapshotting;
+    await a.device.engine['snapshotting'];
     const made = await latestSnapshot(a.device, ws);
     assert.deepEqual(
       [made.epoch, made.device_id],
@@ -6117,8 +6139,8 @@ test(
     const {a, b, ws, account} = await bigHousehold();
     const amounts = async (d: Device) =>
       (await d.engine.accountEntries(ws, account))
-        .map((x: any) => x.amount)
-        .sort()
+        .map(x => x.amount)
+        .toSorted()
         .join();
     await a.device.engine.checkWorkspace(ws);
     assert.equal(
@@ -6127,11 +6149,11 @@ test(
     );
     // A wrong snapshot that passes every check before use: one spend's amount changed inside.
     const seq = await uploadSpoiled(a.device, ws, (x, e) => {
-      const db = e.storage.openBytes(x);
+      const db = e['storage'].openBytes(x);
       db.exec(
         "update fields set value = (select value from fields where field = 'amount' order by seq desc limit 1 offset 1) where rowid = (select rowid from fields where field = 'amount' order by seq desc limit 1)"
       );
-      const out = e.storage.bytesOf(db);
+      const out = e['storage'].bytesOf(db);
       db.close();
       return out;
     });
@@ -6169,7 +6191,7 @@ test(
     const told = phone.posts
       .filter(p => p.path === 'reminders')
       .flatMap(p => readers.listOf(p.body.reminders, readers.rec))
-      .filter((r: any) => r.recipient === a.device.engine.whoami()!.userId);
+      .filter(r => r.recipient === a.device.engine.whoami()!.userId);
     assert.equal(told.length, 1);
     assert.match(
       a.device.engine.openAlert(readers.str(told[0].sealed))!.body,
@@ -6198,32 +6220,32 @@ test(
   opts,
   async () => {
     const {a, ws} = await bigHousehold();
-    const e = a.device.engine as any;
+    const e = a.device.engine;
     const at = () =>
-      e.db.selectValue('select checked_at from workspaces where id = ?', [
+      e['db'].selectValue('select checked_at from workspaces where id = ?', [
         wire.fromHex(ws),
       ]);
-    e.db.exec({
+    e['db'].exec({
       sql: 'update workspaces set checked_at = null, check_result = null where id = ?',
       bind: [wire.fromHex(ws)],
     });
     await a.device.engine.syncAll();
-    await e.snapshotting;
+    await e['snapshotting'];
     const first = at();
     assert.ok(
       first && (await a.device.engine.savedCopy(ws)).checked === null,
       'not checked yet: counted from now'
     );
-    e.db.exec({
+    e['db'].exec({
       sql: 'update workspaces set checked_at = ? where id = ?',
       bind: [Date.now() - 31 * 86_400_000, wire.fromHex(ws)],
     });
     await a.device.engine.syncAll();
-    await e.snapshotting;
+    await e['snapshotting'];
     assert.equal(
       (await a.device.engine.savedCopy(ws)).checked!.result,
       'matched'
     );
-    assert.ok(at() > first);
+    assert.ok(readers.num(at()) > readers.num(first));
   }
 );

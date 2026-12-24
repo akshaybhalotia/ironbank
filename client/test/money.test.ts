@@ -77,12 +77,21 @@ test('historic currencies are left out', () => {
   assert.equal(regionCurrency('en-SL'), 'SLE');
 });
 
+/**
+ * The parts of a formatted amount, as Intl gives them.
+ * @param x - Each part's type and text.
+ * @returns The parts.
+ */
+function parts(
+  ...x: Array<[Intl.NumberFormatPartTypes, string]>
+): Intl.NumberFormatPart[] {
+  return x.map(([type, value]) => ({type, value}));
+}
+
 test("amounts are written the same in every browser: Safari's space after a symbol goes, a letter code keeps its own", () => {
-  const p = (...x: [Intl.NumberFormatPartTypes, string][]) =>
-    x.map(([type, value]) => ({type, value}));
   assert.equal(
     joinAmount(
-      p(
+      parts(
         ['minusSign', '-'],
         ['currency', '₹'],
         ['literal', '\u00a0'],
@@ -96,11 +105,15 @@ test("amounts are written the same in every browser: Safari's space after a symb
     '−₹1,500.00'
   );
   assert.equal(
-    joinAmount(p(['currency', '$'], ['literal', '\u202f'], ['integer', '5'])),
+    joinAmount(
+      parts(['currency', '$'], ['literal', '\u202f'], ['integer', '5'])
+    ),
     '$5'
   );
   assert.equal(
-    joinAmount(p(['currency', 'CHF'], ['literal', '\u00a0'], ['integer', '5'])),
+    joinAmount(
+      parts(['currency', 'CHF'], ['literal', '\u00a0'], ['integer', '5'])
+    ),
     'CHF\u00a05'
   );
 });

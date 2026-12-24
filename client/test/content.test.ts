@@ -17,6 +17,7 @@ import {
   type Context,
   type Existing,
 } from '../src/content.ts';
+import * as wire from '../src/wire.ts';
 import type {Fields} from '../src/wire.ts';
 import {GROUPS as COLOUR_NAMES} from '../src/ui/colours.ts';
 
@@ -55,11 +56,11 @@ const NO_CONTEXT: Context = {
   due: () => null,
   occurrenceId: () => new Uint8Array(16),
   statementId: (a: Uint8Array, d: string) =>
-    Uint8Array.from({length: 16}, (_, i) =>
+    Uint8Array.from({length: 16}, (slot, i) =>
       i === 0 ? a[0] : i === 1 ? +d.slice(5, 7) : 0
     ),
   draftHeadId: (d: Uint8Array, h: Uint8Array) =>
-    Uint8Array.from({length: 16}, (_, i) =>
+    Uint8Array.from({length: 16}, (slot, i) =>
       i === 0 ? d[0] : i === 1 ? h[0] : 0
     ),
 };
@@ -114,7 +115,7 @@ test('an account: created with every required field, under version 2', () => {
 });
 
 test("an account's fields are checked", () => {
-  const bad: [string, Fields[string]][] = [
+  const bad: Array<[string, Fields[string]]> = [
     ['name', ''],
     ['name', 'x'.repeat(61)],
     ['type', 'loan'],
@@ -123,7 +124,7 @@ test("an account's fields are checked", () => {
     ['currency', 'RUPEE'],
     ['minor', 4],
     ['minor', -1],
-    ['minor', 1.5 as any],
+    ['minor', 1.5],
     ['opening', 2 ** 53],
     ['opening', '100'],
     ['opened', '2026-02-30'],
@@ -137,7 +138,7 @@ test("an account's fields are checked", () => {
     assert.equal(
       check('account', 'create', {...account, [name]: value}),
       'bad_field',
-      `${name}: ${value}`
+      `${name}: ${JSON.stringify(value)}`
     );
   assert.equal(
     check('account', 'create', {...account, name: 'बचत 🙂'.repeat(12)}),
@@ -432,7 +433,7 @@ const ACCOUNTS = new Map<number, {fields: Fields; deleted: boolean}>([
 ]);
 // entries: [account, amount, date] already on the books.
 function ctx(
-  entries: [Uint8Array, number, string][] = [],
+  entries: Array<[Uint8Array, number, string]> = [],
   ws: Fields | null = HOME
 ): Context {
   const on = (a: Uint8Array) => entries.filter(([x]) => x[0] === a[0]);
@@ -442,7 +443,7 @@ function ctx(
     firstEntry: a =>
       on(a)
         .map(([, , d]) => d)
-        .sort()[0] ?? null,
+        .toSorted()[0] ?? null,
     isMember: u => u[0] === ME[0] || u[0] === PARTNER[0],
     entry: id => ENTRIES.get(id[0]) ?? null,
     member: id => MEMBERS.get(id[0]) ?? null,
@@ -457,7 +458,7 @@ function ctx(
       household[0] === 30 && currency === 'INR' ? acct(54) : null,
     share: (head, month) => head[0] === 54 && month === '2026-11-01',
     held: () => false,
-    holds: (_a: Uint8Array, _r: number) => false,
+    holds: () => false,
     headNamed: () => false,
     emiFor: (loan, due) =>
       loan[0] === 25 && due === '2026-11-05' ? acct(60) : null,
@@ -470,15 +471,15 @@ function ctx(
     rule: () => null,
     due: () => null,
     statementId: (a: Uint8Array, d: string) =>
-      Uint8Array.from({length: 16}, (_, i) =>
+      Uint8Array.from({length: 16}, (slot, i) =>
         i === 0 ? a[0] : i === 1 ? +d.slice(5, 7) : 0
       ),
     draftHeadId: (d: Uint8Array, h: Uint8Array) =>
-      Uint8Array.from({length: 16}, (_, i) =>
+      Uint8Array.from({length: 16}, (slot, i) =>
         i === 0 ? d[0] : i === 1 ? h[0] : 0
       ),
     occurrenceId: (r: Uint8Array, d: string, t: string) =>
-      Uint8Array.from({length: 16}, (_, i) =>
+      Uint8Array.from({length: 16}, (slot, i) =>
         i === 0
           ? r[0]
           : i === 1
@@ -622,7 +623,7 @@ test('a transfer: between two open accounts, from their starting day, one amount
     assert.equal(
       v3('transfer', 'create', {...transfer, [name]: value}),
       'bad_field',
-      `${name}: ${value}`
+      `${name}: ${JSON.stringify(value)}`
     );
   }
   for (const name of ['from', 'to', 'amount', 'date']) {
@@ -869,7 +870,7 @@ test('a reconcile: an open account, the entries it ticked on that account, kept 
     'no such entry'
   );
   assert.equal(
-    v3('reconcile', 'create', {...reconcile, ticked: ['x' as any]}),
+    v3('reconcile', 'create', {...reconcile, ticked: ['x']}),
     'bad_field'
   );
   assert.equal(
@@ -1023,8 +1024,8 @@ test("a loan's fields are checked", () => {
     {emi_base: 0, emi_base_on: '2027-01-01'},
     {emi_base: 1, emi_base_on: '2027-02-30'},
     {first_emi: '2026-02-30'},
-    {terms: {} as any},
-    {terms: [[1]] as any},
+    {terms: {}},
+    {terms: [[1]]},
     {terms: [{...segment, from: 2}]},
     {terms: [segment, {...segment, from: 1}]},
     {terms: [segment, {...segment, from: 61}]},
@@ -1038,7 +1039,7 @@ test("a loan's fields are checked", () => {
     {terms: [{...segment, emis: 0}]},
     {terms: [{...segment, emi: 0}]},
     {
-      terms: Array.from({length: 101}, (_, i) => ({
+      terms: Array.from({length: 101}, (slot, i) => ({
         ...segment,
         from: i + 1,
         emis: 200,
@@ -1657,12 +1658,21 @@ test("a budget head's kind can change while it's unused, with what no longer app
   assert.equal(v3('head', 'update', {currency: 'USD'}, unused), 'fixed_field');
 });
 
+/**
+ * A member's part of a head's shares.
+ * @param a - The member.
+ * @param part - Their part, in hundredths of a percent.
+ * @returns The share.
+ */
+function memberShare(a: Uint8Array, part: number) {
+  return {member: a, part};
+}
+
 test("a budget head's own shares: every current member once, adding up to 100%", () => {
-  const share = (a: Uint8Array, part: number) => ({member: a, part});
   assert.equal(
     v3('head', 'create', {
       ...groceries,
-      shares: [share(ME, 6000), share(PARTNER, 4000)],
+      shares: [memberShare(ME, 6000), memberShare(PARTNER, 4000)],
     }),
     null
   );
@@ -1674,7 +1684,7 @@ test("a budget head's own shares: every current member once, adding up to 100%",
   assert.equal(
     v3('head', 'create', {
       ...groceries,
-      shares: [share(ME, 6000), share(PARTNER, 3000)],
+      shares: [memberShare(ME, 6000), memberShare(PARTNER, 3000)],
     }),
     'bad_field',
     'adds up to 90%'
@@ -1682,20 +1692,20 @@ test("a budget head's own shares: every current member once, adding up to 100%",
   assert.equal(
     v3('head', 'create', {
       ...groceries,
-      shares: [share(ME, 5000), share(ME, 5000)],
+      shares: [memberShare(ME, 5000), memberShare(ME, 5000)],
     }),
     'bad_field',
     'a member twice'
   );
   assert.equal(
-    v3('head', 'create', {...groceries, shares: [share(ME, 10000)]}),
+    v3('head', 'create', {...groceries, shares: [memberShare(ME, 10000)]}),
     'bad_shares',
     'Partner left out'
   );
   assert.equal(
     v3('head', 'create', {
       ...groceries,
-      shares: [share(ME, 6000), share(LEFT, 4000)],
+      shares: [memberShare(ME, 6000), memberShare(LEFT, 4000)],
     }),
     'bad_shares',
     'not a member'
@@ -2130,17 +2140,35 @@ test("expected income: set once, from a month's first day, once the month's day 
   );
 });
 
+/**
+ * What's wrong with an update to the workspace's record, if anything.
+ * @param f - The fields it changes.
+ * @param now - The record's fields now.
+ * @param rules - The rules' version.
+ * @returns The problem's code, or null.
+ */
+function workspaceUpdate(f: Fields, now: Fields, rules = RULES_VERSION) {
+  return contentProblem(
+    WS,
+    'workspace',
+    WS,
+    'update',
+    f,
+    whole(now),
+    rules,
+    ctx()
+  );
+}
+
 test("from version 8 the main currency stays once it's set", () => {
-  const ws = (f: Fields, now: Fields, rules = RULES_VERSION) =>
-    contentProblem(WS, 'workspace', WS, 'update', f, whole(now), rules, ctx());
-  assert.equal(ws({currency: 'USD'}, HOME), 'already_set');
+  assert.equal(workspaceUpdate({currency: 'USD'}, HOME), 'already_set');
   assert.equal(
-    ws({currency: 'INR'}, {name: 'Home'}),
+    workspaceUpdate({currency: 'INR'}, {name: 'Home'}),
     null,
     'set the first time'
   );
   assert.equal(
-    ws({currency: 'USD'}, HOME, 7),
+    workspaceUpdate({currency: 'USD'}, HOME, 7),
     null,
     'a version 7 change keeps its verdict'
   );
@@ -2328,7 +2356,7 @@ test('a Home head: its household and currency, nothing to plan, one per househol
     ['shares', []],
     ['refill', true],
     ['amount_main', 100],
-  ] as [string, Fields[string]][]) {
+  ] as Array<[string, Fields[string]]>) {
     assert.equal(
       v3('head', 'create', {...homeHead, currency: 'USD', [k]: v}),
       'bad_field',
@@ -2716,35 +2744,64 @@ test("an account can't close while it holds or is owed a head's money, nor a hea
   assert.equal(v3('head', 'delete', {}, fund), null);
 });
 
+/**
+ * An account's fields, from the accounts these tests know.
+ * @param id - The account's ID.
+ * @returns Its fields, or undefined.
+ */
+function accountFields(id: Uint8Array) {
+  return ACCOUNTS.get(id[0])?.fields;
+}
+
+/**
+ * A head's fields, from the heads these tests know.
+ * @param id - The head's ID.
+ * @returns Its fields, or undefined.
+ */
+function headFields(id: Uint8Array) {
+  return HEADS.get(id[0])?.fields;
+}
+
+/**
+ * What an entry adds to what accounts hold for heads, by the IDs' first bytes.
+ * @param type - The entry's type.
+ * @param e - The entry's fields.
+ * @returns Each account's and head's first byte, and the amount.
+ */
+function heldBy(type: string, e: Fields) {
+  return heldEffects(type, e, accountFields, headFields).map(([x, h, n]) => [
+    x[0],
+    h[0],
+    n,
+  ]);
+}
+
 test('what an entry adds to what an account holds for a head', () => {
-  const account = (id: Uint8Array) => ACCOUNTS.get(id[0])?.fields;
-  const head = (id: Uint8Array) => HEADS.get(id[0])?.fields;
-  const n = (type: string, e: Fields) =>
-    heldEffects(type, e, account, head).map(([a, h, x]) => [a[0], h[0], x]);
-  assert.deepEqual(n('transfer', {...transfer, head: FUND}), [
+  assert.deepEqual(heldBy('transfer', {...transfer, head: FUND}), [
     [1, 55, -150000],
     [2, 55, 150000],
   ]);
   assert.deepEqual(
-    n('transfer', {...transfer, to: CARD, head: FUND}),
+    heldBy('transfer', {...transfer, to: CARD, head: FUND}),
     [[1, 55, -150000]],
     'a card holds nothing'
   );
   assert.deepEqual(
-    n('spend', {...spend, head: FUND}),
+    heldBy('spend', {...spend, head: FUND}),
     [[1, 55, -125000]],
     'spent from an account that holds it (3a)'
   );
   assert.deepEqual(
-    n('spend', {...spend, account: CARD, head: FUND}),
+    heldBy('spend', {...spend, account: CARD, head: FUND}),
     [],
     'on the card: the check shows the gap (3b)'
   );
-  assert.deepEqual(n('refund', {...spend, head: FUND}), [[1, 55, 125000]]);
-  assert.deepEqual(n('held', {head: FUND, account: SAV, amount: 4000000}), [
-    [1, 55, 4000000],
-  ]);
-  assert.deepEqual(n('spend', spend), [], 'a monthly head');
+  assert.deepEqual(heldBy('refund', {...spend, head: FUND}), [[1, 55, 125000]]);
+  assert.deepEqual(
+    heldBy('held', {head: FUND, account: SAV, amount: 4000000}),
+    [[1, 55, 4000000]]
+  );
+  assert.deepEqual(heldBy('spend', spend), [], 'a monthly head');
 });
 
 // --- version 11: EMIs ------------------------------------------------------------------------------------------------
@@ -2898,10 +2955,18 @@ test('an EMI received: no budget head; its interest is income, whose, in the mai
   );
 });
 
+/**
+ * What an EMI does to each account, by the account ID's first byte.
+ * @param e - The EMI's fields.
+ * @returns Each account's first byte, and the amount.
+ */
+function emiEffects(e: Fields) {
+  return effects('emi', e).map(([a, n]) => [a[0], n]);
+}
+
 test('what an EMI does: the account by the amount, the loan by the principal, its head by the amount', () => {
-  const out = (e: Fields) => effects('emi', e).map(([a, n]) => [a[0], n]);
   assert.deepEqual(
-    out(emi),
+    emiEffects(emi),
     [
       [1, -1245500],
       [25, 902600],
@@ -2909,7 +2974,7 @@ test('what an EMI does: the account by the amount, the loan by the principal, it
     "paid: what's owed falls by the principal"
   );
   assert.deepEqual(
-    out(back),
+    emiEffects(back),
     [
       [1, 500000],
       [26, -460000],
@@ -3099,7 +3164,7 @@ test("how an account's bank files are read: one record per account, the columns 
   assert.equal(
     v3('columns', 'create', {
       ...cols,
-      names: {...(cols.names as Fields), amount: 'Amount'},
+      names: {...wire.fields(cols.names), amount: 'Amount'},
     }),
     'bad_field',
     'only the columns its amounts need'
@@ -3107,7 +3172,7 @@ test("how an account's bank files are read: one record per account, the columns 
   assert.equal(
     v3('columns', 'create', {
       ...cols,
-      names: {...(cols.names as Fields), balance: 'Balance'},
+      names: {...wire.fields(cols.names), balance: 'Balance'},
     }),
     'bad_field'
   );
@@ -3212,9 +3277,8 @@ test("version 14: a leftover's account owes nothing; a bank's files can mark dec
 test('version 14: what long-term money accounts hold, same-day entries in log order (review A.4)', () => {
   const HEAD = acct(40);
   const heads = new Map([[40, {kind: 'target', currency: 'INR'} as Fields]]);
-  const account = (id: Uint8Array) => ACCOUNTS.get(id[0])?.fields;
   const head = (id: Uint8Array) => heads.get(id[0]);
-  const items: {type: string; fields: Fields; seq: number}[] = [
+  const items: Array<{type: string; fields: Fields; seq: number}> = [
     {type: 'held', fields: {head: HEAD, account: SAV, amount: 10000}, seq: 1},
     {
       type: 'transfer',
@@ -3234,7 +3298,7 @@ test('version 14: what long-term money accounts hold, same-day entries in log or
     },
   ];
   const held = (rules: number) =>
-    foldHoldings(items, account, head, rules).get(
+    foldHoldings(items, accountFields, head, rules).get(
       Array.from(SAV, x => x.toString(16).padStart(2, '0')).join('') +
         '28'.repeat(16)
     );
@@ -3250,38 +3314,46 @@ test('version 14: what long-term money accounts hold, same-day entries in log or
   );
 });
 
+/**
+ * A record that's deleted, as the rules see it.
+ * @param f - Its fields.
+ * @returns The record.
+ */
+function deletedRecord(f: Fields) {
+  return {exists: true, deleted: true, fields: f};
+}
+
 test('restoring (version 15): a deleted record comes back as it was, checked as if it were new', () => {
-  const gone = (f: Fields) => ({exists: true, deleted: true, fields: f});
-  assert.equal(v3('spend', 'restore', {}, gone(spend)), null);
+  assert.equal(v3('spend', 'restore', {}, deletedRecord(spend)), null);
   assert.equal(
-    v3('spend', 'restore', {}, gone({...spend, head: acct(52)})),
+    v3('spend', 'restore', {}, deletedRecord({...spend, head: acct(52)})),
     'no_head',
     'its budget head is gone'
   );
   assert.equal(
-    v3('spend', 'restore', {}, gone({...spend, account: acct(4)})),
+    v3('spend', 'restore', {}, deletedRecord({...spend, account: acct(4)})),
     'account_closed',
     'its account is closed'
   );
   assert.equal(v3('spend', 'restore', {}, whole(spend)), 'not_deleted');
   assert.equal(v3('spend', 'restore', {}, none), 'no_such_entity');
   assert.equal(
-    v3('spend', 'restore', {amount: 1}, gone(spend)),
+    v3('spend', 'restore', {amount: 1}, deletedRecord(spend)),
     'bad_field',
     'as it was: no fields'
   );
   assert.equal(
-    v3('spend', 'restore', {}, gone(spend), ctx(), 14),
+    v3('spend', 'restore', {}, deletedRecord(spend), ctx(), 14),
     'not_restorable',
     'not before version 15'
   );
   assert.equal(
-    v3('account', 'restore', {}, gone({name: 'Old'})),
+    v3('account', 'restore', {}, deletedRecord({name: 'Old'})),
     'not_restorable',
     "accounts aren't"
   );
   assert.equal(
-    v3('group', 'restore', {}, gone({name: 'Old', colour: 'neutral'})),
+    v3('group', 'restore', {}, deletedRecord({name: 'Old', colour: 'neutral'})),
     null
   );
   assert.equal(
@@ -3289,29 +3361,37 @@ test('restoring (version 15): a deleted record comes back as it was, checked as 
       'head',
       'restore',
       {from: '2027-01-01'},
-      gone({...groceries, group: acct(41)})
+      deletedRecord({...groceries, group: acct(41)})
     ),
     'no_group',
     'its group first'
   );
   assert.equal(
-    v3('head', 'restore', {from: '2027-01-01'}, gone(groceries)),
+    v3('head', 'restore', {from: '2027-01-01'}, deletedRecord(groceries)),
     null,
     'a head starts again from a later day'
   );
-  assert.equal(v3('head', 'restore', {}, gone(groceries)), 'missing_field');
   assert.equal(
-    v3('head', 'restore', {from: '2026-12-16'}, gone(groceries)),
+    v3('head', 'restore', {}, deletedRecord(groceries)),
+    'missing_field'
+  );
+  assert.equal(
+    v3('head', 'restore', {from: '2026-12-16'}, deletedRecord(groceries)),
     'bad_field',
     'not from its old day or before'
   );
   assert.equal(
-    v3('head', 'restore', {from: '2027-01-01', name: 'X'}, gone(groceries)),
+    v3(
+      'head',
+      'restore',
+      {from: '2027-01-01', name: 'X'},
+      deletedRecord(groceries)
+    ),
     'bad_field',
     'nothing else'
   );
   assert.equal(
-    v3('spend', 'restore', {from: '2027-01-01'}, gone(spend)),
+    v3('spend', 'restore', {from: '2027-01-01'}, deletedRecord(spend)),
     'bad_field',
     'only a head takes a day'
   );
@@ -3327,7 +3407,7 @@ test('restoring (version 15): a deleted record comes back as it was, checked as 
     from: '2026-12-16',
   };
   assert.equal(
-    v3('head', 'restore', {from: '2027-01-01'}, gone(target)),
+    v3('head', 'restore', {from: '2027-01-01'}, deletedRecord(target)),
     'bad_field',
     'a target whose month would be before its new first'
   );
@@ -3337,7 +3417,7 @@ test('restoring (version 15): a deleted record comes back as it was, checked as 
     choices: [{month: '2026-12-01', choice: 'pause'}],
   };
   assert.equal(
-    v3('head', 'restore', {from: '2027-01-01'}, gone(answered)),
+    v3('head', 'restore', {from: '2027-01-01'}, deletedRecord(answered)),
     null,
     'its answers were checked when they came'
   );
@@ -3345,12 +3425,21 @@ test('restoring (version 15): a deleted record comes back as it was, checked as 
 
 // --- version 16: debts between members, and settling them -----------------------------------------------------
 
-test('a debt (16): two current members, recorded by whoever writes it; its parties, its recorder or an earner change it', () => {
-  const as = (author: Uint8Array | null, earner = false) => ({
+/**
+ * The context for a debt's writer, who's an earner if `earner` says.
+ * @param author - Who writes it.
+ * @param earner - Whether they're an earner.
+ * @returns The context.
+ */
+function debtWriter(author: Uint8Array | null, earner = false) {
+  return {
     ...ctx(),
     author,
     isEarner: (u: Uint8Array) => earner && !!author && u[0] === author[0],
-  });
+  };
+}
+
+test('a debt (16): two current members, recorded by whoever writes it; its parties, its recorder or an earner change it', () => {
   const d: Fields = {
     paid_by: PARTNER,
     paid_for: ME,
@@ -3361,33 +3450,33 @@ test('a debt (16): two current members, recorded by whoever writes it; its parti
     note: 'Concert tickets',
     recorded_by: PARTNER,
   };
-  assert.equal(v3('debt', 'create', d, none, as(PARTNER)), null);
+  assert.equal(v3('debt', 'create', d, none, debtWriter(PARTNER)), null);
   assert.equal(
-    v3('debt', 'create', d, none, as(PARTNER), 15),
+    v3('debt', 'create', d, none, debtWriter(PARTNER), 15),
     'unknown_entity_type'
   );
   assert.equal(
-    v3('debt', 'create', d, none, as(ME)),
+    v3('debt', 'create', d, none, debtWriter(ME)),
     'bad_field',
     'recorded by whoever writes it'
   );
   assert.equal(
-    v3('debt', 'create', {...d, recorded_by: ME}, none, as(ME)),
+    v3('debt', 'create', {...d, recorded_by: ME}, none, debtWriter(ME)),
     null,
     'either of them may record it'
   );
   assert.equal(
-    v3('debt', 'create', {...d, paid_for: PARTNER}, none, as(PARTNER)),
+    v3('debt', 'create', {...d, paid_for: PARTNER}, none, debtWriter(PARTNER)),
     'same_member'
   );
   assert.equal(
-    v3('debt', 'create', {...d, paid_for: LEFT}, none, as(PARTNER)),
+    v3('debt', 'create', {...d, paid_for: LEFT}, none, debtWriter(PARTNER)),
     'not_member',
     "not someone who's left (7a)"
   );
   const third = acct(13);
   const three = {
-    ...as(third),
+    ...debtWriter(third),
     isMember: (u: Uint8Array) => [ME[0], PARTNER[0], third[0]].includes(u[0]),
   };
   assert.equal(
@@ -3408,42 +3497,59 @@ test('a debt (16): two current members, recorded by whoever writes it; its parti
   );
   const {recorded_by: _, ...unrecorded} = d;
   assert.equal(
-    v3('debt', 'create', unrecorded, none, as(PARTNER)),
+    v3('debt', 'create', unrecorded, none, debtWriter(PARTNER)),
     'missing_field'
   );
   assert.equal(
-    v3('debt', 'update', {amount: 80000}, whole(d), as(ME)),
+    v3('debt', 'update', {amount: 80000}, whole(d), debtWriter(ME)),
     null,
     'the one who owes may change it (5a)'
   );
   assert.equal(
-    v3('debt', 'update', {paid_for: LEFT}, whole(d), as(ME)),
+    v3('debt', 'update', {paid_for: LEFT}, whole(d), debtWriter(ME)),
     'fixed_field',
     "its people don't change"
   );
   assert.equal(
-    v3('debt', 'delete', {}, whole({...d, paid_for: LEFT}), as(ME)),
+    v3('debt', 'delete', {}, whole({...d, paid_for: LEFT}), debtWriter(ME)),
     'not_allowed',
     'nobody it names'
   );
   assert.equal(
-    v3('debt', 'delete', {}, whole({...d, paid_for: LEFT}), as(ME, true)),
+    v3(
+      'debt',
+      'delete',
+      {},
+      whole({...d, paid_for: LEFT}),
+      debtWriter(ME, true)
+    ),
     null,
     'an earner may'
   );
   assert.equal(
-    v3('debt', 'restore', {}, {exists: true, deleted: true, fields: d}, as(ME)),
+    v3(
+      'debt',
+      'restore',
+      {},
+      {exists: true, deleted: true, fields: d},
+      debtWriter(ME)
+    ),
     null,
     'a restore keeps who recorded it (8a)'
   );
 });
 
+/**
+ * The context for a settling's writer, an earner or not.
+ * @param author - Who writes it.
+ * @param earner - Whether they're an earner.
+ * @returns The context.
+ */
+function settlingWriter(author: Uint8Array, earner = false) {
+  return {...ctx(), author, isEarner: () => earner};
+}
+
 test('a settling (16): by one of its two or an earner, and as much as the transfer it names moved, in its currency', () => {
-  const as = (author: Uint8Array, earner = false) => ({
-    ...ctx(),
-    author,
-    isEarner: () => earner,
-  });
   const s: Fields = {
     paid_by: ME,
     paid_to: PARTNER,
@@ -3454,12 +3560,12 @@ test('a settling (16): by one of its two or an earner, and as much as the transf
     recorded_by: ME,
   };
   assert.equal(
-    v3('settle', 'create', s, none, as(ME)),
+    v3('settle', 'create', s, none, settlingWriter(ME)),
     null,
     'outside ironbank'
   );
   assert.equal(
-    v3('settle', 'create', {...s, paid_to: LEFT}, none, as(ME)),
+    v3('settle', 'create', {...s, paid_to: LEFT}, none, settlingWriter(ME)),
     null,
     "with someone who's left, too (7a)"
   );
@@ -3469,7 +3575,7 @@ test('a settling (16): by one of its two or an earner, and as much as the transf
       'create',
       {...s, paid_by: PARTNER, paid_to: LEFT, recorded_by: ME},
       none,
-      as(ME)
+      settlingWriter(ME)
     ),
     'not_allowed',
     'not for others (4a)'
@@ -3480,18 +3586,24 @@ test('a settling (16): by one of its two or an earner, and as much as the transf
       'create',
       {...s, paid_by: PARTNER, paid_to: LEFT, recorded_by: ME},
       none,
-      as(ME, true)
+      settlingWriter(ME, true)
     ),
     null,
     'an earner may'
   );
   assert.equal(
-    v3('settle', 'create', {...s, transfer: acct(8)}, none, as(ME)),
+    v3('settle', 'create', {...s, transfer: acct(8)}, none, settlingWriter(ME)),
     null,
     'the transfer from savings to cash'
   );
   assert.equal(
-    v3('settle', 'create', {...s, transfer: acct(8), amount: 1}, none, as(ME)),
+    v3(
+      'settle',
+      'create',
+      {...s, transfer: acct(8), amount: 1},
+      none,
+      settlingWriter(ME)
+    ),
     'bad_field',
     'as much as it moved'
   );
@@ -3501,12 +3613,12 @@ test('a settling (16): by one of its two or an earner, and as much as the transf
       'create',
       {...s, transfer: acct(8), currency: 'USD'},
       none,
-      as(ME)
+      settlingWriter(ME)
     ),
     'bad_field'
   );
   assert.equal(
-    v3('settle', 'create', {...s, transfer: acct(9)}, none, as(ME)),
+    v3('settle', 'create', {...s, transfer: acct(9)}, none, settlingWriter(ME)),
     'no_transfer',
     "income isn't a transfer"
   );
@@ -3657,7 +3769,7 @@ test('a rule (17): what it posts is a valid entry of its kind; how often is fixe
     'bad_field',
     'only amounts, the day and the note'
   );
-  const emi: Fields = {
+  const emiRule: Fields = {
     kind: 'emi',
     entry: {loan: acct(25), account: SAV, head: GROCERIES},
     start: '2026-02-05',
@@ -3665,14 +3777,14 @@ test('a rule (17): what it posts is a valid entry of its kind; how often is fixe
     ask: true,
     tz: 'UTC',
   };
-  assert.equal(v3('rule', 'create', emi), null);
+  assert.equal(v3('rule', 'create', emiRule), null);
   assert.equal(
-    v3('rule', 'create', {...emi, ask: false}),
+    v3('rule', 'create', {...emiRule, ask: false}),
     'bad_field',
     'an EMI rule asks first (7b)'
   );
   assert.equal(
-    v3('rule', 'create', {...emi, entry: {loan: acct(27), account: SAV}}),
+    v3('rule', 'create', {...emiRule, entry: {loan: acct(27), account: SAV}}),
     'bad_field',
     'a loan with a schedule'
   );
@@ -3697,8 +3809,8 @@ test('an occurrence (17): the entry its rule makes that day, under the ID from b
     rule: (id: Uint8Array) => (r && id[0] === 80 ? {fields: r, deleted} : null),
     due: () => due,
   });
-  const idFor = (due: string, tag = 'entry') =>
-    base.occurrenceId(R, due, tag as never);
+  const idFor = (due: string, tag: 'entry' | 'due' = 'entry') =>
+    base.occurrenceId(R, due, tag);
   const occ = (due: string, day: string, extra: Fields = {}) =>
     [
       {...spend, date: day, rule: R, rule_due: due, ...extra},
@@ -3954,16 +4066,23 @@ test("a card's days (19): both or neither, only on a card", () => {
   );
 });
 
+/**
+ * The ID of card 40's statement on a date, in hex.
+ * @param date - The statement's date.
+ * @returns The ID.
+ */
+function statementId(date: string): string {
+  return Buffer.from(
+    Uint8Array.from({length: 16}, (slot, i) =>
+      i === 0 ? 40 : i === 1 ? +date.slice(5, 7) : 0
+    )
+  ).toString('hex');
+}
+
 test("a card's statement (19, 2b): one per card and statement date, its minimum typed (0: none)", () => {
-  const CARD = new Uint8Array(16).fill(40);
-  const id = (date: string) =>
-    Buffer.from(
-      Uint8Array.from({length: 16}, (_, i) =>
-        i === 0 ? 40 : i === 1 ? +date.slice(5, 7) : 0
-      )
-    ).toString('hex');
+  const STATEMENT_CARD = new Uint8Array(16).fill(40);
   const st = (date: string, more: Fields = {}) => ({
-    account: CARD,
+    account: STATEMENT_CARD,
     date,
     minimum: 120000,
     ...more,
@@ -3976,7 +4095,7 @@ test("a card's statement (19, 2b): one per card and statement date, its minimum 
       none,
       ctx(),
       19,
-      id('2026-12-15')
+      statementId('2026-12-15')
     ),
     null
   );
@@ -3988,7 +4107,7 @@ test("a card's statement (19, 2b): one per card and statement date, its minimum 
       none,
       ctx(),
       19,
-      id('2026-12-15')
+      statementId('2026-12-15')
     ),
     null,
     'none typed'
@@ -4005,7 +4124,7 @@ test("a card's statement (19, 2b): one per card and statement date, its minimum 
       none,
       ctx(),
       19,
-      id('2026-12-14')
+      statementId('2026-12-14')
     ),
     'not_due',
     'not its statement day'
@@ -4018,7 +4137,7 @@ test("a card's statement (19, 2b): one per card and statement date, its minimum 
       none,
       ctx(),
       19,
-      id('2026-12-15')
+      statementId('2026-12-15')
     ),
     'bad_field',
     'a card without days'
@@ -4031,7 +4150,7 @@ test("a card's statement (19, 2b): one per card and statement date, its minimum 
       none,
       ctx(),
       19,
-      id('2026-12-15')
+      statementId('2026-12-15')
     ),
     'bad_field'
   );
@@ -4043,7 +4162,7 @@ test("a card's statement (19, 2b): one per card and statement date, its minimum 
       {...there, fields: st('2026-12-15')},
       ctx(),
       19,
-      id('2026-12-15')
+      statementId('2026-12-15')
     ),
     null,
     'typed again'
@@ -4056,7 +4175,7 @@ test("a card's statement (19, 2b): one per card and statement date, its minimum 
       {...there, fields: st('2026-12-15')},
       ctx(),
       19,
-      id('2026-12-15')
+      statementId('2026-12-15')
     ),
     'fixed_field'
   );
@@ -4068,7 +4187,7 @@ test("a card's statement (19, 2b): one per card and statement date, its minimum 
       {...there, fields: st('2026-12-15')},
       ctx(),
       19,
-      id('2026-12-15')
+      statementId('2026-12-15')
     ),
     'not_deletable'
   );
@@ -4080,7 +4199,7 @@ test("a card's statement (19, 2b): one per card and statement date, its minimum 
       none,
       ctx(),
       18,
-      id('2026-12-15')
+      statementId('2026-12-15')
     ),
     'unknown_entity_type'
   );
@@ -4102,7 +4221,7 @@ test("a draft's head stopping (version 21): merged into a live head in its curre
   const plan = whole({draft: acct(60), head: acct(50)});
   const at = (stop: Fields, rules = RULES_VERSION) =>
     v3('draft_head', 'update', {stop}, plan, ctx(), rules, '35'.repeat(16));
-  const into = (...xs: [number, number][]) =>
+  const into = (...xs: Array<[number, number]>) =>
     xs.map(([h, part]) => ({head: acct(h), part}));
   assert.equal(at({how: 'merge', into: into([53, 10000])}), null);
   assert.equal(at({how: 'split', into: into([53, 3000], [55, 7000])}), null);
@@ -4219,21 +4338,37 @@ test('a what-if scenario (version 22): heads, groups and accounts, each an amoun
   );
 });
 
+/**
+ * What's wrong with an update to the workspace's month's day, if anything.
+ * @param f - The fields it changes.
+ * @param now - The record's fields now, beyond its name and currency.
+ * @param rules - The rules' version.
+ * @returns The problem's code, or null.
+ */
+function monthDayUpdate(
+  f: Fields,
+  now: Fields = {month_day: 1},
+  rules = RULES_VERSION
+) {
+  return contentProblem(
+    WS,
+    'workspace',
+    WS,
+    'update',
+    f,
+    {...there, fields: {name: 'Home', currency: 'INR', ...now}},
+    rules,
+    ctx()
+  );
+}
+
 test("the month's day from a month on, and months started early (version 23)", () => {
-  const at = (f: Fields, now: Fields = {month_day: 1}, rules = RULES_VERSION) =>
-    contentProblem(
-      WS,
-      'workspace',
-      WS,
-      'update',
-      f,
-      {...there, fields: {name: 'Home', currency: 'INR', ...now}},
-      rules,
-      ctx()
-    );
-  assert.equal(at({days: [{from: '2027-02', rule: 'last_working'}]}), null);
   assert.equal(
-    at({
+    monthDayUpdate({days: [{from: '2027-02', rule: 'last_working'}]}),
+    null
+  );
+  assert.equal(
+    monthDayUpdate({
       days: [
         {from: '2027-02', day: 25},
         {from: '2027-06', rule: 'last_working'},
@@ -4242,7 +4377,7 @@ test("the month's day from a month on, and months started early (version 23)", (
     null
   );
   assert.equal(
-    at({
+    monthDayUpdate({
       days: [
         {from: '2027-06', day: 25},
         {from: '2027-02', day: 5},
@@ -4251,27 +4386,36 @@ test("the month's day from a month on, and months started early (version 23)", (
     'bad_field',
     'oldest first'
   );
-  assert.equal(at({days: [{from: '2027-02', day: 32}]}), 'bad_field');
   assert.equal(
-    at({days: [{from: '2027-02', day: 5, rule: 'last_working'}]}),
+    monthDayUpdate({days: [{from: '2027-02', day: 32}]}),
+    'bad_field'
+  );
+  assert.equal(
+    monthDayUpdate({days: [{from: '2027-02', day: 5, rule: 'last_working'}]}),
     'bad_field',
     'a day or the rule'
   );
-  assert.equal(at({days: [{from: '2027-13', day: 5}]}), 'bad_field');
-  assert.equal(at({early: [{month: '2027-01', on: '2026-12-27'}]}), null);
   assert.equal(
-    at({early: [{month: '2027-01', on: '2026-12-20'}]}),
+    monthDayUpdate({days: [{from: '2027-13', day: 5}]}),
+    'bad_field'
+  );
+  assert.equal(
+    monthDayUpdate({early: [{month: '2027-01', on: '2026-12-27'}]}),
+    null
+  );
+  assert.equal(
+    monthDayUpdate({early: [{month: '2027-01', on: '2026-12-20'}]}),
     'bad_field',
     'up to 7 days early'
   );
-  assert.equal(at({early: []}), null, 'undone');
+  assert.equal(monthDayUpdate({early: []}), null, 'undone');
   assert.equal(
-    at({days: [{from: '2027-02', day: 5}]}, {}),
+    monthDayUpdate({days: [{from: '2027-02', day: 5}]}, {}),
     'missing_field',
     'after the day is set'
   );
   assert.equal(
-    at({days: [{from: '2027-02', day: 5}]}, {month_day: 1}, 22),
+    monthDayUpdate({days: [{from: '2027-02', day: 5}]}, {month_day: 1}, 22),
     'bad_field',
     'not before version 23'
   );
@@ -4313,11 +4457,11 @@ test('version 24: tags on spends, refunds, transfers and income, lower-case word
     ['#x'],
     ['x', 'x'],
     ['x'.repeat(51)],
-    Array.from({length: 31}, (_, i) => `t${i}`),
+    Array.from({length: 31}, (slot, i) => `t${i}`),
     'x',
   ]) {
     assert.equal(
-      v3('spend', 'create', {...spend, tags: bad as never}),
+      v3('spend', 'create', {...spend, tags: bad}),
       'bad_field',
       JSON.stringify(bad)
     );
@@ -4330,7 +4474,7 @@ test('version 24: tags on spends, refunds, transfers and income, lower-case word
   assert.equal(
     v3('spend', 'create', {
       ...spend,
-      tags: Array.from({length: 30}, (_, i) => `t${i}`),
+      tags: Array.from({length: 30}, (slot, i) => `t${i}`),
     }),
     null,
     '30 tags'
@@ -4473,12 +4617,17 @@ test("version 24: an import's columns may name a tags column", () => {
   assert.equal(v3('columns', 'create', cols, none, ctx(), 23), 'bad_field');
 });
 
+/**
+ * The context for a saved view's writer, an earner or not.
+ * @param who - Who writes it.
+ * @param earner - Whether they're an earner.
+ * @returns The context.
+ */
+function viewWriter(who: Uint8Array, earner = false): Context {
+  return {...ctx(), author: who, isEarner: () => earner};
+}
+
 test('version 24: a saved view, who sees it, and who changes it (8, 18b)', () => {
-  const as = (who: Uint8Array, earner = false): Context => ({
-    ...ctx(),
-    author: who,
-    isEarner: () => earner,
-  });
   const view: Fields = {
     name: 'Food by tag',
     path: '/analytics/pivot',
@@ -4486,7 +4635,8 @@ test('version 24: a saved view, who sees it, and who changes it (8, 18b)', () =>
     who: 'all',
     made_by: ME,
   };
-  const make = (f: Fields, c = as(ME)) => v3('view', 'create', f, none, c);
+  const make = (f: Fields, c = viewWriter(ME)) =>
+    v3('view', 'create', f, none, c);
   assert.equal(make(view), null);
   for (const path of [
     '/',
@@ -4499,7 +4649,7 @@ test('version 24: a saved view, who sees it, and who changes it (8, 18b)', () =>
   assert.equal(make({...view, path: '/books'}), 'bad_field');
   assert.equal(make({...view, who: 'everyone'}), 'bad_field');
   assert.equal(
-    make(view, as(PARTNER)),
+    make(view, viewWriter(PARTNER)),
     'bad_field',
     'made by whoever writes it'
   );
@@ -4525,38 +4675,47 @@ test('version 24: a saved view, who sees it, and who changes it (8, 18b)', () =>
   );
   assert.equal(make({...view, who: 'me'}), null);
   assert.equal(
-    v3('view', 'create', view, none, as(ME), 23),
+    v3('view', 'create', view, none, viewWriter(ME), 23),
     'unknown_entity_type'
   );
   const shared = whole(view);
   const mine = whole({...view, who: 'me'});
   assert.equal(
-    v3('view', 'update', {query: 'rows=head'}, shared, as(ME)),
+    v3('view', 'update', {query: 'rows=head'}, shared, viewWriter(ME)),
     null,
     'its maker'
   );
   assert.equal(
-    v3('view', 'update', {query: 'rows=head'}, shared, as(PARTNER)),
+    v3('view', 'update', {query: 'rows=head'}, shared, viewWriter(PARTNER)),
     'not_allowed',
     'not an earner'
   );
   assert.equal(
-    v3('view', 'update', {query: 'rows=head'}, shared, as(PARTNER, true)),
+    v3(
+      'view',
+      'update',
+      {query: 'rows=head'},
+      shared,
+      viewWriter(PARTNER, true)
+    ),
     null,
     'any earner, a shared one'
   );
-  assert.equal(v3('view', 'delete', {}, shared, as(PARTNER, true)), null);
   assert.equal(
-    v3('view', 'update', {name: 'Mine'}, mine, as(PARTNER, true)),
+    v3('view', 'delete', {}, shared, viewWriter(PARTNER, true)),
+    null
+  );
+  assert.equal(
+    v3('view', 'update', {name: 'Mine'}, mine, viewWriter(PARTNER, true)),
     'not_allowed',
     'only its maker, one only they see'
   );
   assert.equal(
-    v3('view', 'update', {made_by: PARTNER}, shared, as(ME)),
+    v3('view', 'update', {made_by: PARTNER}, shared, viewWriter(ME)),
     'fixed_field'
   );
   assert.equal(
-    v3('view', 'update', {who: 'roles'}, shared, as(ME)),
+    v3('view', 'update', {who: 'roles'}, shared, viewWriter(ME)),
     'missing_field'
   );
   assert.equal(
@@ -4565,7 +4724,7 @@ test('version 24: a saved view, who sees it, and who changes it (8, 18b)', () =>
       'update',
       {who: 'me', roles: []},
       whole({...view, who: 'roles', roles: ['earner']}),
-      as(ME)
+      viewWriter(ME)
     ),
     null,
     'roles emptied once not used'
@@ -4574,35 +4733,43 @@ test('version 24: a saved view, who sees it, and who changes it (8, 18b)', () =>
 
 // --- version 25 (step 6, part 3): exports, the reminder's snoozes, automated exports' settings ----------------------
 
+/**
+ * The context for a record written by someone.
+ * @param who - Who writes it.
+ * @returns The context.
+ */
+function writtenBy(who: Uint8Array): Context {
+  return {...ctx(), author: who};
+}
+
 test('version 25: an export recorded in its workspace, by whoever made it, kept as is', () => {
-  const as = (who: Uint8Array): Context => ({...ctx(), author: who});
   const x: Fields = {kind: 'csv', day: '2026-12-23', made_by: ME};
-  assert.equal(v3('export', 'create', x, none, as(ME)), null);
+  assert.equal(v3('export', 'create', x, none, writtenBy(ME)), null);
   for (const kind of ['json', 'db'])
     assert.equal(
-      v3('export', 'create', {...x, kind}, none, as(ME)),
+      v3('export', 'create', {...x, kind}, none, writtenBy(ME)),
       null,
       kind
     );
   assert.equal(
-    v3('export', 'create', {...x, kind: 'zip'}, none, as(ME)),
+    v3('export', 'create', {...x, kind: 'zip'}, none, writtenBy(ME)),
     'bad_field'
   );
   assert.equal(
-    v3('export', 'create', x, none, as(PARTNER)),
+    v3('export', 'create', x, none, writtenBy(PARTNER)),
     'bad_field',
     'made by whoever writes it'
   );
   assert.equal(
-    v3('export', 'create', x, none, as(ME), 24),
+    v3('export', 'create', x, none, writtenBy(ME), 24),
     'unknown_entity_type'
   );
   assert.equal(
-    v3('export', 'update', {day: '2026-12-24'}, whole(x), as(ME)),
+    v3('export', 'update', {day: '2026-12-24'}, whole(x), writtenBy(ME)),
     'fixed_field'
   );
   assert.notEqual(
-    v3('export', 'delete', {}, whole(x), as(ME)),
+    v3('export', 'delete', {}, whole(x), writtenBy(ME)),
     null,
     'never deleted'
   );
@@ -4714,13 +4881,23 @@ test("version 25: your exports, each workspace's reminder snoozed or off, and yo
 
 // --- version 26 (step 6, part 4): saved queries --------------------------------------------------------------------
 
-test("version 26: a saved query is a view of the console's page, saved and changed only with the console", () => {
-  const as = (who: Uint8Array, console = true, earner = false): Context => ({
+/**
+ * The context for a saved query's writer, with the console or not, an earner or not.
+ * @param who - Who writes it.
+ * @param console - Whether their role may use the console.
+ * @param earner - Whether they're an earner.
+ * @returns The context.
+ */
+function queryWriter(who: Uint8Array, console = true, earner = false): Context {
+  return {
     ...ctx(),
     author: who,
     isEarner: () => earner,
-    may: (_u, t) => console && t === 'console',
-  });
+    may: (user, t) => console && t === 'console',
+  };
+}
+
+test("version 26: a saved query is a view of the console's page, saved and changed only with the console", () => {
   const q: Fields = {
     name: 'Big spends',
     path: '/analytics/sql',
@@ -4728,14 +4905,26 @@ test("version 26: a saved query is a view of the console's page, saved and chang
     who: 'all',
     made_by: ME,
   };
-  assert.equal(v3('view', 'create', q, none, as(ME)), null);
+  assert.equal(v3('view', 'create', q, none, queryWriter(ME)), null);
   assert.equal(
-    v3('view', 'create', {...q, query: 'x'.repeat(8000)}, none, as(ME)),
+    v3(
+      'view',
+      'create',
+      {...q, query: 'x'.repeat(8000)},
+      none,
+      queryWriter(ME)
+    ),
     null,
     '8,000 characters'
   );
   assert.equal(
-    v3('view', 'create', {...q, query: 'x'.repeat(8001)}, none, as(ME)),
+    v3(
+      'view',
+      'create',
+      {...q, query: 'x'.repeat(8001)},
+      none,
+      queryWriter(ME)
+    ),
     'bad_field'
   );
   assert.equal(
@@ -4744,34 +4933,40 @@ test("version 26: a saved query is a view of the console's page, saved and chang
       'create',
       {...q, path: '/analytics/pivot', query: 'x'.repeat(2001)},
       none,
-      as(ME)
+      queryWriter(ME)
     ),
     'bad_field',
     'other views keep 2,000'
   );
   assert.equal(
-    v3('view', 'create', q, none, as(ME, false)),
+    v3('view', 'create', q, none, queryWriter(ME, false)),
     'not_allowed',
     'without the console'
   );
   assert.equal(
-    v3('view', 'create', q, none, as(ME), 25),
+    v3('view', 'create', q, none, queryWriter(ME), 25),
     'bad_field',
     'version 25 knows no console'
   );
   const shared = whole(q);
   assert.equal(
-    v3('view', 'update', {query: 'select 1'}, shared, as(PARTNER, true, true)),
+    v3(
+      'view',
+      'update',
+      {query: 'select 1'},
+      shared,
+      queryWriter(PARTNER, true, true)
+    ),
     null,
     'any earner, a shared one'
   );
   assert.equal(
-    v3('view', 'update', {name: 'Big'}, shared, as(ME, false)),
+    v3('view', 'update', {name: 'Big'}, shared, queryWriter(ME, false)),
     'not_allowed',
     'its maker, the console taken away'
   );
   assert.equal(
-    v3('view', 'delete', {}, shared, as(ME, false)),
+    v3('view', 'delete', {}, shared, queryWriter(ME, false)),
     null,
     'but they can delete it'
   );
@@ -4781,7 +4976,7 @@ test("version 26: a saved query is a view of the console's page, saved and chang
       'update',
       {path: '/analytics/sql', query: 'select 1'},
       whole({...q, path: '/analytics/wide', query: ''}),
-      as(ME, false)
+      queryWriter(ME, false)
     ),
     'not_allowed',
     'nor turn a view into one'
@@ -4789,7 +4984,6 @@ test("version 26: a saved query is a view of the console's page, saved and chang
 });
 
 test("version 26: a saved query's variables, and SQL snippets", () => {
-  const as = (who: Uint8Array): Context => ({...ctx(), author: who});
   const q: Fields = {
     name: 'Spends since',
     path: '/analytics/sql',
@@ -4798,14 +4992,14 @@ test("version 26: a saved query's variables, and SQL snippets", () => {
     made_by: ME,
     vars: [{name: 'from', type: 'date', default: '2026-01-01'}],
   };
-  assert.equal(v3('view', 'create', q, none, as(ME)), null);
+  assert.equal(v3('view', 'create', q, none, writtenBy(ME)), null);
   assert.equal(
     v3(
       'view',
       'create',
       {...q, vars: [{name: 'From', type: 'date'}]},
       none,
-      as(ME)
+      writtenBy(ME)
     ),
     'bad_field',
     'lower-case names'
@@ -4816,7 +5010,7 @@ test("version 26: a saved query's variables, and SQL snippets", () => {
       'create',
       {...q, vars: [{name: 'x', type: 'list'}]},
       none,
-      as(ME)
+      writtenBy(ME)
     ),
     'bad_field'
   );
@@ -4832,7 +5026,7 @@ test("version 26: a saved query's variables, and SQL snippets", () => {
         ],
       },
       none,
-      as(ME)
+      writtenBy(ME)
     ),
     'bad_field',
     'each once'
@@ -4843,29 +5037,35 @@ test("version 26: a saved query's variables, and SQL snippets", () => {
       'create',
       {...q, path: '/analytics/wide', query: ''},
       none,
-      as(ME)
+      writtenBy(ME)
     ),
     'bad_field',
     'only a query has variables'
   );
   const s: Fields = {name: 'Spends only', sql: "kind = 'spend'", made_by: ME};
-  assert.equal(v3('snippet', 'create', s, none, as(ME)), null);
+  assert.equal(v3('snippet', 'create', s, none, writtenBy(ME)), null);
   assert.equal(
-    v3('snippet', 'create', s, none, as(PARTNER)),
+    v3('snippet', 'create', s, none, writtenBy(PARTNER)),
     'bad_field',
     'made by whoever writes it'
   );
   assert.equal(
-    v3('snippet', 'create', {...s, sql: ''}, none, as(ME)),
+    v3('snippet', 'create', {...s, sql: ''}, none, writtenBy(ME)),
     'bad_field'
   );
   assert.equal(
-    v3('snippet', 'update', {sql: "kind = 'refund'"}, whole(s), as(PARTNER)),
+    v3(
+      'snippet',
+      'update',
+      {sql: "kind = 'refund'"},
+      whole(s),
+      writtenBy(PARTNER)
+    ),
     null,
     'anyone with the console changes one'
   );
   assert.equal(
-    v3('snippet', 'create', s, none, as(ME), 25),
+    v3('snippet', 'create', s, none, writtenBy(ME), 25),
     'unknown_entity_type'
   );
 });
