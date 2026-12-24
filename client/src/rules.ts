@@ -75,7 +75,7 @@ export type State = {
   createHash: Bytes | null;
   lastHash: Bytes | null;
   epoch: number;
-  epochSince: [number, number][]; // (first seq, epoch), oldest first
+  epochSince: Array<[number, number]>; // (first seq, epoch), oldest first
   members: Map<string, Member>;
   devices: Map<string, DeviceCert>;
   invites: Map<string, Invite>;

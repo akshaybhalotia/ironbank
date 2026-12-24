@@ -6,6 +6,7 @@ import sqlite3InitModule, {
   type Sqlite3Static,
 } from '@sqlite.org/sqlite-wasm';
 import {openCopy, plain, runQuery} from './sqlcopy.ts';
+import {isRec} from './check.ts';
 
 let sqlite3: Sqlite3Static;
 let db: Database | null = null;
@@ -32,10 +33,10 @@ self.onmessage = async ({data}) => {
     }
     self.postMessage({id: data.id, result});
   } catch (e) {
-    const err = e as Error & {code?: string};
+    const code = isRec(e) && typeof e.code === 'string' ? e.code : undefined;
     self.postMessage({
       id: data.id,
-      error: {message: plain(err.message), code: err.code},
+      error: {message: plain(e instanceof Error ? e.message : String(e)), code},
     });
   }
 };

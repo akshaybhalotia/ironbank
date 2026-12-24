@@ -65,7 +65,7 @@ export function crc32(b: Uint8Array): number {
 
 // A zip whose files are stored, not compressed (PKWARE APPNOTE 4.3): local headers, the data, then the directory.
 export function zip(
-  files: {name: string; data: Uint8Array}[],
+  files: Array<{name: string; data: Uint8Array}>,
   day: string
 ): Uint8Array {
   const [y, m, d] = day.split('-').map(Number);
@@ -307,7 +307,10 @@ const SPEC = new Map(SCHEMA.map(t => [t.name, t]));
 export const specOf = (name: string): TableSpec | undefined => SPEC.get(name);
 
 // A schema table from rows keyed by column: a key the schema doesn't name is a mistake, so it throws.
-export function tableOf(name: string, rows: Record<string, Cell>[]): Table {
+export function tableOf(
+  name: string,
+  rows: Array<Record<string, Cell>>
+): Table {
   const columns = SPEC.get(name)!.columns.map(c => c.name);
   const known = new Set(columns);
   for (const r of rows)
@@ -340,7 +343,7 @@ export function asDecimals(
     rows: t.rows.map(r =>
       keep.map(i =>
         conv[i] >= 0 && typeof r[i] === 'number' && r[conv[i]]
-          ? decimal(r[i] as number, minorOf(readers.str(r[conv[i]])))
+          ? decimal(r[i], minorOf(readers.str(r[conv[i]])))
           : r[i]
       )
     ),

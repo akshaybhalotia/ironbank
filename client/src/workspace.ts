@@ -50,6 +50,66 @@ export type ServerEntry = {
   nonce?: string;
   ciphertext?: string;
 };
+
+/**
+ * Read a log entry as the server sends it.
+ *
+ * @param v - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The entry.
+ * @throws Malformed if a field is missing or of the wrong type.
+ */
+export function readServerEntry(v: unknown, what = 'entry'): ServerEntry {
+  const r = readers.rec(v, what);
+  const str = readers.opt(readers.str);
+  const e: ServerEntry = {
+    seq: readers.num(r.seq, `${what}.seq`),
+    kind: readers.str(r.kind, `${what}.kind`),
+    signature: readers.str(r.signature, `${what}.signature`),
+  };
+  const body = str(r.body, `${what}.body`);
+  const envelope = str(r.envelope, `${what}.envelope`);
+  const nonce = str(r.nonce, `${what}.nonce`);
+  const ciphertext = str(r.ciphertext, `${what}.ciphertext`);
+  if (body !== undefined) e.body = body;
+  if (envelope !== undefined) e.envelope = envelope;
+  if (nonce !== undefined) e.nonce = nonce;
+  if (ciphertext !== undefined) e.ciphertext = ciphertext;
+  return e;
+}
+
+// A page of a workspace's log: its entries, the caller's sealed keys, and whether there's more.
+export type LogPage = {
+  entries: ServerEntry[];
+  keys: Array<{epoch: number; sealed: string}>;
+  more: boolean;
+};
+
+/**
+ * Read a page of the log as the server sends it.
+ *
+ * @param r - The server's answer.
+ * @returns The page.
+ * @throws Malformed if a field is missing or of the wrong type.
+ */
+export function readLogPage(r: Record<string, unknown>): LogPage {
+  return {
+    entries: readers.listOf(r.entries, readServerEntry, 'entries'),
+    keys: readers.listOf(
+      r.keys ?? [],
+      (v, what) => {
+        const k = readers.rec(v, what);
+        return {
+          epoch: readers.num(k.epoch, `${what}.epoch`),
+          sealed: readers.str(k.sealed, `${what}.sealed`),
+        };
+      },
+      'keys'
+    ),
+    more: r.more === true,
+  };
+}
+
 export type Entry =
   | {kind: 'control'; body: string; signature: string}
   | {
@@ -115,6 +175,27 @@ export type Pending = {
   epoch: number;
   client_time: number;
 };
+
+/**
+ * Read an outbox row: a change this device hasn't sent yet.
+ *
+ * @param r - The row, as SQLite gives it.
+ * @returns The change.
+ * @throws Malformed if a column is of the wrong type.
+ */
+export function readPending(r: Record<string, unknown>): Pending {
+  return {
+    id: readers.num(r.id, 'id'),
+    change_id: readers.bytes(r.change_id, 'change_id'),
+    entity_type: readers.str(r.entity_type, 'entity_type'),
+    entity_id: readers.bytes(r.entity_id, 'entity_id'),
+    action: readers.str(r.action, 'action'),
+    payload: readers.bytes(r.payload, 'payload'),
+    seen_seq: readers.num(r.seen_seq, 'seen_seq'),
+    epoch: readers.num(r.epoch, 'epoch'),
+    client_time: readers.num(r.client_time, 'client_time'),
+  };
+}
 
 // A sealed copy of an epoch's key, opened with this user's exchange key and matched to the commitment its rotation signed.
 export function openKey(
@@ -194,7 +275,7 @@ export class Workspace {
 
   // --- keys -----------------------------------------------------------------------------------------------
 
-  offerKeys(sealed: {epoch: number; sealed: string}[]): void {
+  offerKeys(sealed: Array<{epoch: number; sealed: string}>): void {
     for (const k of sealed)
       if (!this.keys.has(k.epoch))
         this.offeredKeys.set(k.epoch, wire.b64d(k.sealed));
@@ -240,7 +321,7 @@ export class Workspace {
     me: Me
   ): {
     attention: Attention[];
-    control: {seq: number; body: wire.Fields}[];
+    control: Array<{seq: number; body: wire.Fields}>;
     touched: Touched[];
   } {
     this.unsentMemo = null;
@@ -257,11 +338,11 @@ export class Workspace {
     me: Me
   ): {
     attention: Attention[];
-    control: {seq: number; body: wire.Fields}[];
+    control: Array<{seq: number; body: wire.Fields}>;
     touched: Touched[];
   } {
     const attention: Attention[] = [];
-    const control: {seq: number; body: wire.Fields}[] = [];
+    const control: Array<{seq: number; body: wire.Fields}> = [];
     const touched: Touched[] = [];
     let stop = null as Error | null;
     const before = {
@@ -450,13 +531,13 @@ export class Workspace {
     type: string,
     id: Bytes,
     seq = Number.MAX_SAFE_INTEGER
-  ): {
+  ): Array<{
     seq: number;
     action: string;
     fields: wire.Fields;
     author: Bytes;
     at: number;
-  }[] {
+  }> {
     const out = [];
     for (const c of this.db.selectObjects(
       "select seq, action, payload, author, client_time from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq <= ? order by seq",
@@ -476,7 +557,7 @@ export class Workspace {
 
   // Every accepted change that took effect, oldest first: a create after an entity's first is left out, as applied()
   // does. History, every export and the console's copy read this (review A.9).
-  history(): {
+  history(): Array<{
     seq: number;
     author: Bytes;
     entity_type: string;
@@ -484,22 +565,31 @@ export class Workspace {
     action: string;
     payload: Bytes | null;
     client_time: number;
-  }[] {
+  }> {
     const made = new Set<string>();
     const out = [];
     for (const c of this.db.selectObjects(
       "select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' and entity_type is not null order by seq"
     )) {
-      const k = `${c.entity_type}:${wire.hex(readers.bytes(c.entity_id))}`;
-      if (c.action === 'create' && made.has(k)) continue;
+      const row = {
+        seq: readers.num(c.seq, 'seq'),
+        author: readers.bytes(c.author, 'author'),
+        entity_type: readers.str(c.entity_type, 'entity_type'),
+        entity_id: readers.bytes(c.entity_id, 'entity_id'),
+        action: readers.str(c.action, 'action'),
+        payload: readers.nullable(readers.bytes)(c.payload, 'payload'),
+        client_time: readers.num(c.client_time, 'client_time'),
+      };
+      const k = `${row.entity_type}:${wire.hex(row.entity_id)}`;
+      if (row.action === 'create' && made.has(k)) continue;
       made.add(k);
-      out.push(c as unknown as ReturnType<Workspace['history']>[number]);
+      out.push(row);
     }
     return out;
   }
 
   // Every live record by type, as the screens see them: this device's unsent changes included (review A.9).
-  records(): [string, {id: Bytes; fields: wire.Fields}[]][] {
+  records(): Array<[string, Array<{id: Bytes; fields: wire.Fields}>]> {
     const types = new Set([
       ...this.db
         .selectObjects('select distinct entity_type from entities')
@@ -697,8 +787,9 @@ export class Workspace {
     ) {
       return record('replayed', env, undefined, true);
     }
-    const key = this.key(readers.num(env.epoch), me);
-    if (!key) throw new MissingKey(`no key for epoch ${env.epoch}`);
+    const epoch = readers.num(env.epoch);
+    const key = this.key(epoch, me);
+    if (!key) throw new MissingKey(`no key for epoch ${epoch}`);
     if (change.deviceSeq !== null) {
       this.deviceSeqs.set(change.deviceId, change.deviceSeq);
       this.db.exec({
@@ -785,8 +876,9 @@ export class Workspace {
 
   // The personal accounts a member lets this household use: their profile's list, if they have one.
   profileAccounts(userId: Bytes): wire.Fields[] {
-    return (this.entity('profile', userId)?.fields.accounts ??
-      []) as wire.Fields[];
+    return wire.fieldsList(
+      this.entity('profile', userId)?.fields.accounts ?? []
+    );
   }
 
   entity(
@@ -874,7 +966,10 @@ export class Workspace {
   }
   private kept = new Map<
     string,
-    {gen: string; list: {id: Bytes; fields: wire.Fields; conflict: boolean}[]}
+    {
+      gen: string;
+      list: Array<{id: Bytes; fields: wire.Fields; conflict: boolean}>;
+    }
   >();
 
   // Who last set a field, and when: its change's own time, as the author's device gave it.
@@ -893,9 +988,12 @@ export class Workspace {
   }
 
   // Every entity of a type that isn't deleted, oldest first.
-  entities(
-    type: string
-  ): {id: Bytes; fields: wire.Fields; conflict: boolean}[] {
+  entities(type: string): Array<{
+    id: Bytes;
+    fields: wire.Fields;
+    conflict: boolean;
+    pending?: boolean;
+  }> {
     const key = this.raw ? `raw ${type}` : type; // while applying, the log alone: unsent changes left out
     const k = this.kept.get(key);
     if (k?.gen === this.typeVersion(type)) return [...k.list];
@@ -904,9 +1002,12 @@ export class Workspace {
     return [...list];
   }
 
-  private readEntities(
-    type: string
-  ): {id: Bytes; fields: wire.Fields; conflict: boolean}[] {
+  private readEntities(type: string): Array<{
+    id: Bytes;
+    fields: wire.Fields;
+    conflict: boolean;
+    pending?: boolean;
+  }> {
     const out = new Map<
       string,
       {id: Bytes; fields: wire.Fields; deleted: false; conflict: boolean}
@@ -968,7 +1069,12 @@ export class Workspace {
     return this.entity('workspace', this.id)?.fields;
   }
 
-  liveEntries(): {type: string; id: Bytes; fields: wire.Fields}[] {
+  liveEntries(): Array<{
+    type: string;
+    id: Bytes;
+    fields: wire.Fields;
+    pending?: boolean;
+  }> {
     return ENTRY_TYPES.flatMap(type =>
       this.entities(type).map(e => ({type, ...e}))
     );
@@ -984,7 +1090,7 @@ export class Workspace {
     if (this.memberIndex?.v !== v) {
       const map = new Map<string, {owner: Bytes; fields: wire.Fields}>();
       for (const p of this.entities('profile'))
-        for (const x of (p.fields.accounts ?? []) as wire.Fields[])
+        for (const x of wire.fieldsList(p.fields.accounts ?? []))
           if (!map.has(wire.hex(readers.bytes(x.id))))
             map.set(wire.hex(readers.bytes(x.id)), {owner: p.id, fields: x});
       this.memberIndex = {v, map};
@@ -1101,11 +1207,14 @@ export class Workspace {
   // the seq that made it (unsent: last).
   holdings(rules = RULES_VERSION): Holdings {
     const seqs = new Map(
-      (
-        this.db.selectObjects(
+      this.db
+        .selectObjects(
           "select entity_id, min(seq) as s from changes where action = 'create' and verdict = 'accept' group by entity_type, entity_id"
-        ) as {entity_id: Bytes; s: number}[]
-      ).map(r => [wire.hex(r.entity_id), r.s])
+        )
+        .map(r => [
+          wire.hex(readers.bytes(r.entity_id, 'entity_id')),
+          readers.num(r.s, 's'),
+        ])
     );
     const items = HELD_ORDER.flatMap(type =>
       this.entities(type).map(e => ({
@@ -1123,10 +1232,20 @@ export class Workspace {
   }
 
   // Changes the server stored but that broke rules 1-3: it misbehaved (protocol.md, Detecting tampering).
-  serverProblems(): {seq: number; verdict: string; author: Bytes | null}[] {
-    return this.db.selectObjects(
-      'select seq, verdict, author from changes where server_fault = 1 order by seq'
-    ) as any;
+  serverProblems(): Array<{
+    seq: number;
+    verdict: string;
+    author: Bytes | null;
+  }> {
+    return this.db
+      .selectObjects(
+        'select seq, verdict, author from changes where server_fault = 1 order by seq'
+      )
+      .map(r => ({
+        seq: readers.num(r.seq, 'seq'),
+        verdict: readers.str(r.verdict, 'verdict'),
+        author: readers.nullable(readers.bytes)(r.author, 'author'),
+      }));
   }
 
   lastDeviceSeq(deviceId: Bytes): number {
@@ -1193,26 +1312,19 @@ export class Workspace {
   }
 }
 
+// An entity's state, as an unsent change reads and leaves it.
+type Onto = {
+  fields: wire.Fields;
+  deleted: boolean;
+  conflict: boolean;
+  pending?: boolean;
+};
+
 // An entity as an unsent change would leave it.
-function unsentOnto<
-  E extends {
-    fields: wire.Fields;
-    deleted: boolean;
-    conflict: boolean;
-    pending?: boolean;
-  },
->(e: E | null, p: Pending): E | null {
+function unsentOnto(e: Onto | null, p: Pending): Onto | null {
   const sent = wire.decodeStored(p.payload); // this device's own bytes (review C.4.12)
   if (p.action === 'create')
-    return (
-      e ??
-      ({
-        fields: sent,
-        deleted: false,
-        conflict: false,
-        pending: true,
-      } as unknown as E)
-    );
+    return e ?? {fields: sent, deleted: false, conflict: false, pending: true};
   if (!e) return null;
   if (p.action === 'delete') return {...e, deleted: true};
   if (p.action === 'restore')

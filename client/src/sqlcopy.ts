@@ -15,7 +15,9 @@ const cell = (v: unknown): string | number | null =>
     ? `x'${[...v].map(b => b.toString(16).padStart(2, '0')).join('')}'`
     : typeof v === 'bigint'
       ? Number(v)
-      : (v as string | number | null);
+      : typeof v === 'string' || typeof v === 'number'
+        ? v
+        : null;
 
 export function openCopy(sqlite3: Sqlite3Static, bytes: Uint8Array): Database {
   const {capi, wasm} = sqlite3;
@@ -41,7 +43,7 @@ export function runQuery(
   sqlite3: Sqlite3Static,
   db: Database,
   sql: string,
-  params: (string | number)[],
+  params: Array<string | number>,
   limit = Infinity
 ): Ran {
   const t = performance.now();

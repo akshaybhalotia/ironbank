@@ -15,10 +15,49 @@ const startIn = (iso: string, n: number, day: number) =>
 // (Monday to Friday) of the month before (16a; 3a in round 2), and months started early (16a). Months are keyed "YYYY-MM"
 // by name; a month's start is its first day.
 export type DaySet = {from: string; day?: number; rule?: 'last_working'};
+
+/**
+ * Read a month's day from a month on.
+ *
+ * @param v - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The day set.
+ * @throws Malformed if a field is of the wrong type.
+ */
+export function readDaySet(v: unknown, what = 'days'): DaySet {
+  const r = readers.rec(v, what);
+  const day = readers.opt(readers.num)(r.day, `${what}.day`);
+  if (r.rule !== undefined && r.rule !== 'last_working')
+    throw new readers.Malformed(`${what}.rule: expected last_working`);
+  return {
+    from: readers.str(r.from, `${what}.from`),
+    ...(day === undefined ? {} : {day}),
+    ...(r.rule === undefined ? {} : {rule: r.rule}),
+  };
+}
+
+/**
+ * Read a month started early.
+ *
+ * @param v - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The month and the day it started on.
+ * @throws Malformed if a field is missing or of the wrong type.
+ */
+export function readEarly(
+  v: unknown,
+  what = 'early'
+): {month: string; on: string} {
+  const r = readers.rec(v, what);
+  return {
+    month: readers.str(r.month, `${what}.month`),
+    on: readers.str(r.on, `${what}.on`),
+  };
+}
 export type Schedule = {
   base: number;
   days: DaySet[];
-  early: {month: string; on: string}[];
+  early: Array<{month: string; on: string}>;
 };
 export type Day = number | Schedule;
 
@@ -107,8 +146,8 @@ export function monthDays(
   w: {month_day?: unknown; days?: unknown; early?: unknown} | undefined
 ): Day {
   const base = readers.opt(readers.num)(w?.month_day) ?? 1;
-  const days = (w?.days ?? []) as DaySet[];
-  const early = (w?.early ?? []) as {month: string; on: string}[];
+  const days = readers.listOf(w?.days ?? [], readDaySet, 'days');
+  const early = readers.listOf(w?.early ?? [], readEarly, 'early');
   return days.length || early.length ? {base, days, early} : base;
 }
 
@@ -195,10 +234,10 @@ export const targetNow = (h: {
   by?: unknown;
   choices?: unknown;
 }): TargetNow =>
-  ((h.choices ?? []) as {target?: unknown; by?: unknown}[]).reduce(
-    afterChoice,
-    {target: readers.num(h.target), by: readers.str(h.by)}
-  );
+  readers.listOf(h.choices ?? [], readers.rec, 'choices').reduce(afterChoice, {
+    target: readers.num(h.target),
+    by: readers.str(h.by),
+  });
 
 // The month an entry counts in, for a head whose first month starts `first`: its own, or the first if it's dated before.
 export const flowMonth = (date: string, first: string, day: Day): string =>
@@ -261,6 +300,89 @@ export interface HeadDef {
   plans?: Plan[];
   stopAt?: string;
 }
+/**
+ * Read a target's answer.
+ *
+ * @param v - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The answer.
+ * @throws Malformed if a field is missing or of the wrong type.
+ */
+function readChoice(v: unknown, what = 'choice'): Choice {
+  const r = readers.rec(v, what);
+  const c: Choice = {
+    month: readers.str(r.month, `${what}.month`),
+    choice: readers.str(r.choice, `${what}.choice`),
+  };
+  const target = readers.opt(readers.num)(r.target, `${what}.target`);
+  const by = readers.opt(readers.str)(r.by, `${what}.by`);
+  const model = readers.opt(readers.bool)(r.model, `${what}.model`);
+  if (target !== undefined) c.target = target;
+  if (by !== undefined) c.by = by;
+  if (model !== undefined) c.model = model;
+  return c;
+}
+
+/**
+ * Read what a budget model gave a head from its month.
+ *
+ * @param v - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The plan.
+ * @throws Malformed if a field is missing or of the wrong type.
+ */
+function readPlan(v: unknown, what = 'plan'): Plan {
+  const r = readers.rec(v, what);
+  const num = readers.opt(readers.num);
+  const p: Plan = {from: readers.str(r.from, `${what}.from`)};
+  const amount = num(r.amount, `${what}.amount`);
+  const every = num(r.every, `${what}.every`);
+  const target = num(r.target, `${what}.target`);
+  const by = readers.opt(readers.str)(r.by, `${what}.by`);
+  const paused = readers.opt(readers.bool)(r.paused, `${what}.paused`);
+  if (amount !== undefined) p.amount = amount;
+  if (every !== undefined) p.every = every;
+  if (target !== undefined) p.target = target;
+  if (by !== undefined) p.by = by;
+  if (paused !== undefined) p.paused = paused;
+  return p;
+}
+
+/**
+ * Read a budget head's fields as what its months are worked out from.
+ *
+ * @param h - The head's fields, with its plans from each model.
+ * @param stopAt - The first month it no longer has, if it stopped.
+ * @returns The head's definition.
+ * @throws Malformed if a field is missing or of the wrong type.
+ */
+export function readHeadDef(
+  h: Record<string, unknown>,
+  stopAt?: string
+): HeadDef {
+  const num = readers.opt(readers.num);
+  const d: HeadDef = {
+    kind: readers.str(h.kind, 'kind'),
+    from: readers.str(h.from, 'from'),
+  };
+  const amount = num(h.amount, 'amount');
+  const every = num(h.every, 'every');
+  const target = num(h.target, 'target');
+  const by = readers.opt(readers.str)(h.by, 'by');
+  const refill = readers.opt(readers.bool)(h.refill, 'refill');
+  if (amount !== undefined) d.amount = amount;
+  if (every !== undefined) d.every = every;
+  if (target !== undefined) d.target = target;
+  if (by !== undefined) d.by = by;
+  if (refill !== undefined) d.refill = refill;
+  if (h.choices !== undefined)
+    d.choices = readers.listOf(h.choices, readChoice, 'choices');
+  if (h.plans !== undefined)
+    d.plans = readers.listOf(h.plans, readPlan, 'plans');
+  if (stopAt !== undefined) d.stopAt = stopAt;
+  return d;
+}
+
 // What an entry adds to a head, on its date: a move in or out, a spend (below zero) or a refund; for a Home head, a month's
 // share (version 9; its date is the household's month's first day) and a copy of what you handed over or got back; or
 // what a head that stopped carried into it (version 21; dated the first day of the month it stopped).
@@ -364,9 +486,10 @@ export function headMonths(
           (m.mergedIn ?? 0) + f.n,
           m.put + f.n,
         ];
-      else if (f.type === 'move')
-        f.n > 0 ? (m.movedIn += f.n) : (m.movedOut -= f.n);
-      else if (f.type === 'spend') m.spent -= f.n;
+      else if (f.type === 'move') {
+        if (f.n > 0) m.movedIn += f.n;
+        else m.movedOut -= f.n;
+      } else if (f.type === 'spend') m.spent -= f.n;
       else m.refunded += f.n;
     }
     const plan = h.plans?.findLast(p => p.from <= start);
@@ -460,11 +583,11 @@ export interface IncomeMonth {
 // moves: to or from what's not yet given to a budget head, in the main currency (into a head: above zero).
 // came: income, in the main currency. Moves and income each count in the month their date falls in.
 export function incomeMonths(
-  expected: {from: string; amount: number}[],
+  expected: Array<{from: string; amount: number}>,
   main: string,
   heads: IncomeHead[],
-  moves: {date: string; n: number}[],
-  came: {date: string; n: number}[],
+  moves: Array<{date: string; n: number}>,
+  came: Array<{date: string; n: number}>,
   day: Day,
   today: string
 ): IncomeMonth[] {

@@ -10,6 +10,7 @@ import {
   ruleLoan,
   shift,
 } from '../src/repeat.ts';
+import type {Fields} from '../src/wire.ts';
 
 test("a rule's dates: every so many units, the 29th to 31st on a shorter month's last day, or the last day", () => {
   const monthly = {every: 1, unit: 'm' as const, start: '2027-01-31'};
@@ -91,7 +92,7 @@ test("weekends move to the Friday before or the Monday after, per rule; 00:05 in
 });
 
 test('what a rule posts, and its loan, written once for the engine and the content rules (review A.4)', () => {
-  const r = {
+  const r: Fields = {
     kind: 'spend',
     entry: {amount: 100, note: 'Rent'},
     weekends: 'before',
@@ -113,7 +114,26 @@ test('what a rule posts, and its loan, written once for the engine and the conte
   assert.equal(onceFor(r, '2027-02-01')?.skip, true);
   const loan =
     (type: string, deleted = false) =>
-    () => ({deleted, fields: {type, terms: [{from: 1}]}});
+    () => ({
+      deleted,
+      fields: {
+        type,
+        principal: 60000000,
+        first_emi: '2026-01-05',
+        terms: [
+          {
+            from: 1,
+            rate: 90000,
+            rate_per: 'y',
+            every: 1,
+            every_unit: 'm',
+            split: 'p',
+            emi: 1245501,
+            emis: 60,
+          },
+        ],
+      },
+    });
   const emi = {kind: 'emi', entry: {loan: new Uint8Array(16)}};
   assert.ok(ruleLoan(emi, loan('loan_taken')));
   assert.equal(

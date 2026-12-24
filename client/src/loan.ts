@@ -2,8 +2,24 @@
 // Worked out the same on every device: whole paise, interest rounded half up, and no fractions that browsers could round
 // differently. A compounded rate needs a fractional power, so it's worked out once and saved with the terms.
 
+import * as readers from './check.ts';
+
 export type Unit = 'd' | 'w' | 'm' | 'y';
 export const UNITS: Unit[] = ['d', 'w', 'm', 'y'];
+
+/**
+ * Read a unit of time.
+ *
+ * @param v - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The value, as a unit.
+ * @throws Malformed if the value is not one of the units.
+ */
+export function unitOf(v: unknown, what = 'a unit'): Unit {
+  const u = UNITS.find(x => x === v);
+  if (u === undefined) throw new readers.Malformed(`${what}: expected a unit`);
+  return u;
+}
 
 // One set of terms, from an EMI on (4b). rate: ten-thousandths of a percent, a rate_per. An EMI every `every` every_unit.
 // split: "p" in proportion, "c" compounded (period_rate: the rate for one EMI, in trillionths). emis: how many EMIs these
@@ -20,6 +36,53 @@ export type Segment = {
   emis: number;
 };
 export type Loan = {principal: number; first_emi: string; terms: Segment[]};
+
+/**
+ * Read one set of a loan's terms.
+ *
+ * @param v - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The terms.
+ * @throws Malformed if a field is missing or of the wrong type.
+ */
+export function readSegment(v: unknown, what = 'terms'): Segment {
+  const r = readers.rec(v, what);
+  const split = r.split;
+  if (split !== 'p' && split !== 'c')
+    throw new readers.Malformed(`${what}.split: expected p or c`);
+  return {
+    from: readers.num(r.from, `${what}.from`),
+    rate: readers.num(r.rate, `${what}.rate`),
+    rate_per: unitOf(r.rate_per, `${what}.rate_per`),
+    every: readers.num(r.every, `${what}.every`),
+    every_unit: unitOf(r.every_unit, `${what}.every_unit`),
+    split,
+    ...(r.period_rate === undefined
+      ? {}
+      : {period_rate: readers.num(r.period_rate, `${what}.period_rate`)}),
+    emi: readers.num(r.emi, `${what}.emi`),
+    emis: readers.num(r.emis, `${what}.emis`),
+  };
+}
+
+/**
+ * Read a loan account's fields as a loan: its amount, first EMI and terms.
+ *
+ * @param f - The account's fields.
+ * @returns The loan.
+ * @throws Malformed if a field is missing or of the wrong type.
+ */
+export function readLoan(f: Record<string, unknown>): Loan {
+  const terms = readers.listOf(f.terms, readSegment, 'terms');
+  return {
+    principal: readers.num(f.principal, 'principal'),
+    // no terms: no schedule, and maybe no first EMI
+    first_emi: terms.length
+      ? readers.str(f.first_emi, 'first_emi')
+      : (readers.opt(readers.str)(f.first_emi) ?? ''),
+    terms,
+  };
+}
 export type Row = {
   k: number;
   date: string;
@@ -141,7 +204,7 @@ export function plan(
   l: Loan,
   opts: {
     start?: {date: string; left: number};
-    paid?: {date: string; amount: number}[];
+    paid?: Array<{date: string; amount: number}>;
   } = {}
 ): Row[] {
   const terms = l.terms;

@@ -105,7 +105,7 @@ export function milestone(h: StickerHead, today: string): Sticker | null {
 // it (below zero pays it down), or null while some is still owed.
 export function paidOffOn(
   owedAtStart: number,
-  changes: {date: string; n: number}[]
+  changes: Array<{date: string; n: number}>
 ): string | null {
   let owed = owedAtStart;
   let on: string | null = null;

@@ -1,6 +1,14 @@
 // Recurring entries (step 4, part 3): the dates a rule makes. Pure, so every device gives the same answer.
 
-import {addPeriod, plan, type Loan, type Unit} from './loan.ts';
+import {
+  addPeriod,
+  plan,
+  readLoan,
+  unitOf,
+  type Loan,
+  type Unit,
+} from './loan.ts';
+import {fields, fieldsList, type Fields} from './wire.ts';
 import {LOAN_TYPES} from './limits.ts';
 import * as readers from './check.ts';
 
@@ -130,16 +138,55 @@ function offset(t: number, tz: string): number {
 
 type Rec = {[key: string]: unknown};
 // A date's one-off, if it has one: a skip, or fields that differ that once.
-export const onceFor = (r: Rec, due: string): Rec | undefined =>
-  ((r.once ?? []) as Rec[]).find(o => o.due === due);
+export const onceFor = (r: Fields, due: string): Fields | undefined =>
+  (r.once === undefined ? [] : fieldsList(r.once, 'once')).find(
+    o => o.due === due
+  );
+
+/**
+ * Read how a rule moves a date on a weekend.
+ *
+ * @param v - The value: undefined if the rule doesn't say.
+ * @returns The value, as a weekend move, or undefined.
+ * @throws Malformed if the value is not one of the moves.
+ */
+export function weekendsOf(v: unknown): Weekends | undefined {
+  if (v === undefined) return undefined;
+  const w = WEEKENDS.find(x => x === v);
+  if (w === undefined) throw new readers.Malformed('weekends: expected a move');
+  return w;
+}
 
 // What a rule would post on a date: its entry, on the day (weekends moved), with that date's one-off.
-export const ruleEntry = <F>(r: Rec, due: string): F =>
-  ({
-    ...(r.entry as Rec),
-    date: shift(due, r.weekends as Weekends),
-    ...((onceFor(r, due)?.fields ?? {}) as Rec),
-  }) as F;
+export const ruleEntry = (r: Fields, due: string): Fields => {
+  const once = onceFor(r, due)?.fields;
+  return {
+    ...fields(r.entry, 'entry'),
+    date: shift(due, weekendsOf(r.weekends)),
+    ...(once === undefined ? {} : fields(once, 'once.fields')),
+  };
+};
+
+/**
+ * Read a rule's dates: its start, end and how often it repeats.
+ *
+ * @param r - The rule's fields.
+ * @returns The rule's dates.
+ * @throws Malformed if a field is of the wrong type.
+ */
+export function datesOf(r: Fields): Dates {
+  const every = readers.opt(readers.num)(r.every, 'every');
+  const unit = r.unit === undefined ? undefined : unitOf(r.unit, 'unit');
+  const lastDay = readers.opt(readers.bool)(r.last_day, 'last_day');
+  const ends = readers.opt(readers.str)(r.ends, 'ends');
+  return {
+    start: readers.str(r.start, 'start'),
+    ...(every === undefined ? {} : {every}),
+    ...(unit === undefined ? {} : {unit}),
+    ...(lastDay === undefined ? {} : {last_day: lastDay}),
+    ...(ends === undefined ? {} : {ends}),
+  };
+}
 
 // An EMI rule's loan: an account of a loan's type, not deleted, with terms; null otherwise, or for other kinds.
 export function ruleLoan(
@@ -149,13 +196,13 @@ export function ruleLoan(
   ) => {fields: Rec; deleted: boolean} | null | undefined
 ): Loan | null {
   if (r.kind !== 'emi') return null;
-  const a = account(readers.bytes((r.entry as Rec).loan));
+  const a = account(readers.bytes(readers.rec(r.entry, 'entry').loan));
   if (
     !a ||
     a.deleted ||
     !LOAN_TYPES.includes(readers.str(a.fields.type)) ||
-    !(a.fields.terms as unknown[] | undefined)?.length
+    !(Array.isArray(a.fields.terms) && a.fields.terms.length)
   )
     return null;
-  return a.fields as unknown as Loan;
+  return readLoan(a.fields);
 }

@@ -22,10 +22,10 @@ export type Item = {
   meta?: string;
   key?: string;
 };
-export type Found<T extends Item> = {item: T; marks: [number, number][]};
+export type Found<T extends Item> = {item: T; marks: Array<[number, number]>};
 export type Part<T extends Item> = {
   section: Section;
-  found: Found<T>[];
+  found: Array<Found<T>>;
   more: number;
 };
 
@@ -51,9 +51,9 @@ export function score(query: string, item: Item): number | null {
 }
 
 // Where each word first appears in the name, joined where they touch.
-export function marks(query: string, label: string): [number, number][] {
+export function marks(query: string, label: string): Array<[number, number]> {
   const low = label.toLowerCase();
-  const out: [number, number][] = [];
+  const out: Array<[number, number]> = [];
   for (const w of wordsOf(query)) {
     const starts = [...low.matchAll(/[\s\p{P}]+/gu)].map(
       m => m.index + m[0].length
@@ -62,7 +62,7 @@ export function marks(query: string, label: string): [number, number][] {
     if (at >= 0) out.push([at, at + w.length]);
   }
   out.sort((a, b) => a[0] - b[0]);
-  const joined: [number, number][] = [];
+  const joined: Array<[number, number]> = [];
   for (const m of out) {
     const last = joined.at(-1);
     if (last && m[0] <= last[1]) last[1] = Math.max(last[1], m[1]);
@@ -76,7 +76,7 @@ export function find<T extends Item>(
   items: T[],
   query: string,
   open: Section[] = []
-): Part<T>[] {
+): Array<Part<T>> {
   const ranked = items
     .map((item, i) => ({item, i, s: score(query, item)}))
     .filter(x => x.s !== null)

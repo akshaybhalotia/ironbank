@@ -1,7 +1,24 @@
 // The page's side of the engine: calls go to this tab's database worker (worker.ts), which answers them or passes
 // them to the leading tab. The screens use `ironbank`.
 
-import type {EngineEvent} from './engine.ts';
+import type {Engine, EngineEvent, Status} from './engine.ts';
+
+/** The engine's public methods, by name: what a page may call. */
+type Methods = {
+  [K in keyof Engine as Engine[K] extends (...args: never[]) => unknown
+    ? K
+    : never]: Engine[K];
+};
+
+/** Each call's arguments and answer: an engine method's, or the worker's own. */
+type Calls = {
+  [K in keyof Methods]: Methods[K] extends (...args: infer A) => infer R
+    ? {args: A; result: Awaited<R>}
+    : never;
+} & {
+  status: {args: []; result: Status};
+  visible: {args: [visible: boolean]; result: void};
+};
 
 let worker = start();
 const waiting = new Map<
@@ -33,7 +50,10 @@ function start(): Worker {
 }
 
 export const ironbank = {
-  call<T = any>(method: string, ...args: unknown[]): Promise<T> {
+  call<K extends keyof Calls>(
+    method: K,
+    ...args: Calls[K]['args']
+  ): Promise<Calls[K]['result']> {
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       waiting.set(id, {resolve, reject});

@@ -15,8 +15,8 @@ const closeOf = (sql: string, i: number): number => {
 };
 
 // The spans of text that aren't strings, quoted names or comments: where tags and semicolons count.
-function code(sql: string): [number, number][] {
-  const out: [number, number][] = [];
+function code(sql: string): Array<[number, number]> {
+  const out: Array<[number, number]> = [];
   let i = 0;
   let from = 0;
   while (i < sql.length) {
@@ -44,8 +44,8 @@ function code(sql: string): [number, number][] {
 }
 
 // Each piece of the text: either code or a string, quoted name or comment, left as it is.
-function pieces(sql: string): {text: string; code: boolean}[] {
-  const out: {text: string; code: boolean}[] = [];
+function pieces(sql: string): Array<{text: string; code: boolean}> {
+  const out: Array<{text: string; code: boolean}> = [];
   let at = 0;
   for (const [a, b] of code(sql)) {
     if (a > at) out.push({text: sql.slice(at, a), code: false});
@@ -128,7 +128,7 @@ export function prepare(
   snippets: Map<string, string>,
   vars: SqlVar[],
   values: Record<string, string>
-): {sql: string; params: (string | number)[]} {
+): {sql: string; params: Array<string | number>} {
   const full = withSnippets(sql, snippets);
   const value = (name: string): string | number | null => {
     const v = (
@@ -148,7 +148,8 @@ export function prepare(
     return v;
   };
   // Tokens: text left as it is, [[, ]], {{tag}}, and code between them.
-  const toks: {kind: 'text' | 'open' | 'close' | 'tag'; text: string}[] = [];
+  const toks: Array<{kind: 'text' | 'open' | 'close' | 'tag'; text: string}> =
+    [];
   for (const p of pieces(full)) {
     if (!p.code) {
       toks.push({kind: 'text', text: p.text});
@@ -169,7 +170,7 @@ export function prepare(
         });
     }
   }
-  const params: (string | number)[] = [];
+  const params: Array<string | number> = [];
   let out = '';
   let part: typeof toks | null = null;
   const emit = (ts: typeof toks) => {
