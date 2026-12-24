@@ -201,7 +201,7 @@ docker compose up -d --build              # the whole stack, built from source, 
 
 - **`bin/test`** runs the server's tests, including the shared wire and rule vectors, against a real SQLite file. Pass a test label to run part of it: `bin/test workspaces`.
 - **`bin/npm test`** runs the app's unit tests, including the same vectors.
-- **`bin/e2e`** runs the app against a real server: its engine in Node, including a server that lies about the log, keys and invites, and then the app in three browsers. Extra arguments go to Playwright, for example `bin/e2e --project=webkit`.
+- **`bin/e2e`** runs the app against a real server: its engine in Node, including a server that lies about the log, keys and invites, and then the app in three browsers. Extra arguments go to Playwright, for example `bin/e2e --project=webkit`. A failed browser test leaves its trace and page snapshot in `e2e-results/` (open a trace with `npx playwright show-trace`); CI keeps them for 7 days with the failed run, as `e2e-results`.
 
 <!-- CHANGELOG -->
 
