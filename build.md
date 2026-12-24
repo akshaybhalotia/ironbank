@@ -1915,3 +1915,69 @@ The landing page was approved in step 1, when the app had sign-up and little els
 - **Choices made:** the wording, which features lead, and the grouping. Every claim matches the CHANGELOG. "Check what's running" relies on the update check (#72), so this lands after it.
 - **The mock-up page** (`design/mockups/index.html`) still shows the step-1 landing page. The gallery and the app are the reference for built screens.
 
+## Comments, docs and copy
+
+On 2026-12-24, an inspection of the code comments and the product copy found these problems:
+- There were almost no doc comments. In Python, 161 of the 248 functions that are not in tests had no docstring. In TypeScript, approximately 1,100 of the 1,700 functions in the app had no comment.
+- The comments were correct, but they were too short to be clear.
+- The copy was short, but it had contractions, "-ing" forms and the passive voice.
+
+### Decisions
+
+These are the decisions of the owner (2026-12-24):
+1. **Comments:** ironbank has many comments.
+2. **Contractions:** friendly copy (empty states, celebrations) can have contractions. Instructions and errors do not have contractions.
+3. **Boilerplate:** these items do not have a doc comment:
+   - migrations and code that a tool writes.
+   - Django `Meta`, `__str__` and the app config.
+   - settings constants.
+   - callbacks that have no name, for example handlers in templates.
+   - test cases.
+   Test helpers have a doc comment.
+4. **The PRs:** there are 7 PRs.
+   1. The style guide and the check, which only shows the totals.
+   2. The server.
+   3. The main modules of the client.
+   4. The screens.
+   5. The copy.
+   6. The tests and the tools.
+   7. The check stops the build if a doc comment is not full.
+5. **The docs:** STE applies to README, build.md and CHANGELOG too.
+6. **The STE standard:** the owner got the standard (Issue 9) from ASD. It is not in this repository.
+
+More decisions:
+- **The format of doc comments:** TSDoc for TypeScript. Sphinx fields (`:param x:`, `:returns:`, `:raises X:`) for Python.
+- **Doc comments:** we generate the doc comments for all the code.
+- **Other comments:** write the cause, and keep the identifiers such as "(7a)" next to it.
+- **Copy:** change the copy. Before you change copy that the owner approved, show the words before and after the change. Keep friendly copy playful.
+- **Spelling:** American spelling (STE rule 1.14), for example "color" and "canceled". The owner selected this on 2026-12-24.
+- **The sequence:** PRs 2 to 7 change words. For this cause, they started after the owner got the STE standard. Thus, we examine the words with its dictionary one time only.
+
+### PR 1: the style guide and bin/docs (as built)
+
+- **STYLE.md** has these parts:
+  - Comments.
+  - Doc comments: which functions must have one, and the forms for TSDoc and Sphinx, with examples.
+  - The rules of STE Issue 9 that we use, with their numbers, in different words. Rule 4.2 (no contractions) has one exception: friendly copy.
+  - Where STE does not apply.
+  - The technical nouns and technical verbs of ironbank (rules 1.5 and 1.12).
+  - Product copy.
+  - The check.
+- **The words of STYLE.md and of the other text in this PR** agree with the STE dictionary. A tool examined the words. The tool uses the copy of the standard that the owner has. For this cause, the tool is not in this repository. Names, labels and quoted text are exceptions.
+- **The checks:**
+  - `server/tools/check_docs.py` reads Python with `ast`.
+  - `client/tools/check-docs.ts` reads TypeScript with the parser of TypeScript 7 (`typescript/sync` and `typescript/ast`). This parser is in the `typescript` package, which the client has.
+  - A function must have a summary line and a tag or field for each parameter. If it gives a value, it must have a tag or field for the value. If it throws an error, it must have a tag or field for the error.
+  - A function gives a value if its type tells this. If there is no type, the function gives a value if its body has a `return` with a value, or a `yield`. An arrow function with an expression as its body also gives a value.
+  - In Python, there is a field for each exception that the function raises by name. In TypeScript, there is one `@throws` tag if the function has a `throw`.
+- **The functions that the TypeScript check examines:**
+  - function declarations, methods, constructors and accessors.
+  - functions that a `const`, a class field, or a member of an object in a `const` holds.
+  - The check does not examine callbacks that have no name.
+  - For a function with overloads, the doc comment of the first overload is the doc comment of the function.
+- **`bin/docs`** runs the two checks. `--list` shows each problem. With `--strict`, the exit status is 1 if there is a problem.
+- **CI:** a `docs` job runs `bin/docs --list`. It shows the totals in the summary of the run. It does not stop the build until PR 7.
+- **The first totals** (main 39eae4e and this PR). These include the test helpers.
+  - Python: 293 functions. 191 have no doc comment, and 90 do not have all the fields.
+  - TypeScript: 2,148 functions. 2,134 have no doc comment.
+- **Tests:** 5 server tests and 7 client tests for the checks, for each rule and each exception. The code of the checks agrees with the checks.
