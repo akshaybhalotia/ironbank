@@ -2225,3 +2225,41 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
 });
+
+declare const ironbank: { call: (method: string, ...args: unknown[]) => Promise<any> };
+const engine = (page: Page, method: string, ...args: unknown[]) => page.evaluate(([m, a]) => ironbank.call(m as string, ...(a as unknown[])), [method, args] as const);
+
+test("snapshots: a new device says how much of the saved copy it has downloaded, then shows the books", async ({ profile, browserName }) => {
+  test.skip(browserName !== "chromium", "holding back a worker's download is Chromium's"); // the line shows only while it downloads
+  const laptop = await (await profile()).newPage();
+  await laptop.goto("/");
+  await laptop.waitForFunction(() => typeof ironbank !== "undefined");
+  const username = `snapshot-${browserName}-${Date.now() % 1e7}`;
+  await engine(laptop, "signUp", { username, password: PASSWORD, deviceName: "Laptop", recoveryCode: await engine(laptop, "newRecoveryCode") });
+  const ws = (await engine(laptop, "listWorkspaces"))[0].id as string;
+  const day = "2026-01-01";
+  await engine(laptop, "setMainCurrency", ws, "INR");
+  const account = await engine(laptop, "addAccount", ws, { name: "Joint savings", type: "savings", currency: "INR", opening: 100000000, opened: day });
+  await engine(laptop, "setMonthDay", ws, 1);
+  const head = await engine(laptop, "addHead", ws, { name: "Groceries", group: await engine(laptop, "addGroup", ws, "Food", "red"), currency: "INR", kind: "monthly", amount: 800000, from: day });
+  const entries = Array.from({ length: 520 }, (_, i) => ({ type: "spend", fields: { account, head, amount: 1000 + i, date: day, note: `Row ${i}` } }));
+  let done = (await engine(laptop, "saveImport", ws, { accounts: [account], entries, joins: [] })).done;
+  while (!done) done = await engine(laptop, "drain", ws);
+  const id = `${ws.slice(0, 8)}-${ws.slice(8, 12)}-${ws.slice(12, 16)}-${ws.slice(16, 20)}-${ws.slice(20)}`;
+  await expect.poll(async () => (await (await laptop.request.get(`/api/v1/workspaces/${id}/snapshots`)).json()).snapshot?.seq ?? 0, { timeout: 60_000 }).toBeGreaterThan(500);
+
+  const phoneContext = await profile();
+  await phoneContext.route(/\/api\/v1\/workspaces\/[0-9a-f-]+\/snapshots\/\d+$/, async (route) => {
+    await new Promise((r) => setTimeout(r, 4000)); // long enough to read the line
+    await route.continue();
+  });
+  const phone = await phoneContext.newPage();
+  await phone.goto("/");
+  await phone.waitForFunction(() => typeof ironbank !== "undefined");
+  const signingIn = engine(phone, "signIn", { username, password: PASSWORD, deviceName: "Phone" });
+  await expect(phone.locator(".notice")).toContainText(/Downloading a saved copy of .+: 0\.0 of \d+\.\d MB/, { timeout: 30_000 });
+  expect(await signingIn).toBe("ready");
+  await expect(phone.locator(".notice", { hasText: "Downloading" })).toHaveCount(0);
+  await phone.goto("/books");
+  await expect(phone.getByText("Joint savings")).toBeVisible();
+});

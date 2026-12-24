@@ -45,6 +45,40 @@ export class Storage {
     }
   }
 
+  // A file's bytes opened in memory, to read before keeping it (a snapshot). The caller closes it.
+  openBytes(bytes: Uint8Array): Db {
+    const s = this.sqlite3;
+    const db = new s.oo1.DB(":memory:");
+    const flags = s.capi.SQLITE_DESERIALIZE_FREEONCLOSE | s.capi.SQLITE_DESERIALIZE_RESIZEABLE;
+    const rc = s.capi.sqlite3_deserialize(db.pointer!, "main", s.wasm.allocFromTypedArray(bytes), bytes.length, bytes.length, flags);
+    if (rc) {
+      db.close();
+      throw new Error(`not a database file (${rc})`);
+    }
+    return db;
+  }
+
+  // A checked file kept as this database, in place of what it held: saved, or in memory as `open` would.
+  async restore(name: string, saved: boolean, bytes: Uint8Array, schema: string[]): Promise<Db> {
+    this.drop(name);
+    let db: Db;
+    if (saved && this.pool) {
+      if (this.pool.getFileCount() + 2 > this.pool.getCapacity()) await this.pool.addCapacity(4);
+      await this.pool.importDb(`/${name}.sqlite3`, bytes);
+      db = new this.pool.OpfsSAHPoolDb(`/${name}.sqlite3`);
+    } else {
+      db = this.openBytes(bytes);
+    }
+    migrate(db, schema);
+    this.dbs.set(name, db);
+    return db;
+  }
+
+  // A database as a file's bytes (a snapshot's).
+  bytesOf(db: Db): Uint8Array {
+    return this.sqlite3.capi.sqlite3_js_db_export(db);
+  }
+
   drop(name: string): void {
     this.dbs.get(name)?.close();
     this.dbs.delete(name);
@@ -140,6 +174,15 @@ export const DEVICE_SCHEMA = [
   `create table reminders_sent (id text primary key, workspace_id blob not null, send_at integer not null, data text not null);`,
   // Alerts this device has shown, by hash, for 2 days: a server replaying one gets nothing (review A.15).
   `create table seen_alerts (hash blob primary key, at integer not null);`,
+  // Snapshots (step 7): when this device last uploaded one or started from one, under which epoch, and from which seq;
+  // and what went wrong with them, for Status ("bad": told to every earner once `told`).
+  `alter table workspaces add column snapshot_at integer;
+   alter table workspaces add column snapshot_epoch integer;
+   alter table workspaces add column started_from integer;
+   create table snapshot_notes (
+     workspace_id blob not null, seq integer not null, kind text not null, data text not null, at integer not null,
+     told integer not null default 0, primary key (workspace_id, seq, kind)
+   );`,
 ];
 
 export const WORKSPACE_SCHEMA = [

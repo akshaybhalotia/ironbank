@@ -51,8 +51,8 @@ const TEXTS: Record<string, string> = {
 };
 // A type from a newer server: browsers require something to be shown.
 const GENERAL = "Something changed in ironbank. Open it to see what.";
-// A sealed alert with no ironbank tab open to read it: this worker holds no keys (answer 15a).
-const SEALED = "Someone in one of your households paid from one of your accounts. Open ironbank to see which.";
+// A sealed alert with no ironbank tab open to read it: this worker holds no keys (answer 15a), nor knows its kind.
+const SEALED = "There's news from one of your workspaces. Open ironbank to see it.";
 
 sw.addEventListener("push", (e) => {
   let data: { t?: string; sealed?: string } = {};

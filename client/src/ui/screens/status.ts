@@ -3,7 +3,7 @@
 import { html, nothing, type TemplateResult } from "lit";
 import type { App } from "../app.ts";
 import { call, copyText, day, error, type Json, loadOnce, sentence } from "../util.ts";
-import { changeTitle, changeWhy, problemLine, wsName } from "../words.ts";
+import { changeTitle, changeWhy, problemLine, snapshotLine, wsName } from "../words.ts";
 
 export function workspaceStatus(app: App): TemplateResult {
   const w = app.workspace;
@@ -12,7 +12,8 @@ export function workspaceStatus(app: App): TemplateResult {
   loadOnce(v, app, () => void call("workspaceProblems", w.id).then((p) => { v.problems = p; app.requestUpdate(); }));
   const problems = ((v.problems?.serverProblems ?? []) as Json[]).map((p) => problemLine(p.seq, p.verdict));
   const name = wsName(w);
-  const details = [w.reason ? sentence(w.reason) : "", ...problems].filter(Boolean);
+  const snapshots = ((v.problems?.snapshots ?? []) as Json[]).map(snapshotLine); // noted without a word elsewhere (Q4)
+  const details = [w.reason ? sentence(w.reason) : "", ...problems, ...snapshots].filter(Boolean);
   const copy = () => copyText(v, app, `ironbank on ${location.host}, workspace ${w.id}:\n${details.join("\n")}`);
   const check = () => app.run(async () => {
     await call("reverify", w.id);
@@ -47,7 +48,7 @@ export function workspaceStatus(app: App): TemplateResult {
       ${error(app.error)}${remove}`;
   }
   return html`<h1 class="title">${name}</h1>
-    <p class="lede">${problems.length ? `It keeps syncing, but the server stored ${problems.length === 1 ? "a change" : "changes"} it should have refused. Every device ignores ${problems.length === 1 ? "it" : "them"}.` : "Everything checks out."}</p>
+    <p class="lede">${problems.length ? `It keeps syncing, but the server stored ${problems.length === 1 ? "a change" : "changes"} it should have refused. Every device ignores ${problems.length === 1 ? "it" : "them"}.` : snapshots.length ? "It keeps syncing from the log." : "Everything checks out."}</p>
     ${list}
     ${problems.length ? html`<p class="help">This can mean the server was tampered with. Tell whoever runs ${location.host}, and send them these details.</p>
       <div class="actions"><button class="pill quiet" @click=${copy}>${v.copied ? "Copied" : "Copy details"}</button></div>` : nothing}`;

@@ -54,6 +54,24 @@ export type Touched = { seq: number; type: string; id: Bytes; action: string; au
 
 export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
 
+// A sealed copy of an epoch's key, opened with this user's exchange key and matched to the commitment its rotation signed.
+export function openKey(wsId: Bytes, epoch: number, sealed: Bytes, commitment: Bytes, me: Me): Bytes {
+  let key: Bytes | null = null;
+  for (const k of [{ pk: me.exchangePk, sk: me.exchangeSk }, me.nextExchange]) {
+    if (!k || key) continue;
+    try {
+      key = sodium.crypto_box_seal_open(sealed, k.pk, k.sk);
+    } catch {
+      // try the next
+    }
+  }
+  if (!key) throw new NotSealedToYou(`the key for epoch ${epoch} isn't sealed to you`);
+  if (!wire.equal(wire.keyCommitment(wsId, epoch, key), commitment)) {
+    throw new Unverifiable(`the key for epoch ${epoch} doesn't match the one its rotation signed`);
+  }
+  return key;
+}
+
 export class Workspace {
   readonly id: Bytes;
   readonly hex: string;
@@ -99,19 +117,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     const sealed = this.offeredKeys.get(epoch);
     const commitment = this.state.keyCommitments.get(epoch);
     if (!sealed || !commitment) return null;
-    let key: Bytes | null = null;
-    for (const k of [{ pk: me.exchangePk, sk: me.exchangeSk }, me.nextExchange]) {
-      if (!k || key) continue;
-      try {
-        key = sodium.crypto_box_seal_open(sealed, k.pk, k.sk);
-      } catch {
-        // try the next
-      }
-    }
-    if (!key) throw new NotSealedToYou(`the key for epoch ${epoch} isn't sealed to you`);
-    if (!wire.equal(wire.keyCommitment(this.id, epoch, key), commitment)) {
-      throw new Unverifiable(`the key for epoch ${epoch} doesn't match the one its rotation signed`);
-    }
+    const key = openKey(this.id, epoch, sealed, commitment, me);
     this.keys.set(epoch, key);
     this.offeredKeys.delete(epoch);
     this.db.exec({ sql: "insert or replace into keys values (?, ?)", bind: [epoch, key] });
