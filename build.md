@@ -1862,6 +1862,10 @@ Asked on 2026-12-24: can you check what's deployed, and verify the build? The ow
 - **Timestamps:**
   - the release builds with `SOURCE_DATE_EPOCH`, the commit's time, and BuildKit's `rewrite-timestamp`;
   - Python's bytecode is written hash-checked (`SOURCE_DATE_EPOCH` set for `uv sync`), so it carries no times.
+  - In PR 3, CI caught one dependency's `.pyc` (aiohttp's `multipart`) coming out in two versions.
+    - The cause: `marshal` writes a constant as a back-reference only when its reference count is above one, and that depends on what the compiling process loaded before. uv compiles in parallel workers, so it varies run to run.
+    - The fix: the bytecode is now compiled after `uv sync`, in one process (`python -m compileall`, which goes in path order), with `PYTHONHASHSEED=0`.
+    - Verified three times on the full venv: identical each time, and the same as compiling the file alone. It takes about 3 s.
 - **The release** drops BuildKit's own provenance and SBOM. They're unsigned, and they would wrap each image in an index of its own, so a rebuild couldn't match the pushed digest. PR 1's signed attestations replace them.
 - **`bin/reproduce`:**
   - builds the commit's files alone (`git archive`), with the release's arguments;
