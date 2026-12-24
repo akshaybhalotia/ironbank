@@ -59,6 +59,16 @@
       {
         "case": "snakeCase"
       }
+    ],
+    "import/no-unassigned-import": [
+      "error",
+      {
+        "allow": [
+          "**/*.css",
+          "./ui/elements.ts",
+          "./ui/app.ts"
+        ]
+      }
     ]
   }
 }
