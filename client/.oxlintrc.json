@@ -1,19 +1,50 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["eslint", "typescript", "unicorn", "oxc", "import"],
-  "categories": { "correctness": "error", "suspicious": "error" },
-  "ignorePatterns": ["dist/**", "node_modules/**"],
+  "options": {
+    "typeAware": true
+  },
+  "plugins": [
+    "eslint",
+    "typescript",
+    "unicorn",
+    "oxc",
+    "import"
+  ],
+  "categories": {
+    "correctness": "error",
+    "suspicious": "error"
+  },
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**"
+  ],
   "rules": {
-    "eqeqeq": ["error", "always", { "null": "ignore" }],
+    "eqeqeq": [
+      "error",
+      "always",
+      {
+        "null": "ignore"
+      }
+    ],
     "no-var": "error",
     "prefer-const": "error",
     "import/no-default-export": "error",
     "oxc/no-const-enum": "error",
     "typescript/no-namespace": "error",
     "typescript/no-explicit-any": "error",
-    "typescript/consistent-type-assertions": ["error", { "assertionStyle": "as" }],
+    "typescript/consistent-type-assertions": [
+      "error",
+      {
+        "assertionStyle": "as"
+      }
+    ],
     "typescript/no-require-imports": "error",
-    "typescript/array-type": ["error", { "default": "array-simple" }],
+    "typescript/array-type": [
+      "error",
+      {
+        "default": "array-simple"
+      }
+    ],
     "typescript/ban-ts-comment": "error",
     "typescript/triple-slash-reference": "error",
     "typescript/no-inferrable-types": "error",
@@ -23,6 +54,11 @@
     "no-array-constructor": "error",
     "no-new-wrappers": "error",
     "guard-for-in": "error",
-    "unicorn/filename-case": ["error", { "case": "snakeCase" }]
+    "unicorn/filename-case": [
+      "error",
+      {
+        "case": "snakeCase"
+      }
+    ]
   }
 }
