@@ -2,7 +2,8 @@
 // invite that was cancelled while waiting.
 import {html, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, error, sentence, type Json} from '../util.ts';
+import {call, error, screenState, sentence} from '../util.ts';
+import {EngineError, type Result} from '../../ironbank.ts';
 import {dismissJoin} from './shell.ts';
 import {signOut} from './sheets.ts';
 
@@ -13,23 +14,33 @@ const ABOUT: Record<string, string> = {
   viewer: 'Viewers see everything and change nothing.',
 };
 
+/** Joining's state: the link, the invite once checked, and how checking and asking went. */
+type JoinState = {
+  link?: string;
+  invite?: Result<'checkInvite'>;
+  closed?: boolean;
+  failed?: string;
+  asked?: boolean;
+};
+const state = screenState<JoinState>(() => ({}));
+
 export function join(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   if (!v.link) {
-    v.link = location.href;
+    const link = (v.link = location.href);
     history.replaceState(null, '', location.pathname); // the secret isn't left in the address bar
     // Closed: the device found it used or cancelled, or the server said so (used, or expired).
-    void call('checkInvite', v.link).then(
+    void call('checkInvite', link).then(
       invite => {
         v.invite = invite;
         app.requestUpdate();
       },
-      e => {
-        v.closed = [
-          'invite_unusable',
-          'invite_used',
-          'invite_expired',
-        ].includes(e.code);
+      (e: unknown) => {
+        v.closed =
+          e instanceof EngineError &&
+          ['invite_unusable', 'invite_used', 'invite_expired'].includes(
+            e.code ?? ''
+          );
         v.failed = sentence(e);
         app.requestUpdate();
       }
@@ -41,10 +52,11 @@ export function join(app: App): TemplateResult {
     return html`<h1 class="title">Can't check this invite</h1>${error(v.failed)}<a class="pill quiet wide" href="/">Back</a>`;
   if (!v.invite)
     return html`<h1 class="title">Join a household</h1><p class="wait" role="status"><i></i>Checking the invite</p>`;
-  const i = v.invite as Json;
+  const i = v.invite;
+  const link = v.link;
   const ask = () =>
     app.run(async () => {
-      await call('requestJoin', v.link);
+      await call('requestJoin', link);
       v.asked = true;
       await app.refresh();
     });

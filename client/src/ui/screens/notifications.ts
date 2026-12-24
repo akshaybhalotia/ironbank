@@ -2,12 +2,19 @@
 // Each row opens where it's about, with its household chosen. Activity (spends and budgets) is in the Log, not here.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, deviceWord, type Json, loadOnce} from '../util.ts';
+import {call, deviceWord, loadOnce, screenState} from '../util.ts';
+import type {Result} from '../../ironbank.ts';
 import {dayLabel, deviceIcon, initial, noteRow, wsName} from '../words.ts';
 import {approveByCode} from './devices.ts';
 
+/** A notification, as the engine gives it. */
+type Note = Result<'notifications'>[number];
+/** The screen's state: the notifications, once loaded. */
+type NotesState = {loaded?: number; rows?: Note[]};
+const state = screenState<NotesState>(() => ({}));
+
 export function notifications(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   loadOnce(
     v,
     app,
@@ -20,8 +27,8 @@ export function notifications(app: App): TemplateResult {
         () => {}
       )
   );
-  const rows = (v.rows ?? []) as Json[];
-  const days = new Map<string, Json[]>();
+  const rows = v.rows ?? [];
+  const days = new Map<string, Note[]>();
   for (const n of rows)
     days.set(dayLabel(n.at), [...(days.get(dayLabel(n.at)) ?? []), n]);
   return html`<div class="head-row"><div><h1 class="title">Notifications</h1><p class="lede">On this ${deviceWord()}. Kept for 90 days</p></div>
@@ -38,7 +45,7 @@ export function notifications(app: App): TemplateResult {
     }`;
 }
 
-function row(app: App, n: Json): TemplateResult {
+function row(app: App, n: Note): TemplateResult {
   const w = app.workspaces.find(x => x.id === n.workspaceId);
   const r = noteRow(n, wsName(w));
   const time = new Date(n.at).toLocaleTimeString('en-GB', {
@@ -59,7 +66,7 @@ function row(app: App, n: Json): TemplateResult {
     if (
       n.kind === 'device-waiting' &&
       (await call('devices').catch(() => [])).some(
-        (d: Json) => d.id === n.device && d.waiting_since
+        d => d.id === n.device && d.waiting_since
       )
     )
       approveByCode(app);

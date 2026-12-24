@@ -7,10 +7,11 @@ import {
   copyText,
   day,
   error,
-  type Json,
   loadOnce,
+  screenState,
   sentence,
 } from '../util.ts';
+import type {Result} from '../../ironbank.ts';
 import {
   changeTitle,
   changeWhy,
@@ -19,9 +20,18 @@ import {
   wsName,
 } from '../words.ts';
 
+/** The screens' state: what was loaded, and whether the details were copied. */
+type StatusState = {
+  loaded?: number;
+  copied?: boolean;
+  problems?: Result<'workspaceProblems'>;
+  items?: Result<'attention'>;
+};
+const state = screenState<StatusState>(() => ({}));
+
 export function workspaceStatus(app: App): TemplateResult {
   const w = app.workspace;
-  const v = app.view;
+  const v = state(app);
   if (!w) return html``;
   loadOnce(
     v,
@@ -32,11 +42,11 @@ export function workspaceStatus(app: App): TemplateResult {
         app.requestUpdate();
       })
   );
-  const problems = ((v.problems?.serverProblems ?? []) as Json[]).map(p =>
+  const problems = (v.problems?.serverProblems ?? []).map(p =>
     problemLine(p.seq, p.verdict)
   );
   const name = wsName(w);
-  const snapshots = ((v.problems?.snapshots ?? []) as Json[]).map(snapshotLine); // noted without a word elsewhere (Q4)
+  const snapshots = (v.problems?.snapshots ?? []).map(snapshotLine); // noted without a word elsewhere (Q4)
   const details = [
     w.reason ? sentence(w.reason) : '',
     ...problems,
@@ -98,7 +108,7 @@ export function workspaceStatus(app: App): TemplateResult {
 // --- changes that didn't count ("needs attention") -------------------------------------------------------------------
 
 export function changes(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   loadOnce(
     v,
     app,
@@ -108,7 +118,7 @@ export function changes(app: App): TemplateResult {
         app.requestUpdate();
       })
   );
-  const items = (v.items ?? []) as Json[];
+  const items = v.items ?? [];
   const names = new Map(app.workspaces.map(w => [w.id, wsName(w)]));
   const dismiss = (id?: number) =>
     app.run(async () => {

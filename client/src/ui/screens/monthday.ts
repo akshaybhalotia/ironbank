@@ -2,7 +2,7 @@
 // next month early, and undoing it the same day (4b, PR 4). Everything else the menu holds opens its own screen (3a).
 import {html, nothing} from 'lit';
 import type {App} from '../app.ts';
-import {call, error, type Json, offline} from '../util.ts';
+import {call, error, offline} from '../util.ts';
 import {isoDay, localDay, monthWord} from '../words.ts';
 import {
   addMonths,
@@ -13,8 +13,10 @@ import {
   type Schedule,
 } from '../../months.ts';
 import {may} from './entries.ts';
-import {ordinal} from './budget.ts';
+import {ordinal, type Budget} from './budget.ts';
 import * as readers from '../../check.ts';
+
+const optNum = readers.opt(readers.num);
 
 const item = (
   what: string,
@@ -23,8 +25,17 @@ const item = (
   off = false
 ) => html`<button type="button" class="item" ?disabled=${off} @click=${go}>
     <span><span class="what">${what}</span>${meta ? html`<span class="meta">${meta}</span>` : nothing}</span><span></span></button>`;
-const settingWords = (x: Json) =>
-  x.rule === 'last_working' ? 'The last working day' : `The ${ordinal(x.day)}`;
+/** The budget's month's day, as the menu words it: a day, or the last working day. */
+type Setting = {rule?: string; day?: unknown};
+/** The budget, with the month it's in. */
+type InMonth = Budget & {month: NonNullable<Budget['month']>};
+/** The month's day settings, as the budget gives them. */
+type Days = NonNullable<Budget['days']>;
+
+const settingWords = (x: Setting) =>
+  x.rule === 'last_working'
+    ? 'The last working day'
+    : `The ${ordinal(readers.num(x.day, 'day'))}`;
 const short = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', {
     weekday: 'short',
@@ -32,33 +43,50 @@ const short = (iso: string) =>
     month: 'short',
   });
 
+/**
+ * The days from one day to another.
+ *
+ * @param a - The first day, "YYYY-MM-DD".
+ * @param z - The last day, "YYYY-MM-DD".
+ * @returns How many days apart they are.
+ */
+const len = (a: string, z: string) =>
+  Math.round((Date.parse(z) - Date.parse(a)) / 864e5);
+
 // More, by the month's name (3a, PR 4).
-export function moreSheet(app: App, b: Json, reload: () => void): void {
+export function moreSheet(app: App, b: Budget, reload: () => void): void {
   const earner = may(app, 'draft');
   const d = b.days;
+  const month = b.month;
+  if (!month) return; // More is shown only in a month
+  const inMonth: InMonth = {...b, month};
+  const last = d?.planned.at(-1);
+  const [early, undo] = [d?.early, d?.undo];
   const go = (path: string) => {
     app.closeSheet();
     app.go(path);
   };
   app.openSheet(
-    () => html`<h2 class="title small">${monthWord(b.month.name)}</h2><div class="list kinds">
-    ${earner && d ? item("Month's day", `${settingWords(d.now)}${(d.planned as Json[]).length ? `; from ${monthWord(d.planned.at(-1).name)}, ${settingWords(d.planned.at(-1)).toLowerCase()}` : ''}`, () => daySheet(app, b, reload)) : nothing}
-    ${earner && d?.early ? item(`Start ${monthWord(d.early.name)} early`, `Today, not ${isoDay(d.early.planned)}`, () => earlySheet(app, b, reload)) : nothing}
-    ${earner && d?.undo ? item(`Undo starting ${monthWord(d.undo.name)} early`, d.undo.spent ? "Something's been spent from it already" : 'Only today', () => undoSheet(app, b, reload), d.undo.spent) : nothing}
+    () => html`<h2 class="title small">${monthWord(month.name)}</h2><div class="list kinds">
+    ${earner && d ? item("Month's day", `${settingWords(d.now)}${last ? `; from ${monthWord(last.name)}, ${settingWords(last).toLowerCase()}` : ''}`, () => daySheet(app, inMonth, d, reload)) : nothing}
+    ${earner && early ? item(`Start ${monthWord(early.name)} early`, `Today, not ${isoDay(early.planned)}`, () => earlySheet(app, month.name, early, reload)) : nothing}
+    ${earner && undo ? item(`Undo starting ${monthWord(undo.name)} early`, undo.spent ? "Something's been spent from it already" : 'Only today', () => undoSheet(app, undo, reload), undo.spent) : nothing}
     ${item('The next 12 months', 'Live, month by month', () => go('/budget/projection'))}
-    ${earner ? item('Drafts', (b.drafts as Json[]).length ? `${(b.drafts as Json[]).length} not live yet` : '', () => go('/budget/drafts')) : nothing}
+    ${earner ? item('Drafts', b.drafts.length ? `${b.drafts.length} not live yet` : '', () => go('/budget/drafts')) : nothing}
     ${earner ? item('What-if', 'An income and where it goes', () => go('/budget/whatif')) : nothing}</div>
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>`
   );
 }
 
 // A new day from a month that hasn't started (16a; 1a, PR 4). The month before runs short or long to meet it.
-function daySheet(app: App, b: Json, reload: () => void): void {
-  const day: Day = b.monthDay;
-  const months = Array.from({length: 12}, (_, i) => addMonths(b.month.next, i));
+function daySheet(app: App, b: InMonth, d: Days, reload: () => void): void {
+  const day: Day = b.monthDay ?? 1;
+  const months = Array.from({length: 12}, (slot, i) =>
+    addMonths(b.month.next, i)
+  );
   const v = {
-    rule: b.days.now.rule === 'last_working',
-    day: b.days.now.day ?? 1,
+    rule: d.now.rule === 'last_working',
+    day: optNum(d.now.day, 'day') ?? 1,
     from: months[0],
   };
   const base: Schedule =
@@ -83,8 +111,6 @@ function daySheet(app: App, b: Json, reload: () => void): void {
     const end = new Date(Date.parse(`${first}T00:00:00Z`) - 864e5)
       .toISOString()
       .slice(0, 10);
-    const len = (a: string, z: string) =>
-      Math.round((Date.parse(z) - Date.parse(a)) / 864e5);
     const was = len(plannedStart(prev, base), plannedStart(v.from, base));
     const runs = len(prevStart, first);
     return html`<p class="help">Each month then starts ${v.rule ? 'on the last working day before it' : `on the ${ordinal(v.day)}`}: ${monthWord(v.from)} on ${short(first)}, ${monthWord(addMonths(v.from, 1))} on ${short(namedStart(addMonths(v.from, 1), s))}.
@@ -141,13 +167,17 @@ function daySheet(app: App, b: Json, reload: () => void): void {
 }
 
 // Starting next month early (16a): today, for that month only; its money is given now.
-function earlySheet(app: App, b: Json, reload: () => void): void {
-  const e = b.days.early;
+function earlySheet(
+  app: App,
+  monthName: string,
+  e: {name: string; planned: string},
+  reload: () => void
+): void {
   const today = localDay();
   const name = monthWord(e.name);
   app.openSheet(
     () => html`<h2 class="title small">Start ${name} today?</h2>
-    <p>Salary came early? ${name} starts today, ${isoDay(today)}, and its money is given now. ${monthWord(b.month.name)} ends yesterday.</p>
+    <p>Salary came early? ${name} starts today, ${isoDay(today)}, and its money is given now. ${monthWord(monthName)} ends yesterday.</p>
     <p class="help">You can undo it today, until something's spent from ${name}.</p>
     ${offline(app, 'Starting a month needs')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Not now</button>
@@ -161,9 +191,9 @@ function earlySheet(app: App, b: Json, reload: () => void): void {
 }
 
 // Undoing it the same day, if nothing's been spent from it (4b, PR 4).
-function undoSheet(app: App, b: Json, reload: () => void): void {
-  const name = monthWord(b.days.undo.name);
-  const was = addMonths(b.days.undo.name, -1);
+function undoSheet(app: App, undo: {name: string}, reload: () => void): void {
+  const name = monthWord(undo.name);
+  const was = addMonths(undo.name, -1);
   app.openSheet(
     () => html`<h2 class="title small">Undo starting ${name} early?</h2>
     <p>${monthWord(was)} goes on until ${name} starts as planned, and ${name}'s money waits until then.</p>

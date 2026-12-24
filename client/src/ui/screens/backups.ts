@@ -1,7 +1,8 @@
 // Exports and backups (step 6, part 3): a workspace's whole export, the monthly reminder's snoozes, and Backups.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, deviceWord, error, type Json, loadKeyed} from '../util.ts';
+import {call, deviceWord, error, loadKeyed, screenState} from '../util.ts';
+import type {Result} from '../../ironbank.ts';
 import {checkWords, localDay, wsName} from '../words.ts';
 import {sticker} from '../stickers.ts';
 import {saveFile} from '../views.ts';
@@ -23,14 +24,36 @@ const when = (ms: number) =>
     minute: '2-digit',
   });
 
-function load(app: App): Json | undefined {
-  const v = app.view;
+/** Exports' and backups' state: the export status, and the saved copy's, each with the key it was loaded for. */
+type BackupsState = {
+  key?: string;
+  s?: Result<'exportStatus'>;
+  copy: {key?: string; c?: Result<'savedCopy'>};
+};
+const state = screenState<BackupsState>(() => ({copy: {}}));
+
+/**
+ * A day, short: "7 Dec"; nothing without one.
+ *
+ * @param ms - The time, or null.
+ * @returns The day, or "".
+ */
+const dayOf = (ms: number | null): string =>
+  ms
+    ? new Date(ms).toLocaleDateString('en-GB', {
+        day: 'numeric',
+        month: 'short',
+      })
+    : '';
+
+function load(app: App): Result<'exportStatus'> | undefined {
+  const v = state(app);
   loadKeyed(
     app,
     v,
     app.current,
     () => call('exportStatus', app.current, localDay()),
-    (x: Json) => {
+    x => {
       v.s = x;
     },
     true
@@ -38,7 +61,7 @@ function load(app: App): Json | undefined {
   return v.s;
 }
 
-const remindWords = (s: Json) =>
+const remindWords = (s: Result<'exportStatus'>) =>
   !s.reminded
     ? 'Only earners are reminded'
     : s.allOff
@@ -88,13 +111,13 @@ const setRemind = (app: App, v: number | 'off' | null) =>
 export function exportPage(app: App): TemplateResult {
   const s = load(app);
   const name = wsName(app.workspace);
-  const make = (kind: string) =>
+  const make = (kind: 'csv' | 'json' | 'db') =>
     app.run(async () => {
       saveFile(await call('exportData', app.current, kind, localDay()));
       app.generation++;
     });
   const kind = (
-    k: string,
+    k: 'csv' | 'json' | 'db',
     icon: string,
     label: string,
     help: string
@@ -121,44 +144,37 @@ export function exportPage(app: App): TemplateResult {
 
 // The saved copy (step 7, 7a; 2a and 3a, round 2): everyone sees it; earners and spenders can check it.
 function savedCopy(app: App): TemplateResult {
-  const v = (app.view.copy ??= {}) as Json;
+  const v = state(app).copy;
   loadKeyed(
     app,
     v,
     app.current,
     () => call('savedCopy', app.current),
-    (x: Json) => {
+    x => {
       v.c = x;
     },
     true
   );
-  const c = v.c as Json | undefined;
+  const c = v.c;
   if (!c) return html``;
-  const day = (ms: number | null) =>
-    ms
-      ? new Date(ms).toLocaleDateString('en-GB', {
-          day: 'numeric',
-          month: 'short',
-        })
-      : '';
   const check = () =>
     void call('checkWorkspace', app.current).catch((e: unknown) => {
-      app.error = String((e as Error).message ?? e);
+      app.error = e instanceof Error ? e.message : String(e);
       app.requestUpdate();
     });
   const server = c.unknown
     ? "Can't tell while offline"
     : c.latest
-      ? `Up to ${day(c.latest.madeAt) || `change ${c.latest.seq.toLocaleString('en-GB')}`}${c.latest.maker ? `, made by ${c.latest.maker}` : ''}`
+      ? `Up to ${dayOf(c.latest.madeAt) || `change ${c.latest.seq.toLocaleString('en-GB')}`}${c.latest.maker ? `, made by ${c.latest.maker}` : ''}`
       : 'None yet';
   const mine = c.startedFrom
-    ? `Started from the one of ${day(c.startedFrom.madeAt) || `change ${c.startedFrom.seq.toLocaleString('en-GB')}`}`
+    ? `Started from the one of ${dayOf(c.startedFrom.madeAt) || `change ${c.startedFrom.seq.toLocaleString('en-GB')}`}`
     : 'Built from the log';
   return html`<p class="day">Saved copy</p>
     <div class="group">
       <div class="kv"><span>On the server</span><span>${server}</span></div>
       <div class="kv"><span>This ${deviceWord()}'s copy</span><span>${mine}</span></div>
-      ${c.mayCheck ? html`<div class="kv"><span>Last checked</span><span>${c.checked ? `${day(c.checked.at)}: ${c.checked.result === 'matched' ? 'it matched the log' : "it didn't match the log"}` : 'Not yet'}</span></div>` : nothing}
+      ${c.mayCheck ? html`<div class="kv"><span>Last checked</span><span>${c.checked ? `${dayOf(c.checked.at)}: ${c.checked.result === 'matched' ? 'it matched the log' : "it didn't match the log"}` : 'Not yet'}</span></div>` : nothing}
     </div>
     ${
       c.checking
@@ -192,7 +208,11 @@ export function backupsPage(app: App): TemplateResult {
     folder: 'A cloud folder',
     bucket: 'The off-site copy',
   };
-  const auto = (mine: boolean, x: Json, ok: boolean) => html`<div class="group">
+  const auto = (
+    mine: boolean,
+    x: {every: string; to: string},
+    ok: boolean
+  ) => html`<div class="group">
     ${pick(
       'Every',
       AUTO_EVERY,

@@ -75,7 +75,7 @@ export async function turnOn(): Promise<void> {
     userVisibleOnly: true,
     applicationServerKey: bytes(await call('pushKey')),
   });
-  await call('savePushSubscription', sub.toJSON());
+  await call('savePushSubscription', {...sub.toJSON()});
 }
 
 export async function turnOff(): Promise<void> {
@@ -91,5 +91,6 @@ export async function forget(): Promise<void> {
 // After signing in again on this device, the server knows it as a new device: tell it the subscription again.
 export async function keepRegistered(): Promise<void> {
   const sub = await subscription();
-  if (sub) await call('savePushSubscription', sub.toJSON()).catch(() => {});
+  if (sub)
+    await call('savePushSubscription', {...sub.toJSON()}).catch(() => {});
 }

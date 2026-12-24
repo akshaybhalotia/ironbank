@@ -4,11 +4,12 @@
 // shows saved queries' results (6b). Someone without the console sees a saved query's result and its SQL (11a).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, error, type Json, sentence} from '../util.ts';
+import {call, error, screenState, sentence} from '../util.ts';
+import type {Result} from '../../ironbank.ts';
 import {since, wsName} from '../words.ts';
 import {localDay} from '../../months.ts';
 import {SQL_MAX, VAR_TYPES} from '../../content.ts';
-import {csv, fileName} from '../../exports.ts';
+import {type Cell, csv, fileName} from '../../exports.ts';
 import {
   prepare,
   SqlProblem,
@@ -16,7 +17,7 @@ import {
   withSnippets,
   type SqlVar,
 } from '../../sql.ts';
-import {saveFile, saveSheet, savedViews} from '../views.ts';
+import {saveFile, saveSheet, savedViews, type SavedView} from '../views.ts';
 import {may} from './entries.ts';
 import type {Editor} from './console.ts';
 import {EXAMPLES, type ConsoleTable} from '../../sqldocs.ts';
@@ -24,12 +25,19 @@ import * as readers from '../../check.ts';
 
 const SHOWN = 2000; // rows on the page, as Metabase (10a); Export CSV has them all
 
+/** A message from the console's worker: a call's answer, or what went wrong. */
+type RunnerReply = {id: string; result?: unknown; error?: {message: string}};
+
+/** The console page's state: the copy being made, and the saved query loaded or run. */
+type SqlPageState = {copying?: string; loaded?: string; ran?: string};
+const pageState = screenState<SqlPageState>(() => ({}));
+
 // The console's own worker, holding the copy; Stop ends it and a fresh one loads the same bytes (10a).
 class Runner {
   private w!: Worker;
   private waiting = new Map<
     string,
-    {resolve: (v: any) => void; reject: (e: Error) => void}
+    {resolve: (v: unknown) => void; reject: (e: Error) => void}
   >();
   private bytes: Uint8Array;
   constructor(bytes: Uint8Array) {
@@ -38,19 +46,19 @@ class Runner {
   }
   private start(): void {
     this.w = new Worker('/assets/sqlrun.js', {type: 'module'});
-    this.w.onmessage = ({data}) => {
+    this.w.addEventListener('message', ({data}: MessageEvent<RunnerReply>) => {
       const p = this.waiting.get(data.id);
       this.waiting.delete(data.id);
       if (data.error) p?.reject(new SqlProblem(data.error.message));
       else p?.resolve(data.result);
-    };
+    });
     void this.ask({op: 'load', bytes: this.bytes});
   }
-  ask(msg: Json): Promise<any> {
+  ask(msg: Record<string, unknown>): Promise<unknown> {
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       this.waiting.set(id, {resolve, reject});
-      this.w.postMessage({...msg, id});
+      this.w.postMessage({...msg, id}, []);
     });
   }
   stop(): void {
@@ -65,16 +73,75 @@ class Runner {
   }
 }
 
-type Result = {columns: string[]; rows: unknown[][]; count: number; ms: number};
+/** A query's result: its columns, the rows shown, how many there were, and how long it took. */
+type Ran = {columns: string[]; rows: Cell[][]; count: number; ms: number};
+
+/**
+ * Read a cell of a query's result.
+ *
+ * @param v - The value.
+ * @param what - Its name, for the error.
+ * @returns The cell: text, a number or null.
+ * @throws Malformed if it's anything else.
+ */
+function readCell(v: unknown, what?: string): Cell {
+  if (v === null || typeof v === 'number') return v;
+  return readers.str(v, what);
+}
+
+/**
+ * Read a query's result, as the console's worker sends it.
+ *
+ * @param v - The value.
+ * @returns The result.
+ * @throws Malformed if it isn't one.
+ */
+function readRan(v: unknown): Ran {
+  const r = readers.rec(v, 'result');
+  return {
+    columns: readers.listOf(r.columns, readers.str, 'columns'),
+    rows: readers.listOf(
+      r.rows,
+      (row, what) => readers.listOf(row, readCell, what),
+      'rows'
+    ),
+    count: readers.num(r.count, 'count'),
+    ms: readers.num(r.ms, 'ms'),
+  };
+}
+
+/**
+ * A variable's type, as SqlVar has it.
+ *
+ * @param t - The type, as saved or picked.
+ * @returns It, if it's text, number or date.
+ * @throws Malformed if it's another.
+ */
+function varType(t: string): SqlVar['type'] {
+  if (t === 'text' || t === 'number' || t === 'date') return t;
+  throw new readers.Malformed(`type: expected text, number or date, got ${t}`);
+}
+
+/**
+ * A saved view's variables, as the console uses them.
+ *
+ * @param x - The saved view.
+ * @returns Its variables.
+ */
+const varsOfView = (x: SavedView): SqlVar[] =>
+  (x.vars ?? []).map(v => ({...v, type: varType(v.type)}));
+
+/** A snippet of SQL, as the engine lists it. */
+type Snippet = Result<'snippets'>[number];
 type State = {
   hex: string;
   key: string;
   made: number;
   tables: ConsoleTable[];
-  snippets: Json[];
+  snippets: Snippet[];
   console: boolean;
   runner: Runner;
-  result?: Result;
+  result?: Ran;
   error?: string;
   running?: boolean;
   editor?: Editor;
@@ -94,10 +161,11 @@ const viewId = () => new URLSearchParams(location.search).get('view');
 function copy(app: App): State | null {
   const key = `${app.current}:${viewId() ?? ''}`;
   if (S && S.key === key) return S;
-  if (app.view.copying === key) return null;
-  app.view.copying = key;
+  const v = pageState(app);
+  if (v.copying === key) return null;
+  v.copying = key;
   void call('consoleCopy', app.current, localDay()).then(
-    (c: Json) => {
+    c => {
       S?.runner.close();
       S = {
         hex: app.current,
@@ -128,22 +196,19 @@ function fresh(app: App): void {
   S?.editor?.destroy();
   S?.runner.close();
   S = null;
-  app.view.copying = '';
+  pageState(app).copying = '';
   app.requestUpdate();
 }
 
 // The variables a query names, its snippets' included.
-const varsOf = (text: string, snippets: Json[]): SqlVar[] =>
+const varsOf = (text: string, snippets: Snippet[]): SqlVar[] =>
   varsIn(withSnippetsOr(text, snippets))
     .filter(n => /^[a-z_][a-z0-9_]{0,39}$/.test(n))
     .map(name => ({name, type: kept.types[name] ?? 'text'}));
 
-function withSnippetsOr(text: string, snippets: Json[]): string {
+function withSnippetsOr(text: string, snippets: Snippet[]): string {
   try {
-    return withSnippets(
-      text,
-      new Map(snippets.map(x => [readers.str(x.name), readers.str(x.sql)]))
-    );
+    return withSnippets(text, new Map(snippets.map(x => [x.name, x.sql])));
   } catch {
     return text;
   }
@@ -157,11 +222,11 @@ async function run(
 ): Promise<void> {
   const s = S!;
   s.error = undefined;
-  let q: {sql: string; params: (string | number)[]};
+  let q: {sql: string; params: Array<string | number>};
   try {
     q = prepare(
       sql,
-      new Map(s.snippets.map(x => [readers.str(x.name), readers.str(x.sql)])),
+      new Map(s.snippets.map(x => [x.name, x.sql])),
       vars,
       values
     );
@@ -174,12 +239,14 @@ async function run(
   s.running = true;
   app.requestUpdate();
   try {
-    s.result = await s.runner.ask({
-      op: 'run',
-      sql: q.sql,
-      params: q.params,
-      limit: SHOWN,
-    });
+    s.result = readRan(
+      await s.runner.ask({
+        op: 'run',
+        sql: q.sql,
+        params: q.params,
+        limit: SHOWN,
+      })
+    );
   } catch (e) {
     s.error = sentence(e);
     s.result = undefined;
@@ -197,20 +264,22 @@ async function exportAll(
 ): Promise<void> {
   const q = prepare(
     sql,
-    new Map(S!.snippets.map(x => [readers.str(x.name), readers.str(x.sql)])),
+    new Map(S!.snippets.map(x => [x.name, x.sql])),
     vars,
     values
   );
-  const all: Result = await S!.runner.ask({
-    op: 'run',
-    sql: q.sql,
-    params: q.params,
-  });
+  const all = readRan(
+    await S!.runner.ask({
+      op: 'run',
+      sql: q.sql,
+      params: q.params,
+    })
+  );
   saveFile({
     name: fileName(name, localDay(), 'csv'),
     type: 'text/csv',
     bytes: new TextEncoder().encode(
-      csv({columns: all.columns, rows: all.rows as never})
+      csv({columns: all.columns, rows: all.rows})
     ),
   });
 }
@@ -218,8 +287,7 @@ async function exportAll(
 // --- pieces ---------------------------------------------------------------------------------------------------------
 
 const back = html`<a class="back" href="/analytics"><ib-icon name="back"></ib-icon>Analytics</a>`;
-const cellText = (v: unknown) =>
-  v === null || v === undefined ? '' : String(v);
+const cellText = (v: Cell) => (v === null ? '' : String(v));
 
 function resultTable(s: State): TemplateResult | typeof nothing {
   if (s.running) return html`<p class="help" role="status">Running…</p>`;
@@ -228,7 +296,7 @@ function resultTable(s: State): TemplateResult | typeof nothing {
   const r = s.result;
   if (!r) return nothing;
   const num = r.rows.length
-    ? r.columns.map((_c, i) =>
+    ? r.columns.map((column, i) =>
         r.rows.every(row => row[i] === null || typeof row[i] === 'number')
       )
     : [];
@@ -266,8 +334,9 @@ function varBoxes(
     ${
       editable
         ? html`<select aria-label="${v.name}'s type" @change=${(e: Event) => {
-            kept.types[v.name] = readers.elementOf(e.target, HTMLSelectElement)
-              .value as SqlVar['type'];
+            kept.types[v.name] = varType(
+              readers.elementOf(e.target, HTMLSelectElement).value
+            );
             app.requestUpdate();
           }}>
       ${VAR_TYPES.map(t => html`<option value=${t} ?selected=${t === v.type}>${t === 'text' ? 'Text' : t === 'number' ? 'Number' : 'Date'}</option>`)}</select>`
@@ -279,7 +348,7 @@ function varBoxes(
 // The tables and snippets beside the box (12a's tables panel; Metabase's data reference and snippets).
 function sidebar(app: App, s: State): TemplateResult {
   const put = (t: string) => s.editor?.insert(t);
-  const snippet = (x?: Json) => snippetSheet(app, s, x);
+  const snippet = (x?: Snippet) => snippetSheet(app, s, x);
   return html`<aside class="sql-side">
     <p class="day">Examples</p>
     <ul class="sql-snips">${EXAMPLES.map(
@@ -317,10 +386,10 @@ function sidebar(app: App, s: State): TemplateResult {
   </aside>`;
 }
 
-function snippetSheet(app: App, s: State, x?: Json): void {
+function snippetSheet(app: App, s: State, x?: Snippet): void {
   const v = {
-    name: readers.opt(readers.str)(x?.name) ?? '',
-    sql: readers.opt(readers.str)(x?.sql) ?? s.editor?.selected() ?? '',
+    name: x?.name ?? '',
+    sql: x?.sql ?? s.editor?.selected() ?? '',
   };
   const save = () =>
     app.run(async () => {
@@ -334,8 +403,8 @@ function snippetSheet(app: App, s: State, x?: Json): void {
     });
   const remove = () =>
     app.run(async () => {
-      await call('deleteSnippet', s.hex, x!.id);
-      s.snippets = s.snippets.filter(y => y.id !== x!.id);
+      await call('deleteSnippet', s.hex, x?.id ?? '');
+      s.snippets = s.snippets.filter(y => y.id !== x?.id);
       app.closeSheet();
     });
   app.openSheet(
@@ -378,11 +447,12 @@ function made(app: App, s: State): TemplateResult {
     <button class="link" @click=${() => fresh(app)}>Make a fresh copy</button></p>`;
 }
 
-function consolePage(app: App, s: State, x?: Json): TemplateResult {
-  if (x && app.view.loaded !== x.id) {
-    app.view.loaded = x.id;
+function consolePage(app: App, s: State, x?: SavedView): TemplateResult {
+  const page = pageState(app);
+  if (x && page.loaded !== x.id) {
+    page.loaded = x.id;
     kept.text = x.query;
-    for (const v of (x.vars ?? []) as SqlVar[]) {
+    for (const v of varsOfView(x)) {
       kept.types[v.name] = v.type;
       if (v.default !== undefined && kept.values[v.name] === undefined)
         kept.values[v.name] = v.default;
@@ -466,16 +536,17 @@ function consolePage(app: App, s: State, x?: Json): TemplateResult {
 }
 
 // A saved query's result, run when it opens; its SQL shown, not changed (11a). A phone's way into one too (6b).
-function savedQuery(app: App, s: State, x?: Json): TemplateResult {
+function savedQuery(app: App, s: State, x?: SavedView): TemplateResult {
   if (!x)
     return html`${back}<h1 class="title">SQL console</h1><p class="help">${s.console ? 'The console is on a laptop: a wider screen. Saved queries open here too.' : "Your role doesn't include the SQL console."}</p>`;
-  const vars = (x.vars ?? []) as SqlVar[];
+  const vars = varsOfView(x);
   const values = Object.fromEntries(
     vars.map(v => [v.name, kept.values[`${x.id}:${v.name}`] ?? v.default ?? ''])
   );
   const go = () => void run(app, x.query, vars, values);
-  if (app.view.ran !== x.id) {
-    app.view.ran = x.id;
+  const page = pageState(app);
+  if (page.ran !== x.id) {
+    page.ran = x.id;
     queueMicrotask(go);
   }
   const boxes = vars.length

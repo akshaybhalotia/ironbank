@@ -10,14 +10,15 @@ import {
   deviceName,
   deviceWord,
   error,
-  type Json,
   loadOnce,
   saved,
+  screenState,
 } from '../util.ts';
+import type {Result} from '../../ironbank.ts';
 import {strength} from '../lazy.ts';
 import {makePasskey, passkeysWork} from '../passkey.ts';
 import {signOut} from './sheets.ts';
-import {pushState, turnOff, turnOn} from '../push.ts';
+import {type PushState, pushState, turnOff, turnOn} from '../push.ts';
 import {codeGroups, wsName} from '../words.ts';
 import {may} from './entries.ts';
 import {NAME_MAX} from '../../content.ts';
@@ -31,7 +32,34 @@ import {
 } from '../updates.ts';
 import * as readers from '../../check.ts';
 
-const REMINDER_KINDS: [kind: string, label: string, help: string][] = [
+/** Your reminders: the time, and the kinds turned off. */
+type Reminders = {at: string; off: string[]};
+/** Settings' state: what each part loaded, reminders not yet saved, and the recovery code's sheet. */
+type SettingsState = {
+  loaded?: number;
+  devices?: Result<'devices'>;
+  push?: PushState;
+  passkeys?: Result<'passkeys'>;
+  stickersOn?: boolean;
+  remind?: Reminders;
+  remindUnsaved?: Partial<Reminders>;
+  remindSaves?: number;
+  version?: Kept | 'none';
+  codeSheet?: {copied?: boolean; saved?: boolean};
+};
+const state = screenState<SettingsState>(() => ({}));
+
+/**
+ * Read a form's text field.
+ *
+ * @param form - The form's values.
+ * @param name - The field's name.
+ * @returns What's typed in it.
+ */
+const field = (form: FormData, name: string): string =>
+  readers.str(form.get(name), name);
+
+const REMINDER_KINDS: Array<[kind: string, label: string, help: string]> = [
   ['waiting', 'Waiting for you', 'On its day, an entry that asks first.'],
   [
     'day_before',
@@ -93,7 +121,7 @@ export function settings(app: App): TemplateResult {
     applyAppearance();
     app.requestUpdate();
   };
-  const v = app.view;
+  const v = state(app);
   loadOnce(v, app, () => {
     void call('devices').then(
       d => {
@@ -135,22 +163,24 @@ export function settings(app: App): TemplateResult {
   // Reminders (step 4, part 4): your time and a switch per kind, on your personal workspace's record (4a), so on every device.
   // Shown at once and kept over reloads until saved; each save sends all of them as they are by its turn.
   // A refused one reloads what's saved, and live puts the controls back.
-  const setRemind = async (
-    change: (r: {at: string; off: string[]}) => Json
-  ) => {
+  const setRemind = async (change: (r: Reminders) => Partial<Reminders>) => {
+    if (!v.remind) return;
     const p = change(v.remind);
+    const next = {...v.remind, ...p};
     v.remindUnsaved = {...v.remindUnsaved, ...p};
-    v.remind = {...v.remind, ...p};
+    v.remind = next;
     v.remindSaves = (v.remindSaves ?? 0) + 1;
     app.requestUpdate();
-    const ok = await save(app, () =>
-      call('setReminderPrefs', {at: v.remind.at, off: v.remind.off})
-    );
-    if (--v.remindSaves === 0 || !ok) v.remindUnsaved = undefined;
-    if (!ok) v.loaded = null;
+    const ok = await save(app, () => {
+      const r = v.remind ?? next;
+      return call('setReminderPrefs', {at: r.at, off: r.off});
+    });
+    v.remindSaves = (v.remindSaves ?? 1) - 1;
+    if (v.remindSaves === 0 || !ok) v.remindUnsaved = undefined;
+    if (!ok) v.loaded = undefined;
     app.requestUpdate();
   };
-  const remind = v.remind as {at: string; off: string[]} | undefined;
+  const remind = v.remind;
   // The user's, on their personal workspace's record, so it reaches all their devices (1a).
   // Shown as saved only once it is: a refused or skipped write puts the switch back.
   const setStickers = async (box: HTMLInputElement) => {
@@ -238,7 +268,7 @@ export function settings(app: App): TemplateResult {
     <div class="group">
       <div class="kv"><span>App lock</span><a class="link" href="/settings/lock">${saved.get('lock') ? 'On' : 'Off'}</a></div>
       <div class="kv"><span>Notifications</span>${notifications(app)}</div>
-      <div class="kv"><span>Signed-in devices</span><a class="link" href="/settings/devices">${v.devices ? (v.devices as Json[]).filter(d => !d.unfinished).length : 'See all'}</a></div>
+      <div class="kv"><span>Signed-in devices</span><a class="link" href="/settings/devices">${v.devices ? v.devices.filter(d => !d.unfinished).length : 'See all'}</a></div>
     </div>
     <p class="help">Alerts say only that someone is waiting to join one of your households. They never include names or amounts.</p>
     ${about(app)}
@@ -246,7 +276,7 @@ export function settings(app: App): TemplateResult {
     <div class="group">
       <div class="kv"><span>Username</span><span>${app.me?.username}</span></div>
       <div class="kv"><span>Password</span><button class="link" @click=${() => passwordSheet(app, false)}>Change</button></div>
-      ${((v.passkeys ?? []) as Json[]).map(p => html`<div class="kv"><span class="with-icon"><ib-icon name="key"></ib-icon>${p.name}</span><span class="dim">Added ${day(Date.parse(p.created_at))}</span></div>`)}
+      ${(v.passkeys ?? []).map(p => html`<div class="kv"><span class="with-icon"><ib-icon name="key"></ib-icon>${p.name}</span><span class="dim">Added ${day(Date.parse(p.created_at))}</span></div>`)}
       ${passkeysWork() ? html`<div class="kv"><button class="link" ?disabled=${app.busy} @click=${() => addPasskey(app)}>Add a passkey</button></div>` : nothing}
     </div>
     <p class="help">A passkey signs you in. To open your data on a new device, you'll still approve it from another device or use your recovery code.</p>
@@ -262,12 +292,13 @@ export function settings(app: App): TemplateResult {
 // This version, as checked when the device moved onto it, and the switch for checking updates (README, "Checking the
 // app's updates"). Each device's own: the server can't turn it off.
 function about(app: App): TemplateResult {
-  const k = app.view.version as Kept | 'none' | undefined;
-  const c = k && k !== 'none' ? k.check : null;
+  const k = state(app).version;
+  const kept = k && k !== 'none' ? k : null;
+  const c = kept?.check ?? null;
   const line = !hasList()
     ? 'Not checked: this build has no list of releases'
     : c?.state === 'release'
-      ? `ironbank ${c.version}: a published release, checked ${day(Date.parse((k as Kept).at))}`
+      ? `ironbank ${c.version}: a published release, checked ${day(Date.parse(kept?.at ?? ''))}`
       : c?.state === 'not-release'
         ? "A build that isn't a published release"
         : c?.state === 'unchecked'
@@ -296,13 +327,13 @@ function addPasskey(app: App): void {
       await call('passkeyOptions', 'register')
     );
     await call('addPasskey', credential, deviceName());
-    app.view.passkeys = await call('passkeys');
+    state(app).passkeys = await call('passkeys');
   }, 'Adding a passkey needs your password.');
 }
 
 // Whether this device gets alerts: on, off, blocked in the browser, or not offered here (an iPhone before Home Screen).
 function notifications(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   const set = (on: boolean) =>
     app.run(async () => {
       await (on ? turnOn() : turnOff());
@@ -321,8 +352,9 @@ function renameSheet(app: App): void {
   app.openSheet(() => {
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
-      const name = String(
-        new FormData(readers.elementOf(e.target, HTMLFormElement)).get('name')
+      const name = field(
+        new FormData(readers.elementOf(e.target, HTMLFormElement)),
+        'name'
       ).trim();
       void app.run(async () => {
         if (!name) throw new Error('Give it a name');
@@ -342,7 +374,8 @@ function renameSheet(app: App): void {
 
 // A new password: from Settings, or after unlocking when a reset link set one that doesn't unlock data yet.
 export function passwordSheet(app: App, again: boolean): void {
-  const v: Json = {};
+  const v: {typed?: string; strength?: Awaited<ReturnType<typeof strength>>} =
+    {};
   app.openSheet(() => {
     const check = async (e: Event) => {
       const value = readers.elementOf(e.target, HTMLInputElement).value;
@@ -355,10 +388,9 @@ export function passwordSheet(app: App, again: boolean): void {
     };
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
-      const password = String(
-        new FormData(readers.elementOf(e.target, HTMLFormElement)).get(
-          'password'
-        )
+      const password = field(
+        new FormData(readers.elementOf(e.target, HTMLFormElement)),
+        'password'
       );
       void app.run(async () => {
         if (!(await strength(password)).strong)
@@ -369,7 +401,7 @@ export function passwordSheet(app: App, again: boolean): void {
         app.closeSheet();
       }, 'Changing your password needs your current one.');
     };
-    const s = v.strength as Json | undefined;
+    const s = v.strength;
     return html`<h2 class="title small">${again ? 'Set your password again' : 'Change your password'}</h2>
       ${again ? html`<p class="dim">The reset link's password signs you in, but can't unlock your data. Set it again now, and it will.</p>` : nothing}
       <form @submit=${submit} novalidate>
@@ -386,9 +418,7 @@ export function passwordSheet(app: App, again: boolean): void {
 function showCode(app: App, replace: boolean): void {
   void app.run(
     async () => {
-      const code = (await call(
-        replace ? 'replaceRecoveryCode' : 'recoveryCode'
-      )) as string;
+      const code = await call(replace ? 'replaceRecoveryCode' : 'recoveryCode');
       app.openSheet(() =>
         codeSheet(
           app,
@@ -410,7 +440,8 @@ export function codeSheet(
   title: string,
   mustSave: boolean
 ): TemplateResult {
-  const v = (app.view.codeSheet ??= {}) as Json;
+  const st = state(app);
+  const v = (st.codeSheet ??= {});
   return html`<h2 class="title small">${title}</h2>
     <p class="dim">${mustSave ? "The old one no longer works. Save this one where you'd look if you lost every device." : 'If you forget your password and have no other device, this code is the only way back to your data.'}</p>
     <div class="code" aria-label="Recovery code">${codeGroups(code).map((g, i) => html`<b>${g}<small>${i + 1}</small></b>`)}</div>
@@ -426,7 +457,7 @@ export function codeSheet(
         : nothing
     }
     <div class="actions"><button class="pill" ?disabled=${mustSave && !v.saved} @click=${() => {
-      app.view.codeSheet = undefined;
+      st.codeSheet = undefined;
       app.closeSheet();
     }}>Done</button></div>`;
 }

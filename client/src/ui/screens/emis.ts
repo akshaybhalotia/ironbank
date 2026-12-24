@@ -3,12 +3,14 @@
 // stored; Change split takes the lender's. Needs a connection, like a transfer.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
+import type {Result} from '../../ironbank.ts';
+import type * as wire from '../../wire.ts';
 import {
   byLine,
+  type ByWhom,
   call,
   changedFields,
   error,
-  type Json,
   offline,
 } from '../util.ts';
 import {inMain, isoDay, localDay} from '../words.ts';
@@ -34,22 +36,63 @@ import {historyLink} from './history.ts';
 import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
 import * as readers from '../../check.ts';
 
+const optStr = readers.opt(readers.str);
+
+/** An EMI to edit, or a transfer to turn into one, as the screens pass it: its own fields are read where used. */
+export type EmiEntry = ByWhom & {
+  id?: string;
+  unsent?: boolean;
+  account?: unknown;
+  date?: unknown;
+  due?: unknown;
+  head?: unknown;
+  note?: unknown;
+  whose?: unknown;
+  amount?: unknown;
+  principal?: unknown;
+  amount_head?: unknown;
+  amount_main?: unknown;
+  from?: unknown;
+  to?: unknown;
+};
+
+/**
+ * Read the value of the input or select an event came from.
+ *
+ * @param target - The event's target.
+ * @returns Its value.
+ */
+const fieldValue = (target: EventTarget | null): string =>
+  target instanceof HTMLSelectElement
+    ? target.value
+    : readers.elementOf(target, HTMLInputElement).value;
+
 // opts.e: an EMI to edit; opts.due: the EMI to fill in; opts.transfer: an earlier transfer to turn into an EMI (10a);
 // opts.confirm: the waiting occurrence of a rule this records (5a, 7b).
 export async function emiSheet(
   app: App,
   loanId: string,
-  opts: {e?: Json; due?: string; transfer?: Json; confirm?: string} = {}
+  opts: {
+    e?: EmiEntry;
+    due?: string;
+    transfer?: EmiEntry;
+    confirm?: string;
+  } = {}
 ): Promise<void> {
   const household = app.workspace?.kind === 'household';
   const [b, own, entries, members] = await Promise.all([
     call('budget', app.current, localDay()),
-    call('accounts', app.current) as Promise<Json[]>,
-    call('accountEntries', app.current, loanId) as Promise<Json[]>,
-    household
-      ? (call('members', app.current) as Promise<Json[]>)
-      : Promise.resolve([]),
-  ]).catch(() => [null, [], [], []] as [null, Json[], Json[], Json[]]);
+    call('accounts', app.current),
+    call('accountEntries', app.current, loanId),
+    household ? call('members', app.current) : Promise.resolve([]),
+  ]).catch(
+    (): [
+      null,
+      Result<'accounts'>,
+      Result<'accountEntries'>,
+      Result<'members'>,
+    ] => [null, [], [], []]
+  );
   const loan = own.find(a => a.id === loanId);
   if (!b || !loan) return;
   const {e, transfer} = opts;
@@ -63,59 +106,71 @@ export async function emiSheet(
       !LOAN_TYPES.includes(a.type) &&
       a.currency === loan.currency
   );
-  const heads = ((b.heads ?? []) as Json[]).filter(
-    h => h.kind !== HOME_KIND || h.id === e?.head
-  );
+  const heads = b.heads.filter(h => h.kind !== HOME_KIND || h.id === e?.head);
   const byId = (id: string) => accounts.find(a => a.id === id);
   const emis = entries
     .filter(x => x.type === 'emi')
-    .sort((x, y) => y.date.localeCompare(x.date));
+    .toSorted((x, y) =>
+      readers.str(y.date, 'date').localeCompare(readers.str(x.date, 'date'))
+    );
   const skip = readers.listOf(
     [e?.id, transfer?.id].filter(Boolean),
     readers.str
   );
   const dues = unrecorded(loan, entries, e?.id);
+  const transferDate = optStr(transfer?.date, 'date');
   const firstDue = transfer
-    ? (dues.filter(d => d <= transfer.date).at(0) ?? dues[0])
+    ? (dues
+        .filter(d => transferDate !== undefined && d <= transferDate)
+        .at(0) ?? dues[0])
     : (opts.due ?? dues[0]);
   const today = localDay();
   const last = emis[0];
-  const v: Json = e
+  const wsCurrency = app.workspace?.currency;
+  const v = e
     ? {
-        account: e.account,
-        date: e.date,
-        due: e.due,
-        head: e.head,
-        note: e.note ?? '',
-        whose: e.whose ?? me,
-        amount: typedAmount(e.amount, loan),
+        account: readers.str(e.account, 'account'),
+        date: readers.str(e.date, 'date'),
+        due: optStr(e.due, 'due') ?? '',
+        head: optStr(e.head, 'head') ?? '',
+        note: optStr(e.note, 'note') ?? '',
+        whose: optStr(e.whose, 'whose') ?? me,
+        amount: typedAmount(readers.num(e.amount, 'amount'), loan),
         typed: true,
-        principal: typedAmount(e.principal, loan),
-        interest: typedAmount(e.amount - e.principal, loan),
+        principal: typedAmount(readers.num(e.principal, 'principal'), loan),
+        interest: typedAmount(
+          readers.num(e.amount, 'amount') -
+            readers.num(e.principal, 'principal'),
+          loan
+        ),
         amountHead: e.amount_head
-          ? typedAmount(e.amount_head, heads.find(h => h.id === e.head) ?? loan)
+          ? typedAmount(
+              readers.num(e.amount_head, 'amount_head'),
+              heads.find(h => h.id === e.head) ?? loan
+            )
           : '',
         amountMain:
-          e.amount_main && app.workspace?.currency
-            ? typedAmount(e.amount_main, {
-                currency: app.workspace.currency,
-                minor: minorUnits(app.workspace.currency),
+          e.amount_main && wsCurrency
+            ? typedAmount(readers.num(e.amount_main, 'amount_main'), {
+                currency: wsCurrency,
+                minor: minorUnits(wsCurrency),
               })
             : '',
       }
     : {
         account: transfer
-          ? paid
-            ? transfer.from
-            : transfer.to
-          : (last?.account ?? accounts.find(a => !a.closed)?.id ?? ''),
-        date:
-          transfer?.date ?? (firstDue && firstDue < today ? firstDue : today),
+          ? (optStr(paid ? transfer.from : transfer.to, 'account') ?? '')
+          : (optStr(last?.account, 'account') ??
+            accounts.find(a => !a.closed)?.id ??
+            ''),
+        date: transferDate ?? (firstDue && firstDue < today ? firstDue : today),
         due: firstDue ?? '',
-        head: last?.head ?? heads[0]?.id ?? '',
-        note: transfer?.note ?? '',
-        whose: last?.whose ?? me,
-        amount: transfer ? typedAmount(transfer.amount, loan) : '',
+        head: optStr(last?.head, 'head') ?? heads[0]?.id ?? '',
+        note: optStr(transfer?.note, 'note') ?? '',
+        whose: optStr(last?.whose, 'whose') ?? me,
+        amount: transfer
+          ? typedAmount(readers.num(transfer.amount, 'amount'), loan)
+          : '',
         typed: !l,
         principal: '',
         interest: '',
@@ -129,13 +184,26 @@ export async function emiSheet(
       : null;
   if (!e && !transfer && !v.typed)
     v.amount = auto() ? typedAmount(auto()!.amount, loan) : '';
-  const set = (k: string) => (ev: Event) => {
-    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
+  /** The EMI form's fields that are typed or picked. */
+  type Typed =
+    | 'account'
+    | 'date'
+    | 'due'
+    | 'head'
+    | 'note'
+    | 'whose'
+    | 'amount'
+    | 'principal'
+    | 'interest'
+    | 'amountHead'
+    | 'amountMain';
+  const set = (k: Typed) => (ev: Event) => {
+    v[k] = fieldValue(ev.target);
     if (k === 'due' && !e && !transfer && !v.typed && auto())
       v.amount = typedAmount(auto()!.amount, loan);
     app.requestUpdate();
   };
-  const units = (x: unknown) => parseAmount(String(x), loan.minor);
+  const units = (x: string) => parseAmount(x, loan.minor);
   const rep = newRepeat();
   // What's saved: the typed split, or the amount with its interest worked out (all of it interest when that's less).
   const split = (): {amount: number; principal: number} | null => {
@@ -154,7 +222,8 @@ export async function emiSheet(
     return {amount: n, principal: Math.max(0, n - s.interest)};
   };
   const main = readers.opt(readers.str)(app.workspace?.currency);
-  const who = loan.lent_to ?? 'they';
+  const lentTo = optStr(loan.lent_to, 'lent_to');
+  const who = lentTo ?? 'they';
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -171,10 +240,10 @@ export async function emiSheet(
         throw new Error(
           `Pick a day from ${isoDay(a.opened > loan.opened ? a.opened : loan.opened)}`
         );
-      const note = String(v.note).trim();
-      if ([...note].length > NOTE_MAX)
+      const note = v.note.trim();
+      if (Array.from(note).length > NOTE_MAX)
         throw new Error(`Keep the note to ${NOTE_MAX} characters`);
-      const fields: Json = {
+      const fields: wire.Fields = {
         account: v.account,
         amount: s.amount,
         principal: s.principal,
@@ -188,14 +257,15 @@ export async function emiSheet(
         if (!h) throw new Error('Pick a budget head');
         fields.head = v.head;
         if (needsSecond(h.currency, loan.currency)) {
-          const n = parseAmount(String(v.amountHead), h.minor);
+          const n = parseAmount(v.amountHead, h.minor);
           if (!n || n <= 0) throw new Error('Type both amounts');
           fields.amount_head = n;
         } else if (e?.amount_head) fields.amount_head = 0;
       } else {
-        fields.whose = v.whose ?? me;
+        const whose = v.whose ?? me;
+        if (whose !== null) fields.whose = whose;
         if (needsMain(loan.currency, main) && s.amount > s.principal) {
-          const n = parseAmount(String(v.amountMain), minorUnits(main));
+          const n = parseAmount(v.amountMain, minorUnits(main));
           if (!n || n <= 0)
             throw new Error(`Add the interest in ${currencyName(main, true)}`);
           fields.amount_main = n;
@@ -205,13 +275,19 @@ export async function emiSheet(
       if (e) {
         const changed = changedFields(fields, e);
         if (Object.keys(changed).length)
-          await call('editEntry', app.current, 'emi', e.id, changed);
+          await call(
+            'editEntry',
+            app.current,
+            'emi',
+            readers.str(e.id, 'id'),
+            changed
+          );
         app.closeSheet();
       } else if (transfer) {
         const r = await call(
           'emiFromTransfer',
           app.current,
-          transfer.id,
+          readers.str(transfer.id, 'id'),
           fields
         );
         if (r.deleted) app.closeSheet();
@@ -236,7 +312,7 @@ export async function emiSheet(
     const auto0 = auto();
     const money = (n: number) => formatAmount(n, loan.currency, loan.minor);
     const by = e?.by
-      ? html`${byLine('Added by', e, me)}.${e.unsent ? nothing : historyLink(app, 'emi', e.id)}`
+      ? html`${byLine('Added by', e, me)}.${e.unsent ? nothing : historyLink(app, 'emi', readers.str(e.id, 'id'))}`
       : '';
     const title = transfer
       ? 'Turn this into an EMI'
@@ -244,8 +320,9 @@ export async function emiSheet(
         ? 'Edit EMI'
         : paid
           ? `EMI for ${loan.name}`
-          : `EMI from ${loan.lent_to ?? loan.name}`;
-    const offered = e ? [e.due].filter(Boolean) : dues;
+          : `EMI from ${lentTo ?? loan.name}`;
+    const eDue = optStr(e?.due, 'due');
+    const offered = e ? (eDue ? [eDue] : []) : dues;
     const line =
       s && i !== null
         ? paid
@@ -321,7 +398,12 @@ export async function emiSheet(
           <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(render)}>Keep it</button>
             <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
               app.run(async () => {
-                await call('deleteEntry', app.current, 'emi', e.id);
+                await call(
+                  'deleteEntry',
+                  app.current,
+                  'emi',
+                  readers.str(e.id, 'id')
+                );
                 app.closeSheet();
               })}>Delete EMI</button></div>`
                 )}>Delete EMI</button></p>`
@@ -334,7 +416,7 @@ export async function emiSheet(
 }
 
 // The EMI is saved but the transfer wasn't deleted (10a): say so, and offer to delete it again.
-function stillThere(app: App, transfer: Json): void {
+function stillThere(app: App, transfer: EmiEntry): void {
   app.error = '';
   app.openSheet(
     () => html`<h2 class="title small">The transfer is still there</h2>
@@ -343,7 +425,12 @@ function stillThere(app: App, transfer: Json): void {
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
         app.run(async () => {
-          await call('deleteEntry', app.current, 'transfer', transfer.id);
+          await call(
+            'deleteEntry',
+            app.current,
+            'transfer',
+            readers.str(transfer.id, 'id')
+          );
           app.closeSheet();
         })}>Delete the transfer</button></div>`
   );

@@ -7,10 +7,11 @@ import {
   copyText,
   day,
   error,
-  type Json,
   loadOnce,
+  screenState,
   sentence,
 } from '../util.ts';
+import type {Result} from '../../ironbank.ts';
 import {
   ACTIONS,
   KINDS,
@@ -23,8 +24,29 @@ import {INVITE_DAYS, NAME_MAX} from '../../content.ts';
 import {isEarner, meHex} from './entries.ts';
 import * as readers from '../../check.ts';
 
+/** A member, as the engine lists them. */
+type Member = Result<'members'>[number];
+/** The screens' state: the members, roles and open invites, once loaded. */
+type MembersState = {
+  loaded?: number;
+  members?: Member[];
+  roles?: Result<'roles'>;
+  invites?: Result<'openInvites'>;
+};
+const state = screenState<MembersState>(() => ({}));
+
+/**
+ * Read a form's text field.
+ *
+ * @param form - The form's values.
+ * @param name - The field's name.
+ * @returns What's typed in it.
+ */
+const field = (form: FormData, name: string): string =>
+  readers.str(form.get(name), name);
+
 async function load(app: App): Promise<void> {
-  const v = app.view;
+  const v = state(app);
   try {
     [v.members, v.roles, v.invites] = await Promise.all([
       call('members', app.current),
@@ -38,14 +60,14 @@ async function load(app: App): Promise<void> {
 }
 
 export function members(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   if (app.workspace?.kind !== 'household')
     return html`<h1 class="title">Members</h1><p class="lede">Personal is just you. Start a household from the workspace list to share one.</p>`;
   loadOnce(v, app, () => void load(app));
-  const people = (v.members ?? []) as Json[];
-  const roles = (v.roles ?? []) as Json[];
-  const invites = (v.invites ?? []) as Json[];
-  const nameOf = (id: string) =>
+  const people = v.members ?? [];
+  const roles = v.roles ?? [];
+  const invites = v.invites ?? [];
+  const nameOf = (id: string | null) =>
     id === meHex(app)
       ? 'you'
       : (people.find(m => m.userId === id)?.name ?? 'a former member');
@@ -88,15 +110,15 @@ function cancelInvite(app: App, id: string): void {
 // --- one member ------------------------------------------------------------------------------------------------
 
 export function member(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   const id = app.path.split('/')[2];
   loadOnce(v, app, () => void load(app));
-  const m = ((v.members ?? []) as Json[]).find(x => x.userId === id);
+  const m = (v.members ?? []).find(x => x.userId === id);
   if (!m)
     return v.members
       ? html`<h1 class="title">Not a member</h1><p class="lede">They're no longer in ${wsName(app.workspace)}. <a class="link" href="/members">Members</a></p>`
       : html``;
-  const roles = (v.roles ?? []) as Json[];
+  const roles = v.roles ?? [];
   const setRole = (role: string) =>
     app.run(async () => {
       await call('setRole', app.current, id, role);
@@ -115,7 +137,7 @@ export function member(app: App): TemplateResult {
     ${error(app.error)}
     ${
       isEarner(app)
-        ? html`<p class="stack"><button class="link danger" @click=${() => removeSheet(app, m, ((v.invites ?? []) as Json[]).length)}>Remove ${m.name} from ${wsName(app.workspace)}</button></p>
+        ? html`<p class="stack"><button class="link danger" @click=${() => removeSheet(app, m, (v.invites ?? []).length)}>Remove ${m.name} from ${wsName(app.workspace)}</button></p>
       <p class="help">${wsName(app.workspace)} then gets new keys, so ${m.name} can't read anything added after.</p>`
         : nothing
     }`;
@@ -126,7 +148,7 @@ const invitesLine = (app: App, open: number) =>
     ? html`<p class="dim">${wsName(app.workspace)}'s ${open === 1 ? 'open invite is' : `${open} open invites are`} cancelled too. Invite again anyone still waiting.</p>`
     : nothing;
 
-function removeSheet(app: App, m: Json, open: number): void {
+function removeSheet(app: App, m: Member, open: number): void {
   const remove = () =>
     app.run(async () => {
       await call('removeMember', app.current, m.userId);
@@ -160,16 +182,17 @@ function leaveSheet(app: App, open: number): void {
   );
 }
 
-function nameSheet(app: App, m: Json): void {
+function nameSheet(app: App, m: Member): void {
   app.openSheet(() => {
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
-      const name = String(
-        new FormData(readers.elementOf(e.target, HTMLFormElement)).get('name')
+      const name = field(
+        new FormData(readers.elementOf(e.target, HTMLFormElement)),
+        'name'
       ).trim();
       void app.run(async () => {
         if (!name) throw new Error('Pick a name');
-        if ([...name].length > NAME_MAX)
+        if (Array.from(name).length > NAME_MAX)
           throw new Error(`Keep the name to ${NAME_MAX} characters`);
         await call('setDisplayName', app.current, name);
         app.closeSheet();
@@ -189,7 +212,13 @@ function nameSheet(app: App, m: Json): void {
 // --- inviting --------------------------------------------------------------------------------------------------------
 
 export function inviteSheet(app: App): void {
-  const v: Json = {role: 'spender'};
+  const v: {
+    role: string;
+    link?: string;
+    until?: number;
+    roles?: Result<'roles'>;
+    copied?: boolean;
+  } = {role: 'spender'};
   const make = (e: SubmitEvent) => {
     e.preventDefault();
     void app.run(async () => {
@@ -206,7 +235,7 @@ export function inviteSheet(app: App): void {
           })
           .catch(() => {})
       : copy();
-  const copy = () => copyText(v, app, v.link);
+  const copy = () => copyText(v, app, v.link ?? '');
   void call('roles', app.current).then(r => {
     v.roles = r;
     app.requestUpdate();
@@ -214,19 +243,19 @@ export function inviteSheet(app: App): void {
   app.openSheet(() =>
     v.link
       ? html`<h2 class="title small">Invite someone to ${wsName(app.workspace)}</h2>
-      <div class="group"><div class="kv"><span>Joins as</span><span>${roleLabel(((v.roles ?? []) as Json[]).find(r => r.id === v.role) ?? {preset: true, name: v.role})}</span></div>
+      <div class="group"><div class="kv"><span>Joins as</span><span>${roleLabel((v.roles ?? []).find(r => r.id === v.role) ?? {preset: true, name: v.role})}</span></div>
         <label class="field"><span>Invite link</span><input readonly .value=${v.link} @focus=${(e: Event) => readers.elementOf(e.target, HTMLInputElement).select()}></label></div>
       <div class="actions"><button class="pill" @click=${share}>Share link</button><button class="pill quiet" @click=${copy}>${v.copied ? 'Copied' : 'Copy'}</button></div>
-      <p class="help">Works for one person until ${day(v.until)}. Send it privately: whoever has it can ask to join. An earner's device lets them in the next time it syncs. Lost the link? Cancel this invite under Members and make a new one.</p>
+      <p class="help">Works for one person until ${day(v.until ?? 0)}. Send it privately: whoever has it can ask to join. An earner's device lets them in the next time it syncs. Lost the link? Cancel this invite under Members and make a new one.</p>
       <div class="actions"><button class="pill quiet" @click=${() => {
         app.closeSheet();
-        app.view.loaded = -1;
+        state(app).loaded = -1;
         app.requestUpdate();
       }}>Done</button></div>`
       : html`<h2 class="title small">Invite someone to ${wsName(app.workspace)}</h2>
       <form @submit=${make} novalidate>
         <p class="day">Joins as</p>
-        <div class="group" role="radiogroup" aria-label="Role">${((v.roles ?? []) as Json[]).map(r => html`<label class="choice"><input type="radio" name="role" .checked=${v.role === r.id} @change=${() => (v.role = r.id)}><i></i><b>${roleLabel(r)}</b><small>${r.preset ? PRESETS[r.id] : describeRole(r).replace('Your own role: ', '')}</small></label>`)}</div>
+        <div class="group" role="radiogroup" aria-label="Role">${(v.roles ?? []).map(r => html`<label class="choice"><input type="radio" name="role" .checked=${v.role === r.id} @change=${() => (v.role = r.id)}><i></i><b>${roleLabel(r)}</b><small>${r.preset ? PRESETS[r.id] : describeRole(r).replace('Your own role: ', '')}</small></label>`)}</div>
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Make invite link</button></div>
       </form>`
@@ -237,7 +266,7 @@ function roleSheet(app: App): void {
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
-    const name = String(form.get('name')).trim();
+    const name = field(form, 'name').trim();
     const scopes = form.getAll('scope').map(String);
     void app.run(async () => {
       if (!name) throw new Error('Give the role a name');

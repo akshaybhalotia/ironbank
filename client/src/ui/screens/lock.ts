@@ -8,9 +8,9 @@ import {
   deviceWord,
   error,
   saved,
+  screenState,
   sentence,
   showToggle,
-  type Json,
 } from '../util.ts';
 import {assertionOk, b64, pinHash, unb64} from '../pin.ts';
 import * as readers from '../../check.ts';
@@ -24,11 +24,44 @@ type Lock = {
   publicKey?: string;
 };
 
+/** The locked screen's state: the PIN typed so far, and how trying went. */
+type Unlocking = {
+  pin: string;
+  triedPasskey?: boolean;
+  checking?: boolean;
+  wrong?: number;
+  show?: boolean;
+};
+/** Choosing a new PIN: typed once, then again to match. */
+type Choosing = {pin: string; first?: string; mismatch?: boolean};
+const state = screenState<{lock?: Unlocking; choosing?: Choosing}>(() => ({}));
+
 const MAX_WRONG = 5;
+
+/**
+ * Read the lock as this device saved it.
+ *
+ * @param v - The value, parsed from storage.
+ * @returns The lock, or null if there's none.
+ * @throws Malformed if it isn't a lock.
+ */
+function readLock(v: unknown): Lock | null {
+  if (v === null) return null;
+  const r = readers.rec(v, 'lock');
+  const optStr = readers.opt(readers.str);
+  return {
+    salt: readers.str(r.salt, 'salt'),
+    hash: readers.str(r.hash, 'hash'),
+    after: readers.num(r.after, 'after'),
+    wrong: readers.num(r.wrong, 'wrong'),
+    credential: optStr(r.credential, 'credential'),
+    publicKey: optStr(r.publicKey, 'publicKey'),
+  };
+}
 
 export function lockSetting(): Lock | null {
   try {
-    return JSON.parse(saved.get('lock') ?? 'null');
+    return readLock(JSON.parse(saved.get('lock') ?? 'null'));
   } catch {
     return null;
   }
@@ -60,7 +93,8 @@ export function watchLock(app: App): void {
 
 export function lockedScreen(app: App): TemplateResult {
   const lock = lockSetting()!;
-  const v = (app.view.lock ??= {pin: ''}) as Json;
+  const s = state(app);
+  const v = (s.lock ??= {pin: ''});
   if (lock.wrong >= MAX_WRONG) return passwordInstead(app, v);
   if (lock.credential && !v.triedPasskey) {
     v.triedPasskey = true;
@@ -73,7 +107,10 @@ export function lockedScreen(app: App): TemplateResult {
     app.requestUpdate();
     if (v.pin.length < 6) return;
     const now = lockSetting()!;
-    if (now.wrong >= MAX_WRONG) return app.requestUpdate(); // another tab used the last try (review A.9)
+    if (now.wrong >= MAX_WRONG) {
+      app.requestUpdate(); // another tab used the last try (review A.9)
+      return;
+    }
     v.checking = true;
     store({...now, wrong: now.wrong + 1}); // counted before the check, and cleared if it's right
     try {
@@ -100,7 +137,7 @@ export function lockedScreen(app: App): TemplateResult {
 
 function unlock(app: App): void {
   app.locked = false;
-  app.view.lock = undefined;
+  state(app).lock = undefined;
   app.requestUpdate();
 }
 
@@ -120,18 +157,21 @@ function pad(
       <button type="button" @click=${() => press('0')}>0</button><button type="button" class="plain" @click=${() => press('del')}>Delete</button></div>`;
 }
 
-function passwordInstead(app: App, v: Json): TemplateResult {
+function passwordInstead(app: App, v: Unlocking): TemplateResult {
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
-    const password = String(
-      new FormData(readers.elementOf(e.target, HTMLFormElement)).get('password')
+    const password = readers.str(
+      new FormData(readers.elementOf(e.target, HTMLFormElement)).get(
+        'password'
+      ),
+      'password'
     );
     void app.run(async () => {
       await call('reauth', password);
       store({...lockSetting()!, wrong: 0});
       unlock(app);
       app.go('/settings/lock');
-      app.view.choosing = {pin: ''}; // a new PIN next; the face-or-fingerprint setting stays
+      state(app).choosing = {pin: ''}; // a new PIN next; the face-or-fingerprint setting stays
       app.requestUpdate();
     });
   };
@@ -154,21 +194,18 @@ function passwordInstead(app: App, v: Json): TemplateResult {
 async function passkeyUnlock(app: App, lock: Lock): Promise<void> {
   try {
     const challenge = crypto.getRandomValues(new Uint8Array(32));
-    const got = (await navigator.credentials.get({
+    const got = await navigator.credentials.get({
       publicKey: {
         challenge,
         allowCredentials: [{type: 'public-key', id: unb64(lock.credential!)}],
         userVerification: 'required',
         timeout: 60000,
       },
-    })) as PublicKeyCredential | null;
+    });
     if (
-      got &&
-      (await assertionOk(
-        got.response as AuthenticatorAssertionResponse,
-        challenge,
-        lock.publicKey!
-      ))
+      got instanceof PublicKeyCredential &&
+      got.response instanceof AuthenticatorAssertionResponse &&
+      (await assertionOk(got.response, challenge, lock.publicKey!))
     )
       unlock(app);
   } catch {
@@ -179,7 +216,7 @@ async function passkeyUnlock(app: App, lock: Lock): Promise<void> {
 async function makePasskey(
   app: App
 ): Promise<{credential: string; publicKey: string} | null> {
-  const made = (await navigator.credentials.create({
+  const created = await navigator.credentials.create({
     publicKey: {
       rp: {name: 'ironbank app lock'},
       user: {
@@ -196,9 +233,12 @@ async function makePasskey(
       },
       timeout: 60000,
     },
-  })) as PublicKeyCredential | null;
+  });
+  const made = created instanceof PublicKeyCredential ? created : null;
   const spki =
-    made && (made.response as AuthenticatorAttestationResponse).getPublicKey();
+    made && made.response instanceof AuthenticatorAttestationResponse
+      ? made.response.getPublicKey()
+      : null;
   return made && spki
     ? {credential: b64(made.rawId), publicKey: b64(spki)}
     : null;
@@ -206,7 +246,7 @@ async function makePasskey(
 
 // --- Settings → App lock ---------------------------------------------------------------------------------------------
 
-const AFTER: [number, string][] = [
+const AFTER: Array<[number, string]> = [
   [1, '1 minute'],
   [5, '5 minutes'],
   [15, '15 minutes'],
@@ -215,8 +255,8 @@ const AFTER: [number, string][] = [
 
 export function lockSettings(app: App): TemplateResult {
   const lock = lockSetting();
-  const v = app.view;
-  if (v.choosing) return choosePin(app);
+  const v = state(app);
+  if (v.choosing) return choosePin(app, v.choosing);
   const turnOn = () =>
     app.run(async () => {
       await call('requireReauth');
@@ -276,8 +316,7 @@ export function lockSettings(app: App): TemplateResult {
     <button class="pill quiet wide" ?disabled=${app.busy} @click=${turnOff}>Turn off the app lock</button>`;
 }
 
-function choosePin(app: App): TemplateResult {
-  const v = app.view.choosing as Json;
+function choosePin(app: App, v: Choosing): TemplateResult {
   const press = async (k: string) => {
     if (k === 'del') v.pin = v.pin.slice(0, -1);
     else if (v.pin.length < 6) v.pin += k;
@@ -298,7 +337,7 @@ function choosePin(app: App): TemplateResult {
         credential: old?.credential,
         publicKey: old?.publicKey,
       });
-      app.view.choosing = undefined;
+      state(app).choosing = undefined;
     }
     app.requestUpdate();
   };
@@ -309,7 +348,7 @@ function choosePin(app: App): TemplateResult {
     ${pad(v.pin, press)}
     ${v.mismatch ? html`<p class="error" role="alert">The two didn't match. Choose a PIN again.</p>` : nothing}
     <p class="stack"><button class="link" @click=${() => {
-      app.view.choosing = undefined;
+      state(app).choosing = undefined;
       app.requestUpdate();
     }}>Cancel</button></p>
   </div>`;

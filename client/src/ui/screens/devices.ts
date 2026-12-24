@@ -2,15 +2,28 @@
 // reporting one lost, and finishing either if it stopped partway.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, day, error, type Json, loadOnce, sentence} from '../util.ts';
+import {call, day, error, loadOnce, screenState, sentence} from '../util.ts';
+import type {Result} from '../../ironbank.ts';
 import {deviceIcon as icon, lastUsed, since} from '../words.ts';
 import {codeSheet} from './settings.ts';
 import * as readers from '../../check.ts';
 
+/** A signed-in device, as the engine lists it. */
+type Device = Result<'devices'>[number];
+/** The screens' state: the devices, and a scanned link with the device it names. */
+type DevicesState = {
+  loaded?: number;
+  devices?: Device[];
+  link?: string;
+  name?: string;
+  done?: string;
+};
+const state = screenState<DevicesState>(() => ({}));
+
 export function devices(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   loadOnce(v, app, () => void load(app));
-  const list = (v.devices ?? []) as Json[];
+  const list = v.devices ?? [];
   return html`<div class="head-row">
       <div><h1 class="title">Signed-in devices</h1><p class="lede">Everywhere you're signed in as ${app.me?.username}</p></div>
       <button class="pill" @click=${() => approveByCode(app)}>Approve a new device</button>
@@ -21,14 +34,14 @@ export function devices(app: App): TemplateResult {
 
 async function load(app: App): Promise<void> {
   try {
-    app.view.devices = await call('devices');
+    state(app).devices = await call('devices');
   } catch (e) {
     app.error = sentence(e);
   }
   app.requestUpdate();
 }
 
-function row(app: App, d: Json): TemplateResult {
+function row(app: App, d: Device): TemplateResult {
   const meta =
     d.unfinished === 'lost'
       ? html`<span class="meta error-text">Reported lost. Not finished yet</span>`
@@ -37,10 +50,10 @@ function row(app: App, d: Json): TemplateResult {
         : d.unlisted
           ? html`<span class="meta error-text">In your workspaces' records, but the server didn't list it. If it isn't yours, report it lost</span>`
           : d.this_device
-            ? html`<span class="meta">Signed in ${day(Date.parse(d.created_at))}</span>`
+            ? html`<span class="meta">Signed in ${day(Date.parse(d.created_at ?? ''))}</span>`
             : d.waiting_since
               ? html`<span class="meta">Waiting for approval, since ${since(d.waiting_since)}</span>`
-              : html`<span class="meta">${lastUsed(d.last_seen_at)}</span>`;
+              : html`<span class="meta">${lastUsed(d.last_seen_at ?? '')}</span>`;
   const acts = d.unfinished
     ? html`<button class="link" @click=${() => (d.unfinished === 'lost' ? reportLost(app, d) : signOutDevice(app, d))}>Finish</button>`
     : d.this_device
@@ -50,29 +63,28 @@ function row(app: App, d: Json): TemplateResult {
     <span><span class="what">${d.name}</span>${d.this_device ? html`<span class="tag">This one</span>` : nothing}${meta}</span>${acts}</div>`;
 }
 
-function signOutDevice(app: App, d: Json): void {
+function signOutDevice(app: App, d: Device): void {
   void app.run(async () => {
     await call('revokeDevice', d.id, false);
     await load(app);
   }, 'Signing a device out needs your password.');
 }
 
-function reportLost(app: App, d: Json): void {
+function reportLost(app: App, d: Device): void {
   app.openSheet(() => {
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
-      const password = String(
+      const password = readers.str(
         new FormData(readers.elementOf(e.target, HTMLFormElement)).get(
           'password'
-        )
+        ),
+        'password'
       );
       void app.run(async () => {
-        const code = (await call(
-          'revokeDevice',
-          d.id,
-          true,
-          password
-        )) as string;
+        const code = readers.str(
+          await call('revokeDevice', d.id, true, password),
+          'code'
+        );
         await load(app);
         app.openSheet(() =>
           codeSheet(app, code, 'Your new recovery code', true)
@@ -95,7 +107,7 @@ function reportLost(app: App, d: Json): void {
 const CODE_CHARS = 24; // a 15-byte pairing code, in Crockford base32
 
 export function approveByCode(app: App): void {
-  const v: Json = {};
+  const v: {code?: string; name?: string; done?: string; error?: string} = {};
   const typed = async (e: Event) => {
     const code = readers.elementOf(e.target, HTMLInputElement).value;
     v.code = code;
@@ -113,7 +125,7 @@ export function approveByCode(app: App): void {
   const approve = (e: SubmitEvent) => {
     e.preventDefault();
     void app.run(async () => {
-      v.done = await call('approveDevice', v.code);
+      v.done = await call('approveDevice', v.code ?? '');
       void load(app);
     }, 'Approving a new device needs your password.');
   };
@@ -136,7 +148,7 @@ export function approveByCode(app: App): void {
 
 // Opened by scanning the new device's QR code: /pair#<secret>.<key>.
 export function approveScanned(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   if (!v.link) {
     v.link = location.href;
     history.replaceState(null, '', '/pair'); // the secret isn't left in the address bar
@@ -145,7 +157,7 @@ export function approveScanned(app: App): TemplateResult {
         v.name = name;
         app.requestUpdate();
       },
-      e => {
+      (e: unknown) => {
         app.error = sentence(e);
         app.requestUpdate();
       }
@@ -157,7 +169,7 @@ export function approveScanned(app: App): TemplateResult {
   }
   const approve = () =>
     app.run(async () => {
-      v.done = await call('approveDevice', v.link);
+      v.done = await call('approveDevice', v.link ?? '');
     }, 'Approving a new device needs your password.');
   return html`<h1 class="title">Approve a new device?</h1>
     ${v.name ? html`<div class="list stack"><div class="item"><span class="face device"><ib-icon name=${icon(v.name)}></ib-icon></span><span><span class="what">${v.name}</span><span class="meta">Signed in as ${app.me?.username}</span></span><span></span></div></div>` : nothing}

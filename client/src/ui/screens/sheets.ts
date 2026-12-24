@@ -5,13 +5,18 @@ import {
   call,
   deviceWord,
   error,
+  screenState,
   sentence,
   showToggle,
-  type Json,
 } from '../util.ts';
+import type {Result} from '../../ironbank.ts';
 import {passkeysWork, usePasskey} from '../passkey.ts';
 import {forget} from '../push.ts';
 import * as readers from '../../check.ts';
+
+/** "Confirm it's you" while it's open: whether it's checking, what went wrong, and whether the password shows. */
+type Reauth = {busy?: boolean; error?: string; show?: boolean};
+const state = screenState<{reauth?: Reauth}>(() => ({}));
 
 // Before a sensitive action: the password, then the action runs again. Asks again only after 5 minutes.
 export function confirmItsYou(
@@ -19,14 +24,15 @@ export function confirmItsYou(
   reason: string,
   then: () => unknown
 ): TemplateResult {
-  const v = (app.view.reauth ??= {}) as Json;
+  const s = state(app);
+  const v = (s.reauth ??= {});
   const confirm = async (check: () => Promise<unknown>) => {
     v.busy = true;
     v.error = '';
     app.requestUpdate();
     try {
       await check();
-      app.view.reauth = undefined;
+      s.reauth = undefined;
       app.closeSheet();
       await then();
     } catch (err) {
@@ -38,8 +44,11 @@ export function confirmItsYou(
   };
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
-    const password = String(
-      new FormData(readers.elementOf(e.target, HTMLFormElement)).get('password')
+    const password = readers.str(
+      new FormData(readers.elementOf(e.target, HTMLFormElement)).get(
+        'password'
+      ),
+      'password'
     );
     void confirm(() => call('reauth', password));
   };
@@ -65,7 +74,7 @@ export function confirmItsYou(
 export async function signOut(app: App): Promise<void> {
   app.view.signingOut = true;
   await app.run(async () => {
-    const unsent = (await call('signOut')) as Json[];
+    const unsent = await call('signOut');
     if (unsent.length) app.openSheet(() => unsentSheet(app, unsent));
     else {
       await forget().catch(() => {});
@@ -74,7 +83,7 @@ export async function signOut(app: App): Promise<void> {
   });
 }
 
-function unsentSheet(app: App, unsent: Json[]): TemplateResult {
+function unsentSheet(app: App, unsent: Result<'signOut'>): TemplateResult {
   const names = new Map(
     app.workspaces.map(w => [
       w.id,

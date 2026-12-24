@@ -3,7 +3,7 @@
 import {html, nothing, type TemplateResult} from 'lit';
 import {unsafeSVG} from 'lit/directives/unsafe-svg.js';
 import type {App} from '../app.ts';
-import {call, deviceWord, error, sentence} from '../util.ts';
+import {call, deviceWord, error, screenState, sentence} from '../util.ts';
 import {qrSvg} from '../lazy.ts';
 import {top} from './auth.ts';
 import {signOut} from './sheets.ts';
@@ -17,16 +17,26 @@ export function locked(app: App): TemplateResult {
 export const signedInAs = (app: App) =>
   html`<span class="dim">Signed in as ${app.me?.username ?? 'you'}. <button class="link" @click=${() => signOut(app)}>Sign out</button></span>`;
 
+/** Unlocking by approval: the pairing asked for, and its link, code and QR code once it's ready. */
+type PairingState = {
+  pairing?: Promise<void>;
+  link?: string;
+  code?: string;
+  qr?: string;
+};
+const state = screenState<PairingState>(() => ({}));
+
 function byApproval(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
+  const view = app.view;
   if (!v.pairing) {
     v.pairing = call('startPairing').then(
       async p => {
         Object.assign(v, p, {qr: await qrSvg(p.link)});
         app.requestUpdate();
-        void poll(app, v);
+        void poll(app, view);
       },
-      e => {
+      (e: unknown) => {
         app.error = sentence(e);
         app.requestUpdate();
       }
@@ -49,7 +59,7 @@ function byApproval(app: App): TemplateResult {
       <div>
         <p>Scan this with your phone's camera.</p>
         <p class="dim">Or, on that device, go to Settings, then Signed-in devices, then Approve a new device, and type:</p>
-        <div class="code c3 flat" aria-label="Approval code">${codeGroups(readers.str(v.code)).map(g => html`<b>${g}</b>`)}</div>
+        <div class="code c3 flat" aria-label="Approval code">${codeGroups(v.code).map(g => html`<b>${g}</b>`)}</div>
       </div>
     </div>
     <p class="wait" role="status"><i></i>Waiting for approval</p>`
@@ -61,10 +71,10 @@ function byApproval(app: App): TemplateResult {
 }
 
 // Ask every few seconds whether another device approved this one, while this screen is open.
-async function poll(app: App, v: Record<string, unknown>): Promise<void> {
-  while (app.view === v && app.status === 'locked') {
+async function poll(app: App, view: object): Promise<void> {
+  while (app.view === view && app.status === 'locked') {
     await new Promise(r => setTimeout(r, 3000));
-    if (app.view !== v || document.hidden) continue;
+    if (app.view !== view || document.hidden) continue;
     try {
       if (await call('checkPairing')) return; // unlocked: the app moves on
     } catch (e) {
@@ -78,8 +88,9 @@ async function poll(app: App, v: Record<string, unknown>): Promise<void> {
 function recovery(app: App): TemplateResult {
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
-    const code = String(
-      new FormData(readers.elementOf(e.target, HTMLFormElement)).get('code')
+    const code = readers.str(
+      new FormData(readers.elementOf(e.target, HTMLFormElement)).get('code'),
+      'code'
     );
     void app.run(async () => {
       await call('unlockWithRecoveryCode', code);

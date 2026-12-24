@@ -2,9 +2,9 @@
 // screen for the engine's status and the path, and runs actions. Screens are functions in ./screens that return
 // templates; they keep their own small state in `app.view`, which resets when the path changes.
 import {LitElement, html, nothing, type TemplateResult} from 'lit';
-import {ironbank, EngineError} from '../ironbank.ts';
+import {ironbank, EngineError, type Result} from '../ironbank.ts';
 import type {EngineEvent} from '../engine.ts';
-import {call, saved, sentence, type Json} from './util.ts';
+import {call, saved, sentence} from './util.ts';
 import {signedOut, keepLink, takeLink} from './screens/auth.ts';
 import {locked} from './screens/unlock.ts';
 import {onKey, shell} from './screens/shell.ts';
@@ -16,17 +16,26 @@ import type {Check} from '../appcheck.ts';
 import {checkWorker} from './updates.ts';
 import * as readers from '../check.ts';
 
+/** A workspace, as the engine lists it. */
+export type Workspace = Result<'listWorkspaces'>[number];
+
+/**
+ * What the open path keeps: a new object each time the path changes. Screens keep their own state against it
+ * (util.ts, screenState); this holds what more than one module reads.
+ */
+export type View = {signingOut?: boolean};
+
 export class App extends LitElement {
   status = 'starting';
-  setup: Json = {};
-  me: Json | null = null;
-  workspaces: Json[] = [];
-  joining: Json[] = [];
+  setup: Partial<Result<'setup'>> = {};
+  me: Result<'whoami'> | null = null;
+  workspaces: Workspace[] = [];
+  joining: Result<'waitingToJoin'> = [];
   current = saved.get('workspace') ?? '';
   online = true;
   checking = true; // "Checking for changes", until the first sync after opening
   path = location.pathname;
-  view: Json = {};
+  view: View = {};
   error = '';
   busy = false;
   waiting = 0; // settings saves waiting for busy to clear
@@ -180,9 +189,10 @@ export class App extends LitElement {
       location.reload()
     );
     navigator.serviceWorker.addEventListener('message', e => {
-      if (e.data === 'open-notifications') this.go('/notifications'); // an alert tapped
-      else if (e.data?.t === 'alert' && e.ports[0])
-        void call('openAlert', e.data.sealed)
+      const data: unknown = e.data;
+      if (data === 'open-notifications') this.go('/notifications'); // an alert tapped
+      else if (readers.isRec(data) && data.t === 'alert' && e.ports[0])
+        void call('openAlert', readers.str(data.sealed, 'sealed'))
           .catch(() => null)
           .then(x => e.ports[0].postMessage(x ?? null)); // read for the worker (15a)
     });
@@ -208,7 +218,7 @@ export class App extends LitElement {
       let bump = this.reload;
       this.reload = false;
       try {
-        let attention: Json[];
+        let attention: Result<'attention'>;
         [
           this.me,
           this.workspaces,
@@ -245,7 +255,7 @@ export class App extends LitElement {
     return this.refreshing;
   }
 
-  get workspace(): Json | undefined {
+  get workspace(): Workspace | undefined {
     return this.workspaces.find(w => w.id === this.current);
   }
 
@@ -288,8 +298,7 @@ export class App extends LitElement {
       !a ||
       a.origin !== location.origin ||
       a.target ||
-      (e as MouseEvent).metaKey ||
-      (e as MouseEvent).ctrlKey
+      (e instanceof MouseEvent && (e.metaKey || e.ctrlKey))
     )
       return;
     e.preventDefault();

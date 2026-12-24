@@ -2,6 +2,7 @@
 // "Checking the app's updates"). Versions are told apart by the id each service worker reports.
 import {type Check, checkScript, LIST} from '../appcheck.ts';
 import {saved} from './util.ts';
+import * as readers from '../check.ts';
 
 export type Kept = {check: Check; at: string};
 
@@ -18,15 +19,44 @@ export function askVersion(
   if (!w) return Promise.resolve(null);
   return new Promise(done => {
     const ch = new MessageChannel();
-    ch.port1.onmessage = m => done(typeof m.data === 'string' ? m.data : null);
+    ch.port1.addEventListener('message', m =>
+      done(typeof m.data === 'string' ? m.data : null)
+    );
+    ch.port1.start();
     setTimeout(() => done(null), 2000);
     w.postMessage('version', [ch.port2]);
   });
 }
 
+/**
+ * Read a kept check, as saved on this device.
+ *
+ * @param v - The value, parsed from storage.
+ * @returns The check and when it was made.
+ * @throws Malformed if it isn't a check.
+ */
+function readKept(v: unknown): Kept {
+  const r = readers.rec(v, 'kept');
+  const c = readers.rec(r.check, 'check');
+  const state = readers.str(c.state, 'state');
+  const check: Check =
+    state === 'release'
+      ? {state, version: readers.str(c.version, 'version')}
+      : state === 'not-release' || state === 'unchecked' || state === 'off'
+        ? {state}
+        : {state: 'unchecked'};
+  return {check, at: readers.str(r.at, 'at')};
+}
+
 const kept = (): Record<string, Kept> => {
   try {
-    return JSON.parse(saved.get('appcheck.versions') ?? '{}');
+    const all = readers.rec(
+      JSON.parse(saved.get('appcheck.versions') ?? '{}'),
+      'versions'
+    );
+    return Object.fromEntries(
+      Object.entries(all).map(([k, x]) => [k, readKept(x)])
+    );
   } catch {
     return {};
   }

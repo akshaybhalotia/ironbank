@@ -1,8 +1,8 @@
 // Signed in and unlocked: the frame (top bar and tabs on a phone, sidebar on a laptop), the workspace switcher,
 // notices, and the screen for the path.
 import {html, nothing, type TemplateResult} from 'lit';
-import type {App} from '../app.ts';
-import {call, deviceWord, error, type Json} from '../util.ts';
+import type {App, Workspace} from '../app.ts';
+import {call, deviceWord, error} from '../util.ts';
 import {differedLine, downloadLine, initial, wsName} from '../words.ts';
 import {settings} from './settings.ts';
 import {backupsPage, exportPage} from './backups.ts';
@@ -16,7 +16,7 @@ import {account, books, mainCurrencySheet, startAdding} from './books.ts';
 import {addList, isEarner, may, mayAdd} from './entries.ts';
 import {compareScreen, draftScreen, draftsScreen, planNext} from './drafts.ts';
 import {projectionScreen, whatIfScreen} from './projection.ts';
-import {asking, budget, headPage, question} from './budget.ts';
+import {asking, budget, headPage, question, shownBudget} from './budget.ts';
 import {log} from './log.ts';
 import {analytics, overUnder, trend, trends, wideView} from './analytics.ts';
 import {pivot, tagList, tagPage} from './pivot.ts';
@@ -35,7 +35,7 @@ type Screen = {
 };
 
 // The main screens, by path, with the number key that opens each. Members is only a household's.
-const MAIN: [path: string, screen: Screen][] = [
+const MAIN: Array<[path: string, screen: Screen]> = [
   ['/', {title: 'Log', key: '1', render: log}],
   ['/budget', {title: 'Budget', key: '2', render: budget}],
   ['/analytics', {title: 'Analytics', key: '3', render: analytics}],
@@ -48,7 +48,7 @@ const mainFor = (app: App) =>
   );
 
 // The screens of the signed-in app, by path.
-const ROUTES: [RegExp, Screen][] = [
+const ROUTES: Array<[RegExp, Screen]> = [
   ...MAIN.map(([path, s]): [RegExp, Screen] => [new RegExp(`^${path}$`), s]),
   [/^\/books\/[0-9a-f]{32}$/, {title: 'Books', render: account}],
   [/^\/analytics\/wide$/, {title: 'Wide view', render: wideView}],
@@ -117,7 +117,8 @@ export function onKey(app: App, e: KeyboardEvent): void {
     !asking(app)
   ) {
     e.preventDefault(); // ⌘K, in fields too; not over a sheet (6a)
-    return openPalette(app);
+    openPalette(app);
+    return;
   }
   if (
     app.status !== 'ready' ||
@@ -148,17 +149,17 @@ export function onKey(app: App, e: KeyboardEvent): void {
   else if (
     e.key.toLowerCase() === 'p' &&
     app.path === '/budget' &&
-    may(app, 'draft') &&
-    app.view.budget
-  )
-    planNext(app, app.view.budget); // Plan next month (11b)
-  else if (e.key === '/' && app.path === '/') {
+    may(app, 'draft')
+  ) {
+    const b = shownBudget(app);
+    if (b) planNext(app, b); // Plan next month (11b)
+  } else if (e.key === '/' && app.path === '/') {
     e.preventDefault();
     document.querySelector<HTMLInputElement>('#log-search')?.focus();
   }
 }
 
-const TABS: [path: string, label: string, icon: string][] = [
+const TABS: Array<[path: string, label: string, icon: string]> = [
   ['/', 'Log', 'tab-log'],
   ['/budget', 'Budget', 'tab-budget'],
   ['/analytics', 'Analytics', 'tab-analytics'],
@@ -222,23 +223,30 @@ function switcher(app: App, laptop: boolean): TemplateResult {
     <ib-icon name="down"></ib-icon></button>`;
 }
 
+/**
+ * A workspace's line in the list: its state when something's off, or whose it is.
+ *
+ * @param w - The workspace.
+ * @returns The line.
+ */
+const meta = (w: Workspace): TemplateResult => {
+  if (w.status === 'unverifiable')
+    return html`<span class="meta bad">Can't verify. Syncing stopped</span>`;
+  if (w.status === 'update_app')
+    return html`<span class="meta next">Needs a newer ironbank. Reload to update</span>`;
+  if (w.status === 'gone')
+    return html`<span class="meta">Not on the server any more. Your copy is kept</span>`;
+  return html`<span class="meta">${w.kind === 'personal' ? 'Just you' : 'A household'}</span>`;
+};
+
 // Every workspace, in whatever state it's in, and requests to join.
 export function workspacesSheet(app: App): TemplateResult {
-  const meta = (w: Json): TemplateResult => {
-    if (w.status === 'unverifiable')
-      return html`<span class="meta bad">Can't verify. Syncing stopped</span>`;
-    if (w.status === 'update_app')
-      return html`<span class="meta next">Needs a newer ironbank. Reload to update</span>`;
-    if (w.status === 'gone')
-      return html`<span class="meta">Not on the server any more. Your copy is kept</span>`;
-    return html`<span class="meta">${w.kind === 'personal' ? 'Just you' : 'A household'}</span>`;
-  };
-  const pick = (w: Json) => {
+  const pick = (w: Workspace) => {
     app.choose(w.id);
     app.closeSheet();
     app.go(w.status === 'ok' ? '/' : '/workspace');
   };
-  const open = (j: Json) => {
+  const open = (j: App['joining'][number]) => {
     app.closeSheet();
     app.go(`/waiting/${j.workspaceId}`);
   };
@@ -268,12 +276,17 @@ function newHousehold(app: App): void {
   app.openSheet(() => {
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
-      const name = String(
-        new FormData(readers.elementOf(e.target, HTMLFormElement)).get('name')
-      ).trim();
+      const name = readers
+        .str(
+          new FormData(readers.elementOf(e.target, HTMLFormElement)).get(
+            'name'
+          ),
+          'name'
+        )
+        .trim();
       void app.run(async () => {
         if (!name) throw new Error('Give the household a name');
-        if ([...name].length > NAME_MAX)
+        if (Array.from(name).length > NAME_MAX)
           throw new Error(`Keep the name to ${NAME_MAX} characters`);
         const id = await call('createHousehold', name);
         await app.refresh();
@@ -295,10 +308,10 @@ function newHousehold(app: App): void {
 // A new version, checked against the published releases before Reload (README, "Checking the app's updates").
 function updateNotice(app: App): TemplateResult {
   const c = app.updateCheck;
-  const reload = html`<button class="link" @click=${() => app.updateReady!.postMessage('update')}>Reload</button>`;
+  const reload = html`<button class="link" @click=${() => app.updateReady!.postMessage('update', [])}>Reload</button>`;
   if (c?.state === 'not-release') {
     return html`<div class="notice"><i></i><p>This update isn't a published ironbank release. It may have been changed on the server.</p>
-      <button class="link" @click=${() => app.updateReady!.postMessage('update')}>Use it anyway</button><button class="link" @click=${() => {
+      <button class="link" @click=${() => app.updateReady!.postMessage('update', [])}>Use it anyway</button><button class="link" @click=${() => {
         app.updateHidden = true;
         app.requestUpdate();
       }}>Not now</button></div>`;

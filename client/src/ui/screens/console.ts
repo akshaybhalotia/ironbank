@@ -48,7 +48,7 @@ export function formatSql(text: string): string {
   return out
     .replace(/\/\*ib\[\[\*\//g, '[[')
     .replace(/\/\*ib\]\]\*\//g, ']]')
-    .replace(/ib_tag_(\d+)_/g, (_m, i: string) => tags[Number(i)]);
+    .replace(/ib_tag_(\d+)_/g, (match, i: string) => tags[Number(i)]);
 }
 
 const THEME = EditorView.theme({
