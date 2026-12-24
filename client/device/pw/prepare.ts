@@ -3,12 +3,13 @@
 import {mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 
 const out = 'device/pw/out';
+// Each by its message: the test.skip(...) that holds it is commented out on the phone.
 const PLAYWRIGHT_ONLY = [
-  'test.skip(browserName !== "chromium", "the service worker under Playwright\'s offline mode is checked in Chromium");', // the proxy goes offline instead
-  'test.skip(browserName !== "chromium", "holding back a worker\'s download is Chromium\'s"); // the line shows only while it downloads', // the proxy holds it
+  "the service worker under Playwright's offline mode is checked in Chromium", // the proxy goes offline instead
+  "holding back a worker's download is Chromium's", // the proxy holds it
 ];
 // Tests a real phone can't run as written: skipped there, with why. The app's own behaviour in each is as designed.
-const NOT_ON_A_PHONE: [string, string][] = [
+const NOT_ON_A_PHONE: Array<[string, string]> = [
   [
     'a private window: the app works',
     "a private window needs its own browser profile; Web Inspector drives the phone's one Safari",
@@ -31,16 +32,26 @@ await mkdir(out, {recursive: true});
 const seen = new Set<string>();
 for (const f of (await readdir('e2e')).filter(x => x.endsWith('.spec.ts'))) {
   let s = await readFile(`e2e/${f}`, 'utf8');
+  // Either quote mark: the formatter picks the one with fewer escapes.
   s = s
-    .replaceAll('from "@playwright/test"', 'from "../fixtures.ts"')
-    .replaceAll('from "./profile.ts"', 'from "../fixtures.ts"');
-  for (const skip of PLAYWRIGHT_ONLY)
-    if (s.includes(skip)) {
-      s = s.replace(skip, `// on the phone: ${skip}`);
-      seen.add(skip);
-    }
+    .replaceAll(/from (["'])@playwright\/test\1/g, "from '../fixtures.ts'")
+    .replaceAll(/from (["'])\.\/profile\.ts\1/g, "from '../fixtures.ts'")
+    .replaceAll(/from (["'])\.\.\/src\//g, 'from $1../../../src/');
+  for (const skip of PLAYWRIGHT_ONLY) {
+    const message = s.indexOf(skip);
+    if (message < 0) continue;
+    const start = s.lastIndexOf('test.skip(', message);
+    const end = s.indexOf(');', message) + 2;
+    const call = s.slice(start, end);
+    s = `${s.slice(0, start)}${call.replaceAll(/^/gm, '// on the phone: ')}${s.slice(end)}`;
+    seen.add(skip);
+  }
   for (const [title, why] of NOT_ON_A_PHONE) {
-    const at = s.indexOf(`test("${title}`);
+    const at = s.search(
+      new RegExp(
+        `test\\(\\s*["']${title.replaceAll(/[.*+?^${}()|[\]\\]/g, '\\$&')}`
+      )
+    );
     if (at < 0) continue;
     const body = s.indexOf('{\n', at) + 2;
     s = `${s.slice(0, body)}  test.skip(true, ${JSON.stringify(`on a phone: ${why}`)});\n${s.slice(body)}`;
