@@ -25,7 +25,14 @@ export const currencySymbol = (currency: string) => part(currency, "symbol", 1);
 // "₹1,20,000.00": rupees in Indian grouping, others in international grouping. A true minus sign.
 export function formatAmount(units: number, currency: string, minor: number): string {
   const n = numbers(currency === "INR" ? "en-IN" : "en", { style: "currency", currency, minimumFractionDigits: minor, maximumFractionDigits: minor });
-  return n.format(units / 10 ** minor).replace("-", "−");
+  return joinAmount(n.formatToParts(units / 10 ** minor));
+}
+
+// No space after a symbol, as Safari puts in en-IN ("₹ 1,500.00"); a letter code keeps its space ("CHF 1,500.00").
+export function joinAmount(parts: Intl.NumberFormatPart[]): string {
+  const symbol = (p?: Intl.NumberFormatPart) => p?.type === "currency" && !/\p{L}/u.test(p.value);
+  return parts.filter((p, i) => !(p.type === "literal" && /^\s+$/.test(p.value) && (symbol(parts[i - 1]) || symbol(parts[i + 1]))))
+    .map((p) => p.value).join("").replace("-", "−");
 }
 
 // An amount as someone would type it: digits and separators, no symbol or sign.

@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { currencies, currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, regionCurrency, totals } from "../src/money.ts";
+import { currencies, currencyName, currencySymbol, formatAmount, joinAmount, minorUnits, parseAmount, regionCurrency, totals } from "../src/money.ts";
 
 test("decimal places come from the currency", () => {
   assert.deepEqual(["INR", "USD", "JPY", "KWD"].map(minorUnits), [2, 2, 0, 3]);
@@ -55,4 +55,11 @@ test("historic currencies are left out", () => {
   const list = currencies();
   assert.ok(list.includes("INR") && list.includes("SLE") && !list.includes("SLL") && !list.includes("ZWL"));
   assert.equal(regionCurrency("en-SL"), "SLE");
+});
+
+test("amounts are written the same in every browser: Safari's space after a symbol goes, a letter code keeps its own", () => {
+  const p = (...x: [Intl.NumberFormatPartTypes, string][]) => x.map(([type, value]) => ({ type, value }));
+  assert.equal(joinAmount(p(["minusSign", "-"], ["currency", "₹"], ["literal", "\u00a0"], ["integer", "1"], ["group", ","], ["integer", "500"], ["decimal", "."], ["fraction", "00"])), "−₹1,500.00");
+  assert.equal(joinAmount(p(["currency", "$"], ["literal", "\u202f"], ["integer", "5"])), "$5");
+  assert.equal(joinAmount(p(["currency", "CHF"], ["literal", "\u00a0"], ["integer", "5"])), "CHF\u00a05");
 });

@@ -3,7 +3,7 @@
 
 import type { EngineEvent } from "./engine.ts";
 
-const worker = new Worker("/assets/worker.js", { type: "module" });
+let worker = start();
 const waiting = new Map<string, { resolve: (v: any) => void; reject: (e: Error) => void }>();
 const listeners = new Set<(e: EngineEvent) => void>();
 
@@ -15,14 +15,18 @@ export class EngineError extends Error {
   }
 }
 
-worker.onmessage = ({ data }) => {
-  if (data.event) for (const l of listeners) l(data.event);
-  const w = data.id && waiting.get(data.id);
-  if (!w) return;
-  waiting.delete(data.id);
-  if (data.error) w.reject(new EngineError(data.error.message, data.error.code));
-  else w.resolve(data.result);
-};
+function start(): Worker {
+  const w = new Worker("/assets/worker.js", { type: "module" });
+  w.onmessage = ({ data }) => {
+    if (data.event) for (const l of listeners) l(data.event);
+    const c = data.id && waiting.get(data.id);
+    if (!c) return;
+    waiting.delete(data.id);
+    if (data.error) c.reject(new EngineError(data.error.message, data.error.code));
+    else c.resolve(data.result);
+  };
+  return w;
+}
 
 export const ironbank = {
   call<T = any>(method: string, ...args: unknown[]): Promise<T> {
@@ -42,3 +46,17 @@ export const ironbank = {
 const report = () => void ironbank.call("visible", document.visibilityState === "visible");
 document.addEventListener("visibilitychange", report);
 report();
+
+// Safari keeps a page you leave in its back-forward cache, frozen, with its worker: a frozen worker that leads would
+// keep every new page waiting at the logo. So a cached page's worker stops, and a new one starts if it comes back.
+addEventListener("pagehide", (e) => {
+  if (!e.persisted) return;
+  worker.terminate();
+  for (const c of waiting.values()) c.reject(new EngineError("The page was left before this finished. Try again.", "interrupted"));
+  waiting.clear();
+});
+addEventListener("pageshow", (e) => {
+  if (!e.persisted) return;
+  worker = start();
+  report();
+});
