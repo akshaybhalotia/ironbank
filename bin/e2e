@@ -25,7 +25,7 @@ for _ in range(60):
     except OSError: time.sleep(1)
 else: raise SystemExit('the server did not start')"
 docker run --rm --network "container:$name" -v "$PWD":/repo -w /repo/client -e IRONBANK_TEST_SERVER=http://localhost:8000 \
-  dhi.io/node:26-dev node --test --test-concurrency=1 test/engine.test.ts test/lying-server.test.ts
+  dhi.io/node:26-dev node --test --test-concurrency=1 test/engine.test.ts test/lying_server.test.ts
 # A new device's first sync of 3,000 entries, on a quarter of a CPU: a CPU slowed fourfold, as a slow phone.
 docker run --rm --cpus=0.25 --network "container:$name" -v "$PWD":/repo -w /repo/client -e IRONBANK_TEST_SERVER=http://localhost:8000 \
   dhi.io/node:26-dev node --test test/timing.test.ts

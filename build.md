@@ -1966,7 +1966,7 @@ More decisions:
 - **The words of STYLE.md and of the other text in this PR** agree with the STE dictionary. A tool examined the words. The tool uses the copy of the standard that the owner has. For this cause, the tool is not in this repository. Names, labels and quoted text are exceptions.
 - **The checks:**
   - `server/tools/check_docs.py` reads Python with `ast`.
-  - `client/tools/check-docs.ts` reads TypeScript with the parser of TypeScript 7 (`typescript/sync` and `typescript/ast`). This parser is in the `typescript` package, which the client has.
+  - `client/tools/check_docs.ts` reads TypeScript with the parser of TypeScript 7 (`typescript/sync` and `typescript/ast`). This parser is in the `typescript` package, which the client has.
   - A function must have a summary line and a tag or field for each parameter. If it gives a value, it must have a tag or field for the value. If it throws an error, it must have a tag or field for the error.
   - A function gives a value if its type tells this. If there is no type, the function gives a value if its body has a `return` with a value, or a `yield`. An arrow function with an expression as its body also gives a value.
   - In Python, there is a field for each exception that the function raises by name. In TypeScript, there is one `@throws` tag if the function has a `throw`.

@@ -4,4 +4,4 @@
 set -eu
 cd "$(dirname "$0")/.."
 bin/run python3 tools/check_docs.py "$@"
-bin/npm node tools/check-docs.ts "$@"
+bin/npm node tools/check_docs.ts "$@"
