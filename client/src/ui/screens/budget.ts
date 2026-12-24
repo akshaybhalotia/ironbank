@@ -1,41 +1,103 @@
 // Budget (build.md, Step 3): budget heads in groups, each head's page, and the forms for heads, groups, the day the
 // month starts, Home's ratio, spends, refunds and moves. Spends and refunds work offline; the rest needs a connection.
-import { html, nothing, type TemplateResult } from "lit";
-import { styleMap } from "lit/directives/style-map.js";
-import type { App } from "../app.ts";
-import { byLine, call, changedFields, deviceWord, error, type Json, loadOnce, offline, sentence } from "../util.ts";
-import { loadStickers, sticker } from "../stickers.ts";
-import { copyTitle, daysWord, headLede, headLine, inMain, isLongTerm, isoDay, monthOf, monthWord, perMonth, spentEarly, localDay, wsName } from "../words.ts";
-import { addMonths, flowMonth, monthEnd, monthName, monthStart, targetNow } from "../../months.ts";
-import { GROUPS } from "../colours.ts";
-import { currencyName, currencySymbol, formatAmount, minorUnits, parseAmount, typedAmount } from "../../money.ts";
-import { HOME_KIND, LOAN_TYPES, NAME_MAX, NOTE_MAX, SHARES, needsMain, needsSecond, owes } from "../../content.ts";
-import { type Part, split } from "../../home.ts";
-import { addLabel, addList, entrySheet, may, mayAdd, meHex } from "./entries.ts";
-import { emiSheet } from "./emis.ts";
-import { signedInAs } from "./unlock.ts";
-import { mainCurrencySheet, pickCurrency, startAdding } from "./books.ts";
-import { headlessSheet } from "./imports.ts";
-import { historyLink } from "./history.ts";
-import { newRepeat, repeatRows, saveRepeating } from "./repeat.ts";
-import { planNext, planWords } from "./drafts.ts";
-import { moreSheet } from "./monthday.ts";
-import { tagField, tagsToSave, usedTags, type Tagged } from "../tags.ts";
+import {html, nothing, type TemplateResult} from 'lit';
+import {styleMap} from 'lit/directives/style-map.js';
+import type {App} from '../app.ts';
+import {
+  byLine,
+  call,
+  changedFields,
+  deviceWord,
+  error,
+  type Json,
+  loadOnce,
+  offline,
+  sentence,
+} from '../util.ts';
+import {loadStickers, sticker} from '../stickers.ts';
+import {
+  copyTitle,
+  daysWord,
+  headLede,
+  headLine,
+  inMain,
+  isLongTerm,
+  isoDay,
+  monthOf,
+  monthWord,
+  perMonth,
+  spentEarly,
+  localDay,
+  wsName,
+} from '../words.ts';
+import {
+  addMonths,
+  flowMonth,
+  monthEnd,
+  monthName,
+  monthStart,
+  targetNow,
+} from '../../months.ts';
+import {GROUPS} from '../colours.ts';
+import {
+  currencyName,
+  currencySymbol,
+  formatAmount,
+  minorUnits,
+  parseAmount,
+  typedAmount,
+} from '../../money.ts';
+import {
+  HOME_KIND,
+  LOAN_TYPES,
+  NAME_MAX,
+  NOTE_MAX,
+  SHARES,
+  needsMain,
+  needsSecond,
+  owes,
+} from '../../content.ts';
+import {type Part, split} from '../../home.ts';
+import {addLabel, addList, entrySheet, may, mayAdd, meHex} from './entries.ts';
+import {emiSheet} from './emis.ts';
+import {signedInAs} from './unlock.ts';
+import {mainCurrencySheet, pickCurrency, startAdding} from './books.ts';
+import {headlessSheet} from './imports.ts';
+import {historyLink} from './history.ts';
+import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
+import {planNext, planWords} from './drafts.ts';
+import {moreSheet} from './monthday.ts';
+import {tagField, tagsToSave, usedTags, type Tagged} from '../tags.ts';
 
-const money = (units: number, h: Json) => formatAmount(units, h.currency, h.minor);
-const signed = (units: number, h: Json) => `${units < 0 ? "−" : ""}${money(Math.abs(units), h)}`;
-const NOT_GIVEN = "Not yet given to a budget head";
-export const ordinal = (n: number) => `${n}${n % 10 === 1 && n !== 11 ? "st" : n % 10 === 2 && n !== 12 ? "nd" : n % 10 === 3 && n !== 13 ? "rd" : "th"}`;
-const gc = (g?: Json) => `g-${g?.colour ?? "neutral"}`; // sets --g and --g-bg (tokens.css)
-const household = (app: App) => app.workspace?.kind === "household";
-const whose = (app: App) => (household(app) ? `${wsName(app.workspace)}'s` : "your");
+const money = (units: number, h: Json) =>
+  formatAmount(units, h.currency, h.minor);
+const signed = (units: number, h: Json) =>
+  `${units < 0 ? '−' : ''}${money(Math.abs(units), h)}`;
+const NOT_GIVEN = 'Not yet given to a budget head';
+export const ordinal = (n: number) =>
+  `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+const gc = (g?: Json) => `g-${g?.colour ?? 'neutral'}`; // sets --g and --g-bg (tokens.css)
+const household = (app: App) => app.workspace?.kind === 'household';
+const whose = (app: App) =>
+  household(app) ? `${wsName(app.workspace)}'s` : 'your';
 
 async function load(app: App): Promise<void> {
   try {
-    const [budget, headless] = await Promise.all([call("budget", app.current, localDay()), call("headless", app.current)]);
+    const [budget, headless] = await Promise.all([
+      call('budget', app.current, localDay()),
+      call('headless', app.current),
+    ]);
     const stickers = await loadStickers(app);
-    for (const h of [...budget.heads, ...budget.groups.flatMap((g: Json) => g.heads)] as Json[]) h.sticker = stickers.heads[h.id];
-    Object.assign(app.view, { budget, stickers, headless: (headless.rows as Json[]).length });
+    for (const h of [
+      ...budget.heads,
+      ...budget.groups.flatMap((g: Json) => g.heads),
+    ] as Json[])
+      h.sticker = stickers.heads[h.id];
+    Object.assign(app.view, {
+      budget,
+      stickers,
+      headless: (headless.rows as Json[]).length,
+    });
   } catch (e) {
     app.error = sentence(e);
   }
@@ -47,53 +109,99 @@ function budgetOf(app: App): Json | undefined {
   return app.view.budget;
 }
 
-const fabFor = (app: App) => (mayAdd(app) ? html`<button class="pill fab" @click=${() => addList(app, () => startAdding(app))}><ib-icon name="plus"></ib-icon>${addLabel(app)}</button>` : nothing);
+const fabFor = (app: App) =>
+  mayAdd(app)
+    ? html`<button class="pill fab" @click=${() => addList(app, () => startAdding(app))}><ib-icon name="plus"></ib-icon>${addLabel(app)}</button>`
+    : nothing;
 // The same, beside the title on a laptop, as on Books and the Log.
-const addFor = (app: App) => (mayAdd(app) ? html`<button class="pill add" @click=${() => addList(app, () => startAdding(app))}><ib-icon name="plus"></ib-icon>${addLabel(app)} <kbd>N</kbd></button>` : nothing);
+const addFor = (app: App) =>
+  mayAdd(app)
+    ? html`<button class="pill add" @click=${() => addList(app, () => startAdding(app))}><ib-icon name="plus"></ib-icon>${addLabel(app)} <kbd>N</kbd></button>`
+    : nothing;
 
 export function budget(app: App): TemplateResult {
   const b = budgetOf(app);
   if (!b) return html`${error(app.error)}`;
-  const earner = may(app, "head");
+  const earner = may(app, 'head');
   if (!b.groups.length) {
-    const home = household(app) ? `${wsName(app.workspace)}'s money` : "your money";
+    const home = household(app)
+      ? `${wsName(app.workspace)}'s money`
+      : 'your money';
     return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">No budget heads yet</h1>
-      ${earner ? html`<p>Budget heads are what ${home} is for: rent, groceries, a holiday. Add one, and its group with it.</p>
+      ${
+        earner
+          ? html`<p>Budget heads are what ${home} is for: rent, groceries, a holiday. Add one, and its group with it.</p>
         <p><button class="pill" @click=${() => startHead(app)}>Add a budget head</button></p>`
-      : html`<p>Budget heads are what ${home} is for. An earner adds them.</p>`}${error(app.error)}</div>`;
+          : html`<p>Budget heads are what ${home} is for. An earner adds them.</p>`
+      }${error(app.error)}</div>`;
   }
   const m = b.heads.length ? b.month : null; // "Budget" until the first head
   // What's left this month, per currency, over monthly heads only; other heads show what's saved.
   const line = new Map<string, Json>();
   for (const h of b.heads as Json[]) {
-    if (h.kind !== "monthly" || h.stopped) continue;
-    const x = line.get(h.currency) ?? { left: 0, of: 0, h };
+    if (h.kind !== 'monthly' || h.stopped) continue;
+    const x = line.get(h.currency) ?? {left: 0, of: 0, h};
     [x.left, x.of] = [x.left + h.balance, x.of + h.amount];
     line.set(h.currency, x);
   }
   const sums = [...line.values()];
   // A month's leftover is asked each time Budget opens, until it's answered; Later closes it until then (build.md, Income).
-  if (m && earner && b.income?.waiting.length && !app.view.leftoverAsked && !app.sheet) { // Home's too (13c)
+  if (
+    m &&
+    earner &&
+    b.income?.waiting.length &&
+    !app.view.leftoverAsked &&
+    !app.sheet
+  ) {
+    // Home's too (13c)
     app.view.leftoverAsked = true;
     queueMicrotask(() => void leftoverSheet(app, b.income));
   }
-  return html`<div class="head-row"><div><h1 class="title">${m ? html`${monthWord(m.name)}<span class="lap"> budget</span>` : "Budget"}${m && app.view.stickers?.fresh ? sticker("fresh_page", `budget-${app.current}`) : nothing}</h1>
-      ${m ? sums.length ? sums.map((x, i) => html`<p class="sum-line"><span class="amt">${signed(x.left, x.h)}</span> <span class="dim">left of</span> <span class="amt">${money(x.of, x.h)}</span><span class="dim">${i ? html`<span class="lap"> this month.</span>` : html`<span class="lap"> this month</span>. Day ${m.n} of ${m.of}`}</span></p>`)
-        : html`<p class="sum-line dim">Day ${m.n} of ${m.of}</p>` : nothing}</div>${addFor(app)}</div>
-    ${m ? html`<p class="row-l">${may(app, "draft") ? html`<button class="pill quiet" @click=${() => planNext(app, b)}>Plan ${monthWord(m.next)}<kbd class="lap">P</kbd></button>` : nothing}
-      <button class="pill quiet" @click=${() => moreSheet(app, b, () => void load(app))}>More</button></p>` : nothing}
-    ${(b.planned as Json[]).map((x) => html`<div class="notice info"><i></i><p>From ${monthWord(x.name)}: ${x.reason}, ${x.changes} ${x.changes === 1 ? "change" : "changes"}.</p></div>`)}
-    ${app.view.headless && may(app, "spend", "update") ? html`<div class="notice info"><i></i><p>${app.view.headless} imported ${app.view.headless === 1 ? "spend needs" : "spends need"} a budget head.</p>
-      <button class="link" @click=${() => void headlessSheet(app).then(() => load(app))}>Give them heads</button></div>` : nothing}
+  return html`<div class="head-row"><div><h1 class="title">${m ? html`${monthWord(m.name)}<span class="lap"> budget</span>` : 'Budget'}${m && app.view.stickers?.fresh ? sticker('fresh_page', `budget-${app.current}`) : nothing}</h1>
+      ${
+        m
+          ? sums.length
+            ? sums.map(
+                (x, i) =>
+                  html`<p class="sum-line"><span class="amt">${signed(x.left, x.h)}</span> <span class="dim">left of</span> <span class="amt">${money(x.of, x.h)}</span><span class="dim">${i ? html`<span class="lap"> this month.</span>` : html`<span class="lap"> this month</span>. Day ${m.n} of ${m.of}`}</span></p>`
+              )
+            : html`<p class="sum-line dim">Day ${m.n} of ${m.of}</p>`
+          : nothing
+      }</div>${addFor(app)}</div>
+    ${
+      m
+        ? html`<p class="row-l">${may(app, 'draft') ? html`<button class="pill quiet" @click=${() => planNext(app, b)}>Plan ${monthWord(m.next)}<kbd class="lap">P</kbd></button>` : nothing}
+      <button class="pill quiet" @click=${() => moreSheet(app, b, () => void load(app))}>More</button></p>`
+        : nothing
+    }
+    ${(b.planned as Json[]).map(x => html`<div class="notice info"><i></i><p>From ${monthWord(x.name)}: ${x.reason}, ${x.changes} ${x.changes === 1 ? 'change' : 'changes'}.</p></div>`)}
+    ${
+      app.view.headless && may(app, 'spend', 'update')
+        ? html`<div class="notice info"><i></i><p>${app.view.headless} imported ${app.view.headless === 1 ? 'spend needs' : 'spends need'} a budget head.</p>
+      <button class="link" @click=${() => void headlessSheet(app).then(() => load(app))}>Give them heads</button></div>`
+        : nothing
+    }
     ${household(app) && b.home?.ask && !earner ? html`<div class="panel sum"><p>Waiting for a new ratio. An earner sets how ${wsName(app.workspace)}'s budget heads are shared from ${monthWord(monthName(b.home.ask.from, b.monthDay ?? 1))}.</p></div>` : nothing}
     ${m && !household(app) ? incomeCheck(app, b, earner) : nothing}
     ${m && household(app) && b.home ? homeCheck(app, b) : nothing}
     ${m && earner ? toMoveList(app, b) : nothing}
     ${earner ? html`<p class="row-l"><button class="pill quiet" @click=${() => startHead(app)}>Add a budget head</button></p>` : nothing}
-    ${(b.groups as Json[]).map((g) => html`<section class="grp ${gc(g)}"><h2>${g.name}${earner && !isHomeGroup(g) ? html`<button class="link" @click=${() => groupSheet(app, g)}>Edit</button>` : nothing}</h2>
-      ${isHomeGroup(g) && b.monthDay === null ? dayFirst(app) : (g.heads as Json[]).filter((h) => !h.stopped).map((h) => headRow(h, m?.next ?? ""))}</section>`)}
-    ${(b.heads as Json[]).some((h) => h.stopped) ? html`<p class="sub-h">Stopped</p><div class="list">${(b.heads as Json[]).filter((h) => h.stopped).map((h) => html`<a class="item" href="/budget/${h.id}">
-      <span><span class="what">${h.name}</span><span class="meta">${stoppedWords(h)}</span></span><span></span></a>`)}</div>` : nothing}
+    ${(b.groups as Json[]).map(
+      g => html`<section class="grp ${gc(g)}"><h2>${g.name}${earner && !isHomeGroup(g) ? html`<button class="link" @click=${() => groupSheet(app, g)}>Edit</button>` : nothing}</h2>
+      ${isHomeGroup(g) && b.monthDay === null ? dayFirst(app) : (g.heads as Json[]).filter(h => !h.stopped).map(h => headRow(h, m?.next ?? ''))}</section>`
+    )}
+    ${
+      (b.heads as Json[]).some(h => h.stopped)
+        ? html`<p class="sub-h">Stopped</p><div class="list">${(
+            b.heads as Json[]
+          )
+            .filter(h => h.stopped)
+            .map(
+              h => html`<a class="item" href="/budget/${h.id}">
+      <span><span class="what">${h.name}</span><span class="meta">${stoppedWords(h)}</span></span><span></span></a>`
+            )}</div>`
+        : nothing
+    }
     ${error(app.error)}${fabFor(app)}`;
 }
 
@@ -101,116 +209,209 @@ export function budget(app: App): TemplateResult {
 // that holds it. Not now hides it until Budget is next opened (33a); it stays until the month ends.
 function toMoveList(app: App, b: Json): TemplateResult | typeof nothing {
   if (!(b.toMove as Json[]).length || app.view.notNow) return nothing;
-  return html`<p class="sub-h">Long-term money to move</p><div class="group">${(b.toMove as Json[]).map((x) => html`<div class="kv to-move">
-      <span>${x.name}<span class="meta"><span class="amt">${money(x.toMove, x)}</span> into ${x.intoName ?? "an account you pick"}</span></span>
-      <button class="pill quiet" @click=${() => recordTransfer(app, x, x.toMove, x.from, x.into)}>Record transfer</button></div>`)}</div>
-    <p class="help"><button class="link" @click=${() => { app.view.notNow = true; app.requestUpdate(); }}>Not now</button></p>`;
+  return html`<p class="sub-h">Long-term money to move</p><div class="group">${(
+    b.toMove as Json[]
+  ).map(
+    x => html`<div class="kv to-move">
+      <span>${x.name}<span class="meta"><span class="amt">${money(x.toMove, x)}</span> into ${x.intoName ?? 'an account you pick'}</span></span>
+      <button class="pill quiet" @click=${() => recordTransfer(app, x, x.toMove, x.from, x.into)}>Record transfer</button></div>`
+  )}</div>
+    <p class="help"><button class="link" @click=${() => {
+      app.view.notNow = true;
+      app.requestUpdate();
+    }}>Not now</button></p>`;
 }
 
 // Transfer, filled in for a long-term head: x is the head with its holding, as budget() gives it (19a).
-function recordTransfer(app: App, x: Json, amount: number, from: string | null, to: string | null): void {
+function recordTransfer(
+  app: App,
+  x: Json,
+  amount: number,
+  from: string | null,
+  to: string | null
+): void {
   const h = x.holding ?? x;
-  void entrySheet(app, "transfer", undefined, undefined, false,
-    { head: x.head ?? x.id, name: x.name, accounts: h.accounts, amount, currency: x.currency, minor: x.minor, from, to });
+  void entrySheet(app, 'transfer', undefined, undefined, false, {
+    head: x.head ?? x.id,
+    name: x.name,
+    accounts: h.accounts,
+    amount,
+    currency: x.currency,
+    minor: x.minor,
+    from,
+    to,
+  });
 }
 
 // Where a long-term head's money is (4a, 13b, 16b): each account and what it holds, then whether it matches what's saved.
 function heldIn(app: App, h: Json): TemplateResult | typeof nothing {
   const x = h.holding;
   if (!x || (!x.rows.length && !h.balance && !x.starts.length)) return nothing;
-  const earner = may(app, "head");
+  const earner = may(app, 'head');
   const rows = x.rows as Json[];
-  const owed = rows.filter((r) => r.n < 0);
-  const most = rows.filter((r) => r.n > 0).sort((a, b) => b.n - a.n)[0];
-  const line = x.gap > 0 ? html`<p class="help">${money(x.gap, h)} not moved yet.</p>`
-    : x.gap < 0 ? html`<p class="help over">${rows.filter((r) => r.n > 0).length > 1 ? "Its accounts hold" : `${most?.name ?? "Its accounts"} holds`} ${money(-x.gap, h)} more than it's saved.</p>`
-    : owed.length ? nothing : html`<p class="help">Matches what's saved.</p>`;
-  const transfer = x.gap > 0 ? () => recordTransfer(app, h, x.gap, x.from, x.into) : x.gap < 0 && most ? () => recordTransfer(app, h, -x.gap, most.account, null) : null;
+  const owed = rows.filter(r => r.n < 0);
+  const most = rows.filter(r => r.n > 0).sort((a, b) => b.n - a.n)[0];
+  const line =
+    x.gap > 0
+      ? html`<p class="help">${money(x.gap, h)} not moved yet.</p>`
+      : x.gap < 0
+        ? html`<p class="help over">${rows.filter(r => r.n > 0).length > 1 ? 'Its accounts hold' : `${most?.name ?? 'Its accounts'} holds`} ${money(-x.gap, h)} more than it's saved.</p>`
+        : owed.length
+          ? nothing
+          : html`<p class="help">Matches what's saved.</p>`;
+  const transfer =
+    x.gap > 0
+      ? () => recordTransfer(app, h, x.gap, x.from, x.into)
+      : x.gap < 0 && most
+        ? () => recordTransfer(app, h, -x.gap, most.account, null)
+        : null;
   return html`<p class="sub-h">Held in</p><div class="group">
-      ${rows.map((r) => html`<div class="kv"><span>${r.name}${r.closed ? " (closed)" : ""}</span><span class="amt">${money(Math.max(0, r.n), h)}</span></div>`)}
+      ${rows.map(r => html`<div class="kv"><span>${r.name}${r.closed ? ' (closed)' : ''}</span><span class="amt">${money(Math.max(0, r.n), h)}</span></div>`)}
       ${rows.length ? nothing : html`<div class="kv"><span class="dim">Nowhere yet</span><span></span></div>`}
-      <div class="kv"><span class="total">Held</span><span class="amt total">${money(rows.reduce((n, r) => n + Math.max(0, r.n), 0), h)}</span></div></div>
-    ${owed.map((r) => html`<p class="help">${h.name} owes ${r.name} ${money(-r.n, h)}. Each month's money for ${h.name} goes back into it until it's repaid.</p>`)}
+      <div class="kv"><span class="total">Held</span><span class="amt total">${money(
+        rows.reduce((n, r) => n + Math.max(0, r.n), 0),
+        h
+      )}</span></div></div>
+    ${owed.map(r => html`<p class="help">${h.name} owes ${r.name} ${money(-r.n, h)}. Each month's money for ${h.name} goes back into it until it's repaid.</p>`)}
     ${line}
-    ${(x.starts as Json[]).map((st) => html`<p class="small-note">${st.name} had ${money(st.amount, h)} for it before ironbank.${earner ? html` <button class="link" @click=${() => deleteHeldSheet(app, h, st)}>Delete</button>` : nothing}</p>`)}
-    ${earner ? html`<p class="foot-links">${transfer ? html`<button class="link" @click=${transfer}>Record transfer</button>` : nothing}
-      <button class="link" @click=${() => heldSheet(app, h)}>Add an account</button></p>` : nothing}`;
+    ${(x.starts as Json[]).map(st => html`<p class="small-note">${st.name} had ${money(st.amount, h)} for it before ironbank.${earner ? html` <button class="link" @click=${() => deleteHeldSheet(app, h, st)}>Delete</button>` : nothing}</p>`)}
+    ${
+      earner
+        ? html`<p class="foot-links">${transfer ? html`<button class="link" @click=${transfer}>Record transfer</button>` : nothing}
+      <button class="link" @click=${() => heldSheet(app, h)}>Add an account</button></p>`
+        : nothing
+    }`;
 }
 
 // Money a long-term head already had in an account (6b): never changed, only deleted and added again (12a).
 function heldSheet(app: App, h: Json): void {
-  const taken = new Set((h.holding.starts as Json[]).map((x) => x.account));
-  const open = (h.holding.accounts as Json[]).filter((a) => !taken.has(a.id));
-  const v: Json = { account: open[0]?.id ?? "", amount: "" };
+  const taken = new Set((h.holding.starts as Json[]).map(x => x.account));
+  const open = (h.holding.accounts as Json[]).filter(a => !taken.has(a.id));
+  const v: Json = {account: open[0]?.id ?? '', amount: ''};
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
       const units = parseAmount(String(v.amount), h.minor);
-      if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${typedAmount(4000000, h)}`);
-      await call("addHeld", app.current, { head: h.id, account: v.account, amount: units });
+      if (!units || units <= 0)
+        throw new Error(
+          `Type the amount as a number, like ${typedAmount(4000000, h)}`
+        );
+      await call('addHeld', app.current, {
+        head: h.id,
+        account: v.account,
+        amount: units,
+      });
       app.closeSheet();
     });
   };
-  app.openSheet(() => html`<h2 class="title small">Where ${h.name}'s money is</h2>
-    ${open.length ? html`<form @submit=${save} novalidate><div class="group">
-        <label class="field"><span>Account</span><select @change=${(e: Event) => { v.account = (e.target as HTMLSelectElement).value; }}>
-          ${open.map((a) => html`<option value=${a.id} ?selected=${a.id === v.account}>${a.name}</option>`)}</select></label>
+  app.openSheet(
+    () => html`<h2 class="title small">Where ${h.name}'s money is</h2>
+    ${
+      open.length
+        ? html`<form @submit=${save} novalidate><div class="group">
+        <label class="field"><span>Account</span><select @change=${(
+          e: Event
+        ) => {
+          v.account = (e.target as HTMLSelectElement).value;
+        }}>
+          ${open.map(a => html`<option value=${a.id} ?selected=${a.id === v.account}>${a.name}</option>`)}</select></label>
         <label class="field"><span>Holds already</span><span class="line"><input class="amt-in" inputmode="decimal" .value=${v.amount}
-          @input=${(e: Event) => { v.amount = (e.target as HTMLInputElement).value; }} placeholder=${money(0, h)}></span></label></div>
+          @input=${(e: Event) => {
+            v.amount = (e.target as HTMLInputElement).value;
+          }} placeholder=${money(0, h)}></span></label></div>
       <p class="help">Money that was there before you started with ironbank. To fix it later, delete it and add it again.</p>
-      ${offline(app, "This needs")}${error(app.error)}
+      ${offline(app, 'This needs')}${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
         <button class="pill" ?disabled=${app.busy || !app.online}>Save</button></div></form>`
-    : html`<p>Every account that can hold ${h.name}'s money already says what it had: in ${currencyName(h.currency, true)}, not a card or a loan.</p>
-      <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>`}`);
+        : html`<p>Every account that can hold ${h.name}'s money already says what it had: in ${currencyName(h.currency, true)}, not a card or a loan.</p>
+      <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>`
+    }`
+  );
 }
 
 function deleteHeldSheet(app: App, h: Json, st: Json): void {
-  app.openSheet(() => html`<h2 class="title small">Delete what ${st.name} had?</h2>
+  app.openSheet(
+    () => html`<h2 class="title small">Delete what ${st.name} had?</h2>
     <p>${st.name} had ${money(st.amount, h)} for ${h.name} before ironbank. Deleting it takes that out of what it holds; you can add it again.</p>
-    ${offline(app, "This needs")}${error(app.error)}
+    ${offline(app, 'This needs')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
-      <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
-        await call("deleteHeld", app.current, st.id);
-        app.closeSheet();
-      })}>Delete</button></div>`);
+      <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
+        app.run(async () => {
+          await call('deleteHeld', app.current, st.id);
+          app.closeSheet();
+        })}>Delete</button></div>`
+  );
 }
 
 // Your Home heads' group, "Households": made for you, with nothing to edit.
-const isHomeGroup = (g: Json) => (g.heads as Json[]).length > 0 && (g.heads as Json[]).every((h) => h.kind === HOME_KIND);
+const isHomeGroup = (g: Json) =>
+  (g.heads as Json[]).length > 0 &&
+  (g.heads as Json[]).every(h => h.kind === HOME_KIND);
 
 // Your Home head's months follow your books' month's day, asked first (17a), with the main currency before it if there's none.
-const dayFirst = (app: App) => html`<div class="panel sum"><p>Your share of each household goes into a budget head here, month by month. First, when does your month start?</p>
+const dayFirst = (
+  app: App
+) => html`<div class="panel sum"><p>Your share of each household goes into a budget head here, month by month. First, when does your month start?</p>
   <p class="row-l"><button class="pill" @click=${() => {
-    const day = () => monthDaySheet(app, () => { app.closeSheet(); void load(app); });
-    return app.workspace?.currency ? day() : mainCurrencySheet(app, () => day());
+    const day = () =>
+      monthDaySheet(app, () => {
+        app.closeSheet();
+        void load(app);
+      });
+    return app.workspace?.currency
+      ? day()
+      : mainCurrencySheet(app, () => day());
   }}>Set the day</button></p></div>`;
 
 // Your Home head's figure (build.md, Your Home head): what's still to hand over, what you're ahead by, or all handed over.
 // Ahead reads in plain ink, never red. Once you've left, what's left stays until you move or spend it.
-function homeFigure(h: Json): { amt: string; word: string } {
-  if (h.left) return { amt: money(h.balance, h), word: "left" };
-  if (h.balance > 0) return { amt: money(h.balance, h), word: "to hand over" };
-  if (h.balance < 0) return { amt: money(-h.balance, h), word: "more than your share" };
-  return { amt: "", word: "All handed over" };
+function homeFigure(h: Json): {amt: string; word: string} {
+  if (h.left) return {amt: money(h.balance, h), word: 'left'};
+  if (h.balance > 0) return {amt: money(h.balance, h), word: 'to hand over'};
+  if (h.balance < 0)
+    return {amt: money(-h.balance, h), word: 'more than your share'};
+  return {amt: '', word: 'All handed over'};
 }
-const yourPart = (h: Json) => (h.left ? leftWords(h) : h.part === null ? "Your share" : `Your ${pct(h.part)}`);
-const leftWords = (h: Json) => `You ${h.left.removed ? "were removed from" : "left"} ${h.name} on ${isoDay(h.left.at.slice(0, 10))}`;
+const yourPart = (h: Json) =>
+  h.left
+    ? leftWords(h)
+    : h.part === null
+      ? 'Your share'
+      : `Your ${pct(h.part)}`;
+const leftWords = (h: Json) =>
+  `You ${h.left.removed ? 'were removed from' : 'left'} ${h.name} on ${isoDay(h.left.at.slice(0, 10))}`;
 
 const homeRow = (h: Json) => {
   const x = homeFigure(h);
   return html`<a class="bhead" href="/budget/${h.id}"><span class="what">${h.name}</span>
-    <span class="amt">${x.amt}<small>${x.amt ? " " : ""}${x.word}</small></span>
+    <span class="amt">${x.amt}<small>${x.amt ? ' ' : ''}${x.word}</small></span>
     <span class="kind">${yourPart(h)}</span></a>`;
 };
 
 // A head's figure: left, saved or over, what it's of, and its bar (build.md, Months).
-function figure(h: Json): { amt: number; word: string; of: number; bar: number } {
+function figure(h: Json): {amt: number; word: string; of: number; bar: number} {
   const over = h.balance < 0;
-  if (h.kind === "monthly") return { amt: h.balance, word: over ? "over" : "left", of: h.amount, bar: over ? 100 : 100 * (1 - h.balance / h.amount) };
-  const of = h.kind === "target" ? (h.month?.target ?? h.target) : h.amount;
-  if (spentEarly(h)) return { amt: h.balance, word: over ? "over" : "left", of, bar: (100 * h.month.put) / of };
-  return { amt: h.balance, word: over ? "over" : "saved", of, bar: over ? 100 : (100 * h.balance) / of };
+  if (h.kind === 'monthly')
+    return {
+      amt: h.balance,
+      word: over ? 'over' : 'left',
+      of: h.amount,
+      bar: over ? 100 : 100 * (1 - h.balance / h.amount),
+    };
+  const of = h.kind === 'target' ? (h.month?.target ?? h.target) : h.amount;
+  if (spentEarly(h))
+    return {
+      amt: h.balance,
+      word: over ? 'over' : 'left',
+      of,
+      bar: (100 * h.month.put) / of,
+    };
+  return {
+    amt: h.balance,
+    word: over ? 'over' : 'saved',
+    of,
+    bar: over ? 100 : (100 * h.balance) / of,
+  };
 }
 
 // A laptop shows "left of ₹8,000.00" over the head's line; a phone "left" over "of ₹8,000.00".
@@ -218,13 +419,22 @@ const headRow = (h: Json, next: string) => {
   if (h.kind === HOME_KIND) return homeRow(h);
   const x = figure(h);
   const of = `of ${money(x.of, h)}`;
-  const phone = spentEarly(h) ? `${money(h.month.put, h)} ${of} put in` : h.month?.state === "waiting" ? `${of}. Waiting for a choice` : of;
-  const small = (x.word === "left" && spentEarly(h)) || (x.word === "over" && h.kind !== "monthly") ? x.word : html`${x.word}<span class="lap"> ${x.word === "over" ? money(x.of, h) : of}</span>`;
-  const gap = h.holding?.gap > 0 ? `${money(h.holding.gap, h)} not moved yet` : null; // agreed in part 5
-  return html`<a class="bhead" href="/budget/${h.id}"><span class="what">${h.name}${sticker(h.sticker, `head-${h.id}`, "tint")}</span>
-    <span class="amt ${x.amt < 0 ? "over" : ""}">${signed(x.amt, h)}<small>${small}</small></span>
+  const phone = spentEarly(h)
+    ? `${money(h.month.put, h)} ${of} put in`
+    : h.month?.state === 'waiting'
+      ? `${of}. Waiting for a choice`
+      : of;
+  const small =
+    (x.word === 'left' && spentEarly(h)) ||
+    (x.word === 'over' && h.kind !== 'monthly')
+      ? x.word
+      : html`${x.word}<span class="lap"> ${x.word === 'over' ? money(x.of, h) : of}</span>`;
+  const gap =
+    h.holding?.gap > 0 ? `${money(h.holding.gap, h)} not moved yet` : null; // agreed in part 5
+  return html`<a class="bhead" href="/budget/${h.id}"><span class="what">${h.name}${sticker(h.sticker, `head-${h.id}`, 'tint')}</span>
+    <span class="amt ${x.amt < 0 ? 'over' : ''}">${signed(x.amt, h)}<small>${small}</small></span>
     <span class="kind">${gap ?? html`<span class="lap">${headLine(h, next)}</span><span class="ph">${phone}</span>`}</span>
-    <span class="bar-m"><i class=${x.amt < 0 ? "full" : ""} style=${styleMap({ width: `${Math.max(0, Math.min(100, x.bar))}%` })}></i></span>
+    <span class="bar-m"><i class=${x.amt < 0 ? 'full' : ''} style=${styleMap({width: `${Math.max(0, Math.min(100, x.bar))}%`})}></i></span>
     ${x.amt < 0 ? html`<span class="stamp over">Over</span>` : nothing}</a>`;
 };
 
@@ -233,13 +443,23 @@ const headRow = (h: Json, next: string) => {
 export function headPage(app: App): TemplateResult {
   const b = budgetOf(app);
   if (!b) return html`${error(app.error)}`;
-  const id = app.path.split("/")[2];
-  const h = (b.heads as Json[]).find((x) => x.id === id);
-  if (!h) return html`<h1 class="title">Not in Budget</h1><p class="lede">This budget head isn't in ${wsName(app.workspace)} any more. <a class="link" href="/budget">Budget</a></p>`;
+  const id = app.path.split('/')[2];
+  const h = (b.heads as Json[]).find(x => x.id === id);
+  if (!h)
+    return html`<h1 class="title">Not in Budget</h1><p class="lede">This budget head isn't in ${wsName(app.workspace)} any more. <a class="link" href="/budget">Budget</a></p>`;
   const v = app.view;
   if (v.entriesFor !== `${id}:${app.generation}`) {
     v.entriesFor = `${id}:${app.generation}`;
-    void call("headEntries", app.current, id).then((rows: Json[]) => { v.entries = rows; app.requestUpdate(); }, (e: unknown) => { app.error = sentence(e); app.requestUpdate(); });
+    void call('headEntries', app.current, id).then(
+      (rows: Json[]) => {
+        v.entries = rows;
+        app.requestUpdate();
+      },
+      (e: unknown) => {
+        app.error = sentence(e);
+        app.requestUpdate();
+      }
+    );
   }
   const months = h.months as Json[];
   const day = b.monthDay ?? 1;
@@ -250,56 +470,90 @@ export function headPage(app: App): TemplateResult {
     byMonth.set(m, [...(byMonth.get(m) ?? []), e]);
   }
   if (h.kind === HOME_KIND) return homePage(app, h, v.entries ?? []);
-  const group = (b.groups as Json[]).find((g) => g.id === h.group);
-  const earner = may(app, "head");
+  const group = (b.groups as Json[]).find(g => g.id === h.group);
+  const earner = may(app, 'head');
   const x = figure(h);
-  const of = h.kind === "target" ? (h.month?.target ?? h.target) : h.amount;
-  const there = (n: number) => `${Math.max(0, Math.floor((100 * n) / of))}% there`;
-  const ahead = html`${h.stop && !h.stop.open ? html`<div class="notice ${h.stopped ? "quiet" : "info"}"><i></i><p>${stoppedWords(h)}.</p></div>` : nothing}
-    ${h.stop?.open ? html`<div class="notice"><i></i><p>It was to close from ${monthWord(h.stop.name)}, but had ${money(Math.abs(h.stop.left), h)} ${h.stop.left < 0 ? "over" : "left"} on its first day, so it stays open.</p></div>` : nothing}
-    ${(h.came as Json[]).map((x) => html`<p class="small-note">${x.started ? `${x.name} stopped from ${monthWord(x.fromName)}: ${money(x.n, h)} came in from it.`
-      : `${x.name} goes into it from ${monthWord(x.fromName)}, with what it has then.`} Its later spends count here.</p>`)}
-    ${h.planned && !h.stop ? html`<div class="notice info"><i></i><p>From ${monthWord(h.planned.name)}: ${planWords(h, h.planned)}. ${h.planned.reason}${h.planned.note ? `: ${h.planned.note}` : ""}.</p></div>` : nothing}
-    ${h.answeredIn ? html`<div class="notice quiet"><i></i><p>Answered in ${h.answeredIn.reason}, from ${monthWord(h.answeredIn.name)}.</p>${may(app, "draft") ? html`<a class="link" href="/budget/drafts/${h.answeredIn.draft}">Open</a>` : nothing}</div>` : nothing}`;
+  const of = h.kind === 'target' ? (h.month?.target ?? h.target) : h.amount;
+  const there = (n: number) =>
+    `${Math.max(0, Math.floor((100 * n) / of))}% there`;
+  const ahead = html`${h.stop && !h.stop.open ? html`<div class="notice ${h.stopped ? 'quiet' : 'info'}"><i></i><p>${stoppedWords(h)}.</p></div>` : nothing}
+    ${h.stop?.open ? html`<div class="notice"><i></i><p>It was to close from ${monthWord(h.stop.name)}, but had ${money(Math.abs(h.stop.left), h)} ${h.stop.left < 0 ? 'over' : 'left'} on its first day, so it stays open.</p></div>` : nothing}
+    ${(h.came as Json[]).map(
+      x =>
+        html`<p class="small-note">${
+          x.started
+            ? `${x.name} stopped from ${monthWord(x.fromName)}: ${money(x.n, h)} came in from it.`
+            : `${x.name} goes into it from ${monthWord(x.fromName)}, with what it has then.`
+        } Its later spends count here.</p>`
+    )}
+    ${h.planned && !h.stop ? html`<div class="notice info"><i></i><p>From ${monthWord(h.planned.name)}: ${planWords(h, h.planned)}. ${h.planned.reason}${h.planned.note ? `: ${h.planned.note}` : ''}.</p></div>` : nothing}
+    ${h.answeredIn ? html`<div class="notice quiet"><i></i><p>Answered in ${h.answeredIn.reason}, from ${monthWord(h.answeredIn.name)}.</p>${may(app, 'draft') ? html`<a class="link" href="/budget/drafts/${h.answeredIn.draft}">Open</a>` : nothing}</div>` : nothing}`;
   const top = html`<a class="back" href="/budget"><ib-icon name="back"></ib-icon>Budget</a><h1 class="title">${h.name}</h1>
-    <p class="lede">${group?.name ?? "No group"}. ${headLede(h)} <a class="link" href="/history/head/${h.id}">History</a></p>
-    <p class="big-amt ${x.amt < 0 ? "over" : ""}">${signed(x.amt, h)} <span class="big-sub">${x.amt < 0 ? "over" : isLongTerm(h) && !spentEarly(h) ? "saved" : "left"}</span></p>
-    ${!isLongTerm(h) || x.amt < 0 ? nothing : spentEarly(h) ? html`<p class="help">${money(h.month.put, h)} of ${money(of, h)} put in, ${there(h.month.put)}.</p>`
-      : html`<p class="help">Of ${money(of, h)}, ${there(h.balance)}.</p>`}${ahead}`;
-  const lines = (m: Json, i: number) => html`<p class="sub-h">${monthWord(m.name)}</p><div class="group">
-      ${i ? html`<div class="kv"><span>Carried over from ${monthWord(months[i - 1].name)}</span><span class="amt ${m.carried < 0 ? "over" : ""}">${signed(m.carried, h)}</span></div>` : nothing}
+    <p class="lede">${group?.name ?? 'No group'}. ${headLede(h)} <a class="link" href="/history/head/${h.id}">History</a></p>
+    <p class="big-amt ${x.amt < 0 ? 'over' : ''}">${signed(x.amt, h)} <span class="big-sub">${x.amt < 0 ? 'over' : isLongTerm(h) && !spentEarly(h) ? 'saved' : 'left'}</span></p>
+    ${
+      !isLongTerm(h) || x.amt < 0
+        ? nothing
+        : spentEarly(h)
+          ? html`<p class="help">${money(h.month.put, h)} of ${money(of, h)} put in, ${there(h.month.put)}.</p>`
+          : html`<p class="help">Of ${money(of, h)}, ${there(h.balance)}.</p>`
+    }${ahead}`;
+  const lines = (
+    m: Json,
+    i: number
+  ) => html`<p class="sub-h">${monthWord(m.name)}</p><div class="group">
+      ${i ? html`<div class="kv"><span>Carried over from ${monthWord(months[i - 1].name)}</span><span class="amt ${m.carried < 0 ? 'over' : ''}">${signed(m.carried, h)}</span></div>` : nothing}
       <div class="kv"><span>Given for ${monthWord(m.name)}</span><span class="amt">${money(m.given, h)}</span></div>
       ${sums(m)}</div>
     ${days(byMonth.get(m.start) ?? [])}`;
-  const sums = (m: Json) => html`${m.movedIn ? html`<div class="kv"><span>Moved in</span><span class="amt">${money(m.movedIn, h)}</span></div>` : nothing}
+  const sums = (
+    m: Json
+  ) => html`${m.movedIn ? html`<div class="kv"><span>Moved in</span><span class="amt">${money(m.movedIn, h)}</span></div>` : nothing}
     ${m.movedOut ? html`<div class="kv"><span>Moved out</span><span class="amt">${money(m.movedOut, h)}</span></div>` : nothing}
     <div class="kv"><span>Spent</span><span class="amt">${money(m.spent, h)}</span></div>
     ${m.refunded ? html`<div class="kv"><span>Refunded</span><span class="amt in">+${money(m.refunded, h)}</span></div>` : nothing}`;
   const days = (list: Json[]) => {
     const d = new Map<string, Json[]>();
     for (const e of list) d.set(e.date, [...(d.get(e.date) ?? []), e]);
-    return [...d].map(([date, es]) => html`<p class="day">${isoDay(date)}</p><div class="list">${es.map((e) => headEntryRow(app, h, e))}</div>`);
+    return [...d].map(
+      ([date, es]) =>
+        html`<p class="day">${isoDay(date)}</p><div class="list">${es.map(e => headEntryRow(app, h, e))}</div>`
+    );
   };
   // A yearly head's year: twelve months from its first month, as far as it's gone.
-  const now = months.findIndex((m) => m.start === h.month.start);
-  const year = h.kind === "yearly" ? months.slice(now - (now % 12), now + 1) : [];
+  const now = months.findIndex(m => m.start === h.month.start);
+  const year =
+    h.kind === 'yearly' ? months.slice(now - (now % 12), now + 1) : [];
   const total = (k: string) => year.reduce((n, m) => n + m[k], 0);
-  const yearView = year.length ? html`<p class="sub-h">${monthWord(year[0].name)} to ${monthWord(addMonths(year[0].name, 11))}</p>
-    <div class="group"><div class="kv"><span>Given</span><span class="amt">${money(total("given"), h)}</span></div>
-      ${sums({ movedIn: total("movedIn"), movedOut: total("movedOut"), spent: total("spent"), refunded: total("refunded") })}</div>` : nothing;
+  const yearView = year.length
+    ? html`<p class="sub-h">${monthWord(year[0].name)} to ${monthWord(addMonths(year[0].name, 11))}</p>
+    <div class="group"><div class="kv"><span>Given</span><span class="amt">${money(total('given'), h)}</span></div>
+      ${sums({movedIn: total('movedIn'), movedOut: total('movedOut'), spent: total('spent'), refunded: total('refunded')})}</div>`
+    : nothing;
   const list = [...months.entries()].reverse().map(([i, m]) => lines(m, i));
   if (!h.used) {
     return html`${top}${heldIn(app, h)}${list}<p class="help">Nothing recorded against it yet, so it can still be changed or deleted.</p>
-      ${earner ? html`<p class="foot-links"><button class="link" @click=${() => void headSheet(app, h)}>Edit budget head</button>
-        <button class="link danger" @click=${() => deleteHeadSheet(app, h)}>Delete budget head</button></p>` : nothing}${error(app.error)}`;
+      ${
+        earner
+          ? html`<p class="foot-links"><button class="link" @click=${() => void headSheet(app, h)}>Edit budget head</button>
+        <button class="link danger" @click=${() => deleteHeadSheet(app, h)}>Delete budget head</button></p>`
+          : nothing
+      }${error(app.error)}`;
   }
   return html`${top}
-    ${may(app, "move") ? html`<p class="row-l"><button class="pill quiet" @click=${() => void moveSheet(app, undefined, h.id)}>Move money</button></p>` : nothing}
-    ${earner ? html`<p class="foot-links"><button class="link" @click=${() => renameSheet(app, h)}>Rename</button>
-      <button class="link" @click=${() => groupPicker(app, b, h.group, (g) => app.run(async () => {
-      await call("editHead", app.current, h.id, { group: g });
-      app.closeSheet();
-    }))}>Change group</button>${may(app, "draft") && b.month ? html` <button class="link" @click=${() => planNext(app, b, h.id)}>Change its amount in a draft</button>` : nothing}</p>` : nothing}
+    ${may(app, 'move') ? html`<p class="row-l"><button class="pill quiet" @click=${() => void moveSheet(app, undefined, h.id)}>Move money</button></p>` : nothing}
+    ${
+      earner
+        ? html`<p class="foot-links"><button class="link" @click=${() => renameSheet(app, h)}>Rename</button>
+      <button class="link" @click=${() =>
+        groupPicker(app, b, h.group, g =>
+          app.run(async () => {
+            await call('editHead', app.current, h.id, {group: g});
+            app.closeSheet();
+          })
+        )}>Change group</button>${may(app, 'draft') && b.month ? html` <button class="link" @click=${() => planNext(app, b, h.id)}>Change its amount in a draft</button>` : nothing}</p>`
+        : nothing
+    }
     ${heldIn(app, h)}${yearView}${list}${error(app.error)}`;
 }
 
@@ -307,159 +561,282 @@ export function headPage(app: App): TemplateResult {
 function stoppedWords(h: Json): string {
   const s = h.stop;
   const when = monthWord(s.name);
-  const n = (x: Json) => (s.started ? `: ${money(x.n, h)}` : "");
-  if (s.how === "close") return h.stopped ? `Closed from ${when}` : `Closes from ${when}`;
-  const to = (s.into as Json[]).map((x) => `${x.name ?? "a head"}${n(x)}`).join(", ");
-  return `${h.stopped ? (s.how === "merge" ? "Merged" : "Split") : s.how === "merge" ? "Merges" : "Splits"} into ${to} from ${when}`;
+  const n = (x: Json) => (s.started ? `: ${money(x.n, h)}` : '');
+  if (s.how === 'close')
+    return h.stopped ? `Closed from ${when}` : `Closes from ${when}`;
+  const to = (s.into as Json[])
+    .map(x => `${x.name ?? 'a head'}${n(x)}`)
+    .join(', ');
+  return `${h.stopped ? (s.how === 'merge' ? 'Merged' : 'Split') : s.how === 'merge' ? 'Merges' : 'Splits'} into ${to} from ${when}`;
 }
 
 // A used head's name changes at once, by any earner (17a; 4a in the checklist).
 function renameSheet(app: App, h: Json): void {
-  const v = { name: h.name as string };
+  const v = {name: h.name as string};
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
-      if (!v.name.trim()) throw new Error("Give it a name");
-      await call("editHead", app.current, h.id, { name: v.name.trim() });
+      if (!v.name.trim()) throw new Error('Give it a name');
+      await call('editHead', app.current, h.id, {name: v.name.trim()});
       app.closeSheet();
     });
   };
-  app.openSheet(() => html`<h2 class="title small">Rename ${h.name}</h2>
+  app.openSheet(
+    () => html`<h2 class="title small">Rename ${h.name}</h2>
     <form @submit=${save} novalidate><div class="group"><label class="field"><span>Name</span><input maxlength=${NAME_MAX} .value=${v.name} autofocus
-      @input=${(e: Event) => { v.name = (e.target as HTMLInputElement).value; }}></label></div>
+      @input=${(e: Event) => {
+        v.name = (e.target as HTMLInputElement).value;
+      }}></label></div>
       <p class="help">Its entries and months keep it, under its new name.</p>${error(app.error)}
-      <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div></form>`);
+      <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div></form>`
+  );
 }
 
 // Your Home head's page: your share of each of the household's heads this month, and what you've handed over. It stays
 // after you leave, with its history, and can't be deleted (6d).
 function homePage(app: App, h: Json, entries: Json[]): TemplateResult {
   const x = homeFigure(h);
-  const now = (h.months as Json[]).find((m) => m.start === h.month.start) ?? h.month;
-  const handed = entries.filter((e) => e.date >= now.start);
+  const now =
+    (h.months as Json[]).find(m => m.start === h.month.start) ?? h.month;
+  const handed = entries.filter(e => e.date >= now.start);
   const share = h.share?.month === now.start ? h.share : null;
   return html`<a class="back" href="/budget"><ib-icon name="back"></ib-icon>Budget</a><h1 class="title">${h.name}</h1>
     <p class="lede">${h.left ? `${leftWords(h)}. It gets no more shares.` : `${yourPart(h)} of ${h.name}'s budget heads`}</p>
     <p class="big-amt">${x.amt} <span class="big-sub">${x.word}</span></p>
-    ${h.left && may(app, "move") ? html`<p class="row-l"><button class="pill quiet" @click=${() => void moveSheet(app, undefined, h.id)}>Move money</button></p>` : nothing}
-    ${share ? html`<p class="sub-h">Your share this month</p><div class="group">
-      ${(share.heads as Json[]).map((s) => html`<div class="kv"><span>${s.name}</span><span class="amt">${money(s.amount, h)}</span></div>`)}
-      <div class="kv"><span class="total">All of it</span><span class="amt total">${money(share.amount, h)}</span></div></div>` : nothing}
-    ${handed.length ? html`<p class="sub-h">Handed over</p><div class="list">${handed.map((e) => html`<div class="entry"><span class="ico neutral"><ib-icon name=${e.kind === "spend" ? "cart" : "swap"}></ib-icon></span>
-      <span><span class="what">${copyTitle({ ...e, moved: e.moved })}</span><span class="meta">${e.moved < 0 ? "From" : "Into"} ${e.accountName ?? "an account"}, ${isoDay(e.date)}</span></span>
-      <span class="amt ${e.moved > 0 ? "in" : ""}">${e.moved > 0 ? "+" : ""}${money(Math.abs(e.moved), h)}</span></div>`)}</div>` : nothing}
+    ${h.left && may(app, 'move') ? html`<p class="row-l"><button class="pill quiet" @click=${() => void moveSheet(app, undefined, h.id)}>Move money</button></p>` : nothing}
+    ${
+      share
+        ? html`<p class="sub-h">Your share this month</p><div class="group">
+      ${(share.heads as Json[]).map(s => html`<div class="kv"><span>${s.name}</span><span class="amt">${money(s.amount, h)}</span></div>`)}
+      <div class="kv"><span class="total">All of it</span><span class="amt total">${money(share.amount, h)}</span></div></div>`
+        : nothing
+    }
+    ${
+      handed.length
+        ? html`<p class="sub-h">Handed over</p><div class="list">${handed.map(
+            e => html`<div class="entry"><span class="ico neutral"><ib-icon name=${e.kind === 'spend' ? 'cart' : 'swap'}></ib-icon></span>
+      <span><span class="what">${copyTitle({...e, moved: e.moved})}</span><span class="meta">${e.moved < 0 ? 'From' : 'Into'} ${e.accountName ?? 'an account'}, ${isoDay(e.date)}</span></span>
+      <span class="amt ${e.moved > 0 ? 'in' : ''}">${e.moved > 0 ? '+' : ''}${money(Math.abs(e.moved), h)}</span></div>`
+          )}</div>`
+        : nothing
+    }
     ${error(app.error)}`;
 }
 
-
 export function headEntryRow(app: App, h: Json, e: Json): TemplateResult {
   const into = e.moved > 0;
-  const was = e.wasHead ? ` (was ${e.wasHead})` : ""; // a head that stopped into this one (3a, PR 2)
-  const [icon, title, meta] = e.type === "spend" ? ["cart", `${e.note || "Spend"}${was}`, `From ${e.accountName ?? "an account"}`]
-    : e.type === "refund" ? ["in", "Refund", `Into ${e.accountName ?? "an account"}${e.note ? `. ${e.note}` : ""}`]
-    : e.type === "emi" ? ["loan", `EMI, ${e.loanName ?? "a loan"}`, `From ${e.accountName ?? "an account"}${e.note ? `. ${e.note}` : ""}`]
-    : ["swap", into ? `From ${e.fromName ?? NOT_GIVEN}` : `To ${e.toName ?? NOT_GIVEN}`, e.note || (into ? "Moved in" : "Moved out")];
-  const open = () => (e.type === "move" ? void moveSheet(app, e) : e.type === "emi" ? void emiSheet(app, e.loan, { e }) : void spendSheet(app, e.type, e));
-  const opens = e.type === "move" || may(app, e.type, "update");
+  const was = e.wasHead ? ` (was ${e.wasHead})` : ''; // a head that stopped into this one (3a, PR 2)
+  const [icon, title, meta] =
+    e.type === 'spend'
+      ? [
+          'cart',
+          `${e.note || 'Spend'}${was}`,
+          `From ${e.accountName ?? 'an account'}`,
+        ]
+      : e.type === 'refund'
+        ? [
+            'in',
+            'Refund',
+            `Into ${e.accountName ?? 'an account'}${e.note ? `. ${e.note}` : ''}`,
+          ]
+        : e.type === 'emi'
+          ? [
+              'loan',
+              `EMI, ${e.loanName ?? 'a loan'}`,
+              `From ${e.accountName ?? 'an account'}${e.note ? `. ${e.note}` : ''}`,
+            ]
+          : [
+              'swap',
+              into
+                ? `From ${e.fromName ?? NOT_GIVEN}`
+                : `To ${e.toName ?? NOT_GIVEN}`,
+              e.note || (into ? 'Moved in' : 'Moved out'),
+            ];
+  const open = () =>
+    e.type === 'move'
+      ? void moveSheet(app, e)
+      : e.type === 'emi'
+        ? void emiSheet(app, e.loan, {e})
+        : void spendSheet(app, e.type, e);
+  const opens = e.type === 'move' || may(app, e.type, 'update');
   const inner = html`<span class="ico neutral"><ib-icon name=${icon}></ib-icon></span><span><span class="what">${title}</span>
-    <span class="meta">${e.unsent ? `${meta}. Not sent yet` : meta}</span></span><span class="amt ${into ? "in" : ""}">${into ? "+" : ""}${money(Math.abs(e.moved), h)}</span>`;
-  return opens ? html`<button class="entry" @click=${open}>${inner}</button>` : html`<div class="entry">${inner}</div>`;
+    <span class="meta">${e.unsent ? `${meta}. Not sent yet` : meta}</span></span><span class="amt ${into ? 'in' : ''}">${into ? '+' : ''}${money(Math.abs(e.moved), h)}</span>`;
+  return opens
+    ? html`<button class="entry" @click=${open}>${inner}</button>`
+    : html`<div class="entry">${inner}</div>`;
 }
 
 // --- adding a budget head: the month's day first, then Home's ratio, each once (build.md, Months and Home's ratio) ---
 
 // main: the main currency, asked first when there's none yet, since a head in another one also says what it is in it.
-export async function startHead(app: App, main = app.workspace?.currency as string | undefined): Promise<void> {
-  const b = await call("budget", app.current, localDay()).catch((e: unknown) => { app.error = sentence(e); app.requestUpdate(); return null; });
+export async function startHead(
+  app: App,
+  main = app.workspace?.currency as string | undefined
+): Promise<void> {
+  const b = await call('budget', app.current, localDay()).catch(
+    (e: unknown) => {
+      app.error = sentence(e);
+      app.requestUpdate();
+      return null;
+    }
+  );
   if (!b) return;
-  if (!main) return mainCurrencySheet(app, (c) => void startHead(app, c));
-  if (b.monthDay === null) return monthDaySheet(app, () => void startHead(app, main));
-  if (household(app) && !b.ratio.length) return void ratioSheet(app, () => void startHead(app, main));
+  if (!main) return mainCurrencySheet(app, c => void startHead(app, c));
+  if (b.monthDay === null)
+    return monthDaySheet(app, () => void startHead(app, main));
+  if (household(app) && !b.ratio.length)
+    return void ratioSheet(app, () => void startHead(app, main));
   return void headSheet(app, undefined, main);
 }
 
 // Another earner may have set it a moment ago: that's done, then.
 const unlessSet = (e: unknown) => {
-  if ((e as { code?: string }).code !== "already_set") throw e;
+  if ((e as {code?: string}).code !== 'already_set') throw e;
 };
 
 function monthDaySheet(app: App, then: () => void): void {
-  const v = { day: 1, other: false };
-  const title = household(app) ? `When does ${wsName(app.workspace)}'s month start?` : "When does your month start?";
-  const without = (d: number) => (d === 31 ? "30 April, and 28 or 29 February" : d === 30 ? "28 or 29 February" : "28 February");
-  const confirm = () => app.openSheet(() => html`<h2 class="title small">Start ${whose(app)} month on the ${ordinal(v.day)}?</h2>
+  const v = {day: 1, other: false};
+  const title = household(app)
+    ? `When does ${wsName(app.workspace)}'s month start?`
+    : 'When does your month start?';
+  const without = (d: number) =>
+    d === 31
+      ? '30 April, and 28 or 29 February'
+      : d === 30
+        ? '28 or 29 February'
+        : '28 February';
+  const confirm = () =>
+    app.openSheet(
+      () => html`<h2 class="title small">Start ${whose(app)} month on the ${ordinal(v.day)}?</h2>
     <p>Every budget head gets its money on the ${ordinal(v.day)}. An earner can change it later, from a month that hasn't started, in the Budget's More.</p>
-    ${offline(app, "This needs")}${error(app.error)}
+    ${offline(app, 'This needs')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
-      <button class="pill" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
-        await call("setMonthDay", app.current, v.day).catch(unlessSet);
-        then();
-      })}>Start on the ${ordinal(v.day)}</button></div>`);
+      <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
+        app.run(async () => {
+          await call('setMonthDay', app.current, v.day).catch(unlessSet);
+          then();
+        })}>Start on the ${ordinal(v.day)}</button></div>`
+    );
   const form = (): TemplateResult => html`<h2 class="title small">${title}</h2>
     <p class="help">Usually the day the salary lands. Each budget head gets its money on that day every month.</p>
-    <div class="chips" role="radiogroup" aria-label="Day">${[1, 5, 10, 25].map((d) => html`<label><input type="radio" name="month-day" .checked=${!v.other && v.day === d}
-      @change=${() => { Object.assign(v, { day: d, other: false }); app.requestUpdate(); }}><span>${ordinal(d)}</span></label>`)}
-      <label><input type="radio" name="month-day" .checked=${v.other} @change=${() => { v.other = true; app.requestUpdate(); }}><span>Another day</span></label></div>
-    ${v.other ? html`<div class="group"><label class="field"><span>Day</span><input type="number" min="1" max="31" inputmode="numeric" .value=${String(v.day)}
-      @input=${(e: Event) => { v.day = Math.min(31, Math.max(1, Number((e.target as HTMLInputElement).value) || 1)); app.requestUpdate(); }}></label></div>
-      ${v.day > 28 ? html`<p class="help">In months without a ${ordinal(v.day)}, it starts on the last day: ${without(v.day)}.</p>` : nothing}` : nothing}
+    <div class="chips" role="radiogroup" aria-label="Day">${[1, 5, 10, 25].map(
+      d => html`<label><input type="radio" name="month-day" .checked=${!v.other && v.day === d}
+      @change=${() => {
+        Object.assign(v, {day: d, other: false});
+        app.requestUpdate();
+      }}><span>${ordinal(d)}</span></label>`
+    )}
+      <label><input type="radio" name="month-day" .checked=${v.other} @change=${() => {
+        v.other = true;
+        app.requestUpdate();
+      }}><span>Another day</span></label></div>
+    ${
+      v.other
+        ? html`<div class="group"><label class="field"><span>Day</span><input type="number" min="1" max="31" inputmode="numeric" .value=${String(v.day)}
+      @input=${(e: Event) => {
+        v.day = Math.min(
+          31,
+          Math.max(1, Number((e.target as HTMLInputElement).value) || 1)
+        );
+        app.requestUpdate();
+      }}></label></div>
+      ${v.day > 28 ? html`<p class="help">In months without a ${ordinal(v.day)}, it starts on the last day: ${without(v.day)}.</p>` : nothing}`
+        : nothing
+    }
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" @click=${confirm}>Start on the ${ordinal(v.day)}</button></div>`;
   app.openSheet(form);
 }
 
 // Members' parts as percentages, typed; null when they don't add up to 100%.
 const parts = (pcts: Json): Json[] | null => {
-  const out = Object.entries(pcts).map(([member, p]) => ({ member, part: parseAmount(String(p), 2) ?? -1 }));
-  return out.every((s) => s.part > 0) && out.reduce((sum, s) => sum + s.part, 0) === SHARES ? out : null;
+  const out = Object.entries(pcts).map(([member, p]) => ({
+    member,
+    part: parseAmount(String(p), 2) ?? -1,
+  }));
+  return out.every(s => s.part > 0) &&
+    out.reduce((sum, s) => sum + s.part, 0) === SHARES
+    ? out
+    : null;
 };
-const pct = (part: number) => `${(part / 100).toLocaleString("en-GB", { maximumFractionDigits: 2 })}%`;
+const pct = (part: number) =>
+  `${(part / 100).toLocaleString('en-GB', {maximumFractionDigits: 2})}%`;
 
-const membersOf = (app: App): Promise<Json[]> => call("members", app.current); // members() lists current members only
+const membersOf = (app: App): Promise<Json[]> => call('members', app.current); // members() lists current members only
 
 async function ratioSheet(app: App, then: () => void): Promise<void> {
   const members = await membersOf(app).catch(() => [] as Json[]);
   const even = Math.floor(SHARES / Math.max(1, members.length));
-  const v: Json = { pcts: Object.fromEntries(members.map((m, i) => [m.userId, String((i === 0 ? SHARES - even * (members.length - 1) : even) / 100)])) };
-  const label = (m: Json) => (m.me ? "You" : m.name ?? "A member");
+  const v: Json = {
+    pcts: Object.fromEntries(
+      members.map((m, i) => [
+        m.userId,
+        String((i === 0 ? SHARES - even * (members.length - 1) : even) / 100),
+      ])
+    ),
+  };
+  const label = (m: Json) => (m.me ? 'You' : (m.name ?? 'A member'));
   const home = wsName(app.workspace);
-  const form = (): TemplateResult => html`<h2 class="title small">How ${home} shares its budget heads</h2>
-    <div class="group">${members.map((m) => html`<label class="field"><span>${label(m)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[m.userId]}
-      @input=${(e: Event) => { v.pcts[m.userId] = (e.target as HTMLInputElement).value; }}><span class="dim">%</span></span></label>`)}</div>
+  const form =
+    (): TemplateResult => html`<h2 class="title small">How ${home} shares its budget heads</h2>
+    <div class="group">${members.map(
+      m => html`<label class="field"><span>${label(m)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[m.userId]}
+      @input=${(e: Event) => {
+        v.pcts[m.userId] = (e.target as HTMLInputElement).value;
+      }}><span class="dim">%</span></span></label>`
+    )}</div>
     <p class="help">Adds up to 100%. Each head can have its own when it's added.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" @click=${() => {
       if (!parts(v.pcts)) {
-        app.error = "Shares need to add up to 100%";
+        app.error = 'Shares need to add up to 100%';
         return app.requestUpdate();
       }
       app.openSheet(confirm);
     }}>Save the ratio</button></div>`;
   const confirm = (): TemplateResult => {
     const shares = parts(v.pcts)!;
-    const said = shares.map((s) => `${label(members.find((m) => m.userId === s.member)!)} ${pct(s.part)}`).join(", ");
+    const said = shares
+      .map(
+        s =>
+          `${label(members.find(m => m.userId === s.member)!)} ${pct(s.part)}`
+      )
+      .join(', ');
     return html`<h2 class="title small">Save this ratio?</h2><p>${said}. Changes after this go through a draft.</p>
-      ${offline(app, "This needs")}${error(app.error)}
+      ${offline(app, 'This needs')}${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
-        <button class="pill" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
-          await call("setRatio", app.current, localDay(), shares).catch(unlessSet);
-          then();
-        })}>Save the ratio</button></div>`;
+        <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
+          app.run(async () => {
+            await call('setRatio', app.current, localDay(), shares).catch(
+              unlessSet
+            );
+            then();
+          })}>Save the ratio</button></div>`;
   };
   app.openSheet(form);
 }
 
 // --- income (build.md, Income): your own books only; Home's check comes with its members' shares ---------------------------
 
-function incomeCheck(app: App, b: Json, earner: boolean): TemplateResult | typeof nothing {
+function incomeCheck(
+  app: App,
+  b: Json,
+  earner: boolean
+): TemplateResult | typeof nothing {
   const i = b.income;
-  if (!i) return earner ? html`<div class="panel sum"><p>Set your expected income to check your budget heads against it.</p>
-    <p class="row-l"><button class="pill" @click=${() => expectedSheet(app, b)}>Set expected income</button></p></div>` : nothing;
-  const [c, m] = [{ currency: i.currency, minor: minorUnits(i.currency) }, i.month];
+  if (!i)
+    return earner
+      ? html`<div class="panel sum"><p>Set your expected income to check your budget heads against it.</p>
+    <p class="row-l"><button class="pill" @click=${() => expectedSheet(app, b)}>Set expected income</button></p></div>`
+      : nothing;
+  const [c, m] = [
+    {currency: i.currency, minor: minorUnits(i.currency)},
+    i.month,
+  ];
   const left = m.expected - m.given;
   return html`<div class="panel sum">${left < 0 ? html`<p class="ok-line over">Budget heads get ${money(-left, c)} more than you expect</p>` : html`<p class="ok-line">Your income adds up</p>`}
     <div class="eq"><span>Expected income</span><span class="amt">${money(m.expected, c)}</span><span>Given to budget heads</span><span class="amt">${money(m.given, c)}</span>
-      <span class="total">Leftover</span><span class="amt total ${left < 0 ? "over" : ""}">${signed(left, c)}</span></div>
-    <p class="help">${m.days.length ? `Came in so far: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : "Nothing has come in yet this month."}</p></div>`;
+      <span class="total">Leftover</span><span class="amt total ${left < 0 ? 'over' : ''}">${signed(left, c)}</span></div>
+    <p class="help">${m.days.length ? `Came in so far: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : 'Nothing has come in yet this month.'}</p></div>`;
 }
 
 // Home's checks (7c, 12, 13): its own income check, with members' shares as expected and what they handed over as came
@@ -467,39 +844,74 @@ function incomeCheck(app: App, b: Json, earner: boolean): TemplateResult | typeo
 function homeCheck(app: App, b: Json): TemplateResult {
   const i = b.income;
   const home = wsName(app.workspace);
-  const c = { currency: i?.currency ?? app.workspace?.currency, minor: minorUnits(i?.currency ?? app.workspace?.currency ?? "INR") };
+  const c = {
+    currency: i?.currency ?? app.workspace?.currency,
+    minor: minorUnits(i?.currency ?? app.workspace?.currency ?? 'INR'),
+  };
   const members = b.home.month.members as Json[];
   const total = members.reduce((n, x) => n + x.share, 0);
-  const who = (x: Json) => (x.me ? "You" : x.name ?? "A member");
-  const part = (x: Json) => (total ? `${pct(Math.round((SHARES * x.share) / total))}, ` : "");
-  const line = (x: Json) => (x.carried ? `${part(x)}${money(x.share, c)} this month, ${money(Math.abs(x.carried), c)} ${x.carried > 0 ? "from before" : "ahead from before"}` : `${part(x)}of ${money(x.share, c)}`);
-  const said = members.filter((x) => x.toGo).map((x) => x.toGo > 0 ? (x.me ? `You have ${money(x.toGo, c)} to go.` : `${who(x)} has ${money(x.toGo, c)} to go.`)
-    : x.me ? `You're ${money(-x.toGo, c)} ahead.` : `${who(x)} is ${money(-x.toGo, c)} ahead.`);
+  const who = (x: Json) => (x.me ? 'You' : (x.name ?? 'A member'));
+  const part = (x: Json) =>
+    total ? `${pct(Math.round((SHARES * x.share) / total))}, ` : '';
+  const line = (x: Json) =>
+    x.carried
+      ? `${part(x)}${money(x.share, c)} this month, ${money(Math.abs(x.carried), c)} ${x.carried > 0 ? 'from before' : 'ahead from before'}`
+      : `${part(x)}of ${money(x.share, c)}`;
+  const said = members
+    .filter(x => x.toGo)
+    .map(x =>
+      x.toGo > 0
+        ? x.me
+          ? `You have ${money(x.toGo, c)} to go.`
+          : `${who(x)} has ${money(x.toGo, c)} to go.`
+        : x.me
+          ? `You're ${money(-x.toGo, c)} ahead.`
+          : `${who(x)} is ${money(-x.toGo, c)} ahead.`
+    );
   const m = i?.month;
   const left = m ? m.expected - m.given : 0;
-  return html`${m ? html`<div class="panel sum">${left < 0 ? html`<p class="ok-line over">Budget heads get ${money(-left, c)} more than members' shares</p>` : html`<p class="ok-line">${home}'s income adds up</p>`}
+  return html`${
+    m
+      ? html`<div class="panel sum">${left < 0 ? html`<p class="ok-line over">Budget heads get ${money(-left, c)} more than members' shares</p>` : html`<p class="ok-line">${home}'s income adds up</p>`}
       <div class="eq"><span>Expected from members</span><span class="amt">${money(m.expected, c)}</span><span>Given to budget heads</span><span class="amt">${money(m.given, c)}</span>
-        <span class="total">Leftover</span><span class="amt total ${left < 0 ? "over" : ""}">${signed(left, c)}</span></div>
-      <p class="help">${m.days.length ? `Came in so far: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : "Nothing has come in yet this month."}</p></div>` : nothing}
-    ${members.length ? html`<p class="sub-h">Handed to ${home} this month</p><div class="group">${members.map((x) => html`<div class="kv member"><span>${who(x)}${x.left ? ` (left ${home})` : ""}
-        <span class="meta">${line(x)}</span></span><span class="amt">${money(x.handed, c)}</span></div>`)}</div>
-      <p class="help">${said.length ? said.join(" ") : "Everyone's handed over their share."}</p>` : nothing}`;
+        <span class="total">Leftover</span><span class="amt total ${left < 0 ? 'over' : ''}">${signed(left, c)}</span></div>
+      <p class="help">${m.days.length ? `Came in so far: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : 'Nothing has come in yet this month.'}</p></div>`
+      : nothing
+  }
+    ${
+      members.length
+        ? html`<p class="sub-h">Handed to ${home} this month</p><div class="group">${members.map(
+            x => html`<div class="kv member"><span>${who(x)}${x.left ? ` (left ${home})` : ''}
+        <span class="meta">${line(x)}</span></span><span class="amt">${money(x.handed, c)}</span></div>`
+          )}</div>
+      <p class="help">${said.length ? said.join(' ') : "Everyone's handed over their share."}</p>`
+        : nothing
+    }`;
 }
 
 // Set once, with a confirm, from this month. main: the main currency, when it was set a moment ago.
-function expectedSheet(app: App, b: Json, main = app.workspace?.currency as string | undefined): void {
-  if (!main) return mainCurrencySheet(app, (c) => expectedSheet(app, b, c));
-  const c = { currency: main, minor: minorUnits(main) };
-  const v = { amount: "" };
+function expectedSheet(
+  app: App,
+  b: Json,
+  main = app.workspace?.currency as string | undefined
+): void {
+  if (!main) return mainCurrencySheet(app, c => expectedSheet(app, b, c));
+  const c = {currency: main, minor: minorUnits(main)};
+  const v = {amount: ''};
   const name = monthWord(b.month.name);
-  const confirm = (units: number): TemplateResult => html`<h2 class="title small">Expect ${money(units, c)} each month?</h2>
+  const confirm = (
+    units: number
+  ): TemplateResult => html`<h2 class="title small">Expect ${money(units, c)} each month?</h2>
     <p>Your income check uses it from ${name}. Changes after this go through a draft.</p>
-    ${offline(app, "This needs")}${error(app.error)}
+    ${offline(app, 'This needs')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
-      <button class="pill" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
-        await call("setExpected", app.current, b.month.start, units).catch(unlessSet);
-        app.closeSheet();
-      })}>Save expected income</button></div>`;
+      <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
+        app.run(async () => {
+          await call('setExpected', app.current, b.month.start, units).catch(
+            unlessSet
+          );
+          app.closeSheet();
+        })}>Save expected income</button></div>`;
   const next = (ev: SubmitEvent) => {
     ev.preventDefault();
     const units = parseAmount(v.amount, c.minor);
@@ -507,10 +919,13 @@ function expectedSheet(app: App, b: Json, main = app.workspace?.currency as stri
     app.error = `Type the amount as a number, like ${typedAmount(12000000, c)}`;
     app.requestUpdate();
   };
-  const form = (): TemplateResult => html`<h2 class="title small">Your expected income</h2>
+  const form =
+    (): TemplateResult => html`<h2 class="title small">Your expected income</h2>
     <form @submit=${next} novalidate>
       <label class="amount-field"><span class="cur">${currencySymbol(main)}</span><input class="amt-big" inputmode="decimal" aria-label="Expected income" .value=${v.amount}
-        @input=${(e: Event) => { v.amount = (e.target as HTMLInputElement).value; }} placeholder="0.00" autofocus></label>
+        @input=${(e: Event) => {
+          v.amount = (e.target as HTMLInputElement).value;
+        }} placeholder="0.00" autofocus></label>
       <p class="help">From ${name}</p>
       <p class="help">Used for the income check: what you expect, less what budget heads get, is your leftover.</p>
       ${error(app.error)}
@@ -521,142 +936,307 @@ function expectedSheet(app: App, b: Json, main = app.workspace?.currency as stri
 
 // Which account holds each ended month's leftover, oldest first; Save waits for an account for each.
 async function leftoverSheet(app: App, i: Json): Promise<void> {
-  const accounts = ((await call("accounts", app.current).catch(() => [])) as Json[])
-    .filter((a) => !a.closed && a.currency === i.currency && !LOAN_TYPES.includes(a.type) && !owes(a.type, a.owed === true)); // as the rule (review A.3)
+  const accounts = (
+    (await call('accounts', app.current).catch(() => [])) as Json[]
+  ).filter(
+    a =>
+      !a.closed &&
+      a.currency === i.currency &&
+      !LOAN_TYPES.includes(a.type) &&
+      !owes(a.type, a.owed === true)
+  ); // as the rule (review A.3)
   const months = i.waiting as Json[];
-  const c = { currency: i.currency, minor: minorUnits(i.currency) };
+  const c = {currency: i.currency, minor: minorUnits(i.currency)};
   const one = months.length === 1;
   const picked: Json = {};
-  const chips = (m: Json) => html`<div class="chips" role="radiogroup" aria-label=${`${monthWord(m.name)}'s leftover`}>${accounts.map((a) => html`<label>
-    <input type="radio" name="left-${m.start}" .checked=${picked[m.start] === a.id} @change=${() => { picked[m.start] = a.id; app.requestUpdate(); }}><span>${a.name}</span></label>`)}</div>`;
-  const save = () => app.run(async () => {
-    await call("answerLeftovers", app.current, months.map((m) => ({ month: m.start, account: picked[m.start] })), localDay());
-    app.closeSheet();
-  });
-  app.openSheet(() => html`<h2 class="title small">${one ? `${monthWord(months[0].name)}'s leftover` : "Your leftovers"}</h2>
+  const chips = (m: Json) =>
+    html`<div class="chips" role="radiogroup" aria-label=${`${monthWord(m.name)}'s leftover`}>${accounts.map(
+      a => html`<label>
+    <input type="radio" name="left-${m.start}" .checked=${picked[m.start] === a.id} @change=${() => {
+      picked[m.start] = a.id;
+      app.requestUpdate();
+    }}><span>${a.name}</span></label>`
+    )}</div>`;
+  const save = () =>
+    app.run(async () => {
+      await call(
+        'answerLeftovers',
+        app.current,
+        months.map(m => ({month: m.start, account: picked[m.start]})),
+        localDay()
+      );
+      app.closeSheet();
+    });
+  app.openSheet(
+    () => html`<h2 class="title small">${one ? `${monthWord(months[0].name)}'s leftover` : 'Your leftovers'}</h2>
     ${one ? html`<p class="big-amt">${money(months[0].amount, c)}</p>` : nothing}
-    ${accounts.length ? html`<p>${one ? "Which account holds it?" : "Which account holds each one?"}</p>
-      ${months.map((m) => html`${one ? nothing : html`<h3 class="sub-h">${monthWord(m.name)}, ${money(m.amount, c)}</h3>`}${chips(m)}`)}`
-      : html`<p>Add an account to say where ${one ? "it is" : "they are"}.</p>`}
+    ${
+      accounts.length
+        ? html`<p>${one ? 'Which account holds it?' : 'Which account holds each one?'}</p>
+      ${months.map(m => html`${one ? nothing : html`<h3 class="sub-h">${monthWord(m.name)}, ${money(m.amount, c)}</h3>`}${chips(m)}`)}`
+        : html`<p>Add an account to say where ${one ? 'it is' : 'they are'}.</p>`
+    }
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>
-      ${accounts.length ? html`<button class="pill" ?disabled=${app.busy || months.some((m) => !picked[m.start])} @click=${save}>Save</button>`
-        : html`<button class="pill" @click=${() => startAdding(app)}>Add account</button>`}</div>`);
+      ${
+        accounts.length
+          ? html`<button class="pill" ?disabled=${app.busy || months.some(m => !picked[m.start])} @click=${save}>Save</button>`
+          : html`<button class="pill" @click=${() => startAdding(app)}>Add account</button>`
+      }</div>`
+  );
 }
 
 // --- a budget head's form ----------------------------------------------------------------------------------------------
 
-const KINDS: [key: string, label: string][] = [["monthly", "Monthly"], ["yearly", "Yearly"], ["years", "Every few years"], ["target", "Target"]];
-const REFILL: [key: boolean, label: string][] = [[true, "What it holds"], [false, "What's been put in"]];
+const KINDS: [key: string, label: string][] = [
+  ['monthly', 'Monthly'],
+  ['yearly', 'Yearly'],
+  ['years', 'Every few years'],
+  ['target', 'Target'],
+];
+const REFILL: [key: boolean, label: string][] = [
+  [true, 'What it holds'],
+  [false, "What's been put in"],
+];
 
-export async function headSheet(app: App, h?: Json, main = app.workspace?.currency as string | undefined): Promise<void> {
-  const [b, members] = await Promise.all([call("budget", app.current, localDay()), household(app) ? membersOf(app) : Promise.resolve([])]).catch(() => [null, []] as [null, Json[]]);
+export async function headSheet(
+  app: App,
+  h?: Json,
+  main = app.workspace?.currency as string | undefined
+): Promise<void> {
+  const [b, members] = await Promise.all([
+    call('budget', app.current, localDay()),
+    household(app) ? membersOf(app) : Promise.resolve([]),
+  ]).catch(() => [null, []] as [null, Json[]]);
   if (!b) return;
-  const currency = h?.currency ?? main ?? "INR";
-  const unit = { currency, minor: h?.minor ?? 2 };
+  const currency = h?.currency ?? main ?? 'INR';
+  const unit = {currency, minor: h?.minor ?? 2};
   const ratio = (b.ratio.at(-1)?.shares ?? []) as Json[];
   const v: Json = {
-    name: h?.name ?? "", group: h?.group ?? b.groups[0]?.id ?? "", currency, kind: h?.kind ?? "monthly",
-    amount: h?.amount ? typedAmount(h.amount, unit) : "", every: String(h?.every || 3), target: h?.target ? typedAmount(h.target, unit) : "",
-    by: h?.by ? h.by.slice(0, 7) : "", refill: h?.refill ?? null, own: !!h?.shares?.length,
-    amountMain: h?.amount_main && main ? typedAmount(h.amount_main, { currency: main, minor: minorUnits(main) }) : "",
-    pcts: Object.fromEntries(((h?.shares?.length ? h.shares : ratio) as Json[]).map((s) => [s.member, String(s.part / 100)])),
+    name: h?.name ?? '',
+    group: h?.group ?? b.groups[0]?.id ?? '',
+    currency,
+    kind: h?.kind ?? 'monthly',
+    amount: h?.amount ? typedAmount(h.amount, unit) : '',
+    every: String(h?.every || 3),
+    target: h?.target ? typedAmount(h.target, unit) : '',
+    by: h?.by ? h.by.slice(0, 7) : '',
+    refill: h?.refill ?? null,
+    own: !!h?.shares?.length,
+    amountMain:
+      h?.amount_main && main
+        ? typedAmount(h.amount_main, {currency: main, minor: minorUnits(main)})
+        : '',
+    pcts: Object.fromEntries(
+      ((h?.shares?.length ? h.shares : ratio) as Json[]).map(s => [
+        s.member,
+        String(s.part / 100),
+      ])
+    ),
   };
-  const set = (k: string) => (e: Event) => { v[k] = (e.target as HTMLInputElement).value; app.requestUpdate(); };
+  const set = (k: string) => (e: Event) => {
+    v[k] = (e.target as HTMLInputElement).value;
+    app.requestUpdate();
+  };
   const groups = b.groups as Json[];
   const day = b.monthDay ?? 1;
   const first = monthName(monthStart(localDay(), day), day); // a target's month: this one or later
-  const label = (id: string) => (id === meHex(app) ? "You" : members.find((m) => m.userId === id)?.name ?? "A member");
+  const label = (id: string) =>
+    id === meHex(app)
+      ? 'You'
+      : (members.find(m => m.userId === id)?.name ?? 'A member');
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
       const name = String(v.name).trim();
-      if (!name) throw new Error("Name the budget head");
-      if ([...name].length > NAME_MAX) throw new Error(`Keep the name to ${NAME_MAX} characters`);
-      if (!v.group) throw new Error("Pick a group");
+      if (!name) throw new Error('Name the budget head');
+      if ([...name].length > NAME_MAX)
+        throw new Error(`Keep the name to ${NAME_MAX} characters`);
+      if (!v.group) throw new Error('Pick a group');
       const minor = h?.minor ?? minorUnits(v.currency);
       const units = (s: string) => parseAmount(String(s), minor);
-      const example = `Type the amount as a number, like ${typedAmount(800000, { currency: v.currency, minor })}`;
-      const fields: Json = { name, group: v.group, kind: v.kind };
-      if (v.kind === "target") {
+      const example = `Type the amount as a number, like ${typedAmount(800000, {currency: v.currency, minor})}`;
+      const fields: Json = {name, group: v.group, kind: v.kind};
+      if (v.kind === 'target') {
         const t = units(v.target);
         if (!t || t <= 0) throw new Error(example);
-        if (!/^\d{4}-\d{2}$/.test(v.by)) throw new Error("Pick a date for the target");
-        if (v.by < first) throw new Error("Pick this month or a later one");
-        if (v.refill === null) throw new Error("Pick what counts toward the target");
-        Object.assign(fields, { target: t, by: monthEnd(v.by), refill: v.refill });
+        if (!/^\d{4}-\d{2}$/.test(v.by))
+          throw new Error('Pick a date for the target');
+        if (v.by < first) throw new Error('Pick this month or a later one');
+        if (v.refill === null)
+          throw new Error('Pick what counts toward the target');
+        Object.assign(fields, {
+          target: t,
+          by: monthEnd(v.by),
+          refill: v.refill,
+        });
       } else {
         const a = units(v.amount);
         if (!a || a <= 0) throw new Error(example);
         fields.amount = a;
-        if (v.kind === "years") fields.every = Math.min(50, Math.max(2, Number(v.every) || 2));
+        if (v.kind === 'years')
+          fields.every = Math.min(50, Math.max(2, Number(v.every) || 2));
       }
-      if (needsMain(v.currency, main)) { // its amount in the main currency too, for the income check
+      if (needsMain(v.currency, main)) {
+        // its amount in the main currency too, for the income check
         const n = parseAmount(String(v.amountMain), minorUnits(main));
-        if (!n || n <= 0) throw new Error(`Add its amount in ${currencyName(main, true)}`);
+        if (!n || n <= 0)
+          throw new Error(`Add its amount in ${currencyName(main, true)}`);
         fields.amount_main = n;
       }
       if (v.own) {
         const shares = parts(v.pcts);
-        if (!shares) throw new Error("Shares need to add up to 100%");
+        if (!shares) throw new Error('Shares need to add up to 100%');
         fields.shares = shares;
       }
       if (h) {
         const changed = changedFields(fields, h);
-        if (Object.keys(changed).length) await call("editHead", app.current, h.id, changed);
+        if (Object.keys(changed).length)
+          await call('editHead', app.current, h.id, changed);
         app.closeSheet();
       } else {
-        const id = await call("addHead", app.current, { ...fields, currency: v.currency, from: localDay() });
+        const id = await call('addHead', app.current, {
+          ...fields,
+          currency: v.currency,
+          from: localDay(),
+        });
         app.closeSheet();
         app.go(`/budget/${id}`);
       }
     });
   };
   const render = (): TemplateResult => {
-    const cur = { currency: v.currency, minor: h?.minor ?? minorUnits(v.currency) };
-    const month = v.kind === "target" ? perMonth({ kind: "target", target: parseAmount(String(v.target), cur.minor) ?? 0, by: `${v.by || first}-01`, refill: v.refill === true, months: h?.months }, localDay(), day)
-      : perMonth({ kind: v.kind, amount: parseAmount(String(v.amount), cur.minor) ?? 0, every: Number(v.every) || 2 });
+    const cur = {
+      currency: v.currency,
+      minor: h?.minor ?? minorUnits(v.currency),
+    };
+    const month =
+      v.kind === 'target'
+        ? perMonth(
+            {
+              kind: 'target',
+              target: parseAmount(String(v.target), cur.minor) ?? 0,
+              by: `${v.by || first}-01`,
+              refill: v.refill === true,
+              months: h?.months,
+            },
+            localDay(),
+            day
+          )
+        : perMonth({
+            kind: v.kind,
+            amount: parseAmount(String(v.amount), cur.minor) ?? 0,
+            every: Number(v.every) || 2,
+          });
     const typed = parseAmount(String(v.target), cur.minor);
-    const goal = typed && typed > 0 ? formatAmount(typed, cur.currency, cur.minor) : ""; // the target as typed, for the help line
-    const amountField = (k: string, labelText: string) => html`<label class="field"><span>${labelText}</span><input class="amt-in" inputmode="decimal" .value=${v[k]} @input=${set(k)} placeholder=${formatAmount(0, cur.currency, cur.minor)}></label>`;
-    const group = groups.find((g) => g.id === v.group);
-    return html`<h2 class="title small">${h ? "Edit budget head" : "Add a budget head"}</h2>
+    const goal =
+      typed && typed > 0 ? formatAmount(typed, cur.currency, cur.minor) : ''; // the target as typed, for the help line
+    const amountField = (k: string, labelText: string) =>
+      html`<label class="field"><span>${labelText}</span><input class="amt-in" inputmode="decimal" .value=${v[k]} @input=${set(k)} placeholder=${formatAmount(0, cur.currency, cur.minor)}></label>`;
+    const group = groups.find(g => g.id === v.group);
+    return html`<h2 class="title small">${h ? 'Edit budget head' : 'Add a budget head'}</h2>
       <form @submit=${save} novalidate>
         <div class="group">
-          <label class="field"><span>Name</span><input .value=${v.name} @input=${set("name")} required ?autofocus=${!h}></label>
-          <button type="button" class="field" @click=${() => groupPicker(app, b, v.group, (g) => { v.group = g; app.openSheet(render); })}><span>Group</span>
-            <span><i class="dot ${gc(group)}"></i>${group?.name ?? "Pick a group"}</span></button>
-          ${h ? html`<div class="field"><span>Currency</span><span class="dim">${currencyName(currency)}</span></div>`
-            : html`<button type="button" class="field" @click=${() => pickCurrency(app, (c) => { v.currency = c; app.openSheet(render); }, () => app.openSheet(render))}>
-              <span>Currency</span><span>${currencyName(v.currency)}</span></button>`}
+          <label class="field"><span>Name</span><input .value=${v.name} @input=${set('name')} required ?autofocus=${!h}></label>
+          <button type="button" class="field" @click=${() =>
+            groupPicker(app, b, v.group, g => {
+              v.group = g;
+              app.openSheet(render);
+            })}><span>Group</span>
+            <span><i class="dot ${gc(group)}"></i>${group?.name ?? 'Pick a group'}</span></button>
+          ${
+            h
+              ? html`<div class="field"><span>Currency</span><span class="dim">${currencyName(currency)}</span></div>`
+              : html`<button type="button" class="field" @click=${() =>
+                  pickCurrency(
+                    app,
+                    c => {
+                      v.currency = c;
+                      app.openSheet(render);
+                    },
+                    () => app.openSheet(render)
+                  )}>
+              <span>Currency</span><span>${currencyName(v.currency)}</span></button>`
+          }
         </div>
         <h3 class="sub-h">How often</h3>
-        <div class="seg" role="radiogroup" aria-label="How often">${KINDS.map(([k, l]) => html`<label><input type="radio" name="head-kind" .checked=${v.kind === k}
-          @change=${() => { v.kind = k; app.requestUpdate(); }}><span>${l}</span></label>`)}</div>
+        <div class="seg" role="radiogroup" aria-label="How often">${KINDS.map(
+          ([
+            k,
+            l,
+          ]) => html`<label><input type="radio" name="head-kind" .checked=${v.kind === k}
+          @change=${() => {
+            v.kind = k;
+            app.requestUpdate();
+          }}><span>${l}</span></label>`
+        )}</div>
         <div class="group">
-          ${v.kind === "monthly" ? amountField("amount", "A month") : v.kind === "yearly" ? amountField("amount", "A year") : nothing}
-          ${v.kind === "years" ? html`<label class="field"><span>Every</span><span class="line"><input type="number" min="2" max="50" inputmode="numeric" .value=${v.every} @input=${set("every")}><span class="dim">years</span></span></label>${amountField("amount", "Each time")}` : nothing}
-          ${v.kind === "target" ? html`${amountField("target", "Save")}<label class="field"><span>By</span><input type="month" .value=${v.by} min=${first} @input=${set("by")}></label>` : nothing}
-          ${needsMain(v.currency, main) ? html`<label class="field"><span>${inMain(main)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")}
-            placeholder=${formatAmount(0, main, minorUnits(main))}></label>` : nothing}
+          ${v.kind === 'monthly' ? amountField('amount', 'A month') : v.kind === 'yearly' ? amountField('amount', 'A year') : nothing}
+          ${v.kind === 'years' ? html`<label class="field"><span>Every</span><span class="line"><input type="number" min="2" max="50" inputmode="numeric" .value=${v.every} @input=${set('every')}><span class="dim">years</span></span></label>${amountField('amount', 'Each time')}` : nothing}
+          ${v.kind === 'target' ? html`${amountField('target', 'Save')}<label class="field"><span>By</span><input type="month" .value=${v.by} min=${first} @input=${set('by')}></label>` : nothing}
+          ${
+            needsMain(v.currency, main)
+              ? html`<label class="field"><span>${inMain(main)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set('amountMain')}
+            placeholder=${formatAmount(0, main, minorUnits(main))}></label>`
+              : nothing
+          }
         </div>
-        ${needsMain(v.currency, main) ? html`<p class="help">${household(app) ? `${wsName(app.workspace)}'s` : "Your"} income check counts it in ${currencyName(main, true)}.</p>` : nothing}
-        ${v.kind === "target" ? html`<h3 class="sub-h">What counts toward the target</h3>
-          <div class="seg" role="radiogroup" aria-label="What counts toward the target">${REFILL.map(([k, l]) => html`<label><input type="radio" name="head-refill" .checked=${v.refill === k}
-            @change=${() => { v.refill = k; app.requestUpdate(); }}><span>${l}</span></label>`)}</div>
-          ${v.refill === null || !goal || !/^\d{4}-\d{2}$/.test(v.by) ? nothing : html`<p class="help">${v.refill
-            ? `If you spend from it, that's saved again, so it holds ${goal} by ${monthOf(v.by)}.` : `If you spend from it, that's fine: it stops once ${goal} has gone in.`}</p>`}` : nothing}
-        ${v.kind === "target" && month ? html`<p class="help">${formatAmount(month, cur.currency, cur.minor)} a month for now, worked out again each month from what's left to save.</p>`
-          : v.kind === "yearly" || v.kind === "years" ? html`<p class="help">${month ? `${formatAmount(month, cur.currency, cur.minor)} a month.` : "Spread monthly."}</p>` : nothing}
-        ${household(app) && Object.keys(v.pcts).length ? html`<h3 class="sub-h">Shared in ${wsName(app.workspace)}</h3>
-          ${v.own ? html`<div class="group">${Object.keys(v.pcts).map((id) => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[id]}
-              @input=${(e: Event) => { v.pcts[id] = (e.target as HTMLInputElement).value; app.requestUpdate(); }}><span class="dim">%</span></span></label>`)}</div>
+        ${needsMain(v.currency, main) ? html`<p class="help">${household(app) ? `${wsName(app.workspace)}'s` : 'Your'} income check counts it in ${currencyName(main, true)}.</p>` : nothing}
+        ${
+          v.kind === 'target'
+            ? html`<h3 class="sub-h">What counts toward the target</h3>
+          <div class="seg" role="radiogroup" aria-label="What counts toward the target">${REFILL.map(
+            ([
+              k,
+              l,
+            ]) => html`<label><input type="radio" name="head-refill" .checked=${v.refill === k}
+            @change=${() => {
+              v.refill = k;
+              app.requestUpdate();
+            }}><span>${l}</span></label>`
+          )}</div>
+          ${
+            v.refill === null || !goal || !/^\d{4}-\d{2}$/.test(v.by)
+              ? nothing
+              : html`<p class="help">${
+                  v.refill
+                    ? `If you spend from it, that's saved again, so it holds ${goal} by ${monthOf(v.by)}.`
+                    : `If you spend from it, that's fine: it stops once ${goal} has gone in.`
+                }</p>`
+          }`
+            : nothing
+        }
+        ${
+          v.kind === 'target' && month
+            ? html`<p class="help">${formatAmount(month, cur.currency, cur.minor)} a month for now, worked out again each month from what's left to save.</p>`
+            : v.kind === 'yearly' || v.kind === 'years'
+              ? html`<p class="help">${month ? `${formatAmount(month, cur.currency, cur.minor)} a month.` : 'Spread monthly.'}</p>`
+              : nothing
+        }
+        ${
+          household(app) && Object.keys(v.pcts).length
+            ? html`<h3 class="sub-h">Shared in ${wsName(app.workspace)}</h3>
+          ${
+            v.own
+              ? html`<div class="group">${Object.keys(v.pcts).map(
+                  id => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[id]}
+              @input=${(e: Event) => {
+                v.pcts[id] = (e.target as HTMLInputElement).value;
+                app.requestUpdate();
+              }}><span class="dim">%</span></span></label>`
+                )}</div>
             <p class="help">Just for this head. Adds up to 100%.</p>`
-          : html`<div class="split">${((parts) => ratio.map((s) => html`<div>${label(s.member)}, ${pct(s.part)}<span class="amt">${formatAmount(parts.get(s.member) ?? 0, cur.currency, cur.minor)}</span></div>`))(split(month, ratio as Part[]))}</div>
-            <p class="help">From ${wsName(app.workspace)}'s ratio. <button type="button" class="link" @click=${() => { v.own = true; app.requestUpdate(); }}>Change for this head</button></p>`}` : nothing}
-        ${offline(app, "Budget heads need")}${error(app.error)}
+              : html`<div class="split">${(parts => ratio.map(s => html`<div>${label(s.member)}, ${pct(s.part)}<span class="amt">${formatAmount(parts.get(s.member) ?? 0, cur.currency, cur.minor)}</span></div>`))(split(month, ratio as Part[]))}</div>
+            <p class="help">From ${wsName(app.workspace)}'s ratio. <button type="button" class="link" @click=${() => {
+              v.own = true;
+              app.requestUpdate();
+            }}>Change for this head</button></p>`
+          }`
+            : nothing
+        }
+        ${offline(app, 'Budget heads need')}${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
-          <button class="pill" ?disabled=${app.busy || !app.online}>${h ? "Save changes" : "Add budget head"}</button></div>
+          <button class="pill" ?disabled=${app.busy || !app.online}>${h ? 'Save changes' : 'Add budget head'}</button></div>
         ${h ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() => deleteHeadSheet(app, h, render)}>Delete budget head</button></p>` : nothing}
       </form>`;
   };
@@ -664,122 +1244,257 @@ export async function headSheet(app: App, h?: Json, main = app.workspace?.curren
 }
 
 function deleteHeadSheet(app: App, h: Json, back?: () => TemplateResult): void {
-  app.openSheet(() => html`<h2 class="title small">Delete this budget head?</h2>
+  app.openSheet(
+    () => html`<h2 class="title small">Delete this budget head?</h2>
     <p>Nothing is recorded against it, so nothing else changes. The Log keeps a row saying who deleted it.</p>
-    ${offline(app, "Budget heads need")}${error(app.error)}
+    ${offline(app, 'Budget heads need')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => (back ? app.openSheet(back) : app.closeSheet())}>Keep it</button>
-      <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
-        await call("deleteHead", app.current, h.id);
-        app.closeSheet();
-        app.go("/budget");
-      })}>Delete budget head</button></div>`);
+      <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
+        app.run(async () => {
+          await call('deleteHead', app.current, h.id);
+          app.closeSheet();
+          app.go('/budget');
+        })}>Delete budget head</button></div>`
+  );
 }
 
 // --- groups --------------------------------------------------------------------------------------------------------
 
-function groupPicker(app: App, b: Json, picked: string, done: (id: string) => void): void {
-  app.openSheet(() => html`<h2 class="title small">Group</h2>
-    <div class="list">${(b.groups as Json[]).map((g) => html`<button class="pick" @click=${() => done(g.id)}><span><i class="dot ${gc(g)}"></i>${g.name}</span>
-      ${g.id === picked ? html`<ib-icon name="tick" aria-label="Picked"></ib-icon>` : nothing}</button>`)}</div>
+function groupPicker(
+  app: App,
+  b: Json,
+  picked: string,
+  done: (id: string) => void
+): void {
+  app.openSheet(
+    () => html`<h2 class="title small">Group</h2>
+    <div class="list">${(b.groups as Json[]).map(
+      g => html`<button class="pick" @click=${() => done(g.id)}><span><i class="dot ${gc(g)}"></i>${g.name}</span>
+      ${g.id === picked ? html`<ib-icon name="tick" aria-label="Picked"></ib-icon>` : nothing}</button>`
+    )}</div>
     ${error(app.error)}
-    <p class="row-l"><button class="pill quiet" @click=${() => groupSheet(app, undefined, (g) => {
-      b.groups.push({ ...g, heads: [] });
-      done(g.id);
-    })}>New group</button></p>`);
+    <p class="row-l"><button class="pill quiet" @click=${() =>
+      groupSheet(app, undefined, g => {
+        b.groups.push({...g, heads: []});
+        done(g.id);
+      })}>New group</button></p>`
+  );
 }
 
 // Edit group (design.md): a name and one of the colours. New groups start neutral. It goes only while it's empty.
 function groupSheet(app: App, g?: Json, made?: (g: Json) => void): void {
-  const v = { name: g?.name ?? "", colour: g?.colour ?? "neutral" };
-  const render = (): TemplateResult => html`<h2 class="title small">${g ? "Edit group" : "New group"}</h2>
-    ${g ? html`<p class="help">${historyLink(app, "group", g.id)}</p>` : nothing}
+  const v = {name: g?.name ?? '', colour: g?.colour ?? 'neutral'};
+  const render =
+    (): TemplateResult => html`<h2 class="title small">${g ? 'Edit group' : 'New group'}</h2>
+    ${g ? html`<p class="help">${historyLink(app, 'group', g.id)}</p>` : nothing}
     <form @submit=${(e: SubmitEvent) => {
       e.preventDefault();
       void app.run(async () => {
         const name = v.name.trim();
-        if (!name) throw new Error("Name the group");
-        if ([...name].length > NAME_MAX) throw new Error(`Keep the name to ${NAME_MAX} characters`);
-        if (g) await call("editGroup", app.current, g.id, { name, colour: v.colour });
-        else made?.({ id: await call("addGroup", app.current, name, v.colour), name, colour: v.colour });
+        if (!name) throw new Error('Name the group');
+        if ([...name].length > NAME_MAX)
+          throw new Error(`Keep the name to ${NAME_MAX} characters`);
+        if (g)
+          await call('editGroup', app.current, g.id, {name, colour: v.colour});
+        else
+          made?.({
+            id: await call('addGroup', app.current, name, v.colour),
+            name,
+            colour: v.colour,
+          });
         if (g || !made) app.closeSheet();
       });
     }} novalidate>
-      <div class="group"><label class="field"><span>Name</span><input .value=${v.name} @input=${(e: Event) => { v.name = (e.target as HTMLInputElement).value; }} required autofocus></label></div>
+      <div class="group"><label class="field"><span>Name</span><input .value=${v.name} @input=${(
+        e: Event
+      ) => {
+        v.name = (e.target as HTMLInputElement).value;
+      }} required autofocus></label></div>
       <h3 class="sub-h">Colour</h3>
-      <div class="swatches groups" role="radiogroup" aria-label="Group colour">${GROUPS.map(([id, name]) =>
-        html`<label class="sw g-${id}" title=${name}><input type="radio" name="group-colour" aria-label=${id === "neutral" ? "Neutral, the default" : name}
-          .checked=${v.colour === id} @change=${() => { v.colour = id; app.requestUpdate(); }}><i></i></label>`)}</div>
+      <div class="swatches groups" role="radiogroup" aria-label="Group colour">${GROUPS.map(
+        ([id, name]) =>
+          html`<label class="sw g-${id}" title=${name}><input type="radio" name="group-colour" aria-label=${id === 'neutral' ? 'Neutral, the default' : name}
+          .checked=${v.colour === id} @change=${() => {
+            v.colour = id;
+            app.requestUpdate();
+          }}><i></i></label>`
+      )}</div>
       <p class="small-note">${GROUPS.find(([id]) => id === v.colour)![1]}. The first circle is neutral, the default for new groups.</p>
-      ${offline(app, "Groups need")}${error(app.error)}
+      ${offline(app, 'Groups need')}${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy || !app.online}>Save</button></div>
-      ${g && !g.heads.length ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() => app.openSheet(() => html`<h2 class="title small">Delete this group?</h2>
-        <p>It has no budget heads, so nothing else changes.</p>${offline(app, "Groups need")}${error(app.error)}
+      ${
+        g && !g.heads.length
+          ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() =>
+              app.openSheet(
+                () => html`<h2 class="title small">Delete this group?</h2>
+        <p>It has no budget heads, so nothing else changes.</p>${offline(app, 'Groups need')}${error(app.error)}
         <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(render)}>Keep it</button>
-          <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
-            await call("deleteGroup", app.current, g.id);
-            app.closeSheet();
-          })}>Delete group</button></div>`)}>Delete group</button></p>` : nothing}
+          <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
+            app.run(async () => {
+              await call('deleteGroup', app.current, g.id);
+              app.closeSheet();
+            })}>Delete group</button></div>`
+              )}>Delete group</button></p>`
+          : nothing
+      }
     </form>`;
   app.openSheet(render);
 }
 
 // --- spends and refunds: they work offline -----------------------------------------------------------------------------
 
-export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, preset?: { account?: string; head?: string; confirm?: string; entry?: Json }): Promise<void> {
-  const [b, own, theirs, used] = await Promise.all([call("budget", app.current, localDay()), call("accounts", app.current),
-    household(app) ? call("memberAccounts", app.current) : [], usedTags(app)]).catch(() => [null, [], [], []] as [null, Json[], Json[], string[]]);
+export async function spendSheet(
+  app: App,
+  type: 'spend' | 'refund',
+  e?: Json,
+  preset?: {account?: string; head?: string; confirm?: string; entry?: Json}
+): Promise<void> {
+  const [b, own, theirs, used] = await Promise.all([
+    call('budget', app.current, localDay()),
+    call('accounts', app.current),
+    household(app) ? call('memberAccounts', app.current) : [],
+    usedTags(app),
+  ]).catch(() => [null, [], [], []] as [null, Json[], Json[], string[]]);
   if (!b) return;
   // A member's account Home may use counts as theirs, handed over (version 9). Shown by its label, "Partner's Credit card".
-  const members: Json[] = (theirs as Json[]).map((a) => ({ ...a, name: a.label }));
-  const open = [...(own as Json[]).filter((a) => !a.closed && !LOAN_TYPES.includes(a.type)), ...members.filter((a) => !a.closed)]; // loans wait for EMIs (14b)
+  const members: Json[] = (theirs as Json[]).map(a => ({...a, name: a.label}));
+  const open = [
+    ...(own as Json[]).filter(a => !a.closed && !LOAN_TYPES.includes(a.type)),
+    ...members.filter(a => !a.closed),
+  ]; // loans wait for EMIs (14b)
   const recent = b.recent as string[]; // your latest spends' and refunds' heads, on any device (16a)
-  const accounts = new Map([...(own as Json[]), ...members].map((a) => [a.id, a]));
-  const heads = new Map((b.heads as Json[]).filter((h) => h.kind !== HOME_KIND || h.id === e?.head).map((h) => [h.id, h])); // not your Home head: it's your share
-  const spend = type === "spend";
-  const whoseWords = (a: Json) => (a.mine ? ["Your own account", "yours", "you've"] : [`${a.ownerName ?? "A member"}'s own account`, `${a.ownerName ?? "theirs"}'s`, `${a.ownerName ?? "they"} has`]);
+  const accounts = new Map(
+    [...(own as Json[]), ...members].map(a => [a.id, a])
+  );
+  const heads = new Map(
+    (b.heads as Json[])
+      .filter(h => h.kind !== HOME_KIND || h.id === e?.head)
+      .map(h => [h.id, h])
+  ); // not your Home head: it's your share
+  const spend = type === 'spend';
+  const whoseWords = (a: Json) =>
+    a.mine
+      ? ['Your own account', 'yours', "you've"]
+      : [
+          `${a.ownerName ?? 'A member'}'s own account`,
+          `${a.ownerName ?? 'theirs'}'s`,
+          `${a.ownerName ?? 'they'} has`,
+        ];
   const v: Json = e
-    ? { amount: typedAmount(e.amount, accounts.get(e.account) ?? { currency: "XXX", minor: 2 }), account: e.account, head: e.head, date: e.date, note: e.note ?? "",
-        amountHead: e.amount_head ? typedAmount(e.amount_head, heads.get(e.head) ?? { currency: "XXX", minor: 2 }) : "" }
-    : { amount: "", account: open.some((a) => a.id === preset?.account) ? preset!.account : open[0]?.id ?? "", head: preset?.head ?? recent.find((id) => heads.has(id)) ?? "", date: localDay(), note: "", amountHead: "" };
+    ? {
+        amount: typedAmount(
+          e.amount,
+          accounts.get(e.account) ?? {currency: 'XXX', minor: 2}
+        ),
+        account: e.account,
+        head: e.head,
+        date: e.date,
+        note: e.note ?? '',
+        amountHead: e.amount_head
+          ? typedAmount(
+              e.amount_head,
+              heads.get(e.head) ?? {currency: 'XXX', minor: 2}
+            )
+          : '',
+      }
+    : {
+        amount: '',
+        account: open.some(a => a.id === preset?.account)
+          ? preset!.account
+          : (open[0]?.id ?? ''),
+        head: preset?.head ?? recent.find(id => heads.has(id)) ?? '',
+        date: localDay(),
+        note: '',
+        amountHead: '',
+      };
   const main = app.workspace?.currency as string | undefined;
-  Object.assign(v, { tags: [...((e?.tags ?? preset?.entry?.tags ?? []) as string[])], tagText: "", amountMain: e?.amount_main && main ? typedAmount(e.amount_main, { currency: main, minor: minorUnits(main) }) : "" });
+  Object.assign(v, {
+    tags: [...((e?.tags ?? preset?.entry?.tags ?? []) as string[])],
+    tagText: '',
+    amountMain:
+      e?.amount_main && main
+        ? typedAmount(e.amount_main, {currency: main, minor: minorUnits(main)})
+        : '',
+  });
   // Version 24 (15b): from an account not in the main currency, its amount there too; the head's amount when that's in it.
-  const askMain = (a?: Json, h?: Json) => !!(a && h && main && needsMain(a.currency, main) && h.currency !== main);
+  const askMain = (a?: Json, h?: Json) =>
+    !!(a && h && main && needsMain(a.currency, main) && h.currency !== main);
   const p = preset?.entry; // a waiting occurrence, to change before confirming (5a)
-  if (p && accounts.get(p.account)) Object.assign(v, { amount: typedAmount(p.amount, accounts.get(p.account)!), account: p.account, head: p.head, date: p.date, note: p.note ?? "",
-    amountHead: p.amount_head && heads.get(p.head) ? typedAmount(p.amount_head, heads.get(p.head)!) : "" });
+  if (p && accounts.get(p.account))
+    Object.assign(v, {
+      amount: typedAmount(p.amount, accounts.get(p.account)!),
+      account: p.account,
+      head: p.head,
+      date: p.date,
+      note: p.note ?? '',
+      amountHead:
+        p.amount_head && heads.get(p.head)
+          ? typedAmount(p.amount_head, heads.get(p.head)!)
+          : '',
+    });
   const rep = newRepeat();
-  const set = (k: string) => (ev: Event) => { v[k] = (ev.target as HTMLInputElement).value; app.requestUpdate(); };
-  const words = spend ? "spend" : "refund";
+  const set = (k: string) => (ev: Event) => {
+    v[k] = (ev.target as HTMLInputElement).value;
+    app.requestUpdate();
+  };
+  const words = spend ? 'spend' : 'refund';
   const me = meHex(app);
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
       const a = accounts.get(v.account);
       const h = heads.get(v.head);
-      if (!h) throw new Error("Pick a budget head");
-      if (!a) throw new Error("Pick an account");
+      if (!h) throw new Error('Pick a budget head');
+      if (!a) throw new Error('Pick an account');
       const units = parseAmount(String(v.amount), a.minor);
-      if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${typedAmount(184250, a)}`);
+      if (!units || units <= 0)
+        throw new Error(
+          `Type the amount as a number, like ${typedAmount(184250, a)}`
+        );
       const two = needsSecond(a.currency, h.currency);
       const unitsHead = two ? parseAmount(String(v.amountHead), h.minor) : null;
-      if (two && (!unitsHead || unitsHead <= 0)) throw new Error("Type both amounts");
-      if (v.date < a.opened) throw new Error(`Pick a day from ${isoDay(a.opened)}, when ${a.name} starts`);
+      if (two && (!unitsHead || unitsHead <= 0))
+        throw new Error('Type both amounts');
+      if (v.date < a.opened)
+        throw new Error(
+          `Pick a day from ${isoDay(a.opened)}, when ${a.name} starts`
+        );
       const note = String(v.note).trim();
-      if ([...note].length > NOTE_MAX) throw new Error(`Keep the note to ${NOTE_MAX} characters`);
-      const fields: Json = { account: v.account, head: v.head, amount: units, date: v.date, ...(two ? { amount_head: unitsHead } : e?.amount_head ? { amount_head: 0 } : {}), ...(note || e?.note ? { note } : {}), ...tagsToSave(v as Tagged, e) };
-      if (askMain(a, h)) { // asked of a new one, or one whose account, head or head amount changes; old ones may stay without
+      if ([...note].length > NOTE_MAX)
+        throw new Error(`Keep the note to ${NOTE_MAX} characters`);
+      const fields: Json = {
+        account: v.account,
+        head: v.head,
+        amount: units,
+        date: v.date,
+        ...(two
+          ? {amount_head: unitsHead}
+          : e?.amount_head
+            ? {amount_head: 0}
+            : {}),
+        ...(note || e?.note ? {note} : {}),
+        ...tagsToSave(v as Tagged, e),
+      };
+      if (askMain(a, h)) {
+        // asked of a new one, or one whose account, head or head amount changes; old ones may stay without
         const n = parseAmount(String(v.amountMain), minorUnits(main!));
-        const needed = !e || ["account", "head", "amount_head"].some((k) => k in changedFields(fields, e));
+        const needed =
+          !e ||
+          ['account', 'head', 'amount_head'].some(
+            k => k in changedFields(fields, e)
+          );
         if (n && n > 0) fields.amount_main = n;
-        else if (needed) throw new Error(`Add its amount in ${currencyName(main!, true)}`);
+        else if (needed)
+          throw new Error(`Add its amount in ${currencyName(main!, true)}`);
       }
       if (e) {
         const changed = changedFields(fields, e);
-        if (Object.keys(changed).length) await call("editEntry", app.current, type, e.id, changed);
-      } else if (preset?.confirm) await call("confirmDue", app.current, preset.confirm, fields);
+        if (Object.keys(changed).length)
+          await call('editEntry', app.current, type, e.id, changed);
+      } else if (preset?.confirm)
+        await call('confirmDue', app.current, preset.confirm, fields);
       else if (rep.on) await saveRepeating(app, type, fields, rep);
-      else await call("addEntry", app.current, type, fields);
+      else await call('addEntry', app.current, type, fields);
       app.closeSheet();
     });
   };
@@ -787,82 +1502,181 @@ export async function spendSheet(app: App, type: "spend" | "refund", e?: Json, p
     const a = accounts.get(v.account);
     const h = heads.get(v.head);
     const two = !!(a && h && needsSecond(a.currency, h.currency));
-    const chips = [...new Set([v.head, ...recent, ...(b.heads as Json[]).map((x) => x.id)].filter((id) => id && heads.has(id)))].slice(0, 3);
-    const by = e?.unsent ? "Not sent yet" : e?.by ? html`${byLine("Added by", e, me)}.${historyLink(app, type, e.id)}` : "";
-    return html`<h2 class="title small">${e ? `Edit ${words}` : spend ? "Add spend" : "Refund"}</h2>
+    const chips = [
+      ...new Set(
+        [v.head, ...recent, ...(b.heads as Json[]).map(x => x.id)].filter(
+          id => id && heads.has(id)
+        )
+      ),
+    ].slice(0, 3);
+    const by = e?.unsent
+      ? 'Not sent yet'
+      : e?.by
+        ? html`${byLine('Added by', e, me)}.${historyLink(app, type, e.id)}`
+        : '';
+    return html`<h2 class="title small">${e ? `Edit ${words}` : spend ? 'Add spend' : 'Refund'}</h2>
       <form @submit=${save} novalidate>
-        <label class="amount-field"><span class="cur">${spend ? "" : "+"}${a ? currencySymbol(a.currency) : ""}</span>
-          <input class="amt-big" inputmode="decimal" aria-label=${two ? `${spend ? "Out of" : "Into"} ${a!.name}` : "Amount"} .value=${v.amount} @input=${set("amount")} placeholder="0.00" ?autofocus=${!e}></label>
-        <div class="chips" role="radiogroup" aria-label="Budget head">${chips.map((id) => html`<label><input type="radio" name="head" .checked=${v.head === id}
-          @change=${() => { v.head = id; app.requestUpdate(); }}><span>${heads.get(id)!.name}</span></label>`)}
-          <button type="button" class="chip" @click=${() => pickHead(app, b, (id) => { v.head = id; app.openSheet(render); }, () => app.openSheet(render))}>More heads</button></div>
+        <label class="amount-field"><span class="cur">${spend ? '' : '+'}${a ? currencySymbol(a.currency) : ''}</span>
+          <input class="amt-big" inputmode="decimal" aria-label=${two ? `${spend ? 'Out of' : 'Into'} ${a!.name}` : 'Amount'} .value=${v.amount} @input=${set('amount')} placeholder="0.00" ?autofocus=${!e}></label>
+        <div class="chips" role="radiogroup" aria-label="Budget head">${chips.map(
+          id => html`<label><input type="radio" name="head" .checked=${v.head === id}
+          @change=${() => {
+            v.head = id;
+            app.requestUpdate();
+          }}><span>${heads.get(id)!.name}</span></label>`
+        )}
+          <button type="button" class="chip" @click=${() =>
+            pickHead(
+              app,
+              b,
+              id => {
+                v.head = id;
+                app.openSheet(render);
+              },
+              () => app.openSheet(render)
+            )}>More heads</button></div>
         <div class="group">
-          <label class="field"><span>${spend ? "From" : "Into"}</span><select @change=${set("account")}>${open.map((x) => html`<option value=${x.id} ?selected=${x.id === v.account}>${x.name}</option>`)}</select></label>
-          ${two ? html`<label class="field"><span>${spend ? "From" : "To"} ${h!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountHead} @input=${set("amountHead")} placeholder=${formatAmount(0, h!.currency, h!.minor)}></label>` : nothing}
-          ${askMain(a, h) ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")} placeholder=${formatAmount(0, main!, minorUnits(main!))}></label>` : nothing}
-          <label class="field"><span>When</span><input type="date" .value=${v.date} min=${a?.opened ?? nothing} @input=${set("date")} required></label>
-          <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
-          ${!e && spend && !preset?.confirm && may(app, "rule") ? repeatRows(app, rep, v.date) : nothing}
+          <label class="field"><span>${spend ? 'From' : 'Into'}</span><select @change=${set('account')}>${open.map(x => html`<option value=${x.id} ?selected=${x.id === v.account}>${x.name}</option>`)}</select></label>
+          ${two ? html`<label class="field"><span>${spend ? 'From' : 'To'} ${h!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountHead} @input=${set('amountHead')} placeholder=${formatAmount(0, h!.currency, h!.minor)}></label>` : nothing}
+          ${askMain(a, h) ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set('amountMain')} placeholder=${formatAmount(0, main!, minorUnits(main!))}></label>` : nothing}
+          <label class="field"><span>When</span><input type="date" .value=${v.date} min=${a?.opened ?? nothing} @input=${set('date')} required></label>
+          <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')}></label>
+          ${!e && spend && !preset?.confirm && may(app, 'rule') ? repeatRows(app, rep, v.date) : nothing}
         </div>
         ${tagField(app, v as Tagged, used as string[])}
-        ${askMain(a, h) ? html`<p class="help">The ${a!.type === "card" ? "card" : "account"} isn't in ${currencyName(main!, true)}, so its amount there is asked too, for sums in it.</p>` : nothing}
-        ${two ? html`<p class="help">The ${a!.type === "card" ? "card" : "account"} and the budget head are in different currencies, so both amounts are asked.</p>` : nothing}
-        ${a?.member ? html`<p class="help">${spend ? `${whoseWords(a)[0]}, so this counts as ${whoseWords(a)[1]}: handed to ${wsName(app.workspace)}.`
-          : `${whoseWords(a)[0]}, so it comes off what ${whoseWords(a)[2]} handed to ${wsName(app.workspace)}.`}</p>` : nothing}
+        ${askMain(a, h) ? html`<p class="help">The ${a!.type === 'card' ? 'card' : 'account'} isn't in ${currencyName(main!, true)}, so its amount there is asked too, for sums in it.</p>` : nothing}
+        ${two ? html`<p class="help">The ${a!.type === 'card' ? 'card' : 'account'} and the budget head are in different currencies, so both amounts are asked.</p>` : nothing}
+        ${
+          a?.member
+            ? html`<p class="help">${
+                spend
+                  ? `${whoseWords(a)[0]}, so this counts as ${whoseWords(a)[1]}: handed to ${wsName(app.workspace)}.`
+                  : `${whoseWords(a)[0]}, so it comes off what ${whoseWords(a)[2]} handed to ${wsName(app.workspace)}.`
+              }</p>`
+            : nothing
+        }
         ${by ? html`<p class="small-note">${by}</p>` : nothing}
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
-          <button class="pill" ?disabled=${app.busy}>${e ? "Save changes" : `Save ${words}`}</button></div>
+          <button class="pill" ?disabled=${app.busy}>${e ? 'Save changes' : `Save ${words}`}</button></div>
         ${app.online ? nothing : html`<p class="small-note">Saved on this ${deviceWord()}. It syncs when you're back online.</p>`}
-        ${e && may(app, type, "delete") ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() => app.openSheet(() => html`<h2 class="title small">Delete this ${words}?</h2>
+        ${
+          e && may(app, type, 'delete')
+            ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() =>
+                app.openSheet(
+                  () => html`<h2 class="title small">Delete this ${words}?</h2>
           <p>Its account and its budget head change back. The Log keeps a row saying who deleted it.</p>${error(app.error)}
           <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(render)}>Keep it</button>
-            <button class="pill danger" ?disabled=${app.busy} @click=${() => app.run(async () => {
-              await call("deleteEntry", app.current, type, e.id);
-              app.closeSheet();
-            })}>Delete ${words}</button></div>`)}>Delete ${words}</button></p>` : nothing}
+            <button class="pill danger" ?disabled=${app.busy} @click=${() =>
+              app.run(async () => {
+                await call('deleteEntry', app.current, type, e.id);
+                app.closeSheet();
+              })}>Delete ${words}</button></div>`
+                )}>Delete ${words}</button></p>`
+            : nothing
+        }
       </form>`;
   };
   app.openSheet(render);
 }
 
 // Every budget head, by group, with what each has left.
-function pickHead(app: App, b: Json, done: (id: string) => void, back: () => void): void {
-  app.openSheet(() => html`<h2 class="title small">Pick a budget head</h2>
-    ${(b.groups as Json[]).filter((g) => g.heads.length && !isHomeGroup(g)).map((g) => html`<p class="day"><i class="dot ${gc(g)}"></i>${g.name}</p>
-      <div class="list">${(g.heads as Json[]).filter((h) => h.kind !== HOME_KIND).map((h) => html`<button class="pick" @click=${() => done(h.id)}><span>${h.name}</span>
-        <span class="amt ${h.balance < 0 ? "over" : ""}">${signed(h.balance, h)} ${h.balance < 0 ? "over" : isLongTerm(h) && !spentEarly(h) ? "saved" : "left"}</span></button>`)}</div>`)}
-    <div class="actions"><button class="pill quiet" @click=${back}>Back</button></div>`);
+function pickHead(
+  app: App,
+  b: Json,
+  done: (id: string) => void,
+  back: () => void
+): void {
+  app.openSheet(
+    () => html`<h2 class="title small">Pick a budget head</h2>
+    ${(b.groups as Json[])
+      .filter(g => g.heads.length && !isHomeGroup(g))
+      .map(
+        g => html`<p class="day"><i class="dot ${gc(g)}"></i>${g.name}</p>
+      <div class="list">${(g.heads as Json[])
+        .filter(h => h.kind !== HOME_KIND)
+        .map(
+          h => html`<button class="pick" @click=${() => done(h.id)}><span>${h.name}</span>
+        <span class="amt ${h.balance < 0 ? 'over' : ''}">${signed(h.balance, h)} ${h.balance < 0 ? 'over' : isLongTerm(h) && !spentEarly(h) ? 'saved' : 'left'}</span></button>`
+        )}</div>`
+      )}
+    <div class="actions"><button class="pill quiet" @click=${back}>Back</button></div>`
+  );
 }
 
 // --- moves: between two heads, or to or from what's not yet given to one. Never changed: deleted and made again --------
 
-export async function moveSheet(app: App, m?: Json, into?: string): Promise<void> {
-  const b = await call("budget", app.current, localDay()).catch(() => null);
+export async function moveSheet(
+  app: App,
+  m?: Json,
+  into?: string
+): Promise<void> {
+  const b = await call('budget', app.current, localDay()).catch(() => null);
   if (!b) return;
-  const heads = new Map((b.heads as Json[]).map((h) => [h.id, h]));
-  if (m) return moveView(app, { ...m, fromName: m.fromName ?? heads.get(m.from)?.name, toName: m.toName ?? heads.get(m.to)?.name }, heads.get(m.to ?? m.from));
-  const v: Json = { amount: "", from: "", to: into ?? (b.heads[0]?.id ?? ""), date: localDay(), note: "", amountMain: "" };
+  const heads = new Map((b.heads as Json[]).map(h => [h.id, h]));
+  if (m)
+    return moveView(
+      app,
+      {
+        ...m,
+        fromName: m.fromName ?? heads.get(m.from)?.name,
+        toName: m.toName ?? heads.get(m.to)?.name,
+      },
+      heads.get(m.to ?? m.from)
+    );
+  const v: Json = {
+    amount: '',
+    from: '',
+    to: into ?? b.heads[0]?.id ?? '',
+    date: localDay(),
+    note: '',
+    amountMain: '',
+  };
   const main = app.workspace?.currency as string | undefined;
   // To or from what's not given yet, a head in another currency also asks the amount in the main one (build.md, Income).
-  const needMain = (h?: Json) => !!(h && needsMain(h.currency, main) && !(v.from && v.to));
-  const set = (k: string) => (ev: Event) => { v[k] = (ev.target as HTMLInputElement).value; app.requestUpdate(); };
-  const options = (picked: string) => html`<option value="" ?selected=${!picked}>${NOT_GIVEN}</option>${(b.groups as Json[]).map((g) => html`<optgroup label=${g.name}>
-    ${(g.heads as Json[]).map((h) => html`<option value=${h.id} ?selected=${h.id === picked}>${h.name}</option>`)}</optgroup>`)}`;
+  const needMain = (h?: Json) =>
+    !!(h && needsMain(h.currency, main) && !(v.from && v.to));
+  const set = (k: string) => (ev: Event) => {
+    v[k] = (ev.target as HTMLInputElement).value;
+    app.requestUpdate();
+  };
+  const options = (picked: string) =>
+    html`<option value="" ?selected=${!picked}>${NOT_GIVEN}</option>${(
+      b.groups as Json[]
+    ).map(
+      g => html`<optgroup label=${g.name}>
+    ${(g.heads as Json[]).map(h => html`<option value=${h.id} ?selected=${h.id === picked}>${h.name}</option>`)}</optgroup>`
+    )}`;
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
       const [from, to] = [heads.get(v.from), heads.get(v.to)];
-      if (v.from === v.to || (!from && !to)) throw new Error("Pick two different budget heads");
-      if (from && to && from.currency !== to.currency) throw new Error("Those budget heads are in different currencies");
+      if (v.from === v.to || (!from && !to))
+        throw new Error('Pick two different budget heads');
+      if (from && to && from.currency !== to.currency)
+        throw new Error('Those budget heads are in different currencies');
       const h = (to ?? from)!;
       const units = parseAmount(String(v.amount), h.minor);
-      if (!units || units <= 0) throw new Error(`Type the amount as a number, like ${typedAmount(200000, h)}`);
-      const inMainUnits = needMain(h) ? parseAmount(String(v.amountMain), minorUnits(main!)) : null;
-      if (needMain(h) && (!inMainUnits || inMainUnits <= 0)) throw new Error(`Add its amount in ${currencyName(main!, true)}`);
+      if (!units || units <= 0)
+        throw new Error(
+          `Type the amount as a number, like ${typedAmount(200000, h)}`
+        );
+      const inMainUnits = needMain(h)
+        ? parseAmount(String(v.amountMain), minorUnits(main!))
+        : null;
+      if (needMain(h) && (!inMainUnits || inMainUnits <= 0))
+        throw new Error(`Add its amount in ${currencyName(main!, true)}`);
       const note = String(v.note).trim();
-      if ([...note].length > NOTE_MAX) throw new Error(`Keep the note to ${NOTE_MAX} characters`);
-      await call("addMove", app.current, { ...(from ? { from: v.from } : {}), ...(to ? { to: v.to } : {}), amount: units, date: v.date, ...(note ? { note } : {}), ...(inMainUnits ? { amount_main: inMainUnits } : {}) });
+      if ([...note].length > NOTE_MAX)
+        throw new Error(`Keep the note to ${NOTE_MAX} characters`);
+      await call('addMove', app.current, {
+        ...(from ? {from: v.from} : {}),
+        ...(to ? {to: v.to} : {}),
+        amount: units,
+        date: v.date,
+        ...(note ? {note} : {}),
+        ...(inMainUnits ? {amount_main: inMainUnits} : {}),
+      });
       app.closeSheet();
     });
   };
@@ -870,15 +1684,19 @@ export async function moveSheet(app: App, m?: Json, into?: string): Promise<void
     const h = heads.get(v.to) ?? heads.get(v.from);
     return html`<h2 class="title small">Move between budget heads</h2>
       <form @submit=${save} novalidate>
-        <label class="amount-field"><span class="cur">${h ? currencySymbol(h.currency) : ""}</span>
-          <input class="amt-big" inputmode="decimal" aria-label="Amount" .value=${v.amount} @input=${set("amount")} placeholder="0.00" autofocus></label>
+        <label class="amount-field"><span class="cur">${h ? currencySymbol(h.currency) : ''}</span>
+          <input class="amt-big" inputmode="decimal" aria-label="Amount" .value=${v.amount} @input=${set('amount')} placeholder="0.00" autofocus></label>
         <div class="group">
-          <label class="field"><span>From</span><select @change=${set("from")}>${options(v.from)}</select></label>
-          <label class="field"><span>Into</span><select @change=${set("to")}>${options(v.to)}</select></label>
-          ${needMain(h) ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set("amountMain")}
-            placeholder=${formatAmount(0, main!, minorUnits(main!))}></label>` : nothing}
-          <label class="field"><span>When</span><input type="date" .value=${v.date} @input=${set("date")} required></label>
-          <label class="field"><span>Note</span><input .value=${v.note} @input=${set("note")}></label>
+          <label class="field"><span>From</span><select @change=${set('from')}>${options(v.from)}</select></label>
+          <label class="field"><span>Into</span><select @change=${set('to')}>${options(v.to)}</select></label>
+          ${
+            needMain(h)
+              ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set('amountMain')}
+            placeholder=${formatAmount(0, main!, minorUnits(main!))}></label>`
+              : nothing
+          }
+          <label class="field"><span>When</span><input type="date" .value=${v.date} @input=${set('date')} required></label>
+          <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')}></label>
         </div>
         ${app.online ? nothing : html`<p class="help">You're offline. Moves need a connection: add it when you're back.</p>`}${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
@@ -889,20 +1707,29 @@ export async function moveSheet(app: App, m?: Json, into?: string): Promise<void
 
 function moveView(app: App, m: Json, h: Json | undefined): void {
   const me = meHex(app);
-  const view = (): TemplateResult => html`<h2 class="title small">${m.to ? `Into ${m.toName ?? "a budget head"}` : `Out of ${m.fromName ?? "a budget head"}`}</h2>
-    <p class="big-amt">${h ? money(m.amount, h) : ""}</p>
-    <div class="group"><div class="kv"><span>${m.to ? "From" : "To"}</span><span>${(m.to ? m.fromName : m.toName) ?? NOT_GIVEN}</span></div>
+  const view =
+    (): TemplateResult => html`<h2 class="title small">${m.to ? `Into ${m.toName ?? 'a budget head'}` : `Out of ${m.fromName ?? 'a budget head'}`}</h2>
+    <p class="big-amt">${h ? money(m.amount, h) : ''}</p>
+    <div class="group"><div class="kv"><span>${m.to ? 'From' : 'To'}</span><span>${(m.to ? m.fromName : m.toName) ?? NOT_GIVEN}</span></div>
       <div class="kv"><span>When</span><span>${isoDay(m.date)}</span></div>${m.note ? html`<div class="kv"><span>Note</span><span>${m.note}</span></div>` : nothing}</div>
-    <p class="small-note">${byLine("Moved by", m, me)}</p>
+    <p class="small-note">${byLine('Moved by', m, me)}</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>
-    ${may(app, "move", "delete") ? html`<p class="foot-links"><button class="link danger" @click=${() => app.openSheet(() => html`<h2 class="title small">Delete this move?</h2>
-      <p>The money goes back where it came from. The Log keeps a row saying who deleted it.</p>${offline(app, "Moves need")}${error(app.error)}
+    ${
+      may(app, 'move', 'delete')
+        ? html`<p class="foot-links"><button class="link danger" @click=${() =>
+            app.openSheet(
+              () => html`<h2 class="title small">Delete this move?</h2>
+      <p>The money goes back where it came from. The Log keeps a row saying who deleted it.</p>${offline(app, 'Moves need')}${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(view)}>Keep it</button>
-        <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() => app.run(async () => {
-          await call("deleteMove", app.current, m.id);
-          app.closeSheet();
-        })}>Delete move</button></div>`)}>Delete move</button></p>` : nothing}`;
+        <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
+          app.run(async () => {
+            await call('deleteMove', app.current, m.id);
+            app.closeSheet();
+          })}>Delete move</button></div>`
+            )}>Delete move</button></p>`
+        : nothing
+    }`;
   app.openSheet(view);
 }
 
@@ -916,52 +1743,90 @@ function ratioQuestion(app: App, asked: Json): TemplateResult {
   const home = wsName(app.workspace);
   const from = monthWord(monthName(ask.from, day));
   if (asked.ratio?.key !== JSON.stringify(ask)) {
-    asked.ratio = { key: JSON.stringify(ask), names: {}, step: 0, answers: [] };
-    void call("members", app.current).then((list: Json[]) => {
-      for (const x of list) asked.ratio.names[x.userId] = x.me ? "You" : x.name ?? "A member";
-      asked.ratio.ids = list.map((x) => x.userId); // today's members, someone who just joined included (review A.18)
-      app.requestUpdate();
-    }, () => {});
+    asked.ratio = {key: JSON.stringify(ask), names: {}, step: 0, answers: []};
+    void call('members', app.current).then(
+      (list: Json[]) => {
+        for (const x of list)
+          asked.ratio.names[x.userId] = x.me ? 'You' : (x.name ?? 'A member');
+        asked.ratio.ids = list.map(x => x.userId); // today's members, someone who just joined included (review A.18)
+        app.requestUpdate();
+      },
+      () => {}
+    );
   }
   const q = asked.ratio;
-  const label = (id: string) => q.names[id] ?? (id === meHex(app) ? "You" : "A member");
+  const label = (id: string) =>
+    q.names[id] ?? (id === meHex(app) ? 'You' : 'A member');
   // Until today's members load: the month's, with whoever joined and without whoever left, so the inputs don't change.
-  const members = (q.ids as string[] | undefined) ?? [...new Set([...(asked.b.home.month.members as Json[]).filter((x) => !x.left).map((x) => x.member as string), ...(ask.joined as string[])])]
-    .filter((m) => !(ask.left as string[]).includes(m));
+  const members =
+    (q.ids as string[] | undefined) ??
+    [
+      ...new Set([
+        ...(asked.b.home.month.members as Json[])
+          .filter(x => !x.left)
+          .map(x => x.member as string),
+        ...(ask.joined as string[]),
+      ]),
+    ].filter(m => !(ask.left as string[]).includes(m));
   const ratioNeeded = ask.joined.length > 0 || ask.left.length > 0;
-  const steps: Json[] = [...(ratioNeeded ? [{ kind: "ratio", was: ask.until }] : []), ...(ask.heads as Json[]).map((h) => ({ kind: "head", ...h, was: h.shares }))];
+  const steps: Json[] = [
+    ...(ratioNeeded ? [{kind: 'ratio', was: ask.until}] : []),
+    ...(ask.heads as Json[]).map(h => ({kind: 'head', ...h, was: h.shares})),
+  ];
   const step = steps[q.step];
   const even = Math.floor(SHARES / Math.max(1, members.length));
   // Each step starts at the new ratio once it's typed, or an even split.
-  const start = () => q.answers[0] && ratioNeeded ? Object.fromEntries((q.answers[0] as Json[]).map((s) => [s.member, String(s.part / 100)]))
-    : Object.fromEntries(members.map((id, i) => [id, String((i === 0 ? SHARES - even * (members.length - 1) : even) / 100)]));
+  const start = () =>
+    q.answers[0] && ratioNeeded
+      ? Object.fromEntries(
+          (q.answers[0] as Json[]).map(s => [s.member, String(s.part / 100)])
+        )
+      : Object.fromEntries(
+          members.map((id, i) => [
+            id,
+            String(
+              (i === 0 ? SHARES - even * (members.length - 1) : even) / 100
+            ),
+          ])
+        );
   q.pcts ??= start();
   const until = (list: Json[]) => {
-    const said = list.map((s) => `${label(s.member)} ${pct(s.part)}`);
-    return said.length > 1 ? `${said.slice(0, -1).join(", ")} and ${said.at(-1)}` : said[0] ?? "";
+    const said = list.map(s => `${label(s.member)} ${pct(s.part)}`);
+    return said.length > 1
+      ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}`
+      : (said[0] ?? '');
   };
-  const names = (ids: string[]) => ids.map(label).join(" and ");
-  const title = step.kind === "ratio" ? `${[ask.joined.length ? `${names(ask.joined)} joined ${home}` : "", ask.left.length ? `${names(ask.left)} left ${home}` : ""].filter(Boolean).join(", and ")}`
-    : `${step.name}'s own shares`;
-  const next = () => app.run(async () => {
-    const shares = parts(q.pcts);
-    if (!shares) throw new Error("Shares need to add up to 100%");
-    q.answers[q.step] = shares;
-    if (q.step + 1 < steps.length) {
-      q.step += 1;
-      q.pcts = start();
-      return;
-    }
-    const ratio = ratioNeeded ? q.answers[0] : null;
-    const heads = steps.flatMap((s, i) => (s.kind === "head" ? [{ id: s.id, shares: q.answers[i] }] : []));
-    await call("setShares", app.current, ratio, heads, title, localDay());
-    asked.b.home.ask = null; // not offered again before the reload
-  });
+  const names = (ids: string[]) => ids.map(label).join(' and ');
+  const title =
+    step.kind === 'ratio'
+      ? `${[ask.joined.length ? `${names(ask.joined)} joined ${home}` : '', ask.left.length ? `${names(ask.left)} left ${home}` : ''].filter(Boolean).join(', and ')}`
+      : `${step.name}'s own shares`;
+  const next = () =>
+    app.run(async () => {
+      const shares = parts(q.pcts);
+      if (!shares) throw new Error('Shares need to add up to 100%');
+      q.answers[q.step] = shares;
+      if (q.step + 1 < steps.length) {
+        q.step += 1;
+        q.pcts = start();
+        return;
+      }
+      const ratio = ratioNeeded ? q.answers[0] : null;
+      const heads = steps.flatMap((s, i) =>
+        s.kind === 'head' ? [{id: s.id, shares: q.answers[i]}] : []
+      );
+      await call('setShares', app.current, ratio, heads, title, localDay());
+      asked.b.home.ask = null; // not offered again before the reload
+    });
   return html`<div class="panel asking"><h2 class="title small">${title}</h2>
-    <p>${step.kind === "ratio" ? `How should ${home}'s budget heads be shared from ${from}?` : `From ${from}. ${home}'s ratio is filled in; change it if ${step.name} differs.`}</p>
-    <div class="group">${members.map((id) => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${q.pcts[id] ?? ""}
-      @input=${(e: Event) => { q.pcts[id] = (e.target as HTMLInputElement).value; }}><span class="dim">%</span></span></label>`)}</div>
-    <p class="help">${step.kind === "ratio" ? "Adds up to 100%. " : ""}It goes into the draft for ${from}, to make live there. Until then, ${until(step.was)}.</p>
+    <p>${step.kind === 'ratio' ? `How should ${home}'s budget heads be shared from ${from}?` : `From ${from}. ${home}'s ratio is filled in; change it if ${step.name} differs.`}</p>
+    <div class="group">${members.map(
+      id => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${q.pcts[id] ?? ''}
+      @input=${(e: Event) => {
+        q.pcts[id] = (e.target as HTMLInputElement).value;
+      }}><span class="dim">%</span></span></label>`
+    )}</div>
+    <p class="help">${step.kind === 'ratio' ? 'Adds up to 100%. ' : ''}It goes into the draft for ${from}, to make live there. Until then, ${until(step.was)}.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill" ?disabled=${app.busy} @click=${next}>Add to ${from}'s draft</button></div>
     <p class="foot-links">${signedInAs(app)}</p></div>`;
@@ -974,73 +1839,155 @@ function ratioQuestion(app: App, asked: Json): TemplateResult {
 const asked: Json = {};
 // Whether a question is up, without fetching or drawing it: for the keyboard, on every key (review C.2.9).
 export const asking = (app: App): boolean =>
-  asked.ws === app.current && asked.key === `${app.current}:${app.generation}` && may(app, "head", "update") && !!(asked.b?.home?.ask || (asked.b?.waiting as Json[] | undefined)?.length);
+  asked.ws === app.current &&
+  asked.key === `${app.current}:${app.generation}` &&
+  may(app, 'head', 'update') &&
+  !!(asked.b?.home?.ask || (asked.b?.waiting as Json[] | undefined)?.length);
 
 export function question(app: App): TemplateResult | null {
-  if (!may(app, "head", "update")) return null;
+  if (!may(app, 'head', 'update')) return null;
   const [ws, key] = [app.current, `${app.current}:${app.generation}`];
   if (asked.key !== key) {
     asked.key = key;
-    void call("budget", ws, localDay()).then((b: Json) => {
-      if (asked.key !== key) return;
-      const q = (b.waiting as Json[])[0];
-      const id = q && `${q.head}:${q.start}:${q.ask}`;
-      if (id !== asked.id) Object.assign(asked, { id, form: null }); // a sync keeps an open form; a new question doesn't
-      Object.assign(asked, { b, ws });
-      app.requestUpdate();
-    }, () => {});
+    void call('budget', ws, localDay()).then(
+      (b: Json) => {
+        if (asked.key !== key) return;
+        const q = (b.waiting as Json[])[0];
+        const id = q && `${q.head}:${q.start}:${q.ask}`;
+        if (id !== asked.id) Object.assign(asked, {id, form: null}); // a sync keeps an open form; a new question doesn't
+        Object.assign(asked, {b, ws});
+        app.requestUpdate();
+      },
+      () => {}
+    );
   }
   if (asked.ws !== ws) return null;
   if (asked.b.home?.ask) return ratioQuestion(app, asked); // before a target's question, which waits behind it
   const w = (asked.b.waiting as Json[])[0];
   if (!w) return null;
-  const h = (asked.b.heads as Json[]).find((x) => x.id === w.head)!;
-  const [target, by, has] = [money(w.target, h), monthOf(w.by), money(w.carried, h)];
+  const h = (asked.b.heads as Json[]).find(x => x.id === w.head)!;
+  const [target, by, has] = [
+    money(w.target, h),
+    monthOf(w.by),
+    money(w.carried, h),
+  ];
   const next = monthWord(asked.b.month?.next ?? w.name);
-  const answer = (c: Json) => app.run(async () => {
-    await call("answerTarget", app.current, h.id, { month: w.start, ...c }, localDay());
-    asked.b.waiting = (asked.b.waiting as Json[]).slice(1); // not offered again before the reload
-    asked.form = null;
-  });
-  const pick = (icon: string, what: string, meta: string, go: () => void) => html`<button class="item" ?disabled=${app.busy} @click=${go}><span class="ico neutral"><ib-icon name=${icon}></ib-icon></span>
+  const answer = (c: Json) =>
+    app.run(async () => {
+      await call(
+        'answerTarget',
+        app.current,
+        h.id,
+        {month: w.start, ...c},
+        localDay()
+      );
+      asked.b.waiting = (asked.b.waiting as Json[]).slice(1); // not offered again before the reload
+      asked.form = null;
+    });
+  const pick = (
+    icon: string,
+    what: string,
+    meta: string,
+    go: () => void
+  ) => html`<button class="item" ?disabled=${app.busy} @click=${go}><span class="ico neutral"><ib-icon name=${icon}></ib-icon></span>
     <span><span class="what">${what}</span><span class="meta">${meta}</span></span><span></span></button>`;
-  const choices = w.ask === "short"
-    ? [pick("in", "Give it the rest", `${money(w.need, h)} in ${next}`, () => void answer({ choice: "rest" })),
-      pick("plus", "Give it more time", "Pick a new month to reach it by", () => form("more_time")),
-      pick("tick", "Stop here", `It keeps ${has} and gets nothing more`, () => void answer({ choice: "stop" }))]
-    : [h.refill ? pick("star", "Stop until something's spent", `It gets nothing while it holds ${target}`, () => void answer({ choice: "pause" })) : nothing,
-      pick("plus", "Raise the target", "A new amount, and a new month if you like", () => form("raise")),
-      pick("tick", "Stop for good", "It gets nothing more", () => void answer({ choice: "stop" }))];
-  const form = (kind: string) => { asked.form = { kind, target: "", by: "" }; app.requestUpdate(); };
+  const choices =
+    w.ask === 'short'
+      ? [
+          pick(
+            'in',
+            'Give it the rest',
+            `${money(w.need, h)} in ${next}`,
+            () => void answer({choice: 'rest'})
+          ),
+          pick(
+            'plus',
+            'Give it more time',
+            'Pick a new month to reach it by',
+            () => form('more_time')
+          ),
+          pick(
+            'tick',
+            'Stop here',
+            `It keeps ${has} and gets nothing more`,
+            () => void answer({choice: 'stop'})
+          ),
+        ]
+      : [
+          h.refill
+            ? pick(
+                'star',
+                "Stop until something's spent",
+                `It gets nothing while it holds ${target}`,
+                () => void answer({choice: 'pause'})
+              )
+            : nothing,
+          pick(
+            'plus',
+            'Raise the target',
+            'A new amount, and a new month if you like',
+            () => form('raise')
+          ),
+          pick(
+            'tick',
+            'Stop for good',
+            'It gets nothing more',
+            () => void answer({choice: 'stop'})
+          ),
+        ];
+  const form = (kind: string) => {
+    asked.form = {kind, target: '', by: ''};
+    app.requestUpdate();
+  };
   const f = asked.form;
   // The last target and month the rules check a new one against: the head's, as every answer so far left them.
   const last = targetNow(h);
   const after = addMonths(last.by, 1);
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
-    const c: Json = { choice: f.kind };
-    if (f.kind === "raise") {
+    const c: Json = {choice: f.kind};
+    if (f.kind === 'raise') {
       const t = parseAmount(String(f.target), h.minor);
-      if (!t || t <= last.target) { app.error = `Make it more than ${money(last.target, h)}`; app.requestUpdate(); return; }
+      if (!t || t <= last.target) {
+        app.error = `Make it more than ${money(last.target, h)}`;
+        app.requestUpdate();
+        return;
+      }
       c.target = t;
     }
-    if (f.by || f.kind === "more_time") {
-      if (!/^\d{4}-\d{2}$/.test(f.by) || f.by < after) { app.error = `Pick a month after ${monthOf(last.by)}`; app.requestUpdate(); return; }
+    if (f.by || f.kind === 'more_time') {
+      if (!/^\d{4}-\d{2}$/.test(f.by) || f.by < after) {
+        app.error = `Pick a month after ${monthOf(last.by)}`;
+        app.requestUpdate();
+        return;
+      }
       c.by = monthEnd(f.by);
     }
     void answer(c);
   };
-  const set = (k: string) => (e: Event) => { f[k] = (e.target as HTMLInputElement).value; };
-  const title = w.ask === "short" ? `${h.name} didn't reach ${target} by ${by}` : `${h.name} has reached ${target}`;
+  const set = (k: string) => (e: Event) => {
+    f[k] = (e.target as HTMLInputElement).value;
+  };
+  const title =
+    w.ask === 'short'
+      ? `${h.name} didn't reach ${target} by ${by}`
+      : `${h.name} has reached ${target}`;
   return html`<div class="panel asking"><h2 class="title small">${title}</h2>
     ${w.again ? html`<p class="help">Something dated earlier changed this, so ${h.name} asks again.</p>` : nothing}
-    ${f ? html`<form @submit=${save} novalidate><div class="group">
-        ${f.kind === "raise" ? html`<label class="field"><span>New target</span><input class="amt-in" inputmode="decimal" @input=${set("target")} placeholder=${formatAmount(0, h.currency, h.minor)}></label>` : nothing}
-        <label class="field"><span>By</span><input type="month" min=${after} @input=${set("by")}></label></div>
+    ${
+      f
+        ? html`<form @submit=${save} novalidate><div class="group">
+        ${f.kind === 'raise' ? html`<label class="field"><span>New target</span><input class="amt-in" inputmode="decimal" @input=${set('target')} placeholder=${formatAmount(0, h.currency, h.minor)}></label>` : nothing}
+        <label class="field"><span>By</span><input type="month" min=${after} @input=${set('by')}></label></div>
         ${error(app.error)}
-        <div class="actions"><button type="button" class="pill quiet" @click=${() => { asked.form = null; app.error = ""; app.requestUpdate(); }}>Back</button>
-          <button class="pill" ?disabled=${app.busy}>${f.kind === "raise" ? "Raise the target" : "Give it more time"}</button></div></form>`
-      : html`<p>${w.ask === "short" ? `It has ${has}. ` : ""}What should it do from ${next}?</p><div class="list kinds">${choices}</div>
-        <p class="help">Your answer goes into the draft for ${next}, and counts once that's made live. ${monthWord(w.name)} gets nothing more.</p>${error(app.error)}`}
+        <div class="actions"><button type="button" class="pill quiet" @click=${() => {
+          asked.form = null;
+          app.error = '';
+          app.requestUpdate();
+        }}>Back</button>
+          <button class="pill" ?disabled=${app.busy}>${f.kind === 'raise' ? 'Raise the target' : 'Give it more time'}</button></div></form>`
+        : html`<p>${w.ask === 'short' ? `It has ${has}. ` : ''}What should it do from ${next}?</p><div class="list kinds">${choices}</div>
+        <p class="help">Your answer goes into the draft for ${next}, and counts once that's made live. ${monthWord(w.name)} gets nothing more.</p>${error(app.error)}`
+    }
     <p class="foot-links">${signedInAs(app)}</p></div>`;
 }

@@ -1,68 +1,122 @@
 // Pivots and tags (step 6, part 2): a pivot's rows, columns and figure (6a; round 2 4a; 7b, 13a), and every tag with its
 // entries, renamed or removed on those you may change (9b). Worked out on the device; nothing is stored but saved views.
-import { html, nothing, type TemplateResult } from "lit";
-import type { App } from "../app.ts";
-import { call, error, type Json, loadKeyed } from "../util.ts";
-import { isoDay, localDay, monthOf } from "../words.ts";
-import { currencySymbol, formatAmount, minorUnits } from "../../money.ts";
-import { BUDGET_FIGURES, COLS, FIGURES, ROWS } from "../../analytics.ts";
-import { normTag } from "../../content.ts";
-import { rangeChips, rangeWords, setParam } from "./analytics.ts";
-import { viewBar, type Numbers } from "../views.ts";
-import { decimal } from "../../exports.ts";
-import { entrySheet, may } from "./entries.ts";
-import { spendSheet } from "./budget.ts";
+import {html, nothing, type TemplateResult} from 'lit';
+import type {App} from '../app.ts';
+import {call, error, type Json, loadKeyed} from '../util.ts';
+import {isoDay, localDay, monthOf} from '../words.ts';
+import {currencySymbol, formatAmount, minorUnits} from '../../money.ts';
+import {BUDGET_FIGURES, COLS, FIGURES, ROWS} from '../../analytics.ts';
+import {normTag} from '../../content.ts';
+import {rangeChips, rangeWords, setParam} from './analytics.ts';
+import {viewBar, type Numbers} from '../views.ts';
+import {decimal} from '../../exports.ts';
+import {entrySheet, may} from './entries.ts';
+import {spendSheet} from './budget.ts';
 
 const params = () => new URLSearchParams(location.search);
-const backTo = (href: string, label: string) => html`<a class="back" href=${href}><ib-icon name="back"></ib-icon>${label}</a>`;
+const backTo = (href: string, label: string) =>
+  html`<a class="back" href=${href}><ib-icon name="back"></ib-icon>${label}</a>`;
 
 function loadPivot(app: App): Json | undefined {
   const v = app.view;
-  loadKeyed(app, v, location.search, () => call("pivot", app.current, Object.fromEntries(params()), localDay()), (x: Json) => { v.data = x; });
+  loadKeyed(
+    app,
+    v,
+    location.search,
+    () => call('pivot', app.current, Object.fromEntries(params()), localDay()),
+    (x: Json) => {
+      v.data = x;
+    }
+  );
   return v.data;
 }
 
-const colLabel = (k: string, by: string) => by === "month" ? monthOf(k) : by === "quarter" ? `${k.slice(5)} ${k.slice(0, 4)}` : by === "year" ? k : "";
+const colLabel = (k: string, by: string) =>
+  by === 'month'
+    ? monthOf(k)
+    : by === 'quarter'
+      ? `${k.slice(5)} ${k.slice(0, 4)}`
+      : by === 'year'
+        ? k
+        : '';
 
 export function pivot(app: App): TemplateResult {
   const p = loadPivot(app);
-  const back = backTo("/analytics", "Analytics");
+  const back = backTo('/analytics', 'Analytics');
   if (!p) return html`${back}${error(app.error)}`;
-  const sel = (k: string, label: string, list: [string, string][], val: string) => html`<label class="field"><span>${label}</span><select @change=${(e: Event) => setParam(app, k, (e.target as HTMLSelectElement).value || null)}>
+  const sel = (
+    k: string,
+    label: string,
+    list: [string, string][],
+    val: string
+  ) => html`<label class="field"><span>${label}</span><select @change=${(e: Event) => setParam(app, k, (e.target as HTMLSelectElement).value || null)}>
     ${list.map(([key, l]) => html`<option value=${key} ?selected=${key === val}>${l}</option>`)}</select></label>`;
   const o = p.options as Json;
   const fig = FIGURES.find(([k]) => k === p.fig)![1];
-  const fmt = (n: number | null, t: Json) => n === null ? "" : p.fig === "count" ? String(n)
-    : p.fig === "over" ? html`<span class="amt ${n < 0 ? "over" : ""}">${formatAmount(Math.abs(n), t.currency, t.minor)} ${n < 0 ? "over" : "under"}</span>` : formatAmount(n, t.currency, t.minor);
+  const fmt = (n: number | null, t: Json) =>
+    n === null
+      ? ''
+      : p.fig === 'count'
+        ? String(n)
+        : p.fig === 'over'
+          ? html`<span class="amt ${n < 0 ? 'over' : ''}">${formatAmount(Math.abs(n), t.currency, t.minor)} ${n < 0 ? 'over' : 'under'}</span>`
+          : formatAmount(n, t.currency, t.minor);
   const cols = p.cols_ as string[];
-  const num = (n: number | null, t: Json) => (n === null ? null : p.fig === "count" ? n : decimal(n, t.minor));
+  const num = (n: number | null, t: Json) =>
+    n === null ? null : p.fig === 'count' ? n : decimal(n, t.minor);
   const many = cols.length > 1;
-  const table = (t: Json) => html`${(p.tables as Json[]).length > 1 ? html`<p class="sub-h">In ${t.currency}</p>` : nothing}
+  const table = (
+    t: Json
+  ) => html`${(p.tables as Json[]).length > 1 ? html`<p class="sub-h">In ${t.currency}</p>` : nothing}
     <div class="numbers wide" tabindex="0" role="region" aria-label="${fig}, by ${ROWS.find(([k]) => k === p.rows)![1].toLowerCase()}"><table>
-    <thead><tr><th scope="col">${ROWS.find(([k]) => k === p.rows)![1]}</th>${many ? cols.map((c) => html`<th scope="col">${colLabel(c, p.cols)}</th>`) : nothing}<th scope="col">${many ? "All" : fig}</th></tr></thead>
-    <tbody>${(t.rows as Json[]).map((r) => html`<tr><th scope="row">${r.colour ? html`<i class="dot g-${r.colour}"></i>` : nothing}${r.label}</th>${many ? r.cells.map((n: number | null) => html`<td>${fmt(n, t)}</td>`) : nothing}<td>${fmt(r.total, t)}</td></tr>`)}</tbody>
+    <thead><tr><th scope="col">${ROWS.find(([k]) => k === p.rows)![1]}</th>${many ? cols.map(c => html`<th scope="col">${colLabel(c, p.cols)}</th>`) : nothing}<th scope="col">${many ? 'All' : fig}</th></tr></thead>
+    <tbody>${(t.rows as Json[]).map(r => html`<tr><th scope="row">${r.colour ? html`<i class="dot g-${r.colour}"></i>` : nothing}${r.label}</th>${many ? r.cells.map((n: number | null) => html`<td>${fmt(n, t)}</td>`) : nothing}<td>${fmt(r.total, t)}</td></tr>`)}</tbody>
     <tfoot><tr><th scope="row">All</th>${many ? t.foot.cells.map((n: number | null) => html`<td>${fmt(n, t)}</td>`) : nothing}<td>${fmt(t.foot.total, t)}</td></tr></tfoot></table></div>`;
-  const twice = p.rows === "tag" || ((p.rows === "account" || p.rows === "whose") && (p.fig === "moved" || p.fig === "count"));
-  return html`${back}<h1 class="title">Pivot</h1><p class="lede">${fig}, ${rangeWords(p)}${p.in === "main" ? `, in ${currencySymbol(p.main)}, added up` : ""}</p>
-    <div class="group">${sel("rows", "Rows", ROWS, p.rows)}${sel("cols", "Columns", COLS, p.cols)}${sel("fig", "Figure", FIGURES, p.fig)}</div>
+  const twice =
+    p.rows === 'tag' ||
+    ((p.rows === 'account' || p.rows === 'whose') &&
+      (p.fig === 'moved' || p.fig === 'count'));
+  return html`${back}<h1 class="title">Pivot</h1><p class="lede">${fig}, ${rangeWords(p)}${p.in === 'main' ? `, in ${currencySymbol(p.main)}, added up` : ''}</p>
+    <div class="group">${sel('rows', 'Rows', ROWS, p.rows)}${sel('cols', 'Columns', COLS, p.cols)}${sel('fig', 'Figure', FIGURES, p.fig)}</div>
     ${rangeChips(app, p)}
-    ${p.main && p.fig !== "count" && (p.in === "main" || (p.currencies as string[]).some((c) => c !== p.main)) ? html`<div class="chips" role="radiogroup" aria-label="Currency"><label><input type="radio" name="cur" .checked=${p.in !== "main"} @change=${() => setParam(app, "in", null)}><span>By currency</span></label>
-      <label><input type="radio" name="cur" .checked=${p.in === "main"} @change=${() => setParam(app, "in", "main")}><span>In ${currencySymbol(p.main)}, added up</span></label></div>` : nothing}
-    <details class="filters" ?open=${["group", "head", "account", "tag"].some((k) => params().get(k))}><summary>Filters</summary><div class="group">
-      ${sel("group", "Group", [["", "Every group"], ...(o.groups as Json[]).map((g): [string, string] => [g.id, g.name])], params().get("group") ?? "")}
-      ${sel("head", "Budget head", [["", "Every budget head"], ...(o.heads as Json[]).map((h): [string, string] => [h.id, h.name])], params().get("head") ?? "")}
-      ${sel("account", "Account", [["", "Every account"], ...(o.accounts as Json[]).map((a): [string, string] => [a.id, a.name])], params().get("account") ?? "")}
-      ${(o.tags as string[]).length ? sel("tag", "Tag", [["", "Any tag"], ...(o.tags as string[]).map((t): [string, string] => [t, `#${t}`])], params().get("tag") ?? "") : nothing}</div></details>
-    ${viewBar(app, { name: "Pivot", csv: (): Numbers => ({
-      columns: [ROWS.find(([k]) => k === p.rows)![1], ...(many ? cols.map((c) => colLabel(c, p.cols)) : []), many ? "All" : fig, "Currency"],
-      rows: (p.tables as Json[]).flatMap((t) => [...(t.rows as Json[]), { label: "All", ...t.foot }].map((r) => [r.label, ...(many ? r.cells : []).map((n: number | null) => num(n, t)), num(r.total, t), p.fig === "count" ? "" : t.currency])),
-    }) })}
+    ${
+      p.main &&
+      p.fig !== 'count' &&
+      (p.in === 'main' || (p.currencies as string[]).some(c => c !== p.main))
+        ? html`<div class="chips" role="radiogroup" aria-label="Currency"><label><input type="radio" name="cur" .checked=${p.in !== 'main'} @change=${() => setParam(app, 'in', null)}><span>By currency</span></label>
+      <label><input type="radio" name="cur" .checked=${p.in === 'main'} @change=${() => setParam(app, 'in', 'main')}><span>In ${currencySymbol(p.main)}, added up</span></label></div>`
+        : nothing
+    }
+    <details class="filters" ?open=${['group', 'head', 'account', 'tag'].some(k => params().get(k))}><summary>Filters</summary><div class="group">
+      ${sel('group', 'Group', [['', 'Every group'], ...(o.groups as Json[]).map((g): [string, string] => [g.id, g.name])], params().get('group') ?? '')}
+      ${sel('head', 'Budget head', [['', 'Every budget head'], ...(o.heads as Json[]).map((h): [string, string] => [h.id, h.name])], params().get('head') ?? '')}
+      ${sel('account', 'Account', [['', 'Every account'], ...(o.accounts as Json[]).map((a): [string, string] => [a.id, a.name])], params().get('account') ?? '')}
+      ${(o.tags as string[]).length ? sel('tag', 'Tag', [['', 'Any tag'], ...(o.tags as string[]).map((t): [string, string] => [t, `#${t}`])], params().get('tag') ?? '') : nothing}</div></details>
+    ${viewBar(app, {
+      name: 'Pivot',
+      csv: (): Numbers => ({
+        columns: [
+          ROWS.find(([k]) => k === p.rows)![1],
+          ...(many ? cols.map(c => colLabel(c, p.cols)) : []),
+          many ? 'All' : fig,
+          'Currency',
+        ],
+        rows: (p.tables as Json[]).flatMap(t =>
+          [...(t.rows as Json[]), {label: 'All', ...t.foot}].map(r => [
+            r.label,
+            ...(many ? r.cells : []).map((n: number | null) => num(n, t)),
+            num(r.total, t),
+            p.fig === 'count' ? '' : t.currency,
+          ])
+        ),
+      }),
+    })}
     ${p.blank ? html`<p class="help">${fig} belongs to budget heads: pick rows by group or budget head to see it.</p>` : nothing}
     ${!(p.tables as Json[]).length && !p.blank ? html`<p class="help">Nothing to count in ${rangeWords(p)}.</p>` : nothing}
     ${(p.tables as Json[]).map(table)}
-    ${twice && (p.tables as Json[]).length ? html`<p class="help">${p.rows === "tag" ? "An entry with two tags counts under each" : "A transfer counts under both its accounts"}; the totals count it once.</p>` : nothing}
-    ${BUDGET_FIGURES.includes(p.fig) && ["account", "tag"].some((k) => params().get(k)) ? html`<p class="help">${fig} isn't filtered by account or tag: it's the budget head's.</p>` : nothing}
-    ${p.missing ? html`<p class="help">${p.missing === 1 ? "1 entry or month has" : `${p.missing} entries or months have`} no ${currencySymbol(p.main)} amount, so ${p.missing === 1 ? "it's" : "they're"} left out.</p>` : nothing}
+    ${twice && (p.tables as Json[]).length ? html`<p class="help">${p.rows === 'tag' ? 'An entry with two tags counts under each' : 'A transfer counts under both its accounts'}; the totals count it once.</p>` : nothing}
+    ${BUDGET_FIGURES.includes(p.fig) && ['account', 'tag'].some(k => params().get(k)) ? html`<p class="help">${fig} isn't filtered by account or tag: it's the budget head's.</p>` : nothing}
+    ${p.missing ? html`<p class="help">${p.missing === 1 ? '1 entry or month has' : `${p.missing} entries or months have`} no ${currencySymbol(p.main)} amount, so ${p.missing === 1 ? "it's" : "they're"} left out.</p>` : nothing}
     ${error(app.error)}`;
 }
 
@@ -70,69 +124,133 @@ export function pivot(app: App): TemplateResult {
 
 export function tagList(app: App): TemplateResult {
   const v = app.view;
-  loadKeyed(app, v, app.current, () => call("tags", app.current), (x: Json[]) => { v.tags = x; });
+  loadKeyed(
+    app,
+    v,
+    app.current,
+    () => call('tags', app.current),
+    (x: Json[]) => {
+      v.tags = x;
+    }
+  );
   const list = v.tags as Json[] | undefined;
-  return html`${backTo("/analytics", "Analytics")}<h1 class="title">Tags</h1><p class="lede">On spends, refunds, transfers and income</p>
-    ${!list ? nothing : list.length ? html`<div class="group">${list.map((t) => html`<a class="kv member" href="/analytics/tags/${encodeURIComponent(t.tag)}"><span class="tags-line">#${t.tag}</span>
-      <span class="meta">${t.count === 1 ? "1 entry" : `${t.count} entries`}</span></a>`)}</div>` : html`<p class="help">No entry has a tag yet. Add them on a spend, a refund, a transfer or income.</p>`}
+  return html`${backTo('/analytics', 'Analytics')}<h1 class="title">Tags</h1><p class="lede">On spends, refunds, transfers and income</p>
+    ${
+      !list
+        ? nothing
+        : list.length
+          ? html`<div class="group">${list.map(
+              t => html`<a class="kv member" href="/analytics/tags/${encodeURIComponent(t.tag)}"><span class="tags-line">#${t.tag}</span>
+      <span class="meta">${t.count === 1 ? '1 entry' : `${t.count} entries`}</span></a>`
+            )}</div>`
+          : html`<p class="help">No entry has a tag yet. Add them on a spend, a refund, a transfer or income.</p>`
+    }
     ${error(app.error)}`;
 }
 
 export function tagPage(app: App): TemplateResult {
   const v = app.view;
-  const tag = decodeURIComponent(app.path.split("/")[3] ?? "");
-  loadKeyed(app, v, `${app.current}:${tag}`, () => call("tagEntries", app.current, tag), (x: Json) => { v.data = x; });
-  const back = backTo("/analytics/tags", "Tags");
+  const tag = decodeURIComponent(app.path.split('/')[3] ?? '');
+  loadKeyed(
+    app,
+    v,
+    `${app.current}:${tag}`,
+    () => call('tagEntries', app.current, tag),
+    (x: Json) => {
+      v.data = x;
+    }
+  );
+  const back = backTo('/analytics/tags', 'Tags');
   const t = v.data as Json | undefined;
   if (!t || t.tag !== tag) return html`${back}${error(app.error)}`;
   const entries = t.entries as Json[];
-  const open = (e: Json) => may(app, e.type, "update")
-    ? () => void (e.type === "spend" || e.type === "refund" ? spendSheet(app, e.type, e) : e.type === "transfer" || e.type === "income" ? entrySheet(app, e.type, e) : undefined) : null;
-  const what = (e: Json) => e.type === "transfer" ? `${e.fromName ?? "An account"} to ${e.toName ?? "an account"}` : e.headName ?? e.accountName ?? "";
+  const open = (e: Json) =>
+    may(app, e.type, 'update')
+      ? () =>
+          void (e.type === 'spend' || e.type === 'refund'
+            ? spendSheet(app, e.type, e)
+            : e.type === 'transfer' || e.type === 'income'
+              ? entrySheet(app, e.type, e)
+              : undefined)
+      : null;
+  const what = (e: Json) =>
+    e.type === 'transfer'
+      ? `${e.fromName ?? 'An account'} to ${e.toName ?? 'an account'}`
+      : (e.headName ?? e.accountName ?? '');
   const row = (e: Json) => {
-    const icon = e.type === "transfer" ? "swap" : e.type === "spend" ? "cart" : "in";
-    const inner = html`<span class="ico neutral"><ib-icon name=${icon}></ib-icon></span><span><span class="what">${e.note || what(e)}</span><span class="meta">${isoDay(e.date)}. ${e.type === "income" ? "Income" : e.type === "transfer" ? "Transfer" : e.type === "refund" ? "Refund" : "Spend"}${e.note ? `, ${what(e)}` : ""}</span></span>
-      <span class="amt">${e.currency ? formatAmount(e.amount, e.currency, minorUnits(e.currency)) : ""}</span>`;
+    const icon =
+      e.type === 'transfer' ? 'swap' : e.type === 'spend' ? 'cart' : 'in';
+    const inner = html`<span class="ico neutral"><ib-icon name=${icon}></ib-icon></span><span><span class="what">${e.note || what(e)}</span><span class="meta">${isoDay(e.date)}. ${e.type === 'income' ? 'Income' : e.type === 'transfer' ? 'Transfer' : e.type === 'refund' ? 'Refund' : 'Spend'}${e.note ? `, ${what(e)}` : ''}</span></span>
+      <span class="amt">${e.currency ? formatAmount(e.amount, e.currency, minorUnits(e.currency)) : ''}</span>`;
     const go = open(e);
-    return go ? html`<button class="item" @click=${go}>${inner}</button>` : html`<div class="item">${inner}</div>`;
+    return go
+      ? html`<button class="item" @click=${go}>${inner}</button>`
+      : html`<div class="item">${inner}</div>`;
   };
-  return html`${back}<h1 class="title tags-line">#${tag}</h1><p class="lede">${entries.length === 1 ? "1 entry" : `${entries.length} entries`}</p>
-    ${t.mine ? html`<div class="viewbar"><button class="pill quiet" @click=${() => renameSheet(app, t)}>Rename</button>
-      <button class="pill quiet" @click=${() => removeSheet(app, t)}>Remove from every entry</button></div>` : nothing}
-    ${t.mine && t.mine < entries.length ? html`<p class="help">You can change ${t.mine} of them; ${entries.length - t.mine === 1 ? "the other keeps" : "the rest keep"} it.</p>` : nothing}
-    ${(entries.length ? html`<div class="list">${entries.map(row)}</div>` : html`<p class="help">No entry has it now.</p>`)}
+  return html`${back}<h1 class="title tags-line">#${tag}</h1><p class="lede">${entries.length === 1 ? '1 entry' : `${entries.length} entries`}</p>
+    ${
+      t.mine
+        ? html`<div class="viewbar"><button class="pill quiet" @click=${() => renameSheet(app, t)}>Rename</button>
+      <button class="pill quiet" @click=${() => removeSheet(app, t)}>Remove from every entry</button></div>`
+        : nothing
+    }
+    ${t.mine && t.mine < entries.length ? html`<p class="help">You can change ${t.mine} of them; ${entries.length - t.mine === 1 ? 'the other keeps' : 'the rest keep'} it.</p>` : nothing}
+    ${entries.length ? html`<div class="list">${entries.map(row)}</div>` : html`<p class="help">No entry has it now.</p>`}
     ${error(app.error)}`;
 }
 
-const doneWords = (r: { changed: number; left: number }, what: string) =>
-  `${what} on ${r.changed === 1 ? "1 entry" : `${r.changed} entries`}.${r.left ? ` ${r.left === 1 ? "1 you can't change keeps" : `${r.left} you can't change keep`} it.` : ""}`;
+const doneWords = (r: {changed: number; left: number}, what: string) =>
+  `${what} on ${r.changed === 1 ? '1 entry' : `${r.changed} entries`}.${r.left ? ` ${r.left === 1 ? "1 you can't change keeps" : `${r.left} you can't change keep`} it.` : ''}`;
 
 function renameSheet(app: App, t: Json): void {
-  const v = { to: t.tag as string, done: "" };
-  const save = () => app.run(async () => {
-    const to = normTag(v.to);
-    if (!to) throw new Error("Type a tag: letters, numbers and hyphens");
-    if (to === t.tag) return app.closeSheet();
-    const r = await call("retag", app.current, t.tag, to);
-    v.done = doneWords(r, `Renamed #${t.tag} to #${to}`);
-    app.generation++;
-    app.openSheet(() => html`<h2 class="title small">Renamed</h2><p>${v.done}</p><div class="actions"><button class="pill" @click=${() => { app.closeSheet(); app.go(`/analytics/tags/${encodeURIComponent(to)}`); }}>Open #${to}</button></div>`);
-  });
-  app.openSheet(() => html`<h2 class="title small">Rename #${t.tag}</h2>
-    <div class="group"><label class="field"><span>New name</span><input .value=${v.to} @input=${(e: Event) => { v.to = (e.target as HTMLInputElement).value; app.requestUpdate(); }}></label></div>
-    <p class="help">${normTag(v.to) && normTag(v.to) !== v.to.trim() ? `Saved as #${normTag(v.to)}. ` : ""}A tag that's already used merges with it. Each entry changes, and the Log shows it.</p>
+  const v = {to: t.tag as string, done: ''};
+  const save = () =>
+    app.run(async () => {
+      const to = normTag(v.to);
+      if (!to) throw new Error('Type a tag: letters, numbers and hyphens');
+      if (to === t.tag) return app.closeSheet();
+      const r = await call('retag', app.current, t.tag, to);
+      v.done = doneWords(r, `Renamed #${t.tag} to #${to}`);
+      app.generation++;
+      app.openSheet(
+        () =>
+          html`<h2 class="title small">Renamed</h2><p>${v.done}</p><div class="actions"><button class="pill" @click=${() => {
+            app.closeSheet();
+            app.go(`/analytics/tags/${encodeURIComponent(to)}`);
+          }}>Open #${to}</button></div>`
+      );
+    });
+  app.openSheet(
+    () => html`<h2 class="title small">Rename #${t.tag}</h2>
+    <div class="group"><label class="field"><span>New name</span><input .value=${v.to} @input=${(
+      e: Event
+    ) => {
+      v.to = (e.target as HTMLInputElement).value;
+      app.requestUpdate();
+    }}></label></div>
+    <p class="help">${normTag(v.to) && normTag(v.to) !== v.to.trim() ? `Saved as #${normTag(v.to)}. ` : ''}A tag that's already used merges with it. Each entry changes, and the Log shows it.</p>
     ${error(app.error)}${app.online ? nothing : html`<p class="help">You're offline. Renaming needs a connection.</p>`}
-    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy || !app.online} @click=${save}>Rename</button></div>`);
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy || !app.online} @click=${save}>Rename</button></div>`
+  );
 }
 
 function removeSheet(app: App, t: Json): void {
-  const remove = () => app.run(async () => {
-    const r = await call("retag", app.current, t.tag, null);
-    app.generation++;
-    app.openSheet(() => html`<h2 class="title small">Removed</h2><p>${doneWords(r, `Took #${t.tag} off`)}</p><div class="actions"><button class="pill" @click=${() => { app.closeSheet(); app.go("/analytics/tags"); }}>Tags</button></div>`);
-  });
-  app.openSheet(() => html`<h2 class="title small">Remove #${t.tag} from every entry?</h2>
-    <p>It comes off ${t.mine === 1 ? "the 1 entry" : `the ${t.mine} entries`} you can change. Each entry changes, and the Log shows it.</p>
+  const remove = () =>
+    app.run(async () => {
+      const r = await call('retag', app.current, t.tag, null);
+      app.generation++;
+      app.openSheet(
+        () =>
+          html`<h2 class="title small">Removed</h2><p>${doneWords(r, `Took #${t.tag} off`)}</p><div class="actions"><button class="pill" @click=${() => {
+            app.closeSheet();
+            app.go('/analytics/tags');
+          }}>Tags</button></div>`
+      );
+    });
+  app.openSheet(
+    () => html`<h2 class="title small">Remove #${t.tag} from every entry?</h2>
+    <p>It comes off ${t.mine === 1 ? 'the 1 entry' : `the ${t.mine} entries`} you can change. Each entry changes, and the Log shows it.</p>
     ${error(app.error)}${app.online ? nothing : html`<p class="help">You're offline. Removing needs a connection.</p>`}
-    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button><button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Remove</button></div>`);
+    <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button><button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Remove</button></div>`
+  );
 }

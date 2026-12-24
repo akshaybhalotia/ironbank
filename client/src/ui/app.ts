@@ -1,36 +1,36 @@
 // <ib-app>: the whole app. It keeps what every screen needs (who's signed in, the workspaces, where we are), picks the
 // screen for the engine's status and the path, and runs actions. Screens are functions in ./screens that return
 // templates; they keep their own small state in `app.view`, which resets when the path changes.
-import { LitElement, html, nothing, type TemplateResult } from "lit";
-import { ironbank, EngineError } from "../ironbank.ts";
-import type { EngineEvent } from "../engine.ts";
-import { call, saved, sentence, type Json } from "./util.ts";
-import { signedOut, keepLink, takeLink } from "./screens/auth.ts";
-import { locked } from "./screens/unlock.ts";
-import { onKey, shell } from "./screens/shell.ts";
-import { confirmItsYou } from "./screens/sheets.ts";
-import { applyAppearance, passwordSheet } from "./screens/settings.ts";
-import { lockedScreen, watchLock } from "./screens/lock.ts";
-import { keepRegistered } from "./push.ts";
-import type { Check } from "../appcheck.ts";
-import { checkWorker } from "./updates.ts";
+import {LitElement, html, nothing, type TemplateResult} from 'lit';
+import {ironbank, EngineError} from '../ironbank.ts';
+import type {EngineEvent} from '../engine.ts';
+import {call, saved, sentence, type Json} from './util.ts';
+import {signedOut, keepLink, takeLink} from './screens/auth.ts';
+import {locked} from './screens/unlock.ts';
+import {onKey, shell} from './screens/shell.ts';
+import {confirmItsYou} from './screens/sheets.ts';
+import {applyAppearance, passwordSheet} from './screens/settings.ts';
+import {lockedScreen, watchLock} from './screens/lock.ts';
+import {keepRegistered} from './push.ts';
+import type {Check} from '../appcheck.ts';
+import {checkWorker} from './updates.ts';
 
 export class App extends LitElement {
-  status = "starting";
+  status = 'starting';
   setup: Json = {};
   me: Json | null = null;
   workspaces: Json[] = [];
   joining: Json[] = [];
-  current = saved.get("workspace") ?? "";
+  current = saved.get('workspace') ?? '';
   online = true;
   checking = true; // "Checking for changes", until the first sync after opening
   path = location.pathname;
   view: Json = {};
-  error = "";
+  error = '';
   busy = false;
   waiting = 0; // settings saves waiting for busy to clear
   sheet: (() => TemplateResult) | null = null;
-  signedOutBecause: "" | "expired" | "revoked" = "";
+  signedOutBecause: '' | 'expired' | 'revoked' = '';
   keysReplaced = false; // locked while open: another device replaced the account's keys
   attention = 0; // the user's changes that didn't count, for the "Review" notice
   unread = 0; // notifications not yet read on this device: the bell's dot and the sidebar's number
@@ -53,22 +53,29 @@ export class App extends LitElement {
 
   connectedCallback(): void {
     super.connectedCallback();
-    addEventListener("popstate", () => this.arrive(location.pathname));
-    addEventListener("keydown", (e) => onKey(this, e));
+    addEventListener('popstate', () => this.arrive(location.pathname));
+    addEventListener('keydown', e => onKey(this, e));
     applyAppearance();
     watchLock(this);
     void this.serviceWorker();
-    ironbank.on((e) => this.onEvent(e));
+    ironbank.on(e => this.onEvent(e));
     void this.start();
   }
 
   private async start(): Promise<void> {
-    this.status = await call("status");
-    if (this.status !== "ready") await this.loadSetup();
-    if (this.status === "ready") await this.refresh();
-    if (this.status === "ready") void keepRegistered();
+    this.status = await call('status');
+    if (this.status !== 'ready') await this.loadSetup();
+    if (this.status === 'ready') await this.refresh();
+    if (this.status === 'ready') void keepRegistered();
     this.requestUpdate();
-    if (this.status === "ready") void call("catchUp").catch(() => {}).finally(() => { this.checking = false; this.requestUpdate(); void this.askPassword(); });
+    if (this.status === 'ready')
+      void call('catchUp')
+        .catch(() => {})
+        .finally(() => {
+          this.checking = false;
+          this.requestUpdate();
+          void this.askPassword();
+        });
   }
 
   // Read only by the signed-out screens, so not fetched on every open. They wait for it.
@@ -77,8 +84,9 @@ export class App extends LitElement {
   private async loadSetup(): Promise<void> {
     if (this.setupAsked) return;
     this.setupAsked = true;
-    this.setup = await call("setup").catch(() => ({}));
-    if (typeof this.setup.console === "boolean") saved.set("console", this.setup.console ? "1" : "0");
+    this.setup = await call('setup').catch(() => ({}));
+    if (typeof this.setup.console === 'boolean')
+      saved.set('console', this.setup.console ? '1' : '0');
     this.setupLoaded = true;
     this.requestUpdate();
   }
@@ -86,68 +94,101 @@ export class App extends LitElement {
   // Whether this install has the SQL console (IRONBANK_SQL_CONSOLE): asked once, and kept for when offline.
   get hasConsole(): boolean {
     void this.loadSetup();
-    return typeof this.setup.console === "boolean" ? this.setup.console : saved.get("console") === "1";
+    return typeof this.setup.console === 'boolean'
+      ? this.setup.console
+      : saved.get('console') === '1';
   }
 
   // Unlocked after a reset link: its password signs in but can't unlock data until it's set again.
   private async askPassword(): Promise<void> {
     if (this.askedPassword) return;
     this.askedPassword = true;
-    if (await call("needsPassword").catch(() => false)) passwordSheet(this, true);
+    if (await call('needsPassword').catch(() => false))
+      passwordSheet(this, true);
   }
 
   private onEvent(e: EngineEvent): void {
-    if (e.type === "status") {
+    if (e.type === 'status') {
       const was = this.status;
       this.status = e.status;
-      if (e.status === "session_expired") this.signedOutBecause = "expired";
-      if (e.status === "signed_out" && was !== "signed_out") this.signedOutBecause = this.view.signingOut ? "" : "revoked";
-      this.keysReplaced = e.status === "locked" && was === "ready";
-      if (e.status !== "ready") this.letGo(true);
+      if (e.status === 'session_expired') this.signedOutBecause = 'expired';
+      if (e.status === 'signed_out' && was !== 'signed_out')
+        this.signedOutBecause = this.view.signingOut ? '' : 'revoked';
+      this.keysReplaced = e.status === 'locked' && was === 'ready';
+      if (e.status !== 'ready') this.letGo(true);
       // Signed in, up or unlocked: on to the link that brought them, or the log. Here, before anyone can tap.
-      const fromAuth = ["/signup", "/signin", "/reset-signin", "/unlock/recovery"].includes(this.path);
-      const link = e.status === "ready" ? takeLink() : null;
-      if (e.status === "ready" && (link || fromAuth)) this.go(link ?? "/", true);
-      else if (e.status === "locked" && fromAuth) this.go("/", true);
-      if (e.status === "ready") void this.refresh().then(() => { this.checking = false; void this.askPassword(); }); // signing in or up just synced
+      const fromAuth = [
+        '/signup',
+        '/signin',
+        '/reset-signin',
+        '/unlock/recovery',
+      ].includes(this.path);
+      const link = e.status === 'ready' ? takeLink() : null;
+      if (e.status === 'ready' && (link || fromAuth))
+        this.go(link ?? '/', true);
+      else if (e.status === 'locked' && fromAuth) this.go('/', true);
+      if (e.status === 'ready')
+        void this.refresh().then(() => {
+          this.checking = false;
+          void this.askPassword();
+        }); // signing in or up just synced
       else void this.loadSetup();
-      if (e.status === "ready") void keepRegistered();
+      if (e.status === 'ready') void keepRegistered();
       this.requestUpdate();
-    } else if (e.type === "online") {
+    } else if (e.type === 'online') {
       this.online = e.online;
       this.requestUpdate();
-    } else if (this.status === "ready") {
-      void this.refresh(e.type !== "workspace" || e.id === this.current); // another workspace's sync leaves this screen be
+    } else if (this.status === 'ready') {
+      void this.refresh(e.type !== 'workspace' || e.id === this.current); // another workspace's sync leaves this screen be
     }
   }
 
   // The service worker keeps the app's files on the device. A new version waits, and the notice's Reload moves every
   // tab onto it at once.
   private async serviceWorker(): Promise<void> {
-    if (!("serviceWorker" in navigator)) return;
-    const reg = await navigator.serviceWorker.register("/sw.js").catch(() => null);
+    if (!('serviceWorker' in navigator)) return;
+    const reg = await navigator.serviceWorker
+      .register('/sw.js')
+      .catch(() => null);
     if (!reg) return;
     const check = () => {
-      if (reg.waiting && navigator.serviceWorker.controller && this.updateReady !== reg.waiting) {
+      if (
+        reg.waiting &&
+        navigator.serviceWorker.controller &&
+        this.updateReady !== reg.waiting
+      ) {
         const waiting = (this.updateReady = reg.waiting);
         this.updateCheck = null;
         this.updateHidden = false;
         this.requestUpdate();
-        void checkWorker(waiting).then((c) => {
+        void checkWorker(waiting).then(c => {
           if (this.updateReady === waiting) this.updateCheck = c;
           this.requestUpdate();
         });
       }
     };
     // The first install is checked too, once it runs.
-    if (!navigator.serviceWorker.controller) void navigator.serviceWorker.ready.then((r) => r.active && checkWorker(r.active));
-    reg.addEventListener("updatefound", () => reg.installing?.addEventListener("statechange", check));
-    navigator.serviceWorker.addEventListener("controllerchange", () => location.reload());
-    navigator.serviceWorker.addEventListener("message", (e) => {
-      if (e.data === "open-notifications") this.go("/notifications"); // an alert tapped
-      else if (e.data?.t === "alert" && e.ports[0]) void call("openAlert", e.data.sealed).catch(() => null).then((x) => e.ports[0].postMessage(x ?? null)); // read for the worker (15a)
+    if (!navigator.serviceWorker.controller)
+      void navigator.serviceWorker.ready.then(
+        r => r.active && checkWorker(r.active)
+      );
+    reg.addEventListener('updatefound', () =>
+      reg.installing?.addEventListener('statechange', check)
+    );
+    navigator.serviceWorker.addEventListener('controllerchange', () =>
+      location.reload()
+    );
+    navigator.serviceWorker.addEventListener('message', e => {
+      if (e.data === 'open-notifications') this.go('/notifications'); // an alert tapped
+      else if (e.data?.t === 'alert' && e.ports[0])
+        void call('openAlert', e.data.sealed)
+          .catch(() => null)
+          .then(x => e.ports[0].postMessage(x ?? null)); // read for the worker (15a)
     });
-    document.addEventListener("visibilitychange", () => !document.hidden && reg.update().catch(() => {}));
+    document.addEventListener(
+      'visibilitychange',
+      () => !document.hidden && reg.update().catch(() => {})
+    );
     check();
   }
 
@@ -155,22 +196,42 @@ export class App extends LitElement {
   // one more after it, which takes in whatever arrived meanwhile; `reload` has the open screen load its data again.
   refresh(reload = true): Promise<void> {
     this.reload ||= reload;
-    if (this.refreshing) return (this.queued ??= this.refreshing.catch(() => {}).then(() => { this.queued = null; return this.refresh(false); }));
+    if (this.refreshing)
+      return (this.queued ??= this.refreshing
+        .catch(() => {})
+        .then(() => {
+          this.queued = null;
+          return this.refresh(false);
+        }));
     this.refreshing = (async () => {
       let bump = this.reload;
       this.reload = false;
       try {
         let attention: Json[];
-        [this.me, this.workspaces, this.joining, this.online, attention, this.unread] = await Promise.all([
-          call("whoami"), call("listWorkspaces"), call("waitingToJoin").catch(() => this.joining), call("isOnline"), call("attention"),
-          call("unreadNotifications"),
+        [
+          this.me,
+          this.workspaces,
+          this.joining,
+          this.online,
+          attention,
+          this.unread,
+        ] = await Promise.all([
+          call('whoami'),
+          call('listWorkspaces'),
+          call('waitingToJoin').catch(() => this.joining),
+          call('isOnline'),
+          call('attention'),
+          call('unreadNotifications'),
         ]);
         this.attention = attention.length;
-        if (this.workspaces.some((w) => w.syncFailure) && !this.retry) {
-          this.retry = window.setTimeout(() => { this.retry = 0; void call("syncAll").catch(() => {}); }, 60_000);
+        if (this.workspaces.some(w => w.syncFailure) && !this.retry) {
+          this.retry = window.setTimeout(() => {
+            this.retry = 0;
+            void call('syncAll').catch(() => {});
+          }, 60_000);
         }
-        if (!this.workspaces.some((w) => w.id === this.current)) {
-          this.choose(this.workspaces[0]?.id ?? "");
+        if (!this.workspaces.some(w => w.id === this.current)) {
+          this.choose(this.workspaces[0]?.id ?? '');
           bump = true;
         }
         if (bump) this.generation++;
@@ -184,12 +245,12 @@ export class App extends LitElement {
   }
 
   get workspace(): Json | undefined {
-    return this.workspaces.find((w) => w.id === this.current);
+    return this.workspaces.find(w => w.id === this.current);
   }
 
   choose(id: string): void {
     this.current = id;
-    saved.set("workspace", id || null);
+    saved.set('workspace', id || null);
     this.requestUpdate();
   }
 
@@ -198,7 +259,8 @@ export class App extends LitElement {
   // `to` may carry a #fragment, as a join or pairing link does.
   go(to: string, replace = false): void {
     const url = new URL(to, location.href);
-    if (url.href !== location.href) history[replace ? "replaceState" : "pushState"](null, "", url);
+    if (url.href !== location.href)
+      history[replace ? 'replaceState' : 'pushState'](null, '', url);
     this.arrive(url.pathname);
   }
 
@@ -212,7 +274,7 @@ export class App extends LitElement {
     if (path !== this.path) this.letGo(false);
     this.path = path;
     this.view = {};
-    this.error = "";
+    this.error = '';
     this.sheet = null;
     this.requestUpdate();
     scrollTo(0, 0);
@@ -220,8 +282,15 @@ export class App extends LitElement {
 
   // A link in the app: moves without reloading.
   link = (e: Event): void => {
-    const a = (e.target as Element).closest("a");
-    if (!a || a.origin !== location.origin || a.target || (e as MouseEvent).metaKey || (e as MouseEvent).ctrlKey) return;
+    const a = (e.target as Element).closest('a');
+    if (
+      !a ||
+      a.origin !== location.origin ||
+      a.target ||
+      (e as MouseEvent).metaKey ||
+      (e as MouseEvent).ctrlKey
+    )
+      return;
     e.preventDefault();
     this.go(a.pathname + a.search);
   };
@@ -230,21 +299,26 @@ export class App extends LitElement {
 
   // Run an action for a screen: one at a time, its error shown on the screen, and "Confirm it's you" first when the
   // engine asks for it (D6). Returns whether it worked.
-  async run(fn: () => Promise<unknown>, reason = "This needs your password."): Promise<boolean> {
+  async run(
+    fn: () => Promise<unknown>,
+    reason = 'This needs your password.'
+  ): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;
-    this.error = "";
+    this.error = '';
     this.requestUpdate();
     try {
       await fn();
       return true;
     } catch (e) {
-      if (e instanceof EngineError && e.code === "reauth_required") {
+      if (e instanceof EngineError && e.code === 'reauth_required') {
         const covered = this.sheet; // a sheet the action came from comes back once it's confirmed
-        this.openSheet(() => confirmItsYou(this, reason, () => {
-          if (covered) this.openSheet(covered);
-          return this.run(fn, reason);
-        }));
+        this.openSheet(() =>
+          confirmItsYou(this, reason, () => {
+            if (covered) this.openSheet(covered);
+            return this.run(fn, reason);
+          })
+        );
       } else {
         this.error = sentence(e);
       }
@@ -257,35 +331,43 @@ export class App extends LitElement {
 
   openSheet(sheet: () => TemplateResult): void {
     this.sheet = sheet;
-    this.error = "";
+    this.error = '';
     this.requestUpdate();
   }
 
   closeSheet(): void {
     this.sheet = null;
-    this.error = "";
+    this.error = '';
     this.requestUpdate();
   }
 
   // --- drawing -------------------------------------------------------------------------------------------------
 
   render(): TemplateResult | typeof nothing {
-    if (this.status === "starting" || (!this.setupLoaded && (this.status === "signed_out" || this.status === "session_expired"))) return html`<div class="solo"><div class="solo-top"><span class="mark">ironbank</span></div></div>`; // while the engine starts
+    if (
+      this.status === 'starting' ||
+      (!this.setupLoaded &&
+        (this.status === 'signed_out' || this.status === 'session_expired'))
+    )
+      return html`<div class="solo"><div class="solo-top"><span class="mark">ironbank</span></div></div>`; // while the engine starts
     const screen =
-      this.status === "signed_out" || this.status === "session_expired" ? signedOut(this)
-      : this.status === "locked" ? locked(this)
-      : this.locked ? lockedScreen(this)
-      : shell(this);
+      this.status === 'signed_out' || this.status === 'session_expired'
+        ? signedOut(this)
+        : this.status === 'locked'
+          ? locked(this)
+          : this.locked
+            ? lockedScreen(this)
+            : shell(this);
     return html`<div @click=${this.link}>${screen}</div><dialog @close=${(e: Event) => this.sheet && !(e.target as HTMLDialogElement).open && this.closeSheet()} @cancel=${() => this.closeSheet()}>${(!this.locked && this.sheet?.()) || nothing}</dialog>`;
   }
 
   updated(): void {
-    const dialog = this.querySelector("dialog");
+    const dialog = this.querySelector('dialog');
     if (!dialog) return;
     if (this.sheet && !this.locked && !dialog.open) dialog.showModal();
     if ((!this.sheet || this.locked) && dialog.open) dialog.close(); // locking closes it: nothing shows on top of the lock
   }
 }
 
-customElements.define("ib-app", App);
+customElements.define('ib-app', App);
 keepLink();

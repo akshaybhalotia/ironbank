@@ -1,13 +1,27 @@
 // One workspace's log on this device: verify every entry from `create` on, decrypt changes, apply them in seq order
 // (protocol.md, The workspace log). Also builds the entries this device sends.
 
-import * as wire from "./wire.ts";
-import * as rules from "./rules.ts";
-import * as f from "./formats.ts";
-import { ALERTED_ENTRY_TYPES, ENTRY_TYPES, HELD_ORDER, HOME_KIND, MEMBER_ACCOUNT_TYPES, RULES_VERSION, contentProblem, effects, foldHoldings, headEffects, type Context, type Existing, type Holdings } from "./content.ts";
-import type { Db } from "./storage.ts";
+import * as wire from './wire.ts';
+import * as rules from './rules.ts';
+import * as f from './formats.ts';
+import {
+  ALERTED_ENTRY_TYPES,
+  ENTRY_TYPES,
+  HELD_ORDER,
+  HOME_KIND,
+  MEMBER_ACCOUNT_TYPES,
+  RULES_VERSION,
+  contentProblem,
+  effects,
+  foldHoldings,
+  headEffects,
+  type Context,
+  type Existing,
+  type Holdings,
+} from './content.ts';
+import type {Db} from './storage.ts';
 
-const { sodium } = wire;
+const {sodium} = wire;
 type Bytes = Uint8Array;
 
 // The signed-in user and this device: what applying and writing entries needs.
@@ -21,13 +35,29 @@ export type Me = {
   exchangeSk: Bytes;
   // While replacing the account's keys (D7): new keys are sealed to nextExchange, and a workspace that has the
   // replace-keys entry takes entries signed by nextIdentity.
-  nextExchange?: { pk: Bytes; sk: Bytes };
-  nextIdentity?: { pk: Bytes; sk: Bytes };
+  nextExchange?: {pk: Bytes; sk: Bytes};
+  nextIdentity?: {pk: Bytes; sk: Bytes};
 };
 
 // A log entry as the server sends it (bytes in base64url).
-export type ServerEntry = { seq: number; kind: string; signature: string; body?: string; envelope?: string; nonce?: string; ciphertext?: string };
-export type Entry = { kind: "control"; body: string; signature: string } | { kind: "change"; envelope: string; nonce: string; ciphertext: string; signature: string };
+export type ServerEntry = {
+  seq: number;
+  kind: string;
+  signature: string;
+  body?: string;
+  envelope?: string;
+  nonce?: string;
+  ciphertext?: string;
+};
+export type Entry =
+  | {kind: 'control'; body: string; signature: string}
+  | {
+      kind: 'change';
+      envelope: string;
+      nonce: string;
+      ciphertext: string;
+      signature: string;
+    };
 
 // Applying stops at this entry; everything before it is saved.
 export class StopApplying extends Error {}
@@ -40,24 +70,61 @@ export class MissingKey extends StopApplying {}
 // A key copy that doesn't open with this account's keys: the keys were replaced on another device, or it's planted.
 export class NotSealedToYou extends StopApplying {}
 
-export const signControl = (body: Bytes, sk: Bytes): Entry & { kind: "control" } => ({
-  kind: "control",
+export const signControl = (
+  body: Bytes,
+  sk: Bytes
+): Entry & {kind: 'control'} => ({
+  kind: 'control',
   body: wire.b64e(body),
-  signature: wire.b64e(sodium.crypto_sign_detached(wire.controlSigningInput(body), sk)),
+  signature: wire.b64e(
+    sodium.crypto_sign_detached(wire.controlSigningInput(body), sk)
+  ),
 });
 
 // One of this user's changes that didn't count, though the server was right to store it.
-export type Attention = { seq: number; code: string; entityType: string; entityId: Bytes; action: string; payload: Bytes | null; clientTime: number };
+export type Attention = {
+  seq: number;
+  code: string;
+  entityType: string;
+  entityId: Bytes;
+  action: string;
+  payload: Bytes | null;
+  clientTime: number;
+};
 
 // An accepted change by someone else to an entry this user added.
-export type Touched = { seq: number; type: string; id: Bytes; action: string; author: Bytes; at: number; kind?: "model" | "debt" | "paid-from" }; // why it alerts: none, an entry of yours (review C.1.8)
+export type Touched = {
+  seq: number;
+  type: string;
+  id: Bytes;
+  action: string;
+  author: Bytes;
+  at: number;
+  kind?: 'model' | 'debt' | 'paid-from';
+}; // why it alerts: none, an entry of yours (review C.1.8)
 
-export type Pending = { id: number; change_id: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes; seen_seq: number; epoch: number; client_time: number };
+export type Pending = {
+  id: number;
+  change_id: Bytes;
+  entity_type: string;
+  entity_id: Bytes;
+  action: string;
+  payload: Bytes;
+  seen_seq: number;
+  epoch: number;
+  client_time: number;
+};
 
 // A sealed copy of an epoch's key, opened with this user's exchange key and matched to the commitment its rotation signed.
-export function openKey(wsId: Bytes, epoch: number, sealed: Bytes, commitment: Bytes, me: Me): Bytes {
+export function openKey(
+  wsId: Bytes,
+  epoch: number,
+  sealed: Bytes,
+  commitment: Bytes,
+  me: Me
+): Bytes {
   let key: Bytes | null = null;
-  for (const k of [{ pk: me.exchangePk, sk: me.exchangeSk }, me.nextExchange]) {
+  for (const k of [{pk: me.exchangePk, sk: me.exchangeSk}, me.nextExchange]) {
     if (!k || key) continue;
     try {
       key = sodium.crypto_box_seal_open(sealed, k.pk, k.sk);
@@ -65,9 +132,12 @@ export function openKey(wsId: Bytes, epoch: number, sealed: Bytes, commitment: B
       // try the next
     }
   }
-  if (!key) throw new NotSealedToYou(`the key for epoch ${epoch} isn't sealed to you`);
+  if (!key)
+    throw new NotSealedToYou(`the key for epoch ${epoch} isn't sealed to you`);
   if (!wire.equal(wire.keyCommitment(wsId, epoch, key), commitment)) {
-    throw new Unverifiable(`the key for epoch ${epoch} doesn't match the one its rotation signed`);
+    throw new Unverifiable(
+      `the key for epoch ${epoch} doesn't match the one its rotation signed`
+    );
   }
   return key;
 }
@@ -82,8 +152,8 @@ export class Workspace {
   private deviceSeqs = new Map<string, number>();
   appliedSeq = 0;
   private expectedCreateHash: Bytes | null;
-private unsentMemo: { at: number; list: Pending[] } | null = null;
-    pending: () => Pending[] = () => []; // this device's unsent changes, oldest first: reads show them as if sent (build.md, Offline)
+  private unsentMemo: {at: number; list: Pending[]} | null = null;
+  pending: () => Pending[] = () => []; // this device's unsent changes, oldest first: reads show them as if sent (build.md, Offline)
   private raw = false; // while applying the log, which is judged on the log alone
 
   constructor(id: Bytes, db: Db, expectedCreateHash: Bytes | null) {
@@ -92,22 +162,38 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     this.db = db;
     this.expectedCreateHash = expectedCreateHash;
     // Control entries are few: replaying them rebuilds the state (they were all checked when first applied).
-    for (const r of db.selectObjects("select seq, body, signature from control order by seq")) {
-      this.state = rules.applyControl(this.state, r.body as Bytes, r.signature as Bytes, r.seq as number);
+    for (const r of db.selectObjects(
+      'select seq, body, signature from control order by seq'
+    )) {
+      this.state = rules.applyControl(
+        this.state,
+        r.body as Bytes,
+        r.signature as Bytes,
+        r.seq as number
+      );
     }
-    for (const r of db.selectObjects("select epoch, key from keys")) this.keys.set(r.epoch as number, r.key as Bytes);
-    for (const r of db.selectObjects("select device_id, last from device_seqs")) this.deviceSeqs.set(wire.hex(r.device_id as Bytes), r.last as number);
-    this.appliedSeq = Number(db.selectValue("select v from meta where k = 'applied_seq'") ?? 0);
+    for (const r of db.selectObjects('select epoch, key from keys'))
+      this.keys.set(r.epoch as number, r.key as Bytes);
+    for (const r of db.selectObjects('select device_id, last from device_seqs'))
+      this.deviceSeqs.set(wire.hex(r.device_id as Bytes), r.last as number);
+    this.appliedSeq = Number(
+      db.selectValue("select v from meta where k = 'applied_seq'") ?? 0
+    );
   }
 
   private setMeta(k: string, v: number): void {
-    this.db.exec({ sql: "insert or replace into meta values (?, ?)", bind: [k, v] });
+    this.db.exec({
+      sql: 'insert or replace into meta values (?, ?)',
+      bind: [k, v],
+    });
   }
 
   // --- keys -----------------------------------------------------------------------------------------------
 
-  offerKeys(sealed: { epoch: number; sealed: string }[]): void {
-    for (const k of sealed) if (!this.keys.has(k.epoch)) this.offeredKeys.set(k.epoch, wire.b64d(k.sealed));
+  offerKeys(sealed: {epoch: number; sealed: string}[]): void {
+    for (const k of sealed)
+      if (!this.keys.has(k.epoch))
+        this.offeredKeys.set(k.epoch, wire.b64d(k.sealed));
   }
 
   // The key for an epoch, once its copy has opened and matched the commitment signed into create or rotate.
@@ -120,7 +206,10 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     const key = openKey(this.id, epoch, sealed, commitment, me);
     this.keys.set(epoch, key);
     this.offeredKeys.delete(epoch);
-    this.db.exec({ sql: "insert or replace into keys values (?, ?)", bind: [epoch, key] });
+    this.db.exec({
+      sql: 'insert or replace into keys values (?, ?)',
+      bind: [epoch, key],
+    });
     return key;
   }
 
@@ -132,7 +221,8 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   // Every epoch's key, for sealing to a new member (D8) or to this user's replaced exchange key (D7).
   allKeys(me: Me): Map<number, Bytes> {
     const keys = this.keyMap(me);
-    for (let e = 0; e <= this.state.epoch; e++) if (!keys.has(e)) throw new Unverifiable(`no key for epoch ${e}`);
+    for (let e = 0; e <= this.state.epoch; e++)
+      if (!keys.has(e)) throw new Unverifiable(`no key for epoch ${e}`);
     return keys;
   }
 
@@ -141,7 +231,14 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   // Apply a page of entries in one transaction. Returns this user's changes that didn't take effect, except those the
   // server should have refused (they're among serverProblems), and the control entries applied, for notifications.
   // Throws a StopApplying after saving everything before it.
-  apply(entries: ServerEntry[], me: Me): { attention: Attention[]; control: { seq: number; body: wire.Fields }[]; touched: Touched[] } {
+  apply(
+    entries: ServerEntry[],
+    me: Me
+  ): {
+    attention: Attention[];
+    control: {seq: number; body: wire.Fields}[];
+    touched: Touched[];
+  } {
     this.unsentMemo = null;
     this.raw = true;
     try {
@@ -151,30 +248,57 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     }
   }
 
-  private applyAll(entries: ServerEntry[], me: Me): { attention: Attention[]; control: { seq: number; body: wire.Fields }[]; touched: Touched[] } {
+  private applyAll(
+    entries: ServerEntry[],
+    me: Me
+  ): {
+    attention: Attention[];
+    control: {seq: number; body: wire.Fields}[];
+    touched: Touched[];
+  } {
     const attention: Attention[] = [];
-    const control: { seq: number; body: wire.Fields }[] = [];
+    const control: {seq: number; body: wire.Fields}[] = [];
     const touched: Touched[] = [];
     let stop = null as Error | null;
-    const before = { state: this.state, appliedSeq: this.appliedSeq, deviceSeqs: new Map(this.deviceSeqs) };
+    const before = {
+      state: this.state,
+      appliedSeq: this.appliedSeq,
+      deviceSeqs: new Map(this.deviceSeqs),
+    };
     try {
       this.db.transaction(() => {
         for (const e of entries) {
           if (e.seq !== this.appliedSeq + 1) {
-            stop = new Unverifiable(`the log skips from ${this.appliedSeq} to ${e.seq}`);
+            stop = new Unverifiable(
+              `the log skips from ${this.appliedSeq} to ${e.seq}`
+            );
             return;
           }
           try {
-            if (e.kind === "control") control.push({ seq: e.seq, body: this.applyControl(e) });
+            if (e.kind === 'control')
+              control.push({seq: e.seq, body: this.applyControl(e)});
             else {
               const v = this.applyChange(e, me);
-              if (v.env && !v.serverFault && v.code !== "accept" && wire.equal(v.env.author as Bytes, me.userId)) {
+              if (
+                v.env &&
+                !v.serverFault &&
+                v.code !== 'accept' &&
+                wire.equal(v.env.author as Bytes, me.userId)
+              ) {
                 attention.push({
-                  seq: e.seq, code: v.code, entityType: v.env.entity_type as string, entityId: v.env.entity_id as Bytes, action: v.env.action as string,
-                  payload: v.payload ?? null, clientTime: v.env.client_time as number,
+                  seq: e.seq,
+                  code: v.code,
+                  entityType: v.env.entity_type as string,
+                  entityId: v.env.entity_id as Bytes,
+                  action: v.env.action as string,
+                  payload: v.payload ?? null,
+                  clientTime: v.env.client_time as number,
                 });
               }
-              const t = v.env && v.code === "accept" ? this.touchedMine(e.seq, v.env, me) : null;
+              const t =
+                v.env && v.code === 'accept'
+                  ? this.touchedMine(e.seq, v.env, me)
+                  : null;
               if (t) touched.push(t);
             }
           } catch (err) {
@@ -189,109 +313,278 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
             throw err;
           }
           this.appliedSeq = e.seq;
-          this.setMeta("applied_seq", e.seq);
+          this.setMeta('applied_seq', e.seq);
         }
       });
     } catch (err) {
-      ({ state: this.state, appliedSeq: this.appliedSeq, deviceSeqs: this.deviceSeqs } = before); // the database rolled back
+      ({
+        state: this.state,
+        appliedSeq: this.appliedSeq,
+        deviceSeqs: this.deviceSeqs,
+      } = before); // the database rolled back
       this.bumpAll();
       throw err;
     }
     if (stop) throw stop;
-    return { attention, control, touched };
+    return {attention, control, touched};
   }
 
   // Someone else changed or deleted an entry this user added (build.md, Step 2: "your entry"), or added, changed or
   // deleted a spend or refund on an account of theirs (version 9; answers 10b, 15c).
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
     const type = env.entity_type as string;
-    if (type === "workspace" && env.action === "update" && !wire.equal(env.author as Bytes, me.userId) && rules.may(this.state, wire.hex(me.userId), "model", "create")) { // the month's day (version 23; 1a, PR 4)
-      const [a, b] = [this.fieldsAt(type, env.entity_id as Bytes, seq - 1).fields, this.fieldsAt(type, env.entity_id as Bytes, seq).fields];
-      if (!wire.same(a.days, b.days) || !wire.same(a.early, b.early)) return { seq, type, id: env.entity_id as Bytes, action: "update", author: env.author as Bytes, at: env.client_time as number, kind: "model" };
+    if (
+      type === 'workspace' &&
+      env.action === 'update' &&
+      !wire.equal(env.author as Bytes, me.userId) &&
+      rules.may(this.state, wire.hex(me.userId), 'model', 'create')
+    ) {
+      // the month's day (version 23; 1a, PR 4)
+      const [a, b] = [
+        this.fieldsAt(type, env.entity_id as Bytes, seq - 1).fields,
+        this.fieldsAt(type, env.entity_id as Bytes, seq).fields,
+      ];
+      if (!wire.same(a.days, b.days) || !wire.same(a.early, b.early))
+        return {
+          seq,
+          type,
+          id: env.entity_id as Bytes,
+          action: 'update',
+          author: env.author as Bytes,
+          at: env.client_time as number,
+          kind: 'model',
+        };
     }
-    if (type === "model" && env.action === "create" && !wire.equal(env.author as Bytes, me.userId) && rules.may(this.state, wire.hex(me.userId), "model", "create")) { // a draft made live: other earners (2a, round 2)
-      return { seq, type, id: env.entity_id as Bytes, action: "create", author: env.author as Bytes, at: env.client_time as number, kind: "model" };
+    if (
+      type === 'model' &&
+      env.action === 'create' &&
+      !wire.equal(env.author as Bytes, me.userId) &&
+      rules.may(this.state, wire.hex(me.userId), 'model', 'create')
+    ) {
+      // a draft made live: other earners (2a, round 2)
+      return {
+        seq,
+        type,
+        id: env.entity_id as Bytes,
+        action: 'create',
+        author: env.author as Bytes,
+        at: env.client_time as number,
+        kind: 'model',
+      };
     }
-    if ((type === "debt" || type === "settle") && !wire.equal(env.author as Bytes, me.userId)) { // version 16: one that names you (9a)
-      const x = this.fieldsAt(type, env.entity_id as Bytes, env.action === "delete" ? seq - 1 : seq).fields;
-      const named = [x.paid_by, x.paid_for, x.paid_to].some((u) => u instanceof Uint8Array && wire.equal(u, me.userId));
-      return named ? { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number, kind: "debt" } : null;
+    if (
+      (type === 'debt' || type === 'settle') &&
+      !wire.equal(env.author as Bytes, me.userId)
+    ) {
+      // version 16: one that names you (9a)
+      const x = this.fieldsAt(
+        type,
+        env.entity_id as Bytes,
+        env.action === 'delete' ? seq - 1 : seq
+      ).fields;
+      const named = [x.paid_by, x.paid_for, x.paid_to].some(
+        u => u instanceof Uint8Array && wire.equal(u, me.userId)
+      );
+      return named
+        ? {
+            seq,
+            type,
+            id: env.entity_id as Bytes,
+            action: env.action as string,
+            author: env.author as Bytes,
+            at: env.client_time as number,
+            kind: 'debt',
+          }
+        : null;
     }
-    if (!ALERTED_ENTRY_TYPES.includes(type) || wire.equal(env.author as Bytes, me.userId)) return null;
-    if (MEMBER_ACCOUNT_TYPES.includes(type)) { // transfers too (answer 23b)
-      const x = this.fieldsAt(type, env.entity_id as Bytes, env.action === "delete" ? seq - 1 : seq).fields;
+    if (
+      !ALERTED_ENTRY_TYPES.includes(type) ||
+      wire.equal(env.author as Bytes, me.userId)
+    )
+      return null;
+    if (MEMBER_ACCOUNT_TYPES.includes(type)) {
+      // transfers too (answer 23b)
+      const x = this.fieldsAt(
+        type,
+        env.entity_id as Bytes,
+        env.action === 'delete' ? seq - 1 : seq
+      ).fields;
       const ctx = this.context();
-      const mine = [x.account, x.from, x.to].some((a) => a instanceof Uint8Array && ctx.member(a) && wire.equal(ctx.member(a)!.owner, me.userId));
-      if (mine) return { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number, kind: "paid-from" };
+      const mine = [x.account, x.from, x.to].some(
+        a =>
+          a instanceof Uint8Array &&
+          ctx.member(a) &&
+          wire.equal(ctx.member(a)!.owner, me.userId)
+      );
+      if (mine)
+        return {
+          seq,
+          type,
+          id: env.entity_id as Bytes,
+          action: env.action as string,
+          author: env.author as Bytes,
+          at: env.client_time as number,
+          kind: 'paid-from',
+        };
     }
-    if (env.action === "create") return null;
+    if (env.action === 'create') return null;
     const made = this.creator(type, env.entity_id as Bytes);
     if (!made || !wire.equal(made.author, me.userId)) return null;
-    return { seq, type, id: env.entity_id as Bytes, action: env.action as string, author: env.author as Bytes, at: env.client_time as number };
+    return {
+      seq,
+      type,
+      id: env.entity_id as Bytes,
+      action: env.action as string,
+      author: env.author as Bytes,
+      at: env.client_time as number,
+    };
   }
 
   // An entity's accepted changes that took effect, up to seq: a create after the first is accepted but ignored, even
   // once the entity is deleted, as apply() does.
-  applied(type: string, id: Bytes, seq = Number.MAX_SAFE_INTEGER): { seq: number; action: string; fields: wire.Fields; author: Bytes; at: number }[] {
+  applied(
+    type: string,
+    id: Bytes,
+    seq = Number.MAX_SAFE_INTEGER
+  ): {
+    seq: number;
+    action: string;
+    fields: wire.Fields;
+    author: Bytes;
+    at: number;
+  }[] {
     const out = [];
-    for (const c of this.db.selectObjects("select seq, action, payload, author, client_time from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq <= ? order by seq", [type, id, seq])) {
-      if (c.action === "create" && out.length) continue;
-      out.push({ seq: c.seq as number, action: c.action as string, fields: c.payload ? wire.decode(c.payload as Bytes) : {}, author: c.author as Bytes, at: c.client_time as number });
+    for (const c of this.db.selectObjects(
+      "select seq, action, payload, author, client_time from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq <= ? order by seq",
+      [type, id, seq]
+    )) {
+      if (c.action === 'create' && out.length) continue;
+      out.push({
+        seq: c.seq as number,
+        action: c.action as string,
+        fields: c.payload ? wire.decode(c.payload as Bytes) : {},
+        author: c.author as Bytes,
+        at: c.client_time as number,
+      });
     }
     return out;
   }
 
   // Every accepted change that took effect, oldest first: a create after an entity's first is left out, as applied()
   // does. History, every export and the console's copy read this (review A.9).
-  history(): { seq: number; author: Bytes; entity_type: string; entity_id: Bytes; action: string; payload: Bytes | null; client_time: number }[] {
+  history(): {
+    seq: number;
+    author: Bytes;
+    entity_type: string;
+    entity_id: Bytes;
+    action: string;
+    payload: Bytes | null;
+    client_time: number;
+  }[] {
     const made = new Set<string>();
     const out = [];
-    for (const c of this.db.selectObjects("select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' and entity_type is not null order by seq")) {
+    for (const c of this.db.selectObjects(
+      "select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' and entity_type is not null order by seq"
+    )) {
       const k = `${c.entity_type}:${wire.hex(c.entity_id as Bytes)}`;
-      if (c.action === "create" && made.has(k)) continue;
+      if (c.action === 'create' && made.has(k)) continue;
       made.add(k);
-      out.push(c as unknown as ReturnType<Workspace["history"]>[number]);
+      out.push(c as unknown as ReturnType<Workspace['history']>[number]);
     }
     return out;
   }
 
   // Every live record by type, as the screens see them: this device's unsent changes included (review A.9).
-  records(): [string, { id: Bytes; fields: wire.Fields }[]][] {
-    const types = new Set([...this.db.selectObjects("select distinct entity_type from entities").map((r) => r.entity_type as string), ...this.unsent().map((p) => p.entity_type)]);
-    return [...types].sort().map((t) => [t, this.entities(t)]);
+  records(): [string, {id: Bytes; fields: wire.Fields}[]][] {
+    const types = new Set([
+      ...this.db
+        .selectObjects('select distinct entity_type from entities')
+        .map(r => r.entity_type as string),
+      ...this.unsent().map(p => p.entity_type),
+    ]);
+    return [...types].sort().map(t => [t, this.entities(t)]);
   }
 
   // An entity's fields as they stood at seq, and whether it was live then.
-  fieldsAt(type: string, id: Bytes, seq: number): { fields: wire.Fields; live: boolean } {
+  fieldsAt(
+    type: string,
+    id: Bytes,
+    seq: number
+  ): {fields: wire.Fields; live: boolean} {
     let fields: wire.Fields = {};
     let live = false;
     for (const c of this.applied(type, id, seq)) {
-      live = c.action !== "delete";
-      fields = { ...fields, ...c.fields };
+      live = c.action !== 'delete';
+      fields = {...fields, ...c.fields};
     }
-    return { fields, live };
+    return {fields, live};
   }
 
   // What a member last did to an entity, as the log has it: an alert's claim is checked against this (review A.15).
   lastActionBy(type: string, id: Bytes, author: Bytes): string | null {
-    return (this.db.selectValue("select action from changes where entity_type = ? and entity_id = ? and author = ? and verdict = 'accept' order by seq desc limit 1", [type, id, author]) as string | undefined) ?? null;
+    return (
+      (this.db.selectValue(
+        "select action from changes where entity_type = ? and entity_id = ? and author = ? and verdict = 'accept' order by seq desc limit 1",
+        [type, id, author]
+      ) as string | undefined) ?? null
+    );
   }
 
   // The last accepted change to an entity after seq: who made it, when, and what it did.
-  lastChangeAfter(type: string, id: Bytes, seq: number): { author: Bytes; at: number; action: string; seq: number } | null {
-    const r = this.db.selectObject("select author, client_time, action, seq from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq > ? and action <> 'create' order by seq desc limit 1", [type, id, seq]);
-    return r ? { author: r.author as Bytes, at: r.client_time as number, action: r.action as string, seq: r.seq as number } : null;
+  lastChangeAfter(
+    type: string,
+    id: Bytes,
+    seq: number
+  ): {author: Bytes; at: number; action: string; seq: number} | null {
+    const r = this.db.selectObject(
+      "select author, client_time, action, seq from changes where entity_type = ? and entity_id = ? and verdict = 'accept' and seq > ? and action <> 'create' order by seq desc limit 1",
+      [type, id, seq]
+    );
+    return r
+      ? {
+          author: r.author as Bytes,
+          at: r.client_time as number,
+          action: r.action as string,
+          seq: r.seq as number,
+        }
+      : null;
   }
 
   // Who added each of a type, and when: one query for all of them.
-  creators(type: string): Map<string, { author: Bytes; at: number; seq: number }> {
-    const rows = this.db.selectObjects("select entity_id, author, client_time, min(seq) as seq from changes where entity_type = ? and action = 'create' and verdict = 'accept' group by entity_id", [type]);
-    return new Map(rows.map((r) => [wire.hex(r.entity_id as Bytes), { author: r.author as Bytes, at: r.client_time as number, seq: r.seq as number }]));
+  creators(
+    type: string
+  ): Map<string, {author: Bytes; at: number; seq: number}> {
+    const rows = this.db.selectObjects(
+      "select entity_id, author, client_time, min(seq) as seq from changes where entity_type = ? and action = 'create' and verdict = 'accept' group by entity_id",
+      [type]
+    );
+    return new Map(
+      rows.map(r => [
+        wire.hex(r.entity_id as Bytes),
+        {
+          author: r.author as Bytes,
+          at: r.client_time as number,
+          seq: r.seq as number,
+        },
+      ])
+    );
   }
 
-  creator(type: string, id: Bytes): { author: Bytes; at: number; seq: number } | null {
-    const r = this.db.selectObject("select author, client_time, seq from changes where entity_type = ? and entity_id = ? and action = 'create' and verdict = 'accept' order by seq limit 1", [type, id]);
-    return r ? { author: r.author as Bytes, at: r.client_time as number, seq: r.seq as number } : null;
+  creator(
+    type: string,
+    id: Bytes
+  ): {author: Bytes; at: number; seq: number} | null {
+    const r = this.db.selectObject(
+      "select author, client_time, seq from changes where entity_type = ? and entity_id = ? and action = 'create' and verdict = 'accept' order by seq limit 1",
+      [type, id]
+    );
+    return r
+      ? {
+          author: r.author as Bytes,
+          at: r.client_time as number,
+          seq: r.seq as number,
+        }
+      : null;
   }
 
   private applyControl(e: ServerEntry): wire.Fields {
@@ -301,56 +594,111 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     try {
       next = rules.applyControl(this.state, body, signature, e.seq);
     } catch (err) {
-      if (err instanceof rules.Invalid) throw new Unverifiable(`control entry ${e.seq} is invalid (${err.code})`);
+      if (err instanceof rules.Invalid)
+        throw new Unverifiable(
+          `control entry ${e.seq} is invalid (${err.code})`
+        );
       throw err;
     }
     const fields = wire.decode(body);
-    if (fields.type === "create" && this.expectedCreateHash && !wire.equal(next.createHash!, this.expectedCreateHash)) {
-      throw new Unverifiable("this isn't the workspace the invite link was for");
+    if (
+      fields.type === 'create' &&
+      this.expectedCreateHash &&
+      !wire.equal(next.createHash!, this.expectedCreateHash)
+    ) {
+      throw new Unverifiable(
+        "this isn't the workspace the invite link was for"
+      );
     }
-    if (fields.type === "create" && !wire.equal(next.workspaceId, this.id)) throw new Unverifiable("this log belongs to another workspace");
-    this.db.exec({ sql: "insert into control values (?, ?, ?)", bind: [e.seq, body, signature] });
+    if (fields.type === 'create' && !wire.equal(next.workspaceId, this.id))
+      throw new Unverifiable('this log belongs to another workspace');
+    this.db.exec({
+      sql: 'insert into control values (?, ?, ?)',
+      bind: [e.seq, body, signature],
+    });
     this.state = next;
     return fields;
   }
 
   // serverFault: the change breaks a rule the server checks (rules 1-3, or a replay), so it shouldn't have stored it.
-  private applyChange(e: ServerEntry, me: Me): { code: string; env?: wire.Fields; payload?: Bytes; serverFault: boolean } {
+  private applyChange(
+    e: ServerEntry,
+    me: Me
+  ): {code: string; env?: wire.Fields; payload?: Bytes; serverFault: boolean} {
     const envelope = wire.b64d(e.envelope!);
     const nonce = wire.b64d(e.nonce!);
     const ciphertext = wire.b64d(e.ciphertext!);
-    const record = (code: string, env?: wire.Fields, payload?: Bytes, serverFault = false) => {
+    const record = (
+      code: string,
+      env?: wire.Fields,
+      payload?: Bytes,
+      serverFault = false
+    ) => {
       this.db.exec({
         sql: `insert into changes (seq, change_id, author, device_id, entity_type, entity_id, action, payload, seen_seq, epoch,
               client_time, verdict, server_fault) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         bind: [
-          e.seq, (env?.change_id as Bytes) ?? null, (env?.author as Bytes) ?? null, (env?.device_id as Bytes) ?? null,
-          (env?.entity_type as string) ?? null, (env?.entity_id as Bytes) ?? null, (env?.action as string) ?? null, payload ?? null,
-          (env?.seen_seq as number) ?? null, (env?.epoch as number) ?? null, (env?.client_time as number) ?? null, code, serverFault ? 1 : 0,
+          e.seq,
+          (env?.change_id as Bytes) ?? null,
+          (env?.author as Bytes) ?? null,
+          (env?.device_id as Bytes) ?? null,
+          (env?.entity_type as string) ?? null,
+          (env?.entity_id as Bytes) ?? null,
+          (env?.action as string) ?? null,
+          payload ?? null,
+          (env?.seen_seq as number) ?? null,
+          (env?.epoch as number) ?? null,
+          (env?.client_time as number) ?? null,
+          code,
+          serverFault ? 1 : 0,
         ],
       });
-      return { code, env, payload, serverFault };
+      return {code, env, payload, serverFault};
     };
 
     // Rules 1-3. A correct server never stores a change that breaks them; if one appears, skip it (it keeps its seq).
     let change: rules.Change;
     try {
-      const queued = !Object.hasOwn(wire.decode(envelope), "device_seq");
-      change = rules.checkChange(this.state, envelope, nonce, ciphertext, wire.b64d(e.signature), e.seq, (d) => this.deviceSeqs.get(d) ?? 0, queued, RULES_VERSION);
+      const queued = !Object.hasOwn(wire.decode(envelope), 'device_seq');
+      change = rules.checkChange(
+        this.state,
+        envelope,
+        nonce,
+        ciphertext,
+        wire.b64d(e.signature),
+        e.seq,
+        d => this.deviceSeqs.get(d) ?? 0,
+        queued,
+        RULES_VERSION
+      );
     } catch (err) {
       if (err instanceof rules.NewerRules) throw new UpdateApp(err.message);
-      if (err instanceof rules.Invalid || err instanceof wire.WireError) return record(err instanceof rules.Invalid ? err.code : "malformed", undefined, undefined, true);
+      if (err instanceof rules.Invalid || err instanceof wire.WireError)
+        return record(
+          err instanceof rules.Invalid ? err.code : 'malformed',
+          undefined,
+          undefined,
+          true
+        );
       throw err;
     }
     const env = change.envelope;
-    if (this.db.selectValue("select 1 from changes where change_id = ? and verdict = 'accept'", [change.changeId])) {
-      return record("replayed", env, undefined, true);
+    if (
+      this.db.selectValue(
+        "select 1 from changes where change_id = ? and verdict = 'accept'",
+        [change.changeId]
+      )
+    ) {
+      return record('replayed', env, undefined, true);
     }
     const key = this.key(env.epoch as number, me);
     if (!key) throw new MissingKey(`no key for epoch ${env.epoch}`);
     if (change.deviceSeq !== null) {
       this.deviceSeqs.set(change.deviceId, change.deviceSeq);
-      this.db.exec({ sql: "insert or replace into device_seqs values (?, ?)", bind: [env.device_id as Bytes, change.deviceSeq] });
+      this.db.exec({
+        sql: 'insert or replace into device_seqs values (?, ?)',
+        bind: [env.device_id as Bytes, change.deviceSeq],
+      });
     }
 
     // Rule 4: content.
@@ -360,59 +708,108 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       plain = f.aeadOpen(key, wire.concat(nonce, ciphertext), envelope);
       payload = wire.decode(plain);
     } catch {
-      return record("unreadable", env); // signed by the author's device, so not the server's doing
+      return record('unreadable', env); // signed by the author's device, so not the server's doing
     }
     const type = env.entity_type as string;
     const entityId = env.entity_id as Bytes;
     const existing = this.existing(type, entityId);
-    const problem = contentProblem(this.hex, type, wire.hex(entityId), env.action as string, payload, existing, env.rules as number, this.context(env.author as Bytes));
+    const problem = contentProblem(
+      this.hex,
+      type,
+      wire.hex(entityId),
+      env.action as string,
+      payload,
+      existing,
+      env.rules as number,
+      this.context(env.author as Bytes)
+    );
     if (problem) return record(problem, env, plain);
 
     this.bump(type); // what entities() kept of this type is out of date
-    if (env.action === "create") {
-      if (existing.exists) return record("accept", env, plain); // already exists: a duplicate (recurring occurrence, mirror), ignored
-      this.db.exec({ sql: "insert into entities (entity_type, entity_id, created_seq) values (?, ?, ?)", bind: [type, entityId, e.seq] });
-    }
-    if (env.action === "delete" || env.action === "restore") {
-      this.db.exec({ sql: "update entities set deleted = ? where entity_type = ? and entity_id = ?", bind: [env.action === "delete" ? 1 : 0, type, entityId] });
-    }
-    for (const [name, value] of Object.entries(payload)) {
-      const prior = this.db.selectObject("select seq, device_id from fields where entity_type = ? and entity_id = ? and field = ?", [type, entityId, name]);
-      // Neither author had seen the other's edit: last write wins, and the entity is flagged for review.
-      if (prior && (env.seen_seq as number) < (prior.seq as number) && wire.hex(prior.device_id as Bytes) !== change.deviceId) {
-        this.db.exec({ sql: "update entities set conflict = 1 where entity_type = ? and entity_id = ?", bind: [type, entityId] });
-      }
+    if (env.action === 'create') {
+      if (existing.exists) return record('accept', env, plain); // already exists: a duplicate (recurring occurrence, mirror), ignored
       this.db.exec({
-        sql: "insert or replace into fields values (?, ?, ?, ?, ?, ?)",
-        bind: [type, entityId, name, wire.encode({ v: value }), e.seq, env.device_id as Bytes],
+        sql: 'insert into entities (entity_type, entity_id, created_seq) values (?, ?, ?)',
+        bind: [type, entityId, e.seq],
       });
     }
-    return record("accept", env, plain);
+    if (env.action === 'delete' || env.action === 'restore') {
+      this.db.exec({
+        sql: 'update entities set deleted = ? where entity_type = ? and entity_id = ?',
+        bind: [env.action === 'delete' ? 1 : 0, type, entityId],
+      });
+    }
+    for (const [name, value] of Object.entries(payload)) {
+      const prior = this.db.selectObject(
+        'select seq, device_id from fields where entity_type = ? and entity_id = ? and field = ?',
+        [type, entityId, name]
+      );
+      // Neither author had seen the other's edit: last write wins, and the entity is flagged for review.
+      if (
+        prior &&
+        (env.seen_seq as number) < (prior.seq as number) &&
+        wire.hex(prior.device_id as Bytes) !== change.deviceId
+      ) {
+        this.db.exec({
+          sql: 'update entities set conflict = 1 where entity_type = ? and entity_id = ?',
+          bind: [type, entityId],
+        });
+      }
+      this.db.exec({
+        sql: 'insert or replace into fields values (?, ?, ?, ?, ?, ?)',
+        bind: [
+          type,
+          entityId,
+          name,
+          wire.encode({v: value}),
+          e.seq,
+          env.device_id as Bytes,
+        ],
+      });
+    }
+    return record('accept', env, plain);
   }
 
   // --- reading --------------------------------------------------------------------------------------------
 
   existing(type: string, id: Bytes): Existing {
     const e = this.entity(type, id);
-    return { exists: !!e, deleted: !!e?.deleted, fields: e?.fields };
+    return {exists: !!e, deleted: !!e?.deleted, fields: e?.fields};
   }
 
   // The personal accounts a member lets this household use: their profile's list, if they have one.
   profileAccounts(userId: Bytes): wire.Fields[] {
-    return (this.entity("profile", userId)?.fields.accounts ?? []) as wire.Fields[];
+    return (this.entity('profile', userId)?.fields.accounts ??
+      []) as wire.Fields[];
   }
 
-  entity(type: string, id: Bytes): { fields: wire.Fields; deleted: boolean; conflict: boolean; pending?: boolean } | null {
-    const row = this.db.selectObject("select deleted, conflict from entities where entity_type = ? and entity_id = ?", [type, id]);
-    let e: ReturnType<Workspace["entity"]> = null;
+  entity(
+    type: string,
+    id: Bytes
+  ): {
+    fields: wire.Fields;
+    deleted: boolean;
+    conflict: boolean;
+    pending?: boolean;
+  } | null {
+    const row = this.db.selectObject(
+      'select deleted, conflict from entities where entity_type = ? and entity_id = ?',
+      [type, id]
+    );
+    let e: ReturnType<Workspace['entity']> = null;
     if (row) {
       const fields: wire.Fields = {};
-      for (const r of this.db.selectObjects("select field, value from fields where entity_type = ? and entity_id = ?", [type, id])) {
+      for (const r of this.db.selectObjects(
+        'select field, value from fields where entity_type = ? and entity_id = ?',
+        [type, id]
+      )) {
         fields[r.field as string] = wire.decodeStored(r.value as Bytes).v;
       }
-      e = { fields, deleted: !!row.deleted, conflict: !!row.conflict };
+      e = {fields, deleted: !!row.deleted, conflict: !!row.conflict};
     }
-    for (const p of this.unsent()) if (p.entity_type === type && wire.equal(p.entity_id, id)) e = unsentOnto(e, p);
+    for (const p of this.unsent())
+      if (p.entity_type === type && wire.equal(p.entity_id, id))
+        e = unsentOnto(e, p);
     return e;
   }
 
@@ -421,8 +818,13 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   unsent(): Pending[] {
     if (this.raw) return [];
     if (this.unsentMemo?.at === this.appliedSeq) return this.unsentMemo.list;
-    const list = this.pending().filter((p) => !this.db.selectValue("select 1 from changes where change_id = ?", [p.change_id]));
-    this.unsentMemo = { at: this.appliedSeq, list };
+    const list = this.pending().filter(
+      p =>
+        !this.db.selectValue('select 1 from changes where change_id = ?', [
+          p.change_id,
+        ])
+    );
+    this.unsentMemo = {at: this.appliedSeq, list};
     return list;
   }
 
@@ -433,7 +835,11 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
 
   // One more change written here: added to what's kept, not read again with the rest (review C.4.5).
   addUnsent(p: Pending): void {
-    if (this.unsentMemo?.at === this.appliedSeq) this.unsentMemo = { at: this.appliedSeq, list: [...this.unsentMemo.list, p] };
+    if (this.unsentMemo?.at === this.appliedSeq)
+      this.unsentMemo = {
+        at: this.appliedSeq,
+        list: [...this.unsentMemo.list, p],
+      };
     else this.unsentMemo = null;
     this.bump(p.entity_type);
   }
@@ -458,66 +864,118 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     this.gen++;
     this.all++;
   }
-  private kept = new Map<string, { gen: string; list: { id: Bytes; fields: wire.Fields; conflict: boolean }[] }>();
+  private kept = new Map<
+    string,
+    {gen: string; list: {id: Bytes; fields: wire.Fields; conflict: boolean}[]}
+  >();
 
   // Who last set a field, and when: its change's own time, as the author's device gave it.
-  fieldChange(type: string, id: Bytes, field: string): { author: Bytes; at: number } | null {
-    const r = this.db.selectObject("select c.author, c.client_time from fields f join changes c on c.seq = f.seq where f.entity_type = ? and f.entity_id = ? and f.field = ?", [type, id, field]);
-    return r ? { author: r.author as Bytes, at: r.client_time as number } : null;
+  fieldChange(
+    type: string,
+    id: Bytes,
+    field: string
+  ): {author: Bytes; at: number} | null {
+    const r = this.db.selectObject(
+      'select c.author, c.client_time from fields f join changes c on c.seq = f.seq where f.entity_type = ? and f.entity_id = ? and f.field = ?',
+      [type, id, field]
+    );
+    return r ? {author: r.author as Bytes, at: r.client_time as number} : null;
   }
 
   // Every entity of a type that isn't deleted, oldest first.
-  entities(type: string): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
+  entities(
+    type: string
+  ): {id: Bytes; fields: wire.Fields; conflict: boolean}[] {
     const key = this.raw ? `raw ${type}` : type; // while applying, the log alone: unsent changes left out
     const k = this.kept.get(key);
     if (k?.gen === this.typeVersion(type)) return [...k.list];
     const list = this.readEntities(type);
-    this.kept.set(key, { gen: this.typeVersion(type), list });
+    this.kept.set(key, {gen: this.typeVersion(type), list});
     return [...list];
   }
 
-  private readEntities(type: string): { id: Bytes; fields: wire.Fields; conflict: boolean }[] {
-    const out = new Map<string, { id: Bytes; fields: wire.Fields; deleted: false; conflict: boolean }>();
+  private readEntities(
+    type: string
+  ): {id: Bytes; fields: wire.Fields; conflict: boolean}[] {
+    const out = new Map<
+      string,
+      {id: Bytes; fields: wire.Fields; deleted: false; conflict: boolean}
+    >();
     const rows = this.db.selectObjects(
       `select e.entity_id, e.conflict, f.field, f.value from entities e left join fields f on f.entity_type = e.entity_type and f.entity_id = e.entity_id
        where e.entity_type = ? and e.deleted = 0 order by e.created_seq`,
-      [type],
+      [type]
     );
     for (const r of rows) {
       const k = wire.hex(r.entity_id as Bytes);
       let e = out.get(k);
-      if (!e) out.set(k, (e = { id: r.entity_id as Bytes, fields: {}, deleted: false, conflict: !!r.conflict }));
-      if (r.field != null) e.fields[r.field as string] = wire.decodeStored(r.value as Bytes).v;
+      if (!e)
+        out.set(
+          k,
+          (e = {
+            id: r.entity_id as Bytes,
+            fields: {},
+            deleted: false,
+            conflict: !!r.conflict,
+          })
+        );
+      if (r.field != null)
+        e.fields[r.field as string] = wire.decodeStored(r.value as Bytes).v;
     }
-    const all: Map<string, { id: Bytes; fields: wire.Fields; deleted: boolean; conflict: boolean; pending?: boolean }> = out;
+    const all: Map<
+      string,
+      {
+        id: Bytes;
+        fields: wire.Fields;
+        deleted: boolean;
+        conflict: boolean;
+        pending?: boolean;
+      }
+    > = out;
     for (const p of this.unsent()) {
       if (p.entity_type !== type) continue;
       const k = wire.hex(p.entity_id);
-      if (!all.has(k) && p.action === "create" && this.db.selectValue("select 1 from entities where entity_type = ? and entity_id = ?", [type, p.entity_id])) continue; // deleted already
+      if (
+        !all.has(k) &&
+        p.action === 'create' &&
+        this.db.selectValue(
+          'select 1 from entities where entity_type = ? and entity_id = ?',
+          [type, p.entity_id]
+        )
+      )
+        continue; // deleted already
       const e = unsentOnto(all.get(k) ?? null, p);
-      if (e) all.set(k, { ...e, id: p.entity_id });
+      if (e) all.set(k, {...e, id: p.entity_id});
     }
-    return [...all.values()].filter((e) => !e.deleted);
+    return [...all.values()].filter(e => !e.deleted);
   }
 
   // Live entries of every entry type, oldest first.
   // The workspace's own record's fields (review C.1.7).
   record(): wire.Fields | undefined {
-    return this.entity("workspace", this.id)?.fields;
+    return this.entity('workspace', this.id)?.fields;
   }
 
-  liveEntries(): { type: string; id: Bytes; fields: wire.Fields }[] {
-    return ENTRY_TYPES.flatMap((type) => this.entities(type).map((e) => ({ type, ...e })));
+  liveEntries(): {type: string; id: Bytes; fields: wire.Fields}[] {
+    return ENTRY_TYPES.flatMap(type =>
+      this.entities(type).map(e => ({type, ...e}))
+    );
   }
 
   // Members' accounts by ID, with whose they are: rebuilt only when a profile changes (review C.4.5).
-  private memberIndex: { v: string; map: Map<string, { owner: Bytes; fields: wire.Fields }> } | null = null;
-  private memberAccounts(): Map<string, { owner: Bytes; fields: wire.Fields }> {
-    const v = `${this.raw}|${this.typeVersion("profile")}`;
+  private memberIndex: {
+    v: string;
+    map: Map<string, {owner: Bytes; fields: wire.Fields}>;
+  } | null = null;
+  private memberAccounts(): Map<string, {owner: Bytes; fields: wire.Fields}> {
+    const v = `${this.raw}|${this.typeVersion('profile')}`;
     if (this.memberIndex?.v !== v) {
-      const map = new Map<string, { owner: Bytes; fields: wire.Fields }>();
-      for (const p of this.entities("profile")) for (const x of (p.fields.accounts ?? []) as wire.Fields[]) if (!map.has(wire.hex(x.id as Bytes))) map.set(wire.hex(x.id as Bytes), { owner: p.id, fields: x });
-      this.memberIndex = { v, map };
+      const map = new Map<string, {owner: Bytes; fields: wire.Fields}>();
+      for (const p of this.entities('profile'))
+        for (const x of (p.fields.accounts ?? []) as wire.Fields[])
+          if (!map.has(wire.hex(x.id as Bytes)))
+            map.set(wire.hex(x.id as Bytes), {owner: p.id, fields: x});
+      this.memberIndex = {v, map};
     }
     return this.memberIndex.map;
   }
@@ -525,46 +983,99 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   // ponytail: every question reads all live entries; a running total per account if workspaces grow large.
   // author: who wrote the change being checked (version 16's debts), when known.
   context(author: Bytes | null = null): Context {
-    let live: ReturnType<Workspace["liveEntries"]> | null = null; // once per context: each change gets a new one
+    let live: ReturnType<Workspace['liveEntries']> | null = null; // once per context: each change gets a new one
     let named: Bytes[] | null = null; // the budget heads live spends, refunds and moves name
-    const used = () => (named ??= [...(live ??= this.liveEntries()), ...this.entities("move").map((e) => ({ type: "move", ...e }))]
-      .flatMap((e) => headEffects(e.type, e.fields).map(([h]) => h)));
-    const on = (a: Bytes) => (live ??= this.liveEntries()).flatMap((e) => effects(e.type, e.fields).filter(([x]) => wire.equal(x, a)).map(([, n]) => ({ n, date: e.fields.date as string })));
+    const used = () =>
+      (named ??= [
+        ...(live ??= this.liveEntries()),
+        ...this.entities('move').map(e => ({type: 'move', ...e})),
+      ].flatMap(e => headEffects(e.type, e.fields).map(([h]) => h)));
+    const on = (a: Bytes) =>
+      (live ??= this.liveEntries()).flatMap(e =>
+        effects(e.type, e.fields)
+          .filter(([x]) => wire.equal(x, a))
+          .map(([, n]) => ({n, date: e.fields.date as string}))
+      );
     return {
-      account: (id) => this.entity("account", id),
-      moved: (a) => on(a).reduce((sum, x) => sum + x.n, 0),
-      firstEntry: (a) => on(a).map((x) => x.date).sort()[0] ?? null,
-      isMember: (u) => rules.isMember(this.state, wire.hex(u)),
-      member: (id) => this.memberAccounts().get(wire.hex(id)) ?? null,
-      entry: (id) => {
+      account: id => this.entity('account', id),
+      moved: a => on(a).reduce((sum, x) => sum + x.n, 0),
+      firstEntry: a =>
+        on(a)
+          .map(x => x.date)
+          .sort()[0] ?? null,
+      isMember: u => rules.isMember(this.state, wire.hex(u)),
+      member: id => this.memberAccounts().get(wire.hex(id)) ?? null,
+      entry: id => {
         for (const type of ENTRY_TYPES) {
           const e = this.entity(type, id);
-          if (e && !e.deleted) return { type, fields: e.fields };
+          if (e && !e.deleted) return {type, fields: e.fields};
         }
         return null;
       },
-      members: () => [...this.state.members].filter(([, m]) => m.active).map(([u]) => wire.fromHex(u)),
-      workspace: () => this.entity("workspace", this.id)?.fields ?? null,
-      group: (id) => this.entity("group", id),
-      head: (id) => this.entity("head", id),
-      headUsed: (id) => used().some((h) => wire.equal(h, id)),
-      groupHasHeads: (id) => this.entities("head").some((h) => wire.equal(h.fields.group as Bytes, id)),
-      leftover: (month) => this.entities("leftover").some((l) => l.fields.month === month),
-      homeHead: (household, currency) => this.entities("head")
-        .find((h) => h.fields.kind === HOME_KIND && wire.equal(h.fields.household as Bytes, household) && h.fields.currency === currency)?.id ?? null,
-      share: (head, month) => this.entities("share").some((x) => wire.equal(x.fields.head as Bytes, head) && x.fields.month === month),
-      held: (head, account) => this.entities("held").some((x) => wire.equal(x.fields.head as Bytes, head) && wire.equal(x.fields.account as Bytes, account)),
-      holds: (account, rules) => [...this.holdings(rules).entries()].some(([k, n]) => n !== 0 && k.startsWith(wire.hex(account))),
-      headNamed: (head) => ["transfer", "held"].some((t) => this.entities(t).some((x) => x.fields.head !== undefined && wire.equal(x.fields.head as Bytes, head))),
-      emiFor: (loan, due) => this.entities("emi").find((x) => x.fields.due === due && wire.equal(x.fields.loan as Bytes, loan))?.id ?? null,
-      importRec: (id) => this.entity("import", id)?.fields ?? null,
-      columnsFor: (account) => this.entities("columns").find((x) => wire.equal(x.fields.account as Bytes, account))?.id ?? null,
+      members: () =>
+        [...this.state.members]
+          .filter(([, m]) => m.active)
+          .map(([u]) => wire.fromHex(u)),
+      workspace: () => this.entity('workspace', this.id)?.fields ?? null,
+      group: id => this.entity('group', id),
+      head: id => this.entity('head', id),
+      headUsed: id => used().some(h => wire.equal(h, id)),
+      groupHasHeads: id =>
+        this.entities('head').some(h =>
+          wire.equal(h.fields.group as Bytes, id)
+        ),
+      leftover: month =>
+        this.entities('leftover').some(l => l.fields.month === month),
+      homeHead: (household, currency) =>
+        this.entities('head').find(
+          h =>
+            h.fields.kind === HOME_KIND &&
+            wire.equal(h.fields.household as Bytes, household) &&
+            h.fields.currency === currency
+        )?.id ?? null,
+      share: (head, month) =>
+        this.entities('share').some(
+          x =>
+            wire.equal(x.fields.head as Bytes, head) && x.fields.month === month
+        ),
+      held: (head, account) =>
+        this.entities('held').some(
+          x =>
+            wire.equal(x.fields.head as Bytes, head) &&
+            wire.equal(x.fields.account as Bytes, account)
+        ),
+      holds: (account, rules) =>
+        [...this.holdings(rules).entries()].some(
+          ([k, n]) => n !== 0 && k.startsWith(wire.hex(account))
+        ),
+      headNamed: head =>
+        ['transfer', 'held'].some(t =>
+          this.entities(t).some(
+            x =>
+              x.fields.head !== undefined &&
+              wire.equal(x.fields.head as Bytes, head)
+          )
+        ),
+      emiFor: (loan, due) =>
+        this.entities('emi').find(
+          x => x.fields.due === due && wire.equal(x.fields.loan as Bytes, loan)
+        )?.id ?? null,
+      importRec: id => this.entity('import', id)?.fields ?? null,
+      columnsFor: account =>
+        this.entities('columns').find(x =>
+          wire.equal(x.fields.account as Bytes, account)
+        )?.id ?? null,
       author,
-      isEarner: (u) => rules.isEarner(this.state, wire.hex(u)),
-      settles: (t) => this.entities("settle").some((x) => x.fields.transfer instanceof Uint8Array && wire.equal(x.fields.transfer, t)),
-      may: (u, type) => rules.may(this.state, wire.hex(u), type, "create"),
-      rule: (id) => this.entity("rule", id),
-      due: (id) => this.entity("due", id)?.fields ?? null,
+      isEarner: u => rules.isEarner(this.state, wire.hex(u)),
+      settles: t =>
+        this.entities('settle').some(
+          x =>
+            x.fields.transfer instanceof Uint8Array &&
+            wire.equal(x.fields.transfer, t)
+        ),
+      may: (u, type) => rules.may(this.state, wire.hex(u), type, 'create'),
+      rule: id => this.entity('rule', id),
+      due: id => this.entity('due', id)?.fields ?? null,
       occurrenceId: f.occurrenceId,
       statementId: f.statementId,
       draftHeadId: f.draftHeadId,
@@ -574,14 +1085,33 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
   // What each account holds for each long-term head: foldHoldings (content.ts), over the live entries it reads, each with
   // the seq that made it (unsent: last).
   holdings(rules = RULES_VERSION): Holdings {
-    const seqs = new Map((this.db.selectObjects("select entity_id, min(seq) as s from changes where action = 'create' and verdict = 'accept' group by entity_type, entity_id") as { entity_id: Bytes; s: number }[]).map((r) => [wire.hex(r.entity_id), r.s]));
-    const items = HELD_ORDER.flatMap((type) => this.entities(type).map((e) => ({ type, fields: e.fields, seq: seqs.get(wire.hex(e.id)) ?? Infinity })));
-    return foldHoldings(items, (id) => this.entity("account", id)?.fields, (id) => this.entity("head", id)?.fields, rules);
+    const seqs = new Map(
+      (
+        this.db.selectObjects(
+          "select entity_id, min(seq) as s from changes where action = 'create' and verdict = 'accept' group by entity_type, entity_id"
+        ) as {entity_id: Bytes; s: number}[]
+      ).map(r => [wire.hex(r.entity_id), r.s])
+    );
+    const items = HELD_ORDER.flatMap(type =>
+      this.entities(type).map(e => ({
+        type,
+        fields: e.fields,
+        seq: seqs.get(wire.hex(e.id)) ?? Infinity,
+      }))
+    );
+    return foldHoldings(
+      items,
+      id => this.entity('account', id)?.fields,
+      id => this.entity('head', id)?.fields,
+      rules
+    );
   }
 
   // Changes the server stored but that broke rules 1-3: it misbehaved (protocol.md, Detecting tampering).
-  serverProblems(): { seq: number; verdict: string; author: Bytes | null }[] {
-    return this.db.selectObjects("select seq, verdict, author from changes where server_fault = 1 order by seq") as any;
+  serverProblems(): {seq: number; verdict: string; author: Bytes | null}[] {
+    return this.db.selectObjects(
+      'select seq, verdict, author from changes where server_fault = 1 order by seq'
+    ) as any;
   }
 
   lastDeviceSeq(deviceId: Bytes): number {
@@ -590,10 +1120,25 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
 
   // --- writing --------------------------------------------------------------------------------------------
 
-  control(me: Me, type: string, fields: wire.Fields): Entry & { kind: "control" } {
+  control(
+    me: Me,
+    type: string,
+    fields: wire.Fields
+  ): Entry & {kind: 'control'} {
     const listed = this.state.members.get(wire.hex(me.userId))?.identityPk;
-    const signer = me.nextIdentity && listed && wire.equal(listed, me.nextIdentity.pk) ? me.nextIdentity.sk : me.identitySk;
-    const body = wire.encode({ v: 1, type, workspace_id: this.id, signer: me.userId, time: Date.now(), prev: this.state.lastHash!, ...fields });
+    const signer =
+      me.nextIdentity && listed && wire.equal(listed, me.nextIdentity.pk)
+        ? me.nextIdentity.sk
+        : me.identitySk;
+    const body = wire.encode({
+      v: 1,
+      type,
+      workspace_id: this.id,
+      signer: me.userId,
+      time: Date.now(),
+      prev: this.state.lastHash!,
+      ...fields,
+    });
     return signControl(body, signer);
   }
 
@@ -611,7 +1156,7 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
       action: p.action,
       author: me.userId,
       device_id: me.deviceId,
-      ...(deviceSeq === null ? {} : { device_seq: deviceSeq }),
+      ...(deviceSeq === null ? {} : {device_seq: deviceSeq}),
       epoch: p.epoch,
       seen_seq: p.seen_seq,
       client_time: p.client_time,
@@ -619,17 +1164,43 @@ private unsentMemo: { at: number; list: Pending[] } | null = null;
     const box = f.aeadBox(key, p.payload, envelope);
     const nonce = box.subarray(0, 24);
     const ciphertext = box.subarray(24);
-    const signature = sodium.crypto_sign_detached(wire.changeSigningInput(envelope, nonce, ciphertext), me.deviceSignSk);
-    return { kind: "change", envelope: wire.b64e(envelope), nonce: wire.b64e(nonce), ciphertext: wire.b64e(ciphertext), signature: wire.b64e(signature) };
+    const signature = sodium.crypto_sign_detached(
+      wire.changeSigningInput(envelope, nonce, ciphertext),
+      me.deviceSignSk
+    );
+    return {
+      kind: 'change',
+      envelope: wire.b64e(envelope),
+      nonce: wire.b64e(nonce),
+      ciphertext: wire.b64e(ciphertext),
+      signature: wire.b64e(signature),
+    };
   }
 }
 
 // An entity as an unsent change would leave it.
-function unsentOnto<E extends { fields: wire.Fields; deleted: boolean; conflict: boolean; pending?: boolean }>(e: E | null, p: Pending): E | null {
+function unsentOnto<
+  E extends {
+    fields: wire.Fields;
+    deleted: boolean;
+    conflict: boolean;
+    pending?: boolean;
+  },
+>(e: E | null, p: Pending): E | null {
   const sent = wire.decodeStored(p.payload); // this device's own bytes (review C.4.12)
-  if (p.action === "create") return e ?? ({ fields: sent, deleted: false, conflict: false, pending: true } as unknown as E);
+  if (p.action === 'create')
+    return (
+      e ??
+      ({
+        fields: sent,
+        deleted: false,
+        conflict: false,
+        pending: true,
+      } as unknown as E)
+    );
   if (!e) return null;
-  if (p.action === "delete") return { ...e, deleted: true };
-  if (p.action === "restore") return { ...e, deleted: false, fields: { ...e.fields, ...sent } };
-  return { ...e, fields: { ...e.fields, ...sent } };
+  if (p.action === 'delete') return {...e, deleted: true};
+  if (p.action === 'restore')
+    return {...e, deleted: false, fields: {...e.fields, ...sent}};
+  return {...e, fields: {...e.fields, ...sent}};
 }

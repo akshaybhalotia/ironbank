@@ -5,20 +5,42 @@
 // Boilerplate is exempt (STYLE.md, "What needs a doc comment").
 //
 // Run it with bin/docs. It reports and exits 0; with --strict, it exits 1 if one or more functions do not agree.
-import { readdir, readFile } from "node:fs/promises";
-import { join, relative } from "node:path";
-import { type Node, SyntaxKind as K, getLeadingCommentRanges } from "typescript/ast";
-import { API } from "typescript/sync";
+import {readdir, readFile} from 'node:fs/promises';
+import {join, relative} from 'node:path';
+import {
+  type Node,
+  SyntaxKind as K,
+  getLeadingCommentRanges,
+} from 'typescript/ast';
+import {API} from 'typescript/sync';
 
 /** One thing that is missing from the doc comment of one function. */
-export type Problem = { path: string; line: number; name: string; missing: string };
+export type Problem = {
+  path: string;
+  line: number;
+  name: string;
+  missing: string;
+};
 
 // The folders to check, from the client folder, and the files at its top level.
-const ROOTS = ["src", "test", "e2e", "device", "tools"];
+const ROOTS = ['src', 'test', 'e2e', 'device', 'tools'];
 // A return type that tells that the function gives back no value.
-const NO_VALUE = new Set(["void", "never", "undefined", "Promise<void>", "Promise<never>", "Promise<undefined>"]);
+const NO_VALUE = new Set([
+  'void',
+  'never',
+  'undefined',
+  'Promise<void>',
+  'Promise<never>',
+  'Promise<undefined>',
+]);
 // The kinds of nodes that are a function or that hold the function a name refers to.
-const FUNCTIONS = new Set([K.FunctionDeclaration, K.MethodDeclaration, K.Constructor, K.GetAccessor, K.SetAccessor]);
+const FUNCTIONS = new Set([
+  K.FunctionDeclaration,
+  K.MethodDeclaration,
+  K.Constructor,
+  K.GetAccessor,
+  K.SetAccessor,
+]);
 const FUNCTION_VALUES = new Set([K.ArrowFunction, K.FunctionExpression]);
 
 /**
@@ -29,7 +51,13 @@ const FUNCTION_VALUES = new Set([K.ArrowFunction, K.FunctionExpression]);
  */
 function unwrap(node: Node | undefined): Node | undefined {
   let n = node as any;
-  while (n && (n.kind === K.ParenthesizedExpression || n.kind === K.AsExpression || n.kind === K.SatisfiesExpression)) n = n.expression;
+  while (
+    n &&
+    (n.kind === K.ParenthesizedExpression ||
+      n.kind === K.AsExpression ||
+      n.kind === K.SatisfiesExpression)
+  )
+    n = n.expression;
   return n;
 }
 
@@ -47,10 +75,19 @@ function ownNodes(node: Node, visit: (n: Node) => void): void {
    */
   const step = (n: Node): void => {
     visit(n);
-    if (FUNCTIONS.has(n.kind) || FUNCTION_VALUES.has(n.kind) || n.kind === K.ClassDeclaration) return;
-    n.forEachChild((c) => { step(c); });
+    if (
+      FUNCTIONS.has(n.kind) ||
+      FUNCTION_VALUES.has(n.kind) ||
+      n.kind === K.ClassDeclaration
+    )
+      return;
+    n.forEachChild(c => {
+      step(c);
+    });
   };
-  (node as any).body?.forEachChild((c: Node) => { step(c); });
+  (node as any).body?.forEachChild((c: Node) => {
+    step(c);
+  });
 }
 
 /**
@@ -62,10 +99,20 @@ function ownNodes(node: Node, visit: (n: Node) => void): void {
  */
 function givesValue(fn: any, text: string): boolean {
   if (fn.kind === K.Constructor || fn.kind === K.SetAccessor) return false;
-  if (fn.type) return !NO_VALUE.has(text.slice(fn.type.pos, fn.type.end).replace(/\s+/g, ""));
-  if (fn.body && fn.body.kind !== K.Block) return unwrap(fn.body)?.kind !== K.VoidExpression; // a concise arrow gives back its expression
+  if (fn.type)
+    return !NO_VALUE.has(
+      text.slice(fn.type.pos, fn.type.end).replace(/\s+/g, '')
+    );
+  if (fn.body && fn.body.kind !== K.Block)
+    return unwrap(fn.body)?.kind !== K.VoidExpression; // a concise arrow gives back its expression
   let found = false;
-  ownNodes(fn, (n: any) => { if ((n.kind === K.ReturnStatement && n.expression) || n.kind === K.YieldExpression) found = true; });
+  ownNodes(fn, (n: any) => {
+    if (
+      (n.kind === K.ReturnStatement && n.expression) ||
+      n.kind === K.YieldExpression
+    )
+      found = true;
+  });
   return found;
 }
 
@@ -77,7 +124,9 @@ function givesValue(fn: any, text: string): boolean {
  */
 function throws(fn: Node): boolean {
   let found = false;
-  ownNodes(fn, (n) => { if (n.kind === K.ThrowStatement) found = true; });
+  ownNodes(fn, n => {
+    if (n.kind === K.ThrowStatement) found = true;
+  });
   return found;
 }
 
@@ -88,12 +137,14 @@ function throws(fn: Node): boolean {
  * @param anchor - The node that the comment belongs to, such as the statement of an exported const.
  * @returns The comment, with its position; or no comment if the last comment in front is not a TSDoc comment.
  */
-function docBefore(text: string, anchor: Node): { doc?: string; start: number } {
+function docBefore(text: string, anchor: Node): {doc?: string; start: number} {
   const ranges = getLeadingCommentRanges(text, anchor.pos) ?? [];
   const last = ranges.at(-1);
-  const start = (last?.end ?? anchor.pos) + (/^\s*/.exec(text.slice(last?.end ?? anchor.pos))?.[0].length ?? 0);
+  const start =
+    (last?.end ?? anchor.pos) +
+    (/^\s*/.exec(text.slice(last?.end ?? anchor.pos))?.[0].length ?? 0);
   const comment = last && text.slice(last.pos, last.end);
-  return { doc: comment?.startsWith("/**") ? comment : undefined, start };
+  return {doc: comment?.startsWith('/**') ? comment : undefined, start};
 }
 
 /**
@@ -106,25 +157,40 @@ function docBefore(text: string, anchor: Node): { doc?: string; start: number } 
  * @param path - The path of the file, for the report.
  * @returns One problem for each item that is missing. An empty list if the doc comment agrees.
  */
-function checkFunction(fn: any, anchor: Node, name: string, text: string, path: string): Problem[] {
-  const { doc, start } = docBefore(text, anchor);
-  const line = text.slice(0, start).split("\n").length;
-  const summary = doc?.replace(/^\/\*\*|\*\/$/g, "").split("\n").map((l) => l.replace(/^\s*\*\s?/, "").trim()).find((l) => l);
-  if (!doc || !summary || summary.startsWith("@")) return [{ path, line, name, missing: "doc comment" }];
-  const tagged = [...doc.matchAll(/@param\s+([\w$.]+)/g)].map((m) => m[1]);
+function checkFunction(
+  fn: any,
+  anchor: Node,
+  name: string,
+  text: string,
+  path: string
+): Problem[] {
+  const {doc, start} = docBefore(text, anchor);
+  const line = text.slice(0, start).split('\n').length;
+  const summary = doc
+    ?.replace(/^\/\*\*|\*\/$/g, '')
+    .split('\n')
+    .map(l => l.replace(/^\s*\*\s?/, '').trim())
+    .find(l => l);
+  if (!doc || !summary || summary.startsWith('@'))
+    return [{path, line, name, missing: 'doc comment'}];
+  const tagged = [...doc.matchAll(/@param\s+([\w$.]+)/g)].map(m => m[1]);
   const missing: string[] = [];
   let unnamed = 0;
   for (const p of fn.parameters ?? []) {
     if (p.name.kind === K.Identifier) {
-      if (p.name.text === "this") continue;
+      if (p.name.text === 'this') continue;
       if (!tagged.includes(p.name.text)) missing.push(`@param ${p.name.text}`);
     } else unnamed++; // a destructured parameter: any tag that names no other parameter counts for it
   }
-  const named = (fn.parameters ?? []).filter((p: any) => p.name.kind === K.Identifier).map((p: any) => p.name.text);
-  if (unnamed > tagged.filter((t) => !named.includes(t)).length) missing.push("@param for a destructured parameter");
-  if (givesValue(fn, text) && !/@returns?\b/.test(doc)) missing.push("@returns");
-  if (throws(fn) && !/@throws\b/.test(doc)) missing.push("@throws");
-  return missing.map((m) => ({ path, line, name, missing: m }));
+  const named = (fn.parameters ?? [])
+    .filter((p: any) => p.name.kind === K.Identifier)
+    .map((p: any) => p.name.text);
+  if (unnamed > tagged.filter(t => !named.includes(t)).length)
+    missing.push('@param for a destructured parameter');
+  if (givesValue(fn, text) && !/@returns?\b/.test(doc))
+    missing.push('@returns');
+  if (throws(fn) && !/@throws\b/.test(doc)) missing.push('@throws');
+  return missing.map(m => ({path, line, name, missing: m}));
 }
 
 /**
@@ -135,8 +201,13 @@ function checkFunction(fn: any, anchor: Node, name: string, text: string, path: 
  * @returns The name, or "(anonymous)".
  */
 function nameOf(node: any, text: string): string {
-  if (node.kind === K.Constructor) return "constructor";
-  return node.name ? text.slice(node.name.pos, node.name.end).replace(/^(\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*/, "").trim() : "(anonymous)";
+  if (node.kind === K.Constructor) return 'constructor';
+  return node.name
+    ? text
+        .slice(node.name.pos, node.name.end)
+        .replace(/^(\s|\/\/[^\n]*\n|\/\*[\s\S]*?\*\/)*/, '')
+        .trim()
+    : '(anonymous)';
 }
 
 /**
@@ -151,8 +222,12 @@ function nameOf(node: any, text: string): string {
  * @param api - The TypeScript API that parses the file.
  * @returns The number of functions that need a doc comment, and the problems.
  */
-export function checkSource(text: string, path: string, api: API): { count: number; problems: Problem[] } {
-  const file = api.createSourceFile(path.replace(/^\/?/, "/"), text);
+export function checkSource(
+  text: string,
+  path: string,
+  api: API
+): {count: number; problems: Problem[]} {
+  const file = api.createSourceFile(path.replace(/^\/?/, '/'), text);
   let count = 0;
   const problems: Problem[] = [];
   const overloads = new Map<string, Node>(); // the first overload of each name, which holds the doc comment
@@ -165,12 +240,15 @@ export function checkSource(text: string, path: string, api: API): { count: numb
    */
   const check = (fn: any, anchor: Node, name: string): void => {
     const key = `${fn.parent?.pos}:${name}`;
-    if (!fn.body) { // an overload: its doc comment counts for the function with the body
+    if (!fn.body) {
+      // an overload: its doc comment counts for the function with the body
       if (!overloads.has(key)) overloads.set(key, anchor);
       return;
     }
     count++;
-    problems.push(...checkFunction(fn, overloads.get(key) ?? anchor, name, text, path));
+    problems.push(
+      ...checkFunction(fn, overloads.get(key) ?? anchor, name, text, path)
+    );
   };
   /**
    * Find the functions in a node and in the nodes in it.
@@ -179,17 +257,31 @@ export function checkSource(text: string, path: string, api: API): { count: numb
    * @param owner - The name of the const that holds the object, if the node is a member of that object.
    */
   const visit = (node: any, owner?: string): void => {
-    if (FUNCTIONS.has(node.kind) && (node.kind === K.FunctionDeclaration || node.parent?.kind !== K.ObjectLiteralExpression || owner)) {
-      check(node, node, owner ? `${owner}.${nameOf(node, text)}` : nameOf(node, text));
+    if (
+      FUNCTIONS.has(node.kind) &&
+      (node.kind === K.FunctionDeclaration ||
+        node.parent?.kind !== K.ObjectLiteralExpression ||
+        owner)
+    ) {
+      check(
+        node,
+        node,
+        owner ? `${owner}.${nameOf(node, text)}` : nameOf(node, text)
+      );
     } else if (node.kind === K.VariableStatement) {
       const decls = node.declarationList.declarations;
       for (const d of decls) {
         const value = unwrap(d.initializer) as any;
-        if (value && FUNCTION_VALUES.has(value.kind)) check(value, decls.length === 1 ? node : d, nameOf(d, text));
+        if (value && FUNCTION_VALUES.has(value.kind))
+          check(value, decls.length === 1 ? node : d, nameOf(d, text));
         if (value?.kind === K.ObjectLiteralExpression) {
           value.forEachChild((m: any) => {
-            const v = m.kind === K.PropertyAssignment ? (unwrap(m.initializer) as any) : undefined;
-            if (v && FUNCTION_VALUES.has(v.kind)) check(v, m, `${nameOf(d, text)}.${nameOf(m, text)}`);
+            const v =
+              m.kind === K.PropertyAssignment
+                ? (unwrap(m.initializer) as any)
+                : undefined;
+            if (v && FUNCTION_VALUES.has(v.kind))
+              check(v, m, `${nameOf(d, text)}.${nameOf(m, text)}`);
             visit(m, nameOf(d, text));
           });
           continue;
@@ -199,13 +291,16 @@ export function checkSource(text: string, path: string, api: API): { count: numb
       return;
     } else if (node.kind === K.PropertyDeclaration) {
       const value = unwrap(node.initializer) as any;
-      if (value && FUNCTION_VALUES.has(value.kind)) check(value, node, nameOf(node, text));
+      if (value && FUNCTION_VALUES.has(value.kind))
+        check(value, node, nameOf(node, text));
     }
-    node.forEachChild((c: Node) => { visit(c); });
+    node.forEachChild((c: Node) => {
+      visit(c);
+    });
   };
   visit(file.sourceFile);
   file.dispose();
-  return { count, problems };
+  return {count, problems};
 }
 
 /**
@@ -215,10 +310,16 @@ export function checkSource(text: string, path: string, api: API): { count: numb
  * @returns The paths, from the client folder, in path order.
  */
 async function files(client: string): Promise<string[]> {
-  const found = (await readdir(client)).filter((f) => f.endsWith(".ts"));
+  const found = (await readdir(client)).filter(f => f.endsWith('.ts'));
   for (const root of ROOTS) {
-    const all = await readdir(join(client, root), { recursive: true }).catch(() => [] as string[]);
-    found.push(...all.filter((f) => f.endsWith(".ts") && !f.endsWith(".d.ts")).map((f) => join(root, f)));
+    const all = await readdir(join(client, root), {recursive: true}).catch(
+      () => [] as string[]
+    );
+    found.push(
+      ...all
+        .filter(f => f.endsWith('.ts') && !f.endsWith('.d.ts'))
+        .map(f => join(root, f))
+    );
   }
   return found.sort();
 }
@@ -230,21 +331,33 @@ async function files(client: string): Promise<string[]> {
  * @returns The exit status: 1 if --strict is given and one or more functions do not agree, otherwise 0.
  */
 export async function main(argv: string[]): Promise<number> {
-  const client = join(import.meta.dirname, "..");
+  const client = join(import.meta.dirname, '..');
   const api = new API();
   let total = 0;
   const problems: Problem[] = [];
   for (const f of await files(client)) {
-    const found = checkSource(await readFile(join(client, f), "utf8"), relative(join(client, ".."), join(client, f)), api);
+    const found = checkSource(
+      await readFile(join(client, f), 'utf8'),
+      relative(join(client, '..'), join(client, f)),
+      api
+    );
     total += found.count;
     problems.push(...found.problems);
   }
   api[Symbol.dispose]();
-  if (argv.includes("--list")) for (const p of problems) console.log(`${p.path}:${p.line} ${p.name}: ${p.missing}`);
-  const undocumented = problems.filter((p) => p.missing === "doc comment").length;
-  const incomplete = new Set(problems.filter((p) => p.missing !== "doc comment").map((p) => `${p.path}:${p.line}:${p.name}`)).size;
-  console.log(`TypeScript: ${total} functions; ${undocumented} without a doc comment; ${incomplete} with tags missing.`);
-  return argv.includes("--strict") && problems.length ? 1 : 0;
+  if (argv.includes('--list'))
+    for (const p of problems)
+      console.log(`${p.path}:${p.line} ${p.name}: ${p.missing}`);
+  const undocumented = problems.filter(p => p.missing === 'doc comment').length;
+  const incomplete = new Set(
+    problems
+      .filter(p => p.missing !== 'doc comment')
+      .map(p => `${p.path}:${p.line}:${p.name}`)
+  ).size;
+  console.log(
+    `TypeScript: ${total} functions; ${undocumented} without a doc comment; ${incomplete} with tags missing.`
+  );
+  return argv.includes('--strict') && problems.length ? 1 : 0;
 }
 
 if (import.meta.main) process.exitCode = await main(process.argv.slice(2));

@@ -1,14 +1,18 @@
 // What the screens share: calling the engine, a few per-device conveniences, and wording helpers.
-import { html, nothing, type TemplateResult } from "lit";
-import { ironbank } from "../ironbank.ts";
-import { day, sentence, type Json } from "./words.ts";
+import {html, nothing, type TemplateResult} from 'lit';
+import {ironbank} from '../ironbank.ts';
+import {day, sentence, type Json} from './words.ts';
 
-export type { Json } from "./words.ts";
-export { day, sentence } from "./words.ts";
+export type {Json} from './words.ts';
+export {day, sentence} from './words.ts';
 export const call = ironbank.call;
 
 // A screen's load, run once each time the screens reload (app.generation). Each load handles its own failure.
-export function loadOnce(v: Json, app: { generation: number }, load: () => void): void {
+export function loadOnce(
+  v: Json,
+  app: {generation: number},
+  load: () => void
+): void {
   if (v.loaded === app.generation) return;
   v.loaded = app.generation;
   load();
@@ -16,11 +20,29 @@ export function loadOnce(v: Json, app: { generation: number }, load: () => void)
 
 // Asks the engine again when the key or the app's generation changes, then redraws with the answer; a failure is the
 // page's error, unless quiet. The screens' "load when the key changes" (review C.1.6).
-export function loadKeyed<T>(app: { generation: number; error?: string | null; requestUpdate(): void }, v: Json, key: string, load: () => Promise<T>, put: (x: T) => void, quiet = false): void {
+export function loadKeyed<T>(
+  app: {generation: number; error?: string | null; requestUpdate(): void},
+  v: Json,
+  key: string,
+  load: () => Promise<T>,
+  put: (x: T) => void,
+  quiet = false
+): void {
   const k = `${key}:${app.generation}`;
   if (v.key === k) return;
   v.key = k;
-  void load().then((x) => { put(x); app.requestUpdate(); }, (e: unknown) => { if (!quiet) { app.error = sentence(e); app.requestUpdate(); } });
+  void load().then(
+    x => {
+      put(x);
+      app.requestUpdate();
+    },
+    (e: unknown) => {
+      if (!quiet) {
+        app.error = sentence(e);
+        app.requestUpdate();
+      }
+    }
+  );
 }
 
 // Saved per device, for convenience only: the app works without them (private windows, cleared storage).
@@ -45,45 +67,87 @@ export const saved = {
 // "phone", "tablet" or "laptop", for "Name for this phone" and the like.
 export function deviceWord(): string {
   const ua = navigator.userAgent;
-  if (/iPad|Tablet|Android(?!.*Mobile)/i.test(ua)) return "tablet";
-  return /iPhone|Android|Mobile/i.test(ua) ? "phone" : "laptop";
+  if (/iPad|Tablet|Android(?!.*Mobile)/i.test(ua)) return 'tablet';
+  return /iPhone|Android|Mobile/i.test(ua) ? 'phone' : 'laptop';
 }
 
 // A first name for this device, which its owner can change: "Phone", or "Laptop (Firefox)".
 export function deviceName(): string {
   const ua = navigator.userAgent;
-  const browser = /Firefox\//.test(ua) ? "Firefox" : /Edg\//.test(ua) ? "Edge" : /Chrome\//.test(ua) ? "Chrome" : /Safari\//.test(ua) ? "Safari" : "";
+  const browser = /Firefox\//.test(ua)
+    ? 'Firefox'
+    : /Edg\//.test(ua)
+      ? 'Edge'
+      : /Chrome\//.test(ua)
+        ? 'Chrome'
+        : /Safari\//.test(ua)
+          ? 'Safari'
+          : '';
   const word = deviceWord();
   const name = word.charAt(0).toUpperCase() + word.slice(1);
-  return word === "laptop" && browser ? `${name} (${browser})` : name;
+  return word === 'laptop' && browser ? `${name} (${browser})` : name;
 }
 
 // Shows or hides the password typed into the field beside it (v.show).
-export const showToggle = (v: Json, app: { requestUpdate(): void }): TemplateResult =>
-  html`<button type="button" class="link" @click=${() => { v.show = !v.show; app.requestUpdate(); }}>${v.show ? "Hide" : "Show"}</button>`;
+export const showToggle = (
+  v: Json,
+  app: {requestUpdate(): void}
+): TemplateResult =>
+  html`<button type="button" class="link" @click=${() => {
+    v.show = !v.show;
+    app.requestUpdate();
+  }}>${v.show ? 'Hide' : 'Show'}</button>`;
 
 // The first place text contains what was searched for, marked; the text as it is otherwise.
 export function marked(text: string, q: string): TemplateResult | string {
   const i = text.toLowerCase().indexOf(q.trim().toLowerCase());
-  return q.trim() && i >= 0 ? html`${text.slice(0, i)}<mark>${text.slice(i, i + q.trim().length)}</mark>${text.slice(i + q.trim().length)}` : text;
+  return q.trim() && i >= 0
+    ? html`${text.slice(0, i)}<mark>${text.slice(i, i + q.trim().length)}</mark>${text.slice(i + q.trim().length)}`
+    : text;
 }
 
 // Copies text, and says so on the button that did it (v.copied).
-export const copyText = (v: Json, app: { requestUpdate(): void }, text: string): Promise<void> =>
-  navigator.clipboard.writeText(text).then(() => { v.copied = true; app.requestUpdate(); }, () => {});
+export const copyText = (
+  v: Json,
+  app: {requestUpdate(): void},
+  text: string
+): Promise<void> =>
+  navigator.clipboard.writeText(text).then(
+    () => {
+      v.copied = true;
+      app.requestUpdate();
+    },
+    () => {}
+  );
 
 // Under a form that needs the server: "You're offline. Accounts need a connection: …". needs: the subject and its verb.
 // "Added by Asha, 7 Dec", with the Username tag on a name the server supplied, which it could swap (review C.3.8).
-export const byLine = (verb: string, e: Json, me: string | null): TemplateResult => {
+export const byLine = (
+  verb: string,
+  e: Json,
+  me: string | null
+): TemplateResult => {
   const other = e.by !== me;
-  return html`${verb} ${other ? e.byName ?? "someone" : "you"}${e.at ? `, ${day(e.at)}` : ""}${other && e.byIsUsername ? html` <span class="tag">Username</span>` : nothing}`;
+  return html`${verb} ${other ? (e.byName ?? 'someone') : 'you'}${e.at ? `, ${day(e.at)}` : ''}${other && e.byIsUsername ? html` <span class="tag">Username</span>` : nothing}`;
 };
 
 // The fields a sheet's save changes, against what it opened with; no note and "" are alike (review C.2.12).
 export const changedFields = (fields: Json, was: Json): Json =>
-  Object.fromEntries(Object.entries(fields).filter(([k, x]) => JSON.stringify(x) !== JSON.stringify(was[k] ?? (k === "note" ? "" : undefined))));
+  Object.fromEntries(
+    Object.entries(fields).filter(
+      ([k, x]) =>
+        JSON.stringify(x) !==
+        JSON.stringify(was[k] ?? (k === 'note' ? '' : undefined))
+    )
+  );
 
-export const offline = (app: { online: boolean }, needs: string): TemplateResult | typeof nothing =>
-  app.online ? nothing : html`<p class="help">You're offline. ${needs} a connection: try again when you're back.</p>`;
+export const offline = (
+  app: {online: boolean},
+  needs: string
+): TemplateResult | typeof nothing =>
+  app.online
+    ? nothing
+    : html`<p class="help">You're offline. ${needs} a connection: try again when you're back.</p>`;
 
-export const error = (message: string): TemplateResult | typeof nothing => (message ? html`<p class="error" role="alert">${message}</p>` : nothing);
+export const error = (message: string): TemplateResult | typeof nothing =>
+  message ? html`<p class="error" role="alert">${message}</p>` : nothing;

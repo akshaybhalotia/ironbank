@@ -1,29 +1,41 @@
 // The SQL console's own worker (step 6, part 4): it holds the read-only copy in memory and runs one query at a time.
 // Stop ends this worker; the page starts a fresh one from the same bytes (10a). Nothing here is written anywhere.
 
-import sqlite3InitModule, { type Database, type Sqlite3Static } from "@sqlite.org/sqlite-wasm";
-import { openCopy, plain, runQuery } from "./sqlcopy.ts";
+import sqlite3InitModule, {
+  type Database,
+  type Sqlite3Static,
+} from '@sqlite.org/sqlite-wasm';
+import {openCopy, plain, runQuery} from './sqlcopy.ts';
 
 let sqlite3: Sqlite3Static;
 let db: Database | null = null;
-const ready = sqlite3InitModule().then((s) => {
+const ready = sqlite3InitModule().then(s => {
   sqlite3 = s;
 });
 
-self.onmessage = async ({ data }) => {
+self.onmessage = async ({data}) => {
   await ready;
   try {
     let result: unknown = null;
-    if (data.op === "load") {
+    if (data.op === 'load') {
       db?.close();
       db = openCopy(sqlite3, data.bytes);
     } else {
       if (!db) throw new Error("The copy isn't open.");
-      result = runQuery(sqlite3, db, data.sql, data.params ?? [], data.limit ?? Infinity);
+      result = runQuery(
+        sqlite3,
+        db,
+        data.sql,
+        data.params ?? [],
+        data.limit ?? Infinity
+      );
     }
-    self.postMessage({ id: data.id, result });
+    self.postMessage({id: data.id, result});
   } catch (e) {
-    const err = e as Error & { code?: string };
-    self.postMessage({ id: data.id, error: { message: plain(err.message), code: err.code } });
+    const err = e as Error & {code?: string};
+    self.postMessage({
+      id: data.id,
+      error: {message: plain(err.message), code: err.code},
+    });
   }
 };
