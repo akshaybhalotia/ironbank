@@ -1,5 +1,10 @@
 - Unreleased
 
+  - **Updates are checked before you move onto them:**
+    - each device looks a waiting version up in the list of published releases, and warns if it isn't one;
+    - the service worker refuses any file that isn't its version's;
+    - Settings › About shows how this version was checked, with a switch to turn the check off;
+    - each release adds itself to the list (README, "Checking the app's updates").
   - **Reproducible images:** the same commit builds the same image: base images pinned by digest, the commit's time for every timestamp, and bytecode without times. `bin/reproduce --compare` rebuilds a release and checks it against the published one, and CI builds every change twice to keep it so (README, "Checking a release's image").
   - **What's running:** signed in, `/api/v1/status` shows the server's version, commit, build time, uptime, the versions it has run and when each first started, a hash of the app's files and the database's migrations. Each release's images now come with signed attestations of what built them, and an SBOM (README, "What's running").
   - **iPhones, found by running the tests on one:**
