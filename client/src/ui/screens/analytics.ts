@@ -176,12 +176,12 @@ function rangeSheet(app: App, a: Range): void {
     <div class="fields"><label class="field"><span>From</span><input type="month" .value=${v.from} @input=${(
       e: Event
     ) => {
-      v.from = readers.elementOf(e.target, HTMLInputElement).value;
+      v.from = readers.fieldValue(e.target);
     }}></label>
       <label class="field"><span>To</span><input type="month" .value=${v.to} @input=${(
         e: Event
       ) => {
-        v.to = readers.elementOf(e.target, HTMLInputElement).value;
+        v.to = readers.fieldValue(e.target);
       }}></label></div>
     ${v.problem ? html`<p class="help bad" role="alert">${v.problem}</p>` : nothing}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" @click=${save}>Show them</button></div>`

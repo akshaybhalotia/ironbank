@@ -63,7 +63,7 @@ export function tagField(app: App, v: Tagged, used: string[]): TemplateResult {
     }
     <label class="field"><span>Tags</span><input aria-label="Add a tag" placeholder=${v.tags.length >= TAGS_MAX ? `${TAGS_MAX} is the most` : 'Type, then Enter'} .value=${v.tagText}
       ?disabled=${v.tags.length >= TAGS_MAX} @input=${(e: Event) => {
-        v.tagText = readers.elementOf(e.target, HTMLInputElement).value;
+        v.tagText = readers.fieldValue(e.target);
         app.requestUpdate();
       }} @keydown=${key}></label>
     ${

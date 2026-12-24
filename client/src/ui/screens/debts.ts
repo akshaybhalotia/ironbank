@@ -172,7 +172,7 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
     }));
   };
   const set = (k: 'amount' | 'date' | 'note') => (ev: Event) => {
-    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
+    v[k] = readers.fieldValue(ev.target);
     app.requestUpdate();
   };
   const save = (ev: SubmitEvent) => {
@@ -257,7 +257,7 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
           <input class="amt-in" inputmode="decimal" aria-label=${`${personName(d, m)}'s part`} .value=${v.parts[m] ?? ''} @input=${(
             ev: Event
           ) => {
-            v.parts[m] = readers.elementOf(ev.target, HTMLInputElement).value;
+            v.parts[m] = readers.fieldValue(ev.target);
             app.requestUpdate();
           }}
             placeholder=${formatAmount(0, v.currency, minor())}></label>`
@@ -292,7 +292,7 @@ function editDebt(app: App, d: Debts, e: DebtRec): void {
   };
   const can = mayChange(app, d, 'debt', e, 'update');
   const set = (k: keyof typeof v) => (ev: Event) => {
-    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
+    v[k] = readers.fieldValue(ev.target);
     app.requestUpdate();
   };
   const save = (ev: SubmitEvent) => {
@@ -386,7 +386,7 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
     '';
   const set =
     (k: 'amount' | 'from' | 'to' | 'date' | 'note') => (ev: Event) => {
-      v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
+      v[k] = readers.fieldValue(ev.target);
       if (k === 'from' && !toList(v.from).some(a => a.id === v.to))
         v.to = toList(v.from)[0]?.id ?? '';
       app.requestUpdate();

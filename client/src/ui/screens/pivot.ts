@@ -257,7 +257,7 @@ function renameSheet(app: App, t: TagEntries): void {
     <div class="group"><label class="field"><span>New name</span><input .value=${v.to} @input=${(
       e: Event
     ) => {
-      v.to = readers.elementOf(e.target, HTMLInputElement).value;
+      v.to = readers.fieldValue(e.target);
       app.requestUpdate();
     }}></label></div>
     <p class="help">${normTag(v.to) && normTag(v.to) !== v.to.trim() ? `Saved as #${normTag(v.to)}. ` : ''}A tag that's already used merges with it. Each entry changes, and the Log shows it.</p>

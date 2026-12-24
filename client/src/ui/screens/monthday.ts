@@ -134,10 +134,7 @@ function daySheet(app: App, b: InMonth, d: Days, reload: () => void): void {
         @input=${(e: Event) => {
           v.day = Math.min(
             31,
-            Math.max(
-              1,
-              Number(readers.elementOf(e.target, HTMLInputElement).value) || 1
-            )
+            Math.max(1, Number(readers.fieldValue(e.target)) || 1)
           );
           app.requestUpdate();
         }}></label>`

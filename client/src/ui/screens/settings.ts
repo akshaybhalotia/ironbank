@@ -240,7 +240,7 @@ export function settings(app: App): TemplateResult {
     <div class="group">
       <label class="field"><span>Time</span><input type="time" aria-label="Reminder time" .value=${live(remind.at)} ?disabled=${!app.online}
         @change=${(e: Event) => {
-          const at = readers.elementOf(e.target, HTMLInputElement).value;
+          const at = readers.fieldValue(e.target);
           if (/^\d\d:\d\d$/.test(at)) void setRemind(() => ({at}));
         }}></label>
       ${REMINDER_KINDS.map(
@@ -378,7 +378,7 @@ export function passwordSheet(app: App, again: boolean): void {
     {};
   app.openSheet(() => {
     const check = async (e: Event) => {
-      const value = readers.elementOf(e.target, HTMLInputElement).value;
+      const value = readers.fieldValue(e.target);
       v.typed = value;
       const s = value ? await strength(value) : undefined;
       if (v.typed === value) {

@@ -321,10 +321,7 @@ function varBoxes(
     v => html`<label class="field"><span>${v.name}</span>
     <input aria-label=${v.name} type=${v.type === 'date' ? 'date' : v.type === 'number' ? 'number' : 'text'} .value=${kept.values[v.name] ?? v.default ?? ''}
       @input=${(e: Event) => {
-        kept.values[v.name] = readers.elementOf(
-          e.target,
-          HTMLInputElement
-        ).value;
+        kept.values[v.name] = readers.fieldValue(e.target);
       }} @keydown=${(e: KeyboardEvent) => {
         if (e.key === 'Enter')
           readers
@@ -412,7 +409,7 @@ function snippetSheet(app: App, s: State, x?: Snippet): void {
     <div class="group"><label class="field"><span>Name</span><input .value=${v.name} @input=${(
       e: Event
     ) => {
-      v.name = readers.elementOf(e.target, HTMLInputElement).value;
+      v.name = readers.fieldValue(e.target);
     }} autofocus></label>
       <label class="field"><span>SQL</span><textarea class="sql-text" rows="5" .value=${v.sql} @input=${(
         e: Event
@@ -554,10 +551,9 @@ function savedQuery(app: App, s: State, x?: SavedView): TemplateResult {
         v => html`<label class="field"><span>${v.name}</span>
     <input type=${v.type === 'date' ? 'date' : v.type === 'number' ? 'number' : 'text'} .value=${values[v.name]}
       @input=${(e: Event) => {
-        kept.values[`${x.id}:${v.name}`] = values[v.name] = readers.elementOf(
-          e.target,
-          HTMLInputElement
-        ).value;
+        kept.values[`${x.id}:${v.name}`] = values[v.name] = readers.fieldValue(
+          e.target
+        );
       }}
       @keydown=${(e: KeyboardEvent) => {
         if (e.key === 'Enter') go();

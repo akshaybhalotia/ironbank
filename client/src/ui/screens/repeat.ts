@@ -119,7 +119,7 @@ export function repeatRows(
         : opts.emi
           ? html`<p class="help">Each EMI on its day, by the loan's schedule, ending with the last one. Each waits for your yes, with its amount and split worked out then.</p>`
           : html`<div class="field"><span>Every</span><span class="every">
-        <input class="num" inputmode="numeric" aria-label="How many" .value=${r.every} @input=${(e: Event) => set('every', readers.elementOf(e.target, HTMLInputElement).value)}>
+        <input class="num" inputmode="numeric" aria-label="How many" .value=${r.every} @input=${(e: Event) => set('every', readers.fieldValue(e.target))}>
         <select aria-label="Unit" @change=${(e: Event) => set('unit', readers.elementOf(e.target, HTMLSelectElement).value)}>${Object.entries(
           UNIT
         ).map(
@@ -394,7 +394,7 @@ function onceSheet(app: App, r: RulePage, d: Coming): void {
     });
   };
   const set = (k: keyof typeof v) => (e: Event) => {
-    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
+    v[k] = readers.fieldValue(e.target);
     app.requestUpdate();
   };
   app.openSheet(
@@ -458,7 +458,7 @@ function changeSheet(app: App, r: RulePage, again: boolean): void {
     });
   };
   const set = (k: keyof typeof v) => (e: Event) => {
-    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
+    v[k] = readers.fieldValue(e.target);
     app.requestUpdate();
   };
   app.openSheet(

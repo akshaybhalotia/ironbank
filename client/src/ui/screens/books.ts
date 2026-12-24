@@ -156,9 +156,7 @@ const dateOf = (e: Entry): string => readers.str(e.date, 'date');
  * @returns What it holds.
  */
 const valueOf = (t: EventTarget | null): string =>
-  t instanceof HTMLSelectElement
-    ? t.value
-    : readers.elementOf(t, HTMLInputElement).value;
+  t instanceof HTMLSelectElement ? t.value : readers.fieldValue(t);
 /**
  * An amount in a currency, with its sign.
  *
@@ -523,7 +521,7 @@ function minimumSheet(
     () => html`<h2 class="title small">Minimum due</h2>
     <form @submit=${save} novalidate>
       <div class="group"><label class="field"><span>Amount</span><input class="amt-in" inputmode="decimal" aria-label="Minimum due" .value=${v.amount}
-        @input=${(e: Event) => (v.amount = readers.elementOf(e.target, HTMLInputElement).value)} placeholder=${formatAmount(0, a.currency, a.minor)} autofocus></label></div>
+        @input=${(e: Event) => (v.amount = readers.fieldValue(e.target))} placeholder=${formatAmount(0, a.currency, a.minor)} autofocus></label></div>
       <p class="help">From the statement of ${isoDay(statement)}. Left blank, the page shows none.</p>
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
@@ -1270,7 +1268,7 @@ export function pickCurrency(
     return html`<h2 class="title small">Currency</h2>
       <label class="search"><ib-icon name="search"></ib-icon><input type="search" aria-label="Find a currency" .value=${q} autofocus
         @input=${(e: Event) => {
-          v.q = readers.elementOf(e.target, HTMLInputElement).value;
+          v.q = readers.fieldValue(e.target);
           app.requestUpdate();
         }}></label>
       <div class="curlist">${ranked.map(

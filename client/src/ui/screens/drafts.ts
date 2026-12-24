@@ -158,14 +158,12 @@ function startSheet(app: App, month: string, head?: string): void {
       <label class="field"><span>Reason</span><input maxlength=${NAME_MAX} .value=${v.reason} placeholder="Salary hike" autofocus @input=${(
         e: Event
       ) => {
-        v.reason = readers.elementOf(e.target, HTMLInputElement).value;
+        v.reason = readers.fieldValue(e.target);
       }}></label>
       <label class="field"><span>From</span><input type="month" min=${month.slice(0, 7)} .value=${v.month} @input=${(
         e: Event
       ) => {
-        v.month =
-          readers.elementOf(e.target, HTMLInputElement).value ||
-          month.slice(0, 7);
+        v.month = readers.fieldValue(e.target) || month.slice(0, 7);
       }}></label></div>
       <p class="help">A copy of what's live then. Nothing changes until it's made live.</p>
       ${error(app.error)}
@@ -385,7 +383,7 @@ function headSheet(app: App, d: Draft, h: DHead): void {
     ),
   };
   const set = (k: 'amount' | 'by' | 'note') => (e: Event) => {
-    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
+    v[k] = readers.fieldValue(e.target);
   };
   const who = (u: string) =>
     u === meHex(app) ? 'You' : (d.names[u]?.name ?? 'A member');
@@ -431,7 +429,7 @@ function headSheet(app: App, d: Draft, h: DHead): void {
             ? d.members.map(
                 m => html`<label class="field"><span>${who(m)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[m] ?? '0'}
           @input=${(e: Event) => {
-            v.pcts[m] = readers.elementOf(e.target, HTMLInputElement).value;
+            v.pcts[m] = readers.fieldValue(e.target);
           }}><span class="dim">%</span></span></label>`
               )
             : nothing
@@ -518,7 +516,7 @@ function expectedSheet(
       <label class="amount-field"><span class="cur">${currencySymbol(c.currency)}</span><input class="amt-big" inputmode="decimal" aria-label="Expected income" .value=${v.amount} @input=${(
         e: Event
       ) => {
-        v.amount = readers.elementOf(e.target, HTMLInputElement).value;
+        v.amount = readers.fieldValue(e.target);
       }} placeholder="0.00" autofocus></label>
       <p class="help">Each month, from ${monthWord(d.name)}.</p>${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Done</button></div>
@@ -559,7 +557,7 @@ function ratioSheet(app: App, d: Draft, draft: Share[] | null): void {
     <div class="group">${d.members.map(
       m => html`<label class="field"><span>${who(m)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[m]}
       @input=${(e: Event) => {
-        v.pcts[m] = readers.elementOf(e.target, HTMLInputElement).value;
+        v.pcts[m] = readers.fieldValue(e.target);
       }}><span class="dim">%</span></span></label>`
     )}</div>
     <p class="help">Adds up to 100%. From ${monthWord(d.name)}.</p>${error(app.error)}
@@ -597,13 +595,12 @@ function editSheet(app: App, d: Draft): void {
       <label class="field"><span>Reason</span><input maxlength=${NAME_MAX} .value=${v.reason} @input=${(
         e: Event
       ) => {
-        v.reason = readers.elementOf(e.target, HTMLInputElement).value;
+        v.reason = readers.fieldValue(e.target);
       }}></label>
       <label class="field"><span>From</span><input type="month" .value=${v.month} @input=${(
         e: Event
       ) => {
-        v.month =
-          readers.elementOf(e.target, HTMLInputElement).value || v.month;
+        v.month = readers.fieldValue(e.target) || v.month;
       }}></label></div>
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div>
@@ -779,7 +776,7 @@ function mergeSheet(app: App, d: Draft, h: DHead): void {
 const setRow =
   <K extends string>(r: Record<K, string>, k: K) =>
   (e: Event) => {
-    r[k] = readers.elementOf(e.target, HTMLInputElement).value;
+    r[k] = readers.fieldValue(e.target);
   };
 
 // New heads take over, each with an amount a month; what's left goes all to one, or by % (6a; 2a in PR 2).

@@ -20,11 +20,11 @@ declare const ironbank: {
  * Read the names of the workspaces the engine lists.
  *
  * @param list - What listWorkspaces gave.
- * @returns The names.
+ * @returns The names (undefined for a workspace with no name yet).
  */
-function workspaceNames(list: unknown): string[] {
+function workspaceNames(list: unknown): Array<string | undefined> {
   return readers.listOf(list, (w, what) =>
-    readers.str(readers.rec(w, what).name, `${what}.name`)
+    readers.opt(readers.str)(readers.rec(w, what).name, `${what}.name`)
   );
 }
 
@@ -287,11 +287,10 @@ test("the service worker refuses a file that isn't this version's", async ({
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const main = await page.evaluate(
     () =>
+      // In the page: the readers aren't there, and the selector names a script.
       new URL(
-        readers.elementOf(
-          document.querySelector("script[src*='/assets/main']"),
-          HTMLScriptElement
-        ).src
+        document.querySelector<HTMLScriptElement>("script[src*='/assets/main']")
+          ?.src ?? ''
       ).pathname
   );
   const fetched = () =>
