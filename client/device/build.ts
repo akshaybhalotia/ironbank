@@ -4,8 +4,8 @@ import * as esbuild from 'esbuild';
 import {cp, mkdir, readFile, readdir, rm} from 'node:fs/promises';
 
 const out = 'dist/assets/device';
-// The doc comment check is a Node tool for this repository, not app code: it stays off the phone.
-const NODE_ONLY = ['check_docs.test.ts'];
+// The doc comment and name checks are Node tools for this repository, not app code: they stay off the phone.
+const NODE_ONLY = ['check_docs.test.ts', 'check_names.test.ts'];
 const tests = (await readdir('test')).filter(
   f => f.endsWith('.test.ts') && !NODE_ONLY.includes(f)
 );
