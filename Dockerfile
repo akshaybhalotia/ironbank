@@ -10,8 +10,9 @@ COPY --from=uv /usr/local/bin/uv /usr/local/bin/uv
 ENV UV_PROJECT_ENVIRONMENT=/venv VIRTUAL_ENV=/venv UV_PYTHON_DOWNLOADS=never UV_COMPILE_BYTECODE=1 UV_NO_CACHE=1
 WORKDIR /app
 COPY server/pyproject.toml server/uv.lock ./
-# SOURCE_DATE_EPOCH makes Python write hash-checked bytecode, with no timestamps in it.
-RUN SOURCE_DATE_EPOCH=0 uv sync --locked --no-dev \
+# Compiled in one process, in path order, so each .pyc comes out the same; SOURCE_DATE_EPOCH makes it hash-checked.
+RUN UV_COMPILE_BYTECODE=0 uv sync --locked --no-dev \
+ && SOURCE_DATE_EPOCH=0 PYTHONHASHSEED=0 /venv/bin/python -m compileall -q /venv/lib >/dev/null \
  && mkdir -p /data /backup
 COPY server/ /app/
 ENV PATH=/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1
