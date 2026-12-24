@@ -524,20 +524,35 @@ test('refusals have words for every content type, workspace setting and code (re
   const {readFileSync} = await import('node:fs');
   for (const t of CONTENT_TYPES) assert.ok(w.worded.type(t), t);
   for (const k of WORKSPACE_FIELDS) assert.ok(w.worded.setting(k), k);
+  const {API} = await import('typescript/sync');
+  const {SyntaxKind} = await import('typescript/ast');
   const source = readFileSync(
     new URL('../src/content.ts', import.meta.url),
     'utf8'
   );
-  const codes = new Set(
-    source
-      .split('\n')
-      .filter(l => l.includes('return'))
-      .flatMap(l =>
-        [...l.matchAll(/(?:return|\?|:) "([a-z]+(?:_[a-z]+)*)"/g)].map(
-          m => m[1]
-        )
-      )
-  );
+  // Each code a rule returns: a string returned directly, or as a branch of ?:.
+  const api = new API();
+  const file = api.createSourceFile('content.ts', source);
+  const codes = new Set<string>();
+  const returned = (n: any): void => {
+    if (
+      n.kind === SyntaxKind.StringLiteral &&
+      /^[a-z]+(?:_[a-z]+)*$/.test(n.text)
+    )
+      codes.add(n.text);
+    else if (n.kind === SyntaxKind.ConditionalExpression)
+      [n.whenTrue, n.whenFalse].forEach(returned);
+    else if (n.kind === SyntaxKind.ParenthesizedExpression)
+      returned(n.expression);
+  };
+  const visit = (n: any): void => {
+    if (n.kind === SyntaxKind.ReturnStatement && n.expression)
+      returned(n.expression);
+    n.forEachChild(visit);
+  };
+  visit(file.sourceFile);
+  file.dispose();
+  api[Symbol.dispose]();
   assert.ok(codes.size > 30);
   for (const c of codes) assert.ok(w.worded.code(c), c);
 });
