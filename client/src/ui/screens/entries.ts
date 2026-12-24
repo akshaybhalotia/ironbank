@@ -2,12 +2,14 @@
 // Spends, refunds and moves are in budget.ts.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
+import type {Result} from '../../ironbank.ts';
+import type * as wire from '../../wire.ts';
 import {
+  type ByWhom,
   byLine,
   call,
   changedFields,
   error,
-  type Json,
   offline,
 } from '../util.ts';
 import {INCOME_KINDS, inMain, isoDay, localDay, wsName} from '../words.ts';
@@ -26,8 +28,83 @@ import {emiSheet} from './emis.ts';
 import {debtSheet} from './debts.ts';
 import {historyLink} from './history.ts';
 import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
-import {tagField, tagsToSave, usedTags, type Tagged} from '../tags.ts';
+import {tagField, tagsToSave, usedTags} from '../tags.ts';
 import * as readers from '../../check.ts';
+
+/**
+ * An entry opened to change, as the Log, an account's page or a reconcile has it. Its fields are read where they're
+ * used.
+ */
+export type OpenedEntry = Readonly<Record<string, unknown>> & {id: string};
+/** An account an entry starts from: its id and currency. */
+export type Preset = {id: string; currency: string; minor: number};
+/** An account Add starts from, on its page. */
+export type AddFrom = Preset & {closed: boolean; type: string};
+/** An account as the transfer and income sheet offers it: Home's own, or a member's that Home may use. */
+type Pickable = {
+  id: string;
+  name: string;
+  currency: string;
+  minor: number;
+  opened: string;
+  closed: boolean;
+  type?: string;
+  member?: boolean;
+  stopped?: boolean;
+  mine?: boolean;
+  ownerName?: string | null;
+  itemName?: string;
+};
+/** What the transfer and income sheet's form holds. */
+type EntryForm = {
+  amount: string;
+  from: string;
+  to: string;
+  account: string;
+  amountTo: string;
+  kind: string;
+  whose: string | null | undefined;
+  date: string;
+  note: string;
+  head: string | null;
+  amountMain: string;
+  tags: string[];
+  tagText: string;
+};
+const optText = readers.opt(readers.nullable(readers.str));
+const optNum = readers.opt(readers.num);
+
+/**
+ * Who made an entry and when, read from it.
+ *
+ * @param e - The entry.
+ * @returns Its by-line's parts.
+ */
+const byWhom = (e: OpenedEntry): ByWhom => ({
+  by: optText(e.by, 'by'),
+  byName: optText(e.byName, 'byName'),
+  byIsUsername: readers.opt(readers.bool)(e.byIsUsername, 'byIsUsername'),
+  at: readers.opt(readers.nullable(readers.num))(e.at, 'at'),
+});
+
+/**
+ * An account as an option in a list.
+ *
+ * @param selected - The id of the account that's chosen.
+ * @returns The option for an account.
+ */
+const option = (selected: string) => (a: {id: string; name: string}) =>
+  html`<option value=${a.id} ?selected=${a.id === selected}>${a.name}</option>`;
+/**
+ * The disabled first option of a list where nothing's picked yet.
+ *
+ * @param id - What's picked.
+ * @returns The option, or nothing once something is picked.
+ */
+const pick = (id: string) =>
+  id === ''
+    ? html`<option value="" selected disabled>Pick an account</option>`
+    : nothing;
 
 // What this user's role lets them write here.
 export const may = (app: App, type: string, action = 'create'): boolean =>
@@ -53,7 +130,7 @@ export const meHex = (app: App): string | null =>
 export function addList(
   app: App,
   addAccount: () => void,
-  account?: Json
+  account?: AddFrom
 ): void {
   const spendable =
     !account || (!account.closed && !LOAN_TYPES.includes(account.type)); // loans wait for EMIs (14b)
@@ -116,7 +193,7 @@ const later = (x: string, y: string) => (x > y ? x : y);
 export type ForHead = {
   head: string;
   name: string;
-  accounts: Json[];
+  accounts: ReadonlyArray<{id: string}>;
   amount?: number;
   currency?: string;
   minor?: number;
@@ -125,50 +202,68 @@ export type ForHead = {
 };
 export async function entrySheet(
   app: App,
-  type: 'transfer' | 'income',
-  e?: Json,
-  preset?: Json,
+  type: string,
+  e?: OpenedEntry,
+  preset?: Preset,
   into = false,
   forHead?: ForHead,
-  confirm?: {id: string; entry: Json},
+  confirm?: {id: string; entry: Readonly<Record<string, unknown>>},
   amount?: number
 ): Promise<void> {
   const household = app.workspace?.kind === 'household';
+  const none: [
+    Result<'accounts'>,
+    Result<'members'>,
+    Result<'memberAccounts'>,
+  ] = [[], [], []];
   const [own, members, shared] = await Promise.all([
-    call('accounts', app.current) as Promise<Json[]>,
+    call('accounts', app.current),
     household && type === 'income'
-      ? (call('members', app.current) as Promise<Json[]>)
-      : Promise.resolve([]),
+      ? call('members', app.current)
+      : Promise.resolve(none[1]),
     household && type === 'transfer'
-      ? (call('memberAccounts', app.current) as Promise<Json[]>)
-      : Promise.resolve([]),
-  ]).catch(() => [[], [], []] as [Json[], Json[], Json[]]);
-  const all: Json[] = [
-    ...own,
+      ? call('memberAccounts', app.current)
+      : Promise.resolve(none[2]),
+  ]).catch(() => none);
+  const all: Pickable[] = [
+    ...own.map(a => ({
+      id: a.id,
+      name: a.name,
+      currency: a.currency,
+      minor: a.minor,
+      opened: a.opened,
+      closed: a.closed,
+      type: a.type,
+    })),
     ...shared.map(m => ({...m, name: m.label, itemName: m.name})),
   ]; // members' accounts by what Home calls them
   const open = own.filter(a => !a.closed);
-  const byId = (id: string) => all.find(a => a.id === id);
+  const byId = (id: unknown) => all.find(a => a.id === id);
   const me = meHex(app);
   const transfer = type === 'transfer';
   const first =
     (into ? open.find(a => a.id !== preset?.id)?.id : preset?.id) ??
     open[0]?.id ??
     '';
-  const v: Json = e
+  const amountTo = optNum(e?.amount_to, 'amount_to');
+  const v: EntryForm = e
     ? {
         amount: typedAmount(
-          e.amount,
+          readers.num(e.amount, 'amount'),
           byId(transfer ? e.from : e.account) ?? {currency: 'XXX', minor: 2}
         ),
-        from: e.from,
-        to: e.to,
-        account: e.account,
-        amountTo: e.amount_to ? typedAmount(e.amount_to, byId(e.to)!) : '',
-        kind: e.kind,
-        whose: e.whose,
-        date: e.date,
-        note: e.note ?? '',
+        from: optText(e.from, 'from') ?? '',
+        to: optText(e.to, 'to') ?? '',
+        account: optText(e.account, 'account') ?? '',
+        amountTo: amountTo ? typedAmount(amountTo, byId(e.to)!) : '',
+        kind: optText(e.kind, 'kind') ?? '',
+        whose: optText(e.whose, 'whose'),
+        date: readers.str(e.date, 'date'),
+        note: optText(e.note, 'note') ?? '',
+        head: null,
+        amountMain: '',
+        tags: [],
+        tagText: '',
       }
     : {
         amount: '',
@@ -183,6 +278,10 @@ export async function entrySheet(
         whose: me,
         date: localDay(),
         note: '',
+        head: null,
+        amountMain: '',
+        tags: [],
+        tagText: '',
       };
   if (amount && !e && preset) v.amount = typedAmount(amount, preset); // in the preset account's currency (paying a card, 6a)
   if (forHead && !e)
@@ -197,22 +296,24 @@ export async function entrySheet(
         : '',
     });
   const c = confirm?.entry; // a waiting occurrence, to change before confirming (5a)
-  if (c && byId(transfer ? c.from : c.account))
+  const cAccount = c && byId(transfer ? c.from : c.account);
+  if (c && cAccount) {
+    const cTo = optNum(c.amount_to, 'amount_to');
     Object.assign(v, {
-      amount: typedAmount(c.amount, byId(transfer ? c.from : c.account)!),
-      from: c.from,
-      to: c.to,
-      account: c.account,
-      kind: c.kind ?? v.kind,
-      whose: c.whose ?? v.whose,
-      date: c.date,
-      note: c.note ?? '',
-      amountTo:
-        c.amount_to && byId(c.to) ? typedAmount(c.amount_to, byId(c.to)!) : '',
+      amount: typedAmount(readers.num(c.amount, 'amount'), cAccount),
+      from: optText(c.from, 'from') ?? '',
+      to: optText(c.to, 'to') ?? '',
+      account: optText(c.account, 'account') ?? '',
+      kind: optText(c.kind, 'kind') ?? v.kind,
+      whose: optText(c.whose, 'whose') ?? v.whose,
+      date: readers.str(c.date, 'date'),
+      note: optText(c.note, 'note') ?? '',
+      amountTo: cTo && byId(c.to) ? typedAmount(cTo, byId(c.to)!) : '',
     });
+  }
   const rep = newRepeat();
-  v.head = forHead?.head ?? e?.head ?? null; // kept when someone edits it, though only earners' Record transfer sets it (8a)
-  const headName = forHead?.name ?? e?.headName ?? null;
+  v.head = forHead?.head ?? optText(e?.head, 'head') ?? null; // kept when someone edits it, though only earners' Record transfer sets it (8a)
+  const headName = forHead?.name ?? optText(e?.headName, 'headName') ?? null;
   // A transfer into a loan taken, or out of a loan given, may have been an EMI (10a).
   const loanSide =
     transfer && e
@@ -225,25 +326,39 @@ export async function entrySheet(
     loanSide && may(app, 'emi') && may(app, 'transfer', 'delete')
       ? loanSide
       : undefined;
-  const set = (k: string) => (ev: Event) => {
-    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
-    // Two members' accounts can't face each other: the other side goes back to one of Home's own.
-    const other = k === 'from' ? 'to' : k === 'to' ? 'from' : null;
-    if (other && byId(v[k])?.member && byId(v[other])?.member)
-      v[other] = open[0]?.id ?? '';
-    app.requestUpdate();
-  };
+  const set =
+    (
+      k:
+        | 'amount'
+        | 'from'
+        | 'to'
+        | 'account'
+        | 'amountTo'
+        | 'whose'
+        | 'date'
+        | 'note'
+        | 'amountMain'
+    ) =>
+    (ev: Event) => {
+      v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
+      // Two members' accounts can't face each other: the other side goes back to one of Home's own.
+      const other = k === 'from' ? 'to' : k === 'to' ? 'from' : null;
+      if (other && byId(v[k])?.member && byId(v[other])?.member)
+        v[other] = open[0]?.id ?? '';
+      app.requestUpdate();
+    };
   const words = transfer ? 'transfer' : 'income';
   // Income into an account in another currency than the main one also says what it is in the main one (build.md, Income).
   const main = readers.opt(readers.str)(app.workspace?.currency);
   // A transfer with neither side in the main currency says what it is there (version 24, 16a).
-  const needMain = (a?: Json, b?: Json | null) =>
+  const needMain = (a?: Pickable, b?: Pickable | null) =>
     !!a &&
     needsMain(a.currency, main) &&
     (!transfer || (!!b && needsMain(b.currency, main)));
+  const amountMain = optNum(e?.amount_main, 'amount_main');
   v.amountMain =
-    e?.amount_main && main
-      ? typedAmount(e.amount_main, {currency: main, minor: minorUnits(main)})
+    amountMain && main
+      ? typedAmount(amountMain, {currency: main, minor: minorUnits(main)})
       : '';
   Object.assign(v, {
     tags: [
@@ -256,8 +371,8 @@ export async function entrySheet(
     ev.preventDefault();
     void app.run(async () => {
       const out = byId(transfer ? v.from : v.account);
-      const into = transfer ? byId(v.to) : null;
-      if (transfer && (!out || !into || v.from === v.to))
+      const dest = transfer ? byId(v.to) : null;
+      if (transfer && (!out || !dest || v.from === v.to))
         throw new Error('Pick two different accounts');
       if (
         transfer &&
@@ -268,30 +383,31 @@ export async function entrySheet(
           `Pick an account that can hold ${forHead.name}'s money: in its currency, not a card or a loan`
         );
       if (!out) throw new Error('Pick an account');
-      const units = parseAmount(String(v.amount), out.minor);
+      const units = parseAmount(v.amount, out.minor);
       if (!units || units <= 0)
         throw new Error(
           `Type the amount as a number, like ${typedAmount(150000, out)}`
         );
-      const two = transfer && needsSecond(into!.currency, out.currency);
-      const unitsTo = two ? parseAmount(String(v.amountTo), into!.minor) : null;
+      const two = transfer && needsSecond(dest!.currency, out.currency);
+      const unitsTo = two ? parseAmount(v.amountTo, dest!.minor) : null;
       if (two && (!unitsTo || unitsTo <= 0))
         throw new Error('Type both amounts');
-      for (const a of [out, into].filter(Boolean) as Json[])
+      for (const a of [out, dest].filter((x): x is Pickable => !!x))
         if (v.date < a.opened)
           throw new Error(
             `Pick a day from ${isoDay(a.opened)}, when ${a.name} starts`
           );
-      const note = String(v.note).trim();
-      if ([...note].length > NOTE_MAX)
+      const note = v.note.trim();
+      if (Array.from(note).length > NOTE_MAX)
         throw new Error(`Keep the note to ${NOTE_MAX} characters`);
-      const fields: Json = transfer
+      const whose = v.whose ?? me;
+      const fields: wire.Fields = transfer
         ? {
             from: v.from,
             to: v.to,
             amount: units,
             date: v.date,
-            ...(two
+            ...(two && unitsTo
               ? {amount_to: unitsTo}
               : e?.amount_to
                 ? {amount_to: 0}
@@ -301,11 +417,11 @@ export async function entrySheet(
             account: v.account,
             amount: units,
             kind: v.kind,
-            whose: v.whose ?? me,
+            ...(whose === null ? {} : {whose}),
             date: v.date,
           };
-      if (needMain(out, into)) {
-        const n = parseAmount(String(v.amountMain), minorUnits(main!));
+      if (needMain(out, dest)) {
+        const n = parseAmount(v.amountMain, minorUnits(main!));
         // A transfer from before version 24 may stay without one while its accounts stay as they are.
         const optional =
           transfer &&
@@ -315,7 +431,7 @@ export async function entrySheet(
         else if (!optional)
           throw new Error(`Add its amount in ${currencyName(main!, true)}`);
       } else if (e?.amount_main) fields.amount_main = 0;
-      Object.assign(fields, tagsToSave(v as Tagged, e));
+      Object.assign(fields, tagsToSave(v, e && {tags: e.tags}));
       if (note || e?.note) fields.note = note;
       if (transfer && v.head && v.head !== e?.head) fields.head = v.head;
       if (e) {
@@ -330,8 +446,6 @@ export async function entrySheet(
     });
   };
   // A member's account sits in a group of its own, and never faces another: one side is always Home's own.
-  const option = (selected: string) => (a: Json) =>
-    html`<option value=${a.id} ?selected=${a.id === selected}>${a.name}</option>`;
   const offered = (selected: string, other?: string) => ({
     mine: open.concat(e ? own.filter(a => a.closed && a.id === selected) : []),
     theirs: byId(other ?? '')?.member
@@ -344,32 +458,29 @@ export async function entrySheet(
       ? html`<optgroup label="${wsName(app.workspace)}'s accounts">${mine.map(option(selected))}</optgroup><optgroup label="Members' accounts">${theirs.map(option(selected))}</optgroup>`
       : mine.map(option(selected));
   };
-  const pick = (id: string) =>
-    id === ''
-      ? html`<option value="" selected disabled>Pick an account</option>`
-      : nothing;
+  const sides: Array<['from' | 'to', 'from' | 'to']> = [
+    ['from', 'to'],
+    ['to', 'from'],
+  ];
   const render = (): TemplateResult => {
     // What's picked is always what's shown: a side whose pick isn't offered takes its first option.
     if (transfer)
-      for (const [k, other] of [
-        ['from', 'to'],
-        ['to', 'from'],
-      ]) {
+      for (const [k, other] of sides) {
         const {mine, theirs} = offered(v[k], v[other]);
         if (v[k] === '' && forHead) continue; // asked for (6a, 7b)
         if (![...mine, ...theirs].some(a => a.id === v[k]))
           v[k] = mine[0]?.id ?? '';
       }
     const out = byId(transfer ? v.from : v.account);
-    const into = transfer ? byId(v.to) : null;
-    const two = !!(out && into && needsSecond(out.currency, into.currency));
-    const min = [out, into]
-      .filter(Boolean)
-      .map(a => readers.str(a!.opened))
+    const dest = transfer ? byId(v.to) : null;
+    const two = !!(out && dest && needsSecond(out.currency, dest.currency));
+    const min = [out, dest]
+      .filter((x): x is Pickable => !!x)
+      .map(a => a.opened)
       .reduce(later, '');
     const by = e?.by ? (e.by === me ? 'you' : (e.byName ?? 'someone')) : null;
     // An entry with a member's account Home can't use any more stays as it is (4a).
-    const locked = e ? [out, into].find(a => a?.member && a.closed) : undefined;
+    const locked = e ? [out, dest].find(a => a?.member && a.closed) : undefined;
     const home = wsName(app.workspace);
     const lockedWhy = !locked
       ? ''
@@ -381,7 +492,7 @@ export async function entrySheet(
     return html`<h2 class="title small">${locked ? 'Transfer' : e ? `Edit ${words}` : transfer ? 'Transfer' : 'Income'}</h2>
       <form @submit=${save} novalidate><fieldset class="bare" ?disabled=${!!locked}>
         <label class="amount-field"><span class="cur">${transfer ? '' : '+'}${out ? currencySymbol(out.currency) : ''}</span>
-          <input class="amt-big" inputmode="decimal" aria-label=${two ? `Out of ${out!.name}` : 'Amount'} .value=${v.amount} @input=${set('amount')} placeholder="0.00" ?autofocus=${!e}></label>
+          <input class="amt-big" inputmode="decimal" aria-label=${two ? `Out of ${out.name}` : 'Amount'} .value=${v.amount} @input=${set('amount')} placeholder="0.00" ?autofocus=${!e}></label>
         ${
           transfer
             ? nothing
@@ -398,9 +509,9 @@ export async function entrySheet(
             transfer
               ? html`<label class="field"><span>From</span><select @change=${set('from')}>${pick(v.from)}${options(v.from, v.to)}</select></label>
               <label class="field"><span>To</span><select @change=${set('to')}>${pick(v.to)}${options(v.to, v.from)}</select></label>
-              ${two ? html`<label class="field"><span>Into ${into!.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountTo} @input=${set('amountTo')} placeholder=${formatAmount(0, into!.currency, into!.minor)}></label>` : nothing}
+              ${two ? html`<label class="field"><span>Into ${dest.name}</span><input class="amt-in" inputmode="decimal" .value=${v.amountTo} @input=${set('amountTo')} placeholder=${formatAmount(0, dest.currency, dest.minor)}></label>` : nothing}
               ${
-                needMain(out, into)
+                needMain(out, dest)
                   ? html`<label class="field"><span>${inMain(main!)}</span><input class="amt-in" inputmode="decimal" .value=${v.amountMain} @input=${set('amountMain')}
                 placeholder=${formatAmount(0, main!, minorUnits(main!))}></label>`
                   : nothing
@@ -424,10 +535,10 @@ export async function entrySheet(
           <label class="field"><span>When</span><input type="date" .value=${v.date} min=${min || nothing} @input=${set('date')} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')}></label>
           ${!e && !confirm && !forHead && may(app, 'rule') ? repeatRows(app, rep, v.date) : nothing}
-        </div>${tagField(app, v as Tagged, used)}</fieldset>
+        </div>${tagField(app, v, used)}</fieldset>
         ${two ? html`<p class="help">The accounts are in different currencies, so both amounts are asked.</p>` : nothing}
         ${transfer && v.head && headName ? html`<p class="help">For ${headName}</p>` : nothing}
-        ${e && by ? html`<p class="help">${byLine('Added by', e, me)}.${e.unsent ? nothing : historyLink(app, type, e.id)}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
+        ${e && by ? html`<p class="help">${byLine('Added by', byWhom(e), me)}.${e.unsent ? nothing : historyLink(app, type, e.id)}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
         ${app.online ? nothing : html`<p class="help">${transfer ? "You're offline. Transfers need a connection: save this one when you're back." : "You're offline. Income needs a connection: save it when you're back."}</p>`}
         ${locked ? html`<p class="help">${lockedWhy}, so this transfer can't change.</p>` : nothing}
         ${error(app.error)}
@@ -451,7 +562,7 @@ export async function entrySheet(
 function deleteSheet(
   app: App,
   type: string,
-  e: Json,
+  e: {id: string},
   back: () => TemplateResult
 ): void {
   const transfer = type === 'transfer';

@@ -11,9 +11,12 @@ import {
 import {LONG_KINDS} from '../limits.ts';
 import {paidFromText} from '../alerts.ts';
 import * as readers from '../check.ts';
+import type {Notification} from '../engine.ts';
+import type {Day, Month} from '../months.ts';
 export {matchRank} from '../palette.ts'; // where it lives: palette.ts is pure (review C.1.22)
 
-export type Json = Record<string, any>;
+const optStr = readers.opt(readers.str);
+const optNum = readers.opt(readers.num);
 
 // An engine or server message as a sentence.
 export function sentence(e: unknown): string {
@@ -68,12 +71,15 @@ export const groupsMatch = (
 export function pickGroups(random = Math.random): number[] {
   const first = Math.floor(random() * 8);
   const second = (first + 1 + Math.floor(random() * 7)) % 8;
-  return [first, second].sort((a, b) => a - b);
+  return [first, second].toSorted((a, b) => a - b);
 }
 
 // --- workspaces ------------------------------------------------------------------------------------------------
 
-export const wsName = (w: Json | undefined): string =>
+/** A workspace, as far as its name goes. */
+export type WorkspaceName = {name?: string | null; kind?: string};
+
+export const wsName = (w: WorkspaceName | undefined): string =>
   w?.name ?? (w?.kind === 'personal' ? 'Personal' : 'A household');
 export const initial = (name: string): string =>
   name.trim().charAt(0).toUpperCase() || '?';
@@ -86,7 +92,7 @@ export const PRESETS: Record<string, string> = {
     'Adds, edits and deletes spends, refunds, transfers and EMIs, and imports them; records and settles debts between members',
   viewer: 'Sees everything, changes nothing',
 };
-export const KINDS: [entity: string, label: string][] = [
+export const KINDS: Array<[entity: string, label: string]> = [
   ['spend', 'Spends'],
   ['refund', 'Refunds'],
   ['transfer', 'Transfers'],
@@ -94,28 +100,38 @@ export const KINDS: [entity: string, label: string][] = [
   ['debt', 'Debts'],
   ['settle', 'Settlings'],
 ];
-export const ACTIONS: [action: string, label: string][] = [
+export const ACTIONS: Array<[action: string, label: string]> = [
   ['create', 'Add'],
   ['update', 'Edit'],
   ['delete', 'Delete'],
 ];
 
 export const isPreset = (role: string): boolean => Object.hasOwn(PRESETS, role);
-export const roleLabel = (r: Json): string =>
+/** A role, as far as its label goes. */
+export type RoleName = {preset?: boolean; name: string};
+/** A role, as far as what it may do goes. */
+export type RoleScopes = {
+  id?: string;
+  preset?: boolean;
+  scopes?: readonly string[];
+};
+
+export const roleLabel = (r: RoleName): string =>
   r.preset ? r.name.charAt(0).toUpperCase() + r.name.slice(1) : r.name;
 
 // What a role may do, in words: a preset's line, or a custom role's scopes.
-export function describeRole(r: Json): string {
-  if (r.preset) return PRESETS[r.id];
+export function describeRole(r: RoleScopes): string {
+  if (r.preset) return PRESETS[r.id ?? ''];
+  const scopes = r.scopes ?? [];
   const parts = KINDS.map(([entity, label]) => {
     const can = ACTIONS.filter(([action]) =>
-      r.scopes.includes(`${entity}:${action}`)
+      scopes.includes(`${entity}:${action}`)
     ).map(([, l]) => l.toLowerCase());
     return can.length
       ? `${can.join(', ')} ${label === 'EMIs' ? label : label.toLowerCase()}`
       : '';
   }).filter(Boolean);
-  if (r.scopes.includes('console:create')) parts.push('the SQL console');
+  if (scopes.includes('console:create')) parts.push('the SQL console');
   return parts.length
     ? `Your own role: ${parts.join('; ')}`
     : 'Your own role: sees everything, changes nothing';
@@ -246,7 +262,7 @@ const WHY: Record<string, string> = {
 };
 
 // A change to the workspace's record is named by the setting it changed.
-const SETTINGS: [field: string, name: (workspace: string) => string][] = [
+const SETTINGS: Array<[field: string, name: (workspace: string) => string]> = [
   ['expected', () => 'your expected income'],
   ['ratio', w => `${w}'s ratio`],
   ['month_day', () => "the month's day"],
@@ -263,13 +279,21 @@ const SETTINGS: [field: string, name: (workspace: string) => string][] = [
   ['auto_export', () => 'automated exports'],
 ];
 
-export function changeTitle(a: Json, workspace: string): string {
+/** A change of yours that didn't count, as far as its title goes. */
+export type ChangeWords = {
+  entity_type?: string | null;
+  action?: string | null;
+  fields?: readonly string[] | null;
+};
+
+export function changeTitle(a: ChangeWords, workspace: string): string {
   const setting =
     a.entity_type === 'workspace'
       ? SETTINGS.find(([k]) => (a.fields ?? []).includes(k))
       : undefined;
   if (setting) return `An edit to ${setting[1](workspace)} in ${workspace}`;
-  const thing = ENTITIES[a.entity_type] ?? `a ${a.entity_type ?? 'change'}`;
+  const thing =
+    ENTITIES[a.entity_type ?? ''] ?? `a ${a.entity_type ?? 'change'}`;
   const how =
     a.action === 'update'
       ? `An edit to ${thing}`
@@ -306,7 +330,20 @@ export const checkWords = (
 ): string =>
   `Checking ${name}: ${c.done.toLocaleString('en-GB')} of ${c.total.toLocaleString('en-GB')} changes replayed`;
 // At the top of every screen until dismissed, when a check found a difference (13a; 4a, round 2).
-export function differedLine(name: string, n: Json, device: string): string {
+/** A difference that a check found between a saved copy and the log. */
+export type DifferedNotice = {
+  seq?: number;
+  madeAt?: number | null;
+  maker?: string | null;
+  mine?: boolean;
+  replaced?: boolean;
+};
+
+export function differedLine(
+  name: string,
+  n: DifferedNotice,
+  device: string
+): string {
   const made =
     (n.madeAt ? ` of ${day(n.madeAt)}` : '') +
     (n.maker ? `, made by ${n.maker},` : '');
@@ -321,14 +358,24 @@ export function differedLine(name: string, n: Json, device: string): string {
   return `${name}'s saved copy${made} didn't match the log. This ${device} ${did}.`;
 }
 // In Status' details: a snapshot that didn't check out (Q4), didn't match the log (13), or this device's too big (Q3).
-export function snapshotLine(n: Json): string {
+/** A saved copy's problem, as Status lists it. */
+export type SnapshotProblem = {
+  kind: string;
+  seq?: number | null;
+  at?: number;
+  why?: string | null;
+  size?: number | null;
+  maker?: string | null;
+};
+
+export function snapshotLine(n: SnapshotProblem): string {
   if (n.kind === 'differed')
     return n.seq
-      ? `The saved copy up to change ${n.seq.toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} didn't match the log when this device checked it on ${day(n.at)}.`
-      : `This device's copy didn't match the log when it checked on ${day(n.at)}, and was rebuilt.`;
+      ? `The saved copy up to change ${n.seq.toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} didn't match the log when this device checked it on ${day(n.at ?? 0)}.`
+      : `This device's copy didn't match the log when it checked on ${day(n.at ?? 0)}, and was rebuilt.`;
   if (n.kind === 'too_big')
-    return `This device's saved copy, ${mb(n.size)} MB, is over the server's 200 MB, so it wasn't uploaded. It tries again in 7 days; new devices replay the log meanwhile.`;
-  return `The saved copy up to change ${n.seq.toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} didn't check out: ${n.why}. This device replayed the log instead.`;
+    return `This device's saved copy, ${mb(n.size ?? 0)} MB, is over the server's 200 MB, so it wasn't uploaded. It tries again in 7 days; new devices replay the log meanwhile.`;
+  return `The saved copy up to change ${(n.seq ?? 0).toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} didn't check out: ${n.why ?? ''}. This device replayed the log instead.`;
 }
 
 // --- notifications -------------------------------------------------------------------------------------------------
@@ -354,7 +401,10 @@ export type NoteRow = {
   personal?: boolean;
 }; // personal: opens in your own books
 
-export function noteRow(n: Json, household: string): NoteRow {
+/** A notification, as far as its row goes. */
+export type NoteIn = Partial<Notification>;
+
+export function noteRow(n: NoteIn, household: string): NoteRow {
   switch (n.kind) {
     case 'joined':
       return {
@@ -393,7 +443,7 @@ export function noteRow(n: Json, household: string): NoteRow {
       };
     case 'role':
       return {
-        what: `Your role in ${household} is now ${roleWord(n.roleName ?? n.role)}`,
+        what: `Your role in ${household} is now ${roleWord(n.roleName ?? n.role ?? '')}`,
         meta: n.byName ? `Changed by ${n.byName}` : '',
         path: '/members',
         label: 'Members',
@@ -408,7 +458,7 @@ export function noteRow(n: Json, household: string): NoteRow {
     case 'didnt-count':
       return {
         what: "A change you made didn't count",
-        meta: `In ${household}. ${changeWhy(n.code)}`,
+        meta: `In ${household}. ${changeWhy(n.code ?? '')}`,
         path: '/changes',
         label: 'Review',
       };
@@ -416,7 +466,7 @@ export function noteRow(n: Json, household: string): NoteRow {
     case 'entry-deleted':
     case 'entry-restored':
       return {
-        what: `${n.byName ?? 'Someone'} ${n.kind === 'entry-deleted' ? 'deleted' : n.kind === 'entry-restored' ? 'restored' : 'changed'} your ${n.entityType === 'emi' ? 'EMI' : ['income', 'spend', 'refund'].includes(n.entityType) ? n.entityType : 'transfer'}`,
+        what: `${n.byName ?? 'Someone'} ${n.kind === 'entry-deleted' ? 'deleted' : n.kind === 'entry-restored' ? 'restored' : 'changed'} your ${n.entityType === 'emi' ? 'EMI' : n.entityType !== undefined && ['income', 'spend', 'refund'].includes(n.entityType) ? n.entityType : 'transfer'}`,
         meta: n.entry
           ? `In ${household}: ${entrySummary(n.entry)}.`
           : `In ${household}.`,
@@ -425,7 +475,7 @@ export function noteRow(n: Json, household: string): NoteRow {
       };
     case 'paid-from': {
       // a spend, refund or transfer with your account (10, 22, 23); it opens your copy
-      const y = n.yours as Json | null;
+      const y = n.yours;
       const by = n.byName ?? 'Someone';
       if (!y)
         return {
@@ -436,17 +486,18 @@ export function noteRow(n: Json, household: string): NoteRow {
         };
       const what = paidFromText({
         by,
-        type: n.entityType,
-        action: n.action,
+        type: n.entityType ?? '',
+        action: n.action ?? '',
         yours: `your ${y.name}`,
         amount: formatAmount(y.amount, y.currency, y.minor),
         head: y.head ?? undefined,
-        side: y.side,
+        side: y.side === 'from' || y.side === 'to' ? y.side : undefined,
         other: y.other ?? undefined,
       });
+      const date = optStr(n.entry?.date, 'date');
       return {
         what,
-        meta: `${n.entry?.date ? `${isoDay(n.entry.date)}. ` : ''}In ${household}`,
+        meta: `${date ? `${isoDay(date)}. ` : ''}In ${household}`,
         path: `/books/${y.id}`,
         label: 'Books',
         personal: true,
@@ -495,43 +546,60 @@ export function noteRow(n: Json, household: string): NoteRow {
 // --- accounts (build.md, Step 2) -------------------------------------------------------------------------------------
 
 // An account's types as Add an account offers them: key, label, icon.
-export const ACCOUNT_TYPES: [key: string, label: string, icon: string][] = [
-  ['savings', 'Savings', 'bank'],
-  ['current', 'Current', 'bank'],
-  ['card', 'Credit card', 'card'],
-  ['cash', 'Cash', 'cash'],
-  ['wallet', 'Wallet', 'wallet'],
-  ['deposit', 'Deposit', 'bank'],
-  ['pf', 'Provident fund', 'bank'],
-  ['mf', 'Mutual fund', 'bank'],
-  ['loan_taken', 'Loan taken', 'loan'],
-  ['loan_given', 'Loan given', 'loan'],
-  ['own', 'Your own type', 'bank'],
-];
-export const typeLabel = (a: Json): string =>
+export const ACCOUNT_TYPES: Array<[key: string, label: string, icon: string]> =
+  [
+    ['savings', 'Savings', 'bank'],
+    ['current', 'Current', 'bank'],
+    ['card', 'Credit card', 'card'],
+    ['cash', 'Cash', 'cash'],
+    ['wallet', 'Wallet', 'wallet'],
+    ['deposit', 'Deposit', 'bank'],
+    ['pf', 'Provident fund', 'bank'],
+    ['mf', 'Mutual fund', 'bank'],
+    ['loan_taken', 'Loan taken', 'loan'],
+    ['loan_given', 'Loan given', 'loan'],
+    ['own', 'Your own type', 'bank'],
+  ];
+/** An account, as far as its type's words go; own_type is the account's own name for its type. */
+export type AccountType = {type: string; own_type?: unknown};
+
+export const typeLabel = (a: AccountType): string =>
   a.type === 'own'
-    ? (a.own_type ?? 'Other')
+    ? (optStr(a.own_type, 'own_type') ?? 'Other')
     : (ACCOUNT_TYPES.find(t => t[0] === a.type)?.[1] ?? a.type);
-export const typeIcon = (a: Json): string =>
+export const typeIcon = (a: AccountType): string =>
   ACCOUNT_TYPES.find(t => t[0] === a.type)?.[2] ?? 'bank';
 export {owes} from '../content.ts';
 // A copy of a household's transfer, by which way it moved this account's money.
 export const movedTitle = (amount: number, where: string): string =>
   `${amount < 0 ? 'Moved to' : 'Moved from'} ${where}`;
 // A copy: "Moved to Home" for a transfer, "Cabs, paid for Home" for a spend (version 9).
-export const copyTitle = (e: Json): string =>
+/** A copy of a household's entry in your books, as far as its words go. */
+export type CopyWords = {
+  kind?: unknown;
+  spent_on?: unknown;
+  where?: unknown;
+  moved?: unknown;
+  head?: unknown;
+};
+
+export const copyTitle = (e: CopyWords): string =>
   e.kind === 'spend'
-    ? `${e.spent_on}, paid for ${e.where}`
+    ? `${readers.str(e.spent_on, 'spent_on')}, paid for ${readers.str(e.where, 'where')}`
     : e.kind === 'refund'
-      ? `${e.spent_on}, refunded in ${e.where}`
-      : movedTitle(e.moved, e.where);
+      ? `${readers.str(e.spent_on, 'spent_on')}, refunded in ${readers.str(e.where, 'where')}`
+      : movedTitle(
+          readers.num(e.moved, 'moved'),
+          readers.str(e.where, 'where')
+        );
 // Where a copy comes from or goes into in your books, when it names your Home head.
-export const copyHead = (e: Json): string =>
+export const copyHead = (e: CopyWords): string =>
   e.head
-    ? `${e.moved < 0 ? 'Out of' : 'Back into'} your budget head for ${e.where}. `
+    ? `${readers.num(e.moved, 'moved') < 0 ? 'Out of' : 'Back into'} your budget head for ${readers.str(e.where, 'where')}. `
     : '';
 // What turns an account's balance (signed as held) into what Books shows: owed accounts show what's owed.
-export const owedSign = (a: Json): 1 | -1 => (a.side === 'owed' ? -1 : 1);
+export const owedSign = (a: {side?: string}): 1 | -1 =>
+  a.side === 'owed' ? -1 : 1;
 
 // "2026-12-01", a day without a time, as "1 Dec".
 export const isoDay = (iso: string, now = Date.now()): string =>
@@ -545,11 +613,18 @@ export const isoDay = (iso: string, now = Date.now()): string =>
   );
 export {localDay};
 
+/**
+ * The part of a day's words after its number: " Dec" in "1 Dec".
+ *
+ * @param s - The day, in words.
+ * @returns What follows the day's number.
+ */
+const tail = (s: string): string => s.slice(s.indexOf(' '));
+
 // The days something came in: "1 and 15 Dec", or "28 Dec and 3 Jan" across two calendar months.
 const LIST = new Intl.ListFormat('en-GB', {type: 'conjunction'});
 export function daysWord(days: string[], now = Date.now()): string {
   const said = days.map(d => isoDay(d, now));
-  const tail = (s: string) => s.slice(s.indexOf(' '));
   return said.every(s => tail(s) === tail(said[0]))
     ? LIST.format(said.map(s => s.slice(0, s.indexOf(' ')))) + tail(said[0])
     : LIST.format(said);
@@ -561,7 +636,7 @@ export const inMain = (main: string): string =>
 
 // --- entries (build.md, Step 2) -------------------------------------------------------------------------------------
 
-export const INCOME_KINDS: [key: string, label: string][] = [
+export const INCOME_KINDS: Array<[key: string, label: string]> = [
   ['salary', 'Salary'],
   ['interest', 'Interest'],
   ['gain', 'Investment gain'],
@@ -571,30 +646,52 @@ export const incomeKind = (key: string): string =>
   INCOME_KINDS.find(k => k[0] === key)?.[1] ?? 'Income';
 
 // "Joint savings to Travel card, dated 12 Dec", or "Interest into Joint savings, dated 11 Dec".
-export function entrySummary(e: Json): string {
+/** An entry, as far as its one-line summary goes. */
+export type EntrySummaryIn = {
+  type?: string;
+  kind?: unknown;
+  date?: unknown;
+  accountName?: string | null;
+  fromName?: string | null;
+  toName?: string | null;
+};
+
+export function entrySummary(e: EntrySummaryIn): string {
   const what =
     e.type === 'income'
-      ? `${incomeKind(e.kind)} into ${e.accountName ?? 'an account'}`
+      ? `${incomeKind(optStr(e.kind, 'kind') ?? '')} into ${e.accountName ?? 'an account'}`
       : `${e.fromName ?? 'An account'} to ${e.toName ?? 'an account'}`;
-  return e.date ? `${what}, dated ${isoDay(e.date)}` : what;
+  const date = optStr(e.date, 'date');
+  return date ? `${what}, dated ${isoDay(date)}` : what;
 }
 
 // --- reconciling (build.md, Step 2) ------------------------------------------------------------------------------
 
 // An account's line: "Balanced 7 Dec", "Changed since it balanced" (shown in the accent), or not yet.
-export const reconcileStatus = (a: Json): 'changed' | 'balanced' | 'never' =>
+/** An account, as far as reconciling goes. */
+export type ReconcileState = {
+  type?: string;
+  changedSince?: boolean;
+  balancedOn?: string | null;
+};
+
+export const reconcileStatus = (
+  a: ReconcileState
+): 'changed' | 'balanced' | 'never' =>
   a.changedSince ? 'changed' : a.balancedOn ? 'balanced' : 'never';
 
 // Books' reconcile line (build.md, Books): of the accounts with a statement (all but cash), those that haven't balanced
 // or changed since, and the latest day one balanced, for the stamp once none is left. Null with no such account.
-export function toReconcile(open: Json[]): {left: Json[]; last: string} | null {
+export function toReconcile<A extends ReconcileState>(
+  open: A[]
+): {left: A[]; last: string} | null {
   const statement = open.filter(a => a.type !== 'cash');
   if (!statement.length) return null;
   return {
     left: statement.filter(a => reconcileStatus(a) !== 'balanced'),
     last: statement
-      .map(a => readers.str(a.balancedOn ?? ''))
-      .sort()
+      .map(a => a.balancedOn ?? '')
+      .toSorted()
       .at(-1)!,
   };
 }
@@ -609,18 +706,42 @@ export const monthOf = (iso: string) =>
 
 // A head's month for now, as months.ts gives it (review C.1.4): a target's from what was put in before this month (or with
 // refill, left), so the head form's "a month" is what the month gets. h.months: the head's months so far, if any.
-export function perMonth(h: Json, today = localDay(), day = 1): number {
-  if (h.kind !== 'target') return fixedMonth(h.kind, h.amount, h.every) ?? 0;
-  const start = monthStart(today, day);
-  const before = ((h.months ?? []) as Json[])
-    .filter(m => m.start < start)
-    .at(-1);
+/** A budget head, as far as its words go; the head's own fields (amount and the rest) are read where used. */
+export type HeadWords = {
+  kind: string;
+  currency: string;
+  minor: number;
+  amount?: unknown;
+  every?: unknown;
+  target?: unknown;
+  by?: unknown;
+  refill?: unknown;
+  balance?: number;
+  months?: ReadonlyArray<{start: string; left: number; put: number}>;
+  month?: Partial<Month> | null;
+};
+
+export function perMonth(
+  h: HeadWords,
+  today = localDay(),
+  monthDay: Day = 1
+): number {
+  if (h.kind !== 'target')
+    return (
+      fixedMonth(
+        h.kind,
+        optNum(h.amount, 'amount') ?? 0,
+        optNum(h.every, 'every')
+      ) ?? 0
+    );
+  const start = monthStart(today, monthDay);
+  const before = (h.months ?? []).filter(m => m.start < start).at(-1);
   return targetMonth(
-    h.target,
-    h.by.slice(0, 7),
+    readers.num(h.target, 'target'),
+    readers.str(h.by, 'by').slice(0, 7),
     before ? (h.refill ? before.left : before.put) : 0,
     start,
-    day
+    monthDay
   );
 }
 
@@ -636,33 +757,33 @@ export function monthWord(ym: string, today = localDay()): string {
 }
 
 const LONG = LONG_KINDS;
-export const isLongTerm = (h: Json) => LONG.includes(h.kind);
+export const isLongTerm = (h: {kind: string}) => LONG.includes(h.kind);
 // Counting what's been put in, with something spent from it: it shows what it holds as left, and what's been put in under it.
-export const spentEarly = (h: Json) =>
+export const spentEarly = (h: HeadWords) =>
   h.kind === 'target' && !h.refill && h.balance !== h.month?.put;
 
 // A target as its choices left it, this month: "Target by March 2029, ₹7,500.00 a month", reached, stopped, or waiting.
-function targetLine(h: Json, saved = true): string {
-  const m = h.month ?? {};
+function targetLine(h: HeadWords, saved = true): string {
+  const m: Partial<Month> = h.month ?? {};
   if (m.state === 'waiting') return 'Waiting for a choice';
-  const by = `Target by ${monthOf(m.by ?? h.by)}`;
+  const by = `Target by ${monthOf(m.by ?? readers.str(h.by, 'by'))}`;
   if (m.state === 'stopped' || m.state === 'reached')
     return `${by}, ${m.state}`;
   const line = `${by}, ${formatAmount(m.given ?? 0, h.currency, h.minor)} a month`;
   return saved && spentEarly(h)
-    ? `${line}. ${formatAmount(m.put, h.currency, h.minor)} of ${formatAmount(m.target ?? h.target, h.currency, h.minor)} put in`
+    ? `${line}. ${formatAmount(m.put ?? 0, h.currency, h.minor)} of ${formatAmount(m.target ?? readers.num(h.target, 'target'), h.currency, h.minor)} put in`
     : line;
 }
 
 // A Budget row's second line, with what repays it when it's over: "Monthly. January's money repays this first".
-export function headLine(h: Json, next: string): string {
+export function headLine(h: HeadWords, next: string): string {
   const line =
     h.kind === 'monthly'
       ? 'Monthly'
       : h.kind === 'target'
         ? targetLine(h)
-        : `${h.kind === 'yearly' ? 'Yearly' : `Every ${h.every} years`}, ${formatAmount(h.month?.given ?? perMonth(h), h.currency, h.minor)} a month`;
-  return h.balance < 0 &&
+        : `${h.kind === 'yearly' ? 'Yearly' : `Every ${optNum(h.every, 'every')} years`}, ${formatAmount(h.month?.given ?? perMonth(h), h.currency, h.minor)} a month`;
+  return (h.balance ?? 0) < 0 &&
     h.month?.state !== 'stopped' &&
     h.month?.state !== 'waiting'
     ? `${line}. ${monthWord(next)}'s money repays this first`
@@ -670,28 +791,37 @@ export function headLine(h: Json, next: string): string {
 }
 
 // Under a head's name on its page, after its group: "Monthly, ₹3,500.00", or a target's line.
-export const headLede = (h: Json): string =>
+export const headLede = (h: HeadWords): string =>
   h.kind === 'target' ? targetLine(h, false) : kindLine(h);
 
-export function kindLine(h: Json): string {
+export function kindLine(h: HeadWords): string {
   if (h.kind === 'monthly')
-    return `Monthly, ${formatAmount(h.amount, h.currency, h.minor)}`;
+    return `Monthly, ${formatAmount(readers.num(h.amount, 'amount'), h.currency, h.minor)}`;
   if (h.kind === 'yearly')
-    return `Yearly, ${formatAmount(h.amount, h.currency, h.minor)}`;
+    return `Yearly, ${formatAmount(readers.num(h.amount, 'amount'), h.currency, h.minor)}`;
   if (h.kind === 'years')
-    return `Every ${h.every} years, ${formatAmount(h.amount, h.currency, h.minor)}`;
-  return `Save ${formatAmount(h.target, h.currency, h.minor)} by ${monthOf(h.by)}`;
+    return `Every ${readers.num(h.every, 'every')} years, ${formatAmount(readers.num(h.amount, 'amount'), h.currency, h.minor)}`;
+  return `Save ${formatAmount(readers.num(h.target, 'target'), h.currency, h.minor)} by ${monthOf(readers.str(h.by, 'by'))}`;
 }
 
+/** An entry, as far as its title goes; a copy of a household's entry is titled as copyTitle words it. */
+export type EntryTitleIn = CopyWords & {
+  type: string;
+  headName?: string | null;
+  loanName?: string | null;
+  toName?: string | null;
+  fromName?: string | null;
+};
+
 // What an entry is called in a reconcile or on an account's page.
-export function entryTitle(e: Json): string {
-  if (e.type === 'income') return incomeKind(e.kind);
+export function entryTitle(e: EntryTitleIn): string {
+  if (e.type === 'income') return incomeKind(optStr(e.kind, 'kind') ?? '');
   if (e.type === 'moved') return copyTitle(e); // a copy of a household's entry
   if (e.type === 'correction') return 'Correction';
   if (e.type === 'spend' || e.type === 'refund')
     return e.headName ?? 'A budget head';
   if (e.type === 'emi') return `EMI, ${e.loanName ?? 'a loan'}`;
-  return e.moved < 0
+  return readers.num(e.moved, 'moved') < 0
     ? `To ${e.toName ?? 'an account'}`
     : `From ${e.fromName ?? 'an account'}`;
 }

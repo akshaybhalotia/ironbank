@@ -2,7 +2,8 @@
 // an income and where it goes, up to three beside now (15a; 5a–8a, PR 3).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, error, type Json, sentence} from '../util.ts';
+import type {Result} from '../../ironbank.ts';
+import {call, error, screenState, sentence} from '../util.ts';
 import {localDay, monthWord} from '../words.ts';
 import {formatAmount, parseAmount, typedAmount} from '../../money.ts';
 import {NAME_MAX, SHARES} from '../../content.ts';
@@ -10,25 +11,65 @@ import {may} from './entries.ts';
 import {fromScenario} from './drafts.ts';
 import * as readers from '../../check.ts';
 
-const money = (units: number, c: Json) =>
+/** The next twelve months, live and beside a draft. */
+type Projection = Result<'projection'>;
+/** A month of the projection. */
+type PMonth = Projection['months'][number];
+/** A head's money at each month's end. */
+type PHead = Projection['heads'][number];
+/** What the budget gets and has left in a month. */
+type Sums = PMonth['live'];
+/** Every scenario, with the budget as it is now. */
+type Scenarios = Result<'scenarios'>;
+/** A scenario: an income and where it goes. */
+type Scenario = Scenarios['scenarios'][number];
+/** A place as a scenario saves it: an amount, a part of the income, or the rest. */
+type SavedPlace = {
+  kind: 'head' | 'group' | 'account';
+  id: string;
+  amount?: number;
+  part?: number;
+  rest?: boolean;
+};
+/** A row of a scenario's form: a place, how it's given, and what's typed. */
+type PlaceRow = {key: string; how: string; value: string};
+
+/** What the projection and what-if screens keep while their path is open. */
+type State = {
+  key?: string;
+  projection?: Projection;
+  whatif?: Scenarios;
+  show?: string[];
+};
+const state = screenState<State>(() => ({}));
+
+const money = (units: number, c: {currency: string; minor: number}) =>
   formatAmount(units, c.currency, c.minor);
 const pct = (part: number) =>
   `${(part / 100).toLocaleString('en-GB', {maximumFractionDigits: 2})}%`;
 const was = (live: string | null, now: string) =>
   live !== null && live !== now ? html`<s class="was">${live}</s> ` : nothing;
 
-function load(
+/**
+ * Ask the engine once per key and refresh, then redraw with the answer; a failure is the page's error.
+ *
+ * @param app - The app.
+ * @param key - What the answer depends on.
+ * @param get - Asks the engine.
+ * @param put - Keeps the answer.
+ */
+function load<T>(
   app: App,
   key: string,
-  fn: string,
-  ...args: unknown[]
-): Json | undefined {
-  const v = app.view;
+  get: () => Promise<T>,
+  put: (x: T) => void
+): void {
+  const v = state(app);
   if (v.key !== `${key}:${app.generation}`) {
     v.key = `${key}:${app.generation}`;
-    void call(fn, app.current, ...args, localDay()).then(
-      (x: Json) => {
-        v.data = x;
+    void get().then(
+      x => {
+        put(x);
         app.requestUpdate();
       },
       (e: unknown) => {
@@ -37,12 +78,24 @@ function load(
       }
     );
   }
-  return v.data;
 }
+
+/**
+ * Read the value of the input or select an event came from.
+ *
+ * @param target - The event's target.
+ * @returns Its value.
+ */
+const fieldValue = (target: EventTarget | null): string =>
+  target instanceof HTMLSelectElement
+    ? target.value
+    : readers.elementOf(target, HTMLInputElement).value;
 
 // --- the projection ----------------------------------------------------------------------------------------------
 
-const targetWords = (t: Json | null): string =>
+const targetWords = (
+  t: Projection['targets'][number]['draft'] | undefined
+): string =>
   !t
     ? ''
     : t.reached
@@ -57,46 +110,55 @@ export function projectionScreen(app: App): TemplateResult {
   const draft = app.path.startsWith('/budget/drafts/')
     ? app.path.split('/')[3]
     : null;
-  const p = load(app, `projection:${draft}`, 'projection', draft);
+  const v = state(app);
+  load(
+    app,
+    `projection:${draft}`,
+    () => call('projection', app.current, draft, localDay()),
+    x => {
+      v.projection = x;
+    }
+  );
+  const p = v.projection;
   const back = draft
     ? html`<a class="back" href="/budget/drafts/${draft}"><ib-icon name="back"></ib-icon>${p?.draft?.reason ?? 'Draft'}</a>`
     : html`<a class="back" href="/budget"><ib-icon name="back"></ib-icon>Budget</a>`;
   if (!p) return html`${back}${error(app.error)}`;
-  const v = app.view;
   const show: string[] = (v.show ??= []);
-  const c = {currency: p.currency, minor: p.minor};
-  const two = !!p.draft;
-  const heads = (p.heads as Json[]).filter(h => show.includes(h.id));
-  const m = (n: number | null, h: Json = c) => (n === null ? '' : money(n, h));
+  const c = {currency: p.currency ?? '', minor: p.minor};
+  const asDraft = p.draft;
+  const two = !!asDraft;
+  const heads = p.heads.filter(h => show.includes(h.id));
+  const m = (n: number | null, h: {currency: string; minor: number} = c) =>
+    n === null ? '' : money(n, h);
   // What's left (or, in a household, what heads get) for a month: the draft's, with live struck out where they differ.
-  const key = (x: Json) => (p.household ? x.given : x.left);
-  const cell = (row: Json) =>
+  const key = (x: Sums | null) =>
+    x === null ? null : p.household ? x.given : x.left;
+  const cell = (row: PMonth) =>
     html`${two ? was(m(key(row.live)), m(key(row.draft))) : nothing}${m(key(two ? row.draft : row.live))}`;
   const table = html`<div class="numbers lap-b"><table><thead><tr><th>Month</th><th></th>${p.household ? nothing : html`<th>Expected</th>`}
       <th>Heads get${two ? ', live' : ''}</th>${p.household ? nothing : html`<th>Left${two ? ', live' : ''}</th>`}
       ${two ? html`<th>Heads get, this draft</th>${p.household ? nothing : html`<th>Left, this draft</th>`}` : nothing}
       ${heads.map(h => html`<th>${h.name}${two ? ', live' : ''}</th>${two ? html`<th>${h.name}, this draft</th>` : nothing}`)}</tr></thead>
-    <tbody>${(p.months as Json[]).map(
+    <tbody>${p.months.map(
       (
         x,
         i
       ) => html`<tr><td>${monthWord(x.name)}</td><td></td>${p.household ? nothing : html`<td>${m(x.live.expected)}</td>`}
       <td>${m(x.live.given)}</td>${p.household ? nothing : html`<td>${m(x.live.left)}</td>`}
-      ${two ? html`<td>${m(x.draft.given)}</td>${p.household ? nothing : html`<td>${m(x.draft.left)}</td>`}` : nothing}
-      ${heads.map(h => html`<td>${m(h.live[i], h)}</td>${two ? html`<td>${m(h.draft?.[i] ?? null, h)}</td>` : nothing}`)}</tr>`
+      ${two ? html`<td>${m(x.draft?.given ?? null)}</td>${p.household ? nothing : html`<td>${m(x.draft?.left ?? null)}</td>`}` : nothing}
+      ${heads.map(h => html`<td>${m(h.live?.[i] ?? null, h)}</td>${two ? html`<td>${m(h.draft?.[i] ?? null, h)}</td>` : nothing}`)}</tr>`
     )}</tbody></table></div>`;
-  const list = html`<div class="ph-b"><div class="group">${(
-    p.months as Json[]
-  ).map(
+  const list = html`<div class="ph-b"><div class="group">${p.months.map(
     (
       x,
       i
     ) => html`<button class="kv draft-row" @click=${() => monthSheet(app, p, i)}>
       <span>${monthWord(x.name)}<span class="meta">${p.household ? 'Heads get' : 'Left'}</span></span><span class="amt">${cell(x)}</span></button>`
   )}</div></div>`;
-  const others = (p.heads as Json[]).filter(h => !show.includes(h.id));
-  return html`${back}<h1 class="title">${two ? `${p.draft.reason}: the next 12 months` : 'The next 12 months'}</h1>
-    <p class="lede">From ${monthWord(p.name)}${two ? `, ${p.draft.live ? 'as it was' : 'live'} beside this draft` : ''}. Monthly heads spend what they get; long-term heads save it.</p>
+  const others = p.heads.filter(h => !show.includes(h.id));
+  return html`${back}<h1 class="title">${asDraft ? `${asDraft.reason}: the next 12 months` : 'The next 12 months'}</h1>
+    <p class="lede">From ${monthWord(p.name)}${asDraft ? `, ${asDraft.live ? 'as it was' : 'live'} beside this draft` : ''}. Monthly heads spend what they get; long-term heads save it.</p>
     <p class="row-l lap">${
       others.length
         ? html`<label class="field inline"><span>Show a head</span><select @change=${(
@@ -119,10 +181,8 @@ export function projectionScreen(app: App): TemplateResult {
       )}</p>
     ${table}${list}
     ${
-      (p.targets as Json[]).length
-        ? html`<p class="sub-h">Targets</p><div class="group">${(
-            p.targets as Json[]
-          ).map(
+      p.targets.length
+        ? html`<p class="sub-h">Targets</p><div class="group">${p.targets.map(
             t => html`<div class="kv"><span>${t.name}</span>
       <span class="amt">${two ? was(targetWords(t.live), targetWords(t.draft)) : nothing}${targetWords(two ? t.draft : t.live)}</span></div>`
           )}</div>`
@@ -131,22 +191,35 @@ export function projectionScreen(app: App): TemplateResult {
     ${error(app.error)}`;
 }
 
+/**
+ * A head's money at a month's end, or that it's stopped.
+ *
+ * @param n - The money, or null once it's stopped.
+ * @param h - The head.
+ * @returns It, in words.
+ */
+const ends = (n: number | null, h: PHead) =>
+  n === null ? 'Stopped' : money(n, h);
+
 // A month on a phone (4a, PR 3): each head's money at its end, live struck out beside the draft's.
-function monthSheet(app: App, p: Json, i: number): void {
+function monthSheet(app: App, p: Projection, i: number): void {
   const x = p.months[i];
   const two = !!p.draft;
-  const c = {currency: p.currency, minor: p.minor};
-  const at = (h: Json) => (two ? h.draft?.[i] : h.live[i]) ?? null;
+  const c = {currency: p.currency ?? '', minor: p.minor};
+  const d = x.draft ?? x.live; // the draft's, beside live
+  const shown = two ? d : x.live;
+  const live = (h: PHead) => h.live?.[i] ?? null;
+  const at = (h: PHead) => (two ? h.draft?.[i] : h.live?.[i]) ?? null;
   app.openSheet(
     () => html`<h2 class="title small">${monthWord(x.name)}</h2>
-    <div class="group">${p.household ? nothing : html`<div class="kv"><span>Expected</span><span class="amt">${two ? was(x.live.expected === null ? null : money(x.live.expected, c), x.draft.expected === null ? '' : money(x.draft.expected, c)) : nothing}${(two ? x.draft : x.live).expected === null ? 'Not set' : money((two ? x.draft : x.live).expected, c)}</span></div>`}
-      <div class="kv"><span>Heads get</span><span class="amt">${two ? was(money(x.live.given, c), money(x.draft.given, c)) : nothing}${money((two ? x.draft : x.live).given, c)}</span></div></div>
+    <div class="group">${p.household ? nothing : html`<div class="kv"><span>Expected</span><span class="amt">${two ? was(x.live.expected === null ? null : money(x.live.expected, c), d.expected === null ? '' : money(d.expected, c)) : nothing}${shown.expected === null ? 'Not set' : money(shown.expected, c)}</span></div>`}
+      <div class="kv"><span>Heads get</span><span class="amt">${two ? was(money(x.live.given, c), money(d.given, c)) : nothing}${money(shown.given, c)}</span></div></div>
     <p class="sub-h">At its end</p>
-    <div class="group">${(p.heads as Json[])
-      .filter(h => h.live[i] !== null || at(h) !== null)
+    <div class="group">${p.heads
+      .filter(h => live(h) !== null || at(h) !== null)
       .map(
         h => html`<div class="kv"><span>${h.name}</span>
-      <span class="amt">${two ? was(h.live[i] === null ? 'Stopped' : money(h.live[i], h), at(h) === null ? 'Stopped' : money(at(h), h)) : nothing}${at(h) === null ? 'Stopped' : money(at(h), h)}</span></div>`
+      <span class="amt">${two ? was(ends(live(h), h), ends(at(h), h)) : nothing}${ends(at(h), h)}</span></div>`
       )}</div>
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>`
   );
@@ -154,27 +227,49 @@ function monthSheet(app: App, p: Json, i: number): void {
 
 // --- what-if -----------------------------------------------------------------------------------------------------
 
-const placeKey = (x: Json) => `${x.kind}:${x.id}`;
+const placeKey = (x: {kind: string; id: string}) => `${x.kind}:${x.id}`;
+
+/**
+ * An option in a scenario's place picker.
+ *
+ * @param key - The place, "kind:id".
+ * @param name - Its name.
+ * @param on - The place picked now.
+ * @returns The option.
+ */
+const option = (key: string, name: string, on: string) =>
+  html`<option value=${key} ?selected=${key === on}>${name}</option>`;
 
 export function whatIfScreen(app: App): TemplateResult {
   const back = html`<a class="back" href="/budget/drafts"><ib-icon name="back"></ib-icon>Drafts</a><h1 class="title">What-if</h1>`;
   if (!may(app, 'scenario'))
     return html`${back}<p class="lede">What-ifs are earners' plans for the budget.</p>`;
-  const w = load(app, 'whatif', 'scenarios');
+  const v = state(app);
+  load(
+    app,
+    'whatif',
+    () => call('scenarios', app.current, localDay()),
+    x => {
+      v.whatif = x;
+    }
+  );
+  const w = v.whatif;
   if (!w) return html`${back}${error(app.error)}`;
-  const c = {currency: w.currency, minor: w.minor};
-  const list = w.scenarios as Json[];
+  const c = {currency: w.currency ?? '', minor: w.minor};
+  const list = w.scenarios;
+  /** A place a scenario gives to. */
+  type Place = Scenario['places'][number];
   // Every place any scenario names, in the order they first appear.
-  const rows = new Map<string, Json>();
+  const rows = new Map<string, Place>();
   for (const s of list)
-    for (const x of s.places as Json[])
+    for (const x of s.places)
       if (!rows.has(placeKey(x))) rows.set(placeKey(x), x);
-  const now = (x: Json) =>
+  const now = (x: Place) =>
     x.kind === 'account'
       ? ''
       : money((x.kind === 'head' ? w.now.head : w.now.group)[x.id] ?? 0, c);
-  const at = (s: Json, x: Json) => {
-    const y = (s.places as Json[]).find(z => placeKey(z) === placeKey(x));
+  const at = (s: Scenario, x: Place) => {
+    const y = s.places.find(z => placeKey(z) === placeKey(x));
     return !y
       ? ''
       : y.rest
@@ -195,7 +290,7 @@ export function whatIfScreen(app: App): TemplateResult {
           : ((x.kind === 'head' ? w.now.head : w.now.group)[x.id] ?? 0)),
       0
     );
-  const make = (s: Json) =>
+  const make = (s: Scenario) =>
     app.run(async () => {
       const r = await call('draftFromScenario', app.current, s.id, localDay());
       Object.assign(fromScenario, {
@@ -218,7 +313,7 @@ export function whatIfScreen(app: App): TemplateResult {
       <button class="pill" ?disabled=${app.busy || list.length >= 3} @click=${() =>
         app.run(async () => {
           const id = await call('newScenario', app.current, localDay());
-          app.view.key = '';
+          state(app).key = '';
           scenarioAfter(app, id);
         })}>Add a scenario</button></div>
     ${list.length >= 3 ? html`<p class="help">Three at most: delete one to add another.</p>` : nothing}${error(app.error)}`;
@@ -226,29 +321,30 @@ export function whatIfScreen(app: App): TemplateResult {
 
 // After adding one: open it to edit, once the list has it.
 function scenarioAfter(app: App, id: string): void {
-  void call('scenarios', app.current, localDay()).then((w: Json) => {
-    app.view.data = w;
-    app.view.key = `whatif:${app.generation}`;
-    const s = (w.scenarios as Json[]).find(x => x.id === id);
+  void call('scenarios', app.current, localDay()).then(w => {
+    const v = state(app);
+    v.whatif = w;
+    v.key = `whatif:${app.generation}`;
+    const s = w.scenarios.find(x => x.id === id);
     if (s) scenarioSheet(app, w, s);
     app.requestUpdate();
   });
 }
 
 // A scenario's name, income and places: each an amount, a % of the income, or the rest (6a); in the main currency (8a).
-function scenarioSheet(app: App, w: Json, s: Json): void {
-  const c = {currency: w.currency, minor: w.minor};
-  const v: Json = {
+function scenarioSheet(app: App, w: Scenarios, s: Scenario): void {
+  const c = {currency: w.currency ?? '', minor: w.minor};
+  const v: {name: string; income: string; rows: PlaceRow[]} = {
     name: s.name,
     income: typedAmount(s.income, c),
-    rows: (s.places as Json[]).map(x => ({
+    rows: s.places.map(x => ({
       key: placeKey(x),
       how: x.rest ? 'rest' : x.part !== undefined ? 'part' : 'amount',
       value: x.rest
         ? ''
         : x.part !== undefined
           ? String(x.part / 100)
-          : typedAmount(x.amount, c),
+          : typedAmount(x.amount ?? 0, c),
     })),
   };
   const save = () =>
@@ -259,13 +355,15 @@ function scenarioSheet(app: App, w: Json, s: Json): void {
         throw new Error(
           `Type the income as a number, like ${typedAmount(20000000, c)}`
         );
-      const keys = (v.rows as Json[]).map(r => r.key);
+      const keys = v.rows.map(r => r.key);
       if (new Set(keys).size !== keys.length)
         throw new Error('Each place once');
-      if ((v.rows as Json[]).filter(r => r.how === 'rest').length > 1)
+      if (v.rows.filter(r => r.how === 'rest').length > 1)
         throw new Error('The rest can go to one place only');
-      const places = (v.rows as Json[]).map(r => {
+      const places = v.rows.map((r): SavedPlace => {
         const [kind, id] = r.key.split(':');
+        if (kind !== 'head' && kind !== 'group' && kind !== 'account')
+          throw new Error('Pick a place');
         if (r.how === 'rest') return {kind, id, rest: true};
         if (r.how === 'part') {
           const part = Math.round(Number(r.value) * 100);
@@ -285,44 +383,44 @@ function scenarioSheet(app: App, w: Json, s: Json): void {
         income,
         places,
       });
-      app.view.key = '';
+      state(app).key = '';
       app.closeSheet();
     });
   const del = () =>
     app.run(async () => {
       await call('deleteScenario', app.current, s.id);
-      app.view.key = '';
+      state(app).key = '';
       app.closeSheet();
     });
-  const set = (r: Json, k: string) => (e: Event) => {
-    r[k] = readers.elementOf(e.target, HTMLInputElement).value;
-    app.requestUpdate();
-  };
-  const opt = (key: string, name: string, on: string) =>
-    html`<option value=${key} ?selected=${key === on}>${name}</option>`;
+  const set =
+    <K extends string>(r: Record<K, string>, k: K) =>
+    (e: Event) => {
+      r[k] = fieldValue(e.target);
+      app.requestUpdate();
+    };
   const options = (
     on: string
-  ) => html`<optgroup label="Groups">${(w.groups as Json[]).map(g => opt(`group:${g.id}`, g.name, on))}</optgroup>
-    <optgroup label="Budget heads">${(w.heads as Json[]).map(h => opt(`head:${h.id}`, h.name, on))}</optgroup>
-    <optgroup label="Accounts">${(w.accounts as Json[]).map(a => opt(`account:${a.id}`, a.name, on))}</optgroup>`;
+  ) => html`<optgroup label="Groups">${w.groups.map(g => option(`group:${g.id}`, g.name, on))}</optgroup>
+    <optgroup label="Budget heads">${w.heads.map(h => option(`head:${h.id}`, h.name, on))}</optgroup>
+    <optgroup label="Accounts">${w.accounts.map(a => option(`account:${a.id}`, a.name, on))}</optgroup>`;
   app.openSheet(
     () => html`<h2 class="title small">${s.name}</h2>
     <div class="group"><label class="field"><span>Name</span><input maxlength=${NAME_MAX} .value=${v.name} @input=${set(v, 'name')}></label>
       <label class="field"><span>Income, a month</span><input class="amt-in" inputmode="decimal" .value=${v.income} @input=${set(v, 'income')}></label></div>
     <p class="sub-h">Where it goes</p>
-    ${(v.rows as Json[]).map(
+    ${v.rows.map(
       (r, i) => html`<div class="group">
       <label class="field"><span>Place</span><select @change=${set(r, 'key')}>${options(r.key)}</select></label>
       <label class="field"><span>As</span><select @change=${set(r, 'how')}>
         <option value="amount" ?selected=${r.how === 'amount'}>An amount</option><option value="part" ?selected=${r.how === 'part'}>A % of the income</option><option value="rest" ?selected=${r.how === 'rest'}>The rest</option></select></label>
       ${r.how === 'rest' ? nothing : html`<label class="field"><span>${r.how === 'part' ? '%' : 'A month'}</span><input inputmode="decimal" .value=${r.value} @input=${set(r, 'value')}></label>`}
       <p class="row-l"><button class="link" @click=${() => {
-        (v.rows as Json[]).splice(i, 1);
+        v.rows.splice(i, 1);
         app.requestUpdate();
       }}>Remove</button></p></div>`
     )}
     <p class="row-l"><button class="link" @click=${() => {
-      (v.rows as Json[]).push({
+      v.rows.push({
         key: `group:${w.groups[0]?.id ?? ''}`,
         how: 'amount',
         value: '',

@@ -1,7 +1,7 @@
 // Tags on an entry's sheet (step 6, part 2; 9b): typed freely, suggested from those already used, each opening its page (8a).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from './app.ts';
-import {call, type Json} from './util.ts';
+import {call} from './util.ts';
 import {normTag, TAGS_MAX} from '../content.ts';
 import * as readers from '../check.ts';
 
@@ -10,7 +10,7 @@ export type Tagged = {tags: string[]; tagText: string};
 // Every tag in use here, most used first, for suggestions; [] if it can't be had.
 export const usedTags = (app: App): Promise<string[]> =>
   call('tags', app.current).then(
-    (x: Json[]) => x.map(t => readers.str(t.tag)),
+    x => x.map(t => t.tag),
     () => []
   );
 
@@ -24,9 +24,14 @@ function addTyped(v: Tagged, text = v.tagText): boolean {
 }
 
 // The tags a sheet saves: what's listed, and what's still typed. Only sent when there are some, or were.
-export function tagsToSave(v: Tagged, was?: Json): Json {
+export function tagsToSave(
+  v: Tagged,
+  was?: {tags?: unknown}
+): {tags?: string[]} {
   addTyped(v);
-  return v.tags.length || (was?.tags ?? []).length ? {tags: v.tags} : {};
+  return v.tags.length || (Array.isArray(was?.tags) && was.tags.length)
+    ? {tags: v.tags}
+    : {};
 }
 
 export function tagField(app: App, v: Tagged, used: string[]): TemplateResult {

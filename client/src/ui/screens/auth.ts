@@ -1,7 +1,14 @@
 // Signed out: the landing page, sign-up in three steps, sign-in, and signing in with a reset link.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, deviceName, deviceWord, error, showToggle} from '../util.ts';
+import {
+  call,
+  deviceName,
+  deviceWord,
+  error,
+  screenState,
+  showToggle,
+} from '../util.ts';
 import {strength, type Strength} from '../lazy.ts';
 import {passkeysWork, usePasskey} from '../passkey.ts';
 import {
@@ -11,6 +18,31 @@ import {
   usernameProblem,
 } from '../words.ts';
 import * as readers from '../../check.ts';
+
+/** The signed-out screens' state: the password's strength, sign-up's steps, and a reset link. */
+type AuthState = {
+  strength?: Strength;
+  typed?: string;
+  show?: boolean;
+  step?: number;
+  account?: {username: string; password: string; deviceName: string};
+  code?: string;
+  copied?: boolean;
+  ask?: number[];
+  signingUp?: boolean;
+  link?: string;
+};
+const state = screenState<AuthState>(() => ({}));
+
+/**
+ * Read a form's text field.
+ *
+ * @param form - The form's values.
+ * @param name - The field's name.
+ * @returns What's typed in it.
+ */
+const field = (form: FormData, name: string): string =>
+  readers.str(form.get(name), name);
 
 const KEPT = 'ironbank.link';
 
@@ -64,7 +96,7 @@ export function signedOut(app: App): TemplateResult {
 // --- the landing page ------------------------------------------------------------------------------------------
 
 // What the app does, by what people come to do; and why it's safe to keep money there.
-const FEATURES: [icon: string, title: string, text: string][] = [
+const FEATURES: Array<[icon: string, title: string, text: string]> = [
   [
     'tab-budget',
     'Plan the month',
@@ -96,7 +128,7 @@ const FEATURES: [icon: string, title: string, text: string][] = [
     "An alert on the day an entry waits for your yes, the day before one posts by itself, and before an EMI falls due. Alerts never name anyone or say an amount: the server can't read them.",
   ],
 ];
-const PROMISES: [title: string, text: string][] = [
+const PROMISES: Array<[title: string, text: string]> = [
   [
     'Only your devices can read it',
     "Spends, budgets and notes are locked on your phone or laptop. This server keeps them but can't open them.",
@@ -159,8 +191,8 @@ function landing(app: App): TemplateResult {
 // --- a new password, with its strength ---------------------------------------------------------------------------
 
 function passwordField(app: App, label: string): TemplateResult {
-  const v = app.view;
-  const s = v.strength as Strength | undefined;
+  const v = state(app);
+  const s = v.strength;
   const check = async (e: Event) => {
     const value = readers.elementOf(e.target, HTMLInputElement).value;
     v.typed = value;
@@ -185,16 +217,16 @@ function passwordField(app: App, label: string): TemplateResult {
 // --- sign-up -----------------------------------------------------------------------------------------------------
 
 function signUp(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   if (!app.setup.signups_open) return closed();
   if (v.step === 2) return yourCode(app);
   if (v.step === 3) return checkCode(app);
   const next = (e: SubmitEvent) => {
     e.preventDefault();
     const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
-    const username = String(form.get('username')).trim().toLowerCase();
-    const password = String(form.get('password'));
-    const name = String(form.get('deviceName')).trim();
+    const username = field(form, 'username').trim().toLowerCase();
+    const password = field(form, 'password');
+    const name = field(form, 'deviceName').trim();
     void app.run(async () => {
       if (usernameProblem(username)) throw new Error(usernameProblem(username));
       if (!(await strength(password)).strong)
@@ -236,7 +268,7 @@ function closed(): TemplateResult {
 }
 
 function yourCode(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   const code = readers.str(v.code);
   const copy = async () => {
     await navigator.clipboard.writeText(code).then(
@@ -246,7 +278,7 @@ function yourCode(app: App): TemplateResult {
     app.requestUpdate();
   };
   const file = () => {
-    const text = `ironbank recovery code for ${v.account.username} on ${location.host}\n\n${code}\n`;
+    const text = `ironbank recovery code for ${v.account?.username} on ${location.host}\n\n${code}\n`;
     const a = Object.assign(document.createElement('a'), {
       href: URL.createObjectURL(new Blob([text], {type: 'text/plain'})),
       download: 'ironbank-recovery-code.txt',
@@ -258,7 +290,9 @@ function yourCode(app: App): TemplateResult {
     e.preventDefault();
     if (
       !readers.elementOf(
-        (e.target as HTMLFormElement).elements.namedItem('saved'),
+        readers
+          .elementOf(e.target, HTMLFormElement)
+          .elements.namedItem('saved'),
         HTMLInputElement
       ).checked
     ) {
@@ -292,24 +326,27 @@ function yourCode(app: App): TemplateResult {
 }
 
 function checkCode(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   const code = readers.str(v.code);
   const finish = (e: SubmitEvent) => {
     e.preventDefault();
     const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
+    const ask = v.ask ?? [];
+    const account = v.account;
     void app.run(async () => {
       if (
         !groupsMatch(
           code,
-          v.ask,
-          readers.listOf(v.ask, readers.num).map(i => String(form.get(`g${i}`)))
+          ask,
+          ask.map(i => field(form, `g${i}`))
         )
       )
         throw new Error(
           "Those groups don't match the code. Check them, or show the code again"
         );
+      if (!account) throw new readers.Malformed('account: missing');
       v.signingUp = true;
-      await call('signUp', {...v.account, recoveryCode: code});
+      await call('signUp', {...account, recoveryCode: code});
     });
   };
   return html`<div class="solo">
@@ -323,7 +360,7 @@ function checkCode(app: App): TemplateResult {
     <h1 class="title">Check your code</h1>
     <p class="lede">Type two groups from your recovery code, to be sure it's saved.</p>
     <form @submit=${finish} novalidate>
-      <div class="code-pick">${readers.listOf(v.ask, readers.num).map(i => html`<label class="code-label">Group ${i + 1}<input class="code-in" name="g${i}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>`)}</div>
+      <div class="code-pick">${(v.ask ?? []).map(i => html`<label class="code-label">Group ${i + 1}<input class="code-in" name="g${i}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>`)}</div>
       ${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy}>${app.busy ? 'Making your account…' : 'Finish'}</button>
     </form>
@@ -337,7 +374,7 @@ function checkCode(app: App): TemplateResult {
 // --- sign-in -----------------------------------------------------------------------------------------------------
 
 function signIn(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   const because =
     app.signedOutBecause === 'expired'
       ? `You were signed out after a long time away. What's saved on this ${deviceWord()} is still here.`
@@ -352,8 +389,8 @@ function signIn(app: App): TemplateResult {
     void app.run(async () => {
       app.signedOutBecause = '';
       await call('signIn', {
-        username: String(form.get('username')),
-        password: String(form.get('password')),
+        username: field(form, 'username'),
+        password: field(form, 'password'),
         deviceName: deviceName(),
       });
     });
@@ -396,22 +433,22 @@ function passkeySignIn(app: App): void {
 // --- a reset link from the server's admin --------------------------------------------------------------------------
 
 function resetSignIn(app: App): TemplateResult {
-  const v = app.view;
-  v.link ??= location.href;
+  const v = state(app);
+  const link = (v.link ??= location.href);
   if (location.hash) history.replaceState(null, '', '/reset-signin'); // the token isn't left in the address bar
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
-    const password = String(form.get('password'));
+    const password = field(form, 'password');
     void app.run(async () => {
       if (!(await strength(password)).strong)
         throw new Error(
           'That password is too easy to guess. Add another word or two'
         );
       await call('resetSignIn', {
-        link: v.link,
+        link,
         password,
-        deviceName: String(form.get('deviceName')).trim() || deviceName(),
+        deviceName: field(form, 'deviceName').trim() || deviceName(),
       });
     });
   };

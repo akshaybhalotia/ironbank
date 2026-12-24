@@ -2,11 +2,23 @@
 // entry, budget head or group ends in Restore, for whoever may add one; accounts' histories are only to read.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, error, type Json, loadOnce, sentence} from '../util.ts';
+import type {Result} from '../../ironbank.ts';
+import {call, error, loadOnce, screenState, sentence} from '../util.ts';
 import {changeWhy, day, initial, isoDay} from '../words.ts';
 import {may, meHex} from './entries.ts';
 import {RESTORABLE} from '../../content.ts';
 import * as readers from '../../check.ts';
+
+/** A record's history, as the engine gives it. */
+type History = Result<'history'>;
+/** One change in a record's history. */
+type Change = History['changes'][number];
+/** One field a change set: its name, and what it was (on an edit) and became. */
+type FieldChange = Change['fields'][number];
+
+/** The history screen's own state. */
+type State = {h?: History; busy?: boolean; loaded?: number};
+const state = screenState<State>(() => ({}));
 
 // Each kind's name in a sentence, and where its Back goes.
 const KIND: Record<string, [word: string, back: string, label: string]> = {
@@ -68,7 +80,10 @@ const clock = (ms: number) =>
   });
 
 // "₹340.00 from Credit card, for Travel": what a record is, from its fields in words.
-function summary(type: string, fields: Json[]): string {
+function summary(
+  type: string,
+  fields: ReadonlyArray<{field: string; to: string | null}>
+): string {
   const f = Object.fromEntries(fields.map(x => [x.field, shown(x.to)]));
   if (type === 'spend' || type === 'emi')
     return [
@@ -104,8 +119,10 @@ function summary(type: string, fields: Json[]): string {
 }
 
 // "Amount ₹340.00 → ₹430.00", "Note added: Airport cab", "Shares changed".
-function changeLine(x: Json): string {
-  const from = shown(x.from);
+function changeLine(x: FieldChange): string {
+  const was =
+    'from' in x ? readers.nullable(readers.str)(x.from, 'from') : undefined;
+  const from = was === undefined ? undefined : shown(was);
   const to = shown(x.to);
   if (to === '' || from === '') return `${label(x.field)} changed`;
   if (from === null) return `${label(x.field)} added: ${to}`;
@@ -113,8 +130,8 @@ function changeLine(x: Json): string {
 }
 
 // A refusal, in words that say what to do first (the board's "when it can't come back").
-function restoreWhy(e: Json, kind: string): string {
-  const code = readers.opt(readers.str)(e?.code);
+function restoreWhy(e: unknown, kind: string): string {
+  const code = readers.opt(readers.str)(readers.isRec(e) ? e.code : undefined);
   if (code === 'account_closed')
     return `Its account is closed. Reopen it in Books, then restore this ${kind}.`;
   if (code === 'no_head')
@@ -136,13 +153,13 @@ function restoreWhy(e: Json, kind: string): string {
 export function history(app: App): TemplateResult {
   const [, , type, id] = app.path.split('/');
   const [kind, back, backLabel] = KIND[type] ?? ['record', '/', 'Log'];
-  const v = app.view;
+  const v = state(app);
   loadOnce(
     v,
     app,
     () =>
       void call('history', app.current, type, id).then(
-        (h: Json) => {
+        h => {
           v.h = h;
           app.requestUpdate();
         },
@@ -153,14 +170,14 @@ export function history(app: App): TemplateResult {
       )
   );
   const top = html`<a class="back" href=${back}><ib-icon name="back"></ib-icon>${backLabel}</a><h1 class="title">History</h1>`;
-  const h = v.h as {deleted: boolean; changes: Json[]; now: Json[]} | undefined;
+  const h = v.h;
   if (!h) return html`${top}${error(app.error)}`;
   if (!h.changes.length)
     return html`${top}<p class="lede">Nothing's known about this ${kind} here.</p>`;
   const me = meHex(app);
-  const who = (c: Json) => (c.by === me ? 'you' : (c.byName ?? 'someone'));
+  const who = (c: Change) => (c.by === me ? 'you' : (c.byName ?? 'someone'));
   const row = (
-    c: Json,
+    c: Change,
     what: string,
     extra = ''
   ) => html`<div class="item log-row">
@@ -178,14 +195,14 @@ export function history(app: App): TemplateResult {
     if (c.action === 'delete') return [row(c, 'Deleted')];
     const from =
       c.action === 'restore'
-        ? (c.fields as Json[]).find(x => x.field === 'from')?.to
+        ? c.fields.find(x => x.field === 'from')?.to
         : null; // a head starts again
     if (c.action === 'restore')
       return [
         row(c, 'Restored', from ? `. Its money starts ${isoDay(from)}` : ''),
       ];
-    return (c.fields as Json[]).length
-      ? (c.fields as Json[]).map(x => row(c, changeLine(x)))
+    return c.fields.length
+      ? c.fields.map(x => row(c, changeLine(x)))
       : [row(c, 'Changed')];
   });
   const restorable = h.deleted && RESTORABLE.includes(type) && may(app, type);
@@ -195,9 +212,9 @@ export function history(app: App): TemplateResult {
     app.requestUpdate();
     try {
       await call('restore', app.current, type, id);
-      v.loaded = null; // read the history again, now ending in Restored
+      v.loaded = undefined; // read the history again, now ending in Restored
     } catch (e) {
-      app.error = restoreWhy(e as Json, kind);
+      app.error = restoreWhy(e, kind);
     }
     v.busy = false;
     app.requestUpdate();

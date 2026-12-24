@@ -2,11 +2,15 @@
 // short tilt-and-press the first time this device shows it (10a), none with reduced motion; smaller on a narrow screen (11b).
 import {html, nothing, type TemplateResult} from 'lit';
 import {STICKER_WORDS, type Sticker} from '../stickers.ts';
-import {call, type Json, saved} from './util.ts';
+import {call, saved} from './util.ts';
 import {localDay} from './words.ts';
+import type {Result} from '../ironbank.ts';
 
-const NONE: Json = {on: false, heads: {}, loans: {}};
-export const loadStickers = (app: {current: string}): Promise<Json> =>
+/** Which stickers a workspace has earned, as the engine says. */
+export type Stickers = Result<'stickers'>;
+
+const NONE: Stickers = {on: false, heads: {}, loans: {}};
+export const loadStickers = (app: {current: string}): Promise<Stickers> =>
   call('stickers', app.current, localDay()).catch(() => NONE);
 
 const ICON: Partial<Record<Sticker, string>> = {

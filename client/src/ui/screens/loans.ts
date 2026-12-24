@@ -2,7 +2,8 @@
 // from an EMI. The maths is in loan.ts. From step 3, what's left moves with EMIs and part-payments alike (4a).
 import {html, nothing, svg, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, error, type Json, offline, saved} from '../util.ts';
+import type * as wire from '../../wire.ts';
+import {call, error, offline, saved, screenState} from '../util.ts';
 import {ACCENTS, DEFAULT_ACCENT} from '../colours.ts';
 import {isoDay, owedSign, localDay} from '../words.ts';
 import {LOAN_TYPES, NAME_MAX} from '../../content.ts';
@@ -24,15 +25,106 @@ import {
   periodRate,
   plan,
   planStart,
+  readSegment,
   segmentAt,
   type Row,
   type Segment,
   type Unit,
+  unitOf,
   UNITS,
 } from '../../loan.ts';
 import * as readers from '../../check.ts';
 
-export const isLoan = (a: Json): boolean => LOAN_TYPES.includes(a.type);
+/** An account's own fields, as the engine gives them: a loan's terms and the rest are read where used. */
+export type LoanFields = Readonly<Record<string, unknown>>;
+/** An account, as far as what's owed on it goes. */
+type Owed = {side?: string; opening: number};
+/** A loan's account, as its page reads it. */
+export type LoanAccount = LoanFields &
+  Owed & {
+    id: string;
+    name: string;
+    type: string;
+    currency: string;
+    minor: number;
+    opened: string;
+    balance: number;
+    emiDues?: readonly string[];
+  };
+/** An amount's currency, for words. */
+type Priced = {currency: string; minor: number};
+/** An entry on a loan's account, as far as what's owed goes; its date and due day are read where used. */
+export type LoanEntry = LoanFields & {id: string; type: string; moved: number};
+/** A rate and how often EMIs come, as a form holds them while they're typed. */
+type RateTerms = {
+  rate: string;
+  rate_per: Unit;
+  every: string;
+  every_unit: Unit;
+  split: 'p' | 'c';
+};
+/** A loan's terms as the add form holds them while they're typed. */
+export type LoanDraft = RateTerms & {
+  lent_to: string;
+  nameTouched: boolean;
+  principal: string;
+  emis: boolean;
+  tenure: string;
+  tenure_unit: Unit;
+  first_emi: string;
+  emi: string;
+  emiOpen: boolean;
+  opening: string;
+  openingTouched: boolean;
+  type?: string;
+  base?: string;
+};
+/** A form's text field a loan's terms use. */
+export type TermsKey =
+  | 'principal'
+  | 'opening'
+  | 'rate'
+  | 'every'
+  | 'tenure'
+  | 'first_emi'
+  | 'emi';
+/** A form's field that picks a unit of time. */
+type UnitKey = 'rate_per' | 'every_unit' | 'tenure_unit';
+/** A loan chart's own state on the page: the EMI pointed at, and whether its numbers show. */
+type ChartState = {loanHover?: number | null; loanNumbers?: boolean};
+const chartState = screenState<ChartState>(() => ({}));
+const optStr = readers.opt(readers.str);
+const optNum = readers.opt(readers.num);
+const DAYS: Record<Unit, number> = {d: 1, w: 7, m: 365 / 12, y: 365};
+
+/**
+ * A loan's terms, read from its account.
+ *
+ * @param a - The account's fields.
+ * @returns Its sets of terms; none when it has no schedule.
+ */
+const termsOf = (a: LoanFields): Segment[] =>
+  a.terms === undefined ? [] : readers.listOf(a.terms, readSegment, 'terms');
+/**
+ * An entry's date.
+ *
+ * @param e - The entry.
+ * @returns Its date.
+ */
+const dateOf = (e: LoanFields): string => readers.str(e.date, 'date');
+/**
+ * A field's value, from an input or a select.
+ *
+ * @param t - The event's target.
+ * @returns What it holds.
+ */
+const valueOf = (t: EventTarget | null): string =>
+  t instanceof HTMLSelectElement
+    ? t.value
+    : readers.elementOf(t, HTMLInputElement).value;
+
+export const isLoan = (a: {type: string}): boolean =>
+  LOAN_TYPES.includes(a.type);
 const UNIT: Record<Unit, [one: string, many: string, adj: string]> = {
   d: ['day', 'days', 'daily'],
   w: ['week', 'weeks', 'weekly'],
@@ -78,42 +170,56 @@ const monYear = (iso: string) =>
   `${MON[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
 export const fullDay = (iso: string): string =>
   `${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
-const money = (a: Json, units: number) =>
+const money = (a: Priced, units: number) =>
   formatAmount(units, a.currency, a.minor);
 
 // The loan as loan.ts reads it, or null when it has no schedule (3a).
 // Its EMIs are worked out on emi_base when that was what was left (12b).
-export const loanOf = (a: Json): Loan | null =>
-  a.terms?.length && a.first_emi
+export const loanOf = (a: LoanFields): Loan | null => {
+  const terms = termsOf(a);
+  const first = optStr(a.first_emi, 'first_emi');
+  return terms.length && first
     ? {
-        principal: a.emi_base ?? a.principal,
-        first_emi: a.first_emi,
-        terms: a.terms,
+        principal:
+          optNum(a.emi_base, 'emi_base') ??
+          readers.num(a.principal, 'principal'),
+        first_emi: first,
+        terms,
       }
     : null;
-const owedOpening = (a: Json) => owedSign(a) * a.opening;
+};
+const owedOpening = (a: Owed) => owedSign(a) * a.opening;
 // Paid off (or back): nothing owed, overpaid included, as the Loan paid off sticker counts it (stickers.ts, paidOffOn).
-export const paidOff = (a: Json): boolean => owedSign(a) * a.balance <= 0;
+export const paidOff = (a: {side?: string; balance: number}): boolean =>
+  owedSign(a) * a.balance <= 0;
 // What was owed at the end of a day, from the starting balance and the entries recorded so far.
-export const owedAt = (a: Json, entries: Json[], day: string) =>
+export const owedAt = (
+  a: Owed,
+  entries: readonly LoanEntry[],
+  day: string
+): number =>
   owedSign(a) *
   (a.opening +
-    entries.filter(e => e.date <= day).reduce((sum, e) => sum + e.moved, 0));
+    entries.filter(e => dateOf(e) <= day).reduce((sum, e) => sum + e.moved, 0));
 // What was owed before a day, but `skip`: what an EMI paid that day is split on (3a), on the page and in the sheet alike.
 export const owedBefore = (
-  a: Json,
-  entries: Json[],
+  a: Owed,
+  entries: readonly LoanEntry[],
   date: string,
   skip: string[] = []
-) =>
+): number =>
   owedSign(a) *
   (a.opening +
     entries
-      .filter(e => e.date < date && !skip.includes(e.id))
+      .filter(e => dateOf(e) < date && !skip.includes(e.id))
       .reduce((sum, e) => sum + e.moved, 0));
 
 // The loan's EMIs not recorded yet, oldest first, from the day it started in ironbank (2a). Worked out here only.
-export function unrecorded(a: Json, entries: Json[], skip?: string): string[] {
+export function unrecorded(
+  a: LoanFields & {opened: string},
+  entries: readonly LoanEntry[],
+  skip?: string
+): string[] {
   const l = loanOf(a);
   if (!l) return [];
   const dues = new Set(
@@ -127,13 +233,15 @@ export function unrecorded(a: Json, entries: Json[], skip?: string): string[] {
 }
 
 // Books' line, and the start of the page's: "Loan given to Friend".
-export const loanLabel = (a: Json): string =>
-  a.type === 'loan_given'
-    ? a.lent_to
-      ? `Loan given to ${a.lent_to}`
+export const loanLabel = (a: LoanFields & {type: string}): string => {
+  const lentTo = optStr(a.lent_to, 'lent_to');
+  return a.type === 'loan_given'
+    ? lentTo
+      ? `Loan given to ${lentTo}`
       : 'Loan given'
     : 'Loan taken';
-export function loanMeta(a: Json, today = localDay()): string {
+};
+export function loanMeta(a: LoanAccount): string {
   if (paidOff(a))
     return `${loanLabel(a)}. ${a.type === 'loan_given' ? 'Paid back' : 'Paid off'}`;
   const l = loanOf(a);
@@ -146,7 +254,7 @@ export function loanMeta(a: Json, today = localDay()): string {
 const termsAt = segmentAt; // the terms in effect for an EMI
 
 // "9.00% a year, 60 EMIs of ₹12,455.01 from Jan 2026", or "every 2 weeks from 1 Jan 2026" when they aren't monthly.
-function termsLine(a: Json, l: Loan, rows: Row[], next?: Row): string {
+function termsLine(a: Priced, l: Loan, rows: Row[], next?: Row): string {
   const s = termsAt(l, next?.k ?? rows.length);
   const monthly = s.every === 1 && s.every_unit === 'm';
   return `${rateText(s.rate)} ${per(s.rate_per)}, ${rows.length} EMIs of ${money(a, s.emi)} ${monthly ? `from ${monYear(l.first_emi)}` : `${everyText(s.every, s.every_unit)} from ${fullDay(l.first_emi)}`}`;
@@ -156,17 +264,23 @@ function termsLine(a: Json, l: Loan, rows: Row[], next?: Row): string {
 // ₹12,455.01 every month". a: the account, for its currency.
 export function termsChange(
   by: string,
-  was: Json[] | undefined,
-  now: Json[],
-  a: Json
+  was: unknown,
+  now: unknown,
+  a: Priced
 ): string {
-  if (!was?.length) return `EMIs added by ${by}`;
+  const wasList = was === undefined ? [] : readers.listOf(was, x => x, 'was');
+  if (!wasList.length) return `EMIs added by ${by}`;
+  const nowList = readers.listOf(now, x => x, 'terms');
   const i = Math.max(
     0,
-    now.findIndex((s, k) => JSON.stringify(s) !== JSON.stringify(was[k]))
+    nowList.findIndex(
+      (s, k) => JSON.stringify(s) !== JSON.stringify(wasList[k])
+    )
   );
-  const old = was[Math.min(i, was.length - 1)];
-  return `Loan's terms changed by ${by}, from EMI ${now[i]?.from ?? 1}. Was ${rateText(old.rate)} ${per(old.rate_per)}, ${money(a, old.emi)} ${everyText(old.every, old.every_unit)}`;
+  const old = readSegment(wasList[Math.min(i, wasList.length - 1)], 'was');
+  const at = nowList[i];
+  const from = readers.isRec(at) ? optNum(at.from, 'from') : undefined;
+  return `Loan's terms changed by ${by}, from EMI ${from ?? 1}. Was ${rateText(old.rate)} ${per(old.rate_per)}, ${money(a, old.emi)} ${everyText(old.every, old.every_unit)}`;
 }
 
 // --- a loan's page -------------------------------------------------------------------------------------------------
@@ -184,18 +298,23 @@ type Facts = {
   ahead: number;
 };
 
-function facts(a: Json, entries: Json[], today: string): Facts | null {
+function facts(
+  a: LoanAccount,
+  entries: readonly LoanEntry[],
+  today: string
+): Facts | null {
   const l = loanOf(a);
   if (!l) return null;
   const emis = entries.filter(e => e.type === 'emi');
   // Part-payments: the rest. Oldest first, as plan() reads them; the page lists entries newest first.
   const paid = entries
     .filter(e => e.type !== 'emi')
-    .map(e => ({date: readers.str(e.date), amount: owedSign(a) * -e.moved}))
+    .map(e => ({date: dateOf(e), amount: owedSign(a) * -e.moved}))
     .filter(p => p.amount !== 0)
-    .sort((x, y) => x.date.localeCompare(y.date));
-  const p = a.emi_base_on
-    ? fromBase(l, paid, a.emi_base_on, owedAt(a, entries, a.emi_base_on))
+    .toSorted((x, y) => x.date.localeCompare(y.date));
+  const baseOn = optStr(a.emi_base_on, 'emi_base_on');
+  const p = baseOn
+    ? fromBase(l, paid, baseOn, owedAt(a, entries, baseOn))
     : {
         rows: plan(l, {start: {date: a.opened, left: owedOpening(a)}, paid}),
         paid,
@@ -227,7 +346,11 @@ function facts(a: Json, entries: Json[], today: string): Facts | null {
 }
 
 // "₹51,903.00 ahead of plan.", or as drawn, "A ₹50,000.00 part-payment in June puts you ₹51,903.00 ahead of plan."
-function againstPlan(a: Json, f: Facts, today: string): string {
+function againstPlan(
+  a: Priced & {type: string},
+  f: Facts,
+  today: string
+): string {
   if (!f.ahead || today < planStart(f.l)) return '';
   const amount = money(a, Math.abs(f.ahead));
   if (f.ahead < 0) return ` ${amount} behind plan.`;
@@ -246,8 +369,8 @@ function againstPlan(a: Json, f: Facts, today: string): string {
 // recordEmi: Record an EMI, given to whoever may record EMIs; with a day, it fills in that EMI.
 export function loanHead(
   app: App,
-  a: Json,
-  entries: Json[],
+  a: LoanAccount,
+  entries: readonly LoanEntry[],
   status: string | TemplateResult,
   partPayment: (() => void) | null,
   reconcile: TemplateResult | typeof nothing,
@@ -297,21 +420,21 @@ const dayNo = (iso: string) =>
 // Pointing at it, or the arrow keys once it has focus, shows an EMI's numbers; "Show the numbers" opens them all.
 function burndown(
   app: App,
-  a: Json,
+  a: LoanAccount,
   f: Facts,
-  entries: Json[],
+  entries: readonly LoanEntry[],
   today: string
 ): TemplateResult {
-  const v = app.view;
+  const v = chartState(app);
   const narrow = matchMedia('(max-width: 600px)').matches;
   const [W, H, X0] = narrow ? [340, 200, 70] : [600, 220, 84];
   const [X1, Y0, Y1] = [W - 10, 12, H - 28];
-  const start = a.emi_base_on ?? planStart(f.l); // on what was left (12), the plan starts the day the EMIs were added
+  const start = optStr(a.emi_base_on, 'emi_base_on') ?? planStart(f.l); // on what was left (12), the plan starts the day the EMIs were added
   // Steps: flat between entries, down with each EMI and part-payment.
-  const real = [{d: readers.str(a.opened), v: owedAt(a, entries, a.opened)}];
-  for (const d of [...new Set(entries.map(e => readers.str(e.date)))]
-    .filter(d => d > a.opened && d <= today)
-    .sort())
+  const real = [{d: a.opened, v: owedAt(a, entries, a.opened)}];
+  for (const d of [...new Set(entries.map(e => dateOf(e)))]
+    .filter(day => day > a.opened && day <= today)
+    .toSorted())
     real.push({d, v: real.at(-1)!.v}, {d, v: owedAt(a, entries, d)});
   if (today > a.opened) real.push({d: today, v: real.at(-1)!.v});
   const lo = Math.min(dayNo(start), dayNo(a.opened));
@@ -321,7 +444,7 @@ function burndown(
     X0 + ((X1 - X0) * (dayNo(iso) - lo)) / Math.max(hi - lo, 1);
   const y = (n: number) =>
     Y0 + (Y1 - Y0) * (1 - Math.max(0, Math.min(n, top)) / top);
-  const path = (pts: {d: string; v: number}[]) =>
+  const path = (pts: Array<{d: string; v: number}>) =>
     'M' + pts.map(p => `${x(p.d).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' L');
   const planPts = [
     {d: start, v: f.l.principal},
@@ -363,12 +486,13 @@ function burndown(
     }
   };
   const key = (e: KeyboardEvent) => {
-    const step = {
+    const steps: Record<string, number> = {
       ArrowRight: 1,
       ArrowLeft: -1,
       Home: -f.rows.length,
       End: f.rows.length,
-    }[e.key];
+    };
+    const step = steps[e.key];
     if (!step) return;
     e.preventDefault();
     const now =
@@ -432,7 +556,7 @@ function burndown(
 
 // "Show the numbers": the plan, EMI by EMI, and what's actually left on each one's day up to today.
 function numbers(
-  a: Json,
+  a: Priced & {name: string},
   f: Facts,
   leftOn: (r: Row) => number | null,
   today: string
@@ -450,7 +574,7 @@ function numbers(
 // --- the form's terms ------------------------------------------------------------------------------------------------
 
 // A new loan's draft; the form keeps it while it's open.
-export function loanDraft(type: string): Json {
+export function loanDraft(type: string): LoanDraft {
   const today = localDay();
   return {
     lent_to: '',
@@ -483,9 +607,9 @@ type Worked = {
 // The rate and how often, as typed, as a segment's terms; or what's wrong with them.
 type Terms = Omit<Segment, 'from' | 'emi' | 'emis'>;
 function termsFrom(
-  v: Json
+  v: RateTerms
 ): {terms: Terms; problem?: undefined} | {terms?: undefined; problem: string} {
-  const rate = parseAmount(String(v.rate || '').replace('%', ''), 4);
+  const rate = parseAmount(v.rate.replace('%', ''), 4);
   const every = Number(v.every);
   if (rate === null || rate < 0 || rate > 100_000_000)
     return {problem: 'Type the rate as a number, like 9.00'};
@@ -493,10 +617,10 @@ function termsFrom(
     return {problem: 'Type how often as a whole number, like 1'};
   const base = {
     rate,
-    rate_per: v.rate_per as Unit,
+    rate_per: v.rate_per,
     every,
-    every_unit: v.every_unit as Unit,
-    split: v.split as 'p' | 'c',
+    every_unit: v.every_unit,
+    split: v.split,
   };
   return {
     terms:
@@ -515,8 +639,8 @@ function termsFrom(
 }
 
 // The terms as typed, worked out: the EMI from the rate and tenure, or the one typed after "Change".
-function worked(v: Json, minor: number): Worked {
-  const P = parseAmount(String(v.principal || ''), minor);
+function worked(v: LoanDraft, minor: number): Worked {
+  const P = parseAmount(v.principal, minor);
   const t = termsFrom(v);
   if (t.problem !== undefined) return {P, n: null, problem: t.problem};
   const {terms} = t;
@@ -525,22 +649,18 @@ function worked(v: Json, minor: number): Worked {
   if (!Number.isInteger(tenure) || tenure < 1)
     return {P, n: null, problem: 'Type the tenure as a whole number, like 5'};
   const n = emiCount(tenure, v.tenure_unit, every, v.every_unit);
-  const tu = UNIT[v.tenure_unit as Unit];
+  const tu = UNIT[v.tenure_unit];
   if (n === null)
     return {
       P,
       n,
       problem: `${tenure} ${tenure === 1 ? tu[0] : tu[1]} isn't a whole number of EMIs ${everyText(every, v.every_unit)}`,
     };
-  const days =
-    tenure *
-    ({d: 1, w: 7, m: 365 / 12, y: 365} as Record<Unit, number>)[
-      v.tenure_unit as Unit
-    ];
+  const days = tenure * DAYS[v.tenure_unit];
   if (n > MAX_EMIS || days > 36500)
     return {P, n: null, problem: 'Keep the tenure to 100 years'};
   const computed = P && P > 0 ? emiFor(P, periodRate(terms), n) : undefined;
-  const emi = v.emiOpen ? parseAmount(String(v.emi || ''), minor) : computed;
+  const emi = v.emiOpen ? parseAmount(v.emi, minor) : computed;
   if (!emi || emi <= 0)
     return {
       P,
@@ -552,7 +672,7 @@ function worked(v: Json, minor: number): Worked {
 }
 
 // The first EMI's interest, when the EMI doesn't cover it: "At ₹4,000.00 a month the loan never gets smaller: …".
-function tooSmall(a: Json, s: Segment, left: number): string | null {
+function tooSmall(a: Priced, s: Segment, left: number): string | null {
   const i = interest(left, s);
   if (s.emi > i) return null;
   const monthly = s.every === 1 && s.every_unit === 'm';
@@ -560,18 +680,16 @@ function tooSmall(a: Json, s: Segment, left: number): string | null {
 }
 
 // How a rate becomes an EMI's, when their periods differ (8): in proportion, or compounded.
-function splitChoice(app: App, v: Json): TemplateResult | typeof nothing {
+function splitChoice(app: App, v: RateTerms): TemplateResult | typeof nothing {
   const every = Number(v.every) || 1;
   if (v.rate_per === v.every_unit && every === 1) return nothing;
-  const rate = parseAmount(String(v.rate || '').replace('%', ''), 4);
+  const rate = parseAmount(v.rate.replace('%', ''), 4);
   const to =
     every === 1
-      ? `a ${UNIT[v.every_unit as Unit][2]} EMI`
+      ? `a ${UNIT[v.every_unit][2]} EMI`
       : `an EMI ${everyText(every, v.every_unit)}`;
   const one =
-    every === 1
-      ? `a ${UNIT[v.every_unit as Unit][0]}`
-      : everyText(every, v.every_unit);
+    every === 1 ? `a ${UNIT[v.every_unit][0]}` : everyText(every, v.every_unit);
   const r =
     rate === null
       ? null
@@ -593,26 +711,36 @@ function splitChoice(app: App, v: Json): TemplateResult | typeof nothing {
                 split: 'p',
               }
         );
-  const pick = (s: string) => () => {
+  const pick = (s: 'p' | 'c') => () => {
     v.split = s;
     app.requestUpdate();
   };
-  return html`<p class="sub-h">From a ${UNIT[v.rate_per as Unit][2]} rate to ${to}</p>
+  return html`<p class="sub-h">From a ${UNIT[v.rate_per][2]} rate to ${to}</p>
     <div class="seg" role="radiogroup" aria-label="How the rate is split">
       <label><input type="radio" name="split" .checked=${v.split !== 'c'} @change=${pick('p')}><span>In proportion</span></label>
       <label><input type="radio" name="split" .checked=${v.split === 'c'} @change=${pick('c')}><span>Compounded</span></label></div>
     ${r === null ? nothing : html`<p class="help">${rateText(rate!)} ${per(v.rate_per)} is ${rateText(Math.round(r * 1e6))} ${one}${v.split === 'c' ? ', compounded.' : ', as most lenders in India work it out.'}</p>`}`;
 }
 
+/**
+ * A unit of time to pick, for a rate's period, how often EMIs come, or a tenure.
+ *
+ * @param app - The app.
+ * @param v - The form.
+ * @param k - The form's field.
+ * @param label - Each unit's words.
+ * @param aria - The list's name.
+ * @returns The list.
+ */
 const unitSelect = (
   app: App,
-  v: Json,
-  k: string,
+  v: Partial<Record<UnitKey, Unit>>,
+  k: UnitKey,
   label: (u: Unit) => string,
   aria: string
 ) =>
   html`<select class="unit" aria-label=${aria} @change=${(e: Event) => {
-    v[k] = readers.elementOf(e.target, HTMLSelectElement).value;
+    v[k] = unitOf(readers.elementOf(e.target, HTMLSelectElement).value, k);
     app.requestUpdate();
   }}>
     ${UNITS.map(u => html`<option value=${u} ?selected=${v[k] === u}>${label(u)}</option>`)}</select>`;
@@ -620,8 +748,8 @@ const unitSelect = (
 // Rate, how often and tenure, with the first EMI's day; shared by the add form and "Add EMIs".
 function termsFields(
   app: App,
-  v: Json,
-  set: (k: string) => (e: Event) => void
+  v: LoanDraft,
+  set: (k: TermsKey) => (e: Event) => void
 ): TemplateResult {
   return html`<div class="field"><span>Rate</span><span class="line"><input inputmode="decimal" aria-label="Rate, in percent" .value=${v.rate} @input=${set('rate')} placeholder="9.00">
       ${unitSelect(app, v, 'rate_per', per, "The rate's period")}</span></div>
@@ -634,10 +762,10 @@ function termsFields(
 
 // The lender's EMI, once "Change" opened it, under the terms.
 function emiField(
-  v: Json,
-  a: Json,
+  v: LoanDraft,
+  a: Priced,
   w: Worked,
-  set: (k: string) => (e: Event) => void
+  set: (k: TermsKey) => (e: Event) => void
 ): TemplateResult | typeof nothing {
   if (!w.n || !v.emiOpen) return nothing;
   return html`<label class="field"><span>EMI</span><input class="amt-in" inputmode="decimal" .value=${v.emi} @input=${set('emi')}></label>
@@ -647,8 +775,8 @@ function emiField(
 // What the terms make: the EMI worked out, with "Change" to type the lender's; or, once typed, where the plan ends.
 function emiSummary(
   app: App,
-  v: Json,
-  a: Json,
+  v: LoanDraft,
+  a: Priced,
   w: Worked,
   first: string
 ): TemplateResult | typeof nothing {
@@ -671,30 +799,33 @@ function emiSummary(
 
 // What the starting balance would be from the amount: what's left after earlier EMIs, or the amount itself (Q15).
 export function openingFor(
-  a: Json,
+  a: LoanFields,
   principal: number,
   opened: string,
-  first = a.first_emi
+  first: string = optStr(a.first_emi, 'first_emi') ?? ''
 ): number {
-  if (a.emi_base || !a.terms?.length) return principal;
+  const had = termsOf(a);
+  if (a.emi_base || !had.length) return principal;
+  const was = readers.num(a.principal, 'principal');
   const terms =
-    principal === a.principal
-      ? a.terms
-      : reworkEmis(
-          {principal: a.principal, first_emi: first, terms: a.terms},
-          principal
-        );
+    principal === was
+      ? had
+      : reworkEmis({principal: was, first_emi: first, terms: had}, principal);
   return leftBefore({principal, first_emi: first, terms}, opened);
 }
 
 // Adding EMIs to a loan with none (12): worked out on what's left today, or on the amount. Only while the first EMI is
 // still to come and what's left differs from the amount.
-const baseShown = (v: Json, a: Json, left: number, today: string) =>
-  left > 0 && left !== a.principal && v.first_emi > today;
+const baseShown = (
+  v: {first_emi: string},
+  a: LoanFields,
+  left: number,
+  today: string
+) => left > 0 && left !== a.principal && v.first_emi > today;
 function baseChoice(
   app: App,
-  v: Json,
-  a: Json,
+  v: LoanDraft,
+  a: LoanAccount,
   left: number,
   today: string
 ): TemplateResult | typeof nothing {
@@ -713,19 +844,19 @@ function baseChoice(
 // The loan part of Add an account: v is the sheet's draft (name, opened), loan the loan's; a: { currency, minor }.
 export function loanFields(
   app: App,
-  v: Json,
-  loan: Json,
-  a: Json,
-  set: (k: string) => (e: Event) => void,
+  v: {name: string; opened: string},
+  loan: LoanDraft,
+  a: Priced,
+  set: (k: 'name' | 'opened') => (e: Event) => void,
   currencyRow: TemplateResult | typeof nothing = nothing
 ): TemplateResult {
   const given = loan.type === 'loan_given';
   const w = loan.emis
     ? worked(loan, a.minor)
-    : {P: parseAmount(String(loan.principal || ''), a.minor), n: null};
+    : {P: parseAmount(loan.principal, a.minor), n: null};
   followOpening(loan, v.opened, a, w);
   const running = loan.emis && w.seg && v.opened > loan.first_emi;
-  const setL = (k: string) => (e: Event) => {
+  const setL = (k: TermsKey) => (e: Event) => {
     loan[k] = readers.elementOf(e.target, HTMLInputElement).value;
     if (k === 'opening') loan.openingTouched = true;
     app.requestUpdate();
@@ -767,19 +898,23 @@ export function loanFields(
 // What's owed on the starting day, from the schedule, until it's typed. Saving works it out again too, so a day changed
 // just before saving counts.
 export function followOpening(
-  loan: Json,
+  loan: LoanDraft,
   opened: string,
-  a: Json,
+  a: Priced,
   w: Worked = loan.emis
     ? worked(loan, a.minor)
-    : {P: parseAmount(String(loan.principal || ''), a.minor), n: null}
+    : {P: parseAmount(loan.principal, a.minor), n: null}
 ): void {
   if (loan.openingTouched) return;
   const auto = autoOpening(loan, w, opened);
   loan.opening = auto === null ? '' : typedAmount(auto, a);
 }
 
-function autoOpening(loan: Json, w: Worked, opened: string): number | null {
+function autoOpening(
+  loan: LoanDraft,
+  w: Worked,
+  opened: string
+): number | null {
   if (!w.P) return null;
   return loan.emis && w.seg
     ? leftBefore(
@@ -790,17 +925,17 @@ function autoOpening(loan: Json, w: Worked, opened: string): number | null {
 }
 
 // The loan's fields to save from the add form, or a plain error.
-export function loanSave(loan: Json, a: Json): Json {
+export function loanSave(loan: LoanDraft, a: Priced): wire.Fields {
   const given = loan.type === 'loan_given';
-  const P = parseAmount(String(loan.principal || ''), a.minor);
+  const P = parseAmount(loan.principal, a.minor);
   if (!P || P <= 0)
     throw new Error(
       `Type the amount as a number, like ${typedAmount(60000000, a)}`
     );
-  const lent = String(loan.lent_to ?? '').trim();
-  if ([...lent].length > NAME_MAX)
+  const lent = loan.lent_to.trim();
+  if (Array.from(lent).length > NAME_MAX)
     throw new Error(`Keep the name to ${NAME_MAX} characters`);
-  const out: Json = {principal: P};
+  const out: wire.Fields = {principal: P};
   if (given && lent) out.lent_to = lent;
   if (loan.emis) {
     const w = worked(loan, a.minor);
@@ -813,7 +948,7 @@ export function loanSave(loan: Json, a: Json): Json {
   } else {
     out.terms = [];
   }
-  const owed = parseAmount(String(loan.opening || ''), a.minor);
+  const owed = parseAmount(loan.opening, a.minor);
   if (owed === null)
     throw new Error(
       `Type what's owed as a number, like ${typedAmount(60000000, a)}`
@@ -824,13 +959,13 @@ export function loanSave(loan: Json, a: Json): Json {
 
 // --- changing the terms (4b), or adding EMIs to a loan with none ----------------------------------------------------
 
-export function termsSheet(app: App, a: Json, back: () => void): void {
+export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
   const l = loanOf(a);
   const today = localDay();
   let leftToday = NaN; // until its entries load, no choice shows
   if (!l)
     void call('accountEntries', app.current, a.id).then(
-      (rows: Json[]) => {
+      rows => {
         leftToday = owedAt(a, rows, today);
         app.requestUpdate();
       },
@@ -843,9 +978,11 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
   const next = rows.find(r => r.date > today)?.k ?? 1;
   // ponytail: the picker offers the first EMI and 600 either side of the next; a search if longer loans need it.
   const cur = l ? termsAt(l, next) : null;
-  const v: Json = cur
+  // With a schedule, the form starts from the terms in effect; the draft's other fields go unused then.
+  const v: LoanDraft & {from: string; emiTouched: boolean} = cur
     ? {
-        from: next,
+        ...loanDraft('loan_taken'),
+        from: String(next),
         rate: rateText(cur.rate).replace('%', ''),
         rate_per: cur.rate_per,
         every: String(cur.every),
@@ -857,15 +994,21 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
     : {
         ...loanDraft('loan_taken'),
         emis: true,
-        first_emi: a.first_emi ?? today,
+        first_emi: optStr(a.first_emi, 'first_emi') ?? today,
         base: 'left',
+        from: '',
+        emiTouched: false,
       };
   const draft = () => {
-    if (!l) v.principal = typedAmount(onLeft() ? leftToday : a.principal, a);
+    if (!l)
+      v.principal = typedAmount(
+        onLeft() ? leftToday : readers.num(a.principal, 'principal'),
+        a
+      );
     return v;
   };
-  const set = (k: string) => (e: Event) => {
-    v[k] = (e.target as HTMLInputElement | HTMLSelectElement).value;
+  const set = (k: TermsKey) => (e: Event) => {
+    v[k] = valueOf(e.target);
     if (k === 'emi') v.emiTouched = true;
     app.requestUpdate();
   };
@@ -879,9 +1022,7 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
     }
     const t = termsFrom(v);
     if (t.problem !== undefined) return {problem: t.problem};
-    const emi = v.emiTouched
-      ? parseAmount(String(v.emi || ''), a.minor)
-      : undefined;
+    const emi = v.emiTouched ? parseAmount(v.emi, a.minor) : undefined;
     if (v.emiTouched && (!emi || emi <= 0))
       return {problem: 'Type the EMI as a number'};
     return {terms: changeTerms(l, Number(v.from), t.terms, emi ?? undefined)};
@@ -897,7 +1038,7 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
         ? leftAt(l, rows, Number(v.from))
         : base
           ? leftToday
-          : a.principal;
+          : readers.num(a.principal, 'principal');
       const small = tooSmall(a, seg, left);
       if (small) throw new Error(small);
       await call('editAccount', app.current, a.id, {

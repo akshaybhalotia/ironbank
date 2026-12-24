@@ -1,7 +1,9 @@
 // Recurring entries (build.md, Step 4, PR 3): Repeats on Add, Repeating in More, a rule's page, and what waits for a yes.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, error, type Json, loadOnce, sentence} from '../util.ts';
+import type {Result} from '../../ironbank.ts';
+import type * as wire from '../../wire.ts';
+import {call, error, loadOnce, screenState, sentence} from '../util.ts';
 import {isoDay} from '../words.ts';
 import {formatAmount, parseAmount, typedAmount} from '../../money.ts';
 import {localDay} from '../../months.ts';
@@ -26,6 +28,47 @@ export const newRepeat = (): Repeat => ({
   ask: false,
 });
 
+/** A rule's own page. */
+type RulePage = NonNullable<Result<'rulePage'>>;
+/** A date coming up on a rule's page. */
+type Coming = RulePage['coming'][number];
+/** A rule's entry that waits for a yes, at the top of the Log. */
+export type WaitingDue = Result<'waitingDues'>[number];
+
+/** A rule, as far as how often it repeats goes. */
+export type HowOftenIn = {
+  kind?: string;
+  every?: number | null;
+  unit?: string | null;
+  last_day?: boolean;
+  start: string;
+};
+/** A rule, as far as its name goes. */
+export type RuleNameIn = {
+  kind: string;
+  note?: string | null;
+  account?: string | null;
+  to?: string | null;
+  loan?: string | null;
+  head?: string | null;
+};
+/** Something with an amount in its currency, as amountOf words it. */
+type Priced = {
+  amount?: number | null;
+  currency?: string | null;
+  minor?: number | null;
+};
+
+/** The Repeating screens' own state: the list, or one rule's page. */
+type State = {
+  list?: Result<'repeating'>;
+  r?: Result<'rulePage'>;
+  loaded?: number;
+};
+const state = screenState<State>(() => ({}));
+const optNum = readers.opt(readers.num);
+const optStr = readers.opt(readers.str);
+
 const UNIT: Record<string, [one: string, many: string]> = {
   d: ['day', 'days'],
   w: ['week', 'weeks'],
@@ -36,7 +79,7 @@ const ordinal = (n: number) =>
   `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
 // "Every month on the 13th", "Every 2 weeks", "Every month on the last day": how often, in words.
-export function howOften(r: Json): string {
+export function howOften(r: HowOftenIn): string {
   if (r.kind === 'emi') return "Each EMI on the loan's schedule";
   const n = r.every ?? 1;
   const each =
@@ -57,8 +100,8 @@ export function repeatRows(
   date: string,
   opts: {emi?: boolean} = {}
 ): TemplateResult {
-  const set = (k: keyof Repeat, v: string | boolean) => {
-    (r as Json)[k] = v;
+  const set = <K extends keyof Repeat>(k: K, v: Repeat[K]) => {
+    r[k] = v;
     app.requestUpdate();
   };
   const day = +date.slice(8, 10);
@@ -108,7 +151,7 @@ export function repeatRows(
 export async function saveRepeating(
   app: App,
   kind: string,
-  fields: Json,
+  fields: wire.Fields,
   r: Repeat
 ): Promise<void> {
   const every = Number(r.every);
@@ -121,7 +164,7 @@ export async function saveRepeating(
     );
   const {date: _d, due: _due, ...entry} = fields;
   const monthEnd = (() => {
-    const d = new Date(`${fields.date}T00:00:00Z`);
+    const d = new Date(`${readers.str(fields.date, 'date')}T00:00:00Z`);
     d.setUTCDate(d.getUTCDate() + 1);
     return d.getUTCDate() === 1;
   })();
@@ -143,9 +186,16 @@ export async function saveRepeating(
   });
 }
 
-const amountOf = (r: Json, n = r.amount) =>
+/**
+ * Word an amount in a rule's currency.
+ *
+ * @param r - The rule, for its currency.
+ * @param n - The amount; the rule's own by default.
+ * @returns The amount, or "" when there's no amount or currency.
+ */
+const amountOf = (r: Priced, n: unknown = r.amount): string =>
   typeof n === 'number' && r.currency
-    ? formatAmount(n, r.currency, r.minor)
+    ? formatAmount(n, r.currency, r.minor ?? 0)
     : '';
 const KIND_WORD: Record<string, string> = {
   spend: 'Spend',
@@ -153,7 +203,7 @@ const KIND_WORD: Record<string, string> = {
   transfer: 'Transfer',
   emi: 'EMI',
 };
-export const ruleName = (r: Json): string =>
+export const ruleName = (r: RuleNameIn): string =>
   r.note ||
   (r.kind === 'transfer'
     ? `${r.account} to ${r.to}`
@@ -163,13 +213,13 @@ export const ruleName = (r: Json): string =>
 
 // Repeating, in More (round 2, 3a): every rule in the workspace you're in, with what's next.
 export function repeating(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   loadOnce(
     v,
     app,
     () =>
       void call('repeating', app.current).then(
-        (x: Json) => {
+        x => {
           v.list = x;
           app.requestUpdate();
         },
@@ -180,7 +230,7 @@ export function repeating(app: App): TemplateResult {
       )
   );
   const top = html`<a class="back" href="/settings"><ib-icon name="back"></ib-icon>More</a><h1 class="title">Repeating</h1>`;
-  const x = v.list as {rules: Json[]; may: boolean} | undefined;
+  const x = v.list;
   if (!x) return html`${top}${error(app.error)}`;
   if (!x.rules.length)
     return html`${top}<p class="lede">Nothing repeats here yet.</p><p class="help">Turn on Repeats when you add a spend, income, transfer or EMI.</p>`;
@@ -195,13 +245,13 @@ export function repeating(app: App): TemplateResult {
 // Log stay, and change one by one.
 export function rulePage(app: App): TemplateResult {
   const id = app.path.split('/')[2];
-  const v = app.view;
+  const v = state(app);
   loadOnce(
     v,
     app,
     () =>
       void call('rulePage', app.current, id).then(
-        (x: Json) => {
+        x => {
           v.r = x;
           app.requestUpdate();
         },
@@ -212,14 +262,15 @@ export function rulePage(app: App): TemplateResult {
       )
   );
   const top = html`<a class="back" href="/repeating"><ib-icon name="back"></ib-icon>Repeating</a>`;
-  const r = v.r as Json | null | undefined;
+  const r = v.r;
   if (r === undefined) return html`${top}${error(app.error)}`;
   if (r === null) return html`${top}<p class="lede">This rule isn't here.</p>`;
-  const stopped = !!r.ends && r.ends <= r.today;
+  const ends = r.ends;
+  const stopped = !!ends && ends <= r.today;
   const why = r.failed
     ? `Stopped: it didn't post on ${isoDay(r.failed.due)} (${failWords(r.failed.code)}). Start it again to carry on.`
-    : stopped
-      ? `Stopped from ${isoDay(r.ends)}.`
+    : stopped && ends
+      ? `Stopped from ${isoDay(ends)}.`
       : null;
   return html`${top}<h1 class="title">${ruleName(r)}</h1>
     <p class="lede">${KIND_WORD[r.kind]} of ${amountOf(r) || 'its amount on the day'}${r.account ? ` ${r.kind === 'income' ? 'into' : 'from'} ${r.account}` : ''}${r.to ? ` to ${r.to}` : ''}. ${howOften(r)}${r.weekends === 'before' ? ', the Friday before a weekend' : r.weekends === 'after' ? ', the Monday after a weekend' : ''}.
@@ -228,9 +279,7 @@ export function rulePage(app: App): TemplateResult {
     ${r.deleted ? html`<p class="help">This rule is deleted.${historyLink(app, 'rule', r.id)}</p>` : nothing}
     ${
       r.coming.length
-        ? html`<p class="day">Coming up</p><div class="group">${(
-            r.coming as Json[]
-          ).map(
+        ? html`<p class="day">Coming up</p><div class="group">${r.coming.map(
             d => html`<div class="item">
         <span><span class="what">${isoDay(d.day)}</span><span class="meta">${d.state === 'skipped' ? 'Skipped' : d.state === 'waiting' ? 'Waiting for a yes' : d.once ? 'Changed for this date' : r.ask ? 'Will ask' : 'Will post'}</span></span>
         <span class="amt"><span>${d.state === 'skipped' ? '' : amountOf(r, d.entry.amount)}</span>
@@ -248,7 +297,7 @@ export function rulePage(app: App): TemplateResult {
     }
     ${
       r.made.length
-        ? html`<p class="day">Already in the Log</p><div class="group">${(r.made as Json[]).map(e => html`<div class="item"><span class="what">${isoDay(e.date)}</span><span class="amt">${amountOf(r, e.amount)}</span></div>`)}</div>
+        ? html`<p class="day">Already in the Log</p><div class="group">${r.made.map(e => html`<div class="item"><span class="what">${isoDay(e.date)}</span><span class="amt">${amountOf(r, e.amount)}</span></div>`)}</div>
       <p class="help">These stay as they are. Change one from the Log.</p>`
         : nothing
     }
@@ -263,7 +312,7 @@ export function rulePage(app: App): TemplateResult {
           }</div>`
         : nothing
     }
-    <p class="help">Set up by ${r.by ?? 'a member'}${r.before.length ? `; it carries on a rule from ${isoDay(r.before.at(-1).start)}` : ''}.${r.deleted ? nothing : historyLink(app, 'rule', r.id)}</p>`;
+    <p class="help">Set up by ${r.by ?? 'a member'}${r.before.length ? `; it carries on a rule from ${isoDay(r.before.at(-1)?.start ?? '')}` : ''}.${r.deleted ? nothing : historyLink(app, 'rule', r.id)}</p>`;
 }
 
 const failWords = (code: string): string =>
@@ -279,34 +328,53 @@ const failWords = (code: string): string =>
     } as Record<string, string>
   )[code] ?? "it wasn't valid then";
 
-const reload = (app: App) => {
-  app.view.loaded = null;
+/**
+ * Read the rule's page again, after a change to it.
+ *
+ * @param app - The app.
+ */
+const reload = (app: App): void => {
+  state(app).loaded = undefined;
   app.requestUpdate();
 };
-const once = (app: App, r: Json, due: string, change: Json | null) =>
+/**
+ * Change or skip one date of a rule, or put it back.
+ *
+ * @param app - The app.
+ * @param r - The rule.
+ * @param due - The date it was due.
+ * @param change - Skip it, its fields for that date, or null to put it back.
+ * @returns Whether it worked.
+ */
+const once = (
+  app: App,
+  r: RulePage,
+  due: string,
+  change: {skip: true} | {fields: wire.Fields} | null
+): Promise<boolean> =>
   app.run(async () => {
     await call('ruleOnce', app.current, r.id, due, change);
     reload(app);
   });
 
 // This date only (4a): another amount, day or note.
-function onceSheet(app: App, r: Json, d: Json): void {
-  const unit = {currency: r.currency, minor: r.minor};
-  const v: Json = {
-    amount: typedAmount(d.entry.amount, unit),
+function onceSheet(app: App, r: RulePage, d: Coming): void {
+  const unit = {currency: r.currency ?? '', minor: r.minor ?? 0};
+  const amount = optNum(d.entry.amount, 'amount');
+  const v: {amount: string; date: string; note: string} = {
+    amount: amount === undefined ? '' : typedAmount(amount, unit),
     date: d.day,
-    note: d.entry.note ?? '',
+    note: optStr(d.entry.note, 'note') ?? '',
   };
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
-      const n = parseAmount(String(v.amount), r.minor);
+      const n = parseAmount(v.amount, unit.minor);
       if (!n || n <= 0) throw new Error('Type the amount as a number');
-      const fields: Json = {};
+      const fields: wire.Fields = {};
       if (n !== r.amount) fields.amount = n;
       if (v.date !== d.day) fields.date = v.date;
-      if (String(v.note).trim() !== (r.note ?? ''))
-        fields.note = String(v.note).trim();
+      if (v.note.trim() !== (r.note ?? '')) fields.note = v.note.trim();
       if (
         ['amount_head', 'amount_to', 'amount_main'].some(k => r.entry[k]) &&
         'amount' in fields
@@ -325,7 +393,7 @@ function onceSheet(app: App, r: Json, d: Json): void {
       reload(app);
     });
   };
-  const set = (k: string) => (e: Event) => {
+  const set = (k: keyof typeof v) => (e: Event) => {
     v[k] = readers.elementOf(e.target, HTMLInputElement).value;
     app.requestUpdate();
   };
@@ -341,15 +409,12 @@ function onceSheet(app: App, r: Json, d: Json): void {
 }
 
 // Changed from now on (answer 1): from a date on, a new rule carries on from this one. Start again: the same, for a stopped one.
-function changeSheet(app: App, r: Json, again: boolean): void {
-  const next =
-    (r.coming as Json[]).find(d => d.state === 'next')?.due ?? localDay();
-  const v: Json = {
+function changeSheet(app: App, r: RulePage, again: boolean): void {
+  const next = r.coming.find(d => d.state === 'next')?.due ?? localDay();
+  const unit = {currency: r.currency ?? '', minor: r.minor ?? 0};
+  const v: {from: string; amount: string; note: string} = {
     from: again ? localDay() : next,
-    amount:
-      r.amount !== null
-        ? typedAmount(r.amount, {currency: r.currency, minor: r.minor})
-        : '',
+    amount: r.amount !== null ? typedAmount(r.amount, unit) : '',
     note: r.note ?? '',
   };
   const rep: Repeat = {
@@ -357,15 +422,15 @@ function changeSheet(app: App, r: Json, again: boolean): void {
     every: String(r.every ?? 1),
     unit: r.unit ?? 'm',
     lastDay: r.last_day,
-    weekends: r.weekends,
+    weekends: r.weekends ?? 'keep',
     ask: r.ask,
   };
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
-      const entry: Json = {...r.entry};
+      const entry: wire.Fields = {...r.entry};
       if (r.kind !== 'emi') {
-        const n = parseAmount(String(v.amount), r.minor);
+        const n = parseAmount(v.amount, unit.minor);
         if (!n || n <= 0) throw new Error('Type the amount as a number');
         if (
           n !== r.amount &&
@@ -376,7 +441,7 @@ function changeSheet(app: App, r: Json, again: boolean): void {
           );
         entry.amount = n;
       }
-      const note = String(v.note).trim();
+      const note = v.note.trim();
       if (note) entry.note = note;
       else delete entry.note;
       if (v.from < localDay()) throw new Error('Pick today or a later day');
@@ -392,7 +457,7 @@ function changeSheet(app: App, r: Json, again: boolean): void {
       app.go(`/repeating/${nid}`);
     });
   };
-  const set = (k: string) => (e: Event) => {
+  const set = (k: keyof typeof v) => (e: Event) => {
     v[k] = readers.elementOf(e.target, HTMLInputElement).value;
     app.requestUpdate();
   };
@@ -408,7 +473,7 @@ function changeSheet(app: App, r: Json, again: boolean): void {
   );
 }
 
-function stopSheet(app: App, r: Json): void {
+function stopSheet(app: App, r: RulePage): void {
   const stop = () =>
     app.run(async () => {
       await call('stopRule', app.current, r.id);
@@ -422,7 +487,7 @@ function stopSheet(app: App, r: Json): void {
   );
 }
 
-function deleteRuleSheet(app: App, r: Json): void {
+function deleteRuleSheet(app: App, r: RulePage): void {
   const remove = () =>
     app.run(async () => {
       await call('deleteRule', app.current, r.id);
@@ -437,16 +502,20 @@ function deleteRuleSheet(app: App, r: Json): void {
 }
 
 // At the top of the Log (5a): a rule that asks first, on its day, with last time's amount to keep or change.
+// loadAgain: has the screen showing them load again; by default, every screen's load runs again (app.generation).
 export function waitingCards(
   app: App,
-  list: Json[],
-  confirm: (d: Json) => void
+  list: readonly WaitingDue[],
+  confirm: (d: WaitingDue) => void,
+  loadAgain = (): void => {
+    app.generation++;
+  }
 ): TemplateResult {
   if (!list.length) return html``;
-  const skip = (d: Json) =>
+  const skip = (d: WaitingDue) =>
     app.run(async () => {
       await call('skipDue', app.current, d.id);
-      app.view.loaded = null;
+      loadAgain();
       app.requestUpdate();
     });
   return html`${list.map(

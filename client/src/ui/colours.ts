@@ -1,5 +1,5 @@
 // The names people see for the accent and group colours. Their values are in tokens.css.
-export const ACCENTS: [id: string, name: string][] = [
+export const ACCENTS: Array<[id: string, name: string]> = [
   ['chilli', 'Chilli'],
   ['saffron', 'Saffron'],
   ['marigold', 'Marigold'],
@@ -15,7 +15,7 @@ export const ACCENTS: [id: string, name: string][] = [
 ];
 export const DEFAULT_ACCENT = 'marigold';
 
-export const GROUPS: [id: string, name: string][] = [
+export const GROUPS: Array<[id: string, name: string]> = [
   ['neutral', 'Neutral'],
   ['crimson', 'Crimson'],
   ['red', 'Red'],

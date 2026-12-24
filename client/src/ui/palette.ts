@@ -3,7 +3,7 @@
 
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from './app.ts';
-import {call, type Json} from './util.ts';
+import {call} from './util.ts';
 import {wsName} from './words.ts';
 import {
   before,
@@ -34,7 +34,11 @@ const COMMON = ['add:spend', 'add'];
 const recentKey = (app: App) => `palette:${app.current}`;
 const recentOf = (app: App): string[] => {
   try {
-    return JSON.parse(localStorage.getItem(recentKey(app)) ?? '[]');
+    return readers.listOf(
+      JSON.parse(localStorage.getItem(recentKey(app)) ?? '[]'),
+      readers.str,
+      'recent'
+    );
   } catch {
     return [];
   }
@@ -43,17 +47,25 @@ const recentOf = (app: App): string[] => {
 export const isMac = (): boolean => /Mac|iPhone|iPad/.test(navigator.platform);
 export const paletteKey = (): string => (isMac() ? '⌘K' : 'Ctrl K');
 
+/**
+ * Wait for a call, with null if it fails.
+ *
+ * @param p - The call.
+ * @returns Its answer, or null.
+ */
+const orNull = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
+
 // Everything it can find, with what each does. Read when it opens.
 async function choices(app: App): Promise<Choice[]> {
-  const hex = app.current!;
-  const [b, accounts, members, tags] = (await Promise.all(
-    [
-      call('budget', hex),
-      call('accounts', hex),
-      app.workspace?.kind === 'household' ? call('members', hex) : [],
-      call('tags', hex),
-    ].map(p => Promise.resolve(p).catch(() => null))
-  )) as [Json | null, Json[] | null, Json[] | null, Json[] | null];
+  const hex = app.current;
+  const [b, accounts, members, tags] = await Promise.all([
+    orNull(call('budget', hex)),
+    orNull(call('accounts', hex)),
+    app.workspace?.kind === 'household'
+      ? orNull(call('members', hex))
+      : Promise.resolve([]),
+    orNull(call('tags', hex)),
+  ]);
   const go = (path: string) => () => app.go(path);
   const out: Choice[] = [];
   const act = (
@@ -63,13 +75,8 @@ async function choices(app: App): Promise<Choice[]> {
     meta?: string,
     key?: string
   ) => out.push({id, section: 'action', label, run, meta, key, recent: true});
-  const heads: Json[] = (b?.heads as Json[] | undefined) ?? [];
-  const groupName = new Map(
-    ((b?.groups as Json[] | undefined) ?? []).map(g => [
-      readers.str(g.id),
-      readers.str(g.name),
-    ])
-  );
+  const heads = b?.heads ?? [];
+  const groupName = new Map((b?.groups ?? []).map(g => [g.id, g.name]));
   const live = heads.filter(h => !h.stopped);
   const anyAccount = (accounts ?? []).some(
     a => !a.closed && !LOAN_TYPES.includes(a.type)
@@ -149,14 +156,14 @@ async function choices(app: App): Promise<Choice[]> {
     recent = true
   ) =>
     out.push({id, section: 'place', label, words, meta, run: go(path), recent});
-  const screens: [string, string, string?][] = [
+  const membersScreen: Array<[string, string, string?]> =
+    app.workspace?.kind === 'household' ? [['/members', 'Members', '5']] : [];
+  const screens: Array<[string, string, string?]> = [
     ['/', 'Log', '1'],
     ['/budget', 'Budget', '2'],
     ['/analytics', 'Analytics', '3'],
     ['/books', 'Books', '4'],
-    ...(app.workspace?.kind === 'household'
-      ? [['/members', 'Members', '5'] as [string, string, string]]
-      : []),
+    ...membersScreen,
     ['/notifications', 'Notifications'],
     ['/settings', 'Settings'],
     ['/settings/devices', 'Signed-in devices'],
@@ -274,7 +281,7 @@ export function openPalette(app: App): void {
     });
 }
 
-function shown(app: App): {parts: Part<Choice>[]; flat: Choice[]} {
+function shown(app: App): {parts: Array<Part<Choice>>; flat: Choice[]} {
   const q = S.q.trim();
   if (!q) {
     const search: Choice = {
@@ -319,7 +326,7 @@ function shown(app: App): {parts: Part<Choice>[]; flat: Choice[]} {
   return {parts, flat: parts.flatMap(p => p.found.map(f => f.item))};
 }
 
-function run(app: App, x: Choice): void {
+function pick(app: App, x: Choice): void {
   if (x.recent)
     localStorage.setItem(
       recentKey(app),
@@ -331,9 +338,9 @@ function run(app: App, x: Choice): void {
 
 const underline = (
   label: string,
-  marks: [number, number][]
+  marks: Array<[number, number]>
 ): TemplateResult => {
-  const bits: (string | TemplateResult)[] = [];
+  const bits: Array<string | TemplateResult> = [];
   let i = 0;
   for (const [a, b] of marks) {
     bits.push(label.slice(i, a), html`<u>${label.slice(a, b)}</u>`);
@@ -360,7 +367,7 @@ function sheet(app: App): TemplateResult {
       );
     } else if (e.key === 'Enter' && flat[S.at]) {
       e.preventDefault();
-      run(app, flat[S.at]);
+      pick(app, flat[S.at]);
     }
   };
   let n = 0;
@@ -381,7 +388,7 @@ function sheet(app: App): TemplateResult {
         ${p.found.map(f => {
           const i = n++;
           return html`<div class="palette-item" role="option" id="palette-${i}" aria-selected=${i === S.at ? 'true' : 'false'}
-          @click=${() => run(app, f.item)} @mousemove=${() => {
+          @click=${() => pick(app, f.item)} @mousemove=${() => {
             if (S.at !== i) {
               S.at = i;
               app.requestUpdate();

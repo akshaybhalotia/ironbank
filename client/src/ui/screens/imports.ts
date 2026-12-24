@@ -2,7 +2,9 @@
 // accounts; match a bank's columns once per account (4a), dates always asked (6a); check each row; save. Needs a connection.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, error, type Json, offline} from '../util.ts';
+import type {Result} from '../../ironbank.ts';
+import type * as wire from '../../wire.ts';
+import {call, error, offline} from '../util.ts';
 import {isoDay, localDay} from '../words.ts';
 import {currencyName, formatAmount} from '../../money.ts';
 import {
@@ -17,6 +19,7 @@ import {
   guessColumns,
   isTemplate,
   type Known,
+  type Layout,
   duplicates,
   MAX_ROWS,
   parseCsv,
@@ -37,12 +40,92 @@ type Item = Row & {
   keep: boolean;
   flag: string;
   pair: number | null;
-  known: Json | null;
+  known: Known | null;
   join: boolean;
   open: boolean;
   given?: string; // the template's own kind, if it said one: pairing reads it, not the kind worked out from the sign
   noIncome?: string; // why money in can't be income here: it may still pair as a transfer
 };
+/** What the Import sheet holds as it goes: the step, the accounts, and the file as read. */
+type ImportForm = {
+  step: 'pick' | 'match' | 'check';
+  chosen: string[];
+  notice: string;
+  table?: Table;
+  cols?: Columns;
+  savedCols?: Columns | null;
+  items?: Item[];
+  left?: number;
+  unknown?: number;
+  cut?: number;
+  allTags?: string;
+  saving?: number;
+};
+/** An entry the import saves. */
+type PlannedEntry = {type: string; fields: wire.Fields};
+/** A row joined with an entry recorded before, as one transfer. */
+type PlannedJoin = {known: string; knownType: string; fields: wire.Fields};
+/** An import of this workspace, as the Log reads it. */
+type ImportRec = Result<'imports'>[number];
+/** A Log row for an import, as far as its title goes. */
+export type ImportRow = {
+  action?: string;
+  accountNames?: unknown;
+  fields: Readonly<Record<string, unknown>>;
+};
+
+const LAYOUTS: Layout[] = ['two', 'signed', 'drcr'];
+const DATE_FORMATS: DateFormat[] = ['dmy', 'mdy', 'ymd'];
+const DECIMALS: Decimal[] = ['dot', 'comma'];
+const optStr = readers.opt(readers.str);
+
+/**
+ * Read one of a few known words.
+ *
+ * @param list - The words it may be.
+ * @param x - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The value, as one of the words.
+ * @throws Malformed if it is none of them.
+ */
+function oneOf<T extends string>(
+  list: readonly T[],
+  x: unknown,
+  what: string
+): T {
+  const found = list.find(t => t === x);
+  if (found === undefined)
+    throw new readers.Malformed(`${what}: expected one of ${list.join(', ')}`);
+  return found;
+}
+
+/**
+ * Read an account's saved columns.
+ *
+ * @param c - The saved columns, as the engine keeps them, or null.
+ * @returns The columns, or null if none are saved.
+ * @throws Malformed if a field is of the wrong type.
+ */
+function readColumns(
+  c: Readonly<Record<string, unknown>> | null
+): Columns | null {
+  if (!c) return null;
+  return {
+    amounts: oneOf(LAYOUTS, c.amounts, 'amounts'),
+    names: Object.fromEntries(
+      Object.entries(readers.rec(c.names, 'names')).map(([k, n]) => [
+        k,
+        readers.str(n, k),
+      ])
+    ),
+    date_format: oneOf(DATE_FORMATS, c.date_format, 'date_format'),
+    decimal:
+      c.decimal === undefined
+        ? undefined
+        : oneOf(DECIMALS, c.decimal, 'decimal'),
+  };
+}
+
 const KIND_WORD: Record<string, string> = {
   spend: 'Spend',
   refund: 'Refund',
@@ -55,13 +138,11 @@ const FORMAT_WORD = (f: DateFormat, example: string) => {
 };
 
 export async function importSheet(app: App, accountId?: string): Promise<void> {
-  const view = (await call('importView', app.current).catch(
-    () => null
-  )) as Json | null;
+  const view = await call('importView', app.current).catch(() => null);
   if (!view) return;
-  const accounts = view.accounts as Json[];
+  const accounts = view.accounts;
   const byId = (id: string) => accounts.find(a => a.id === id)!;
-  const v: Json = {
+  const v: ImportForm = {
     step: 'pick',
     chosen:
       accountId && accounts.some(a => a.id === accountId)
@@ -72,10 +153,9 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
   const today = localDay();
 
   const download = () => {
-    const blob = new Blob(
-      [template(v.chosen.map((id: string) => byId(id).name))],
-      {type: 'text/csv'}
-    );
+    const blob = new Blob([template(v.chosen.map(id => byId(id).name))], {
+      type: 'text/csv',
+    });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
     a.download = 'ironbank-template.csv';
@@ -88,48 +168,60 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     app.error = '';
     v.notice = '';
     const t: Table | null = findTable(parseCsv(await file.text()));
-    if (!t || !t.rows.length)
-      return void (
-        (v.notice = 'This file has no rows to read. Is it a CSV?'),
-        app.requestUpdate()
-      );
-    if (t.rows.length > MAX_ROWS)
-      return void (
-        (v.notice = `Up to ${MAX_ROWS.toLocaleString('en-IN')} rows an import: this file has ${t.rows.length.toLocaleString('en-IN')}. Split it, and import each part.`),
-        app.requestUpdate()
-      );
+    if (!t || !t.rows.length) {
+      v.notice = 'This file has no rows to read. Is it a CSV?';
+      app.requestUpdate();
+      return;
+    }
+    if (t.rows.length > MAX_ROWS) {
+      v.notice = `Up to ${MAX_ROWS.toLocaleString('en-IN')} rows an import: this file has ${t.rows.length.toLocaleString('en-IN')}. Split it, and import each part.`;
+      app.requestUpdate();
+      return;
+    }
     v.table = t;
     if (isTemplate(t.header)) {
       v.cols = guessColumns(t.header);
-      return check();
+      check();
+      return;
     }
-    if (v.chosen.length !== 1)
-      return void (
-        (v.notice =
-          "A bank's file is for one account: pick one, or use the template for several."),
-        app.requestUpdate()
-      );
+    if (v.chosen.length !== 1) {
+      v.notice =
+        "A bank's file is for one account: pick one, or use the template for several.";
+      app.requestUpdate();
+      return;
+    }
     const a = byId(v.chosen[0]);
-    const saved = a.columns as Columns | null;
+    const saved = readColumns(a.columns);
     const fits =
       saved && Object.values(saved.names).every(n => t.header.includes(n));
-    v.cols = fits
-      ? {
-          amounts: saved!.amounts,
-          names: {...saved!.names},
-          date_format: saved!.date_format,
-          decimal: saved!.decimal ?? 'dot',
-        }
-      : guessColumns(t.header);
-    v.savedCols = fits ? JSON.stringify(saved) : '';
+    v.cols =
+      saved && fits
+        ? {
+            amounts: saved.amounts,
+            names: {...saved.names},
+            date_format: saved.date_format,
+            decimal: saved.decimal ?? 'dot',
+          }
+        : guessColumns(t.header);
+    v.savedCols = fits ? saved : null;
     v.step = 'match';
     app.requestUpdate();
   };
 
+  const layouts: Array<[Columns['amounts'], string]> = [
+    ['two', 'Out and in'],
+    ['signed', 'Signed'],
+    ['drcr', 'Dr/Cr beside it'],
+  ];
+  const decimals: Array<[Decimal, string]> = [
+    ['dot', '1,234.50'],
+    ['comma', '1.234,50'],
+  ];
+
   // Matching (4a, 5a, 6a): which column is which, how amounts and dates are written; the first row read back.
   const match = (): TemplateResult => {
-    const t = v.table as Table;
-    const c = v.cols as Columns;
+    const t = v.table!;
+    const c = v.cols!;
     const a = byId(v.chosen[0]);
     const pick = (
       k: string,
@@ -168,13 +260,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       : 'No row reads as an entry yet: check the columns.';
     return html`<h2 class="title small">${a.name}: which column is which?</h2>
       <p class="sub-h">Amounts are in</p>
-      <div class="seg" role="radiogroup" aria-label="Amounts are in">${(
-        [
-          ['two', 'Out and in'],
-          ['signed', 'Signed'],
-          ['drcr', 'Dr/Cr beside it'],
-        ] as [Columns['amounts'], string][]
-      ).map(
+      <div class="seg" role="radiogroup" aria-label="Amounts are in">${layouts.map(
         ([l, w]) =>
           html`<label><input type="radio" name="amounts" .checked=${c.amounts === l} @change=${layout(l)}><span>${w}</span></label>`
       )}</div>
@@ -202,12 +288,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
           : html`<p class="help">This column's dates don't read as dates.</p>`
       }
       <p class="sub-h">Amounts are written as</p>
-      <div class="seg" role="radiogroup" aria-label="Amounts are written as">${(
-        [
-          ['dot', '1,234.50'],
-          ['comma', '1.234,50'],
-        ] as [Decimal, string][]
-      ).map(
+      <div class="seg" role="radiogroup" aria-label="Amounts are written as">${decimals.map(
         ([d, w]) =>
           html`<label><input type="radio" name="decimal" .checked=${c.decimal === d} @change=${() => {
             c.decimal = d;
@@ -222,7 +303,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       }}>Back</button>
         <button class="pill" ?disabled=${app.busy || !first || !app.online} @click=${() =>
           app.run(async () => {
-            const was = v.savedCols ? JSON.parse(v.savedCols) : null;
+            const was = v.savedCols;
             const changed =
               !was ||
               was.amounts !== c.amounts ||
@@ -238,8 +319,8 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
   // The check (8a–11a, 17a): each row with its kind and budget head; likely duplicates and rows outside the account's
   // days start skipped; pairs offered as one transfer; kinds this role can't record left out.
   const check = () => {
-    const t = v.table as Table;
-    const c = v.cols as Columns;
+    const t = v.table!;
+    const c = v.cols!;
     const one = v.chosen.length === 1 ? byId(v.chosen[0]) : null;
     // Each row in its own account's decimals (review A.13).
     const minorNamed = (name: string) =>
@@ -254,14 +335,15 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       t.rows.flatMap(r => amountCols.map(i => r.cells[i] ?? ''))
     );
     const wrong =
-      said && v.chosen.map(byId).find((a: Json) => a.currency !== said);
+      said && v.chosen.map(id => byId(id)).find(a => a.currency !== said);
     if (wrong) {
       v.step = 'pick';
       v.notice = `This file's amounts look like ${currencyName(said, true)}. ${wrong.name} is in ${currencyName(wrong.currency, true)}.`;
-      return app.requestUpdate();
+      app.requestUpdate();
+      return;
     }
     const nameOf = new Map(accounts.map(a => [a.name.toLowerCase(), a.id]));
-    const heads = view.heads as Json[];
+    const heads = view.heads;
     const headNamed = (n: string) =>
       heads.find(h => h.name.toLowerCase() === n.toLowerCase())?.id ?? '';
     const items: Item[] = [];
@@ -302,7 +384,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         noIncome,
       });
     }
-    const known = view.known as Known[];
+    const known: Known[] = view.known;
     const dup = duplicates(known);
     for (const it of items) {
       const a = byId(it.account);
@@ -360,11 +442,11 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     );
     left += out.size;
     const at = new Map<number, number>();
-    items.forEach((_, i) => {
+    items.forEach((item, i) => {
       if (!out.has(i)) at.set(i, at.size);
     });
     v.items = items
-      .filter((_, i) => !out.has(i))
+      .filter((item, i) => !out.has(i))
       .map(it => ({...it, pair: it.pair === null ? null : at.get(it.pair)!}));
     v.left = left;
     v.unknown = unknown + skipped.length;
@@ -373,23 +455,20 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
   };
 
   // Each row's tags, then those for every row (14a): those past TAGS_MAX are left off, and counted.
-  const tagged = (own: string[]): Json => {
+  const tagged = (own: string[]): {tags?: string[]} => {
     const all = [...new Set([...own, ...splitTags(v.allTags ?? '')])];
-    if (all.length > TAGS_MAX) v.cut += all.length - TAGS_MAX;
+    if (all.length > TAGS_MAX) v.cut = (v.cut ?? 0) + all.length - TAGS_MAX;
     return all.length ? {tags: all.slice(0, TAGS_MAX)} : {};
   };
   const saving = () => {
-    v.cut = (v.items as Item[]).reduce(
-      (n, it) => n + (it.keep ? (it.cut ?? 0) : 0),
-      0
-    );
-    const items = v.items as Item[];
-    const entries: Json[] = [];
-    const joins: Json[] = [];
+    const items = v.items ?? [];
+    v.cut = items.reduce((n, it) => n + (it.keep ? (it.cut ?? 0) : 0), 0);
+    const entries: PlannedEntry[] = [];
+    const joins: PlannedJoin[] = [];
     const done = new Set<number>();
     items.forEach((it, i) => {
       if (!it.keep || done.has(i)) return;
-      const base: Json = {
+      const base: wire.Fields = {
         date: it.date,
         ...(it.note ? {note: it.note} : {}),
         ...tagged(it.tags ?? []),
@@ -398,10 +477,13 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       if (it.kind === 'transfer' && it.pair !== null && it.join) {
         const o = items[it.pair];
         done.add(it.pair);
-        if (!o.keep) return void entries.push(alone(it, base, amount));
+        if (!o.keep) {
+          entries.push(alone(it, base, amount));
+          return;
+        }
         Object.assign(base, tagged([...(it.tags ?? []), ...(o.tags ?? [])]));
         const [from, to] = it.amount < 0 ? [it, o] : [o, it];
-        return void entries.push({
+        entries.push({
           type: 'transfer',
           fields: {
             from: from.account,
@@ -411,23 +493,25 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
             date: from.date,
           },
         });
+        return;
       }
       if (it.kind === 'transfer' && it.known && it.join) {
         const k = it.known;
         const [from, to] =
           it.amount < 0 ? [it.account, k.account] : [k.account, it.account];
-        return void joins.push({
+        joins.push({
           known: k.id,
           knownType: k.type,
           fields: {from, to, amount, ...base},
         });
+        return;
       }
       entries.push(alone(it, base, amount));
     });
     return {entries, joins};
   };
   // A row on its own: money out a spend (or the refund it was marked as), money in income or a refund.
-  const alone = (it: Item, base: Json, amount: number): Json => {
+  const alone = (it: Item, base: wire.Fields, amount: number): PlannedEntry => {
     const kind =
       it.kind === 'transfer' ? (it.amount < 0 ? 'spend' : 'income') : it.kind;
     if (kind === 'income' && it.noIncome)
@@ -474,10 +558,10 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       else stopped(app);
     });
 
-  const rowView = (it: Item, i: number): TemplateResult => {
-    const items = v.items as Item[];
+  const rowView = (it: Item): TemplateResult => {
+    const items = v.items ?? [];
     const a = byId(it.account);
-    const heads = (view.heads as Json[]).filter(h => h.currency === a.currency);
+    const heads = view.heads.filter(h => h.currency === a.currency);
     const money = formatAmount(Math.abs(it.amount), a.currency, a.minor);
     const head = heads.find(h => h.id === it.head)?.name;
     const other =
@@ -563,12 +647,12 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
   const render = (): TemplateResult => {
     if (v.step === 'match') return match();
     if (v.step === 'check') {
-      const items = v.items as Item[];
+      const items = v.items ?? [];
       const {entries, joins} = (() => {
         try {
           return saving();
         } catch {
-          return {entries: [1], joins: []};
+          return {entries: [1], joins: []}; // something to save, to say so
         }
       })();
       const n = entries.length + joins.length;
@@ -577,7 +661,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
           ? byId(v.chosen[0]).name
           : `${v.chosen.length} accounts`;
       return html`<h2 class="title small">${items.length} rows from ${where}</h2>
-        ${v.left ? html`<div class="notice info"><i></i><p>${v.left} ${v.left === 1 ? 'row' : 'rows'} of money in ${v.left === 1 ? 'is' : 'are'} left out: ${view.may.income ? `income on an account not in ${currencyName(view.main, true)} needs its amount in ${currencyName(view.main, true)}, so add ${v.left === 1 ? 'it' : 'them'} by hand` : "your role can't record income"}.</p></div>` : nothing}
+        ${v.left ? html`<div class="notice info"><i></i><p>${v.left} ${v.left === 1 ? 'row' : 'rows'} of money in ${v.left === 1 ? 'is' : 'are'} left out: ${view.may.income ? `income on an account not in ${currencyName(view.main ?? '', true)} needs its amount in ${currencyName(view.main ?? '', true)}, so add ${v.left === 1 ? 'it' : 'them'} by hand` : "your role can't record income"}.</p></div>` : nothing}
         ${v.unknown ? html`<p class="help">${v.unknown} ${v.unknown === 1 ? "line isn't an entry" : "lines aren't entries"} (no date or amount, or another account), so ${v.unknown === 1 ? "it's" : "they're"} left out.</p>` : nothing}
         <div class="group"><label class="field"><span>Tag every row with</span><input placeholder="Tags, split at ; or ," .value=${v.allTags ?? ''} @input=${(
           ev: Event
@@ -594,7 +678,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     }
     const toggle = (id: string) => () => {
       v.chosen = v.chosen.includes(id)
-        ? v.chosen.filter((x: string) => x !== id)
+        ? v.chosen.filter(x => x !== id)
         : [...v.chosen, id];
       v.notice = '';
       app.requestUpdate();
@@ -634,7 +718,7 @@ function stopped(app: App): void {
 // The Log's notice for an import still to send from this device, and its row's words (2a, 3b, 12a, 15a).
 export function importNotice(
   app: App,
-  imports: Json[]
+  imports: readonly ImportRec[]
 ): TemplateResult | typeof nothing {
   const waiting = imports.filter(i => i.queued > 0);
   if (!waiting.length) return nothing;
@@ -649,10 +733,10 @@ export function importNotice(
     <button class="link" ?disabled=${app.busy || !app.online} @click=${() => app.run(() => call('drain', app.current))}>Resume</button></div>`;
 }
 
-export const importing = (imp: Json | undefined): boolean =>
+export const importing = (imp: ImportRec | undefined): boolean =>
   !!imp && imp.undone === null && imp.queued + imp.unsent > 0;
 
-export function importTitle(r: Json, imp: Json | undefined): string {
+export function importTitle(r: ImportRow, imp: ImportRec | undefined): string {
   const into = readers.listOf(r.accountNames, readers.str).join(' and ');
   if (r.action === 'update') return `Undid an import into ${into}`;
   const n = readers.num(r.fields.rows).toLocaleString('en-IN');
@@ -668,12 +752,10 @@ export async function undoSheet(
   importId: string,
   rows: number
 ): Promise<void> {
-  const u = (await call('undoView', app.current, importId).catch(
-    () => null
-  )) as Json | null;
+  const u = await call('undoView', app.current, importId).catch(() => null);
   if (!u) return;
-  const gone = readers.listOf(u.gone, readers.str).length;
-  const stay = u.stay as Json[];
+  const gone = u.gone.length;
+  const stay = u.stay;
   app.error = '';
   app.openSheet(
     () => html`<h2 class="title small">Undo this import?</h2>
@@ -681,8 +763,8 @@ export async function undoSheet(
     ${
       stay.length
         ? html`<div class="list">${stay.map(
-            e => html`<div class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">${e.note || 'No note'}</span><br>
-      <span class="meta">${e.why === 'joined' ? 'Joined with an entry recorded before' : `Changed by ${e.changedBy === app.me?.userId?.replaceAll('-', '') ? 'you' : (e.changedByName ?? 'a member')}`}</span></span><span class="amt">${formatAmount(e.amount, e.currency, e.minor)}</span></div>`
+            e => html`<div class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">${optStr(e.note, 'note') || 'No note'}</span><br>
+      <span class="meta">${e.why === 'joined' ? 'Joined with an entry recorded before' : `Changed by ${e.changedBy === app.me?.userId?.replaceAll('-', '') ? 'you' : (e.changedByName ?? 'a member')}`}</span></span><span class="amt">${formatAmount(readers.num(e.amount, 'amount'), readers.str(e.currency, 'currency'), readers.num(e.minor, 'minor'))}</span></div>`
           )}</div>`
         : nothing
     }
@@ -700,32 +782,39 @@ export async function undoSheet(
 // Imported spends still without a budget head (14a): one list, chips for the recent heads.
 export async function headlessSheet(app: App): Promise<void> {
   // Loaded once; a row given its head leaves the list here, with no reload (review C.4.7).
-  const [h, view] = await Promise.all([
+  const [waiting, view] = await Promise.all([
     call('headless', app.current),
     call('importView', app.current),
-  ]).catch(() => [null, null]);
-  if (!h) return;
+  ]).catch((): [null, null] => [null, null]);
+  if (!waiting || !view) return;
   const d = {
-    rows: h.rows as Json[],
-    recent: readers.listOf(h.recent, readers.str),
-    heads: view.heads as Json[],
+    rows: waiting.rows,
+    recent: waiting.recent,
+    heads: view.heads,
   };
-  let offer: {head: Json; rows: Json[]; note: string} | null = null; // the same head for the other rows with this note
+  type HeadlessRow = (typeof d.rows)[number];
+  let offer: {
+    head: (typeof d.heads)[number];
+    rows: HeadlessRow[];
+    note: string;
+  } | null = null; // the same head for the other rows with this note
   const given = (ids: string[], head: string) => {
     d.rows = d.rows.filter(r => !ids.includes(r.id));
     d.recent = [head, ...d.recent.filter(x => x !== head)].slice(0, 6);
     if (!d.rows.length) app.closeSheet();
   };
-  const give = (e: Json, head: string) =>
+  const give = (e: HeadlessRow, head: string) =>
     app.run(async () => {
       await call('giveHead', app.current, [e.id], head);
       given([e.id], head);
-      const same = e.note
-        ? d.rows.filter(r => r.note === e.note && r.currency === e.currency)
+      const note = optStr(e.note, 'note');
+      const same = note
+        ? d.rows.filter(r => r.note === note && r.currency === e.currency)
         : [];
-      offer = same.length
-        ? {head: d.heads.find(x => x.id === head)!, rows: same, note: e.note}
-        : null;
+      offer =
+        same.length && note
+          ? {head: d.heads.find(x => x.id === head)!, rows: same, note}
+          : null;
     });
   const giveAll = () =>
     app.run(async () => {
@@ -752,12 +841,12 @@ export async function headlessSheet(app: App): Promise<void> {
       <button class="link" ?disabled=${app.busy} @click=${giveAll}>Give ${offer.rows.length === 1 ? 'it' : 'them'} ${offer.head.name} too</button></div>`
         : nothing
     }
-    <div class="list">${d!.rows.map(e => {
-      const heads = d!.heads.filter(h => h.currency === e.currency);
-      const recent = d!.recent
+    <div class="list">${d.rows.map(e => {
+      const heads = d.heads.filter(h => h.currency === e.currency);
+      const recent = d.recent
         .map(id => heads.find(h => h.id === id))
-        .filter(Boolean) as Json[];
-      return html`<div class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">${e.note || 'No note'}</span><br><span class="meta">${isoDay(e.date)}. From ${e.accountName}</span></span><span class="amt">${formatAmount(e.amount, e.currency, e.minor)}</span></div>
+        .filter(h => h !== undefined);
+      return html`<div class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">${optStr(e.note, 'note') || 'No note'}</span><br><span class="meta">${isoDay(readers.str(e.date, 'date'))}. From ${e.accountName}</span></span><span class="amt">${formatAmount(readers.num(e.amount, 'amount'), readers.str(e.currency, 'currency'), readers.num(e.minor, 'minor'))}</span></div>
         <div class="chips">${recent.map(h => html`<button type="button" class="chip" ?disabled=${app.busy || !app.online} @click=${() => give(e, h.id)}>${h.name}</button>`)}
           <select class="chip" aria-label="More heads" @change=${(
             ev: Event

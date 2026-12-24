@@ -5,9 +5,11 @@ import type {Engine, EngineEvent, Status} from './engine.ts';
 
 /** The engine's public methods, by name: what a page may call. */
 type Methods = {
-  [K in keyof Engine as Engine[K] extends (...args: never[]) => unknown
-    ? K
-    : never]: Engine[K];
+  [
+    K in keyof Engine as Engine[K] extends (...args: never[]) => unknown
+      ? K
+      : never
+  ]: Engine[K];
 };
 
 /** Each call's arguments and answer: an engine method's, or the worker's own. */
@@ -20,11 +22,25 @@ type Calls = {
   visible: {args: [visible: boolean]; result: void};
 };
 
+/** What a call answers, once it settles: for example `Result<'accounts'>`. */
+export type Result<K extends keyof Calls> = Calls[K]['result'];
+
+/** A message from the worker: a call's answer, an engine event, or both. */
+type WorkerMessage = {
+  id?: string;
+  result?: unknown;
+  error?: {message: string; code?: string};
+  event?: EngineEvent;
+};
+
+/** A call that waits for its answer, which the worker gives in the call's own result type. */
+type Waiting = {
+  resolve(v: unknown): void;
+  reject(e: Error): void;
+};
+
 let worker = start();
-const waiting = new Map<
-  string,
-  {resolve: (v: any) => void; reject: (e: Error) => void}
->();
+const waiting = new Map<string, Waiting>();
 const listeners = new Set<(e: EngineEvent) => void>();
 
 export class EngineError extends Error {
@@ -37,27 +53,28 @@ export class EngineError extends Error {
 
 function start(): Worker {
   const w = new Worker('/assets/worker.js', {type: 'module'});
-  w.onmessage = ({data}) => {
+  w.addEventListener('message', ({data}: MessageEvent<WorkerMessage>) => {
     if (data.event) for (const l of listeners) l(data.event);
-    const c = data.id && waiting.get(data.id);
+    if (!data.id) return;
+    const c = waiting.get(data.id);
     if (!c) return;
     waiting.delete(data.id);
     if (data.error)
       c.reject(new EngineError(data.error.message, data.error.code));
     else c.resolve(data.result);
-  };
+  });
   return w;
 }
 
 export const ironbank = {
-  call<K extends keyof Calls>(
+  call: <K extends keyof Calls>(
     method: K,
     ...args: Calls[K]['args']
-  ): Promise<Calls[K]['result']> {
+  ): Promise<Calls[K]['result']> => {
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
       waiting.set(id, {resolve, reject});
-      worker.postMessage({id, method, args});
+      worker.postMessage({id, method, args}, []);
     });
   },
   on(listener: (e: EngineEvent) => void): () => void {

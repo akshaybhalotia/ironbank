@@ -2,7 +2,8 @@
 // entries, renamed or removed on those you may change (9b). Worked out on the device; nothing is stored but saved views.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
-import {call, error, type Json, loadKeyed} from '../util.ts';
+import type {Result} from '../../ironbank.ts';
+import {call, error, loadKeyed, screenState} from '../util.ts';
 import {isoDay, localDay, monthOf} from '../words.ts';
 import {currencySymbol, formatAmount, minorUnits} from '../../money.ts';
 import {BUDGET_FIGURES, COLS, FIGURES, ROWS} from '../../analytics.ts';
@@ -14,22 +15,41 @@ import {entrySheet, may} from './entries.ts';
 import {spendSheet} from './budget.ts';
 import * as readers from '../../check.ts';
 
+/** A pivot, as the engine works it out. */
+type Pivot = Result<'pivot'>;
+/** One currency's table in a pivot. */
+type Table = Pivot['tables'][number];
+/** A tag with its entries. */
+type TagEntries = Result<'tagEntries'>;
+/** An entry with a tag. */
+type TagEntry = TagEntries['entries'][number];
+
+/** What the pivot and tag screens keep while their path is open. */
+type State = {
+  key?: string;
+  pivot?: Pivot;
+  tags?: Result<'tags'>;
+  tagged?: TagEntries;
+};
+const state = screenState<State>(() => ({}));
+const optStr = readers.opt(readers.str);
+
 const params = () => new URLSearchParams(location.search);
 const backTo = (href: string, label: string) =>
   html`<a class="back" href=${href}><ib-icon name="back"></ib-icon>${label}</a>`;
 
-function loadPivot(app: App): Json | undefined {
-  const v = app.view;
+function loadPivot(app: App): Pivot | undefined {
+  const v = state(app);
   loadKeyed(
     app,
     v,
     location.search,
     () => call('pivot', app.current, Object.fromEntries(params()), localDay()),
-    (x: Json) => {
-      v.data = x;
+    x => {
+      v.pivot = x;
     }
   );
-  return v.data;
+  return v.pivot;
 }
 
 const colLabel = (k: string, by: string) =>
@@ -48,13 +68,13 @@ export function pivot(app: App): TemplateResult {
   const sel = (
     k: string,
     label: string,
-    list: [string, string][],
+    list: Array<[string, string]>,
     val: string
   ) => html`<label class="field"><span>${label}</span><select @change=${(e: Event) => setParam(app, k, readers.elementOf(e.target, HTMLSelectElement).value || null)}>
     ${list.map(([key, l]) => html`<option value=${key} ?selected=${key === val}>${l}</option>`)}</select></label>`;
-  const o = p.options as Json;
+  const o = p.options;
   const fig = FIGURES.find(([k]) => k === p.fig)![1];
-  const fmt = (n: number | null, t: Json) =>
+  const fmt = (n: number | null, t: Table) =>
     n === null
       ? ''
       : p.fig === 'count'
@@ -62,38 +82,37 @@ export function pivot(app: App): TemplateResult {
         : p.fig === 'over'
           ? html`<span class="amt ${n < 0 ? 'over' : ''}">${formatAmount(Math.abs(n), t.currency, t.minor)} ${n < 0 ? 'over' : 'under'}</span>`
           : formatAmount(n, t.currency, t.minor);
-  const cols = readers.listOf(p.cols_, readers.str);
-  const num = (n: number | null, t: Json) =>
+  const cols = p['cols_'];
+  const num = (n: number | null, t: Table) =>
     n === null ? null : p.fig === 'count' ? n : decimal(n, t.minor);
   const many = cols.length > 1;
   const table = (
-    t: Json
-  ) => html`${(p.tables as Json[]).length > 1 ? html`<p class="sub-h">In ${t.currency}</p>` : nothing}
+    t: Table
+  ) => html`${p.tables.length > 1 ? html`<p class="sub-h">In ${t.currency}</p>` : nothing}
     <div class="numbers wide" tabindex="0" role="region" aria-label="${fig}, by ${ROWS.find(([k]) => k === p.rows)![1].toLowerCase()}"><table>
     <thead><tr><th scope="col">${ROWS.find(([k]) => k === p.rows)![1]}</th>${many ? cols.map(c => html`<th scope="col">${colLabel(c, p.cols)}</th>`) : nothing}<th scope="col">${many ? 'All' : fig}</th></tr></thead>
-    <tbody>${(t.rows as Json[]).map(r => html`<tr><th scope="row">${r.colour ? html`<i class="dot g-${r.colour}"></i>` : nothing}${r.label}</th>${many ? r.cells.map((n: number | null) => html`<td>${fmt(n, t)}</td>`) : nothing}<td>${fmt(r.total, t)}</td></tr>`)}</tbody>
-    <tfoot><tr><th scope="row">All</th>${many ? t.foot.cells.map((n: number | null) => html`<td>${fmt(n, t)}</td>`) : nothing}<td>${fmt(t.foot.total, t)}</td></tr></tfoot></table></div>`;
+    <tbody>${t.rows.map(r => html`<tr><th scope="row">${r.colour ? html`<i class="dot g-${r.colour}"></i>` : nothing}${r.label}</th>${many ? r.cells.map(n => html`<td>${fmt(n, t)}</td>`) : nothing}<td>${fmt(r.total, t)}</td></tr>`)}</tbody>
+    <tfoot><tr><th scope="row">All</th>${many ? t.foot.cells.map(n => html`<td>${fmt(n, t)}</td>`) : nothing}<td>${fmt(t.foot.total, t)}</td></tr></tfoot></table></div>`;
   const twice =
     p.rows === 'tag' ||
     ((p.rows === 'account' || p.rows === 'whose') &&
       (p.fig === 'moved' || p.fig === 'count'));
-  return html`${back}<h1 class="title">Pivot</h1><p class="lede">${fig}, ${rangeWords(p)}${p.in === 'main' ? `, in ${currencySymbol(p.main)}, added up` : ''}</p>
+  return html`${back}<h1 class="title">Pivot</h1><p class="lede">${fig}, ${rangeWords(p)}${p.in === 'main' ? `, in ${currencySymbol(p.main ?? '')}, added up` : ''}</p>
     <div class="group">${sel('rows', 'Rows', ROWS, p.rows)}${sel('cols', 'Columns', COLS, p.cols)}${sel('fig', 'Figure', FIGURES, p.fig)}</div>
     ${rangeChips(app, p)}
     ${
       p.main &&
       p.fig !== 'count' &&
-      (p.in === 'main' ||
-        readers.listOf(p.currencies, readers.str).some(c => c !== p.main))
+      (p.in === 'main' || p.currencies.some(c => c !== p.main))
         ? html`<div class="chips" role="radiogroup" aria-label="Currency"><label><input type="radio" name="cur" .checked=${p.in !== 'main'} @change=${() => setParam(app, 'in', null)}><span>By currency</span></label>
       <label><input type="radio" name="cur" .checked=${p.in === 'main'} @change=${() => setParam(app, 'in', 'main')}><span>In ${currencySymbol(p.main)}, added up</span></label></div>`
         : nothing
     }
     <details class="filters" ?open=${['group', 'head', 'account', 'tag'].some(k => params().get(k))}><summary>Filters</summary><div class="group">
-      ${sel('group', 'Group', [['', 'Every group'], ...(o.groups as Json[]).map((g): [string, string] => [g.id, g.name])], params().get('group') ?? '')}
-      ${sel('head', 'Budget head', [['', 'Every budget head'], ...(o.heads as Json[]).map((h): [string, string] => [h.id, h.name])], params().get('head') ?? '')}
-      ${sel('account', 'Account', [['', 'Every account'], ...(o.accounts as Json[]).map((a): [string, string] => [a.id, a.name])], params().get('account') ?? '')}
-      ${readers.listOf(o.tags, readers.str).length ? sel('tag', 'Tag', [['', 'Any tag'], ...readers.listOf(o.tags, readers.str).map((t): [string, string] => [t, `#${t}`])], params().get('tag') ?? '') : nothing}</div></details>
+      ${sel('group', 'Group', [['', 'Every group'], ...o.groups.map((g): [string, string] => [g.id, g.name])], params().get('group') ?? '')}
+      ${sel('head', 'Budget head', [['', 'Every budget head'], ...o.heads.map((h): [string, string] => [h.id, h.name])], params().get('head') ?? '')}
+      ${sel('account', 'Account', [['', 'Every account'], ...o.accounts.map((a): [string, string] => [a.id, a.name])], params().get('account') ?? '')}
+      ${o.tags.length ? sel('tag', 'Tag', [['', 'Any tag'], ...o.tags.map((t): [string, string] => [t, `#${t}`])], params().get('tag') ?? '') : nothing}</div></details>
     ${viewBar(app, {
       name: 'Pivot',
       csv: (): Numbers => ({
@@ -103,10 +122,10 @@ export function pivot(app: App): TemplateResult {
           many ? 'All' : fig,
           'Currency',
         ],
-        rows: (p.tables as Json[]).flatMap(t =>
-          [...(t.rows as Json[]), {label: 'All', ...t.foot}].map(r => [
+        rows: p.tables.flatMap(t =>
+          [...t.rows, {label: 'All', ...t.foot}].map(r => [
             r.label,
-            ...(many ? r.cells : []).map((n: number | null) => num(n, t)),
+            ...(many ? r.cells : []).map(n => num(n, t)),
             num(r.total, t),
             p.fig === 'count' ? '' : t.currency,
           ])
@@ -114,28 +133,28 @@ export function pivot(app: App): TemplateResult {
       }),
     })}
     ${p.blank ? html`<p class="help">${fig} belongs to budget heads: pick rows by group or budget head to see it.</p>` : nothing}
-    ${!(p.tables as Json[]).length && !p.blank ? html`<p class="help">Nothing to count in ${rangeWords(p)}.</p>` : nothing}
-    ${(p.tables as Json[]).map(table)}
-    ${twice && (p.tables as Json[]).length ? html`<p class="help">${p.rows === 'tag' ? 'An entry with two tags counts under each' : 'A transfer counts under both its accounts'}; the totals count it once.</p>` : nothing}
+    ${!p.tables.length && !p.blank ? html`<p class="help">Nothing to count in ${rangeWords(p)}.</p>` : nothing}
+    ${p.tables.map(table)}
+    ${twice && p.tables.length ? html`<p class="help">${p.rows === 'tag' ? 'An entry with two tags counts under each' : 'A transfer counts under both its accounts'}; the totals count it once.</p>` : nothing}
     ${BUDGET_FIGURES.includes(p.fig) && ['account', 'tag'].some(k => params().get(k)) ? html`<p class="help">${fig} isn't filtered by account or tag: it's the budget head's.</p>` : nothing}
-    ${p.missing ? html`<p class="help">${p.missing === 1 ? '1 entry or month has' : `${p.missing} entries or months have`} no ${currencySymbol(p.main)} amount, so ${p.missing === 1 ? "it's" : "they're"} left out.</p>` : nothing}
+    ${p.missing ? html`<p class="help">${p.missing === 1 ? '1 entry or month has' : `${p.missing} entries or months have`} no ${currencySymbol(p.main ?? '')} amount, so ${p.missing === 1 ? "it's" : "they're"} left out.</p>` : nothing}
     ${error(app.error)}`;
 }
 
 // --- tags ----------------------------------------------------------------------------------------------------------
 
 export function tagList(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   loadKeyed(
     app,
     v,
     app.current,
     () => call('tags', app.current),
-    (x: Json[]) => {
+    x => {
       v.tags = x;
     }
   );
-  const list = v.tags as Json[] | undefined;
+  const list = v.tags;
   return html`${backTo('/analytics', 'Analytics')}<h1 class="title">Tags</h1><p class="lede">On spends, refunds, transfers and income</p>
     ${
       !list
@@ -151,22 +170,22 @@ export function tagList(app: App): TemplateResult {
 }
 
 export function tagPage(app: App): TemplateResult {
-  const v = app.view;
+  const v = state(app);
   const tag = decodeURIComponent(app.path.split('/')[3] ?? '');
   loadKeyed(
     app,
     v,
     `${app.current}:${tag}`,
     () => call('tagEntries', app.current, tag),
-    (x: Json) => {
-      v.data = x;
+    x => {
+      v.tagged = x;
     }
   );
   const back = backTo('/analytics/tags', 'Tags');
-  const t = v.data as Json | undefined;
+  const t = v.tagged;
   if (!t || t.tag !== tag) return html`${back}${error(app.error)}`;
-  const entries = t.entries as Json[];
-  const open = (e: Json) =>
+  const entries = t.entries;
+  const open = (e: TagEntry) =>
     may(app, e.type, 'update')
       ? () =>
           void (e.type === 'spend' || e.type === 'refund'
@@ -175,15 +194,12 @@ export function tagPage(app: App): TemplateResult {
               ? entrySheet(app, e.type, e)
               : undefined)
       : null;
-  const what = (e: Json) =>
-    e.type === 'transfer'
-      ? `${e.fromName ?? 'An account'} to ${e.toName ?? 'an account'}`
-      : (e.headName ?? e.accountName ?? '');
-  const row = (e: Json) => {
+  const row = (e: TagEntry) => {
     const icon =
       e.type === 'transfer' ? 'swap' : e.type === 'spend' ? 'cart' : 'in';
-    const inner = html`<span class="ico neutral"><ib-icon name=${icon}></ib-icon></span><span><span class="what">${e.note || what(e)}</span><span class="meta">${isoDay(e.date)}. ${e.type === 'income' ? 'Income' : e.type === 'transfer' ? 'Transfer' : e.type === 'refund' ? 'Refund' : 'Spend'}${e.note ? `, ${what(e)}` : ''}</span></span>
-      <span class="amt">${e.currency ? formatAmount(e.amount, e.currency, minorUnits(e.currency)) : ''}</span>`;
+    const note = optStr(e.note, 'note');
+    const inner = html`<span class="ico neutral"><ib-icon name=${icon}></ib-icon></span><span><span class="what">${note || entryWhat(e)}</span><span class="meta">${isoDay(readers.str(e.date, 'date'))}. ${e.type === 'income' ? 'Income' : e.type === 'transfer' ? 'Transfer' : e.type === 'refund' ? 'Refund' : 'Spend'}${note ? `, ${entryWhat(e)}` : ''}</span></span>
+      <span class="amt">${e.currency ? formatAmount(readers.num(e.amount, 'amount'), e.currency, minorUnits(e.currency)) : ''}</span>`;
     const go = open(e);
     return go
       ? html`<button class="item" @click=${go}>${inner}</button>`
@@ -201,16 +217,30 @@ export function tagPage(app: App): TemplateResult {
     ${error(app.error)}`;
 }
 
+/**
+ * What an entry with a tag is about: a transfer's two accounts, or its head or account.
+ *
+ * @param e - The entry.
+ * @returns It, in words.
+ */
+const entryWhat = (e: TagEntry) =>
+  e.type === 'transfer'
+    ? `${e.fromName ?? 'An account'} to ${e.toName ?? 'an account'}`
+    : (e.headName ?? e.accountName ?? '');
+
 const doneWords = (r: {changed: number; left: number}, what: string) =>
   `${what} on ${r.changed === 1 ? '1 entry' : `${r.changed} entries`}.${r.left ? ` ${r.left === 1 ? "1 you can't change keeps" : `${r.left} you can't change keep`} it.` : ''}`;
 
-function renameSheet(app: App, t: Json): void {
-  const v = {to: readers.str(t.tag), done: ''};
+function renameSheet(app: App, t: TagEntries): void {
+  const v = {to: t.tag, done: ''};
   const save = () =>
     app.run(async () => {
       const to = normTag(v.to);
       if (!to) throw new Error('Type a tag: letters, numbers and hyphens');
-      if (to === t.tag) return app.closeSheet();
+      if (to === t.tag) {
+        app.closeSheet();
+        return;
+      }
       const r = await call('retag', app.current, t.tag, to);
       v.done = doneWords(r, `Renamed #${t.tag} to #${to}`);
       app.generation++;
@@ -236,7 +266,7 @@ function renameSheet(app: App, t: Json): void {
   );
 }
 
-function removeSheet(app: App, t: Json): void {
+function removeSheet(app: App, t: TagEntries): void {
   const remove = () =>
     app.run(async () => {
       const r = await call('retag', app.current, t.tag, null);
