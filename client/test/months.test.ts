@@ -1,6 +1,6 @@
 // A workspace's months: short months, February in leap years, and the year's end.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {
   dayOf,
   headMonths,

@@ -1,7 +1,7 @@
 // What the screens say and check, in Node: wording, usernames, the recovery-code check, roles, devices, notifications,
 // a budget head's month, and Books' reconcile line.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import * as w from '../src/ui/words.ts';
 
 const NOW = Date.UTC(2026, 11, 8, 12);

@@ -1,6 +1,6 @@
 // Stickers, worked out from a head's months (headMonths) and a loan's changes.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {headMonths, type Flow, type HeadDef} from '../src/months.ts';
 import {
   cameInUnder,

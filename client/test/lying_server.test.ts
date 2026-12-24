@@ -1,7 +1,7 @@
 // A server that lies (protocol.md, "Detecting tampering by the server"): the real server's answers, rewritten on the
 // way to the device. Each test is one row of that table, or another lie devices must catch. Needs bin/e2e.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {
   Device,
   PASSWORD,

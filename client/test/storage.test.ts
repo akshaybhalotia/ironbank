@@ -1,6 +1,6 @@
 // The device's SQLite schemas, in Node with in-memory databases.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {openStorage, WORKSPACE_SCHEMA} from '../src/storage.ts';
 import {Workspace} from '../src/workspace.ts';
 import * as wire from '../src/wire.ts';

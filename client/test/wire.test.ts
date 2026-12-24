@@ -1,6 +1,6 @@
 // spec/vectors/wire-v1.json: the client must produce exactly the server's bytes.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import * as w from '../src/wire.ts';
 import * as readers from '../src/check.ts';

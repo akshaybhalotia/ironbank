@@ -1,4 +1,4 @@
-// node:assert/strict, as the client's tests use it.
+// node:assert's strict assert, as the client's tests import it.
 export class AssertionError extends Error {
   actual: unknown;
   expected: unknown;
@@ -257,4 +257,4 @@ const assert = Object.assign(
   }
 );
 (assert as any).strict = assert;
-export default assert;
+export {assert as strict};

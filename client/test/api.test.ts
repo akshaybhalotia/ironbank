@@ -1,6 +1,6 @@
 // The server's CSRF token: until one arrives, requests go one at a time, so they can't each set a different cookie.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {Api} from '../src/api.ts';
 
 test("requests made together before there's a token go one at a time, and the first token is used", async () => {
