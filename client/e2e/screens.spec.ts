@@ -2143,7 +2143,8 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
   const page = await context.newPage();
   await page.goto("/");
   await page.getByRole("link", { name: "Create an account" }).click();
-  await signUp(page, `palette-${browserName}-${Date.now() % 1e7}`);
+  // Letters, not digits: the Log's search matches the author's name, and a username with "340" in it matched every row.
+  await signUp(page, `palette-${browserName}-${String(Date.now() % 1e7).replace(/\d/g, (d) => "abcdefghij"[Number(d)])}`);
   const dialog = page.locator("dialog");
   await page.goto("/books");
   await page.getByRole("button", { name: "Add an account" }).click();
