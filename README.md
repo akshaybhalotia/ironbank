@@ -220,6 +220,7 @@ The build order:
 4. Recurring entries, history, debts and reminders.
 5. Budget models.
 6. Views, analysis, exports and the SQL console.
+7. Snapshots: a new device starts from a saved copy instead of replaying every change.
 
 What comes after v1 is in [`todo.md`](./todo.md). See also the [open issues](https://github.com/akshaybhalotia/ironbank/issues).
 

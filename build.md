@@ -207,7 +207,7 @@ These are protocol changes, so they're also written into `protocol.md`.
 
 ### Left for later steps
 
-- **Snapshots:** the format is written down, and uploading and downloading come later. Until then a new device replays the whole log.
+- **Snapshots:** the format is written down, and uploading and downloading come later. Until then a new device replays the whole log. (Built in step 7.)
 - **In 1c-2:**
   - the service worker (push, app updates, long-lived caching);
   - the screens behind `/join`, `/pair` and `/reset-signin`.
@@ -1763,3 +1763,43 @@ Choices made while building, for review:
 - **The screens' JSON comparisons stay** (a view's variables, a loan's schedule, an import's names): their values aren't all wire values, such as a decimal rate, so `wire.same` can't encode them.
 - **Backups' "due" now needs something to back up,** as the reminder did; an empty workspace isn't due.
 - **New words**, for the 12 types, 8 settings and 16 codes that had none: for example, "Its recurring entry was gone by then" and "It didn't match its recurring entry".
+
+## Step 7: snapshots
+
+A new device, and a viewer's device on every open, starts from a saved copy of the workspace instead of replaying every change. Asked in two rounds on 2026-12-23, and PR 1's checklist on 2026-12-24. Two pull requests: making, checking and using them; then Backups' section and Check this workspace.
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| When | Each earner's or spender's device, once a week (1c, 12b) and at once after a key rotation (11b), at the end of a sync that worked, in the background (Q2a) |
+| What | The whole workspace file, every epoch's key included (3a) |
+| Who starts from one | A new device, and a viewer's on every open, when the latest saves 500 changes or more (4a) |
+| Checking | Against the control entries alone, then the signature, the hash and the file's own control entries (5a); the server's addition is a filter on the log read, `?kind=control` (Q1a) |
+| Too big | Over 200 MB: not uploaded, noted in Status, tried again in 7 days (Q3a) |
+| A wrong one | The log is replayed, Status says which and why, and every earner is alerted at once (Q4b) |
+| Checking a workspace | "Check this workspace" in Backups, and earners' devices once a month; a difference alerts every earner (6b, 13b): PR 2 |
+| Timing | The first sync from a snapshot is timed under 15 s; the full replay is printed, without a limit (8a, Q5a) |
+| Versions | No content rules change; protocol.md's Snapshots section says when, who and how (Q6a) |
+| Screens | "Downloading a saved copy" on a new device (PR 1); Backups' Saved copy section, checking, a difference, every earner told, and the Reminders switch (PR 2). Drawn on 2026-12-23 and agreed as drawn |
+
+### PR 1: making, checking and using snapshots (as built)
+
+- **Server:** `GET …/log?kind=control` gives the control entries alone, with the same paging and the caller's keys; the latest snapshot's details add `made_at`, when the server received it.
+- **`client/src/snapshot.ts`:** sealing (secretstream, 64 KiB pieces, the first naming the workspace, `seq` and epoch), signing, and the checks: the control entries and the state at `seq`; the maker (a current device, its member active and able to write, its epoch one the log has); the hash and signature over the bytes as they came; and the opened file (its `seq`, control entries and keys).
+- **Making:** after each sync that worked, a writing member's device past 500 changes makes one in the background, one at a time, if its last is 7 days old or the epoch has changed. The device's table records when and under which epoch; a device that started from a snapshot counts it as its last, so it doesn't upload one straight away.
+- **Using:** a copy that's empty (`appliedSeq` 0) asks for the latest, unless the account's list says the log is under 500. It's checked, downloaded with progress, checked again, opened in memory and checked once more, then kept: in the private file system for a saved copy, in memory for a viewer's. The log is applied from its `seq` on.
+- **Falling back:** a fault is noted in the device's `snapshot_notes`, shown in the workspace's Status details, and alerted to every other earner after the replay, when the device knows who they are; tried again until it goes, once per snapshot.
+- **Screens:** the notice "Downloading a saved copy of Home: 3.2 of 8.4 MB" while it comes; the earners' notification "Home's saved copy didn't check out", which opens Backups; the Status lines.
+- **Tests:** unit (sealing, a changed piece, a cut, an addition, other details; the maker as a viewer, a revoked device, a member who left, an unknown epoch; the wrong signer and a changed file; the file's `seq`, control entries and keys); engine (made past 500 and used by a new device, which catches up and doesn't upload; a viewer's open, and not when away since before it; a changed piece and changed control entries from a member's device, replayed, in Status, the other earner alerted once and the alert opened; after a rotation, under the new key; "verify this workspace" never uses one); the timing test; a browser test for the download line.
+- **Timing:** at one CPU, 3,000 entries: 0.1 s from a snapshot, 3.0 s replaying the log.
+
+Choices made while building, for review:
+
+- **None is made before the log holds 500 changes,** since none smaller would be used (4a). A fresh device then makes its first at once, and weekly after.
+- **A viewer's device last opened before the snapshot's `seq` replays the log,** so its notifications still count what happened while it was away.
+- **The earners' alert goes to every earner but the finder,** whose device notes it in Status; it names the maker's device by its member only (“Partner”'s device), as alerts quote names.
+- **The worker's text for a sealed alert with no tab open** is now general ("There's news from one of your workspaces"), since a snapshot alert, like your own reminders, isn't a payment.
+- **A new device's own refused changes from before the snapshot** aren't listed under "Changes that didn't count"; they were listed on the devices that made them.
+- **The "Saved copy checks" switch** (drawn for PR 2) isn't built: another member's device can't read your Reminders settings, so it can't hold back an alert it sends you. PR 2 asks how to keep it.
+
