@@ -25,13 +25,37 @@ dev = [
 ]
 
 [tool.ruff]
-line-length = 130
+# PEP 8 as Django's coding style sets it: 88 for code, 79 for comments and docstrings.
+line-length = 88
 target-version = "py315"
 extend-exclude = ["*/migrations/*"]
 
 [tool.ruff.lint]
-# pycodestyle, pyflakes, imports, bugbear, upgrades, and the Bandit security rules
-select = ["E", "W", "F", "I", "B", "UP", "S"]
+select = [
+    "E", "W",  # pycodestyle (PEP 8)
+    "F",       # pyflakes
+    "I",       # isort, as Django's guide asks
+    "B",       # bugbear
+    "UP",      # pyupgrade
+    "S",       # Bandit security rules
+    "SIM",     # simplify
+    "C4",      # comprehensions
+    "PIE",     # misc. lints
+    "RET",     # return statements
+    "PERF",    # performance
+    "DTZ",     # naive datetimes
+    "DJ",      # Django
+    "RUF",     # Ruff's own rules
+    "ERA",     # commented-out code
+    "BLE",     # blind except
+    "PTH",     # pathlib over os.path
+]
+
+[tool.ruff.lint.pycodestyle]
+max-doc-length = 79
+
+[tool.ruff.lint.isort]
+known-first-party = ["ironbank"]
 
 [tool.ruff.lint.per-file-ignores]
 # Tests and test helpers use assert, fixed example secrets and subprocesses by design.
