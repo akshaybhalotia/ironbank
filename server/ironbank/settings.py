@@ -84,12 +84,21 @@ WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/.+-[A-Z0-9]{8}\.\w+$"
 WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
 STATIC_URL = "/static/"  # unused (the app is served from WHITENOISE_ROOT), but whitenoise needs it set
 
-# Everything comes from this server. WebAssembly (libsodium, SQLite) needs 'wasm-unsafe-eval'; nothing needs eval.
+# The list of published releases the app checks updates against, whose address the app's build names (README,
+# "Checking the app's updates"): the one place the page connects to besides this server.
+def release_list_origin(path: Path) -> str | None:
+    url = urlsplit(path.read_text().strip()) if path.is_file() else None
+    return f"{url.scheme}://{url.netloc}" if url and url.scheme == "https" and url.netloc else None
+
+
+RELEASE_LIST_ORIGIN = release_list_origin(CLIENT_DIR / "release-list.txt")
+
+# Everything else comes from this server. WebAssembly (libsodium, SQLite) needs 'wasm-unsafe-eval'; nothing needs eval.
 SECURE_CSP = {
     "default-src": [CSP.SELF],
     "script-src": [CSP.SELF, CSP.WASM_UNSAFE_EVAL],
     "worker-src": [CSP.SELF],
-    "connect-src": [CSP.SELF],
+    "connect-src": [CSP.SELF, *([RELEASE_LIST_ORIGIN] if RELEASE_LIST_ORIGIN else [])],
     "object-src": [CSP.NONE],
     "base-uri": [CSP.NONE],
     "form-action": [CSP.SELF],

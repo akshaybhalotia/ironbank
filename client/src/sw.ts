@@ -1,10 +1,15 @@
 // The service worker. It keeps the app's files on the device, so the app opens offline and loads fast; a new version
 // waits until someone taps Reload, then every tab reloads onto it; push notifications show built-in text for the
 // types it knows, and a general text for any other. It never touches /api/: data goes through the engine, encrypted.
+// Every file it hands the app is checked against this version's hashes first (README, "Checking the app's updates").
+import { sha256hex } from "./integrity.ts";
+
 declare const VERSION: string; // set by build.ts: a hash of every file
 declare const FILES: string[]; // set by build.ts: what to keep from the start (the password word lists load when used)
+declare const HASHES: Record<string, string>; // set by build.ts: each file's SHA-256; "/" is the page
+declare const STRICT: boolean; // set by build.ts: a file it has no hash for is refused (all but the test build)
 
-type Ev = { waitUntil(p: Promise<unknown>): void; respondWith(r: Promise<Response>): void; request: Request; data: any; notification: { close(): void } };
+type Ev = { waitUntil(p: Promise<unknown>): void; respondWith(r: Promise<Response>): void; request: Request; data: any; ports?: MessagePort[]; notification: { close(): void } };
 const sw = globalThis as unknown as {
   addEventListener(type: string, listener: (e: Ev) => void): void;
   skipWaiting(): Promise<void>;
@@ -14,10 +19,26 @@ const sw = globalThis as unknown as {
 };
 const CACHE = `ironbank-${VERSION}`;
 
-sw.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => c.addAll(["/", ...FILES]))));
+// A file from the server, handed on only if it's this version's: a changed one is refused, never run.
+async function checked(request: Request | string, path: string): Promise<Response> {
+  const res = await fetch(request);
+  const want = HASHES[path];
+  if (!res.ok || (!want && !STRICT)) return res;
+  const body = await res.arrayBuffer();
+  if (!want || (await sha256hex(body)) !== want) return new Response(`${path} isn't this version of ironbank's.`, { status: 502 });
+  return new Response(body, { status: res.status, statusText: res.statusText, headers: res.headers });
+}
+
+// A file that doesn't check out stops the install: that version never takes over.
+sw.addEventListener("install", (e) => e.waitUntil(caches.open(CACHE).then((c) => Promise.all(["/", ...FILES].map(async (f) => {
+  const res = await checked(f, f);
+  if (!res.ok) throw new Error(`${f}: ${res.status}`);
+  await c.put(f, res);
+})))));
 sw.addEventListener("activate", (e) => e.waitUntil(caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))));
 sw.addEventListener("message", (e) => {
   if (e.data === "update") void sw.skipWaiting(); // the page's Reload
+  if (e.data === "version") e.ports?.[0]?.postMessage(VERSION); // which version this is, for the page's check
 });
 
 sw.addEventListener("fetch", (e) => {
@@ -25,11 +46,11 @@ sw.addEventListener("fetch", (e) => {
   if (e.request.method !== "GET" || url.origin !== sw.location.origin || url.pathname.startsWith("/api/")) return;
   if (e.request.mode === "navigate") {
     if (url.pathname.startsWith("/gallery/")) return;
-    e.respondWith(caches.match("/").then((page) => page ?? fetch(e.request))); // every app path is the same page
+    e.respondWith(caches.match("/").then((page) => page ?? checked(e.request, "/"))); // every app path is the same page
     return;
   }
   if (!url.pathname.startsWith("/assets/")) return;
-  e.respondWith(caches.match(e.request).then((kept) => kept ?? fetch(e.request).then(async (res) => {
+  e.respondWith(caches.match(e.request).then((kept) => kept ?? checked(e.request, url.pathname).then(async (res) => {
     if (res.ok) await (await caches.open(CACHE)).put(e.request, res.clone()); // a file loaded on first use
     return res;
   })));

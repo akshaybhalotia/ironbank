@@ -8,7 +8,7 @@ from django.test import TestCase, override_settings
 from django.utils import timezone
 
 from accounts.models import Device, ServerVersion
-from ironbank import about, serve
+from ironbank import about, serve, settings, treehash
 from ironbank.testing import Member, post
 
 RELEASE = {
@@ -106,6 +106,27 @@ class StatusTests(TestCase):
             started = about.started()
         self.assertLess((timezone.now() - started).total_seconds(), 60)
         self.assertEqual(list(ServerVersion.objects.values_list("version", "first_started")), [("v1.4.0", started)])
+
+    def test_the_service_workers_hash_and_the_list_the_page_may_reach(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            self.assertIsNone(treehash.sw_sha256(root))
+            (root / "sw.js").write_text("one")
+            self.assertEqual(treehash.sw_sha256(root), "7692c3ad3540bb803c020b3aee66cd8887123234ea0c6e7143c0add73ff431ed")
+            with override_settings(CLIENT_DIR=root):
+                about.sw_sha256.cache_clear()
+                self.addCleanup(about.sw_sha256.cache_clear)
+                self.assertEqual(self.laptop.get("/api/v1/status").json()["sw_sha256"], treehash.sw_sha256(root))
+            listed = root / "release-list.txt"
+            self.assertIsNone(settings.release_list_origin(listed), "no file: nothing more allowed")
+            for text, origin in (
+                ("https://owner.github.io/ironbank/releases.json\n", "https://owner.github.io"),
+                ("", None),
+                ("http://plain.example/releases.json", None),
+                ("not a url", None),
+            ):
+                listed.write_text(text)
+                self.assertEqual(settings.release_list_origin(listed), origin)
 
     def test_the_app_files_hash_changes_with_any_file(self):
         with tempfile.TemporaryDirectory() as tmp:

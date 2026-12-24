@@ -194,11 +194,25 @@ function newHousehold(app: App): void {
   });
 }
 
+// A new version, checked against the published releases before Reload (README, "Checking the app's updates").
+function updateNotice(app: App): TemplateResult {
+  const c = app.updateCheck;
+  const reload = html`<button class="link" @click=${() => app.updateReady!.postMessage("update")}>Reload</button>`;
+  if (c?.state === "not-release") {
+    return html`<div class="notice"><i></i><p>This update isn't a published ironbank release. It may have been changed on the server.</p>
+      <button class="link" @click=${() => app.updateReady!.postMessage("update")}>Use it anyway</button><button class="link" @click=${() => { app.updateHidden = true; app.requestUpdate(); }}>Not now</button></div>`;
+  }
+  if (!c) return html`<div class="notice info"><i></i><p>A new version of ironbank is ready. Checking it…</p></div>`;
+  const line = c.state === "release" ? `ironbank ${c.version} is ready, a published release.`
+    : c.state === "unchecked" ? "A new version of ironbank is ready. Couldn't check it against the published releases." : "A new version of ironbank is ready.";
+  return html`<div class="notice info"><i></i><p>${line}</p>${reload}</div>`;
+}
+
 // Small notices at the top of a screen: one or two at a time, newest first.
 function notices(app: App): TemplateResult | typeof nothing {
   const out: TemplateResult[] = [];
   const w = app.workspace;
-  if (app.updateReady) out.push(html`<div class="notice info"><i></i><p>A new version of ironbank is ready.</p><button class="link" @click=${() => app.updateReady!.postMessage("update")}>Reload</button></div>`);
+  if (app.updateReady && !app.updateHidden) out.push(updateNotice(app));
   if (!app.online) out.push(html`<div class="notice info"><i></i><p>Offline. Showing what's saved on this ${deviceWord()}.</p></div>`);
   if (w?.snapshotNotice) out.push(html`<div class="notice"><i></i><p>${differedLine(wsName(w), w.snapshotNotice, deviceWord())}</p><a class="link" href="/settings/backups">Backups</a><button class="link" @click=${() => call("dismissSnapshotNotice", w.id)}>Dismiss</button></div>`);
   if (w?.download) out.push(html`<div class="notice info"><i></i><p>${downloadLine(wsName(w), w.download)}</p></div>`);
