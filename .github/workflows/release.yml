@@ -42,9 +42,15 @@ jobs:
       - uses: docker/setup-buildx-action@v4
       # The commit's own time, not the clock's: the same commit builds the same file.
       - id: when
-        run: echo "built=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
+        run: |
+          echo "built=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
+          echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
+      # As bin/reproduce builds it, so anyone can rebuild a release and get the same digest. The signed attestations
+      # replace BuildKit's own, which would wrap the image in an index of its own.
       - id: build
         uses: docker/build-push-action@v7
+        env:
+          SOURCE_DATE_EPOCH: ${{ steps.when.outputs.epoch }}
         with:
           context: .
           target: runtime
@@ -55,7 +61,9 @@ jobs:
             IRONBANK_BUILT=${{ steps.when.outputs.built }}
             IRONBANK_IMAGE=${{ env.IMAGE }}
             IRONBANK_REPO=${{ github.repository }}
-          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true
+          provenance: false
+          sbom: false
+          outputs: type=image,name=${{ env.IMAGE }},push-by-digest=true,name-canonical=true,push=true,rewrite-timestamp=true
       - name: Keep the digest
         run: |
           mkdir -p /tmp/digests
