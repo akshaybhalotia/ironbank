@@ -65,8 +65,9 @@ export const INVITE_DAYS = 7;
 const text =
   (max: number): FieldRule =>
   v =>
-    typeof v === 'string' && v.trim().length > 0 && [...v].length <= max;
-const note: FieldRule = v => typeof v === 'string' && [...v].length <= NOTE_MAX; // "" clears it
+    typeof v === 'string' && v.trim().length > 0 && Array.from(v).length <= max;
+const note: FieldRule = v =>
+  typeof v === 'string' && Array.from(v).length <= NOTE_MAX; // "" clears it
 const bool: FieldRule = v => typeof v === 'boolean';
 const currency: FieldRule = v => typeof v === 'string' && /^[A-Z]{3}$/.test(v);
 const minor: FieldRule = v =>
@@ -89,7 +90,7 @@ const TAG_WORD = '[\\p{Ll}\\p{Lo}\\p{Lm}\\p{M}\\p{N}]';
 const TAG_RE = new RegExp(`^${TAG_WORD}+(-${TAG_WORD}+)*$`, 'u');
 const NOT_TAG = new RegExp(`[^${TAG_WORD.slice(1, -1)}-]`, 'gu');
 export const isTag = (v: unknown): v is string =>
-  typeof v === 'string' && [...v].length <= TAG_MAX && TAG_RE.test(v);
+  typeof v === 'string' && Array.from(v).length <= TAG_MAX && TAG_RE.test(v);
 // A tag as typed (1a): lower case, spaces as hyphens, other marks dropped, at most TAG_MAX characters; "" if none's left.
 export function normTag(s: string): string {
   const t = s
@@ -99,7 +100,7 @@ export function normTag(s: string): string {
     .replace(NOT_TAG, '')
     .replace(/-+/g, '-')
     .replace(/^-|-$/g, '');
-  return [...t].slice(0, TAG_MAX).join('').replace(/-$/, '');
+  return Array.from(t).slice(0, TAG_MAX).join('').replace(/-$/, '');
 }
 // Typed tags, split on commas, semicolons or spaces after a "#": each normalised, once, in order (an import's column too).
 export const splitTags = (s: string): string[] => [
@@ -412,8 +413,8 @@ const places: FieldRule = (v, rules) =>
       ).join('')
     )
   ).size === v.length;
-function placeProblem(list: Fields[], ctx: Context): string | null {
-  for (const x of list) {
+function placeProblem(items: Fields[], ctx: Context): string | null {
+  for (const x of items) {
     if (x.head) {
       const h = ctx.head(readers.bytes(x.head));
       if (!h || h.deleted || h.fields.kind === HOME_KIND) return 'no_head';
@@ -453,9 +454,9 @@ function stopProblem(
 // started early, each on a day before its planned start. Oldest first, a month once.
 const ym = (v: Value) =>
   typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
-const ascending = (list: Fields[], k: string) =>
-  list.every(
-    (x, i) => i === 0 || readers.str(list[i - 1][k]) < readers.str(x[k])
+const ascending = (items: Fields[], k: string) =>
+  items.every(
+    (x, i) => i === 0 || readers.str(items[i - 1][k]) < readers.str(x[k])
   );
 const daySets: FieldRule = (v, rules) =>
   Array.isArray(v) &&
@@ -806,6 +807,12 @@ const hexOf = (b: Bytes) =>
 // unsent last), before that by kind in HELD_ORDER (review A.4). `applied` is each entry's effect as counted.
 export const HELD_ORDER = ['held', 'transfer', 'spend', 'refund', 'emi'];
 export type HeldItem = {type: string; fields: Fields; seq: number};
+/**
+ * A kind's place among same-day entries before version 14.
+ * @param t - The entry's type.
+ * @returns Its index in HELD_ORDER.
+ */
+const rank = (t: string) => HELD_ORDER.indexOf(t);
 export type Holdings = Map<string, number> & {
   applied: Array<{date: string; type: string; head: string; n: number}>;
 };
@@ -822,29 +829,28 @@ export function foldHoldings(
     ...x,
     date: x.type === 'held' ? '' : readers.str(x.fields.date),
   }));
-  const rank = (t: string) => HELD_ORDER.indexOf(t);
   dated.sort(
     (a, b) =>
       a.date.localeCompare(b.date) ||
       (rules >= 14 ? a.seq - b.seq : rank(a.type) - rank(b.type))
   );
-  for (const {type, fields, date} of dated)
-    for (const [a, h, n] of heldEffects(type, fields, account, head)) {
+  for (const {type, fields: entryFields, date: day} of dated)
+    for (const [a, h, n] of heldEffects(type, entryFields, account, head)) {
       const k = hexOf(a) + hexOf(h);
       const was = out.get(k) ?? 0;
       const m =
         type === 'transfer' && n < 0 ? -Math.min(-n, Math.max(0, was)) : n;
       out.set(k, was + m);
-      out.applied.push({date, type, head: hexOf(h), n: m});
+      out.applied.push({date: day, type, head: hexOf(h), n: m});
     }
   return out;
 }
 
 // A member's account is closed to the household once they stop sharing it, or aren't a member.
 export const memberAccountClosed = (
-  fields: Fields,
+  accountFields: Fields,
   ownerIsMember: boolean
-): boolean => fields.stopped === true || !ownerIsMember;
+): boolean => accountFields.stopped === true || !ownerIsMember;
 
 // An account an entry names: the workspace's own, or a member's.
 function find(
@@ -934,13 +940,16 @@ const entry =
   };
 
 // Two currencies, two amounts (review C.1.2): the screens ask these, so they ask for what the rules want.
-export const needsSecond = (currency: unknown, other: unknown): boolean =>
-  currency !== other;
-export const needsMain = (currency: unknown, main: unknown): main is string =>
-  typeof main === 'string' && main !== '' && currency !== main;
+export const needsSecond = (entryCurrency: unknown, other: unknown): boolean =>
+  entryCurrency !== other;
+export const needsMain = (
+  entryCurrency: unknown,
+  main: unknown
+): main is string =>
+  typeof main === 'string' && main !== '' && entryCurrency !== main;
 // A second amount that's needed is there, and one that isn't needed isn't (0: none). One rule, written once (C.2.5).
-const pair = (need: boolean, amount: Value | undefined): string | null => {
-  const has = (readers.opt(readers.num)(amount) ?? 0) > 0;
+const pair = (need: boolean, second: Value | undefined): string | null => {
+  const has = (readers.opt(readers.num)(second) ?? 0) > 0;
   return need && !has ? 'missing_field' : !need && has ? 'bad_field' : null;
 };
 
@@ -981,10 +990,10 @@ const between =
   (
     now: Fields | null,
     was: Fields | null,
-    _id: Bytes,
+    id: Bytes,
     ctx: Context,
-    _sent: Fields,
-    _rules: number,
+    sent: Fields,
+    rules: number,
     restoring = false
   ): string | null => {
     const x = (now ?? was)!;
@@ -1066,9 +1075,10 @@ const onHead =
     }
     const h = ctx.head(readers.bytes(now.head));
     if (!h || h.deleted) return 'no_head';
-    const currency = find(ctx, readers.bytes(now.account))!.fields.currency;
+    const accountCurrency = find(ctx, readers.bytes(now.account))!.fields
+      .currency;
     const second = pair(
-      needsSecond(currency, h.fields.currency),
+      needsSecond(accountCurrency, h.fields.currency),
       now.amount_head
     );
     if (
@@ -1083,7 +1093,7 @@ const onHead =
       return second;
     // Version 24 (15b): from an account not in the main currency, its amount in it; the head's amount when that's in it.
     const main = ctx.workspace()?.currency;
-    const p = pair(needsMain(currency, main), now.amount_main);
+    const p = pair(needsMain(accountCurrency, main), now.amount_main);
     if (p) return p;
     return h.fields.currency === main &&
       (readers.opt(readers.num)(now.amount_main) ?? 0) > 0 &&
@@ -1116,13 +1126,16 @@ const asksMain = (
 
 // Version 8: an amount in another currency than the workspace's main one also says what it is in the main one (0: none).
 const mainAmount = (
-  currency: Value,
+  accountCurrency: Value,
   now: Fields,
   ctx: Context,
   rules: number
 ): string | null => {
   if (rules < 8) return null;
-  return pair(needsMain(currency, ctx.workspace()?.currency), now.amount_main);
+  return pair(
+    needsMain(accountCurrency, ctx.workspace()?.currency),
+    now.amount_main
+  );
 };
 
 // A head's plan, by kind, each field with its "none" (a field can't be removed once set). One list (review C.2.7).
@@ -1155,11 +1168,11 @@ const ON_HEAD: Record<string, Field> = {
 };
 
 // Members' parts over exactly the current members.
-const sharedByAll = (list: Fields[], ctx: Context): boolean => {
+const sharedByAll = (parts: Fields[], ctx: Context): boolean => {
   const want = new Set(ctx.members().map(hexOf));
   return (
-    list.length === want.size &&
-    list.every(x => want.has(hexOf(readers.bytes(x.member))))
+    parts.length === want.size &&
+    parts.every(x => want.has(hexOf(readers.bytes(x.member))))
   );
 };
 
@@ -1299,7 +1312,7 @@ const ENTITIES: Record<string, EntityRule> = {
     entityIdIs: 'workspace',
     // The ratio's earlier days stay as they were; a new one is shared by everyone who's a member. From version 8 the main
     // currency stays once set, and expected income is set once, from a month's first day, once the month's day and currency are.
-    check: (w, was, _id, ctx, sent, rules) => {
+    check: (w, was, id, ctx, sent, rules) => {
       if (!w) return null;
       if (
         [
@@ -1413,7 +1426,7 @@ const ENTITIES: Record<string, EntityRule> = {
     },
     deletable: true, // only while it has no entries
     // Closed only at a zero balance, and kept there; its starting day stays on or before its first entry.
-    check: (a, was, id, ctx, _sent, rules) => {
+    check: (a, was, id, ctx, sent, rules) => {
       if (!a) return ctx.firstEntry(id) ? 'has_entries' : null;
       if (a.type === 'own' && a.own_type === undefined) return 'missing_field';
       const loan = typeof a.type === 'string' && LOAN_TYPES.includes(a.type);
@@ -1597,7 +1610,7 @@ const ENTITIES: Record<string, EntityRule> = {
       colour: {rule: oneOf(GROUP_COLOURS)},
     },
     deletable: true,
-    check: (g, _was, id, ctx) =>
+    check: (g, was, id, ctx) =>
       !g && ctx.groupHasHeads(id) ? 'has_heads' : null,
   },
   // A budget head (version 7): an amount a month, a year, or every few years, or a target by a day. Its own shares, if any, override
@@ -1720,7 +1733,7 @@ const ENTITIES: Record<string, EntityRule> = {
         !list(h.shares ?? []).length
       )
         return 'no_ratio';
-      const [amount, every, target, by] = [
+      const [planAmount, every, target, by] = [
         h.amount ?? 0,
         h.every ?? 0,
         h.target ?? 0,
@@ -1730,12 +1743,13 @@ const ENTITIES: Record<string, EntityRule> = {
       if (
         isTarget
           ? !readers.opt(readers.num)(target) || !by || h.refill === undefined
-          : !readers.opt(readers.num)(amount) || (h.kind === 'years' && !every)
+          : !readers.opt(readers.num)(planAmount) ||
+            (h.kind === 'years' && !every)
       )
         return 'missing_field';
       if (
         isTarget
-          ? amount || every
+          ? planAmount || every
           : target ||
             by ||
             h.refill ||
@@ -1800,7 +1814,7 @@ const ENTITIES: Record<string, EntityRule> = {
       follows: {rule: ref, optional: true, fixed: true}, // the rule it carries on from (answer 1)
     },
     deletable: true,
-    check: (r, was, _id, ctx, sent, rules) => {
+    check: (r, was, id, ctx, sent, rules) => {
       if (!r) return null;
       const kind = readers.str(r.kind);
       if (ctx.author && !ctx.may(ctx.author, kind)) return 'not_allowed';
@@ -1901,7 +1915,7 @@ const ENTITIES: Record<string, EntityRule> = {
       live: {rule: ref, optional: true},
     },
     deletable: true,
-    check: (d, was, _id, ctx) => {
+    check: (d, was, id, ctx) => {
       if (!d) return was?.live ? 'not_deletable' : null; // one made live stays, read-only (3a)
       if (was?.live) return 'already_set';
       return isMonthStart(readers.str(d.month), ctx) ? null : 'bad_field';
@@ -1950,7 +1964,7 @@ const ENTITIES: Record<string, EntityRule> = {
       changed: {rule: changedList, fixed: true}, // what it changed: heads by id, and "expected" or "ratio"
     },
     deletable: false,
-    check: (m, was, _id, ctx) => {
+    check: (m, was, id, ctx) => {
       if (!m || was) return was ? 'already_set' : null;
       if (!isMonthStart(readers.str(m.from), ctx)) return 'bad_field';
       for (const [k, p] of Object.entries(fields(m.heads))) {
@@ -1977,7 +1991,7 @@ const ENTITIES: Record<string, EntityRule> = {
       places: {rule: places},
     },
     deletable: true,
-    check: (s, _was, _id, ctx, sent) =>
+    check: (s, was, id, ctx, sent) =>
       s && 'places' in sent ? placeProblem(fieldsList(s.places), ctx) : null,
   },
   // Version 19: a card's statement, one per card and statement date (2b): the minimum due as typed from it (0: none).
@@ -2033,7 +2047,7 @@ const ENTITIES: Record<string, EntityRule> = {
       amount_main: {rule: count, since: 8, optional: true, fixed: true}, // in the main currency, to or from what's not given yet
     },
     deletable: true,
-    check: (m, _was, _id, ctx, _sent, rules) => {
+    check: (m, was, id, ctx, sent, rules) => {
       if (!m) return null;
       const ends = readers.listOf(
         [m.from, m.to].filter(x => x !== undefined),
@@ -2059,7 +2073,7 @@ const ENTITIES: Record<string, EntityRule> = {
       account: {rule: ref, fixed: true},
     },
     deletable: false,
-    check: (l, _was, _id, ctx, _sent, rules) => {
+    check: (l, was, id, ctx, sent, rules) => {
       if (!l) return null;
       const w = ctx.workspace() ?? {};
       if (
@@ -2099,7 +2113,7 @@ const ENTITIES: Record<string, EntityRule> = {
       undone: {rule: count, optional: true, once: true},
     },
     deletable: false,
-    check: (now, was, _id, ctx) => {
+    check: (now, was, entityId, ctx) => {
       if (!now) return null;
       if (!was) {
         const ids = readers.listOf(now.accounts, readers.bytes);
@@ -2248,7 +2262,7 @@ const ENTITIES: Record<string, EntityRule> = {
       amount: {rule: positive, fixed: true},
     },
     deletable: true,
-    check: (x, _was, _id, ctx) => {
+    check: (x, was, id, ctx) => {
       if (!x) return null;
       const h = ctx.head(readers.bytes(x.head));
       if (!h || h.deleted || !LONG_KINDS.includes(readers.str(h.fields.kind)))
@@ -2274,7 +2288,7 @@ const ENTITIES: Record<string, EntityRule> = {
       heads: {rule: shareHeads},
     },
     deletable: true,
-    check: (x, was, _id, ctx) => {
+    check: (x, was, id, ctx) => {
       if (!x) return null;
       const h = ctx.head(readers.bytes(x.head));
       if (!h || h.deleted || h.fields.kind !== HOME_KIND) return 'no_head';
@@ -2326,7 +2340,7 @@ const ENTITIES: Record<string, EntityRule> = {
       made_by: {rule: ref, fixed: true},
     },
     deletable: true,
-    check: (v, was, _id, ctx) => {
+    check: (v, was, id, ctx) => {
       const by = ctx.author;
       if (!was && v && by && !sameId(readers.bytes(v.made_by), by))
         return 'bad_field';
@@ -2373,7 +2387,7 @@ const ENTITIES: Record<string, EntityRule> = {
       made_by: {rule: ref, fixed: true},
     },
     deletable: true,
-    check: (x, was, _id, ctx) =>
+    check: (x, was, id, ctx) =>
       !was && x && ctx.author && !sameId(readers.bytes(x.made_by), ctx.author)
         ? 'bad_field'
         : null,
@@ -2388,7 +2402,7 @@ const ENTITIES: Record<string, EntityRule> = {
       made_by: {rule: ref, fixed: true},
     },
     deletable: false,
-    check: (x, was, _id, ctx) =>
+    check: (x, was, id, ctx) =>
       !was && x && ctx.author && !sameId(readers.bytes(x.made_by), ctx.author)
         ? 'bad_field'
         : null,
@@ -2403,7 +2417,7 @@ const ENTITIES: Record<string, EntityRule> = {
       ticked: {rule: refs, fixed: true},
     },
     deletable: false,
-    check: (r, _was, _id, ctx) => {
+    check: (r, was, id, ctx) => {
       if (!r) return null;
       const a = ctx.account(readers.bytes(r.account));
       if (!a || a.deleted) return 'no_account';
@@ -2448,10 +2462,10 @@ export function contentProblem(
   if (!rule || rule.since > rules) return 'unknown_entity_type';
   if (rule.entityIdIs === 'workspace' && entityIdHex !== workspaceIdHex)
     return 'wrong_entity_id';
-  const fields = Object.entries(rule.fields).filter(
+  const ruleFields = Object.entries(rule.fields).filter(
     ([, f]) => (f.since ?? rule.since) <= rules
   );
-  const known = new Map(fields);
+  const known = new Map(ruleFields);
   const names = Object.keys(payload);
   if (names.some(n => !known.has(n) || !known.get(n)!.rule(payload[n], rules)))
     return 'bad_field';
@@ -2460,7 +2474,7 @@ export function contentProblem(
     const optional = (f: Field) =>
       f.optional === true ||
       (typeof f.optional === 'number' && rules >= f.optional);
-    if (fields.some(([n, f]) => !optional(f) && !names.includes(n)))
+    if (ruleFields.some(([n, f]) => !optional(f) && !names.includes(n)))
       return 'missing_field';
     const problem =
       rule.check?.(payload, null, id, ctx, payload, rules) ?? null; // valid, but ignored if the entity already exists

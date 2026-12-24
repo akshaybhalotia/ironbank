@@ -174,8 +174,10 @@ sw.addEventListener('push', e => {
   }
   const data = isRec(got) ? got : {};
   const type = typeof data.t === 'string' ? data.t : '';
-  if (type === 'reminder' && typeof data.sealed === 'string')
-    return e.waitUntil(sealed(data.sealed));
+  if (type === 'reminder' && typeof data.sealed === 'string') {
+    e.waitUntil(sealed(data.sealed));
+    return;
+  }
   e.waitUntil(
     sw.registration.showNotification('ironbank', {
       body: TEXTS[type] ?? GENERAL,
@@ -192,7 +194,8 @@ async function sealed(text: string): Promise<void> {
     (await new Promise<{title: string; body: string} | null | undefined>(
       done => {
         const ch = new MessageChannel();
-        ch.port1.onmessage = m => done(m.data);
+        ch.port1.addEventListener('message', m => done(m.data));
+        ch.port1.start(); // as setting onmessage does
         setTimeout(() => done(undefined), 5000); // a tab that doesn't answer, as none
         tab.postMessage({t: 'alert', sealed: text}, [ch.port2]);
       }
@@ -211,7 +214,7 @@ sw.addEventListener('notificationclick', e => {
   e.waitUntil(
     sw.clients.matchAll({type: 'window'}).then(open => {
       if (!open[0]) return sw.clients.openWindow('/notifications');
-      open[0].postMessage('open-notifications');
+      open[0].postMessage('open-notifications', []);
       return open[0].focus();
     })
   );

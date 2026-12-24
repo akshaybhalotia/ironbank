@@ -54,7 +54,7 @@ export function parseCsv(text: string): string[][] {
     .replace(/"[^"]*"/g, '');
   const sep = [',', ';', '\t']
     .map(c => [c, sample.split(c).length] as const)
-    .sort((a, b) => b[1] - a[1])[0][0];
+    .toSorted((a, b) => b[1] - a[1])[0][0];
   const out: string[][] = [];
   let row: string[] = [];
   let cell = '';
@@ -88,15 +88,23 @@ export function parseCsv(text: string): string[][] {
   return out;
 }
 
+/**
+ * How many cells of a line have something in them.
+ * @param r - The line's cells.
+ * @returns The count of non-empty cells.
+ */
+const filled = (r: string[]) => r.filter(c => c !== '').length;
+
 // The header and the rows under it. Banks put lines above (the account, the period) and below (totals): the header is the
 // first line as wide as most lines with three or more cells filled, and rows are the lines under it that wide.
 export function findTable(cells: string[][]): Table | null {
-  const filled = (r: string[]) => r.filter(c => c !== '').length;
   const widths = new Map<number, number>();
   for (const r of cells)
     if (filled(r) >= 2) widths.set(r.length, (widths.get(r.length) ?? 0) + 1);
   if (!widths.size) return null;
-  const width = [...widths].sort((a, b) => b[1] - a[1] || b[0] - a[0])[0][0];
+  const width = [...widths].toSorted(
+    (a, b) => b[1] - a[1] || b[0] - a[0]
+  )[0][0];
   const wide = (n: number) =>
     cells.findIndex(r => r.length === width && filled(r) >= n);
   const at = wide(Math.min(3, width)) >= 0 ? wide(Math.min(3, width)) : wide(2); // "Date,Amount," is 3 wide, 2 filled (review A.21)
@@ -208,10 +216,10 @@ export function parseDate(s: string, f: DateFormat): string | null {
     p => MONTHS.includes(p.slice(0, 3).toLowerCase()) && /^[a-z]+$/i.test(p)
   );
   if (named >= 0) {
-    const [a, b] = parts.filter((_, i) => i !== named).map(Number);
+    const [a, b] = parts.filter((part, i) => i !== named).map(Number);
     if (!Number.isInteger(a) || !Number.isInteger(b)) return null;
     const m = MONTHS.indexOf(parts[named].slice(0, 3).toLowerCase()) + 1;
-    return String(parts.find((_, i) => i !== named)).length === 4
+    return String(parts.find((part, i) => i !== named)).length === 4
       ? iso(a, m, b)
       : iso(b, m, a);
   }
@@ -350,15 +358,15 @@ export function readRows(
         out && !inn ? -Math.abs(out) : inn && !out ? Math.abs(inn) : null;
     } else if (c.amounts === 'signed') amount = read(cell(a));
     else {
-      const n = read(cell(a));
+      const value = read(cell(a));
       const side = cell(dc).toLowerCase();
       amount =
-        n === null
+        value === null
           ? null
           : side.startsWith('d')
-            ? -Math.abs(n)
+            ? -Math.abs(value)
             : side.startsWith('c')
-              ? Math.abs(n)
+              ? Math.abs(value)
               : null;
     }
     if (!date || !amount) {
@@ -388,28 +396,35 @@ const day = (s: string) =>
 export const daysApart = (a: string, b: string): number =>
   Math.abs(day(a) - day(b));
 
+/**
+ * The lookup key for an account and amount.
+ * @param account - The account's ID.
+ * @param amount - The amount.
+ * @returns The key.
+ */
+const amountKey = (account: string, amount: number) => `${account}|${amount}`;
+
 // A likely duplicate (10a): on the same account, the same amount, within 3 days, of an entry already recorded or of the
 // file's own earlier row. For a file's rows in order: each checked against what's recorded and the rows before it, looked up by account
 // and amount rather than compared with every one (review C.4.9). Matches come in the same order as a scan would find them.
 export function duplicates(known: Known[]) {
-  const key = (account: string, amount: number) => `${account}|${amount}`;
-  const recorded = groupBy(known, x => key(x.account, x.amount));
+  const recorded = groupBy(known, x => amountKey(x.account, x.amount));
   const earlier = new Map<string, Array<Row & {account: string}>>();
   return {
     check(
       r: Row & {account: string}
     ): {id?: string; line?: number; date: string; amount: number} | null {
       const k = recorded
-        .get(key(r.account, r.amount))
+        .get(amountKey(r.account, r.amount))
         ?.find(x => daysApart(x.date, r.date) <= 3);
       if (k) return {id: k.id, date: k.date, amount: k.amount};
       const e = earlier
-        .get(key(r.account, r.amount))
+        .get(amountKey(r.account, r.amount))
         ?.find(x => daysApart(x.date, r.date) <= 3);
       return e ? {line: e.line, date: e.date, amount: e.amount} : null;
     },
     add(r: Row & {account: string}): void {
-      const k = key(r.account, r.amount);
+      const k = amountKey(r.account, r.amount);
       const list = earlier.get(k);
       if (list) list.push(r);
       else earlier.set(k, [r]);
@@ -444,7 +459,7 @@ export function findPairs(
   const out: Pair[] = [];
   const free = (r: Row) => !r.kind || r.kind === 'transfer'; // a row the template marks as another kind stays that kind
   const near = <T extends {date: string}>(r: Row, list: T[]) =>
-    list.sort(
+    list.toSorted(
       (a, b) => daysApart(a.date, r.date) - daysApart(b.date, r.date)
     )[0];
   // Candidates by amount, in their original order, so the nearest and first found are as before (review C.4.9).
@@ -488,6 +503,13 @@ export function findPairs(
   return out;
 }
 
+/**
+ * A CSV cell, quoted when it needs to be.
+ * @param x - The cell's text.
+ * @returns The text, quoted if it has a quote, comma or newline.
+ */
+const q = (x: string) => (/[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x);
+
 // ironbank's template (7a): a sample row of each kind; an account column when several accounts are picked.
 export function template(accounts: string[] = []): string {
   const many = accounts.length > 1;
@@ -511,8 +533,6 @@ export function template(accounts: string[] = []): string {
         ]
       : []),
   ];
-  const q = (x: string) =>
-    /[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x;
   return (
     [cols, ...rows.map(r => r.slice(0, cols.length))]
       .map(r => r.map(q).join(','))

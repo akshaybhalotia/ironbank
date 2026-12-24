@@ -115,7 +115,7 @@ export function netDebts<D extends DebtRec, S extends SettleRec>(
     p.debts.sort(order);
     p.settles.sort(order);
     const open: Open[] = [];
-    for (const e of list.sort(order)) {
+    for (const e of list.toSorted(order)) {
       let rest = e.amount;
       for (const o of open) {
         // what the other one still owes this one, oldest first
@@ -133,7 +133,7 @@ export function netDebts<D extends DebtRec, S extends SettleRec>(
     p.amount = still.reduce((n, o) => n + o.left, 0);
     if (p.amount) [p.owes, p.to] = [still[0].owes, still[0].to];
   }
-  return [...pairs.values()].sort((x, y) =>
+  return [...pairs.values()].toSorted((x, y) =>
     x.a + x.b + x.currency < y.a + y.b + y.currency ? -1 : 1
   );
 }
@@ -147,6 +147,6 @@ export function evenly(total: number, n: number): number[] {
   const each = Math.floor(total / n);
   return Array.from(
     {length: n},
-    (_, i) => each + (i < total - each * n ? 1 : 0)
+    (slot, i) => each + (i < total - each * n ? 1 : 0)
   );
 }

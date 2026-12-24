@@ -700,6 +700,20 @@ type ServerMe = {
 };
 
 /**
+ * Read an optional list.
+ *
+ * @param v - The value, if any.
+ * @param item - Reads each item.
+ * @param what - The field's name, for the error.
+ * @returns The items, or undefined if there's no value.
+ */
+const optList = <T>(
+  v: unknown,
+  item: (x: unknown, what: string) => T,
+  what: string
+) => (v === undefined ? undefined : readers.listOf(v, item, what));
+
+/**
  * Read the account as the server tells it.
  *
  * @param r - The server's answer.
@@ -707,11 +721,6 @@ type ServerMe = {
  * @throws Malformed if a field is missing or of the wrong type.
  */
 function readMe(r: Json): ServerMe {
-  const optList = <T>(
-    v: unknown,
-    item: (x: unknown, what: string) => T,
-    what: string
-  ) => (v === undefined ? undefined : readers.listOf(v, item, what));
   return {
     identity_pk: readers.str(r.identity_pk, 'identity_pk'),
     exchange_pk: readers.str(r.exchange_pk, 'exchange_pk'),
@@ -841,6 +850,85 @@ function newPassword(password: string): {
   };
 }
 
+/**
+ * An amount in a member account's currency.
+ *
+ * @param n - The amount, in the currency's smallest unit.
+ * @param m - The member account.
+ * @returns The amount as shown.
+ */
+const memberAmount = (n: number, m: {fields: wire.Fields}) =>
+  formatAmount(n, readers.str(m.fields.currency), readers.num(m.fields.minor)); // a member account always says its minor (content.ts, SHARED)
+
+/**
+ * A member account as its owner reads it.
+ *
+ * @param m - The member account.
+ * @returns "your" and the account's name.
+ */
+const yourAccount = (m: {fields: wire.Fields}) =>
+  `your ${readers.opt(readers.str)(m.fields.name) ?? 'account'}`;
+
+/**
+ * Run a step, letting a server refusal pass unless it ends the session.
+ *
+ * @param step - The step.
+ */
+const tolerate = async (step: () => Promise<void>) => {
+  try {
+    await step();
+  } catch (e) {
+    if (!(e instanceof ApiError) || e.endsSession) throw e;
+  }
+};
+
+/**
+ * Turn a server refusal into null; being offline or a session's end still throws.
+ *
+ * @param e - What was thrown.
+ * @returns null.
+ */
+const quietly = (e: unknown) => {
+  if (e instanceof ApiError && e.code !== 'offline' && !e.endsSession)
+    return null;
+  throw e;
+};
+
+/**
+ * Remember a lookup's answer for each key.
+ *
+ * @param fn - The lookup.
+ * @returns The lookup, run once per key.
+ */
+const memoByKey = <T>(fn: (k: Bytes) => T) => {
+  const m = new Map<string, T>();
+  return (k: Bytes) => {
+    const h = wire.hex(k);
+    if (!m.has(h)) m.set(h, fn(k));
+    return m.get(h)!;
+  };
+};
+
+/**
+ * Read members' parts.
+ *
+ * @param x - The parts, if any.
+ * @returns Each member's hex ID and part.
+ */
+const shareParts = (x: wire.Value | undefined) =>
+  wire.fieldsList(x ?? []).map(p => ({
+    member: wire.hex(readers.bytes(p.member)),
+    part: readers.num(p.part),
+  }));
+
+/**
+ * An entry's tags.
+ *
+ * @param e - The entry's fields.
+ * @returns Its tags.
+ */
+const tagsOf = (e: wire.Fields) => readers.listOf(e.tags ?? [], readers.str);
+
 export class Engine {
   readonly api: Api;
   private storage: Storage;
@@ -962,10 +1050,10 @@ export class Engine {
   }
 
   // Fingerprint: BLAKE2b of the identity and exchange public keys, as 8 groups of 4 digits (protocol.md, Keys).
-  static fingerprint(identityPk: Bytes, exchangePk: Bytes): string {
-    const h = wire.blake2b(wire.concat(identityPk, exchangePk));
+  static fingerprint(identityPk: Bytes, exchangeKey: Bytes): string {
+    const h = wire.blake2b(wire.concat(identityPk, exchangeKey));
     const view = new DataView(h.buffer, h.byteOffset, h.length);
-    return Array.from({length: 8}, (_, i) =>
+    return Array.from({length: 8}, (group, i) =>
       String(view.getUint32(i * 4) % 10000).padStart(4, '0')
     ).join(' ');
   }
@@ -2202,14 +2290,6 @@ export class Engine {
       const m = a instanceof Uint8Array ? ctx.member(a) : null;
       return m && wire.hex(m.owner) === this.userHex ? m : null;
     };
-    const money = (n: number, m: {fields: wire.Fields}) =>
-      formatAmount(
-        n,
-        readers.str(m.fields.currency),
-        readers.num(m.fields.minor)
-      ); // a member account always says its minor (content.ts, SHARED)
-    const yours = (m: {fields: wire.Fields}) =>
-      `your ${readers.opt(readers.str)(m.fields.name) ?? 'account'}`;
     if (type === 'transfer') {
       const side = mine(x.from) ? 'from' : mine(x.to) ? 'to' : null;
       if (!side) return null;
@@ -2224,8 +2304,8 @@ export class Engine {
         by,
         type,
         action,
-        yours: yours(m),
-        amount: money(n, m),
+        yours: yourAccount(m),
+        amount: memberAmount(n, m),
         side,
         other,
       });
@@ -2240,8 +2320,8 @@ export class Engine {
       by,
       type,
       action,
-      yours: yours(m),
-      amount: money(readers.num(x.amount), m),
+      yours: yourAccount(m),
+      amount: memberAmount(readers.num(x.amount), m),
       head,
     });
   }
@@ -2792,7 +2872,8 @@ export class Engine {
         sql: 'update workspaces set saved = ? where id = ?',
         bind: [saved ? 1 : 0, ws.id],
       });
-      return this.syncOnce(hex);
+      await this.syncOnce(hex);
+      return;
     }
     const me = this.me();
     // A device's certificate must be in the log before its changes count (protocol.md, Control entries); one a key
@@ -2814,13 +2895,6 @@ export class Engine {
       ); // kept from before, if let back in
     if (rules.isEarner(ws.state, this.userHex)) {
       // Another earner's device may be doing the same: a failure here mustn't hold up this device's own changes.
-      const tolerate = async (step: () => Promise<void>) => {
-        try {
-          await step();
-        } catch (e) {
-          if (!(e instanceof ApiError) || e.endsSession) throw e;
-        }
-      };
       // Separately, so a failed admission never holds up a due rotation.
       if (
         ws.state.kind === 'household' &&
@@ -3074,9 +3148,9 @@ export class Engine {
     const seen: {maker?: snap.Maker} = {};
     try {
       let shown = 0;
-      const progress = (got: number) => {
-        this.downloads.set(ws.hex, {got, size: latest.size});
-        if (Date.now() - shown < 250 && got < latest.size) return;
+      const progress = (downloaded: number) => {
+        this.downloads.set(ws.hex, {got: downloaded, size: latest.size});
+        if (Date.now() - shown < 250 && downloaded < latest.size) return;
         shown = Date.now();
         this.emit({type: 'workspace', id: ws.hex});
       };
@@ -3123,11 +3197,6 @@ export class Engine {
 
   // What the server says of the latest snapshot; null if none, or if asking fails other than offline.
   private async latestSnapshot(ws: Workspace): Promise<snap.Latest | null> {
-    const quietly = (e: unknown) => {
-      if (e instanceof ApiError && e.code !== 'offline' && !e.endsSession)
-        return null;
-      throw e;
-    };
     return readLatest(
       await this.get(`workspaces/${uuid(ws.id)}/snapshots`).then(
         r => r.snapshot,
@@ -3379,7 +3448,10 @@ export class Engine {
             () => at,
             () => {}
           );
-          if (!theirs) return rebuilt.db.close(); // stopped
+          if (!theirs) {
+            rebuilt.db.close(); // stopped
+            return;
+          }
         } catch (e) {
           if (!(e instanceof snap.NotUsed)) throw e;
           if (!e.quiet)
@@ -3526,11 +3598,13 @@ export class Engine {
       ]),
       'checked_at'
     );
-    if (at == null)
-      return void this.db.exec({
+    if (at == null) {
+      this.db.exec({
         sql: 'update workspaces set checked_at = ? where id = ?',
         bind: [Date.now(), ws.id],
       });
+      return;
+    }
     if (Date.now() - at < CHECK_EVERY_MS) return;
     this.snapshotting = this.snapshotting
       .then(() => this.checkWorkspace(ws.hex))
@@ -3920,7 +3994,7 @@ export class Engine {
       .reduce((s, x) => s + x.n, 0);
     const owed = owedAt(latest);
     const earlier = statementsBetween(days, readers.str(a.opened), latest)
-      .reverse()
+      .toReversed()
       .slice(1, 12)
       .map(day => ({
         date: day,
@@ -4037,7 +4111,7 @@ export class Engine {
     const entries = r.on
       .filter(x => !r.ticked.has(wire.hex(x.e.id)))
       .map(x => merged(this.entryJson(ws, x.e.type, x.e.id), {moved: x.n}))
-      .sort(
+      .toSorted(
         (p, q) =>
           readers.str(p.date).localeCompare(readers.str(q.date)) ||
           p.seq - q.seq
@@ -4079,8 +4153,8 @@ export class Engine {
     r: ReturnType<Engine['reconciled']>
   ): Changed[] {
     const seq = r.balancedSeq;
-    const on = (type: string, f: wire.Fields) =>
-      effects(type, f)
+    const on = (type: string, entryFields: wire.Fields) =>
+      effects(type, entryFields)
         .filter(([x]) => wire.equal(x, account))
         .reduce((sum, [, n]) => sum + n, 0);
     const out: Changed[] = [];
@@ -4408,18 +4482,10 @@ export class Engine {
     const pctx = ps.context();
     const homeHead = (currency: string) => pctx.homeHead(home.id, currency);
     // Each lookup once per pass, not once per entry (review C.4.4).
-    const once = <T>(fn: (k: Bytes) => T) => {
-      const m = new Map<string, T>();
-      return (k: Bytes) => {
-        const h = wire.hex(k);
-        if (!m.has(h)) m.set(h, fn(k));
-        return m.get(h)!;
-      };
-    };
-    const currencyOf = once(a => this.accountCurrency(home, a));
-    const nameOf = once(a => this.accountName(home, a));
-    const headOf = once(h => home.entity('head', h)?.fields);
-    const nameBy = once(u =>
+    const currencyOf = memoByKey(a => this.accountCurrency(home, a));
+    const nameOf = memoByKey(a => this.accountName(home, a));
+    const headOf = memoByKey(h => home.entity('head', h)?.fields);
+    const nameBy = memoByKey(u =>
       readers.opt(readers.str)(home.entity('profile', u)?.fields.name)
     );
     const creators = new Map(
@@ -4652,11 +4718,6 @@ export class Engine {
     const members = [...home.state.members]
       .filter(([, m]) => m.active)
       .map(([u]) => u);
-    const parts = (x: wire.Value | undefined) =>
-      wire.fieldsList(x ?? []).map(p => ({
-        member: wire.hex(readers.bytes(p.member)),
-        part: readers.num(p.part),
-      }));
     const heads = this.modelHeads(home, models)
       .filter(h => h.fields.kind !== HOME_KIND)
       .map(({id, fields: h}): ShareHead => {
@@ -4666,10 +4727,10 @@ export class Engine {
         return {
           name: readers.str(h.name),
           currency: readers.str(h.currency),
-          shares: parts(h.shares),
+          shares: shareParts(h.shares),
           reshared: wire.fieldsList(h.reshared ?? []).map(r => ({
             from: readers.str(r.from),
-            shares: parts(r.shares),
+            shares: shareParts(r.shares),
           })),
           months: months.map(m => ({start: m.start, given: m.given})),
           inMain: h.currency === main ? undefined : n => headInMain(h, n),
@@ -4677,7 +4738,7 @@ export class Engine {
       });
     const ratio = wire.fieldsList(w.ratio ?? []).map(r => ({
       from: readers.str(r.from),
-      shares: parts(r.shares),
+      shares: shareParts(r.shares),
     }));
     return {
       shares: shareMonths(heads, ratio, day, firstMember(home)),
@@ -5391,7 +5452,9 @@ export class Engine {
         return {...this.ruleSummary(ws, id, r), next: next?.day ?? null};
       });
     return {
-      rules: list.sort((a, b) => (a.next ?? '~').localeCompare(b.next ?? '~')),
+      rules: list.toSorted((a, b) =>
+        (a.next ?? '~').localeCompare(b.next ?? '~')
+      ),
       may: rules.may(ws.state, this.userHex, 'rule', 'create'),
     };
   }
@@ -5476,7 +5539,7 @@ export class Engine {
           e.fields.rule instanceof Uint8Array &&
           chain.some(c => wire.equal(c, readers.bytes(e.fields.rule)))
       )
-      .sort((a, b) =>
+      .toSorted((a, b) =>
         readers.str(b.fields.date).localeCompare(readers.str(a.fields.date))
       )
       .slice(0, 24)
@@ -5569,7 +5632,7 @@ export class Engine {
           },
         ];
       })
-      .sort((a, b) => readers.str(a.due).localeCompare(readers.str(b.due)));
+      .toSorted((a, b) => readers.str(a.due).localeCompare(readers.str(b.due)));
   }
 
   // --- reminders (build.md, Step 4, PR 4) ---------------------------------------------------------------------------
@@ -5907,7 +5970,7 @@ export class Engine {
       const xs = ws
         .entities('export')
         .map(x => readers.str(x.fields.day))
-        .sort();
+        .toSorted();
       if (exportedSince(ws, d.due))
         return {
           text: `${name === 'your data' ? 'Your data' : name}: exported this month`,
@@ -6025,7 +6088,7 @@ export class Engine {
     const noteHeads: Record<string, string> = {};
     for (const e of ws
       .liveEntries()
-      .sort((a, b) =>
+      .toSorted((a, b) =>
         readers.str(a.fields.date).localeCompare(readers.str(b.fields.date))
       )) {
       if (e.type === 'spend' && e.fields.head && e.fields.note)
@@ -6112,7 +6175,7 @@ export class Engine {
   // already recorded (11a): the transfer replaces it. Done: all sent; otherwise Resume carries on (12a).
   async saveImport(
     hex: string,
-    plan: {
+    importPlan: {
       accounts: string[];
       entries: Array<{type: string; fields: wire.Fields}>;
       joins: Array<{known: string; knownType: string; fields: wire.Fields}>;
@@ -6121,12 +6184,12 @@ export class Engine {
     this.needOnline();
     const ws = await this.ws(hex);
     const id = f.newId();
-    const rows = plan.entries.length + plan.joins.length;
+    const rows = importPlan.entries.length + importPlan.joins.length;
     // Each transfer is checked before anything is saved: a refused one would leave a joined entry deleted with nothing in its
     // place (review A.3). Checked without its import, which isn't written yet; the rest of its checks are the same.
     for (const t of [
-      ...plan.entries.filter(e => e.type === 'transfer'),
-      ...plan.joins,
+      ...importPlan.entries.filter(e => e.type === 'transfer'),
+      ...importPlan.joins,
     ]) {
       const check = (x: wire.Fields) =>
         contentProblem(
@@ -6148,17 +6211,17 @@ export class Engine {
         );
     }
     this.toOutbox(ws, 'import', id, 'create', {
-      accounts: plan.accounts.map(wire.fromHex),
+      accounts: importPlan.accounts.map(wire.fromHex),
       rows,
     });
     const changes: Array<[string, Bytes, string, wire.Fields]> = [
-      ...plan.entries.map((e): [string, Bytes, string, wire.Fields] => [
+      ...importPlan.entries.map((e): [string, Bytes, string, wire.Fields] => [
         entryType(e.type),
         f.newId(),
         'create',
         {...idsIn(e.fields), import: id},
       ]),
-      ...plan.joins.flatMap(
+      ...importPlan.joins.flatMap(
         (j): Array<[string, Bytes, string, wire.Fields]> => {
           const t = f.newId();
           // The known entry goes only once its transfer is in: `join` names it, and leaves before sending.
@@ -6340,7 +6403,7 @@ export class Engine {
     const ws = await this.open(hex);
     const imp = ws.entity('import', wire.fromHex(importId));
     if (!imp) throw new Error('no such import');
-    const into = new Set(
+    const importAccounts = new Set(
       readers.listOf(imp.fields.accounts, readers.bytes).map(wire.hex)
     );
     const gone: string[] = [];
@@ -6354,7 +6417,9 @@ export class Engine {
       const changed = ws.lastChangeAfter(e.type, e.id, 0);
       const joined =
         e.type === 'transfer' &&
-        effects(e.type, e.fields).some(([a]) => !into.has(wire.hex(a)));
+        effects(e.type, e.fields).some(
+          ([a]) => !importAccounts.has(wire.hex(a))
+        );
       if (changed || joined || ws.entity(e.type, e.id)?.pending) {
         const a = ws.entity('account', effects(e.type, e.fields)[0][0])?.fields;
         stay.push(
@@ -6444,11 +6509,11 @@ export class Engine {
           minor: readers.opt(readers.num)(a?.minor, 'minor'),
         });
       })
-      .sort(byDateDesc);
+      .toSorted(byDateDesc);
     const recent: string[] = [];
     for (const e of ws
       .entities('spend')
-      .sort((a, b) =>
+      .toSorted((a, b) =>
         readers.str(b.fields.date).localeCompare(readers.str(a.fields.date))
       )) {
       const h = readers.opt(readers.bytes)(e.fields.head);
@@ -6846,9 +6911,10 @@ export class Engine {
       if (group && ws.entity('group', group)?.deleted)
         await this.write(hex, 'group', group, 'restore', {});
       const day = monthDays(ws.record());
-      return this.write(hex, type, eid, 'restore', {
+      await this.write(hex, type, eid, 'restore', {
         from: nextStart(monthStart(today, day), day),
       });
+      return;
     }
     await this.write(hex, type, eid, 'restore', {});
   }
@@ -6928,7 +6994,7 @@ export class Engine {
         id: wire.hex(d.id),
         at: ws.creator('draft', d.id)?.at ?? Infinity,
       }))
-      .sort((x, y) => x.at - y.at)
+      .toSorted((x, y) => x.at - y.at)
       .at(-1);
     return have?.id ?? this.startDraft(hex, next, reason, today);
   }
@@ -7116,7 +7182,7 @@ export class Engine {
     const spends = live
       .filter(e => e.type === 'spend')
       .map(e => ({e, c: made.get(wire.hex(e.id))}))
-      .sort((x, y) => (x.c?.seq ?? Infinity) - (y.c?.seq ?? Infinity));
+      .toSorted((x, y) => (x.c?.seq ?? Infinity) - (y.c?.seq ?? Infinity));
     const first = spends[0];
     const firstOn = first
       ? first.c
@@ -7368,12 +7434,13 @@ export class Engine {
     }
     const w = this.wsFields(ws, models);
     const now = draftTotals(w, month, day, null);
-    const plan = {
+    const drafted = {
       expected: d.expected || now.expected,
       ratio: Array.isArray(d.ratio) && d.ratio.length ? d.ratio : now.ratio,
     };
-    if (!!plan.expected && plan.expected !== now.expected) out.push('expected');
-    if (!wire.same(plan.ratio, now.ratio)) out.push('ratio');
+    if (!!drafted.expected && drafted.expected !== now.expected)
+      out.push('expected');
+    if (!wire.same(drafted.ratio, now.ratio)) out.push('ratio');
     return out;
   }
 
@@ -7464,7 +7531,7 @@ export class Engine {
             const was = theirs
               ? {...live, ...planOnly(theirs.get(hid) ?? {})}
               : live;
-            const plan = liveModel
+            const headDraft = liveModel
               ? {...live, ...planOnly(liveModel.heads[hid] ?? {})}
               : {...live, ...planOnly(mine.get(hid) ?? {})};
             const own = liveModel
@@ -7476,13 +7543,13 @@ export class Engine {
                 : null;
             const stop = stopOf(own); // version 21
             const wasStop = stopOf(theirs?.get(hid) ?? {});
-            const changed = headChanged(was, plan, own, wasStop);
+            const changed = headChanged(was, headDraft, own, wasStop);
             if (changed) changes++;
             const pay = (p: wire.Fields, s: wire.Fields | null) =>
               s || p.paused ? 0 : perMonth(h, p, hid);
-            const [a, n] = [pay(was, wasStop), pay(plan, stop)];
+            const [a, n] = [pay(was, wasStop), pay(headDraft, stop)];
             total.live += asMain(h, was, a);
-            total.draft += asMain(h, plan, n);
+            total.draft += asMain(h, headDraft, n);
             return {
               id: hid,
               name: readers.str(h.name, 'name'),
@@ -7492,7 +7559,7 @@ export class Engine {
               refill: h.refill === true,
               own: Array.isArray(h.shares) && h.shares.length > 0,
               live: plansOut(was),
-              draft: plansOut(plan),
+              draft: plansOut(headDraft),
               perMonth: {live: a, draft: n},
               changed,
               note: readers.opt(readers.str)(own.note) || null,
@@ -7534,7 +7601,7 @@ export class Engine {
           total.draft + (h.month?.given ?? 0),
         ];
     const was = draftTotals(w, month, day, other?.fields ?? null);
-    const plan = liveModel
+    const drafted = liveModel
       ? {
           expected: liveModel.expected || was.expected,
           ratio: liveModel.ratio?.length ? liveModel.ratio : was.ratio,
@@ -7546,8 +7613,9 @@ export class Engine {
               ? d.fields.ratio
               : was.ratio,
         };
-    const expectedChanged = !!plan.expected && plan.expected !== was.expected;
-    const ratioChanged = !wire.same(plan.ratio, was.ratio);
+    const expectedChanged =
+      !!drafted.expected && drafted.expected !== was.expected;
+    const ratioChanged = !wire.same(drafted.ratio, was.ratio);
     changes += +expectedChanged + +ratioChanged;
     const behind = this.behind(all, d.fields);
     const made = ws.creator('draft', wire.fromHex(id));
@@ -7623,13 +7691,15 @@ export class Engine {
           ? null
           : {
               live: was.expected ?? null,
-              draft: plan.expected ?? null,
+              draft: drafted.expected ?? null,
               changed: expectedChanged,
             },
         ratio: household
           ? {
               live: was.ratio ? sharesOut(wire.fieldsList(was.ratio)) : null,
-              draft: plan.ratio ? sharesOut(wire.fieldsList(plan.ratio)) : null,
+              draft: drafted.ratio
+                ? sharesOut(wire.fieldsList(drafted.ratio))
+                : null,
               changed: ratioChanged,
             }
           : null,
@@ -7694,16 +7764,19 @@ export class Engine {
     hex: string,
     draft: string,
     head: string,
-    plan: wire.Fields
+    headPlan: wire.Fields
   ): Promise<void> {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(draft))?.fields;
     if (!d || d.live) throw new Error("That draft can't be changed now");
     const id = f.draftHeadId(wire.fromHex(draft), wire.fromHex(head));
-    const stop = plan.stop === undefined ? undefined : wire.fields(plan.stop);
+    const stop =
+      headPlan.stop === undefined ? undefined : wire.fields(headPlan.stop);
     const sent: wire.Fields = {
-      ...plan,
-      ...(plan.shares ? {shares: sharesIn(wire.fieldsList(plan.shares))} : {}),
+      ...headPlan,
+      ...(headPlan.shares
+        ? {shares: sharesIn(wire.fieldsList(headPlan.shares))}
+        : {}),
       ...(stop?.into
         ? {
             stop: {
@@ -7989,7 +8062,7 @@ export class Engine {
         const cells = months.map((n): Cell | null => {
           const m = byName.get(n);
           if (!m) return null;
-          const plan = wire
+          const monthPlan = wire
             .fieldsList(fields.plans ?? [])
             .findLast(x => readers.str(x.from) <= m.start);
           const planned =
@@ -7997,9 +8070,9 @@ export class Engine {
               ? null
               : (fixedMonth(
                   h.kind,
-                  readers.opt(readers.num)(plan?.amount) ??
+                  readers.opt(readers.num)(monthPlan?.amount) ??
                     readers.num(fields.amount),
-                  readers.opt(readers.num)(plan?.every) ||
+                  readers.opt(readers.num)(monthPlan?.every) ||
                     readers.opt(readers.num)(fields.every)
                 ) ?? null);
           return {
@@ -8070,7 +8143,7 @@ export class Engine {
     // Months before any head had one aren't shown: the range starts at the first that has something.
     const lead = Math.max(
       0,
-      months.findIndex((_, i) => heads.some(h => h.cells[i]))
+      months.findIndex((month, i) => heads.some(h => h.cells[i]))
     );
     for (const h of heads)
       [h.cells, h.main] = [h.cells.slice(lead), h.main.slice(lead)];
@@ -8092,8 +8165,10 @@ export class Engine {
         }))
         .filter(g => g.heads.length),
       heads,
-      currencies: [...new Set(heads.map(h => readers.str(h.currency)))].sort(
-        (a, c) => (a === main ? -1 : c === main ? 1 : a.localeCompare(c))
+      currencies: [
+        ...new Set(heads.map(h => readers.str(h.currency))),
+      ].toSorted((a, c) =>
+        a === main ? -1 : c === main ? 1 : a.localeCompare(c)
       ),
     };
   }
@@ -8245,7 +8320,7 @@ export class Engine {
         out.set(t, (out.get(t) ?? 0) + 1);
     return [...out]
       .map(([tag, count]) => ({tag, count}))
-      .sort((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
+      .toSorted((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
   }
 
   // A tag's page: its entries, newest first, and how many of them you may change (9b: renaming changes only those).
@@ -8265,7 +8340,7 @@ export class Engine {
           ),
         })
       )
-      .sort(byDateDesc);
+      .toSorted(byDateDesc);
     return {tag, entries, mine: list.filter(e => this.mayRetag(ws, e)).length};
   }
 
@@ -8386,7 +8461,6 @@ export class Engine {
       ])
     );
     const ctx = ws.context();
-    const tagOf = (e: wire.Fields) => readers.listOf(e.tags ?? [], readers.str);
     const owners = new Map<string, string>(); // each account's owner, looked up once (review C.4.3)
     const facts: Fact[] = [];
     const seen = new Set<string>(); // the currencies counted, before any are added up in the main one
@@ -8471,7 +8545,7 @@ export class Engine {
           (q.head && head !== q.head) ||
           (q.group && groupOf(head) !== q.group) ||
           (q.account && !accounts.includes(q.account)) ||
-          (q.tag && !tagOf(x).includes(q.tag))
+          (q.tag && !tagsOf(x).includes(q.tag))
         )
           continue;
         const owner = (a: string) =>
@@ -8499,8 +8573,8 @@ export class Engine {
                     ? e.type === 'income'
                       ? [wire.hex(readers.bytes(x.whose))]
                       : accounts.map(owner)
-                    : tagOf(x).length
-                      ? tagOf(x)
+                    : tagsOf(x).length
+                      ? tagsOf(x)
                       : [''];
         const fromCur =
           this.accountCurrency(ws, wire.fromHex(accounts[0])) ?? '';
@@ -8631,7 +8705,7 @@ export class Engine {
       mainMinor: main ? minorUnits(main) : 2,
       missing,
       tables: shown,
-      currencies: [...seen].sort(),
+      currencies: [...seen].toSorted(),
       blank:
         BUDGET_FIGURES.includes(fig) && rowsBy !== 'group' && rowsBy !== 'head',
       options: {
@@ -8646,7 +8720,7 @@ export class Engine {
             id: a,
             name: this.accountName(ws, wire.fromHex(a)) ?? 'An account',
           }))
-          .sort((x, y) => x.name.localeCompare(y.name)),
+          .toSorted((x, y) => x.name.localeCompare(y.name)),
         tags: (await this.tags(hex)).map(t => t.tag),
       },
     };
@@ -8704,7 +8778,7 @@ export class Engine {
         };
       })
       .filter(v => v !== null)
-      .sort(
+      .toSorted(
         (a, b) =>
           Number(b.mine) - Number(a.mine) || a.name.localeCompare(b.name)
       );
@@ -8811,7 +8885,7 @@ export class Engine {
         sql: readers.str(x.fields.sql, 'sql'),
         by: wire.hex(readers.bytes(x.fields.made_by)),
       }))
-      .sort((a, b) => a.name.localeCompare(b.name));
+      .toSorted((a, b) => a.name.localeCompare(b.name));
   }
 
   // A snippet, new (id null) or changed (12): for whoever has the console.
@@ -8916,7 +8990,7 @@ export class Engine {
     const main = readers.opt(readers.str)(ws.record()?.currency); // the budget has no main of its own
     const live = ws
       .liveEntries()
-      .sort((x, y) =>
+      .toSorted((x, y) =>
         readers.str(x.fields.date).localeCompare(readers.str(y.fields.date))
       );
     for (const e of live) {
@@ -9057,7 +9131,7 @@ export class Engine {
     take('heads', headRows);
     if (main) used.add(main);
     const currencies = [...used]
-      .sort()
+      .toSorted()
       .map((c): Row => ({currency: c, minor: minorUnits(c)}));
     return {
       tables: [
@@ -9243,7 +9317,7 @@ export class Engine {
     const xs = ws
       .entities('export')
       .map(x => x.fields)
-      .sort((a, c) => readers.str(a.day).localeCompare(readers.str(c.day)));
+      .toSorted((a, c) => readers.str(a.day).localeCompare(readers.str(c.day)));
     const last = xs.at(-1);
     const ps = this.personalHex();
     const p = ps ? (await this.open(ps)).record() : undefined;
@@ -9354,9 +9428,10 @@ export class Engine {
     this.needOnline();
     if (!mine) {
       const ws = await this.open(hex);
-      return this.write(hex, 'workspace', ws.id, 'update', {
+      await this.write(hex, 'workspace', ws.id, 'update', {
         auto_export: {every: v.every, to: v.to},
       });
+      return;
     }
     const ps = this.personalHex();
     if (!ps) throw new Error('no personal workspace');
@@ -9834,8 +9909,8 @@ export class Engine {
         ])
     );
     const extra = new Map<string, Flow[]>(); // carried in, and entries counted here for a head that stopped
-    const add = (hid: string, f: Flow) =>
-      extra.set(hid, [...(extra.get(hid) ?? []), f]);
+    const add = (hid: string, flow: Flow) =>
+      extra.set(hid, [...(extra.get(hid) ?? []), flow]);
     const out = new Map<
       string,
       {fields: wire.Fields; months: Month[]; stop: HeadStop | null}
@@ -9851,7 +9926,7 @@ export class Engine {
       );
     const stopped = [...heads]
       .filter(([, h]) => h.stop)
-      .sort(([, a], [, b]) =>
+      .toSorted(([, a], [, b]) =>
         readers
           .str(wire.fields(a.stop).from)
           .localeCompare(readers.str(wire.fields(b.stop).from))
@@ -9871,25 +9946,28 @@ export class Engine {
         });
         continue;
       }
-      const into = wire.fieldsList(s.into ?? []).map(x => ({
+      const stopInto = wire.fieldsList(s.into ?? []).map(x => ({
         head: wire.hex(readers.bytes(x.head)),
         part: readers.num(x.part),
       }));
       const cut = split(
         left,
-        into.map((x, i) => ({member: String(i), part: x.part}))
+        stopInto.map((x, i) => ({member: String(i), part: x.part}))
       ); // largest remainder: never a −1 (review A.6)
-      const shares = into.map((x, i) => ({...x, n: cut.get(String(i)) ?? 0}));
+      const shares = stopInto.map((x, i) => ({
+        ...x,
+        n: cut.get(String(i)) ?? 0,
+      }));
       for (const x of shares)
         if (x.n) add(x.head, {date: at, type: 'carry', n: x.n});
       const first = monthStart(readers.str(h.from), day);
       const later = [
         ...(flows.get(hid) ?? []),
-        ...(extra.get(hid) ?? []).filter(f => f.type !== 'carry'),
+        ...(extra.get(hid) ?? []).filter(flow => flow.type !== 'carry'),
       ]; // what it took in goes on too: chains (review A.11)
-      for (const f of later)
-        if (into.length && flowMonth(f.date, first, day) >= at)
-          add(into[0].head, f);
+      for (const flow of later)
+        if (stopInto.length && flowMonth(flow.date, first, day) >= at)
+          add(stopInto[0].head, flow);
       out.set(hid, {
         fields: h,
         months,
@@ -10051,7 +10129,7 @@ export class Engine {
           .filter(m => m.ask && !((answered.get(h.id)?.month ?? '') > m.start))
           .map(m => ({head: h.id, i, ...m}))
       )
-      .sort((a, b) => a.start.localeCompare(b.start) || a.i - b.i);
+      .toSorted((a, b) => a.start.localeCompare(b.start) || a.i - b.i);
     // The heads of your own latest spends and refunds, newest first; unsent ones (no creator yet) are yours and newest.
     const creators = {
       spend: ws.creators('spend'),
@@ -10069,7 +10147,7 @@ export class Engine {
       ...new Set(
         made
           .filter(({c}) => !c || wire.hex(c.author) === this.userHex)
-          .sort((a, b) => (b.c?.seq ?? Infinity) - (a.c?.seq ?? Infinity))
+          .toSorted((a, b) => (b.c?.seq ?? Infinity) - (a.c?.seq ?? Infinity))
           .map(x => x.head)
       ),
     ];
@@ -10329,7 +10407,7 @@ export class Engine {
           wire.hex(readers.bytes(x.fields.head)) === h.id &&
           readers.str(x.fields.month) <= today
       )
-      .sort((a, b) =>
+      .toSorted((a, b) =>
         readers.str(a.fields.month).localeCompare(readers.str(b.fields.month))
       )
       .at(-1)?.fields;
@@ -10501,7 +10579,7 @@ export class Engine {
       ask: this.ratioAsk(ws, today, members),
       forIncome: {
         expected: [...expected]
-          .sort(([a], [b]) => a.localeCompare(b))
+          .toSorted(([a], [b]) => a.localeCompare(b))
           .map(([from, amount]) => ({from, amount})),
         came: handed
           .filter(x => x.kind !== 'income')
@@ -10615,7 +10693,7 @@ export class Engine {
           .filter(([a]) => wire.equal(a, account))
           .map(([, n]) => merged(this.entryJson(ws, e.type, e.id), {moved: n}))
       )
-      .sort(byDateDesc)
+      .toSorted(byDateDesc)
       .map(r => {
         // Its last edit, so an entry changed since the account balanced can say who changed it, and when.
         const c = ws.lastChangeAfter(r.type, wire.fromHex(r.id), 0); // a live entry's last is an update: a delete would end it
@@ -10695,7 +10773,7 @@ export class Engine {
             );
           })
       )
-      .sort(byDateDesc);
+      .toSorted(byDateDesc);
     const names = await this.nameMap(
       hex,
       ws,
@@ -10785,13 +10863,14 @@ export class Engine {
     const post = (h: string, list: Flow[], sign: 1 | -1) => {
       let l = ledger.get(h);
       if (!l) ledger.set(h, (l = new Map()));
-      for (const f of list) {
-        let m = monthOf.get(f.date);
-        if (m === undefined) monthOf.set(f.date, (m = monthStart(f.date, day)));
-        const k = `${m}|${f.type}|${f.type === 'move' && f.n < 0 ? '-' : '+'}`; // a move's sign says in or out
+      for (const flow of list) {
+        let m = monthOf.get(flow.date);
+        if (m === undefined)
+          monthOf.set(flow.date, (m = monthStart(flow.date, day)));
+        const k = `${m}|${flow.type}|${flow.type === 'move' && flow.n < 0 ? '-' : '+'}`; // a move's sign says in or out
         const x = l.get(k);
-        if (x) x.n += sign * f.n;
-        else l.set(k, {date: m, type: f.type, n: sign * f.n});
+        if (x) x.n += sign * flow.n;
+        else l.set(k, {date: m, type: flow.type, n: sign * flow.n});
       }
     };
     const under = (h: string) => {
@@ -11761,11 +11840,11 @@ const stopOf = (p: wire.Fields): wire.Fields | null =>
 // Whether a draft changes a head: its plan, an answer to a question, or a stop (review A.2).
 const headChanged = (
   was: wire.Fields,
-  plan: wire.Fields,
+  drafted: wire.Fields,
   own: wire.Fields,
   wasStop: wire.Fields | null
 ): boolean =>
-  !samePlan(was, plan) ||
+  !samePlan(was, drafted) ||
   !!(wire.isFields(own.answer) && own.answer.choice) ||
   !wire.same(stopOf(own) ?? undefined, wasStop ?? undefined);
 // Expected income and the ratio a draft is compared with: what's live for its month, or another draft's where it has them.

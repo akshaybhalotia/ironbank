@@ -41,7 +41,7 @@ export function modelsOf(list: Array<{id: string; fields: Fields}>): Model[] {
           const b = out.find(y => y.id === x.base && y.from === x.from);
           return b ? 1 + depth(b, seen + 1) : 0;
         })();
-  return out.sort(
+  return out.toSorted(
     (a, b) =>
       a.from.localeCompare(b.from) ||
       depth(a) - depth(b) ||
@@ -58,7 +58,7 @@ export const modelAt = (models: Model[], start: string): Model | null =>
 function merged(own: Fields[], add: Fields[]): Fields[] {
   const by = new Map<string, Fields>();
   for (const x of [...own, ...add]) by.set(readers.str(x.from), x);
-  return [...by.values()].sort((a, b) =>
+  return [...by.values()].toSorted((a, b) =>
     readers.str(a.from).localeCompare(readers.str(b.from))
   );
 }

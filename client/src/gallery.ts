@@ -17,10 +17,11 @@ const el = (tag: string, cls = '', text = '') =>
 for (const r of document.querySelectorAll<HTMLInputElement>(
   'input[name="g-theme"]'
 )) {
-  r.onchange = () =>
+  r.addEventListener('change', () =>
     r.value === 'system'
       ? delete root.dataset.theme
-      : (root.dataset.theme = r.value);
+      : (root.dataset.theme = r.value)
+  );
 }
 const accents = document.querySelector('.g-accents')!;
 for (const [id, name] of ACCENTS) {
@@ -33,10 +34,10 @@ for (const [id, name] of ACCENTS) {
     checked: id === 'marigold',
   });
   input.setAttribute('aria-label', name);
-  input.onchange = () => {
+  input.addEventListener('change', () => {
     root.dataset.accent = id;
     document.getElementById('g-accent-name')!.textContent = `Colour: ${name}`;
-  };
+  });
   label.append(input, el('i'));
   accents.append(label);
 }
@@ -96,10 +97,9 @@ void qrSvg('https://money.example/pair#placeholder.placeholder').then(
 );
 
 for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
-  b.onclick = () =>
-    document
-      .querySelector<HTMLDialogElement>(`#${b.dataset.open}`)!
-      .showModal();
+  b.addEventListener('click', () =>
+    document.querySelector<HTMLDialogElement>(`#${b.dataset.open}`)!.showModal()
+  );
 }
 
 // The HTML under each example, as written (icons emptied; the page fills them in).
