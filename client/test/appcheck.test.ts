@@ -1,13 +1,13 @@
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
-import {createHash} from 'node:crypto';
+import {strict as assert} from 'node:assert';
 import {checkScript, lookup} from '../src/appcheck.ts';
 import {sha256hex} from '../src/integrity.ts';
 
 const SW = new TextEncoder().encode(
   "self.addEventListener('fetch', () => {});"
 );
-const HASH = createHash('sha256').update(SW).digest('hex');
+// SHA-256 of SW, worked out apart from the code under test (it runs on a phone too).
+const HASH = 'aa7e969b87269f72fdfeab19e48c4fbe9d3f39c392e10f7c68a38a7a0166d71f';
 const LIST = 'https://releases.example.test/releases.json';
 const listing = (...rows: object[]) => ({releases: rows});
 
