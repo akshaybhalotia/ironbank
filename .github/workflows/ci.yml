@@ -60,6 +60,20 @@ jobs:
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - run: bin/lint
 
+  docs:
+    # Doc comments (STYLE.md, "The check: bin/docs"): reported, not enforced yet. --strict will make a missing one fail.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: dhi.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - run: bin/npm ci --no-audit && bin/docs --list | tee docs.txt
+      - name: The totals, in the run's summary
+        run: grep -E '^(Python|TypeScript):' docs.txt >> "$GITHUB_STEP_SUMMARY"
+
   boot:
     # Build the real runtime image and start the whole stack, as a self-hoster would.
     runs-on: ubuntu-24.04
