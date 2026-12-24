@@ -119,9 +119,7 @@ const dateOf = (e: LoanFields): string => readers.str(e.date, 'date');
  * @returns What it holds.
  */
 const valueOf = (t: EventTarget | null): string =>
-  t instanceof HTMLSelectElement
-    ? t.value
-    : readers.elementOf(t, HTMLInputElement).value;
+  t instanceof HTMLSelectElement ? t.value : readers.fieldValue(t);
 
 export const isLoan = (a: {type: string}): boolean =>
   LOAN_TYPES.includes(a.type);
@@ -857,12 +855,12 @@ export function loanFields(
   followOpening(loan, v.opened, a, w);
   const running = loan.emis && w.seg && v.opened > loan.first_emi;
   const setL = (k: TermsKey) => (e: Event) => {
-    loan[k] = readers.elementOf(e.target, HTMLInputElement).value;
+    loan[k] = readers.fieldValue(e.target);
     if (k === 'opening') loan.openingTouched = true;
     app.requestUpdate();
   };
   const lentTo = (e: Event) => {
-    loan.lent_to = readers.elementOf(e.target, HTMLInputElement).value;
+    loan.lent_to = readers.fieldValue(e.target);
     if (!loan.nameTouched)
       v.name = loan.lent_to.trim() ? `Lent to ${loan.lent_to.trim()}` : '';
     app.requestUpdate();

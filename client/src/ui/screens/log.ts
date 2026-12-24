@@ -293,7 +293,7 @@ export function log(app: App): TemplateResult {
   }
   const shown = list.slice(0, v.shown);
   const set = (k: Filter) => (e: Event) => {
-    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
+    v[k] = readers.fieldValue(e.target);
     v.shown = PAGE;
     const p = new URLSearchParams(location.search);
     if (v[k]) p.set(k, v[k]);

@@ -188,3 +188,20 @@ export function elementOf<T extends object>(
   if (!(value instanceof kind)) throw wrong(kind.name, kind.name, value);
   return value;
 }
+
+/**
+ * Read the value of a form field: an input, a select or a text area.
+ *
+ * @param value - The field, for example an event's target.
+ * @returns The field's value.
+ * @throws Malformed if the value is not one of those elements.
+ */
+export function fieldValue(value: unknown): string {
+  if (
+    value instanceof HTMLInputElement ||
+    value instanceof HTMLSelectElement ||
+    value instanceof HTMLTextAreaElement
+  )
+    return value.value;
+  throw wrong('a form field', 'an input, a select or a text area', value);
+}

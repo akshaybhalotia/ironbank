@@ -194,7 +194,7 @@ function passwordField(app: App, label: string): TemplateResult {
   const v = state(app);
   const s = v.strength;
   const check = async (e: Event) => {
-    const value = readers.elementOf(e.target, HTMLInputElement).value;
+    const value = readers.fieldValue(e.target);
     v.typed = value;
     const result = value ? await strength(value) : undefined;
     if (v.typed === value) {

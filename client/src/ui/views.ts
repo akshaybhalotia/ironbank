@@ -217,7 +217,7 @@ export async function saveSheet(
     <div class="group"><label class="field"><span>Name</span><input .value=${v.name} @input=${(
       e: Event
     ) => {
-      v.name = readers.elementOf(e.target, HTMLInputElement).value;
+      v.name = readers.fieldValue(e.target);
     }} autofocus></label></div>
     <p class="day">Who sees it</p>
     <div class="seg" role="radiogroup" aria-label="Who sees it">${seg('me', 'Me')}${seg('all', 'Everyone')}${seg('roles', 'Roles')}${others.length ? seg('members', 'Members') : nothing}</div>

@@ -375,7 +375,7 @@ function sheet(app: App): TemplateResult {
     <div class="palette-top"><label class="search"><ib-icon name="search"></ib-icon><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Search for an action, a place or a view"
       placeholder="Search for an action, a place or a view" autofocus .value=${S.q} aria-activedescendant=${flat.length ? `palette-${S.at}` : nothing}
       @input=${(e: Event) => {
-        S.q = readers.elementOf(e.target, HTMLInputElement).value;
+        S.q = readers.fieldValue(e.target);
         S.at = 0;
         S.open = [];
         app.requestUpdate();

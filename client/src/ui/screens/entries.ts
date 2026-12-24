@@ -340,7 +340,7 @@ export async function entrySheet(
         | 'amountMain'
     ) =>
     (ev: Event) => {
-      v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
+      v[k] = readers.fieldValue(ev.target);
       // Two members' accounts can't face each other: the other side goes back to one of Home's own.
       const other = k === 'from' ? 'to' : k === 'to' ? 'from' : null;
       if (other && byId(v[k])?.member && byId(v[other])?.member)

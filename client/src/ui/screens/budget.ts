@@ -377,7 +377,7 @@ function heldSheet(app: App, h: Head, holding: Holding): void {
           ${open.map(a => html`<option value=${a.id} ?selected=${a.id === v.account}>${a.name}</option>`)}</select></label>
         <label class="field"><span>Holds already</span><span class="line"><input class="amt-in" inputmode="decimal" .value=${v.amount}
           @input=${(e: Event) => {
-            v.amount = readers.elementOf(e.target, HTMLInputElement).value;
+            v.amount = readers.fieldValue(e.target);
           }} placeholder=${money(0, h)}></span></label></div>
       <p class="help">Money that was there before you started with ironbank. To fix it later, delete it and add it again.</p>
       ${offline(app, 'This needs')}${error(app.error)}
@@ -664,7 +664,7 @@ function renameSheet(app: App, h: Head): void {
     () => html`<h2 class="title small">Rename ${h.name}</h2>
     <form @submit=${save} novalidate><div class="group"><label class="field"><span>Name</span><input maxlength=${NAME_MAX} .value=${v.name} autofocus
       @input=${(e: Event) => {
-        v.name = readers.elementOf(e.target, HTMLInputElement).value;
+        v.name = readers.fieldValue(e.target);
       }}></label></div>
       <p class="help">Its entries and months keep it, under its new name.</p>${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div></form>`
@@ -822,10 +822,7 @@ function monthDaySheet(app: App, then: () => void): void {
       @input=${(e: Event) => {
         v.day = Math.min(
           31,
-          Math.max(
-            1,
-            Number(readers.elementOf(e.target, HTMLInputElement).value) || 1
-          )
+          Math.max(1, Number(readers.fieldValue(e.target)) || 1)
         );
         app.requestUpdate();
       }}></label></div>
@@ -884,7 +881,7 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
     <div class="group">${members.map(
       m => html`<label class="field"><span>${label(m)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[m.userId]}
       @input=${(e: Event) => {
-        v.pcts[m.userId] = readers.elementOf(e.target, HTMLInputElement).value;
+        v.pcts[m.userId] = readers.fieldValue(e.target);
       }}><span class="dim">%</span></span></label>`
     )}</div>
     <p class="help">Adds up to 100%. Each head can have its own when it's added.</p>
@@ -1042,7 +1039,7 @@ function expectedSheet(
     <form @submit=${next} novalidate>
       <label class="amount-field"><span class="cur">${currencySymbol(main)}</span><input class="amt-big" inputmode="decimal" aria-label="Expected income" .value=${v.amount}
         @input=${(e: Event) => {
-          v.amount = readers.elementOf(e.target, HTMLInputElement).value;
+          v.amount = readers.fieldValue(e.target);
         }} placeholder="0.00" autofocus></label>
       <p class="help">From ${name}</p>
       <p class="help">Used for the income check: what you expect, less what budget heads get, is your leftover.</p>
@@ -1164,7 +1161,7 @@ export async function headSheet(
   /** The head form's fields that are typed. */
   type Typed = 'name' | 'amount' | 'every' | 'target' | 'by' | 'amountMain';
   const set = (k: Typed) => (e: Event) => {
-    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
+    v[k] = readers.fieldValue(e.target);
     app.requestUpdate();
   };
   const groups = b.groups;
@@ -1352,10 +1349,7 @@ export async function headSheet(
               ? html`<div class="group">${Object.keys(v.pcts).map(
                   id => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[id]}
               @input=${(e: Event) => {
-                v.pcts[id] = readers.elementOf(
-                  e.target,
-                  HTMLInputElement
-                ).value;
+                v.pcts[id] = readers.fieldValue(e.target);
                 app.requestUpdate();
               }}><span class="dim">%</span></span></label>`
                 )}</div>
@@ -1450,7 +1444,7 @@ function groupSheet(app: App, g?: GroupIn, made?: (g: NewGroup) => void): void {
       <div class="group"><label class="field"><span>Name</span><input .value=${v.name} @input=${(
         e: Event
       ) => {
-        v.name = readers.elementOf(e.target, HTMLInputElement).value;
+        v.name = readers.fieldValue(e.target);
       }} required autofocus></label></div>
       <h3 class="sub-h">Colour</h3>
       <div class="swatches groups" role="radiogroup" aria-label="Group colour">${GROUPS.map(
@@ -1522,7 +1516,7 @@ type SpendAccount = {
 const fieldValue = (target: EventTarget | null): string =>
   target instanceof HTMLSelectElement
     ? target.value
-    : readers.elementOf(target, HTMLInputElement).value;
+    : readers.fieldValue(target);
 
 export async function spendSheet(
   app: App,
@@ -2078,8 +2072,7 @@ function ratioQuestion(
     <div class="group">${members.map(
       id => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${q.pcts?.[id] ?? ''}
       @input=${(e: Event) => {
-        if (q.pcts)
-          q.pcts[id] = readers.elementOf(e.target, HTMLInputElement).value;
+        if (q.pcts) q.pcts[id] = readers.fieldValue(e.target);
       }}><span class="dim">%</span></span></label>`
     )}</div>
     <p class="help">${step.kind === 'ratio' ? 'Adds up to 100%. ' : ''}It goes into the draft for ${from}, to make live there. Until then, ${until(step.was)}.</p>
@@ -2244,7 +2237,7 @@ export function question(app: App): TemplateResult | null {
     void answer(c);
   };
   const set = (k: 'target' | 'by') => (e: Event) => {
-    if (f) f[k] = readers.elementOf(e.target, HTMLInputElement).value;
+    if (f) f[k] = readers.fieldValue(e.target);
   };
   const title =
     w.ask === 'short'

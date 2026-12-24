@@ -109,7 +109,7 @@ const CODE_CHARS = 24; // a 15-byte pairing code, in Crockford base32
 export function approveByCode(app: App): void {
   const v: {code?: string; name?: string; done?: string; error?: string} = {};
   const typed = async (e: Event) => {
-    const code = readers.elementOf(e.target, HTMLInputElement).value;
+    const code = readers.fieldValue(e.target);
     v.code = code;
     v.name = v.done = v.error = undefined;
     if (code.replace(/[\s-]/g, '').length === CODE_CHARS) {

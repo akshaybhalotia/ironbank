@@ -65,7 +65,7 @@ export type EmiEntry = ByWhom & {
 const fieldValue = (target: EventTarget | null): string =>
   target instanceof HTMLSelectElement
     ? target.value
-    : readers.elementOf(target, HTMLInputElement).value;
+    : readers.fieldValue(target);
 
 // opts.e: an EMI to edit; opts.due: the EMI to fill in; opts.transfer: an earlier transfer to turn into an EMI (10a);
 // opts.confirm: the waiting occurrence of a rule this records (5a, 7b).

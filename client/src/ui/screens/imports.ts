@@ -666,7 +666,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         <div class="group"><label class="field"><span>Tag every row with</span><input placeholder="Tags, split at ; or ," .value=${v.allTags ?? ''} @input=${(
           ev: Event
         ) => {
-          v.allTags = readers.elementOf(ev.target, HTMLInputElement).value;
+          v.allTags = readers.fieldValue(ev.target);
           app.requestUpdate();
         }}></label></div>
         ${v.cut ? html`<p class="help">${v.cut === 1 ? '1 tag is' : `${v.cut} tags are`} past the ${TAGS_MAX} an entry can have, so ${v.cut === 1 ? "it's" : "they're"} left off.</p>` : nothing}
@@ -692,8 +692,9 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       <div class="actions"><button class="pill quiet" ?disabled=${!v.chosen.length} @click=${download}>Download the template</button>
         <label class="pill file ${!v.chosen.length || !app.online ? 'off' : ''}">${v.notice ? 'Choose another file' : 'Choose a file'}<input type="file" accept=".csv,text/csv" hidden ?disabled=${!v.chosen.length || !app.online}
           @change=${(ev: Event) => {
-            const f = readers.elementOf(ev.target, HTMLInputElement).files?.[0];
-            readers.elementOf(ev.target, HTMLInputElement).value = '';
+            const input = readers.elementOf(ev.target, HTMLInputElement);
+            const f = input.files?.[0];
+            input.value = '';
             if (f) void read(f);
           }}></label></div>`;
   };

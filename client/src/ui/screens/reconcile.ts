@@ -145,7 +145,7 @@ export function reconcile(app: App): TemplateResult {
       ticks: [...v.ticks],
     });
   const set = (k: 'date' | 'bank') => (e: Event) => {
-    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
+    v[k] = readers.fieldValue(e.target);
     keep();
     app.requestUpdate();
   };

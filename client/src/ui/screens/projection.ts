@@ -89,7 +89,7 @@ function load<T>(
 const fieldValue = (target: EventTarget | null): string =>
   target instanceof HTMLSelectElement
     ? target.value
-    : readers.elementOf(target, HTMLInputElement).value;
+    : readers.fieldValue(target);
 
 // --- the projection ----------------------------------------------------------------------------------------------
 

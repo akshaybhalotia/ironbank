@@ -90,12 +90,12 @@ function snoozeSheet(app: App): void {
     <div class="group"><label class="field"><span>Date</span><input type="date" .value=${f.date} min=${localDay()} @input=${(
       e: Event
     ) => {
-      f.date = readers.elementOf(e.target, HTMLInputElement).value;
+      f.date = readers.fieldValue(e.target);
     }}></label>
       <label class="field"><span>Time</span><input type="time" .value=${f.time} @input=${(
         e: Event
       ) => {
-        f.time = readers.elementOf(e.target, HTMLInputElement).value;
+        f.time = readers.fieldValue(e.target);
       }}></label></div>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy} @click=${go}>Snooze</button></div>`
