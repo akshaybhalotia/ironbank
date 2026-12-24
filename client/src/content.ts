@@ -733,6 +733,19 @@ export function effects(type: string, e: Fields): Array<[Bytes, number]> {
         ];
   return [];
 }
+// The accounts an entry names, for the types effects() covers; a field not set yet (a change replayed from the
+// start) is left out.
+export function accountsNamed(type: string, e: Fields): Bytes[] {
+  const keys =
+    type === 'transfer'
+      ? ['from', 'to']
+      : type === 'emi'
+        ? ['account', 'loan']
+        : ['income', 'correction', 'moved', 'refund', 'spend'].includes(type)
+          ? ['account']
+          : [];
+  return keys.map(k => e[k]).filter(v => v instanceof Uint8Array);
+}
 // An EMI (version 11) on a loan taken is paid, and names a budget head; one on a loan given is received, and names none.
 export const emiPaid = (e: Fields): boolean => e.head !== undefined;
 export const emiInterest = (e: Fields): number =>
@@ -751,8 +764,10 @@ export function headEffects(type: string, e: Fields): Array<[Bytes, number]> {
           ],
         ]
       : [];
-  const n = readers.num(e.amount_head || e.amount);
   if (type === 'spend' && e.head === undefined) return []; // imported, no budget head yet (version 12)
+  if (!['spend', 'emi', 'refund', 'move'].includes(type)) return [];
+  if (type === 'emi' && !emiPaid(e)) return [];
+  const n = readers.num(e.amount_head || e.amount);
   if (type === 'spend' || (type === 'emi' && emiPaid(e)))
     return [[readers.bytes(e.head), -n]];
   if (type === 'refund') return [[readers.bytes(e.head), n]];

@@ -45,6 +45,7 @@ import {
   sideAmount,
   canHold,
   contentProblem,
+  accountsNamed,
   effects,
   emiInterest,
   emiPaid,
@@ -631,7 +632,8 @@ function readNote(v: unknown): NoteData {
   const num = readers.opt(readers.num);
   const bool = readers.opt(readers.bool);
   const strOrNull = readers.opt(readers.nullable(readers.str));
-  return {
+  // Only the keys that are stored: the data is spread over the row, and may name its own kind.
+  return readers.definedOnly({
     member: str(r.member, 'member'),
     role: strOrNull(r.role, 'role'),
     by: str(r.by, 'by'),
@@ -650,7 +652,7 @@ function readNote(v: unknown): NoteData {
     due: str(r.due, 'due'),
     when: str(r.when, 'when'),
     ref: str(r.ref, 'ref'),
-  };
+  });
 }
 
 // What a reminder tells about: a card's due date, an export, an EMI or a repeating entry, on a day.
@@ -4695,7 +4697,7 @@ export class Engine {
     let fields: wire.Fields = {};
     let since = 0;
     const names = (x: wire.Fields) =>
-      effects(type, x).some(([a]) => a !== undefined && wire.equal(a, account));
+      accountsNamed(type, x).some(a => wire.equal(a, account));
     for (const c of home.applied(type, entry)) {
       const was = names(fields);
       fields = {...fields, ...c.fields};
@@ -7493,7 +7495,9 @@ export class Engine {
         fixedMonth(
           readers.str(h.kind),
           readers.opt(readers.num)(p.amount) ?? 0,
-          (readers.opt(readers.num)(p.every) || readers.num(h.every)) ?? 1
+          (readers.opt(readers.num)(p.every) ||
+            readers.opt(readers.num)(h.every)) ??
+            1
         ) ?? 0
       );
     };
@@ -7815,7 +7819,9 @@ export class Engine {
     if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES)
       throw new Error('The parts need to add up to 100%');
     const base =
-      (readers.opt(readers.num)(h.amount) || readers.num(h.target)) ?? 0; // a target once monthly keeps amount 0 (review A.7)
+      (readers.opt(readers.num)(h.amount) ||
+        readers.opt(readers.num)(h.target)) ??
+      0; // a target once monthly keeps amount 0 (review A.7)
     const rate =
       h.amount_main !== undefined && base
         ? readers.num(h.amount_main) / base

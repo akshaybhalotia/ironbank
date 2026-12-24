@@ -8,6 +8,7 @@ import {
   Malformed,
   nullable,
   num,
+  definedOnly,
   opt,
   rec,
   str,
@@ -40,10 +41,11 @@ test('a value of another type throws Malformed, with its name and type', () => {
   assert.throws(() => listOf(['a', 2], str, 'tags'), /^Malformed: tags\[1\]/);
 });
 
-test('opt lets undefined through and nullable lets null through, not the other', () => {
+test('opt reads undefined and null as missing; nullable lets only null through', () => {
   assert.equal(opt(str)(undefined), undefined);
+  assert.equal(opt(str)(null), undefined);
   assert.equal(opt(str)('a'), 'a');
-  assert.throws(() => opt(str)(null), Malformed);
+  assert.throws(() => opt(str)(2), Malformed);
   assert.equal(nullable(num)(null), null);
   assert.throws(() => nullable(num)(undefined), Malformed);
 });
@@ -56,4 +58,11 @@ test('el checks the class of a DOM element', () => {
   const f = new Fake();
   assert.equal(elementOf(f, Fake), f);
   assert.throws(() => elementOf({}, Fake), /expected Fake/);
+});
+
+test('definedOnly leaves out the keys whose values are undefined', () => {
+  assert.deepEqual(Object.keys(definedOnly({a: 1, b: undefined, c: null})), [
+    'a',
+    'c',
+  ]);
 });

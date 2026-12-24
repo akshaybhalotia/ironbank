@@ -132,16 +132,33 @@ export function listOf<T>(
 }
 
 /**
- * Make a reader that also lets undefined through.
+ * Make a reader for a value that can be missing: undefined or null, as
+ * `??` treats them. SQLite gives null for a missing value, and records can
+ * hold null.
  *
  * @param read - The reader for a value that is there.
- * @returns A reader that gives undefined for undefined, and otherwise reads
- *   with `read`.
+ * @returns A reader that gives undefined for undefined or null, and
+ *   otherwise reads with `read`.
  */
 export function opt<T>(
   read: (v: unknown, what?: string) => T
 ): (v: unknown, what?: string) => T | undefined {
-  return (v, what) => (v === undefined ? undefined : read(v, what));
+  return (v, what) =>
+    v === undefined || v === null ? undefined : read(v, what);
+}
+
+/**
+ * Leave out an object's keys whose values are undefined, so a record read
+ * field by field has only the keys it was stored with.
+ *
+ * @param value - The object.
+ * @returns The same object, without those keys.
+ */
+export function definedOnly<T extends object>(value: T): T {
+  for (const key of Object.keys(value))
+    if (Reflect.get(value, key) === undefined)
+      Reflect.deleteProperty(value, key);
+  return value;
 }
 
 /**
