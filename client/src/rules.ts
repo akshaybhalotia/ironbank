@@ -217,7 +217,7 @@ function int(body: wire.Fields, name: string): number {
 
 function text(body: wire.Fields, name: string, maxLen: number): string {
   const v = get(body, name);
-  const len = typeof v === 'string' ? [...v].length : 0; // characters (code points), as Python counts them
+  const len = typeof v === 'string' ? Array.from(v).length : 0; // characters (code points), as Python counts them
   if (typeof v !== 'string' || !(0 < len && len <= maxLen))
     throw new Invalid(
       'malformed',

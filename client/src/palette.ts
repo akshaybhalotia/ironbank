@@ -80,7 +80,7 @@ export function find<T extends Item>(
   const ranked = items
     .map((item, i) => ({item, i, s: score(query, item)}))
     .filter(x => x.s !== null)
-    .sort(
+    .toSorted(
       (a, b) =>
         a.s! - b.s! || a.item.label.length - b.item.label.length || a.i - b.i
     );

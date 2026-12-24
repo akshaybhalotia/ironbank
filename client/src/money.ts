@@ -48,10 +48,16 @@ export function formatAmount(
   return joinAmount(n.formatToParts(units / 10 ** minor));
 }
 
+/**
+ * Whether a part is a currency symbol rather than a letter code.
+ * @param p - The part, if any.
+ * @returns True for a symbol such as "₹".
+ */
+const symbol = (p?: Intl.NumberFormatPart) =>
+  p?.type === 'currency' && !/\p{L}/u.test(p.value);
+
 // No space after a symbol, as Safari puts in en-IN ("₹ 1,500.00"); a letter code keeps its space ("CHF 1,500.00").
 export function joinAmount(parts: Intl.NumberFormatPart[]): string {
-  const symbol = (p?: Intl.NumberFormatPart) =>
-    p?.type === 'currency' && !/\p{L}/u.test(p.value);
   return parts
     .filter(
       (p, i) =>

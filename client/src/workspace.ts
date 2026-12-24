@@ -596,7 +596,7 @@ export class Workspace {
         .map(r => readers.str(r.entity_type)),
       ...this.unsent().map(p => p.entity_type),
     ]);
-    return [...types].sort().map(t => [t, this.entities(t)]);
+    return [...types].toSorted().map(t => [t, this.entities(t)]);
   }
 
   // An entity's fields as they stood at seq, and whether it was live then.
@@ -1120,7 +1120,7 @@ export class Workspace {
       firstEntry: a =>
         on(a)
           .map(x => x.date)
-          .sort()[0] ?? null,
+          .toSorted()[0] ?? null,
       isMember: u => rules.isMember(this.state, wire.hex(u)),
       member: id => this.memberAccounts().get(wire.hex(id)) ?? null,
       entry: id => {
@@ -1163,8 +1163,8 @@ export class Workspace {
             wire.equal(readers.bytes(x.fields.head), head) &&
             wire.equal(readers.bytes(x.fields.account), account)
         ),
-      holds: (account, rules) =>
-        [...this.holdings(rules).entries()].some(
+      holds: (account, rulesVersion) =>
+        [...this.holdings(rulesVersion).entries()].some(
           ([k, n]) => n !== 0 && k.startsWith(wire.hex(account))
         ),
       headNamed: head =>
@@ -1205,7 +1205,7 @@ export class Workspace {
 
   // What each account holds for each long-term head: foldHoldings (content.ts), over the live entries it reads, each with
   // the seq that made it (unsent: last).
-  holdings(rules = RULES_VERSION): Holdings {
+  holdings(rulesVersion = RULES_VERSION): Holdings {
     const seqs = new Map(
       this.db
         .selectObjects(
@@ -1227,7 +1227,7 @@ export class Workspace {
       items,
       id => this.entity('account', id)?.fields,
       id => this.entity('head', id)?.fields,
-      rules
+      rulesVersion
     );
   }
 

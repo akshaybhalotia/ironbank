@@ -7,14 +7,16 @@ import sqlite3InitModule, {
 } from '@sqlite.org/sqlite-wasm';
 import {openCopy, plain, runQuery} from './sqlcopy.ts';
 import {isRec} from './check.ts';
+import {workerScope} from './workerscope.ts';
 
+const page = workerScope();
 let sqlite3: Sqlite3Static;
 let db: Database | null = null;
 const ready = sqlite3InitModule().then(s => {
   sqlite3 = s;
 });
 
-self.onmessage = async ({data}) => {
+page.addEventListener('message', async ({data}) => {
   await ready;
   try {
     let result: unknown = null;
@@ -31,12 +33,18 @@ self.onmessage = async ({data}) => {
         data.limit ?? Infinity
       );
     }
-    self.postMessage({id: data.id, result});
+    page.postMessage({id: data.id, result}, []);
   } catch (e) {
     const code = isRec(e) && typeof e.code === 'string' ? e.code : undefined;
-    self.postMessage({
-      id: data.id,
-      error: {message: plain(e instanceof Error ? e.message : String(e)), code},
-    });
+    page.postMessage(
+      {
+        id: data.id,
+        error: {
+          message: plain(e instanceof Error ? e.message : String(e)),
+          code,
+        },
+      },
+      []
+    );
   }
-};
+});

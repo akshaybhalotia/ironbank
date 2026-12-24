@@ -4,6 +4,7 @@
 
 import type {Engine, EngineEvent} from './engine.ts';
 import * as readers from './check.ts';
+import {workerScope} from './workerscope.ts';
 
 // What pages may call. Everything else on the engine stays inside the worker.
 const CALLS = new Set([
@@ -258,7 +259,8 @@ let visible = false;
 const unsent: Call[] = []; // this page's calls, before any leader is known
 const sent = new Map<string, Call>(); // this page's calls, sent to the leader and not yet answered
 
-const toPage = (m: unknown) => self.postMessage(m);
+const page = workerScope();
+const toPage = (m: unknown) => page.postMessage(m, []);
 
 // After a change of leader: calls never sent go out now; sent ones that weren't answered go again only if that's
 // safe. Anything else (an invite, a rotation) is reported, not run twice.
@@ -372,7 +374,7 @@ void navigator.locks.request('ironbank-leader', async () => {
   return new Promise(() => {}); // lead until the tab closes
 });
 
-channel.onmessage = async ({data}) => {
+channel.addEventListener('message', async ({data}) => {
   if (data.hello && engine) channel.postMessage({leader: tab});
   if (data.leader && !engine && data.leader !== leader) {
     leader = data.leader;
@@ -388,15 +390,15 @@ channel.onmessage = async ({data}) => {
   if (data.reply?.id && data.to === tab && sent.delete(data.reply.id))
     toPage(data.reply);
   if (data.event && !engine) toPage({event: data.event});
-};
+});
 channel.postMessage({hello: tab});
 
 // --- this tab's page ---------------------------------------------------------------------------------------------
 
-self.onmessage = ({data}: MessageEvent<Call>) => {
+page.addEventListener('message', ({data}: MessageEvent<Call>) => {
   if (data.method === 'visible') {
     visible = readers.bool(data.args[0]);
     data.args = [tab, visible];
   }
   dispatch(data);
-};
+});

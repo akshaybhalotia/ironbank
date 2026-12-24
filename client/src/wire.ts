@@ -1,7 +1,15 @@
 // The wire format from protocol.md, as server/ironbank/wire.py does it: canonical CBOR, signing inputs, hashes, MACs.
 // spec/vectors/wire-v1.json pins every byte. Signed bytes are checked exactly as received, never re-encoded first.
 
-import sodium from 'libsodium-wrappers-sumo';
+import sodium, {
+  base64_variants,
+  compare,
+  from_base64,
+  from_hex,
+  ready as sodiumReady,
+  to_base64,
+  to_hex,
+} from 'libsodium-wrappers-sumo';
 import {
   decode as cborDecode,
   encode as cborEncode,
@@ -10,7 +18,7 @@ import {
 import {Malformed} from './check.ts';
 
 export {sodium};
-export const ready: Promise<void> = sodium.ready;
+export const ready: Promise<void> = sodiumReady;
 
 const te = new TextEncoder();
 const label = (s: string) => te.encode(s);
@@ -51,7 +59,7 @@ export function concat(...parts: Uint8Array[]): Uint8Array {
 }
 
 export function equal(a: Uint8Array, b: Uint8Array): boolean {
-  return a.length === b.length && sodium.compare(a, b) === 0;
+  return a.length === b.length && compare(a, b) === 0;
 }
 
 // Two field values alike: bytes by content, lists and maps as their canonical encodings. The one deep equality (review C.2.2).
@@ -68,8 +76,8 @@ export function same(a: Value | undefined, b: Value | undefined): boolean {
   return equal(encode({v: a}), encode({v: b}));
 }
 
-export const hex = (b: Uint8Array) => sodium.to_hex(b);
-export const fromHex = (s: string) => sodium.from_hex(s);
+export const hex = (b: Uint8Array) => to_hex(b);
+export const fromHex = (s: string) => from_hex(s);
 
 export function u32be(n: number): Uint8Array {
   const b = new Uint8Array(4);
@@ -85,12 +93,12 @@ export function u64be(n: number): Uint8Array {
 
 // base64url without padding: bytes in JSON.
 export const b64e = (b: Uint8Array) =>
-  sodium.to_base64(b, sodium.base64_variants.URLSAFE_NO_PADDING);
+  to_base64(b, base64_variants.URLSAFE_NO_PADDING);
 
 export function b64d(s: string): Uint8Array {
   if (typeof s !== 'string') throw new WireError('expected base64url text');
   try {
-    return sodium.from_base64(s, sodium.base64_variants.URLSAFE_NO_PADDING);
+    return from_base64(s, base64_variants.URLSAFE_NO_PADDING);
   } catch {
     throw new WireError('bad base64url');
   }
@@ -322,7 +330,7 @@ export function crockfordBytes(code: string, size: number): Uint8Array {
   const chars = (size * 8) / 5;
   if (
     cleaned.length !== chars ||
-    [...cleaned].some(c => !CROCKFORD.includes(c))
+    Array.from(cleaned).some(c => !CROCKFORD.includes(c))
   )
     throw new WireError(`the code is ${chars} characters`);
   let n = 0n;

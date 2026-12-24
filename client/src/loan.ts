@@ -211,7 +211,7 @@ export function plan(
   if (!terms.length) return [];
   const paid = [...(opts.paid ?? [])]
     .filter(p => !opts.start || p.date >= opts.start.date)
-    .sort((a, b) => a.date.localeCompare(b.date));
+    .toSorted((a, b) => a.date.localeCompare(b.date));
   const day = +l.first_emi.slice(8, 10);
   const lastK = terms.at(-1)!.from + terms.at(-1)!.emis - 1;
   const rows: Row[] = [];
@@ -341,7 +341,7 @@ export function emisToClear(left: number, s: Segment): number {
 
 // The terms in effect for EMI k.
 export const segmentAt = (l: Loan, k: number): Segment =>
-  [...l.terms].reverse().find(s => s.from <= k) ?? l.terms[0];
+  l.terms.findLast(s => s.from <= k) ?? l.terms[0];
 
 // The EMI due on a day, as recorded (3a, 13a): its interest on what's actually left, at the terms for that EMI, and the
 // plan's EMI; or what's left with its interest, for the last EMI or when that's less. null if no EMI falls due that day.

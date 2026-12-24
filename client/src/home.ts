@@ -51,7 +51,7 @@ export function split(amount: number, parts: Part[]): Map<string, number> {
   let left = amount - floor.reduce((s, x) => s + x, 0);
   const order = exact
     .map((x, i) => ({i, r: x - floor[i]}))
-    .sort((a, b) => b.r - a.r || a.i - b.i);
+    .toSorted((a, b) => b.r - a.r || a.i - b.i);
   for (const {i} of order) {
     if (left <= 0) break;
     floor[i] += 1;
@@ -106,7 +106,7 @@ export function shareMonths(
       }
     }
   }
-  return [...at.values()].sort(
+  return [...at.values()].toSorted(
     (a, b) =>
       a.start.localeCompare(b.start) || a.currency.localeCompare(b.currency)
   );

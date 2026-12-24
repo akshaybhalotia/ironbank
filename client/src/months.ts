@@ -133,12 +133,22 @@ export const nextStart = (start: string, day: Day): string =>
     ? startIn(start, 1, day)
     : namedStart(addMonths(monthName(start, day), 1), day);
 
+/**
+ * The whole days from one ISO date to another.
+ * @param a - The earlier date.
+ * @param b - The later date.
+ * @returns The days between them.
+ */
+const daysBetween = (a: string, b: string) =>
+  Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
+
 // Where `iso` falls in its month, and how many days the month has: "Day 16 of 31".
 export function dayOf(iso: string, day: Day): {n: number; of: number} {
   const start = monthStart(iso, day);
-  const days = (a: string, b: string) =>
-    Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
-  return {n: days(start, iso) + 1, of: days(start, nextStart(start, day))};
+  return {
+    n: daysBetween(start, iso) + 1,
+    of: daysBetween(start, nextStart(start, day)),
+  };
 }
 
 // A workspace's day as its record has it: month_day, then days and early (version 23). None set: the 1st.
@@ -154,11 +164,9 @@ export function monthDays(
 // What's wrong with a schedule, if anything: each month must start after the one before, and an early start comes up to 7
 // days before its month's planned start (16a). Checked over the months around each change.
 export function scheduleProblem(s: Schedule): string | null {
-  const days = (a: string, b: string) =>
-    Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
   for (const e of s.early) {
     const planned = plannedStart(e.month, s);
-    if (!(e.on < planned) || days(e.on, planned) > 7) return 'bad_field';
+    if (!(e.on < planned) || daysBetween(e.on, planned) > 7) return 'bad_field';
   }
   const keys = new Set([
     ...s.days.map(x => x.from),
@@ -532,7 +540,7 @@ export function headMonths(
           true,
           'waiting',
           ask,
-          choices.some((_, j) => !used.has(j)),
+          choices.some((choice, j) => !used.has(j)),
           need(),
         ];
       else if (need() <= 0 && !c) m.state = 'reached';
@@ -616,7 +624,7 @@ export function incomeMonths(
       expected: expected.findLast(x => x.from <= start)!.amount,
       given,
       cameIn: ins.reduce((s, x) => s + x.n, 0),
-      days: [...new Set(ins.map(x => x.date))].sort(),
+      days: [...new Set(ins.map(x => x.date))].toSorted(),
     });
   }
   return out;

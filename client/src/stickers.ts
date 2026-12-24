@@ -111,7 +111,7 @@ export function paidOffOn(
   let on: string | null = null;
   const byDay = new Map<string, number>();
   for (const c of changes) byDay.set(c.date, (byDay.get(c.date) ?? 0) + c.n);
-  for (const d of [...byDay.keys()].sort()) {
+  for (const d of [...byDay.keys()].toSorted()) {
     const before = owed;
     owed += byDay.get(d)!;
     if (owed <= 0 && before > 0) on = d;

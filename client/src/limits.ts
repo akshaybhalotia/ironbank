@@ -13,6 +13,6 @@ export const SHARES = 10_000; // a member's part, in hundredths of a percent
 
 // Text cut to at most `max` code points, so it's never split inside an emoji and the rule's count agrees.
 export const clip = (s: string, max: number): string => {
-  const chars = [...s];
+  const chars = Array.from(s);
   return chars.length <= max ? s : chars.slice(0, max).join('');
 };

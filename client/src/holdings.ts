@@ -31,10 +31,10 @@ export function headHeld(
 // The account its money goes into: one it owes first (13b), else the last one a transfer for it went into, else the one
 // holding most of it; none the first time (6a).
 export function into(rows: HeldRow[], lastTo: string | null): string | null {
-  const owed = rows.filter(r => r.n < 0).sort((a, b) => a.n - b.n)[0];
+  const owed = rows.filter(r => r.n < 0).toSorted((a, b) => a.n - b.n)[0];
   if (owed) return owed.account;
   if (lastTo) return lastTo;
   return (
-    rows.filter(r => r.n > 0).sort((a, b) => b.n - a.n)[0]?.account ?? null
+    rows.filter(r => r.n > 0).toSorted((a, b) => b.n - a.n)[0]?.account ?? null
   );
 }
