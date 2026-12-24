@@ -5,6 +5,7 @@ import type {App} from '../app.ts';
 import {call, day, error, type Json, loadOnce, sentence} from '../util.ts';
 import {deviceIcon as icon, lastUsed, since} from '../words.ts';
 import {codeSheet} from './settings.ts';
+import * as readers from '../../check.ts';
 
 export function devices(app: App): TemplateResult {
   const v = app.view;
@@ -61,7 +62,9 @@ function reportLost(app: App, d: Json): void {
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
       const password = String(
-        new FormData(e.target as HTMLFormElement).get('password')
+        new FormData(readers.elementOf(e.target, HTMLFormElement)).get(
+          'password'
+        )
       );
       void app.run(async () => {
         const code = (await call(
@@ -94,7 +97,7 @@ const CODE_CHARS = 24; // a 15-byte pairing code, in Crockford base32
 export function approveByCode(app: App): void {
   const v: Json = {};
   const typed = async (e: Event) => {
-    const code = (e.target as HTMLInputElement).value;
+    const code = readers.elementOf(e.target, HTMLInputElement).value;
     v.code = code;
     v.name = v.done = v.error = undefined;
     if (code.replace(/[\s-]/g, '').length === CODE_CHARS) {

@@ -5,6 +5,7 @@
 import {readFile} from 'node:fs/promises';
 import {expect, type Page} from '@playwright/test';
 import {test} from './profile.ts';
+import * as readers from '../src/check.ts';
 
 const PASSWORD = 'a long enough test passphrase, with more words';
 
@@ -3072,7 +3073,7 @@ test('snapshots: a new device says how much of the saved copy it has downloaded,
     deviceName: 'Laptop',
     recoveryCode: await engine(laptop, 'newRecoveryCode'),
   });
-  const ws = (await engine(laptop, 'listWorkspaces'))[0].id as string;
+  const ws = readers.str((await engine(laptop, 'listWorkspaces'))[0].id);
   const day = '2026-01-01';
   await engine(laptop, 'setMainCurrency', ws, 'INR');
   const account = await engine(laptop, 'addAccount', ws, {

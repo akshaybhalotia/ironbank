@@ -20,6 +20,7 @@ import {
   type Holdings,
 } from './content.ts';
 import type {Db} from './storage.ts';
+import * as readers from './check.ts';
 
 const {sodium} = wire;
 type Bytes = Uint8Array;
@@ -167,15 +168,18 @@ export class Workspace {
     )) {
       this.state = rules.applyControl(
         this.state,
-        r.body as Bytes,
-        r.signature as Bytes,
-        r.seq as number
+        readers.bytes(r.body),
+        readers.bytes(r.signature),
+        readers.num(r.seq)
       );
     }
     for (const r of db.selectObjects('select epoch, key from keys'))
-      this.keys.set(r.epoch as number, r.key as Bytes);
+      this.keys.set(readers.num(r.epoch), readers.bytes(r.key));
     for (const r of db.selectObjects('select device_id, last from device_seqs'))
-      this.deviceSeqs.set(wire.hex(r.device_id as Bytes), r.last as number);
+      this.deviceSeqs.set(
+        wire.hex(readers.bytes(r.device_id)),
+        readers.num(r.last)
+      );
     this.appliedSeq = Number(
       db.selectValue("select v from meta where k = 'applied_seq'") ?? 0
     );
@@ -283,16 +287,16 @@ export class Workspace {
                 v.env &&
                 !v.serverFault &&
                 v.code !== 'accept' &&
-                wire.equal(v.env.author as Bytes, me.userId)
+                wire.equal(readers.bytes(v.env.author), me.userId)
               ) {
                 attention.push({
                   seq: e.seq,
                   code: v.code,
-                  entityType: v.env.entity_type as string,
-                  entityId: v.env.entity_id as Bytes,
-                  action: v.env.action as string,
+                  entityType: readers.str(v.env.entity_type),
+                  entityId: readers.bytes(v.env.entity_id),
+                  action: readers.str(v.env.action),
                   payload: v.payload ?? null,
-                  clientTime: v.env.client_time as number,
+                  clientTime: readers.num(v.env.client_time),
                 });
               }
               const t =
@@ -332,54 +336,54 @@ export class Workspace {
   // Someone else changed or deleted an entry this user added (build.md, Step 2: "your entry"), or added, changed or
   // deleted a spend or refund on an account of theirs (version 9; answers 10b, 15c).
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
-    const type = env.entity_type as string;
+    const type = readers.str(env.entity_type);
     if (
       type === 'workspace' &&
       env.action === 'update' &&
-      !wire.equal(env.author as Bytes, me.userId) &&
+      !wire.equal(readers.bytes(env.author), me.userId) &&
       rules.may(this.state, wire.hex(me.userId), 'model', 'create')
     ) {
       // the month's day (version 23; 1a, PR 4)
       const [a, b] = [
-        this.fieldsAt(type, env.entity_id as Bytes, seq - 1).fields,
-        this.fieldsAt(type, env.entity_id as Bytes, seq).fields,
+        this.fieldsAt(type, readers.bytes(env.entity_id), seq - 1).fields,
+        this.fieldsAt(type, readers.bytes(env.entity_id), seq).fields,
       ];
       if (!wire.same(a.days, b.days) || !wire.same(a.early, b.early))
         return {
           seq,
           type,
-          id: env.entity_id as Bytes,
+          id: readers.bytes(env.entity_id),
           action: 'update',
-          author: env.author as Bytes,
-          at: env.client_time as number,
+          author: readers.bytes(env.author),
+          at: readers.num(env.client_time),
           kind: 'model',
         };
     }
     if (
       type === 'model' &&
       env.action === 'create' &&
-      !wire.equal(env.author as Bytes, me.userId) &&
+      !wire.equal(readers.bytes(env.author), me.userId) &&
       rules.may(this.state, wire.hex(me.userId), 'model', 'create')
     ) {
       // a draft made live: other earners (2a, round 2)
       return {
         seq,
         type,
-        id: env.entity_id as Bytes,
+        id: readers.bytes(env.entity_id),
         action: 'create',
-        author: env.author as Bytes,
-        at: env.client_time as number,
+        author: readers.bytes(env.author),
+        at: readers.num(env.client_time),
         kind: 'model',
       };
     }
     if (
       (type === 'debt' || type === 'settle') &&
-      !wire.equal(env.author as Bytes, me.userId)
+      !wire.equal(readers.bytes(env.author), me.userId)
     ) {
       // version 16: one that names you (9a)
       const x = this.fieldsAt(
         type,
-        env.entity_id as Bytes,
+        readers.bytes(env.entity_id),
         env.action === 'delete' ? seq - 1 : seq
       ).fields;
       const named = [x.paid_by, x.paid_for, x.paid_to].some(
@@ -389,24 +393,24 @@ export class Workspace {
         ? {
             seq,
             type,
-            id: env.entity_id as Bytes,
-            action: env.action as string,
-            author: env.author as Bytes,
-            at: env.client_time as number,
+            id: readers.bytes(env.entity_id),
+            action: readers.str(env.action),
+            author: readers.bytes(env.author),
+            at: readers.num(env.client_time),
             kind: 'debt',
           }
         : null;
     }
     if (
       !ALERTED_ENTRY_TYPES.includes(type) ||
-      wire.equal(env.author as Bytes, me.userId)
+      wire.equal(readers.bytes(env.author), me.userId)
     )
       return null;
     if (MEMBER_ACCOUNT_TYPES.includes(type)) {
       // transfers too (answer 23b)
       const x = this.fieldsAt(
         type,
-        env.entity_id as Bytes,
+        readers.bytes(env.entity_id),
         env.action === 'delete' ? seq - 1 : seq
       ).fields;
       const ctx = this.context();
@@ -420,23 +424,23 @@ export class Workspace {
         return {
           seq,
           type,
-          id: env.entity_id as Bytes,
-          action: env.action as string,
-          author: env.author as Bytes,
-          at: env.client_time as number,
+          id: readers.bytes(env.entity_id),
+          action: readers.str(env.action),
+          author: readers.bytes(env.author),
+          at: readers.num(env.client_time),
           kind: 'paid-from',
         };
     }
     if (env.action === 'create') return null;
-    const made = this.creator(type, env.entity_id as Bytes);
+    const made = this.creator(type, readers.bytes(env.entity_id));
     if (!made || !wire.equal(made.author, me.userId)) return null;
     return {
       seq,
       type,
-      id: env.entity_id as Bytes,
-      action: env.action as string,
-      author: env.author as Bytes,
-      at: env.client_time as number,
+      id: readers.bytes(env.entity_id),
+      action: readers.str(env.action),
+      author: readers.bytes(env.author),
+      at: readers.num(env.client_time),
     };
   }
 
@@ -460,11 +464,11 @@ export class Workspace {
     )) {
       if (c.action === 'create' && out.length) continue;
       out.push({
-        seq: c.seq as number,
-        action: c.action as string,
-        fields: c.payload ? wire.decode(c.payload as Bytes) : {},
-        author: c.author as Bytes,
-        at: c.client_time as number,
+        seq: readers.num(c.seq),
+        action: readers.str(c.action),
+        fields: c.payload ? wire.decode(readers.bytes(c.payload)) : {},
+        author: readers.bytes(c.author),
+        at: readers.num(c.client_time),
       });
     }
     return out;
@@ -486,7 +490,7 @@ export class Workspace {
     for (const c of this.db.selectObjects(
       "select seq, author, entity_type, entity_id, action, payload, client_time from changes where verdict = 'accept' and entity_type is not null order by seq"
     )) {
-      const k = `${c.entity_type}:${wire.hex(c.entity_id as Bytes)}`;
+      const k = `${c.entity_type}:${wire.hex(readers.bytes(c.entity_id))}`;
       if (c.action === 'create' && made.has(k)) continue;
       made.add(k);
       out.push(c as unknown as ReturnType<Workspace['history']>[number]);
@@ -499,7 +503,7 @@ export class Workspace {
     const types = new Set([
       ...this.db
         .selectObjects('select distinct entity_type from entities')
-        .map(r => r.entity_type as string),
+        .map(r => readers.str(r.entity_type)),
       ...this.unsent().map(p => p.entity_type),
     ]);
     return [...types].sort().map(t => [t, this.entities(t)]);
@@ -523,10 +527,12 @@ export class Workspace {
   // What a member last did to an entity, as the log has it: an alert's claim is checked against this (review A.15).
   lastActionBy(type: string, id: Bytes, author: Bytes): string | null {
     return (
-      (this.db.selectValue(
-        "select action from changes where entity_type = ? and entity_id = ? and author = ? and verdict = 'accept' order by seq desc limit 1",
-        [type, id, author]
-      ) as string | undefined) ?? null
+      readers.opt(readers.str)(
+        this.db.selectValue(
+          "select action from changes where entity_type = ? and entity_id = ? and author = ? and verdict = 'accept' order by seq desc limit 1",
+          [type, id, author]
+        )
+      ) ?? null
     );
   }
 
@@ -542,10 +548,10 @@ export class Workspace {
     );
     return r
       ? {
-          author: r.author as Bytes,
-          at: r.client_time as number,
-          action: r.action as string,
-          seq: r.seq as number,
+          author: readers.bytes(r.author),
+          at: readers.num(r.client_time),
+          action: readers.str(r.action),
+          seq: readers.num(r.seq),
         }
       : null;
   }
@@ -560,11 +566,11 @@ export class Workspace {
     );
     return new Map(
       rows.map(r => [
-        wire.hex(r.entity_id as Bytes),
+        wire.hex(readers.bytes(r.entity_id)),
         {
-          author: r.author as Bytes,
-          at: r.client_time as number,
-          seq: r.seq as number,
+          author: readers.bytes(r.author),
+          at: readers.num(r.client_time),
+          seq: readers.num(r.seq),
         },
       ])
     );
@@ -580,9 +586,9 @@ export class Workspace {
     );
     return r
       ? {
-          author: r.author as Bytes,
-          at: r.client_time as number,
-          seq: r.seq as number,
+          author: readers.bytes(r.author),
+          at: readers.num(r.client_time),
+          seq: readers.num(r.seq),
         }
       : null;
   }
@@ -639,16 +645,16 @@ export class Workspace {
               client_time, verdict, server_fault) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
         bind: [
           e.seq,
-          (env?.change_id as Bytes) ?? null,
-          (env?.author as Bytes) ?? null,
-          (env?.device_id as Bytes) ?? null,
-          (env?.entity_type as string) ?? null,
-          (env?.entity_id as Bytes) ?? null,
-          (env?.action as string) ?? null,
+          readers.opt(readers.bytes)(env?.change_id) ?? null,
+          readers.opt(readers.bytes)(env?.author) ?? null,
+          readers.opt(readers.bytes)(env?.device_id) ?? null,
+          readers.opt(readers.str)(env?.entity_type) ?? null,
+          readers.opt(readers.bytes)(env?.entity_id) ?? null,
+          readers.opt(readers.str)(env?.action) ?? null,
           payload ?? null,
-          (env?.seen_seq as number) ?? null,
-          (env?.epoch as number) ?? null,
-          (env?.client_time as number) ?? null,
+          readers.opt(readers.num)(env?.seen_seq) ?? null,
+          readers.opt(readers.num)(env?.epoch) ?? null,
+          readers.opt(readers.num)(env?.client_time) ?? null,
           code,
           serverFault ? 1 : 0,
         ],
@@ -691,13 +697,13 @@ export class Workspace {
     ) {
       return record('replayed', env, undefined, true);
     }
-    const key = this.key(env.epoch as number, me);
+    const key = this.key(readers.num(env.epoch), me);
     if (!key) throw new MissingKey(`no key for epoch ${env.epoch}`);
     if (change.deviceSeq !== null) {
       this.deviceSeqs.set(change.deviceId, change.deviceSeq);
       this.db.exec({
         sql: 'insert or replace into device_seqs values (?, ?)',
-        bind: [env.device_id as Bytes, change.deviceSeq],
+        bind: [readers.bytes(env.device_id), change.deviceSeq],
       });
     }
 
@@ -710,18 +716,18 @@ export class Workspace {
     } catch {
       return record('unreadable', env); // signed by the author's device, so not the server's doing
     }
-    const type = env.entity_type as string;
-    const entityId = env.entity_id as Bytes;
+    const type = readers.str(env.entity_type);
+    const entityId = readers.bytes(env.entity_id);
     const existing = this.existing(type, entityId);
     const problem = contentProblem(
       this.hex,
       type,
       wire.hex(entityId),
-      env.action as string,
+      readers.str(env.action),
       payload,
       existing,
-      env.rules as number,
-      this.context(env.author as Bytes)
+      readers.num(env.rules),
+      this.context(readers.bytes(env.author))
     );
     if (problem) return record(problem, env, plain);
 
@@ -747,8 +753,8 @@ export class Workspace {
       // Neither author had seen the other's edit: last write wins, and the entity is flagged for review.
       if (
         prior &&
-        (env.seen_seq as number) < (prior.seq as number) &&
-        wire.hex(prior.device_id as Bytes) !== change.deviceId
+        readers.num(env.seen_seq) < readers.num(prior.seq) &&
+        wire.hex(readers.bytes(prior.device_id)) !== change.deviceId
       ) {
         this.db.exec({
           sql: 'update entities set conflict = 1 where entity_type = ? and entity_id = ?',
@@ -763,7 +769,7 @@ export class Workspace {
           name,
           wire.encode({v: value}),
           e.seq,
-          env.device_id as Bytes,
+          readers.bytes(env.device_id),
         ],
       });
     }
@@ -803,7 +809,9 @@ export class Workspace {
         'select field, value from fields where entity_type = ? and entity_id = ?',
         [type, id]
       )) {
-        fields[r.field as string] = wire.decodeStored(r.value as Bytes).v;
+        fields[readers.str(r.field)] = wire.decodeStored(
+          readers.bytes(r.value)
+        ).v;
       }
       e = {fields, deleted: !!row.deleted, conflict: !!row.conflict};
     }
@@ -879,7 +887,9 @@ export class Workspace {
       'select c.author, c.client_time from fields f join changes c on c.seq = f.seq where f.entity_type = ? and f.entity_id = ? and f.field = ?',
       [type, id, field]
     );
-    return r ? {author: r.author as Bytes, at: r.client_time as number} : null;
+    return r
+      ? {author: readers.bytes(r.author), at: readers.num(r.client_time)}
+      : null;
   }
 
   // Every entity of a type that isn't deleted, oldest first.
@@ -907,20 +917,22 @@ export class Workspace {
       [type]
     );
     for (const r of rows) {
-      const k = wire.hex(r.entity_id as Bytes);
+      const k = wire.hex(readers.bytes(r.entity_id));
       let e = out.get(k);
       if (!e)
         out.set(
           k,
           (e = {
-            id: r.entity_id as Bytes,
+            id: readers.bytes(r.entity_id),
             fields: {},
             deleted: false,
             conflict: !!r.conflict,
           })
         );
       if (r.field != null)
-        e.fields[r.field as string] = wire.decodeStored(r.value as Bytes).v;
+        e.fields[readers.str(r.field)] = wire.decodeStored(
+          readers.bytes(r.value)
+        ).v;
     }
     const all: Map<
       string,
@@ -973,8 +985,8 @@ export class Workspace {
       const map = new Map<string, {owner: Bytes; fields: wire.Fields}>();
       for (const p of this.entities('profile'))
         for (const x of (p.fields.accounts ?? []) as wire.Fields[])
-          if (!map.has(wire.hex(x.id as Bytes)))
-            map.set(wire.hex(x.id as Bytes), {owner: p.id, fields: x});
+          if (!map.has(wire.hex(readers.bytes(x.id))))
+            map.set(wire.hex(readers.bytes(x.id)), {owner: p.id, fields: x});
       this.memberIndex = {v, map};
     }
     return this.memberIndex.map;
@@ -994,7 +1006,7 @@ export class Workspace {
       (live ??= this.liveEntries()).flatMap(e =>
         effects(e.type, e.fields)
           .filter(([x]) => wire.equal(x, a))
-          .map(([, n]) => ({n, date: e.fields.date as string}))
+          .map(([, n]) => ({n, date: readers.str(e.fields.date)}))
       );
     return {
       account: id => this.entity('account', id),
@@ -1022,7 +1034,7 @@ export class Workspace {
       headUsed: id => used().some(h => wire.equal(h, id)),
       groupHasHeads: id =>
         this.entities('head').some(h =>
-          wire.equal(h.fields.group as Bytes, id)
+          wire.equal(readers.bytes(h.fields.group), id)
         ),
       leftover: month =>
         this.entities('leftover').some(l => l.fields.month === month),
@@ -1030,19 +1042,20 @@ export class Workspace {
         this.entities('head').find(
           h =>
             h.fields.kind === HOME_KIND &&
-            wire.equal(h.fields.household as Bytes, household) &&
+            wire.equal(readers.bytes(h.fields.household), household) &&
             h.fields.currency === currency
         )?.id ?? null,
       share: (head, month) =>
         this.entities('share').some(
           x =>
-            wire.equal(x.fields.head as Bytes, head) && x.fields.month === month
+            wire.equal(readers.bytes(x.fields.head), head) &&
+            x.fields.month === month
         ),
       held: (head, account) =>
         this.entities('held').some(
           x =>
-            wire.equal(x.fields.head as Bytes, head) &&
-            wire.equal(x.fields.account as Bytes, account)
+            wire.equal(readers.bytes(x.fields.head), head) &&
+            wire.equal(readers.bytes(x.fields.account), account)
         ),
       holds: (account, rules) =>
         [...this.holdings(rules).entries()].some(
@@ -1053,17 +1066,19 @@ export class Workspace {
           this.entities(t).some(
             x =>
               x.fields.head !== undefined &&
-              wire.equal(x.fields.head as Bytes, head)
+              wire.equal(readers.bytes(x.fields.head), head)
           )
         ),
       emiFor: (loan, due) =>
         this.entities('emi').find(
-          x => x.fields.due === due && wire.equal(x.fields.loan as Bytes, loan)
+          x =>
+            x.fields.due === due &&
+            wire.equal(readers.bytes(x.fields.loan), loan)
         )?.id ?? null,
       importRec: id => this.entity('import', id)?.fields ?? null,
       columnsFor: account =>
         this.entities('columns').find(x =>
-          wire.equal(x.fields.account as Bytes, account)
+          wire.equal(readers.bytes(x.fields.account), account)
         )?.id ?? null,
       author,
       isEarner: u => rules.isEarner(this.state, wire.hex(u)),

@@ -14,6 +14,7 @@ import {
   type Tickable,
 } from '../../reconcile.ts';
 import {entrySheet} from './entries.ts';
+import * as readers from '../../check.ts';
 
 const accountId = (app: App) => app.path.split('/')[2];
 
@@ -79,7 +80,7 @@ export function reconcile(app: App): TemplateResult {
       ticks: [...v.ticks],
     });
   const set = (k: string) => (e: Event) => {
-    v[k] = (e.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
     keep();
     app.requestUpdate();
   };

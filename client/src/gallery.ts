@@ -4,6 +4,7 @@ import './gallery.css';
 import {ACCENTS, GROUPS} from './ui/colours.ts';
 import {ICONS} from './ui/elements.ts';
 import {qrSvg} from './ui/lazy.ts';
+import * as readers from './check.ts';
 
 const root = document.documentElement;
 const el = (tag: string, cls = '', text = '') =>
@@ -103,7 +104,7 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
 
 // The HTML under each example, as written (icons emptied; the page fills them in).
 for (const ex of document.querySelectorAll('.g-ex')) {
-  const copy = ex.cloneNode(true) as HTMLElement;
+  const copy = readers.elementOf(ex.cloneNode(true), HTMLElement);
   for (const s of copy.querySelectorAll('ib-icon, ib-illustration'))
     s.innerHTML = '';
   const lines = copy.innerHTML.split('\n').filter(l => l.trim());

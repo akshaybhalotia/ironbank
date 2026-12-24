@@ -11,6 +11,7 @@ import {
   type VectorEntry,
 } from '../src/rules.ts';
 import {ALERTED_ENTRY_TYPES} from '../src/content.ts';
+import * as readers from '../src/check.ts';
 
 const RULES = JSON.parse(
   readFileSync(
@@ -51,7 +52,7 @@ for (const scenario of RULES.scenarios) {
         Object.fromEntries(
           Object.entries(e).map(([k, v]) => [
             k,
-            BYTE_FIELDS.includes(k) ? fromHex(v as string) : v,
+            BYTE_FIELDS.includes(k) ? fromHex(readers.str(v)) : v,
           ])
         ) as VectorEntry
     );

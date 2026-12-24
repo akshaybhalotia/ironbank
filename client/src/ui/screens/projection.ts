@@ -8,6 +8,7 @@ import {formatAmount, parseAmount, typedAmount} from '../../money.ts';
 import {NAME_MAX, SHARES} from '../../content.ts';
 import {may} from './entries.ts';
 import {fromScenario} from './drafts.ts';
+import * as readers from '../../check.ts';
 
 const money = (units: number, c: Json) =>
   formatAmount(units, c.currency, c.minor);
@@ -101,7 +102,7 @@ export function projectionScreen(app: App): TemplateResult {
         ? html`<label class="field inline"><span>Show a head</span><select @change=${(
             e: Event
           ) => {
-            const s = e.target as HTMLSelectElement;
+            const s = readers.elementOf(e.target, HTMLSelectElement);
             if (s.value) show.push(s.value);
             s.value = '';
             app.requestUpdate();
@@ -294,7 +295,7 @@ function scenarioSheet(app: App, w: Json, s: Json): void {
       app.closeSheet();
     });
   const set = (r: Json, k: string) => (e: Event) => {
-    r[k] = (e.target as HTMLInputElement).value;
+    r[k] = readers.elementOf(e.target, HTMLInputElement).value;
     app.requestUpdate();
   };
   const opt = (key: string, name: string, on: string) =>

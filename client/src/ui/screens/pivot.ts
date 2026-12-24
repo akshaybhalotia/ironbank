@@ -12,6 +12,7 @@ import {viewBar, type Numbers} from '../views.ts';
 import {decimal} from '../../exports.ts';
 import {entrySheet, may} from './entries.ts';
 import {spendSheet} from './budget.ts';
+import * as readers from '../../check.ts';
 
 const params = () => new URLSearchParams(location.search);
 const backTo = (href: string, label: string) =>
@@ -49,7 +50,7 @@ export function pivot(app: App): TemplateResult {
     label: string,
     list: [string, string][],
     val: string
-  ) => html`<label class="field"><span>${label}</span><select @change=${(e: Event) => setParam(app, k, (e.target as HTMLSelectElement).value || null)}>
+  ) => html`<label class="field"><span>${label}</span><select @change=${(e: Event) => setParam(app, k, readers.elementOf(e.target, HTMLSelectElement).value || null)}>
     ${list.map(([key, l]) => html`<option value=${key} ?selected=${key === val}>${l}</option>`)}</select></label>`;
   const o = p.options as Json;
   const fig = FIGURES.find(([k]) => k === p.fig)![1];
@@ -61,7 +62,7 @@ export function pivot(app: App): TemplateResult {
         : p.fig === 'over'
           ? html`<span class="amt ${n < 0 ? 'over' : ''}">${formatAmount(Math.abs(n), t.currency, t.minor)} ${n < 0 ? 'over' : 'under'}</span>`
           : formatAmount(n, t.currency, t.minor);
-  const cols = p.cols_ as string[];
+  const cols = readers.listOf(p.cols_, readers.str);
   const num = (n: number | null, t: Json) =>
     n === null ? null : p.fig === 'count' ? n : decimal(n, t.minor);
   const many = cols.length > 1;
@@ -82,7 +83,8 @@ export function pivot(app: App): TemplateResult {
     ${
       p.main &&
       p.fig !== 'count' &&
-      (p.in === 'main' || (p.currencies as string[]).some(c => c !== p.main))
+      (p.in === 'main' ||
+        readers.listOf(p.currencies, readers.str).some(c => c !== p.main))
         ? html`<div class="chips" role="radiogroup" aria-label="Currency"><label><input type="radio" name="cur" .checked=${p.in !== 'main'} @change=${() => setParam(app, 'in', null)}><span>By currency</span></label>
       <label><input type="radio" name="cur" .checked=${p.in === 'main'} @change=${() => setParam(app, 'in', 'main')}><span>In ${currencySymbol(p.main)}, added up</span></label></div>`
         : nothing
@@ -91,7 +93,7 @@ export function pivot(app: App): TemplateResult {
       ${sel('group', 'Group', [['', 'Every group'], ...(o.groups as Json[]).map((g): [string, string] => [g.id, g.name])], params().get('group') ?? '')}
       ${sel('head', 'Budget head', [['', 'Every budget head'], ...(o.heads as Json[]).map((h): [string, string] => [h.id, h.name])], params().get('head') ?? '')}
       ${sel('account', 'Account', [['', 'Every account'], ...(o.accounts as Json[]).map((a): [string, string] => [a.id, a.name])], params().get('account') ?? '')}
-      ${(o.tags as string[]).length ? sel('tag', 'Tag', [['', 'Any tag'], ...(o.tags as string[]).map((t): [string, string] => [t, `#${t}`])], params().get('tag') ?? '') : nothing}</div></details>
+      ${readers.listOf(o.tags, readers.str).length ? sel('tag', 'Tag', [['', 'Any tag'], ...readers.listOf(o.tags, readers.str).map((t): [string, string] => [t, `#${t}`])], params().get('tag') ?? '') : nothing}</div></details>
     ${viewBar(app, {
       name: 'Pivot',
       csv: (): Numbers => ({
@@ -203,7 +205,7 @@ const doneWords = (r: {changed: number; left: number}, what: string) =>
   `${what} on ${r.changed === 1 ? '1 entry' : `${r.changed} entries`}.${r.left ? ` ${r.left === 1 ? "1 you can't change keeps" : `${r.left} you can't change keep`} it.` : ''}`;
 
 function renameSheet(app: App, t: Json): void {
-  const v = {to: t.tag as string, done: ''};
+  const v = {to: readers.str(t.tag), done: ''};
   const save = () =>
     app.run(async () => {
       const to = normTag(v.to);
@@ -225,7 +227,7 @@ function renameSheet(app: App, t: Json): void {
     <div class="group"><label class="field"><span>New name</span><input .value=${v.to} @input=${(
       e: Event
     ) => {
-      v.to = (e.target as HTMLInputElement).value;
+      v.to = readers.elementOf(e.target, HTMLInputElement).value;
       app.requestUpdate();
     }}></label></div>
     <p class="help">${normTag(v.to) && normTag(v.to) !== v.to.trim() ? `Saved as #${normTag(v.to)}. ` : ''}A tag that's already used merges with it. Each entry changes, and the Log shows it.</p>

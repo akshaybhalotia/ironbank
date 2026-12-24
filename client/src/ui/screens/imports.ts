@@ -28,6 +28,7 @@ import {
 } from '../../statement.ts';
 import {COLUMNS_NEEDED, TAGS_MAX} from '../../content.ts';
 import {splitTags} from '../../content.ts';
+import * as readers from '../../check.ts';
 
 type Item = Row & {
   account: string;
@@ -136,7 +137,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     ) => html`<label class="field"><span>${label}</span><select @change=${(
       ev: Event
     ) => {
-      c.names[k] = (ev.target as HTMLSelectElement).value;
+      c.names[k] = readers.elementOf(ev.target, HTMLSelectElement).value;
       app.requestUpdate();
     }}>
       ${c.names[k] === undefined ? html`<option value="" selected disabled>Pick a column</option>` : nothing}
@@ -181,7 +182,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         ${c.amounts === 'two' ? html`${pick('out', 'Money out')}${pick('in', 'Money in')}` : pick('amount', 'Amount')}
         ${c.amounts === 'drcr' ? pick('drcr', 'Dr/Cr') : nothing}${pick('note', 'Note')}
         <label class="field"><span>Tags</span><select @change=${(ev: Event) => {
-          const x = (ev.target as HTMLSelectElement).value;
+          const x = readers.elementOf(ev.target, HTMLSelectElement).value;
           if (x) c.names.tags = x;
           else delete c.names.tags;
           app.requestUpdate();
@@ -517,7 +518,10 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
             ? html`<label class="field switch"><span>Join as one transfer</span><input type="checkbox" role="switch" .checked=${it.join} @change=${(
                 ev: Event
               ) => {
-                it.join = (ev.target as HTMLInputElement).checked;
+                it.join = readers.elementOf(
+                  ev.target,
+                  HTMLInputElement
+                ).checked;
                 if (it.pair !== null) items[it.pair].join = it.join;
                 app.requestUpdate();
               }}><i></i></label>`
@@ -528,7 +532,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
             ? html`<label class="field"><span>Kind</span><select @change=${(
                 ev: Event
               ) => {
-                it.kind = (ev.target as HTMLSelectElement).value;
+                it.kind = readers.elementOf(ev.target, HTMLSelectElement).value;
                 app.requestUpdate();
               }}>
           ${kinds.map(k => html`<option value=${k} ?selected=${it.kind === k}>${KIND_WORD[k]}</option>`)}</select></label>`
@@ -539,7 +543,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
             ? html`<label class="field"><span>Budget head</span><select @change=${(
                 ev: Event
               ) => {
-                it.head = (ev.target as HTMLSelectElement).value;
+                it.head = readers.elementOf(ev.target, HTMLSelectElement).value;
                 app.requestUpdate();
               }}>
           <option value="" ?selected=${!it.head}>No budget head yet</option>${heads.map(h => html`<option value=${h.id} ?selected=${h.id === it.head}>${h.name}</option>`)}</select></label>`
@@ -548,7 +552,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         <label class="field switch"><span>Keep this row</span><input type="checkbox" role="switch" .checked=${it.keep} @change=${(
           ev: Event
         ) => {
-          it.keep = (ev.target as HTMLInputElement).checked;
+          it.keep = readers.elementOf(ev.target, HTMLInputElement).checked;
           app.requestUpdate();
         }}><i></i></label>
       </div>`
@@ -578,7 +582,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         <div class="group"><label class="field"><span>Tag every row with</span><input placeholder="Tags, split at ; or ," .value=${v.allTags ?? ''} @input=${(
           ev: Event
         ) => {
-          v.allTags = (ev.target as HTMLInputElement).value;
+          v.allTags = readers.elementOf(ev.target, HTMLInputElement).value;
           app.requestUpdate();
         }}></label></div>
         ${v.cut ? html`<p class="help">${v.cut === 1 ? '1 tag is' : `${v.cut} tags are`} past the ${TAGS_MAX} an entry can have, so ${v.cut === 1 ? "it's" : "they're"} left off.</p>` : nothing}
@@ -604,8 +608,8 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       <div class="actions"><button class="pill quiet" ?disabled=${!v.chosen.length} @click=${download}>Download the template</button>
         <label class="pill file ${!v.chosen.length || !app.online ? 'off' : ''}">${v.notice ? 'Choose another file' : 'Choose a file'}<input type="file" accept=".csv,text/csv" hidden ?disabled=${!v.chosen.length || !app.online}
           @change=${(ev: Event) => {
-            const f = (ev.target as HTMLInputElement).files?.[0];
-            (ev.target as HTMLInputElement).value = '';
+            const f = readers.elementOf(ev.target, HTMLInputElement).files?.[0];
+            readers.elementOf(ev.target, HTMLInputElement).value = '';
             if (f) void read(f);
           }}></label></div>`;
   };
@@ -649,9 +653,9 @@ export const importing = (imp: Json | undefined): boolean =>
   !!imp && imp.undone === null && imp.queued + imp.unsent > 0;
 
 export function importTitle(r: Json, imp: Json | undefined): string {
-  const into = (r.accountNames as string[]).join(' and ');
+  const into = readers.listOf(r.accountNames, readers.str).join(' and ');
   if (r.action === 'update') return `Undid an import into ${into}`;
-  const n = (r.fields.rows as number).toLocaleString('en-IN');
+  const n = readers.num(r.fields.rows).toLocaleString('en-IN');
   // Still saving only while this device has its rows queued or unsent; entries deleted since don't count (review A.23).
   if (imp && importing(imp))
     return `Importing into ${into}: ${Math.max(0, imp.rows - imp.queued - imp.unsent).toLocaleString('en-IN')} of ${n} entries so far`;
@@ -668,7 +672,7 @@ export async function undoSheet(
     () => null
   )) as Json | null;
   if (!u) return;
-  const gone = (u.gone as string[]).length;
+  const gone = readers.listOf(u.gone, readers.str).length;
   const stay = u.stay as Json[];
   app.error = '';
   app.openSheet(
@@ -703,7 +707,7 @@ export async function headlessSheet(app: App): Promise<void> {
   if (!h) return;
   const d = {
     rows: h.rows as Json[],
-    recent: h.recent as string[],
+    recent: readers.listOf(h.recent, readers.str),
     heads: view.heads as Json[],
   };
   let offer: {head: Json; rows: Json[]; note: string} | null = null; // the same head for the other rows with this note
@@ -758,7 +762,7 @@ export async function headlessSheet(app: App): Promise<void> {
           <select class="chip" aria-label="More heads" @change=${(
             ev: Event
           ) => {
-            const id = (ev.target as HTMLSelectElement).value;
+            const id = readers.elementOf(ev.target, HTMLSelectElement).value;
             if (id) void give(e, id);
           }}>
             <option value="" selected>More heads</option>${heads.map(h => html`<option value=${h.id}>${h.name}</option>`)}</select></div>`;

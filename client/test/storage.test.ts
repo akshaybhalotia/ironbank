@@ -33,8 +33,9 @@ test("history: a create after an entity's first is ignored, even once it's delet
   const id = new Uint8Array(16).fill(1);
   const change = (seq: number, action: string, fields: wire.Fields) =>
     db.exec({
-      sql: "insert into changes (seq, entity_type, entity_id, action, payload, verdict) values (?, 'moved', ?, ?, ?, 'accept')",
-      bind: [seq, id, action, wire.encode(fields)],
+      // An accepted change always has its author and time (the log checks both).
+      sql: "insert into changes (seq, entity_type, entity_id, action, payload, author, client_time, verdict) values (?, 'moved', ?, ?, ?, ?, ?, 'accept')",
+      bind: [seq, id, action, wire.encode(fields), new Uint8Array(16), seq],
     });
   change(1, 'create', {amount: 5});
   change(2, 'delete', {});

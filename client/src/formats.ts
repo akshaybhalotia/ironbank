@@ -3,6 +3,7 @@
 // spec/vectors/wire-v1.json → client_formats pins them.
 
 import * as wire from './wire.ts';
+import * as readers from './check.ts';
 
 const {sodium} = wire;
 type Bytes = Uint8Array;
@@ -75,12 +76,12 @@ export function openAlert(
       )
     );
     const what = {
-      workspace: x.workspace as Bytes,
-      type: x.type as string,
-      action: x.action as string,
-      entity: x.entity as Bytes,
+      workspace: readers.bytes(x.workspace),
+      type: readers.str(x.type),
+      action: readers.str(x.action),
+      entity: readers.bytes(x.entity),
     };
-    const [from, at] = [x.from as Bytes, x.at as number];
+    const [from, at] = [readers.bytes(x.from), readers.num(x.at)];
     if (
       ![what.workspace, what.entity, from].every(
         b => b instanceof Uint8Array
@@ -101,7 +102,7 @@ export function openAlert(
       !wire.verify(
         pk,
         wire.alertSigningInput(from, me, at, what),
-        x.sig as Bytes
+        readers.bytes(x.sig)
       )
     )
       return null;

@@ -33,6 +33,7 @@ import {dayChange} from '../../alerts.ts';
 import {debtWords} from './debts.ts';
 import {howOften, ruleName, waitingCards} from './repeat.ts';
 import {viewBar, type Numbers} from '../views.ts';
+import * as readers from '../../check.ts';
 
 const PAGE = 100;
 const FILTERS = ['q', 'kind', 'account', 'person', 'head', 'month', 'tag'];
@@ -141,7 +142,7 @@ export function log(app: App): TemplateResult {
     [v.monthsFor, v.monthsDay] = [v.log, day];
     v.rowMonth = new Map(
       rows.map(r => {
-        const d = (r.now ?? r.fields)?.date as string | undefined;
+        const d = readers.opt(readers.str)((r.now ?? r.fields)?.date);
         return [
           r,
           d && day !== null ? monthName(monthStart(d, day), day) : null,
@@ -150,16 +151,22 @@ export function log(app: App): TemplateResult {
     );
     v.rowMonths = [
       ...new Set(
-        [...(v.rowMonth as Map<Json, string | null>).values()].filter(
-          Boolean
-        ) as string[]
+        readers.listOf(
+          [...(v.rowMonth as Map<Json, string | null>).values()].filter(
+            Boolean
+          ),
+          readers.str
+        )
       ),
     ];
   }
   const monthOfRow = (r: Json): string | null =>
     (v.rowMonth as Map<Json, string | null>).get(r) ?? null;
   const months = [
-    ...new Set([...(v.rowMonths as string[]), ...(v.month ? [v.month] : [])]),
+    ...new Set([
+      ...readers.listOf(v.rowMonths, readers.str),
+      ...(v.month ? [v.month] : []),
+    ]),
   ]
     .sort()
     .reverse();
@@ -197,7 +204,7 @@ export function log(app: App): TemplateResult {
   }
   const shown = list.slice(0, v.shown);
   const set = (k: string) => (e: Event) => {
-    v[k] = (e.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
     v.shown = PAGE;
     const p = new URLSearchParams(location.search);
     if (v[k]) p.set(k, v[k]);
@@ -252,7 +259,7 @@ export function log(app: App): TemplateResult {
                 const w = said.get(r)!;
                 return [
                   new Date(r.at).toISOString(),
-                  (r.fields?.date as string) ?? '',
+                  readers.opt(readers.str)(r.fields?.date) ?? '',
                   w.title,
                   w.meta,
                   w.amount,
@@ -373,7 +380,7 @@ function logRow(
 
 // An entry's tags as the change left it (step 6, part 2).
 const tagsOf = (r: Json): string[] =>
-  ((r.now ?? r.fields)?.tags ?? []) as string[];
+  readers.listOf((r.now ?? r.fields)?.tags ?? [], readers.str);
 
 const importOf = (app: App, id: string): Json | undefined =>
   ((app.view.imports ?? []) as Json[]).find(i => i.id === id);
@@ -764,7 +771,7 @@ function searchWords(
 
 // Confirming what waits (5a): as last time, at once; an EMI, or "Change first", opens its sheet filled in.
 function confirmWaiting(app: App, d: Json): void {
-  const kind = d.rule.kind as string;
+  const kind = readers.str(d.rule.kind);
   if (kind === 'emi')
     return void emiSheet(app, d.entry.loan, {due: d.due, confirm: d.id});
   const change = () =>

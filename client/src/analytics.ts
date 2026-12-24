@@ -1,5 +1,6 @@
 // Analytics (step 6, part 1): ranges of budget months and the sums the views show, from the months the engine works out.
 import {addMonths, monthIndex} from './months.ts';
+import * as readers from './check.ts';
 
 // A range: a preset, or "YYYY-MM..YYYY-MM" picked (round 2: 2b, 7a). Presets move on with time.
 export const PRESETS: [key: string, label: string][] = [
@@ -171,7 +172,7 @@ export const FIGURES: [key: string, label: string][] = [
 ];
 export const BUDGET_FIGURES = ['got', 'left', 'over']; // a head's, so blank for other rows (7b)
 export const pick = (list: [string, string][], key: unknown): string =>
-  list.some(([k]) => k === key) ? (key as string) : list[0][0];
+  list.some(([k]) => k === key) ? readers.str(key) : list[0][0];
 
 // The column a budget month falls in.
 export const colOf = (month: string, cols: string): string =>

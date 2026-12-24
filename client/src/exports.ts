@@ -1,3 +1,4 @@
+import * as readers from './check.ts';
 // Exports (step 6, part 3): CSV, a zip that only stores, file names, and the plain tables a database copy holds.
 // Pure: the engine gathers the rows; nothing here reads a workspace.
 
@@ -339,7 +340,7 @@ export function asDecimals(
     rows: t.rows.map(r =>
       keep.map(i =>
         conv[i] >= 0 && typeof r[i] === 'number' && r[conv[i]]
-          ? decimal(r[i] as number, minorOf(r[conv[i]] as string))
+          ? decimal(r[i] as number, minorOf(readers.str(r[conv[i]])))
           : r[i]
       )
     ),

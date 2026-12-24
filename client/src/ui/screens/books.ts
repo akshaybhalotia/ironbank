@@ -66,6 +66,7 @@ import {
 import {NAME_MAX, TYPE_MAX} from '../../content.ts';
 import {importSheet} from './imports.ts';
 import {betweenMembers} from './debts.ts';
+import * as readers from '../../check.ts';
 
 async function load(app: App): Promise<void> {
   try {
@@ -155,7 +156,7 @@ export function books(app: App): TemplateResult {
       : y === main
         ? 1
         : currencyName(x).localeCompare(currencyName(y));
-  const currencies = [...new Set(open.map(a => a.currency as string))].sort(
+  const currencies = [...new Set(open.map(a => readers.str(a.currency)))].sort(
     order
   );
   const sums = totals(open as any);
@@ -422,7 +423,7 @@ function minimumSheet(
     () => html`<h2 class="title small">Minimum due</h2>
     <form @submit=${save} novalidate>
       <div class="group"><label class="field"><span>Amount</span><input class="amt-in" inputmode="decimal" aria-label="Minimum due" .value=${v.amount}
-        @input=${(e: Event) => (v.amount = (e.target as HTMLInputElement).value)} placeholder=${formatAmount(0, a.currency, a.minor)} autofocus></label></div>
+        @input=${(e: Event) => (v.amount = readers.elementOf(e.target, HTMLInputElement).value)} placeholder=${formatAmount(0, a.currency, a.minor)} autofocus></label></div>
       <p class="help">From the statement of ${isoDay(statement)}. Left blank, the page shows none.</p>
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
@@ -475,7 +476,7 @@ function memberPage(app: App, m: Json): TemplateResult {
 
 // Letting a household use one of your personal accounts (build.md, Step 2): with more than one, the sheet asks which.
 function shareSheet(app: App, a: Json, sharing: Json[]): void {
-  const v = {pick: sharing.find(h => !h.uses)!.id as string};
+  const v = {pick: readers.str(sharing.find(h => !h.uses)!.id)};
   const share = () =>
     app.run(async () => {
       await call('shareAccount', v.pick, a.id);
@@ -527,14 +528,16 @@ function stopSheet(app: App, a: Json, h: Json): void {
 
 // Your copy of a household transfer, spend or refund with your account: it changes only there (7a).
 function copySheet(app: App, a: Json, e: Json): void {
-  const where = e.where as string;
+  const where = readers.str(e.where);
   const kind = (e.kind ?? 'transfer') as 'transfer' | 'spend' | 'refund';
   const home = (app.workspaces as Json[]).find(
     w => w.id === e.household && w.status === 'ok' && w.role
   );
   const can =
     !!home &&
-    (home.scopes as string[]).some(x => x === '*' || x === `${kind}:update`);
+    readers
+      .listOf(home.scopes, readers.str)
+      .some(x => x === '*' || x === `${kind}:update`);
   const go = () =>
     app.run(async () => {
       app.closeSheet();
@@ -760,7 +763,7 @@ export function startAdding(app: App): void {
 function accountSheet(
   app: App,
   a?: Json,
-  main = app.workspace?.currency as string
+  main = readers.str(app.workspace?.currency)
 ): void {
   const v: Json = a
     ? {
@@ -804,7 +807,7 @@ function accountSheet(
       owns.set(x.own_type, x.owed === true);
   v.naming = v.type === 'own' && !owns.has(v.own_type);
   const set = (k: string) => (e: Event) =>
-    (v[k] = (e.target as HTMLInputElement).value);
+    (v[k] = readers.elementOf(e.target, HTMLInputElement).value);
   const pick = (type: string, own?: string) => {
     v.type = type;
     v.naming = type === 'own' && own === undefined;
@@ -849,7 +852,7 @@ function accountSheet(
           if (a.type === 'loan_given' && (lent || a.lent_to))
             fields.lent_to = lent || a.lent_to;
           if (a.first_emi && v.first_emi) fields.first_emi = v.first_emi;
-          const base = a.emi_base_on as string | undefined;
+          const base = readers.opt(readers.str)(a.emi_base_on);
           if (base && v.opened > base)
             throw new Error(
               `That day has to be on or before ${fullDay(base)}, when the EMIs were added`
@@ -1040,7 +1043,7 @@ function loanEdit(
   set: (k: string) => (e: Event) => void
 ): TemplateResult {
   const given = a.type === 'loan_given';
-  const base = a.emi_base_on as string | undefined;
+  const base = readers.opt(readers.str)(a.emi_base_on);
   const upd = (k: string) => (e: Event) => {
     set(k)(e);
     if (k === 'amount') v.amountTouched = true;
@@ -1129,7 +1132,7 @@ export function pickCurrency(
     return html`<h2 class="title small">Currency</h2>
       <label class="search"><ib-icon name="search"></ib-icon><input type="search" aria-label="Find a currency" .value=${q} autofocus
         @input=${(e: Event) => {
-          v.q = (e.target as HTMLInputElement).value;
+          v.q = readers.elementOf(e.target, HTMLInputElement).value;
           app.requestUpdate();
         }}></label>
       <div class="curlist">${ranked.map(
@@ -1149,7 +1152,7 @@ export function mainCurrencySheet(
   const personal = app.workspaces.find(w => w.kind === 'personal');
   const fromPersonal =
     app.workspace?.kind === 'household'
-      ? (personal?.currency as string | null)
+      ? readers.nullable(readers.str)(personal?.currency)
       : null;
   const v: Json = {
     currency: fromPersonal ?? regionCurrency(navigator.language),

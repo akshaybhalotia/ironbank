@@ -17,6 +17,7 @@ import {localDay, monthStart, nextStart} from '../src/months.ts';
 import {plan, type Segment} from '../src/loan.ts';
 import {totals} from '../src/analytics.ts';
 import * as snap from '../src/snapshot.ts';
+import * as readers from '../src/check.ts';
 
 await wire.ready;
 
@@ -1318,7 +1319,7 @@ test(
     const s = spender.device.engine;
     await s.syncAll();
     const hex = (x: Record<string, any> | null) =>
-      (x!.userId as string).replaceAll('-', '');
+      readers.str(x!.userId).replaceAll('-', '');
     const [earnerId, spenderId] = [hex(e.whoami()), hex(s.whoami())];
 
     const t = await s.addEntry(ws, 'transfer', {
@@ -1588,7 +1589,7 @@ test(
     const s = spender.device.engine;
     await s.syncAll();
     const hex = (x: Record<string, any> | null) =>
-      (x!.userId as string).replaceAll('-', '');
+      readers.str(x!.userId).replaceAll('-', '');
     const [earnerId, spenderId] = [hex(e.whoami()), hex(s.whoami())];
 
     const food = await e.addGroup(ws, 'Food', 'red');
@@ -1933,7 +1934,7 @@ test(
     const {device} = await signedUp('earner');
     const e = device.engine;
     const ws = (await e.listWorkspaces()).find(w => w.kind === 'personal')!.id;
-    const me = (e.whoami()!.userId as string).replaceAll('-', '');
+    const me = readers.str(e.whoami()!.userId).replaceAll('-', '');
     const day = '2026-11-01';
     await e.setMainCurrency(ws, 'INR');
     await e.setMonthDay(ws, 1);
@@ -2532,7 +2533,10 @@ test(
     });
     await e.setMonthDay(ws, 1);
     await e.setRatio(ws, '2026-12-01', [
-      {member: (e.whoami()!.userId as string).replaceAll('-', ''), part: 10000},
+      {
+        member: readers.str(e.whoami()!.userId).replaceAll('-', ''),
+        part: 10000,
+      },
     ]);
     const food = await e.addGroup(ws, 'Food', 'red');
     const groceries = await e.addHead(ws, {
@@ -2653,7 +2657,7 @@ test(
       opening: 0,
       opened: day,
     });
-    const me = (e.whoami()!.userId as string).replaceAll('-', '');
+    const me = readers.str(e.whoami()!.userId).replaceAll('-', '');
     const salary = await e.addEntry(ws, 'income', {
       account: savings,
       amount: 8500000,
@@ -2902,8 +2906,9 @@ test(
     const viewer = await join(earner.device, ws, 'viewer');
     const v = viewer.device.engine;
     await v.syncAll();
-    const vp = (await v.listWorkspaces()).find(w => w.kind === 'personal')!
-      .id as string;
+    const vp = readers.str(
+      (await v.listWorkspaces()).find(w => w.kind === 'personal')!.id
+    );
     await v.setMainCurrency(vp, 'INR');
     const sav = await v.addAccount(vp, {
       name: 'Savings',
@@ -2947,7 +2952,7 @@ test(
         account: sav,
         amount: 100,
         kind: 'other',
-        whose: (e.whoami()!.userId as string).replaceAll('-', ''),
+        whose: readers.str(e.whoami()!.userId).replaceAll('-', ''),
         date: '2026-12-14',
       }),
       /member_account/
@@ -3050,7 +3055,7 @@ test(
     await e.setMainCurrency(ws, 'INR');
     await e.setMonthDay(ws, 1);
     const hex = (x: Record<string, any> | null) =>
-      (x!.userId as string).replaceAll('-', '');
+      readers.str(x!.userId).replaceAll('-', '');
     const you = hex(e.whoami());
     await e.setRatio(ws, first, [{member: you, part: 10000}]);
     const jointUsd = await e.addAccount(ws, {
@@ -3060,8 +3065,9 @@ test(
       opening: 0,
       opened: first,
     });
-    const vp = (await e.listWorkspaces()).find(w => w.kind === 'personal')!
-      .id as string;
+    const vp = readers.str(
+      (await e.listWorkspaces()).find(w => w.kind === 'personal')!.id
+    );
     await e.setMainCurrency(vp, 'INR');
     const usd = await e.addAccount(vp, {
       name: 'Dollar savings',
@@ -3108,7 +3114,7 @@ test(
     const s = partner.device.engine;
     await s.syncAll();
     const hex = (x: Record<string, any> | null) =>
-      (x!.userId as string).replaceAll('-', '');
+      readers.str(x!.userId).replaceAll('-', '');
     const [you, them] = [hex(e.whoami()), hex(s.whoami())];
     await e.setRatio(ws, first, [
       {member: you, part: 6000},
@@ -3133,8 +3139,9 @@ test(
     });
 
     // Your own books: an account Home may use, and your Home head, made by your device with this month's share.
-    const vp = (await e.listWorkspaces()).find(w => w.kind === 'personal')!
-      .id as string;
+    const vp = readers.str(
+      (await e.listWorkspaces()).find(w => w.kind === 'personal')!.id
+    );
     await e.setMainCurrency(vp, 'INR');
     const sav = await e.addAccount(vp, {
       name: 'Savings',
@@ -3277,8 +3284,9 @@ test(
     );
 
     // Partner is removed: their Home head stays (6d), with the day the server tells them alone (24).
-    const sp = (await s.listWorkspaces()).find(w => w.kind === 'personal')!
-      .id as string;
+    const sp = readers.str(
+      (await s.listWorkspaces()).find(w => w.kind === 'personal')!.id
+    );
     await s.syncAll();
     await e.removeMember(ws, them);
     await s.syncAll();
@@ -3709,7 +3717,7 @@ test(
     const {device, ws} = await (async () => {
       const {device} = await signedUp('batch');
       const [{id}] = await device.engine.listWorkspaces();
-      return {device, ws: id as string};
+      return {device, ws: readers.str(id)};
     })();
     const e = device.engine;
     await e.setMainCurrency(ws, 'INR');
@@ -3802,8 +3810,9 @@ test(
       amount: 4000000,
       from: today,
     });
-    const vp = (await e.listWorkspaces()).find(w => w.kind === 'personal')!
-      .id as string;
+    const vp = readers.str(
+      (await e.listWorkspaces()).find(w => w.kind === 'personal')!.id
+    );
     await e.setMainCurrency(vp, 'INR');
     await e.syncAll();
     const home = async () =>
@@ -3864,8 +3873,9 @@ test(
       amount: 500000,
       from: today,
     });
-    const vp = (await e.listWorkspaces()).find(w => w.kind === 'personal')!
-      .id as string;
+    const vp = readers.str(
+      (await e.listWorkspaces()).find(w => w.kind === 'personal')!.id
+    );
     await e.setMainCurrency(vp, 'INR');
     const card = await e.addAccount(vp, {
       name: 'Credit card',
@@ -3963,7 +3973,7 @@ test(
     await s.syncAll();
     await s.setDisplayName(ws, 'Partner');
     const hex = (x: typeof e) =>
-      (x.whoami()!.userId as string).replaceAll('-', '');
+      readers.str(x.whoami()!.userId).replaceAll('-', '');
     const [me, them] = [hex(e), hex(s)];
 
     // Partner paid ₹1,500.00 for the two of them: their own part is left out, so one debt of ₹750.00 (7a).
@@ -4018,7 +4028,7 @@ test(
       [d.pairs[0].amount, d.pairs[0].settles.length],
       [15000, 1]
     );
-    const t = d.pairs[0].settles[0].transfer as string;
+    const t = readers.str(d.pairs[0].settles[0].transfer);
     await assert.rejects(e.deleteEntry(ws, 'transfer', t), /settles_debt/);
     assert.deepEqual(
       (await e.accounts(ws)).map(a => a.balance),
@@ -4201,7 +4211,7 @@ test(
       account: joint,
       amount: 9000000,
       kind: 'salary',
-      whose: (e.whoami()!.userId as string).replaceAll('-', ''),
+      whose: readers.str(e.whoami()!.userId).replaceAll('-', ''),
     };
     const pay = await e.addRule(ws, {
       kind: 'income',
@@ -4303,7 +4313,7 @@ test(
       account: joint,
       amount: 9000000,
       kind: 'salary',
-      whose: (e.whoami()!.userId as string).replaceAll('-', ''),
+      whose: readers.str(e.whoami()!.userId).replaceAll('-', ''),
     };
     const pay = await e.addRule(ws, {
       kind: 'income',
@@ -4468,7 +4478,7 @@ test(
     await e.setMainCurrency(ws, 'INR');
     await e.setMonthDay(ws, 1);
     const hex = (x: Record<string, any> | null) =>
-      (x!.userId as string).replaceAll('-', '');
+      readers.str(x!.userId).replaceAll('-', '');
     await e.setRatio(ws, '2026-11-01', [
       {member: hex(e.whoami()), part: 6000},
       {member: hex(o.whoami()), part: 4000},
@@ -5765,9 +5775,11 @@ test(
       ['Yen', 5000],
     ]);
     assert.ok(
-      (q(
-        "select count(*) from changes where kind = 'spend' and action = 'create'"
-      )[0][0] as number) === 1,
+      readers.num(
+        q(
+          "select count(*) from changes where kind = 'spend' and action = 'create'"
+        )[0][0]
+      ) === 1,
       'the history of changes (9b)'
     );
     db.close();
@@ -5832,7 +5844,7 @@ function bigHousehold() {
     });
     await e.setMonthDay(ws, 1);
     const id = (d: {device: Device}) =>
-      (d.device.engine.whoami()!.userId as string).replaceAll('-', '');
+      readers.str(d.device.engine.whoami()!.userId).replaceAll('-', '');
     await e.setRatio(ws, day, [
       {member: id(a), part: 5000},
       {member: id(b), part: 3000},

@@ -27,10 +27,15 @@ import {debtSheet} from './debts.ts';
 import {historyLink} from './history.ts';
 import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
 import {tagField, tagsToSave, usedTags, type Tagged} from '../tags.ts';
+import * as readers from '../../check.ts';
 
 // What this user's role lets them write here.
 export const may = (app: App, type: string, action = 'create'): boolean =>
-  allows(new Set((app.workspace?.scopes ?? []) as string[]), type, action); // the rules' own test (review C.2.1)
+  allows(
+    new Set(readers.listOf(app.workspace?.scopes ?? [], readers.str)),
+    type,
+    action
+  ); // the rules' own test (review C.2.1)
 // The earner preset: it manages members, which the rules decide by role, not scope.
 export const isEarner = (app: App): boolean => app.workspace?.role === 'earner';
 export const mayAdd = (app: App): boolean =>
@@ -42,7 +47,7 @@ export const addLabel = (app: App): string =>
   may(app, 'spend') ? 'Add spend' : 'Add';
 // This user's id as the engine writes ids: hex, no dashes.
 export const meHex = (app: App): string | null =>
-  (app.me?.userId as string | undefined)?.replaceAll('-', '') ?? null;
+  readers.opt(readers.str)(app.me?.userId)?.replaceAll('-', '') ?? null;
 
 // Add, or N on a laptop: every kind this role may add, the account itself last. From an account's page, with it filled in.
 export function addList(
@@ -221,7 +226,7 @@ export async function entrySheet(
       ? loanSide
       : undefined;
   const set = (k: string) => (ev: Event) => {
-    v[k] = (ev.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
     // Two members' accounts can't face each other: the other side goes back to one of Home's own.
     const other = k === 'from' ? 'to' : k === 'to' ? 'from' : null;
     if (other && byId(v[k])?.member && byId(v[other])?.member)
@@ -230,7 +235,7 @@ export async function entrySheet(
   };
   const words = transfer ? 'transfer' : 'income';
   // Income into an account in another currency than the main one also says what it is in the main one (build.md, Income).
-  const main = app.workspace?.currency as string | undefined;
+  const main = readers.opt(readers.str)(app.workspace?.currency);
   // A transfer with neither side in the main currency says what it is there (version 24, 16a).
   const needMain = (a?: Json, b?: Json | null) =>
     !!a &&
@@ -241,7 +246,9 @@ export async function entrySheet(
       ? typedAmount(e.amount_main, {currency: main, minor: minorUnits(main)})
       : '';
   Object.assign(v, {
-    tags: [...((e?.tags ?? confirm?.entry?.tags ?? []) as string[])],
+    tags: [
+      ...readers.listOf(e?.tags ?? confirm?.entry?.tags ?? [], readers.str),
+    ],
     tagText: '',
   });
   const used = await usedTags(app);
@@ -358,7 +365,7 @@ export async function entrySheet(
     const two = !!(out && into && needsSecond(out.currency, into.currency));
     const min = [out, into]
       .filter(Boolean)
-      .map(a => a!.opened as string)
+      .map(a => readers.str(a!.opened))
       .reduce(later, '');
     const by = e?.by ? (e.by === me ? 'you' : (e.byName ?? 'someone')) : null;
     // An entry with a member's account Home can't use any more stays as it is (4a).

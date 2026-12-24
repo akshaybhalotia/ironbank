@@ -4,6 +4,7 @@
 import {createHash} from 'node:crypto';
 import {expect, type BrowserContext, type Page} from '@playwright/test';
 import {test} from './profile.ts';
+import * as readers from '../src/check.ts';
 
 declare const ironbank: {
   call: (method: string, ...args: unknown[]) => Promise<any>;
@@ -246,10 +247,9 @@ test("the service worker refuses a file that isn't this version's", async ({
   const main = await page.evaluate(
     () =>
       new URL(
-        (
-          document.querySelector(
-            "script[src*='/assets/main']"
-          ) as HTMLScriptElement
+        readers.elementOf(
+          document.querySelector("script[src*='/assets/main']"),
+          HTMLScriptElement
         ).src
       ).pathname
   );

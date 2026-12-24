@@ -14,6 +14,7 @@ import {lockedScreen, watchLock} from './screens/lock.ts';
 import {keepRegistered} from './push.ts';
 import type {Check} from '../appcheck.ts';
 import {checkWorker} from './updates.ts';
+import * as readers from '../check.ts';
 
 export class App extends LitElement {
   status = 'starting';
@@ -282,7 +283,7 @@ export class App extends LitElement {
 
   // A link in the app: moves without reloading.
   link = (e: Event): void => {
-    const a = (e.target as Element).closest('a');
+    const a = readers.elementOf(e.target, Element).closest('a');
     if (
       !a ||
       a.origin !== location.origin ||
@@ -358,7 +359,7 @@ export class App extends LitElement {
           : this.locked
             ? lockedScreen(this)
             : shell(this);
-    return html`<div @click=${this.link}>${screen}</div><dialog @close=${(e: Event) => this.sheet && !(e.target as HTMLDialogElement).open && this.closeSheet()} @cancel=${() => this.closeSheet()}>${(!this.locked && this.sheet?.()) || nothing}</dialog>`;
+    return html`<div @click=${this.link}>${screen}</div><dialog @close=${(e: Event) => this.sheet && !readers.elementOf(e.target, HTMLDialogElement).open && this.closeSheet()} @cancel=${() => this.closeSheet()}>${(!this.locked && this.sheet?.()) || nothing}</dialog>`;
   }
 
   updated(): void {

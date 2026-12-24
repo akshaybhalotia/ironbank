@@ -3,6 +3,7 @@
 // (spec/vectors/rules-v1.json). Pure: no clocks, no storage. Content rules (rule 4) live elsewhere.
 
 import * as wire from './wire.ts';
+import * as readers from './check.ts';
 
 type Bytes = Uint8Array;
 
@@ -414,7 +415,7 @@ export function applyControl(
       throw new Invalid('malformed', 'scopes must be entity:action strings');
     }
     roles.set(roleId, {
-      scopes: new Set(scopeList as string[]),
+      scopes: new Set(readers.listOf(scopeList, readers.str)),
       nameBox: bytes(body, 'name_box', null),
     });
   } else if (kind === 'remove' || kind === 'leave') {
