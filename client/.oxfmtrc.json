@@ -1,0 +1,13 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 80,
+  "singleQuote": true,
+  "bracketSpacing": false,
+  "trailingComma": "es5",
+  "arrowParens": "avoid",
+  "embeddedLanguageFormatting": "off",
+  "ignorePatterns": [
+    "dist/**",
+    "node_modules/**"
+  ]
+}
