@@ -1,6 +1,6 @@
 // Snapshots' sealing and checks (protocol.md, Snapshots; step 7, 5a), without a server.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import * as wire from '../src/wire.ts';
 import * as rules from '../src/rules.ts';
 import * as snap from '../src/snapshot.ts';

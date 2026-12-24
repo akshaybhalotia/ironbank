@@ -1,6 +1,6 @@
 // Where long-term money sits: the checklist's examples (holdings, step 3 PR 5).
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {headHeld, into} from '../src/holdings.ts';
 
 const dec = (given: number, movedIn = 0, movedOut = 0) => ({

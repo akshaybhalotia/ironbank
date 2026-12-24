@@ -1,6 +1,6 @@
 // Analytics (step 6, part 1): ranges of months and the sums the views show.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {isTag, normTag, splitTags} from '../src/content.ts';
 import {
   longTerm,

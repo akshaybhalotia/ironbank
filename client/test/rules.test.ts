@@ -1,6 +1,6 @@
 // spec/vectors/rules-v1.json: the client's verdicts must match the server's, entry by entry, code by code.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {ready, fromHex} from '../src/wire.ts';
 import {

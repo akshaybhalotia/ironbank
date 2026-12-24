@@ -1,5 +1,7 @@
 import {defineConfig, devices} from '@playwright/test';
 
+// Playwright reads its config from the file's default export: the one default export in the code.
+// oxlint-disable-next-line import/no-default-export
 export default defineConfig({
   testDir: 'e2e',
   outputDir: '/tmp/playwright-results',

@@ -1,6 +1,6 @@
 // Content rules (rule 4): each change judged by the rules version it carries.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {
   GROUP_COLOURS,
   HOME_KIND,

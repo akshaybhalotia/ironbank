@@ -1,6 +1,6 @@
 // Home and its members: parts, shares and what each member has handed over (build.md, Home's ratio, Home's income check).
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {
   handing,
   partsFor,

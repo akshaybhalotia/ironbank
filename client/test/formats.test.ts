@@ -1,6 +1,6 @@
 // spec/vectors/wire-v1.json → client_formats, generated independently in Python.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import * as w from '../src/wire.ts';
 import * as f from '../src/formats.ts';

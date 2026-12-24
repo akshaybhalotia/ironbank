@@ -2,7 +2,7 @@
 // bin/e2e runs it alone in a container given a quarter of a CPU. From a snapshot it must take under 15 seconds; the
 // full replay is timed and printed, without a limit (step 7, 8a).
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {Device, PASSWORD, opts, signedUp} from './helpers.ts';
 import * as wire from '../src/wire.ts';
 import * as readers from '../src/check.ts';

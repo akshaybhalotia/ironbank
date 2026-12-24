@@ -1,5 +1,5 @@
 // Engines in Node against a real server (bin/e2e starts one): each with its own cookies and in-memory storage.
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {Api, type Fetch, type Json} from '../src/api.ts';
 import {Engine} from '../src/engine.ts';
 import {openStorage} from '../src/storage.ts';

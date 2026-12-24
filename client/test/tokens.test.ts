@@ -1,6 +1,6 @@
 // tokens.css and the colour names people see (colours.ts) stay in step: every accent and group colour has all its values.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
 import {ACCENTS, GROUPS, DEFAULT_ACCENT} from '../src/ui/colours.ts';
 

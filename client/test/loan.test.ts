@@ -1,6 +1,6 @@
 // A loan's plan, checked against the agreed drawings' numbers (worked out to the paisa, 2b).
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {
   addPeriod,
   changeTerms,

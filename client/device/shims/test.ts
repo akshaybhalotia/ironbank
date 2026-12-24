@@ -18,4 +18,3 @@ export function test(name: string, a: unknown, b?: unknown): void {
     fn,
   });
 }
-export default test;

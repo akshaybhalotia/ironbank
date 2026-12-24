@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';
 import {openCopy, plain, runQuery} from '../src/sqlcopy.ts';

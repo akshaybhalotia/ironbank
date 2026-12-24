@@ -1,6 +1,6 @@
 // Reconciling's maths: how far apart, and the likely cause.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {apart, likelyCause, type Tickable} from '../src/reconcile.ts';
 
 const e = (

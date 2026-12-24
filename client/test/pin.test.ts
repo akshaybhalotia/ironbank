@@ -1,6 +1,6 @@
 // The app lock's crypto, in Node: the PIN's hash, and a face-or-fingerprint passkey's answer.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {assertionOk, b64, derToRaw, pinHash, unb64} from '../src/ui/pin.ts';
 
 test("the PIN's hash: the same PIN and salt give the same hash, another salt another", async () => {

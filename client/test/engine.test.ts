@@ -1,6 +1,6 @@
 // The engine against the real server (bin/e2e). Skipped when no server is given.
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {
   Device,
   PASSWORD,

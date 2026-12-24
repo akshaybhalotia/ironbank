@@ -1,6 +1,6 @@
 // Reading a bank's statement or ironbank's template (version 12).
 import {test} from 'node:test';
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {
   TEMPLATE_COLUMNS,
   currencyIn,

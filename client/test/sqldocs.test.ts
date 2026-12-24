@@ -1,4 +1,4 @@
-import assert from 'node:assert/strict';
+import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {columnAbout, EXAMPLES, samples} from '../src/sqldocs.ts';
 import {SCHEMA, SCHEMA_VERSION, tableOf} from '../src/exports.ts';
