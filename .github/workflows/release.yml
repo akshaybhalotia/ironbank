@@ -89,6 +89,18 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           sbom-path: sbom.spdx.json
           push-to-registry: true
+      # The app's files' hashes, read from the image just pushed, for the list devices check updates against.
+      - name: Hash the app's files
+        run: |
+          mkdir -p /tmp/hashes
+          docker run --rm --entrypoint python3 "$IMAGE@$DIGEST" -m ironbank.treehash /client/dist > "/tmp/hashes/${{ matrix.runner }}.json"
+        env:
+          DIGEST: ${{ steps.build.outputs.digest }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: hashes-${{ matrix.runner }}
+          path: /tmp/hashes/*
+          retention-days: 1
       - uses: actions/upload-artifact@v7
         with:
           name: digest-${{ matrix.runner }}
@@ -135,3 +147,35 @@ jobs:
           subject-name: ${{ env.IMAGE }}
           subject-digest: ${{ steps.index.outputs.digest }}
           push-to-registry: true
+
+  list:
+    # Adds this release to releases.json on the gh-pages branch, which GitHub Pages serves: the list each device checks
+    # a waiting update against (README, "Checking the app's updates"). Both architectures must have the same files.
+    needs: publish
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+      artifact-metadata: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: hashes-*
+          path: /tmp/hashes
+          merge-multiple: true
+      - name: Add this release to the list
+        run: |
+          cmp /tmp/hashes/ubuntu-24.04.json /tmp/hashes/ubuntu-24.04-arm.json || { echo "The two architectures' app files differ."; exit 1; }
+          cp .github/scripts/add_release.py /tmp/add_release.py
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          if git fetch -q origin gh-pages; then git switch -q gh-pages; else git switch -q --orphan gh-pages; fi
+          python3 /tmp/add_release.py /tmp/hashes/ubuntu-24.04.json "$GITHUB_REF_NAME" "$GITHUB_SHA"
+          git add releases.json "releases/$GITHUB_REF_NAME.json" .nojekyll
+          git commit -q -m "List $GITHUB_REF_NAME"
+          git push -q origin gh-pages
+      - uses: actions/attest-build-provenance@v4
+        with:
+          subject-path: releases/${{ github.ref_name }}.json
