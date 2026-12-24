@@ -96,6 +96,24 @@ jobs:
       - if: always()
         run: docker compose down -v
 
+  reproducible:
+    # The same commit builds the same image (README, "Checking a release's image"): twice, the second from nothing.
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/login-action@v4
+        with:
+          registry: dhi.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      - uses: docker/setup-buildx-action@v4
+      - name: Build twice and compare
+        run: |
+          first=$(IRONBANK_REPRODUCE_DIR="$RUNNER_TEMP/first" bin/reproduce)
+          again=$(IRONBANK_REPRODUCE_DIR="$RUNNER_TEMP/again" bin/reproduce --no-cache)
+          echo "first: $first"; echo "again: $again"
+          [ "$first" = "$again" ] || { python3 .github/scripts/compare_images.py "$RUNNER_TEMP/first/image.tar" "$RUNNER_TEMP/again/image.tar"; exit 1; }
+
   secrets:
     runs-on: ubuntu-24.04
     steps:
