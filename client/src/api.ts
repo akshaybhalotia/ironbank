@@ -2,6 +2,8 @@
 // server and tamper with what it says.
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
+// A request with no answer by then counts as offline, so a stalled connection can't hold the app's buttons for good.
+export const WAIT_MS = 30_000;
 export type Json = Record<string, any>;
 
 export class ApiError extends Error {
@@ -31,8 +33,11 @@ export class Api {
   private fetchFn: Fetch;
   private base: string;
 
-  constructor(fetchFn: Fetch, base = "") {
+  private wait: number;
+
+  constructor(fetchFn: Fetch, base = "", wait = WAIT_MS) {
     this.fetchFn = fetchFn;
+    this.wait = wait;
     this.base = base;
   }
 
@@ -50,19 +55,28 @@ export class Api {
 
   private async send(method: string, path: string, body?: Json): Promise<Json> {
     let res: Response;
+    let text: string;
     try {
       res = await this.fetchFn(`${this.base}/api/v1/${path}`, {
         method,
         credentials: "same-origin",
         headers: { "Content-Type": "application/json", ...(method === "GET" ? {} : { "X-CSRFToken": this.csrf }) },
         body: body === undefined ? undefined : JSON.stringify(body),
+        signal: AbortSignal.timeout(this.wait), // the answer's body too
       });
+      text = await res.text();
     } catch {
       throw new ApiError(0, "offline");
     }
     this.csrf = res.headers.get("X-CSRFToken") || this.csrf;
-    if (!res.ok) throw await failure(res);
-    return res.json().catch(() => ({}));
+    let data: Json;
+    try {
+      data = JSON.parse(text) ?? {};
+    } catch {
+      data = {};
+    }
+    if (!res.ok) throw new ApiError(res.status, data.error || "server_error", data);
+    return data;
   }
 
   // A file as the raw body, its details in headers (a snapshot).
