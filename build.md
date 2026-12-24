@@ -1870,3 +1870,31 @@ Asked on 2026-12-24: can you check what's deployed, and verify the build? The ow
   - It needs a builder that writes OCI images (`docker buildx create --use`). The Mac's default Docker builder can't, so CI is where it runs.
 - **CI's `reproducible` job:** runs `bin/reproduce` twice, the second with no cache, and fails if the digests differ. `.github/scripts/compare_images.py` then prints the config fields and the files that differ, layer by layer.
 
+### PR 3: the app checks each update (as built)
+
+The design note's answers (the owner, 2026-12-24): the list on GitHub Pages (1a); a warning with "Use it anyway" and "Not now" (2a); Reload as usual when it couldn't check (3a); a switch on each device, and the list's address set by the build (4c); the result in Settings › About (5a); build it, as a warning and not a lock (6a).
+
+- **One hash stands for a version:** `sw.js`. Each build's service worker names the SHA-256 of every file it hands the app ("/" is the page). A file that doesn't match is refused with a 502, at install and on first use, and the install stops. A release build (`STRICT`) also refuses files it has no hash for; the test build passes them, for the gallery and the iPhone tests. So the published `sw_sha256` covers everything the app runs, and the device checks one file.
+  - This changes the design note: it described hashing every file of a waiting version. It's the same answer, but stronger, since a file changed later is refused too.
+- **The check** (`client/src/appcheck.ts`, `ui/updates.ts`):
+  - the running version fetches the waiting worker's script, uncached, and hashes it;
+  - it fetches the list without cookies or a referrer, with 10 seconds in all;
+  - it looks the hash up: a release with its version, not a release, couldn't check, or off;
+  - results are kept per version id (the worker answers "version"), the last 5, so Settings can say how the running version was checked;
+  - the first install is checked once it runs.
+- **Screens:**
+  - the notice: "Checking it…", then a release, couldn't check, or the warning;
+  - Settings › About: "This version", the "Check updates" switch, and the last warning's day;
+  - with no list in the build, "Not checked: this build has no list of releases" and no switch.
+- **The list's address:** `IRONBANK_RELEASE_LIST` at build time (a Docker build argument). It defaults to the project's Pages address; "off" leaves the check out; the test build gets `releases.example.test`, which the browser tests answer. The build writes it to `dist/release-list.txt`, and the server adds its origin to the CSP's `connect-src`, https only.
+- **The release** (`release.yml`):
+  - each architecture's build hashes the app's files in the image it pushed (`python3 -m ironbank.treehash`);
+  - a new `list` job checks that both agree, adds the release to `releases.json` on the `gh-pages` branch, writes its entry to `releases/<version>.json`, and attests that file;
+  - `/api/v1/status` also reports `sw_sha256`.
+- **Before the first release:** GitHub Pages has to serve the `gh-pages` branch, a repository setting, and the first tag creates the branch. The owner said to ask before the first tag, and before the list is published.
+- **Tests:**
+  - unit: the hash, the lookup, the check's states, and how the list is fetched;
+  - server: `sw_sha256`, and the list's origin for the CSP;
+  - browser, all three: this version as a release, not one, and couldn't check; the switch; the CSP; the notice's states and buttons;
+  - Chromium only: a changed file refused by the worker. A real update can't be stood in for in a browser test, because the browser fetches the worker's script itself.
+

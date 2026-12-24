@@ -34,6 +34,7 @@
   - [Server admin commands](#server-admin-commands)
   - [Backups](#backups)
   - [What's running](#whats-running)
+  - [Checking the app's updates](#checking-the-apps-updates)
   - [Run project locally](#run-project-locally)
   - [Run tests](#run-tests)
 - [Versioning](#versioning)
@@ -183,6 +184,7 @@ Signed in to the app, open `/api/v1/status` in the same browser. It says:
 - **This server:** `started` and `uptime_s`.
 - **`deployments`:** each version it has run, with when it first started on it. A restart on the same version isn't a new one.
 - **`client_sha256`:** one hash of the app's files as served. It's each file's path, a zero byte and the file's SHA-256, for every file under `client/dist` in path order, all hashed together.
+- **`sw_sha256`:** the service worker's hash. It names every file's hash, and devices check updates against it ([Checking the app's updates](#checking-the-apps-updates)).
 - **`migrations`:** the last database change applied, for each part of the server.
 - **`image`:** for a release, its image's name, with the commands to find its digest and to check its signatures.
 
@@ -213,6 +215,24 @@ It builds from the committed files alone, as the release does, and prints two di
 - **Its config:** this names every layer by its uncompressed contents, so it matches even when another BuildKit version compressed the layers differently.
 
 `--compare` fetches the release's digests for the same platform and says whether they match.
+
+### Checking the app's updates
+
+ironbank encrypts in JavaScript that your server sends. A changed server could send different code. So each device checks every update before moving onto it:
+
+- **Each release's service worker names the SHA-256 of every file the app loads.** It refuses any file that doesn't match, so a changed file is refused, not run. The worker's own hash therefore stands for the whole version.
+- **Each release lists that hash** in [`releases.json`](https://akshaybhalotia.github.io/ironbank/releases.json), with a signed attestation of its entry.
+- **When a new version is waiting,** the version you're running looks its worker up in the list:
+  - **A published release:** "ironbank 1.4.0 is ready, a published release", and Reload.
+  - **Not a release:** a warning, "This update isn't a published ironbank release. It may have been changed on the server", with "Use it anyway" or "Not now".
+  - **The list can't be reached:** Reload as usual, saying it couldn't check.
+- **Settings › About** shows how this version was checked, has the switch, and notes the last update that wasn't a release.
+
+**Its limits:**
+- **It's a warning, not a lock.** Browsers install a new service worker whatever the old one thinks. Once every ironbank tab on a device is closed, the new version takes over at the next open, checked or not.
+- **Your server's operator can't turn it off for you.** They can stop the list being reached, and then devices say they couldn't check.
+- **Each device asks the list's host,** GitHub, once per new version. That reveals its IP address and the time.
+- **A build of your own, or a fork, never matches the official list.** Build with `--build-arg IRONBANK_RELEASE_LIST=<your list's address>`, or `=off` to leave the check out. The server allows that address in the page's CSP.
 
 ### Run project locally
 
