@@ -1819,3 +1819,37 @@ Choices made while building, for review:
 - **No notice while checking on other screens:** the rest of the app carries on, and Backups shows the progress.
 - **No "Saved copy checks" switch** (the owner, 2026-12-24): the alert is always on. It's rare and about tampering or a broken device, and silencing it would have needed a content rules change.
 
+
+## Verifiable builds
+
+Asked on 2026-12-24: can you check what's deployed, and verify the build? The owner chose four parts, one PR each: what's running and signed provenance (PR 1), reproducible images (PR 2), then the app's files checked on each update by the service worker (after a design note).
+
+### Decisions
+
+| Topic | Decision |
+|---|---|
+| Who sees what's running | A signed-in device: `/api/v1/status`. `/api/v1/health` stays public and says only ok |
+| The image's digest | A container can't know its own digest, so the endpoint reports the commit and gives the commands to find the digest and to check it |
+| Deployments | Each version the server runs, with when it first started on it, kept in the database; plus when this server started and its uptime |
+| Provenance | Every pushed image, and the tag's index of both architectures, gets a signed build-provenance attestation (GitHub's, Sigstore); each image an SBOM attestation (SPDX, by Syft) |
+| Reproducible images | Base images pinned by digest, with updates proposed; `SOURCE_DATE_EPOCH` and rewritten timestamps; CI builds twice and compares: PR 2 |
+| The app's files | A release publishes their hash, and the service worker checks each update against it: after a design note |
+
+### PR 1: what's running, and signed provenance (as built)
+
+- **The build's facts:** the release passes the version, commit, the commit's own time, the image and the repository as build arguments. A small stage of the Dockerfile writes them to `/app/build.json`, and the runtime image carries them as OCI labels, last, so a new commit changes only those. A build from a checkout says `"dev"`.
+- **The server** (`server/ironbank/about.py`):
+  - reads the build file;
+  - notes when it started (`serve()` sets `IRONBANK_STARTED`, which Litestream's child and the workers inherit);
+  - records each new version as it starts, in `ServerVersion` (migration `accounts/0002`);
+  - hashes the app's files once;
+  - reads the last migration of each part.
+- **`/api/v1/status`:** a signed-in, registered device; 401 otherwise. It returns the build, the image's name and commands, `started` and `uptime_s`, the last 20 deployments, `client_sha256` and the migrations.
+- **The release** (`.github/workflows/release.yml`): each architecture's image gets a provenance attestation, and an SBOM made by `anchore/sbom-action` and attested. The joined tag's index gets its own provenance attestation, so `gh attestation verify oci://…:1.4.0` works on the tag. All are pushed to the registry beside the image. New permissions: `id-token`, `attestations` and `artifact-metadata`, all `write`.
+- **Defaults chosen:**
+  - the last 20 deployments;
+  - the migrations of ironbank's own parts only;
+  - the build time is the commit's time, so PR 2's rebuilds match;
+  - the image name is reported without the tag's `v`, as the release tags it.
+- **Not run before merging:** the release workflow runs only on a tag. Its steps were checked against each action's inputs and parsed. The image was built locally with the release's arguments and run, and it recorded its version as it started.
+- **Tests:** the server's (signed out and a revoked device refused; a release's fields and commands; a local build; each version once; recorded by `serve()`; the files' hash); a browser test in all three browsers through the real server.

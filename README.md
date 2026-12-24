@@ -33,6 +33,7 @@
   - [Settings](#settings)
   - [Server admin commands](#server-admin-commands)
   - [Backups](#backups)
+  - [What's running](#whats-running)
   - [Run project locally](#run-project-locally)
   - [Run tests](#run-tests)
 - [Versioning](#versioning)
@@ -174,6 +175,25 @@ Everything in the backup is encrypted except the metadata listed in [`protocol.m
   ```
   It refuses to overwrite an existing database.
 - **People keep their own keys.** Without them, a backup can't be read by anyone, including you. Each person's safety net is their recovery code and the exports the app reminds them to make.
+
+### What's running
+
+Signed in to the app, open `/api/v1/status` in the same browser. It says:
+- **The build:** `version`, `commit` and `built`, the commit's own time. A build from a checkout says `"dev"`.
+- **This server:** `started` and `uptime_s`.
+- **`deployments`:** each version it has run, with when it first started on it. A restart on the same version isn't a new one.
+- **`client_sha256`:** one hash of the app's files as served. It's each file's path, a zero byte and the file's SHA-256, for every file under `client/dist` in path order, all hashed together.
+- **`migrations`:** the last database change applied, for each part of the server.
+- **`image`:** for a release, its image's name, with the commands to find its digest and to check its signatures.
+
+Signed out, it answers 401. `/api/v1/health` stays open to anyone, for health checks, and says only `{"ok": true}`.
+
+**Checking a release's image.** Each release's images are built by GitHub Actions from the tagged commit (`.github/workflows/release.yml`). Each comes with signed attestations: what built it, from which commit, and an SBOM of what's inside. To check one, with the GitHub CLI:
+
+```sh
+gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:1.4.0 --repo akshaybhalotia/ironbank
+docker buildx imagetools inspect ghcr.io/akshaybhalotia/ironbank:1.4.0   # its digest
+```
 
 ### Run project locally
 
