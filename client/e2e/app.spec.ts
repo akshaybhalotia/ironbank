@@ -25,6 +25,18 @@ async function signUp(page: Page, role: string, browserName: string): Promise<st
   return username;
 }
 
+test("the landing page: what it does, why it's safe, and the way in", async ({ profile }) => {
+  const page = await (await profile()).newPage();
+  await page.goto("/");
+  await expect(page.getByRole("heading", { level: 1 })).toHaveText("A money diary for your household");
+  await expect(page.getByRole("region", { name: "What it does" }).getByRole("heading", { level: 3 })).toHaveCount(6);
+  await expect(page.getByRole("region", { name: "Yours, and only yours" }).getByRole("heading", { level: 3 })).toHaveCount(6);
+  await expect(page.getByRole("link", { name: "Create an account" })).toHaveCount(1); // the e2e server allows sign-ups
+  await expect(page.getByRole("link", { name: "Start your money diary" })).toHaveAttribute("href", "/signup");
+  await page.getByRole("link", { name: "I already have an account" }).click();
+  await expect(page).toHaveURL(/\/signin$/);
+});
+
 test("the app loads under the CSP", async ({ profile }) => {
   const page = await (await profile()).newPage();
   const csp: string[] = [];
