@@ -186,8 +186,19 @@ export const worded = { type: (t: string) => Object.hasOwn(ENTITIES, t), code: (
 const mb = (n: number) => (n / 1_000_000).toFixed(1);
 // While a new device, or a viewer's, starts from a snapshot (7a).
 export const downloadLine = (name: string, d: { got: number; size: number }): string => `Downloading a saved copy of ${name}: ${mb(d.got)} of ${mb(d.size)} MB`;
-// In Status' details: a snapshot that didn't check out (Q4), or this device's too big to upload (Q3).
+// While a check replays the log (6a).
+export const checkWords = (name: string, c: { done: number; total: number }): string =>
+  `Checking ${name}: ${c.done.toLocaleString("en-GB")} of ${c.total.toLocaleString("en-GB")} changes replayed`;
+// At the top of every screen until dismissed, when a check found a difference (13a; 4a, round 2).
+export function differedLine(name: string, n: Json, device: string): string {
+  const made = (n.madeAt ? ` of ${day(n.madeAt)}` : "") + (n.maker ? `, made by ${n.maker},` : "");
+  if (!n.seq) return `${name}'s copy on this ${device} didn't match the log. It now uses a copy rebuilt from the log.`;
+  const did = n.mine && n.replaced ? "now uses a copy rebuilt from the log, and uploaded it in its place" : n.replaced ? "uploaded a new one, rebuilt from the log" : "now uses a copy rebuilt from the log";
+  return `${name}'s saved copy${made} didn't match the log. This ${device} ${did}.`;
+}
+// In Status' details: a snapshot that didn't check out (Q4), didn't match the log (13), or this device's too big (Q3).
 export function snapshotLine(n: Json): string {
+  if (n.kind === "differed") return n.seq ? `The saved copy up to change ${n.seq.toLocaleString("en-GB")}${n.maker ? `, made by ${n.maker},` : ""} didn't match the log when this device checked it on ${day(n.at)}.` : `This device's copy didn't match the log when it checked on ${day(n.at)}, and was rebuilt.`;
   if (n.kind === "too_big") return `This device's saved copy, ${mb(n.size)} MB, is over the server's 200 MB, so it wasn't uploaded. It tries again in 7 days; new devices replay the log meanwhile.`;
   return `The saved copy up to change ${n.seq.toLocaleString("en-GB")}${n.maker ? `, made by ${n.maker},` : ""} didn't check out: ${n.why}. This device replayed the log instead.`;
 }
@@ -247,7 +258,7 @@ export function noteRow(n: Json, household: string): NoteRow {
     case "debt": // a debt or settling that names you (step 4, part 2; 9a)
       return { what: n.text ?? `${n.byName ?? "Someone"} recorded a debt with you`, meta: `In ${household}.`, path: "/books", label: "Books" };
     case "snapshot-bad": // a snapshot another member's device found wrong (step 7, Q4 b)
-      return { what: `${household}'s saved copy didn't check out`, meta: `Made by ${n.maker ?? "a member's device"}${n.madeAt ? ` on ${day(n.madeAt)}` : ""}. Your devices use the log`, path: "/settings/backups", label: "Backups" };
+      return { what: `${household}'s saved copy ${n.differed ? "didn't match its log" : "didn't check out"}`, meta: `Made by ${n.maker ?? "a member's device"}${n.madeAt ? ` on ${day(n.madeAt)}` : ""}. Your devices use the log`, path: "/settings/backups", label: "Backups" };
     case "server-problem":
       return { what: `The server stored ${n.count === 1 ? "a change" : `${n.count} changes`} to ${household} that ${n.count === 1 ? "doesn't" : "don't"} check out`, meta: "", path: "/workspace", label: "Details" };
     default:

@@ -58,6 +58,13 @@ export class Storage {
     return db;
   }
 
+  // A database in memory, never kept: empty, or from a file's bytes, brought up to this app's schema (a check's copies).
+  scratch(schema: string[], bytes?: Uint8Array): Db {
+    const db = bytes ? this.openBytes(bytes) : new this.sqlite3.oo1.DB(":memory:");
+    migrate(db, schema);
+    return db;
+  }
+
   // A checked file kept as this database, in place of what it held: saved, or in memory as `open` would.
   async restore(name: string, saved: boolean, bytes: Uint8Array, schema: string[]): Promise<Db> {
     this.drop(name);
@@ -183,6 +190,13 @@ export const DEVICE_SCHEMA = [
      workspace_id blob not null, seq integer not null, kind text not null, data text not null, at integer not null,
      told integer not null default 0, primary key (workspace_id, seq, kind)
    );`,
+  // Checking a workspace (step 7, PR 2): the snapshot this copy started from, the last check, and a difference
+  // dismissed from the top of the screens.
+  `alter table workspaces add column started_made_at integer;
+   alter table workspaces add column started_device text;
+   alter table workspaces add column checked_at integer;
+   alter table workspaces add column check_result text;
+   alter table snapshot_notes add column dismissed integer not null default 0;`,
 ];
 
 export const WORKSPACE_SCHEMA = [

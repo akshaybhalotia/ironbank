@@ -74,6 +74,6 @@ export function dayChange(before: DayFields, after: DayFields): string | null {
   return last ? `changed the month's day to ${settingWords(last)}, from ${monthWord(last.from)}` : null;
 }
 
-// A snapshot that didn't check out on another member's device (step 7, Q4 b).
-export const snapshotText = (place: string, maker: string | null, madeOn: string | null): string =>
-  `${place}'s saved copy didn't check out. Made by ${maker ?? "a member's device"}${madeOn ? ` on ${madeOn}` : ""}. Your devices use the log.`;
+// A snapshot that didn't check out on another member's device (step 7, Q4 b), or that a check found didn't match (13b).
+export const snapshotText = (place: string, maker: string | null, madeOn: string | null, differed = false): string =>
+  `${place}'s saved copy ${differed ? "didn't match its log" : "didn't check out"}. Made by ${maker ?? "a member's device"}${madeOn ? ` on ${madeOn}` : ""}. Your devices use the log.`;

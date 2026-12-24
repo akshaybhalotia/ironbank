@@ -76,8 +76,10 @@ export function controlStates(entries: { seq: number; body: Bytes; signature: By
   return { at: at ?? state, now: state };
 }
 
+export type Maker = { signPk: Bytes; userId: string; name: string };
+
 // Before downloading: whose device made it, and that it was current and could write at its seq (5a).
-export function checkMaker(latest: Latest, at: rules.State, now: rules.State): { signPk: Bytes; userId: string; name: string } {
+export function checkMaker(latest: Latest, at: rules.State, now: rules.State): Maker {
   const device = latest.device_id.replaceAll("-", "").toLowerCase();
   const cert = at.devices.get(device);
   if (!cert || cert.revoked) throw new NotUsed("the device that made it wasn't a current device then");

@@ -2210,3 +2210,52 @@ test("after a key rotation a device uploads one at once, under the new key, and 
   await phone.engine.signIn({ username: b.username, password: PASSWORD, deviceName: "Tablet" });
   assert.equal(startedFrom(phone, ws), made.seq);
 });
+
+test("Check this workspace: a match; then a copy started from a wrong snapshot is rebuilt, the snapshot replaced, the difference shown until dismissed and told", opts, async () => {
+  const { a, b, ws, account } = await bigHousehold();
+  const amounts = async (d: Device) => (await d.engine.accountEntries(ws, account)).map((x: any) => x.amount).sort().join();
+  await a.device.engine.checkWorkspace(ws);
+  assert.equal((await a.device.engine.savedCopy(ws)).checked.result, "matched");
+  // A wrong snapshot that passes every check before use: one spend's amount changed inside.
+  const seq = await uploadSpoiled(a.device, ws, (x, e) => {
+    const db = e.storage.openBytes(x);
+    db.exec("update fields set value = (select value from fields where field = 'amount' order by seq desc limit 1 offset 1) where rowid = (select rowid from fields where field = 'amount' order by seq desc limit 1)");
+    const out = e.storage.bytesOf(db);
+    db.close();
+    return out;
+  });
+  const phone = await Device.create();
+  await phone.engine.signIn({ username: b.username, password: PASSWORD, deviceName: "Phone" });
+  assert.equal(startedFrom(phone, ws), seq, "it passed the checks before use");
+  assert.notEqual(await amounts(phone), await amounts(a.device));
+  await phone.engine.checkWorkspace(ws);
+  assert.equal(await amounts(phone), await amounts(a.device), "rebuilt from the log");
+  const shown = (await phone.engine.listWorkspaces()).find((w) => w.id === ws)!.snapshotNotice;
+  assert.deepEqual([shown.seq, shown.mine, shown.replaced], [seq, true, true]);
+  assert.match(shown.maker, /'s Laptop$/);
+  const latest = await latestSnapshot(phone, ws);
+  assert.ok(latest.seq >= seq && latest.device_id === phone.engine.whoami()!.deviceId, "a new one in its place");
+  const told = phone.posts.filter((p) => p.path === "reminders").flatMap((p) => p.body.reminders).filter((r: any) => r.recipient === a.device.engine.whoami()!.userId);
+  assert.equal(told.length, 1);
+  assert.match(a.device.engine.openAlert(told[0].sealed)!.body, /saved copy didn't match its log\. Made by .+'s device/);
+  assert.equal((await phone.engine.savedCopy(ws)).checked.result, "differed");
+  phone.engine.dismissSnapshotNotice(ws);
+  assert.equal((await phone.engine.listWorkspaces()).find((w) => w.id === ws)!.snapshotNotice, null);
+  assert.equal(phone.engine.workspaceProblems(ws).snapshots.at(-1).kind, "differed", "still in Status");
+});
+
+test("an earner's device checks each workspace by itself once a month, the first a month after it got its copy", opts, async () => {
+  const { a, ws } = await bigHousehold();
+  const e = a.device.engine as any;
+  const at = () => e.db.selectValue("select checked_at from workspaces where id = ?", [wire.fromHex(ws)]);
+  e.db.exec({ sql: "update workspaces set checked_at = null, check_result = null where id = ?", bind: [wire.fromHex(ws)] });
+  await a.device.engine.syncAll();
+  await e.snapshotting;
+  const first = at();
+  assert.ok(first && (await a.device.engine.savedCopy(ws)).checked === null, "not checked yet: counted from now");
+  e.db.exec({ sql: "update workspaces set checked_at = ? where id = ?", bind: [Date.now() - 31 * 86_400_000, wire.fromHex(ws)] });
+  await a.device.engine.syncAll();
+  await e.snapshotting;
+  assert.equal((await a.device.engine.savedCopy(ws)).checked.result, "matched");
+  assert.ok(at() > first);
+});
