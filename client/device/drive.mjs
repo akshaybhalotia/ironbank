@@ -1,0 +1,78 @@
+// Drives Safari on a USB iPhone through ios_webkit_debug_proxy (Web Inspector over USB), from the Mac, with no other
+// tools: finds the tab on screen, opens the test server, and runs a module's code there.
+//   node client/device/drive.mjs <server url> tests [file,file,…] [name regex]   the client's tests, on the phone
+//   node client/device/drive.mjs <server url> check <module> [args json]          a one-off check (device/*.ts)
+const [base, mode = "tests", which = "", only = ""] = process.argv.slice(2);
+const INSPECTOR = process.env.IWDP ?? "http://localhost:9222";
+
+async function connect(n) {
+  const sock = new WebSocket(`${INSPECTOR.replace(/^http/, "ws")}/devtools/page/${n}`);
+  let target = null, inner = 0;
+  const waiting = new Map();
+  sock.onmessage = (e) => { const m = JSON.parse(e.data); if (m.method === "Target.targetCreated") target ??= m.params.targetInfo.targetId; if (m.method === "Target.dispatchMessageFromTarget") { const x = JSON.parse(m.params.message); waiting.get(x.id)?.(x); waiting.delete(x.id); } };
+  await new Promise((r, no) => { sock.onopen = r; sock.onerror = no; });
+  await new Promise((r) => setTimeout(r, 800));
+  const send = (method, params = {}, ms = 15_000) => new Promise((res, no) => {
+    if (!target) return no(new Error("no target"));
+    const i = ++inner;
+    const t = setTimeout(() => { waiting.delete(i); no(new Error(`${method}: no answer`)); }, ms);
+    waiting.set(i, (x) => { clearTimeout(t); res(x); });
+    sock.send(JSON.stringify({ id: i, method: "Target.sendMessageToTarget", params: { targetId: target, message: JSON.stringify({ id: i, method, params }) } }));
+  });
+  const value = async (expression) => { const r = await send("Runtime.evaluate", { expression, returnByValue: true }); if (r.result?.wasThrown) throw new Error(JSON.stringify(r.result.result)); return r.result?.result?.value; };
+  return { sock, send, value };
+}
+
+// The tab Safari shows: the one whose page answers and is visible.
+async function visibleTab() {
+  const tabs = await (await fetch(`${INSPECTOR}/json`)).json();
+  for (let n = 1; n <= tabs.length; n++) {
+    try {
+      const c = await connect(n);
+      const v = await c.value("document.visibilityState").catch(() => null);
+      if (v === "visible") return c;
+      c.sock.close();
+    } catch {}
+  }
+  throw new Error("no visible Safari tab: unlock the phone and bring Safari to the front");
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const c = await visibleTab();
+await c.send("Page.navigate", { url: `${base}/` });
+for (let i = 0; i < 60; i++) { await sleep(500); if (await c.value("document.readyState === 'complete' && typeof ironbank !== 'undefined'").catch(() => false)) break; }
+// A test build each time: no kept copy from the service worker.
+await c.value(`(async () => { for (const r of await navigator.serviceWorker.getRegistrations()) await r.unregister(); for (const k of await caches.keys()) await caches.delete(k); })(), 0`);
+
+if (mode === "check") {
+  await c.value(`window.__check = null; import("/assets/device/${which}.js").then((m) => m.run(${only || "undefined"})).then((v) => { window.__check = JSON.stringify({ ok: v }); }, (e) => { window.__check = JSON.stringify({ error: String(e && e.stack || e) }); }), 0`);
+  for (;;) { await sleep(1000); const v = await c.value("window.__check"); if (v) { console.log(v); break; } }
+  process.exit(0);
+}
+
+const files = which ? which.split(",") : (await (await fetch(`${base}/assets/device/tests/`).catch(() => null))?.text().catch(() => "")) || "";
+const list = Array.isArray(files) ? files : which.split(",").filter(Boolean);
+await c.value(`window.__device = null; import("/assets/device/runner.js").then((m) => m.start(${JSON.stringify(list)}, ${JSON.stringify(only || undefined)})), 0`);
+let shown = 0, last = Date.now();
+const t0 = Date.now();
+for (;;) {
+  await sleep(2000);
+  let s;
+  try { s = await c.value(`JSON.stringify(window.__device && { done: window.__device.done, current: window.__device.current, results: window.__device.results.slice(${shown}), unhandled: window.__device.unhandled })`); } catch (e) { console.log(`(lost the page: ${e.message})`); process.exit(2); }
+  if (!s) continue;
+  const st = JSON.parse(s);
+  for (const r of st.results) {
+    shown++;
+    last = Date.now();
+    const mark = r.status === "pass" ? "✔" : r.status === "skip" ? "-" : "✖";
+    console.log(`${mark} ${r.file} › ${r.name} (${r.ms} ms)${r.status === "fail" ? `\n    ${r.error.replaceAll("\n", "\n    ")}` : r.status === "skip" ? ` [${r.error}]` : ""}`);
+  }
+  if (st.done) {
+    const all = JSON.parse(await c.value("JSON.stringify(window.__device.results.map((r) => r.status))"));
+    const count = (k) => all.filter((x) => x === k).length;
+    console.log(`ℹ pass ${count("pass")}\nℹ fail ${count("fail")}\nℹ skipped ${count("skip")}\nℹ duration ${Math.round((Date.now() - t0) / 1000)} s`);
+    if (st.unhandled.length) console.log(`ℹ unhandled rejections:\n  ${st.unhandled.join("\n  ")}`);
+    process.exit(count("fail") ? 1 : 0);
+  }
+  if (Date.now() - last > 300_000) { console.log(`(nothing for 5 min, at ${st.current})`); last = Date.now(); }
+}
