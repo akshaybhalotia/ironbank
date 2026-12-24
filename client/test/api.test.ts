@@ -10,7 +10,7 @@ test("requests made together before there's a token go one at a time, and the fi
   const api = new Api(async (url, init) => {
     most = Math.max(most, ++inFlight);
     sent.push(
-      `${init?.method} ${url.split('/').pop()} ${(init?.headers as Record<string, string>)['X-CSRFToken'] ?? '-'}`
+      `${init?.method} ${url.split('/').pop()} ${new Headers(init?.headers).get('X-CSRFToken') ?? '-'}`
     );
     await new Promise(r => setTimeout(r, 5));
     inFlight--;
@@ -28,14 +28,21 @@ test("requests made together before there's a token go one at a time, and the fi
   assert.equal(most, 2, "once there's a token, they go together");
 });
 
+/**
+ * Never answers, and fails once the request is given up.
+ * @param signal - The request's abort signal.
+ * @returns A promise that only rejects, with the signal's reason.
+ */
+function stall(signal: AbortSignal): Promise<never> {
+  return new Promise<never>((resolve, reject) =>
+    signal.addEventListener('abort', () => reject(signal.reason))
+  );
+}
+
 test("a request with no answer in time counts as offline, its answer's body included, and the next one goes", async () => {
   let calls = 0;
-  const stall = (signal: AbortSignal) =>
-    new Promise<never>((_, reject) =>
-      signal.addEventListener('abort', () => reject(signal.reason))
-    );
   const api = new Api(
-    async (_url, init) => {
+    async (url, init) => {
       calls++;
       if (calls === 1) return stall(init!.signal!); // no answer at all
       if (calls === 2)

@@ -13,11 +13,12 @@ const listing = (...rows: object[]) => ({releases: rows});
 
 // A stand-in for fetch: the worker's script from the server, the list from wherever `list` says.
 function server(list: (init?: RequestInit) => Response | Promise<Response>) {
-  const asked: [string, RequestInit | undefined][] = [];
-  const f = (async (url: string, init?: RequestInit) => {
-    asked.push([String(url), init]);
+  const asked: Array<[string, RequestInit | undefined]> = [];
+  const f: typeof fetch = async (input, init) => {
+    const url = input instanceof Request ? input.url : String(input);
+    asked.push([url, init]);
     return url === LIST ? list(init) : new Response(SW);
-  }) as typeof fetch;
+  };
   return {f, asked};
 }
 

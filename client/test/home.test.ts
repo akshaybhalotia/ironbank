@@ -8,12 +8,7 @@ import {
   split,
   type ShareHead,
 } from '../src/home.ts';
-import {
-  headMonths,
-  incomeMonths,
-  type HeadDef,
-  type IncomeHead,
-} from '../src/months.ts';
+import {headMonths, incomeMonths} from '../src/months.ts';
 
 const [YOU, PARTNER, HOUSEMATE] = ['aa', 'bb', 'cc'];
 const RATIO = [
@@ -255,15 +250,15 @@ test("your Home head: each month's share goes in, and what you hand over comes o
 });
 
 test("your income check counts a Home head in another currency at its share's amount in your main currency (19b)", () => {
-  const head = {
+  const homeHead = {
     name: 'Home',
     currency: 'USD',
     minor: 2,
     kind: 'home',
     from: '2026-12-01',
-  } as unknown as HeadDef;
+  };
   const months = headMonths(
-    head,
+    homeHead,
     [{date: '2026-12-01', type: 'share', n: 40000, main: 3400000}],
     1,
     '2026-12-18'
@@ -272,7 +267,7 @@ test("your income check counts a Home head in another currency at its share's am
   const check = incomeMonths(
     [{from: '2026-12-01', amount: 10000000}],
     'INR',
-    [{...head, months} as unknown as IncomeHead],
+    [{...homeHead, months}],
     [],
     [],
     1,

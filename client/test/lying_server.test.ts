@@ -17,16 +17,30 @@ import {RULES_VERSION} from '../src/content.ts';
 import * as readers from '../src/check.ts';
 
 // The server's JSON as this test rewrites it: loose on purpose.
-type Json = Record<string, any>;
+type Json = Record<string, unknown>;
 const entriesOf = (b: Record<string, unknown>): Json[] =>
   readers.listOf(b.entries, readers.rec);
 
 await wire.ready;
 const {sodium} = wire;
 
+/**
+ * The list at a key of the server's JSON, itself: changing it changes the JSON.
+ * @param body - The JSON.
+ * @param key - The list's key.
+ * @returns The list.
+ * @throws Malformed if it isn't a list of objects.
+ */
+function listAt(body: Json, key: string): Json[] {
+  const list = body[key];
+  if (!Array.isArray(list) || !list.every(readers.isRec))
+    throw new readers.Malformed(`${key} isn't a list of objects`);
+  return list;
+}
+
 const isLog = (path: string) => /^workspaces\/[0-9a-f-]+\/log\?/.test(path);
 const changes = (body: Json) =>
-  body.entries.filter((e: Json) => e.kind === 'change');
+  listAt(body, 'entries').filter(e => e.kind === 'change');
 
 // A household with an earner and a spender, both synced, and a second device of the earner's ("reader") that has
 // read everything honestly. Then the earner's laptop writes, and the server lies once, in the reader's next read.
@@ -45,8 +59,8 @@ async function household() {
 }
 
 function lieOnce(d: Device, lie: (body: Json) => void) {
-  d.rewrite = (path, body: Json) => {
-    if (!isLog(path) || !body.entries.length) return;
+  d.rewrite = (path, body) => {
+    if (!isLog(path) || !listAt(body, 'entries').length) return;
     d.rewrite = null;
     lie(body);
   };
@@ -55,10 +69,23 @@ function lieOnce(d: Device, lie: (body: Json) => void) {
 const workspace = async (d: Device, ws: string) =>
   (await d.engine.listWorkspaces()).find(w => w.id === ws)!;
 const verdicts = (d: Device, ws: string) =>
-  d.engine.workspaceProblems(ws).serverProblems.map((p: Json) => p.verdict);
-const env = (e: Json) => wire.decode(wire.b64d(e.envelope));
-const append = (body: Json, entry: Json) =>
-  body.entries.push({...entry, seq: body.entries.at(-1).seq + 1});
+  d.engine.workspaceProblems(ws).serverProblems.map(p => p.verdict);
+const env = (e: Json) => wire.decode(wire.b64d(readers.str(e.envelope)));
+const append = (body: Json, entry: Json) => {
+  const entries = listAt(body, 'entries');
+  entries.push({...entry, seq: readers.num(entries.at(-1)?.seq) + 1});
+};
+
+/**
+ * The type of a control entry the server lists, or null for a change.
+ * @param x - The entry, as the server lists it.
+ * @returns Its type, or null.
+ */
+function controlType(x: Json): wire.Value | null | undefined {
+  return x.kind === 'control'
+    ? wire.decode(wire.b64d(readers.str(x.body))).type
+    : null;
+}
 
 // A join request as the server would list it, signed with the invite's key, as only the link's holder can.
 function listedRequest(
@@ -67,9 +94,12 @@ function listedRequest(
   inviteId: Uint8Array,
   who: Device
 ): Json {
-  const a = (who.engine as any).account;
-  const exchangePk = (who.engine as any).me().exchangePk;
-  const identityPk = sodium.crypto_sign_seed_keypair(a.identity_seed).publicKey;
+  const a = who.engine['account'];
+  assert.ok(a, 'signed in');
+  const exchangePk = who.engine['me']().exchangePk;
+  const identityPk = sodium.crypto_sign_seed_keypair(
+    readers.bytes(a.identity_seed)
+  ).publicKey;
   const signed = wire.joinSigningInput(
     ws,
     inviteId,
@@ -99,7 +129,7 @@ test(
     await earner.device.engine.renameWorkspace(ws, 'Altered?');
     lieOnce(reader, body => {
       for (const e of changes(body)) {
-        const ct = wire.b64d(e.ciphertext);
+        const ct = wire.b64d(readers.str(e.ciphertext));
         ct[0] ^= 1;
         e.ciphertext = wire.b64e(ct);
       }
@@ -124,8 +154,8 @@ test('a change from a device the server made up is ignored', opts, async () => {
     const signature = sodium.crypto_sign_detached(
       wire.changeSigningInput(
         envelope,
-        wire.b64d(real.nonce),
-        wire.b64d(real.ciphertext)
+        wire.b64d(readers.str(real.nonce)),
+        wire.b64d(readers.str(real.ciphertext))
       ),
       fake.privateKey
     );
@@ -149,7 +179,7 @@ test(
     lieOnce(reader, body => {
       const intruder = sodium.crypto_sign_keypair();
       const signer = readers.bytes(env(changes(body)[0]).author);
-      const join = wire.encode({
+      const joinBody = wire.encode({
         v: 1,
         type: 'join',
         workspace_id: wire.fromHex(ws),
@@ -164,10 +194,10 @@ test(
       });
       append(body, {
         kind: 'control',
-        body: wire.b64e(join),
+        body: wire.b64e(joinBody),
         signature: wire.b64e(
           sodium.crypto_sign_detached(
-            wire.controlSigningInput(join),
+            wire.controlSigningInput(joinBody),
             intruder.privateKey
           )
         ),
@@ -185,10 +215,10 @@ test(
     const {earner, joiner, ws} = await household();
     const outsider = await signedUp('outsider');
     // The earner's device signs an invite, then a join for someone whose proof isn't from the link.
-    const e = earner.device.engine as any;
-    const w = await e.open(ws);
+    const e = earner.device.engine;
+    const w = await e['open'](ws);
     const inviteId = f.newId();
-    await e.postControl(w, () => ({
+    await e['postControl'](w, () => ({
       type: 'invite',
       fields: {
         invite_id: inviteId,
@@ -197,21 +227,24 @@ test(
         invite_pk: sodium.crypto_sign_keypair().publicKey,
       },
     }));
-    const o = outsider.device.engine as any;
-    const join = w.control(e.me(), 'join', {
+    const o = outsider.device.engine;
+    const outsiderAccount = o['account'];
+    assert.ok(outsiderAccount, 'signed in');
+    const joinEntry = w.control(e['me'](), 'join', {
       invite_id: inviteId,
-      member: o.account.user_id,
-      identity_pk: sodium.crypto_sign_seed_keypair(o.account.identity_seed)
-        .publicKey,
-      exchange_pk: o.me().exchangePk,
+      member: outsiderAccount.user_id,
+      identity_pk: sodium.crypto_sign_seed_keypair(
+        readers.bytes(outsiderAccount.identity_seed)
+      ).publicKey,
+      exchange_pk: o['me']().exchangePk,
       proof: f.random(64),
     });
     await assert.rejects(
-      e.post(`workspaces/${f.uuidText(w.id)}/log`, {entries: [join]}),
+      e['post'](`workspaces/${f.uuidText(w.id)}/log`, {entries: [joinEntry]}),
       /invite link's key/,
       'the server refuses it'
     );
-    lieOnce(joiner.device, body => append(body, join)); // a server that lets it in anyway
+    lieOnce(joiner.device, body => append(body, joinEntry)); // a server that lets it in anyway
     await joiner.device.engine.sync(ws);
     const got = await workspace(joiner.device, ws);
     assert.equal(got.status, 'unverifiable');
@@ -256,15 +289,15 @@ test('a replayed change is ignored', opts, async () => {
     "the user's own change, but not theirs to redo: it's only a server problem"
   );
   const noted = (await reader.engine.notifications()).filter(
-    (n: Json) => n.kind === 'server-problem'
+    n => n.kind === 'server-problem'
   );
   assert.deepEqual(
-    noted.map((n: Json) => [n.workspaceId, n.count]),
+    noted.map(n => [n.workspaceId, n.count]),
     [[ws, 1]],
     'one notification for what the sync found'
   );
-  (reader.engine as any).db.exec('delete from notifications'); // as if pruned
-  (reader.engine as any).discardCopy(ws);
+  reader.engine['db'].exec('delete from notifications'); // as if pruned
+  reader.engine['discardCopy'](ws);
   lieOnce(reader, body => append(body, changes(body)[0])); // the same lie, read again from seq 0
   await reader.engine.sync(ws);
   assert.equal(verdicts(reader, ws).length, 1);
@@ -282,9 +315,9 @@ test(
   async () => {
     const {earner, joiner, ws, reader} = await household();
     await earner.device.engine.renameWorkspace(ws, 'Before the newer change'); // a page for the lie to ride on
-    const j = joiner.device.engine as any;
-    const me = j.me();
-    const w = await j.open(ws);
+    const j = joiner.device.engine;
+    const me = j['me']();
+    const w = await j['open'](ws);
     lieOnce(reader, body => {
       const envelope = wire.encode({
         v: 1,
@@ -298,11 +331,11 @@ test(
         device_id: me.deviceId,
         device_seq: w.lastDeviceSeq(me.deviceId) + 1,
         epoch: w.state.epoch,
-        seen_seq: body.entries.at(-1).seq,
+        seen_seq: readers.num(listAt(body, 'entries').at(-1)?.seq),
         client_time: Date.now(),
       });
       const box = f.aeadBox(
-        w.key(w.state.epoch, me),
+        readers.bytes(w.key(w.state.epoch, me)),
         wire.encode({}),
         envelope
       );
@@ -342,10 +375,9 @@ test(
     earner.device.offline = false;
     await earner.device.engine.sync(ws);
     lieOnce(reader, body => {
-      const first = body.entries[0].seq;
-      body.entries = body.entries
-        .slice(1)
-        .map((e: Json, i: number) => ({...e, seq: first + i}));
+      const entries = listAt(body, 'entries');
+      const first = readers.num(entries[0].seq);
+      body.entries = entries.slice(1).map((e, i) => ({...e, seq: first + i}));
     });
     await reader.engine.sync(ws);
     assert.equal(
@@ -364,7 +396,7 @@ test(
     const {earner, ws, reader} = await household();
     await earner.device.engine.renameWorkspace(ws, 'Dropped');
     await earner.device.engine.renameWorkspace(ws, 'After the drop');
-    lieOnce(reader, body => body.entries.splice(0, 1));
+    lieOnce(reader, body => listAt(body, 'entries').splice(0, 1));
     await reader.engine.sync(ws);
     assert.equal((await workspace(reader, ws)).status, 'unverifiable');
   }
@@ -380,7 +412,7 @@ test(
     await earner.device.engine.renameWorkspace(ws, 'After the rotation');
     // Keys come with each log page, read after its entries, so a missing one can't be late: it's withheld.
     lieOnce(reader, body => {
-      body.keys = body.keys.filter((k: Json) => k.epoch === 0);
+      body.keys = listAt(body, 'keys').filter(k => k.epoch === 0);
     });
     await reader.engine.sync(ws);
     const w = await workspace(reader, ws);
@@ -396,7 +428,7 @@ test(
     const {earner, ws, reader} = await household();
     await earner.device.engine.renameWorkspace(ws, 'Dropped');
     await earner.device.engine.renameWorkspace(ws, 'Honest');
-    lieOnce(reader, body => body.entries.splice(0, 1));
+    lieOnce(reader, body => listAt(body, 'entries').splice(0, 1));
     await reader.engine.sync(ws);
     assert.equal((await workspace(reader, ws)).status, 'unverifiable');
     assert.equal(await reader.engine.reverify(ws), 'ok');
@@ -410,10 +442,10 @@ test(
   async () => {
     const {earner, ws} = await household();
     const reader = await Device.create();
-    reader.rewrite = (path, body: Json) => {
+    reader.rewrite = (path, body) => {
       if (!isLog(path)) return; // the keys come with the log
-      const pk = (reader.engine as any).me().exchangePk;
-      for (const k of body.keys)
+      const pk = reader.engine['me']().exchangePk;
+      for (const k of listAt(body, 'keys'))
         k.sealed = wire.b64e(sodium.crypto_box_seal(f.random(32), pk));
     };
     await reader.engine.signIn({
@@ -432,12 +464,12 @@ test('an invite link to a workspace the server made up', opts, async () => {
   const other = await earner.device.engine.createHousehold('Somewhere else');
   const link = await earner.device.engine.invite(ws, 'viewer');
   const otherChain = (
-    await (earner.device.engine as any).get(
+    await earner.device.engine['get'](
       `workspaces/${f.uuidText(wire.fromHex(other))}/invites/${f.uuidText(f.parseInviteLink(await earner.device.engine.invite(other, 'viewer')).inviteId)}/chain`
     )
   ).entries;
   const invitee = await signedUp('invitee');
-  invitee.device.rewrite = (path, body: Json) => {
+  invitee.device.rewrite = (path, body) => {
     if (path.endsWith('/chain')) body.entries = otherChain;
   };
   await assert.rejects(
@@ -454,17 +486,21 @@ test('a join request the server made up is never admitted', opts, async () => {
   const {earner, ws} = await household();
   const link = await earner.device.engine.invite(ws, 'viewer');
   const outsider = await signedUp('outsider');
-  const o = outsider.device.engine as any;
-  earner.device.rewrite = (path, body: Json) => {
+  const o = outsider.device.engine;
+  const outsiderAccount = o['account'];
+  assert.ok(outsiderAccount, 'signed in');
+  earner.device.rewrite = (path, body) => {
     if (!path.endsWith('/join-requests')) return;
-    body.requests.push({
+    listAt(body, 'requests').push({
       invite_id: f.uuidText(f.parseInviteLink(link).inviteId),
-      user_id: f.uuidText(o.account.user_id),
+      user_id: f.uuidText(outsiderAccount.user_id),
       username: 'outsider',
       identity_pk: wire.b64e(
-        sodium.crypto_sign_seed_keypair(o.account.identity_seed).publicKey
+        sodium.crypto_sign_seed_keypair(
+          readers.bytes(outsiderAccount.identity_seed)
+        ).publicKey
       ),
-      exchange_pk: wire.b64e(o.me().exchangePk),
+      exchange_pk: wire.b64e(o['me']().exchangePk),
       proof: wire.b64e(f.random(64)),
     });
   };
@@ -481,15 +517,15 @@ test(
   opts,
   async () => {
     const {earner, ws} = await household();
-    const e = earner.device.engine as any;
-    const w = await e.open(ws);
+    const e = earner.device.engine;
+    const w = await e['open'](ws);
     const secret = f.random(16);
     const inviteId = f.newId();
     const invitePk = sodium.crypto_sign_seed_keypair(
       wire.inviteSeed(secret)
     ).publicKey;
     const expires = Date.now() - 8 * 86400000; // past its 7 days of grace for requests
-    await e.postControl(w, () => ({
+    await e['postControl'](w, () => ({
       type: 'invite',
       fields: {
         invite_id: inviteId,
@@ -499,7 +535,7 @@ test(
       },
     }));
     const outsider = await signedUp('outsider');
-    earner.device.rewrite = (path, body: Json) => {
+    earner.device.rewrite = (path, body) => {
       if (path.endsWith('/join-requests'))
         body.requests = [
           listedRequest(secret, w.id, inviteId, outsider.device),
@@ -522,16 +558,19 @@ test(
     const link = await earner.device.engine.invite(ws, 'earner');
     const comeback = await signedUp('comeback'); // say, the member about to be removed, with a second account
     await comeback.device.engine.requestJoin(link);
-    const e = earner.device.engine as any;
-    const listed = (
-      await e.get(`workspaces/${f.uuidText(wire.fromHex(ws))}/join-requests`)
-    ).requests;
+    const e = earner.device.engine;
+    const listed = listAt(
+      await e['get'](
+        `workspaces/${f.uuidText(wire.fromHex(ws))}/join-requests`
+      ),
+      'requests'
+    );
     assert.equal(listed.length, 1, 'waiting while the invite is open');
     const spender = (await earner.device.engine.members(ws)).find(
       m => m.role === 'spender'
     )!;
     await earner.device.engine.removeMember(ws, spender.userId);
-    earner.device.rewrite = (path, body: Json) => {
+    earner.device.rewrite = (path, body) => {
       if (path.endsWith('/join-requests')) body.requests = listed; // the server still says they're waiting
     };
     await earner.device.engine.syncAll();
@@ -555,31 +594,31 @@ test(
     const link = await earner.device.engine.invite(ws, 'viewer');
     const outsider = await signedUp('outsider');
     await outsider.device.engine.requestJoin(link);
-    const e = earner.device.engine as any;
-    const listed = (
-      await e.get(`workspaces/${f.uuidText(wire.fromHex(ws))}/join-requests`)
-    ).requests;
+    const e = earner.device.engine;
+    const listed = listAt(
+      await e['get'](
+        `workspaces/${f.uuidText(wire.fromHex(ws))}/join-requests`
+      ),
+      'requests'
+    );
     const spender = (await earner.device.engine.members(ws)).find(
       m => m.role === 'spender'
     )!;
     await earner.device.engine.removeMember(ws, spender.userId); // cancels the invite, then rotates
-    const type = (x: Json) =>
-      x.kind === 'control' ? wire.decode(wire.b64d(x.body)).type : null;
     let withheld = false;
-    reader.rewrite = (path, body: Json) => {
+    reader.rewrite = (path, body) => {
       if (path.endsWith('/join-requests')) body.requests = listed; // the server still says they're waiting
-      if (!withheld && isLog(path) && body.entries.length) {
+      if (!withheld && isLog(path) && listAt(body, 'entries').length) {
         withheld = true; // the reader's first read shows the invite, but not yet the removal
-        body.entries.splice(
-          body.entries.findIndex((x: Json) => type(x) === 'invite') + 1
-        );
+        const entries = listAt(body, 'entries');
+        entries.splice(entries.findIndex(x => controlType(x) === 'invite') + 1);
       }
     };
     await reader.engine.syncAll();
     const joins = reader.posts.filter(
       p =>
         p.path.endsWith('/log') &&
-        entriesOf(p.body).some((x: Json) => type(x) === 'join')
+        entriesOf(p.body).some(x => controlType(x) === 'join')
     );
     assert.equal(
       joins.length,
@@ -615,7 +654,7 @@ test(
     );
     const l = f.parseInviteLink(link);
     const before = earner.device.posts.length; // the third's honest admission was posted already
-    earner.device.rewrite = (path, body: Json) => {
+    earner.device.rewrite = (path, body) => {
       if (path.endsWith('/join-requests'))
         body.requests = [
           listedRequest(l.secret, l.workspaceId, l.inviteId, joiner.device),
@@ -623,7 +662,7 @@ test(
     };
     await earner.device.engine.syncAll();
     assert.equal(
-      (earner.device.engine as any).workspaces.get(ws).state.epoch,
+      earner.device.engine['workspaces'].get(ws)?.state.epoch,
       1,
       "rotated, despite a request it can't admit"
     );
@@ -634,9 +673,9 @@ test(
           p =>
             p.path.endsWith('/log') &&
             entriesOf(p.body).some(
-              (x: Json) =>
+              x =>
                 x.kind === 'control' &&
-                wire.decode(wire.b64d(x.body)).type === 'join'
+                wire.decode(wire.b64d(readers.str(x.body))).type === 'join'
             )
         ),
       'never posted'
@@ -658,7 +697,7 @@ test(
     ];
     for (const weaker of settings) {
       const d = await Device.create();
-      d.rewrite = (path, body: Json) =>
+      d.rewrite = (path, body) =>
         path === 'salt' ? {...body, ...weaker} : body;
       await assert.rejects(
         d.engine.signIn({username, password: PASSWORD, deviceName: 'Phone'}),
@@ -676,9 +715,10 @@ test(
     const {device: laptop, username} = await signedUp('owner');
     const phone = await lockedDevice(username);
     const {code} = await phone.engine.startPairing();
-    laptop.rewrite = (path, body: Json) => {
+    laptop.rewrite = (path, body) => {
       if (path === 'pairing/waiting')
-        for (const p of body.pairings) p.exchange_pk = wire.b64e(f.random(32));
+        for (const p of listAt(body, 'pairings'))
+          p.exchange_pk = wire.b64e(f.random(32));
     };
     await assert.rejects(laptop.engine.approveDevice(code), /no new device/);
   }

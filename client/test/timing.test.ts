@@ -24,8 +24,33 @@ async function firstSignIn(username: string, replay = false): Promise<number> {
     deviceName: 'Phone',
   });
   const took = performance.now() - t;
-  await (device.engine as any).snapshotting; // a replaying device uploads its own after: not during the next one
+  await device.engine['snapshotting']; // a replaying device uploads its own after: not during the next one
   return took;
+}
+
+/**
+ * Turns an entry's ID fields from hex into bytes, as the engine writes them.
+ * @param o - The entry's fields, IDs in hex.
+ * @returns The same fields, IDs as bytes.
+ */
+function ids(o: wire.Fields): wire.Fields {
+  return Object.fromEntries(
+    Object.entries(o).map(([k, v]) => [
+      k,
+      ['account', 'from', 'to', 'head', 'whose'].includes(k)
+        ? wire.fromHex(readers.str(v))
+        : v,
+    ])
+  );
+}
+
+/**
+ * Writes a time in seconds, to a tenth.
+ * @param ms - The time in milliseconds.
+ * @returns The time, as "1.5 s".
+ */
+function seconds(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} s`;
 }
 
 test(
@@ -70,23 +95,14 @@ test(
     const t0 = performance.now();
     const lap = (what: string) =>
       console.log(`${what}: ${((performance.now() - t0) / 1000).toFixed(1)} s`);
-    const write = (type: string, fields: Record<string, unknown>) =>
-      (e as any).write(
+    const write = (type: string, fields: wire.Fields) =>
+      e.write(
         ws,
         type,
         crypto.getRandomValues(new Uint8Array(16)),
         'create',
         fields,
         false
-      );
-    const ids = (o: Record<string, unknown>) =>
-      Object.fromEntries(
-        Object.entries(o).map(([k, v]) => [
-          k,
-          ['account', 'from', 'to', 'head', 'whose'].includes(k)
-            ? wire.fromHex(readers.str(v))
-            : v,
-        ])
       );
     for (let i = 0; i < ENTRIES; i++) {
       const date = `2026-${String(1 + (i % 11)).padStart(2, '0')}-${String(1 + (i % 28)).padStart(2, '0')}`;
@@ -140,11 +156,10 @@ test(
     );
 
     lap('all sent and checked');
-    await (e as any).snapshotting; // the one made past 500 changes
-    await (e as any).makeSnapshot(ws, true); // and one at the head, as a week on
+    await e['snapshotting']; // the one made past 500 changes
+    await e['makeSnapshot'](ws, true); // and one at the head, as a week on
     lap('snapshot uploaded');
     const baseline = await firstSignIn(empty.username); // the password's work and a near-empty workspace
-    const seconds = (ms: number) => `${(ms / 1000).toFixed(1)} s`;
     const replay = (await firstSignIn(full.username, true)) - baseline;
     const total = await firstSignIn(full.username);
     const sync = total - baseline;

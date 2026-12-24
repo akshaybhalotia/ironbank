@@ -68,7 +68,7 @@ test('the palette underlines word starts first, joined where they touch, and cut
   ]);
   assert.deepEqual(marks('ad add', 'Add'), [[0, 3]]);
   assert.deepEqual(marks('end', 'Add spend'), [[6, 9]]);
-  const many: Item[] = Array.from({length: 12}, (_, i) => ({
+  const many: Item[] = Array.from({length: 12}, (slot, i) => ({
     id: `h${i}`,
     section: 'place',
     label: `Head ${i}`,

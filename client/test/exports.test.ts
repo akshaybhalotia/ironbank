@@ -11,6 +11,15 @@ import {
   zip,
 } from '../src/exports.ts';
 
+/**
+ * A currency's decimals in these tests: none for yen.
+ * @param c - The currency's code.
+ * @returns Its decimals.
+ */
+function yenMinor(c: string): number {
+  return c === 'JPY' ? 0 : 2;
+}
+
 test('amounts as decimals, from the smallest unit', () => {
   assert.equal(decimal(123450, 2), '1234.50');
   assert.equal(decimal(-5, 2), '-0.05');
@@ -95,8 +104,7 @@ test("the tables in minor units (part 4, 1a); CSV's decimals by each amount's ow
     createSql(t),
     'create table "entries" ("amount" integer, "currency" text, "minor" integer, "head_amount" integer, "head_currency" text, "main_amount" integer, "main_currency" text, "note" text)'
   );
-  const minor = (c: string) => (c === 'JPY' ? 0 : 2);
-  assert.deepEqual(asDecimals(t, minor), {
+  assert.deepEqual(asDecimals(t, yenMinor), {
     name: 'entries',
     columns: [
       'amount',

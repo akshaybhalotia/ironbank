@@ -19,7 +19,6 @@ const RULES = JSON.parse(
     'utf8'
   )
 );
-const BYTE_FIELDS = ['body', 'envelope', 'nonce', 'ciphertext', 'signature'];
 await ready;
 
 test("the entry kinds whose author is alerted are the server's", () => {
@@ -28,7 +27,9 @@ test("the entry kinds whose author is alerted are the server's", () => {
 
 test("each preset role's scopes are the server's, in full (review C.1.8)", () => {
   assert.deepEqual(
-    Object.fromEntries([...ROLE_PRESETS].map(([r, s]) => [r, [...s].sort()])),
+    Object.fromEntries(
+      [...ROLE_PRESETS].map(([r, s]) => [r, [...s].toSorted()])
+    ),
     RULES.role_presets
   );
 });
@@ -45,17 +46,38 @@ test("the records another scope decides are the server's, and the screens' test 
   assert.equal(allows(ROLE_PRESETS.get('viewer')!, 'rule', 'create'), false);
 });
 
+/**
+ * Reads one of the vectors' entries, its byte fields from hex.
+ * @param value - The entry as the JSON has it.
+ * @returns The entry, as evaluate takes it.
+ * @throws Malformed if a field is missing or of the wrong type.
+ */
+function vectorEntry(value: unknown): VectorEntry {
+  const e = readers.rec(value);
+  /**
+   * Reads a byte field from hex, if the entry has it.
+   * @param k - The field's key.
+   * @returns The bytes, or undefined.
+   */
+  const bytesAt = (k: string) =>
+    e[k] === undefined ? undefined : fromHex(readers.str(e[k], k));
+  const kind = readers.str(e.kind, 'kind');
+  if (kind !== 'control' && kind !== 'change')
+    throw new readers.Malformed(`an unknown kind of entry: ${kind}`);
+  return {
+    kind,
+    body: bytesAt('body'),
+    envelope: bytesAt('envelope'),
+    nonce: bytesAt('nonce'),
+    ciphertext: bytesAt('ciphertext'),
+    signature: fromHex(readers.str(e.signature, 'signature')),
+    queued: readers.opt(readers.bool)(e.queued, 'queued'),
+  };
+}
+
 for (const scenario of RULES.scenarios) {
   test(scenario.name, () => {
-    const entries = scenario.entries.map(
-      (e: Record<string, unknown>) =>
-        Object.fromEntries(
-          Object.entries(e).map(([k, v]) => [
-            k,
-            BYTE_FIELDS.includes(k) ? fromHex(readers.str(v)) : v,
-          ])
-        ) as VectorEntry
-    );
+    const entries = readers.listOf(scenario.entries, vectorEntry);
     const got = evaluate(entries);
     scenario.entries.forEach((e: {expect: string; note: string}, i: number) => {
       assert.equal(got[i], e.expect, `#${i + 1} ${e.note}`);

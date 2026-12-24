@@ -116,7 +116,7 @@ test('totals in the main currency: a head without a main amount is left out and 
   ];
   const [t] = totals(rows, 1, true);
   assert.deepEqual(
-    [t!.got, t!.spent, t!.under, t!.missing],
+    [t.got, t.spent, t.under, t.missing],
     [830000, 420000, 410000, 2]
   );
 });

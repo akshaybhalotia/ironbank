@@ -2,7 +2,7 @@
 import {strict as assert} from 'node:assert';
 import {Api, type Fetch, type Json} from '../src/api.ts';
 import {Engine} from '../src/engine.ts';
-import {openStorage} from '../src/storage.ts';
+import {openStorage, type Storage} from '../src/storage.ts';
 
 export const SERVER = process.env.IRONBANK_TEST_SERVER ?? '';
 
@@ -39,69 +39,84 @@ export class Device {
   failOnce: RegExp | null = null; // the next request to a matching path fails, as if the network dropped
   refuseOnce: RegExp | null = null; // the next request to a matching path is refused, as for a stale password check
   rejectOnce: {path: RegExp; reason: string} | null = null; // the next matching POST is refused with this reason, entry 0
-  posts: {path: string; body: Json}[] = []; // what this device sent, to count attempts
+  posts: Array<{path: string; body: Json}> = []; // what this device sent, to count attempts
   requests: string[] = []; // every request, as "GET workspaces/…/log" (IDs and queries left out), to count them
 
-  private constructor(engine: Engine) {
-    this.engine = engine;
+  /**
+   * Makes a device whose engine goes through `send`.
+   * @param real - The fetch that reaches the server.
+   * @param storage - The engine's storage.
+   */
+  private constructor(real: Fetch, storage: Storage) {
+    this.engine = new Engine(
+      new Api((url, init) => this.send(real, url, init), SERVER),
+      storage,
+      'https://money.example'
+    );
   }
 
   static async create(): Promise<Device> {
-    const real = jarFetch();
-    let device!: Device;
-    const fetchFn: Fetch = async (url, init) => {
-      if (device.offline) throw new TypeError('offline');
-      if (device.failOnce?.test(new URL(url).pathname)) {
-        device.failOnce = null;
-        throw new TypeError('network dropped');
-      }
-      if (
-        init?.method === 'POST' &&
-        device.rejectOnce?.path.test(new URL(url).pathname)
-      ) {
-        const reason = device.rejectOnce.reason;
-        device.rejectOnce = null;
-        return Response.json(
-          {error: 'entry_rejected', message: 'refused', index: 0, reason},
-          {status: 409}
-        );
-      }
-      if (device.refuseOnce?.test(new URL(url).pathname)) {
-        device.refuseOnce = null;
-        return Response.json(
-          {error: 'reauth_required', message: 'Confirm your password first.'},
-          {status: 403}
-        );
-      }
-      const path =
-        new URL(url).pathname.replace('/api/v1/', '') + new URL(url).search;
-      if (init?.method === 'POST')
-        device.posts.push({
-          path,
-          body: typeof init.body === 'string' ? JSON.parse(init.body) : null,
-        });
-      device.requests.push(
-        `${init?.method ?? 'GET'} ${new URL(url).pathname.replace('/api/v1/', '').replace(/[0-9a-f-]{36}/g, '…')}`
-      );
-      const res = await real(url, init);
-      const rewrite = device.rewrite;
-      if (!rewrite || !res.headers.get('content-type')?.includes('json'))
-        return res;
-      const body = await res.json();
-      const changed = rewrite(path, body) ?? body;
-      return new Response(JSON.stringify(changed), {
-        status: res.status,
-        headers: res.headers,
-      });
-    };
-    const engine = new Engine(
-      new Api(fetchFn, SERVER),
-      await openStorage(false),
-      'https://money.example'
-    );
-    device = new Device(engine);
-    await engine.start();
+    const device = new Device(jarFetch(), await openStorage(false));
+    await device.engine.start();
     return device;
+  }
+
+  /**
+   * Sends one request for the engine, as this device's network and server would answer it.
+   * @param real - The fetch that reaches the server.
+   * @param url - Where the request goes.
+   * @param init - The request's options.
+   * @returns The server's answer, or a made-up one.
+   * @throws TypeError when the device is offline or the network drops.
+   */
+  private async send(
+    real: Fetch,
+    url: string,
+    init?: RequestInit
+  ): Promise<Response> {
+    if (this.offline) throw new TypeError('offline');
+    if (this.failOnce?.test(new URL(url).pathname)) {
+      this.failOnce = null;
+      throw new TypeError('network dropped');
+    }
+    if (
+      init?.method === 'POST' &&
+      this.rejectOnce?.path.test(new URL(url).pathname)
+    ) {
+      const reason = this.rejectOnce.reason;
+      this.rejectOnce = null;
+      return Response.json(
+        {error: 'entry_rejected', message: 'refused', index: 0, reason},
+        {status: 409}
+      );
+    }
+    if (this.refuseOnce?.test(new URL(url).pathname)) {
+      this.refuseOnce = null;
+      return Response.json(
+        {error: 'reauth_required', message: 'Confirm your password first.'},
+        {status: 403}
+      );
+    }
+    const path =
+      new URL(url).pathname.replace('/api/v1/', '') + new URL(url).search;
+    if (init?.method === 'POST')
+      this.posts.push({
+        path,
+        body: typeof init.body === 'string' ? JSON.parse(init.body) : null,
+      });
+    this.requests.push(
+      `${init?.method ?? 'GET'} ${new URL(url).pathname.replace('/api/v1/', '').replace(/[0-9a-f-]{36}/g, '…')}`
+    );
+    const res = await real(url, init);
+    const rewrite = this.rewrite;
+    if (!rewrite || !res.headers.get('content-type')?.includes('json'))
+      return res;
+    const body = await res.json();
+    const changed = rewrite(path, body) ?? body;
+    return new Response(JSON.stringify(changed), {
+      status: res.status,
+      headers: res.headers,
+    });
   }
 }
 
@@ -152,12 +167,12 @@ export async function join(earner: Device, ws: string, role: string) {
 
 // Another device of the user's, signed in but locked, as after signing in with a passkey: its data needs unlocking.
 export async function lockedDevice(
-  username: string,
+  user: string,
   deviceName = 'Phone'
 ): Promise<Device> {
   const device = await Device.create();
-  await device.engine.signIn({username, password: PASSWORD, deviceName});
-  (device.engine as any).db.exec(
+  await device.engine.signIn({username: user, password: PASSWORD, deviceName});
+  device.engine['db'].exec(
     'update account set umk = null, identity_seed = null, exchange_sk = null, notify_sk = null, recovery_code = null'
   );
   await device.engine.start();

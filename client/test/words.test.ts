@@ -2,9 +2,45 @@
 // a budget head's month, and Books' reconcile line.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
+import type {Node} from 'typescript/ast';
 import * as w from '../src/ui/words.ts';
 
 const NOW = Date.UTC(2026, 11, 8, 12);
+
+/**
+ * A notification's row, for a household named Home.
+ * @param n - The notification.
+ * @returns Its row.
+ */
+function homeNote(n: Record<string, unknown>): w.NoteRow {
+  return w.noteRow(n, 'Home');
+}
+
+/**
+ * A target's months before today, with one month's money put in and left.
+ * @param put - The money put in.
+ * @returns The months.
+ */
+function putBefore(
+  put: number
+): Array<{start: string; put: number; left: number}> {
+  return [{start: '2026-11-01', put, left: put}];
+}
+
+/**
+ * A change's title, in a household named Home.
+ * @param entityType - The changed record's type.
+ * @param fields - The fields it changed.
+ * @param action - What the change did.
+ * @returns The title.
+ */
+function changeTitle(
+  entityType: string,
+  fields: string[],
+  action = 'update'
+): string {
+  return w.changeTitle({entity_type: entityType, action, fields}, 'Home');
+}
 
 test('messages become sentences', () => {
   assert.equal(
@@ -201,9 +237,8 @@ test('notifications in words, and where each one opens', () => {
     w.day(NOW - 3 * 86_400_000, NOW)
   );
   const member = 'ab'.repeat(16);
-  const row = (n: Record<string, unknown>) => w.noteRow(n, 'Home');
   assert.deepEqual(
-    row({kind: 'joined', who: 'Housemate', member, roleName: 'spender'}),
+    homeNote({kind: 'joined', who: 'Housemate', member, roleName: 'spender'}),
     {
       what: 'Housemate joined Home as Spender',
       meta: 'Check their role and fingerprint',
@@ -212,46 +247,49 @@ test('notifications in words, and where each one opens', () => {
     }
   );
   assert.equal(
-    row({kind: 'joined', member, roleName: 'Groceries only'}).what,
+    homeNote({kind: 'joined', member, roleName: 'Groceries only'}).what,
     'Someone new joined Home as Groceries only',
     'a custom role keeps its name'
   );
   assert.equal(
-    row({kind: 'role', roleName: 'viewer', byName: 'Partner'}).what,
+    homeNote({kind: 'role', roleName: 'viewer', byName: 'Partner'}).what,
     'Your role in Home is now Viewer'
   );
   assert.equal(
-    row({kind: 'role', roleName: 'viewer', byName: 'Partner'}).meta,
+    homeNote({kind: 'role', roleName: 'viewer', byName: 'Partner'}).meta,
     'Changed by Partner'
   );
   assert.equal(
-    row({kind: 'cancelled', workspaceId: member}).path,
+    homeNote({kind: 'cancelled', workspaceId: member}).path,
     `/waiting/${member}`
   );
   assert.deepEqual(
     [
-      row({kind: 'device-waiting', name: 'Tablet (Safari)'}).what,
-      row({kind: 'device-waiting'}).path,
+      homeNote({kind: 'device-waiting', name: 'Tablet (Safari)'}).what,
+      homeNote({kind: 'device-waiting'}).path,
     ],
     ['A new device is waiting: Tablet (Safari)', '/settings/devices']
   );
   assert.equal(
-    row({kind: 'device-revoked', name: 'Old phone', lost: true}).what,
+    homeNote({kind: 'device-revoked', name: 'Old phone', lost: true}).what,
     'Old phone was reported lost'
   );
   assert.equal(
-    row({kind: 'didnt-count', code: 'not_allowed'}).meta,
+    homeNote({kind: 'didnt-count', code: 'not_allowed'}).meta,
     'In Home. Your role no longer allows this'
   );
   assert.equal(
-    row({kind: 'server-problem', count: 2}).what,
+    homeNote({kind: 'server-problem', count: 2}).what,
     "The server stored 2 changes to Home that don't check out"
   );
   assert.deepEqual(
-    [row({kind: 'gone'}).path, row({kind: 'let-in'}).path],
+    [homeNote({kind: 'gone'}).path, homeNote({kind: 'let-in'}).path],
     ['/workspace', '/']
   );
-  assert.equal(row({kind: 'from-a-newer-version'}).what, 'Something changed');
+  assert.equal(
+    homeNote({kind: 'from-a-newer-version'}).what,
+    'Something changed'
+  );
 });
 
 test('search ranks exact matches, then word starts, then the rest', () => {
@@ -296,19 +334,18 @@ test("a budget head's month: yearly and every few years spread, a target over th
     100000
   );
   const holiday = {...inr, kind: 'target', target: 12000000, by: '2027-11-30'};
-  const before = (put: number) => [{start: '2026-11-01', put, left: put}];
   assert.equal(
     w.perMonth(holiday, '2026-12-17'),
     1000000,
     'the agreed figure: ₹1,20,000.00 by November 2027'
   );
   assert.equal(
-    w.perMonth({...holiday, months: before(100)}, '2026-12-17'),
+    w.perMonth({...holiday, months: putBefore(100)}, '2026-12-17'),
     999992,
     'rounded up'
   );
   assert.equal(
-    w.perMonth({...holiday, months: before(12000000)}, '2026-12-17'),
+    w.perMonth({...holiday, months: putBefore(12000000)}, '2026-12-17'),
     0,
     'saved'
   );
@@ -491,29 +528,33 @@ test("the income check's days, and a second amount's label", () => {
 });
 
 test("a change that didn't count: a month's leftover, and a change to the workspace's record by the setting it changed", () => {
-  const t = (entity_type: string, fields: string[], action = 'update') =>
-    w.changeTitle({entity_type, action, fields}, 'Home');
   assert.equal(
-    t('leftover', ['month', 'account'], 'create'),
+    changeTitle('leftover', ['month', 'account'], 'create'),
     "A month's leftover in Home"
   );
   assert.equal(
-    t('workspace', ['expected']),
+    changeTitle('workspace', ['expected']),
     'An edit to your expected income in Home'
   );
-  assert.equal(t('workspace', ['ratio']), "An edit to Home's ratio in Home");
   assert.equal(
-    t('workspace', ['month_day']),
+    changeTitle('workspace', ['ratio']),
+    "An edit to Home's ratio in Home"
+  );
+  assert.equal(
+    changeTitle('workspace', ['month_day']),
     "An edit to the month's day in Home"
   );
   assert.equal(
-    t('workspace', ['currency'], 'create'),
+    changeTitle('workspace', ['currency'], 'create'),
     'An edit to the main currency in Home',
     "a personal workspace's first record"
   );
-  assert.equal(t('workspace', ['name']), 'An edit to the name in Home');
   assert.equal(
-    t('spend', ['amount']),
+    changeTitle('workspace', ['name']),
+    'An edit to the name in Home'
+  );
+  assert.equal(
+    changeTitle('spend', ['amount']),
     'An edit to a spend in Home',
     'other types as before'
   );
@@ -525,7 +566,12 @@ test('refusals have words for every content type, workspace setting and code (re
   for (const t of CONTENT_TYPES) assert.ok(w.worded.type(t), t);
   for (const k of WORKSPACE_FIELDS) assert.ok(w.worded.setting(k), k);
   const {API} = await import('typescript/sync');
-  const {SyntaxKind} = await import('typescript/ast');
+  const {
+    isConditionalExpression,
+    isParenthesizedExpression,
+    isReturnStatement,
+    isStringLiteral,
+  } = await import('typescript/ast');
   const source = readFileSync(
     new URL('../src/content.ts', import.meta.url),
     'utf8'
@@ -534,20 +580,15 @@ test('refusals have words for every content type, workspace setting and code (re
   const api = new API();
   const file = api.createSourceFile('content.ts', source);
   const codes = new Set<string>();
-  const returned = (n: any): void => {
-    if (
-      n.kind === SyntaxKind.StringLiteral &&
-      /^[a-z]+(?:_[a-z]+)*$/.test(n.text)
-    )
+  const returned = (n: Node): void => {
+    if (isStringLiteral(n) && /^[a-z]+(?:_[a-z]+)*$/.test(n.text))
       codes.add(n.text);
-    else if (n.kind === SyntaxKind.ConditionalExpression)
+    else if (isConditionalExpression(n))
       [n.whenTrue, n.whenFalse].forEach(returned);
-    else if (n.kind === SyntaxKind.ParenthesizedExpression)
-      returned(n.expression);
+    else if (isParenthesizedExpression(n)) returned(n.expression);
   };
-  const visit = (n: any): void => {
-    if (n.kind === SyntaxKind.ReturnStatement && n.expression)
-      returned(n.expression);
+  const visit = (n: Node): void => {
+    if (isReturnStatement(n) && n.expression) returned(n.expression);
     n.forEachChild(visit);
   };
   visit(file.sourceFile);

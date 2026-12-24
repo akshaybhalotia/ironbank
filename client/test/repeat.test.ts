@@ -91,6 +91,35 @@ test("weekends move to the Friday before or the Monday after, per rule; 00:05 in
   );
 });
 
+/**
+ * Looks up a loan of one type, as the content rules' context does.
+ * @param type - The loan account's type.
+ * @param deleted - Whether the loan is deleted.
+ * @returns The lookup.
+ */
+function loanLookup(type: string, deleted = false) {
+  return () => ({
+    deleted,
+    fields: {
+      type,
+      principal: 60000000,
+      first_emi: '2026-01-05',
+      terms: [
+        {
+          from: 1,
+          rate: 90000,
+          rate_per: 'y',
+          every: 1,
+          every_unit: 'm',
+          split: 'p',
+          emi: 1245501,
+          emis: 60,
+        },
+      ],
+    },
+  });
+}
+
 test('what a rule posts, and its loan, written once for the engine and the content rules (review A.4)', () => {
   const r: Fields = {
     kind: 'spend',
@@ -112,35 +141,13 @@ test('what a rule posts, and its loan, written once for the engine and the conte
     'a Saturday, moved back'
   );
   assert.equal(onceFor(r, '2027-02-01')?.skip, true);
-  const loan =
-    (type: string, deleted = false) =>
-    () => ({
-      deleted,
-      fields: {
-        type,
-        principal: 60000000,
-        first_emi: '2026-01-05',
-        terms: [
-          {
-            from: 1,
-            rate: 90000,
-            rate_per: 'y',
-            every: 1,
-            every_unit: 'm',
-            split: 'p',
-            emi: 1245501,
-            emis: 60,
-          },
-        ],
-      },
-    });
   const emi = {kind: 'emi', entry: {loan: new Uint8Array(16)}};
-  assert.ok(ruleLoan(emi, loan('loan_taken')));
+  assert.ok(ruleLoan(emi, loanLookup('loan_taken')));
   assert.equal(
-    ruleLoan(emi, loan('savings')),
+    ruleLoan(emi, loanLookup('savings')),
     null,
     "not a loan's type: the engine's copy used to allow it"
   );
-  assert.equal(ruleLoan(emi, loan('loan_taken', true)), null);
-  assert.equal(ruleLoan(r, loan('loan_taken')), null);
+  assert.equal(ruleLoan(emi, loanLookup('loan_taken', true)), null);
+  assert.equal(ruleLoan(r, loanLookup('loan_taken')), null);
 });

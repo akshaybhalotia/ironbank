@@ -32,7 +32,7 @@ Total,,,4500.00,412.00,
 const likelyDuplicate = (
   r: Parameters<ReturnType<typeof duplicates>['check']>[0],
   known: Parameters<typeof duplicates>[0],
-  earlier: (typeof r)[]
+  earlier: Array<typeof r>
 ) => {
   const find = duplicates(known);
   for (const e of earlier) find.add(e);
@@ -225,14 +225,42 @@ test('the template: a sample row of each kind, an account column for several acc
   );
 });
 
+/**
+ * A row of a file, as the import reads it, with no note.
+ * @param line - Its line in the file.
+ * @param account - The account it's in.
+ * @param amount - Its amount, in minor units.
+ * @param date - Its date.
+ * @param kind - What it is, if the file says.
+ * @returns The row.
+ */
+function fileRow(
+  line: number,
+  account: string,
+  amount: number,
+  date: string,
+  kind?: string
+): {
+  line: number;
+  account: string;
+  amount: number;
+  date: string;
+  note: string;
+  kind?: string;
+} {
+  return {line, account, amount, date, note: '', ...(kind ? {kind} : {})};
+}
+
+/**
+ * The decimals of an account in the template test: none for the Yen card.
+ * @param name - The account's name.
+ * @returns Its currency's decimals.
+ */
+function yenCardMinor(name: string): number {
+  return name === 'Yen card' ? 0 : 2;
+}
+
 test('likely duplicates and the two halves of a transfer', () => {
-  const r = (
-    line: number,
-    account: string,
-    amount: number,
-    date: string,
-    kind?: string
-  ) => ({line, account, amount, date, note: '', ...(kind ? {kind} : {})});
   const known = [
     {
       id: 'e1',
@@ -258,40 +286,40 @@ test('likely duplicates and the two halves of a transfer', () => {
     },
   ];
   assert.deepEqual(
-    likelyDuplicate(r(5, 'sav', -125000, '2026-12-07'), known, []),
+    likelyDuplicate(fileRow(5, 'sav', -125000, '2026-12-07'), known, []),
     {id: 'e1', date: '2026-12-05', amount: -125000}
   );
   assert.equal(
-    likelyDuplicate(r(5, 'sav', -125000, '2026-12-09'), known, []),
+    likelyDuplicate(fileRow(5, 'sav', -125000, '2026-12-09'), known, []),
     null,
     'over 3 days apart'
   );
   assert.equal(
-    likelyDuplicate(r(5, 'card', -125000, '2026-12-05'), known, []),
+    likelyDuplicate(fileRow(5, 'card', -125000, '2026-12-05'), known, []),
     null,
     'another account'
   );
   assert.deepEqual(
     likelyDuplicate(
-      r(9, 'sav', -500, '2026-12-05'),
+      fileRow(9, 'sav', -500, '2026-12-05'),
       [],
-      [r(4, 'sav', -500, '2026-12-04')]
+      [fileRow(4, 'sav', -500, '2026-12-04')]
     ),
     {line: 4, date: '2026-12-04', amount: -500},
     "the file's own earlier row"
   );
   const rows = [
-    r(1, 'sav', -1240000, '2026-12-08'),
-    r(2, 'card', 1240000, '2026-12-10'),
-    r(3, 'sav', 1240000, '2026-12-28'),
-    r(4, 'sav', -500, '2026-12-08', 'spend'),
+    fileRow(1, 'sav', -1240000, '2026-12-08'),
+    fileRow(2, 'card', 1240000, '2026-12-10'),
+    fileRow(3, 'sav', 1240000, '2026-12-28'),
+    fileRow(4, 'sav', -500, '2026-12-08', 'spend'),
   ];
   assert.deepEqual(findPairs(rows, known), [
     {out: 0, in: 1},
     {row: 2, known: 'e2'},
   ]);
   assert.deepEqual(
-    findPairs([r(1, 'sav', 999, '2026-12-08')], known),
+    findPairs([fileRow(1, 'sav', 999, '2026-12-08')], known),
     [],
     "a changed entry isn't offered"
   );
@@ -317,8 +345,7 @@ test("the template into accounts with different decimals: each row in its own ac
       'date,amount,note,account\n2026-12-03,-1500,Sushi,Yen card\n2026-12-03,-1500.50,Lunch,Savings\n'
     )
   )!;
-  const minor = (name: string) => (name === 'Yen card' ? 0 : 2);
-  const {rows} = readRows(t, TEMPLATE_COLUMNS, minor);
+  const {rows} = readRows(t, TEMPLATE_COLUMNS, yenCardMinor);
   assert.deepEqual(
     rows.map(r => r.amount),
     [-1500, -150050]
@@ -339,32 +366,25 @@ test("a line above the table with two cells isn't its header; a Total line doesn
 });
 
 test("a file's duplicates found by account and amount, the first match as a scan finds it (review C.4.9)", () => {
-  const r = (line: number, account: string, amount: number, date: string) => ({
-    line,
-    account,
-    amount,
-    date,
-    note: '',
-  });
   const known = [
     {id: 'e1', type: 'spend', account: 'sav', amount: -500, date: '2026-12-01'},
     {id: 'e2', type: 'spend', account: 'sav', amount: -500, date: '2026-12-04'},
   ];
   const find = duplicates(known);
   assert.deepEqual(
-    find.check(r(1, 'sav', -500, '2026-12-04')),
+    find.check(fileRow(1, 'sav', -500, '2026-12-04')),
     {id: 'e1', date: '2026-12-01', amount: -500},
     'the first recorded within 3 days'
   );
-  find.add(r(1, 'sav', -500, '2026-12-04'));
-  find.add(r(2, 'card', -700, '2026-12-20')); // added though another check skipped it: it still came first
-  assert.deepEqual(find.check(r(3, 'card', -700, '2026-12-21')), {
+  find.add(fileRow(1, 'sav', -500, '2026-12-04'));
+  find.add(fileRow(2, 'card', -700, '2026-12-20')); // added though another check skipped it: it still came first
+  assert.deepEqual(find.check(fileRow(3, 'card', -700, '2026-12-21')), {
     line: 2,
     date: '2026-12-20',
     amount: -700,
   });
   assert.equal(
-    find.check(r(4, 'card', -701, '2026-12-21')),
+    find.check(fileRow(4, 'card', -701, '2026-12-21')),
     null,
     'another amount'
   );
@@ -377,7 +397,7 @@ test('an imported note is cut by code points, as the rule counts, never inside a
     rows: [{line: 2, cells: ['01/12/2026', '-10.00', long]}],
   };
   const {rows} = readRows(t, guessColumns(t.header), 2);
-  assert.equal([...rows[0].note].length, 200);
+  assert.equal(Array.from(rows[0].note).length, 200);
   assert.equal(rows[0].note, 'a'.repeat(199) + '🙂');
 });
 

@@ -257,7 +257,7 @@ test('an EMI too small to cover the interest, and nonsense the rules let through
 });
 
 test("terms at the rules' limits end the plan by year 9999, without throwing", () => {
-  for (const every_unit of ['d', 'w', 'm', 'y'] as const) {
+  for (const everyUnit of ['d', 'w', 'm', 'y'] as const) {
     const rows = plan({
       principal: 100_000_000_00,
       first_emi: '2026-01-05',
@@ -267,7 +267,7 @@ test("terms at the rules' limits end the plan by year 9999, without throwing", (
           rate: 0,
           rate_per: 'y',
           every: 1000,
-          every_unit,
+          every_unit: everyUnit,
           split: 'p',
           emi: 1,
           emis: MAX_EMIS,
@@ -279,7 +279,7 @@ test("terms at the rules' limits end the plan by year 9999, without throwing", (
         rows.every(
           r => /^\d{4}-\d{2}-\d{2}$/.test(r.date) && r.date < '9999-12-31'
         ),
-      every_unit
+      everyUnit
     );
   }
   assert.equal(
