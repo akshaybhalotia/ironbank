@@ -1,0 +1,41 @@
+#!/bin/sh
+# The app on a real iPhone over USB, from this Mac (client/device/README.md):
+#   bin/device tests [file,file,…] [name regex]   the client's Node tests (unit and engine), run in the phone's Safari
+#   bin/device browser [playwright args]          the browser tests, with the phone as the first person
+#   bin/device check argon                        a one-off check (client/device/argon.ts)
+# Needs: the phone unlocked with Safari in front, Web Inspector on, the local CA trusted, ios_webkit_debug_proxy and
+# mkcert (Homebrew). The test server runs here at this Mac's .local name, over HTTPS, on port 8443 or
+# IRONBANK_DEVICE_PORT (a new port is a new origin: nothing a page Safari kept holds, such as the app's lock).
+set -eu
+cd "$(dirname "$0")/.."
+mode="${1:-tests}"; [ $# -gt 0 ] && shift
+certs="${IRONBANK_DEVICE_CERTS:-$HOME/Library/Application Support/ironbank-device-tests}"
+host="$(scutil --get LocalHostName).local"
+port="${IRONBANK_DEVICE_PORT:-8443}"
+url="https://$host:$port"
+[ -f "$certs/server.pem" ] || { mkdir -p "$certs"; (cd "$certs" && mkcert -cert-file server.pem -key-file server-key.pem "$host" localhost); echo "Trust $(mkcert -CAROOT)/rootCA.pem on the phone (README), then run this again."; exit 1; }
+curl -s -m 2 http://localhost:9222/json >/dev/null || { (ios_webkit_debug_proxy -c null:9221,:9222-9322 >/dev/null 2>&1 &); sleep 3; }
+
+bin/npm run build -- --gallery >/dev/null
+bin/npm node device/build.ts >/dev/null
+docker build -q --target build -t ironbank-build . >/dev/null
+docker rm -f ironbank-device-server ironbank-device-proxy >/dev/null 2>&1 || true
+# The server reads dist/ when it starts, so it starts after every build.
+docker run -d --rm --name ironbank-device-server -p "$port":8443 -v "$PWD":/repo -w /repo/server -e IRONBANK_DATA_DIR=/tmp/data \
+  -e IRONBANK_URL="$url" -e IRONBANK_ALLOW_SIGNUPS=true -e IRONBANK_SQL_CONSOLE=true -e DJANGO_SETTINGS_MODULE=ironbank.settings_e2e \
+  ironbank-build python3 -m ironbank.serve >/dev/null
+docker run -d --rm --name ironbank-device-proxy --network container:ironbank-device-server -v "$PWD/client/device":/p:ro \
+  -v "$certs":/certs:ro dhi.io/node:26-dev node /p/proxy.mjs >/dev/null
+for _ in $(seq 60); do curl -s -m 2 --cacert "$(mkcert -CAROOT)/rootCA.pem" "$url/api/v1/health" >/dev/null && break; sleep 1; done
+
+case "$mode" in
+  tests) node client/device/drive.mjs "$url" tests "${1:-$(ls client/test/*.test.ts | xargs -n1 basename | sed 's/\.test\.ts$//' | paste -sd, -)}" "${2:-}" ;;
+  check) node client/device/drive.mjs "$url" check "$1" "${2:-}" ;;
+  browser)
+    bin/npm node device/pw/prepare.ts >/dev/null
+    playwright=$(sed -n 's/.*"@playwright\/test": "\([^"]*\)".*/\1/p' client/package.json)
+    docker run --rm --add-host "$host:host-gateway" -v "$PWD":/repo -v "$(mkcert -CAROOT)":/ca:ro -w /repo/client \
+      -e IRONBANK_DEVICE_URL="$url" -e IWDP=http://host.docker.internal:9222 -e NODE_EXTRA_CA_CERTS=/ca/rootCA.pem \
+      "mcr.microsoft.com/playwright:v$playwright-noble" npx playwright test -c device/pw/out/playwright.config.ts "$@" ;;
+  *) echo "bin/device tests|browser|check"; exit 2 ;;
+esac

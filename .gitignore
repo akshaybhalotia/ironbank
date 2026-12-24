@@ -390,3 +390,6 @@ vite.config.ts.timestamp-*
 
 # bin/e2e: failed browser tests' traces
 e2e-results/
+
+# bin/device: the browser tests copied for the phone
+client/device/pw/out/

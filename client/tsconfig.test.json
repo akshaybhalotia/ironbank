@@ -3,5 +3,6 @@
   "compilerOptions": {
     "types": ["node"]
   },
-  "include": ["test", "e2e", "src/**/*.d.ts"]
+  "include": ["test", "e2e", "device", "src/**/*.d.ts"],
+  "exclude": ["device/pw/out"]
 }
