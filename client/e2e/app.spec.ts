@@ -35,6 +35,19 @@ test("the app loads under the CSP", async ({ profile }) => {
   expect(csp).toEqual([]);
 });
 
+test("what's running: refused signed out; signed in, the version, when this server started and the app's files' hash", async ({ profile, browserName }) => {
+  const page = await (await profile()).newPage();
+  await open(page);
+  expect((await page.request.get("/api/v1/status")).status()).toBe(401);
+  expect(await (await page.request.get("/api/v1/health")).json()).toEqual({ ok: true });
+  await signUp(page, "status", browserName);
+  const s = await (await page.request.get("/api/v1/status")).json();
+  expect(s).toMatchObject({ ok: true, version: "dev", image: null });
+  expect(s.deployments[0]).toMatchObject({ version: "dev" }); // bin/e2e starts the server as the image does
+  expect(s.uptime_s).toBeGreaterThanOrEqual(0);
+  expect(s.client_sha256).toMatch(/^[0-9a-f]{64}$/);
+});
+
 test("signed up, the device stays signed in and unlocked across reloads", async ({ profile, browserName }) => {
   const page = await (await profile()).newPage();
   await open(page);
