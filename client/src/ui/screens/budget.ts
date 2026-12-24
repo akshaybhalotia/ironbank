@@ -925,7 +925,9 @@ function ratioQuestion(app: App, asked: Json): TemplateResult {
   }
   const q = asked.ratio;
   const label = (id: string) => q.names[id] ?? (id === meHex(app) ? "You" : "A member");
-  const members = (q.ids as string[] | undefined) ?? (asked.b.home.month.members as Json[]).filter((x) => !x.left).map((x) => x.member as string);
+  // Until today's members load: the month's, with whoever joined and without whoever left, so the inputs don't change.
+  const members = (q.ids as string[] | undefined) ?? [...new Set([...(asked.b.home.month.members as Json[]).filter((x) => !x.left).map((x) => x.member as string), ...(ask.joined as string[])])]
+    .filter((m) => !(ask.left as string[]).includes(m));
   const ratioNeeded = ask.joined.length > 0 || ask.left.length > 0;
   const steps: Json[] = [...(ratioNeeded ? [{ kind: "ratio", was: ask.until }] : []), ...(ask.heads as Json[]).map((h) => ({ kind: "head", ...h, was: h.shares }))];
   const step = steps[q.step];
