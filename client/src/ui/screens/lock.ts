@@ -13,6 +13,7 @@ import {
   type Json,
 } from '../util.ts';
 import {assertionOk, b64, pinHash, unb64} from '../pin.ts';
+import * as readers from '../../check.ts';
 
 type Lock = {
   salt: string;
@@ -123,7 +124,7 @@ function passwordInstead(app: App, v: Json): TemplateResult {
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const password = String(
-      new FormData(e.target as HTMLFormElement).get('password')
+      new FormData(readers.elementOf(e.target, HTMLFormElement)).get('password')
     );
     void app.run(async () => {
       await call('reauth', password);
@@ -269,7 +270,7 @@ export function lockSettings(app: App): TemplateResult {
     </div>
     <div class="group stack">
       <div class="kv"><span>PIN</span><button class="link" ?disabled=${app.busy} @click=${changePin}>Change</button></div>
-      <div class="kv"><span>Lock after</span><select aria-label="Lock after" .value=${String(lock.after)} @change=${(e: Event) => setAfter(e.target as HTMLSelectElement)}>${AFTER.map(([m, label]) => html`<option value=${m} ?selected=${lock.after === m}>${label} away</option>`)}</select></div>
+      <div class="kv"><span>Lock after</span><select aria-label="Lock after" .value=${String(lock.after)} @change=${(e: Event) => setAfter(readers.elementOf(e.target, HTMLSelectElement))}>${AFTER.map(([m, label]) => html`<option value=${m} ?selected=${lock.after === m}>${label} away</option>`)}</select></div>
     </div>
     ${note}${error(app.error)}
     <button class="pill quiet wide" ?disabled=${app.busy} @click=${turnOff}>Turn off the app lock</button>`;

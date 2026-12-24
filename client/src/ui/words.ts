@@ -10,6 +10,7 @@ import {
 } from '../months.ts';
 import {LONG_KINDS} from '../limits.ts';
 import {paidFromText} from '../alerts.ts';
+import * as readers from '../check.ts';
 export {matchRank} from '../palette.ts'; // where it lives: palette.ts is pure (review C.1.22)
 
 export type Json = Record<string, any>;
@@ -592,7 +593,7 @@ export function toReconcile(open: Json[]): {left: Json[]; last: string} | null {
   return {
     left: statement.filter(a => reconcileStatus(a) !== 'balanced'),
     last: statement
-      .map(a => (a.balancedOn ?? '') as string)
+      .map(a => readers.str(a.balancedOn ?? ''))
       .sort()
       .at(-1)!,
   };

@@ -7,6 +7,7 @@ import {formatAmount, parseAmount, typedAmount} from '../../money.ts';
 import {localDay} from '../../months.ts';
 import {EMI_RULE_KEYS, EVERY_MAX} from '../../repeat.ts';
 import {historyLink} from './history.ts';
+import * as readers from '../../check.ts';
 
 export type Repeat = {
   on: boolean;
@@ -68,15 +69,15 @@ export function repeatRows(
     return d.getUTCDate() === 1;
   })();
   return html`<label class="field switch"><span>Repeats</span><input type="checkbox" role="switch" aria-label="Repeats" .checked=${r.on} ?disabled=${!app.online}
-      @change=${(e: Event) => set('on', (e.target as HTMLInputElement).checked)}></label>
+      @change=${(e: Event) => set('on', readers.elementOf(e.target, HTMLInputElement).checked)}></label>
     ${
       !r.on
         ? nothing
         : opts.emi
           ? html`<p class="help">Each EMI on its day, by the loan's schedule, ending with the last one. Each waits for your yes, with its amount and split worked out then.</p>`
           : html`<div class="field"><span>Every</span><span class="every">
-        <input class="num" inputmode="numeric" aria-label="How many" .value=${r.every} @input=${(e: Event) => set('every', (e.target as HTMLInputElement).value)}>
-        <select aria-label="Unit" @change=${(e: Event) => set('unit', (e.target as HTMLSelectElement).value)}>${Object.entries(
+        <input class="num" inputmode="numeric" aria-label="How many" .value=${r.every} @input=${(e: Event) => set('every', readers.elementOf(e.target, HTMLInputElement).value)}>
+        <select aria-label="Unit" @change=${(e: Event) => set('unit', readers.elementOf(e.target, HTMLSelectElement).value)}>${Object.entries(
           UNIT
         ).map(
           ([k, [one, many]]) =>
@@ -85,10 +86,10 @@ export function repeatRows(
       ${
         (r.unit === 'm' || r.unit === 'y') && monthEnd
           ? html`<label class="field switch"><span>Always the month's last day</span><input type="checkbox" role="switch" .checked=${r.lastDay}
-        @change=${(e: Event) => set('lastDay', (e.target as HTMLInputElement).checked)}></label>`
+        @change=${(e: Event) => set('lastDay', readers.elementOf(e.target, HTMLInputElement).checked)}></label>`
           : nothing
       }
-      <label class="field"><span>On a weekend</span><select @change=${(e: Event) => set('weekends', (e.target as HTMLSelectElement).value)}>
+      <label class="field"><span>On a weekend</span><select @change=${(e: Event) => set('weekends', readers.elementOf(e.target, HTMLSelectElement).value)}>
         ${[
           ['keep', 'Keep the day'],
           ['before', 'The Friday before'],
@@ -97,7 +98,7 @@ export function repeatRows(
           ([k, l]) =>
             html`<option value=${k} ?selected=${r.weekends === k}>${l}</option>`
         )}</select></label>
-      <label class="field switch"><span>Ask me first</span><input type="checkbox" role="switch" .checked=${r.ask} @change=${(e: Event) => set('ask', (e.target as HTMLInputElement).checked)}></label>
+      <label class="field switch"><span>Ask me first</span><input type="checkbox" role="switch" .checked=${r.ask} @change=${(e: Event) => set('ask', readers.elementOf(e.target, HTMLInputElement).checked)}></label>
       <p class="help">${howOften({every: +r.every || 1, unit: r.unit, last_day: r.lastDay && monthEnd, start: date})}, from ${isoDay(date)}${late && !(r.lastDay && monthEnd) ? `; in shorter months, on their last day` : ''}.
         ${r.ask ? 'Each waits at the top of the Log for a yes.' : 'Each posts by itself on its day.'}</p>`
     }`;
@@ -325,7 +326,7 @@ function onceSheet(app: App, r: Json, d: Json): void {
     });
   };
   const set = (k: string) => (e: Event) => {
-    v[k] = (e.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
     app.requestUpdate();
   };
   app.openSheet(
@@ -392,7 +393,7 @@ function changeSheet(app: App, r: Json, again: boolean): void {
     });
   };
   const set = (k: string) => (e: Event) => {
-    v[k] = (e.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
     app.requestUpdate();
   };
   app.openSheet(

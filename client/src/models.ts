@@ -2,6 +2,7 @@
 // A month reads the latest model from on or before its start; before the first, the heads' and workspace's own fields.
 import {PLAN_KEYS} from './content.ts';
 import {type Fields, hex, same, type Value} from './wire.ts';
+import * as readers from './check.ts';
 
 export interface Model {
   id: string;
@@ -19,14 +20,14 @@ export interface Model {
 export function modelsOf(list: {id: string; fields: Fields}[]): Model[] {
   const out = list.map(({id, fields: m}) => ({
     id,
-    from: m.from as string,
-    reason: m.reason as string,
-    base: m.base ? hex(m.base as Uint8Array) : null,
-    draft: hex(m.draft as Uint8Array),
+    from: readers.str(m.from),
+    reason: readers.str(m.reason),
+    base: m.base ? hex(readers.bytes(m.base)) : null,
+    draft: hex(readers.bytes(m.draft)),
     heads: m.heads as Record<string, Fields>,
     ratio: m.ratio as Fields[] | undefined,
-    expected: m.expected as number | undefined,
-    changed: (m.changed ?? []) as string[],
+    expected: readers.opt(readers.num)(m.expected),
+    changed: readers.listOf(m.changed ?? [], readers.str),
   }));
   const depth = (x: Model, seen = 0): number =>
     seen > out.length
@@ -51,9 +52,9 @@ export const modelAt = (models: Model[], start: string): Model | null =>
 // model's entry wins over one from the same day.
 function merged(own: Fields[], add: Fields[]): Fields[] {
   const by = new Map<string, Fields>();
-  for (const x of [...own, ...add]) by.set(x.from as string, x);
+  for (const x of [...own, ...add]) by.set(readers.str(x.from), x);
   return [...by.values()].sort((a, b) =>
-    (a.from as string).localeCompare(b.from as string)
+    readers.str(a.from).localeCompare(readers.str(b.from))
   );
 }
 
@@ -94,7 +95,7 @@ export function workspaceWithModels(w: Fields, models: Model[]): Fields {
     .map(m => ({from: m.from, shares: m.ratio as Value}));
   const expected = models
     .filter(m => m.expected)
-    .map(m => ({from: m.from, amount: m.expected as number}));
+    .map(m => ({from: m.from, amount: readers.num(m.expected)}));
   return {
     ...w,
     ...(ratio.length
@@ -123,15 +124,15 @@ export function planAt(
       by: string;
     }>(
       (x, y) => ({
-        target: (y.target as number | undefined) ?? x.target,
-        by: (y.by as string | undefined) ?? x.by,
+        target: readers.opt(readers.num)(y.target) ?? x.target,
+        by: readers.opt(readers.str)(y.by) ?? x.by,
       }),
-      {target: h.target as number, by: h.by as string}
+      {target: readers.num(h.target), by: readers.str(h.by)}
     );
     [own.target, own.by] = [c.target, c.by];
   }
   const reshared = ((h.reshared ?? []) as Fields[])
-    .filter(r => (r.from as string) <= start)
+    .filter(r => readers.str(r.from) <= start)
     .at(-1);
   if (reshared) own.shares = reshared.shares;
   if (!m) return own;

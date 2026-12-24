@@ -13,6 +13,7 @@ import {
 import {NAME_MAX, NOTE_MAX, SHARES} from '../../content.ts';
 import {monthEnd} from '../../months.ts';
 import {may, meHex} from './entries.ts';
+import * as readers from '../../check.ts';
 
 const money = (units: number, c: Json) =>
   formatAmount(units, c.currency, c.minor);
@@ -91,12 +92,14 @@ function startSheet(app: App, month: string, head?: string): void {
       <label class="field"><span>Reason</span><input maxlength=${NAME_MAX} .value=${v.reason} placeholder="Salary hike" autofocus @input=${(
         e: Event
       ) => {
-        v.reason = (e.target as HTMLInputElement).value;
+        v.reason = readers.elementOf(e.target, HTMLInputElement).value;
       }}></label>
       <label class="field"><span>From</span><input type="month" min=${month.slice(0, 7)} .value=${v.month} @input=${(
         e: Event
       ) => {
-        v.month = (e.target as HTMLInputElement).value || month.slice(0, 7);
+        v.month =
+          readers.elementOf(e.target, HTMLInputElement).value ||
+          month.slice(0, 7);
       }}></label></div>
       <p class="help">A copy of what's live then. Nothing changes until it's made live.</p>
       ${error(app.error)}
@@ -288,7 +291,7 @@ function headSheet(app: App, d: Json, h: Json): void {
     ),
   };
   const set = (k: string) => (e: Event) => {
-    v[k] = (e.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
   };
   const who = (u: string) =>
     u === meHex(app) ? 'You' : (d.names[u]?.name ?? 'A member');
@@ -336,7 +339,7 @@ function headSheet(app: App, d: Json, h: Json): void {
                   m: string
                 ) => html`<label class="field"><span>${who(m)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[m] ?? '0'}
           @input=${(e: Event) => {
-            v.pcts[m] = (e.target as HTMLInputElement).value;
+            v.pcts[m] = readers.elementOf(e.target, HTMLInputElement).value;
           }}><span class="dim">%</span></span></label>`
               )
             : nothing
@@ -419,7 +422,7 @@ function expectedSheet(app: App, d: Json): void {
       <label class="amount-field"><span class="cur">${currencySymbol(c.currency)}</span><input class="amt-big" inputmode="decimal" aria-label="Expected income" .value=${v.amount} @input=${(
         e: Event
       ) => {
-        v.amount = (e.target as HTMLInputElement).value;
+        v.amount = readers.elementOf(e.target, HTMLInputElement).value;
       }} placeholder="0.00" autofocus></label>
       <p class="help">Each month, from ${monthWord(d.name)}.</p>${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Done</button></div>
@@ -462,7 +465,7 @@ function ratioSheet(app: App, d: Json): void {
         m: string
       ) => html`<label class="field"><span>${who(m)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[m]}
       @input=${(e: Event) => {
-        v.pcts[m] = (e.target as HTMLInputElement).value;
+        v.pcts[m] = readers.elementOf(e.target, HTMLInputElement).value;
       }}><span class="dim">%</span></span></label>`
     )}</div>
     <p class="help">Adds up to 100%. From ${monthWord(d.name)}.</p>${error(app.error)}
@@ -472,8 +475,8 @@ function ratioSheet(app: App, d: Json): void {
 
 function editSheet(app: App, d: Json): void {
   const v = {
-    reason: d.reason as string,
-    month: (d.month as string).slice(0, 7),
+    reason: readers.str(d.reason),
+    month: readers.str(d.month).slice(0, 7),
   };
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
@@ -500,12 +503,13 @@ function editSheet(app: App, d: Json): void {
       <label class="field"><span>Reason</span><input maxlength=${NAME_MAX} .value=${v.reason} @input=${(
         e: Event
       ) => {
-        v.reason = (e.target as HTMLInputElement).value;
+        v.reason = readers.elementOf(e.target, HTMLInputElement).value;
       }}></label>
       <label class="field"><span>From</span><input type="month" .value=${v.month} @input=${(
         e: Event
       ) => {
-        v.month = (e.target as HTMLInputElement).value || v.month;
+        v.month =
+          readers.elementOf(e.target, HTMLInputElement).value || v.month;
       }}></label></div>
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div>
@@ -614,7 +618,8 @@ export function compareScreen(app: App): TemplateResult {
           ? html`<label class="field inline"><span>Compare with</span><select @change=${(
               e: Event
             ) => {
-              v.against = (e.target as HTMLSelectElement).value || null;
+              v.against =
+                readers.elementOf(e.target, HTMLSelectElement).value || null;
               app.requestUpdate();
             }}>
         <option value="" ?selected=${!v.against}>What's live</option>${others.map(o => html`<option value=${o.id} ?selected=${v.against === o.id}>${o.reason}</option>`)}</select></label>`
@@ -656,7 +661,7 @@ function mergeSheet(app: App, d: Json, h: Json): void {
     <div class="group"><label class="field"><span>Into</span><select @change=${(
       e: Event
     ) => {
-      v.into = (e.target as HTMLSelectElement).value;
+      v.into = readers.elementOf(e.target, HTMLSelectElement).value;
       app.requestUpdate();
     }}>
       ${list.map(x => html`<option value=${x.id} ?selected=${v.into === x.id}>${x.name}</option>`)}</select></label></div>
@@ -704,7 +709,7 @@ function splitSheet(app: App, d: Json, h: Json): void {
       app.closeSheet();
     });
   const set = (r: Json, k: string) => (e: Event) => {
-    r[k] = (e.target as HTMLInputElement).value;
+    r[k] = readers.elementOf(e.target, HTMLInputElement).value;
   };
   app.openSheet(
     () => html`<h2 class="title small">Split ${h.name}</h2>

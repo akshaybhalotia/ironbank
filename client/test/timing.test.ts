@@ -5,6 +5,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {Device, PASSWORD, opts, signedUp} from './helpers.ts';
 import * as wire from '../src/wire.ts';
+import * as readers from '../src/check.ts';
 
 const ENTRIES = 3000;
 const LIMIT_MS = 15000;
@@ -37,7 +38,7 @@ test(
     await e.syncAll();
     const [personal] = await e.listWorkspaces();
     const ws = personal.id;
-    const me = (e.whoami()!.userId as string).replaceAll('-', '');
+    const me = readers.str(e.whoami()!.userId).replaceAll('-', '');
     const day = '2026-01-01';
     await e.setMainCurrency(ws, 'INR');
     const savings = await e.addAccount(ws, {
@@ -83,7 +84,7 @@ test(
         Object.entries(o).map(([k, v]) => [
           k,
           ['account', 'from', 'to', 'head', 'whose'].includes(k)
-            ? wire.fromHex(v as string)
+            ? wire.fromHex(readers.str(v))
             : v,
         ])
       );

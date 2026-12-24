@@ -29,6 +29,7 @@ import {
   setChecks,
   thisVersion,
 } from '../updates.ts';
+import * as readers from '../../check.ts';
 
 const REMINDER_KINDS: [kind: string, label: string, help: string][] = [
   ['waiting', 'Waiting for you', 'On its day, an entry that asks first.'],
@@ -199,7 +200,7 @@ export function settings(app: App): TemplateResult {
       ${
         v.stickersOn === undefined
           ? nothing
-          : html`<div class="field"><label class="field switch"><span>Stickers</span><input type="checkbox" role="switch" .checked=${v.stickersOn} @change=${(e: Event) => void setStickers(e.target as HTMLInputElement)}><i></i></label>
+          : html`<div class="field"><label class="field switch"><span>Stickers</span><input type="checkbox" role="switch" .checked=${v.stickersOn} @change=${(e: Event) => void setStickers(readers.elementOf(e.target, HTMLInputElement))}><i></i></label>
         <p class="help">Small celebrations, like On track and Goal reached. Stamps such as Balanced and Over stay either way.</p></div>`
       }
     </div>
@@ -209,7 +210,7 @@ export function settings(app: App): TemplateResult {
     <div class="group">
       <label class="field"><span>Time</span><input type="time" aria-label="Reminder time" .value=${live(remind.at)} ?disabled=${!app.online}
         @change=${(e: Event) => {
-          const at = (e.target as HTMLInputElement).value;
+          const at = readers.elementOf(e.target, HTMLInputElement).value;
           if (/^\d\d:\d\d$/.test(at)) void setRemind(() => ({at}));
         }}></label>
       ${REMINDER_KINDS.map(
@@ -220,7 +221,7 @@ export function settings(app: App): TemplateResult {
         ]) => html`<div class="field"><label class="field switch"><span>${label}</span><input type="checkbox" role="switch" aria-label=${label}
           .checked=${live(!remind.off.includes(k))} ?disabled=${!app.online}
           @change=${(e: Event) => {
-            const on = (e.target as HTMLInputElement).checked;
+            const on = readers.elementOf(e.target, HTMLInputElement).checked;
             void setRemind(r => ({
               off: on
                 ? r.off.filter(x => x !== k)
@@ -280,7 +281,7 @@ function about(app: App): TemplateResult {
         hasList()
           ? html`<div class="field"><label class="field switch"><span>Check updates</span><input type="checkbox" role="switch" .checked=${checksOn()}
         @change=${(e: Event) => {
-          setChecks((e.target as HTMLInputElement).checked);
+          setChecks(readers.elementOf(e.target, HTMLInputElement).checked);
           app.requestUpdate();
         }}><i></i></label>
         <p class="help">Before moving to a new version, this ${deviceWord()} checks it's a published ironbank release, against the list each release adds to.${warned ? ` On ${day(Date.parse(warned))}, an update wasn't one.` : ''}</p></div>`
@@ -321,7 +322,7 @@ function renameSheet(app: App): void {
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
       const name = String(
-        new FormData(e.target as HTMLFormElement).get('name')
+        new FormData(readers.elementOf(e.target, HTMLFormElement)).get('name')
       ).trim();
       void app.run(async () => {
         if (!name) throw new Error('Give it a name');
@@ -344,7 +345,7 @@ export function passwordSheet(app: App, again: boolean): void {
   const v: Json = {};
   app.openSheet(() => {
     const check = async (e: Event) => {
-      const value = (e.target as HTMLInputElement).value;
+      const value = readers.elementOf(e.target, HTMLInputElement).value;
       v.typed = value;
       const s = value ? await strength(value) : undefined;
       if (v.typed === value) {
@@ -355,7 +356,9 @@ export function passwordSheet(app: App, again: boolean): void {
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
       const password = String(
-        new FormData(e.target as HTMLFormElement).get('password')
+        new FormData(readers.elementOf(e.target, HTMLFormElement)).get(
+          'password'
+        )
       );
       void app.run(async () => {
         if (!(await strength(password)).strong)
@@ -417,7 +420,7 @@ export function codeSheet(
         ? html`<label class="check stack"><input type="checkbox" @change=${(
             e: Event
           ) => {
-            v.saved = (e.target as HTMLInputElement).checked;
+            v.saved = readers.elementOf(e.target, HTMLInputElement).checked;
             app.requestUpdate();
           }}><i></i><span>I've saved it somewhere safe</span></label>`
         : nothing

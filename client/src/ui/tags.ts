@@ -3,13 +3,14 @@ import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from './app.ts';
 import {call, type Json} from './util.ts';
 import {normTag, TAGS_MAX} from '../content.ts';
+import * as readers from '../check.ts';
 
 export type Tagged = {tags: string[]; tagText: string};
 
 // Every tag in use here, most used first, for suggestions; [] if it can't be had.
 export const usedTags = (app: App): Promise<string[]> =>
   call('tags', app.current).then(
-    (x: Json[]) => x.map(t => t.tag as string),
+    (x: Json[]) => x.map(t => readers.str(t.tag)),
     () => []
   );
 
@@ -57,7 +58,7 @@ export function tagField(app: App, v: Tagged, used: string[]): TemplateResult {
     }
     <label class="field"><span>Tags</span><input aria-label="Add a tag" placeholder=${v.tags.length >= TAGS_MAX ? `${TAGS_MAX} is the most` : 'Type, then Enter'} .value=${v.tagText}
       ?disabled=${v.tags.length >= TAGS_MAX} @input=${(e: Event) => {
-        v.tagText = (e.target as HTMLInputElement).value;
+        v.tagText = readers.elementOf(e.target, HTMLInputElement).value;
         app.requestUpdate();
       }} @keydown=${key}></label>
     ${

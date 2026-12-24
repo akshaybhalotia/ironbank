@@ -22,6 +22,7 @@ import {inviteSheet} from './screens/members.ts';
 import {planNext} from './screens/drafts.ts';
 import {lockSetting} from './screens/lock.ts';
 import {savedViews, viewHref} from './views.ts';
+import * as readers from '../check.ts';
 
 type Choice = Item & {run: () => void; recent?: boolean};
 const HEADING: Record<Section, string> = {
@@ -65,8 +66,8 @@ async function choices(app: App): Promise<Choice[]> {
   const heads: Json[] = (b?.heads as Json[] | undefined) ?? [];
   const groupName = new Map(
     ((b?.groups as Json[] | undefined) ?? []).map(g => [
-      g.id as string,
-      g.name as string,
+      readers.str(g.id),
+      readers.str(g.name),
     ])
   );
   const live = heads.filter(h => !h.stopped);
@@ -367,7 +368,7 @@ function sheet(app: App): TemplateResult {
     <div class="palette-top"><label class="search"><ib-icon name="search"></ib-icon><input type="search" role="combobox" aria-expanded="true" aria-controls="palette-list" aria-label="Search for an action, a place or a view"
       placeholder="Search for an action, a place or a view" autofocus .value=${S.q} aria-activedescendant=${flat.length ? `palette-${S.at}` : nothing}
       @input=${(e: Event) => {
-        S.q = (e.target as HTMLInputElement).value;
+        S.q = readers.elementOf(e.target, HTMLInputElement).value;
         S.at = 0;
         S.open = [];
         app.requestUpdate();

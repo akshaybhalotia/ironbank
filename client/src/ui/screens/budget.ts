@@ -68,6 +68,7 @@ import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
 import {planNext, planWords} from './drafts.ts';
 import {moreSheet} from './monthday.ts';
 import {tagField, tagsToSave, usedTags, type Tagged} from '../tags.ts';
+import * as readers from '../../check.ts';
 
 const money = (units: number, h: Json) =>
   formatAmount(units, h.currency, h.minor);
@@ -312,12 +313,12 @@ function heldSheet(app: App, h: Json): void {
         <label class="field"><span>Account</span><select @change=${(
           e: Event
         ) => {
-          v.account = (e.target as HTMLSelectElement).value;
+          v.account = readers.elementOf(e.target, HTMLSelectElement).value;
         }}>
           ${open.map(a => html`<option value=${a.id} ?selected=${a.id === v.account}>${a.name}</option>`)}</select></label>
         <label class="field"><span>Holds already</span><span class="line"><input class="amt-in" inputmode="decimal" .value=${v.amount}
           @input=${(e: Event) => {
-            v.amount = (e.target as HTMLInputElement).value;
+            v.amount = readers.elementOf(e.target, HTMLInputElement).value;
           }} placeholder=${money(0, h)}></span></label></div>
       <p class="help">Money that was there before you started with ironbank. To fix it later, delete it and add it again.</p>
       ${offline(app, 'This needs')}${error(app.error)}
@@ -572,7 +573,7 @@ function stoppedWords(h: Json): string {
 
 // A used head's name changes at once, by any earner (17a; 4a in the checklist).
 function renameSheet(app: App, h: Json): void {
-  const v = {name: h.name as string};
+  const v = {name: readers.str(h.name)};
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -585,7 +586,7 @@ function renameSheet(app: App, h: Json): void {
     () => html`<h2 class="title small">Rename ${h.name}</h2>
     <form @submit=${save} novalidate><div class="group"><label class="field"><span>Name</span><input maxlength=${NAME_MAX} .value=${v.name} autofocus
       @input=${(e: Event) => {
-        v.name = (e.target as HTMLInputElement).value;
+        v.name = readers.elementOf(e.target, HTMLInputElement).value;
       }}></label></div>
       <p class="help">Its entries and months keep it, under its new name.</p>${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Save</button></div></form>`
@@ -671,7 +672,7 @@ export function headEntryRow(app: App, h: Json, e: Json): TemplateResult {
 // main: the main currency, asked first when there's none yet, since a head in another one also says what it is in it.
 export async function startHead(
   app: App,
-  main = app.workspace?.currency as string | undefined
+  main = readers.opt(readers.str)(app.workspace?.currency)
 ): Promise<void> {
   const b = await call('budget', app.current, localDay()).catch(
     (e: unknown) => {
@@ -736,7 +737,10 @@ function monthDaySheet(app: App, then: () => void): void {
       @input=${(e: Event) => {
         v.day = Math.min(
           31,
-          Math.max(1, Number((e.target as HTMLInputElement).value) || 1)
+          Math.max(
+            1,
+            Number(readers.elementOf(e.target, HTMLInputElement).value) || 1
+          )
         );
         app.requestUpdate();
       }}></label></div>
@@ -781,7 +785,7 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
     <div class="group">${members.map(
       m => html`<label class="field"><span>${label(m)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[m.userId]}
       @input=${(e: Event) => {
-        v.pcts[m.userId] = (e.target as HTMLInputElement).value;
+        v.pcts[m.userId] = readers.elementOf(e.target, HTMLInputElement).value;
       }}><span class="dim">%</span></span></label>`
     )}</div>
     <p class="help">Adds up to 100%. Each head can have its own when it's added.</p>
@@ -893,7 +897,7 @@ function homeCheck(app: App, b: Json): TemplateResult {
 function expectedSheet(
   app: App,
   b: Json,
-  main = app.workspace?.currency as string | undefined
+  main = readers.opt(readers.str)(app.workspace?.currency)
 ): void {
   if (!main) return mainCurrencySheet(app, c => expectedSheet(app, b, c));
   const c = {currency: main, minor: minorUnits(main)};
@@ -924,7 +928,7 @@ function expectedSheet(
     <form @submit=${next} novalidate>
       <label class="amount-field"><span class="cur">${currencySymbol(main)}</span><input class="amt-big" inputmode="decimal" aria-label="Expected income" .value=${v.amount}
         @input=${(e: Event) => {
-          v.amount = (e.target as HTMLInputElement).value;
+          v.amount = readers.elementOf(e.target, HTMLInputElement).value;
         }} placeholder="0.00" autofocus></label>
       <p class="help">From ${name}</p>
       <p class="help">Used for the income check: what you expect, less what budget heads get, is your leftover.</p>
@@ -1002,7 +1006,7 @@ const REFILL: [key: boolean, label: string][] = [
 export async function headSheet(
   app: App,
   h?: Json,
-  main = app.workspace?.currency as string | undefined
+  main = readers.opt(readers.str)(app.workspace?.currency)
 ): Promise<void> {
   const [b, members] = await Promise.all([
     call('budget', app.current, localDay()),
@@ -1035,7 +1039,7 @@ export async function headSheet(
     ),
   };
   const set = (k: string) => (e: Event) => {
-    v[k] = (e.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(e.target, HTMLInputElement).value;
     app.requestUpdate();
   };
   const groups = b.groups as Json[];
@@ -1221,7 +1225,10 @@ export async function headSheet(
               ? html`<div class="group">${Object.keys(v.pcts).map(
                   id => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${v.pcts[id]}
               @input=${(e: Event) => {
-                v.pcts[id] = (e.target as HTMLInputElement).value;
+                v.pcts[id] = readers.elementOf(
+                  e.target,
+                  HTMLInputElement
+                ).value;
                 app.requestUpdate();
               }}><span class="dim">%</span></span></label>`
                 )}</div>
@@ -1308,7 +1315,7 @@ function groupSheet(app: App, g?: Json, made?: (g: Json) => void): void {
       <div class="group"><label class="field"><span>Name</span><input .value=${v.name} @input=${(
         e: Event
       ) => {
-        v.name = (e.target as HTMLInputElement).value;
+        v.name = readers.elementOf(e.target, HTMLInputElement).value;
       }} required autofocus></label></div>
       <h3 class="sub-h">Colour</h3>
       <div class="swatches groups" role="radiogroup" aria-label="Group colour">${GROUPS.map(
@@ -1362,7 +1369,7 @@ export async function spendSheet(
     ...(own as Json[]).filter(a => !a.closed && !LOAN_TYPES.includes(a.type)),
     ...members.filter(a => !a.closed),
   ]; // loans wait for EMIs (14b)
-  const recent = b.recent as string[]; // your latest spends' and refunds' heads, on any device (16a)
+  const recent = readers.listOf(b.recent, readers.str); // your latest spends' and refunds' heads, on any device (16a)
   const accounts = new Map(
     [...(own as Json[]), ...members].map(a => [a.id, a])
   );
@@ -1407,9 +1414,11 @@ export async function spendSheet(
         note: '',
         amountHead: '',
       };
-  const main = app.workspace?.currency as string | undefined;
+  const main = readers.opt(readers.str)(app.workspace?.currency);
   Object.assign(v, {
-    tags: [...((e?.tags ?? preset?.entry?.tags ?? []) as string[])],
+    tags: [
+      ...readers.listOf(e?.tags ?? preset?.entry?.tags ?? [], readers.str),
+    ],
     tagText: '',
     amountMain:
       e?.amount_main && main
@@ -1434,7 +1443,7 @@ export async function spendSheet(
     });
   const rep = newRepeat();
   const set = (k: string) => (ev: Event) => {
-    v[k] = (ev.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
     app.requestUpdate();
   };
   const words = spend ? 'spend' : 'refund';
@@ -1632,12 +1641,12 @@ export async function moveSheet(
     note: '',
     amountMain: '',
   };
-  const main = app.workspace?.currency as string | undefined;
+  const main = readers.opt(readers.str)(app.workspace?.currency);
   // To or from what's not given yet, a head in another currency also asks the amount in the main one (build.md, Income).
   const needMain = (h?: Json) =>
     !!(h && needsMain(h.currency, main) && !(v.from && v.to));
   const set = (k: string) => (ev: Event) => {
-    v[k] = (ev.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
     app.requestUpdate();
   };
   const options = (picked: string) =>
@@ -1764,10 +1773,10 @@ function ratioQuestion(app: App, asked: Json): TemplateResult {
       ...new Set([
         ...(asked.b.home.month.members as Json[])
           .filter(x => !x.left)
-          .map(x => x.member as string),
-        ...(ask.joined as string[]),
+          .map(x => readers.str(x.member)),
+        ...readers.listOf(ask.joined, readers.str),
       ]),
-    ].filter(m => !(ask.left as string[]).includes(m));
+    ].filter(m => !readers.listOf(ask.left, readers.str).includes(m));
   const ratioNeeded = ask.joined.length > 0 || ask.left.length > 0;
   const steps: Json[] = [
     ...(ratioNeeded ? [{kind: 'ratio', was: ask.until}] : []),
@@ -1823,7 +1832,7 @@ function ratioQuestion(app: App, asked: Json): TemplateResult {
     <div class="group">${members.map(
       id => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${q.pcts[id] ?? ''}
       @input=${(e: Event) => {
-        q.pcts[id] = (e.target as HTMLInputElement).value;
+        q.pcts[id] = readers.elementOf(e.target, HTMLInputElement).value;
       }}><span class="dim">%</span></span></label>`
     )}</div>
     <p class="help">${step.kind === 'ratio' ? 'Adds up to 100%. ' : ''}It goes into the draft for ${from}, to make live there. Until then, ${until(step.was)}.</p>
@@ -1966,7 +1975,7 @@ export function question(app: App): TemplateResult | null {
     void answer(c);
   };
   const set = (k: string) => (e: Event) => {
-    f[k] = (e.target as HTMLInputElement).value;
+    f[k] = readers.elementOf(e.target, HTMLInputElement).value;
   };
   const title =
     w.ask === 'short'

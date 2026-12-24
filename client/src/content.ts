@@ -34,6 +34,7 @@ import {
   NOTE_MAX,
   SHARES,
 } from './limits.ts';
+import * as readers from './check.ts';
 export {
   HOME_KIND,
   LOAN_TYPES,
@@ -60,9 +61,9 @@ const note: FieldRule = v => typeof v === 'string' && [...v].length <= NOTE_MAX;
 const bool: FieldRule = v => typeof v === 'boolean';
 const currency: FieldRule = v => typeof v === 'string' && /^[A-Z]{3}$/.test(v);
 const minor: FieldRule = v =>
-  Number.isInteger(v) && (v as number) >= 0 && (v as number) <= 3;
+  Number.isInteger(v) && readers.num(v) >= 0 && readers.num(v) <= 3;
 const amount: FieldRule = v => Number.isSafeInteger(v); // in the currency's smallest unit
-const positive: FieldRule = v => Number.isSafeInteger(v) && (v as number) > 0;
+const positive: FieldRule = v => Number.isSafeInteger(v) && readers.num(v) > 0;
 const ref: FieldRule = v => v instanceof Uint8Array && v.length === 16; // another entity's id, or a user's
 const oneOf =
   (keys: string[]): FieldRule =>
@@ -137,7 +138,7 @@ const accountType: FieldRule = (v, rules) =>
 const whole =
   (min: number, max: number): FieldRule =>
   v =>
-    Number.isInteger(v) && (v as number) >= min && (v as number) <= max;
+    Number.isInteger(v) && readers.num(v) >= min && readers.num(v) <= max;
 const unit = oneOf(UNITS);
 // A loan's terms (loan.ts, Segment): one set from each EMI it changed at, the first from EMI 1. Shape and ranges only:
 // the plan copes with anything these allow.
@@ -226,7 +227,7 @@ const isMap = (x: Value): x is Fields =>
   x !== null &&
   !Array.isArray(x) &&
   !(x instanceof Uint8Array);
-const count: FieldRule = v => Number.isSafeInteger(v) && (v as number) >= 0; // 0: none (a field stays once set)
+const count: FieldRule = v => Number.isSafeInteger(v) && readers.num(v) >= 0; // 0: none (a field stays once set)
 // Members' parts, each member once, adding up to SHARES ([]: none).
 const shares: FieldRule = (v, rules) =>
   Array.isArray(v) &&
@@ -239,9 +240,10 @@ const shares: FieldRule = (v, rules) =>
       whole(1, SHARES)(x.part, rules)
   ) &&
   (v.length === 0 ||
-    (v as Fields[]).reduce((sum, x) => sum + (x.part as number), 0) ===
+    (v as Fields[]).reduce((sum, x) => sum + readers.num(x.part), 0) ===
       SHARES) &&
-  new Set(v.map(x => hexOf((x as Fields).member as Bytes))).size === v.length;
+  new Set(v.map(x => hexOf(readers.bytes((x as Fields).member)))).size ===
+    v.length;
 // A head's own shares when members change (version 9): from a day on, as Home's ratio is.
 const reshared: FieldRule = (v, rules) =>
   Array.isArray(v) &&
@@ -281,7 +283,7 @@ const ratio: FieldRule = (v, rules) =>
   v.every(
     (x, i) =>
       i === 0 ||
-      ((x as Fields).from as string) > ((v[i - 1] as Fields).from as string)
+      readers.str((x as Fields).from) > readers.str((v[i - 1] as Fields).from)
   );
 // Expected income (version 8): an amount in the main currency each month from a month's first day, the days in order. Only added to.
 const expected: FieldRule = (v, rules) =>
@@ -297,13 +299,13 @@ const expected: FieldRule = (v, rules) =>
   v.every(
     (x, i) =>
       i === 0 ||
-      ((x as Fields).from as string) > ((v[i - 1] as Fields).from as string)
+      readers.str((x as Fields).from) > readers.str((v[i - 1] as Fields).from)
   );
 // Version 20: what a draft or model holds for a budget head; a draft's may also hold a target's answer and a note (10a).
 const answer: FieldRule = (v, rules) =>
   (isMap(v) && !Object.keys(v).length) ||
   (isMap(v) &&
-    CHOICES.includes(v.choice as string) &&
+    CHOICES.includes(readers.str(v.choice)) &&
     (v.choice === 'raise' ? positive(v.target, rules) : !('target' in v)) &&
     (v.choice === 'more_time' || (v.choice === 'raise' && 'by' in v)
       ? date(v.by, rules)
@@ -358,7 +360,7 @@ export const STOPS = ['merge', 'split', 'close'];
 const stopRule: FieldRule = (v, rules) =>
   (isMap(v) && !Object.keys(v).length) ||
   (isMap(v) &&
-    STOPS.includes(v.how as string) &&
+    STOPS.includes(readers.str(v.how)) &&
     Object.keys(v).length === (v.how === 'close' ? 1 : 2) &&
     (v.how === 'close' ||
       (Array.isArray(v.into) &&
@@ -372,10 +374,10 @@ const stopRule: FieldRule = (v, rules) =>
             ref(x.head, rules) &&
             whole(1, SHARES)(x.part, rules)
         ) &&
-        (v.into as Fields[]).reduce((t, x) => t + (x.part as number), 0) ===
+        (v.into as Fields[]).reduce((t, x) => t + readers.num(x.part), 0) ===
           SHARES &&
-        new Set(v.into.map(x => hexOf((x as Fields).head as Bytes))).size ===
-          v.into.length)));
+        new Set(v.into.map(x => hexOf(readers.bytes((x as Fields).head))))
+          .size === v.into.length)));
 // Version 22 (step 5, part 3): a what-if scenario's places (15a): each a head, group or account, with an amount (in the
 // main currency: 8a), a part of the income in SHARES, or the rest (6a, PR 3); one place each, the rest at most once.
 const PLACE_REFS = ['head', 'group', 'account'];
@@ -395,20 +397,20 @@ const places: FieldRule = (v, rules) =>
   new Set(
     v.map(x =>
       PLACE_REFS.map(k =>
-        (x as Fields)[k] ? `${k}:${hexOf((x as Fields)[k] as Bytes)}` : ''
+        (x as Fields)[k] ? `${k}:${hexOf(readers.bytes((x as Fields)[k]))}` : ''
       ).join('')
     )
   ).size === v.length;
 function placeProblem(list: Fields[], ctx: Context): string | null {
   for (const x of list) {
     if (x.head) {
-      const h = ctx.head(x.head as Bytes);
+      const h = ctx.head(readers.bytes(x.head));
       if (!h || h.deleted || h.fields.kind === HOME_KIND) return 'no_head';
     } else if (x.group) {
-      const g = ctx.group(x.group as Bytes);
+      const g = ctx.group(readers.bytes(x.group));
       if (!g || g.deleted) return 'no_group';
     } else {
-      const a = ctx.account(x.account as Bytes);
+      const a = ctx.account(readers.bytes(x.account));
       if (!a || a.deleted) return 'no_account';
     }
   }
@@ -424,12 +426,12 @@ function stopProblem(
   if (!stop?.into) return null;
   const from = ctx.head(head);
   for (const x of stop.into as Fields[]) {
-    const h = ctx.head(x.head as Bytes);
+    const h = ctx.head(readers.bytes(x.head));
     if (
       !h ||
       h.deleted ||
       h.fields.kind === HOME_KIND ||
-      sameId(x.head as Bytes, head)
+      sameId(readers.bytes(x.head), head)
     )
       return 'no_head';
     if (h.fields.currency !== from?.fields.currency) return 'bad_field';
@@ -442,7 +444,7 @@ const ym = (v: Value) =>
   typeof v === 'string' && /^\d{4}-(0[1-9]|1[0-2])$/.test(v);
 const ascending = (list: Fields[], k: string) =>
   list.every(
-    (x, i) => i === 0 || (list[i - 1][k] as string) < (x[k] as string)
+    (x, i) => i === 0 || readers.str(list[i - 1][k]) < readers.str(x[k])
   );
 const daySets: FieldRule = (v, rules) =>
   Array.isArray(v) &&
@@ -489,7 +491,7 @@ const choices: FieldRule = (v, rules) =>
     x =>
       isMap(x) &&
       date(x.month, rules) &&
-      CHOICES.includes(x.choice as string) &&
+      CHOICES.includes(readers.str(x.choice)) &&
       (x.choice === 'raise' ? positive(x.target, rules) : !('target' in x)) &&
       (x.choice === 'more_time' || (x.choice === 'raise' && 'by' in x)
         ? date(x.by, rules)
@@ -516,7 +518,7 @@ const shared: FieldRule = (v, rules) =>
         k => Object.hasOwn(SHARED, k) && SHARED[k](x[k], rules)
       )
   ) &&
-  new Set(v.map(x => hexOf((x as Fields).id as Bytes))).size === v.length;
+  new Set(v.map(x => hexOf(readers.bytes((x as Fields).id)))).size === v.length;
 
 // A saved view's pages, and who sees it (version 24).
 const VIEW_PATH = /^\/(|analytics\/(wide|over|pivot|trends(\/[0-9a-f]{32})?))$/;
@@ -561,7 +563,7 @@ const listOf =
     v.length <= max &&
     v.every(x => item(x, rules)) &&
     (!key ||
-      new Set(v.map(x => hexOf((x as Fields)[key] as Bytes))).size ===
+      new Set(v.map(x => hexOf(readers.bytes((x as Fields)[key])))).size ===
         v.length);
 const autoExport = fieldsOf({every: oneOf(AUTO_EVERY), to: oneOf(AUTO_TO)}, [
   'every',
@@ -695,8 +697,8 @@ export const RESTORABLE = [
 export function effects(type: string, e: Fields): [Bytes, number][] {
   if (type === 'transfer')
     return [
-      [e.from as Bytes, -sideAmount(e, 'from')],
-      [e.to as Bytes, sideAmount(e, 'to')],
+      [readers.bytes(e.from), -sideAmount(e, 'from')],
+      [readers.bytes(e.to), sideAmount(e, 'to')],
     ];
   if (
     type === 'income' ||
@@ -704,24 +706,25 @@ export function effects(type: string, e: Fields): [Bytes, number][] {
     type === 'moved' ||
     type === 'refund'
   )
-    return [[e.account as Bytes, e.amount as number]];
-  if (type === 'spend') return [[e.account as Bytes, -(e.amount as number)]];
+    return [[readers.bytes(e.account), readers.num(e.amount)]];
+  if (type === 'spend')
+    return [[readers.bytes(e.account), -readers.num(e.amount)]];
   if (type === 'emi')
     return emiPaid(e)
       ? [
-          [e.account as Bytes, -(e.amount as number)],
-          [e.loan as Bytes, e.principal as number],
+          [readers.bytes(e.account), -readers.num(e.amount)],
+          [readers.bytes(e.loan), readers.num(e.principal)],
         ]
       : [
-          [e.account as Bytes, e.amount as number],
-          [e.loan as Bytes, -(e.principal as number)],
+          [readers.bytes(e.account), readers.num(e.amount)],
+          [readers.bytes(e.loan), -readers.num(e.principal)],
         ];
   return [];
 }
 // An EMI (version 11) on a loan taken is paid, and names a budget head; one on a loan given is received, and names none.
 export const emiPaid = (e: Fields): boolean => e.head !== undefined;
 export const emiInterest = (e: Fields): number =>
-  (e.amount as number) - (e.principal as number);
+  readers.num(e.amount) - readers.num(e.principal);
 
 // The budget heads a spend, refund or move touches, and what it adds to each, in each head's currency (version 7).
 export function headEffects(type: string, e: Fields): [Bytes, number][] {
@@ -729,22 +732,22 @@ export function headEffects(type: string, e: Fields): [Bytes, number][] {
     return e.head
       ? [
           [
-            e.head as Bytes,
+            readers.bytes(e.head),
             e.amount_head
-              ? Math.sign(e.amount as number) * (e.amount_head as number)
-              : (e.amount as number),
+              ? Math.sign(readers.num(e.amount)) * readers.num(e.amount_head)
+              : readers.num(e.amount),
           ],
         ]
       : [];
-  const n = ((e.amount_head as number) || e.amount) as number;
+  const n = readers.num((e.amount_head as number) || e.amount);
   if (type === 'spend' && e.head === undefined) return []; // imported, no budget head yet (version 12)
   if (type === 'spend' || (type === 'emi' && emiPaid(e)))
-    return [[e.head as Bytes, -n]];
-  if (type === 'refund') return [[e.head as Bytes, n]];
+    return [[readers.bytes(e.head), -n]];
+  if (type === 'refund') return [[readers.bytes(e.head), n]];
   if (type !== 'move') return [];
   const out: [Bytes, number][] = [];
-  if (e.from) out.push([e.from as Bytes, -n]);
-  if (e.to) out.push([e.to as Bytes, n]);
+  if (e.from) out.push([readers.bytes(e.from), -n]);
+  if (e.to) out.push([readers.bytes(e.to), n]);
   return out;
 }
 // What an entry adds to what an account holds for a long-term head (version 10), on accounts that can hold one: the
@@ -757,20 +760,20 @@ export const canHold = (
   !!a &&
   !!head &&
   a.currency === head.currency &&
-  !owes(a.type as string, a.owed === true) &&
-  !LOAN_TYPES.includes(a.type as string);
+  !owes(readers.str(a.type), a.owed === true) &&
+  !LOAN_TYPES.includes(readers.str(a.type));
 export function heldEffects(
   type: string,
   e: Fields,
   account: (id: Bytes) => Fields | undefined,
   head: (id: Bytes) => Fields | undefined
 ): [Bytes, Bytes, number][] {
-  const h = e.head as Bytes | undefined;
+  const h = readers.opt(readers.bytes)(e.head);
   const hf = h && head(h);
-  if (!h || !hf || !LONG_KINDS.includes(hf.kind as string)) return [];
+  if (!h || !hf || !LONG_KINDS.includes(readers.str(hf.kind))) return [];
   const sides: [Bytes, number][] =
     type === 'held'
-      ? [[e.account as Bytes, e.amount as number]]
+      ? [[readers.bytes(e.account), readers.num(e.amount)]]
       : type === 'spend' ||
           type === 'refund' ||
           type === 'emi' ||
@@ -805,7 +808,7 @@ export function foldHoldings(
   out.applied = [];
   const dated = items.map(x => ({
     ...x,
-    date: x.type === 'held' ? '' : (x.fields.date as string),
+    date: x.type === 'held' ? '' : readers.str(x.fields.date),
   }));
   const rank = (t: string) => HELD_ORDER.indexOf(t);
   dated.sort(
@@ -872,13 +875,16 @@ const entry =
     for (const [a] of was ? effects(type, was) : [])
       if (find(ctx, a)?.fields.closed === true) return 'account_closed'; // its balance would change
     if (!now) return null;
-    if (type === 'transfer' && sameId(now.from as Bytes, now.to as Bytes))
+    if (
+      type === 'transfer' &&
+      sameId(readers.bytes(now.from), readers.bytes(now.to))
+    )
       return 'same_account';
     const accounts = effects(type, now).map(([a]) => find(ctx, a));
     for (const a of accounts) {
       if (!a || a.deleted) return 'no_account';
       if (a.fields.closed === true) return 'account_closed';
-      if ((now.date as string) < (a.fields.opened as string))
+      if (readers.str(now.date) < readers.str(a.fields.opened))
         return 'before_start';
     }
     // A member's account takes transfers, with one of the household's own accounts on the other side, and from version 9
@@ -898,16 +904,16 @@ const entry =
     if (
       type === 'income' &&
       (!was || 'whose' in sent) &&
-      !ctx.isMember(now.whose as Bytes)
+      !ctx.isMember(readers.bytes(now.whose))
     )
       return 'not_member';
     if (!was && now.import !== undefined) {
       // version 12: added by an import that isn't undone, into one of its accounts
-      const i = ctx.importRec(now.import as Bytes);
+      const i = ctx.importRec(readers.bytes(now.import));
       if (!i || i.undone !== undefined) return 'no_import';
       if (
         !effects(type, now).some(([a]) =>
-          (i.accounts as Bytes[]).some(b => sameId(a, b))
+          readers.listOf(i.accounts, readers.bytes).some(b => sameId(a, b))
         )
       )
         return 'bad_field';
@@ -922,15 +928,15 @@ export const needsMain = (currency: unknown, main: unknown): main is string =>
   typeof main === 'string' && main !== '' && currency !== main;
 // A second amount that's needed is there, and one that isn't needed isn't (0: none). One rule, written once (C.2.5).
 const pair = (need: boolean, amount: Value | undefined): string | null => {
-  const has = ((amount as number) ?? 0) > 0;
+  const has = (readers.opt(readers.num)(amount) ?? 0) > 0;
   return need && !has ? 'missing_field' : !need && has ? 'bad_field' : null;
 };
 
 // What an entry moves on one of its sides: a transfer's "to" side in to's currency when they differ (review C.2.13).
 export const sideAmount = (e: Fields, side: string): number =>
   side === 'to'
-    ? (e.amount_to as number) || (e.amount as number)
-    : (e.amount as number);
+    ? readers.opt(readers.num)(e.amount_to) || readers.num(e.amount)
+    : readers.num(e.amount);
 
 // Debts between members (version 16). paid_by paid for paid_for, who owes it; a settling is paid_by paying paid_to back.
 const DEBT: Record<string, Field> = {
@@ -974,28 +980,28 @@ const between =
     const party = (u: Bytes | null) =>
       !!u &&
       [x.paid_by, x[other], ...(was || restoring ? [x.recorded_by] : [])].some(
-        y => sameId(y as Bytes, u)
+        y => sameId(readers.bytes(y), u)
       );
     const limited = other === 'paid_to' || was !== null; // a new or restored debt: anyone who may add one
     if (limited && by && !party(by) && !ctx.isEarner(by)) return 'not_allowed';
     if (!now) return null;
     if (!was) {
-      if (by && !restoring && !sameId(now.recorded_by as Bytes, by))
+      if (by && !restoring && !sameId(readers.bytes(now.recorded_by), by))
         return 'bad_field'; // a restore keeps who recorded it
-      if (sameId(now.paid_by as Bytes, now[other] as Bytes))
+      if (sameId(readers.bytes(now.paid_by), readers.bytes(now[other])))
         return 'same_member';
       if (
         other === 'paid_for' &&
-        (!ctx.isMember(now.paid_by as Bytes) ||
-          !ctx.isMember(now.paid_for as Bytes))
+        (!ctx.isMember(readers.bytes(now.paid_by)) ||
+          !ctx.isMember(readers.bytes(now.paid_for)))
       )
         return 'not_member';
     }
     if (other === 'paid_to' && now.transfer !== undefined) {
       // as much as the transfer moved, in its currency
-      const t = ctx.entry(now.transfer as Bytes);
+      const t = ctx.entry(readers.bytes(now.transfer));
       if (!t || t.type !== 'transfer') return 'no_transfer';
-      const from = find(ctx, t.fields.from as Bytes);
+      const from = find(ctx, readers.bytes(t.fields.from));
       if (
         t.fields.amount !== now.amount ||
         from?.fields.currency !== now.currency
@@ -1020,7 +1026,7 @@ function transferMain(
     return null;
   const main = ctx.workspace()?.currency;
   const [a, b] = [now.from, now.to].map(
-    x => find(ctx, x as Bytes)!.fields.currency
+    x => find(ctx, readers.bytes(x))!.fields.currency
   );
   return pair(needsMain(a, main) && needsMain(b, main), now.amount_main);
 }
@@ -1046,9 +1052,9 @@ const onHead =
         ? 'bad_field'
         : null;
     }
-    const h = ctx.head(now.head as Bytes);
+    const h = ctx.head(readers.bytes(now.head));
     if (!h || h.deleted) return 'no_head';
-    const currency = find(ctx, now.account as Bytes)!.fields.currency;
+    const currency = find(ctx, readers.bytes(now.account))!.fields.currency;
     const second = pair(
       needsSecond(currency, h.fields.currency),
       now.amount_head
@@ -1068,7 +1074,7 @@ const onHead =
     const p = pair(needsMain(currency, main), now.amount_main);
     if (p) return p;
     return h.fields.currency === main &&
-      ((now.amount_main as number) ?? 0) > 0 &&
+      (readers.opt(readers.num)(now.amount_main) ?? 0) > 0 &&
       now.amount_main !== now.amount_head
       ? 'bad_field'
       : null;
@@ -1141,7 +1147,7 @@ const sharedByAll = (list: Fields[], ctx: Context): boolean => {
   const want = new Set(ctx.members().map(hexOf));
   return (
     list.length === want.size &&
-    list.every(x => want.has(hexOf(x.member as Bytes)))
+    list.every(x => want.has(hexOf(readers.bytes(x.member))))
   );
 };
 
@@ -1216,19 +1222,19 @@ function occurrenceProblem(
   ctx: Context
 ): string | null {
   if (now.rule_due === undefined) return 'missing_field';
-  const r = ctx.rule(now.rule as Bytes);
+  const r = ctx.rule(readers.bytes(now.rule));
   if (!r || r.deleted) return 'no_rule';
   const R = r.fields;
-  const due = now.rule_due as string;
+  const due = readers.str(now.rule_due);
   if (R.kind !== type) return 'bad_field';
-  if (!sameId(id, ctx.occurrenceId(now.rule as Bytes, due, 'entry')))
+  if (!sameId(id, ctx.occurrenceId(readers.bytes(now.rule), due, 'entry')))
     return 'wrong_entity_id';
   const problem = dueProblem(R, due, ctx);
   if (problem) return problem;
   if (type === 'emi' && now.due !== due) return 'bad_field';
   if (R.ask === true) {
     if (due === R.start) return null;
-    const d = ctx.due(ctx.occurrenceId(now.rule as Bytes, due, 'due'));
+    const d = ctx.due(ctx.occurrenceId(readers.bytes(now.rule), due, 'due'));
     return !d ? 'not_due' : d.skipped ? 'skipped' : null;
   }
   const {rule: _r, rule_due: _d, ...got} = now;
@@ -1264,7 +1270,7 @@ const ENTITIES: Record<string, EntityRule> = {
           Array.isArray(v) &&
           v.every(
             k =>
-              REMIND_KINDS.includes(k as string) &&
+              REMIND_KINDS.includes(readers.str(k)) &&
               (k !== 'card' || rules >= 19) &&
               (k !== 'export' || rules >= 25)
           ) &&
@@ -1310,7 +1316,7 @@ const ENTITIES: Record<string, EntityRule> = {
         if (now.length !== 1 || before.length) return 'already_set';
         if (w.month_day === undefined || w.currency === undefined)
           return 'missing_field';
-        if (monthStart(now[0].from as string, monthDays(w)) !== now[0].from)
+        if (monthStart(readers.str(now[0].from), monthDays(w)) !== now[0].from)
           return 'bad_field';
       }
       if ('days' in sent || 'early' in sent) {
@@ -1343,9 +1349,12 @@ const ENTITIES: Record<string, EntityRule> = {
     check: (p, was, id, ctx) => {
       const items = (p?.accounts ?? []) as Fields[];
       const before = new Map(
-        ((was?.accounts ?? []) as Fields[]).map(x => [hexOf(x.id as Bytes), x])
+        ((was?.accounts ?? []) as Fields[]).map(x => [
+          hexOf(readers.bytes(x.id)),
+          x,
+        ])
       );
-      const now = new Map(items.map(x => [hexOf(x.id as Bytes), x]));
+      const now = new Map(items.map(x => [hexOf(readers.bytes(x.id)), x]));
       for (const [k, x] of before)
         if (
           now.get(k)?.currency !== x.currency ||
@@ -1353,14 +1362,15 @@ const ENTITIES: Record<string, EntityRule> = {
         )
           return 'fixed_field';
       for (const x of items) {
-        const theirs = ctx.member(x.id as Bytes);
+        const theirs = ctx.member(readers.bytes(x.id));
         if (
-          !before.has(hexOf(x.id as Bytes)) &&
-          (ctx.account(x.id as Bytes) || (theirs && !sameId(theirs.owner, id)))
+          !before.has(hexOf(readers.bytes(x.id))) &&
+          (ctx.account(readers.bytes(x.id)) ||
+            (theirs && !sameId(theirs.owner, id)))
         )
           return 'bad_field';
-        const first = ctx.firstEntry(x.id as Bytes);
-        if (first && (x.opened as string) > first) return 'has_entries';
+        const first = ctx.firstEntry(readers.bytes(x.id));
+        if (first && readers.str(x.opened) > first) return 'has_entries';
       }
       return null;
     },
@@ -1394,11 +1404,11 @@ const ENTITIES: Record<string, EntityRule> = {
     check: (a, was, id, ctx, _sent, rules) => {
       if (!a) return ctx.firstEntry(id) ? 'has_entries' : null;
       if (a.type === 'own' && a.own_type === undefined) return 'missing_field';
-      const loan = LOAN_TYPES.includes(a.type as string);
+      const loan = typeof a.type === 'string' && LOAN_TYPES.includes(a.type);
       if (
         was &&
         a.type !== was.type &&
-        (loan || LOAN_TYPES.includes(was.type as string))
+        (loan || LOAN_TYPES.includes(readers.str(was.type)))
       )
         return 'bad_field'; // a loan stays the loan it was
       if (
@@ -1428,7 +1438,7 @@ const ENTITIES: Record<string, EntityRule> = {
         return 'missing_field';
       if (loan && (a.emi_base === undefined) !== (a.emi_base_on === undefined))
         return 'missing_field';
-      if (a.closed === true && (a.opening as number) + ctx.moved(id) !== 0)
+      if (a.closed === true && readers.num(a.opening) + ctx.moved(id) !== 0)
         return 'not_zero';
       if (
         rules >= 10 &&
@@ -1438,7 +1448,7 @@ const ENTITIES: Record<string, EntityRule> = {
       )
         return 'holds_money'; // version 10, answer 9b
       const first = ctx.firstEntry(id);
-      return first && (a.opened as string) > first ? 'has_entries' : null;
+      return first && readers.str(a.opened) > first ? 'has_entries' : null;
     },
   },
   transfer: {
@@ -1469,13 +1479,13 @@ const ENTITIES: Record<string, EntityRule> = {
         !(!was || 'head' in sent || 'from' in sent || 'to' in sent)
       )
         return problem;
-      const h = ctx.head(now.head as Bytes);
-      if (!h || h.deleted || !LONG_KINDS.includes(h.fields.kind as string))
+      const h = ctx.head(readers.bytes(now.head));
+      if (!h || h.deleted || !LONG_KINDS.includes(readers.str(h.fields.kind)))
         return 'no_head';
       return [now.from, now.to].some(
         a =>
-          !ctx.member(a as Bytes) &&
-          canHold(ctx.account(a as Bytes)?.fields, h.fields)
+          !ctx.member(readers.bytes(a)) &&
+          canHold(ctx.account(readers.bytes(a))?.fields, h.fields)
       )
         ? null
         : 'bad_field';
@@ -1501,7 +1511,7 @@ const ENTITIES: Record<string, EntityRule> = {
       entry('income')(now, was, id, ctx, sent, rules) ??
       (now && (!was || 'account' in sent || 'amount_main' in sent)
         ? mainAmount(
-            find(ctx, now.account as Bytes)!.fields.currency,
+            find(ctx, readers.bytes(now.account))!.fields.currency,
             now,
             ctx,
             rules
@@ -1555,13 +1565,13 @@ const ENTITIES: Record<string, EntityRule> = {
         now.kind !== 'refund'
       )
         return 'bad_field';
-      const second = ((now.amount_head as number) ?? 0) > 0;
+      const second = (readers.opt(readers.num)(now.amount_head) ?? 0) > 0;
       if (now.head === undefined) return second ? 'bad_field' : null;
-      const h = ctx.head(now.head as Bytes);
+      const h = ctx.head(readers.bytes(now.head));
       if (!h || h.deleted || h.fields.kind !== HOME_KIND) return 'no_head';
       return pair(
         needsSecond(
-          find(ctx, now.account as Bytes)!.fields.currency,
+          find(ctx, readers.bytes(now.account))!.fields.currency,
           h.fields.currency
         ),
         now.amount_head
@@ -1614,7 +1624,11 @@ const ENTITIES: Record<string, EntityRule> = {
           : used() || named()
             ? 'head_used'
             : null;
-      if ('kind' in sent && !LONG_KINDS.includes(h.kind as string) && named())
+      if (
+        'kind' in sent &&
+        !LONG_KINDS.includes(readers.str(h.kind)) &&
+        named()
+      )
         return 'head_used';
       const free =
         rules >= 20
@@ -1635,15 +1649,15 @@ const ENTITIES: Record<string, EntityRule> = {
           return 'already_answered';
         let x = targetNow({target: was.target, by: was.by});
         for (const c of now) {
-          if (c.choice === 'raise' && (c.target as number) <= x.target)
+          if (c.choice === 'raise' && readers.num(c.target) <= x.target)
             return 'bad_field';
-          if (c.by !== undefined && (c.by as string) <= x.by)
+          if (c.by !== undefined && readers.str(c.by) <= x.by)
             return 'bad_field';
           x = afterChoice(x, c);
         }
       }
       if (!was || 'group' in sent) {
-        const g = ctx.group(h.group as Bytes);
+        const g = ctx.group(readers.bytes(h.group));
         if (!g || g.deleted) return 'no_group';
       }
       // A Home head (version 9): its household and currency, nothing else to plan, one per household and currency.
@@ -1658,7 +1672,7 @@ const ENTITIES: Record<string, EntityRule> = {
           return 'bad_field';
         const other = was
           ? null
-          : ctx.homeHead(h.household as Bytes, h.currency as string);
+          : ctx.homeHead(readers.bytes(h.household), readers.str(h.currency));
         return other && !sameId(other, id) ? 'already_set' : null;
       }
       if ('reshared' in sent) {
@@ -1672,15 +1686,16 @@ const ENTITIES: Record<string, EntityRule> = {
           before.some((x, i) => !same(x, now[i]))
         )
           return 'already_set';
-        let last = h.from as string;
+        let last = readers.str(h.from);
         for (const x of now.slice(before.length)) {
-          if ((x.from as string) <= last) return 'bad_field';
+          if (readers.str(x.from) <= last) return 'bad_field';
           if (!sharedByAll(x.shares as Fields[], ctx)) return 'bad_shares';
-          last = x.from as string;
+          last = readers.str(x.from);
         }
         if (
           before.length &&
-          (now[before.length].from as string) <= (before.at(-1)!.from as string)
+          readers.str(now[before.length].from) <=
+            readers.str(before.at(-1)!.from)
         )
           return 'bad_field';
       }
@@ -1703,8 +1718,8 @@ const ENTITIES: Record<string, EntityRule> = {
       const isTarget = h.kind === 'target';
       if (
         isTarget
-          ? !(target as number) || !by || h.refill === undefined
-          : !(amount as number) || (h.kind === 'years' && !every)
+          ? !readers.opt(readers.num)(target) || !by || h.refill === undefined
+          : !readers.opt(readers.num)(amount) || (h.kind === 'years' && !every)
       )
         return 'missing_field';
       if (
@@ -1720,8 +1735,8 @@ const ENTITIES: Record<string, EntityRule> = {
       // A target's month is the month it's added in, or later.
       if (
         isTarget &&
-        namedStart((by as string).slice(0, 7), monthDays(w)) <
-          monthStart(h.from as string, monthDays(w))
+        namedStart(readers.str(by).slice(0, 7), monthDays(w)) <
+          monthStart(readers.str(h.from), monthDays(w))
       )
         return 'bad_field';
       const parts = (h.shares ?? []) as Fields[];
@@ -1750,8 +1765,8 @@ const ENTITIES: Record<string, EntityRule> = {
       every: {
         rule: v =>
           Number.isInteger(v) &&
-          (v as number) >= 1 &&
-          (v as number) <= EVERY_MAX,
+          readers.num(v) >= 1 &&
+          readers.num(v) <= EVERY_MAX,
         optional: true,
         fixed: true,
       },
@@ -1778,7 +1793,7 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: true,
     check: (r, was, _id, ctx, sent, rules) => {
       if (!r) return null;
-      const kind = r.kind as string;
+      const kind = readers.str(r.kind);
       if (ctx.author && !ctx.may(ctx.author, kind)) return 'not_allowed';
       if (!was) {
         if (kind === 'emi') {
@@ -1801,14 +1816,14 @@ const ENTITIES: Record<string, EntityRule> = {
           if (
             rules >= 27 &&
             r.last_day === true &&
-            monthEnd(r.start as string) !== r.start
+            monthEnd(readers.str(r.start)) !== r.start
           )
             return 'bad_field'; // the month's last day only from one (review A.23)
           const problem = asEntry(
             kind,
             {
               ...(r.entry as Fields),
-              date: shift(r.start as string, r.weekends as never),
+              date: shift(readers.str(r.start), r.weekends as never),
             },
             ctx,
             rules
@@ -1817,18 +1832,18 @@ const ENTITIES: Record<string, EntityRule> = {
         }
         if (
           r.follows !== undefined &&
-          ctx.rule(r.follows as Bytes)?.fields.kind !== kind
+          ctx.rule(readers.bytes(r.follows))?.fields.kind !== kind
         )
           return 'bad_field';
       }
       if ((!was || 'once' in sent) && r.once !== undefined) {
         for (const o of r.once as Fields[]) {
-          if (!makes(r as never, o.due as string, ctxLoan(r, ctx)))
+          if (!makes(r as never, readers.str(o.due), ctxLoan(r, ctx)))
             return 'bad_field';
           if (o.fields !== undefined && r.ask === true) return 'bad_field'; // asked on the day instead
         }
       }
-      if ('ends' in sent && (r.ends as string) < (r.start as string))
+      if ('ends' in sent && readers.str(r.ends) < readers.str(r.start))
         return 'bad_field';
       return null;
     },
@@ -1844,19 +1859,23 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: false,
     check: (d, was, id, ctx) => {
       if (!d || was) return null;
-      const r = ctx.rule(d.rule as Bytes);
+      const r = ctx.rule(readers.bytes(d.rule));
       if (!r || r.deleted) return 'no_rule';
-      if (ctx.author && !ctx.may(ctx.author, r.fields.kind as string))
+      if (ctx.author && !ctx.may(ctx.author, readers.str(r.fields.kind)))
         return 'not_allowed';
       if (r.fields.ask !== true) return 'bad_field';
       if (
         !sameId(
           id,
-          ctx.occurrenceId(d.rule as Bytes, d.rule_due as string, 'due')
+          ctx.occurrenceId(
+            readers.bytes(d.rule),
+            readers.str(d.rule_due),
+            'due'
+          )
         )
       )
         return 'wrong_entity_id';
-      return dueProblem(r.fields, d.rule_due as string, ctx);
+      return dueProblem(r.fields, readers.str(d.rule_due), ctx);
     },
   },
   // Version 20 (step 5): budget models. A draft for a month, its reason, the model it started from, and expected income and
@@ -1876,7 +1895,7 @@ const ENTITIES: Record<string, EntityRule> = {
     check: (d, was, _id, ctx) => {
       if (!d) return was?.live ? 'not_deletable' : null; // one made live stays, read-only (3a)
       if (was?.live) return 'already_set';
-      return isMonthStart(d.month as string, ctx) ? null : 'bad_field';
+      return isMonthStart(readers.str(d.month), ctx) ? null : 'bad_field';
     },
   },
   draft_head: {
@@ -1890,13 +1909,22 @@ const ENTITIES: Record<string, EntityRule> = {
     check: (p, was, id, ctx, sent) => {
       if (!p) return null;
       if ('stop' in sent) {
-        const problem = stopProblem(p.stop as Fields, p.head as Bytes, ctx);
+        const problem = stopProblem(
+          p.stop as Fields,
+          readers.bytes(p.head),
+          ctx
+        );
         if (problem) return problem;
       }
       if (was) return null;
-      if (!sameId(id, ctx.draftHeadId(p.draft as Bytes, p.head as Bytes)))
+      if (
+        !sameId(
+          id,
+          ctx.draftHeadId(readers.bytes(p.draft), readers.bytes(p.head))
+        )
+      )
         return 'wrong_entity_id';
-      const h = ctx.head(p.head as Bytes);
+      const h = ctx.head(readers.bytes(p.head));
       return !h || h.deleted || h.fields.kind === HOME_KIND ? 'no_head' : null;
     },
   },
@@ -1915,7 +1943,7 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: false,
     check: (m, was, _id, ctx) => {
       if (!m || was) return was ? 'already_set' : null;
-      if (!isMonthStart(m.from as string, ctx)) return 'bad_field';
+      if (!isMonthStart(readers.str(m.from), ctx)) return 'bad_field';
       for (const [k, p] of Object.entries(m.heads as Fields)) {
         const h = ctx.head(fromHexId(k));
         if (!h || h.fields.kind === HOME_KIND) return 'no_head';
@@ -1953,7 +1981,7 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: false,
     check: (s, was, id, ctx) => {
       if (!s || was) return null;
-      const a = ctx.account(s.account as Bytes);
+      const a = ctx.account(readers.bytes(s.account));
       if (
         !a ||
         a.deleted ||
@@ -1961,9 +1989,17 @@ const ENTITIES: Record<string, EntityRule> = {
         a.fields.statement_day === undefined
       )
         return 'bad_field';
-      if (!sameId(id, ctx.statementId(s.account as Bytes, s.date as string)))
+      if (
+        !sameId(
+          id,
+          ctx.statementId(readers.bytes(s.account), readers.str(s.date))
+        )
+      )
         return 'wrong_entity_id';
-      return isStatementDate(a.fields as unknown as CardDays, s.date as string)
+      return isStatementDate(
+        a.fields as unknown as CardDays,
+        readers.str(s.date)
+      )
         ? null
         : 'not_due';
     },
@@ -1992,14 +2028,17 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: true,
     check: (m, _was, _id, ctx, _sent, rules) => {
       if (!m) return null;
-      const ends = [m.from, m.to].filter(x => x !== undefined) as Bytes[];
+      const ends = readers.listOf(
+        [m.from, m.to].filter(x => x !== undefined),
+        readers.bytes
+      );
       if (!ends.length) return 'missing_field';
       if (ends.length === 2 && sameId(ends[0], ends[1])) return 'same_head';
       const heads = ends.map(x => ctx.head(x));
       if (heads.some(h => !h || h.deleted)) return 'no_head';
       if (heads.length === 2)
         return heads[0]!.fields.currency !== heads[1]!.fields.currency ||
-          ((m.amount_main as number) ?? 0) > 0
+          (readers.opt(readers.num)(m.amount_main) ?? 0) > 0
           ? 'bad_field'
           : null;
       return mainAmount(heads[0]!.fields.currency, m, ctx, rules);
@@ -2018,18 +2057,21 @@ const ENTITIES: Record<string, EntityRule> = {
       const w = ctx.workspace() ?? {};
       if (
         w.month_day === undefined ||
-        monthStart(l.month as string, monthDays(w)) !== l.month
+        monthStart(readers.str(l.month), monthDays(w)) !== l.month
       )
         return 'bad_field';
-      const a = ctx.account(l.account as Bytes);
+      const a = ctx.account(readers.bytes(l.account));
       if (!a || a.deleted) return 'no_account';
       if (a.fields.closed === true) return 'account_closed';
       if (
         a.fields.currency !== w.currency ||
-        ['card', ...LOAN_TYPES].includes(a.fields.type as string)
+        ['card', ...LOAN_TYPES].includes(readers.str(a.fields.type))
       )
         return 'bad_field';
-      if (rules >= 14 && owes(a.fields.type as string, a.fields.owed === true))
+      if (
+        rules >= 14 &&
+        owes(readers.str(a.fields.type), a.fields.owed === true)
+      )
         return 'bad_field'; // nothing owed, as canHold (review C.1.5)
       return ctx.leftover(l.month as string) ? 'already_answered' : null;
     },
@@ -2042,8 +2084,8 @@ const ENTITIES: Record<string, EntityRule> = {
       accounts: {
         rule: (v, r) =>
           refs(v, r) &&
-          (v as Bytes[]).length > 0 &&
-          (v as Bytes[]).length <= 100,
+          readers.listOf(v, readers.bytes).length > 0 &&
+          readers.listOf(v, readers.bytes).length <= 100,
         fixed: true,
       },
       rows: {rule: positive, fixed: true},
@@ -2053,7 +2095,7 @@ const ENTITIES: Record<string, EntityRule> = {
     check: (now, was, _id, ctx) => {
       if (!now) return null;
       if (!was) {
-        const ids = now.accounts as Bytes[];
+        const ids = readers.listOf(now.accounts, readers.bytes);
         if (
           now.undone !== undefined ||
           new Set(ids.map(hexOf)).size !== ids.length
@@ -2063,10 +2105,11 @@ const ENTITIES: Record<string, EntityRule> = {
           const a = ctx.account(id);
           if (!a || a.deleted) return 'no_account';
           if (a.fields.closed === true) return 'account_closed';
-          if (LOAN_TYPES.includes(a.fields.type as string)) return 'bad_field';
+          if (LOAN_TYPES.includes(readers.str(a.fields.type)))
+            return 'bad_field';
         }
       }
-      return ((now.undone as number) ?? 0) > (now.rows as number)
+      return (readers.opt(readers.num)(now.undone) ?? 0) > readers.num(now.rows)
         ? 'bad_field'
         : null;
     },
@@ -2096,14 +2139,14 @@ const ENTITIES: Record<string, EntityRule> = {
     check: (now, was, id, ctx) => {
       if (!now) return null;
       if (!was) {
-        const a = ctx.account(now.account as Bytes);
+        const a = ctx.account(readers.bytes(now.account));
         if (!a || a.deleted) return 'no_account';
-        if (LOAN_TYPES.includes(a.fields.type as string)) return 'bad_field';
-        const other = ctx.columnsFor(now.account as Bytes);
+        if (LOAN_TYPES.includes(readers.str(a.fields.type))) return 'bad_field';
+        const other = ctx.columnsFor(readers.bytes(now.account));
         if (other && !sameId(other, id)) return 'already_set';
       }
       const names = now.names as Fields;
-      const need = COLUMNS_NEEDED[now.amounts as string];
+      const need = COLUMNS_NEEDED[readers.str(now.amounts)];
       const has = Object.keys(names).filter(
         k => k !== 'date' && k !== 'note' && k !== 'tags'
       );
@@ -2137,16 +2180,16 @@ const ENTITIES: Record<string, EntityRule> = {
     check: (now, was, id, ctx, sent, rules) => {
       const problem = entry('emi')(now, was, id, ctx, sent, rules);
       if (problem || !now) return problem;
-      const loan = ctx.account(now.loan as Bytes)!.fields;
-      const acct = ctx.account(now.account as Bytes)!.fields;
-      if (!LOAN_TYPES.includes(loan.type as string)) return 'bad_field';
+      const loan = ctx.account(readers.bytes(now.loan))!.fields;
+      const acct = ctx.account(readers.bytes(now.account))!.fields;
+      if (!LOAN_TYPES.includes(readers.str(loan.type))) return 'bad_field';
       if (
-        LOAN_TYPES.includes(acct.type as string) ||
-        owes(acct.type as string, acct.owed === true) ||
+        LOAN_TYPES.includes(readers.str(acct.type)) ||
+        owes(readers.str(acct.type), acct.owed === true) ||
         acct.currency !== loan.currency
       )
         return 'bad_field';
-      if ((now.principal as number) > (now.amount as number))
+      if (readers.num(now.principal) > readers.num(now.amount))
         return 'bad_field';
       const paid = loan.type === 'loan_taken';
       if (
@@ -2166,11 +2209,11 @@ const ENTITIES: Record<string, EntityRule> = {
       if (
         !was &&
         now.due !== undefined &&
-        ctx.emiFor(now.loan as Bytes, now.due as string)
+        ctx.emiFor(readers.bytes(now.loan), readers.str(now.due))
       )
         return 'already_set';
       if (paid) {
-        const h = ctx.head(now.head as Bytes);
+        const h = ctx.head(readers.bytes(now.head));
         if (!h || h.deleted) return 'no_head';
         return pair(
           needsSecond(acct.currency, h.fields.currency),
@@ -2178,7 +2221,7 @@ const ENTITIES: Record<string, EntityRule> = {
         );
       }
       if (now.whose === undefined) return 'missing_field';
-      if ((!was || 'whose' in sent) && !ctx.isMember(now.whose as Bytes))
+      if ((!was || 'whose' in sent) && !ctx.isMember(readers.bytes(now.whose)))
         return 'not_member';
       // The interest is income: in the main currency too, when the account's differs and there is some.
       return pair(
@@ -2200,14 +2243,14 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: true,
     check: (x, _was, _id, ctx) => {
       if (!x) return null;
-      const h = ctx.head(x.head as Bytes);
-      if (!h || h.deleted || !LONG_KINDS.includes(h.fields.kind as string))
+      const h = ctx.head(readers.bytes(x.head));
+      if (!h || h.deleted || !LONG_KINDS.includes(readers.str(h.fields.kind)))
         return 'no_head';
-      const a = ctx.account(x.account as Bytes);
+      const a = ctx.account(readers.bytes(x.account));
       if (!a || a.deleted) return 'no_account';
       if (a.fields.closed === true) return 'account_closed';
       if (!canHold(a.fields, h.fields)) return 'bad_field';
-      return ctx.held(x.head as Bytes, x.account as Bytes)
+      return ctx.held(readers.bytes(x.head), readers.bytes(x.account))
         ? 'already_set'
         : null;
     },
@@ -2226,16 +2269,16 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: true,
     check: (x, was, _id, ctx) => {
       if (!x) return null;
-      const h = ctx.head(x.head as Bytes);
+      const h = ctx.head(readers.bytes(x.head));
       if (!h || h.deleted || h.fields.kind !== HOME_KIND) return 'no_head';
       if (
         (x.heads as Fields[]).reduce(
-          (sum, y) => sum + (y.amount as number),
+          (sum, y) => sum + readers.num(y.amount),
           0
         ) !== x.amount
       )
         return 'bad_field';
-      return !was && ctx.share(x.head as Bytes, x.month as string)
+      return !was && ctx.share(readers.bytes(x.head), readers.str(x.month))
         ? 'already_set'
         : null;
     },
@@ -2278,12 +2321,12 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: true,
     check: (v, was, _id, ctx) => {
       const by = ctx.author;
-      if (!was && v && by && !sameId(v.made_by as Bytes, by))
+      if (!was && v && by && !sameId(readers.bytes(v.made_by), by))
         return 'bad_field';
       if (
         was &&
         by &&
-        !sameId(was.made_by as Bytes, by) &&
+        !sameId(readers.bytes(was.made_by), by) &&
         (was.who === 'me' || !ctx.isEarner(by))
       )
         return 'not_allowed';
@@ -2297,11 +2340,11 @@ const ENTITIES: Record<string, EntityRule> = {
       if (!v) return null;
       if (
         v.path !== SQL_PATH &&
-        ((v.query as string).length > 2000 || v.vars !== undefined)
+        (readers.str(v.query).length > 2000 || v.vars !== undefined)
       )
         return 'bad_field';
-      const roles = (v.roles ?? []) as string[];
-      const members = (v.members ?? []) as Bytes[];
+      const roles = readers.listOf(v.roles ?? [], readers.str);
+      const members = readers.listOf(v.members ?? [], readers.bytes);
       if (
         (v.who === 'roles') !== roles.length > 0 ||
         (v.who === 'members') !== members.length > 0
@@ -2324,7 +2367,7 @@ const ENTITIES: Record<string, EntityRule> = {
     },
     deletable: true,
     check: (x, was, _id, ctx) =>
-      !was && x && ctx.author && !sameId(x.made_by as Bytes, ctx.author)
+      !was && x && ctx.author && !sameId(readers.bytes(x.made_by), ctx.author)
         ? 'bad_field'
         : null,
   },
@@ -2339,7 +2382,7 @@ const ENTITIES: Record<string, EntityRule> = {
     },
     deletable: false,
     check: (x, was, _id, ctx) =>
-      !was && x && ctx.author && !sameId(x.made_by as Bytes, ctx.author)
+      !was && x && ctx.author && !sameId(readers.bytes(x.made_by), ctx.author)
         ? 'bad_field'
         : null,
   },
@@ -2355,17 +2398,17 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: false,
     check: (r, _was, _id, ctx) => {
       if (!r) return null;
-      const a = ctx.account(r.account as Bytes);
+      const a = ctx.account(readers.bytes(r.account));
       if (!a || a.deleted) return 'no_account';
       if (a.fields.closed === true) return 'account_closed';
-      if ((r.date as string) < (a.fields.opened as string))
+      if (readers.str(r.date) < readers.str(a.fields.opened))
         return 'before_start';
-      for (const t of r.ticked as Bytes[]) {
+      for (const t of readers.listOf(r.ticked, readers.bytes)) {
         const e = ctx.entry(t);
         if (
           !e ||
           !effects(e.type, e.fields).some(([x]) =>
-            sameId(x, r.account as Bytes)
+            sameId(x, readers.bytes(r.account))
           )
         )
           return 'bad_tick';
@@ -2433,7 +2476,7 @@ export function contentProblem(
     const back = {...existing.fields, ...payload};
     if (
       entityType === 'head' &&
-      (payload.from as string) <= (existing.fields?.from as string)
+      readers.str(payload.from) <= readers.str(existing.fields?.from)
     )
       return 'bad_field';
     const {choices: _c, reshared: _r, ...made} = back; // answers and later shares were checked when they came

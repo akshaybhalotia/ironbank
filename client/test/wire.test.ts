@@ -3,6 +3,7 @@ import {test} from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 import * as w from '../src/wire.ts';
+import * as readers from '../src/check.ts';
 
 const V = JSON.parse(
   readFileSync(
@@ -17,7 +18,7 @@ function fields(raw: Record<string, unknown>, byteFields: string[]): w.Fields {
   return Object.fromEntries(
     Object.entries(raw).map(([k, v]) => [
       k,
-      byteFields.includes(k) ? fromHex(v as string) : (v as w.Value),
+      byteFields.includes(k) ? fromHex(readers.str(v)) : (v as w.Value),
     ])
   );
 }

@@ -18,6 +18,7 @@ import {
 import {headEntryRow} from './budget.ts';
 import {viewBar, viewList, type Numbers} from '../views.ts';
 import {decimal} from '../../exports.ts';
+import * as readers from '../../check.ts';
 
 const gc = (g?: Json) => `g-${g?.colour ?? 'neutral'}`;
 const short = (ym: string) =>
@@ -64,7 +65,7 @@ function curOf(a: Json): Cur {
   const want = params().get('in');
   if (want === 'main' && a.main)
     return {code: a.main, minor: a.mainMinor, main: true};
-  const code = (a.currencies as string[]).includes(want ?? '')
+  const code = readers.listOf(a.currencies, readers.str).includes(want ?? '')
     ? want!
     : (a.currencies[0] ?? a.main);
   const h = (a.heads as Json[]).find(x => x.currency === code);
@@ -80,7 +81,7 @@ const dec = (n: number | null, c: Json) =>
 // A chart as a picture (11a): its colours written in, since the page's styles don't go with it.
 export function svgOf(el: SVGSVGElement | null): string {
   if (!el) return '';
-  const copy = el.cloneNode(true) as SVGSVGElement;
+  const copy = readers.elementOf(el.cloneNode(true), SVGSVGElement);
   copy.querySelector('.tip')?.remove();
   copy.querySelector('.cross')?.remove();
   const from = [el, ...el.querySelectorAll('*')];
@@ -96,7 +97,9 @@ export function svgOf(el: SVGSVGElement | null): string {
       'font-size',
       'opacity',
     ])
-      (x as SVGElement).style.setProperty(k, st.getPropertyValue(k));
+      readers
+        .elementOf(x, SVGElement)
+        .style.setProperty(k, st.getPropertyValue(k));
   });
   copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   return new XMLSerializer().serializeToString(copy);
@@ -121,24 +124,24 @@ export function rangeChips(app: App, a: Json): TemplateResult {
 
 function controls(app: App, a: Json, c: Cur): TemplateResult {
   const others =
-    (a.currencies as string[]).length > 1 ||
+    readers.listOf(a.currencies, readers.str).length > 1 ||
     (a.main && a.currencies[0] !== a.main);
   return html`${rangeChips(app, a)}
     ${
       others
-        ? html`<div class="chips" role="radiogroup" aria-label="Currency">${(
-            a.currencies as string[]
-          ).map(
-            code => html`<label><input type="radio" name="cur" .checked=${!c.main && c.code === code}
+        ? html`<div class="chips" role="radiogroup" aria-label="Currency">${readers
+            .listOf(a.currencies, readers.str)
+            .map(
+              code => html`<label><input type="radio" name="cur" .checked=${!c.main && c.code === code}
         @change=${() => setParam(app, 'in', code)}><span>${code}</span></label>`
-          )}
+            )}
       ${a.main ? html`<label><input type="radio" name="cur" .checked=${c.main} @change=${() => setParam(app, 'in', 'main')}><span>In ${currencySymbol(a.main)}, added up</span></label>` : nothing}</div>`
         : nothing
     }`;
 }
 
 function rangeSheet(app: App, a: Json): void {
-  const v = {from: a.from as string, to: a.to as string, problem: ''};
+  const v = {from: readers.str(a.from), to: readers.str(a.to), problem: ''};
   const save = () => {
     if (!v.from || !v.to || v.from > v.to) {
       v.problem = 'Pick a first month before the last.';
@@ -152,12 +155,12 @@ function rangeSheet(app: App, a: Json): void {
     <div class="fields"><label class="field"><span>From</span><input type="month" .value=${v.from} @input=${(
       e: Event
     ) => {
-      v.from = (e.target as HTMLInputElement).value;
+      v.from = readers.elementOf(e.target, HTMLInputElement).value;
     }}></label>
       <label class="field"><span>To</span><input type="month" .value=${v.to} @input=${(
         e: Event
       ) => {
-        v.to = (e.target as HTMLInputElement).value;
+        v.to = readers.elementOf(e.target, HTMLInputElement).value;
       }}></label></div>
     ${v.problem ? html`<p class="help bad" role="alert">${v.problem}</p>` : nothing}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" @click=${save}>Show them</button></div>`
@@ -250,25 +253,28 @@ export function wideView(app: App): TemplateResult {
   const groups = (a.groups as Json[])
     .map((g): Json => ({
       ...g,
-      rows: (g.heads as string[])
+      rows: readers
+        .listOf(g.heads, readers.str)
         .map(id => byId.get(id))
         .filter(Boolean) as Json[],
     }))
     .filter(g => g.rows.length);
   const lap = html`<div class="numbers wide lap-b" tabindex="0" role="region" aria-label="Every budget head, month by month"><table>
-    <thead><tr><th scope="col">Budget head</th>${(a.months as string[]).map(m => html`<th scope="col">${short(m)}</th>`)}</tr></thead>
+    <thead><tr><th scope="col">Budget head</th>${readers.listOf(a.months, readers.str).map(m => html`<th scope="col">${short(m)}</th>`)}</tr></thead>
     <tbody>${groups.map(
       g => html`<tr class="g-row"><th scope="rowgroup" colspan=${a.months.length + 1}><i class="dot ${gc(g)}"></i>${g.name}</th></tr>
       ${g.rows.map(
         (h: Json) =>
-          html`<tr><th scope="row">${label(h)}</th>${(a.months as string[]).map(
-            (m, i) =>
-              html`<td>${
-                h.cells[i]
-                  ? html`<button class="cell" aria-label="${h.name}, ${monthWord(m)}" @click=${() => monthSheet(app, h, m)}>${show(h, i)}</button>`
-                  : ''
-              }</td>`
-          )}</tr>`
+          html`<tr><th scope="row">${label(h)}</th>${readers
+            .listOf(a.months, readers.str)
+            .map(
+              (m, i) =>
+                html`<td>${
+                  h.cells[i]
+                    ? html`<button class="cell" aria-label="${h.name}, ${monthWord(m)}" @click=${() => monthSheet(app, h, m)}>${show(h, i)}</button>`
+                    : ''
+                }</td>`
+            )}</tr>`
       )}`
     )}</tbody>
     <tfoot><tr><th scope="row">${fig === 'spent' ? 'Spent' : fig === 'got' ? 'Got' : 'Left'}</th>${t.map((_, i) => html`<td>${any(i) ? money(foot(i), c) : ''}</td>`)}</tr>
@@ -276,15 +282,15 @@ export function wideView(app: App): TemplateResult {
   latest(app);
   // A phone: one month at a time (3b), the last one first.
   const at = Math.min(v.at ?? a.months.length - 1, a.months.length - 1);
-  const phone = html`<div class="ph-b"><div class="chips scroll" role="radiogroup" aria-label="Month">${(
-    a.months as string[]
-  ).map(
-    (m, i) => html`<label><input type="radio" name="month"
+  const phone = html`<div class="ph-b"><div class="chips scroll" role="radiogroup" aria-label="Month">${readers
+    .listOf(a.months, readers.str)
+    .map(
+      (m, i) => html`<label><input type="radio" name="month"
       .checked=${i === at} @change=${() => {
         v.at = i;
         app.requestUpdate();
       }}><span>${short(m)}${m.slice(0, 4) !== a.now.slice(0, 4) ? ` ${m.slice(2, 4)}` : ''}</span></label>`
-  )}</div>
+    )}</div>
     ${groups
       .filter(g => g.rows.some((h: Json) => h.cells[at]))
       .map(
@@ -304,7 +310,7 @@ export function wideView(app: App): TemplateResult {
         columns: [
           'Group',
           'Budget head',
-          ...(a.months as string[]),
+          ...readers.listOf(a.months, readers.str),
           'Currency',
         ],
         rows: [
@@ -312,7 +318,7 @@ export function wideView(app: App): TemplateResult {
             (g.rows as Json[]).map(h => [
               g.name,
               h.name,
-              ...(a.months as string[]).map((_, i) => {
+              ...readers.listOf(a.months, readers.str).map((_, i) => {
                 const x = cellValue(h, i, fig, c);
                 return typeof x === 'number' ? dec(x, c.main ? c : h) : null;
               }),
@@ -391,9 +397,9 @@ export function overUnder(app: App): TemplateResult {
   const byYear = params().get('by') === 'year';
   const span = byYear
     ? yearsOf(a.months).map(y => {
-        const idx = (a.months as string[]).flatMap((m, i) =>
-          m.startsWith(y) ? [i] : []
-        );
+        const idx = readers
+          .listOf(a.months, readers.str)
+          .flatMap((m, i) => (m.startsWith(y) ? [i] : []));
         const sum = (k: keyof Totals) => idx.reduce((s, i) => s + t[i][k], 0);
         return {
           label: y,
@@ -402,7 +408,7 @@ export function overUnder(app: App): TemplateResult {
           under: sum('under'),
         };
       })
-    : (a.months as string[]).map((m, i) => ({
+    : readers.listOf(a.months, readers.str).map((m, i) => ({
         label: monthOf(m),
         got: t[i].monthlyGot,
         spent: t[i].monthlySpent,
@@ -522,7 +528,9 @@ function chart(
   }
   const hover = typeof v.hover === 'number' ? v.hover : null;
   const move = (e: PointerEvent) => {
-    const box = (e.currentTarget as SVGElement).getBoundingClientRect();
+    const box = readers
+      .elementOf(e.currentTarget, SVGElement)
+      .getBoundingClientRect();
     const at = Math.round(
       (((e.clientX - box.left) / box.width) * W - X0) /
         ((X1 - X0) / Math.max(months.length - 1, 1))
@@ -596,10 +604,14 @@ export function trends(app: App): TemplateResult {
   const c = curOf(a);
   const heads = rowsIn(a, c);
   const groups = (a.groups as Json[]).filter(g =>
-    (g.heads as string[]).some(id => heads.some(h => h.id === id))
+    readers
+      .listOf(g.heads, readers.str)
+      .some(id => heads.some(h => h.id === id))
   );
   const g = groups.find(x => x.id === params().get('group')) ?? groups[0];
-  const inG = g ? heads.filter(h => (g.heads as string[]).includes(h.id)) : [];
+  const inG = g
+    ? heads.filter(h => readers.listOf(g.heads, readers.str).includes(h.id))
+    : [];
   const lines = inG.map(h => ({h, l: lineOf([h], a.months.length, c)}));
   const whole = lineOf(inG, a.months.length, c);
   const max = Math.max(
@@ -625,7 +637,7 @@ export function trends(app: App): TemplateResult {
         const all = [
           {name: g ? `All of ${g.name}` : 'All', l: whole, c},
           ...lines.map(({h, l}) => ({
-            name: h.name as string,
+            name: readers.str(h.name),
             l,
             c: c.main ? c : h,
           })),
@@ -635,10 +647,15 @@ export function trends(app: App): TemplateResult {
             'Month',
             ...all.flatMap(x => [`${x.name}, spent`, `${x.name}, got`]),
           ],
-          rows: (a.months as string[]).map((m, i) => [
-            m,
-            ...all.flatMap(x => [dec(x.l.spent[i], x.c), dec(x.l.got[i], x.c)]),
-          ]),
+          rows: readers
+            .listOf(a.months, readers.str)
+            .map((m, i) => [
+              m,
+              ...all.flatMap(x => [
+                dec(x.l.spent[i], x.c),
+                dec(x.l.got[i], x.c),
+              ]),
+            ]),
         };
       },
     })}${empty(a)}
@@ -663,7 +680,9 @@ export function trend(app: App): TemplateResult {
   const rows = h
     ? [h]
     : g
-      ? rowsIn(a, c).filter(x => (g.heads as string[]).includes(x.id))
+      ? rowsIn(a, c).filter(x =>
+          readers.listOf(g.heads, readers.str).includes(x.id)
+        )
       : [];
   const name = h?.name ?? (g ? `All of ${g.name}` : '');
   if (!rows.length)
@@ -675,12 +694,9 @@ export function trend(app: App): TemplateResult {
       name,
       csv: (): Numbers => ({
         columns: ['Month', 'Spent', 'Got', 'Currency'],
-        rows: (a.months as string[]).map((m, i) => [
-          m,
-          dec(l.spent[i], c),
-          dec(l.got[i], c),
-          c.code,
-        ]),
+        rows: readers
+          .listOf(a.months, readers.str)
+          .map((m, i) => [m, dec(l.spent[i], c), dec(l.got[i], c), c.code]),
       }),
       svg: () => svgOf(document.querySelector<SVGSVGElement>('main svg.burn')),
     })}${chart(app, a.months, l, c, name)}${error(app.error)}`;

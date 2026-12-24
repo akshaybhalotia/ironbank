@@ -20,6 +20,7 @@ import {saveFile, saveSheet, savedViews} from '../views.ts';
 import {may} from './entries.ts';
 import type {Editor} from './console.ts';
 import {EXAMPLES, type ConsoleTable} from '../../sqldocs.ts';
+import * as readers from '../../check.ts';
 
 const SHOWN = 2000; // rows on the page, as Metabase (10a); Export CSV has them all
 
@@ -141,7 +142,7 @@ function withSnippetsOr(text: string, snippets: Json[]): string {
   try {
     return withSnippets(
       text,
-      new Map(snippets.map(x => [x.name as string, x.sql as string]))
+      new Map(snippets.map(x => [readers.str(x.name), readers.str(x.sql)]))
     );
   } catch {
     return text;
@@ -160,7 +161,7 @@ async function run(
   try {
     q = prepare(
       sql,
-      new Map(s.snippets.map(x => [x.name as string, x.sql as string])),
+      new Map(s.snippets.map(x => [readers.str(x.name), readers.str(x.sql)])),
       vars,
       values
     );
@@ -196,7 +197,7 @@ async function exportAll(
 ): Promise<void> {
   const q = prepare(
     sql,
-    new Map(S!.snippets.map(x => [x.name as string, x.sql as string])),
+    new Map(S!.snippets.map(x => [readers.str(x.name), readers.str(x.sql)])),
     vars,
     values
   );
@@ -252,17 +253,20 @@ function varBoxes(
     v => html`<label class="field"><span>${v.name}</span>
     <input aria-label=${v.name} type=${v.type === 'date' ? 'date' : v.type === 'number' ? 'number' : 'text'} .value=${kept.values[v.name] ?? v.default ?? ''}
       @input=${(e: Event) => {
-        kept.values[v.name] = (e.target as HTMLInputElement).value;
+        kept.values[v.name] = readers.elementOf(
+          e.target,
+          HTMLInputElement
+        ).value;
       }} @keydown=${(e: KeyboardEvent) => {
         if (e.key === 'Enter')
-          (e.target as HTMLElement).dispatchEvent(
-            new CustomEvent('ib-run', {bubbles: true})
-          );
+          readers
+            .elementOf(e.target, HTMLElement)
+            .dispatchEvent(new CustomEvent('ib-run', {bubbles: true}));
       }}>
     ${
       editable
         ? html`<select aria-label="${v.name}'s type" @change=${(e: Event) => {
-            kept.types[v.name] = (e.target as HTMLSelectElement)
+            kept.types[v.name] = readers.elementOf(e.target, HTMLSelectElement)
               .value as SqlVar['type'];
             app.requestUpdate();
           }}>
@@ -315,8 +319,8 @@ function sidebar(app: App, s: State): TemplateResult {
 
 function snippetSheet(app: App, s: State, x?: Json): void {
   const v = {
-    name: (x?.name as string) ?? '',
-    sql: (x?.sql as string) ?? s.editor?.selected() ?? '',
+    name: readers.opt(readers.str)(x?.name) ?? '',
+    sql: readers.opt(readers.str)(x?.sql) ?? s.editor?.selected() ?? '',
   };
   const save = () =>
     app.run(async () => {
@@ -339,12 +343,12 @@ function snippetSheet(app: App, s: State, x?: Json): void {
     <div class="group"><label class="field"><span>Name</span><input .value=${v.name} @input=${(
       e: Event
     ) => {
-      v.name = (e.target as HTMLInputElement).value;
+      v.name = readers.elementOf(e.target, HTMLInputElement).value;
     }} autofocus></label>
       <label class="field"><span>SQL</span><textarea class="sql-text" rows="5" .value=${v.sql} @input=${(
         e: Event
       ) => {
-        v.sql = (e.target as HTMLTextAreaElement).value;
+        v.sql = readers.elementOf(e.target, HTMLTextAreaElement).value;
       }}></textarea></label></div>
     <p class="help">Everyone here with the console sees and can change it.</p>
     ${error(app.error)}
@@ -479,8 +483,9 @@ function savedQuery(app: App, s: State, x?: Json): TemplateResult {
         v => html`<label class="field"><span>${v.name}</span>
     <input type=${v.type === 'date' ? 'date' : v.type === 'number' ? 'number' : 'text'} .value=${values[v.name]}
       @input=${(e: Event) => {
-        kept.values[`${x.id}:${v.name}`] = values[v.name] = (
-          e.target as HTMLInputElement
+        kept.values[`${x.id}:${v.name}`] = values[v.name] = readers.elementOf(
+          e.target,
+          HTMLInputElement
         ).value;
       }}
       @keydown=${(e: KeyboardEvent) => {

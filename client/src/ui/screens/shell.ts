@@ -26,6 +26,7 @@ import {history} from './history.ts';
 import {repeating, rulePage} from './repeat.ts';
 import {NAME_MAX} from '../../content.ts';
 import {openPalette, paletteKey} from '../palette.ts';
+import * as readers from '../../check.ts';
 
 type Screen = {
   title: string;
@@ -125,7 +126,9 @@ export function onKey(app: App, e: KeyboardEvent): void {
     e.metaKey ||
     e.ctrlKey ||
     e.altKey ||
-    (e.target as Element).closest('input, textarea, select, [contenteditable]')
+    readers
+      .elementOf(e.target, Element)
+      .closest('input, textarea, select, [contenteditable]')
   )
     return;
   const main = mainFor(app).find(([, s]) => s.key === e.key);
@@ -266,7 +269,7 @@ function newHousehold(app: App): void {
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
       const name = String(
-        new FormData(e.target as HTMLFormElement).get('name')
+        new FormData(readers.elementOf(e.target, HTMLFormElement)).get('name')
       ).trim();
       void app.run(async () => {
         if (!name) throw new Error('Give the household a name');

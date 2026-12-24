@@ -18,6 +18,7 @@ import {sticker} from '../stickers.ts';
 import {may, isEarner} from './entries.ts';
 import {pickCurrency} from './books.ts';
 import {historyLink} from './history.ts';
+import * as readers from '../../check.ts';
 
 // "You", or a member's own name, kept once they've left (7a).
 export const personName = (d: Json, id: string): string =>
@@ -92,7 +93,7 @@ export async function debtSheet(app: App, e?: Json): Promise<void> {
   const d = (await call('debts', app.current).catch(() => null)) as Json | null;
   if (!d) return;
   if (e) return editDebt(app, d, e);
-  const members = d.members as string[]; // current members only: a debt can't name someone who's left (7a)
+  const members = readers.listOf(d.members, readers.str); // current members only: a debt can't name someone who's left (7a)
   const v: Json = {
     amount: '',
     currency: app.workspace?.currency ?? 'INR',
@@ -119,7 +120,7 @@ export async function debtSheet(app: App, e?: Json): Promise<void> {
     }));
   };
   const set = (k: string) => (ev: Event) => {
-    v[k] = (ev.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
     app.requestUpdate();
   };
   const save = (ev: SubmitEvent) => {
@@ -181,7 +182,8 @@ export async function debtSheet(app: App, e?: Json): Promise<void> {
         <div class="chips" role="group" aria-label="For">${members.map(
           m => html`<label><input type="checkbox" .checked=${v.for.has(m)}
           @change=${(ev: Event) => {
-            if ((ev.target as HTMLInputElement).checked) v.for.add(m);
+            if (readers.elementOf(ev.target, HTMLInputElement).checked)
+              v.for.add(m);
             else v.for.delete(m);
             app.requestUpdate();
           }}><span>${personName(d, m)}</span></label>`
@@ -203,7 +205,7 @@ export async function debtSheet(app: App, e?: Json): Promise<void> {
           <input class="amt-in" inputmode="decimal" aria-label=${`${personName(d, m)}'s part`} .value=${v.parts[m] ?? ''} @input=${(
             ev: Event
           ) => {
-            v.parts[m] = (ev.target as HTMLInputElement).value;
+            v.parts[m] = readers.elementOf(ev.target, HTMLInputElement).value;
             app.requestUpdate();
           }}
             placeholder=${formatAmount(0, v.currency, minor())}></label>`
@@ -237,7 +239,7 @@ function editDebt(app: App, d: Json, e: Json): void {
   };
   const can = mayChange(app, d, 'debt', e, 'update');
   const set = (k: string) => (ev: Event) => {
-    v[k] = (ev.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
     app.requestUpdate();
   };
   const save = (ev: SubmitEvent) => {
@@ -321,7 +323,7 @@ export async function settleSheet(app: App, d: Json, p: Json): Promise<void> {
     toList(v.from)[0]?.id ??
     '';
   const set = (k: string) => (ev: Event) => {
-    v[k] = (ev.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
     if (k === 'from' && !toList(v.from).some(a => a.id === v.to))
       v.to = toList(v.from)[0]?.id ?? '';
     app.requestUpdate();

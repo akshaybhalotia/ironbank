@@ -2,6 +2,7 @@
 
 import {addPeriod, plan, type Loan, type Unit} from './loan.ts';
 import {LOAN_TYPES} from './limits.ts';
+import * as readers from './check.ts';
 
 export type Weekends = 'keep' | 'before' | 'after';
 export const WEEKENDS: Weekends[] = ['keep', 'before', 'after'];
@@ -148,11 +149,11 @@ export function ruleLoan(
   ) => {fields: Rec; deleted: boolean} | null | undefined
 ): Loan | null {
   if (r.kind !== 'emi') return null;
-  const a = account((r.entry as Rec).loan as Uint8Array);
+  const a = account(readers.bytes((r.entry as Rec).loan));
   if (
     !a ||
     a.deleted ||
-    !LOAN_TYPES.includes(a.fields.type as string) ||
+    !LOAN_TYPES.includes(readers.str(a.fields.type)) ||
     !(a.fields.terms as unknown[] | undefined)?.length
   )
     return null;

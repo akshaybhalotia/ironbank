@@ -2,6 +2,7 @@
 // before the next one starts.
 import {addPeriod} from './loan.ts';
 import {HOME_KIND} from './limits.ts';
+import * as readers from './check.ts';
 
 // Today on this device, as an ISO day.
 export const localDay = (d = new Date()): string =>
@@ -105,7 +106,7 @@ export function dayOf(iso: string, day: Day): {n: number; of: number} {
 export function monthDays(
   w: {month_day?: unknown; days?: unknown; early?: unknown} | undefined
 ): Day {
-  const base = (w?.month_day as number | undefined) ?? 1;
+  const base = readers.opt(readers.num)(w?.month_day) ?? 1;
   const days = (w?.days ?? []) as DaySet[];
   const early = (w?.early ?? []) as {month: string; on: string}[];
   return days.length || early.length ? {base, days, early} : base;
@@ -159,7 +160,7 @@ export const inMain = (
   amount: number,
   amountMain: unknown
 ): number =>
-  currency === main ? amount : ((amountMain as number | undefined) ?? 0);
+  currency === main ? amount : (readers.opt(readers.num)(amountMain) ?? 0);
 // A head's amount in the main currency, at the rate its two amounts give: 0 when it has none.
 export const headInMain = (
   h: {
@@ -172,8 +173,10 @@ export const headInMain = (
 ): number =>
   h.amount_main
     ? Math.round(
-        (n * (h.amount_main as number)) /
-          (((h.kind === 'target' ? h.target : h.amount) as number) || 1)
+        (n * readers.num(h.amount_main)) /
+          (readers.opt(readers.num)(
+            h.kind === 'target' ? h.target : h.amount
+          ) || 1)
       )
     : 0;
 
@@ -184,8 +187,8 @@ export const afterChoice = (
   x: TargetNow,
   c: {target?: unknown; by?: unknown}
 ): TargetNow => ({
-  target: (c.target as number | undefined) ?? x.target,
-  by: (c.by as string | undefined) ?? x.by,
+  target: readers.opt(readers.num)(c.target) ?? x.target,
+  by: readers.opt(readers.str)(c.by) ?? x.by,
 });
 export const targetNow = (h: {
   target?: unknown;
@@ -194,7 +197,7 @@ export const targetNow = (h: {
 }): TargetNow =>
   ((h.choices ?? []) as {target?: unknown; by?: unknown}[]).reduce(
     afterChoice,
-    {target: h.target as number, by: h.by as string}
+    {target: readers.num(h.target), by: readers.str(h.by)}
   );
 
 // The month an entry counts in, for a head whose first month starts `first`: its own, or the first if it's dated before.

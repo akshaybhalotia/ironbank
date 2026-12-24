@@ -6,6 +6,7 @@ import {call, error, type Json, loadOnce, sentence} from '../util.ts';
 import {changeWhy, day, initial, isoDay} from '../words.ts';
 import {may, meHex} from './entries.ts';
 import {RESTORABLE} from '../../content.ts';
+import * as readers from '../../check.ts';
 
 // Each kind's name in a sentence, and where its Back goes.
 const KIND: Record<string, [word: string, back: string, label: string]> = {
@@ -113,7 +114,7 @@ function changeLine(x: Json): string {
 
 // A refusal, in words that say what to do first (the board's "when it can't come back").
 function restoreWhy(e: Json, kind: string): string {
-  const code = e?.code as string | undefined;
+  const code = readers.opt(readers.str)(e?.code);
   if (code === 'account_closed')
     return `Its account is closed. Reopen it in Books, then restore this ${kind}.`;
   if (code === 'no_head')

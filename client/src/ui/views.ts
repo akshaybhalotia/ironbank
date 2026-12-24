@@ -8,6 +8,7 @@ import {localDay} from '../months.ts';
 import {roleLabel} from './words.ts';
 import {NAME_MAX, SQL_PATH} from '../content.ts';
 import {may} from './screens/entries.ts';
+import * as readers from '../check.ts';
 
 const cache = new Map<string, Json[] | null>(); // workspace and generation -> its views; null while loading
 
@@ -47,7 +48,8 @@ const whoWords = (x: Json): string =>
     : x.who === 'all'
       ? 'Everyone here'
       : x.who === 'roles'
-        ? (x.roles as string[])
+        ? readers
+            .listOf(x.roles, readers.str)
             .map((r, i) =>
               roleLabel({
                 preset: ['earner', 'spender', 'viewer'].includes(r),
@@ -55,7 +57,7 @@ const whoWords = (x: Json): string =>
               })
             )
             .join(', ')
-        : `${(x.members as string[]).length} chosen`;
+        : `${readers.listOf(x.members, readers.str).length} chosen`;
 
 // Above a view's page: its name and who sees it, with what you may do; or Save view.
 // What a view can export (9a): its numbers as CSV, and a chart as an SVG picture.
@@ -204,7 +206,7 @@ export async function saveSheet(
     <div class="group"><label class="field"><span>Name</span><input .value=${v.name} @input=${(
       e: Event
     ) => {
-      v.name = (e.target as HTMLInputElement).value;
+      v.name = readers.elementOf(e.target, HTMLInputElement).value;
     }} autofocus></label></div>
     <p class="day">Who sees it</p>
     <div class="seg" role="radiogroup" aria-label="Who sees it">${seg('me', 'Me')}${seg('all', 'Everyone')}${seg('roles', 'Roles')}${others.length ? seg('members', 'Members') : nothing}</div>

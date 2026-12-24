@@ -161,6 +161,7 @@ import {
   workspaceWithModels,
   type Model,
 } from './models.ts';
+import * as readers from './check.ts';
 
 const {sodium} = wire;
 type Bytes = Uint8Array;
@@ -177,11 +178,11 @@ const placeOut = (x: wire.Fields): Place => {
   const kind = (['head', 'group', 'account'] as const).find(k => x[k])!;
   return {
     kind,
-    id: wire.hex(x[kind] as Bytes),
+    id: wire.hex(readers.bytes(x[kind])),
     ...(x.amount !== undefined
-      ? {amount: x.amount as number}
+      ? {amount: readers.num(x.amount)}
       : x.part !== undefined
-        ? {part: x.part as number}
+        ? {part: readers.num(x.part)}
         : {rest: true}),
   };
 };
@@ -995,7 +996,7 @@ export class Engine {
     if (unsent.length && !erase)
       return unsent.map(r => ({
         ...r,
-        workspace_id: wire.hex(r.workspace_id as Bytes),
+        workspace_id: wire.hex(readers.bytes(r.workspace_id)),
       }));
     await this.removePushSubscription().catch(() => {}); // no alerts to a browser nobody is signed in on
     await this.api.post('signout').catch(() => {});
@@ -1022,7 +1023,7 @@ export class Engine {
     const unfinished = this.db
       .selectObjects('select device_id, name, lost from revoking')
       .map(r => ({
-        id: uuid(r.device_id as Bytes),
+        id: uuid(readers.bytes(r.device_id)),
         name: r.name,
         unfinished: r.lost ? 'lost' : 'signed_out',
       }));
@@ -1030,7 +1031,9 @@ export class Engine {
       (d: Json) => !unfinished.some(u => u.id === d.id)
     );
     // Certificates of yours in the logs that the server didn't list: it can't hide one from you (review B.1.2).
-    const shown = new Set([...listed, ...unfinished].map(d => d.id as string));
+    const shown = new Set(
+      [...listed, ...unfinished].map(d => readers.str(d.id))
+    );
     const unlisted = new Map<string, Json>();
     for (const ws of await this.activeWorkspaces()) {
       for (const [hex, c] of ws.state.devices) {
@@ -1228,7 +1231,7 @@ export class Engine {
     ws = new Workspace(
       wire.fromHex(hex),
       db,
-      (row.create_hash as Bytes) ?? null
+      readers.opt(readers.bytes)(row.create_hash) ?? null
     );
     const id = ws.id;
     ws.pending = () =>
@@ -1244,7 +1247,7 @@ export class Engine {
     const rows = this.db.selectObjects(
       "select id from workspaces where status = 'ok'"
     );
-    return Promise.all(rows.map(r => this.open(wire.hex(r.id as Bytes))));
+    return Promise.all(rows.map(r => this.open(wire.hex(readers.bytes(r.id)))));
   }
 
   async listWorkspaces(): Promise<Json[]> {
@@ -1252,7 +1255,7 @@ export class Engine {
     for (const r of this.db.selectObjects(
       'select id, kind, status, reason from workspaces order by rowid'
     )) {
-      const hex = wire.hex(r.id as Bytes);
+      const hex = wire.hex(readers.bytes(r.id));
       const ws = await this.open(hex);
       const member = ws.state.members.get(this.userHex);
       const own = ws.record();
@@ -1261,14 +1264,14 @@ export class Engine {
         kind: r.kind,
         status: r.status,
         reason: r.reason,
-        name: (own?.name as string) ?? null,
-        currency: (own?.currency as string) ?? null, // the main currency, once set
+        name: readers.opt(readers.str)(own?.name) ?? null,
+        currency: readers.opt(readers.str)(own?.currency) ?? null, // the main currency, once set
         role: member?.active ? member.role : null,
         scopes: member?.active ? [...rules.scopes(ws.state, this.userHex)] : [], // what this user may write here
         pending: Number(
           this.db.selectValue(
             'select count(*) from outbox where workspace_id = ?',
-            [r.id as Bytes]
+            [readers.bytes(r.id)]
           )
         ),
         syncFailure: this.failures.get(hex) ?? null,
@@ -1320,7 +1323,7 @@ export class Engine {
     for (const r of this.db.selectObjects(
       'select id, status, saved from workspaces'
     )) {
-      const hex = wire.hex(r.id as Bytes);
+      const hex = wire.hex(readers.bytes(r.id));
       const w = listed.get(hex);
       if (!w) {
         if ((this.addedAt.get(hex) ?? 0) > asOf) continue;
@@ -1333,7 +1336,7 @@ export class Engine {
           this.notify(
             `gone:${hex}:${Date.now()}`,
             'gone',
-            r.id as Bytes,
+            readers.bytes(r.id),
             Date.now()
           ); // leaving drops the row first
         }
@@ -1365,14 +1368,14 @@ export class Engine {
             wire.fromHex(hex),
             w.kind,
             ['earner', 'spender'].includes(w.role) ? 1 : 0,
-            (joining?.create_hash as Bytes) ?? null,
+            readers.opt(readers.bytes)(joining?.create_hash) ?? null,
           ], // a custom role starts unsaved; the first sync saves it if it writes
         });
       }
       if (joining) {
         this.needsProfile.add(hex);
         this.notify(
-          `let-in:${hex}:${wire.hex(joining.invite_id as Bytes)}`,
+          `let-in:${hex}:${wire.hex(readers.bytes(joining.invite_id))}`,
           'let-in',
           wire.fromHex(hex),
           Date.now()
@@ -1536,7 +1539,7 @@ export class Engine {
           : [e.fields.account];
       const owners = new Set<string>();
       for (const a of sides) {
-        const m = ctx.member(a as Bytes);
+        const m = ctx.member(readers.bytes(a));
         if (m && wire.hex(m.owner) !== this.userHex)
           owners.add(wire.hex(m.owner)); // your own: no alert (10c, 23b)
       }
@@ -1581,9 +1584,9 @@ export class Engine {
     if (type === 'model')
       return modelText(
         by,
-        x.reason as string,
+        readers.str(x.reason),
         (x.changed as unknown[]).length,
-        monthName(x.from as string, monthDays(ws.record()))
+        monthName(readers.str(x.from), monthDays(ws.record()))
       );
     const ctx = ws.context();
     const mine = (a: unknown) => {
@@ -1591,17 +1594,23 @@ export class Engine {
       return m && wire.hex(m.owner) === this.userHex ? m : null;
     };
     const money = (n: number, m: {fields: wire.Fields}) =>
-      formatAmount(n, m.fields.currency as string, m.fields.minor as number); // a member account always says its minor (content.ts, SHARED)
+      formatAmount(
+        n,
+        readers.str(m.fields.currency),
+        readers.num(m.fields.minor)
+      ); // a member account always says its minor (content.ts, SHARED)
     const yours = (m: {fields: wire.Fields}) =>
-      `your ${(m.fields.name as string) ?? 'account'}`;
+      `your ${readers.opt(readers.str)(m.fields.name) ?? 'account'}`;
     if (type === 'transfer') {
       const side = mine(x.from) ? 'from' : mine(x.to) ? 'to' : null;
       if (!side) return null;
       const m = mine(x[side])!;
       const n = sideAmount(x, side);
       const other =
-        this.accountName(ws, x[side === 'from' ? 'to' : 'from'] as Bytes) ??
-        undefined;
+        this.accountName(
+          ws,
+          readers.bytes(x[side === 'from' ? 'to' : 'from'])
+        ) ?? undefined;
       return paidFromText({
         by,
         type,
@@ -1615,13 +1624,15 @@ export class Engine {
     const m = mine(x.account);
     if (!m || (type !== 'spend' && type !== 'refund')) return null;
     const head =
-      (ws.entity('head', x.head as Bytes)?.fields.name as string) ?? undefined;
+      readers.opt(readers.str)(
+        ws.entity('head', x.head as Bytes)?.fields.name
+      ) ?? undefined;
     return paidFromText({
       by,
       type,
       action,
       yours: yours(m),
-      amount: money(x.amount as number, m),
+      amount: money(readers.num(x.amount), m),
       head,
     });
   }
@@ -1640,11 +1651,12 @@ export class Engine {
     const paid = wire.hex(x.paid_by) === this.userHex;
     if (!paid && wire.hex(other) !== this.userHex) return null;
     const name = (u: Bytes) =>
-      (ws.entity('profile', u)?.fields.name as string) ?? 'A member'; // kept once they've left (7a)
+      readers.opt(readers.str)(ws.entity('profile', u)?.fields.name) ??
+      'A member'; // kept once they've left (7a)
     const amount = formatAmount(
-      x.amount as number,
-      x.currency as string,
-      x.minor as number
+      readers.num(x.amount),
+      readers.str(x.currency),
+      readers.num(x.minor)
     );
     return debtText({
       by,
@@ -1734,7 +1746,10 @@ export class Engine {
         when,
         ref: wire.hex(x.entity),
       });
-      return {title: (ws.record()?.name as string) ?? 'ironbank', body: r.text};
+      return {
+        title: readers.opt(readers.str)(ws.record()?.name) ?? 'ironbank',
+        body: r.text,
+      };
     }
     if (x.type === 'snapshot') {
       // a snapshot that didn't check out on another member's device (Q4 b)
@@ -1756,7 +1771,7 @@ export class Engine {
       const maker = owner
         ? `${alertName(ws.entity('profile', wire.fromHex(owner))?.fields.name)}'s device`
         : null;
-      const name = (ws.record()?.name as string) ?? 'ironbank';
+      const name = readers.opt(readers.str)(ws.record()?.name) ?? 'ironbank';
       return {
         title: name,
         body: snapshotText(
@@ -1780,7 +1795,10 @@ export class Engine {
     const body =
       (e && this.alertText(ws, x.type, did!, e.fields, by)) ??
       `${by} ${did === 'create' ? 'added' : did === 'delete' ? 'deleted' : did === 'restore' ? 'restored' : did ? 'changed' : 'made a change to'} an entry with one of your accounts. Open ironbank to see which.`;
-    return {title: (ws.record()?.name as string) ?? 'ironbank', body};
+    return {
+      title: readers.opt(readers.str)(ws.record()?.name) ?? 'ironbank',
+      body,
+    };
   }
 
   // A change that didn't count: kept for "needs attention", and told once in the notifications under key, if any.
@@ -1835,19 +1853,19 @@ export class Engine {
     const me = this.userHex;
     for (const {seq, body} of control) {
       if (seq <= after) continue;
-      const signer = wire.hex(body.signer as Bytes);
-      const at = body.time as number;
-      if (body.type === 'join' && wire.hex(body.member as Bytes) !== me) {
-        const member = wire.hex(body.member as Bytes);
+      const signer = wire.hex(readers.bytes(body.signer));
+      const at = readers.num(body.time);
+      if (body.type === 'join' && wire.hex(readers.bytes(body.member)) !== me) {
+        const member = wire.hex(readers.bytes(body.member));
         this.notify(`joined:${ws.hex}:${seq}`, 'joined', ws.id, at, {
           member,
           role:
-            ws.state.invites.get(wire.hex(body.invite_id as Bytes))?.role ??
-            null,
+            ws.state.invites.get(wire.hex(readers.bytes(body.invite_id)))
+              ?.role ?? null,
         });
       } else if (
         body.type === 'role' &&
-        wire.hex(body.member as Bytes) === me &&
+        wire.hex(readers.bytes(body.member)) === me &&
         signer !== me
       ) {
         this.notify(`role:${ws.hex}:${seq}`, 'role', ws.id, at, {
@@ -1855,7 +1873,7 @@ export class Engine {
           by: signer,
         });
       } else if (body.type === 'revoke-device' && signer === me) {
-        const device = wire.hex(body.device_id as Bytes);
+        const device = wire.hex(readers.bytes(body.device_id));
         if (device === wire.hex(this.me().deviceId)) continue;
         const mine = !!this.db.selectValue(
           'select 1 from revoking where device_id = ?',
@@ -1887,13 +1905,15 @@ export class Engine {
     const ids = new Map<string, Set<string>>(); // the people each held workspace's notifications name
     const parsed = [];
     for (const r of rows) {
-      const hex = r.workspace_id ? wire.hex(r.workspace_id as Bytes) : null;
-      const data = JSON.parse(r.data as string) as Json;
+      const hex = r.workspace_id
+        ? wire.hex(readers.bytes(r.workspace_id))
+        : null;
+      const data = JSON.parse(readers.str(r.data)) as Json;
       // Only households this device holds: never a copy of one it asked to join and wasn't let in to.
       const held =
         hex &&
         this.db.selectValue('select 1 from workspaces where id = ?', [
-          r.workspace_id as Bytes,
+          readers.bytes(r.workspace_id),
         ]);
       if (hex && !open.has(hex))
         open.set(hex, held ? await this.open(hex).catch(() => null) : null);
@@ -2018,7 +2038,7 @@ export class Engine {
       "select id from workspaces where status = 'ok'"
     );
     const results = await Promise.allSettled(
-      rows.map(r => this.sync(wire.hex(r.id as Bytes)))
+      rows.map(r => this.sync(wire.hex(readers.bytes(r.id))))
     ); // all at once
     const failed = results.find(r => r.status === 'rejected');
     if (failed) throw (failed as PromiseRejectedResult).reason;
@@ -2206,9 +2226,11 @@ export class Engine {
 
   private workspaceStatus(hex: string): string {
     return (
-      (this.db.selectValue('select status from workspaces where id = ?', [
-        wire.fromHex(hex),
-      ]) as string) ?? 'gone'
+      readers.opt(readers.str)(
+        this.db.selectValue('select status from workspaces where id = ?', [
+          wire.fromHex(hex),
+        ])
+      ) ?? 'gone'
     );
   }
 
@@ -2326,12 +2348,12 @@ export class Engine {
     )) {
       if (
         ws.db.selectValue('select 1 from changes where change_id = ?', [
-          r.change_id as Bytes,
+          readers.bytes(r.change_id),
         ])
       )
         this.db.exec({
           sql: 'delete from outbox where id = ?',
-          bind: [r.id as number],
+          bind: [readers.num(r.id)],
         });
     }
     ws.forgetUnsent();
@@ -2431,7 +2453,7 @@ export class Engine {
     const latest = await this.latestSnapshot(ws);
     if (!latest || latest.seq < snap.SAVES_AT_LEAST) return ws;
     // A viewer's device away since before it replays, so it still hears what happened meanwhile.
-    if (row.notified_seq != null && latest.seq > (row.notified_seq as number))
+    if (row.notified_seq != null && latest.seq > readers.num(row.notified_seq))
       return ws;
     const seen: {maker?: snap.Maker} = {};
     try {
@@ -2510,9 +2532,11 @@ export class Engine {
     progress: (got: number) => void = () => {}
   ): Promise<Bytes> {
     const createHash =
-      (this.db.selectValue('select create_hash from workspaces where id = ?', [
-        ws.id,
-      ]) as Bytes | undefined) ?? null;
+      readers.opt(readers.bytes)(
+        this.db.selectValue('select create_hash from workspaces where id = ?', [
+          ws.id,
+        ])
+      ) ?? null;
     const {control, keys} = await this.controlEntries(ws);
     const {at, now} = snap.controlStates(
       control,
@@ -2652,7 +2676,7 @@ export class Engine {
       "select seq, kind, data from snapshot_notes where workspace_id = ? and kind in ('bad', 'differed') and told = 0",
       [ws.id]
     )) {
-      const d = JSON.parse(r.data as string) as Json;
+      const d = JSON.parse(readers.str(r.data)) as Json;
       const what: wire.AlertWhat = {
         workspace: ws.id,
         type: 'snapshot',
@@ -2670,7 +2694,7 @@ export class Engine {
       ) {
         this.db.exec({
           sql: 'update snapshot_notes set told = 1 where workspace_id = ? and seq = ? and kind = ?',
-          bind: [ws.id, r.seq as number, r.kind as string],
+          bind: [ws.id, readers.num(r.seq), readers.str(r.kind)],
         });
       }
     }
@@ -2765,7 +2789,7 @@ export class Engine {
         'select saved, started_from, started_made_at, started_device from workspaces where id = ?',
         [ws.id]
       )!;
-      const from = row.started_from as number | null;
+      const from = readers.nullable(readers.num)(row.started_from);
       if (theirsDiffer)
         this.snapshotNote(ws, 'differed', latest!, seen.maker ?? null, {
           replaced: true,
@@ -2774,12 +2798,17 @@ export class Engine {
       if (mineDiffers) {
         // Blamed on the snapshot this copy started from, if any; with none, there's no one to tell.
         if (from && !(theirsDiffer && from === latest!.seq)) {
-          const device = (row.started_device as string) ?? '00'.repeat(16);
+          const device =
+            readers.opt(readers.str)(row.started_device) ?? '00'.repeat(16);
           const d = ws.state.devices.get(device);
           this.snapshotNote(
             ws,
             'differed',
-            {seq: from, made_at: (row.started_made_at as number) ?? undefined},
+            {
+              seq: from,
+              made_at:
+                readers.opt(readers.num)(row.started_made_at) ?? undefined,
+            },
             d ? {userId: d.userId, name: d.name} : null,
             {mine: true},
             device
@@ -2837,9 +2866,11 @@ export class Engine {
     onto?: Workspace
   ): Promise<Workspace | null> {
     const createHash =
-      (this.db.selectValue('select create_hash from workspaces where id = ?', [
-        ws.id,
-      ]) as Bytes | undefined) ?? null;
+      readers.opt(readers.bytes)(
+        this.db.selectValue('select create_hash from workspaces where id = ?', [
+          ws.id,
+        ])
+      ) ?? null;
     const copy = onto ?? new Workspace(ws.id, db, createHash);
     const me = this.me();
     while (copy.appliedSeq < until()) {
@@ -2941,7 +2972,7 @@ export class Engine {
       [ws.id]
     );
     if (!r) return null;
-    const d = JSON.parse(r.data as string) as Json;
+    const d = JSON.parse(readers.str(r.data)) as Json;
     return {
       seq: r.seq,
       madeAt: d.madeAt ?? null,
@@ -2966,7 +2997,7 @@ export class Engine {
     );
     return (
       r?.snapshot_at == null ||
-      Date.now() - (r.snapshot_at as number) >= snap.EVERY_MS ||
+      Date.now() - readers.num(r.snapshot_at) >= snap.EVERY_MS ||
       r.snapshot_epoch !== ws.state.epoch
     );
   }
@@ -3159,7 +3190,7 @@ export class Engine {
         moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
     const emis = live.filter(e => e.type === 'emi').map(e => e.fields);
     return ws.entities('account').map(({id, fields: a}) => {
-      const side: Side = owes(a.type as string, a.owed === true)
+      const side: Side = owes(readers.str(a.type), a.owed === true)
         ? 'owed'
         : 'held';
       const closedAt =
@@ -3167,24 +3198,30 @@ export class Engine {
           ? (ws.fieldChange('account', id, 'closed')?.at ?? null)
           : null;
       const k = wire.hex(id);
-      const r = this.reconciled(ws, id, a.opening as number, live, reconciles);
+      const r = this.reconciled(
+        ws,
+        id,
+        readers.num(a.opening),
+        live,
+        reconciles
+      );
       return {
         id: k,
         ...a,
         closed: a.closed === true,
         closedAt,
         side,
-        balance: (a.opening as number) + (moved.get(k) ?? 0),
+        balance: readers.num(a.opening) + (moved.get(k) ?? 0),
         hasEntries: moved.has(k),
         balancedOn: r.balancedOn,
         balancedSeq: r.balancedSeq,
         changedSince: r.changedSince,
         corrections: r.corrections,
-        ...(LOAN_TYPES.includes(a.type as string)
+        ...(LOAN_TYPES.includes(readers.str(a.type))
           ? {
               emiDues: emis
-                .filter(e => wire.equal(e.loan as Bytes, id) && e.due)
-                .map(e => e.due as string),
+                .filter(e => wire.equal(readers.bytes(e.loan), id) && e.due)
+                .map(e => readers.str(e.due)),
             }
           : {}),
         ...(a.type === 'card' && a.statement_day !== undefined
@@ -3206,12 +3243,12 @@ export class Engine {
   ): Json {
     const days = a as unknown as CardDays;
     const latest = statementOn(days, today);
-    if (latest < (a.opened as string))
+    if (latest < readers.str(a.opened))
       return {
         next: statementsBetween(
           days,
-          a.opened as string,
-          statementAfter(days, a.opened as string)
+          readers.str(a.opened),
+          statementAfter(days, readers.str(a.opened))
         )[0],
       };
     const on = live.flatMap(e =>
@@ -3223,9 +3260,9 @@ export class Engine {
       Math.max(
         0,
         -(
-          (a.opening as number) +
+          readers.num(a.opening) +
           on
-            .filter(x => (x.e.fields.date as string) <= day)
+            .filter(x => readers.str(x.e.fields.date) <= day)
             .reduce((s, x) => s + x.n, 0)
         )
       );
@@ -3238,11 +3275,11 @@ export class Engine {
         x =>
           x.e.type === 'transfer' &&
           x.n > 0 &&
-          (x.e.fields.date as string) > latest
+          readers.str(x.e.fields.date) > latest
       )
       .reduce((s, x) => s + x.n, 0);
     const owed = owedAt(latest);
-    const earlier = statementsBetween(days, a.opened as string, latest)
+    const earlier = statementsBetween(days, readers.str(a.opened), latest)
       .reverse()
       .slice(1, 12)
       .map(day => ({
@@ -3294,10 +3331,12 @@ export class Engine {
     reconciles = ws.entities('reconcile')
   ) {
     const mine = reconciles.filter(r =>
-      wire.equal(r.fields.account as Bytes, account)
+      wire.equal(readers.bytes(r.fields.account), account)
     );
     const ticked = new Set(
-      mine.flatMap(r => (r.fields.ticked as Bytes[]).map(x => wire.hex(x)))
+      mine.flatMap(r =>
+        readers.listOf(r.fields.ticked, readers.bytes).map(x => wire.hex(x))
+      )
     );
     const on = live.flatMap(e =>
       effects(e.type, e.fields)
@@ -3319,7 +3358,7 @@ export class Engine {
         on.some(
           x =>
             !ticked.has(wire.hex(x.e.id)) &&
-            (x.e.fields.date as string) < (last.fields.date as string) &&
+            readers.str(x.e.fields.date) < readers.str(last.fields.date) &&
             (ws.creator(x.e.type, x.e.id)?.seq ?? 0) > lastSeq
         );
     }
@@ -3328,14 +3367,14 @@ export class Engine {
       .map(x => ({
         id: wire.hex(x.e.id),
         amount: x.n,
-        date: x.e.fields.date as string,
-        note: (x.e.fields.note as string) ?? '',
+        date: readers.str(x.e.fields.date),
+        note: readers.opt(readers.str)(x.e.fields.note) ?? '',
       }));
     return {
       base,
       ticked,
       on,
-      balancedOn: (last?.fields.date as string) ?? null,
+      balancedOn: readers.opt(readers.str)(last?.fields.date) ?? null,
       balancedSeq: lastSeq,
       changedSince,
       corrections,
@@ -3352,7 +3391,7 @@ export class Engine {
     const r = this.reconciled(
       ws,
       id,
-      a.fields.opening as number,
+      readers.num(a.fields.opening),
       ws.liveEntries()
     );
     const entries = r.on
@@ -3380,7 +3419,7 @@ export class Engine {
       first: !r.balancedOn,
       entries,
       corrections: r.corrections,
-      draft: draft ? JSON.parse(draft as string) : null,
+      draft: draft ? JSON.parse(readers.str(draft)) : null,
       changed,
       changedTotal: changed
         .filter(c => c.change !== 'added')
@@ -3427,7 +3466,7 @@ export class Engine {
         r.ticked.has(wire.hex(x.e.id)) ||
         !made ||
         made.seq <= seq ||
-        (x.e.fields.date as string) >= (r.balancedOn as string)
+        readers.str(x.e.fields.date) >= (r.balancedOn as string)
       )
         continue;
       out.push({
@@ -3441,8 +3480,10 @@ export class Engine {
       });
     }
     const opening = (s: number) =>
-      ws.fieldsAt('account', account, s).fields.opening as number;
-    const nowOpening = ws.entity('account', account)!.fields.opening as number;
+      readers.num(ws.fieldsAt('account', account, s).fields.opening);
+    const nowOpening = readers.num(
+      ws.entity('account', account)!.fields.opening
+    );
     if (opening(seq) !== nowOpening) {
       const c = ws.fieldChange('account', account, 'opening'); // set after seq: it differs from then
       out.push({
@@ -3486,7 +3527,7 @@ export class Engine {
     const now = this.reconciled(
       ws,
       id,
-      a.fields.opening as number,
+      readers.num(a.fields.opening),
       ws.liveEntries()
     );
     const open = new Map(
@@ -3516,7 +3557,7 @@ export class Engine {
     const id = f.newId();
     await this.write(hex, 'account', id, 'create', {
       ...a,
-      minor: minorUnits(a.currency as string),
+      minor: minorUnits(readers.str(a.currency)),
     });
     return wire.hex(id);
   }
@@ -3560,23 +3601,25 @@ export class Engine {
   // and starting day; the owner's devices copy each transfer with it into their personal books.
 
   private personalHex(): string | null {
-    const id = this.db.selectValue(
-      "select id from workspaces where kind = 'personal' and status = 'ok'"
-    ) as Bytes | undefined;
+    const id = readers.opt(readers.bytes)(
+      this.db.selectValue(
+        "select id from workspaces where kind = 'personal' and status = 'ok'"
+      )
+    );
     return id ? wire.hex(id) : null;
   }
 
   // How a household names a member's account: "Partner's Savings", or "Your Savings".
   private memberLabel(ws: Workspace, owner: Bytes, name: string): string {
     if (wire.hex(owner) === this.userHex) return `Your ${name}`;
-    return `${(ws.entity('profile', owner)?.fields.name as string) ?? 'A member'}'s ${name}`;
+    return `${readers.opt(readers.str)(ws.entity('profile', owner)?.fields.name) ?? 'A member'}'s ${name}`;
   }
 
   private accountName(ws: Workspace, id: Bytes): string | null {
-    const own = ws.entity('account', id)?.fields.name as string | undefined;
+    const own = readers.opt(readers.str)(ws.entity('account', id)?.fields.name);
     if (own !== undefined) return own;
     const m = ws.context().member(id);
-    return m ? this.memberLabel(ws, m.owner, m.fields.name as string) : null;
+    return m ? this.memberLabel(ws, m.owner, readers.str(m.fields.name)) : null;
   }
 
   // The members' accounts a household can use, oldest first. No balance: the household can't see one.
@@ -3587,21 +3630,21 @@ export class Engine {
       ((p.fields.accounts ?? []) as wire.Fields[]).map(x => {
         const owner = wire.hex(p.id);
         return {
-          id: wire.hex(x.id as Bytes),
+          id: wire.hex(readers.bytes(x.id)),
           name: x.name,
-          label: this.memberLabel(ws, p.id, x.name as string),
+          label: this.memberLabel(ws, p.id, readers.str(x.name)),
           currency: x.currency,
           minor: x.minor,
           opened: x.opened,
           owner,
-          ownerName: (p.fields.name as string) ?? null,
+          ownerName: readers.opt(readers.str)(p.fields.name) ?? null,
           mine: owner === this.userHex,
           member: true,
           stopped: x.stopped === true,
           closed: memberAccountClosed(x, rules.isMember(ws.state, owner)),
           hasEntries: live.some(e =>
             effects(e.type, e.fields).some(([a]) =>
-              wire.equal(a, x.id as Bytes)
+              wire.equal(a, readers.bytes(x.id))
             )
           ),
         };
@@ -3617,15 +3660,15 @@ export class Engine {
     for (const r of this.db.selectObjects(
       "select id from workspaces where kind = 'household' and status = 'ok' order by rowid"
     )) {
-      const hex = wire.hex(r.id as Bytes);
+      const hex = wire.hex(readers.bytes(r.id));
       const ws = await this.open(hex);
       if (!rules.isMember(ws.state, this.userHex)) continue;
       const x = ws
         .profileAccounts(this.account!.user_id)
-        .find(y => wire.equal(y.id as Bytes, id));
+        .find(y => wire.equal(readers.bytes(y.id), id));
       out.push({
         id: hex,
-        name: (ws.record()?.name as string) ?? null,
+        name: readers.opt(readers.str)(ws.record()?.name) ?? null,
         listed: !!x,
         uses: !!x && x.stopped !== true,
         waiting: this.failures.has(hex),
@@ -3668,7 +3711,7 @@ export class Engine {
     const id = wire.fromHex(accountId);
     const profile = home.entity('profile', me);
     const items = home.profileAccounts(me).slice();
-    const at = items.findIndex(x => wire.equal(x.id as Bytes, id));
+    const at = items.findIndex(x => wire.equal(readers.bytes(x.id), id));
     if (
       at >= 0 &&
       Object.entries(changes).every(([k, v]) => items[at][k] === v)
@@ -3702,14 +3745,15 @@ export class Engine {
   private async copyEntries(home: Workspace): Promise<void> {
     const mine = home
       .profileAccounts(this.account!.user_id)
-      .map(x => x.id as Bytes);
+      .map(x => readers.bytes(x.id));
     const personal = this.personalHex();
     if (!mine.length || !personal) return;
     const ps = await this.open(personal);
     const at = `${home.appliedSeq}:${ps.appliedSeq}`; // the copies follow from these two logs alone
     if (this.copied.get(home.hex) === at) return;
     const umk = this.account!.umk!;
-    const where = (home.record()?.name as string) ?? 'A household';
+    const where =
+      readers.opt(readers.str)(home.record()?.name) ?? 'A household';
     // Your Home head by what it is, not an id from your keys, which "Report lost" changes (as in copyShares, review A.6).
     const pctx = ps.context();
     const homeHead = (currency: string) => pctx.homeHead(home.id, currency);
@@ -3725,8 +3769,8 @@ export class Engine {
     const currencyOf = once(a => this.accountCurrency(home, a));
     const nameOf = once(a => this.accountName(home, a));
     const headOf = once(h => home.entity('head', h)?.fields);
-    const nameBy = once(
-      u => home.entity('profile', u)?.fields.name as string | undefined
+    const nameBy = once(u =>
+      readers.opt(readers.str)(home.entity('profile', u)?.fields.name)
     );
     const creators = new Map(
       MEMBER_ACCOUNT_TYPES.map(t => [t, home.creators(t)])
@@ -3755,26 +3799,29 @@ export class Engine {
         let head = currency ? homeHead(currency) : null;
         let there = 0; // the household's side, in its own currency, when your Home head is in that one
         if (e.type === 'transfer') {
-          const other = (
+          const other = readers.bytes(
             wire.equal(a, e.fields.from as Bytes) ? e.fields.to : e.fields.from
-          ) as Bytes;
+          );
           fields.other = nameOf(other) ?? 'An account';
           const otherCurrency = currencyOf(other);
           if (!head && otherCurrency)
             [head, there] = [
               homeHead(otherCurrency),
-              wire.equal(other, e.fields.to as Bytes)
-                ? (e.fields.amount_to as number) || (e.fields.amount as number)
-                : (e.fields.amount as number),
+              wire.equal(other, readers.bytes(e.fields.to))
+                ? readers.opt(readers.num)(e.fields.amount_to) ||
+                  readers.num(e.fields.amount)
+                : readers.num(e.fields.amount),
             ];
         } else {
-          const h = e.fields.head ? headOf(e.fields.head as Bytes) : undefined; // an import's may have none
+          const h = e.fields.head
+            ? headOf(readers.bytes(e.fields.head))
+            : undefined; // an import's may have none
           fields.other = fields.spent_on =
-            (h?.name as string) ?? 'A budget head';
+            readers.opt(readers.str)(h?.name) ?? 'A budget head';
           if (!head && h)
             [head, there] = [
-              homeHead(h.currency as string),
-              (e.fields.amount_head as number) || 0,
+              homeHead(readers.str(h.currency)),
+              readers.opt(readers.num)(e.fields.amount_head) || 0,
             ];
         }
         if (head) fields.head = head;
@@ -3812,15 +3859,15 @@ export class Engine {
           "select entity_id from outbox where workspace_id = ? and entity_type = 'moved'",
           [ps.id]
         )
-        .map(r => wire.hex(r.entity_id as Bytes))
+        .map(r => wire.hex(readers.bytes(r.entity_id)))
     );
     for (const c of ps.entities('moved')) {
       if (
-        !wire.equal(c.fields.household as Bytes, home.id) ||
+        !wire.equal(readers.bytes(c.fields.household), home.id) ||
         unsent.has(wire.hex(c.id))
       )
         continue;
-      const k = `${wire.hex(c.fields.entry as Bytes)}:${wire.hex(c.fields.account as Bytes)}`;
+      const k = `${wire.hex(readers.bytes(c.fields.entry))}:${wire.hex(readers.bytes(c.fields.account))}`;
       const w = want.get(k);
       want.delete(k);
       if (!w) {
@@ -3874,17 +3921,18 @@ export class Engine {
       const amount = sideAmount(x, k);
       const other = k === 'from' ? x.to : k === 'to' ? x.from : null;
       return {
-        id: wire.hex(x[k] as Bytes),
+        id: wire.hex(readers.bytes(x[k])),
         side: k,
         name: m.fields.name,
         currency: m.fields.currency,
         minor: m.fields.minor,
         amount,
         head: x.head
-          ? ((ws.entity('head', x.head as Bytes)?.fields.name as string) ??
-            null)
+          ? (readers.opt(readers.str)(
+              ws.entity('head', x.head as Bytes)?.fields.name
+            ) ?? null)
           : null,
-        other: other ? this.accountName(ws, other as Bytes) : null,
+        other: other ? this.accountName(ws, readers.bytes(other)) : null,
       };
     }
     return null;
@@ -3898,16 +3946,16 @@ export class Engine {
       // every live account's and member account's currency, once per change to them (review C.4.3)
       const map = new Map<string, string>();
       for (const a of ws.entities('account'))
-        map.set(wire.hex(a.id), a.fields.currency as string);
+        map.set(wire.hex(a.id), readers.str(a.fields.currency));
       for (const p of ws.entities('profile'))
         for (const x of (p.fields.accounts ?? []) as wire.Fields[])
-          if (!map.has(wire.hex(x.id as Bytes)))
-            map.set(wire.hex(x.id as Bytes), x.currency as string);
+          if (!map.has(wire.hex(readers.bytes(x.id))))
+            map.set(wire.hex(readers.bytes(x.id)), readers.str(x.currency));
       this.currencyMemo.set(ws, (c = {key, map}));
     }
     return (
       c.map.get(wire.hex(id)) ??
-      (ws.entity('account', id)?.fields.currency as string) ??
+      readers.opt(readers.str)(ws.entity('account', id)?.fields.currency) ??
       null
     ); // a deleted one: looked up
   }
@@ -3915,11 +3963,11 @@ export class Engine {
   // Each head's first day, from the kept list; a deleted head's looked up (review C.4.3).
   private headFrom(ws: Workspace): (hid: string) => string {
     const froms = new Map(
-      ws.entities('head').map(h => [wire.hex(h.id), h.fields.from as string])
+      ws.entities('head').map(h => [wire.hex(h.id), readers.str(h.fields.from)])
     );
     return hid =>
       froms.get(hid) ??
-      (ws.entity('head', wire.fromHex(hid))?.fields.from as string);
+      readers.str(ws.entity('head', wire.fromHex(hid))?.fields.from);
   }
 
   // The seq of the change from which a household entry has named this account, replaying its changes.
@@ -3950,15 +3998,15 @@ export class Engine {
     const models = this.modelsIn(home);
     const w = this.wsFields(home, models);
     const day = monthDays(w);
-    const main = (w.currency as string) ?? null;
+    const main = readers.opt(readers.str)(w.currency) ?? null;
     const all = this.allMonths(home, today, false, models);
     const members = [...home.state.members]
       .filter(([, m]) => m.active)
       .map(([u]) => u);
     const parts = (x: unknown) =>
       ((x ?? []) as wire.Fields[]).map(p => ({
-        member: wire.hex(p.member as Bytes),
-        part: p.part as number,
+        member: wire.hex(readers.bytes(p.member)),
+        part: readers.num(p.part),
       }));
     const heads = this.modelHeads(home, models)
       .filter(h => h.fields.kind !== HOME_KIND)
@@ -3967,11 +4015,11 @@ export class Engine {
           .get(wire.hex(id))!
           .months.filter(m => m.state !== 'ahead');
         return {
-          name: h.name as string,
-          currency: h.currency as string,
+          name: readers.str(h.name),
+          currency: readers.str(h.currency),
           shares: parts(h.shares),
           reshared: ((h.reshared ?? []) as wire.Fields[]).map(r => ({
-            from: r.from as string,
+            from: readers.str(r.from),
             shares: parts(r.shares),
           })),
           months: months.map(m => ({start: m.start, given: m.given})),
@@ -3979,7 +4027,7 @@ export class Engine {
         };
       });
     const ratio = ((w.ratio ?? []) as wire.Fields[]).map(r => ({
-      from: r.from as string,
+      from: readers.str(r.from),
       shares: parts(r.shares),
     }));
     return {
@@ -4002,7 +4050,7 @@ export class Engine {
     if (this.shared.get(home.hex) === at) return;
     const umk = this.account!.umk!;
     const all = this.homeShares(home, today);
-    const myMain = ps.record()?.currency as string | undefined;
+    const myMain = readers.opt(readers.str)(ps.record()?.currency);
     const mine = all.shares.flatMap(m => {
       const s = m.byMember.get(this.userHex);
       // In your main currency too, at Home's rate, when Home's main currency is yours (8b, 19b).
@@ -4027,7 +4075,7 @@ export class Engine {
         .selectObjects('select entity_id from outbox where workspace_id = ?', [
           ps.id,
         ])
-        .map(r => wire.hex(r.entity_id as Bytes))
+        .map(r => wire.hex(readers.bytes(r.entity_id)))
     );
     const known = (type: string, id: Bytes) =>
       unsent.has(wire.hex(id)) || ps.existing(type, id).exists;
@@ -4046,7 +4094,8 @@ export class Engine {
         failed = true; // tried again on the next sync
       }
     };
-    const where = (home.record()?.name as string) ?? 'A household';
+    const where =
+      readers.opt(readers.str)(home.record()?.name) ?? 'A household';
     // Found by what they are, not by the ids they were made with: "Report lost" (D7) changes the key those come from (review
     // A.6). A derived id names a new one, so each device writes it once; one already used (deleted since) gets a random id.
     const fresh = (type: string, label: string, scope = home.id) => {
@@ -4060,7 +4109,7 @@ export class Engine {
       .entities('head')
       .filter(h => h.fields.kind === HOME_KIND);
     let group = (homeHeads
-      .map(h => h.fields.group as Bytes)
+      .map(h => readers.bytes(h.fields.group))
       .find(g => live('group', g)) ?? null) as Bytes | null;
     const heads = new Map<string, Bytes>();
     for (const currency of new Set(mine.map(x => x.currency))) {
@@ -4112,17 +4161,17 @@ export class Engine {
         .filter(
           h =>
             h.fields.kind === HOME_KIND &&
-            wire.equal(h.fields.household as Bytes, home.id)
+            wire.equal(readers.bytes(h.fields.household), home.id)
         )
         .map(h => wire.hex(h.id))
     );
     for (const c of ps.entities('share')) {
       if (
-        !ours.has(wire.hex(c.fields.head as Bytes)) ||
+        !ours.has(wire.hex(readers.bytes(c.fields.head))) ||
         unsent.has(wire.hex(c.id))
       )
         continue;
-      const k = key(c.fields.head as Bytes, c.fields.month as string);
+      const k = key(readers.bytes(c.fields.head), readers.str(c.fields.month));
       const w = want.get(k);
       want.delete(k);
       if (!w) await put('share', c.id, 'delete', {});
@@ -4145,8 +4194,8 @@ export class Engine {
           [ps.id]
         )
         .map(r => {
-          const p = wire.decode(r.payload as Bytes);
-          return p.head ? key(p.head as Bytes, p.month as string) : '';
+          const p = wire.decode(readers.bytes(r.payload));
+          return p.head ? key(readers.bytes(p.head), readers.str(p.month)) : '';
         })
     );
     const currencyOf = new Map([...heads].map(([c, h]) => [wire.hex(h), c]));
@@ -4264,7 +4313,7 @@ export class Engine {
     const ws = await this.ws(hex);
     const id = f.newId();
     const start =
-      r.kind === 'emi' ? (r.first.due as string) : (r.first.date as string);
+      r.kind === 'emi' ? readers.str(r.first.due) : readers.str(r.first.date);
     const rule: wire.Fields = {
       kind: r.kind,
       entry: this.withMain(ws, r.kind, idsIn(r.entry)),
@@ -4314,14 +4363,14 @@ export class Engine {
     const old = ws.entity('rule', wire.fromHex(id))?.fields;
     if (!old) throw new Refused('that rule is gone', 'no_rule');
     const nid = f.newId();
-    const unit = c.unit ?? (old.unit as string | undefined);
+    const unit = c.unit ?? readers.opt(readers.str)(old.unit);
     const lastDay =
       (c.last_day ?? old.last_day === true) && monthEnd(from) === from; // only from a month's end (review A.23)
     const rule: wire.Fields = {
       kind: old.kind,
       entry: this.withMain(
         ws,
-        old.kind as string,
+        readers.str(old.kind),
         c.entry ? idsIn(c.entry) : (old.entry as wire.Fields)
       ), // review A.12
       start: from,
@@ -4339,7 +4388,7 @@ export class Engine {
               : {}),
           }),
     };
-    if (!old.ends || (old.ends as string) > from)
+    if (!old.ends || readers.str(old.ends) > from)
       this.toOutbox(ws, 'rule', wire.fromHex(id), 'update', {ends: from});
     this.toOutbox(ws, 'rule', nid, 'create', rule);
     await this.sync(hex).catch(e => {
@@ -4368,21 +4417,22 @@ export class Engine {
           : {
               fields: this.withMain(
                 ws,
-                r.kind as string,
+                readers.str(r.kind),
                 change.fields,
                 r.entry as wire.Fields
               ),
             }),
       }); // review A.12
-    once.sort((a, b) => (a.due as string).localeCompare(b.due as string));
+    once.sort((a, b) => readers.str(a.due).localeCompare(readers.str(b.due)));
     await this.write(hex, 'rule', wire.fromHex(id), 'update', {once});
   }
 
   // Stopped from a day on: nothing on or after it posts; entries already made stay.
   async stopRule(hex: string, id: string, from = localDay()): Promise<void> {
     this.needOnline();
-    const start = (await this.open(hex)).entity('rule', wire.fromHex(id))
-      ?.fields.start as string | undefined;
+    const start = readers.opt(readers.str)(
+      (await this.open(hex)).entity('rule', wire.fromHex(id))?.fields.start
+    );
     await this.write(hex, 'rule', wire.fromHex(id), 'update', {
       ends: start && start > from ? start : from,
     }); // one not started yet: none at all
@@ -4401,17 +4451,17 @@ export class Engine {
   ): Promise<void> {
     const ws = await this.open(hex);
     const d = ws.entity('due', wire.fromHex(dueId))?.fields;
-    const r = d && ws.entity('rule', d.rule as Bytes)?.fields;
+    const r = d && ws.entity('rule', readers.bytes(d.rule))?.fields;
     if (!d || !r) throw new Refused("that's gone", 'no_rule');
-    const due = d.rule_due as string;
+    const due = readers.str(d.rule_due);
     const extra: wire.Fields = r.kind === 'emi' ? {due} : {};
     await this.write(
       hex,
-      entryType(r.kind as string),
-      f.occurrenceId(d.rule as Bytes, due, 'entry'),
+      entryType(readers.str(r.kind)),
+      f.occurrenceId(readers.bytes(d.rule), due, 'entry'),
       'create',
       {
-        ...this.withMain(ws, r.kind as string, idsIn(fields)),
+        ...this.withMain(ws, readers.str(r.kind), idsIn(fields)),
         ...extra,
         rule: d.rule,
         rule_due: due,
@@ -4449,17 +4499,20 @@ export class Engine {
   }[] {
     const loan = this.ruleLoan(ws, r);
     if (r.kind === 'emi' && !loan) return [];
-    const type = entryType(r.kind as string);
+    const type = entryType(readers.str(r.kind));
     return dates(r as never, from, to, loan).map(due => {
       const eid = f.occurrenceId(id, due, 'entry');
       const once = onceFor(r, due);
       const day =
-        ((once?.fields as wire.Fields | undefined)?.date as string) ??
-        shift(due, r.weekends as never);
+        readers.opt(readers.str)(
+          (once?.fields as wire.Fields | undefined)?.date
+        ) ?? shift(due, r.weekends as never);
       if (
         ws.existing(type, eid).exists ||
         (loan &&
-          ws.context().emiFor((r.entry as wire.Fields).loan as Bytes, due))
+          ws
+            .context()
+            .emiFor(readers.bytes((r.entry as wire.Fields).loan), due))
       )
         return {due, day, state: 'made' as const, entry: wire.hex(eid)};
       if (once?.skip) return {due, day, state: 'skipped' as const, entry: null};
@@ -4532,22 +4585,22 @@ export class Engine {
         !rules.may(
           ws.state,
           this.userHex,
-          entryType(r.kind as string),
+          entryType(readers.str(r.kind)),
           'create'
         )
       )
         continue;
       const lastSeq = ws.applied('rule', id).at(-1)?.seq ?? 0;
-      const from = (r.start as string) > back ? (r.start as string) : back;
+      const from = readers.str(r.start) > back ? readers.str(r.start) : back;
       for (const d of this.ruleDates(ws, id, r, from, horizon)) {
         if (d.state !== 'next') continue;
         const ask = r.ask === true;
-        const type = ask ? 'due' : entryType(r.kind as string);
+        const type = ask ? 'due' : entryType(readers.str(r.kind));
         const eid = f.occurrenceId(id, d.due, ask ? 'due' : 'entry');
         const fields: wire.Fields = ask
           ? {rule: id, rule_due: d.due}
           : {...this.ruleEntry(r, d.due), rule: id, rule_due: d.due};
-        const at = releaseAt(d.day, r.tz as string);
+        const at = releaseAt(d.day, readers.str(r.tz));
         // A copy still listed 2 hours past its release won't be released: it's withdrawn, and written here (review A.18).
         const good = (byEntity.get(wire.hex(eid)) ?? []).find(
           q => q.seen >= lastSeq && q.release >= now - 2 * 3_600_000
@@ -4661,7 +4714,7 @@ export class Engine {
     const ctx = ws.context();
     const owners = new Set<string>();
     for (const a of type === 'transfer' ? [x.from, x.to] : [x.account]) {
-      const m = ctx.member(a as Bytes);
+      const m = ctx.member(readers.bytes(a));
       if (m && wire.hex(m.owner) !== this.userHex)
         owners.add(wire.hex(m.owner));
     }
@@ -4675,7 +4728,7 @@ export class Engine {
     const followed = new Set(
       all
         .filter(r => r.fields.follows)
-        .map(r => wire.hex(r.fields.follows as Bytes))
+        .map(r => wire.hex(readers.bytes(r.fields.follows)))
     );
     const list = all
       .filter(r => !followed.has(wire.hex(r.id)))
@@ -4706,11 +4759,12 @@ export class Engine {
       a instanceof Uint8Array ? this.accountName(ws, a) : null;
     const head =
       e.head instanceof Uint8Array
-        ? ((ws.entity('head', e.head)?.fields.name as string) ?? null)
+        ? (readers.opt(readers.str)(ws.entity('head', e.head)?.fields.name) ??
+          null)
         : null;
     const account = ws.entity(
       'account',
-      (e.account ?? e.from ?? e.loan) as Bytes
+      readers.bytes(e.account ?? e.from ?? e.loan)
     )?.fields;
     return {
       id: wire.hex(id),
@@ -4748,9 +4802,9 @@ export class Engine {
     const r = rec.fields;
     const chain: Bytes[] = [rid];
     for (
-      let p = r.follows as Bytes | undefined;
+      let p = readers.opt(readers.bytes)(r.follows);
       p && chain.length < 100;
-      p = ws.entity('rule', p)?.fields.follows as Bytes | undefined
+      p = readers.opt(readers.bytes)(ws.entity('rule', p)?.fields.follows)
     )
       chain.push(p);
     const coming = rec.deleted
@@ -4773,10 +4827,10 @@ export class Engine {
       .filter(
         e =>
           e.fields.rule instanceof Uint8Array &&
-          chain.some(c => wire.equal(c, e.fields.rule as Bytes))
+          chain.some(c => wire.equal(c, readers.bytes(e.fields.rule)))
       )
       .sort((a, b) =>
-        (b.fields.date as string).localeCompare(a.fields.date as string)
+        readers.str(b.fields.date).localeCompare(readers.str(a.fields.date))
       )
       .slice(0, 24)
       .map(e => ({
@@ -4792,8 +4846,9 @@ export class Engine {
       coming,
       made,
       by: creator
-        ? ((ws.entity('profile', creator.author)?.fields.name as string) ??
-          'A member')
+        ? (readers.opt(readers.str)(
+            ws.entity('profile', creator.author)?.fields.name
+          ) ?? 'A member')
         : null,
       before: chain.slice(1).map(c => ({
         id: wire.hex(c),
@@ -4804,7 +4859,7 @@ export class Engine {
         rules.may(
           ws.state,
           this.userHex,
-          entryType(r.kind as string),
+          entryType(readers.str(r.kind)),
           'create'
         ),
       today,
@@ -4821,7 +4876,7 @@ export class Engine {
       const k = wire.hex(e.fields.rule);
       if (
         !latest.has(k) ||
-        (latest.get(k)!.date as string) < (e.fields.date as string)
+        readers.str(latest.get(k)!.date) < readers.str(e.fields.date)
       )
         latest.set(k, e.fields);
     }
@@ -4829,14 +4884,14 @@ export class Engine {
       .entities('due')
       .filter(d => !d.fields.skipped)
       .flatMap(({id, fields: d}) => {
-        const r = ws.entity('rule', d.rule as Bytes);
-        const due = d.rule_due as string;
+        const r = ws.entity('rule', readers.bytes(d.rule));
+        const due = readers.str(d.rule_due);
         if (
           !r ||
           r.deleted ||
           ws.existing(
-            entryType(r.fields.kind as string),
-            f.occurrenceId(d.rule as Bytes, due, 'entry')
+            entryType(readers.str(r.fields.kind)),
+            f.occurrenceId(readers.bytes(d.rule), due, 'entry')
           ).exists
         )
           return [];
@@ -4844,15 +4899,15 @@ export class Engine {
           r.fields.kind === 'emi' &&
           ws
             .context()
-            .emiFor((r.fields.entry as wire.Fields).loan as Bytes, due)
+            .emiFor(readers.bytes((r.fields.entry as wire.Fields).loan), due)
         )
           return [];
-        const last = latest.get(wire.hex(d.rule as Bytes));
+        const last = latest.get(wire.hex(readers.bytes(d.rule)));
         return [
           {
             id: wire.hex(id),
             due,
-            rule: this.ruleSummary(ws, d.rule as Bytes, r.fields),
+            rule: this.ruleSummary(ws, readers.bytes(d.rule), r.fields),
             entry: idsOut({
               ...this.ruleEntry(r.fields, due),
               ...(last?.amount !== undefined ? {amount: last.amount} : {}),
@@ -4860,7 +4915,7 @@ export class Engine {
             may: rules.may(
               ws.state,
               this.userHex,
-              entryType(r.fields.kind as string),
+              entryType(readers.str(r.fields.kind)),
               'create'
             ),
           },
@@ -4878,8 +4933,8 @@ export class Engine {
     const ps = this.personalHex();
     const w = ps ? (await this.open(ps)).record() : undefined;
     return {
-      at: (w?.remind_at as string) ?? REMIND_AT,
-      off: (w?.remind_off ?? []) as string[],
+      at: readers.opt(readers.str)(w?.remind_at) ?? REMIND_AT,
+      off: readers.listOf(w?.remind_off ?? [], readers.str),
     };
   }
 
@@ -4958,7 +5013,7 @@ export class Engine {
         .filter(r => r.fields.kind === 'emi'); // an ended rule still pays before its end (review A.26)
       for (const {id, fields: a} of ws.entities('account')) {
         if (
-          !LOAN_TYPES.includes(a.type as string) ||
+          !LOAN_TYPES.includes(readers.str(a.type)) ||
           a.closed === true ||
           !(a.terms as unknown[] | undefined)?.length
         )
@@ -4974,9 +5029,12 @@ export class Engine {
           if (
             paidByRule.some(
               r =>
-                wire.equal((r.fields.entry as wire.Fields).loan as Bytes, id) &&
-                row.date >= (r.fields.start as string) &&
-                (!r.fields.ends || row.date < (r.fields.ends as string))
+                wire.equal(
+                  readers.bytes((r.fields.entry as wire.Fields).loan),
+                  id
+                ) &&
+                row.date >= readers.str(r.fields.start) &&
+                (!r.fields.ends || row.date < readers.str(r.fields.ends))
             )
           )
             continue;
@@ -4988,7 +5046,7 @@ export class Engine {
     // The month's export (12a, 8a): on each month's first day at your time, to its earners (you, in your personal one),
     // unless it's off for this workspace or done; a snooze sends it at its time instead, until the next month comes.
     const mine = ((prefs.exportRemind ?? []) as wire.Fields[]).find(x =>
-      wire.equal(x.workspace as Bytes, ws.id)
+      wire.equal(readers.bytes(x.workspace), ws.id)
     );
     if (
       this.exportReminded(
@@ -4999,7 +5057,7 @@ export class Engine {
       const day = monthDays(ws.record());
       const done = (start: string) => exportedSince(ws, start);
       const cur = monthStart(today, day);
-      const until = mine?.until as number | undefined;
+      const until = readers.opt(readers.num)(mine?.until);
       if (
         until &&
         until > now &&
@@ -5074,17 +5132,17 @@ export class Engine {
           'select id, send_at, data from reminders_sent where workspace_id = ?',
           [ws.id]
         )
-        .map(r => [r.id as string, r])
+        .map(r => [readers.str(r.id), r])
     );
     const fresh = wanted.filter(
       w =>
         had.get(w.id)?.send_at !== w.sendAt &&
-        !(had.has(w.id) && (had.get(w.id)!.send_at as number) <= now)
+        !(had.has(w.id) && readers.num(had.get(w.id)!.send_at) <= now)
     );
     const keep = new Set(wanted.map(w => w.id));
     const stale = [...had.values()]
-      .filter(r => !keep.has(r.id as string) && (r.send_at as number) > now)
-      .map(r => r.id as string);
+      .filter(r => !keep.has(readers.str(r.id)) && readers.num(r.send_at) > now)
+      .map(r => readers.str(r.id));
     try {
       if (stale.length) {
         await this.post('reminders/withdraw', {ids: stale});
@@ -5138,8 +5196,8 @@ export class Engine {
         `reminder:${r.id}`,
         'reminder',
         ws.id,
-        r.send_at as number,
-        JSON.parse(r.data as string)
+        readers.num(r.send_at),
+        JSON.parse(readers.str(r.data))
       );
     }
     this.db.exec({
@@ -5169,7 +5227,7 @@ export class Engine {
     if (d.kind === 'card') {
       // "Credit card is due in 3 days: ₹23,450.00, minimum ₹1,200.00" (11a), or that it's paid
       const a = ws.entity('account', id);
-      const name = (a?.fields.name as string) ?? 'A card';
+      const name = readers.opt(readers.str)(a?.fields.name) ?? 'A card';
       if (!a || a.deleted || a.fields.statement_day === undefined)
         return {text: `${name}: no longer has a due date`, path: '/books'};
       // Kept until anything changes: Notifications asks again for each reminder row (review C.4.8).
@@ -5181,7 +5239,11 @@ export class Engine {
         };
       const c = this.cardKept.c;
       const money = (n: number) =>
-        formatAmount(n, a.fields.currency as string, a.fields.minor as number);
+        formatAmount(
+          n,
+          readers.str(a.fields.currency),
+          readers.num(a.fields.minor)
+        );
       if (c.due !== d.due)
         return {text: `${name} was due ${d.due}`, path: `/books/${d.ref}`}; // a later statement since
       if (!c.left) return {text: `${name}: paid`, path: `/books/${d.ref}`};
@@ -5192,10 +5254,10 @@ export class Engine {
     }
     if (d.kind === 'export') {
       // "Export Home: January started. Last export 1 Dec" (12a), or that it's done
-      const name = (ws.record()?.name as string | undefined) ?? 'your data';
+      const name = readers.opt(readers.str)(ws.record()?.name) ?? 'your data';
       const xs = ws
         .entities('export')
-        .map(x => x.fields.day as string)
+        .map(x => readers.str(x.fields.day))
         .sort();
       if (exportedSince(ws, d.due))
         return {
@@ -5212,7 +5274,7 @@ export class Engine {
     }
     if (d.kind === 'emi') {
       const a = ws.entity('account', id)?.fields;
-      const name = (a?.name as string) ?? 'A loan';
+      const name = readers.opt(readers.str)(a?.name) ?? 'A loan';
       if (!a || ws.context().emiFor(id, d.due))
         return {
           text: `${name}'s EMI due ${d.due}: already recorded`,
@@ -5220,7 +5282,7 @@ export class Engine {
         };
       const row = plan(a as unknown as Loan).find(x => x.date === d.due);
       const amount = row
-        ? ` of ${formatAmount(row.emi, a.currency as string, a.minor as number)}`
+        ? ` of ${formatAmount(row.emi, readers.str(a.currency), readers.num(a.minor))}`
         : '';
       return {
         text: `${name}'s EMI${amount} is due ${rel(d.due)}`,
@@ -5230,7 +5292,7 @@ export class Engine {
     const rec = ws.entity('rule', id);
     const s = rec ? this.ruleSummary(ws, id, rec.fields) : null;
     const name = s
-      ? ((s.note ?? s.head ?? s.account ?? 'A repeating entry') as string)
+      ? readers.str(s.note ?? s.head ?? s.account ?? 'A repeating entry')
       : 'A repeating entry';
     const path = d.kind === 'waiting' ? '/' : `/repeating/${d.ref}`;
     if (!rec || rec.deleted)
@@ -5247,7 +5309,7 @@ export class Engine {
     const e = this.ruleEntry(rec.fields, d.due);
     const amount =
       typeof e.amount === 'number' && s?.currency
-        ? ` ${formatAmount(e.amount, s.currency as string, s.minor as number)}`
+        ? ` ${formatAmount(e.amount, readers.str(s.currency), readers.num(s.minor))}`
         : '';
     return {text: `${name}${amount} posts ${rel(day.day)}`, path};
   }
@@ -5263,8 +5325,8 @@ export class Engine {
       .map(r => ({
         id: r.id,
         sendAt: r.send_at,
-        ...JSON.parse(r.data as string),
-        ...this.reminderText(ws, JSON.parse(r.data as string)),
+        ...JSON.parse(readers.str(r.data)),
+        ...this.reminderText(ws, JSON.parse(readers.str(r.data))),
       }));
   }
 
@@ -5280,14 +5342,15 @@ export class Engine {
       ws
         .entities('columns')
         .map(c => [
-          wire.hex(c.fields.account as Bytes),
+          wire.hex(readers.bytes(c.fields.account)),
           {id: wire.hex(c.id), ...idsOut(c.fields)},
         ])
     );
     const accounts = ws
       .entities('account')
       .filter(
-        a => !a.fields.closed && !LOAN_TYPES.includes(a.fields.type as string)
+        a =>
+          !a.fields.closed && !LOAN_TYPES.includes(readers.str(a.fields.type))
       )
       .map(a => ({
         id: wire.hex(a.id),
@@ -5304,11 +5367,11 @@ export class Engine {
     for (const e of ws
       .liveEntries()
       .sort((a, b) =>
-        (a.fields.date as string).localeCompare(b.fields.date as string)
+        readers.str(a.fields.date).localeCompare(readers.str(b.fields.date))
       )) {
       if (e.type === 'spend' && e.fields.head && e.fields.note)
-        noteHeads[(e.fields.note as string).trim().toLowerCase()] = wire.hex(
-          e.fields.head as Bytes
+        noteHeads[readers.str(e.fields.note).trim().toLowerCase()] = wire.hex(
+          readers.bytes(e.fields.head)
         );
       const waiting =
         (e.type === 'spend' || e.type === 'income') &&
@@ -5500,8 +5563,8 @@ export class Engine {
         this.db.exec('begin');
         try {
           for (const r of batch) {
-            const fields = wire.decode(r.payload as Bytes);
-            const join = fields.join as Bytes | undefined;
+            const fields = wire.decode(readers.bytes(r.payload));
+            const join = readers.opt(readers.bytes)(fields.join);
             delete fields.join;
             try {
               // A joined entry goes only once its transfer is in the log; one refused leaves it be (review A.16).
@@ -5527,9 +5590,9 @@ export class Engine {
               if (logged === 0)
                 this.toOutbox(
                   ws,
-                  r.entity_type as string,
-                  r.entity_id as Bytes,
-                  r.action as string,
+                  readers.str(r.entity_type),
+                  readers.bytes(r.entity_id),
+                  readers.str(r.action),
                   fields
                 );
             } catch (e) {
@@ -5537,7 +5600,7 @@ export class Engine {
             }
             this.db.exec({
               sql: 'delete from import_queue where workspace_id = ? and import_id = ? and n = ?',
-              bind: [ws.id, r.import_id as Bytes, r.n as number],
+              bind: [ws.id, readers.bytes(r.import_id), readers.num(r.n)],
             });
           }
           this.db.exec('commit');
@@ -5574,7 +5637,7 @@ export class Engine {
     ];
     for (const e of ws.liveEntries()) {
       if (e.fields.import === undefined) continue;
-      const k = wire.hex(e.fields.import as Bytes);
+      const k = wire.hex(readers.bytes(e.fields.import));
       const m = (e as {pending?: boolean}).pending ? unsent : saved; // as entity() says, without a query each
       m.set(k, (m.get(k) ?? 0) + 1);
     }
@@ -5584,16 +5647,16 @@ export class Engine {
           'select import_id, count(*) as n from import_queue where workspace_id = ? group by import_id',
           [ws.id]
         )
-        .map(r => [wire.hex(r.import_id as Bytes), r.n as number])
+        .map(r => [wire.hex(readers.bytes(r.import_id)), readers.num(r.n)])
     );
     return ws.entities('import').map(i => {
       const k = wire.hex(i.id);
       const made = ws.creator('import', i.id);
       return {
         id: k,
-        accounts: (i.fields.accounts as Bytes[]).map(a =>
-          this.accountName(ws, a)
-        ),
+        accounts: readers
+          .listOf(i.fields.accounts, readers.bytes)
+          .map(a => this.accountName(ws, a)),
         rows: i.fields.rows,
         saved: saved.get(k) ?? 0,
         queued: queued.get(k) ?? 0,
@@ -5614,13 +5677,15 @@ export class Engine {
     const ws = await this.open(hex);
     const imp = ws.entity('import', wire.fromHex(importId));
     if (!imp) throw new Error('no such import');
-    const into = new Set((imp.fields.accounts as Bytes[]).map(wire.hex));
+    const into = new Set(
+      readers.listOf(imp.fields.accounts, readers.bytes).map(wire.hex)
+    );
     const gone: string[] = [];
     const stay: Json[] = [];
     for (const e of ws.liveEntries()) {
       if (
         e.fields.import === undefined ||
-        wire.hex(e.fields.import as Bytes) !== importId
+        wire.hex(readers.bytes(e.fields.import)) !== importId
       )
         continue;
       const changed = ws.lastChangeAfter(e.type, e.id, 0);
@@ -5686,8 +5751,8 @@ export class Engine {
         .map(([h, x]) => [
           h,
           {
-            at: x.stop!.from as string,
-            first: monthStart(x.fields.from as string, day),
+            at: readers.str(x.stop!.from),
+            first: monthStart(readers.str(x.fields.from), day),
           },
         ])
     );
@@ -5696,28 +5761,32 @@ export class Engine {
       // a head that took over may itself have closed since (review A.11)
       const c = e.fields.head
         ? closed.get(
-            countsIn(wire.hex(e.fields.head as Bytes), e.fields.date as string)
+            countsIn(
+              wire.hex(readers.bytes(e.fields.head)),
+              readers.str(e.fields.date)
+            )
           )
         : undefined;
-      return !!c && flowMonth(e.fields.date as string, c.first, day) >= c.at;
+      return !!c && flowMonth(readers.str(e.fields.date), c.first, day) >= c.at;
     };
     const rows = ws
       .entities('spend')
       .filter(e => e.fields.head === undefined || late(e))
       .map((e): Json => ({
         ...this.entryJson(ws, 'spend', e.id),
-        currency: ws.entity('account', e.fields.account as Bytes)?.fields
+        currency: ws.entity('account', readers.bytes(e.fields.account))?.fields
           .currency,
-        minor: ws.entity('account', e.fields.account as Bytes)?.fields.minor,
+        minor: ws.entity('account', readers.bytes(e.fields.account))?.fields
+          .minor,
       }))
       .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
     const recent: string[] = [];
     for (const e of ws
       .entities('spend')
       .sort((a, b) =>
-        (b.fields.date as string).localeCompare(a.fields.date as string)
+        readers.str(b.fields.date).localeCompare(readers.str(a.fields.date))
       )) {
-      const h = e.fields.head as Bytes | undefined;
+      const h = readers.opt(readers.bytes)(e.fields.head);
       if (
         h &&
         !recent.includes(wire.hex(h)) &&
@@ -5775,7 +5844,7 @@ export class Engine {
     const id = f.newId();
     await this.write(hex, 'head', id, 'create', {
       ...headIn(h),
-      minor: minorUnits(h.currency as string),
+      minor: minorUnits(readers.str(h.currency)),
     });
     return wire.hex(id);
   }
@@ -5958,7 +6027,7 @@ export class Engine {
       ws,
       new Set(all.map(c => wire.hex(c.author)))
     );
-    const main = ws.record()?.currency as string | undefined;
+    const main = readers.opt(readers.str)(ws.record()?.currency);
     const changes: Json[] = [];
     let was: wire.Fields = {};
     for (const c of all) {
@@ -6028,7 +6097,7 @@ export class Engine {
   ): string {
     const at = (t: string, x: wire.Value) =>
       x instanceof Uint8Array
-        ? ((ws.fieldsAt(t, x, seq).fields.name as string | undefined) ?? null)
+        ? (readers.opt(readers.str)(ws.fieldsAt(t, x, seq).fields.name) ?? null)
         : null;
     if (v instanceof Uint8Array) {
       if (['account', 'from', 'to', 'loan'].includes(k) && type !== 'head')
@@ -6038,7 +6107,7 @@ export class Engine {
       if (k === 'whose' || DEBT_PEOPLE.includes(k))
         return (
           at('profile', v) ??
-          (ws.entity('profile', v)?.fields.name as string) ??
+          readers.opt(readers.str)(ws.entity('profile', v)?.fields.name) ??
           'a member'
         );
       return '';
@@ -6048,18 +6117,18 @@ export class Engine {
         k === 'amount_main'
           ? main
           : k === 'amount_head'
-            ? (ws.entity('head', rec.head as Bytes)?.fields.currency as
+            ? (ws.entity('head', readers.bytes(rec.head))?.fields.currency as
                 | string
                 | undefined)
             : k === 'amount_to'
-              ? this.accountCurrency(ws, rec.to as Bytes)
+              ? this.accountCurrency(ws, readers.bytes(rec.to))
               : type === 'head' ||
                   type === 'account' ||
                   DEBT_TYPES.includes(type)
-                ? (rec.currency as string)
+                ? readers.str(rec.currency)
                 : this.accountCurrency(
                     ws,
-                    (rec.account ?? rec.from ?? rec.loan) as Bytes
+                    readers.bytes(rec.account ?? rec.from ?? rec.loan)
                   );
       return cur ? formatAmount(v, cur, minorUnits(cur)) : String(v);
     }
@@ -6085,7 +6154,9 @@ export class Engine {
     const eid = wire.fromHex(id);
     if (type === 'head') {
       const ws = await this.open(hex);
-      const group = ws.entity('head', eid)?.fields.group as Bytes | undefined;
+      const group = readers.opt(readers.bytes)(
+        ws.entity('head', eid)?.fields.group
+      );
       if (group && ws.entity('group', group)?.deleted)
         await this.write(hex, 'group', group, 'restore', {});
       const day = monthDays(ws.record());
@@ -6140,7 +6211,7 @@ export class Engine {
     if (
       !h ||
       !w ||
-      (this.draftAnswers(ws).get(headId)?.month ?? '') > (c.month as string)
+      (this.draftAnswers(ws).get(headId)?.month ?? '') > readers.str(c.month)
     )
       throw new Error('someone had already answered that by then'); // here, or on another device first
     const {month: _m, ...answer} = c;
@@ -6265,7 +6336,7 @@ export class Engine {
     if (
       ws
         .liveEntries()
-        .some(x => x.type === 'spend' && (x.fields.date as string) >= today)
+        .some(x => x.type === 'spend' && readers.str(x.fields.date) >= today)
     )
       throw new Error("Something's been spent from it already");
     await this.write(hex, 'workspace', ws.id, 'update', {
@@ -6303,7 +6374,7 @@ export class Engine {
             spent: ws
               .liveEntries()
               .some(
-                x => x.type === 'spend' && (x.fields.date as string) >= today
+                x => x.type === 'spend' && readers.str(x.fields.date) >= today
               ),
           }
         : null,
@@ -6335,7 +6406,7 @@ export class Engine {
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
     const start =
-      (b.month?.start as string | undefined) ?? monthStart(today, 1);
+      readers.opt(readers.str)(b.month?.start) ?? monthStart(today, 1);
     const heads: Record<string, Sticker> = {};
     for (const h of b.heads as Json[]) {
       const s =
@@ -6360,7 +6431,7 @@ export class Engine {
     const loanIds = new Set(
       ws
         .entities('account')
-        .filter(a => LOAN_TYPES.includes(a.fields.type as string))
+        .filter(a => LOAN_TYPES.includes(readers.str(a.fields.type)))
         .map(a => wire.hex(a.id))
     );
     const byLoan = new Map<string, {date: string; n: number}[]>(); // one pass over the entries, not one per loan (review C.3.4)
@@ -6370,18 +6441,18 @@ export class Engine {
         if (loanIds.has(k))
           byLoan.set(k, [
             ...(byLoan.get(k) ?? []),
-            {date: e.fields.date as string, n},
+            {date: readers.str(e.fields.date), n},
           ]);
       }
     }
     for (const {id, fields: a} of ws.entities('account')) {
       if (!loanIds.has(wire.hex(id))) continue;
-      const sign = owes(a.type as string, a.owed === true) ? -1 : 1;
+      const sign = owes(readers.str(a.type), a.owed === true) ? -1 : 1;
       const changes = (byLoan.get(wire.hex(id)) ?? []).map(c => ({
         date: c.date,
         n: sign * c.n,
       }));
-      const on = paidOffOn(sign * (a.opening as number), changes);
+      const on = paidOffOn(sign * readers.num(a.opening), changes);
       if (on && on >= start && on <= today) loans[wire.hex(id)] = on;
     }
     return {
@@ -6494,16 +6565,18 @@ export class Engine {
   private draftHeads(ws: Workspace, draft: string): Map<string, wire.Fields> {
     const out = new Map<string, wire.Fields>();
     for (const e of ws.entities('draft_head'))
-      if (wire.hex(e.fields.draft as Bytes) === draft)
-        out.set(wire.hex(e.fields.head as Bytes), e.fields);
+      if (wire.hex(readers.bytes(e.fields.draft)) === draft)
+        out.set(wire.hex(readers.bytes(e.fields.head)), e.fields);
     return out;
   }
 
   // The model a draft's month reads now, when it isn't the one the draft was planned from: it has fallen behind (13a).
   private behind(models: Model[], d: wire.Fields): Model | null {
     if (d.live) return null;
-    const m = modelAt(models, d.month as string);
-    return m && m.id !== (d.base ? wire.hex(d.base as Bytes) : null) ? m : null;
+    const m = modelAt(models, readers.str(d.month));
+    return m && m.id !== (d.base ? wire.hex(readers.bytes(d.base)) : null)
+      ? m
+      : null;
   }
 
   // Each budget head's target answer given in a draft, by head: the draft, its month and reason (1a in the checklist).
@@ -6516,12 +6589,12 @@ export class Engine {
     >();
     for (const e of ws.entities('draft_head')) {
       if (!(e.fields.answer as wire.Fields | undefined)?.choice) continue;
-      const d = ws.entity('draft', e.fields.draft as Bytes);
+      const d = ws.entity('draft', readers.bytes(e.fields.draft));
       if (!d || d.deleted) continue;
-      out.set(wire.hex(e.fields.head as Bytes), {
-        draft: wire.hex(e.fields.draft as Bytes),
-        month: d.fields.month as string,
-        reason: d.fields.reason as string,
+      out.set(wire.hex(readers.bytes(e.fields.head)), {
+        draft: wire.hex(readers.bytes(e.fields.draft)),
+        month: readers.str(d.fields.month),
+        reason: readers.str(d.fields.reason),
       });
     }
     return out;
@@ -6535,13 +6608,13 @@ export class Engine {
     const rows = ws.entities('draft').map(({id, fields: d}) => {
       const made = ws.creator('draft', id);
       const live = d.live
-        ? models.find(m => m.id === wire.hex(d.live as Bytes))
+        ? models.find(m => m.id === wire.hex(readers.bytes(d.live)))
         : undefined;
       const liveMade = live ? ws.creator('model', wire.fromHex(live.id)) : null;
       return {
         id: wire.hex(id),
         month: d.month,
-        name: monthName(d.month as string, day),
+        name: monthName(readers.str(d.month), day),
         reason: d.reason,
         by: made ? wire.hex(made.author) : this.userHex,
         at: made?.at ?? null,
@@ -6562,7 +6635,7 @@ export class Engine {
         +!!a.live - +!!b.live ||
         (a.live
           ? (b.live!.at ?? Infinity) - (a.live.at ?? Infinity)
-          : (a.month as string).localeCompare(b.month as string) ||
+          : readers.str(a.month).localeCompare(readers.str(b.month)) ||
             (a.at ?? Infinity) - (b.at ?? Infinity))
     );
     const next = nextStart(monthStart(today, day), day);
@@ -6584,7 +6657,7 @@ export class Engine {
     d: wire.Fields,
     models: Model[]
   ): string[] {
-    const month = d.month as string;
+    const month = readers.str(d.month);
     const day = monthDays(ws.record());
     const out: string[] = [];
     for (const [h, p] of this.draftHeads(ws, id)) {
@@ -6592,7 +6665,7 @@ export class Engine {
       if (
         !head ||
         head.deleted ||
-        monthStart(head.fields.from as string, day) > month
+        monthStart(readers.str(head.fields.from), day) > month
       )
         continue;
       const live = planAt(head.fields, h, models, month);
@@ -6625,13 +6698,13 @@ export class Engine {
     const d = ws.entity('draft', wire.fromHex(id));
     if (!d || d.deleted) throw new Error("That draft isn't here any more");
     const liveModel = d.fields.live
-      ? all.find(m => m.id === wire.hex(d.fields.live as Bytes))
+      ? all.find(m => m.id === wire.hex(readers.bytes(d.fields.live)))
       : undefined;
     const models = liveModel ? all.slice(0, all.indexOf(liveModel)) : all;
     const w = this.wsFields(ws, models);
     const day = monthDays(w);
-    const month = d.fields.month as string;
-    const main = (w.currency as string | undefined) ?? null;
+    const month = readers.str(d.fields.month);
+    const main = readers.opt(readers.str)(w.currency) ?? null;
     const b = await this.budget(hex, today);
     const mine = this.draftHeads(ws, id);
     const other = against ? ws.entity('draft', wire.fromHex(against)) : null;
@@ -6649,8 +6722,8 @@ export class Engine {
       if (h.kind === 'target')
         return p.target
           ? targetMonth(
-              p.target as number,
-              ((p.by as string) || '').slice(0, 7),
+              readers.num(p.target),
+              (readers.opt(readers.str)(p.by) || '').slice(0, 7),
               saved.get(hid) ?? 0,
               month,
               day
@@ -6658,9 +6731,9 @@ export class Engine {
           : 0;
       return (
         fixedMonth(
-          h.kind as string,
-          (p.amount as number) ?? 0,
-          ((p.every as number) || (h.every as number)) ?? 1
+          readers.str(h.kind),
+          readers.opt(readers.num)(p.amount) ?? 0,
+          (readers.opt(readers.num)(p.every) || readers.num(h.every)) ?? 1
         ) ?? 0
       );
     };
@@ -6679,7 +6752,7 @@ export class Engine {
           .entities('head')
           .filter(
             e =>
-              wire.equal(e.fields.group as Bytes, gid) &&
+              wire.equal(readers.bytes(e.fields.group), gid) &&
               e.fields.kind !== HOME_KIND
           )
           .map(({id: eid, fields: h}) => {
@@ -6695,7 +6768,7 @@ export class Engine {
                     ?.how))
             )
               return null; // stopped already
-            if (monthStart(h.from as string, day) > month) return null; // added for a later month
+            if (monthStart(readers.str(h.from), day) > month) return null; // added for a later month
             const live = planAt(h, hid, models, month);
             const was = theirs
               ? {...live, ...planOnly(theirs.get(hid) ?? {})}
@@ -6730,22 +6803,23 @@ export class Engine {
               draft: plansOut(plan),
               perMonth: {live: a, draft: n},
               changed,
-              note: (own.note as string | undefined) || null,
+              note: readers.opt(readers.str)(own.note) || null,
               answer,
               stop: stop
                 ? {
                     how: stop.how,
                     into: ((stop.into ?? []) as wire.Fields[]).map(x => ({
-                      head: wire.hex(x.head as Bytes),
+                      head: wire.hex(readers.bytes(x.head)),
                       part: x.part,
                       name:
-                        ws.entity('head', x.head as Bytes)?.fields.name ?? null,
+                        ws.entity('head', readers.bytes(x.head))?.fields.name ??
+                        null,
                     })),
                   }
                 : null,
               added:
-                monthStart(h.from as string, day) === month &&
-                (h.from as string) > today,
+                monthStart(readers.str(h.from), day) === month &&
+                readers.str(h.from) > today,
               balance: bh?.balance ?? 0,
               pausedFrom: this.pausedFrom(models, hid, month, day),
             };
@@ -6832,7 +6906,7 @@ export class Engine {
         ? {
             id: against,
             reason: other.fields.reason,
-            name: monthName(other.fields.month as string, day),
+            name: monthName(readers.str(other.fields.month), day),
           }
         : null,
       currency: main,
@@ -6967,17 +7041,18 @@ export class Engine {
     if (!d || d.live || !h) throw new Error("That draft can't be changed now");
     if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES)
       throw new Error('The parts need to add up to 100%');
-    const base = ((h.amount as number) || (h.target as number)) ?? 0; // a target once monthly keeps amount 0 (review A.7)
+    const base =
+      (readers.opt(readers.num)(h.amount) || readers.num(h.target)) ?? 0; // a target once monthly keeps amount 0 (review A.7)
     const rate =
       h.amount_main !== undefined && base
-        ? (h.amount_main as number) / base
+        ? readers.num(h.amount_main) / base
         : null;
     const ids: string[] = [];
     for (const x of parts) {
       ids.push(
         await this.addHead(hex, {
           name: x.name,
-          group: wire.hex(h.group as Bytes),
+          group: wire.hex(readers.bytes(h.group)),
           currency: h.currency,
           kind: 'monthly',
           amount: x.amount,
@@ -7025,7 +7100,7 @@ export class Engine {
       f.draftHeadId(wire.fromHex(draft), wire.fromHex(head))
     )?.fields;
     if (!d || !h || !was) return;
-    const live = planAt(h, head, this.modelsIn(ws), d.month as string);
+    const live = planAt(h, head, this.modelsIn(ws), readers.str(d.month));
     const back: Json = {
       note: '',
       ...(was.answer ? {answer: {}} : {}),
@@ -7054,7 +7129,7 @@ export class Engine {
     const d = ws.entity('draft', wire.fromHex(id))?.fields;
     if (!d || d.live) throw new Error('A draft made live stays');
     for (const e of ws.entities('draft_head'))
-      if (wire.hex(e.fields.draft as Bytes) === id)
+      if (wire.hex(readers.bytes(e.fields.draft)) === id)
         await this.write(hex, 'draft_head', e.id, 'delete', {}, false);
     await this.write(hex, 'draft', wire.fromHex(id), 'delete', {});
   }
@@ -7079,7 +7154,7 @@ export class Engine {
       );
     const ws = await this.open(hex);
     const fields = this.modelFields(v, this.draftHeads(ws, id), true);
-    if (!(fields.changed as string[]).length)
+    if (!readers.listOf(fields.changed, readers.str).length)
       throw new Error("This draft doesn't change anything yet");
     const base = modelAt(this.modelsIn(ws), v.month);
     const model = f.newId();
@@ -7115,7 +7190,7 @@ export class Engine {
             p[k] = k === 'shares' ? sharesIn(h.draft.shares) : h.draft[k];
         if (h.changed) {
           changed.push(h.id);
-          const note = mine.get(h.id)?.note as string | undefined;
+          const note = readers.opt(readers.str)(mine.get(h.id)?.note);
           if (note) p.note = note;
           if (h.answer) p.answer = h.answer;
           if (h.stop)
@@ -7193,7 +7268,7 @@ export class Engine {
     const models = this.modelsIn(ws);
     const w = this.wsFields(ws, models);
     const day = monthDays(w);
-    const main = (w.currency as string | undefined) ?? null;
+    const main = readers.opt(readers.str)(w.currency) ?? null;
     const now = monthName(monthStart(today, day), day);
     const r = resolveRange(range, now);
     const months = monthsIn(r.from, r.to);
@@ -7212,17 +7287,17 @@ export class Engine {
           const m = byName.get(n);
           if (!m) return null;
           const plan = ((fields.plans ?? []) as wire.Fields[]).findLast(
-            x => (x.from as string) <= m.start
+            x => readers.str(x.from) <= m.start
           );
           const planned =
             home || h.kind === 'target'
               ? null
               : (fixedMonth(
                   h.kind,
-                  (plan?.amount as number | undefined) ??
-                    (fields.amount as number),
-                  (plan?.every as number | undefined) ||
-                    (fields.every as number | undefined)
+                  readers.opt(readers.num)(plan?.amount) ??
+                    readers.num(fields.amount),
+                  readers.opt(readers.num)(plan?.every) ||
+                    readers.opt(readers.num)(fields.every)
                 ) ?? null);
           return {
             given: m.given,
@@ -7316,7 +7391,7 @@ export class Engine {
         }))
         .filter(g => g.heads.length),
       heads,
-      currencies: [...new Set(heads.map(h => h.currency as string))].sort(
+      currencies: [...new Set(heads.map(h => readers.str(h.currency)))].sort(
         (a, c) => (a === main ? -1 : c === main ? 1 : a.localeCompare(c))
       ),
     };
@@ -7333,17 +7408,17 @@ export class Engine {
   ): (hid: string, date: string) => string {
     const first = (hid: string) =>
       monthStart(
-        ws.entity('head', wire.fromHex(hid))?.fields.from as string,
+        readers.str(ws.entity('head', wire.fromHex(hid))?.fields.from),
         day
       );
     const takers = new Map(
       (b.heads as Json[])
         .filter(h => h.stop && !h.stop.open && h.stop.into?.length)
         .map(h => [
-          h.id as string,
+          readers.str(h.id),
           {
-            to: h.stop.into[0].head as string,
-            at: h.stop.from as string,
+            to: readers.str(h.stop.into[0].head),
+            at: readers.str(h.stop.from),
             first: first(h.id),
           },
         ])
@@ -7366,7 +7441,7 @@ export class Engine {
     day: Day
   ): Map<string, {n: number; missing: number}> {
     const out = new Map<string, {n: number; missing: number}>();
-    const heads = new Map((b.heads as Json[]).map(h => [h.id as string, h]));
+    const heads = new Map((b.heads as Json[]).map(h => [readers.str(h.id), h]));
     const countsIn = this.countsIn(ws, b, day);
     const fromOf = this.headFrom(ws);
     if (!(b.heads as Json[]).some(h => h.currency !== main)) return out; // all in the main currency: nothing to work out
@@ -7375,23 +7450,23 @@ export class Engine {
       for (const [hb, n] of headEffects(e.type, e.fields)) {
         const h0 = wire.hex(hb);
         if (!heads.has(h0)) continue;
-        const hid = countsIn(h0, e.fields.date as string);
+        const hid = countsIn(h0, readers.str(e.fields.date));
         const h = heads.get(hid);
         if (!h || h.currency === main) continue; // before any lookup (review C.4.3)
         const at = flowMonth(
-          e.fields.date as string,
+          readers.str(e.fields.date),
           monthStart(fromOf(h0), day),
           day
         );
         const acct = e.fields.account
-          ? this.accountCurrency(ws, e.fields.account as Bytes)
+          ? this.accountCurrency(ws, readers.bytes(e.fields.account))
           : undefined;
         const v =
           e.type !== 'emi' && acct
             ? inMain(
                 acct,
                 main,
-                e.fields.amount as number,
+                readers.num(e.fields.amount),
                 e.fields.amount_main
               )
             : 0;
@@ -7419,7 +7494,7 @@ export class Engine {
     if (!h || !m) throw new Error("That month isn't there any more");
     const day = monthDays(ws.record());
     const first = monthStart(
-      ws.entity('head', wire.fromHex(headId))!.fields.from as string,
+      readers.str(ws.entity('head', wire.fromHex(headId))!.fields.from),
       day
     );
     const entries = await this.headRows(
@@ -7428,7 +7503,7 @@ export class Engine {
       today,
       (type, x) =>
         type !== 'move' &&
-        monthName(flowMonth(x.date as string, first, day), day) === name
+        monthName(flowMonth(readers.str(x.date), first, day), day) === name
     );
     return {
       head: {
@@ -7461,7 +7536,7 @@ export class Engine {
     const ws = await this.open(hex);
     const out = new Map<string, number>();
     for (const e of ws.liveEntries())
-      for (const t of (e.fields.tags ?? []) as string[])
+      for (const t of readers.listOf(e.fields.tags ?? [], readers.str))
         out.set(t, (out.get(t) ?? 0) + 1);
     return [...out]
       .map(([tag, count]) => ({tag, count}))
@@ -7473,13 +7548,15 @@ export class Engine {
     const ws = await this.open(hex);
     const list = ws
       .liveEntries()
-      .filter(e => ((e.fields.tags ?? []) as string[]).includes(tag));
+      .filter(e =>
+        readers.listOf(e.fields.tags ?? [], readers.str).includes(tag)
+      );
     const entries = list
       .map((e): Json => ({
         ...this.entryJson(ws, e.type, e.id),
         currency: this.accountCurrency(
           ws,
-          (e.fields.account ?? e.fields.from) as Bytes
+          readers.bytes(e.fields.account ?? e.fields.from)
         ),
       }))
       .sort((a, b) => b.date.localeCompare(a.date) || b.seq - a.seq);
@@ -7512,7 +7589,7 @@ export class Engine {
     const ws = await this.ws(hex);
     let [changed, left] = [0, 0];
     for (const e of ws.liveEntries()) {
-      const tags = (e.fields.tags ?? []) as string[];
+      const tags = readers.listOf(e.fields.tags ?? [], readers.str);
       if (!tags.includes(from)) continue;
       if (!this.mayRetag(ws, e)) {
         left += 1;
@@ -7558,10 +7635,10 @@ export class Engine {
       )
     )
       return fields;
-    const acct = this.accountCurrency(ws, x.account as Bytes);
+    const acct = this.accountCurrency(ws, readers.bytes(x.account));
     if (acct === main)
       return was?.amount_main ? {...fields, amount_main: 0} : fields;
-    return ws.entity('head', x.head as Bytes)?.fields.currency === main &&
+    return ws.entity('head', readers.bytes(x.head))?.fields.currency === main &&
       x.amount_head
       ? {...fields, amount_main: x.amount_head}
       : fields;
@@ -7579,7 +7656,7 @@ export class Engine {
     ];
     const w = this.wsFields(ws, this.modelsIn(ws));
     const day = monthDays(w);
-    const main = (w.currency as string | undefined) ?? null;
+    const main = readers.opt(readers.str)(w.currency) ?? null;
     const inMainCur = q.in === 'main' && !!main && fig !== 'count';
     const r = resolveRange(
       q.range ?? null,
@@ -7588,9 +7665,9 @@ export class Engine {
     const months = monthsIn(r.from, r.to);
     const cols = [...new Set(months.map(m => colOf(m, colsBy)))];
     const b = await this.budget(hex, today);
-    const heads = new Map((b.heads as Json[]).map(h => [h.id as string, h]));
+    const heads = new Map((b.heads as Json[]).map(h => [readers.str(h.id), h]));
     const groupOf = (h: string | undefined) =>
-      h ? ((heads.get(h)?.group as string | undefined) ?? '') : '';
+      h ? (readers.opt(readers.str)(heads.get(h)?.group) ?? '') : '';
     const countsIn = this.countsIn(ws, b, day);
     const creators = new Map(
       ['spend', 'refund', 'emi', 'income', 'transfer'].map(t => [
@@ -7599,7 +7676,7 @@ export class Engine {
       ])
     );
     const ctx = ws.context();
-    const tagOf = (e: wire.Fields) => (e.tags ?? []) as string[];
+    const tagOf = (e: wire.Fields) => readers.listOf(e.tags ?? [], readers.str);
     const owners = new Map<string, string>(); // each account's owner, looked up once (review C.4.3)
     const facts: Fact[] = [];
     const seen = new Set<string>(); // the currencies counted, before any are added up in the main one
@@ -7610,7 +7687,7 @@ export class Engine {
         for (const h of a.heads as Json[]) {
           if ((q.head && h.id !== q.head) || (q.group && h.group !== q.group))
             continue;
-          (a.months as string[]).forEach((m, i) => {
+          readers.listOf(a.months, readers.str).forEach((m, i) => {
             const c = h.cells[i] as Cell | null;
             if (!c) return;
             let n: number | null =
@@ -7663,23 +7740,23 @@ export class Engine {
         const x = e.fields;
         // As Budget counts it: an early-dated entry in its head's first month, a stopped head's in the head that took over (review A.5).
         const headFrom = x.head
-          ? (ws.entity('head', x.head as Bytes)?.fields.from as
+          ? (ws.entity('head', readers.bytes(x.head))?.fields.from as
               | string
               | undefined)
           : undefined;
         const month = monthName(
           headFrom
-            ? flowMonth(x.date as string, monthStart(headFrom, day), day)
-            : monthStart(x.date as string, day),
+            ? flowMonth(readers.str(x.date), monthStart(headFrom, day), day)
+            : monthStart(readers.str(x.date), day),
           day
         );
         if (!inRange.has(month)) continue;
         const head = x.head
-          ? countsIn(wire.hex(x.head as Bytes), x.date as string)
+          ? countsIn(wire.hex(readers.bytes(x.head)), readers.str(x.date))
           : undefined;
         const accounts = (
           e.type === 'transfer' ? [x.from, x.to] : [x.account]
-        ).map(y => wire.hex(y as Bytes));
+        ).map(y => wire.hex(readers.bytes(y)));
         if (
           (q.head && head !== q.head) ||
           (q.group && groupOf(head) !== q.group) ||
@@ -7710,7 +7787,7 @@ export class Engine {
                     ]
                   : rowsBy === 'whose'
                     ? e.type === 'income'
-                      ? [wire.hex(x.whose as Bytes)]
+                      ? [wire.hex(readers.bytes(x.whose))]
                       : accounts.map(owner)
                     : tagOf(x).length
                       ? tagOf(x)
@@ -7726,22 +7803,23 @@ export class Engine {
           [n, currency] = [1, ''];
         } else if (e.type === 'income') {
           [n, currency, inMainN] = [
-            x.amount as number,
+            readers.num(x.amount),
             fromCur,
-            inMain(fromCur, main, x.amount as number, x.amount_main) || null,
+            inMain(fromCur, main, readers.num(x.amount), x.amount_main) || null,
           ];
         } else if (e.type === 'transfer') {
           const toCur =
             this.accountCurrency(ws, wire.fromHex(accounts[1])) ?? '';
-          [n, currency] = [x.amount as number, fromCur];
+          [n, currency] = [readers.num(x.amount), fromCur];
           inMainN = entryInMain('transfer', x, fromCur, main, toCur) || null;
         } else {
           const hc = head
-            ? ((heads.get(head)?.currency as string | undefined) ?? fromCur)
+            ? (readers.opt(readers.str)(heads.get(head)?.currency) ?? fromCur)
             : fromCur;
           const sign = e.type === 'refund' ? -1 : 1;
-          const own = (x.amount_head as number) || (x.amount as number);
-          [n, currency] = [sign * (head ? own : (x.amount as number)), hc];
+          const own =
+            readers.opt(readers.num)(x.amount_head) || readers.num(x.amount);
+          [n, currency] = [sign * (head ? own : readers.num(x.amount)), hc];
           const m = entryInMain(
             e.type,
             x,
@@ -7771,21 +7849,24 @@ export class Engine {
       if (rowsBy === 'head')
         return k
           ? (heads.get(k)?.name ??
-              (ws.entity('head', wire.fromHex(k))?.fields.name as string) ??
+              readers.opt(readers.str)(
+                ws.entity('head', wire.fromHex(k))?.fields.name
+              ) ??
               'A budget head')
           : 'No budget head';
       if (rowsBy === 'account')
         return this.accountName(ws, wire.fromHex(k)) ?? 'An account';
       if (rowsBy === 'tag') return k ? `#${k}` : 'No tag';
-      if (k === 'home') return (w.name as string | undefined) ?? 'Home';
+      if (k === 'home') return readers.opt(readers.str)(w.name) ?? 'Home';
       return k === this.userHex
         ? 'You'
-        : ((ws.entity('profile', wire.fromHex(k))?.fields.name as string) ??
-            'A member');
+        : (readers.opt(readers.str)(
+            ws.entity('profile', wire.fromHex(k))?.fields.name
+          ) ?? 'A member');
     };
     const order =
       rowsBy === 'group'
-        ? (b.groups as Json[]).map(g => g.id as string)
+        ? (b.groups as Json[]).map(g => readers.str(g.id))
         : rowsBy === 'head'
           ? [...heads.keys()]
           : [];
@@ -7867,15 +7948,17 @@ export class Engine {
       .entities('view')
       .map((v): Json | null => {
         const x = v.fields;
-        const by = wire.hex(x.made_by as Bytes);
+        const by = wire.hex(readers.bytes(x.made_by));
         const mine = by === me;
         const sees =
           mine ||
           x.who === 'all' ||
           (x.who === 'roles' &&
-            ((x.roles ?? []) as string[]).includes(role ?? '')) ||
+            readers.listOf(x.roles ?? [], readers.str).includes(role ?? '')) ||
           (x.who === 'members' &&
-            ((x.members ?? []) as Bytes[]).some(m => wire.hex(m) === me));
+            readers
+              .listOf(x.members ?? [], readers.bytes)
+              .some(m => wire.hex(m) === me));
         if (!sees) return null;
         return {
           id: wire.hex(v.id),
@@ -7884,12 +7967,13 @@ export class Engine {
           query: x.query,
           who: x.who,
           roles: x.roles ?? [],
-          members: ((x.members ?? []) as Bytes[]).map(wire.hex),
+          members: readers.listOf(x.members ?? [], readers.bytes).map(wire.hex),
           by,
           byName: mine
             ? 'You'
-            : ((ws.entity('profile', x.made_by as Bytes)?.fields
-                .name as string) ?? 'A member'),
+            : (readers.opt(readers.str)(
+                ws.entity('profile', x.made_by as Bytes)?.fields.name
+              ) ?? 'A member'),
           mine,
           may:
             rules.may(ws.state, me, 'view', 'update') &&
@@ -7897,16 +7981,16 @@ export class Engine {
             (x.path !== SQL_PATH || sql),
           copy: mayKeep && !mine && (x.path !== SQL_PATH || sql),
           vars: x.vars ?? [],
-          roleNames: ((x.roles ?? []) as string[]).map(r =>
-            this.roleName(ws, r)
-          ), // a custom role by its name (review C.1.22)
+          roleNames: readers
+            .listOf(x.roles ?? [], readers.str)
+            .map(r => this.roleName(ws, r)), // a custom role by its name (review C.1.22)
         };
       })
       .filter((v): v is Json => v !== null)
       .sort(
         (a, b) =>
           Number(b.mine) - Number(a.mine) ||
-          (a.name as string).localeCompare(b.name)
+          readers.str(a.name).localeCompare(b.name)
       );
   }
 
@@ -8009,9 +8093,9 @@ export class Engine {
         id: wire.hex(x.id),
         name: x.fields.name,
         sql: x.fields.sql,
-        by: wire.hex(x.fields.made_by as Bytes),
+        by: wire.hex(readers.bytes(x.fields.made_by)),
       }))
-      .sort((a, b) => (a.name as string).localeCompare(b.name as string));
+      .sort((a, b) => readers.str(a.name).localeCompare(readers.str(b.name)));
   }
 
   // A snippet, new (id null) or changed (12): for whoever has the console.
@@ -8063,7 +8147,7 @@ export class Engine {
     const members = await this.members(hex);
     const nameOf = (u: string | null) =>
       u
-        ? ((members.find(m => m.userId === u)?.name as string | undefined) ??
+        ? (readers.opt(readers.str)(members.find(m => m.userId === u)?.name) ??
           (ws.entity('profile', wire.fromHex(u))?.fields.name as
             | string
             | undefined) ??
@@ -8074,17 +8158,17 @@ export class Engine {
       const a = ws.entity('account', id)?.fields ?? ctx.member(id)?.fields;
       return a
         ? {
-            name: a.name as string,
-            currency: a.currency as string,
-            minor: a.minor as number,
+            name: readers.str(a.name),
+            currency: readers.str(a.currency),
+            minor: readers.num(a.minor),
           }
         : {name: '', currency: '', minor: 2};
     };
     const b = await this.budget(hex, today);
     const groupName = new Map(
-      (b.groups as Json[]).map(g => [g.id as string, g.name as string])
+      (b.groups as Json[]).map(g => [readers.str(g.id), readers.str(g.name)])
     );
-    const heads = new Map((b.heads as Json[]).map(h => [h.id as string, h]));
+    const heads = new Map((b.heads as Json[]).map(h => [readers.str(h.id), h]));
     type Row = Record<string, ExportCell>; // keyed by the schema's columns (review C.3.1)
     const accounts: Row[] = (await this.accounts(hex)).map(a => ({
       name: a.name,
@@ -8103,7 +8187,7 @@ export class Engine {
         name: a.name,
         type: 'member',
         currency: a.currency,
-        minor: minorUnits(a.currency as string),
+        minor: minorUnits(readers.str(a.currency)),
         opened: a.opened,
         closed: a.closed ? 1 : 0,
         whose: a.ownerName ?? 'A member',
@@ -8114,48 +8198,50 @@ export class Engine {
     const tags: Row[] = [];
     const template: ExportCell[][] = [];
     const main =
-      (b.main as string | undefined) ??
-      (ws.record()?.currency as string | undefined);
+      readers.opt(readers.str)(b.main) ??
+      readers.opt(readers.str)(ws.record()?.currency);
     const live = ws
       .liveEntries()
       .sort((x, y) =>
-        (x.fields.date as string).localeCompare(y.fields.date as string)
+        readers.str(x.fields.date).localeCompare(readers.str(y.fields.date))
       );
     for (const e of live) {
       const x = e.fields;
       const id = wire.hex(e.id);
-      const one = acct((x.account ?? x.from) as Bytes);
+      const one = acct(readers.bytes(x.account ?? x.from));
       const other =
         e.type === 'transfer'
-          ? acct(x.to as Bytes)
+          ? acct(readers.bytes(x.to))
           : e.type === 'emi'
-            ? acct(x.loan as Bytes)
+            ? acct(readers.bytes(x.loan))
             : null;
-      const head = x.head ? heads.get(wire.hex(x.head as Bytes)) : undefined;
+      const head = x.head
+        ? heads.get(wire.hex(readers.bytes(x.head)))
+        : undefined;
       const otherAmount =
         e.type === 'transfer'
-          ? (x.amount_to as number) || (x.amount as number)
+          ? readers.opt(readers.num)(x.amount_to) || readers.num(x.amount)
           : e.type === 'emi'
-            ? (x.principal as number)
+            ? readers.num(x.principal)
             : null;
       entries.push({
         kind: e.type,
-        date: x.date as string,
+        date: readers.str(x.date),
         account: one?.name ?? '',
-        amount: x.amount as number,
+        amount: readers.num(x.amount),
         currency: one?.currency ?? '',
         minor: one?.minor ?? 2,
         other_account: other?.name ?? null,
         other_amount: other && otherAmount !== null ? otherAmount : null,
         other_currency: other?.currency ?? null,
-        head: (head?.name as string) ?? null,
-        head_amount: head && x.amount_head ? (x.amount_head as number) : null,
-        head_currency: (head?.currency as string) ?? null,
-        main_amount: x.amount_main ? (x.amount_main as number) : null,
+        head: readers.opt(readers.str)(head?.name) ?? null,
+        head_amount: head && x.amount_head ? readers.num(x.amount_head) : null,
+        head_currency: readers.opt(readers.str)(head?.currency) ?? null,
+        main_amount: x.amount_main ? readers.num(x.amount_main) : null,
         main_currency: x.amount_main ? (main ?? null) : null,
-        income_kind: (x.kind as string) ?? null,
-        note: (x.note as string) ?? '',
-        tags: ((x.tags ?? []) as string[]).join(';'),
+        income_kind: readers.opt(readers.str)(x.kind) ?? null,
+        note: readers.opt(readers.str)(x.note) ?? '',
+        tags: readers.listOf(x.tags ?? [], readers.str).join(';'),
         recorded_by: nameOf(
           creators.get(e.type)?.get(id)
             ? wire.hex(creators.get(e.type)!.get(id)!.author)
@@ -8163,24 +8249,24 @@ export class Engine {
         ),
         id,
       });
-      for (const t of (x.tags ?? []) as string[])
+      for (const t of readers.listOf(x.tags ?? [], readers.str))
         tags.push({entry_id: id, tag: t});
       // Import's own template (3b): signed as the account saw it, a transfer as its two rows.
       const row = (a: typeof one, n: number) =>
         template.push([
-          x.date as string,
+          readers.str(x.date),
           decimal(n, a?.minor ?? 2),
-          (x.note as string) ?? '',
+          readers.opt(readers.str)(x.note) ?? '',
           e.type,
-          (head?.name as string) ?? '',
+          readers.opt(readers.str)(head?.name) ?? '',
           a?.name ?? '',
-          ((x.tags ?? []) as string[]).join(';'),
+          readers.listOf(x.tags ?? [], readers.str).join(';'),
         ]);
-      if (e.type === 'spend') row(one, -(x.amount as number));
+      if (e.type === 'spend') row(one, -readers.num(x.amount));
       else if (e.type === 'refund' || e.type === 'income')
-        row(one, x.amount as number);
+        row(one, readers.num(x.amount));
       else if (e.type === 'transfer') {
-        row(one, -(x.amount as number));
+        row(one, -readers.num(x.amount));
         row(other, otherAmount!);
       }
     }
@@ -8206,7 +8292,7 @@ export class Engine {
     ); // ten years, the most a range holds
     const months: Row[] = [];
     for (const h of a.heads as Json[]) {
-      (a.months as string[]).forEach((m, i) => {
+      readers.listOf(a.months, readers.str).forEach((m, i) => {
         const c = h.cells[i] as {
           got: number;
           spent: number;
@@ -8231,7 +8317,7 @@ export class Engine {
       role: m.roleName ?? m.role,
       id: m.userId,
     }));
-    const seen = new Set((await this.views(hex)).map(v => v.id as string));
+    const seen = new Set((await this.views(hex)).map(v => readers.str(v.id)));
     const changes = ws
       .history()
       .filter(c => c.entity_type !== 'view' || seen.has(wire.hex(c.entity_id)))
@@ -8282,13 +8368,13 @@ export class Engine {
   // Every record as you can see it, and its history (4b): others' views not shown to you are left out of both.
   private async exportJson(hex: string, today: string): Promise<Json> {
     const ws = await this.open(hex);
-    const seen = new Set((await this.views(hex)).map(v => v.id as string));
+    const seen = new Set((await this.views(hex)).map(v => readers.str(v.id)));
     const hidden = (type: string, id: Bytes) =>
       type === 'view' && !seen.has(wire.hex(id));
     const names = new Map(
       (await this.members(hex)).map(m => [
-        m.userId as string,
-        m.name as string | null,
+        readers.str(m.userId),
+        readers.nullable(readers.str)(m.name),
       ])
     );
     const records: Record<string, Json[]> = {};
@@ -8320,7 +8406,7 @@ export class Engine {
       made: today,
       workspace: {
         id: hex,
-        name: (w?.name as string) ?? 'Personal',
+        name: readers.opt(readers.str)(w?.name) ?? 'Personal',
         kind: ws.state.kind,
       },
       records,
@@ -8336,7 +8422,7 @@ export class Engine {
     today = localDay()
   ): Promise<{name: string; type: string; bytes: Uint8Array}> {
     const ws = await this.open(hex);
-    const name = (ws.record()?.name as string | undefined) ?? 'Personal';
+    const name = readers.opt(readers.str)(ws.record()?.name) ?? 'Personal';
     let out: {name: string; type: string; bytes: Uint8Array};
     if (kind === 'json') {
       out = {
@@ -8411,7 +8497,7 @@ export class Engine {
     const p = await this.open(ps);
     // Only each workspace's latest is read, so it replaces the one before: the list stays small (review C.4.13).
     const mine = ((p.record()?.my_exports ?? []) as wire.Fields[])
-      .filter(x => !wire.equal(x.workspace as Bytes, ws.id))
+      .filter(x => !wire.equal(readers.bytes(x.workspace), ws.id))
       .slice(1 - MY_EXPORTS_MAX);
     await this.write(
       ps,
@@ -8442,13 +8528,13 @@ export class Engine {
     const xs = ws
       .entities('export')
       .map(x => x.fields)
-      .sort((a, c) => (a.day as string).localeCompare(c.day as string));
+      .sort((a, c) => readers.str(a.day).localeCompare(readers.str(c.day)));
     const last = xs.at(-1);
     const ps = this.personalHex();
     const p = ps ? (await this.open(ps)).record() : undefined;
     const mineFor = (list: unknown) =>
       ((list ?? []) as wire.Fields[]).filter(x =>
-        wire.equal(x.workspace as Bytes, ws.id)
+        wire.equal(readers.bytes(x.workspace), ws.id)
       );
     const remind = mineFor(p?.export_remind)[0];
     const myAuto = mineFor(p?.my_auto_export)[0];
@@ -8464,19 +8550,22 @@ export class Engine {
         ? {
             day: last.day,
             kind: last.kind,
-            by: wire.hex(last.made_by as Bytes),
+            by: wire.hex(readers.bytes(last.made_by)),
             byName:
-              wire.hex(last.made_by as Bytes) === this.userHex
+              wire.hex(readers.bytes(last.made_by)) === this.userHex
                 ? 'you'
-                : ((ws.entity('profile', last.made_by as Bytes)?.fields
-                    .name as string) ?? 'a member'),
+                : (readers.opt(readers.str)(
+                    ws.entity('profile', last.made_by as Bytes)?.fields.name
+                  ) ?? 'a member'),
           }
         : null,
       mine: mineFor(p?.my_exports).at(-1)?.day ?? null,
       reminded: !home || rules.isEarner(ws.state, this.userHex),
       off: remind?.off === true,
-      until: (remind?.until as number | undefined) ?? null,
-      allOff: ((p?.remind_off ?? []) as string[]).includes('export'),
+      until: readers.opt(readers.num)(remind?.until) ?? null,
+      allOff: readers
+        .listOf(p?.remind_off ?? [], readers.str)
+        .includes('export'),
       auto: auto
         ? {every: auto.every, to: auto.to}
         : {every: 'off', to: 'download'},
@@ -8491,11 +8580,11 @@ export class Engine {
         this.exportReminded(
           ws,
           remind?.off === true ||
-            ((p?.remind_off ?? []) as string[]).includes('export')
+            readers.listOf(p?.remind_off ?? [], readers.str).includes('export')
         ) &&
         !exportedSince(ws, start) &&
         localDay(new Date(first)) <= start &&
-        ((remind?.until as number | undefined) ?? 0) <= Date.now(),
+        (readers.opt(readers.num)(remind?.until) ?? 0) <= Date.now(),
     };
   }
 
@@ -8518,7 +8607,7 @@ export class Engine {
     const p = await this.open(ps);
     const id = wire.fromHex(hex);
     const rest = ((p.record()?.export_remind ?? []) as wire.Fields[]).filter(
-      x => !wire.equal(x.workspace as Bytes, id)
+      x => !wire.equal(readers.bytes(x.workspace), id)
     );
     const next =
       v === null
@@ -8556,7 +8645,7 @@ export class Engine {
     const p = await this.open(ps);
     const id = wire.fromHex(hex);
     const rest = ((p.record()?.my_auto_export ?? []) as wire.Fields[]).filter(
-      x => !wire.equal(x.workspace as Bytes, id)
+      x => !wire.equal(readers.bytes(x.workspace), id)
     );
     await this.write(
       ps,
@@ -8593,7 +8682,7 @@ export class Engine {
       from = v.month;
       const d = ws.entity('draft', wire.fromHex(draft))!.fields;
       const made = d.live
-        ? all.find(m => m.id === wire.hex(d.live as Bytes))
+        ? all.find(m => m.id === wire.hex(readers.bytes(d.live)))
         : undefined;
       if (made) [live, planned] = [all.slice(0, all.indexOf(made)), all];
       else {
@@ -8618,7 +8707,7 @@ export class Engine {
     while (starts.length < 120) starts.push(nextStart(starts.at(-1)!, day));
     const shown = starts.slice(0, 12);
     const b = await this.budget(hex, today);
-    const main = (w0.currency as string | undefined) ?? null;
+    const main = readers.opt(readers.str)(w0.currency) ?? null;
     const household = ws.state.kind === 'household';
     const home = (b.heads as Json[])
       .filter(h => h.kind === HOME_KIND && h.currency === main)
@@ -8644,9 +8733,11 @@ export class Engine {
         }
         const expected = household
           ? null
-          : ((((w.expected ?? []) as wire.Fields[]).findLast(
-              x => (x.from as string) <= s
-            )?.amount as number | undefined) ?? null);
+          : (readers.opt(readers.num)(
+              ((w.expected ?? []) as wire.Fields[]).findLast(
+                x => (x.from as string) <= s
+              )?.amount
+            ) ?? null);
         return {
           given,
           expected,
@@ -8701,7 +8792,7 @@ export class Engine {
         kind: h.kind,
         currency: h.currency,
         minor: h.minor,
-        group: wire.hex(h.group as Bytes),
+        group: wire.hex(readers.bytes(h.group)),
         live: a.balances.get(hid),
         draft: z?.balances.get(hid) ?? null,
       }));
@@ -8741,14 +8832,14 @@ export class Engine {
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
     const w = this.wsFields(ws);
-    const main = (w.currency as string | undefined) ?? null;
+    const main = readers.opt(readers.str)(w.currency) ?? null;
     const now = this.nowPlaces(ws, b, main);
     const name = (k: string, id: string) =>
-      (ws.entity(k, wire.fromHex(id))?.fields.name as string | undefined) ??
+      readers.opt(readers.str)(ws.entity(k, wire.fromHex(id))?.fields.name) ??
       null;
     const list = ws.entities('scenario').map(({id, fields: s}) => {
       const places = placeAmounts(
-        s.income as number,
+        readers.num(s.income),
         (s.places as wire.Fields[]).map(placeOut)
       );
       const total = places.reduce((t, p) => t + p.n, 0);
@@ -8758,7 +8849,7 @@ export class Engine {
         income: s.income,
         places: places.map(p => ({...p, name: name(p.kind, p.id)})),
         total,
-        left: (s.income as number) - total,
+        left: readers.num(s.income) - total,
       };
     });
     const created = ws.creators('scenario');
@@ -8783,7 +8874,7 @@ export class Engine {
         .map(g => ({id: g.id, name: g.name})),
       accounts: ws
         .entities('account')
-        .filter(x => !LOAN_TYPES.includes(x.fields.type as string))
+        .filter(x => !LOAN_TYPES.includes(readers.str(x.fields.type)))
         .map(x => ({id: wire.hex(x.id), name: x.fields.name})),
     };
   }
@@ -8801,9 +8892,11 @@ export class Engine {
     const w = this.wsFields(ws);
     const start = b.month?.start ?? '';
     const income =
-      (((w.expected ?? []) as wire.Fields[]).findLast(
-        x => (x.from as string) <= start
-      )?.amount as number | undefined) ?? 0;
+      readers.opt(readers.num)(
+        ((w.expected ?? []) as wire.Fields[]).findLast(
+          x => (x.from as string) <= start
+        )?.amount
+      ) ?? 0;
     const head: Record<string, number> = {};
     const group: Record<string, number> = {};
     for (const h of b.heads as Json[]) {
@@ -8827,7 +8920,7 @@ export class Engine {
     const now = this.nowPlaces(
       ws,
       b,
-      (this.wsFields(ws).currency as string | undefined) ?? null
+      readers.opt(readers.str)(this.wsFields(ws).currency) ?? null
     );
     const id = f.newId();
     const names = new Set(list.map(s => s.fields.name));
@@ -8874,10 +8967,10 @@ export class Engine {
     if (!s) throw new Error("That scenario isn't here any more");
     const b = await this.budget(hex, today);
     if (!b.month) throw new Error("Set the month's day first");
-    const main = (this.wsFields(ws).currency as string | undefined) ?? null;
+    const main = readers.opt(readers.str)(this.wsFields(ws).currency) ?? null;
     const now = this.nowPlaces(ws, b, main);
     const places = placeAmounts(
-      s.income as number,
+      readers.num(s.income),
       (s.places as wire.Fields[]).map(placeOut)
     );
     const heads = (b.heads as Json[]).filter(
@@ -8889,8 +8982,9 @@ export class Engine {
     for (const p of places) {
       if (p.kind === 'account')
         skipped.push(
-          (ws.entity('account', wire.fromHex(p.id))?.fields.name as string) ??
-            'An account'
+          readers.opt(readers.str)(
+            ws.entity('account', wire.fromHex(p.id))?.fields.name
+          ) ?? 'An account'
         );
       if (p.kind !== 'group') continue;
       const list = heads.filter(h => h.group === p.id && !want.has(h.id));
@@ -8898,15 +8992,15 @@ export class Engine {
       const sum = list.reduce((t, h) => t + weight(h), 0);
       const cut = split(
         p.n,
-        list.map(h => ({member: h.id as string, part: sum ? weight(h) : 1}))
+        list.map(h => ({member: readers.str(h.id), part: sum ? weight(h) : 1}))
       ); // review A.6
       for (const h of list) want.set(h.id, cut.get(h.id) ?? 0);
     }
-    const month = b.month.nextStart as string;
+    const month = readers.str(b.month.nextStart);
     const draft = await this.startDraft(
       hex,
       month,
-      clip(s.name as string, NAME_MAX),
+      clip(readers.str(s.name), NAME_MAX),
       today
     );
     for (const [hid, n] of want) {
@@ -8951,10 +9045,15 @@ export class Engine {
     }
     if (
       ws.state.kind !== 'household' &&
-      (s.income as number) !== now.income &&
-      (s.income as number) > 0
+      readers.num(s.income) !== now.income &&
+      readers.num(s.income) > 0
     )
-      await this.editDraft(hex, draft, {expected: s.income as number}, today);
+      await this.editDraft(
+        hex,
+        draft,
+        {expected: readers.num(s.income)},
+        today
+      );
     return {draft, skipped};
   }
 
@@ -9028,13 +9127,13 @@ export class Engine {
     const stopped = [...heads]
       .filter(([, h]) => h.stop)
       .sort(([, a], [, b]) =>
-        ((a.stop as wire.Fields).from as string).localeCompare(
-          (b.stop as wire.Fields).from as string
-        )
+        readers
+          .str((a.stop as wire.Fields).from)
+          .localeCompare(readers.str((b.stop as wire.Fields).from))
       );
     for (const [hid, h] of stopped) {
       const s = h.stop as wire.Fields;
-      const at = s.from as string;
+      const at = readers.str(s.from);
       const months = run(hid, h, at);
       const left = months.at(-1)?.left ?? 0;
       if (s.how === 'close' && left !== 0 && at <= now) {
@@ -9047,8 +9146,8 @@ export class Engine {
         continue;
       }
       const into = ((s.into ?? []) as wire.Fields[]).map(x => ({
-        head: wire.hex(x.head as Bytes),
-        part: x.part as number,
+        head: wire.hex(readers.bytes(x.head)),
+        part: readers.num(x.part),
       }));
       const cut = split(
         left,
@@ -9057,7 +9156,7 @@ export class Engine {
       const shares = into.map((x, i) => ({...x, n: cut.get(String(i)) ?? 0}));
       for (const x of shares)
         if (x.n) add(x.head, {date: at, type: 'carry', n: x.n});
-      const first = monthStart(h.from as string, day);
+      const first = monthStart(readers.str(h.from), day);
       const later = [
         ...(flows.get(hid) ?? []),
         ...(extra.get(hid) ?? []).filter(f => f.type !== 'carry'),
@@ -9088,7 +9187,9 @@ export class Engine {
     const answered = this.draftAnswers(ws);
     const all = this.allMonths(ws, today, false, models);
     const nameOf = (h: string) =>
-      (ws.entity('head', wire.fromHex(h))?.fields.name as string) ?? null;
+      readers.opt(readers.str)(
+        ws.entity('head', wire.fromHex(h))?.fields.name
+      ) ?? null;
     const heads = ws.entities('head').map(({id, fields: own}): Json => {
       const hid = wire.hex(id);
       const {fields, months, stop} = all.get(hid)!;
@@ -9147,7 +9248,7 @@ export class Engine {
               from: next.from,
               name: monthName(next.from, day),
               reason: next.reason,
-              note: (next.heads[hid].note as string | undefined) ?? null,
+              note: readers.opt(readers.str)(next.heads[hid].note) ?? null,
               ...idsOut(planOnly(next.heads[hid])),
               ...(next.heads[hid].shares
                 ? {shares: sharesOut(next.heads[hid].shares as wire.Fields[])}
@@ -9174,17 +9275,17 @@ export class Engine {
         if (
           e.type === 'emi' &&
           emiPaid(e.fields) &&
-          wire.equal(a, e.fields.loan as Bytes)
+          wire.equal(a, readers.bytes(e.fields.loan))
         )
           continue; // gone, as its head counts it
         moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
       }
     }
     for (const {id, fields: a} of ws.entities('account')) {
-      const loan = LOAN_TYPES.includes(a.type as string);
-      sum(a.currency as string).inAccounts +=
-        (loan ? 0 : (a.opening as number)) + (moved.get(wire.hex(id)) ?? 0);
-      if (loan) sum(a.currency as string).loans = true;
+      const loan = LOAN_TYPES.includes(readers.str(a.type));
+      sum(readers.str(a.currency)).inAccounts +=
+        (loan ? 0 : readers.num(a.opening)) + (moved.get(wire.hex(id)) ?? 0);
+      if (loan) sum(readers.str(a.currency)).loans = true;
     }
     for (const h of heads) if (!h.stopped) sum(h.currency).heads += h.balance; // a stopped head's money went on (1a, PR 2)
     for (const x of Object.values(sums) as Json[])
@@ -9213,7 +9314,7 @@ export class Engine {
     const made = live
       .filter(e => (e.type === 'spend' || e.type === 'refund') && e.fields.head)
       .map(e => ({
-        head: wire.hex(e.fields.head as Bytes),
+        head: wire.hex(readers.bytes(e.fields.head)),
         c: creators[e.type as 'spend' | 'refund'].get(wire.hex(e.id)),
       }));
     const recent = [
@@ -9307,13 +9408,15 @@ export class Engine {
     const moved = new Map<string, number>();
     for (const {fields: t} of ws.entities('transfer')) {
       if (t.head === undefined) continue;
-      const h = wire.hex(t.head as Bytes);
+      const h = wire.hex(readers.bytes(t.head));
       const effs = heldEffects('transfer', t, account, head);
-      const to = effs.find(([a, , n]) => n > 0 && wire.equal(a, t.to as Bytes));
-      if ((t.date as string) >= (last.get(h)?.date ?? ''))
+      const to = effs.find(
+        ([a, , n]) => n > 0 && wire.equal(a, readers.bytes(t.to))
+      );
+      if (readers.str(t.date) >= (last.get(h)?.date ?? ''))
         last.set(h, {
-          date: t.date as string,
-          from: wire.hex(t.from as Bytes),
+          date: readers.str(t.date),
+          from: wire.hex(readers.bytes(t.from)),
           to: to ? wire.hex(to[0]) : null,
         });
     }
@@ -9325,7 +9428,8 @@ export class Engine {
       const rows = [...totals]
         .filter(([k, n]) => n !== 0 && k.endsWith(h.id))
         .map(([k, n]) => ({account: k.slice(0, 32), n}));
-      const named = (id: string) => account(wire.fromHex(id))?.name as string;
+      const named = (id: string) =>
+        readers.str(account(wire.fromHex(id))?.name);
       const x = headHeld(
         h.balance,
         start ? h.month : null,
@@ -9345,11 +9449,11 @@ export class Engine {
         })),
         starts: ws
           .entities('held')
-          .filter(e => wire.hex(e.fields.head as Bytes) === h.id)
+          .filter(e => wire.hex(readers.bytes(e.fields.head)) === h.id)
           .map(e => ({
             id: wire.hex(e.id),
-            account: wire.hex(e.fields.account as Bytes),
-            name: named(wire.hex(e.fields.account as Bytes)),
+            account: wire.hex(readers.bytes(e.fields.account)),
+            name: named(wire.hex(readers.bytes(e.fields.account))),
             amount: e.fields.amount,
           })),
         accounts: ws
@@ -9379,19 +9483,19 @@ export class Engine {
     const expected =
       home?.expected ??
       ((w.expected ?? []) as {from: string; amount: number}[]);
-    const main = w.currency as string | undefined;
+    const main = readers.opt(readers.str)(w.currency);
     if (!expected.length || !main) return null;
     const asMain = (currency: unknown, x: wire.Fields) =>
-      inMain(currency, main, x.amount as number, x.amount_main);
+      inMain(currency, main, readers.num(x.amount), x.amount_main);
     const moves = ws
       .entities('move')
       .filter(({fields: m}) => !m.from !== !m.to)
       .map(({fields: m}) => ({
-        date: m.date as string,
+        date: readers.str(m.date),
         n:
           (m.to ? 1 : -1) *
           asMain(
-            ws.entity('head', (m.to ?? m.from) as Bytes)?.fields.currency,
+            ws.entity('head', readers.bytes(m.to ?? m.from))?.fields.currency,
             m
           ),
       }));
@@ -9399,9 +9503,10 @@ export class Engine {
       .liveEntries()
       .filter(e => e.type === 'income')
       .map(e => ({
-        date: e.fields.date as string,
+        date: readers.str(e.fields.date),
         n: asMain(
-          ws.entity('account', e.fields.account as Bytes)?.fields.currency,
+          ws.entity('account', readers.bytes(e.fields.account))?.fields
+            .currency,
           e.fields
         ),
       }))
@@ -9410,14 +9515,14 @@ export class Engine {
           .entities('emi')
           .filter(e => !emiPaid(e.fields))
           .map(e => ({
-            date: e.fields.date as string,
+            date: readers.str(e.fields.date),
             n: this.emiIncome(ws, e.fields, main),
           }))
       )
       .concat(home?.came ?? []);
     const months = incomeMonths(expected, main, heads, moves, came, day, today);
     const answered = new Set(
-      ws.entities('leftover').map(l => l.fields.month as string)
+      ws.entities('leftover').map(l => readers.str(l.fields.month))
     );
     const now = monthStart(today, day);
     const waiting = months
@@ -9441,11 +9546,11 @@ export class Engine {
       .entities('share')
       .filter(
         x =>
-          wire.hex(x.fields.head as Bytes) === h.id &&
-          (x.fields.month as string) <= today
+          wire.hex(readers.bytes(x.fields.head)) === h.id &&
+          readers.str(x.fields.month) <= today
       )
       .sort((a, b) =>
-        (a.fields.month as string).localeCompare(b.fields.month as string)
+        readers.str(a.fields.month).localeCompare(readers.str(b.fields.month))
       )
       .at(-1)?.fields;
     // left: when you left or were removed, as the server tells you alone (answer 24); null while you're a member.
@@ -9467,13 +9572,15 @@ export class Engine {
       .some(x => ((x.fields.shares ?? []) as unknown[]).length);
     const ratio = (w.ratio ?? []) as wire.Fields[];
     const end = nextStart(monthStart(today, monthDays(w)), monthDays(w));
-    const now = ratio.findLast(r => (r.from as string) < end) ?? ratio[0];
+    const now = ratio.findLast(r => readers.str(r.from) < end) ?? ratio[0];
     // No ratio: the first member has it all, as partsFor() writes the shares (review C.2.11), not you.
     if (!own)
       out.part = now
-        ? (((now.shares as wire.Fields[]).find(
-            x => wire.hex(x.member as Bytes) === this.userHex
-          )?.part as number) ?? 0)
+        ? (readers.opt(readers.num)(
+            (now.shares as wire.Fields[]).find(
+              x => wire.hex(x.member as Bytes) === this.userHex
+            )?.part
+          ) ?? 0)
         : firstMember(home) === this.userHex
           ? SHARES
           : 0;
@@ -9483,7 +9590,7 @@ export class Engine {
   // An EMI received's interest, in the main currency (7a).
   private emiIncome(ws: Workspace, e: wire.Fields, main: string): number {
     return inMain(
-      this.accountCurrency(ws, e.account as Bytes),
+      this.accountCurrency(ws, readers.bytes(e.account)),
       main,
       emiInterest(e),
       e.amount_main
@@ -9508,7 +9615,7 @@ export class Engine {
     );
     const out: {date: string; member: string; n: number; kind: string}[] = [];
     for (const e of ws.liveEntries()) {
-      const date = e.fields.date as string;
+      const date = readers.str(e.fields.date);
       if (e.type === 'transfer') {
         const [[a, na], [b, nb]] = effects('transfer', e.fields);
         for (const [mine, theirs, nTheirs] of [
@@ -9518,8 +9625,8 @@ export class Engine {
           const m = ctx.member(mine);
           if (!m || ctx.member(theirs)) continue;
           const [from, to] = [
-            currencyOf(e.fields.from as Bytes),
-            currencyOf(e.fields.to as Bytes),
+            currencyOf(readers.bytes(e.fields.from)),
+            currencyOf(readers.bytes(e.fields.to)),
           ];
           const n =
             Math.sign(nTheirs) *
@@ -9528,18 +9635,18 @@ export class Engine {
             out.push({date, member: wire.hex(m.owner), n, kind: 'transfer'});
         }
       } else if (e.type === 'spend' || e.type === 'refund') {
-        const m = ctx.member(e.fields.account as Bytes);
+        const m = ctx.member(readers.bytes(e.fields.account));
         if (!m) continue;
         const head = e.fields.head
-          ? (heads.get(wire.hex(e.fields.head as Bytes)) ??
-            ws.entity('head', e.fields.head as Bytes)?.fields)
+          ? (heads.get(wire.hex(readers.bytes(e.fields.head))) ??
+            ws.entity('head', readers.bytes(e.fields.head))?.fields)
           : undefined; // a deleted one too
         const n = entryInMain(
           e.type,
           e.fields,
-          currencyOf(e.fields.account as Bytes),
+          currencyOf(readers.bytes(e.fields.account)),
           main,
-          head?.currency as string | undefined
+          readers.opt(readers.str)(head?.currency)
         ); // review A.10
         if (n)
           out.push({
@@ -9550,15 +9657,15 @@ export class Engine {
           });
       } else if (e.type === 'income' && e.fields.whose) {
         const n = inMain(
-          currencyOf(e.fields.account as Bytes),
+          currencyOf(readers.bytes(e.fields.account)),
           main,
-          e.fields.amount as number,
+          readers.num(e.fields.amount),
           e.fields.amount_main
         );
         if (n)
           out.push({
             date,
-            member: wire.hex(e.fields.whose as Bytes),
+            member: wire.hex(readers.bytes(e.fields.whose)),
             n,
             kind: 'income',
           });
@@ -9568,7 +9675,7 @@ export class Engine {
         if (n)
           out.push({
             date,
-            member: wire.hex(e.fields.whose as Bytes),
+            member: wire.hex(readers.bytes(e.fields.whose)),
             n,
             kind: 'income',
           });
@@ -9587,7 +9694,9 @@ export class Engine {
     const handed = this.handedOver(ws, main);
     const h = handing(shares, handed, members, day, today);
     const name = (u: string) =>
-      (ws.entity('profile', wire.fromHex(u))?.fields.name as string) ?? null;
+      readers.opt(readers.str)(
+        ws.entity('profile', wire.fromHex(u))?.fields.name
+      ) ?? null;
     const expected = new Map<string, number>();
     for (const m of shares)
       for (const s of m.byMember.values())
@@ -9635,7 +9744,7 @@ export class Engine {
     const now = ratio.length
       ? sharesOut(ratio.at(-1)!.shares as wire.Fields[])
       : [{member: firstMember(ws), part: SHARES}];
-    const inRatio = now.map(x => x.member as string);
+    const inRatio = now.map(x => readers.str(x.member));
     const own = heads
       .filter(x => ((x.fields.shares ?? []) as unknown[]).length)
       .map(({id, fields: x}) => {
@@ -9693,18 +9802,20 @@ export class Engine {
       for (const [h, n] of headEffects(e.type, e.fields)) {
         const k = wire.hex(h);
         if (!flows.has(k)) flows.set(k, []);
-        flows.get(k)!.push({date: e.fields.date as string, type: e.type, n});
+        flows.get(k)!.push({date: readers.str(e.fields.date), type: e.type, n});
       }
     }
     for (const {fields: x} of ws.entities('share')) {
       // a Home head's month money (version 9)
-      const k = wire.hex(x.head as Bytes);
+      const k = wire.hex(readers.bytes(x.head));
       if (!flows.has(k)) flows.set(k, []);
       flows.get(k)!.push({
-        date: x.month as string,
+        date: readers.str(x.month),
         type: 'share',
-        n: x.amount as number,
-        ...(x.amount_main === undefined ? {} : {main: x.amount_main as number}),
+        n: readers.num(x.amount),
+        ...(x.amount_main === undefined
+          ? {}
+          : {main: readers.num(x.amount_main)}),
       });
     }
     return flows;
@@ -9777,7 +9888,8 @@ export class Engine {
       .flatMap((e): Json[] =>
         headEffects(e.type, e.fields)
           .filter(
-            ([h]) => countsIn(wire.hex(h), e.fields.date as string) === headId
+            ([h]) =>
+              countsIn(wire.hex(h), readers.str(e.fields.date)) === headId
           )
           .map(([h, n]) => ({
             ...this.entryJson(ws, e.type, e.id),
@@ -9805,11 +9917,14 @@ export class Engine {
     const e = ws.entity(type, id);
     const made = ws.creator(type, id);
     const name = (k: string) =>
-      e?.fields[k] ? this.accountName(ws, e.fields[k] as Bytes) : undefined;
+      e?.fields[k]
+        ? this.accountName(ws, readers.bytes(e.fields[k]))
+        : undefined;
     const head = (k: string) =>
       e?.fields[k]
-        ? ((ws.entity('head', e.fields[k] as Bytes)?.fields.name as string) ??
-          null)
+        ? (readers.opt(readers.str)(
+            ws.entity('head', e.fields[k] as Bytes)?.fields.name
+          ) ?? null)
         : undefined;
     return {
       type,
@@ -9888,17 +10003,17 @@ export class Engine {
       return new Map(ms.filter(m => m.left < 0).map(m => [m.start, -m.left]));
     };
     for (const c of [...sentRows, ...unsentRows] as Json[]) {
-      const type = c.entity_type as string;
-      const key = `${type}:${wire.hex(c.entity_id as Bytes)}`;
+      const type = readers.str(c.entity_type);
+      const key = `${type}:${wire.hex(readers.bytes(c.entity_id))}`;
       if (c.action === 'create' && now.has(key)) continue; // a create for one that exists is accepted but ignored
-      const sent = c.payload ? wire.decode(c.payload as Bytes) : {};
+      const sent = c.payload ? wire.decode(readers.bytes(c.payload)) : {};
       const before = now.get(key) ?? {};
       if (type === 'profile') {
         // Display names change in Members. A shared account gets rows when it's shared, stopped or renamed.
         now.set(key, {...before, ...sent});
         for (const x of (sent.accounts ?? []) as wire.Fields[]) {
           const b = ((before.accounts ?? []) as wire.Fields[]).find(y =>
-            wire.equal(y.id as Bytes, x.id as Bytes)
+            wire.equal(readers.bytes(y.id), readers.bytes(x.id))
           );
           const action =
             !b || (b.stopped && !x.stopped)
@@ -9912,9 +10027,9 @@ export class Engine {
             rows.push({
               seq: c.seq,
               at: c.client_time,
-              by: wire.hex(c.author as Bytes),
+              by: wire.hex(readers.bytes(c.author)),
               type: 'shared',
-              id: wire.hex(x.id as Bytes),
+              id: wire.hex(readers.bytes(x.id)),
               action,
               fields: {name: x.name},
               was: b ? {name: b.name} : {},
@@ -9935,8 +10050,8 @@ export class Engine {
       now.set(key, after);
       if (c.action === 'create' && !made.has(key))
         made.set(key, {
-          by: wire.hex(c.author as Bytes),
-          at: c.client_time as number,
+          by: wire.hex(readers.bytes(c.author)),
+          at: readers.num(c.client_time),
         });
       if (
         type === 'draft' ||
@@ -9946,18 +10061,21 @@ export class Engine {
       )
         continue; // earners' planning, not the Log's (4a; 15a); saved views
       if (type === 'model') {
-        madeLive.push({id: wire.hex(c.entity_id as Bytes), fields: after});
+        madeLive.push({
+          id: wire.hex(readers.bytes(c.entity_id)),
+          fields: after,
+        });
         models = modelsOf(madeLive);
         for (const h of Object.keys(after.heads as wire.Fields))
           lastUnder.delete(h);
       }
       const shown =
         type === 'leftover'
-          ? {...after, name: monthName(after.month as string, day)}
+          ? {...after, name: monthName(readers.str(after.month), day)}
           : type === 'model'
             ? {
                 ...after,
-                name: monthName(after.from as string, day),
+                name: monthName(readers.str(after.from), day),
                 changes: (after.changed as unknown[]).length,
                 heads: {},
               }
@@ -9967,9 +10085,9 @@ export class Engine {
         rows.push({
           seq: c.seq,
           at: c.client_time,
-          by: wire.hex(c.author as Bytes),
+          by: wire.hex(readers.bytes(c.author)),
           type,
-          id: wire.hex(c.entity_id as Bytes),
+          id: wire.hex(readers.bytes(c.entity_id)),
           action: c.action,
           fields: idsOut(shown),
           was: idsOut(was),
@@ -9979,7 +10097,8 @@ export class Engine {
         });
       // A change that leaves a month of a budget head below zero, that wasn't before, gets a row nobody made just above it,
       // with the first such month's amount: its own month, or a later one its carry-over reaches.
-      if (type === 'head') lastUnder.delete(wire.hex(c.entity_id as Bytes)); // its amount or kind may have changed
+      if (type === 'head')
+        lastUnder.delete(wire.hex(readers.bytes(c.entity_id))); // its amount or kind may have changed
       const touched = new Set(
         [
           ...(c.action === 'create' ? [] : headEffects(type, before)),
@@ -9994,7 +10113,7 @@ export class Engine {
             ? []
             : headEffects(type, after).filter(([x]) => wire.hex(x) === h);
         const list = add.map(([, n]) => ({
-          date: after.date as string,
+          date: readers.str(after.date),
           type,
           n,
         }));
@@ -10073,14 +10192,14 @@ export class Engine {
         paid_for: r.fields.paid_for,
         amount: r.fields.amount,
       }));
-      keep.total = parts.reduce((n, r) => n + (r.fields.amount as number), 0);
+      keep.total = parts.reduce((n, r) => n + readers.num(r.fields.amount), 0);
       for (const r of parts.slice(0, -1)) rows.splice(rows.indexOf(r), 1);
     }
     for (const r of rows)
       if (r.type === 'import')
-        r.accountNames = (now.get(r.key)!.accounts as Bytes[]).map(a =>
-          this.accountName(ws, a)
-        );
+        r.accountNames = readers
+          .listOf(now.get(r.key)!.accounts, readers.bytes)
+          .map(a => this.accountName(ws, a));
     // An entry's rows open it as it is now, with who added it.
     for (const r of rows) {
       if (!ENTRY_TYPES.includes(r.type)) continue;
@@ -10116,23 +10235,24 @@ export class Engine {
     for (const r of ws.db.selectObjects(
       'select seq, body from control order by seq'
     )) {
-      const b = wire.decode(r.body as Bytes);
-      if (!['join', 'role', 'leave', 'remove'].includes(b.type as string))
+      const b = wire.decode(readers.bytes(r.body));
+      if (!['join', 'role', 'leave', 'remove'].includes(readers.str(b.type)))
         continue;
       const member = b.type === 'leave' ? b.signer : b.member;
       const role =
         b.type === 'join'
-          ? (ws.state.invites.get(wire.hex(b.invite_id as Bytes))?.role ?? null)
+          ? (ws.state.invites.get(wire.hex(readers.bytes(b.invite_id)))?.role ??
+            null)
           : b.type === 'role'
-            ? (b.role as string)
+            ? readers.str(b.role)
             : null;
       rows.push({
         seq: r.seq,
         at: b.time,
-        by: wire.hex(b.signer as Bytes),
+        by: wire.hex(readers.bytes(b.signer)),
         type: 'member',
         action: b.type,
-        member: wire.hex(member as Bytes),
+        member: wire.hex(readers.bytes(member)),
         role,
       });
     }
@@ -10170,7 +10290,9 @@ export class Engine {
   ): Promise<Json> {
     const names: Json = {};
     const own = (id: string) =>
-      ws.entity('profile', wire.fromHex(id))?.fields.name as string | undefined;
+      readers.opt(readers.str)(
+        ws.entity('profile', wire.fromHex(id))?.fields.name
+      );
     const missing = [...ids].some(id => !own(id));
     const usernames = new Map(
       missing
@@ -10204,8 +10326,8 @@ export class Engine {
       )
       .map(({payload, ...r}) => ({
         ...r,
-        workspace_id: wire.hex(r.workspace_id as Bytes),
-        fields: payload ? Object.keys(wire.decode(payload as Bytes)) : [],
+        workspace_id: wire.hex(readers.bytes(r.workspace_id)),
+        fields: payload ? Object.keys(wire.decode(readers.bytes(payload))) : [],
       }));
   }
 
@@ -10445,15 +10567,15 @@ export class Engine {
   async waitingToJoin(): Promise<Json[]> {
     const out = [];
     for (const r of this.db.selectObjects('select * from joining')) {
-      const ws = r.workspace_id as Bytes;
+      const ws = readers.bytes(r.workspace_id);
       const s = await this.get(
-        `workspaces/${uuid(ws)}/invites/${uuid(r.invite_id as Bytes)}/request`
+        `workspaces/${uuid(ws)}/invites/${uuid(readers.bytes(r.invite_id))}/request`
       ).catch(() => null);
       if (s?.status === 'admitted') await this.syncAll();
       else {
         if (s?.status === 'void')
           this.notify(
-            `cancelled:${wire.hex(ws)}:${wire.hex(r.invite_id as Bytes)}`,
+            `cancelled:${wire.hex(ws)}:${wire.hex(readers.bytes(r.invite_id))}`,
             'cancelled',
             ws,
             Date.now()
@@ -10533,10 +10655,10 @@ export class Engine {
     if (!open.length) return [];
     const made = new Map<string, Json>(); // who signed each invite's entry, and when
     for (const r of ws.db.selectObjects('select body from control')) {
-      const b = wire.decode(r.body as Bytes);
+      const b = wire.decode(readers.bytes(r.body));
       if (b.type === 'invite')
-        made.set(wire.hex(b.invite_id as Bytes), {
-          by: wire.hex(b.signer as Bytes),
+        made.set(wire.hex(readers.bytes(b.invite_id)), {
+          by: wire.hex(readers.bytes(b.signer)),
           at: b.time,
         });
     }
@@ -10643,7 +10765,7 @@ export class Engine {
         [wire.fromHex(hex)]
       )
       .map(r => {
-        const d = JSON.parse(r.data as string) as Json;
+        const d = JSON.parse(readers.str(r.data)) as Json;
         const member =
           d.by && ws
             ? (ws.entity('profile', wire.fromHex(d.by))?.fields.name as
@@ -10780,14 +10902,14 @@ const entryInMain = (
   other?: string
 ): number => {
   if (!main) return 0;
-  if (cur === main) return x.amount as number;
+  if (cur === main) return readers.num(x.amount);
   if (type === 'transfer')
     return other === main
-      ? (x.amount_to as number) || (x.amount as number)
-      : ((x.amount_main as number) ?? 0);
+      ? readers.opt(readers.num)(x.amount_to) || readers.num(x.amount)
+      : (readers.opt(readers.num)(x.amount_main) ?? 0);
   return (
-    (x.amount_main as number) ||
-    (other === main ? ((x.amount_head as number) ?? 0) : 0)
+    readers.opt(readers.num)(x.amount_main) ||
+    (other === main ? (readers.opt(readers.num)(x.amount_head) ?? 0) : 0)
   );
 };
 // A head's stop in a draft, if it has one (version 21).
@@ -10812,11 +10934,13 @@ const draftTotals = (
 ): {expected: wire.Value | null; ratio: wire.Value | undefined} => {
   const live = {
     expected:
-      (((w.expected ?? []) as wire.Fields[]).findLast(
-        x => (x.from as string) <= month
-      )?.amount as number | undefined) ?? null,
+      readers.opt(readers.num)(
+        ((w.expected ?? []) as wire.Fields[]).findLast(
+          x => (x.from as string) <= month
+        )?.amount
+      ) ?? null,
     ratio: ((w.ratio ?? []) as wire.Fields[]).findLast(
-      x => (x.from as string) < nextStart(month, day)
+      x => readers.str(x.from) < nextStart(month, day)
     )?.shares,
   };
   return {
@@ -10853,9 +10977,9 @@ type HomeIncome = {
   came: {date: string; n: number}[];
 };
 const sharesIn = (x: wire.Fields[]) =>
-  x.map(s => ({member: wire.fromHex(s.member as string), part: s.part}));
+  x.map(s => ({member: wire.fromHex(readers.str(s.member)), part: s.part}));
 const sharesOut = (x: wire.Fields[]) =>
-  x.map(s => ({member: wire.hex(s.member as Bytes), part: s.part}));
+  x.map(s => ({member: wire.hex(readers.bytes(s.member)), part: s.part}));
 // A head's from is the day it was added, not a move's head.
 const headIn = ({from, ...h}: wire.Fields): wire.Fields => ({
   ...idsIn(h),
@@ -10894,7 +11018,7 @@ const idsIn = (x: wire.Fields): wire.Fields =>
   Object.fromEntries(
     Object.entries(x).map(([k, v]) => [
       k,
-      ID_FIELDS.includes(k) ? wire.fromHex(v as string) : v,
+      ID_FIELDS.includes(k) ? wire.fromHex(readers.str(v)) : v,
     ])
   );
 // For JSON: bytes as hex, all the way down.
@@ -10924,5 +11048,5 @@ const exportedSince = (ws: Workspace, start: string, until = '9999'): boolean =>
     .entities('export')
     .some(
       x =>
-        (x.fields.day as string) >= start && (x.fields.day as string) <= until
+        readers.str(x.fields.day) >= start && readers.str(x.fields.day) <= until
     );

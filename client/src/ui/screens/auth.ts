@@ -10,6 +10,7 @@ import {
   pickGroups,
   usernameProblem,
 } from '../words.ts';
+import * as readers from '../../check.ts';
 
 const KEPT = 'ironbank.link';
 
@@ -161,7 +162,7 @@ function passwordField(app: App, label: string): TemplateResult {
   const v = app.view;
   const s = v.strength as Strength | undefined;
   const check = async (e: Event) => {
-    const value = (e.target as HTMLInputElement).value;
+    const value = readers.elementOf(e.target, HTMLInputElement).value;
     v.typed = value;
     const result = value ? await strength(value) : undefined;
     if (v.typed === value) {
@@ -190,7 +191,7 @@ function signUp(app: App): TemplateResult {
   if (v.step === 3) return checkCode(app);
   const next = (e: SubmitEvent) => {
     e.preventDefault();
-    const form = new FormData(e.target as HTMLFormElement);
+    const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
     const username = String(form.get('username')).trim().toLowerCase();
     const password = String(form.get('password'));
     const name = String(form.get('deviceName')).trim();
@@ -236,7 +237,7 @@ function closed(): TemplateResult {
 
 function yourCode(app: App): TemplateResult {
   const v = app.view;
-  const code = v.code as string;
+  const code = readers.str(v.code);
   const copy = async () => {
     await navigator.clipboard.writeText(code).then(
       () => (v.copied = true),
@@ -256,10 +257,9 @@ function yourCode(app: App): TemplateResult {
   const next = (e: SubmitEvent) => {
     e.preventDefault();
     if (
-      !(
-        (e.target as HTMLFormElement).elements.namedItem(
-          'saved'
-        ) as HTMLInputElement
+      !readers.elementOf(
+        (e.target as HTMLFormElement).elements.namedItem('saved'),
+        HTMLInputElement
       ).checked
     ) {
       app.error = 'Tick the box once the code is saved.';
@@ -293,16 +293,16 @@ function yourCode(app: App): TemplateResult {
 
 function checkCode(app: App): TemplateResult {
   const v = app.view;
-  const code = v.code as string;
+  const code = readers.str(v.code);
   const finish = (e: SubmitEvent) => {
     e.preventDefault();
-    const form = new FormData(e.target as HTMLFormElement);
+    const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
     void app.run(async () => {
       if (
         !groupsMatch(
           code,
           v.ask,
-          (v.ask as number[]).map(i => String(form.get(`g${i}`)))
+          readers.listOf(v.ask, readers.num).map(i => String(form.get(`g${i}`)))
         )
       )
         throw new Error(
@@ -323,7 +323,7 @@ function checkCode(app: App): TemplateResult {
     <h1 class="title">Check your code</h1>
     <p class="lede">Type two groups from your recovery code, to be sure it's saved.</p>
     <form @submit=${finish} novalidate>
-      <div class="code-pick">${(v.ask as number[]).map(i => html`<label class="code-label">Group ${i + 1}<input class="code-in" name="g${i}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>`)}</div>
+      <div class="code-pick">${readers.listOf(v.ask, readers.num).map(i => html`<label class="code-label">Group ${i + 1}<input class="code-in" name="g${i}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>`)}</div>
       ${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy}>${app.busy ? 'Making your account…' : 'Finish'}</button>
     </form>
@@ -348,7 +348,7 @@ function signIn(app: App): TemplateResult {
           : '';
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
-    const form = new FormData(e.target as HTMLFormElement);
+    const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
     void app.run(async () => {
       app.signedOutBecause = '';
       await call('signIn', {
@@ -401,7 +401,7 @@ function resetSignIn(app: App): TemplateResult {
   if (location.hash) history.replaceState(null, '', '/reset-signin'); // the token isn't left in the address bar
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
-    const form = new FormData(e.target as HTMLFormElement);
+    const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
     const password = String(form.get('password'));
     void app.run(async () => {
       if (!(await strength(password)).strong)

@@ -1,3 +1,4 @@
+import * as readers from './check.ts';
 // The command palette's finding (step 6, part 5): every word typed must match the item's name or its kind's words;
 // best first in each section, cut to its limit (5a), with the matched spans for the underline. Pure.
 
@@ -44,7 +45,7 @@ export function score(query: string, item: Item): number | null {
     const r = matchRank(w, item.label);
     const extra = item.words ? matchRank(w, item.words) : null;
     if (r === null && extra === null) return null;
-    total += r ?? (extra as number) + 1;
+    total += r ?? readers.num(extra) + 1;
   }
   return total + (matchRank(query, item.label) === 0 ? -1 : 0);
 }

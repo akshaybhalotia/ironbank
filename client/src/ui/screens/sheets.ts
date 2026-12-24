@@ -11,6 +11,7 @@ import {
 } from '../util.ts';
 import {passkeysWork, usePasskey} from '../passkey.ts';
 import {forget} from '../push.ts';
+import * as readers from '../../check.ts';
 
 // Before a sensitive action: the password, then the action runs again. Asks again only after 5 minutes.
 export function confirmItsYou(
@@ -38,7 +39,7 @@ export function confirmItsYou(
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const password = String(
-      new FormData(e.target as HTMLFormElement).get('password')
+      new FormData(readers.elementOf(e.target, HTMLFormElement)).get('password')
     );
     void confirm(() => call('reauth', password));
   };

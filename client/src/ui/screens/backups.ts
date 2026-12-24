@@ -7,6 +7,7 @@ import {sticker} from '../stickers.ts';
 import {saveFile} from '../views.ts';
 import {AUTO_EVERY, AUTO_TO} from '../../content.ts';
 import {save} from './settings.ts';
+import * as readers from '../../check.ts';
 
 const back = html`<a class="back" href="/settings"><ib-icon name="back"></ib-icon>Settings</a>`;
 const shortDay = (d: string) =>
@@ -66,12 +67,12 @@ function snoozeSheet(app: App): void {
     <div class="group"><label class="field"><span>Date</span><input type="date" .value=${f.date} min=${localDay()} @input=${(
       e: Event
     ) => {
-      f.date = (e.target as HTMLInputElement).value;
+      f.date = readers.elementOf(e.target, HTMLInputElement).value;
     }}></label>
       <label class="field"><span>Time</span><input type="time" .value=${f.time} @input=${(
         e: Event
       ) => {
-        f.time = (e.target as HTMLInputElement).value;
+        f.time = readers.elementOf(e.target, HTMLInputElement).value;
       }}></label></div>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy} @click=${go}>Snooze</button></div>`
@@ -180,7 +181,7 @@ export function backupsPage(app: App): TemplateResult {
     on: (x: string) => void,
     ok: boolean
   ) => html`<label class="field"><span>${label}</span>
-    <select ?disabled=${!ok || !app.online} @change=${(e: Event) => on((e.target as HTMLSelectElement).value)}>${list.map(k => html`<option value=${k} ?selected=${k === val}>${words[k]}</option>`)}</select></label>`;
+    <select ?disabled=${!ok || !app.online} @change=${(e: Event) => on(readers.elementOf(e.target, HTMLSelectElement).value)}>${list.map(k => html`<option value=${k} ?selected=${k === val}>${words[k]}</option>`)}</select></label>`;
   const EVERY: Record<string, string> = {
     off: 'Off',
     week: 'Every week',

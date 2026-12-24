@@ -14,6 +14,7 @@ import {
 } from '../../months.ts';
 import {may} from './entries.ts';
 import {ordinal} from './budget.ts';
+import * as readers from '../../check.ts';
 
 const item = (
   what: string,
@@ -107,13 +108,16 @@ function daySheet(app: App, b: Json, reload: () => void): void {
         @input=${(e: Event) => {
           v.day = Math.min(
             31,
-            Math.max(1, Number((e.target as HTMLInputElement).value) || 1)
+            Math.max(
+              1,
+              Number(readers.elementOf(e.target, HTMLInputElement).value) || 1
+            )
           );
           app.requestUpdate();
         }}></label>`
     }
       <label class="field"><span>From</span><select @change=${(e: Event) => {
-        v.from = (e.target as HTMLSelectElement).value;
+        v.from = readers.elementOf(e.target, HTMLSelectElement).value;
         app.requestUpdate();
       }}>
         ${months.map(m => html`<option value=${m} ?selected=${m === v.from}>${monthWord(m)}</option>`)}</select></label></div>

@@ -15,6 +15,7 @@ import * as wire from '../src/wire.ts';
 import * as f from '../src/formats.ts';
 import type {Json} from '../src/api.ts';
 import {RULES_VERSION} from '../src/content.ts';
+import * as readers from '../src/check.ts';
 
 await wire.ready;
 const {sodium} = wire;
@@ -143,7 +144,7 @@ test(
     await earner.device.engine.renameWorkspace(ws, 'Anything');
     lieOnce(reader, body => {
       const intruder = sodium.crypto_sign_keypair();
-      const signer = env(changes(body)[0]).author as Uint8Array;
+      const signer = readers.bytes(env(changes(body)[0]).author);
       const join = wire.encode({
         v: 1,
         type: 'join',

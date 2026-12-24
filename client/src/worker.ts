@@ -3,6 +3,7 @@
 // BroadcastChannel. When the leading tab closes, the lock passes to another tab, which takes over.
 
 import type {Engine, EngineEvent} from './engine.ts';
+import * as readers from './check.ts';
 
 // What pages may call. Everything else on the engine stays inside the worker.
 const CALLS = new Set([
@@ -287,7 +288,7 @@ async function answer(c: Call): Promise<Reply> {
     if (c.method === 'visible')
       return {
         id: c.id,
-        result: setVisible(c.args[0] as string, c.args[1] as boolean),
+        result: setVisible(readers.str(c.args[0]), readers.bool(c.args[1])),
       };
     return {id: c.id, result: await (engine as any)[c.method](...c.args)};
   } catch (e: any) {
@@ -384,7 +385,7 @@ channel.postMessage({hello: tab});
 
 self.onmessage = ({data}: MessageEvent<Call>) => {
   if (data.method === 'visible') {
-    visible = data.args[0] as boolean;
+    visible = readers.bool(data.args[0]);
     data.args = [tab, visible];
   }
   dispatch(data);

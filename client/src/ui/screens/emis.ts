@@ -32,6 +32,7 @@ import {loanOf, owedBefore, unrecorded} from './loans.ts';
 import {may, meHex} from './entries.ts';
 import {historyLink} from './history.ts';
 import {newRepeat, repeatRows, saveRepeating} from './repeat.ts';
+import * as readers from '../../check.ts';
 
 // opts.e: an EMI to edit; opts.due: the EMI to fill in; opts.transfer: an earlier transfer to turn into an EMI (10a);
 // opts.confirm: the waiting occurrence of a rule this records (5a, 7b).
@@ -69,7 +70,10 @@ export async function emiSheet(
   const emis = entries
     .filter(x => x.type === 'emi')
     .sort((x, y) => y.date.localeCompare(x.date));
-  const skip = [e?.id, transfer?.id].filter(Boolean) as string[];
+  const skip = readers.listOf(
+    [e?.id, transfer?.id].filter(Boolean),
+    readers.str
+  );
   const dues = unrecorded(loan, entries, e?.id);
   const firstDue = transfer
     ? (dues.filter(d => d <= transfer.date).at(0) ?? dues[0])
@@ -126,7 +130,7 @@ export async function emiSheet(
   if (!e && !transfer && !v.typed)
     v.amount = auto() ? typedAmount(auto()!.amount, loan) : '';
   const set = (k: string) => (ev: Event) => {
-    v[k] = (ev.target as HTMLInputElement).value;
+    v[k] = readers.elementOf(ev.target, HTMLInputElement).value;
     if (k === 'due' && !e && !transfer && !v.typed && auto())
       v.amount = typedAmount(auto()!.amount, loan);
     app.requestUpdate();
@@ -149,7 +153,7 @@ export async function emiSheet(
     if (!n || n <= 0 || !s) return null;
     return {amount: n, principal: Math.max(0, n - s.interest)};
   };
-  const main = app.workspace?.currency as string | undefined;
+  const main = readers.opt(readers.str)(app.workspace?.currency);
   const who = loan.lent_to ?? 'they';
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();

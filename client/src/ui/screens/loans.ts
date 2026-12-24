@@ -30,6 +30,7 @@ import {
   type Unit,
   UNITS,
 } from '../../loan.ts';
+import * as readers from '../../check.ts';
 
 export const isLoan = (a: Json): boolean => LOAN_TYPES.includes(a.type);
 const UNIT: Record<Unit, [one: string, many: string, adj: string]> = {
@@ -118,7 +119,7 @@ export function unrecorded(a: Json, entries: Json[], skip?: string): string[] {
   const dues = new Set(
     entries
       .filter(e => e.type === 'emi' && e.id !== skip && e.due)
-      .map(e => e.due as string)
+      .map(e => readers.str(e.due))
   );
   return plan(l)
     .map(r => r.date)
@@ -138,7 +139,7 @@ export function loanMeta(a: Json, today = localDay()): string {
   const l = loanOf(a);
   if (!l) return `${loanLabel(a)}. No schedule`;
   const rows = plan(l);
-  const dues = new Set((a.emiDues ?? []) as string[]);
+  const dues = new Set(readers.listOf(a.emiDues ?? [], readers.str));
   return `${loanLabel(a)}. ${rows.filter(r => dues.has(r.date)).length} of ${rows.length} EMIs paid`;
 }
 
@@ -190,7 +191,7 @@ function facts(a: Json, entries: Json[], today: string): Facts | null {
   // Part-payments: the rest. Oldest first, as plan() reads them; the page lists entries newest first.
   const paid = entries
     .filter(e => e.type !== 'emi')
-    .map(e => ({date: e.date as string, amount: owedSign(a) * -e.moved}))
+    .map(e => ({date: readers.str(e.date), amount: owedSign(a) * -e.moved}))
     .filter(p => p.amount !== 0)
     .sort((x, y) => x.date.localeCompare(y.date));
   const p = a.emi_base_on
@@ -200,7 +201,7 @@ function facts(a: Json, entries: Json[], today: string): Facts | null {
         paid,
       };
   const rows = plan(l);
-  const dues = new Set(emis.map(e => e.due as string));
+  const dues = new Set(emis.map(e => readers.str(e.due)));
   const planned = rows.filter(r => r.date <= today).at(-1)?.left ?? l.principal;
   const left = owedAt(a, entries, today);
   const next = rows.find(r => r.date >= today && !dues.has(r.date));
@@ -307,8 +308,8 @@ function burndown(
   const [X1, Y0, Y1] = [W - 10, 12, H - 28];
   const start = a.emi_base_on ?? planStart(f.l); // on what was left (12), the plan starts the day the EMIs were added
   // Steps: flat between entries, down with each EMI and part-payment.
-  const real = [{d: a.opened as string, v: owedAt(a, entries, a.opened)}];
-  for (const d of [...new Set(entries.map(e => e.date as string))]
+  const real = [{d: readers.str(a.opened), v: owedAt(a, entries, a.opened)}];
+  for (const d of [...new Set(entries.map(e => readers.str(e.date)))]
     .filter(d => d > a.opened && d <= today)
     .sort())
     real.push({d, v: real.at(-1)!.v}, {d, v: owedAt(a, entries, d)});
@@ -347,7 +348,9 @@ function burndown(
       ? f.rows[Math.min(v.loanHover, f.rows.length - 1)]
       : null;
   const move = (e: PointerEvent) => {
-    const box = (e.currentTarget as SVGElement).getBoundingClientRect();
+    const box = readers
+      .elementOf(e.currentTarget, SVGElement)
+      .getBoundingClientRect();
     const at = ((e.clientX - box.left) / box.width) * W;
     let best = 0;
     f.rows.forEach((r, i) => {
@@ -609,7 +612,7 @@ const unitSelect = (
   aria: string
 ) =>
   html`<select class="unit" aria-label=${aria} @change=${(e: Event) => {
-    v[k] = (e.target as HTMLSelectElement).value;
+    v[k] = readers.elementOf(e.target, HTMLSelectElement).value;
     app.requestUpdate();
   }}>
     ${UNITS.map(u => html`<option value=${u} ?selected=${v[k] === u}>${label(u)}</option>`)}</select>`;
@@ -723,12 +726,12 @@ export function loanFields(
   followOpening(loan, v.opened, a, w);
   const running = loan.emis && w.seg && v.opened > loan.first_emi;
   const setL = (k: string) => (e: Event) => {
-    loan[k] = (e.target as HTMLInputElement).value;
+    loan[k] = readers.elementOf(e.target, HTMLInputElement).value;
     if (k === 'opening') loan.openingTouched = true;
     app.requestUpdate();
   };
   const lentTo = (e: Event) => {
-    loan.lent_to = (e.target as HTMLInputElement).value;
+    loan.lent_to = readers.elementOf(e.target, HTMLInputElement).value;
     if (!loan.nameTouched)
       v.name = loan.lent_to.trim() ? `Lent to ${loan.lent_to.trim()}` : '';
     app.requestUpdate();
@@ -747,7 +750,7 @@ export function loanFields(
       <label class="field switch"><span>Paid back in EMIs</span><input type="checkbox" role="switch" .checked=${loan.emis} @change=${(
         e: Event
       ) => {
-        loan.emis = (e.target as HTMLInputElement).checked;
+        loan.emis = readers.elementOf(e.target, HTMLInputElement).checked;
         app.requestUpdate();
       }}><i></i></label>
       ${loan.emis ? html`${termsFields(app, loan, setL)}${emiField(loan, a, w, setL)}` : nothing}
@@ -928,7 +931,7 @@ export function termsSheet(app: App, a: Json, back: () => void): void {
         <label class="field"><span>From the EMI on</span><select @change=${(
           e: Event
         ) => {
-          v.from = (e.target as HTMLSelectElement).value;
+          v.from = readers.elementOf(e.target, HTMLSelectElement).value;
           v.emiTouched = false;
           app.requestUpdate();
         }}>

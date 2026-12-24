@@ -21,6 +21,7 @@ import {
 } from '../words.ts';
 import {INVITE_DAYS, NAME_MAX} from '../../content.ts';
 import {isEarner, meHex} from './entries.ts';
+import * as readers from '../../check.ts';
 
 async function load(app: App): Promise<void> {
   const v = app.view;
@@ -106,7 +107,10 @@ export function member(app: App): TemplateResult {
     <p class="day">Role</p>
     <div class="group" role="radiogroup" aria-label="Role">${roles.map(r => html`<label class="choice"><input type="radio" name="role" .checked=${m.role === r.id} ?disabled=${!isEarner(app) || app.busy} @change=${() => setRole(r.id)}><i></i><b>${roleLabel(r)}</b><small>${r.preset ? PRESETS[r.id] : describeRole(r).replace('Your own role: ', '')}</small></label>`)}</div>
     <p class="day">Fingerprint</p>
-    <div class="code fp" aria-label="Fingerprint">${(m.fingerprint as string).split(' ').map(g => html`<b>${g}</b>`)}</div>
+    <div class="code fp" aria-label="Fingerprint">${readers
+      .str(m.fingerprint)
+      .split(' ')
+      .map(g => html`<b>${g}</b>`)}</div>
     <p class="help">Matches what ${m.name} sees under their own name? Then this is really ${m.name}'s account.</p>
     ${error(app.error)}
     ${
@@ -161,7 +165,7 @@ function nameSheet(app: App, m: Json): void {
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
       const name = String(
-        new FormData(e.target as HTMLFormElement).get('name')
+        new FormData(readers.elementOf(e.target, HTMLFormElement)).get('name')
       ).trim();
       void app.run(async () => {
         if (!name) throw new Error('Pick a name');
@@ -211,7 +215,7 @@ export function inviteSheet(app: App): void {
     v.link
       ? html`<h2 class="title small">Invite someone to ${wsName(app.workspace)}</h2>
       <div class="group"><div class="kv"><span>Joins as</span><span>${roleLabel(((v.roles ?? []) as Json[]).find(r => r.id === v.role) ?? {preset: true, name: v.role})}</span></div>
-        <label class="field"><span>Invite link</span><input readonly .value=${v.link} @focus=${(e: Event) => (e.target as HTMLInputElement).select()}></label></div>
+        <label class="field"><span>Invite link</span><input readonly .value=${v.link} @focus=${(e: Event) => readers.elementOf(e.target, HTMLInputElement).select()}></label></div>
       <div class="actions"><button class="pill" @click=${share}>Share link</button><button class="pill quiet" @click=${copy}>${v.copied ? 'Copied' : 'Copy'}</button></div>
       <p class="help">Works for one person until ${day(v.until)}. Send it privately: whoever has it can ask to join. An earner's device lets them in the next time it syncs. Lost the link? Cancel this invite under Members and make a new one.</p>
       <div class="actions"><button class="pill quiet" @click=${() => {
@@ -232,7 +236,7 @@ export function inviteSheet(app: App): void {
 function roleSheet(app: App): void {
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
-    const form = new FormData(e.target as HTMLFormElement);
+    const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
     const name = String(form.get('name')).trim();
     const scopes = form.getAll('scope').map(String);
     void app.run(async () => {
