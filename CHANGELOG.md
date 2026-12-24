@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **What's running:** signed in, `/api/v1/status` shows the server's version, commit, build time, uptime, the versions it has run and when each first started, a hash of the app's files and the database's migrations. Each release's images now come with signed attestations of what built them, and an SBOM (README, "What's running").
   - **iPhones, found by running the tests on one:**
     - leaving ironbank for another site in the same tab, then opening it again, no longer leaves the app stuck at its logo: Safari kept the page you left, frozen, still holding the app's lock, and now it lets go;
     - amounts read the same as in other browsers, "₹1,500.00": Safari put a space after the sign.
