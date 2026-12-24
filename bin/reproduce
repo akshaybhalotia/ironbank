@@ -1,0 +1,40 @@
+#!/bin/sh
+# Builds this commit's image as the release does, from the committed files alone, and prints its digests: the image's
+# manifest, and its config, which names each layer's uncompressed contents (README, "Checking a release's image").
+#   bin/reproduce [--no-cache] [--compare] [platform]   platform: linux/amd64 or linux/arm64 (default: this machine's)
+# --compare, on a release's tag: also fetches the release's digests for that platform and says whether they match.
+# Needs a buildx builder that writes OCI images, once: docker buildx create --use
+set -eu
+cd "$(dirname "$0")/.."
+nocache=""; compare=""
+while [ $# -gt 0 ]; do case "$1" in --no-cache) nocache=--no-cache ;; --compare) compare=1 ;; *) break ;; esac; shift; done
+platform="${1:-}"
+repo="${IRONBANK_REPO:-akshaybhalotia/ironbank}"
+version=$(git describe --tags --exact-match 2>/dev/null || echo dev)
+out="${IRONBANK_REPRODUCE_DIR:-$(mktemp -d)}"
+mkdir -p "$out/context"
+git diff --quiet HEAD -- server client Dockerfile .dockerignore || echo "Uncommitted changes aren't built: only the commit." >&2
+git archive HEAD server client Dockerfile .dockerignore | tar -x -C "$out/context"
+SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) docker buildx build -q $nocache ${platform:+--platform "$platform"} \
+  --target runtime --provenance=false --sbom=false \
+  --build-arg IRONBANK_VERSION="$version" --build-arg IRONBANK_COMMIT="$(git rev-parse HEAD)" \
+  --build-arg IRONBANK_BUILT="$(git log -1 --format=%cI)" --build-arg IRONBANK_IMAGE="ghcr.io/$repo" --build-arg IRONBANK_REPO="$repo" \
+  --output type=oci,dest="$out/image.tar",rewrite-timestamp=true "$out/context" >/dev/null
+digest() { tr -d ' \n\t' | grep -o "\"$1\":{[^}]*}" | grep -o 'sha256:[0-9a-f]*' | head -1; }  # JSON, indented or not
+manifest=$(tar -xOf "$out/image.tar" index.json | tr -d ' \n\t' | grep -o 'sha256:[0-9a-f]*' | head -1)
+config=$(tar -xOf "$out/image.tar" "blobs/sha256/${manifest#sha256:}" | digest config)
+[ -n "$manifest" ] && [ -n "$config" ] || { echo "Couldn't read the image's digests from $out/image.tar" >&2; exit 1; }
+echo "manifest $manifest"
+echo "config $config"
+[ -n "$compare" ] || exit 0
+[ "$version" != dev ] || { echo "--compare needs a release's tag checked out" >&2; exit 2; }
+ref="ghcr.io/$repo:${version#v}"
+arch=$(tar -xOf "$out/image.tar" "blobs/sha256/${config#sha256:}" | grep -o '"architecture":"[a-z0-9]*"' | head -1 | cut -d'"' -f4)
+theirs=$(docker buildx imagetools inspect "$ref" --format "{{range .Manifest.Manifests}}{{if eq .Platform.Architecture \"$arch\"}}{{.Digest}}{{end}}{{end}}")
+their_config=$(docker buildx imagetools inspect --raw "$ref@$theirs" | digest config)
+echo "$ref ($arch): manifest $theirs, config $their_config"
+if [ "$their_config" = "$config" ]; then
+  [ "$theirs" = "$manifest" ] && echo "Same image." || echo "Same contents; the manifest differs only in how layers were compressed (another BuildKit)."
+else
+  echo "Different contents." >&2; exit 1
+fi
