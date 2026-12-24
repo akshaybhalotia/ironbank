@@ -271,7 +271,8 @@ def scenarios():
     log.change(earner, "seen_seq_ahead", seen_seq=99)
     done(
         "personal_basics",
-        "A personal workspace: create, a device, changes; bad signatures, gaps and future seen_seq are refused.",
+        "A personal workspace: create, a device, changes; bad signatures, gaps and "
+        "future seen_seq are refused.",
         log,
     )
 
@@ -498,18 +499,18 @@ def scenarios():
         uuid.UUID(int=7 << 64 | 9).bytes,
         signing.SigningKey(b"\x0d" * 32),
     )
-    phone = dict(
-        device_id=phone_id,
-        sign_pk=bytes(phone_sign.verify_key),
-        exchange_pk=bytes(public.PrivateKey(b"\x0e" * 32).public_key),
-        notify_pk=bytes(public.PrivateKey(b"\x0f" * 32).public_key),
-        name="Phone",
-    )
+    phone = {
+        "device_id": phone_id,
+        "sign_pk": bytes(phone_sign.verify_key),
+        "exchange_pk": bytes(public.PrivateKey(b"\x0e" * 32).public_key),
+        "notify_pk": bytes(public.PrivateKey(b"\x0f" * 32).public_key),
+        "name": "Phone",
+    }
     log.control(earner, "device", note="a second device", **phone)
-    replacing = dict(
-        identity_pk=bytes(new_identity.verify_key),
-        exchange_pk=bytes(new_exchange.public_key),
-    )
+    replacing = {
+        "identity_pk": bytes(new_identity.verify_key),
+        "exchange_pk": bytes(new_exchange.public_key),
+    }
     log.control(
         earner,
         "replace-keys",
@@ -541,7 +542,7 @@ def scenarios():
         earner, 1, note="signed with the new identity key", signer_key=new_identity
     )
     other_key = bytes(signing.SigningKey(b"\x10" * 32).verify_key)
-    again = dict(signer_key=new_identity)
+    again = {"signer_key": new_identity}
     log.control(
         earner,
         "device",
@@ -560,7 +561,8 @@ def scenarios():
     log.control(earner, "device", "duplicate_id", "and only once", **again, **phone)
     done(
         "chain_and_key_replacement",
-        "Entries chain by hash; replacing keys needs a proof from the new key and revokes the signer's other certificates,"
+        "Entries chain by hash; replacing keys needs a proof from the new key and "
+        "revokes the signer's other certificates,"
         " whose devices may certify again under the new key.",
         log,
     )
@@ -712,7 +714,8 @@ def scenarios():
     )
     done(
         "membership_errors",
-        "Joining with no invite, joining twice, someone else's device, unknown entry types.",
+        "Joining with no invite, joining twice, someone else's device, unknown entry "
+        "types.",
         log,
     )
 
@@ -782,7 +785,8 @@ def scenarios():
     )
     done(
         "profiles",
-        "Each member writes only their own display name (entity type profile, entity id = their user id).",
+        "Each member writes only their own display name (entity type profile, entity "
+        "id = their user id).",
         log,
     )
 
@@ -857,7 +861,8 @@ def scenarios():
     log.change(earner, "unknown_version", extra={"v": True}, note="nor in a change")
     done(
         "encoding_edges",
-        "Where Python and JavaScript could disagree: text lengths, line ends, integer size, floats.",
+        "Where Python and JavaScript could disagree: text lengths, line ends, integer "
+        "size, floats.",
         log,
     )
 
@@ -888,11 +893,11 @@ def scenarios():
     log.admit(earner, a, "spender", 156)
     log.invite(earner, 157, note="open when a device is reported lost")
     a_phone = uuid.UUID(int=4 << 64 | 9).bytes
-    a_keys = dict(
-        exchange_pk=bytes(a.device_exchange.public_key),
-        notify_pk=bytes(a.notify.public_key),
-        name="Phone",
-    )
+    a_keys = {
+        "exchange_pk": bytes(a.device_exchange.public_key),
+        "notify_pk": bytes(a.notify.public_key),
+        "name": "Phone",
+    }
     log.control(
         a,
         "device",
@@ -929,7 +934,8 @@ def scenarios():
     log.join(earner, b, 159, note="works")
     done(
         "invites_cancelled",
-        "Removals, departures, lost devices and replaced keys cancel open invites; new ones work.",
+        "Removals, departures, lost devices and replaced keys cancel open invites; "
+        "new ones work.",
         log,
     )
 
@@ -975,7 +981,8 @@ def scenarios():
     )
     done(
         "invites_kept",
-        "Rotations, refused entries and devices signed out cancel nothing; invites need no rotation first; joins need the link.",
+        "Rotations, refused entries and devices signed out cancel nothing; invites "
+        "need no rotation first; joins need the link.",
         log,
     )
 
@@ -1015,7 +1022,8 @@ def scenarios():
     log.cancel(earner, 179, "invite_unusable", "nor one that doesn't exist")
     done(
         "invite_cancelled",
-        "An earner cancels one invite, the others staying open; moving an earner off earner cancels them all.",
+        "An earner cancels one invite, the others staying open; moving an earner off "
+        "earner cancels them all.",
         log,
     )
     return out
@@ -1038,21 +1046,34 @@ def _without_commitment(log, actor):
 
 
 CODES = {
-    "malformed": "Bytes or fields that don't follow the format (missing, wrong size or type, non-canonical CBOR)",
+    "malformed": (
+        "Bytes or fields that don't follow the format (missing, wrong size or type, "
+        "non-canonical CBOR)"
+    ),
     "unknown_version": "A protocol version this code doesn't know",
     "unknown_type": "A control entry type this code doesn't know",
     "create_not_first": "The log must start with exactly one create",
     "wrong_workspace": "The entry names another workspace",
-    "prev_mismatch": "A control entry's prev isn't the hash of the previous control entry",
+    "prev_mismatch": (
+        "A control entry's prev isn't the hash of the previous control entry"
+    ),
     "bad_signature": "The signature doesn't verify with the signer's current key",
-    "bad_proof": "A key replacement's proof doesn't verify with the new key, or a join's with the invite's key",
+    "bad_proof": (
+        "A key replacement's proof doesn't verify with the new key, or a join's with "
+        "the invite's key"
+    ),
     "not_a_member": "The signer, author or target isn't a current member",
     "already_a_member": "Joining someone who is already a member",
     "earners_only": "Only an earner may do this",
     "unknown_role": "A role that's neither a preset nor a defined custom role",
-    "personal_viewers_only": "A personal workspace has its owner as earner and only viewers besides",
+    "personal_viewers_only": (
+        "A personal workspace has its owner as earner and only viewers besides"
+    ),
     "owner_stays": "A personal workspace's owner can't leave or be removed",
-    "invite_unusable": "Joining with, or cancelling, an invite that doesn't exist, was used, or was cancelled",
+    "invite_unusable": (
+        "Joining with, or cancelling, an invite that doesn't exist, was used, or was "
+        "cancelled"
+    ),
     "duplicate_id": "An invite, role or device id that's already taken",
     "not_own_device": "Revoking a device that isn't one of the signer's own",
     "epoch_step": "A rotation must raise the epoch by exactly one",
@@ -1060,8 +1081,13 @@ CODES = {
     "device_not_current": "The change's device isn't a current device of its author",
     "not_allowed": "The author's role doesn't allow this entity type and action",
     "seen_seq_ahead": "seen_seq is at or beyond this entry's own position",
-    "stale_epoch": "The key epoch wasn't current when the author last synced, and isn't current now",
-    "device_seq_gap": "device_seq must be one more than that device's last accepted change here",
+    "stale_epoch": (
+        "The key epoch wasn't current when the author last synced, and isn't current "
+        "now"
+    ),
+    "device_seq_gap": (
+        "device_seq must be one more than that device's last accepted change here"
+    ),
 }
 
 
@@ -1078,16 +1104,21 @@ def main():
         "derived_scopes": {t: list(x) for t, x in projection.DERIVED.items()},
         "codes": CODES,
         "format": "ironbank rule vectors v1",
-        "note": "Bytes are hex. Apply entries in order with seq = index + 1; an invalid entry is ignored and the rest "
-        "carry on. expect is 'accept' or the rejection code. Content rules (rule 4) are not covered here, and nor is the "
-        "server's own policy refusal rules_too_old (a minimum content-rules version).",
+        "note": (
+            "Bytes are hex. Apply entries in order with seq = index + 1; an "
+            "invalid entry is ignored and the rest carry on. expect is 'accept' "
+            "or the rejection code. Content rules (rule 4) are not covered here, "
+            "and nor is the server's own policy refusal rules_too_old (a minimum "
+            "content-rules version)."
+        ),
         "scenarios": [],
     }
     built = scenarios()
     used = {x for _, _, log in built for x in log.expect if x != "accept"}
     if used != set(CODES):
         raise SystemExit(
-            f"codes without a case: {sorted(set(CODES) - used)}; cases without a code: {sorted(used - set(CODES))}"
+            f"codes without a case: {sorted(set(CODES) - used)}; cases without a "
+            f"code: {sorted(used - set(CODES))}"
         )
     for name, description, log in built:
         got = projection.evaluate(log.entries)
@@ -1098,7 +1129,8 @@ def main():
                 if g != w:
                     print(f"{name} #{i + 1} ({note}): expected {w}, Python says {g}")
             raise SystemExit(
-                "the rules disagree with the scenario; fix one of them before writing vectors"
+                "the rules disagree with the scenario; fix one of them before writing "
+                "vectors"
             )
         data["scenarios"].append(
             {
@@ -1120,9 +1152,8 @@ def main():
             }
         )
     OUT.write_text(json.dumps(data, indent=1) + "\n")
-    print(
-        f"wrote {OUT}: {len(data['scenarios'])} scenarios, {sum(len(s['entries']) for s in data['scenarios'])} entries"
-    )
+    entries = sum(len(s["entries"]) for s in data["scenarios"])
+    print(f"wrote {OUT}: {len(data['scenarios'])} scenarios, {entries} entries")
 
 
 if __name__ == "__main__":

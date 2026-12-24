@@ -5,7 +5,8 @@ from accounts.models import Device
 
 
 class PushSubscription(models.Model):
-    """A device's Web Push subscription (endpoint and keys from the browser)."""
+    """A device's Web Push subscription: the endpoint and keys from the
+    browser."""
 
     device = models.OneToOneField(
         Device, on_delete=models.CASCADE, related_name="push_subscription"
@@ -14,6 +15,10 @@ class PushSubscription(models.Model):
     p256dh = models.CharField(max_length=200)
     auth = models.CharField(max_length=100)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        """The device, by ID; never the endpoint or its keys."""
+        return f"Push subscription of device {self.device_id}"
 
 
 class Reminder(models.Model):
@@ -37,7 +42,11 @@ class Reminder(models.Model):
     change_id = models.UUIDField(null=True, db_index=True)
 
     class Meta:
-        indexes = [models.Index(fields=["sent_at", "send_at"])]
+        indexes = (models.Index(fields=["sent_at", "send_at"]),)
+
+    def __str__(self) -> str:
+        """The reminder and its workspace, by ID; its text is sealed."""
+        return f"Reminder {self.id} in workspace {self.workspace_id}"
 
 
 def drop_alerts(change_ids) -> None:

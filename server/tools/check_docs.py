@@ -252,7 +252,8 @@ def main(argv: list[str] | None = None) -> int:
         {(p.path, p.line, p.name) for p in problems if p.missing != "doc comment"}
     )
     print(
-        f"Python: {total} functions; {undocumented} without a doc comment; {incomplete} with fields missing."
+        f"Python: {total} functions; {undocumented} without a doc comment; "
+        f"{incomplete} with fields missing."
     )
     return 1 if args.strict and problems else 0
 

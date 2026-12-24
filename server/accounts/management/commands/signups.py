@@ -5,7 +5,10 @@ from accounts.models import ServerSettings
 
 
 class Command(BaseCommand):
-    help = "Show or change whether new people can sign up: on, off, or default (follow IRONBANK_ALLOW_SIGNUPS)."
+    help = (
+        "Show or change whether new people can sign up: on, off, or default "
+        "(follow IRONBANK_ALLOW_SIGNUPS)."
+    )
 
     def add_arguments(self, parser):
         parser.add_argument("state", nargs="?", choices=["on", "off", "default"])

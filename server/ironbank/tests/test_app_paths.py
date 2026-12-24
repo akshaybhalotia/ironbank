@@ -5,7 +5,8 @@ from django.test import TestCase, override_settings
 
 
 class AppPathTests(TestCase):
-    """The app's own paths get the app's page; API, asset and file paths don't."""
+    """The app's own paths get the app's page; API, asset and file paths
+    don't."""
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())

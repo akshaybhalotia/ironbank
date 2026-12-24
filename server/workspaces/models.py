@@ -9,6 +9,10 @@ class Workspace(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     last_seq = models.PositiveBigIntegerField(default=0)
 
+    def __str__(self) -> str:
+        """The kind of workspace and its ID."""
+        return f"{self.kind.capitalize()} workspace {self.id}"
+
 
 class LogEntry(models.Model):
     """One entry in a workspace's log, stored exactly as received. Control
@@ -37,16 +41,20 @@ class LogEntry(models.Model):
     entity_id = models.UUIDField(null=True)
 
     class Meta:
-        constraints = [
+        constraints = (
             models.UniqueConstraint(
                 fields=["workspace", "seq"], name="one_entry_per_seq"
-            )
-        ]
-        indexes = [
+            ),
+        )
+        indexes = (
             models.Index(fields=["workspace", "kind", "seq"]),
             models.Index(fields=["workspace", "device_id", "device_seq"]),
             models.Index(fields=["workspace", "entity_id", "seq"]),
-        ]
+        )
+
+    def __str__(self) -> str:
+        """The kind of entry, its seq and its workspace."""
+        return f"{self.kind.capitalize()} {self.seq} in workspace {self.workspace_id}"
 
 
 class Membership(models.Model):
@@ -67,9 +75,15 @@ class Membership(models.Model):
     removed = models.BooleanField(default=False)
 
     class Meta:
-        constraints = [
-            models.UniqueConstraint(fields=["workspace", "user"], name="one_membership")
-        ]
+        constraints = (
+            models.UniqueConstraint(
+                fields=["workspace", "user"], name="one_membership"
+            ),
+        )
+
+    def __str__(self) -> str:
+        """The member, the role and the workspace, by ID."""
+        return f"User {self.user_id} as {self.role} in workspace {self.workspace_id}"
 
 
 class WrappedKey(models.Model):
@@ -86,11 +100,18 @@ class WrappedKey(models.Model):
     sealed = models.BinaryField()
 
     class Meta:
-        constraints = [
+        constraints = (
             models.UniqueConstraint(
                 fields=["workspace", "epoch", "user"], name="one_key_per_epoch_member"
-            )
-        ]
+            ),
+        )
+
+    def __str__(self) -> str:
+        """The epoch, the member and the workspace, by ID."""
+        return (
+            f"Key for epoch {self.epoch}, user {self.user_id}, "
+            f"workspace {self.workspace_id}"
+        )
 
 
 class QueuedChange(models.Model):
@@ -109,6 +130,10 @@ class QueuedChange(models.Model):
     signature = models.BinaryField()
     release_at = models.DateTimeField(db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        """The change and its workspace, by ID."""
+        return f"Queued change {self.change_id} in workspace {self.workspace_id}"
 
 
 class JoinRequest(models.Model):
@@ -132,11 +157,18 @@ class JoinRequest(models.Model):
     valid_until = models.DateTimeField()
 
     class Meta:
-        constraints = [
+        constraints = (
             models.UniqueConstraint(
                 fields=["workspace", "invite_id"], name="one_request_per_invite"
-            )
-        ]
+            ),
+        )
+
+    def __str__(self) -> str:
+        """The person who asks, the workspace and the status."""
+        return (
+            f"Join request of user {self.user_id} to workspace "
+            f"{self.workspace_id}: {self.status}"
+        )
 
 
 class Snapshot(models.Model):
@@ -153,3 +185,7 @@ class Snapshot(models.Model):
     blob_hash = models.BinaryField(max_length=32)
     signature = models.BinaryField(max_length=64)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    def __str__(self) -> str:
+        """The seq and the workspace."""
+        return f"Snapshot at seq {self.seq} of workspace {self.workspace_id}"

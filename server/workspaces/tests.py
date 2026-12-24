@@ -1,3 +1,4 @@
+import itertools
 import json
 import os
 import subprocess
@@ -184,9 +185,9 @@ class HouseholdTests(TestCase):
         with (
             mock.patch("redis.Redis.from_url") as from_url,
             override_settings(REDIS_URL="redis://valkey"),
+            self.captureOnCommitCallbacks(execute=True),
         ):
-            with self.captureOnCommitCallbacks(execute=True):
-                self.assertEqual(self.append(self.ce, remove).status_code, 200)
+            self.assertEqual(self.append(self.ce, remove).status_code, 200)
         live._publisher = None
         pipe = from_url.return_value.pipeline.return_value.__enter__.return_value
         channels = sorted(call.args[0] for call in pipe.publish.call_args_list)
@@ -764,12 +765,21 @@ settings.DATABASES["default"]["NAME"] = sys.argv[1]
 django.setup()
 from ironbank import wire
 from workspaces import log
-ws, entries, start_at = uuid.UUID(sys.argv[2]), json.loads(sys.argv[3]), float(sys.argv[4])
+ws = uuid.UUID(sys.argv[2])
+entries, start_at = json.loads(sys.argv[3]), float(sys.argv[4])
 time.sleep(max(0, start_at - time.time()))  # both writers start together
 for e in entries:
-    log.append(ws, [log.Incoming("change", wire.b64d(e["envelope"]), wire.b64d(e["signature"]),
-                                 wire.b64d(e["nonce"]), wire.b64d(e["ciphertext"]))], reauthed=True)
-    time.sleep(0.01)  # requests arrive spread out; a tight loop would hog SQLite's lock (its busy handler backs off)
+    incoming = log.Incoming(
+        "change",
+        wire.b64d(e["envelope"]),
+        wire.b64d(e["signature"]),
+        wire.b64d(e["nonce"]),
+        wire.b64d(e["ciphertext"]),
+    )
+    log.append(ws, [incoming], reauthed=True)
+    # Requests arrive spread out; a tight loop would hog SQLite's lock (its
+    # busy handler backs off).
+    time.sleep(0.01)
 """
 
     def test_two_processes(self):
@@ -818,5 +828,5 @@ for e in entries:
             .order_by("seq")
             .values_list("device_id", flat=True)
         )
-        switches = sum(1 for x, y in zip(writers, writers[1:], strict=False) if x != y)
+        switches = sum(1 for x, y in itertools.pairwise(writers) if x != y)
         self.assertGreater(switches, 2, "the two writers should have interleaved")

@@ -310,7 +310,8 @@ class Member:
 
 
 class SoftAuthenticator:
-    """A minimal WebAuthn authenticator (ES256, "none" attestation) for tests."""
+    """A minimal WebAuthn authenticator (ES256, "none" attestation) for
+    tests."""
 
     def __init__(self, rp_id="localhost", origin="http://localhost:3000"):
         self.rp_id, self.origin = rp_id, origin

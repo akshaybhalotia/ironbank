@@ -43,7 +43,8 @@ def _username(data) -> str:
         raise ApiError(
             400,
             "bad_username",
-            "3 to 40 characters: letters, digits, '.', '_' or '-', starting with a letter or digit.",
+            "3 to 40 characters: letters, digits, '.', '_' or '-', "
+            "starting with a letter or digit.",
         )
     return name
 
@@ -404,7 +405,8 @@ def signout(request):
 
 @api(methods=("POST",))
 def reauth(request):
-    """Confirm the password again before a sensitive action (protocol.md, D6)."""
+    """Confirm the password again before a sensitive action (protocol.md,
+    D6)."""
     rate_limit("reauth-user", str(request.user.id), limit=10, window_seconds=900)
     if not request.user.has_password or not request.user.check_password(
         wire.b64e(key32(request.data, "auth_key"))
@@ -458,7 +460,8 @@ def reset_signin(request):
             raise ApiError(
                 400,
                 "bad_link",
-                "This link has expired or was already used. Ask the server admin for a new one.",
+                "This link has expired or was already used. "
+                "Ask the server admin for a new one.",
             )
         user = reset.user
         _set_password(user, d, None, hashed)

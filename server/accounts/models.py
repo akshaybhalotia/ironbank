@@ -61,6 +61,11 @@ class Device(models.Model):
     last_seen_at = models.DateTimeField(auto_now=True)
     revoked_at = models.DateTimeField(null=True)
 
+    def __str__(self) -> str:
+        """The device and its user, by ID; not its name, which the user
+        chose."""
+        return f"Device {self.id} of user {self.user_id}"
+
     @classmethod
     def revoked(cls, user, device_id) -> bool:
         return cls.objects.filter(
@@ -73,6 +78,10 @@ class ServerSettings(models.Model):
 
     # null: follow IRONBANK_ALLOW_SIGNUPS
     allow_signups = models.BooleanField(null=True)
+
+    def __str__(self) -> str:
+        """The one row of server settings."""
+        return "Server settings"
 
     @classmethod
     def signups_open(cls) -> bool:
@@ -91,11 +100,15 @@ class ServerVersion(models.Model):
     first_started = models.DateTimeField()
 
     class Meta:
-        constraints = [
+        constraints = (
             models.UniqueConstraint(
                 fields=["version", "commit"], name="one_row_per_version"
-            )
-        ]
+            ),
+        )
+
+    def __str__(self) -> str:
+        """The version and its commit."""
+        return f"{self.version} ({self.commit or 'no commit'})"
 
 
 class SigninReset(models.Model):
@@ -107,6 +120,10 @@ class SigninReset(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     expires_at = models.DateTimeField()
     used_at = models.DateTimeField(null=True)
+
+    def __str__(self) -> str:
+        """The reset and its user, by ID; never the token."""
+        return f"Sign-in reset {self.pk} for user {self.user_id}"
 
     @staticmethod
     def digest(token: str) -> bytes:
@@ -132,6 +149,10 @@ class Pairing(models.Model):
     sealed_mac = models.BinaryField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
+    def __str__(self) -> str:
+        """The pairing and its user, by ID."""
+        return f"Pairing {self.id} of user {self.user_id}"
+
     @classmethod
     def waiting(cls, user):
         """The user's new devices waiting for approval, oldest first."""
@@ -156,3 +177,7 @@ class Passkey(models.Model):
     name = models.CharField(max_length=60)
     created_at = models.DateTimeField(auto_now_add=True)
     last_used_at = models.DateTimeField(null=True)
+
+    def __str__(self) -> str:
+        """The passkey and its user, by ID; not its name."""
+        return f"Passkey {self.pk} of user {self.user_id}"
