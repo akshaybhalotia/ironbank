@@ -1,8 +1,8 @@
-// The doc comment check (tools/check-docs.ts): what it asks for, and what it leaves out as boilerplate.
+// The doc comment check (tools/check_docs.ts): what it asks for, and what it leaves out as boilerplate.
 import {after, test} from 'node:test';
 import assert from 'node:assert/strict';
 import {API} from 'typescript/sync';
-import {checkSource} from '../tools/check-docs.ts';
+import {checkSource} from '../tools/check_docs.ts';
 
 const api = new API();
 after(() => {

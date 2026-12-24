@@ -169,7 +169,7 @@ STE lets you use the technical nouns and technical verbs of your subject field (
 
 `bin/docs` examines the doc comments:
 - `server/tools/check_docs.py` examines the Python code in `server/` and `.github/scripts/`.
-- `client/tools/check-docs.ts` examines the TypeScript code in `client/`.
+- `client/tools/check_docs.ts` examines the TypeScript code in `client/`.
 
 ```sh
 bin/docs            # the totals for each language
