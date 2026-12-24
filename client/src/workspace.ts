@@ -41,10 +41,11 @@ export type Me = {
 };
 
 // A log entry as the server sends it (bytes in base64url).
+// A field that isn't text is left out, so decoding it is a WireError where the entry is applied, as for a missing one.
 export type ServerEntry = {
   seq: number;
   kind: string;
-  signature: string;
+  signature?: string;
   body?: string;
   envelope?: string;
   nonce?: string;
@@ -52,29 +53,44 @@ export type ServerEntry = {
 };
 
 /**
+ * Keep a value if it is text.
+ *
+ * @param x - The value.
+ * @returns The text, or undefined if it isn't text.
+ */
+function text(x: unknown): string | undefined {
+  return typeof x === 'string' ? x : undefined;
+}
+
+/**
  * Read a log entry as the server sends it.
  *
  * @param v - The value.
  * @param what - The name of the value, for the error.
- * @returns The entry.
- * @throws Malformed if a field is missing or of the wrong type.
+ * It doesn't throw: what's wrong with an entry is found when it's applied,
+ * where the log's checks say what the server did (a malformed change, or an
+ * unverifiable log), as they did before entries were read with checks.
+ *
+ * @param v - The value.
+ * @returns The entry: a seq that isn't a number is NaN, which no log follows
+ *   with; a field that isn't text is left out.
  */
-export function readServerEntry(v: unknown, what = 'entry'): ServerEntry {
-  const r = readers.rec(v, what);
-  const str = readers.opt(readers.str);
+export function readServerEntry(v: unknown): ServerEntry {
+  const r = readers.isRec(v) ? v : {};
   const e: ServerEntry = {
-    seq: readers.num(r.seq, `${what}.seq`),
-    kind: readers.str(r.kind, `${what}.kind`),
-    signature: readers.str(r.signature, `${what}.signature`),
+    seq: typeof r.seq === 'number' ? r.seq : Number.NaN,
+    kind: text(r.kind) ?? '',
   };
-  const body = str(r.body, `${what}.body`);
-  const envelope = str(r.envelope, `${what}.envelope`);
-  const nonce = str(r.nonce, `${what}.nonce`);
-  const ciphertext = str(r.ciphertext, `${what}.ciphertext`);
-  if (body !== undefined) e.body = body;
-  if (envelope !== undefined) e.envelope = envelope;
-  if (nonce !== undefined) e.nonce = nonce;
-  if (ciphertext !== undefined) e.ciphertext = ciphertext;
+  for (const k of [
+    'signature',
+    'body',
+    'envelope',
+    'nonce',
+    'ciphertext',
+  ] as const) {
+    const value = text(r[k]);
+    if (value !== undefined) e[k] = value;
+  }
   return e;
 }
 
@@ -684,7 +700,7 @@ export class Workspace {
   }
 
   private applyControl(e: ServerEntry): wire.Fields {
-    const body = wire.b64d(e.body!);
+    const body = wire.b64d(e.body);
     const signature = wire.b64d(e.signature);
     let next: rules.State;
     try {
@@ -721,9 +737,9 @@ export class Workspace {
     e: ServerEntry,
     me: Me
   ): {code: string; env?: wire.Fields; payload?: Bytes; serverFault: boolean} {
-    const envelope = wire.b64d(e.envelope!);
-    const nonce = wire.b64d(e.nonce!);
-    const ciphertext = wire.b64d(e.ciphertext!);
+    const envelope = wire.b64d(e.envelope);
+    const nonce = wire.b64d(e.nonce);
+    const ciphertext = wire.b64d(e.ciphertext);
     const record = (
       code: string,
       env?: wire.Fields,

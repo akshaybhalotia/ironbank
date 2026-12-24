@@ -1580,13 +1580,13 @@ export async function spendSheet(
             }
           ),
           account: readers.str(e.account, 'account'),
-          head: readers.str(e.head, 'head'),
+          head: optStr(e.head, 'head') ?? '', // an imported spend may have none yet: Save asks for one
           date: readers.str(e.date, 'date'),
           note: optStr(e.note, 'note') ?? '',
           amountHead: e.amount_head
             ? typedAmount(
                 readers.num(e.amount_head, 'amount_head'),
-                heads.get(readers.str(e.head, 'head')) ?? {
+                heads.get(optStr(e.head, 'head') ?? '') ?? {
                   currency: 'XXX',
                   minor: 2,
                 }
@@ -1620,11 +1620,11 @@ export async function spendSheet(
   const p = preset?.entry; // a waiting occurrence, to change before confirming (5a)
   const pAccount = p && accounts.get(readers.str(p.account, 'account'));
   if (p && pAccount) {
-    const pHead = heads.get(readers.str(p.head, 'head'));
+    const pHead = heads.get(optStr(p.head, 'head') ?? '');
     Object.assign(v, {
       amount: typedAmount(readers.num(p.amount, 'amount'), pAccount),
       account: readers.str(p.account, 'account'),
-      head: readers.str(p.head, 'head'),
+      head: optStr(p.head, 'head') ?? '',
       date: readers.str(p.date, 'date'),
       note: optStr(p.note, 'note') ?? '',
       amountHead:

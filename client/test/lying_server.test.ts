@@ -271,6 +271,33 @@ test(
   }
 );
 
+test(
+  "an entry missing a field, or with one that isn't text: handled as the server's fault, never stuck",
+  opts,
+  async () => {
+    // No signature: the change is checked, found malformed, and recorded against the server.
+    {
+      const {earner, ws, reader} = await household();
+      await earner.device.engine.renameWorkspace(ws, 'Next');
+      lieOnce(reader, body => {
+        delete changes(body)[0].signature;
+      });
+      await reader.engine.sync(ws);
+      assert.deepEqual(verdicts(reader, ws), ['malformed']);
+    }
+    // A nonce that isn't text can't be read at all: the workspace can't be verified.
+    {
+      const {earner, ws, reader} = await household();
+      await earner.device.engine.renameWorkspace(ws, 'Next');
+      lieOnce(reader, body => {
+        changes(body)[0].nonce = 5;
+      });
+      await reader.engine.sync(ws);
+      assert.equal((await workspace(reader, ws)).status, 'unverifiable');
+    }
+  }
+);
+
 test('a replayed change is ignored', opts, async () => {
   const {earner, ws, reader} = await household();
   await earner.device.engine.renameWorkspace(ws, 'First');

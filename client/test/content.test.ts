@@ -1748,6 +1748,11 @@ test("a target's choices: only grow, even once it's used, with a higher target o
       );
   assert.equal(used()({choices: answered}), null, 'allowed on a used head');
   assert.equal(
+    used()({choices: [{month: '2027-12-01', choice: 5}]}),
+    'bad_field',
+    "a choice that isn't text is refused, not thrown: it came from another member's app"
+  );
+  assert.equal(
     used(answered)({
       choices: [...answered, {month: '2027-12-01', choice: 'stop'}],
     }),
