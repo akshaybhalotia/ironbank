@@ -38,6 +38,16 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - run: bin/npm ci --no-audit && bin/e2e
+      # A failed browser test's trace and page snapshot, to see where it stuck.
+      - uses: actions/upload-artifact@v7
+        if: failure()
+        with:
+          name: e2e-results
+          path: |
+            e2e-results/**/trace.zip
+            e2e-results/**/error-context.md
+          retention-days: 7
+          if-no-files-found: ignore
 
   lint:
     runs-on: ubuntu-24.04

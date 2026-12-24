@@ -29,5 +29,7 @@ docker run --rm --network "container:$name" -v "$PWD":/repo -w /repo/client -e I
 # A new device's first sync of 3,000 entries, on a quarter of a CPU: a CPU slowed fourfold, as a slow phone.
 docker run --rm --cpus=0.25 --network "container:$name" -v "$PWD":/repo -w /repo/client -e IRONBANK_TEST_SERVER=http://localhost:8000 \
   dhi.io/node:26-dev node --test test/timing.test.ts
-docker run --rm --network "container:$name" -v "$PWD":/repo -w /repo/client -e CI="${CI:-}" \
+# A failed test's trace lands in e2e-results/, which CI keeps (open one with `npx playwright show-trace`).
+rm -rf e2e-results 2>/dev/null || true
+docker run --rm --network "container:$name" -v "$PWD":/repo -v "$PWD/e2e-results":/tmp/playwright-results -w /repo/client -e CI="${CI:-}" \
   "mcr.microsoft.com/playwright:v$playwright-noble" npx playwright test "$@"
