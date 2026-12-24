@@ -2,20 +2,29 @@
 // The server can't read content, so it never checks these. RULES_VERSION goes into every change's envelope;
 // raise it whenever these rules change (and MIN_RULES_VERSION on the server when old apps must stop writing).
 
-import {same, type Fields, type Value} from './wire.ts';
+import {
+  fields,
+  fieldsList,
+  list,
+  same,
+  type Fields,
+  type Value,
+} from './wire.ts';
 import {MAX_EMIS, UNITS, type Loan} from './loan.ts';
 import {
   EMI_RULE_KEYS,
   EVERY_MAX,
   REPEAT_KINDS,
   WEEKENDS,
+  datesOf,
   makes,
   onceFor,
   ruleEntry,
   ruleLoan,
   shift,
+  weekendsOf,
 } from './repeat.ts';
-import {isStatementDate, type CardDays} from './card.ts';
+import {cardDays, isStatementDate} from './card.ts';
 import {
   afterChoice,
   monthDays,
@@ -168,7 +177,10 @@ const segment = (v: Value, rules: number): boolean => {
 const terms: FieldRule = (v, rules) => {
   if (!Array.isArray(v) || v.length > 100 || !v.every(s => segment(s, rules)))
     return false;
-  const t = v as {from: number; emis: number}[];
+  const t = v.map(s => ({
+    from: readers.num(fields(s).from),
+    emis: readers.num(fields(s).emis),
+  }));
   return t.every((s, i) =>
     i === 0
       ? s.from === 1
@@ -240,10 +252,9 @@ const shares: FieldRule = (v, rules) =>
       whole(1, SHARES)(x.part, rules)
   ) &&
   (v.length === 0 ||
-    (v as Fields[]).reduce((sum, x) => sum + readers.num(x.part), 0) ===
+    fieldsList(v).reduce((sum, x) => sum + readers.num(x.part), 0) ===
       SHARES) &&
-  new Set(v.map(x => hexOf(readers.bytes((x as Fields).member)))).size ===
-    v.length;
+  new Set(v.map(x => hexOf(readers.bytes(fields(x).member)))).size === v.length;
 // A head's own shares when members change (version 9): from a day on, as Home's ratio is.
 const reshared: FieldRule = (v, rules) =>
   Array.isArray(v) &&
@@ -254,7 +265,7 @@ const reshared: FieldRule = (v, rules) =>
       Object.keys(x).length === 2 &&
       date(x.from, rules) &&
       shares(x.shares, rules) &&
-      (x.shares as Value[]).length > 0
+      list(x.shares).length > 0
   );
 // A month's share (version 9): each of the household's heads by name, and your part of it.
 const shareHeads: FieldRule = (v, rules) =>
@@ -278,12 +289,12 @@ const ratio: FieldRule = (v, rules) =>
       Object.keys(x).length === 2 &&
       date(x.from, rules) &&
       shares(x.shares, rules) &&
-      (x.shares as Value[]).length > 0
+      list(x.shares).length > 0
   ) &&
   v.every(
     (x, i) =>
       i === 0 ||
-      readers.str((x as Fields).from) > readers.str((v[i - 1] as Fields).from)
+      readers.str(fields(x).from) > readers.str(fields(v[i - 1]).from)
   );
 // Expected income (version 8): an amount in the main currency each month from a month's first day, the days in order. Only added to.
 const expected: FieldRule = (v, rules) =>
@@ -299,7 +310,7 @@ const expected: FieldRule = (v, rules) =>
   v.every(
     (x, i) =>
       i === 0 ||
-      readers.str((x as Fields).from) > readers.str((v[i - 1] as Fields).from)
+      readers.str(fields(x).from) > readers.str(fields(v[i - 1]).from)
   );
 // Version 20: what a draft or model holds for a budget head; a draft's may also hold a target's answer and a note (10a).
 const answer: FieldRule = (v, rules) =>
@@ -374,10 +385,10 @@ const stopRule: FieldRule = (v, rules) =>
             ref(x.head, rules) &&
             whole(1, SHARES)(x.part, rules)
         ) &&
-        (v.into as Fields[]).reduce((t, x) => t + readers.num(x.part), 0) ===
+        fieldsList(v.into).reduce((t, x) => t + readers.num(x.part), 0) ===
           SHARES &&
-        new Set(v.into.map(x => hexOf(readers.bytes((x as Fields).head))))
-          .size === v.into.length)));
+        new Set(v.into.map(x => hexOf(readers.bytes(fields(x).head)))).size ===
+          v.into.length)));
 // Version 22 (step 5, part 3): a what-if scenario's places (15a): each a head, group or account, with an amount (in the
 // main currency: 8a), a part of the income in SHARES, or the rest (6a, PR 3); one place each, the rest at most once.
 const PLACE_REFS = ['head', 'group', 'account'];
@@ -393,11 +404,11 @@ const places: FieldRule = (v, rules) =>
   Array.isArray(v) &&
   v.length <= 60 &&
   v.every(x => isPlace(x, rules)) &&
-  v.filter(x => (x as Fields).rest).length <= 1 &&
+  v.filter(x => fields(x).rest).length <= 1 &&
   new Set(
     v.map(x =>
       PLACE_REFS.map(k =>
-        (x as Fields)[k] ? `${k}:${hexOf(readers.bytes((x as Fields)[k]))}` : ''
+        fields(x)[k] ? `${k}:${hexOf(readers.bytes(fields(x)[k]))}` : ''
       ).join('')
     )
   ).size === v.length;
@@ -425,7 +436,7 @@ function stopProblem(
 ): string | null {
   if (!stop?.into) return null;
   const from = ctx.head(head);
-  for (const x of stop.into as Fields[]) {
+  for (const x of fieldsList(stop.into)) {
     const h = ctx.head(readers.bytes(x.head));
     if (
       !h ||
@@ -449,7 +460,7 @@ const ascending = (list: Fields[], k: string) =>
 const daySets: FieldRule = (v, rules) =>
   Array.isArray(v) &&
   v.length <= 120 &&
-  ascending(v as Fields[], 'from') &&
+  ascending(fieldsList(v), 'from') &&
   v.every(
     x =>
       isMap(x) &&
@@ -460,7 +471,7 @@ const daySets: FieldRule = (v, rules) =>
 const earlyStarts: FieldRule = (v, rules) =>
   Array.isArray(v) &&
   v.length <= 400 &&
-  ascending(v as Fields[], 'month') &&
+  ascending(fieldsList(v), 'month') &&
   v.every(
     x =>
       isMap(x) &&
@@ -518,7 +529,7 @@ const shared: FieldRule = (v, rules) =>
         k => Object.hasOwn(SHARED, k) && SHARED[k](x[k], rules)
       )
   ) &&
-  new Set(v.map(x => hexOf(readers.bytes((x as Fields).id)))).size === v.length;
+  new Set(v.map(x => hexOf(readers.bytes(fields(x).id)))).size === v.length;
 
 // A saved view's pages, and who sees it (version 24).
 const VIEW_PATH = /^\/(|analytics\/(wide|over|pivot|trends(\/[0-9a-f]{32})?))$/;
@@ -542,7 +553,7 @@ const sqlVars: FieldRule = (v, rules) =>
         k => Object.hasOwn(VAR_SPEC, k) && VAR_SPEC[k](x[k], rules)
       )
   ) &&
-  new Set(v.map(x => (x as Fields).name)).size === v.length;
+  new Set(v.map(x => fields(x).name)).size === v.length;
 export const VIEW_WHO = ['me', 'all', 'roles', 'members'];
 
 // Version 25 (step 6, part 3): exports, the reminder's snoozes, and automated exports' settings (kept, not run).
@@ -563,7 +574,7 @@ const listOf =
     v.length <= max &&
     v.every(x => item(x, rules)) &&
     (!key ||
-      new Set(v.map(x => hexOf(readers.bytes((x as Fields)[key])))).size ===
+      new Set(v.map(x => hexOf(readers.bytes(fields(x)[key])))).size ===
         v.length);
 const autoExport = fieldsOf({every: oneOf(AUTO_EVERY), to: oneOf(AUTO_TO)}, [
   'every',
@@ -583,7 +594,7 @@ const exportRemind = listOf(
   (x, r) =>
     fieldsOf({workspace: ref, until: count, off: v => v === true}, [
       'workspace',
-    ])(x, r) && 'until' in (x as Fields) !== 'off' in (x as Fields),
+    ])(x, r) && 'until' in fields(x) !== 'off' in fields(x),
   1000,
   'workspace'
 );
@@ -694,7 +705,7 @@ export const RESTORABLE = [
 ]; // debts: 16; rules: 17
 
 // The accounts an entry touches, and what it adds to each.
-export function effects(type: string, e: Fields): [Bytes, number][] {
+export function effects(type: string, e: Fields): Array<[Bytes, number]> {
   if (type === 'transfer')
     return [
       [readers.bytes(e.from), -sideAmount(e, 'from')],
@@ -727,7 +738,7 @@ export const emiInterest = (e: Fields): number =>
   readers.num(e.amount) - readers.num(e.principal);
 
 // The budget heads a spend, refund or move touches, and what it adds to each, in each head's currency (version 7).
-export function headEffects(type: string, e: Fields): [Bytes, number][] {
+export function headEffects(type: string, e: Fields): Array<[Bytes, number]> {
   if (type === 'moved')
     return e.head
       ? [
@@ -739,13 +750,13 @@ export function headEffects(type: string, e: Fields): [Bytes, number][] {
           ],
         ]
       : [];
-  const n = readers.num((e.amount_head as number) || e.amount);
+  const n = readers.num(e.amount_head || e.amount);
   if (type === 'spend' && e.head === undefined) return []; // imported, no budget head yet (version 12)
   if (type === 'spend' || (type === 'emi' && emiPaid(e)))
     return [[readers.bytes(e.head), -n]];
   if (type === 'refund') return [[readers.bytes(e.head), n]];
   if (type !== 'move') return [];
-  const out: [Bytes, number][] = [];
+  const out: Array<[Bytes, number]> = [];
   if (e.from) out.push([readers.bytes(e.from), -n]);
   if (e.to) out.push([readers.bytes(e.to), n]);
   return out;
@@ -767,11 +778,11 @@ export function heldEffects(
   e: Fields,
   account: (id: Bytes) => Fields | undefined,
   head: (id: Bytes) => Fields | undefined
-): [Bytes, Bytes, number][] {
+): Array<[Bytes, Bytes, number]> {
   const h = readers.opt(readers.bytes)(e.head);
   const hf = h && head(h);
   if (!h || !hf || !LONG_KINDS.includes(readers.str(hf.kind))) return [];
-  const sides: [Bytes, number][] =
+  const sides: Array<[Bytes, number]> =
     type === 'held'
       ? [[readers.bytes(e.account), readers.num(e.amount)]]
       : type === 'spend' ||
@@ -796,7 +807,7 @@ const hexOf = (b: Bytes) =>
 export const HELD_ORDER = ['held', 'transfer', 'spend', 'refund', 'emi'];
 export type HeldItem = {type: string; fields: Fields; seq: number};
 export type Holdings = Map<string, number> & {
-  applied: {date: string; type: string; head: string; n: number}[];
+  applied: Array<{date: string; type: string; head: string; n: number}>;
 };
 export function foldHoldings(
   items: HeldItem[],
@@ -804,8 +815,9 @@ export function foldHoldings(
   head: (id: Bytes) => Fields | undefined,
   rules: number
 ): Holdings {
-  const out = new Map() as Holdings;
-  out.applied = [];
+  const out: Holdings = Object.assign(new Map<string, number>(), {
+    applied: [],
+  });
   const dated = items.map(x => ({
     ...x,
     date: x.type === 'held' ? '' : readers.str(x.fields.date),
@@ -1162,9 +1174,9 @@ const ONCE_FIELDS = [
 ];
 const isOnce = (v: Value): boolean => {
   if (!isMap(v)) return false;
-  const o = v as Fields;
+  const o = v;
   if (
-    date(o.due, 0) !== true ||
+    !date(o.due, 0) ||
     Object.keys(o).some(k => !['due', 'skip', 'fields'].includes(k))
   )
     return false;
@@ -1172,19 +1184,19 @@ const isOnce = (v: Value): boolean => {
   return (
     o.fields === undefined ||
     (isMap(o.fields) &&
-      Object.keys(o.fields as Fields).every(k => ONCE_FIELDS.includes(k)))
+      Object.keys(fields(o.fields)).every(k => ONCE_FIELDS.includes(k)))
   );
 };
 
 // An EMI rule's loan, with its schedule, or null.
 const ctxLoan = (r: Fields, ctx: Context): Loan | null =>
-  ruleLoan(r, id => ctx.account(id as Bytes));
+  ruleLoan(r, id => ctx.account(id));
 
 // The rule makes this date, and it isn't skipped.
 function dueProblem(r: Fields, due: string, ctx: Context): string | null {
   const loan = ctxLoan(r, ctx);
   if (r.kind === 'emi' && !loan) return 'not_due';
-  if (!makes(r as never, due, loan)) return 'not_due';
+  if (!makes(datesOf(r), due, loan)) return 'not_due';
   return onceFor(r, due)?.skip ? 'skipped' : null;
 }
 
@@ -1238,7 +1250,7 @@ function occurrenceProblem(
     return !d ? 'not_due' : d.skipped ? 'skipped' : null;
   }
   const {rule: _r, rule_due: _d, ...got} = now;
-  const want = ruleEntry<Fields>(R, due); // the engine's own (review A.4)
+  const want = ruleEntry(R, due); // the engine's own (review A.4)
   const keys = new Set([...Object.keys(got), ...Object.keys(want)]);
   return [...keys].every(k => k in got && k in want && same(got[k], want[k]))
     ? null
@@ -1310,8 +1322,8 @@ const ENTITIES: Record<string, EntityRule> = {
         return 'already_set';
       if ('expected' in sent) {
         const [before, now] = [
-          (was?.expected ?? []) as Fields[],
-          w.expected as Fields[],
+          fieldsList(was?.expected ?? []),
+          fieldsList(w.expected),
         ];
         if (now.length !== 1 || before.length) return 'already_set';
         if (w.month_day === undefined || w.currency === undefined)
@@ -1327,13 +1339,13 @@ const ENTITIES: Record<string, EntityRule> = {
         if (problem) return problem;
       }
       if (!('ratio' in sent)) return null;
-      const before = (was?.ratio ?? []) as Fields[];
-      const now = w.ratio as Fields[];
+      const before = fieldsList(was?.ratio ?? []);
+      const now = fieldsList(w.ratio);
       if (now.length < before.length || before.some((x, i) => !same(x, now[i])))
         return 'already_set';
       return now
         .slice(before.length)
-        .every(x => sharedByAll(x.shares as Fields[], ctx))
+        .every(x => sharedByAll(fieldsList(x.shares), ctx))
         ? null
         : 'bad_shares';
     },
@@ -1347,9 +1359,9 @@ const ENTITIES: Record<string, EntityRule> = {
     deletable: false,
     // A shared account stays listed (stopped, not removed) in its currency; its starting day stays on or before Home's first entry with it.
     check: (p, was, id, ctx) => {
-      const items = (p?.accounts ?? []) as Fields[];
+      const items = fieldsList(p?.accounts ?? []);
       const before = new Map(
-        ((was?.accounts ?? []) as Fields[]).map(x => [
+        fieldsList(was?.accounts ?? []).map(x => [
           hexOf(readers.bytes(x.id)),
           x,
         ])
@@ -1432,8 +1444,7 @@ const ENTITIES: Record<string, EntityRule> = {
       if (
         loan &&
         (a.principal === undefined ||
-          ((a.terms as Value[] | undefined)?.length &&
-            a.first_emi === undefined))
+          (list(a.terms ?? []).length && a.first_emi === undefined))
       )
         return 'missing_field';
       if (loan && (a.emi_base === undefined) !== (a.emi_base_on === undefined))
@@ -1639,8 +1650,8 @@ const ENTITIES: Record<string, EntityRule> = {
       if (was && (was.kind === HOME_KIND) !== (h.kind === HOME_KIND))
         return 'bad_field'; // never to or from a Home head
       if ('choices' in sent) {
-        const before = (was?.choices ?? []) as Fields[];
-        const now = sent.choices as Fields[];
+        const before = fieldsList(was?.choices ?? []);
+        const now = fieldsList(sent.choices);
         if (!was || h.kind !== 'target') return 'bad_field';
         if (
           now.length <= before.length ||
@@ -1677,10 +1688,10 @@ const ENTITIES: Record<string, EntityRule> = {
       }
       if ('reshared' in sent) {
         const [before, now] = [
-          (was?.reshared ?? []) as Fields[],
-          h.reshared as Fields[],
+          fieldsList(was?.reshared ?? []),
+          fieldsList(h.reshared),
         ];
-        if (!was || !((h.shares ?? []) as Value[]).length) return 'bad_field'; // only a head with its own shares, once added
+        if (!was || !list(h.shares ?? []).length) return 'bad_field'; // only a head with its own shares, once added
         if (
           now.length <= before.length ||
           before.some((x, i) => !same(x, now[i]))
@@ -1689,7 +1700,7 @@ const ENTITIES: Record<string, EntityRule> = {
         let last = readers.str(h.from);
         for (const x of now.slice(before.length)) {
           if (readers.str(x.from) <= last) return 'bad_field';
-          if (!sharedByAll(x.shares as Fields[], ctx)) return 'bad_shares';
+          if (!sharedByAll(fieldsList(x.shares), ctx)) return 'bad_shares';
           last = readers.str(x.from);
         }
         if (
@@ -1706,7 +1717,7 @@ const ENTITIES: Record<string, EntityRule> = {
         !was &&
         ctx.members().length > 1 &&
         w.ratio === undefined &&
-        !((h.shares ?? []) as Value[]).length
+        !list(h.shares ?? []).length
       )
         return 'no_ratio';
       const [amount, every, target, by] = [
@@ -1739,7 +1750,7 @@ const ENTITIES: Record<string, EntityRule> = {
           monthStart(readers.str(h.from), monthDays(w))
       )
         return 'bad_field';
-      const parts = (h.shares ?? []) as Fields[];
+      const parts = fieldsList(h.shares ?? []);
       if (
         (!was || 'shares' in sent) &&
         parts.length &&
@@ -1783,9 +1794,7 @@ const ENTITIES: Record<string, EntityRule> = {
       ends: {rule: date, optional: true}, // no date on or after it
       failed: {
         rule: v =>
-          isMap(v) &&
-          typeof (v as Fields).due === 'string' &&
-          typeof (v as Fields).code === 'string',
+          isMap(v) && typeof v.due === 'string' && typeof v.code === 'string',
         optional: true,
       },
       follows: {rule: ref, optional: true, fixed: true}, // the rule it carries on from (answer 1)
@@ -1804,7 +1813,7 @@ const ENTITIES: Record<string, EntityRule> = {
             r.last_day !== undefined
           )
             return 'bad_field'; // 7b
-          const e = r.entry as Fields;
+          const e = fields(r.entry);
           if (Object.keys(e).some(k => !EMI_RULE_KEYS.includes(k)))
             return 'bad_field';
           if (!ctxLoan(r, ctx)) return 'bad_field';
@@ -1822,8 +1831,8 @@ const ENTITIES: Record<string, EntityRule> = {
           const problem = asEntry(
             kind,
             {
-              ...(r.entry as Fields),
-              date: shift(readers.str(r.start), r.weekends as never),
+              ...fields(r.entry),
+              date: shift(readers.str(r.start), weekendsOf(r.weekends)),
             },
             ctx,
             rules
@@ -1837,8 +1846,8 @@ const ENTITIES: Record<string, EntityRule> = {
           return 'bad_field';
       }
       if ((!was || 'once' in sent) && r.once !== undefined) {
-        for (const o of r.once as Fields[]) {
-          if (!makes(r as never, readers.str(o.due), ctxLoan(r, ctx)))
+        for (const o of fieldsList(r.once)) {
+          if (!makes(datesOf(r), readers.str(o.due), ctxLoan(r, ctx)))
             return 'bad_field';
           if (o.fields !== undefined && r.ask === true) return 'bad_field'; // asked on the day instead
         }
@@ -1910,7 +1919,7 @@ const ENTITIES: Record<string, EntityRule> = {
       if (!p) return null;
       if ('stop' in sent) {
         const problem = stopProblem(
-          p.stop as Fields,
+          p.stop === undefined ? undefined : fields(p.stop),
           readers.bytes(p.head),
           ctx
         );
@@ -1944,11 +1953,12 @@ const ENTITIES: Record<string, EntityRule> = {
     check: (m, was, _id, ctx) => {
       if (!m || was) return was ? 'already_set' : null;
       if (!isMonthStart(readers.str(m.from), ctx)) return 'bad_field';
-      for (const [k, p] of Object.entries(m.heads as Fields)) {
+      for (const [k, p] of Object.entries(fields(m.heads))) {
         const h = ctx.head(fromHexId(k));
         if (!h || h.fields.kind === HOME_KIND) return 'no_head';
+        const stop = fields(p).stop;
         const problem = stopProblem(
-          (p as Fields).stop as Fields | undefined,
+          stop === undefined ? undefined : fields(stop),
           fromHexId(k),
           ctx
         );
@@ -1968,7 +1978,7 @@ const ENTITIES: Record<string, EntityRule> = {
     },
     deletable: true,
     check: (s, _was, _id, ctx, sent) =>
-      s && 'places' in sent ? placeProblem(s.places as Fields[], ctx) : null,
+      s && 'places' in sent ? placeProblem(fieldsList(s.places), ctx) : null,
   },
   // Version 19: a card's statement, one per card and statement date (2b): the minimum due as typed from it (0: none).
   statement: {
@@ -1996,10 +2006,7 @@ const ENTITIES: Record<string, EntityRule> = {
         )
       )
         return 'wrong_entity_id';
-      return isStatementDate(
-        a.fields as unknown as CardDays,
-        readers.str(s.date)
-      )
+      return isStatementDate(cardDays(a.fields), readers.str(s.date))
         ? null
         : 'not_due';
     },
@@ -2073,7 +2080,7 @@ const ENTITIES: Record<string, EntityRule> = {
         owes(readers.str(a.fields.type), a.fields.owed === true)
       )
         return 'bad_field'; // nothing owed, as canHold (review C.1.5)
-      return ctx.leftover(l.month as string) ? 'already_answered' : null;
+      return ctx.leftover(readers.str(l.month)) ? 'already_answered' : null;
     },
   },
   // An import (version 12): the accounts it went into and how many rows it saved. Its entries name it. Undone: how many of them
@@ -2145,7 +2152,7 @@ const ENTITIES: Record<string, EntityRule> = {
         const other = ctx.columnsFor(readers.bytes(now.account));
         if (other && !sameId(other, id)) return 'already_set';
       }
-      const names = now.names as Fields;
+      const names = fields(now.names);
       const need = COLUMNS_NEEDED[readers.str(now.amounts)];
       const has = Object.keys(names).filter(
         k => k !== 'date' && k !== 'note' && k !== 'tags'
@@ -2201,7 +2208,7 @@ const ENTITIES: Record<string, EntityRule> = {
         return 'bad_field';
       if (
         !was &&
-        ((loan.terms as Value[] | undefined)?.length
+        (list(loan.terms ?? []).length
           ? now.due === undefined
           : now.due !== undefined)
       )
@@ -2272,7 +2279,7 @@ const ENTITIES: Record<string, EntityRule> = {
       const h = ctx.head(readers.bytes(x.head));
       if (!h || h.deleted || h.fields.kind !== HOME_KIND) return 'no_head';
       if (
-        (x.heads as Fields[]).reduce(
+        fieldsList(x.heads).reduce(
           (sum, y) => sum + readers.num(y.amount),
           0
         ) !== x.amount
@@ -2312,7 +2319,7 @@ const ENTITIES: Record<string, EntityRule> = {
         optional: true,
       },
       members: {
-        rule: (v, r) => refs(v, r) && (v as Value[]).length <= 200,
+        rule: (v, r) => refs(v, r) && list(v).length <= 200,
         optional: true,
       },
       vars: {rule: sqlVars, since: 26, optional: true}, // a saved query's {{variables}} (12b)

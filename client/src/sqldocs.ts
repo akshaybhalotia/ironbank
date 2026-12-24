@@ -6,7 +6,12 @@ import {specOf, type Cell, type Table} from './exports.ts';
 export type ConsoleTable = {
   name: string;
   about: string;
-  columns: {name: string; type: string; about: string; samples: string[]}[];
+  columns: Array<{
+    name: string;
+    type: string;
+    about: string;
+    samples: string[];
+  }>;
 };
 
 // Each column's words, from the schema (review C.3.1).
@@ -28,7 +33,7 @@ export function samples(t: Table, column: string, n = 3): string[] {
   return out;
 }
 
-export const EXAMPLES: {name: string; sql: string}[] = [
+export const EXAMPLES: Array<{name: string; sql: string}> = [
   {
     name: 'Spends by budget head this year',
     sql: "select head, currency, sum(amount) / 100.0 as spent\nfrom entries\nwhere kind = 'spend' and date >= strftime('%Y', 'now') || '-01-01'\ngroup by head, currency\norder by spent desc",

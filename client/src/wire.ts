@@ -7,6 +7,7 @@ import {
   encode as cborEncode,
   rfc8949EncodeOptions,
 } from 'cborg';
+import {Malformed} from './check.ts';
 
 export {sodium};
 export const ready: Promise<void> = sodium.ready;
@@ -108,6 +109,71 @@ export type Value =
   | {[key: string]: Value};
 export type Fields = {[key: string]: Value};
 
+/**
+ * Tell if a value is a map of fields: an object, not an array or bytes.
+ *
+ * @param v - The value.
+ * @returns True if the value is a map.
+ */
+export function isFields(v: Value | undefined): v is Fields {
+  return (
+    typeof v === 'object' &&
+    v !== null &&
+    !Array.isArray(v) &&
+    !(v instanceof Uint8Array)
+  );
+}
+
+/**
+ * Read a value as a map of fields.
+ *
+ * @param v - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The value, as fields.
+ * @throws Malformed if the value is not a map.
+ */
+export function fields(v: Value | undefined, what = 'a value'): Fields {
+  if (!isFields(v)) throw new Malformed(`${what}: expected a map`);
+  return v;
+}
+
+/**
+ * Read a value as a list.
+ *
+ * @param v - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The value, as a list of values.
+ * @throws Malformed if the value is not a list.
+ */
+export function list(v: Value | undefined, what = 'a value'): Value[] {
+  if (!Array.isArray(v)) throw new Malformed(`${what}: expected a list`);
+  return v;
+}
+
+/**
+ * Read a value as a list of maps.
+ *
+ * @param v - The value.
+ * @param what - The name of the value, for the error.
+ * @returns The value, as a list of fields.
+ * @throws Malformed if the value is not a list, or an item is not a map.
+ */
+export function fieldsList(v: Value | undefined, what = 'a value'): Fields[] {
+  return list(v, what).map((x, i) => fields(x, `${what}[${i}]`));
+}
+
+/**
+ * Tell if a decoded value holds only the types that canonical CBOR allows here.
+ *
+ * @param value - The decoded value.
+ * @returns True if it is a value of the wire format.
+ * @throws WireError if it nests too deep or holds a type that is not allowed.
+ */
+function isValue(value: unknown): value is Value {
+  checkTypes(value);
+  return true;
+}
+
 function checkTypes(value: unknown, depth = 0): void {
   if (depth > 8) throw new WireError('nested too deep');
   if (
@@ -146,11 +212,28 @@ export function encode(value: Fields): Uint8Array {
 // Decode canonical CBOR, refusing anything that isn't byte-for-byte canonical.
 // For bytes this device stored after decoding them strictly once: no type or canonical checks (review C.4.2).
 export function decodeStored(data: Uint8Array): Fields {
-  return cborDecode(data, {
+  const value: unknown = cborDecode(data, {
     allowUndefined: false,
     allowIndefinite: false,
     allowBigInt: false,
-  }) as Fields;
+  });
+  if (!isStored(value)) throw new WireError('expected a map');
+  return value;
+}
+
+/**
+ * Tell if a stored value is a map. Its contents were checked when it was first decoded.
+ *
+ * @param value - The decoded value.
+ * @returns True if the value is a map.
+ */
+function isStored(value: unknown): value is Fields {
+  return (
+    typeof value === 'object' &&
+    value !== null &&
+    !Array.isArray(value) &&
+    !(value instanceof Uint8Array)
+  );
 }
 
 export function decode(data: Uint8Array): Fields {
@@ -173,10 +256,11 @@ export function decode(data: Uint8Array): Fields {
   ) {
     throw new WireError('expected a map');
   }
-  checkTypes(value);
+  if (!isValue(value) || !isFields(value))
+    throw new WireError('expected a map');
   if (!equal(cborEncode(value, rfc8949EncodeOptions), data))
     throw new WireError('not canonical CBOR');
-  return value as Fields;
+  return value;
 }
 
 // --- hashes, key derivation, passwords ---------------------------------------------------------------------

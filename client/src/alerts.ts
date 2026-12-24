@@ -1,6 +1,9 @@
 // What a member's alert about their own account says (answers 10, 22, 23b): one wording for the engine's push and the
 // Notifications screen (review C.1.6). Plain: the caller supplies names and the amount, already formatted.
 
+import {readDaySet, readEarly} from './months.ts';
+import * as readers from './check.ts';
+
 export type PaidFrom = {
   by: string;
   type: string;
@@ -110,16 +113,17 @@ export const dayText = (
 };
 // The same, without who: "changed the month's day to the 25th, from March".
 export function dayChange(before: DayFields, after: DayFields): string | null {
-  const list = <T>(v: unknown) => (v ?? []) as T[];
-  type E = {month: string; on: string};
-  const [e0, e1] = [list<E>(before.early), list<E>(after.early)];
+  const [e0, e1] = [
+    readers.listOf(before.early ?? [], readEarly, 'early'),
+    readers.listOf(after.early ?? [], readEarly, 'early'),
+  ];
   const added = e1.find(x => !e0.some(y => y.month === x.month));
   if (added)
     return `started ${monthWord(added.month)} early, on ${new Date(`${added.on}T00:00:00`).toLocaleDateString('en-GB', {day: 'numeric', month: 'short'})}`;
   const gone = e0.find(x => !e1.some(y => y.month === x.month));
   if (gone) return `undid ${monthWord(gone.month)}'s early start`;
-  const d1 = list<{from: string; day?: number; rule?: string}>(after.days);
-  const d0 = list<{from: string; day?: number; rule?: string}>(before.days);
+  const d1 = readers.listOf(after.days ?? [], readDaySet, 'days');
+  const d0 = readers.listOf(before.days ?? [], readDaySet, 'days');
   if (
     d0.length === d1.length &&
     d0.every(

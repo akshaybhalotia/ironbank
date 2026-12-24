@@ -1,7 +1,7 @@
 // Budget models (step 5, part 1; version 20): each draft made live is a model, the whole budget from its month (2b).
 // A month reads the latest model from on or before its start; before the first, the heads' and workspace's own fields.
 import {PLAN_KEYS} from './content.ts';
-import {type Fields, hex, same, type Value} from './wire.ts';
+import {fields, fieldsList, type Fields, hex, isFields, same} from './wire.ts';
 import * as readers from './check.ts';
 
 export interface Model {
@@ -17,15 +17,20 @@ export interface Model {
 }
 
 // Oldest first; of two from the same month, the one brought up to date after the other is later (2a).
-export function modelsOf(list: {id: string; fields: Fields}[]): Model[] {
+export function modelsOf(list: Array<{id: string; fields: Fields}>): Model[] {
   const out = list.map(({id, fields: m}) => ({
     id,
     from: readers.str(m.from),
     reason: readers.str(m.reason),
     base: m.base ? hex(readers.bytes(m.base)) : null,
     draft: hex(readers.bytes(m.draft)),
-    heads: m.heads as Record<string, Fields>,
-    ratio: m.ratio as Fields[] | undefined,
+    heads: Object.fromEntries(
+      Object.entries(fields(m.heads, 'heads')).map(([k, v]) => [
+        k,
+        fields(v, 'heads'),
+      ])
+    ),
+    ratio: m.ratio === undefined ? undefined : fieldsList(m.ratio, 'ratio'),
     expected: readers.opt(readers.num)(m.expected),
     changed: readers.listOf(m.changed ?? [], readers.str),
   }));
@@ -65,24 +70,26 @@ export function headWithModels(h: Fields, id: string, models: Model[]): Fields {
     .filter(m => m.heads[id])
     .map(m => ({from: m.from, ...m.heads[id]}));
   if (!plans.length) return h;
-  const reshared = plans
-    .filter(p => Array.isArray(p.shares) && (p.shares as Value[]).length)
-    .map(p => ({from: p.from, shares: p.shares as Value}));
-  const answers = plans
-    .filter(p => (p.answer as Fields | undefined)?.choice)
-    .map(p => ({month: p.from, ...(p.answer as Fields), model: true}));
-  const stop = plans.find(p => (p.stop as Fields | undefined)?.how); // version 21: from the first model that stops it
+  const reshared = plans.flatMap(p =>
+    Array.isArray(p.shares) && p.shares.length
+      ? [{from: p.from, shares: p.shares}]
+      : []
+  );
+  const answers = plans.flatMap(p =>
+    isFields(p.answer) && p.answer.choice
+      ? [{month: p.from, ...p.answer, model: true}]
+      : []
+  );
+  const stop = plans.find(p => isFields(p.stop) && p.stop.how); // version 21: from the first model that stops it
   return {
     ...h,
     plans,
-    ...(stop ? {stop: {from: stop.from, ...(stop.stop as Fields)}} : {}),
-    ...(reshared.length &&
-    Array.isArray(h.shares) &&
-    (h.shares as Value[]).length
-      ? {reshared: merged((h.reshared ?? []) as Fields[], reshared)}
+    ...(stop ? {stop: {from: stop.from, ...fields(stop.stop)}} : {}),
+    ...(reshared.length && Array.isArray(h.shares) && h.shares.length
+      ? {reshared: merged(fieldsList(h.reshared ?? []), reshared)}
       : {}),
     ...(answers.length
-      ? {choices: [...((h.choices ?? []) as Fields[]), ...answers]}
+      ? {choices: [...fieldsList(h.choices ?? []), ...answers]}
       : {}),
   };
 }
@@ -90,19 +97,17 @@ export function headWithModels(h: Fields, id: string, models: Model[]): Fields {
 // The workspace's own record with each model's ratio and expected income added from its month.
 export function workspaceWithModels(w: Fields, models: Model[]): Fields {
   if (!models.length) return w;
-  const ratio = models
-    .filter(m => m.ratio?.length)
-    .map(m => ({from: m.from, shares: m.ratio as Value}));
+  const ratio = models.flatMap(m =>
+    m.ratio?.length ? [{from: m.from, shares: m.ratio}] : []
+  );
   const expected = models
     .filter(m => m.expected)
     .map(m => ({from: m.from, amount: readers.num(m.expected)}));
   return {
     ...w,
-    ...(ratio.length
-      ? {ratio: merged((w.ratio ?? []) as Fields[], ratio)}
-      : {}),
+    ...(ratio.length ? {ratio: merged(fieldsList(w.ratio ?? []), ratio)} : {}),
     ...(expected.length
-      ? {expected: merged((w.expected ?? []) as Fields[], expected)}
+      ? {expected: merged(fieldsList(w.expected ?? []), expected)}
       : {}),
   };
 }
@@ -119,7 +124,7 @@ export function planAt(
   const own: Fields = {};
   for (const k of PLAN_KEYS) if (h[k] !== undefined) own[k] = h[k];
   if (h.kind === 'target') {
-    const c = ((h.choices ?? []) as Fields[]).reduce<{
+    const c = fieldsList(h.choices ?? []).reduce<{
       target: number;
       by: string;
     }>(
@@ -131,7 +136,7 @@ export function planAt(
     );
     [own.target, own.by] = [c.target, c.by];
   }
-  const reshared = ((h.reshared ?? []) as Fields[])
+  const reshared = fieldsList(h.reshared ?? [])
     .filter(r => readers.str(r.from) <= start)
     .at(-1);
   if (reshared) own.shares = reshared.shares;

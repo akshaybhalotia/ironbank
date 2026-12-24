@@ -3,6 +3,7 @@
 // types it knows, and a general text for any other. It never touches /api/: data goes through the engine, encrypted.
 // Every file it hands the app is checked against this version's hashes first (README, "Checking the app's updates").
 import {sha256hex} from './integrity.ts';
+import {isRec} from './check.ts';
 
 declare const VERSION: string; // set by build.ts: a hash of every file
 declare const FILES: string[]; // set by build.ts: what to keep from the start (the password word lists load when used)
@@ -13,11 +14,15 @@ type Ev = {
   waitUntil(p: Promise<unknown>): void;
   respondWith(r: Promise<Response>): void;
   request: Request;
-  data: any;
+  data: unknown;
   ports?: MessagePort[];
   notification: {close(): void};
 };
-const sw = globalThis as unknown as {
+type Scope = {
+  addEventListener(
+    type: 'push',
+    listener: (e: Ev & {data: {json(): unknown} | null}) => void
+  ): void;
   addEventListener(type: string, listener: (e: Ev) => void): void;
   skipWaiting(): Promise<void>;
   registration: {
@@ -25,15 +30,38 @@ const sw = globalThis as unknown as {
   };
   clients: {
     matchAll(o: object): Promise<
-      {
+      Array<{
         focus(): Promise<unknown>;
         postMessage(m: unknown, transfer?: unknown[]): void;
-      }[]
+      }>
     >;
     openWindow(url: string): Promise<unknown>;
   };
   location: Location;
 };
+
+/**
+ * Tell if the global scope is a service worker's.
+ *
+ * @param g - The global scope.
+ * @returns True if it has a service worker's registration and skipWaiting.
+ */
+function isScope(g: object): g is Scope {
+  return 'registration' in g && 'skipWaiting' in g;
+}
+
+/**
+ * Get this service worker's global scope.
+ *
+ * @returns The scope.
+ * @throws Error if this script is not running as a service worker.
+ */
+function scope(): Scope {
+  const g: object = globalThis;
+  if (!isScope(g)) throw new Error('not a service worker');
+  return g;
+}
+const sw = scope();
 const CACHE = `ironbank-${VERSION}`;
 
 // A file from the server, handed on only if it's this version's: a changed one is refused, never run.
@@ -138,13 +166,14 @@ const SEALED =
   "There's news from one of your workspaces. Open ironbank to see it.";
 
 sw.addEventListener('push', e => {
-  let data: {t?: string; sealed?: string} = {};
+  let got: unknown = {};
   try {
-    data = e.data?.json() ?? {};
+    got = e.data?.json() ?? {};
   } catch {
     // unreadable: shown as the general text
   }
-  const type = data.t ?? '';
+  const data = isRec(got) ? got : {};
+  const type = typeof data.t === 'string' ? data.t : '';
   if (type === 'reminder' && typeof data.sealed === 'string')
     return e.waitUntil(sealed(data.sealed));
   e.waitUntil(

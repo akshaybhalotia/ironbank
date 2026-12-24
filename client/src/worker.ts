@@ -290,9 +290,19 @@ async function answer(c: Call): Promise<Reply> {
         id: c.id,
         result: setVisible(readers.str(c.args[0]), readers.bool(c.args[1])),
       };
-    return {id: c.id, result: await (engine as any)[c.method](...c.args)};
-  } catch (e: any) {
-    return {id: c.id, error: {message: String(e?.message ?? e), code: e?.code}};
+    const method: unknown = Reflect.get(engine!, c.method);
+    if (typeof method !== 'function')
+      throw new Error(`unknown call ${c.method}`);
+    return {id: c.id, result: await Reflect.apply(method, engine, c.args)};
+  } catch (e) {
+    const r = readers.isRec(e) ? e : {};
+    return {
+      id: c.id,
+      error: {
+        message: String(r.message ?? e),
+        code: typeof r.code === 'string' ? r.code : undefined,
+      },
+    };
   }
 }
 

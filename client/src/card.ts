@@ -1,5 +1,19 @@
 // A credit card's statement and due dates (step 4, part 5). Days are 1 to 31; one a month lacks is its last day (1a).
+import * as readers from './check.ts';
+
 export type CardDays = {statement_day: number; due_day: number};
+
+/**
+ * Read a card account's statement and due days.
+ *
+ * @param f - The account's fields.
+ * @returns The card's days.
+ * @throws Malformed if either day is missing or not a number.
+ */
+export const cardDays = (f: Record<string, unknown>): CardDays => ({
+  statement_day: readers.num(f.statement_day, 'statement_day'),
+  due_day: readers.num(f.due_day, 'due_day'),
+});
 
 const pad = (n: number) => String(n).padStart(2, '0');
 const lastDay = (y: number, m: number) =>

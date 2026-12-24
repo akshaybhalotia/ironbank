@@ -1,17 +1,22 @@
 // Talking to the server: JSON over fetch. The fetch is injectable, so tests can stand between the engine and a real
 // server and tamper with what it says.
 
+import {isRec} from './check.ts';
+
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
 // A request with no answer by then counts as offline, so a stalled connection can't hold the app's buttons for good.
 export const WAIT_MS = 30_000;
-export type Json = Record<string, any>;
+// A JSON object from the server, its values not yet read: read them with check.ts.
+export type Json = Record<string, unknown>;
 
 export class ApiError extends Error {
   status: number;
   code: string;
   data: Json;
   constructor(status: number, code: string, data: Json = {}) {
-    super(data.message || code);
+    super(
+      typeof data.message === 'string' && data.message ? data.message : code
+    );
     this.status = status;
     this.code = code;
     this.data = data;
@@ -22,9 +27,22 @@ export class ApiError extends Error {
   }
 }
 
+/**
+ * Read the error code from a failed request's answer.
+ *
+ * @param data - The answer.
+ * @returns Its error code, or server_error if it has none.
+ */
+function errorCode(data: Json): string {
+  return typeof data.error === 'string' && data.error
+    ? data.error
+    : 'server_error';
+}
+
 async function failure(res: Response): Promise<ApiError> {
-  const data = await res.json().catch(() => ({}));
-  return new ApiError(res.status, data.error || 'server_error', data);
+  const got: unknown = await res.json().catch(() => ({}));
+  const data = isRec(got) ? got : {};
+  return new ApiError(res.status, errorCode(data), data);
 }
 
 export class Api {
@@ -72,14 +90,14 @@ export class Api {
       throw new ApiError(0, 'offline');
     }
     this.csrf = res.headers.get('X-CSRFToken') || this.csrf;
-    let data: Json;
+    let got: unknown;
     try {
-      data = JSON.parse(text) ?? {};
+      got = JSON.parse(text);
     } catch {
-      data = {};
+      got = {};
     }
-    if (!res.ok)
-      throw new ApiError(res.status, data.error || 'server_error', data);
+    const data = isRec(got) ? got : {};
+    if (!res.ok) throw new ApiError(res.status, errorCode(data), data);
     return data;
   }
 
@@ -100,13 +118,17 @@ export class Api {
           'X-CSRFToken': this.csrf,
           ...headers,
         },
-        body: bytes as BodyInit,
+        body:
+          bytes.buffer instanceof ArrayBuffer
+            ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.length)
+            : new Uint8Array(bytes),
       });
     } catch {
       throw new ApiError(0, 'offline');
     }
     if (!res.ok) throw await failure(res);
-    return res.json().catch(() => ({}));
+    const got: unknown = await res.json().catch(() => ({}));
+    return isRec(got) ? got : {};
   }
 
   // A file's bytes, read as they come, so `progress` can say how much.
@@ -175,7 +197,10 @@ export class Api {
         buffer = buffer.slice(end + 2);
         const event = /^event: (.*)$/m.exec(frame)?.[1];
         const data = /^data: (.*)$/m.exec(frame)?.[1];
-        if (event && data) onEvent(event, JSON.parse(data));
+        if (event && data) {
+          const got: unknown = JSON.parse(data);
+          onEvent(event, isRec(got) ? got : {});
+        }
       }
     }
   }

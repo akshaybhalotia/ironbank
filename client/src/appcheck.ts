@@ -2,6 +2,7 @@
 // file the app loads and refuses any other, so its own hash stands for the whole version; it's looked up in the list
 // each release adds to (README, "Checking the app's updates"). The running, already-trusted version does the check.
 import {sha256hex} from './integrity.ts';
+import {isRec} from './check.ts';
 
 declare const RELEASE_LIST: string; // set by build.ts: where the list is; empty, never checked
 
@@ -15,13 +16,13 @@ export const LIST = typeof RELEASE_LIST === 'string' ? RELEASE_LIST : '';
 
 // The list: { releases: [{ version, commit, published, client_sha256, sw_sha256 }] }.
 export function lookup(list: unknown, hash: string): Check {
-  const rows = (list as {releases?: unknown} | null)?.releases;
+  const rows = isRec(list) ? list.releases : undefined;
   if (!Array.isArray(rows)) return {state: 'unchecked'};
-  const hit = rows.find(
-    r => r?.sw_sha256 === hash && typeof r.version === 'string'
-  );
-  return hit
-    ? {state: 'release', version: hit.version}
+  const version = rows
+    .filter(isRec)
+    .find(r => r.sw_sha256 === hash && typeof r.version === 'string')?.version;
+  return typeof version === 'string'
+    ? {state: 'release', version}
     : {state: 'not-release'};
 }
 

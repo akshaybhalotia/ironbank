@@ -17,7 +17,7 @@ export interface ShareHead {
   currency: string;
   shares?: Part[]; // its own, when it was added with them
   reshared?: Ratio[]; // its own, from later days
-  months: {start: string; given: number}[]; // what it gets each month (headMonths), in its own currency
+  months: Array<{start: string; given: number}>; // what it gets each month (headMonths), in its own currency
   inMain?: (n: number) => number; // its amount in the main currency, when its own differs (none: not counted in the main currency)
 }
 
@@ -66,7 +66,7 @@ export function split(amount: number, parts: Part[]): Map<string, number> {
 export interface MemberShare {
   amount: number;
   main: number;
-  heads: {name: string; amount: number}[];
+  heads: Array<{name: string; amount: number}>;
 }
 export interface ShareMonth {
   start: string;
@@ -124,7 +124,7 @@ export interface Handing {
 }
 export function handing(
   shares: ShareMonth[],
-  handed: {date: string; member: string; n: number}[],
+  handed: Array<{date: string; member: string; n: number}>,
   members: string[],
   day: Day,
   today: string

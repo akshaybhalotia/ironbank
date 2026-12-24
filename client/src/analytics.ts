@@ -3,7 +3,7 @@ import {addMonths, monthIndex} from './months.ts';
 import * as readers from './check.ts';
 
 // A range: a preset, or "YYYY-MM..YYYY-MM" picked (round 2: 2b, 7a). Presets move on with time.
-export const PRESETS: [key: string, label: string][] = [
+export const PRESETS: Array<[key: string, label: string]> = [
   ['12', 'Last 12 months'],
   ['year', 'This year'],
   ['lastyear', 'Last year'],
@@ -61,8 +61,8 @@ export const isMonthly = (kind: string): boolean => MONTHLY.includes(kind);
 // for monthly heads only (4a). Missing: entries (and heads) left out of a main-currency sum (7a).
 export interface Row {
   kind: string;
-  cells: (Cell | null)[];
-  main?: (MainCell | null)[];
+  cells: Array<Cell | null>;
+  main?: Array<MainCell | null>;
 }
 export interface Totals {
   got: number;
@@ -86,7 +86,7 @@ export function totals(rows: Row[], months: number, inMain: boolean): Totals[] {
     for (let i = 0; i < months; i++) {
       const c = r.cells[i];
       if (!c) continue;
-      const t = out[i]!;
+      const t = out[i];
       let got: number, spent: number;
       if (inMain) {
         const m = r.main?.[i];
@@ -113,7 +113,7 @@ export function totals(rows: Row[], months: number, inMain: boolean): Totals[] {
 
 // A long-term head over the range (4a, PR 1): what it got, spent and holds at the end, and how far behind its plan it
 // fell in months it was paused or waited on a target's answer.
-export function longTerm(cells: (Cell | null)[]): {
+export function longTerm(cells: Array<Cell | null>): {
   got: number;
   spent: number;
   left: number | null;
@@ -147,7 +147,7 @@ export const yearsOf = (months: string[]): string[] => [
 // --- step 6, part 2: tags and pivots ---------------------------------------------------------------------------------
 
 // A pivot's rows, columns and figure (6a; round 2 4a; 13a): who recorded an entry, or whose account it came out of.
-export const ROWS: [key: string, label: string][] = [
+export const ROWS: Array<[key: string, label: string]> = [
   ['group', 'Group'],
   ['head', 'Budget head'],
   ['account', 'Account'],
@@ -155,13 +155,13 @@ export const ROWS: [key: string, label: string][] = [
   ['whose', 'Whose account'],
   ['tag', 'Tag'],
 ];
-export const COLS: [key: string, label: string][] = [
+export const COLS: Array<[key: string, label: string]> = [
   ['month', 'Month'],
   ['quarter', 'Quarter'],
   ['year', 'Year'],
   ['none', 'None'],
 ];
-export const FIGURES: [key: string, label: string][] = [
+export const FIGURES: Array<[key: string, label: string]> = [
   ['spent', 'Spent'],
   ['got', 'Got'],
   ['left', 'Left'],
@@ -171,7 +171,7 @@ export const FIGURES: [key: string, label: string][] = [
   ['moved', 'Moved'],
 ];
 export const BUDGET_FIGURES = ['got', 'left', 'over']; // a head's, so blank for other rows (7b)
-export const pick = (list: [string, string][], key: unknown): string =>
+export const pick = (list: Array<[string, string]>, key: unknown): string =>
   list.some(([k]) => k === key) ? readers.str(key) : list[0][0];
 
 // The column a budget month falls in.
@@ -196,13 +196,13 @@ export interface Fact {
 }
 export interface PivotRow {
   key: string;
-  cells: (number | null)[];
+  cells: Array<number | null>;
   total: number | null;
 }
 export interface PivotTable {
   currency: string;
   rows: PivotRow[];
-  foot: {cells: (number | null)[]; total: number | null};
+  foot: {cells: Array<number | null>; total: number | null};
 }
 
 // Facts into a table per currency. Each fact counts once in each of its rows, once in its column's foot, and once in the

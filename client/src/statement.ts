@@ -14,7 +14,10 @@ export type Columns = {
   date_format: DateFormat;
   decimal?: Decimal;
 };
-export type Table = {header: string[]; rows: {line: number; cells: string[]}[]};
+export type Table = {
+  header: string[];
+  rows: Array<{line: number; cells: string[]}>;
+};
 // tags: from a Tags column (version 24, 14a); cut: how many were past TAGS_MAX, left off.
 export type Row = {
   line: number;
@@ -292,7 +295,7 @@ export function readAmount(
 }
 
 // The currency a file's amounts are written in, when they say: its code, or null. Refused when it isn't the account's.
-const SYMBOLS: [RegExp, string][] = [
+const SYMBOLS: Array<[RegExp, string]> = [
   [/us\$|\$|\busd\b/i, 'USD'],
   [/€|\beur\b/i, 'EUR'],
   [/£|\bgbp\b/i, 'GBP'],
@@ -391,7 +394,7 @@ export const daysApart = (a: string, b: string): number =>
 export function duplicates(known: Known[]) {
   const key = (account: string, amount: number) => `${account}|${amount}`;
   const recorded = groupBy(known, x => key(x.account, x.amount));
-  const earlier = new Map<string, (Row & {account: string})[]>();
+  const earlier = new Map<string, Array<Row & {account: string}>>();
   return {
     check(
       r: Row & {account: string}
@@ -433,7 +436,7 @@ function groupBy<T>(
 // once, with the nearest day. Keyed by the money-out side's index when both are rows.
 export type Pair = {out: number; in: number} | {row: number; known: string};
 export function findPairs(
-  rows: (Row & {account: string})[],
+  rows: Array<Row & {account: string}>,
   known: Known[]
 ): Pair[] {
   const used = new Set<number>();

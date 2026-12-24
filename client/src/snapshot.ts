@@ -110,7 +110,7 @@ export const signature = (
 
 // The control entries alone, checked as applying the log checks them; the state as it stood at `seq`, and now.
 export function controlStates(
-  entries: {seq: number; body: Bytes; signature: Bytes}[],
+  entries: Array<{seq: number; body: Bytes; signature: Bytes}>,
   wsId: Bytes,
   createHash: Bytes | null,
   seq: number
@@ -182,12 +182,12 @@ export function checkSigned(
 export function checkFile(
   read: {
     appliedSeq: number;
-    control: {seq: number; body: Bytes; signature: Bytes}[];
-    keys: {epoch: number; key: Bytes}[];
+    control: Array<{seq: number; body: Bytes; signature: Bytes}>;
+    keys: Array<{epoch: number; key: Bytes}>;
     ok: boolean;
   },
   seq: number,
-  control: {seq: number; body: Bytes; signature: Bytes}[],
+  control: Array<{seq: number; body: Bytes; signature: Bytes}>,
   wsId: Bytes,
   now: rules.State
 ): void {

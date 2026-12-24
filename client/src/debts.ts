@@ -26,7 +26,10 @@ export interface Open {
   to: string;
   left: number;
 }
-export interface Pair {
+export interface Pair<
+  D extends DebtRec = DebtRec,
+  S extends SettleRec = SettleRec,
+> {
   a: string;
   b: string;
   currency: string; // a < b
@@ -34,8 +37,8 @@ export interface Pair {
   to: string | null;
   amount: number; // after everything; null and 0 when square
   left: Map<string, number>; // what's still open of each debt (0: settled)
-  debts: DebtRec[];
-  settles: SettleRec[]; // oldest first
+  debts: D[];
+  settles: S[]; // oldest first
 }
 
 const order = (
@@ -43,9 +46,12 @@ const order = (
   y: {date: string; seq: number}
 ) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.seq - y.seq);
 
-export function netDebts(debts: DebtRec[], settles: SettleRec[]): Pair[] {
-  const pairs = new Map<string, Pair>();
-  const pairOf = (p: string, q: string, currency: string): Pair => {
+export function netDebts<D extends DebtRec, S extends SettleRec>(
+  debts: D[],
+  settles: S[]
+): Array<Pair<D, S>> {
+  const pairs = new Map<string, Pair<D, S>>();
+  const pairOf = (p: string, q: string, currency: string): Pair<D, S> => {
     const [a, b] = p < q ? [p, q] : [q, p];
     const key = `${a}:${b}:${currency}`;
     let x = pairs.get(key);
@@ -75,8 +81,8 @@ export function netDebts(debts: DebtRec[], settles: SettleRec[]): Pair[] {
     amount: number;
     debt: boolean;
   };
-  const evs = new Map<Pair, Ev[]>();
-  const add = (p: Pair, e: Ev) =>
+  const evs = new Map<Pair<D, S>, Ev[]>();
+  const add = (p: Pair<D, S>, e: Ev) =>
     (evs.get(p) ?? evs.set(p, []).get(p)!).push(e); // no copy per add (review C.4.14)
   for (const d of debts) {
     const p = pairOf(d.paid_by, d.paid_for, d.currency);
