@@ -72,6 +72,17 @@ class ServerSettings(models.Model):
         return row.allow_signups
 
 
+class ServerVersion(models.Model):
+    """Each version this server has run, and when it first started on it: its deployments, for /api/v1/status."""
+
+    version = models.CharField(max_length=64)
+    commit = models.CharField(max_length=40, blank=True)
+    first_started = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=["version", "commit"], name="one_row_per_version")]
+
+
 class SigninReset(models.Model):
     """A one-time sign-in reset link, made by the server admin from the console. Only its hash is stored."""
 

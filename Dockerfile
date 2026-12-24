@@ -28,6 +28,12 @@ RUN npm run build
 # Litestream (continuous SQLite replication), copied from its official image.
 FROM litestream/litestream:0.5.20 AS litestream
 
+# What this build is, for /api/v1/status: the release passes these in (.github/workflows/release.yml); a local build
+# says "dev". A stage of its own, so a new commit rebuilds only this file.
+FROM dhi.io/python:3.15-dev AS buildinfo
+ARG IRONBANK_VERSION=dev IRONBANK_COMMIT IRONBANK_BUILT IRONBANK_IMAGE IRONBANK_REPO
+RUN python3 -c 'import json, os; json.dump({k: os.environ.get("IRONBANK_" + k.upper()) or None for k in ("version", "commit", "built", "image", "repo")}, open("/build.json", "w"))'
+
 # Runtime: the minimal hardened image (no shell, no package manager), as a non-root user.
 FROM dhi.io/python:3.15 AS runtime
 COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
@@ -36,8 +42,13 @@ COPY --from=build /app /app
 COPY --from=client /client/dist /client/dist
 COPY --from=build --chown=65532:65532 /data /data
 COPY --from=build --chown=65532:65532 /backup /backup
+COPY --from=buildinfo /build.json /app/build.json
 WORKDIR /app
 ENV PATH=/venv/bin:$PATH PYTHONDONTWRITEBYTECODE=1 PYTHONUNBUFFERED=1 IRONBANK_DATA_DIR=/data
 USER 65532
 EXPOSE 8000
 CMD ["python3", "-m", "ironbank.serve"]
+# Last, so a new commit changes only the labels.
+ARG IRONBANK_VERSION=dev IRONBANK_COMMIT IRONBANK_BUILT IRONBANK_REPO
+LABEL org.opencontainers.image.version=$IRONBANK_VERSION org.opencontainers.image.revision=$IRONBANK_COMMIT \
+      org.opencontainers.image.created=$IRONBANK_BUILT org.opencontainers.image.source=https://github.com/$IRONBANK_REPO

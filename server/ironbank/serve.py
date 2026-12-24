@@ -59,7 +59,11 @@ def serve():
     from django.conf import settings
     from django.core.management import call_command
 
+    from . import about
+
+    about.mark_started()
     call_command("migrate", interactive=False, verbosity=1)
+    about.record_version()
     cores = os.cpu_count() or 1
     for name, value in (
         ("WEB_CONCURRENCY", settings.WEB_CONCURRENCY),
