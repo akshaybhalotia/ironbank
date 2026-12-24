@@ -313,6 +313,7 @@ function dispatch(c: Call): void {
   else if (!leader) unsent.push(c);
   else {
     sent.set(c.id, c);
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
     channel.postMessage({call: c, from: tab});
   }
 }
@@ -365,9 +366,11 @@ void navigator.locks.request('ironbank-leader', async () => {
   engine.on((e: EngineEvent) => {
     if (e.type === 'status') updateLive();
     toPage({event: e});
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
     channel.postMessage({event: e});
   });
   leader = null;
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
   channel.postMessage({leader: tab});
   resendUnanswered(); // this page's calls, now run here
   setVisible(tab, visible);
@@ -375,6 +378,7 @@ void navigator.locks.request('ironbank-leader', async () => {
 });
 
 channel.addEventListener('message', async ({data}) => {
+  // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
   if (data.hello && engine) channel.postMessage({leader: tab});
   if (data.leader && !engine && data.leader !== leader) {
     leader = data.leader;
@@ -386,11 +390,13 @@ channel.addEventListener('message', async ({data}) => {
     });
   }
   if (data.call && engine)
+    // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
     channel.postMessage({reply: await answer(data.call), to: data.from});
   if (data.reply?.id && data.to === tab && sent.delete(data.reply.id))
     toPage(data.reply);
   if (data.event && !engine) toPage({event: data.event});
 });
+// oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
 channel.postMessage({hello: tab});
 
 // --- this tab's page ---------------------------------------------------------------------------------------------
