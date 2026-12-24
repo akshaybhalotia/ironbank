@@ -387,3 +387,6 @@ vite.config.ts.timestamp-*
 # ironbank
 /data/
 /backups/
+
+# bin/e2e: failed browser tests' traces
+e2e-results/
