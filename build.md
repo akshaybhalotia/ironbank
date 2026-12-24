@@ -1781,7 +1781,7 @@ A new device, and a viewer's device on every open, starts from a saved copy of t
 | Checking a workspace | "Check this workspace" in Backups, and earners' devices once a month; a difference alerts every earner (6b, 13b): PR 2 |
 | Timing | The first sync from a snapshot is timed under 15 s; the full replay is printed, without a limit (8a, Q5a) |
 | Versions | No content rules change; protocol.md's Snapshots section says when, who and how (Q6a) |
-| Screens | "Downloading a saved copy" on a new device (PR 1); Backups' Saved copy section, checking, a difference, every earner told, and the Reminders switch (PR 2). Drawn on 2026-12-23 and agreed as drawn |
+| Screens | "Downloading a saved copy" on a new device (PR 1); Backups' Saved copy section, checking, a difference, and every earner told (PR 2); the Reminders switch dropped, the alert always on (2026-12-24). Drawn on 2026-12-23 and agreed as drawn |
 
 ### PR 1: making, checking and using snapshots (as built)
 
@@ -1802,4 +1802,20 @@ Choices made while building, for review:
 - **The worker's text for a sealed alert with no tab open** is now general ("There's news from one of your workspaces"), since a snapshot alert, like your own reminders, isn't a payment.
 - **A new device's own refused changes from before the snapshot** aren't listed under "Changes that didn't count"; they were listed on the devices that made them.
 - **The "Saved copy checks" switch** (drawn for PR 2) isn't built: another member's device can't read your Reminders settings, so it can't hold back an alert it sends you. PR 2 asks how to keep it.
+
+### PR 2: Backups' saved copy, and Check this workspace (as built)
+
+- **Backups, Saved copy** (7a; 2a and 3a, round 2): the latest on the server (when it was received, and whose device made it), where this device's copy started ("Started from the one of 12 Dec", or "Built from the log"), and, for earners and spenders, the last check and Check this workspace. Everyone sees it.
+- **Checking** (6a): this device syncs to the head, then replays the whole log into a second copy in memory, with "Checking Home: 1,240 of 3,000 changes replayed" and Stop. It compares the two by a hash of each table read in order (control entries, changes and their verdicts, records, fields, device sequences; not keys, which each copy opens as it needs). It also downloads the latest snapshot, checks it as a new device would, brings it up to the same `seq` and compares it.
+- **A difference** (13a, 13b; 4a, round 2): a copy that differs gives way to the rebuilt one; a snapshot that differs is replaced at once by one this device uploads from the log, so new devices stop starting from it. Either is shown at the top of every screen until dismissed, naming whose device made the snapshot, kept in Status' details, and told to every other earner (`snapshot`, its `action` ending `:differed`). A copy built from the log that differs has no one to tell.
+- **Once a month** (6b): an earner's device checks each workspace past 500 changes by itself, in the background after a sync, the first a month after it got its copy.
+- **Tests:** engine (a match; a copy started from a snapshot with one amount changed inside, which passes every check before use: rebuilt, replaced, shown until dismissed, in Status, the other earner told; the monthly check); words; a browser test of Backups' section and a check.
+
+Choices made while building, for review:
+
+- **A snapshot that differs is replaced at once** by the checking device's own, uploaded from the rebuilt copy.
+- **The monthly check waits a month from when the device got its copy,** rather than running straight after its first sync, which replayed or checked it already.
+- **The notice has Dismiss beside Backups;** round 2 drew Backups only.
+- **No notice while checking on other screens:** the rest of the app carries on, and Backups shows the progress.
+- **No "Saved copy checks" switch** (the owner, 2026-12-24): the alert is always on. It's rare and about tampering or a broken device, and silencing it would have needed a content rules change.
 
