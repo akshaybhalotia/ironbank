@@ -12,18 +12,19 @@ x-app: &app
   environment:
     REDIS_URL: ${REDIS_URL:-redis://redis:6379/0}
   volumes:
-    - data:/data
+    # The database and the keys. IRONBANK_DATA_PATH puts them in a host folder instead (DEPLOYING.md).
+    - ${IRONBANK_DATA_PATH:-data}:/data
 
 services:
   web:
     <<: *app
     volumes:
-      - data:/data
+      - ${IRONBANK_DATA_PATH:-data}:/data
       # Continuous backup copy: point IRONBANK_BACKUP_DIR at another disk, unless you use an off-site bucket (README, "Backups").
       - ${IRONBANK_BACKUP_DIR:-./backups}:/backup
-    # 127.0.0.1 only: reach it through a reverse proxy on the same machine (see the README).
+    # 127.0.0.1 by default: reach it through a reverse proxy on the same machine (see the README).
     ports:
-      - "127.0.0.1:${PORT:-3000}:8000"
+      - "${IRONBANK_BIND_ADDRESS:-127.0.0.1}:${PORT:-3000}:8000"
     depends_on:
       - redis
     healthcheck:

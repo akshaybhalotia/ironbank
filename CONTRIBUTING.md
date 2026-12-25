@@ -66,6 +66,7 @@ The code should:
   - server: Django, SQLite, Celery with Valkey, Docker;
   - client: TypeScript, Lit and SQLite in WebAssembly;
   - crypto: libsodium on both sides.
+- **Releases and deployment:** [RELEASING.md](./RELEASING.md) tells maintainers how to make a release, and [DEPLOYING.md](./DEPLOYING.md) tells server owners how to run one. A change to `compose.yaml`, the settings or the release workflow must update them.
 - **The protocol is the contract.** A change to the wire format or the validity rules must update `protocol.md` and the shared test vectors, and pass on both the server and the client.
 
 ## How Can I Contribute
