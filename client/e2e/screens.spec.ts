@@ -193,7 +193,7 @@ test('an invite: the invitee signs up from the link, asks to join, and is let in
   const invitee = await (await profile()).newPage();
   await invitee.goto(link);
   await expect(
-    invitee.getByText('carry on with the link you opened')
+    invitee.getByText('continue with the link that you opened')
   ).toBeVisible();
   await invitee.getByRole('link', {name: 'Create an account'}).click();
   await signUp(invitee, `invitee-${browserName}-${Date.now() % 1e7}`);
@@ -1972,7 +1972,7 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
     dialog.getByRole('radio', {name: 'The remaining amount'})
   ).toBeChecked();
   await expect(
-    dialog.locator('.help', {hasText: "what's left today"})
+    dialog.locator('.help', {hasText: 'the remaining amount today'})
   ).toHaveText('₹25,000.00, the remaining amount today.');
   await expect(dialog.locator('.cause')).toContainText('10 EMIs of ₹2,500.00');
   await dialog.getByRole('radio', {name: 'The amount lent'}).check();
@@ -2358,7 +2358,9 @@ test('EMIs: the ones not recorded named, Record an EMI with its split worked out
     'Loan taken. 0 of 60 EMIs paid'
   );
   await page.getByRole('link', {name: /Car loan/}).click();
-  const notices = page.locator('.notice', {hasText: "isn't recorded yet"});
+  const notices = page.locator('.notice', {
+    hasText: 'Nobody recorded the EMI due',
+  });
   await expect(notices.first()).toBeVisible(); // The page of the loan is open.
   const due = await notices.count();
   expect(due).toBeGreaterThanOrEqual(2);
