@@ -26,7 +26,7 @@ Obey [STYLE.md](./STYLE.md):
 - Give each function a doc comment: TSDoc in TypeScript, and Sphinx fields in Python.
 - Write comments, copy and docs in Simplified Technical English (ASD-STE100), with the exceptions that STYLE.md gives.
 
-`bin/docs` shows each function that does not have a full doc comment.
+`bin/docs` shows each function that does not have a full doc comment. It also shows each semicolon, contraction and British spelling in the docs.
 
 ### All text: Simplified Technical English
 
