@@ -1986,7 +1986,7 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   await expect(
     dialog.locator('.help', {hasText: 'calculate the EMIs again'})
   ).toHaveText(
-    /ironbank will calculate the EMIs again from what was left on \d+ \w+ \d{4}, now ₹27,000\.00\. They still end on the same day\./
+    /ironbank will calculate the EMIs again from what was left on \d+ \w+ \d{4}, now ₹27,000\.00\. They end on the same day as before\./
   );
   await dialog.getByRole('button', {name: 'Save changes'}).click();
   await expect(dialog).toBeHidden();
@@ -2364,7 +2364,7 @@ test('EMIs: the ones not recorded named, Record an EMI with its split worked out
   await expect(notices.first()).toBeVisible(); // The page of the loan is open.
   const due = await notices.count();
   expect(due).toBeGreaterThanOrEqual(2);
-  await expect(notices.first()).toContainText(`The EMI due 5 `);
+  await expect(notices.first()).toContainText(`Nobody recorded the EMI due 5 `);
 
   // Record the oldest EMI first. The app calculates its split from the amount
   // that is left (2a, 3a).
