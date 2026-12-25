@@ -198,6 +198,7 @@ Some text cannot follow STE. Other text cannot do its work if it follows STE.
   - This copy can have contractions.
 - **Text that ironbank did not write:** licenses, the names of libraries and services, and number formats such as "₹1,500.00".
 - **`init_prompt.md`:** the first prompt of the project. It stays as the owner wrote it.
+- **`CODE_OF_CONDUCT.md`:** it keeps the standard words of the Contributor Covenant.
 - **Names and fixed forms:** the type at the start of a commit message (for example `feat:`), and the names of files, settings, commands and items in the code.
 - **Test names:** the name of a test must be clear, but it can have more than 25 words.
 
@@ -207,7 +208,7 @@ STE lets you use the technical nouns and technical verbs of your subject field (
 
 One word has two meanings that are almost the same. An **entry** is a record in the Log of a workspace. A spend, a refund or a transfer is an entry, and an invite or a change of role is also an entry (a control entry).
 
-- **Money:** amount, money, budget head, group, entry, spend, refund, transfer, income, correction, EMI, loan, card, statement, statement day, due day, account, currency, main currency, target, budget.
+- **Money:** amount, money, budget head, group, entry, spend, refund, transfer, income, correction, EMI, loan, card, statement, statement day, due day, account, currency, main currency, target, budget, share (the part of an amount that one member gives).
 - **Persons:** workspace, household, personal workspace, member, earner, spender, viewer, role, invite, owner.
 - **Plans:** month, the month's day, draft, live, what-if, the next 12 months.
 - **Records:** the Log, tag, pivot, saved view, history, reminder, notification, sticker.
@@ -220,7 +221,8 @@ One word has two meanings that are almost the same. An **entry** is a record in 
 - **Documentation (category 15):** text, copy, product copy, friendly copy, doc, docs, guide, style guide, standard, dictionary, rule, word, sentence, paragraph, verb, noun, adjective, article, contraction, multi-word noun, part of speech, phrasal verb, punctuation, colon, semicolon, period, parentheses, empty state, celebration, headline, landing page, heading, table of contents, decision, identifier, summary, list, line, topic.
 - **Grammar and STE (category 15):** technical noun, technical verb, subject field, infinitive, imperative, tense, simple present tense, simple past tense, simple future tense, past participle, auxiliary verb, active voice, passive voice, descriptive text, instruction, note, warning, meaning, form, spelling, connecting word, quoted text, word count.
 - **Names (category 11):** ironbank, ASD, ASD-STE100, Simplified Technical English, Issue 9, American English, Python, TypeScript, Django, TSDoc, Sphinx, GitHub, README.md, build.md, CHANGELOG.md, STYLE.md, AGENTS.md, CONTRIBUTING.md, TESTING.md.
-- **Technical verbs (computer processes):** sync, export, import, restore, reconcile, sign in, sign out, run, build, parse, generate, commit, push, merge, report, reload, throw, raise, destructure, sign, seal, encrypt, decrypt, encode, decode, append, revoke, rotate, publish, stretch, pay, owe, save, delete, undo, tick, approve, upload, download, refuse.
+- **Technical verbs (computer processes):** sync, export, import, restore, reconcile, sign in, sign out, run, build, parse, generate, commit, push, merge, report, reload, throw, raise, destructure, sign, seal, encrypt, decrypt, encode, decode, append, revoke, rotate, publish, stretch, pay, owe, save, delete, undo, tick, approve, upload, download, refuse, pick (select an item on the screen), edit (change an item that you saved before), skip (do not record one due payment or reminder), share (let other members see an item), join (become a member of a workspace).
+- **Other words in product copy:** like (a preposition, with the meaning "for example": "Type the rate as a number, like 9.00").
 
 ## Product copy
 
