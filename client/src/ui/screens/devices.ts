@@ -74,7 +74,7 @@ function row(app: App, d: Device): TemplateResult {
       : d.unfinished
         ? html`<span class="meta error-text">Signing out didn't finish</span>`
         : d.unlisted
-          ? html`<span class="meta error-text">In your workspaces' records, but the server didn't list it. If it isn't yours, report it lost</span>`
+          ? html`<span class="meta error-text">In your workspaces' records, but the server did not list it. If it is not yours, report it lost</span>`
           : d.this_device
             ? html`<span class="meta">Signed in ${day(Date.parse(d.created_at ?? ''))}</span>`
             : d.waiting_since
@@ -99,7 +99,7 @@ function signOutDevice(app: App, d: Device): void {
   void app.run(async () => {
     await call('revokeDevice', d.id, false);
     await load(app);
-  }, 'Signing a device out needs your password.');
+  }, 'Type your password to sign a device out.');
 }
 
 /**
@@ -136,10 +136,10 @@ function reportLost(app: App, d: Device): void {
         app.openSheet(() =>
           codeSheet(app, code, 'Your new recovery code', true)
         );
-      }, 'Reporting a device lost needs your password.');
+      }, 'Type your password to report a device lost.');
     };
     return html`<h2 class="title small">Report ${d.name} lost?</h2>
-      <p>It's signed out at once. Your keys are replaced, and every workspace you're in gets new keys, so it can't read anything added from now on.</p>
+      <p>It's signed out at once. ironbank replaces your keys, and each workspace that you're in gets new keys, so it can't read anything added from now on.</p>
       <p class="dim">What it saved before stays on it. Your other devices will ask you to unlock them again, and you'll get a new recovery code.</p>
       <form @submit=${submit} novalidate>
         <div class="group"><label class="field"><span>Your password, to lock your new keys</span><input name="password" type="password" autocomplete="current-password" required autofocus></label></div>
@@ -194,7 +194,7 @@ export function approveByCode(app: App): void {
     void app.run(async () => {
       v.done = await call('approveDevice', v.code ?? '');
       void load(app);
-    }, 'Approving a new device needs your password.');
+    }, 'Type your password to approve a new device.');
   };
   app.openSheet(() =>
     v.done
@@ -206,7 +206,7 @@ export function approveByCode(app: App): void {
       <form @submit=${approve} novalidate>
         <input class="code-in long" aria-label="Code" autocomplete="off" autocapitalize="characters" spellcheck="false" required autofocus @input=${typed}>
         ${v.name ? html`<div class="matched"><span class="face device"><ib-icon name=${icon(v.name)}></ib-icon></span><p><b>${v.name}</b> is waiting.</p></div>` : nothing}
-        <p class="help">Approving gives it your key. It can then read everything you can, in every workspace.</p>
+        <p class="help">If you approve it, it gets your key. It can then read everything that you can, in all your workspaces.</p>
         ${error(v.error ?? app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel <kbd>Esc</kbd></button><button class="pill" ?disabled=${!v.name || app.busy}>Approve <kbd>Enter</kbd></button></div>
       </form>`
@@ -250,11 +250,11 @@ export function approveScanned(app: App): TemplateResult {
   const approve = () =>
     app.run(async () => {
       v.done = await call('approveDevice', v.link ?? '');
-    }, 'Approving a new device needs your password.');
+    }, 'Type your password to approve a new device.');
   return html`<h1 class="title">Approve a new device?</h1>
     ${v.name ? html`<div class="list stack"><div class="item"><span class="face device"><ib-icon name=${icon(v.name)}></ib-icon></span><span><span class="what">${v.name}</span><span class="meta">Signed in as ${app.me?.username}</span></span><span></span></div></div>` : nothing}
-    <p>Approving gives it your key: it can then read everything you can, in every workspace.</p>
-    <p class="dim">Only approve a device you're holding or can see. If you didn't just sign in somewhere, don't approve it, and change your password.</p>
+    <p>If you approve it, it gets your key. It can then read everything that you can, in all your workspaces.</p>
+    <p class="dim">Approve only a device that you hold or can see. If you did not sign in on a new device immediately before this, do not approve it. Then change your password.</p>
     ${error(app.error)}
     <button class="pill wide" ?disabled=${!v.name || app.busy} @click=${approve}>Approve</button>
     <a class="pill quiet wide" href="/">Don't approve</a>`;

@@ -91,7 +91,7 @@ test('snippets put in by name, inside one another, before variables are bound', 
   });
   assert.throws(
     () => withSnippets('{{snippet: nope}}', snippets),
-    /no snippet called "nope"/
+    /no snippet with the name "nope"/
   );
   assert.throws(
     () =>

@@ -616,7 +616,7 @@ export function sqlConsole(app: App): TemplateResult {
   if (!s || (id && !list))
     return html`${back}<h1 class="title">${x?.name ?? 'SQL console'}</h1><p class="help" role="status">Making a read-only copy…</p>${error(app.error)}`;
   if (id && !x)
-    return html`${back}<h1 class="title">SQL console</h1><p class="help">That saved query isn't there any more.</p>`;
+    return html`${back}<h1 class="title">SQL console</h1><p class="help">That saved query is not there any more.</p>`;
   return s.console && wide() ? consolePage(app, s, x) : savedQuery(app, s, x);
 }
 
@@ -628,7 +628,7 @@ export function sqlConsole(app: App): TemplateResult {
  * @returns The line of text.
  */
 function made(app: App, s: State): TemplateResult {
-  return html`<p class="lede">A read-only copy of ${wsName(app.workspace)}, made ${since(new Date(s.made).toISOString())}. It's gone when you leave the console.
+  return html`<p class="lede">A read-only copy of ${wsName(app.workspace)}, made ${since(new Date(s.made).toISOString())}. ironbank removes it when you leave the console.
     <button class="link" @click=${() => fresh(app)}>Make a fresh copy</button></p>`;
 }
 
@@ -673,7 +673,7 @@ function consolePage(app: App, s: State, x?: SavedView): TemplateResult {
         app.requestUpdate();
       },
       (e: unknown) => {
-        app.error = `The console didn't load: ${sentence(e)}`;
+        app.error = `The console did not load: ${sentence(e)}`;
         app.requestUpdate();
       }
     );
@@ -699,11 +699,11 @@ function consolePage(app: App, s: State, x?: SavedView): TemplateResult {
             try {
               s.editor?.format();
             } catch (e) {
-              s.error = `It couldn't be formatted: ${sentence(e)}`;
+              s.error = `ironbank could not format it: ${sentence(e)}`;
               app.requestUpdate();
             }
           }}>Format</button>
-          <span class="meta">⌘ Enter runs it; highlight a part to run only that.</span>
+          <span class="meta">⌘ Enter runs it. To run only a part, highlight that part.</span>
         </div>
         ${resultTable(s)}
         ${error(app.error)}
@@ -743,7 +743,7 @@ function consolePage(app: App, s: State, x?: SavedView): TemplateResult {
  */
 function savedQuery(app: App, s: State, x?: SavedView): TemplateResult {
   if (!x)
-    return html`${back}<h1 class="title">SQL console</h1><p class="help">${s.console ? 'The console is on a laptop: a wider screen. Saved queries open here too.' : "Your role doesn't include the SQL console."}</p>`;
+    return html`${back}<h1 class="title">SQL console</h1><p class="help">${s.console ? 'The console is on a laptop: a wider screen. Saved queries open here too.' : 'Your role does not include the SQL console.'}</p>`;
   const vars = varsOfView(x);
   const values = Object.fromEntries(
     vars.map(v => [v.name, kept.values[`${x.id}:${v.name}`] ?? v.default ?? ''])

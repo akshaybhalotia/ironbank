@@ -263,10 +263,10 @@ export const changedFields = <V>(
 /**
  * Make the note under a form that needs the server, when the app is offline.
  *
- * For example: "You're offline. Accounts need a connection: …".
+ * For example: "You are offline. You must have a connection to import. …".
  *
  * @param app - The app, which knows if it is online.
- * @param needs - The subject and its verb, for example "Accounts need".
+ * @param needs - What the form does, for example "import".
  * @returns The note, or `nothing` if the app is online.
  */
 export const offline = (
@@ -275,7 +275,7 @@ export const offline = (
 ): TemplateResult | typeof nothing =>
   app.online
     ? nothing
-    : html`<p class="help">You're offline. ${needs} a connection: try again when you're back.</p>`;
+    : html`<p class="help">You are offline. You must have a connection to ${needs}. Try again when you are back.</p>`;
 
 /**
  * Make the error message of a form.

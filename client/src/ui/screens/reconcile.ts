@@ -153,7 +153,7 @@ export function reconcile(app: App): TemplateResult {
   // some roles see. The screen tells the user only when the workspace is known.
   if (app.workspace && !may(app, 'reconcile'))
     return html`<a class="back" href="/books"><ib-icon name="back"></ib-icon>Books</a>
-    <h1 class="title">Reconcile</h1><p class="lede">Your role can't reconcile accounts.</p>`;
+    <h1 class="title">Reconcile</h1><p class="lede">Your role cannot reconcile accounts.</p>`;
   const v = state(app);
   loadOnce(v, app, () => void load(app));
   const a = v.account;
@@ -275,14 +275,14 @@ export function reconcile(app: App): TemplateResult {
     </div>
     ${rec.changed.length ? changedPanel(app, a, rec, diff, money, signed) : nothing}
     ${corrections.map(
-      c => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && !owed ? 'in' : ''}">${signed(c.amount)}</span> on ${isoDay(c.date)}, when the cause wasn't found. If it's turned up, delete the correction and tick the real entry.</p>
+      c => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && !owed ? 'in' : ''}">${signed(c.amount)}</span> on ${isoDay(c.date)}, when the cause wasn't found. If you find it, delete the correction and tick the real entry.</p>
       <button class="link" @click=${() => deleteCorrection(app, a, c)}>Delete the correction</button></div>`
     )}
     ${cause ? causePanel(app, cause, list, signed, () => toggle(cause.entry.id)) : nothing}
     ${upTo.length ? html`<p class="sub-h">${rec.first ? `Since it started on ${isoDay(rec.since)}` : `Since it balanced on ${isoDay(rec.since)}`}</p><div class="list">${upTo.map(e => row(e))}</div>` : nothing}
     ${after.length ? html`<p class="sub-h">After the statement</p><div class="list">${after.map(e => row(e, true))}</div>` : nothing}
     <p class="help" role="status">${countLine(upTo.length, ticked, diff, rec, a)}${diff ? html` <button class="link" @click=${() => correctionSheet(app, a, diff, bank!, v)}>Can't find it? Record a correction</button>` : nothing}</p>
-    ${offline(app, 'Reconciling needs')}
+    ${offline(app, 'reconcile')}
     ${error(app.error)}
     ${diff === 0 ? html`<button class="pill wide" ?disabled=${app.busy || !app.online} @click=${save}>Save as balanced</button>` : nothing}`;
 }
@@ -341,7 +341,7 @@ function changedPanel(
   const exact =
     diff !== null && diff !== 0 && inBase > 0 && rec.changedTotal === -diff;
   return html`<div class="cause"><b>Changed since it balanced</b>${changes.map(c => html`<p>${line(c)}</p>`)}
-    ${exact ? html`<p>${inBase === 1 ? "That's exactly the difference: if the bank still shows the old amount, change it back." : "Together, they're exactly the difference: if the bank still shows the old amounts, change them back."}</p>` : nothing}</div>`;
+    ${exact ? html`<p>${inBase === 1 ? "That's exactly the difference. If the bank still shows the old amount, change it back." : "Together, they're exactly the difference. If the bank still shows the old amounts, change them back."}</p>` : nothing}</div>`;
 }
 
 /**
@@ -401,7 +401,7 @@ function causePanel(
   const editable = e.type !== 'correction';
   const actions: Record<Cause['kind'], [string, string, () => void]> = {
     after: [
-      `${what} is dated ${isoDay(e.date)}, after the statement. It's exactly the difference: if the bank already shows it, change its date.`,
+      `${what} is dated ${isoDay(e.date)}, after the statement. It's exactly the difference. If the bank already shows it, change its date.`,
       'Change its date',
       open,
     ],
@@ -483,8 +483,8 @@ function correctionSheet(
   app.openSheet(
     () => html`<h2 class="title small">Record a correction of ${amount}?</h2>
     <p>${line}</p>
-    <p class="dim">It shows in the Log as a correction and isn't counted as spend. If you find the cause later, delete it and reconcile again.</p>
-    ${offline(app, 'Reconciling needs')}${error(app.error)}
+    <p class="dim">It shows in the Log as a correction, and ironbank does not count it as spend. If you find the cause later, delete it and reconcile again.</p>
+    ${offline(app, 'reconcile')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep looking</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${record}>Record correction</button></div>`
   );
@@ -517,8 +517,8 @@ export function deleteCorrection(
     });
   app.openSheet(
     () => html`<h2 class="title small">Delete this correction?</h2>
-    <p>${a.name} will be ${formatAmount(Math.abs(c.amount), a.currency, a.minor)} apart again. Reconcile it once you've found the cause.</p>
-    ${offline(app, 'Reconciling needs')}
+    <p>${a.name} will be ${formatAmount(Math.abs(c.amount), a.currency, a.minor)} apart again. When you find the cause, reconcile it.</p>
+    ${offline(app, 'reconcile')}
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Delete correction</button></div>`
@@ -544,6 +544,6 @@ function balanced(
     <div class="balanced"><span class="stamp">Balanced<small>${new Date(+s.date.slice(0, 4), +s.date.slice(5, 7) - 1, +s.date.slice(8, 10)).toLocaleDateString('en-GB', {day: 'numeric', month: 'short', year: 'numeric'})}</small></span>
       <h1 class="title">${a.name} balances</h1>
       <div class="eq"><span>The bank says</span><span class="amt">${money}</span><span>ironbank says</span><span class="amt">${money}</span></div></div>
-    <p>Next time, only entries after ${isoDay(s.date)} need ticking.</p>
+    <p>Next time, you tick only the entries after ${isoDay(s.date)}.</p>
     <p><a class="pill wide" href="/books/${a.id}">Back to ${a.name}</a></p></div>`;
 }

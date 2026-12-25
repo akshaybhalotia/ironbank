@@ -276,10 +276,10 @@ export function openKey(
     }
   }
   if (!key)
-    throw new NotSealedToYou(`the key for epoch ${epoch} isn't sealed to you`);
+    throw new NotSealedToYou(`the key for epoch ${epoch} is not sealed to you`);
   if (!wire.equal(wire.keyCommitment(wsId, epoch, key), commitment)) {
     throw new Unverifiable(
-      `the key for epoch ${epoch} doesn't match the one its rotation signed`
+      `the key for epoch ${epoch} does not match the one its rotation signed`
     );
   }
   return key;
@@ -943,7 +943,7 @@ export class Workspace {
       !wire.equal(next.createHash!, this.expectedCreateHash)
     ) {
       throw new Unverifiable(
-        "this isn't the workspace the invite link was for"
+        'this is not the workspace that the invite link was for'
       );
     }
     if (fields.type === 'create' && !wire.equal(next.workspaceId, this.id))

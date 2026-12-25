@@ -144,12 +144,12 @@ const FEATURES: Array<[icon: string, title: string, text: string]> = [
   [
     'tab-budget',
     'Plan the month',
-    'Budget heads that are monthly, yearly, every few years or saving towards a target, each given its share as the month starts. Plan next month in a draft, see the year ahead, and try what-ifs before anything changes.',
+    'Budget heads that are monthly, yearly, every few years or that save toward a target. Each gets its share when the month starts. Plan next month in a draft, see the year ahead, and try what-ifs before anything changes.',
   ],
   [
     'tab-log',
     'Log it as it happens',
-    "Spends, refunds, transfers and income in a few taps, or from the command palette (⌘K or Ctrl K). Entries that repeat post by themselves or wait for your yes. Import a bank's CSV: it's read on your device, never uploaded.",
+    "Spends, refunds, transfers and income in a few taps, or from the command palette (⌘K or Ctrl K). Entries that repeat post by themselves or wait for your yes. Import a bank's CSV: ironbank reads it on your device and never uploads it.",
   ],
   [
     'cash',
@@ -159,7 +159,7 @@ const FEATURES: Array<[icon: string, title: string, text: string]> = [
   [
     'tab-books',
     'Every account, in any currency',
-    "Bank accounts, cards and loans. Cards know their statement and due days; loans work out each EMI's principal and interest. Reconcile against a statement and see how far apart you are, with the likely cause.",
+    "Bank accounts, cards and loans. Cards know their statement and due days. Loans work out each EMI's principal and interest. Reconcile against a statement and see how far apart you are, with the likely cause.",
   ],
   [
     'tab-analytics',
@@ -175,7 +175,7 @@ const FEATURES: Array<[icon: string, title: string, text: string]> = [
 const PROMISES: Array<[title: string, text: string]> = [
   [
     'Only your devices can read it',
-    "Spends, budgets and notes are locked on your phone or laptop. This server keeps them but can't open them.",
+    "ironbank locks your spends, budgets and notes on your phone or laptop. This server keeps them but can't open them.",
   ],
   [
     'Works offline',
@@ -183,7 +183,7 @@ const PROMISES: Array<[title: string, text: string]> = [
   ],
   [
     'No reset that opens your data',
-    'Sign in with a password or a passkey, and add a device by approving it from one you have. A recovery code gets you back in; nobody else can.',
+    'Sign in with a password or a passkey. To add a device, approve it from a device that you have. A recovery code gets you back in, and nobody else can do that.',
   ],
   [
     'Take it all with you',
@@ -191,7 +191,7 @@ const PROMISES: Array<[title: string, text: string]> = [
   ],
   [
     "Check what's running",
-    "Each release is built reproducibly and signed. Before moving to an update, the app checks it's a published release.",
+    'Each release has a reproducible build and a signature. Before the app moves to an update, it makes sure that the update is a published release.',
   ],
   [
     'Free and open source',
@@ -214,7 +214,7 @@ function landing(app: App): TemplateResult {
     <div class="hero">
       <div>
         <h1>A money diary for your household</h1>
-        <p class="lede">Plan each month's money into budget heads, log spends as they happen, share a budget with the people you live with, and see who owes whom. It's encrypted on your own devices before it reaches this server.</p>
+        <p class="lede">Plan each month's money into budget heads and log spends as they happen. Share a budget with the people you live with, and see who owes whom. ironbank encrypts it on your own devices before it gets to this server.</p>
         ${join === nothing ? nothing : html`<div class="actions">${join}</div>`}
       </div>
       <div class="sample" aria-hidden="true">
@@ -331,7 +331,7 @@ function signUp(app: App): TemplateResult {
         ${passwordField(app, 'Password')}
         <label class="field"><span>Name for this ${deviceWord()}</span><input name="deviceName" required .value=${v.account?.deviceName ?? deviceName()}></label>
       </div>
-      <p class="help">Your password never leaves this ${deviceWord()}. Nobody can reset it and open your data, not even whoever runs this server. That's what the recovery code on the next page is for.</p>
+      <p class="help">Your password never leaves this ${deviceWord()}. Nobody can reset it and open your data, not even the person who runs this server. The recovery code on the next page is for that.</p>
       ${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy}>Next</button>
     </form>
@@ -393,7 +393,7 @@ function yourCode(app: App): TemplateResult {
         HTMLInputElement
       ).checked
     ) {
-      app.error = 'Tick the box once the code is saved.';
+      app.error = 'Save the code, then tick the box.';
       app.requestUpdate();
       return;
     }
@@ -450,7 +450,7 @@ function checkCode(app: App): TemplateResult {
         )
       )
         throw new Error(
-          "Those groups don't match the code. Check them, or show the code again"
+          'Those groups do not match the code. Check them, or show the code again'
         );
       if (!account) throw new readers.Malformed('account: missing');
       v.signingUp = true;
@@ -466,7 +466,7 @@ function checkCode(app: App): TemplateResult {
     )}
     <p class="steps">3 of 3</p>
     <h1 class="title">Check your code</h1>
-    <p class="lede">Type two groups from your recovery code, to be sure it's saved.</p>
+    <p class="lede">Type two groups from your recovery code, to make sure that you saved it.</p>
     <form @submit=${finish} novalidate>
       <div class="code-pick">${(v.ask ?? []).map(i => html`<label class="code-label">Group ${i + 1}<input class="code-in" name="g${i}" maxlength="4" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>`)}</div>
       ${error(app.error)}
@@ -491,9 +491,9 @@ function signIn(app: App): TemplateResult {
   const v = state(app);
   const because =
     app.signedOutBecause === 'expired'
-      ? `You were signed out after a long time away. What's saved on this ${deviceWord()} is still here.`
+      ? `ironbank signed you out after a long time away. What's saved on this ${deviceWord()} is still here.`
       : app.signedOutBecause === 'revoked'
-        ? `This ${deviceWord()} was signed out from another of your devices, and what was saved on it was erased.`
+        ? `You signed out this ${deviceWord()} from another of your devices, and ironbank erased what was saved on it.`
         : kept()
           ? 'Sign in, or create an account, to carry on with the link you opened.'
           : '';
@@ -524,7 +524,7 @@ function signIn(app: App): TemplateResult {
       () => html`<h2 class="title small">Forgot your password?</h2>
       <p>Your password locks your data, so nobody can reset it and open your data for you. There are two ways back in:</p>
       <p><b>A passkey,</b> if you added one: sign in with it, then set a new password in Settings.</p>
-      <p><b>A reset link</b> from whoever runs ${location.host}. It signs you in with a new password; then another of your devices, or your recovery code, unlocks your data.</p>
+      <p><b>A reset link</b> from the person who runs ${location.host}. It signs you in with a new password. Then another of your devices, or your recovery code, unlocks your data.</p>
       <div class="actions"><button class="pill" @click=${() => app.closeSheet()}>OK</button></div>`
     );
   return html`<div class="solo">

@@ -432,7 +432,7 @@ function heldIn(app: App, h: Head): TemplateResult | typeof nothing {
     x.gap > 0
       ? html`<p class="help">${money(x.gap, h)} not moved yet.</p>`
       : x.gap < 0
-        ? html`<p class="help over">${rows.filter(r => r.n > 0).length > 1 ? 'Its accounts hold' : `${most?.name ?? 'Its accounts'} holds`} ${money(-x.gap, h)} more than it's saved.</p>`
+        ? html`<p class="help over">${rows.filter(r => r.n > 0).length > 1 ? 'Its accounts hold' : `${most?.name ?? 'Its accounts'} holds`} ${money(-x.gap, h)} more than it has saved.</p>`
         : owed.length
           ? nothing
           : html`<p class="help">Matches what's saved.</p>`;
@@ -512,7 +512,7 @@ function heldSheet(app: App, h: Head, holding: Holding): void {
             v.amount = readers.fieldValue(e.target);
           }} placeholder=${money(0, h)}></span></label></div>
       <p class="help">Money that was there before you started with ironbank. To fix it later, delete it and add it again.</p>
-      ${offline(app, 'This needs')}${error(app.error)}
+      ${offline(app, 'do this')}${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
         <button class="pill" ?disabled=${app.busy || !app.online}>Save</button></div></form>`
         : html`<p>Every account that can hold ${h.name}'s money already says what it had: in ${currencyName(h.currency, true)}, not a card or a loan.</p>
@@ -535,8 +535,8 @@ function deleteHeldSheet(
 ): void {
   app.openSheet(
     () => html`<h2 class="title small">Delete what ${st.name} had?</h2>
-    <p>${st.name} had ${money(st.amount, h)} for ${h.name} before ironbank. Deleting it takes that out of what it holds; you can add it again.</p>
-    ${offline(app, 'This needs')}${error(app.error)}
+    <p>${st.name} had ${money(st.amount, h)} for ${h.name} before ironbank. If you delete it, that comes out of what it holds. You can add it again.</p>
+    ${offline(app, 'do this')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
         app.run(async () => {
@@ -867,7 +867,7 @@ export function headPage(app: App): TemplateResult {
     : nothing;
   const list = [...months.entries()].toReversed().map(([i, m]) => lines(m, i));
   if (!h.used) {
-    return html`${top}${heldIn(app, h)}${list}<p class="help">Nothing recorded against it yet, so it can still be changed or deleted.</p>
+    return html`${top}${heldIn(app, h)}${list}<p class="help">Nothing is recorded against it yet, so you can still change or delete it.</p>
       ${
         earner
           ? html`<p class="foot-links"><button class="link" @click=${() => void headSheet(app, h)}>Edit budget head</button>
@@ -1133,7 +1133,7 @@ function monthDaySheet(app: App, then: () => void): void {
     app.openSheet(
       () => html`<h2 class="title small">Start ${whose(app)} month on the ${ordinal(v.day)}?</h2>
     <p>Every budget head gets its money on the ${ordinal(v.day)}. An earner can change it later, from a month that hasn't started, in the Budget's More.</p>
-    ${offline(app, 'This needs')}${error(app.error)}
+    ${offline(app, 'do this')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
         app.run(async () => {
@@ -1258,7 +1258,7 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
         v.pcts[m.userId] = readers.fieldValue(e.target);
       }}><span class="dim">%</span></span></label>`
     )}</div>
-    <p class="help">Adds up to 100%. Each head can have its own when it's added.</p>
+    <p class="help">Adds up to 100%. Each head can have its own when you add it.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" @click=${() => {
       if (!parts(v.pcts)) {
@@ -1282,7 +1282,7 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
       )
       .join(', ');
     return html`<h2 class="title small">Save this ratio?</h2><p>${said}. Changes after this go through a draft.</p>
-      ${offline(app, 'This needs')}${error(app.error)}
+      ${offline(app, 'do this')}${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
         <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
           app.run(async () => {
@@ -1453,7 +1453,7 @@ function expectedSheet(
     units: number
   ): TemplateResult => html`<h2 class="title small">Expect ${money(units, c)} each month?</h2>
     <p>Your income check uses it from ${name}. Changes after this go through a draft.</p>
-    ${offline(app, 'This needs')}${error(app.error)}
+    ${offline(app, 'do this')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
         app.run(async () => {
@@ -1843,8 +1843,8 @@ export async function headSheet(
               ? nothing
               : html`<p class="help">${
                   v.refill
-                    ? `If you spend from it, that's saved again, so it holds ${goal} by ${monthOf(v.by)}.`
-                    : `If you spend from it, that's fine: it stops once ${goal} has gone in.`
+                    ? `If you spend from it, it saves that again, so it holds ${goal} by ${monthOf(v.by)}.`
+                    : `If you spend from it, that's fine: it stops after ${goal} goes in.`
                 }</p>`
           }`
             : nothing
@@ -1877,7 +1877,7 @@ export async function headSheet(
           }`
             : nothing
         }
-        ${offline(app, 'Budget heads need')}${error(app.error)}
+        ${offline(app, 'change budget heads')}${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy || !app.online}>${h ? 'Save changes' : 'Add budget head'}</button></div>
         ${h ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() => deleteHeadSheet(app, h, render)}>Delete budget head</button></p>` : nothing}
@@ -1896,8 +1896,8 @@ export async function headSheet(
 function deleteHeadSheet(app: App, h: Head, back?: () => TemplateResult): void {
   app.openSheet(
     () => html`<h2 class="title small">Delete this budget head?</h2>
-    <p>Nothing is recorded against it, so nothing else changes. The Log keeps a row saying who deleted it.</p>
-    ${offline(app, 'Budget heads need')}${error(app.error)}
+    <p>Nothing is recorded against it, so nothing else changes. The Log keeps a row that shows who deleted it.</p>
+    ${offline(app, 'change budget heads')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => (back ? app.openSheet(back) : app.closeSheet())}>Keep it</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
         app.run(async () => {
@@ -1990,8 +1990,8 @@ function groupSheet(app: App, g?: GroupIn, made?: (g: NewGroup) => void): void {
       ) => {
         v.name = readers.fieldValue(e.target);
       }} required autofocus></label></div>
-      <h3 class="sub-h">Colour</h3>
-      <div class="swatches groups" role="radiogroup" aria-label="Group colour">${GROUPS.map(
+      <h3 class="sub-h">Color</h3>
+      <div class="swatches groups" role="radiogroup" aria-label="Group color">${GROUPS.map(
         ([id, name]) =>
           html`<label class="sw g-${id}" title=${name}><input type="radio" name="group-colour" aria-label=${id === 'neutral' ? 'Neutral, the default' : name}
           .checked=${v.colour === id} @change=${() => {
@@ -2000,14 +2000,14 @@ function groupSheet(app: App, g?: GroupIn, made?: (g: NewGroup) => void): void {
           }}><i></i></label>`
       )}</div>
       <p class="small-note">${GROUPS.find(([id]) => id === v.colour)![1]}. The first circle is neutral, the default for new groups.</p>
-      ${offline(app, 'Groups need')}${error(app.error)}
+      ${offline(app, 'change groups')}${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy || !app.online}>Save</button></div>
       ${
         g && !g.heads.length
           ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() =>
               app.openSheet(
                 () => html`<h2 class="title small">Delete this group?</h2>
-        <p>It has no budget heads, so nothing else changes.</p>${offline(app, 'Groups need')}${error(app.error)}
+        <p>It has no budget heads, so nothing else changes.</p>${offline(app, 'change groups')}${error(app.error)}
         <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(render)}>Keep it</button>
           <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
             app.run(async () => {
@@ -2359,8 +2359,8 @@ export async function spendSheet(
           ${!e && spend && !preset?.confirm && may(app, 'rule') ? repeatRows(app, rep, v.date) : nothing}
         </div>
         ${tagField(app, v, used)}
-        ${askMain(a, h) ? html`<p class="help">The ${a!.type === 'card' ? 'card' : 'account'} isn't in ${currencyName(main!, true)}, so its amount there is asked too, for sums in it.</p>` : nothing}
-        ${two ? html`<p class="help">The ${a.type === 'card' ? 'card' : 'account'} and the budget head are in different currencies, so both amounts are asked.</p>` : nothing}
+        ${askMain(a, h) ? html`<p class="help">The ${a!.type === 'card' ? 'card' : 'account'} isn't in ${currencyName(main!, true)}, so ironbank also asks for its amount in ${currencyName(main!, true)}, for sums in it.</p>` : nothing}
+        ${two ? html`<p class="help">The ${a.type === 'card' ? 'card' : 'account'} and the budget head are in different currencies, so ironbank asks for both amounts.</p>` : nothing}
         ${
           a?.member
             ? html`<p class="help">${
@@ -2380,7 +2380,7 @@ export async function spendSheet(
             ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() =>
                 app.openSheet(
                   () => html`<h2 class="title small">Delete this ${words}?</h2>
-          <p>Its account and its budget head change back. The Log keeps a row saying who deleted it.</p>${error(app.error)}
+          <p>Its account and its budget head change back. The Log keeps a row that shows who deleted it.</p>${error(app.error)}
           <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(render)}>Keep it</button>
             <button class="pill danger" ?disabled=${app.busy} @click=${() =>
               app.run(async () => {
@@ -2583,7 +2583,7 @@ export async function moveSheet(
           <label class="field"><span>When</span><input type="date" .value=${v.date} @input=${set('date')} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')}></label>
         </div>
-        ${app.online ? nothing : html`<p class="help">You're offline. Moves need a connection: add it when you're back.</p>`}${error(app.error)}
+        ${app.online ? nothing : html`<p class="help">You are offline. You must have a connection to add a move. Add it when you are back.</p>`}${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy || !app.online}>Move money</button></div>
       </form>`;
@@ -2618,7 +2618,7 @@ function moveView(app: App, m: MoveIn, h: Unit | undefined): void {
         ? html`<p class="foot-links"><button class="link danger" @click=${() =>
             app.openSheet(
               () => html`<h2 class="title small">Delete this move?</h2>
-      <p>The money goes back where it came from. The Log keeps a row saying who deleted it.</p>${offline(app, 'Moves need')}${error(app.error)}
+      <p>The money goes back where it came from. The Log keeps a row that shows who deleted it.</p>${offline(app, 'delete a move')}${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(view)}>Keep it</button>
         <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
           app.run(async () => {
@@ -2783,7 +2783,7 @@ function ratioQuestion(
       home.ask = null; // not offered again before the reload
     });
   return html`<div class="panel asking"><h2 class="title small">${title}</h2>
-    <p>${step.kind === 'ratio' ? `How should ${name}'s budget heads be shared from ${from}?` : `From ${from}. ${name}'s ratio is filled in; change it if ${step.name} differs.`}</p>
+    <p>${step.kind === 'ratio' ? `How should ${name}'s budget heads be shared from ${from}?` : `From ${from}. The ratio for ${name} is already in the fields. If ${step.name} is different, change it.`}</p>
     <div class="group">${members.map(
       id => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${q.pcts?.[id] ?? ''}
       @input=${(e: Event) => {
@@ -3027,7 +3027,7 @@ export function question(app: App): TemplateResult | null {
         }}>Back</button>
           <button class="pill" ?disabled=${app.busy}>${f.kind === 'raise' ? 'Raise the target' : 'Give it more time'}</button></div></form>`
         : html`<p>${w.ask === 'short' ? `It has ${has}. ` : ''}What should it do from ${next}?</p><div class="list kinds">${choices}</div>
-        <p class="help">Your answer goes into the draft for ${next}, and counts once that's made live. ${monthWord(w.name)} gets nothing more.</p>${error(app.error)}`
+        <p class="help">Your answer goes into the draft for ${next}, and counts after that draft becomes live. ${monthWord(w.name)} gets nothing more.</p>${error(app.error)}`
     }
     <p class="foot-links">${signedInAs(app)}</p></div>`;
 }

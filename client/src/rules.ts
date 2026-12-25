@@ -472,12 +472,12 @@ export function applyControl(
   if (!(prev instanceof Uint8Array) || !wire.equal(prev, state.lastHash)) {
     throw new Invalid(
       'prev_mismatch',
-      "prev doesn't match the previous control entry"
+      'prev does not match the previous control entry'
     );
   }
   const signerMember = state.members.get(signer);
   if (!signerMember || !signerMember.active)
-    throw new Invalid('not_a_member', "signer isn't a member");
+    throw new Invalid('not_a_member', 'signer is not a member');
   if (
     !wire.verify(
       signerMember.identityPk,
@@ -534,7 +534,7 @@ export function applyControl(
     const inviteId = wire.hex(bytes(body, 'invite_id', 16));
     const invite = invites.get(inviteId);
     if (!invite || invite.used)
-      throw new Invalid('invite_unusable', 'invite missing, used or cancelled');
+      throw new Invalid('invite_unusable', 'invite missing, used or canceled');
     requireEarner();
     invites.set(inviteId, {...invite, used: true});
   } else if (kind === 'join') {
@@ -542,7 +542,7 @@ export function applyControl(
     const inviteId = wire.hex(bytes(body, 'invite_id', 16));
     const invite = invites.get(inviteId);
     if (!invite || invite.used)
-      throw new Invalid('invite_unusable', 'invite missing, used or cancelled');
+      throw new Invalid('invite_unusable', 'invite missing, used or canceled');
     const member = wire.hex(bytes(body, 'member', 16));
     if (members.get(member)?.active)
       throw new Invalid('already_a_member', 'already a member');
@@ -558,7 +558,7 @@ export function applyControl(
     if (!wire.verify(invite.invitePk, input, bytes(body, 'proof', 64)))
       throw new Invalid(
         'bad_proof',
-        "the join wasn't signed with the invite link's key"
+        "the join was not signed with the invite link's key"
       );
     members.set(member, {
       role: invite.role,
@@ -608,7 +608,7 @@ export function applyControl(
     if (personal && member === state.owner)
       throw new Invalid(
         'owner_stays',
-        "the owner can't leave their personal workspace"
+        'the owner cannot leave their personal workspace'
       );
     members.set(member, {...current, active: false});
   } else if (kind === 'rotate') {
@@ -665,7 +665,7 @@ export function applyControl(
       exchangePk
     );
     if (!wire.verify(identityPk, proofInput, bytes(body, 'proof', 64)))
-      throw new Invalid('bad_proof', "the new key's proof doesn't verify");
+      throw new Invalid('bad_proof', "the new key's proof does not verify");
     // Revoke all the other certificates that the old key signed, but not
     // `keep`. Thus a certificate that an attacker added with a stolen key does
     // not stay (review B.1.2).
@@ -789,7 +789,7 @@ export function checkChange(
   if (!cert || cert.revoked || cert.userId !== author)
     throw new Invalid(
       'device_not_current',
-      "the device isn't a current device of the author"
+      'the device is not a current device of the author'
     );
   if (
     !wire.verify(
@@ -805,7 +805,7 @@ export function checkChange(
   // device.
   if (rulesVersion > knownRules)
     throw new NewerRules(
-      "a change follows content rules this app doesn't know yet"
+      'a change follows content rules that this app does not know yet'
     );
 
   // Rule 2: the author is a member with the scope. Only the member of a display
@@ -815,7 +815,7 @@ export function checkChange(
       'not_allowed',
       entityType === PROFILE
         ? 'members set only their own display name'
-        : "the author's role doesn't allow this"
+        : "the author's role does not allow this"
     );
   }
 

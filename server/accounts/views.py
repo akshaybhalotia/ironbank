@@ -51,8 +51,8 @@ def _username(data) -> str:
         raise ApiError(
             400,
             "bad_username",
-            "3 to 40 characters: letters, digits, '.', '_' or '-', "
-            "starting with a letter or digit.",
+            "Use 3 to 40 characters: letters, digits, '.', '_' or '-'. "
+            "Start with a letter or a digit.",
         )
     return name
 
@@ -147,7 +147,7 @@ def _device_for(user: User, device: dict) -> Device:
         raise ApiError(
             403,
             "device_revoked",
-            "This device was signed out. Its saved copy is wiped; sign in again.",
+            "This device was signed out. Its saved copy is erased. Sign in again.",
         )
     return existing or Device.objects.create(user=user, **device)
 
@@ -505,7 +505,7 @@ def signin(request):
     if not (user and ok):
         count_attempt("signin-user", username, 3600)
         raise ApiError(
-            401, "wrong_credentials", "That username and password don't match."
+            401, "wrong_credentials", "That username and password do not match."
         )
     _sign_in(request, user, _device_for(user, device))
     return _account(user)
@@ -537,7 +537,7 @@ def reauth(request):
     if not request.user.has_password or not request.user.check_password(
         wire.b64e(key32(request.data, "auth_key"))
     ):
-        raise ApiError(401, "wrong_credentials", "That password isn't right.")
+        raise ApiError(401, "wrong_credentials", "That password is not correct.")
     request.session["reauth_at"] = time.time()
     return {"ok": True}
 
@@ -610,7 +610,7 @@ def reset_signin(request):
             raise ApiError(
                 400,
                 "bad_link",
-                "This link has expired or was already used. "
+                "This link is out of date or was already used. "
                 "Ask the server admin for a new one.",
             )
         user = reset.user

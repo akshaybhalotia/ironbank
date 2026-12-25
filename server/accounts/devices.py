@@ -28,7 +28,7 @@ def current_device(request) -> Device:
     ).first()
     if not device:
         raise ApiError(
-            403, "unknown_device", "This device isn't registered. Sign in again."
+            403, "unknown_device", "This device is not registered. Sign in again."
         )
     return device
 
