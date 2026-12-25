@@ -1583,7 +1583,7 @@ export class Engine {
     };
     if (salt.length !== 16 || !within('opslimit') || !within('memlimit')) {
       throw new Error(
-        "the server asked for password settings ironbank doesn't allow; it may have been tampered with"
+        'the server asked for password settings that ironbank does not allow. Possibly, a person tampered with the server'
       );
     }
     const [authKey, passwordKey] = wire.splitPassword(
@@ -1880,7 +1880,7 @@ export class Engine {
         wire.b64d(readers.str(me.private_bundle, 'private_bundle'))
       );
     } catch {
-      throw new Error("the master key doesn't open this account's keys");
+      throw new Error("the master key does not open this account's keys");
     }
     const ok =
       wire.equal(
@@ -1896,7 +1896,9 @@ export class Engine {
         wire.b64d(readers.str(me.notify_pk, 'notify_pk'))
       );
     if (!ok)
-      throw new Error("the account's public keys don't match its private keys");
+      throw new Error(
+        "the account's public keys do not match its private keys"
+      );
     this.saveAccount({...a, ...keysOf(umk, b)});
     this.setStatus('ready');
   }
@@ -1920,7 +1922,7 @@ export class Engine {
         wire.b64d(readers.str(me.umk_by_recovery, 'umk_by_recovery'))
       );
     } catch {
-      throw new Error("that recovery code isn't right");
+      throw new Error('that recovery code is not correct');
     }
     this.unlock(umk, me);
     await this.syncAll(me);
@@ -1984,7 +1986,7 @@ export class Engine {
   async checkPairing(): Promise<boolean> {
     const a = this.account!;
     const row = this.db.selectObject('select pairing_id, secret from pairing');
-    if (!row) throw new Error('start approving this device again');
+    if (!row) throw new Error('start again to approve this device');
     const p = {
       pairing_id: readers.str(row.pairing_id, 'pairing_id'),
       secret: readers.bytes(row.secret, 'secret'),
@@ -1998,7 +2000,7 @@ export class Engine {
         wire.b64d(readers.str(r.mac, 'mac'))
       )
     )
-      throw new Error("the approval didn't come from your other device");
+      throw new Error('the approval did not come from your other device');
     const umk = sodium.crypto_box_seal_open(
       sealed,
       exchangePk(a.device_exchange_sk),
@@ -2085,7 +2087,8 @@ export class Engine {
         wire.equal(wire.pairingMac(secret, key), wire.b64d(p.mac))
       );
     });
-    if (!match) throw new Error('no new device is waiting with that code');
+    if (!match)
+      throw new Error('no new device waits for approval with that code');
     return {match, secret};
   }
 
@@ -2306,7 +2309,7 @@ export class Engine {
         ? await this.checkPassword(password)
         : null;
     if (lost && !passwordKey && (await this.get('me')).has_password)
-      throw new Error('your password is needed to replace your keys');
+      throw new Error('type your password to replace your keys');
     // The device stays in the list, with Finish, until all the steps are done.
     // It gets its name while the server still lists it.
     // A retry keeps that name.
@@ -2662,7 +2665,7 @@ export class Engine {
           this.setWorkspaceStatus(
             hex,
             'gone',
-            "you're no longer a member, or the server lost it"
+            'you are no longer a member, or the server lost it'
           );
           this.notify(
             `gone:${hex}:${Date.now()}`,
@@ -3946,7 +3949,7 @@ export class Engine {
           this.setWorkspaceStatus(
             ws.hex,
             'unverifiable',
-            `${e.message}: the server may be withholding it`
+            `${e.message}: possibly, the server does not send it`
           );
         else if (e instanceof UpdateApp)
           this.setWorkspaceStatus(ws.hex, 'update_app', e.message);
@@ -4361,15 +4364,12 @@ export class Engine {
     try {
       db = this.storage.openBytes(file);
     } catch {
-      throw new snap.NotUsed("the file inside isn't a saved copy");
+      throw new snap.NotUsed('the file inside is not a saved copy');
     }
     try {
       const version = Number(db.selectValue('pragma user_version'));
       if (version > WORKSPACE_SCHEMA.length)
-        throw new snap.NotUsed(
-          'it was made by a newer version of the app',
-          true
-        );
+        throw new snap.NotUsed('a newer version of the app made it', true);
       return {
         ok: db.selectValue('pragma quick_check') === 'ok',
         appliedSeq: Number(
@@ -4391,7 +4391,7 @@ export class Engine {
       };
     } catch (e) {
       if (e instanceof snap.NotUsed) throw e;
-      throw new snap.NotUsed("the file inside isn't a saved copy");
+      throw new snap.NotUsed('the file inside is not a saved copy');
     } finally {
       db.close();
     }
@@ -4989,7 +4989,7 @@ export class Engine {
         action
       )
     )
-      throw new Refused("your role doesn't allow this", 'not_allowed');
+      throw new Refused('your role does not let you do this', 'not_allowed');
     const problem = contentProblem(
       ws.hex,
       entityType,
@@ -5001,7 +5001,7 @@ export class Engine {
       ws.context(this.account!.user_id)
     );
     if (problem)
-      throw new Refused(`that change isn't valid (${problem})`, problem);
+      throw new Refused(`that change is not valid (${problem})`, problem);
     const row = {
       change_id: f.newChangeId(),
       entity_type: entityType,
@@ -5614,7 +5614,7 @@ export class Engine {
       now.base + ticked.reduce((sum, t) => sum + open.get(t)!, 0) !==
       r.balance
     )
-      throw new Error("it doesn't balance any more: look at it again");
+      throw new Error('it does not balance any more. Look at it again');
     await this.write(hex, 'reconcile', f.newId(), 'create', {
       account: id,
       date: r.date,
@@ -5703,7 +5703,7 @@ export class Engine {
       const a = (await this.accounts(hex)).find(x => x.id === id);
       if (!a) throw new Error('no such account');
       if (a.balance !== 0)
-        throw new Error('only an account at a zero balance can be closed');
+        throw new Error('you can close only an account at a zero balance');
     };
     await zero();
     if (hex === this.personalHex())
@@ -6927,7 +6927,7 @@ export class Engine {
     const ws = await this.open(hex);
     const d = ws.entity('due', wire.fromHex(dueId))?.fields;
     const r = d && ws.entity('rule', readers.bytes(d.rule))?.fields;
-    if (!d || !r) throw new Refused("that's gone", 'no_rule');
+    if (!d || !r) throw new Refused('that is gone', 'no_rule');
     const due = readers.str(d.rule_due);
     const extra: wire.Fields = r.kind === 'emi' ? {due} : {};
     await this.write(
@@ -7988,8 +7988,7 @@ export class Engine {
     if (day.state === 'made') return {text: `${name}: already recorded`, path};
     if (day.state === 'skipped')
       return {text: `${name}: skipped this time`, path};
-    if (d.kind === 'waiting')
-      return {text: `${name} is waiting for your yes`, path};
+    if (d.kind === 'waiting') return {text: `${name} waits for your yes`, path};
     const e = this.ruleEntry(rec.fields, d.due);
     const amount =
       typeof e.amount === 'number' && s?.currency
@@ -8241,7 +8240,7 @@ export class Engine {
         check(idsIn(t.fields)) && check({...idsIn(t.fields), amount_main: 1});
       if (problem)
         throw new Error(
-          `The transfer on ${readers.str(t.fields.date)} can't be saved (${problem}): save its rows apart instead`
+          `You cannot save the transfer on ${readers.str(t.fields.date)} (${problem}). Save its rows apart instead`
         );
     }
     this.toOutbox(ws, 'import', id, 'create', {
@@ -8557,7 +8556,7 @@ export class Engine {
     this.needOnline();
     const ws = await this.ws(hex);
     if (!rules.may(ws.state, this.userHex, 'import', 'update'))
-      throw new Refused("your role doesn't allow this", 'not_allowed');
+      throw new Refused('your role does not let you do this', 'not_allowed');
     const {gone} = await this.undoView(hex, importId);
     const id = wire.fromHex(importId);
     this.enqueue(ws, id, [
@@ -9207,7 +9206,7 @@ export class Engine {
     this.needOnline();
     if (!RESTORABLE.includes(type))
       throw new Refused(
-        "that change isn't valid (not_restorable)",
+        'that change is not valid (not_restorable)',
         'not_restorable'
       );
     const eid = wire.fromHex(id);
@@ -9501,7 +9500,7 @@ export class Engine {
     const w = ws.record() ?? {};
     const list = readers.listOf(w.early ?? [], readEarly);
     const e = list.find(x => x.on === today);
-    if (!e) throw new Error('Only on the day it was started');
+    if (!e) throw new Error('Only on the day that it started');
     if (
       ws
         .liveEntries()
@@ -10036,7 +10035,7 @@ export class Engine {
     const ws = await this.open(hex);
     const all = this.modelsIn(ws);
     const d = ws.entity('draft', wire.fromHex(id));
-    if (!d || d.deleted) throw new Error("That draft isn't here any more");
+    if (!d || d.deleted) throw new Error('That draft is not here any more');
     const liveModel = d.fields.live
       ? all.find(m => m.id === wire.hex(readers.bytes(d.fields.live)))
       : undefined;
@@ -10381,7 +10380,7 @@ export class Engine {
   ): Promise<void> {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(id))?.fields;
-    if (!d || d.live) throw new Error("That draft can't be changed now");
+    if (!d || d.live) throw new Error('You cannot change that draft now');
     const day = monthDays(ws.record());
     const sent: wire.Fields = {};
     if (x.reason !== undefined) sent.reason = x.reason;
@@ -10417,7 +10416,7 @@ export class Engine {
   ): Promise<void> {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(draft))?.fields;
-    if (!d || d.live) throw new Error("That draft can't be changed now");
+    if (!d || d.live) throw new Error('You cannot change that draft now');
     const id = f.draftHeadId(wire.fromHex(draft), wire.fromHex(head));
     const stop =
       headPlan.stop === undefined ? undefined : wire.fields(headPlan.stop);
@@ -10475,7 +10474,7 @@ export class Engine {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(draft))?.fields;
     const h = ws.entity('head', wire.fromHex(head))?.fields;
-    if (!d || d.live || !h) throw new Error("That draft can't be changed now");
+    if (!d || d.live || !h) throw new Error('You cannot change that draft now');
     if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES)
       throw new Error('The parts need to add up to 100%');
     const base =
@@ -10624,10 +10623,10 @@ export class Engine {
   async makeLive(hex: string, id: string, today = localDay()): Promise<void> {
     this.needOnline();
     const v = await this.draft(hex, id, null, today);
-    if (v.live) throw new Error("It's live already");
+    if (v.live) throw new Error('It is live already');
     if (v.behind)
       throw new Error(
-        `${v.behind.reason} was made live after this draft was started. Bring it up to date first.`
+        `${v.behind.reason} became live after this draft started. Bring this draft up to date first.`
       );
     if (v.started)
       throw new Error(
@@ -10635,12 +10634,12 @@ export class Engine {
       );
     if (v.moved)
       throw new Error(
-        "The month's day has changed since this draft was started. Move it first."
+        "The month's day changed after this draft started. Move it first."
       );
     const ws = await this.open(hex);
     const fields = this.modelFields(v, this.draftHeads(ws, id), true);
     if (!readers.listOf(fields.changed, readers.str).length)
-      throw new Error("This draft doesn't change anything yet");
+      throw new Error('This draft does not change anything yet');
     const base = modelAt(this.modelsIn(ws), v.month);
     const model = f.newId();
     await this.write(
@@ -10716,7 +10715,7 @@ export class Engine {
             .find(y => y.id === x.head);
           if (!to || to.stop)
             throw new Error(
-              `${x.name ?? 'A head'} that ${h.name} goes into is stopping too. Pick another.`
+              `${x.name ?? 'A head'} that ${h.name} goes into also stops. Pick another.`
             );
         }
       }
@@ -11066,7 +11065,7 @@ export class Engine {
     const b = await this.budget(hex, today);
     const h = b.heads.find(x => x.id === headId);
     const m = h?.months.find(x => x.name === name);
-    if (!h || !m) throw new Error("That month isn't there any more");
+    if (!h || !m) throw new Error('That month is not there any more');
     const day = monthDays(ws.record());
     const first = monthStart(
       readers.str(ws.entity('head', wire.fromHex(headId))!.fields.from),
@@ -11862,7 +11861,7 @@ export class Engine {
         .some(x => x.fields.name === n && wire.hex(x.id) !== id)
     )
       throw new Refused(
-        "There's a snippet with that name already.",
+        'There is already a snippet with that name.',
         'name_taken'
       );
     const sid = id ? wire.fromHex(id) : f.newId();
@@ -12972,7 +12971,7 @@ export class Engine {
   ): Promise<{draft: string; skipped: string[]}> {
     const ws = await this.open(hex);
     const s = ws.entity('scenario', wire.fromHex(id))?.fields;
-    if (!s) throw new Error("That scenario isn't here any more");
+    if (!s) throw new Error('That scenario is not here any more');
     const b = await this.budget(hex, today);
     if (!b.month) throw new Error("Set the month's day first");
     const main = readers.opt(readers.str)(this.wsFields(ws).currency) ?? null;
@@ -14894,7 +14893,7 @@ export class Engine {
   private async ws(hex: string): Promise<Workspace> {
     const ws = await this.open(hex);
     if (this.workspaceStatus(hex) !== 'ok')
-      throw new Error("this workspace can't be changed right now");
+      throw new Error('you cannot change this workspace now');
     return ws;
   }
 
@@ -15095,7 +15094,7 @@ export class Engine {
         );
       } catch {
         throw new Error(
-          "can't verify this workspace; the server may have been tampered with"
+          'cannot verify this workspace. Possibly, a person tampered with the server'
         );
       }
     }
@@ -15104,11 +15103,11 @@ export class Engine {
       !wire.equal(state.createHash, l.createHash) ||
       !wire.equal(state.workspaceId, l.workspaceId)
     ) {
-      throw new Error("this isn't the workspace the invite link was for");
+      throw new Error('this is not the workspace that the invite link was for');
     }
     const invite = state.invites.get(wire.hex(l.inviteId));
     if (!invite || invite.used)
-      throw new Refused('this invite was used or cancelled', 'invite_unusable');
+      throw new Refused('this invite was used or canceled', 'invite_unusable');
     return {
       workspaceId: wire.hex(l.workspaceId),
       kind: state.kind,

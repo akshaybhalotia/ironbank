@@ -218,7 +218,7 @@ export function aeadOpen(key: Bytes, box: Bytes, ad: Bytes): Bytes {
       key
     );
   } catch {
-    throw new FormatError("this box doesn't open with that key");
+    throw new FormatError('this box does not open with that key');
   }
 }
 
@@ -436,7 +436,7 @@ export function openRoleNameBox(
   } catch (e) {
     throw e instanceof FormatError
       ? e
-      : new FormatError("role name isn't text");
+      : new FormatError('role name is not text');
   }
 }
 
@@ -578,7 +578,7 @@ export function parseInviteLink(link: string): InviteLink {
     /\/join\/([0-9a-f-]{36})\/([0-9a-f-]{36})#([\w-]+)\.([\w-]+)$/i.exec(
       link.trim()
     );
-  if (!m) throw new FormatError("that isn't an invite link");
+  if (!m) throw new FormatError('that is not an invite link');
   const l = {
     workspaceId: uuidBytes(m[1]),
     inviteId: uuidBytes(m[2]),
@@ -613,7 +613,7 @@ export const pairingLink = (origin: string, p: PairingLink) =>
  */
 export function parsePairingLink(link: string): PairingLink {
   const m = /\/pair#([\w-]+)\.([\w-]+)$/.exec(link.trim());
-  if (!m) throw new FormatError("that isn't a device approval code");
+  if (!m) throw new FormatError('that is not a device approval code');
   const p = {secret: wire.b64d(m[1]), exchangePk: wire.b64d(m[2])};
   if (p.secret.length !== 15 || p.exchangePk.length !== 32)
     throw new FormatError('that approval code is damaged');

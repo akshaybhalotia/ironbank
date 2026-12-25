@@ -57,7 +57,7 @@ def _membership(request, workspace_id) -> Membership:
         .first()
     )
     if not m:
-        raise ApiError(404, "not_found", "No such workspace, or you're not a member.")
+        raise ApiError(404, "not_found", "No such workspace, or you are not a member.")
     return m
 
 
@@ -444,10 +444,10 @@ def _open_invite(workspace_id, invite_id):
     """
     workspace = Workspace.objects.filter(id=workspace_id).first()
     if not workspace:
-        raise ApiError(404, "not_found", "This invite link isn't valid.")
+        raise ApiError(404, "not_found", "This invite link is not valid.")
     invite = wslog.current_state(workspace).invites.get(invite_id.bytes)
     if not invite:
-        raise ApiError(404, "not_found", "This invite link isn't valid.")
+        raise ApiError(404, "not_found", "This invite link is not valid.")
     return workspace, invite
 
 
@@ -468,7 +468,7 @@ def invite_chain(request, workspace_id, invite_id):
     workspace, invite = _open_invite(workspace_id, invite_id)
     if invite.used:
         raise ApiError(
-            410, "invite_used", "This invite was used or cancelled. Ask for a new one."
+            410, "invite_used", "This invite was used or canceled. Ask for a new one."
         )
     rows = workspace.entries.filter(kind=LogEntry.CONTROL).order_by("seq")
     return {
@@ -513,13 +513,13 @@ def join_request(request, workspace_id, invite_id):
         raise ApiError(
             410,
             "invite_expired",
-            "This invite has expired, was used or was cancelled. Ask for a new one.",
+            "This invite is out of date, was used or was canceled. Ask for a new one.",
         )
     proof = field(request.data, "proof", bytes)
     user = request.user
     if Membership.objects.filter(workspace=workspace, user=user, active=True).exists():
         raise ApiError(
-            409, "already_a_member", "You're already a member of this workspace."
+            409, "already_a_member", "You are already a member of this workspace."
         )
     signed = wire.join_signing_input(
         workspace.id.bytes,
@@ -534,7 +534,7 @@ def join_request(request, workspace_id, invite_id):
         raise ApiError(
             403,
             "bad_proof",
-            "This request wasn't made with the invite link.",
+            "This request did not come from the invite link.",
             field="proof",
         )
     try:
@@ -667,7 +667,7 @@ def snapshots(request, workspace_id):
         raise ApiError(
             403,
             "not_allowed",
-            "Viewers keep no saved copy, so they don't upload snapshots.",
+            "Viewers keep no saved copy, so they do not upload snapshots.",
         )
     if not 0 < seq <= workspace.last_seq or epoch != state.epoch:
         raise ApiError(400, "bad_snapshot", "seq must be in the log and epoch current")

@@ -401,8 +401,8 @@ export async function emiSheet(
     const line =
       s && i !== null
         ? paid
-          ? `${money(s.principal)} lowers what you owe; ${money(i)} is interest.`
-          : `${money(s.principal)} lowers what ${who} owes; ${money(i)} is interest, as income.`
+          ? `${money(s.principal)} lowers what you owe. ${money(i)} is interest.`
+          : `${money(s.principal)} lowers what ${who} owes. ${money(i)} is interest, as income.`
         : '';
     return html`<h2 class="title small">${title}</h2>
       <form @submit=${save} novalidate>
@@ -459,7 +459,7 @@ export async function emiSheet(
               }}>Change split</button></p>`
         }
         ${by ? html`<p class="small-note">${by}</p>` : nothing}
-        ${offline(app, 'EMIs need')}
+        ${offline(app, 'save an EMI')}
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy || !app.online || (v.typed && !l && units(v.principal) === null)}>${e ? 'Save changes' : transfer ? 'Save EMI and delete the transfer' : 'Save EMI'}</button></div>
@@ -468,8 +468,8 @@ export async function emiSheet(
             ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() =>
                 app.openSheet(
                   () => html`<h2 class="title small">Delete this EMI?</h2>
-          <p>${paid ? 'Its account, the loan and its budget head change back.' : 'Its account and the loan change back.'} The Log keeps a row saying who deleted it.</p>
-          ${offline(app, 'EMIs need')}${error(app.error)}
+          <p>${paid ? 'Its account, the loan and its budget head change back.' : 'Its account and the loan change back.'} The Log keeps a row that shows who deleted it.</p>
+          ${offline(app, 'delete an EMI')}${error(app.error)}
           <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(render)}>Keep it</button>
             <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
               app.run(async () => {
@@ -503,7 +503,7 @@ function stillThere(app: App, transfer: EmiEntry): void {
   app.error = '';
   app.openSheet(
     () => html`<h2 class="title small">The transfer is still there</h2>
-    <p>The EMI is saved, but the transfer couldn't be deleted, so the money counts twice until it is.</p>
+    <p>ironbank saved the EMI, but it could not delete the transfer. Until you delete it, the money counts twice.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>

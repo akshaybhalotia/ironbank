@@ -204,8 +204,8 @@ function daySheet(app: App, b: InMonth, d: Days, reload: () => void): void {
       }}>
         ${months.map(m => html`<option value=${m} ?selected=${m === v.from}>${monthWord(m)}</option>`)}</select></label></div>
     ${preview()}
-    <p class="small-note">Everyone sees it in the Log; the other earners are told.</p>
-    ${offline(app, 'Changing the day needs')}${error(app.error)}
+    <p class="small-note">All members see it in the Log, and ironbank tells the other earners.</p>
+    ${offline(app, 'change the day')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
       <button class="pill" ?disabled=${app.busy || !app.online || !!scheduleProblem(after())} @click=${() =>
         app.run(async () => {
@@ -243,9 +243,9 @@ function earlySheet(
   const name = monthWord(e.name);
   app.openSheet(
     () => html`<h2 class="title small">Start ${name} today?</h2>
-    <p>Salary came early? ${name} starts today, ${isoDay(today)}, and its money is given now. ${monthWord(monthName)} ends yesterday.</p>
+    <p>Salary came early? ${name} starts today, ${isoDay(today)}, and its budget heads get their money now. ${monthWord(monthName)} ends yesterday.</p>
     <p class="help">You can undo it today, until something's spent from ${name}.</p>
-    ${offline(app, 'Starting a month needs')}${error(app.error)}
+    ${offline(app, 'start a month')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Not now</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
         app.run(async () => {
@@ -271,7 +271,7 @@ function undoSheet(app: App, undo: {name: string}, reload: () => void): void {
   app.openSheet(
     () => html`<h2 class="title small">Undo starting ${name} early?</h2>
     <p>${monthWord(was)} goes on until ${name} starts as planned, and ${name}'s money waits until then.</p>
-    ${offline(app, 'Undoing it needs')}${error(app.error)}
+    ${offline(app, 'undo it')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
         app.run(async () => {

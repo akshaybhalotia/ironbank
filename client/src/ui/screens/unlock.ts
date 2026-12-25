@@ -149,7 +149,7 @@ function recovery(app: App): TemplateResult {
     <p class="lede">The 32-character code you saved when you signed up.</p>
     <form @submit=${submit} novalidate>
       <label class="code-label">Recovery code<input class="code-in long" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
-      <p class="help">Spaces, dashes and capitals don't matter.</p>
+      <p class="help">Spaces, dashes and capitals do not matter.</p>
       ${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy}>${app.busy ? 'Unlocking…' : 'Unlock'}</button>
     </form>

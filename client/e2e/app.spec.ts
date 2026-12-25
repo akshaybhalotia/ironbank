@@ -207,7 +207,7 @@ test('updates: this version, checked against the published releases as the devic
     )
   ).toContainText("A build that isn't a published release");
   await expect(versionRow(await thisVersion(() => null))).toContainText(
-    "Not checked: the list of releases couldn't be reached"
+    "Not checked: ironbank couldn't get the list of releases"
   );
 });
 
@@ -251,7 +251,7 @@ test("updates: the notice says what the check found; one that isn't a release is
   expect(await sent()).toEqual(['update']);
   await waiting({state: 'unchecked'});
   await expect(notice).toContainText(
-    "A new version of ironbank is ready. Couldn't check it against the published releases."
+    'A new version of ironbank is ready. ironbank could not check it against the published releases.'
   );
   await waiting({state: 'off'});
   await expect(notice).toHaveText(
@@ -260,7 +260,7 @@ test("updates: the notice says what the check found; one that isn't a release is
 
   await waiting({state: 'not-release'});
   await expect(notice).toContainText(
-    "This update isn't a published ironbank release. It may have been changed on the server."
+    'This update is not a published ironbank release. Possibly, a person changed it on the server.'
   );
   await expect(notice.getByRole('button', {name: 'Reload'})).toHaveCount(0);
   await notice.getByRole('button', {name: 'Use it anyway'}).click();

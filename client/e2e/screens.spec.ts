@@ -124,7 +124,7 @@ test("signing out with a change that couldn't be sent asks first, and erases not
   await page.getByRole('button', {name: 'Save'}).click();
   await page.getByRole('button', {name: /^Sign out of this/}).click();
   await expect(
-    page.getByRole('heading', {name: "1 change hasn't synced"})
+    page.getByRole('heading', {name: '1 change is not synced yet'})
   ).toBeVisible();
   await page.getByRole('button', {name: 'Stay signed in'}).click();
   await context.setOffline(false);
@@ -530,7 +530,7 @@ test("a change that didn't count: made offline, refused once the role changed, r
   await joinerContext.setOffline(false);
   await joiner.reload();
   await expect(
-    joiner.getByText("One of your changes wasn't allowed any more.")
+    joiner.getByText('One of your changes was not allowed any more.')
   ).toBeVisible({timeout: 30_000});
   await joiner.getByRole('link', {name: 'Review'}).click();
   await expect(joiner.locator('.item')).toContainText(
@@ -546,7 +546,7 @@ test("a change that didn't count: made offline, refused once the role changed, r
 
   await joiner.goto(`/books/${'0'.repeat(32)}/reconcile`); // by its address: a viewer is told, whatever the account
   await expect(
-    joiner.getByText("Your role can't reconcile accounts.")
+    joiner.getByText('Your role cannot reconcile accounts.')
   ).toBeVisible({timeout: 30_000});
 });
 
@@ -688,7 +688,7 @@ test('offline: once the app has loaded, it opens with no connection', async ({
   await context.setOffline(true);
   await page.reload();
   await expect(page.locator('.shell')).toBeVisible();
-  await expect(page.getByText("Offline. Showing what's saved")).toBeVisible();
+  await expect(page.getByText('Offline. What you see is saved')).toBeVisible();
 });
 
 test("notifications: turned on in Settings, the device registers with the server, still on when reopened; turned off, it doesn't", async ({
@@ -797,7 +797,7 @@ test('accounts: the first asks for the main currency; Books groups and totals th
   await page.getByRole('link', {name: /Joint savings/}).click();
   await expect(page.locator('.big-amt')).toHaveText('₹1,20,000.00');
   await page.getByRole('button', {name: 'Close account'}).click();
-  await expect(dialog).toContainText('Only an account at ₹0.00 can be closed');
+  await expect(dialog).toContainText('You can close only an account at ₹0.00');
   await expect(
     dialog.getByRole('button', {name: 'Close account'})
   ).toBeDisabled();
@@ -957,7 +957,7 @@ test("budget heads: the month's day, then a head in a new group with its month's
   await expect(page.getByRole('heading', {name: 'Groceries'})).toBeVisible();
   await expect(
     page.getByText(
-      'Nothing recorded against it yet, so it can still be changed or deleted.'
+      'Nothing is recorded against it yet, so you can still change or delete it.'
     )
   ).toBeVisible();
   await expect(page.locator('.kv', {hasText: /^Given for /})).toContainText(
@@ -1028,7 +1028,7 @@ test("budget heads: the month's day, then a head in a new group with its month's
   await expect(page.getByText('This spend is deleted.')).toBeVisible();
   await expect(
     page.getByText(
-      /^Restoring brings back ₹1,200.00 from Salary account, for Groceries, dated /
+      /^A restore brings back ₹1,200.00 from Salary account, for Groceries, dated /
     )
   ).toBeVisible();
   await page.getByRole('button', {name: 'Restore'}).click();
@@ -1789,9 +1789,7 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   await expect(page.locator('.numbers')).toHaveCount(0);
   // The chart's colour: twelve dots, kept on this device for this loan.
   await expect(
-    page
-      .getByRole('radiogroup', {name: "The chart's colour"})
-      .getByRole('radio')
+    page.getByRole('radiogroup', {name: "The chart's color"}).getByRole('radio')
   ).toHaveCount(12);
   await page.getByRole('radio', {name: 'Indigo'}).check();
   await expect(chart).toHaveAttribute('data-accent', 'indigo');
@@ -1830,9 +1828,9 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
     '6,50,000.00'
   );
   await expect(
-    dialog.locator('.help', {hasText: 'worked out again'})
+    dialog.locator('.help', {hasText: 'calculate the EMIs again'})
   ).toHaveText(
-    'The EMIs will be worked out again from this amount, still ending on the same day.'
+    'ironbank will calculate the EMIs again from this amount. They still end on the same day.'
   );
   await dialog.getByRole('button', {name: 'Save changes'}).click();
   await expect(dialog).toBeHidden();
@@ -1878,9 +1876,9 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   await page.getByRole('button', {name: 'Edit account'}).click();
   await dialog.getByLabel('Owed to you on the day you start').fill('42,000');
   await expect(
-    dialog.locator('.help', {hasText: 'worked out again'})
+    dialog.locator('.help', {hasText: 'calculate the EMIs again'})
   ).toHaveText(
-    /The EMIs will be worked out again on what was left on \d+ \w+ \d{4}, now ₹27,000\.00, still ending on the same day\./
+    /ironbank will calculate the EMIs again from what was left on \d+ \w+ \d{4}, now ₹27,000\.00\. They still end on the same day\./
   );
   await dialog.getByRole('button', {name: 'Save changes'}).click();
   await expect(dialog).toBeHidden();
@@ -1965,7 +1963,7 @@ test("a member's account: let Home use your Savings, top up Joint savings with i
   await expect(page.locator('.big-amt')).toHaveText('₹1,15,300.00');
   await page.locator('.entry', {hasText: 'Moved to Home'}).click();
   await expect(dialog).toContainText(
-    "It's copied from Home, so it changes only there."
+    "It's a copy from Home, so it changes only there."
   );
   await dialog.getByRole('button', {name: 'Close', exact: true}).click();
   await page.getByRole('button', {name: 'Stop letting Home use it'}).click();
@@ -2240,7 +2238,7 @@ test('EMIs: the ones not recorded named, Record an EMI with its split worked out
   ).toBeVisible();
   await expect(dialog.getByLabel('Amount')).toHaveValue('12,455.01');
   await expect(dialog.locator('.small-note').first()).toContainText(
-    "₹7,955.01 lowers what you owe; ₹4,500.00 is interest. Worked out from what's left."
+    "₹7,955.01 lowers what you owe. ₹4,500.00 is interest. Worked out from what's left."
   );
   await dialog.getByLabel('Budget head').selectOption({label: 'Car loan'});
   await dialog.getByRole('button', {name: 'Save EMI'}).click();
@@ -2763,7 +2761,7 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
   await expect(page.getByLabel('Every').first()).toHaveValue('month');
   await expect(
     page.getByText(
-      'Not yet: comes in a later version. What you set here is kept.'
+      'Not yet: comes in a later version. ironbank keeps what you set here.'
     )
   ).toBeVisible();
 
@@ -2886,7 +2884,7 @@ test('the SQL console: a query on the copy, a change refused, a variable and a s
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('delete from entries');
   await page.getByRole('button', {name: 'Run', exact: true}).click();
-  await expect(page.getByRole('alert')).toContainText('Only reading here');
+  await expect(page.getByRole('alert')).toContainText('You can only read here');
   await box.click();
   await page.keyboard.press('ControlOrMeta+a');
   await page.keyboard.type('select 1; select 2');

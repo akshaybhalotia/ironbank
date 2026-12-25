@@ -249,7 +249,7 @@ const notFound: Screen = {
    * @returns The page.
    */
   render: () =>
-    html`<h1 class="title">Nothing here</h1><p class="lede">This page doesn't exist. <a class="link" href="/">Go to the log</a></p>`,
+    html`<h1 class="title">Nothing here</h1><p class="lede">There is no such page. <a class="link" href="/">Go to the log</a></p>`,
 };
 
 /**
@@ -280,11 +280,11 @@ function switcher(app: App, laptop: boolean): TemplateResult {
  */
 const meta = (w: Workspace): TemplateResult => {
   if (w.status === 'unverifiable')
-    return html`<span class="meta bad">Can't verify. Syncing stopped</span>`;
+    return html`<span class="meta bad">Cannot verify. Syncing stopped</span>`;
   if (w.status === 'update_app')
     return html`<span class="meta next">Needs a newer ironbank. Reload to update</span>`;
   if (w.status === 'gone')
-    return html`<span class="meta">Not on the server any more. Your copy is kept</span>`;
+    return html`<span class="meta">Not on the server any more. This device keeps your copy</span>`;
   return html`<span class="meta">${w.kind === 'personal' ? 'Just you' : 'A household'}</span>`;
 };
 
@@ -325,7 +325,7 @@ export function workspacesSheet(app: App): TemplateResult {
       )}
       ${app.joining.map(
         j => html`<button class="ws asked" @click=${() => open(j)}><span class="avatar">?</span><span><span class="what">A household</span>
-        <span class="meta">${j.cancelled ? 'Invite cancelled' : 'Asked to join. Waiting to be let in'}</span></span><span></span></button>`
+        <span class="meta">${j.cancelled ? 'Invite canceled' : 'Asked to join. Waiting to be let in'}</span></span><span></span></button>`
       )}
     </div>
     <div class="actions"><button class="pill quiet wide" @click=${() => newHousehold(app)}><ib-icon name="plus"></ib-icon>New household</button></div>`;
@@ -383,7 +383,7 @@ function newHousehold(app: App): void {
     return html`<h2 class="title small">New household</h2>
       <form @submit=${submit} novalidate>
         <div class="group"><label class="field"><span>Name</span><input name="name" required autofocus></label></div>
-        <p class="help">Only its members' devices can read the name. You can invite people once it's made.</p>
+        <p class="help">Only its members' devices can read the name. You can invite people after you make it.</p>
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Make household</button></div>
       </form>`;
@@ -403,7 +403,7 @@ function updateNotice(app: App): TemplateResult {
   const c = app.updateCheck;
   const reload = html`<button class="link" @click=${() => app.updateReady!.postMessage('update', [])}>Reload</button>`;
   if (c?.state === 'not-release') {
-    return html`<div class="notice"><i></i><p>This update isn't a published ironbank release. It may have been changed on the server.</p>
+    return html`<div class="notice"><i></i><p>This update is not a published ironbank release. Possibly, a person changed it on the server.</p>
       <button class="link" @click=${() => app.updateReady!.postMessage('update', [])}>Use it anyway</button><button class="link" @click=${() => {
         app.updateHidden = true;
         app.requestUpdate();
@@ -415,7 +415,7 @@ function updateNotice(app: App): TemplateResult {
     c.state === 'release'
       ? `ironbank ${c.version} is ready, a published release.`
       : c.state === 'unchecked'
-        ? "A new version of ironbank is ready. Couldn't check it against the published releases."
+        ? 'A new version of ironbank is ready. ironbank could not check it against the published releases.'
         : 'A new version of ironbank is ready.';
   return html`<div class="notice info"><i></i><p>${line}</p>${reload}</div>`;
 }
@@ -434,7 +434,7 @@ function notices(app: App): TemplateResult | typeof nothing {
   if (app.updateReady && !app.updateHidden) out.push(updateNotice(app));
   if (!app.online)
     out.push(
-      html`<div class="notice info"><i></i><p>Offline. Showing what's saved on this ${deviceWord()}.</p></div>`
+      html`<div class="notice info"><i></i><p>Offline. What you see is saved on this ${deviceWord()}.</p></div>`
     );
   if (w?.snapshotNotice)
     out.push(
@@ -446,7 +446,7 @@ function notices(app: App): TemplateResult | typeof nothing {
     );
   if (w?.syncFailure && app.online)
     out.push(
-      html`<div class="notice info"><i></i><p>Couldn't sync ${wsName(w)}. Trying again in a minute.</p><button class="link" @click=${() => call('syncAll').catch(() => {})}>Try now</button></div>`
+      html`<div class="notice info"><i></i><p>Could not sync ${wsName(w)}. ironbank tries again in a minute.</p><button class="link" @click=${() => call('syncAll').catch(() => {})}>Try now</button></div>`
     );
   if (w?.serverProblems)
     out.push(
@@ -454,11 +454,11 @@ function notices(app: App): TemplateResult | typeof nothing {
     );
   if (app.attention)
     out.push(
-      html`<div class="notice"><i></i><p>${app.attention === 1 ? "One of your changes wasn't allowed any more." : `${app.attention} of your changes weren't allowed any more.`}</p><a class="link" href="/changes">Review</a></div>`
+      html`<div class="notice"><i></i><p>${app.attention === 1 ? 'One of your changes was not allowed any more.' : `${app.attention} of your changes were not allowed any more.`}</p><a class="link" href="/changes">Review</a></div>`
     );
   if (w?.status === 'update_app')
     out.push(
-      html`<div class="notice info"><i></i><p>${wsName(w)} needs a newer ironbank to keep syncing.</p><button class="link" @click=${() => location.reload()}>Reload</button></div>`
+      html`<div class="notice info"><i></i><p>${wsName(w)} needs a newer version of ironbank to continue to sync.</p><button class="link" @click=${() => location.reload()}>Reload</button></div>`
     );
   return out.length ? html`${out.slice(0, 2)}` : nothing;
 }

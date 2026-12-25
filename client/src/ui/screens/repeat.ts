@@ -163,7 +163,7 @@ export function repeatRows(
       !r.on
         ? nothing
         : opts.emi
-          ? html`<p class="help">Each EMI on its day, by the loan's schedule, ending with the last one. Each waits for your yes, with its amount and split worked out then.</p>`
+          ? html`<p class="help">Each EMI on its day, by the loan's schedule, until the last one. Each waits for your yes, with its amount and split worked out then.</p>`
           : html`<div class="field"><span>Every</span><span class="every">
         <input class="num" inputmode="numeric" aria-label="How many" .value=${r.every} @input=${(e: Event) => set('every', readers.fieldValue(e.target))}>
         <select aria-label="Unit" @change=${(e: Event) => set('unit', readers.elementOf(e.target, HTMLSelectElement).value)}>${Object.entries(
@@ -188,7 +188,7 @@ export function repeatRows(
             html`<option value=${k} ?selected=${r.weekends === k}>${l}</option>`
         )}</select></label>
       <label class="field switch"><span>Ask me first</span><input type="checkbox" role="switch" .checked=${r.ask} @change=${(e: Event) => set('ask', readers.elementOf(e.target, HTMLInputElement).checked)}></label>
-      <p class="help">${howOften({every: +r.every || 1, unit: r.unit, last_day: r.lastDay && monthEnd, start: date})}, from ${isoDay(date)}${late && !(r.lastDay && monthEnd) ? `; in shorter months, on their last day` : ''}.
+      <p class="help">${howOften({every: +r.every || 1, unit: r.unit, last_day: r.lastDay && monthEnd, start: date})}, from ${isoDay(date)}${late && !(r.lastDay && monthEnd) ? `. In shorter months, on their last day` : ''}.
         ${r.ask ? 'Each waits at the top of the Log for a yes.' : 'Each posts by itself on its day.'}</p>`
     }`;
 }
@@ -344,11 +344,11 @@ export function rulePage(app: App): TemplateResult {
   const top = html`<a class="back" href="/repeating"><ib-icon name="back"></ib-icon>Repeating</a>`;
   const r = v.r;
   if (r === undefined) return html`${top}${error(app.error)}`;
-  if (r === null) return html`${top}<p class="lede">This rule isn't here.</p>`;
+  if (r === null) return html`${top}<p class="lede">This rule is not here.</p>`;
   const ends = r.ends;
   const stopped = !!ends && ends <= r.today;
   const why = r.failed
-    ? `Stopped: it didn't post on ${isoDay(r.failed.due)} (${failWords(r.failed.code)}). Start it again to carry on.`
+    ? `Stopped: it didn't post on ${isoDay(r.failed.due)} (${failWords(r.failed.code)}). Start it again to continue.`
     : stopped && ends
       ? `Stopped from ${isoDay(ends)}.`
       : null;
@@ -392,7 +392,7 @@ export function rulePage(app: App): TemplateResult {
           }</div>`
         : nothing
     }
-    <p class="help">Set up by ${r.by ?? 'a member'}${r.before.length ? `; it carries on a rule from ${isoDay(r.before.at(-1)?.start ?? '')}` : ''}.${r.deleted ? nothing : historyLink(app, 'rule', r.id)}</p>`;
+    <p class="help">Set up by ${r.by ?? 'a member'}${r.before.length ? `. It continues a rule from ${isoDay(r.before.at(-1)?.start ?? '')}` : ''}.${r.deleted ? nothing : historyLink(app, 'rule', r.id)}</p>`;
 }
 
 /**
@@ -408,7 +408,7 @@ const failWords = (code: string): string =>
       no_account: 'its account is gone',
       no_head: 'its budget head is gone',
       member_account: "it can't use that member's account any more",
-      not_allowed: "whoever set it up can't add these any more",
+      not_allowed: "the person who made it can't add these any more",
       before_start: 'its account starts later',
       not_due: "its loan's schedule changed",
     } as Record<string, string>

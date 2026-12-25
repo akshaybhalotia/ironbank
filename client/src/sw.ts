@@ -95,7 +95,7 @@ async function checked(
   if (!res.ok || (!want && !STRICT)) return res;
   const body = await res.arrayBuffer();
   if (!want || (await sha256hex(body)) !== want)
-    return new Response(`${path} isn't this version of ironbank's.`, {
+    return new Response(`${path} is not this version of ironbank's.`, {
       status: 502,
     });
   return new Response(body, {
@@ -169,14 +169,14 @@ sw.addEventListener('fetch', e => {
 // that the worker shows (protocol.md, Push notifications).
 const TEXTS: Record<string, string> = {
   'join-waiting':
-    'Someone is waiting to join one of your workspaces. Open ironbank to let them in.',
+    'Someone asked to join one of your workspaces. Open ironbank to let them in.',
   'member-joined': 'Someone joined one of your households.',
-  'let-in': "You've been let in to a household.",
-  'invite-cancelled': 'The invite you used was cancelled.',
-  'device-waiting': 'A new device is waiting for your approval.',
+  'let-in': 'An earner let you in to a household.',
+  'invite-cancelled': 'Someone canceled the invite that you used.',
+  'device-waiting': 'A new device waits for your approval.',
   'device-signed-out': 'One of your devices was signed out.',
   'role-changed': 'Your role in one of your households changed.',
-  removed: 'You were removed from one of your households.',
+  removed: 'An earner removed you from one of your households.',
   'entry-changed':
     'Someone changed one of your entries. Open ironbank to see which.',
   'entry-deleted':

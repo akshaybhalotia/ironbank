@@ -82,7 +82,9 @@ export function runQuery(
   try {
     if (!sqlite3.capi.sqlite3_stmt_readonly(stmt.pointer!))
       throw Object.assign(
-        new Error("Only reading here: the console can't change anything."),
+        new Error(
+          'You can only read here. The console cannot change anything.'
+        ),
         {code: 'read_only'}
       );
     if (params.length) stmt.bind(params);

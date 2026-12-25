@@ -79,7 +79,7 @@ const REMINDER_KINDS: Array<[kind: string, label: string, help: string]> = [
   [
     'card',
     'Cards due',
-    '3 days before and on the day, until the statement is paid.',
+    '3 days before and on the day, until you pay the statement.',
   ],
   [
     'export',
@@ -274,12 +274,12 @@ export function settings(app: App): TemplateResult {
           ([id, label]) =>
             html`<label><input type="radio" name="theme" .checked=${theme === id} @change=${() => setTheme(id)}><span>${label}</span></label>`
         )}</div></div>
-      <div class="field"><span>Colour</span>
-        <div class="swatches stack" role="radiogroup" aria-label="Accent colour">${ACCENTS.map(
+      <div class="field"><span>Color</span>
+        <div class="swatches stack" role="radiogroup" aria-label="Accent color">${ACCENTS.map(
           ([id, name]) =>
             html`<label class="sw" data-accent=${id} title=${name}><input type="radio" name="accent" aria-label=${name} .checked=${accent === id} @change=${() => setAccent(id)}><i></i></label>`
         )}</div>
-        <p class="help">${ACCENTS.find(([id]) => id === accent)?.[1]}. Used for buttons, links and highlights. Category colours don't change.</p></div>
+        <p class="help">${ACCENTS.find(([id]) => id === accent)?.[1]}. Used for buttons, links and highlights. Category colors don't change.</p></div>
       ${
         v.stickersOn === undefined
           ? nothing
@@ -323,7 +323,7 @@ export function settings(app: App): TemplateResult {
       <div class="kv"><span>Notifications</span>${notifications(app)}</div>
       <div class="kv"><span>Signed-in devices</span><a class="link" href="/settings/devices">${v.devices ? v.devices.filter(d => !d.unfinished).length : 'See all'}</a></div>
     </div>
-    <p class="help">Alerts say only that someone is waiting to join one of your households. They never include names or amounts.</p>
+    <p class="help">Alerts say only that someone asked to join one of your households. They never include names or amounts.</p>
     ${about(app)}
     <p class="day">Signing in</p>
     <div class="group">
@@ -332,14 +332,14 @@ export function settings(app: App): TemplateResult {
       ${(v.passkeys ?? []).map(p => html`<div class="kv"><span class="with-icon"><ib-icon name="key"></ib-icon>${p.name}</span><span class="dim">Added ${day(Date.parse(p.created_at))}</span></div>`)}
       ${passkeysWork() ? html`<div class="kv"><button class="link" ?disabled=${app.busy} @click=${() => addPasskey(app)}>Add a passkey</button></div>` : nothing}
     </div>
-    <p class="help">A passkey signs you in. To open your data on a new device, you'll still approve it from another device or use your recovery code.</p>
+    <p class="help">A passkey signs you in. To open your data on a new device, you must still approve it from another device or use your recovery code.</p>
     <p class="day">Keeping your data safe</p>
     <div class="group">
       <div class="kv"><span>Recovery code</span><span class="acts"><button class="link" @click=${() => showCode(app, false)}>View</button> <button class="link" @click=${() => showCode(app, true)}>Replace</button></span></div>
     </div>
     ${error(app.error)}
     <button class="pill quiet wide" ?disabled=${app.busy} @click=${() => signOut(app)}>Sign out of this ${deviceWord()}</button>
-    <p class="note">Anything not yet synced is sent first. Then what's saved on this ${deviceWord()} is erased; everything synced stays on the server.</p>`;
+    <p class="note">First, ironbank sends anything that is not synced. Then it erases what's saved on this ${deviceWord()}. Everything that is synced stays on the server.</p>`;
 }
 
 /**
@@ -364,7 +364,7 @@ function about(app: App): TemplateResult {
       : c?.state === 'not-release'
         ? "A build that isn't a published release"
         : c?.state === 'unchecked'
-          ? "Not checked: the list of releases couldn't be reached"
+          ? "Not checked: ironbank couldn't get the list of releases"
           : 'Not checked';
   const warned = lastWarned();
   return html`<p class="day">About</p>
@@ -377,7 +377,7 @@ function about(app: App): TemplateResult {
           setChecks(readers.elementOf(e.target, HTMLInputElement).checked);
           app.requestUpdate();
         }}><i></i></label>
-        <p class="help">Before moving to a new version, this ${deviceWord()} checks it's a published ironbank release, against the list each release adds to.${warned ? ` On ${day(Date.parse(warned))}, an update wasn't one.` : ''}</p></div>`
+        <p class="help">Before this ${deviceWord()} moves to a new version, it makes sure that the version is a published ironbank release. It checks the list that each release adds to.${warned ? ` On ${day(Date.parse(warned))}, an update wasn't one.` : ''}</p></div>`
           : nothing
       }
     </div>`;
@@ -395,7 +395,7 @@ function addPasskey(app: App): void {
     );
     await call('addPasskey', credential, deviceName());
     state(app).passkeys = await call('passkeys');
-  }, 'Adding a passkey needs your password.');
+  }, 'Type your password to add a passkey.');
 }
 
 /**
@@ -511,11 +511,11 @@ export function passwordSheet(app: App, again: boolean): void {
           );
         await call('changePassword', password);
         app.closeSheet();
-      }, 'Changing your password needs your current one.');
+      }, 'Type your current password to change it.');
     };
     const s = v.strength;
     return html`<h2 class="title small">${again ? 'Set your password again' : 'Change your password'}</h2>
-      ${again ? html`<p class="dim">The reset link's password signs you in, but can't unlock your data. Set it again now, and it will.</p>` : nothing}
+      ${again ? html`<p class="dim">The password from the reset link signs you in, but it cannot unlock your data. Set your password again now so that it can.</p>` : nothing}
       <form @submit=${submit} novalidate>
         <div class="group"><label class="field"><span>New password</span><input name="password" type="password" autocomplete="new-password" required @input=${check}>
           ${s ? html`<span class="meter ${s.strong ? '' : 'weak'}" aria-hidden="true">${[0, 1, 2, 3].map(i => html`<i class=${i < Math.max(1, s.score) ? 'on' : ''}></i>`)}</span><span class="strength" role="status">${s.line}</span>` : nothing}</label></div>
@@ -548,8 +548,8 @@ function showCode(app: App, replace: boolean): void {
       );
     },
     replace
-      ? 'Replacing your recovery code needs your password.'
-      : 'Viewing your recovery code needs your password.'
+      ? 'Type your password to replace your recovery code.'
+      : 'Type your password to see your recovery code.'
   );
 }
 
@@ -572,7 +572,7 @@ export function codeSheet(
   const st = state(app);
   const v = (st.codeSheet ??= {});
   return html`<h2 class="title small">${title}</h2>
-    <p class="dim">${mustSave ? "The old one no longer works. Save this one where you'd look if you lost every device." : 'If you forget your password and have no other device, this code is the only way back to your data.'}</p>
+    <p class="dim">${mustSave ? 'The old one no longer works. Save this one where you would look if you lost all your devices.' : 'If you forget your password and have no other device, this code is the only way back to your data.'}</p>
     <div class="code" aria-label="Recovery code">${codeGroups(code).map((g, i) => html`<b>${g}<small>${i + 1}</small></b>`)}</div>
     <div class="actions"><button class="pill quiet" @click=${() => copyText(v, app, code)}>${v.copied ? 'Copied' : 'Copy'}</button></div>
     ${

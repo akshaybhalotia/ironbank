@@ -84,7 +84,7 @@ export function join(app: App): TemplateResult {
       <p class="ok-line"><ib-icon name="tick"></ib-icon>Invite checked</p>
       <p>You're invited to join a household as ${i.roleName === 'Custom role' ? 'a member with a role of its own' : html`a <b>${i.role}</b>`}.</p>
       <p class="dim">${ABOUT[i.role] ?? 'Its earners chose what this role may do.'} Everyone in a household sees all of it.</p>
-      <p class="dim">You'll see its name and members once you're in.</p>
+      <p class="dim">You'll see its name and members when you're in.</p>
     </div>
     ${error(app.error)}
     <button class="pill wide" ?disabled=${app.busy} @click=${ask}>Ask to join</button>
@@ -99,8 +99,8 @@ export function join(app: App): TemplateResult {
  */
 function closed(app: App): TemplateResult {
   return html`<h1 class="title">This invite doesn't work any more</h1>
-    <p>It was used, cancelled, or it ran out after 7 days. Ask whoever sent it for a new one.</p>
-    <p class="dim">Invites are cancelled when someone leaves a household or is removed, in case they saw the link.</p>
+    <p>It was used or canceled, or its 7 days ended. Ask the person who sent it for a new one.</p>
+    <p class="dim">ironbank cancels the invites when a person leaves a household or is removed, in case they saw the link.</p>
     <a class="pill quiet wide" href="/">Back to ${app.workspace?.name ?? 'Personal'}</a>`;
 }
 
@@ -117,7 +117,7 @@ export function waitingScreen(app: App): TemplateResult {
   const j = app.joining.find(x => x.workspaceId === id);
   return j
     ? waiting(app, id, j.cancelled)
-    : html`<h1 class="title">Nothing waiting</h1><p class="lede">You're in, or the request was dismissed. <a class="link" href="/">Back</a></p>`;
+    : html`<h1 class="title">Nothing waiting</h1><p class="lede">You're in, or you dismissed the request. <a class="link" href="/">Back</a></p>`;
 }
 
 /**
@@ -145,11 +145,11 @@ function waiting(
         await dismissJoin(app, workspaceId!);
         app.go('/');
       });
-    return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">The invite was cancelled</h1>
-      <p>Nobody let you in before the household cancelled the invite you used. Ask whoever sent it for a new one.</p>
+    return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">The invite was canceled</h1>
+      <p>Nobody let you in before the household canceled the invite that you used. Ask the person who sent it for a new one.</p>
       <button class="pill quiet" @click=${dismiss}>Dismiss</button></div>`;
   }
   return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Waiting to be let in</h1>
-    <p>You asked to join a household. You'll be let in the next time one of its earners opens ironbank.</p>
-    <p>You can close this. The household appears in your workspaces once you're in.</p>${back}</div>`;
+    <p>You asked to join a household. ironbank lets you in the next time one of its earners opens it.</p>
+    <p>You can close this. The household shows in your workspaces when you're in.</p>${back}</div>`;
 }

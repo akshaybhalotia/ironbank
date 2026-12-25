@@ -265,7 +265,7 @@ test(
     assert.equal((await workspace(reader, ws)).status, 'unverifiable');
     await assert.rejects(
       reader.engine.renameWorkspace(ws, 'Queued forever?'),
-      /can't be changed/,
+      /cannot change this workspace/,
       'no edits that could never be sent'
     );
   }
@@ -444,7 +444,7 @@ test(
     await reader.engine.sync(ws);
     const w = await workspace(reader, ws);
     assert.equal(w.status, 'unverifiable');
-    assert.match(w.reason ?? '', /withholding/);
+    assert.match(w.reason ?? '', /does not send it/);
   }
 );
 
@@ -482,7 +482,7 @@ test(
     });
     const got = await workspace(reader, ws);
     assert.equal(got.status, 'unverifiable');
-    assert.match(got.reason ?? '', /doesn't match/);
+    assert.match(got.reason ?? '', /does not match/);
   }
 );
 
@@ -501,11 +501,11 @@ test('an invite link to a workspace the server made up', opts, async () => {
   };
   await assert.rejects(
     invitee.device.engine.checkInvite(link),
-    /isn't the workspace the invite link was for/
+    /is not the workspace that the invite link was for/
   );
   await assert.rejects(
     invitee.device.engine.requestJoin(link),
-    /isn't the workspace/
+    /is not the workspace/
   );
 });
 
@@ -728,7 +728,7 @@ test(
         path === 'salt' ? {...body, ...weaker} : body;
       await assert.rejects(
         d.engine.signIn({username, password: PASSWORD, deviceName: 'Phone'}),
-        /password settings ironbank doesn't allow/
+        /password settings that ironbank does not allow/
       );
       assert.ok(!d.posts.some(p => p.path === 'signin'), 'no auth_key sent');
     }

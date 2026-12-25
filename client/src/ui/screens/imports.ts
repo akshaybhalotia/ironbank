@@ -347,7 +347,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
           app.requestUpdate();
         }}>
           <option value="" ?selected=${c.names.tags === undefined}>No tags column</option>${t.header.filter(h => h !== '').map(h => html`<option ?selected=${c.names.tags === h}>${h}</option>`)}</select></label></div>
-      ${c.names.tags !== undefined ? html`<p class="help">Several tags in one cell are split at ";" or ",".</p>` : nothing}
+      ${c.names.tags !== undefined ? html`<p class="help">ironbank splits several tags in one cell at ";" or ",".</p>` : nothing}
       <p class="sub-h">Dates are written as</p>
       ${
         dates.possible.length
@@ -358,7 +358,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
                   app.requestUpdate();
                 }}><span>${FORMAT_WORD(f, dates.example!)}</span></label>`
             )}</div>`
-          : html`<p class="help">This column's dates don't read as dates.</p>`
+          : html`<p class="help">ironbank cannot read this column's dates as dates.</p>`
       }
       <p class="sub-h">Amounts are written as</p>
       <div class="seg" role="radiogroup" aria-label="Amounts are written as">${decimals.map(
@@ -369,7 +369,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
           }}><span>${w}</span></label>`
       )}</div>
       <p class="help">${look}</p>
-      ${error(app.error)}${offline(app, 'Importing needs')}
+      ${error(app.error)}${offline(app, 'import')}
       <div class="actions"><button class="pill quiet" @click=${() => {
         v.step = 'pick';
         app.requestUpdate();
@@ -458,7 +458,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       const noIncome = !view.may.income
         ? "your role can't record income"
         : view.main && a.currency !== view.main
-          ? `its amount in ${currencyName(view.main, true)} is typed by hand: add it as income`
+          ? `you type its amount in ${currencyName(view.main, true)} by hand: add it as income`
           : '';
       let head = r.head
         ? headNamed(r.head)
@@ -644,7 +644,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       it.kind === 'transfer' ? (it.amount < 0 ? 'spend' : 'income') : it.kind;
     if (kind === 'income' && it.noIncome)
       throw new Error(
-        `Money in on ${isoDay(it.date)} can't be saved as income (${it.noIncome}). Join it, or skip it`
+        `You cannot save the money in on ${isoDay(it.date)} as income (${it.noIncome}). Join it, or skip it`
       );
     if (kind === 'income')
       return {
@@ -681,7 +681,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     app.run(async () => {
       const plan = saving();
       const n = plan.entries.length + plan.joins.length;
-      if (!n) throw new Error('No rows are kept: keep one, or cancel');
+      if (!n) throw new Error('You kept no rows. Keep one, or cancel');
       v.saving = n;
       app.requestUpdate();
       const r = await call('saveImport', app.current, {
@@ -820,7 +820,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         ${v.cut ? html`<p class="help">${v.cut === 1 ? '1 tag is' : `${v.cut} tags are`} past the ${TAGS_MAX} an entry can have, so ${v.cut === 1 ? "it's" : "they're"} left off.</p>` : nothing}
         <div class="list">${items.map(rowView)}</div>
         ${v.saving ? html`<p class="help" role="status">Saving ${v.saving.toLocaleString('en-IN')} entries…</p>` : nothing}
-        ${error(app.error)}${offline(app, 'Importing needs')}
+        ${error(app.error)}${offline(app, 'import')}
         <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy || !app.online || !n} @click=${save}>Save ${n.toLocaleString('en-IN')} ${n === 1 ? 'entry' : 'entries'}</button></div>`;
     }
@@ -842,8 +842,8 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       <p class="sub-h">Into</p>
       <div class="chips" role="group" aria-label="Into">${accounts.map(a => html`<label><input type="checkbox" .checked=${v.chosen.includes(a.id)} @change=${toggle(a.id)}><span>${a.name}</span></label>`)}</div>
       ${v.notice ? html`<div class="notice info"><i></i><p>${v.notice}</p></div>` : nothing}
-      <p class="help">Choose a bank's CSV, or use ironbank's template. The file is read on this device and isn't kept.</p>
-      ${error(app.error)}${offline(app, 'Importing needs')}
+      <p class="help">Choose a bank's CSV, or use ironbank's template. ironbank reads the file on this device and does not keep it.</p>
+      ${error(app.error)}${offline(app, 'import')}
       <div class="actions"><button class="pill quiet" ?disabled=${!v.chosen.length} @click=${download}>Download the template</button>
         <label class="pill file ${!v.chosen.length || !app.online ? 'off' : ''}">${v.notice ? 'Choose another file' : 'Choose a file'}<input type="file" accept=".csv,text/csv" hidden ?disabled=${!v.chosen.length || !app.online}
           @change=${(ev: Event) => {
@@ -868,8 +868,8 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
 function stopped(app: App): void {
   app.openSheet(
     () => html`<h2 class="title small">The import stopped</h2>
-    <p>The connection dropped part-way. What's saved stays, and the rest waits on this device: Resume carries on, nothing saved twice.</p>
-    ${error(app.error)}${offline(app, 'Importing needs')}
+    <p>The connection dropped part-way. What's saved stays, and the rest waits on this device. Resume continues, and saves nothing twice.</p>
+    ${error(app.error)}${offline(app, 'import')}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
         app.run(async () => {
@@ -967,7 +967,7 @@ export async function undoSheet(
           )}</div>`
         : nothing
     }
-    ${error(app.error)}${offline(app, 'Undoing an import needs')}
+    ${error(app.error)}${offline(app, 'undo an import')}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
         app.run(async () => {
@@ -1065,7 +1065,7 @@ export async function headlessSheet(app: App): Promise<void> {
   app.error = '';
   app.openSheet(
     () => html`<h2 class="title small">Needs a budget head</h2>
-    ${error(app.error)}${offline(app, 'Budget heads need')}
+    ${error(app.error)}${offline(app, 'pick a budget head')}
     ${
       offer
         ? html`<div class="notice info"><i></i><p>${offer.rows.length === 1 ? '1 other row is' : `${offer.rows.length} other rows are`} noted "${offer.note}".</p>

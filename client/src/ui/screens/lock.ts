@@ -260,7 +260,7 @@ function passwordInstead(app: App, v: Unlocking): TemplateResult {
       ${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy}>Unlock</button>
     </form>
-    <p class="note">You'll choose a new PIN next. It needs a connection to check the password.</p>
+    <p class="note">You'll choose a new PIN next. ironbank must have a connection to check the password.</p>
   </div>`;
 }
 
@@ -361,7 +361,7 @@ export function lockSettings(app: App): TemplateResult {
     app.run(async () => {
       await call('requireReauth');
       v.choosing = {pin: ''};
-    }, 'Turning the lock on needs your password.');
+    }, 'Type your password to set the app lock.');
   // The user must give the password to change how the lock opens, or when it
   // locks. The user must also give it to turn off the lock (review A.8).
   /**
@@ -380,10 +380,10 @@ export function lockSettings(app: App): TemplateResult {
           const made = await makePasskey(app);
           if (made) store({...lock, ...made});
         } catch (e) {
-          app.error = `Face or fingerprint isn't available here: ${sentence(e)}`;
+          app.error = `Face or fingerprint is not available here: ${sentence(e)}`;
         }
       }
-    }, 'Changing how the lock opens needs your password.');
+    }, 'Type your password to change how the lock opens.');
   /**
    * Change the time after which the app locks, after the password.
    *
@@ -394,7 +394,7 @@ export function lockSettings(app: App): TemplateResult {
       if (!lock) return;
       await call('requireReauth');
       store({...lock, after: Number(box.value)});
-    }, 'Changing when it locks needs your password.');
+    }, 'Type your password to change when it locks.');
     // If the app refused the change, show the old value again.
     if (!done && lock) box.value = String(lock.after);
   };
@@ -407,7 +407,7 @@ export function lockSettings(app: App): TemplateResult {
     app.run(async () => {
       await call('requireReauth');
       store(null);
-    }, 'Turning the lock off needs your password.');
+    }, 'Type your password to remove the app lock.');
   /**
    * Ask for the password, and then start the selection of a new PIN.
    *
@@ -417,11 +417,11 @@ export function lockSettings(app: App): TemplateResult {
     app.run(async () => {
       await call('requireReauth');
       v.choosing = {pin: ''};
-    }, 'Changing the PIN needs your password.');
-  const note = html`<p class="help">The lock covers the app on this ${deviceWord()}. It doesn't encrypt what's saved here: that's protected by the ${deviceWord()}'s own lock.</p>`;
+    }, 'Type your password to change the PIN.');
+  const note = html`<p class="help">The lock covers the app on this ${deviceWord()}. It doesn't encrypt the data on this ${deviceWord()}. The ${deviceWord()}'s own lock protects that data.</p>`;
   if (!lock) {
     return html`<h1 class="title">App lock</h1>
-      <p class="lede">Cover ironbank with a PIN, or your face or fingerprint, each time it opens and after time away. It's set on each device.</p>
+      <p class="lede">Cover ironbank with a PIN, or your face or fingerprint, each time it opens and after time away. You set it on each device.</p>
       ${note}${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy} @click=${turnOn}>Turn on the app lock</button>`;
   }
@@ -488,7 +488,7 @@ function choosePin(app: App, v: Choosing): TemplateResult {
     <h1 class="title">${v.first ? 'Type it again' : 'Choose a PIN'}</h1>
     <p class="lede">6 digits, for this ${deviceWord()} only.</p>
     ${pad(v.pin, press)}
-    ${v.mismatch ? html`<p class="error" role="alert">The two didn't match. Choose a PIN again.</p>` : nothing}
+    ${v.mismatch ? html`<p class="error" role="alert">The two PINs did not match. Choose a PIN again.</p>` : nothing}
     <p class="stack"><button class="link" @click=${() => {
       state(app).choosing = undefined;
       app.requestUpdate();

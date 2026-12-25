@@ -67,7 +67,7 @@ const USERNAME = /^[a-z0-9][a-z0-9_.-]{2,39}$/;
 export const usernameProblem = (name: string): string =>
   USERNAME.test(name)
     ? ''
-    : "A username is 3 to 40 characters: letters, digits, '.', '_' or '-', starting with a letter or digit";
+    : "A username has 3 to 40 characters: letters, digits, '.', '_' or '-'. The first character is a letter or a digit";
 
 /**
  * Divide a recovery code into its groups.
@@ -151,7 +151,7 @@ export const initial = (name: string): string =>
 export const PRESETS: Record<string, string> = {
   earner: 'Everything, including members, roles and income',
   spender:
-    'Adds, edits and deletes spends, refunds, transfers and EMIs, and imports them; records and settles debts between members',
+    'Adds, edits and deletes spends, refunds, transfers and EMIs, and imports them. Records and settles debts between members',
   viewer: 'Sees everything, changes nothing',
 };
 export const KINDS: Array<[entity: string, label: string]> = [
@@ -270,15 +270,16 @@ export function lastUsed(iso: string, now = Date.now()): string {
 // The server kept a change, but it must refuse such a change (rules 1-3).
 // These words tell what each check means, in plain words.
 const PROBLEMS: Record<string, string> = {
-  malformed: "isn't in a format ironbank reads",
-  unknown_version: "uses a format this app doesn't know",
+  malformed: "isn't in a format that ironbank reads",
+  unknown_version: "uses a format that this app doesn't know",
   wrong_workspace: 'belongs to another workspace',
-  device_not_current: 'came from a device that had been signed out',
+  device_not_current: 'came from a device that was signed out at that time',
   bad_signature: 'was altered after it was signed',
-  not_allowed: "was made by someone whose role doesn't allow it",
+  not_allowed: "came from someone whose role doesn't let them make it",
   seen_seq_ahead: 'claims to have seen changes that came after it',
   stale_epoch: 'was locked with an old key',
-  device_seq_gap: "follows a change from the same device that's missing",
+  device_seq_gap:
+    'comes after a change from the same device, and that change is missing',
   replayed: 'is a copy of one already applied',
 };
 
@@ -341,7 +342,7 @@ const WHY: Record<string, string> = {
     "A member's account can only take transfers with the household's own accounts",
   bad_tick: "It ticked an entry that wasn't on that account",
   no_head: 'Its budget head was gone by then',
-  head_used: 'That budget head had been used by then',
+  head_used: 'That budget head was in use by then',
   has_heads: 'That group still had budget heads by then',
   no_group: 'Its group was gone by then',
   same_head: 'Both sides were the same budget head',
@@ -351,15 +352,15 @@ const WHY: Record<string, string> = {
   not_deleted: "It wasn't deleted: it was restored on another device first",
   already_answered: 'Someone had already answered that by then',
   stale_epoch: "The household's keys changed before it synced",
-  unreadable: "It couldn't be read",
+  unreadable: "ironbank couldn't read it",
   // Versions 15 to 27, and the `malformed` changes (review C.3.5).
-  bad_field: "Something in it wasn't valid",
-  missing_field: 'Something it needs was missing',
-  fixed_field: "It changed something that can't be changed",
-  wrong_entity_id: "It couldn't be read",
+  bad_field: "A part of it wasn't valid",
+  missing_field: 'A necessary part of it was missing',
+  fixed_field: 'It changed a part that must not change',
+  wrong_entity_id: "ironbank couldn't read it",
   unknown_entity_type: 'It needs a newer version of the app',
   not_due: "It wasn't due on that day",
-  skipped: 'That day had been skipped by then',
+  skipped: 'That day was skipped by then',
   no_rule: 'Its recurring entry was gone by then',
   not_as_rule: "It didn't match its recurring entry",
   settles_debt: 'That transfer settles a debt',
@@ -554,9 +555,9 @@ export function snapshotLine(n: SnapshotProblem): string {
   if (n.kind === 'differed')
     return n.seq
       ? `The saved copy up to change ${n.seq.toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} didn't match the log when this device checked it on ${day(n.at ?? 0)}.`
-      : `This device's copy didn't match the log when it checked on ${day(n.at ?? 0)}, and was rebuilt.`;
+      : `This device's copy didn't match the log when the device checked it on ${day(n.at ?? 0)}. The device then rebuilt its copy from the log.`;
   if (n.kind === 'too_big')
-    return `This device's saved copy, ${mb(n.size ?? 0)} MB, is over the server's 200 MB, so it wasn't uploaded. It tries again in 7 days; new devices replay the log meanwhile.`;
+    return `This device's saved copy, ${mb(n.size ?? 0)} MB, is more than the server's limit of 200 MB, so the device did not upload it. It tries again in 7 days. Until then, new devices replay the log.`;
   return `The saved copy up to change ${(n.seq ?? 0).toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} didn't check out: ${n.why ?? ''}. This device replayed the log instead.`;
 }
 
@@ -624,14 +625,14 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
       };
     case 'cancelled':
       return {
-        what: 'The invite you used was cancelled',
-        meta: 'Ask whoever sent it for a new one',
+        what: 'The household canceled the invite that you used',
+        meta: 'Ask the person who sent it for a new one',
         path: `/waiting/${n.workspaceId}`,
         label: 'Details',
       };
     case 'device-waiting':
       return {
-        what: `A new device is waiting: ${n.name ?? 'unnamed'}`,
+        what: `A new device waits for your approval: ${n.name ?? 'unnamed'}`,
         meta: 'Approve it with the code it shows',
         path: '/settings/devices',
         label: 'Devices',
@@ -653,13 +654,13 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
     case 'gone':
       return {
         what: `You're no longer a member of ${household}`,
-        meta: 'You left on another device, were removed, or the server lost it. Your copy is kept',
+        meta: 'You left on another device, an earner removed you, or the server lost it. This device keeps your copy',
         path: '/workspace',
         label: 'Details',
       };
     case 'didnt-count':
       return {
-        what: "A change you made didn't count",
+        what: "A change that you made didn't count",
         meta: `In ${household}. ${changeWhy(n.code ?? '')}`,
         path: '/changes',
         label: 'Review',
