@@ -1,0 +1,169 @@
+# Deploying ironbank
+
+This guide tells you how to run ironbank on a server of your own. It also tells you how to update it and move it.
+The [README](./README.md#settings) has the full list of settings. [RELEASING.md](./RELEASING.md) tells maintainers how
+a release is made.
+
+## Table of Contents
+
+- [What you need](#what-you-need)
+- [Choose where things go](#choose-where-things-go)
+- [First start](#first-start)
+- [Put HTTPS in front](#put-https-in-front)
+- [Check that it works](#check-that-it-works)
+- [Update to a new release](#update-to-a-new-release)
+- [Go back to an older release](#go-back-to-an-older-release)
+- [Move the data to a host folder](#move-the-data-to-a-host-folder)
+- [Move to a new machine](#move-to-a-new-machine)
+
+## What you need
+
+- A Linux machine (amd64 or arm64) with Docker and Compose v2. Nothing else is installed on the host.
+- A name for the server, for example `ironbank.example.com`, and HTTPS for that name. Passkeys, the offline app, push
+  notifications and the storage of the app on each device need HTTPS. Plain HTTP works only on `localhost`.
+- For backups: a second disk, or an S3-compatible bucket.
+
+## Choose where things go
+
+All of these are settings in `.env`, next to `compose.yaml`. Each one has a default, thus you can leave out the ones
+that you do not need.
+
+| What | Setting | Default |
+| --- | --- | --- |
+| The address that people use | `IRONBANK_URL` | `http://localhost:3000` |
+| The port that the reverse proxy connects to | `PORT` | `3000` |
+| The host address that the port listens on | `IRONBANK_BIND_ADDRESS` | `127.0.0.1` |
+| The database and the keys | `IRONBANK_DATA_PATH` | the Docker volume `ironbank_data` |
+| The continuous backup copy | `IRONBANK_BACKUP_DIR` or `LITESTREAM_REPLICA_URL` | `./backups` |
+| The release to run | `IRONBANK_VERSION` | `latest` |
+| The contact for push services | `VAPID_SUBJECT` | the server's URL |
+
+Some notes:
+
+- **`IRONBANK_BIND_ADDRESS`:** keep `127.0.0.1` if the reverse proxy is on the same machine. Then nothing else can
+  connect to the app. Set an address of the machine only if the proxy is on a different machine. Do this only on a
+  network that you trust, because the app trusts the "this was HTTPS" header of the proxy. Also see
+  `IRONBANK_TRUSTED_PROXIES` in the [README](./README.md#settings).
+- **`IRONBANK_DATA_PATH`:** give an absolute path to a host folder, for example `/srv/ironbank/data`, to keep the data
+  on a disk that you choose. The app runs as user 65532, thus that user must own the folder:
+  `sudo mkdir -p /srv/ironbank/data && sudo chown 65532:65532 /srv/ironbank/data`. If you already have data in the
+  Docker volume, move it first ([Move the data to a host folder](#move-the-data-to-a-host-folder)).
+- **Backups:** put `IRONBANK_BACKUP_DIR` on a different disk from the data, or set a bucket. User 65532 must own the
+  backup folder too. The [README](./README.md#backups) has the details.
+- **`IRONBANK_VERSION`:** set a version, for example `1.2.0`, to stay on one release. With `latest`, each pull gets
+  the newest release.
+- **`VAPID_SUBJECT`:** set it if the server has no public HTTPS name, for example a `.local` name or a name that only
+  your home network knows. Use `mailto:` and an address at a real domain. If you do not, Apple's push service refuses
+  the notifications for iPhones.
+
+## First start
+
+```sh
+mkdir ironbank && cd ironbank
+curl -fsSLO https://raw.githubusercontent.com/akshaybhalotia/ironbank/main/compose.yaml
+cat > .env <<'END'
+IRONBANK_URL=https://ironbank.example.com
+IRONBANK_VERSION=1.2.0
+IRONBANK_DATA_PATH=/srv/ironbank/data
+IRONBANK_BACKUP_DIR=/mnt/other-disk/ironbank
+END
+docker compose up -d
+```
+
+- Download `compose.yaml` from the tag of the release that you run, not from `main`, if you want the two to match.
+  For example, replace `main` with `v1.2.0` in the address.
+- The first start makes the server's keys (for sessions and for push), and keeps them in the `secrets` folder of the
+  data. The backup does not include them, thus keep one copy of that folder in a safe place. If you lose the keys,
+  everyone must sign in again and turn on notifications again. They lose no data.
+- The first person who opens the app makes the first account. Open the app yourself as soon as it starts. After that,
+  `IRONBANK_ALLOW_SIGNUPS` controls who can sign up.
+
+## Put HTTPS in front
+
+Put a reverse proxy in front of the app, and point it at `127.0.0.1:3000` (or the port that you set). The
+[README](./README.md#serving-over-https) has an example for Caddy and for Tailscale. Set the limit on the request size
+of the proxy to about 210 MB, so the proxy refuses an upload that is too large.
+
+Passkeys are bound to the name in `IRONBANK_URL`. If you change the name later, each person must add their passkeys
+again.
+
+## Check that it works
+
+```sh
+docker compose ps                      # web and worker are "healthy" or "running"
+curl -fsS http://127.0.0.1:3000/api/v1/health
+docker compose logs --tail 50 web      # warnings, for example about the backup folder
+```
+
+Signed in to the app, open `/api/v1/status` in the same browser. It shows the version, the commit and the versions
+that the server ran ([README, "What's running"](./README.md#whats-running)).
+
+To check that the image is the published one, see
+[README, "Checking a release's image"](./README.md#whats-running).
+
+## Update to a new release
+
+1. Read the [CHANGELOG](./CHANGELOG.md) entry of the new release. A major version can need a step from you.
+2. For a major version, stop the app and keep a copy of the data first:
+   ```sh
+   docker compose stop
+   sudo cp -a /srv/ironbank/data /srv/ironbank/data-before-2.0.0
+   ```
+3. Set the new version in `.env` (`IRONBANK_VERSION=1.3.0`), or keep `latest`.
+4. Get the new image and start it:
+   ```sh
+   docker compose pull
+   docker compose up -d
+   ```
+5. Do the checks in [Check that it works](#check-that-it-works).
+
+The server changes the database when it starts. Each device sees that a new version is ready. It checks the version
+against the list of published releases before it moves onto it
+([README, "Checking the app's updates"](./README.md#checking-the-apps-updates)).
+
+## Go back to an older release
+
+Changes to the database go only forward. An older release can fail on a database that a newer release changed.
+
+- **If the new release did not change the database:** set the older version in `IRONBANK_VERSION`, then
+  `docker compose up -d`.
+- **If it did:** stop the app, put back the copy from step 2 of [Update](#update-to-a-new-release), set the older
+  version, and start the app. The changes that people made after the update are not in that copy.
+
+## Move the data to a host folder
+
+Do this to move from the default Docker volume to `IRONBANK_DATA_PATH`:
+
+1. Make the folder, and give it to user 65532 (see [Choose where things go](#choose-where-things-go)).
+2. Stop the app, so that the database does not change during the copy:
+   ```sh
+   docker compose stop
+   ```
+3. Copy the data. The image has no shell, thus the copy uses Python:
+   ```sh
+   docker compose run --rm --no-deps -v /srv/ironbank/data:/to web \
+     python3 -c "import shutil; shutil.copytree('/data', '/to', dirs_exist_ok=True)"
+   ```
+4. Set `IRONBANK_DATA_PATH=/srv/ironbank/data` in `.env`, then start the app: `docker compose up -d`.
+5. Do the checks in [Check that it works](#check-that-it-works). When all is correct, you can remove the old volume:
+   `docker volume rm ironbank_data`.
+
+## Move to a new machine
+
+1. On the old machine, stop the app: `docker compose stop`.
+2. Copy `compose.yaml`, `.env` and the data folder to the new machine. Keep the owner (65532) of the folder, for
+   example with `sudo rsync -a`. If the data is in the Docker volume, move it to a host folder first.
+3. On the new machine, start the app: `docker compose up -d`.
+4. Point the name in `IRONBANK_URL` at the new machine. Keep the same name, or passkeys stop working.
+
+If you have no copy of the data folder, restore from the backup instead. Start with an empty data folder, then:
+
+```sh
+docker compose run --rm --no-deps web python3 -m ironbank.serve restore
+docker compose up -d
+```
+
+The restore refuses to write over a database that is there. The restore brings back the database, but not the server's
+keys. The keys are in the `secrets` folder of the data, and the backup does not include them. Without them, people must
+sign in again and turn on notifications again. Thus, after the first start, keep one copy of the `secrets` folder in a
+safe place, apart from the backup. Put it back into the data folder before you start the app on the new machine.

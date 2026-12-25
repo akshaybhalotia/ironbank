@@ -76,7 +76,7 @@ You run it on your own server. Each workspace is encrypted on its members' devic
 
 ## Getting Started
 
-> So far you can sign up, make a household, invite people, manage your devices, and add accounts with their balances. These instructions are for trying it and for development.
+> So far you can sign up, make a household, invite people, manage your devices, and add accounts with their balances. These instructions are for trying it and for development. To run it on a server of your own, follow [DEPLOYING.md](./DEPLOYING.md).
 
 **On each device:**
 - **Passkeys** sign you in. To open your data on a new device, approve it from another of your devices, or use your recovery code.
@@ -105,7 +105,7 @@ docker compose up -d
 
 Passkeys, the offline app, push notifications and the app's on-device storage all need HTTPS, or `localhost`. Plain HTTP on a home network doesn't work, by browser design.
 
-- **The port:** `compose.yaml` publishes the app on `127.0.0.1:3000` only, so a reverse proxy on the same machine can reach it and nothing else can.
+- **The port:** `compose.yaml` publishes the app on `127.0.0.1:3000` by default, so a reverse proxy on the same machine can reach it and nothing else can. `PORT` and `IRONBANK_BIND_ADDRESS` change it.
 - **[Caddy](https://caddyserver.com/)** gets a certificate automatically with this in its Caddyfile:
   ```
   ironbank.example.com {
@@ -117,7 +117,7 @@ Passkeys, the offline app, push notifications and the app's on-device storage al
   ```
   The size limit makes the proxy refuse an oversized upload before it reaches the app. Snapshots are at most 200 MB, and the app only checks that after receiving the whole body.
 - **[Tailscale](https://tailscale.com/kb/1312/serve):** `tailscale serve --bg 3000` serves it over HTTPS on your tailnet.
-- **A proxy on another machine:** change the `ports` line in `compose.yaml` to publish on an address that machine can reach. Only do this on a network you trust: the app trusts the proxy's "this was HTTPS" header. If the app sees the proxy at an address outside `IRONBANK_TRUSTED_PROXIES`' default (Docker run without its userland proxy shows the real one), add it there, or the app sees every client as the proxy, and per-address limits apply to everyone at once.
+- **A proxy on another machine:** set `IRONBANK_BIND_ADDRESS` to an address of this machine that the proxy can reach. Only do this on a network you trust: the app trusts the proxy's "this was HTTPS" header. If the app sees the proxy at an address outside `IRONBANK_TRUSTED_PROXIES`' default (Docker run without its userland proxy shows the real one), add it there, or the app sees every client as the proxy, and per-address limits apply to everyone at once.
 
 With an `https://` address in `IRONBANK_URL`, the app marks cookies secure, sends HSTS and redirects plain HTTP. It refuses to start with an `http://` address other than `localhost`.
 
@@ -128,7 +128,9 @@ Put settings in `.env` next to `compose.yaml`. Every setting has a default, so m
 | Setting | Default | What it does |
 |---|---|---|
 | `IRONBANK_URL` | `http://localhost:3000` | The address people use. Passkeys are bound to its hostname, so changing it later means registering passkeys again. Must be `https://` unless it's `localhost` |
-| `PORT` | `3000` | The port on `127.0.0.1` that the reverse proxy connects to |
+| `PORT` | `3000` | The port that the reverse proxy connects to |
+| `IRONBANK_BIND_ADDRESS` | `127.0.0.1` | The host address that the port listens on. Keep `127.0.0.1` for a proxy on the same machine; set an address of the machine only for a proxy on another machine, on a network you trust |
+| `IRONBANK_DATA_PATH` | the Docker volume `ironbank_data` | A host folder for the database and the server's keys, for example `/srv/ironbank/data`. User 65532 must own it. To move existing data there, see [DEPLOYING.md](./DEPLOYING.md#move-the-data-to-a-host-folder) |
 | `IRONBANK_VERSION` | `latest` | The image tag to run, e.g. `0.1.0` to stay on one release |
 | `IRONBANK_ALLOW_SIGNUPS` | `false` | Whether new people can sign up after the first account. The console's `signups` command overrides it |
 | `IRONBANK_LANDING_PAGE` | `true` | Whether the address shows a short page about ironbank to people who aren't signed in. `false` opens on sign-in |
@@ -269,7 +271,7 @@ docker compose up -d --build              # the whole stack, built from source, 
 
 ## Versioning
 
-We use [SemVer](https://semver.org/) for versioning. For the versions available, see the [tags on this repository](https://github.com/akshaybhalotia/ironbank/tags). Changes are listed in the [CHANGELOG](./CHANGELOG.md).
+We use [SemVer](https://semver.org/) for versioning. For the versions available, see the [tags on this repository](https://github.com/akshaybhalotia/ironbank/tags). Changes are listed in the [CHANGELOG](./CHANGELOG.md). [RELEASING.md](./RELEASING.md) tells maintainers how a release is made.
 
 <!-- ROADMAP -->
 
@@ -292,7 +294,7 @@ What comes after v1 is in [`todo.md`](./todo.md). See also the [open issues](htt
 
 Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
 
-Please follow [CONTRIBUTING.md](./CONTRIBUTING.md), the [testing guide](./TESTING.md), the [style guide](./STYLE.md) for comments, copy and docs, and the [code of conduct](./CODE_OF_CONDUCT.md). Report security problems privately, as described in [SECURITY.md](./SECURITY.md).
+Please follow [CONTRIBUTING.md](./CONTRIBUTING.md), the [testing guide](./TESTING.md), the [release guide](./RELEASING.md), the [style guide](./STYLE.md) for comments, copy and docs, and the [code of conduct](./CODE_OF_CONDUCT.md). Report security problems privately, as described in [SECURITY.md](./SECURITY.md).
 
 ## Support
 
