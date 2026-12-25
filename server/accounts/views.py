@@ -34,8 +34,8 @@ from workspaces.models import Membership
 from .models import Device, Pairing, ServerSettings, SigninReset, User
 
 USERNAME = re.compile(r"^[a-z0-9][a-z0-9_.-]{2,39}$")
-# The minimum values from protocol.md: Argon2id, 64 MiB and 3 passes.
-MIN_OPSLIMIT, MIN_MEMLIMIT = 3, 64 * 1024 * 1024
+# The minimum values from protocol.md: Argon2id, 256 MiB and 3 passes.
+MIN_OPSLIMIT, MIN_MEMLIMIT = 3, 256 * 1024 * 1024
 DEFAULT_KDF = {"opslimit": MIN_OPSLIMIT, "memlimit": MIN_MEMLIMIT}
 
 
@@ -100,7 +100,7 @@ def _kdf(data) -> tuple[bytes, int, int]:
         raise ApiError(
             400,
             "weak_kdf",
-            "Argon2id needs a 16-byte salt, at least 3 passes and 64 MiB.",
+            "Argon2id needs a 16-byte salt, at least 3 passes and 256 MiB.",
         )
     return salt_bytes, opslimit, memlimit
 

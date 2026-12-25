@@ -47,7 +47,7 @@ def main():
         "note": "All byte strings are hex. Labels are ASCII.",
     }
 
-    # Stretch and divide the password. The settings of the app are 64 MiB and
+    # Stretch and divide the password. The settings of the app are 256 MiB and
     # 3 passes. These values are small, because the tests must be fast.
     password, salt = "correct horse battery staple", bytes(range(16))
     ops, mem = 2, 8 * 1024 * 1024

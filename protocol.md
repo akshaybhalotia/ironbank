@@ -111,7 +111,7 @@ Only an earner's device can pass on the workspace keys (D1). So a new member wai
 ### Also agreed
 
 - **Where the protocol lives:** in this file. `SECURITY.md` stays the standard "how to report a vulnerability" file and links here.
-- **Argon2id:** 64 MiB and 3 passes, measured on phones before release, and raised per user later.
+- **Argon2id:** 256 MiB and 3 passes, measured on phones before release (raised from 64 MiB on 2026-12-25), and raised per user later.
 - **Recovery code:** 32 characters, in 8 groups of 4.
 - **Invite links:** expire after 7 days and work once.
 - **v1 limits:** the ones listed under [Limits we document instead of fixing](#limits-we-document-instead-of-fixing).
@@ -253,7 +253,7 @@ The server and the client must both pass both files. A change to either file is 
 
 ### The password, split in two
 
-1. **Get the salt.** The device asks the server for the user's salt and Argon2id settings. It refuses settings below the minimum (64 MiB, 3 passes, a 16-byte salt): a server that lowered them would get an `auth_key` cheap to guess from. It also refuses more than 1 GiB or 10 passes, which would hang the device (added 2026-12-14).
+1. **Get the salt.** The device asks the server for the user's salt and Argon2id settings. It refuses settings below the minimum (256 MiB, 3 passes, a 16-byte salt): a server that lowered them would get an `auth_key` cheap to guess from. It also refuses more than 1 GiB or 10 passes, which would hang the device (added 2026-12-14).
    - For a username that doesn't exist, the server answers with a made-up salt: a keyed hash of the username under a server secret.
    - Made-up answers look exactly like real ones and are the same every time, so the salt lookup doesn't reveal which usernames exist.
 2. **Stretch the password.** `stretched = Argon2id(password, salt, settings)`, 32 bytes.
@@ -262,7 +262,8 @@ The server and the client must both pass both files. A change to either file is 
    - `password_key`, with context `ib_unlck` (id 1), which never leaves the device and unlocks the UMK.
 4. **The server stores a hash of `auth_key`**, using Django's Argon2 password hasher, and checks sign-ins against it. It never sees the password or `password_key`.
 
-**Settings:** Argon2id with 64 MiB of memory and 3 passes, stored per user so they can be raised later. They'll be measured on a mid-range phone before release.
+**Settings:** Argon2id with 256 MiB of memory and 3 passes, stored per user so they can be raised later. The minimum is the same, so a server cannot ask a device for less.
+- Measured on 2026-12-25: about 0.9 s on a recent iPhone. Estimates for Android phones, from processor benchmarks, are about 2 s for mid-range phones and about 4–5 s for budget phones. 64 MiB took about 0.2 s on the same iPhone.
 - The limit is the phone: the libsodium build's memory ceiling appears to be 1 GiB.
 - A user's settings are upgraded the next time they sign in.
 
@@ -826,8 +827,8 @@ What only a device can see after decrypting (a change that didn't count, a store
 **Still to check, on real phones (step 1c-2).** Each one gets checked before the code relying on it is merged:
 
 - **Argon2id on a phone:**
-  - time 64 MiB and 3 passes in the libsodium build on a mid-range Android phone and an iPhone, aiming for about 1 s;
-  - confirm the build's memory ceiling, which appears to be 1 GiB from its code.
+  - time the settings in the libsodium build on a mid-range Android phone and an iPhone, aiming for about 1 s. Done on an iPhone. Android times are estimates from slowed-down Chromium and benchmarks. A test on a real Android phone is still to do;
+  - confirm the build's memory ceiling. Done on an iPhone: 1 GiB works, 2 GiB is refused.
 - **The app's background worker** reading the notification private key from IndexedDB on an iPhone home-screen app.
 - **Push payload size:** test across Chrome, Firefox and Safari.
 - **The private file system in real Safari,** on a Mac and an iPhone (WebKit on Linux isn't Safari).
