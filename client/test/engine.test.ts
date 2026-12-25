@@ -425,7 +425,7 @@ test(
     const link = await earner.device.engine.invite(ws, 'viewer');
     const invitee = await signedUp('invitee');
     await invitee.device.engine.requestJoin(link);
-    // At this time, the device of the earner does not know this.
+    // The device of the earner does not know about this leave yet.
     await spender.device.engine.leave(ws);
     assert.deepEqual(
       (await invitee.device.engine.waitingToJoin()).map(w => w.cancelled),
@@ -716,7 +716,8 @@ test(
 
     // The other devices of the earner: one device waits for approval,
     // and one device is signed out.
-    // Each workspace gets an entry, but the notifications show one row.
+    // For the signed-out device, each workspace gets an entry, but the
+    // notifications show one row.
     const phone = await lockedDevice(earner.username);
     await phone.engine.startPairing();
     await e.syncAll();
@@ -1851,7 +1852,7 @@ test(
       "another member's spends aren't yours"
     );
 
-    // A spend in dollars on a head in rupees: the "Not yet given" amount
+    // A spend in dollars on a head in rupees: the amount that is not yet given
     // changes in the two currencies.
     await e.addEntry(ws, 'spend', {
       account: travel,
@@ -2548,7 +2549,8 @@ test(
 
     // The EMI for December: the full amount comes off the head and off the
     // account.
-    // "Not yet given" in Books does not change (asked 2026-12-19).
+    // "Not yet given to a budget head" in Books does not change (asked
+    // 2026-12-19).
     /**
      * Get the sums in rupees on 18 December.
      *
@@ -4358,7 +4360,7 @@ test(
           change_id: wire.b64d(readers.str(x.change_id)),
         }));
     /**
-     * List the Log rows of the `create` action for a transfer.
+     * List the Log rows of the `create` action for all the transfers.
      *
      * @returns The rows.
      */

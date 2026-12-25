@@ -406,8 +406,8 @@ test('reminders: the time and a kind turned off in Settings, kept after a reload
   await time.dispatchEvent('change');
   const before = page.getByRole('switch', {name: 'The day before'});
   await expect(before).toBeChecked();
-  // Do this while the app can still save the time. This change waits until the
-  // app saves the time.
+  // At this step, the app can be busy with the save of the time. This change
+  // waits until that save is done.
   await before.uncheck();
   await expect(before).not.toBeChecked();
   await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false', {
@@ -2440,8 +2440,8 @@ test("import: a bank's file matched, the check, saved; a head given from Budget;
   await page.goto('/books');
   await page.getByRole('button', {name: 'Import', exact: true}).click();
   await expect(dialog.getByRole('heading', {name: 'Import'})).toBeVisible();
-  // The money in has the date of today. Money in from the last month leaves a
-  // leftover, and then Budget asks about the leftover first.
+  // The money in has the date of today. Money in from the last month would
+  // leave a leftover, and then Budget would ask about the leftover first.
   const today = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
   const csv = `Statement,,,\nTxn Date,Narration,Withdrawal Amt.,Deposit Amt.\n05/${mm}/${yyyy},Monthly stock-up,"3,250.00",\n06/${mm}/${yyyy},Online order,"1,299.00",\n${today},Interest credit,,412.00\n`;
   await dialog.locator('input[type=file]').setInputFiles({
@@ -3171,7 +3171,7 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
   await expect(dialog).toBeHidden();
 
   // Before you type, the list shows the recent choice. The app keeps it by its
-  // ID, not by its name (4a). Then the palette searches the Log for the text
+  // ID, never by its name (4a). Then the palette searches the Log for the text
   // that you type (3a).
   await page.keyboard.press('ControlOrMeta+k');
   await expect(dialog.getByRole('option').first()).toHaveText(

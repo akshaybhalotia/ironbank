@@ -1183,7 +1183,8 @@ export class PhonePage {
     }
   }
   /**
-   * Write a note if the viewport of the phone is not the width of the test.
+   * Write a note if the viewport of the phone and the width of the test differ
+   * by more than 40 pixels.
    *
    * The phone cannot change the size of its viewport.
    *
@@ -1225,8 +1226,8 @@ export class PhoneContext {
    * A test gets this context before it starts.
    *
    * @returns The context.
-   * @throws Error if no tab is visible, or if the app does not answer after 60
-   *   tries.
+   * @throws Error if no tab is visible, if the app does not answer in
+   *   approximately 30 seconds, or if the proxy gives an error.
    */
   static async fresh(): Promise<PhoneContext> {
     const tab = await visibleTab();
