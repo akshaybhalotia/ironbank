@@ -262,7 +262,8 @@ export class Api {
    * Read Server-Sent Events from a fetch stream. This works in workers and in
    * Node.
    *
-   * This calls `onEvent` until the signal aborts the stream.
+   * This calls `onEvent` until the signal aborts the stream, or until the
+   * server ends it.
    *
    * @param signal - The signal that stops the stream.
    * @param onEvent - The function that gets each event and its data.

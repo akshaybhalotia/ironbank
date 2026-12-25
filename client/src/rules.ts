@@ -686,7 +686,7 @@ export function applyControl(
 
   // protocol.md, "Inviting someone": these entries cancel all the open invites.
   // Each person who left or stopped being an earner, or holds a lost device or
-  // the replaced keys, can have the link of an invite.
+  // the replaced keys, possibly has the link of an invite.
   if (
     offEarner ||
     kind === 'remove' ||

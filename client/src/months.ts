@@ -639,7 +639,8 @@ export interface Month {
   target?: number;
   by?: string;
   // ask is the question that a target waits for, and need is what it needs
-  // then. again: an earlier answer is no longer correct for the month.
+  // then. again: an earlier answer no longer fits the question of the month
+  // (`FITS`).
   ask?: 'reached' | 'short';
   again?: boolean;
   need?: number;
@@ -675,8 +676,8 @@ const FITS: Record<string, string[]> = {
  * @param today - The day today.
  * @param ahead - True to give each month its money immediately.
  * @param until - The last month of a projection (step 5, part 3). The code
- *   calculates the months until it. After this month, a monthly head spends
- *   what it gets (14a).
+ *   calculates the months until it. After the month of today, a monthly head
+ *   spends what it gets (14a).
  * @returns The months.
  */
 export function headMonths(
@@ -839,9 +840,9 @@ export function headMonths(
 }
 
 // Expected income (build.md, Income) is the check of your own books, month by
-// month. It goes from the month in which it is set to the month of today. Each amount
-// is in the main currency. A head in a different currency counts the money of
-// its month at the rate that its two amounts give.
+// month. It goes from the month in which it is set to the month of today.
+// Each amount is in the main currency. A head in a different currency counts
+// the money of its month at the rate that its two amounts give.
 export interface IncomeHead {
   currency: string;
   kind: string;

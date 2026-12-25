@@ -153,7 +153,8 @@ export function totals(rows: Row[], months: number, inMain: boolean): Totals[] {
  * @param cells - The months of the head in the range.
  * @returns What the head got, what it spent, and what it holds at the end. Also
  *   how far behind its plan it went in months when it was paused, or when it
- *   waited for the answer of a target.
+ *   waited for the answer of a target. Also if it waits now. What it holds
+ *   at the end is null if no month has data.
  */
 export function longTerm(cells: Array<Cell | null>): {
   got: number;
@@ -227,7 +228,6 @@ export const BUDGET_FIGURES = ['got', 'left', 'over'];
  * @param list - The choices, as key and label.
  * @param key - The key to find.
  * @returns The key if the list has it, or the first key of the list.
- * @throws Malformed if the list has the key but it is not a string.
  */
 export const pick = (list: Array<[string, string]>, key: unknown): string =>
   list.some(([k]) => k === key) ? readers.str(key) : list[0][0];
