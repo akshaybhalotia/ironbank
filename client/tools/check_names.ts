@@ -142,7 +142,7 @@ export async function main(): Promise<number> {
   }
   api[Symbol.dispose]();
   for (const p of problems) console.log(p);
-  console.log(`Names: ${files.length} files; ${problems.length} problems.`);
+  console.log(`Names: ${files.length} files, ${problems.length} problems.`);
   return problems.length ? 1 : 0;
 }
 

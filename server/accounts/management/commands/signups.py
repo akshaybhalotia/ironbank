@@ -10,8 +10,8 @@ class Command(BaseCommand):
     """Show or change if new persons can sign up."""
 
     help = (
-        "Show or change whether new people can sign up: on, off, or default "
-        "(follow IRONBANK_ALLOW_SIGNUPS)."
+        "Show or change if new persons can sign up: on, off or default (use "
+        "IRONBANK_ALLOW_SIGNUPS)."
     )
 
     def add_arguments(self, parser):
@@ -36,9 +36,10 @@ class Command(BaseCommand):
             "IRONBANK_ALLOW_SIGNUPS"
             if (ServerSettings.objects.first() or ServerSettings()).allow_signups
             is None
-            else "set here"
+            else "this command"
         )
         self.stdout.write(
-            f"Sign-up is {'open' if ServerSettings.signups_open() else 'closed'} "
-            f"({source}; default {'on' if settings.ALLOW_SIGNUPS_DEFAULT else 'off'})."
+            f"Sign-up is {'open' if ServerSettings.signups_open() else 'closed'}. "
+            f"The setting comes from {source}. "
+            f"The default is {'on' if settings.ALLOW_SIGNUPS_DEFAULT else 'off'}."
         )

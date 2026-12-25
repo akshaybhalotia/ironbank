@@ -14,7 +14,7 @@ class Command(BaseCommand):
     """Make a sign-in reset link for a user and show it."""
 
     help = (
-        "Print a one-time link that lets a user set a new password. "
+        "Show a link that a user can use one time to set a new password. "
         "Their data stays locked until they use a device or their recovery code."
     )
 
@@ -34,7 +34,7 @@ class Command(BaseCommand):
         """
         user = User.objects.filter(username=username.lower()).first()
         if not user:
-            raise CommandError(f"No user called {username!r}.")
+            raise CommandError(f"There is no user with the username {username!r}.")
         token = secrets.token_urlsafe(32)
         SigninReset.objects.create(
             user=user,
@@ -44,4 +44,7 @@ class Command(BaseCommand):
         # The token is in the ``#fragment``. Thus, the logs of the server and
         # of a proxy do not get the token.
         self.stdout.write(f"{settings.IRONBANK_URL}/reset-signin#{token}")
-        self.stderr.write("Works once, within 24 hours. Pass it on privately.")
+        self.stderr.write(
+            "The link operates one time, in the next 24 hours. "
+            "Give it only to that user."
+        )

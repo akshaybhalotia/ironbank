@@ -156,6 +156,6 @@ class CheckDocsTests(TestCase):
             self.assertEqual(check_docs.main(["--repo", tmp, "--strict", "--list"]), 1)
         self.assertIn("server/x.py:1 a: doc comment", out.getvalue())
         self.assertIn(
-            "Python: 1 functions; 1 without a doc comment; 0 with fields missing.",
+            "Python: 1 functions, 1 without a doc comment, 0 with missing fields.",
             out.getvalue(),
         )

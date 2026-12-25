@@ -1278,8 +1278,8 @@ def main():
                 if g != w:
                     print(f"{name} #{i + 1} ({note}): expected {w}, Python says {g}")
             raise SystemExit(
-                "the rules disagree with the scenario; fix one of them before writing "
-                "vectors"
+                "the rules and the scenario do not agree. Correct one of them, then "
+                "write the vectors again."
             )
         data["scenarios"].append(
             {
