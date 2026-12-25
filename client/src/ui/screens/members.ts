@@ -108,7 +108,7 @@ export function members(app: App): TemplateResult {
       m => html`<div class="item">
       <span class="face ${m.me ? 'me' : ''}">${(m.name ?? '?').charAt(0).toUpperCase()}</span>
       <span>${m.me ? html`<span class="what">${m.name}</span><span class="tag">You</span>` : html`<a class="what" href="/members/${m.userId}">${m.name}</a>`}${m.nameIsUsername ? html`<span class="tag">Username</span>` : nothing}
-        <span class="meta">${roleLabel(roles.find(r => r.id === m.role) ?? {preset: true, name: m.roleName})}${m.nameIsUsername ? `. Hasn't picked a name in ${wsName(app.workspace)} yet` : ''}</span></span>
+        <span class="meta">${roleLabel(roles.find(r => r.id === m.role) ?? {preset: true, name: m.roleName})}${m.nameIsUsername ? `. Has no name in ${wsName(app.workspace)}` : ''}</span></span>
       ${m.me ? html`<span class="acts"><button class="link" @click=${() => nameSheet(app, m)}>Change your name</button><button class="link" @click=${() => leaveSheet(app, invites.length)}>Leave</button></span>` : html`<span></span>`}
     </div>`
     )}</div>
@@ -118,7 +118,7 @@ export function members(app: App): TemplateResult {
       <div class="list">${invites.map(
         i => html`<div class="item"><span class="face asked">?</span>
         <span><span class="what">Joins as ${roleLabel(roles.find(r => r.id === i.role) ?? {preset: true, name: i.role})}</span>
-          <span class="meta">${i.waiting ? 'Someone is waiting to be let in' : `Made by ${nameOf(i.by)}${i.madeAt ? ` on ${day(i.madeAt)}` : ''}. Works until ${day(i.expires)}`}</span></span>
+          <span class="meta">${i.waiting ? 'A person waits for approval' : `Made by ${nameOf(i.by)}${i.madeAt ? ` on ${day(i.madeAt)}` : ''}. Works until ${day(i.expires)}`}</span></span>
         <button class="link" @click=${() => cancelInvite(app, i.id)}>Cancel</button></div>`
       )}</div>`
         : nothing
@@ -158,7 +158,7 @@ export function member(app: App): TemplateResult {
   const m = (v.members ?? []).find(x => x.userId === id);
   if (!m)
     return v.members
-      ? html`<h1 class="title">Not a member</h1><p class="lede">They're no longer in ${wsName(app.workspace)}. <a class="link" href="/members">Members</a></p>`
+      ? html`<h1 class="title">Not a member</h1><p class="lede">They are no longer in ${wsName(app.workspace)}. <a class="link" href="/members">Members</a></p>`
       : html``;
   const roles = v.roles ?? [];
   /**
@@ -186,7 +186,7 @@ export function member(app: App): TemplateResult {
     ${
       isEarner(app)
         ? html`<p class="stack"><button class="link danger" @click=${() => removeSheet(app, m, (v.invites ?? []).length)}>Remove ${m.name} from ${wsName(app.workspace)}</button></p>
-      <p class="help">${wsName(app.workspace)} then gets new keys, so ${m.name} can't read anything added after.</p>`
+      <p class="help">${wsName(app.workspace)} then gets new keys, so ${m.name} cannot read the data that members add after that.</p>`
         : nothing
     }`;
 }
@@ -200,7 +200,7 @@ export function member(app: App): TemplateResult {
  */
 const invitesLine = (app: App, open: number) =>
   open
-    ? html`<p class="dim">${wsName(app.workspace)}'s ${open === 1 ? 'open invite is' : `${open} open invites are`} canceled too. If people still wait to join, invite them again.</p>`
+    ? html`<p class="dim">${wsName(app.workspace)}'s ${open === 1 ? 'open invite is' : `${open} open invites are`} canceled too. If people wait to join, invite them again.</p>`
     : nothing;
 
 /**
@@ -224,7 +224,7 @@ function removeSheet(app: App, m: Member, open: number): void {
     }, 'Type your password to remove a member.');
   app.openSheet(
     () => html`<h2 class="title small">Remove ${m.name} from ${wsName(app.workspace)}?</h2>
-    <p>${wsName(app.workspace)} gets new keys, so ${m.name} can't read anything added from now on. What ${m.name}'s devices saved before stays on them.</p>
+    <p>${wsName(app.workspace)} gets new keys, so ${m.name} cannot read the data that members add after this. What ${m.name}'s devices saved before stays on them.</p>
     ${invitesLine(app, open)}
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill danger" ?disabled=${app.busy} @click=${remove}>Remove ${m.name}</button></div>`
@@ -253,7 +253,7 @@ function leaveSheet(app: App, open: number): void {
     }, `Type your password to leave ${name}.`);
   app.openSheet(
     () => html`<h2 class="title small">Leave ${name}?</h2>
-    <p>${name} goes from all your devices, and you won't see anything added to it after. To come back, you must get a new invite.</p>
+    <p>${name} goes from all your devices, and you cannot see the data that members add after that. To join again, you must get a new invite.</p>
     ${open ? html`<p class="dim">ironbank cancels ${name}'s open invites, in case you saw the links.</p>` : nothing}
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Stay</button><button class="pill danger" ?disabled=${app.busy} @click=${leave}>Leave ${name}</button></div>`

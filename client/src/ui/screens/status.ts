@@ -1,7 +1,7 @@
 // The screens for problems.
-// - A workspace that the app cannot verify, that needs a newer app, or that is
+// - A workspace that the app cannot verify, that must have a newer app, or that is
 //   not on the server any more.
-// - The problems of the server with a workspace that still syncs.
+// - The problems of the server with a workspace that continues to sync.
 // - The changes of the user that did not count.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
@@ -39,7 +39,7 @@ const state = screenState<StatusState>(() => ({}));
  * Show the status of the current workspace.
  *
  * The screen tells if the app cannot verify the workspace. It also tells if
- * the workspace needs a newer app, or if it is not on the server any more. If
+ * the workspace must have a newer app, or if it is not on the server any more. If
  * not, the screen shows the problems of the server and the snapshots.
  *
  * @param app - The app.
@@ -103,13 +103,13 @@ export function workspaceStatus(app: App): TemplateResult {
       app.go('/');
     });
   const list = details.length
-    ? html`<p class="day">What didn't check out</p><div class="group">${details.map(d => html`<div class="kv"><span>${d}</span></div>`)}</div>`
+    ? html`<p class="day">What did not pass the check</p><div class="group">${details.map(d => html`<div class="kv"><span>${d}</span></div>`)}</div>`
     : nothing;
   const remove = html`<p class="centre stack"><button class="link danger" @click=${forget}>Remove ${name} from this device</button></p>`;
   if (w.status === 'unverifiable') {
-    return html`<div class="panel"><span class="stamp warn corner">Can't verify</span>
+    return html`<div class="panel"><span class="stamp warn corner">Cannot verify</span>
         <h1 class="title">Syncing ${name} stopped</h1>
-        <p>The server sent changes to ${name} that don't check out. What's saved on this device is as it was before.</p></div>
+        <p>The server sent changes to ${name} that are not correct. The data on this device is as it was before.</p></div>
       ${list}
       <p class="help">This can mean that a person tampered with the server, or restored it from an old backup. Tell the person who runs ${location.host}, and send them these details.</p>
       ${error(app.error)}
@@ -117,17 +117,17 @@ export function workspaceStatus(app: App): TemplateResult {
       ${remove}`;
   }
   if (w.status === 'update_app') {
-    return html`<h1 class="title">${name} needs a newer ironbank</h1>
-      <p class="lede">A change in it follows rules that this version of the app doesn't know yet. Nothing is lost: it syncs again after the app updates.</p>
+    return html`<h1 class="title">${name} must have a newer ironbank</h1>
+      <p class="lede">A change in it follows rules that this version of the app does not know. No data is lost. It syncs again after the app updates.</p>
       <button class="pill wide" @click=${() => location.reload()}>Reload to update</button>`;
   }
   if (w.status === 'gone') {
-    return html`<h1 class="title">${name} isn't on the server any more</h1>
-      <p class="lede">You're no longer a member, or the server lost it. This device keeps your copy, and you can still read it.</p>
+    return html`<h1 class="title">${name} is not on the server any more</h1>
+      <p class="lede">You are no longer a member, or the server lost it. This device keeps your copy, and you can read it.</p>
       ${error(app.error)}${remove}`;
   }
   return html`<h1 class="title">${name}</h1>
-    <p class="lede">${problems.length ? `It continues to sync. But the server kept ${problems.length === 1 ? 'a change' : 'changes'} that the rules do not allow, and all devices ignore ${problems.length === 1 ? 'it' : 'them'}.` : snapshots.length ? 'It continues to sync from the log.' : 'Everything checks out.'}</p>
+    <p class="lede">${problems.length ? `It continues to sync. But the server kept ${problems.length === 1 ? 'a change' : 'changes'} that the rules do not allow, and all devices ignore ${problems.length === 1 ? 'it' : 'them'}.` : snapshots.length ? 'It continues to sync from the log.' : 'All the checks are correct.'}</p>
     ${list}
     ${
       problems.length
@@ -172,7 +172,7 @@ export function changes(app: App): TemplateResult {
     });
   if (v.items && !items.length)
     return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Nothing to review</h1><p>Every change you made counted.</p><a class="pill quiet" href="/">Back</a></div>`;
-  return html`<h1 class="title">Changes that didn't count</h1>
+  return html`<h1 class="title">Changes that did not count</h1>
     <p class="lede">When these got to the others, the rules did not allow them any more.</p>
     <div class="list stack">${items.map(
       a => html`<div class="item"><span class="face">${(names.get(a.workspace_id) ?? '?').charAt(0)}</span>

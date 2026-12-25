@@ -37,7 +37,7 @@ export function devices(app: App): TemplateResult {
   loadOnce(v, app, () => void load(app));
   const list = v.devices ?? [];
   return html`<div class="head-row">
-      <div><h1 class="title">Signed-in devices</h1><p class="lede">Everywhere you're signed in as ${app.me?.username}</p></div>
+      <div><h1 class="title">Signed-in devices</h1><p class="lede">All the devices where you are signed in as ${app.me?.username}</p></div>
       <button class="pill" @click=${() => approveByCode(app)}>Approve a new device</button>
     </div>
     <div class="list stack">${list.map(d => row(app, d))}</div>
@@ -72,7 +72,7 @@ function row(app: App, d: Device): TemplateResult {
     d.unfinished === 'lost'
       ? html`<span class="meta error-text">Reported lost. Not finished yet</span>`
       : d.unfinished
-        ? html`<span class="meta error-text">Signing out didn't finish</span>`
+        ? html`<span class="meta error-text">The sign-out did not finish</span>`
         : d.unlisted
           ? html`<span class="meta error-text">In your workspaces' records, but the server did not list it. If it is not yours, report it lost</span>`
           : d.this_device
@@ -139,8 +139,8 @@ function reportLost(app: App, d: Device): void {
       }, 'Type your password to report a device lost.');
     };
     return html`<h2 class="title small">Report ${d.name} lost?</h2>
-      <p>It's signed out at once. ironbank replaces your keys, and each workspace that you're in gets new keys, so it can't read anything added from now on.</p>
-      <p class="dim">What it saved before stays on it. Your other devices will ask you to unlock them again, and you'll get a new recovery code.</p>
+      <p>ironbank signs it out immediately. ironbank also replaces your keys, and each of your workspaces gets new keys. Thus, the device cannot read the data that members add after this.</p>
+      <p class="dim">What it saved before stays on it. Your other devices will ask you to unlock them again, and you will get a new recovery code.</p>
       <form @submit=${submit} novalidate>
         <div class="group"><label class="field"><span>Your password, to lock your new keys</span><input name="password" type="password" autocomplete="current-password" required autofocus></label></div>
         ${error(app.error)}
@@ -257,5 +257,5 @@ export function approveScanned(app: App): TemplateResult {
     <p class="dim">Approve only a device that you hold or can see. If you did not sign in on a new device immediately before this, do not approve it. Then change your password.</p>
     ${error(app.error)}
     <button class="pill wide" ?disabled=${!v.name || app.busy} @click=${approve}>Approve</button>
-    <a class="pill quiet wide" href="/">Don't approve</a>`;
+    <a class="pill quiet wide" href="/">Do not approve</a>`;
 }

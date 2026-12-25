@@ -104,10 +104,10 @@ const ROUTES: Array<[RegExp, Screen]> = [
   ],
   [
     /^\/waiting\/[0-9a-f]{32}$/,
-    {title: 'Waiting to be let in', render: waitingScreen},
+    {title: 'Waiting for approval', render: waitingScreen},
   ],
   [/^\/workspace$/, {title: 'Workspace', render: workspaceStatus}],
-  [/^\/changes$/, {title: "Changes that didn't count", render: changes}],
+  [/^\/changes$/, {title: 'Changes that did not count', render: changes}],
 ];
 
 /**
@@ -326,7 +326,7 @@ export function workspacesSheet(app: App): TemplateResult {
       )}
       ${app.joining.map(
         j => html`<button class="ws asked" @click=${() => open(j)}><span class="avatar">?</span><span><span class="what">A household</span>
-        <span class="meta">${j.cancelled ? 'Invite canceled' : 'Asked to join. Waiting to be let in'}</span></span><span></span></button>`
+        <span class="meta">${j.cancelled ? 'Invite canceled' : 'Asked to join. Waiting for approval'}</span></span><span></span></button>`
       )}
     </div>
     <div class="actions"><button class="pill quiet wide" @click=${() => newHousehold(app)}><ib-icon name="plus"></ib-icon>New household</button></div>`;
@@ -453,7 +453,7 @@ function notices(app: App): TemplateResult | typeof nothing {
     );
   if (w?.serverProblems)
     out.push(
-      html`<div class="notice"><i></i><p>The server stored ${w.serverProblems === 1 ? 'a change' : `${w.serverProblems} changes`} to ${wsName(w)} that ${w.serverProblems === 1 ? "doesn't" : "don't"} check out.</p><a class="link" href="/workspace">Details</a></div>`
+      html`<div class="notice"><i></i><p>The server stored ${w.serverProblems === 1 ? 'a change' : `${w.serverProblems} changes`} to ${wsName(w)} that ${w.serverProblems === 1 ? 'is' : 'are'} not correct.</p><a class="link" href="/workspace">Details</a></div>`
     );
   if (app.attention)
     out.push(
@@ -461,7 +461,7 @@ function notices(app: App): TemplateResult | typeof nothing {
     );
   if (w?.status === 'update_app')
     out.push(
-      html`<div class="notice info"><i></i><p>${wsName(w)} needs a newer version of ironbank to continue to sync.</p><button class="link" @click=${() => location.reload()}>Reload</button></div>`
+      html`<div class="notice info"><i></i><p>${wsName(w)} must have a newer version of ironbank to continue to sync.</p><button class="link" @click=${() => location.reload()}>Reload</button></div>`
     );
   return out.length ? html`${out.slice(0, 2)}` : nothing;
 }

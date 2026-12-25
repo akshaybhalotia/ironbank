@@ -142,7 +142,7 @@ test('workspaces and devices', () => {
 test('problems and refused changes in words', () => {
   assert.equal(
     w.problemLine(214, 'bad_signature'),
-    'Change 214 was altered after it was signed.'
+    'Change 214 was changed after it was signed.'
   );
   assert.equal(
     w.problemLine(3, 'something_new'),
@@ -160,7 +160,10 @@ test('problems and refused changes in words', () => {
     'A spend in Home'
   );
   assert.equal(w.changeWhy('not_allowed'), 'Your role no longer allows this');
-  assert.equal(w.changeWhy('anything_else'), "It wasn't allowed any more");
+  assert.equal(
+    w.changeWhy('anything_else'),
+    'The rules did not allow it any more'
+  );
 });
 
 test("snapshots in words: the download line, Status' details, and the earners' notification", () => {
@@ -175,7 +178,7 @@ test("snapshots in words: the download line, Status' details, and the earners' n
       maker: "Partner's Phone",
       why: "its signature doesn't match",
     }),
-    "The saved copy up to change 3,120, made by Partner's Phone, didn't check out: its signature doesn't match. This device replayed the log instead."
+    "The saved copy up to change 3,120, made by Partner's Phone, did not pass the check: its signature doesn't match. This device replayed the log instead."
   );
   assert.match(
     w.snapshotLine({kind: 'too_big', size: 214_000_000}),
@@ -187,7 +190,7 @@ test("snapshots in words: the download line, Status' details, and the earners' n
   );
   assert.deepEqual(
     [n.what, n.path, n.label],
-    ["Home's saved copy didn't check out", '/settings/backups', 'Backups']
+    ["Home's saved copy did not pass the check", '/settings/backups', 'Backups']
   );
   assert.equal(
     n.meta,
@@ -203,7 +206,7 @@ test('checking a workspace in words: progress, the notice until dismissed, and S
   const n = {seq: 3120, madeAt: NOW, maker: "Partner's phone"};
   assert.equal(
     w.differedLine('Home', {...n, mine: true}, 'laptop'),
-    `Home's saved copy of ${w.day(NOW)}, made by Partner's phone, didn't match the log. This laptop now uses a copy rebuilt from the log.`
+    `Home's saved copy of ${w.day(NOW)}, made by Partner's phone, was different from the log. This laptop now uses a copy rebuilt from the log.`
   );
   assert.match(
     w.differedLine('Home', {...n, replaced: true}, 'laptop'),
@@ -215,7 +218,7 @@ test('checking a workspace in words: progress, the notice until dismissed, and S
   );
   assert.equal(
     w.differedLine('Home', {seq: 0, mine: true}, 'laptop'),
-    "Home's copy on this laptop didn't match the log. It now uses a copy rebuilt from the log."
+    "Home's copy on this laptop was different from the log. It now uses a copy rebuilt from the log."
   );
   assert.match(
     w.snapshotLine({
@@ -224,14 +227,14 @@ test('checking a workspace in words: progress, the notice until dismissed, and S
       maker: "Partner's phone",
       at: NOW,
     }),
-    /^The saved copy up to change 3,120, made by Partner's phone, didn't match the log when this device checked it on /
+    /^The saved copy up to change 3,120, made by Partner's phone, was different from the log when this device checked it on /
   );
   assert.equal(
     w.noteRow(
       {kind: 'snapshot-bad', differed: true, maker: "Partner's phone"},
       'Home'
     ).what,
-    "Home's saved copy didn't match its log"
+    "Home's saved copy was different from its log"
   );
 });
 
@@ -289,7 +292,7 @@ test('notifications in words, and where each one opens', () => {
   );
   assert.equal(
     homeNote({kind: 'server-problem', count: 2}).what,
-    "The server stored 2 changes to Home that don't check out"
+    'The server stored 2 changes to Home that are not correct'
   );
   assert.deepEqual(
     [homeNote({kind: 'gone'}).path, homeNote({kind: 'let-in'}).path],
@@ -490,7 +493,7 @@ test("Budget rows: each kind's line, a target as its choices left it, and what r
       'Waiting for a choice',
       'Target by November 2027, stopped',
       'Target by June 2027, reached',
-      'Target by November 2027, ₹6,000.00 a month. ₹60,000.00 of ₹1,20,000.00 put in',
+      'Target by November 2027, ₹6,000.00 a month. ₹60,000.00 of ₹1,20,000.00 added',
     ]
   );
   assert.equal(

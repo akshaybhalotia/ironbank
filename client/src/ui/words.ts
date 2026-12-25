@@ -270,17 +270,17 @@ export function lastUsed(iso: string, now = Date.now()): string {
 // The server kept a change, but it must refuse such a change (rules 1-3).
 // These words tell what each check means, in plain words.
 const PROBLEMS: Record<string, string> = {
-  malformed: "isn't in a format that ironbank reads",
-  unknown_version: "uses a format that this app doesn't know",
+  malformed: 'is not in a format that ironbank reads',
+  unknown_version: 'uses a format that this app does not know',
   wrong_workspace: 'belongs to another workspace',
   device_not_current: 'came from a device that was signed out at that time',
-  bad_signature: 'was altered after it was signed',
-  not_allowed: "came from someone whose role doesn't let them make it",
-  seen_seq_ahead: 'claims to have seen changes that came after it',
+  bad_signature: 'was changed after it was signed',
+  not_allowed: 'came from a person whose role does not let them make it',
+  seen_seq_ahead: 'says that it saw changes that came after it',
   stale_epoch: 'was locked with an old key',
   device_seq_gap:
     'comes after a change from the same device, and that change is missing',
-  replayed: 'is a copy of one already applied',
+  replayed: 'is a copy of a change that ironbank applied before',
 };
 
 /**
@@ -322,7 +322,7 @@ const ENTITIES: Record<string, string> = {
   scenario: 'a what-if',
   statement: "a card's statement",
   debt: 'a debt',
-  settle: 'a settling-up',
+  settle: 'a payment for a debt',
   view: 'a saved view',
   snippet: 'a SQL snippet',
   export: 'an export',
@@ -330,47 +330,48 @@ const ENTITIES: Record<string, string> = {
 const WHY: Record<string, string> = {
   not_allowed: 'Your role no longer allows this',
   no_such_entity: 'It was deleted on another device first',
-  not_deletable: "That can't be deleted",
-  not_zero: "Its balance wasn't zero by then",
+  not_deletable: 'You cannot delete that',
+  not_zero: 'Its balance was not zero by then',
   account_closed: 'Its account was closed by then',
   no_account: 'Its account was gone by then',
   has_entries: 'That account had entries by then',
   same_account: 'Both sides were the same account',
-  not_member: "It named someone who wasn't a member",
+  not_member: 'It named a person who was not a member',
   before_start: 'It was dated before its account starts',
   member_account:
     "A member's account can only take transfers with the household's own accounts",
-  bad_tick: "It ticked an entry that wasn't on that account",
+  bad_tick: 'It ticked an entry that was not on that account',
   no_head: 'Its budget head was gone by then',
   head_used: 'That budget head was in use by then',
-  has_heads: 'That group still had budget heads by then',
+  has_heads: 'That group had budget heads by then',
   no_group: 'Its group was gone by then',
   same_head: 'Both sides were the same budget head',
-  bad_shares: "Its shares didn't match who was in the household by then",
-  already_set: 'It was already set on another device first',
-  not_restorable: "That can't be restored",
-  not_deleted: "It wasn't deleted: it was restored on another device first",
-  already_answered: 'Someone had already answered that by then',
+  bad_shares:
+    'Its shares were not correct for the members of the household by then',
+  already_set: 'Another device set it first',
+  not_restorable: 'You cannot restore that',
+  not_deleted: 'It was not deleted: another device restored it first',
+  already_answered: 'Another person answered that first',
   stale_epoch: "The household's keys changed before it synced",
-  unreadable: "ironbank couldn't read it",
+  unreadable: 'ironbank could not read it',
   // Versions 15 to 27, and the `malformed` changes (review C.3.5).
-  bad_field: "A part of it wasn't valid",
+  bad_field: 'A part of it was not correct',
   missing_field: 'A necessary part of it was missing',
   fixed_field: 'It changed a part that must not change',
-  wrong_entity_id: "ironbank couldn't read it",
-  unknown_entity_type: 'It needs a newer version of the app',
-  not_due: "It wasn't due on that day",
+  wrong_entity_id: 'ironbank could not read it',
+  unknown_entity_type: 'Only a newer version of the app can read it',
+  not_due: 'It was not due on that day',
   skipped: 'That day was skipped by then',
   no_rule: 'Its recurring entry was gone by then',
-  not_as_rule: "It didn't match its recurring entry",
+  not_as_rule: 'It was different from its recurring entry',
   settles_debt: 'That transfer settles a debt',
   same_member: 'Both sides were the same member',
   nothing_to_change: 'There was nothing to change',
   no_transfer: 'Its transfer was gone by then',
   no_ratio: 'The household had no ratio to share it by',
-  no_month_day: "The month's day wasn't set by then",
+  no_month_day: "The month's day was not set by then",
   no_import: 'Its import was gone or undone by then',
-  holds_money: 'That account still held long-term money by then',
+  holds_money: 'That account held long-term money by then',
 };
 
 // A change to the record of the workspace gets the name of the setting that
@@ -429,10 +430,11 @@ export function changeTitle(a: ChangeWords, workspace: string): string {
  * Tell why a change did not count.
  *
  * @param code - The error code.
- * @returns The cause, or "It wasn't allowed any more" if the code is not known.
+ * @returns The cause, or "The rules did not allow it any more" if the code is
+ *   not known.
  */
 export const changeWhy = (code: string): string =>
-  WHY[code] ?? "It wasn't allowed any more";
+  WHY[code] ?? 'The rules did not allow it any more';
 // The items that have their own words, for the coverage test.
 export const worded = {
   /**
@@ -521,14 +523,14 @@ export function differedLine(
     (n.madeAt ? ` of ${day(n.madeAt)}` : '') +
     (n.maker ? `, made by ${n.maker},` : '');
   if (!n.seq)
-    return `${name}'s copy on this ${device} didn't match the log. It now uses a copy rebuilt from the log.`;
+    return `${name}'s copy on this ${device} was different from the log. It now uses a copy rebuilt from the log.`;
   const did =
     n.mine && n.replaced
       ? 'now uses a copy rebuilt from the log, and uploaded it in its place'
       : n.replaced
         ? 'uploaded a new one, rebuilt from the log'
         : 'now uses a copy rebuilt from the log';
-  return `${name}'s saved copy${made} didn't match the log. This ${device} ${did}.`;
+  return `${name}'s saved copy${made} was different from the log. This ${device} ${did}.`;
 }
 /** A problem with a saved copy, in the list on the Status screen. */
 export type SnapshotProblem = {
@@ -554,11 +556,11 @@ export type SnapshotProblem = {
 export function snapshotLine(n: SnapshotProblem): string {
   if (n.kind === 'differed')
     return n.seq
-      ? `The saved copy up to change ${n.seq.toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} didn't match the log when this device checked it on ${day(n.at ?? 0)}.`
-      : `This device's copy didn't match the log when the device checked it on ${day(n.at ?? 0)}. The device then rebuilt its copy from the log.`;
+      ? `The saved copy up to change ${n.seq.toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} was different from the log when this device checked it on ${day(n.at ?? 0)}.`
+      : `This device's copy was different from the log when the device checked it on ${day(n.at ?? 0)}. The device then rebuilt its copy from the log.`;
   if (n.kind === 'too_big')
     return `This device's saved copy, ${mb(n.size ?? 0)} MB, is more than the server's limit of 200 MB, so the device did not upload it. It tries again in 7 days. Until then, new devices replay the log.`;
-  return `The saved copy up to change ${(n.seq ?? 0).toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} didn't check out: ${n.why ?? ''}. This device replayed the log instead.`;
+  return `The saved copy up to change ${(n.seq ?? 0).toLocaleString('en-GB')}${n.maker ? `, made by ${n.maker},` : ''} did not pass the check: ${n.why ?? ''}. This device replayed the log instead.`;
 }
 
 // --- notifications -------------------------------------------------------------------------------------------------
@@ -618,7 +620,7 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
       };
     case 'let-in':
       return {
-        what: `You were let in to ${household}`,
+        what: `You are now a member of ${household}`,
         meta: '',
         path: '/',
         label: 'Open',
@@ -640,7 +642,7 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
     case 'device-revoked':
       return {
         what: `${n.name ?? 'One of your devices'} was ${n.lost ? 'reported lost' : 'signed out'}`,
-        meta: "It can't sync any more",
+        meta: 'It cannot sync any more',
         path: '/settings/devices',
         label: 'Devices',
       };
@@ -653,14 +655,14 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
       };
     case 'gone':
       return {
-        what: `You're no longer a member of ${household}`,
+        what: `You are no longer a member of ${household}`,
         meta: 'You left on another device, an earner removed you, or the server lost it. This device keeps your copy',
         path: '/workspace',
         label: 'Details',
       };
     case 'didnt-count':
       return {
-        what: "A change that you made didn't count",
+        what: 'A change that you made did not count',
         meta: `In ${household}. ${changeWhy(n.code ?? '')}`,
         path: '/changes',
         label: 'Review',
@@ -736,14 +738,14 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
     // (step 7, Q4 b).
     case 'snapshot-bad':
       return {
-        what: `${household}'s saved copy ${n.differed ? "didn't match its log" : "didn't check out"}`,
+        what: `${household}'s saved copy ${n.differed ? 'was different from its log' : 'did not pass the check'}`,
         meta: `Made by ${n.maker ?? "a member's device"}${n.madeAt ? ` on ${day(n.madeAt)}` : ''}. Your devices use the log`,
         path: '/settings/backups',
         label: 'Backups',
       };
     case 'server-problem':
       return {
-        what: `The server stored ${n.count === 1 ? 'a change' : `${n.count} changes`} to ${household} that ${n.count === 1 ? "doesn't" : "don't"} check out`,
+        what: `The server stored ${n.count === 1 ? 'a change' : `${n.count} changes`} to ${household} that ${n.count === 1 ? 'is' : 'are'} not correct`,
         meta: '',
         path: '/workspace',
         label: 'Details',
@@ -1147,7 +1149,7 @@ function targetLine(h: HeadWords, saved = true): string {
     return `${by}, ${m.state}`;
   const line = `${by}, ${formatAmount(m.given ?? 0, h.currency, h.minor)} a month`;
   return saved && spentEarly(h)
-    ? `${line}. ${formatAmount(m.put ?? 0, h.currency, h.minor)} of ${formatAmount(m.target ?? readers.num(h.target, 'target'), h.currency, h.minor)} put in`
+    ? `${line}. ${formatAmount(m.put ?? 0, h.currency, h.minor)} of ${formatAmount(m.target ?? readers.num(h.target, 'target'), h.currency, h.minor)} added`
     : line;
 }
 

@@ -1984,7 +1984,7 @@ test(
         {month: '2027-01-01', choice: 'pause'},
         '2026-12-20'
       ),
-      /already answered/,
+      /answered that first/,
       'not asked yet in December'
     );
     const draft = await e.answerTarget(
@@ -2001,7 +2001,7 @@ test(
     );
     await assert.rejects(
       e.answerTarget(ws, trip, {month: '2027-01-01', choice: 'stop'}, jan),
-      /already answered/
+      /answered that first/
     );
     await assert.rejects(
       e.makeLive(ws, draft, jan),
@@ -2155,7 +2155,7 @@ test(
     device.offline = true;
     await assert.rejects(
       e.answerLeftovers(ws, [{month: '2026-12-01', account: savings}], dec),
-      /already answered/,
+      /answered that first/,
       "December hasn't ended"
     );
     await e.answerLeftovers(ws, [{month: day, account: savings}], dec);
@@ -4788,7 +4788,7 @@ test(
     const dec = '2026-12-21';
     await assert.rejects(
       e.startDraft(ws, '2026-12-01', 'Too late', dec),
-      /already started/
+      /month started\./
     );
     const hike = await e.startDraft(ws, '2027-01-01', 'Salary hike', dec);
     await e.planHead(ws, hike, groceries, {
@@ -4902,7 +4902,7 @@ test(
     );
     await assert.rejects(
       e.makeLive(ws, cheaper, '2027-01-02'),
-      /already started/,
+      /month started\./,
       "a month that's started can't change (13a)"
     );
 
@@ -5362,7 +5362,7 @@ test(
 
     await assert.rejects(
       e.setDay(ws, '2026-12', {day: 5}, dec),
-      /already started/
+      /month started\./
     );
     await e.setDay(ws, '2027-02', {rule: 'last_working'}, dec);
     const jan = await e.budget(ws, '2027-01-10');
@@ -6457,7 +6457,7 @@ test(
       const shown = a.device.engine.openAlert(readers.str(told()[0].sealed));
       assert.match(
         shown!.body,
-        /^“?Big”?'s saved copy didn't check out\. Made by .+'s device on \d+ \w+\. Your devices use the log\.$/
+        /^“?Big”?'s saved copy did not pass the check\. Made by .+'s device on \d+ \w+\. Your devices use the log\.$/
       );
       const note = (await a.device.engine.notifications()).find(
         n => n.kind === 'snapshot-bad' && n.seq === seq
@@ -6571,7 +6571,7 @@ test(
     assert.equal(told.length, 1);
     assert.match(
       a.device.engine.openAlert(readers.str(told[0].sealed))!.body,
-      /saved copy didn't match its log\. Made by .+'s device/
+      /saved copy was different from its log\. Made by .+'s device/
     );
     assert.equal(
       (await phone.engine.savedCopy(ws)).checked!.result,

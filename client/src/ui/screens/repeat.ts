@@ -163,7 +163,7 @@ export function repeatRows(
       !r.on
         ? nothing
         : opts.emi
-          ? html`<p class="help">Each EMI on its day, by the loan's schedule, until the last one. Each waits for your yes, with its amount and split worked out then.</p>`
+          ? html`<p class="help">Each EMI on its day, by the loan's schedule, until the last one. Each waits for your yes, and ironbank calculates its amount and split on that day.</p>`
           : html`<div class="field"><span>Every</span><span class="every">
         <input class="num" inputmode="numeric" aria-label="How many" .value=${r.every} @input=${(e: Event) => set('every', readers.fieldValue(e.target))}>
         <select aria-label="Unit" @change=${(e: Event) => set('unit', readers.elementOf(e.target, HTMLSelectElement).value)}>${Object.entries(
@@ -305,7 +305,7 @@ export function repeating(app: App): TemplateResult {
   const x = v.list;
   if (!x) return html`${top}${error(app.error)}`;
   if (!x.rules.length)
-    return html`${top}<p class="lede">Nothing repeats here yet.</p><p class="help">Turn on Repeats when you add a spend, income, transfer or EMI.</p>`;
+    return html`${top}<p class="lede">Nothing repeats here yet.</p><p class="help">To repeat an entry, use Repeats when you add a spend, income, transfer or EMI.</p>`;
   return html`${top}<div class="group">${x.rules.map(
     r => html`<a class="item" href=${`/repeating/${r.id}`}>
       <span><span class="what">${ruleName(r)}</span><span class="meta">${KIND_WORD[r.kind]} · ${howOften(r)}${r.ask ? ' · asks first' : ''}</span></span>
@@ -348,7 +348,7 @@ export function rulePage(app: App): TemplateResult {
   const ends = r.ends;
   const stopped = !!ends && ends <= r.today;
   const why = r.failed
-    ? `Stopped: it didn't post on ${isoDay(r.failed.due)} (${failWords(r.failed.code)}). Start it again to continue.`
+    ? `Stopped: it did not post on ${isoDay(r.failed.due)} (${failWords(r.failed.code)}). Start it again to continue.`
     : stopped && ends
       ? `Stopped from ${isoDay(ends)}.`
       : null;
@@ -367,7 +367,7 @@ export function rulePage(app: App): TemplateResult {
           r.may && d.state !== 'waiting'
             ? html`<span class="acts">${
                 d.state === 'skipped' || d.once
-                  ? html`<button class="link" @click=${() => void once(app, r, d.due, null)}>Put back</button>`
+                  ? html`<button class="link" @click=${() => void once(app, r, d.due, null)}>Restore</button>`
                   : html`${r.ask ? nothing : html`<button class="link" @click=${() => onceSheet(app, r, d)}>Change</button> `}<button class="link" @click=${() => void once(app, r, d.due, {skip: true})}>Skip</button>`
               }</span>`
             : nothing
@@ -392,7 +392,7 @@ export function rulePage(app: App): TemplateResult {
           }</div>`
         : nothing
     }
-    <p class="help">Set up by ${r.by ?? 'a member'}${r.before.length ? `. It continues a rule from ${isoDay(r.before.at(-1)?.start ?? '')}` : ''}.${r.deleted ? nothing : historyLink(app, 'rule', r.id)}</p>`;
+    <p class="help">Made by ${r.by ?? 'a member'}${r.before.length ? `. It continues a rule from ${isoDay(r.before.at(-1)?.start ?? '')}` : ''}.${r.deleted ? nothing : historyLink(app, 'rule', r.id)}</p>`;
 }
 
 /**
@@ -407,12 +407,12 @@ const failWords = (code: string): string =>
       account_closed: 'its account is closed',
       no_account: 'its account is gone',
       no_head: 'its budget head is gone',
-      member_account: "it can't use that member's account any more",
-      not_allowed: "the person who made it can't add these any more",
+      member_account: "it cannot use that member's account any more",
+      not_allowed: 'the person who made it cannot add these any more',
       before_start: 'its account starts later',
       not_due: "its loan's schedule changed",
     } as Record<string, string>
-  )[code] ?? "it wasn't valid then";
+  )[code] ?? 'it was not correct then';
 
 /**
  * Read the rule's page again, after a change to it.
@@ -596,7 +596,7 @@ function changeSheet(app: App, r: RulePage, again: boolean): void {
       <label class="field"><span>${again ? 'From' : 'First new date'}</span><input type="date" .value=${v.from} @input=${set('from')}></label>
       <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')}></label>
       ${r.kind === 'emi' ? nothing : repeatRows(app, rep, v.from)}</div>
-      <p class="help">${again ? 'It carries on from this rule, so their history reads as one.' : 'Dates before it, and entries already in the Log, stay as they are.'}</p>${error(app.error)}
+      <p class="help">${again ? 'It carries on from this rule, so their history reads as one.' : 'Dates before it, and the entries in the Log, stay as they are.'}</p>${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy || !app.online}>Save</button></div></form>`
   );
 }
@@ -621,7 +621,7 @@ function stopSheet(app: App, r: RulePage): void {
     });
   app.openSheet(
     () => html`<h2 class="title small">Stop repeating?</h2>
-    <p>Nothing more posts from today. Entries already in the Log stay. You can start it again later.</p>${error(app.error)}
+    <p>Nothing more posts from today. The entries in the Log stay. You can start it again later.</p>${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill danger" ?disabled=${app.busy || !app.online} @click=${stop}>Stop</button></div>`
   );
 }

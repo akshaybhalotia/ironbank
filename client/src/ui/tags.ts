@@ -97,7 +97,7 @@ export function tagField(app: App, v: Tagged, used: string[]): TemplateResult {
       v.tags.length
         ? html`<div class="chips tags" aria-label="Tags">${v.tags.map(
             t => html`<span class="tagchip"><button type="button" class="link" title="Open #${t}" @click=${() => open(t)}>#${t}</button>
-      <button type="button" class="x" aria-label="Take off #${t}" @click=${() => {
+      <button type="button" class="x" aria-label="Remove #${t}" @click=${() => {
         v.tags = v.tags.filter(x => x !== t);
         app.requestUpdate();
       }}>×</button></span>`

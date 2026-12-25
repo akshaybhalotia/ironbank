@@ -191,13 +191,12 @@ function restoreWhy(e: unknown, kind: string): string {
   if (code === 'no_head')
     return `Its budget head was deleted. Restore that first, then this ${kind}.`;
   if (code === 'no_account')
-    return `Its account was deleted, so this ${kind} cannot come back.`;
+    return `Its account was deleted, so you cannot restore this ${kind}.`;
   if (code === 'not_allowed')
     return `Your role does not let you add a ${kind}, so you cannot restore one.`;
-  if (code === 'not_deleted')
-    return 'It is already back: someone restored it first.';
+  if (code === 'not_deleted') return 'Someone restored it first.';
   if (code === 'bad_field' && kind === 'budget head')
-    return "Its target's month comes before next month, when it would start again, so it cannot come back as it was.";
+    return "Its target's month is before next month, when it would start again. Thus, you cannot restore it as it was.";
   if (code === 'offline') return 'You must have a connection to restore it.';
   return code && code !== 'not_restorable'
     ? `${changeWhy(code)}.`
@@ -305,7 +304,7 @@ export function history(app: App): TemplateResult {
     <div class="group">${rows}</div>
     ${
       restorable
-        ? html`<p class="help">A restore brings back ${brings || `this ${kind}`}${dated ? `, dated ${isoDay(dated)}` : ''}, as it was when it was deleted.${type === 'head' ? ' It starts again empty, and its money starts with next month.' : ''}</p>
+        ? html`<p class="help">A restore adds ${brings || `this ${kind}`}${dated ? `, dated ${isoDay(dated)}` : ''}, as it was when it was deleted.${type === 'head' ? ' It starts again empty, and its money starts with next month.' : ''}</p>
       ${error(app.error)}
       <p><button class="pill" ?disabled=${v.busy || !app.online} @click=${restore}>Restore</button></p>
       ${app.online ? nothing : html`<p class="help">You must have a connection to restore it.</p>`}`

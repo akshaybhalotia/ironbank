@@ -270,20 +270,20 @@ export function reconcile(app: App): TemplateResult {
   return html`<a class="back" href="/books/${a.id}"><ib-icon name="back"></ib-icon>${a.name}</a>
     <h1 class="title">Reconcile</h1>
     <div class="rec-sum">
-      <label for="rec-date">${a.type === 'loan_taken' ? 'The lender says you owe, on' : a.type === 'loan_given' ? `${lentTo ? `${lentTo} owes` : "What's owed to"} you, on` : owed ? 'The bank says you owe, on' : 'The bank says, on'} <input id="rec-date" type="date" .value=${v.date} min=${rec.since} @input=${set('date')}></label>
+      <label for="rec-date">${a.type === 'loan_taken' ? 'The lender says you owe, on' : a.type === 'loan_given' ? `${lentTo ? `${lentTo} owes` : 'The amount owed to'} you, on` : owed ? 'The bank says you owe, on' : 'The bank says, on'} <input id="rec-date" type="date" .value=${v.date} min=${rec.since} @input=${set('date')}></label>
       <input class="amt amt-in" inputmode="decimal" aria-label="What the bank says" placeholder=${formatAmount(0, a.currency, a.minor)} .value=${v.bank} @input=${set('bank')}>
       <span>${since}, plus ticked</span><span class="amt">${money(rec.base + entries.filter(e => e.ticked).reduce((s, e) => s + e.moved, 0))}</span>
       <b>Apart</b><b class="amt ${diff ? 'over' : ''}">${diff === null ? '' : formatAmount(Math.abs(diff), a.currency, a.minor)}</b>
     </div>
     ${rec.changed.length ? changedPanel(app, a, rec, diff, money, signed) : nothing}
     ${corrections.map(
-      c => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && !owed ? 'in' : ''}">${signed(c.amount)}</span> on ${isoDay(c.date)}, when the cause wasn't found. If you find it, delete the correction and tick the real entry.</p>
+      c => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && !owed ? 'in' : ''}">${signed(c.amount)}</span> on ${isoDay(c.date)}, when nobody found the cause. If you find it, delete the correction and tick the real entry.</p>
       <button class="link" @click=${() => deleteCorrection(app, a, c)}>Delete the correction</button></div>`
     )}
     ${cause ? causePanel(app, cause, list, signed, () => toggle(cause.entry.id)) : nothing}
     ${upTo.length ? html`<p class="sub-h">${rec.first ? `Since it started on ${isoDay(rec.since)}` : `Since it balanced on ${isoDay(rec.since)}`}</p><div class="list">${upTo.map(e => row(e))}</div>` : nothing}
     ${after.length ? html`<p class="sub-h">After the statement</p><div class="list">${after.map(e => row(e, true))}</div>` : nothing}
-    <p class="help" role="status">${countLine(upTo.length, ticked, diff, rec, a)}${diff ? html` <button class="link" @click=${() => correctionSheet(app, a, diff, bank!, v)}>Can't find it? Record a correction</button>` : nothing}</p>
+    <p class="help" role="status">${countLine(upTo.length, ticked, diff, rec, a)}${diff ? html` <button class="link" @click=${() => correctionSheet(app, a, diff, bank!, v)}>Cannot find it? Record a correction</button>` : nothing}</p>
     ${offline(app, 'reconcile')}
     ${error(app.error)}
     ${diff === 0 ? html`<button class="pill wide" ?disabled=${app.busy || !app.online} @click=${save}>Save as balanced</button>` : nothing}`;
@@ -344,7 +344,7 @@ function changedPanel(
   const exact =
     diff !== null && diff !== 0 && inBase > 0 && rec.changedTotal === -diff;
   return html`<div class="cause"><b>Changed since it balanced</b>${changes.map(c => html`<p>${line(c)}</p>`)}
-    ${exact ? html`<p>${inBase === 1 ? "That's exactly the difference. If the bank still shows the old amount, change it back." : "Together, they're exactly the difference. If the bank still shows the old amounts, change them back."}</p>` : nothing}</div>`;
+    ${exact ? html`<p>${inBase === 1 ? 'That is exactly the difference. If the bank shows the old amount, change it back.' : 'Together, they are exactly the difference. If the bank shows the old amounts, change them back.'}</p>` : nothing}</div>`;
 }
 
 /**
@@ -404,7 +404,7 @@ function causePanel(
   const editable = e.type !== 'correction';
   const actions: Record<Cause['kind'], [string, string, () => void]> = {
     after: [
-      `${what} is dated ${isoDay(e.date)}, after the statement. It's exactly the difference. If the bank already shows it, change its date.`,
+      `${what} is dated ${isoDay(e.date)}, after the statement. It is exactly the difference. If the bank shows it, change its date.`,
       'Change its date',
       open,
     ],
@@ -419,7 +419,7 @@ function causePanel(
       toggle,
     ],
     untick: [
-      `${what} is exactly the difference. If the bank doesn't show it, untick it.`,
+      `${what} is exactly the difference. If the bank does not show it, untick it.`,
       'Untick it',
       toggle,
     ],
@@ -481,8 +481,8 @@ function correctionSheet(
       v.saved = {date: v.date, bank};
     });
   const line = owed
-    ? `${a.name} owes ${amount} ${more ? 'less' : 'more'} than ironbank counts, and the cause wasn't found. A correction ${more ? 'takes' : 'adds'} ${amount} ${more ? "off what's owed" : "to what's owed"}, dated ${isoDay(v.date)}, so the account balances.`
-    : `${a.name} has ${amount} ${more ? 'more' : 'less'} than ironbank counts, and the cause wasn't found. A correction ${more ? 'adds' : 'takes'} ${amount} ${more ? 'as money in' : 'out'}, dated ${isoDay(v.date)}, so the account balances.`;
+    ? `${a.name} owes ${amount} ${more ? 'less' : 'more'} than ironbank counts, and nobody found the cause. A correction ${more ? 'takes' : 'adds'} ${amount} ${more ? 'from the amount owed' : 'to the amount owed'}, dated ${isoDay(v.date)}, so the account balances.`
+    : `${a.name} has ${amount} ${more ? 'more' : 'less'} than ironbank counts, and nobody found the cause. A correction ${more ? 'adds' : 'takes'} ${amount} ${more ? 'as money in' : 'out'}, dated ${isoDay(v.date)}, so the account balances.`;
   app.openSheet(
     () => html`<h2 class="title small">Record a correction of ${amount}?</h2>
     <p>${line}</p>

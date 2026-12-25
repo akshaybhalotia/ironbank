@@ -248,9 +248,9 @@ test('updates: this version, checked against the published releases as the devic
         releases: [{version: 'v9.9.8', sw_sha256: '0'.repeat(64)}],
       }))
     )
-  ).toContainText("A build that isn't a published release");
+  ).toContainText('A build that is not a published release');
   await expect(versionRow(await thisVersion(() => null))).toContainText(
-    "Not checked: ironbank couldn't get the list of releases"
+    'Not checked: ironbank could not get the list of releases'
   );
 });
 

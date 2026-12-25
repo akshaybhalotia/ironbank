@@ -155,7 +155,7 @@ export function betweenMembers(
       const mine = [p.a, p.b].includes(d.me);
       const settle =
         p.amount && may(app, 'settle') && (mine || isEarner(app))
-          ? html`<button class="pill" @click=${() => void settleSheet(app, d, p)}>Settle up</button>`
+          ? html`<button class="pill" @click=${() => void settleSheet(app, d, p)}>Settle the debt</button>`
           : nothing;
       const rows: Row[] = [
         ...p.debts.map((x): Row => ({...x, type: 'debt'})),
@@ -189,7 +189,7 @@ function debtRow(app: App, d: Debts, x: Row): TemplateResult {
       : `${personName(d, x.paid_by)} settled with ${lower(personName(d, x.paid_to))}`;
   const meta =
     x.type === 'debt'
-      ? `Paid by ${lower(personName(d, x.paid_by))} for ${lower(personName(d, x.paid_for))}, ${isoDay(x.date)}${x.settled ? '' : x.left < x.amount ? `. ${money(x.left, x.currency)} still owed` : ''}`
+      ? `Paid by ${lower(personName(d, x.paid_by))} for ${lower(personName(d, x.paid_for))}, ${isoDay(x.date)}${x.settled ? '' : x.left < x.amount ? `. ${money(x.left, x.currency)} left to pay` : ''}`
       : `${x.transfer ? 'By transfer' : 'Outside ironbank'}, ${isoDay(x.date)}`;
   return html`<button class="item log-row" @click=${() => void (x.type === 'debt' ? debtSheet(app, x) : settledSheet(app, d, x))}>
     <span class="face ${x.paid_by === d.me ? 'me' : ''}">${personName(d, x.paid_by).charAt(0)}</span>
@@ -306,7 +306,9 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
         v.how === 'amounts' &&
         parts().reduce((n, p) => n + p.amount, 0) !== t
       )
-        throw new Error(`Make the parts add up to ${money(t, v.currency)}`);
+        throw new Error(
+          `The total of the parts must be ${money(t, v.currency)}`
+        );
       const note = v.note.trim();
       if (Array.from(note).length > NOTE_MAX)
         throw new Error(`Keep the note to ${NOTE_MAX} characters`);
@@ -361,7 +363,7 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
             app.requestUpdate();
           }}><span>${personName(d, m)}</span></label>`
         )}</div>
-        <div class="seg" role="radiogroup" aria-label="How it's split">${[
+        <div class="seg" role="radiogroup" aria-label="How it is split">${[
           ['even', 'Evenly'],
           ['amounts', 'By amounts'],
         ].map(
@@ -386,7 +388,7 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
             : nothing
         }
         ${owed.length ? html`<div class="split">${owed.map(p => html`<div>${owesLine(d, p.member, v.paidBy)}<span class="amt">${money(p.amount, v.currency)}</span></div>`)}</div>` : nothing}
-        ${v.for.has(v.paidBy) ? html`<p class="help">${personName(d, v.paidBy)}'s own part isn't owed to anyone.</p>` : nothing}
+        ${v.for.has(v.paidBy) ? html`<p class="help">${personName(d, v.paidBy)}'s own part is not owed to anyone.</p>` : nothing}
         <div class="group">
           <label class="field"><span>When</span><input type="date" .value=${v.date} @input=${set('date')} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')} placeholder="Concert tickets"></label>
@@ -468,7 +470,7 @@ function editDebt(app: App, d: Debts, e: DebtRec): void {
         <label class="field"><span>When</span><input type="date" .value=${v.date} @input=${set('date')} ?disabled=${!can}></label>
         <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')} ?disabled=${!can}></label>
       </div>
-      <p class="small-note">Paid by ${lower(personName(d, e.paid_by))} for ${lower(personName(d, e.paid_for))}. ${e.settled ? 'Settled.' : e.left < e.amount ? `${money(e.left, e.currency)} still owed.` : ''}${historyLink(app, 'debt', e.id)}</p>
+      <p class="small-note">Paid by ${lower(personName(d, e.paid_by))} for ${lower(personName(d, e.paid_for))}. ${e.settled ? 'Settled.' : e.left < e.amount ? `${money(e.left, e.currency)} left to pay.` : ''}${historyLink(app, 'debt', e.id)}</p>
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>${can ? 'Cancel' : 'Close'}</button>
         ${can ? html`<button class="pill" ?disabled=${app.busy || !app.online}>Save changes</button>` : nothing}</div>
@@ -477,7 +479,7 @@ function editDebt(app: App, d: Debts, e: DebtRec): void {
           ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() =>
               app.openSheet(
                 () => html`<h2 class="title small">Delete this debt?</h2>
-        <p>What's owed between ${lower(personName(d, e.paid_by))} and ${lower(personName(d, e.paid_for))} changes back. The Log keeps a row that shows who deleted it, and you can restore it from there.</p>${error(app.error)}
+        <p>The amount owed between ${lower(personName(d, e.paid_by))} and ${lower(personName(d, e.paid_for))} changes to its earlier value. The Log keeps a row that shows who deleted it, and you can restore it from there.</p>${error(app.error)}
         <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(render)}>Keep it</button>
           <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
             app.run(async () => {
@@ -620,7 +622,7 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
    */
   const render = (): TemplateResult => {
     const units = parseAmount(v.amount, p.minor) ?? 0;
-    return html`<h2 class="title small">Settle up with ${lower(personName(d, p.owes === d.me ? p.to : p.owes))}</h2>
+    return html`<h2 class="title small">Settle the debt with ${lower(personName(d, p.owes === d.me ? p.to : p.owes))}</h2>
     <form @submit=${save} novalidate>
       <label class="amount-field"><span class="cur">${currencySymbol(p.currency)}</span>
         <input class="amt-big" inputmode="decimal" aria-label="Amount" .value=${v.amount} @input=${set('amount')}></label>
@@ -637,7 +639,7 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
           app.requestUpdate();
         }}><span>${l}</span></label>`
             )}</div>`
-          : html`<p class="help">No two accounts in ${wsName(app.workspace)}'s books fit, so it's settled outside ironbank.</p>`
+          : html`<p class="help">No two accounts in ${wsName(app.workspace)}'s books fit, so it is settled outside ironbank.</p>`
       }
       <div class="group">
         ${

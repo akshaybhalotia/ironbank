@@ -63,7 +63,7 @@ export function join(app: App): TemplateResult {
   if (v.asked) return waiting(app, v.invite?.workspaceId, false);
   if (v.closed) return closed(app);
   if (v.failed)
-    return html`<h1 class="title">Can't check this invite</h1>${error(v.failed)}<a class="pill quiet wide" href="/">Back</a>`;
+    return html`<h1 class="title">Cannot check this invite</h1>${error(v.failed)}<a class="pill quiet wide" href="/">Back</a>`;
   if (!v.invite)
     return html`<h1 class="title">Join a household</h1><p class="wait" role="status"><i></i>Checking the invite</p>`;
   const i = v.invite;
@@ -82,9 +82,9 @@ export function join(app: App): TemplateResult {
   return html`<h1 class="title">Join a household</h1>
     <div class="panel">
       <p class="ok-line"><ib-icon name="tick"></ib-icon>Invite checked</p>
-      <p>You're invited to join a household as ${i.roleName === 'Custom role' ? 'a member with a role of its own' : html`a <b>${i.role}</b>`}.</p>
+      <p>This invite lets you join a household as ${i.roleName === 'Custom role' ? 'a member with a role of its own' : html`a <b>${i.role}</b>`}.</p>
       <p class="dim">${ABOUT[i.role] ?? 'Its earners chose what this role may do.'} Everyone in a household sees all of it.</p>
-      <p class="dim">You'll see its name and members when you're in.</p>
+      <p class="dim">When you are a member, you can see its name and members.</p>
     </div>
     ${error(app.error)}
     <button class="pill wide" ?disabled=${app.busy} @click=${ask}>Ask to join</button>
@@ -98,7 +98,7 @@ export function join(app: App): TemplateResult {
  * @returns The screen.
  */
 function closed(app: App): TemplateResult {
-  return html`<h1 class="title">This invite doesn't work any more</h1>
+  return html`<h1 class="title">You cannot use this invite any more</h1>
     <p>It was used or canceled, or its 7 days ended. Ask the person who sent it for a new one.</p>
     <p class="dim">ironbank cancels the invites when a person leaves a household or is removed, in case they saw the link.</p>
     <a class="pill quiet wide" href="/">Back to ${app.workspace?.name ?? 'Personal'}</a>`;
@@ -117,7 +117,7 @@ export function waitingScreen(app: App): TemplateResult {
   const j = app.joining.find(x => x.workspaceId === id);
   return j
     ? waiting(app, id, j.cancelled)
-    : html`<h1 class="title">Nothing waiting</h1><p class="lede">You're in, or you dismissed the request. <a class="link" href="/">Back</a></p>`;
+    : html`<h1 class="title">Nothing waiting</h1><p class="lede">You are a member, or you dismissed the request. <a class="link" href="/">Back</a></p>`;
 }
 
 /**
@@ -149,7 +149,7 @@ function waiting(
       <p>Nobody let you in before the household canceled the invite that you used. Ask the person who sent it for a new one.</p>
       <button class="pill quiet" @click=${dismiss}>Dismiss</button></div>`;
   }
-  return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Waiting to be let in</h1>
-    <p>You asked to join a household. ironbank lets you in the next time one of its earners opens it.</p>
-    <p>You can close this. The household shows in your workspaces when you're in.</p>${back}</div>`;
+  return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Waiting for approval</h1>
+    <p>You asked to join a household. ironbank adds you the next time that one of its earners opens it.</p>
+    <p>You can close this. When you are a member, the household shows in your workspaces.</p>${back}</div>`;
 }

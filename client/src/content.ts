@@ -1189,9 +1189,9 @@ export const ALERTED_ENTRY_TYPES = [
   'refund',
   'emi',
 ];
-// Version 15: RESTORABLE is what a `restore` can bring back after a delete
+// Version 15: RESTORABLE is what a `restore` can give again after a delete
 // (step 4, part 1).
-// Version 18: REMIND_KINDS are the reminders that each person can turn off
+// Version 18: REMIND_KINDS are the reminders that each person can stop
 // (step 4, part 4). Cards come with their dates.
 // card: version 19. export: version 25.
 export const REMIND_KINDS = ['waiting', 'day_before', 'emi', 'card', 'export'];

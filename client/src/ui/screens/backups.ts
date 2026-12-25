@@ -198,7 +198,7 @@ export function exportPage(app: App): TemplateResult {
         ? html`<div class="notice info"><i></i><p>This month's reminder: an export keeps a copy of ${name} where you choose.</p></div>
       <div class="viewbar"><button class="pill quiet" @click=${() => setRemind(app, Date.now() + 7 * 86_400_000)}>Snooze a week</button>
         <button class="pill quiet" @click=${() => snoozeSheet(app)}>Snooze until…</button>
-        <button class="pill quiet" @click=${() => setRemind(app, 'off')}>Don't remind me again</button></div>`
+        <button class="pill quiet" @click=${() => setRemind(app, 'off')}>Do not remind me again</button></div>`
         : nothing
     }
     <div class="list kinds">
@@ -238,7 +238,7 @@ function savedCopy(app: App): TemplateResult {
       app.requestUpdate();
     });
   const server = c.unknown
-    ? "Can't tell while offline"
+    ? 'Not known while offline'
     : c.latest
       ? `Up to ${dayOf(c.latest.madeAt) || `change ${c.latest.seq.toLocaleString('en-GB')}`}${c.latest.maker ? `, made by ${c.latest.maker}` : ''}`
       : 'None yet';
@@ -249,7 +249,7 @@ function savedCopy(app: App): TemplateResult {
     <div class="group">
       <div class="kv"><span>On the server</span><span>${server}</span></div>
       <div class="kv"><span>This ${deviceWord()}'s copy</span><span>${mine}</span></div>
-      ${c.mayCheck ? html`<div class="kv"><span>Last checked</span><span>${c.checked ? `${dayOf(c.checked.at)}: ${c.checked.result === 'matched' ? 'it matched the log' : "it didn't match the log"}` : 'Not yet'}</span></div>` : nothing}
+      ${c.mayCheck ? html`<div class="kv"><span>Last checked</span><span>${c.checked ? `${dayOf(c.checked.at)}: ${c.checked.result === 'matched' ? 'it was the same as the log' : 'it was different from the log'}` : 'Not yet'}</span></div>` : nothing}
     </div>
     ${
       c.checking
@@ -349,15 +349,15 @@ export function backupsPage(app: App): TemplateResult {
       s.reminded && !s.allOff
         ? html`<div class="actions left">${
             off
-              ? html`<button class="link" @click=${() => setRemind(app, null)}>Turn the reminder back on</button>`
-              : html`<button class="link" @click=${() => setRemind(app, 'off')}>Don't remind me again</button>`
+              ? html`<button class="link" @click=${() => setRemind(app, null)}>Start the reminder again</button>`
+              : html`<button class="link" @click=${() => setRemind(app, 'off')}>Do not remind me again</button>`
           }</div>`
         : nothing
     }
     <p class="help">On each month's first day, to its earners, until someone exports it. You can stop the reminders for all your workspaces in Settings, Reminders.</p>
     ${savedCopy(app)}
     <p class="day">Automated exports</p>
-    <div class="notice quiet"><i></i><p>Not yet: comes in a later version. ironbank keeps what you set here.</p></div>
+    <div class="notice quiet"><i></i><p>Not available now: a later version adds this. ironbank keeps what you set here.</p></div>
     <p class="sub-h">For ${wsName(app.workspace)}</p>
     ${auto(false, s.auto, s.mayAuto)}
     ${s.mayAuto ? nothing : html`<p class="help">Set by its earners.</p>`}

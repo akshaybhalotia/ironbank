@@ -52,7 +52,10 @@ test('variables bound as values, never pasted in; [[optional parts]] kept only w
     ['2026-01-01', "o'brien"],
     'a value is bound, quotes and all'
   );
-  assert.throws(() => prepare(sql, new Map(), vars, {}), /Fill in from/);
+  assert.throws(
+    () => prepare(sql, new Map(), vars, {}),
+    /Give a value for from/
+  );
   assert.throws(
     () => prepare(sql, new Map(), vars, {from: '1 Jan'}),
     /needs a date/

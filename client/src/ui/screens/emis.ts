@@ -5,7 +5,7 @@
 // When the user saves an EMI, the app calculates its principal and interest
 // from the amount that is left on the loan. The app stores them.
 // With "Change split", the user types the split of the lender.
-// An EMI needs a connection, as a transfer does.
+// An EMI must have a connection, as a transfer must.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -450,7 +450,7 @@ export async function emiSheet(
                 }}>Work it out again</button>`
               : "This loan has no schedule, so type the lender's split."
           }</p>`
-            : html`<p class="small-note">${line ? `${line} Worked out from what's left. ` : auto0 ? '' : 'Pick the EMI it pays. '}<button type="button" class="link" @click=${() => {
+            : html`<p class="small-note">${line ? `${line} Calculated from the remaining amount. ` : auto0 ? '' : 'Pick the EMI it pays. '}<button type="button" class="link" @click=${() => {
                 v.typed = true;
                 if (s)
                   [v.principal, v.interest] = [
@@ -504,7 +504,7 @@ export async function emiSheet(
 function stillThere(app: App, transfer: EmiEntry): void {
   app.error = '';
   app.openSheet(
-    () => html`<h2 class="title small">The transfer is still there</h2>
+    () => html`<h2 class="title small">The transfer is not deleted</h2>
     <p>ironbank saved the EMI, but it could not delete the transfer. Until you delete it, the money counts twice.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>

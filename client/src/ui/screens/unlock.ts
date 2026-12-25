@@ -77,7 +77,7 @@ function byApproval(app: App): TemplateResult {
   return html`<div class="solo">
     ${top(signedInAs(app))}
     <h1 class="title">Unlock this ${deviceWord()}</h1>
-    <p class="lede">You're signed in. To open your data here, approve this ${deviceWord()} from a device that's already unlocked.</p>
+    <p class="lede">You are signed in. To open your data here, approve this ${deviceWord()} from an unlocked device.</p>
     ${app.keysReplaced ? html`<p class="lede">Your keys were replaced from another device.</p>` : nothing}
     ${
       v.code
@@ -146,7 +146,7 @@ function recovery(app: App): TemplateResult {
   return html`<div class="solo">
     ${top(html`<a class="link top-link" href="/">Back</a>`)}
     <h1 class="title">Unlock with your recovery code</h1>
-    <p class="lede">The 32-character code you saved when you signed up.</p>
+    <p class="lede">The 32-character code that you saved when you created your account.</p>
     <form @submit=${submit} novalidate>
       <label class="code-label">Recovery code<input class="code-in long" name="code" autocomplete="off" autocapitalize="characters" spellcheck="false" required></label>
       <p class="help">Spaces, dashes and capitals do not matter.</p>

@@ -91,7 +91,7 @@ export function confirmItsYou(
         await usePasskey(await call('passkeyOptions', 'reauth'))
       )
     );
-  return html`<h2 class="title small">Confirm it's you</h2>
+  return html`<h2 class="title small">Confirm that it is you</h2>
     <p class="dim">${reason}</p>
     <form @submit=${submit} novalidate>
       <div class="group"><label class="field"><span>Password</span><span class="line"><input name="password" type=${v.show ? 'text' : 'password'} autocomplete="current-password" required autofocus>
@@ -153,7 +153,7 @@ function unsentSheet(app: App, unsent: Result<'signOut'>): TemplateResult {
       app.go('/', true);
     });
   return html`<h2 class="title small">${unsent.length === 1 ? '1 change is not synced yet' : `${unsent.length} changes are not synced yet`}</h2>
-    <p>${unsent.length === 1 ? "It's" : "They're"} only on this ${deviceWord()}, in ${where.join(' and ')}. If you sign out now, ironbank erases ${unsent.length === 1 ? 'it' : 'them'}.</p>
+    <p>${unsent.length === 1 ? 'It is' : 'They are'} only on this ${deviceWord()}, in ${where.join(' and ')}. If you sign out now, ironbank erases ${unsent.length === 1 ? 'it' : 'them'}.</p>
     <p class="dim">Go back online, and ${unsent.length === 1 ? 'it will' : 'they will'} sync on ${unsent.length === 1 ? 'its' : 'their'} own. Then sign out.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill danger" @click=${erase}>Sign out and erase ${unsent.length === 1 ? 'it' : 'them'}</button><button class="pill" @click=${() => app.closeSheet()}>Stay signed in</button></div>

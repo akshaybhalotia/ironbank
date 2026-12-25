@@ -50,7 +50,7 @@ test('a changed piece, a cut, an addition, or other details refuse to open', () 
         600,
         0
       ),
-    /cut short/
+    /stops before its end/
   );
   const extra = snap.seal(file.subarray(0, 10), key, ws, 600, 0);
   refused(

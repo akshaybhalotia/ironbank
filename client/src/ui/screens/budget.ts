@@ -310,7 +310,7 @@ export function budget(app: App): TemplateResult {
     ${b.planned.map(x => html`<div class="notice info"><i></i><p>From ${monthWord(x.name)}: ${x.reason}, ${x.changes} ${x.changes === 1 ? 'change' : 'changes'}.</p></div>`)}
     ${
       v.headless && may(app, 'spend', 'update')
-        ? html`<div class="notice info"><i></i><p>${v.headless} imported ${v.headless === 1 ? 'spend needs' : 'spends need'} a budget head.</p>
+        ? html`<div class="notice info"><i></i><p>${v.headless} imported ${v.headless === 1 ? 'spend must have' : 'spends must have'} a budget head.</p>
       <button class="link" @click=${() => void headlessSheet(app).then(() => load(app))}>Give them heads</button></div>`
         : nothing
     }
@@ -436,7 +436,7 @@ function heldIn(app: App, h: Head): TemplateResult | typeof nothing {
         ? html`<p class="help over">${rows.filter(r => r.n > 0).length > 1 ? 'Its accounts hold' : `${most?.name ?? 'Its accounts'} holds`} ${money(-x.gap, h)} more than it has saved.</p>`
         : owed.length
           ? nothing
-          : html`<p class="help">Matches what's saved.</p>`;
+          : html`<p class="help">The same as the saved amount.</p>`;
   const transfer =
     x.gap > 0
       ? () => recordTransfer(app, held, x.gap, x.from, x.into)
@@ -450,7 +450,7 @@ function heldIn(app: App, h: Head): TemplateResult | typeof nothing {
         rows.reduce((n, r) => n + Math.max(0, r.n), 0),
         h
       )}</span></div></div>
-    ${owed.map(r => html`<p class="help">${h.name} owes ${r.name} ${money(-r.n, h)}. Each month's money for ${h.name} goes back into it until it's repaid.</p>`)}
+    ${owed.map(r => html`<p class="help">${h.name} owes ${r.name} ${money(-r.n, h)}. Each month's money for ${h.name} goes into it until ${h.name} owes nothing.</p>`)}
     ${line}
     ${x.starts.map(st => html`<p class="small-note">${st.name} had ${money(st.amount, h)} for it before ironbank.${earner ? html` <button class="link" @click=${() => deleteHeldSheet(app, h, st)}>Delete</button>` : nothing}</p>`)}
     ${
@@ -516,7 +516,7 @@ function heldSheet(app: App, h: Head, holding: Holding): void {
       ${offline(app, 'do this')}${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
         <button class="pill" ?disabled=${app.busy || !app.online}>Save</button></div></form>`
-        : html`<p>Every account that can hold ${h.name}'s money already says what it had: in ${currencyName(h.currency, true)}, not a card or a loan.</p>
+        : html`<p>Every account that can hold ${h.name}'s money says what it had: in ${currencyName(h.currency, true)}, not a card or a loan.</p>
       <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>`
     }`
   );
@@ -536,7 +536,7 @@ function deleteHeldSheet(
 ): void {
   app.openSheet(
     () => html`<h2 class="title small">Delete what ${st.name} had?</h2>
-    <p>${st.name} had ${money(st.amount, h)} for ${h.name} before ironbank. If you delete it, that comes out of what it holds. You can add it again.</p>
+    <p>${st.name} had ${money(st.amount, h)} for ${h.name} before ironbank. If you delete it, ironbank removes that amount from what it holds. You can add it again.</p>
     ${offline(app, 'do this')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
@@ -591,7 +591,7 @@ const dayFirst = (
  * Give the figure of your Home head (build.md, Your Home head).
  *
  * The figure shows the money "to hand over", the money that is "more than
- * your share", or "All handed over".
+ * your share", or "All given".
  * An amount that is ahead shows in plain ink, never in red.
  * After you leave, the money that is left stays until you move or spend it.
  *
@@ -600,10 +600,10 @@ const dayFirst = (
  */
 function homeFigure(h: Head): {amt: string; word: string} {
   if (h.left) return {amt: money(h.balance, h), word: 'left'};
-  if (h.balance > 0) return {amt: money(h.balance, h), word: 'to hand over'};
+  if (h.balance > 0) return {amt: money(h.balance, h), word: 'to give'};
   if (h.balance < 0)
     return {amt: money(-h.balance, h), word: 'more than your share'};
-  return {amt: '', word: 'All handed over'};
+  return {amt: '', word: 'All given'};
 }
 /**
  * Give, in words, the part of a Home head that is yours.
@@ -706,7 +706,7 @@ const headRow = (h: Head, next: string) => {
   const x = figure(h);
   const of = `of ${money(x.of, h)}`;
   const phone = spentEarly(h)
-    ? `${money(h.month.put, h)} ${of} put in`
+    ? `${money(h.month.put, h)} ${of} added`
     : h.month?.state === 'waiting'
       ? `${of}. Waiting for a choice`
       : of;
@@ -741,7 +741,7 @@ export function headPage(app: App): TemplateResult {
   const id = app.path.split('/')[2];
   const h = b.heads.find(x => x.id === id);
   if (!h)
-    return html`<h1 class="title">Not in Budget</h1><p class="lede">This budget head isn't in ${wsName(app.workspace)} any more. <a class="link" href="/budget">Budget</a></p>`;
+    return html`<h1 class="title">Not in Budget</h1><p class="lede">This budget head is not in ${wsName(app.workspace)} any more. <a class="link" href="/budget">Budget</a></p>`;
   const v = state(app);
   if (v.entriesFor !== `${id}:${app.generation}`) {
     v.entriesFor = `${id}:${app.generation}`;
@@ -798,7 +798,7 @@ export function headPage(app: App): TemplateResult {
       !isLongTerm(h) || x.amt < 0
         ? nothing
         : spentEarly(h)
-          ? html`<p class="help">${money(h.month.put, h)} of ${money(of, h)} put in, ${there(h.month.put)}.</p>`
+          ? html`<p class="help">${money(h.month.put, h)} of ${money(of, h)} added, ${there(h.month.put)}.</p>`
           : html`<p class="help">Of ${money(of, h)}, ${there(h.balance)}.</p>`
     }${ahead}`;
   /**
@@ -870,7 +870,7 @@ export function headPage(app: App): TemplateResult {
     : nothing;
   const list = [...months.entries()].toReversed().map(([i, m]) => lines(m, i));
   if (!h.used) {
-    return html`${top}${heldIn(app, h)}${list}<p class="help">Nothing is recorded against it yet, so you can still change or delete it.</p>
+    return html`${top}${heldIn(app, h)}${list}<p class="help">It has no entries, so you can change or delete it.</p>
       ${
         earner
           ? html`<p class="foot-links"><button class="link" @click=${() => void headSheet(app, h)}>Edit budget head</button>
@@ -984,7 +984,7 @@ function homePage(app: App, h: Head, entries: HeadEntry[]): TemplateResult {
     }
     ${
       handed.length
-        ? html`<p class="sub-h">Handed over</p><div class="list">${handed.map(
+        ? html`<p class="sub-h">Handed to the household</p><div class="list">${handed.map(
             e => html`<div class="entry"><span class="ico neutral"><ib-icon name=${e.kind === 'spend' ? 'cart' : 'swap'}></ib-icon></span>
       <span><span class="what">${copyTitle({...e, moved: e.moved})}</span><span class="meta">${e.moved < 0 ? 'From' : 'Into'} ${e.accountName ?? 'an account'}, ${isoDay(readers.str(e.date, 'date'))}</span></span>
       <span class="amt ${e.moved > 0 ? 'in' : ''}">${e.moved > 0 ? '+' : ''}${money(Math.abs(e.moved), h)}</span></div>`
@@ -1136,7 +1136,7 @@ function monthDaySheet(app: App, then: () => void): void {
   const confirm = () =>
     app.openSheet(
       () => html`<h2 class="title small">Start ${whose(app)} month on the ${ordinal(v.day)}?</h2>
-    <p>Every budget head gets its money on the ${ordinal(v.day)}. An earner can change it later, from a month that hasn't started, in the Budget's More.</p>
+    <p>Every budget head gets its money on the ${ordinal(v.day)}. An earner can change it later, from a future month, in the Budget's More.</p>
     ${offline(app, 'do this')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
@@ -1151,7 +1151,7 @@ function monthDaySheet(app: App, then: () => void): void {
    * @returns The form.
    */
   const form = (): TemplateResult => html`<h2 class="title small">${title}</h2>
-    <p class="help">Usually the day the salary lands. Each budget head gets its money on that day every month.</p>
+    <p class="help">Usually, this is the day that you get your salary. Each budget head gets its money on that day every month.</p>
     <div class="chips" role="radiogroup" aria-label="Day">${[1, 5, 10, 25].map(
       d => html`<label><input type="radio" name="month-day" .checked=${!v.other && v.day === d}
       @change=${() => {
@@ -1262,11 +1262,11 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
         v.pcts[m.userId] = readers.fieldValue(e.target);
       }}><span class="dim">%</span></span></label>`
     )}</div>
-    <p class="help">Adds up to 100%. Each head can have its own when you add it.</p>
+    <p class="help">The total must be 100%. Each head can have its own ratio when you add it.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" @click=${() => {
       if (!parts(v.pcts)) {
-        app.error = 'Shares need to add up to 100%';
+        app.error = 'The total of the shares must be 100%';
         app.requestUpdate();
         return;
       }
@@ -1285,7 +1285,7 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
           `${label(members.find(m => m.userId === s.member)!)} ${pct(s.part)}`
       )
       .join(', ');
-    return html`<h2 class="title small">Save this ratio?</h2><p>${said}. Changes after this go through a draft.</p>
+    return html`<h2 class="title small">Save this ratio?</h2><p>${said}. After this, you make changes in a draft.</p>
       ${offline(app, 'do this')}${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
         <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
@@ -1328,10 +1328,10 @@ function incomeCheck(
     i.month,
   ];
   const left = m.expected - m.given;
-  return html`<div class="panel sum">${left < 0 ? html`<p class="ok-line over">Budget heads get ${money(-left, c)} more than you expect</p>` : html`<p class="ok-line">Your income adds up</p>`}
+  return html`<div class="panel sum">${left < 0 ? html`<p class="ok-line over">Budget heads get ${money(-left, c)} more than you expect</p>` : html`<p class="ok-line">Your income is sufficient</p>`}
     <div class="eq"><span>Expected income</span><span class="amt">${money(m.expected, c)}</span><span>Given to budget heads</span><span class="amt">${money(m.given, c)}</span>
       <span class="total">Leftover</span><span class="amt total ${left < 0 ? 'over' : ''}">${signed(left, c)}</span></div>
-    <p class="help">${m.days.length ? `Came in so far: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : 'Nothing has come in yet this month.'}</p></div>`;
+    <p class="help">${m.days.length ? `Income until now: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : 'No income this month until now.'}</p></div>`;
 }
 
 /**
@@ -1398,17 +1398,17 @@ function homeCheck(
           ? `You have ${money(x.toGo, c)} to go.`
           : `${who(x)} has ${money(x.toGo, c)} to go.`
         : x.me
-          ? `You're ${money(-x.toGo, c)} ahead.`
+          ? `You are ${money(-x.toGo, c)} ahead.`
           : `${who(x)} is ${money(-x.toGo, c)} ahead.`
     );
   const m = i?.month;
   const left = m ? m.expected - m.given : 0;
   return html`${
     m
-      ? html`<div class="panel sum">${left < 0 ? html`<p class="ok-line over">Budget heads get ${money(-left, c)} more than members' shares</p>` : html`<p class="ok-line">${home}'s income adds up</p>`}
+      ? html`<div class="panel sum">${left < 0 ? html`<p class="ok-line over">Budget heads get ${money(-left, c)} more than members' shares</p>` : html`<p class="ok-line">${home}'s income is sufficient</p>`}
       <div class="eq"><span>Expected from members</span><span class="amt">${money(m.expected, c)}</span><span>Given to budget heads</span><span class="amt">${money(m.given, c)}</span>
         <span class="total">Leftover</span><span class="amt total ${left < 0 ? 'over' : ''}">${signed(left, c)}</span></div>
-      <p class="help">${m.days.length ? `Came in so far: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : 'Nothing has come in yet this month.'}</p></div>`
+      <p class="help">${m.days.length ? `Income until now: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : 'No income this month until now.'}</p></div>`
       : nothing
   }
     ${
@@ -1417,7 +1417,7 @@ function homeCheck(
             x => html`<div class="kv member"><span>${who(x)}${x.left ? ` (left ${home})` : ''}
         <span class="meta">${line(x)}</span></span><span class="amt">${money(x.handed, c)}</span></div>`
           )}</div>
-      <p class="help">${said.length ? said.join(' ') : "Everyone's handed over their share."}</p>`
+      <p class="help">${said.length ? said.join(' ') : 'Everyone gave their share.'}</p>`
         : nothing
     }`;
 }
@@ -1456,7 +1456,7 @@ function expectedSheet(
   const confirm = (
     units: number
   ): TemplateResult => html`<h2 class="title small">Expect ${money(units, c)} each month?</h2>
-    <p>Your income check uses it from ${name}. Changes after this go through a draft.</p>
+    <p>Your income check uses it from ${name}. After this, you make changes in a draft.</p>
     ${offline(app, 'do this')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(form)}>Back</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
@@ -1587,7 +1587,7 @@ const KINDS: Array<[key: string, label: string]> = [
 ];
 const REFILL: Array<[key: boolean, label: string]> = [
   [true, 'What it holds'],
-  [false, "What's been put in"],
+  [false, 'What was added'],
 ];
 
 /**
@@ -1720,7 +1720,7 @@ export async function headSheet(
       }
       if (v.own) {
         const shares = parts(v.pcts);
-        if (!shares) throw new Error('Shares need to add up to 100%');
+        if (!shares) throw new Error('The total of the shares must be 100%');
         fields.shares = shares;
       }
       if (h) {
@@ -1850,14 +1850,14 @@ export async function headSheet(
               : html`<p class="help">${
                   v.refill
                     ? `If you spend from it, it saves that again, so it holds ${goal} by ${monthOf(v.by)}.`
-                    : `If you spend from it, that's fine: it stops after ${goal} goes in.`
+                    : `If you spend from it, that is not a problem. It stops when it gets ${goal}.`
                 }</p>`
           }`
             : nothing
         }
         ${
           v.kind === 'target' && month
-            ? html`<p class="help">${formatAmount(month, cur.currency, cur.minor)} a month for now, worked out again each month from what's left to save.</p>`
+            ? html`<p class="help">${formatAmount(month, cur.currency, cur.minor)} a month for now. ironbank calculates it again each month from the amount that it must save.</p>`
             : v.kind === 'yearly' || v.kind === 'years'
               ? html`<p class="help">${month ? `${formatAmount(month, cur.currency, cur.minor)} a month.` : 'Spread monthly.'}</p>`
               : nothing
@@ -1874,7 +1874,7 @@ export async function headSheet(
                 app.requestUpdate();
               }}><span class="dim">%</span></span></label>`
                 )}</div>
-            <p class="help">Just for this head. Adds up to 100%.</p>`
+            <p class="help">Only for this head. The total must be 100%.</p>`
               : html`<div class="split">${(cut => ratio.map(s => html`<div>${label(s.member)}, ${pct(s.part)}<span class="amt">${formatAmount(cut.get(s.member) ?? 0, cur.currency, cur.minor)}</span></div>`))(split(month, ratio))}</div>
             <p class="help">From ${wsName(app.workspace)}'s ratio. <button type="button" class="link" @click=${() => {
               v.own = true;
@@ -2136,11 +2136,11 @@ export async function spendSheet(
    */
   const whoseWords = (a: SpendAccount) =>
     a.mine
-      ? ['Your own account', 'yours', "you've"]
+      ? ['Your own account', 'yours', 'you']
       : [
           `${a.ownerName ?? 'A member'}'s own account`,
           `${a.ownerName ?? 'theirs'}'s`,
-          `${a.ownerName ?? 'they'} has`,
+          a.ownerName ?? 'they',
         ];
   const presetAccount = preset?.account;
   const main = readers.opt(readers.str)(app.workspace?.currency);
@@ -2368,14 +2368,14 @@ export async function spendSheet(
           ${!e && spend && !preset?.confirm && may(app, 'rule') ? repeatRows(app, rep, v.date) : nothing}
         </div>
         ${tagField(app, v, used)}
-        ${askMain(a, h) ? html`<p class="help">The ${a!.type === 'card' ? 'card' : 'account'} isn't in ${currencyName(main!, true)}, so ironbank also asks for its amount in ${currencyName(main!, true)}, for sums in it.</p>` : nothing}
+        ${askMain(a, h) ? html`<p class="help">The ${a!.type === 'card' ? 'card' : 'account'} is not in ${currencyName(main!, true)}. Thus, ironbank also asks for its amount in ${currencyName(main!, true)}, for the totals.</p>` : nothing}
         ${two ? html`<p class="help">The ${a.type === 'card' ? 'card' : 'account'} and the budget head are in different currencies, so ironbank asks for both amounts.</p>` : nothing}
         ${
           a?.member
             ? html`<p class="help">${
                 spend
                   ? `${whoseWords(a)[0]}, so this counts as ${whoseWords(a)[1]}: handed to ${wsName(app.workspace)}.`
-                  : `${whoseWords(a)[0]}, so it comes off what ${whoseWords(a)[2]} handed to ${wsName(app.workspace)}.`
+                  : `${whoseWords(a)[0]}, so ironbank subtracts it from what ${whoseWords(a)[2]} handed to ${wsName(app.workspace)}.`
               }</p>`
             : nothing
         }
@@ -2383,7 +2383,7 @@ export async function spendSheet(
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy}>${e ? 'Save changes' : `Save ${words}`}</button></div>
-        ${app.online ? nothing : html`<p class="small-note">Saved on this ${deviceWord()}. It syncs when you're back online.</p>`}
+        ${app.online ? nothing : html`<p class="small-note">Saved on this ${deviceWord()}. It syncs when you are online again.</p>`}
         ${
           e && may(app, type, 'delete')
             ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() =>
@@ -2629,7 +2629,7 @@ function moveView(app: App, m: MoveIn, h: Unit | undefined): void {
         ? html`<p class="foot-links"><button class="link danger" @click=${() =>
             app.openSheet(
               () => html`<h2 class="title small">Delete this move?</h2>
-      <p>The money goes back where it came from. The Log keeps a row that shows who deleted it.</p>${offline(app, 'delete a move')}${error(app.error)}
+      <p>ironbank moves the money to where it came from. The Log keeps a row that shows who deleted it.</p>${offline(app, 'delete a move')}${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(view)}>Keep it</button>
         <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
           app.run(async () => {
@@ -2779,7 +2779,7 @@ function ratioQuestion(
   const next = () =>
     app.run(async () => {
       const shares = parts(q.pcts ?? {});
-      if (!shares) throw new Error('Shares need to add up to 100%');
+      if (!shares) throw new Error('The total of the shares must be 100%');
       q.answers[q.step] = shares;
       if (q.step + 1 < steps.length) {
         q.step += 1;
@@ -2794,14 +2794,14 @@ function ratioQuestion(
       home.ask = null; // not offered again before the reload
     });
   return html`<div class="panel asking"><h2 class="title small">${title}</h2>
-    <p>${step.kind === 'ratio' ? `How should ${name}'s budget heads be shared from ${from}?` : `From ${from}. The ratio for ${name} is already in the fields. If ${step.name} is different, change it.`}</p>
+    <p>${step.kind === 'ratio' ? `How should ${name}'s budget heads be shared from ${from}?` : `From ${from}. The ratio for ${name} is in the fields. If ${step.name} is different, change it.`}</p>
     <div class="group">${members.map(
       id => html`<label class="field"><span>${label(id)}</span><span class="line"><input inputmode="decimal" .value=${q.pcts?.[id] ?? ''}
       @input=${(e: Event) => {
         if (q.pcts) q.pcts[id] = readers.fieldValue(e.target);
       }}><span class="dim">%</span></span></label>`
     )}</div>
-    <p class="help">${step.kind === 'ratio' ? 'Adds up to 100%. ' : ''}It goes into the draft for ${from}, to make live there. Until then, ${until(step.was)}.</p>
+    <p class="help">${step.kind === 'ratio' ? 'The total must be 100%. ' : ''}It goes into the draft for ${from}, to make live there. Until then, ${until(step.was)}.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill" ?disabled=${app.busy} @click=${next}>Add to ${from}'s draft</button></div>
     <p class="foot-links">${signedInAs(app)}</p></div>`;
@@ -3022,8 +3022,8 @@ export function question(app: App): TemplateResult | null {
   };
   const title =
     w.ask === 'short'
-      ? `${h.name} didn't reach ${target} by ${by}`
-      : `${h.name} has reached ${target}`;
+      ? `${h.name} did not get to ${target} by ${by}`
+      : `${h.name} got to ${target}`;
   return html`<div class="panel asking"><h2 class="title small">${title}</h2>
     ${w.again ? html`<p class="help">Something dated earlier changed this, so ${h.name} asks again.</p>` : nothing}
     ${
