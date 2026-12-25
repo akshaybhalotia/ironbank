@@ -29,7 +29,7 @@ def health(request):
 @api()
 def status(request):
     """Give a signed-in device the data about the server that runs (README,
-    "What's running").
+    "What the server runs").
 
     ``/api/v1/health`` stays public and gives only ``ok``.
 

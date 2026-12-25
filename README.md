@@ -33,7 +33,7 @@
   - [Settings](#settings)
   - [Server admin commands](#server-admin-commands)
   - [Backups](#backups)
-  - [What's running](#whats-running)
+  - [What the server runs](#what-the-server-runs)
   - [Checking the app's updates](#checking-the-apps-updates)
   - [Run project locally](#run-project-locally)
   - [Run tests](#run-tests)
@@ -180,7 +180,7 @@ All the data in the backup is encrypted, but not the metadata that [`protocol.md
   The restore refuses to replace a database that is there.
 - **Each person keeps their keys.** Without the keys, no person can read a backup, and you also cannot. The protection of each person is their recovery code and the exports that the app tells them to make.
 
-### What's running
+### What the server runs
 
 When you are signed in to the app, open `/api/v1/status` in the same browser. It shows:
 - **The build:** `version`, `commit` and `built` (the time of the commit). A build from a checkout shows `"dev"`.

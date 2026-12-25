@@ -12,7 +12,7 @@ For the two methods, include this information:
 - The steps that show the problem again, or a proof of concept
 - The version (release tag or commit) that you tested.
 
-## What ironbank protects, and what it can't
+## What ironbank protects, and what it cannot protect
 
 ironbank encrypts each workspace on the devices of its members. The server keeps only ciphertext, and it sends only ciphertext to the devices. [`protocol.md`](./protocol.md) gives:
 - The threat model

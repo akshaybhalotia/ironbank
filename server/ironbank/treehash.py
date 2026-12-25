@@ -5,7 +5,7 @@
   byte and the SHA-256 of the file.
 - ``sw_sha256`` is the hash of the service worker. The service worker contains
   the hash of each file. Devices use this hash to find new releases
-  (README, "What's running").
+  (README, "What the server runs").
 
 The release runs this module in the image:
 ``python3 -m ironbank.treehash /client/dist``

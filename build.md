@@ -420,8 +420,8 @@ This is a list on each device of the events where you must do something, or that
 
 | Topic | Decision |
 |---|---|
-| What's in it | A person joined a household that you are in. You were let in. The invite that you used was canceled. A new device of yours waits for approval. One of your devices was signed out or reported lost. Your role in a household changed. You were removed from a household. A change that you made did not count. The server stored a change that does not check out. When you tap a row, the device marks it as read and opens the place that it is about, with that household selected |
-| What isn't | Activity (spends, budgets and other changes) stays in the Log tab and in the history of each entry, and the list does not show it again. "Someone is waiting to join" is not a row: the push alert covers it until the first device of an earner lets the person in, and then "joined" comes |
+| What it contains | A person joined a household that you are in. You were let in. The invite that you used was canceled. A new device of yours waits for approval. One of your devices was signed out or reported lost. Your role in a household changed. You were removed from a household. A change that you made did not count. The server stored a change that does not check out. When you tap a row, the device marks it as read and opens the place that it is about, with that household selected |
+| What it does not contain | Activity (spends, budgets and other changes) stays in the Log tab and in the history of each entry, and the list does not show it again. "Someone is waiting to join" is not a row: the push alert covers it until the first device of an earner lets the person in, and then "joined" comes |
 | Where | A bell with a dot in the top bar of the phone. Notifications above Settings in the sidebar of the laptop, with the number of unread rows. Notices at the top of screens continue to be for what is true now. When the user taps a push alert, it opens the log |
 | Read and unread | For each device, with "Mark all as read" |
 | Kept | Only on each device, from its first sync, for 90 days |
@@ -1937,7 +1937,7 @@ Its checklist asked the questions on 2026-12-23. The answers were 1a, 2a, 3b, 4b
 - **Engine:** `exportData()` makes the zip (entries, accounts, budget heads, months, and `import.csv` in the template columns of Import, 3b), the JSON (each live record, and the history of accepted changes, 4b) or a database made in memory (accounts, entries, entry tags, groups, budget heads, months, members, but no keys and no history). Then it records the export. `viewExport()` gives the name of the CSV of a view. The engine also has `exportStatus()`, `setExportRemind()` and `setAutoExport()`. The reminder is a new type. It goes on the first day of each month at your time, to earners (to you, in your personal workspace). It does not go if the export is done, if it is off for that workspace, or if it is off in Settings. A snooze sends it at its time, in that month (7a, 8a). Backed up means an export in this month.
 - **Screens** (`client/src/ui/screens/backups.ts`):
   - Settings gets Export and Backups for the workspace.
-  - Export lists the three kinds, with the reminder of this month (Snooze a week, Snooze until…, Don't remind me again) while it is due.
+  - Export lists the three kinds, with the reminder of this month ("Snooze a week", "Snooze until…", "Don't remind me again") while it is due.
   - Backups has the reminder, the last export and who made it, and automated exports, of the workspace and yours, marked "Not yet".
   - Reminders in Settings gets "Export reminder".
   - The bar of each view gets Export (CSV of what it shows), which is a "…" on a phone (9b). A trend adds its picture as SVG.
@@ -2214,7 +2214,7 @@ The topic on 2026-12-24 was: is it possible to see the deployed version, and to 
 | Reproducible images | Base images pinned by digest, and a tool opens PRs for updates. `SOURCE_DATE_EPOCH` and rewritten timestamps. CI builds two times and compares. In PR 2 |
 | The app's files | A release publishes their hash, and the service worker compares each update with it. After a design note |
 
-### PR 1: what's running, and signed provenance (as built)
+### PR 1: what the server runs, and signed provenance (as built)
 
 - **The build's facts:** The release gives the version, the commit, the time of the commit, the image and the repository as build arguments. A small stage of the Dockerfile writes them to `/app/build.json`. The runtime image also has them as OCI labels, at the end, thus a new commit changes only those labels. A build from a checkout shows `"dev"`.
 - **The server** (`server/ironbank/about.py`):
@@ -2290,7 +2290,7 @@ The landing page got its approval in step 1, when the app had sign-up and almost
 - **Kept as approved:** the headline, the sample sheet, the last line about who owns the server, and the switch that removes the page.
 - **Added:**
   - "What it does": six cards, one for each task that persons come to do (plan the month, log it, share it with the household, accounts, see where it went, reminders). Each card has the icon of its screen.
-  - "Yours, and only yours": the three points from the first page, and three more (no reset that opens your data, take it all with you, check what's running).
+  - "Yours, and only yours": the three points from the first page, and three more ("No reset that opens your data", "Take it all with you", "Check what's running").
   - Two more links at the end: "Start your money diary" (only when sign-ups are open) and "I already have an account". Their names are different from the names of the links at the top, thus each name is different from all the other names.
 - **The lede** also tells about a budget that you share with the persons that you live with.
 - **Choices made:** the words, which features come first, and the groups. All the claims agree with the CHANGELOG. "Check what's running" uses the update check (#72), thus this change merges after it.

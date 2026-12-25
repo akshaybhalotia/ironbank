@@ -97,10 +97,10 @@ docker compose logs --tail 50 web      # warnings, for example about the backup 
 ```
 
 Sign in to the app. Then open `/api/v1/status` in the same browser. It shows the version, the commit and the versions
-that the server ran ([README, "What's running"](./README.md#whats-running)).
+that the server ran ([README, "What the server runs"](./README.md#what-the-server-runs)).
 
 To make sure that the image is the published image, see
-[README, "Checking a release's image"](./README.md#whats-running).
+[README, "What the server runs"](./README.md#what-the-server-runs).
 
 ## Update to a new release
 
