@@ -28,7 +28,9 @@ def current_device(request) -> Device:
     ).first()
     if not device:
         raise ApiError(
-            403, "unknown_device", "This device is not registered. Sign in again."
+            403,
+            "unknown_device",
+            "This server does not know this device. Sign in again.",
         )
     return device
 
@@ -86,7 +88,7 @@ def revoke(request, device_id):
         id=device_id, user=request.user, revoked_at__isnull=True
     ).first()
     if not device:
-        raise ApiError(404, "not_found", "No such device.")
+        raise ApiError(404, "not_found", "ironbank cannot find that device.")
     device.revoked_at = timezone.now()
     device.save(update_fields=["revoked_at"])
     # Only the first sign-out of the device sends the notification. This
@@ -181,12 +183,14 @@ def pairing(request, pairing_id):
         raise ApiError(
             404,
             "not_found",
-            "This approval has expired. Start again on the new device.",
+            "This approval is out of date. Start again on the new device.",
         )
     me = current_device(request)
     if request.method == "POST":
         if me.id == p.device_id:
-            raise ApiError(400, "same_device", "Approve from another of your devices.")
+            raise ApiError(
+                400, "same_device", "Approve this request on a different device."
+            )
         # The device gives the master key. Thus, the user must do a check of
         # the password or passkey a short time before (D6).
         require_recent_reauth(request)
@@ -195,7 +199,7 @@ def pairing(request, pairing_id):
         p.save(update_fields=["sealed_umk", "sealed_mac"])
         return {"ok": True}
     if me.id != p.device_id:
-        raise ApiError(403, "not_this_device", "Only the new device collects this.")
+        raise ApiError(403, "not_this_device", "Only the new device can get this.")
     if p.sealed_umk is None or p.sealed_mac is None:
         return {"status": "waiting"}
     out = {

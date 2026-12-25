@@ -70,7 +70,7 @@ def _device(data) -> dict:
         raise ApiError(
             400,
             "bad_field",
-            "device name must be 1 to 60 characters",
+            "the device name must have 1 to 60 characters",
             field="device.name",
         )
     return {
@@ -100,7 +100,7 @@ def _kdf(data) -> tuple[bytes, int, int]:
         raise ApiError(
             400,
             "weak_kdf",
-            "Argon2id needs a 16-byte salt, at least 3 passes and 256 MiB.",
+            "Argon2id must have a 16-byte salt, a minimum of 3 passes and 256 MiB.",
         )
     return salt_bytes, opslimit, memlimit
 
@@ -142,12 +142,13 @@ def _device_for(user: User, device: dict) -> Device:
     """
     existing = Device.objects.filter(id=device["id"]).first()
     if existing and existing.user_id != user.id:
-        raise ApiError(409, "conflict", "That device id is taken.")
+        raise ApiError(409, "conflict", "A different user has a device with that id.")
     if existing and existing.revoked_at:
         raise ApiError(
             403,
             "device_revoked",
-            "This device was signed out. Its saved copy is erased. Sign in again.",
+            "This device is signed out, and the app erases its saved copy. "
+            "Sign in again.",
         )
     return existing or Device.objects.create(user=user, **device)
 
@@ -306,7 +307,8 @@ def signup(request):
         raise ApiError(
             403,
             "signups_closed",
-            "Sign-up is closed on this server. Ask its admin to open it.",
+            "Sign-up is closed on this server. Tell the person who operates "
+            "the server to open sign-up.",
         )
     username = _username(d)
     # Find weak settings before the slow hash.
@@ -324,13 +326,14 @@ def signup(request):
             raise ApiError(
                 403,
                 "signups_closed",
-                "Sign-up is closed on this server. Ask its admin to open it.",
+                "Sign-up is closed on this server. Tell the person who operates "
+                "the server to open sign-up.",
             )
         # The view tells that a different account has the username only after
         # the slow hash.
         # The limit is 10 requests in one hour (review B.1.3).
         if User.objects.filter(username=username).exists():
-            raise ApiError(409, "username_taken", "That username is taken.")
+            raise ApiError(409, "username_taken", "A different user has that username.")
         user = User(
             id=field(d, "user_id", uuid.UUID),
             username=username,
@@ -346,7 +349,7 @@ def signup(request):
             dev = Device.objects.create(user=user, **device)
         except IntegrityError as e:
             raise ApiError(
-                409, "conflict", "That device or username is already registered."
+                409, "conflict", "A different user has that device or username."
             ) from e
         try:
             _check_personal_entries(user, dev, entries)
@@ -354,7 +357,7 @@ def signup(request):
             raise ApiError(
                 400,
                 "bad_personal_workspace",
-                "The personal workspace's entries are malformed.",
+                "The entries of the personal workspace are not correct.",
             ) from e
         try:
             # At sign-up, the user gave the password a short time before.
@@ -393,7 +396,8 @@ def _check_personal_entries(user: User, device: Device, entries):
         raise ApiError(
             400,
             "bad_personal_workspace",
-            "Expected a create entry followed by this device's entry.",
+            "The first entry must be a create entry. The next entry must be "
+            "the entry for this device.",
         )
     create, dev = wire.decode(entries[0].body), wire.decode(entries[1].body)
     if (
@@ -410,7 +414,7 @@ def _check_personal_entries(user: User, device: Device, entries):
         raise ApiError(
             400,
             "bad_personal_workspace",
-            "The create entry must be signed with this account's keys.",
+            "The keys of this account must sign the create entry.",
         )
     if (
         dev.get("type"),
@@ -424,7 +428,7 @@ def _check_personal_entries(user: User, device: Device, entries):
         bytes(device.exchange_pk),
     ):
         raise ApiError(
-            400, "bad_personal_workspace", "The device entry must describe this device."
+            400, "bad_personal_workspace", "The device entry must be for this device."
         )
 
 
@@ -505,7 +509,7 @@ def signin(request):
     if not (user and ok):
         count_attempt("signin-user", username, 3600)
         raise ApiError(
-            401, "wrong_credentials", "That username and password do not match."
+            401, "wrong_credentials", "The username or the password is not correct."
         )
     _sign_in(request, user, _device_for(user, device))
     return _account(user)
@@ -564,7 +568,7 @@ def require_recent_reauth(request):
         passkey is more than the limit.
     """
     if not recently_reauthed(request):
-        raise ApiError(403, "reauth_required", "Confirm your password first.")
+        raise ApiError(403, "reauth_required", "Type your password again first.")
 
 
 @api()
@@ -610,8 +614,8 @@ def reset_signin(request):
             raise ApiError(
                 400,
                 "bad_link",
-                "This link is out of date or was already used. "
-                "Ask the server admin for a new one.",
+                "This link is out of date, or a person used it before. "
+                "Get a new link from the person who operates the server.",
             )
         user = reset.user
         _set_password(user, d, None, hashed)

@@ -54,7 +54,7 @@ class RevokedDevice:
             if Device.revoked(user, device_id):
                 logout(request)
                 return error_response(
-                    ApiError(401, "device_revoked", "This device was signed out.")
+                    ApiError(401, "device_revoked", "This device is signed out.")
                 )
         return self.get_response(request)
 

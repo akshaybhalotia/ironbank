@@ -52,11 +52,11 @@ def b64d(text: str) -> bytes:
     :raises WireError: If the value is not text, or is not correct base64url.
     """
     if not isinstance(text, str):
-        raise WireError("expected base64url text")
+        raise WireError("the value must be base64url text")
     try:
         return base64.urlsafe_b64decode(text + "=" * (-len(text) % 4))
     except (ValueError, TypeError) as e:
-        raise WireError("bad base64url") from e
+        raise WireError("the base64url text is not correct") from e
 
 
 # --- canonical CBOR (RFC 8949 §4.2.1, core deterministic encoding) ----------
@@ -76,12 +76,12 @@ def _check_types(value, depth=0):
         a map key is not text, or the structure has too many levels.
     """
     if depth > 8:
-        raise WireError("nested too deep")
+        raise WireError("the value has too many levels")
     if isinstance(value, (bool, bytes, str)):
         return
     if isinstance(value, int):
         if not -(2**53 - 1) <= value <= 2**53 - 1:
-            raise WireError("integer out of range")
+            raise WireError("the integer is out of range")
         return
     if isinstance(value, list):
         for v in value:
@@ -93,7 +93,7 @@ def _check_types(value, depth=0):
                 raise WireError("map keys must be text")
             _check_types(v, depth + 1)
         return
-    raise WireError(f"type not allowed: {type(value).__name__}")
+    raise WireError(f"this type is not permitted: {type(value).__name__}")
 
 
 def encode(value) -> bytes:
@@ -121,12 +121,12 @@ def decode(data: bytes) -> dict:
     try:
         value = cbor2.loads(data)
     except Exception as e:  # cbor2 raises many types of errors
-        raise WireError("not CBOR") from e
+        raise WireError("the data is not CBOR") from e
     if not isinstance(value, dict):
-        raise WireError("expected a map")
+        raise WireError("the data must be a map")
     _check_types(value)
     if cbor2.dumps(value, canonical=True) != data:
-        raise WireError("not canonical CBOR")
+        raise WireError("the data is not canonical CBOR")
     return value
 
 
@@ -166,7 +166,7 @@ def kdf_derive(
         not 8 bytes.
     """
     if len(master_key) != 32 or len(context) != 8:
-        raise WireError("kdf needs a 32-byte key and an 8-byte context")
+        raise WireError("kdf must have a 32-byte key and an 8-byte context")
     salt = subkey_id.to_bytes(8, "little") + bytes(8)
     person = context + bytes(8)
     return nacl_hashlib.blake2b(
@@ -220,7 +220,7 @@ def recovery_code_bytes(code: str) -> bytes:
         .translate(str.maketrans("ILO", "110"))
     )
     if len(cleaned) != 32 or any(c not in CROCKFORD for c in cleaned):
-        raise WireError("a recovery code is 32 characters")
+        raise WireError("a recovery code has 32 characters")
     n = 0
     for c in cleaned:
         n = (n << 5) | CROCKFORD.index(c)

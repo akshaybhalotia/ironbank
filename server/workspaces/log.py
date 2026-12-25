@@ -343,7 +343,9 @@ def _store_wrapped_keys(
     :raises Rejected: If the rules do not let the user keep a key.
     """
     if wrapped_keys and requester is None:
-        raise Rejected(index, "keys need a signed-in sender", "not_allowed")
+        raise Rejected(
+            index, "the user who sends keys must be signed in", "not_allowed"
+        )
     ids = {user_id for _, user_id, _ in wrapped_keys}
     known = set(User.objects.filter(id__in=ids).values_list("id", flat=True))
     have = set(
@@ -356,7 +358,7 @@ def _store_wrapped_keys(
         if not state.is_member(user_id.bytes) or epoch > state.epoch:
             raise Rejected(
                 index,
-                "keys can only be wrapped for current members and existing epochs",
+                "each key must be for an active member and for an epoch that is there",
                 "not_a_member",
             )
         if user_id not in known:
@@ -368,12 +370,12 @@ def _store_wrapped_keys(
             # But an earner does not replace the copy that a member has...
             if not state.is_earner(requester.bytes):
                 raise Rejected(
-                    index, "only earners can hand out workspace keys", "earners_only"
+                    index,
+                    "only earners can give workspace keys to other members",
+                    "earners_only",
                 )
             if held and user_id.bytes not in joined:
-                raise Rejected(
-                    index, "that member already has this key", "duplicate_id"
-                )
+                raise Rejected(index, "that member has this key", "duplicate_id")
         if (epoch, user_id) in have:
             # ...but an earner can replace the copy of a member who went out
             # and came in again. Also, each user can replace their copy, for
@@ -404,11 +406,13 @@ def _check_rules_version(env):
     rules = env.get("rules") if isinstance(env, dict) else None
     if isinstance(rules, int) and rules < settings.MIN_RULES_VERSION:
         raise projection.Invalid(
-            "rules_too_old", "this app is too old to write here; update it"
+            "rules_too_old",
+            "this version of the app cannot write here. Reload the app to get "
+            "a newer version",
         )
     if isinstance(rules, int) and rules > settings.MAX_RULES_VERSION:
         raise projection.Invalid(
-            "rules_too_new", "this server doesn't know that rules version"
+            "rules_too_new", "this server does not know that rules version"
         )
 
 
@@ -433,7 +437,7 @@ def _check_keys_complete(
     for member in joined:
         if any((member, epoch) not in given for epoch in range(state.epoch + 1)):
             raise Rejected(
-                index, "a new member needs every epoch's key", "keys_incomplete"
+                index, "a new member must get the key of each epoch", "keys_incomplete"
             )
     if rotated and any(
         (m, state.epoch) not in given
@@ -441,7 +445,7 @@ def _check_keys_complete(
         if info.active
     ):
         raise Rejected(
-            index, "a rotation must give every member the new key", "keys_incomplete"
+            index, "a rotate entry must give each member the new key", "keys_incomplete"
         )
 
 
@@ -514,7 +518,7 @@ def append(
     with transaction.atomic():
         if create:
             if Workspace.objects.filter(id=workspace_id).exists():
-                raise Rejected(0, "workspace already exists", "duplicate_id")
+                raise Rejected(0, "there is a workspace with this id", "duplicate_id")
             workspace = Workspace.objects.create(id=workspace_id, kind=create)
             state = projection.State()
         else:
@@ -631,10 +635,10 @@ def append(
                 and (state.workspace_id != workspace_id.bytes or state.kind != create)
             ):
                 raise Rejected(
-                    0, "the create entry doesn't match the workspace", "wrong_workspace"
+                    0, "the create entry is not for this workspace", "wrong_workspace"
                 )
             if row.change_id and row.change_id in stored:
-                raise Rejected(i, "change already received", "replayed")
+                raise Rejected(i, "the server received this change before", "replayed")
             if row.change_id:
                 # The same change two times in one batch is also a replay.
                 stored.add(row.change_id)
