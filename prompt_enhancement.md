@@ -4,7 +4,7 @@ This file is the decision record for ironbank. It changes `init_prompt.md` and `
 
 The Decisions section at the end of this file is the primary record. The sections before it are the initial findings and questions, which we keep as history. If these sections say **open** or **proposed**, or if they do not agree with a decision, the Decisions section is correct. `todo.md` gives a list of all the items that we keep for a subsequent time.
 
-`protocol.md` gives the encryption and sync protocol. Some encryption and sync decisions in this file did not work as they are written (pay-from mirrors, member shares, push, and more). This file also gives the final solution for these decisions. If the two files are different, `protocol.md` is correct.
+`protocol.md` gives the encryption and sync protocol. Some encryption and sync decisions in this file did not work as they are written (pay-from mirrors, member shares, push, and more). `protocol.md` also gives the final solution for these decisions. If the two files are different, `protocol.md` is correct.
 
 `build.md` records the decisions and changes that we made during the build. If it is different from this file, `build.md` is correct.
 
@@ -71,7 +71,7 @@ Money and accounts
 
 Budgets
 - C7. Long-term (irregular) budgets: a target amount and date, with a monthly accrual (sinking fund)? A fixed monthly contribution? Or the two?
-- C8. When the allocation of a new month goes to a negative budget, does all of it repay the deficit first (story 7 tells yes)? Does a positive remainder stay for the next month, or move to the leftovers account?
+- C8. When the allocation of a new month goes to a negative budget, does all of it repay the deficit first (story 7 tells this, but not directly)? Does a positive remainder stay for the next month, or move to the leftovers account?
 - C9. Categories vs budgets: is a category a part of a budget (Groceries under Monthly Household), or an independent tag (story 8 uses the two to slice the data)?
 - C10. Can a user divide one spend across more than one budget or category?
 
@@ -87,7 +87,7 @@ Entries, roles, history
 
 Budget models (stories 8 to 9)
 - C17. A model = the full set of budgets, quotas, member splits and expected incomes, which starts to apply in a given month. Drafts are copies that you edit and compare with live. Does "made live" always apply from the start of a month?
-- C18. Does a draft show a projection (the balances over the next N months with the draft and with live)?
+- C18. Must a draft show a projection (the balances over the next N months with the draft and with live)?
 
 Views and analysis
 - C19. The multi-month wide view of story 11: the reference sheets must show it accurately. I will use the layout of the sheet as the specification for that view.
@@ -130,7 +130,7 @@ There are three workbooks: one workbook for the household, and one workbook for 
 **S1. The shared shape: one row for each budget head, one block of columns for each month.**
 - Each workbook shows budget heads as rows, in sections with blank rows between them. Heads are the only classification: there is no separate layer of categories.
 - Each month is a block of columns. Members use pairs of columns: "deposit / allocation" with a description, and "spend" with a description. The household workbook has one total for each head for each month.
-- A cell can hold some spends as a typed sum (`=a+b+c…`), with a free-text description next to it. There is no date, account or person for each transaction. Some cells use quantity × price.
+- Some spends go into one cell as a typed sum (`=a+b+c…`), with a free-text description next to it. There is no date, account or person for each transaction. Some cells use quantity × price.
 - Refunds and withdrawals are negative numbers in those sums.
 
 **S2. Two kinds of head (stories 2 and 7).**
@@ -180,11 +180,11 @@ There are three workbooks: one workbook for the household, and one workbook for 
 
 - Q1. **Budget period:** follow the pay cycle ("spent from salary of <month>") or the calendar month? Can two members have different pay dates?
 - Q2. **Household → member split:** a ratio for each head, one ratio for all heads, or equal by default?
-- Q3. **Sinking funds:** does the app record which account or fund holds the money of each long-term head? Does it make sure that the holdings add up to the long-term ledgers? For funds, monitor the contributed amount or the market value?
+- Q3. **Sinking funds:** must the app record which account or fund holds the money of each long-term head? Must it make sure that the holdings add up to the long-term ledgers? For funds, monitor the contributed amount or the market value?
 - Q4. **Periodic goals:** support "amount every N years" heads (spread across the months), together with monthly and yearly heads?
-- Q5. **Head groups:** make the sections between blank rows a real level (group → head)? Do spends also have tags to slice the data (story 8), separate from heads?
+- Q5. **Head groups:** make the sections between blank rows a real level (group → head)? Must spends also have tags to slice the data (story 8), separate from heads?
 - Q6. **Quantity × price** on a spend (medicines): is it necessary, or is the amount sufficient?
-- Q7. **Model change operations** from S6: merge heads, pause or hold, close and move the surplus to a different head, notes for each head on drafts. Is that the full set? Does a model change record its reason ("salary hike")?
+- Q7. **Model change operations** from S6: merge heads, pause or hold, close and move the surplus to a different head, notes for each head on drafts. Is that the full set? Must a model change record its reason ("salary hike")?
 - Q8. **Mid-period changes:** do model changes always start at a period boundary?
 - Q9. **Side income:** do we record income sources with tax withheld and a set-aside for pending tax?
 - Q10. **Opening balances:** at go-live, move the current ledgers and fund holdings into the app as opening balances, or start clean? Import the history of the sheets?
@@ -212,7 +212,7 @@ These decisions are final, after nine rounds of questions.
     - Pay-from entries are written one time with the key of each workspace.
     - Analytics contain only metadata.
     - When a member leaves, the workspace key is rotated.
-- Full local-first from v1: a client app with a build step, a full local copy, and the device calculates all views. This replaces the "importmap, no build step" default that came from Meal Planner. Local store: SQLite (official WebAssembly build) in the private file system of the browser. Framework: Lit / Web Components, in TypeScript.
+- Full local-first from v1: a client app with a build step, a full local copy, and the device calculates all views. This replaces the "importmap, no build step" default, which is one of the defaults carried over. Local store: SQLite (official WebAssembly build) in the private file system of the browser. Framework: Lit / Web Components, in TypeScript.
   - Sync: our own encrypted change log. The server gives a sequence number to each change of a workspace, and each device applies the changes in that sequence. The device that made a change signs it. Devices upload encrypted snapshots, thus new devices start from a snapshot and the recent changes. The log gives the field-level history.
   - Works offline: the steps that add, edit and delete spends and refunds, all read views, and budget model drafts.
   - Online only: members, roles, the step that makes a model live, and reconciliation.
@@ -226,7 +226,7 @@ These decisions are final, after nine rounds of questions.
   - When the app opens or wakes, it first looks for updates and syncs. During this time, it shows a loading state. When it is offline, it shows the saved copy immediately, with an "offline" marker.
 - Backups: continuous replication to a different disk on the home server, and an off-site copy (any S3-compatible bucket), which is built in but optional.
 - Users' own safety net:
-  - Each user gets a recovery code at sign-up, and cannot skip it. The user makes sure that the code is saved, and can see or replace it after that from a signed-in device.
+  - Each user gets a recovery code at sign-up, and cannot skip it. The user tells the app that the code is saved, and can see or replace it after that from a signed-in device.
   - A monthly "export your data" reminder goes to the earners of each workspace (thus to all users, for their personal workspace). Users can snooze it, but they cannot stop it.
   - Automated exports: the structure of the settings is in v1. The specification and the build come after that.
 - Tenancy: flat workspaces with no tenant level, and a person can be in more than one workspace. Each user gets a personal workspace automatically. It is not possible to delete it, and other persons can join it only as viewers.
@@ -249,7 +249,7 @@ These decisions are final, after nine rounds of questions.
 - Install: one `compose.yaml` with three services (see Architecture). Secrets (`DJANGO_SECRET_KEY`, `VAPID_*`) are generated into the data volume on first boot, if they are not set in `.env`. If you lose these secrets, you lose no data.
 - Settings go in `.env`. Names: `IRONBANK_*` for the app, `DJANGO_*` for Django settings, and standard tools keep their names (`WEB_CONCURRENCY`, `CELERY_WORKER_CONCURRENCY`, `REDIS_URL`, `VAPID_*`, `LITESTREAM_*`). Rails internals do not come into this app.
   - The README documents each setting, also the settings that have defaults: the default, how the setting works and how to override it. For example, Compose sets `REDIS_URL` so that it points to the queue service.
-  - No SSL variables: `IRONBANK_URL` decides. With `https://`, the app trusts the HTTPS header of the reverse proxy, marks cookies as secure, sends HSTS and redirects HTTP. With `http://localhost`, the app does none of these. With all other `http://` addresses, the app does not start, and it refers to the README.
+  - No SSL variables: `IRONBANK_URL` decides. With `https://`, the app trusts the HTTPS header of the reverse proxy, marks cookies as secure, sends HSTS and redirects HTTP. With `http://localhost`, the app does none of these. With all other `http://` addresses, the app refuses to start, and it refers to the README.
   - By default, the port is published on `127.0.0.1`, so only a proxy on the same machine can get to it. The README tells how to change this for a proxy on a different machine.
   - Concurrency: `WEB_CONCURRENCY` and `CELERY_WORKER_CONCURRENCY` have a default of 2. There is no hard maximum. The README recommends web ≤ CPU cores and worker 1–2. If one of the two is more than the number of cores, the app logs a warning at boot.
 - Images: our image builds on the hardened Python image of Docker (CI logs in to pull it, and users pull our image from GHCR with no login). The queue uses the official `valkey` image.

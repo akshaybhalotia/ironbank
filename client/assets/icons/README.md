@@ -1,6 +1,6 @@
 # Icons
 
-All the icons, other than one, come from [Lucide](https://lucide.dev), in the npm package `lucide-static`. `client/package.json` pins its version, as it does for Delius from `@fontsource/delius`. `src/ui/elements.ts` imports each icon by the name that Lucide uses, and gives it the name that the app uses (`landmark` is `bank`). The build puts each icon inline in the page. Thus, the CSS of the page sets the color and the size of the icon.
+All the icons, other than one, come from [Lucide](https://lucide.dev), in the npm package `lucide-static`. `client/package.json` pins its version. This is the same as for Delius, which comes from `@fontsource/delius`. `src/ui/elements.ts` imports each icon by the name that Lucide uses, and gives it the name that the app uses (`landmark` is `bank`). The build puts each icon inline in the page. Thus, the CSS of the page sets the color and the size of the icon.
 
 | Icons | From | License |
 |---|---|---|
