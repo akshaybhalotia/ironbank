@@ -134,7 +134,7 @@ Put settings in `.env` next to `compose.yaml`. Every setting has a default, so m
 | `IRONBANK_LANDING_PAGE` | `true` | Whether the address shows a short page about ironbank to people who aren't signed in. `false` opens on sign-in |
 | `IRONBANK_SQL_CONSOLE` | `false` | Whether earners (and custom roles given it) get the SQL console in Analytics. It runs on each device on a copy of what that person can see; the server never sees a query. `false` leaves it out: its files aren't served, and the server refuses SQL snippets. Saved queries look like any other view to the server, so it keeps them; they show nothing without the console |
 | `IRONBANK_BACKUP_DIR` | `./backups` | Host folder for the continuous backup copy. Point it at another disk (see [Backups](#backups)). Not used when `LITESTREAM_REPLICA_URL` is set |
-| `LITESTREAM_REPLICA_URL` | unset | An S3-compatible bucket, e.g. `s3://bucket/ironbank`. When set, the backup goes there instead of to the folder |
+| `LITESTREAM_REPLICA_URL` | unset | An S3-compatible bucket, e.g. `s3://bucket/ironbank`. When set, the backup goes there instead of to the folder. If an AWS region is set (for example `AWS_REGION`), Litestream uses it and does not look up the bucket's region. Thus, if the bucket is in a different region, add `?region=` and the bucket's region to the URL |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | unset | Credentials for that bucket |
 | `DJANGO_SECRET_KEY` | generated | Signs sessions. Generated once into the data volume if unset; losing it signs everyone out, and loses no data |
 | `VAPID_PRIVATE_KEY` | generated | The push-notification key. Generated once into the data volume if unset; losing it means devices re-subscribe |

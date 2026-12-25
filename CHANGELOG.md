@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Litestream 0.5.21:** if an AWS region is set (for example `AWS_REGION`), Litestream now uses it and does not look up the region of an S3 bucket. If your bucket is in a different region, add `?region=` to `LITESTREAM_REPLICA_URL` (README). Buckets with their own endpoint, such as R2 or MinIO, do not change.
   - **Each function has its doc comment, and CI keeps it so:** the server, the app, the tests and the tools have doc comments in the form that STYLE.md gives, and their comments use Simplified Technical English. `bin/docs --strict` now runs in CI, so a function without its doc comment stops the build.
   - **Clearer words in the app:** instructions and error messages use short, direct sentences, with no contractions (STYLE.md). For example, "Signing a device out needs your password" is now "Type your password to sign a device out". Descriptions keep their friendly tone. Words use American spelling ("color", "canceled").
   - **Valkey is now Docker's hardened image** (`dhi.io/valkey`), as the other images are. The hardened image starts in protected mode, and `compose.yaml` turns that off. Valkey has no published port, thus only the containers of ironbank can connect to it. In CI, the boot job now does a check that the web container can use Valkey.
