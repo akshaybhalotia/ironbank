@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Each function has its doc comment, and CI keeps it so:** the server, the app, the tests and the tools have doc comments in the form that STYLE.md gives, and their comments use Simplified Technical English. `bin/docs --strict` now runs in CI, so a function without its doc comment stops the build.
   - **Clearer words in the app:** instructions and error messages use short, direct sentences, with no contractions (STYLE.md). For example, "Signing a device out needs your password" is now "Type your password to sign a device out". Descriptions keep their friendly tone. Words use American spelling ("color", "canceled").
   - **The code follows PEP 8, the Django guide and Google's TypeScript guide, with no exceptions** (STYLE.md, "Code style"). Ruff checks and formats the Python, with all its rule groups; Oxlint and oxfmt check and format the TypeScript, and `bin/lint` runs them all in CI. Data from outside the code (SQLite, the log, the server, other tabs) is now read with checked readers instead of type assertions, so a value of the wrong type stops at the read and says which value. The editor settings for VS Code come with the repository.
   - **The phone's test build works again:** two tests needed Node.
