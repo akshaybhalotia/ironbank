@@ -1,5 +1,8 @@
-"""Django settings. Every setting a self-hoster can change is read from the
-environment and documented in the README."""
+"""Give the settings of Django.
+
+The server reads each of the settings that a self-hoster can change from the
+environment. The README tells about each one.
+"""
 
 import os
 from pathlib import Path
@@ -13,8 +16,7 @@ from . import instance_secrets
 BASE_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = Path(os.environ.get("IRONBANK_DATA_DIR", BASE_DIR / "data"))
 
-# --- public address and HTTPS
-#     -------------------------------------------------
+# --- public address and HTTPS ------------------------------------------------
 
 IRONBANK_URL = os.environ.get("IRONBANK_URL", "http://localhost:3000").rstrip("/")
 _url = urlsplit(IRONBANK_URL)
@@ -34,13 +36,14 @@ if _url.scheme == "http" and not IS_LOCAL:
         "See the README, 'Serving over HTTPS'."
     )
 
-# Loopback too, for the container health check. Nothing builds links from the
-# request host (links use IRONBANK_URL).
+# The loopback addresses are also permitted, for the health check of the
+# container. No link uses the host of the request (links use
+# ``IRONBANK_URL``).
 ALLOWED_HOSTS = [IRONBANK_HOST, "127.0.0.1", "localhost"]
 CSRF_TRUSTED_ORIGINS = [IRONBANK_ORIGIN]
 if _url.scheme == "https":
-    # Behind a reverse proxy that terminates HTTPS. Safe because compose
-    # publishes the port on 127.0.0.1 only.
+    # The server is behind a reverse proxy that ends HTTPS. This is safe
+    # because compose publishes the port on 127.0.0.1 only.
     SECURE_PROXY_SSL_HEADER = ("HTTP_X_FORWARDED_PROTO", "https")
     SECURE_SSL_REDIRECT = True
     SECURE_REDIRECT_EXEMPT = [r"^api/v1/health$"]
@@ -49,15 +52,14 @@ if _url.scheme == "https":
     SECURE_HSTS_SECONDS = 60 * 60 * 24 * 365
     SECURE_HSTS_INCLUDE_SUBDOMAINS = False
 
-# ironbank usually runs on a subdomain of someone's own domain: it mustn't
-# force HTTPS on (or preload) their other subdomains.
+# Usually ironbank runs on a subdomain of the domain of a person. It must not
+# force HTTPS on the other subdomains of that person, or preload them.
 SILENCED_SYSTEM_CHECKS = ["security.W005", "security.W021"]
 
 DEBUG = False
 SECRET_KEY = instance_secrets.secret_key(DATA_DIR)
 
-# --- apps
-#     -----------------------------------------------------------------------
+# --- apps --------------------------------------------------------------------
 
 INSTALLED_APPS = [
     "django.contrib.contenttypes",
@@ -82,25 +84,32 @@ MIDDLEWARE = [
     "django.middleware.clickjacking.XFrameOptionsMiddleware",
 ]
 
-# --- the app: built from client/ (bin/npm run build) and served as files
-#     --------
+# --- the app, built from client/ (bin/npm run build) and sent as files -------
 
-# Next to server/ in a checkout; /client/dist in the image.
+# In a checkout, it is next to server/. In the image, it is /client/dist.
 CLIENT_DIR = BASE_DIR.parent / "client" / "dist"
 WHITENOISE_ROOT = CLIENT_DIR if CLIENT_DIR.is_dir() else None
 WHITENOISE_INDEX_FILE = True
-# Built files with a content hash in their name never change, so browsers may
-# keep them for good.
+# A built file with a content hash in its name does not change. Thus browsers
+# can keep it with no time limit.
 WHITENOISE_IMMUTABLE_FILE_TEST = r"^/assets/.+-[A-Z0-9]{8}\.\w+$"
 WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
-# unused (the app is served from WHITENOISE_ROOT), but whitenoise needs it set
+# Not used (the server sends the app from ``WHITENOISE_ROOT``), but this
+# value is necessary for whitenoise.
 STATIC_URL = "/static/"
 
 
-# The list of published releases the app checks updates against, whose address
-# the app's build names (README, "Checking the app's updates"): the one place
-# the page connects to besides this server.
+# The list of releases, which the app uses to find new releases
+# (README, "Checking the app's updates"). The build of the app gives its
+# address. It is the only location, other than this server, that the page
+# connects to.
 def release_list_origin(path: Path) -> str | None:
+    """Read the origin of the release list from the file that the build of the
+    app writes.
+
+    :param path: The file (``release-list.txt``).
+    :returns: The origin, if the file has an HTTPS address. If not, None.
+    """
     url = urlsplit(path.read_text().strip()) if path.is_file() else None
     return (
         f"{url.scheme}://{url.netloc}"
@@ -111,8 +120,8 @@ def release_list_origin(path: Path) -> str | None:
 
 RELEASE_LIST_ORIGIN = release_list_origin(CLIENT_DIR / "release-list.txt")
 
-# Everything else comes from this server. WebAssembly (libsodium, SQLite) needs
-# 'wasm-unsafe-eval'; nothing needs eval.
+# All other items come from this server. 'wasm-unsafe-eval' is necessary for
+# WebAssembly (libsodium, SQLite). eval is not necessary.
 SECURE_CSP = {
     "default-src": [CSP.SELF],
     "script-src": [CSP.SELF, CSP.WASM_UNSAFE_EVAL],
@@ -129,8 +138,7 @@ ASGI_APPLICATION = "ironbank.asgi.application"
 AUTH_USER_MODEL = "accounts.User"
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 
-# --- database: one SQLite file; web and worker both write to it
-#     -----------------
+# --- database: one SQLite file, which web and worker write ------------------
 
 DATA_DIR.mkdir(parents=True, exist_ok=True)
 DATABASES = {
@@ -138,8 +146,9 @@ DATABASES = {
         "ENGINE": "django.db.backends.sqlite3",
         "NAME": DATA_DIR / "ironbank.sqlite3",
         "OPTIONS": {
-            # Writers take the lock up front, so two processes never deadlock
-            # upgrading a read lock.
+            # A process that writes gets the lock at the start. Thus two
+            # processes cannot get a deadlock when each one changes a read
+            # lock to a write lock.
             "transaction_mode": "IMMEDIATE",
             "timeout": 10,
             "init_command": (
@@ -147,38 +156,37 @@ DATABASES = {
                 "PRAGMA busy_timeout=10000;"
             ),
         },
-        # A file, not memory, so tests run on the same SQLite behaviour as
-        # production (and other processes can open it).
+        # Use a file, not memory. Thus the tests use SQLite as an installation
+        # does, and other processes can open the database.
         "TEST": {"NAME": str(DATA_DIR / "test.sqlite3")},
     }
 }
 
-# --- sign-in
-#     --------------------------------------------------------------------
+# --- sign-in -----------------------------------------------------------------
 
-# The server stores a hash of the sign-in half of the stretched password
-# (protocol.md), never the password.
+# The server keeps a hash of the sign-in half of the stretched password
+# (protocol.md). It does not keep the password.
 PASSWORD_HASHERS = ["django.contrib.auth.hashers.Argon2PasswordHasher"]
-SESSION_COOKIE_AGE = 60 * 60 * 24 * 183  # about 6 months of disuse
+SESSION_COOKIE_AGE = 60 * 60 * 24 * 183  # approximately 6 months without use
 SESSION_COOKIE_SAMESITE = "Lax"
 SESSION_COOKIE_HTTPONLY = True
-REAUTH_WINDOW_SECONDS = 5 * 60  # sensitive actions (protocol.md, D6)
-# Changes written under an older content-rules version are refused
-# (protocol.md, Rules versions). Raised in code when a release changes the
-# content rules; not a setting. MAX is the newest this release knows
+REAUTH_WINDOW_SECONDS = 5 * 60  # for sensitive actions (protocol.md, D6)
+# The server does not accept changes with a lower content-rules version
+# (protocol.md, Rules versions). A release increases this value in the code
+# when it changes the content rules. It is not one of the settings.
+# ``MAX_RULES_VERSION`` is the maximum version that this release knows
 # (content.ts).
 MIN_RULES_VERSION = 1
 MAX_RULES_VERSION = 27
 ALLOW_SIGNUPS_DEFAULT = (
     os.environ.get("IRONBANK_ALLOW_SIGNUPS", "false").lower() == "true"
 )
-# off: the address opens on sign-in
+# If off, the address opens the sign-in screen.
 LANDING_PAGE = os.environ.get("IRONBANK_LANDING_PAGE", "true").lower() == "true"
-# off: no SQL console, nor its files
+# If off, there is no SQL console, and the server does not send its files.
 SQL_CONSOLE = os.environ.get("IRONBANK_SQL_CONSOLE", "false").lower() == "true"
 
-# --- queue, cache, background work
-#     ----------------------------------------------
+# --- queue, cache and background jobs ----------------------------------------
 
 REDIS_URL = os.environ.get("REDIS_URL", "")
 if REDIS_URL:
@@ -202,18 +210,19 @@ CELERY_BEAT_SCHEDULE = {
     "send-due-reminders": {"task": "push.tasks.send_due_reminders", "schedule": 15.0},
     "prune": {"task": "accounts.tasks.prune", "schedule": 24 * 3600.0},
 }
-CELERY_TASK_ALWAYS_EAGER = not REDIS_URL  # tests and bare runs: run tasks inline
+# For tests and bare runs, run the tasks in the process that starts them.
+CELERY_TASK_ALWAYS_EAGER = not REDIS_URL
 WEB_CONCURRENCY = int(os.environ.get("WEB_CONCURRENCY", "2"))
-# Proxies whose X-Forwarded-For is believed; per-address rate limits rest on
-# it. Loopback and Docker's default networks cover the README's setup, where
-# the proxy reaches the container through Docker's gateway; a home network
-# isn't.
+# The server uses the X-Forwarded-For header only from these proxies. The rate
+# limits for each address use this header. The loopback addresses and the
+# default networks of Docker include the set-up of the README. In that set-up,
+# the proxy gets to the container through the gateway of Docker. A home
+# network is not included.
 TRUSTED_PROXIES = os.environ.get(
     "IRONBANK_TRUSTED_PROXIES", "127.0.0.1,::1,172.16.0.0/12"
 )
 
-# --- misc
-#     -----------------------------------------------------------------------
+# --- other settings ----------------------------------------------------------
 
 LANGUAGE_CODE = "en"
 TIME_ZONE = os.environ.get("DJANGO_TIME_ZONE", "UTC")

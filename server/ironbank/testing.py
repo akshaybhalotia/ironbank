@@ -1,5 +1,8 @@
-"""A stand-in for a real device in tests: makes keys, signs control entries and
-encrypts changes as the client will."""
+"""Be a device in tests.
+
+The test helpers make keys, sign control entries and encrypt changes as the
+client will do it.
+"""
 
 import hashlib
 import json
@@ -14,39 +17,66 @@ from nacl import bindings, public, signing
 
 from ironbank import wire
 
-# protocol.md's minimum, the cheapest the server takes
+# The minimum of protocol.md. The server does not accept lower values.
 MIN_KDF = {"opslimit": 3, "memlimit": 64 * 1024 * 1024}
 
 
 def post(client, path, data):
+    """Send a JSON ``POST`` request to the API.
+
+    :param client: The test client of Django.
+    :param path: The path after ``/api/v1/``.
+    :param data: The JSON body.
+    :returns: The response.
+    """
     return client.post(f"/api/v1/{path}", data, content_type="application/json")
 
 
 def stale_reauth(client):
-    """The session's last password check is too old for a sensitive action
-    (D6)."""
+    """Move the last password check of the session out of the time limit for a
+    sensitive action (D6).
+
+    :param client: The test client of Django.
+    """
     session = client.session
     session["reauth_at"] = time.time() - 3600
     session.save()
 
 
 def ms(dt) -> int:
+    """Change a datetime into milliseconds since 1970.
+
+    :param dt: The datetime.
+    :returns: The milliseconds.
+    """
     return int(dt.timestamp() * 1000)
 
 
 def invite_key(secret: bytes) -> signing.SigningKey:
-    """The signing key an invite link's secret gives."""
+    """Get the signing key that the secret of an invite link gives.
+
+    :param secret: The secret from the link.
+    :returns: The signing key.
+    """
     return signing.SigningKey(wire.invite_seed(secret))
 
 
 class Member:
-    """One user with one device. Tracks, per workspace, the last control hash
-    and its own device_seq."""
+    """Be one user with one device.
+
+    For each workspace, the member keeps the last control hash and the
+    ``device_seq`` of its device.
+    """
 
     def __init__(self, username: str, device_name: str = "Work laptop"):
+        """Make the keys and the IDs of a new user and its device.
+
+        :param username: The username.
+        :param device_name: The name of the device, as the user sees it.
+        """
         self.username = username
-        # chosen by the device: it signs the create entry before the account
-        # exists
+        # The device selects the user ID, because the device signs the
+        # ``create`` entry before the server makes the account.
         self.user_id = uuid.uuid4()
         self.identity = signing.SigningKey.generate()
         self.exchange = public.PrivateKey.generate()
@@ -63,6 +93,16 @@ class Member:
     # --- entries ---
 
     def control(self, workspace_id: uuid.UUID, entry_type: str, **fields) -> dict:
+        """Make a control entry, signed with the identity key of this member.
+
+        Each entry after ``create`` contains the hash of the previous entry as
+        ``prev``.
+
+        :param workspace_id: The ID of the workspace.
+        :param entry_type: The type of the entry, for example ``invite``.
+        :param fields: The other fields of the body.
+        :returns: The entry, as the API accepts it.
+        """
         body = {
             "v": 1,
             "type": entry_type,
@@ -83,6 +123,13 @@ class Member:
         }
 
     def create_entry(self, workspace_id, kind="personal") -> dict:
+        """Make the ``create`` entry of a workspace, with the key commitment
+        for epoch 0.
+
+        :param workspace_id: The ID of the workspace.
+        :param kind: ``personal`` or ``household``.
+        :returns: The entry.
+        """
         return self.control(
             workspace_id,
             "create",
@@ -95,6 +142,12 @@ class Member:
         )
 
     def device_entry(self, workspace_id) -> dict:
+        """Make the ``device`` entry that adds the device of this member to a
+        workspace.
+
+        :param workspace_id: The ID of the workspace.
+        :returns: The entry.
+        """
         return self.control(
             workspace_id,
             "device",
@@ -106,6 +159,13 @@ class Member:
         )
 
     def rotate_entry(self, workspace_id, epoch: int, key: bytes) -> dict:
+        """Make a ``rotate`` entry for a new workspace key.
+
+        :param workspace_id: The ID of the workspace.
+        :param epoch: The epoch of the new key.
+        :param key: The new key.
+        :returns: The entry.
+        """
         return self.control(
             workspace_id,
             "rotate",
@@ -114,6 +174,12 @@ class Member:
         )
 
     def revoke_entry(self, workspace_id, lost=False) -> dict:
+        """Make a ``revoke-device`` entry for the device of this member.
+
+        :param workspace_id: The ID of the workspace.
+        :param lost: The value of ``lost`` in the entry.
+        :returns: The entry.
+        """
         return self.control(
             workspace_id, "revoke-device", device_id=self.device_id.bytes, lost=lost
         )
@@ -133,6 +199,23 @@ class Member:
         queued=False,
         rules=1,
     ) -> dict:
+        """Make a change, encrypted and signed as the client will do it.
+
+        :param workspace_id: The ID of the workspace.
+        :param entity_type: The type of the entity, for example ``spend``.
+        :param action: The action, for example ``create``.
+        :param entity_id: The ID of the entity. A new ID if None.
+        :param payload: The content to encrypt. A spend if None.
+        :param epoch: The epoch of the key. The maximum epoch if None.
+        :param seen_seq: The last seq that the device saw.
+        :param device_seq: The ``device_seq``. The next one if None.
+        :param sign_with: The key that signs the change. The device key if
+            None.
+        :param queued: If ``True``, the change has no ``device_seq``, as a
+            queued change.
+        :param rules: The content-rules version.
+        :returns: The change, as the API accepts it.
+        """
         epoch = max(self.keys[workspace_id]) if epoch is None else epoch
         env = {
             "v": 1,
@@ -179,7 +262,14 @@ class Member:
     def join_proof(
         self, workspace_id: uuid.UUID, invite_id: uuid.UUID, secret: bytes
     ) -> bytes:
-        """This member's join request, signed with the invite link's key."""
+        """Sign the join request of this member with the key of the invite
+        link.
+
+        :param workspace_id: The ID of the workspace.
+        :param invite_id: The ID of the invite.
+        :param secret: The secret from the invite link.
+        :returns: The signature.
+        """
         signed = wire.join_signing_input(
             workspace_id.bytes,
             invite_id.bytes,
@@ -190,10 +280,23 @@ class Member:
         return invite_key(secret).sign(signed).signature
 
     def seal_for(self, member: Member, key: bytes) -> str:
+        """Seal a key to the exchange key of a member.
+
+        :param member: The member who gets the key.
+        :param key: The key.
+        :returns: The sealed key, as base64url.
+        """
         return wire.b64e(public.SealedBox(member.exchange.public_key).encrypt(key))
 
     def wrapped(self, member: Member, epoch: int, key: bytes) -> dict:
-        """A workspace key sealed to `member`, as sent alongside entries."""
+        """Make a workspace key sealed to ``member``, as the client sends it
+        with entries.
+
+        :param member: The member who gets the key.
+        :param epoch: The epoch of the key.
+        :param key: The workspace key.
+        :returns: The wrapped key, as the API accepts it.
+        """
         return {
             "epoch": epoch,
             "user_id": str(member.user_id),
@@ -203,8 +306,16 @@ class Member:
     def invite_and_join(
         self, workspace_id: uuid.UUID, joiner: Member, role: str, expires: int = 1
     ) -> list[dict]:
-        """An invite, and `joiner`'s join through it, both signed by this
-        member (an earner)."""
+        """Make an invite and the join of ``joiner`` through it.
+
+        This member (an earner) signs the two entries.
+
+        :param workspace_id: The ID of the workspace.
+        :param joiner: The member who joins.
+        :param role: The role that the invite gives.
+        :param expires: The value of ``expires`` in the invite entry.
+        :returns: The invite entry and the join entry.
+        """
         invite_id, secret = uuid.uuid4(), os.urandom(16)
         invite_pk = bytes(invite_key(secret).verify_key)
         invite = self.control(
@@ -229,6 +340,10 @@ class Member:
     # --- requests ---
 
     def device_payload(self) -> dict:
+        """Give the device of this member, as the API accepts it.
+
+        :returns: The ID, the public keys and the name of the device.
+        """
         return {
             "id": str(self.device_id),
             "sign_pk": wire.b64e(bytes(self.device_sign.verify_key)),
@@ -237,8 +352,15 @@ class Member:
         }
 
     def household_payload(self, workspace_id: uuid.UUID, key: bytes) -> dict:
-        """A new household, with this member as its earner and `key` for epoch
-        0."""
+        """Make the request body for a new household.
+
+        This member is the earner of the household, and ``key`` is the key for
+        epoch 0.
+
+        :param workspace_id: The ID of the household.
+        :param key: The workspace key.
+        :returns: The body.
+        """
         self.keys[workspace_id] = {0: key}
         entries = [
             self.create_entry(workspace_id, "household"),
@@ -251,8 +373,12 @@ class Member:
         }
 
     def signin_payload(self, device: Member | None = None) -> dict:
-        """Signing in with this member's password, from `device` (another
-        Member standing for a second device)."""
+        """Make the request body to sign in with the password of this member.
+
+        :param device: The device that signs in: a different ``Member`` that
+            is an other device. The device of this member if None.
+        :returns: The body.
+        """
         return {
             "username": self.username,
             "auth_key": wire.b64e(self.auth_key),
@@ -260,8 +386,12 @@ class Member:
         }
 
     def proven_signin_payload(self, client) -> dict:
-        """signin_payload from this member's own device, with the salt call's
-        challenge signed (review A.13)."""
+        """Make ``signin_payload`` from the device of this member, with the
+        challenge of the salt request signed (review A.13).
+
+        :param client: The test client of Django.
+        :returns: The body.
+        """
         challenge = wire.b64d(
             post(client, "salt", {"username": self.username}).json()["challenge"]
         )
@@ -279,11 +409,20 @@ class Member:
         }
 
     def reauth(self, client):
-        """Confirm this member's password on `client`, as sensitive actions
-        need (D6)."""
+        """Do the password check again for this member on ``client``, because
+        it is necessary for sensitive actions (D6).
+
+        :param client: The test client of Django.
+        :returns: The response.
+        """
         return post(client, "reauth", {"auth_key": wire.b64e(self.auth_key)})
 
     def signup_payload(self, personal_id: uuid.UUID | None = None) -> dict:
+        """Make the request body for a new account with a personal workspace.
+
+        :param personal_id: The ID of the personal workspace. A new ID if None.
+        :returns: The body.
+        """
         personal_id = personal_id or uuid.uuid4()
         self.personal_id = personal_id
         key = os.urandom(32)
@@ -310,10 +449,15 @@ class Member:
 
 
 class SoftAuthenticator:
-    """A minimal WebAuthn authenticator (ES256, "none" attestation) for
-    tests."""
+    """Be a small WebAuthn authenticator for tests (ES256, "none"
+    attestation)."""
 
     def __init__(self, rp_id="localhost", origin="http://localhost:3000"):
+        """Make a new credential key.
+
+        :param rp_id: The ID of the relying party.
+        :param origin: The origin of the page.
+        """
         self.rp_id, self.origin = rp_id, origin
         self.rp_hash = hashlib.sha256(rp_id.encode()).digest()
         self.key = ec.generate_private_key(ec.SECP256R1())
@@ -321,6 +465,12 @@ class SoftAuthenticator:
         self.count = 0
 
     def _client_data(self, kind, options):
+        """Make the client data for a WebAuthn operation.
+
+        :param kind: ``webauthn.create`` or ``webauthn.get``.
+        :param options: The options from the server.
+        :returns: The client data, as JSON bytes.
+        """
         return json.dumps(
             {
                 "type": kind,
@@ -331,6 +481,11 @@ class SoftAuthenticator:
         ).encode()
 
     def create(self, options: dict) -> dict:
+        """Make a new passkey, as ``navigator.credentials.create`` does.
+
+        :param options: The registration options from the server.
+        :returns: The credential, as the API accepts it.
+        """
         nums = self.key.public_key().public_numbers()
         cose = cbor2.dumps(
             {
@@ -366,6 +521,14 @@ class SoftAuthenticator:
         }
 
     def get(self, options: dict, user_handle: bytes = b"") -> dict:
+        """Sign in with the passkey, as ``navigator.credentials.get`` does.
+
+        Each time, this method increases the signature count.
+
+        :param options: The options from the server.
+        :param user_handle: The value for ``userHandle``.
+        :returns: The assertion, as the API accepts it.
+        """
         self.count += 1
         auth_data = self.rp_hash + bytes([0x05]) + self.count.to_bytes(4, "big")
         client_data = self._client_data("webauthn.get", options)

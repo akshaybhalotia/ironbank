@@ -1,8 +1,14 @@
-"""The app's files' hashes: client_sha256, one hash of every file as served
-(each path, a zero byte and the file's SHA-256, in path order), and sw_sha256,
-the service worker's, which names every file's hash and which devices check
-updates against (README, "What's running"). The release runs it in the image:
-python3 -m ironbank.treehash /client/dist
+"""Calculate the hashes of the app files.
+
+- ``client_sha256`` is one hash for all the files, as the server sends them.
+  For each file, in the sequence of the paths, it includes the path, a zero
+  byte and the SHA-256 of the file.
+- ``sw_sha256`` is the hash of the service worker. The service worker contains
+  the hash of each file. Devices use this hash to find new releases
+  (README, "What's running").
+
+The release runs this module in the image:
+``python3 -m ironbank.treehash /client/dist``
 """
 
 import hashlib
@@ -12,6 +18,14 @@ from pathlib import Path
 
 
 def client_sha256(root: Path) -> str | None:
+    """Calculate one hash for all the app files that the server sends.
+
+    For each file, in the sequence of the paths, the hash includes the path, a
+    zero byte and the SHA-256 of the file.
+
+    :param root: The folder that holds the built app (client/dist).
+    :returns: The SHA-256 as hex, or None if the folder is not there.
+    """
     if not root.is_dir():
         return None
     total = hashlib.sha256()
@@ -28,6 +42,12 @@ def client_sha256(root: Path) -> str | None:
 
 
 def sw_sha256(root: Path) -> str | None:
+    """Calculate the hash of the service worker script.
+
+    :param root: The folder that holds the built app (client/dist).
+    :returns: The SHA-256 of ``sw.js`` as hex, or None if the file is not
+        there.
+    """
     sw = root / "sw.js"
     return hashlib.sha256(sw.read_bytes()).hexdigest() if sw.is_file() else None
 

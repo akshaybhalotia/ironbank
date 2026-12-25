@@ -1,3 +1,11 @@
+"""Hold the middleware of ironbank.
+
+- ``RevokedDevice`` ends the sessions of revoked devices.
+- ``RenewSession`` keeps the sessions of devices in use.
+- ``LeaveOutConsole`` does not send the files of the SQL console when the
+  console is off.
+"""
+
 import re
 import time
 
@@ -12,15 +20,28 @@ RENEW_EVERY = 24 * 3600
 
 
 class RevokedDevice:
-    """A session whose device was revoked ends on its next request, with an
-    answer the app can tell apart from an expired session: a revoked device
-    wipes its local copy (protocol.md, Data on the device); an expired one
-    keeps it."""
+    """End the session of a revoked device at its next request.
+
+    The response is different from the response for an expired session.
+    Thus the app can tell the two conditions apart. A revoked device removes
+    its local copy of the data (protocol.md, Data on the device). A device
+    with an expired session keeps its copy.
+    """
 
     def __init__(self, get_response):
+        """Keep the next handler of the request.
+
+        :param get_response: The next middleware, or the view.
+        """
         self.get_response = get_response
 
     def __call__(self, request):
+        """End the session if its device is revoked.
+
+        :param request: The request.
+        :returns: A 401 ``device_revoked`` error, or the response of the next
+            handler.
+        """
         user = getattr(request, "user", None)
         device_id = (
             request.session.get("device_id")
@@ -39,14 +60,28 @@ class RevokedDevice:
 
 
 class RenewSession:
-    """Keep a device signed in while it's used: once a day, push the session's
-    expiry forward by SESSION_COOKIE_AGE (about 6 months) and note when the
-    device was last seen. An unused device's session still expires."""
+    """Keep a device signed in while it is in use.
+
+    One time each day, the session gets a new expiry date:
+    ``SESSION_COOKIE_AGE`` (approximately 6 months) after the request. The
+    server also records when it last saw the device. The session of a device
+    that is not in use ends at its expiry date.
+    """
 
     def __init__(self, get_response):
+        """Keep the next handler of the request.
+
+        :param get_response: The next middleware, or the view.
+        """
         self.get_response = get_response
 
     def __call__(self, request):
+        """Give the session a new expiry date if the server gave the last one
+        more than one day before.
+
+        :param request: The request.
+        :returns: The response of the next handler.
+        """
         response = self.get_response(request)
         user = getattr(request, "user", None)
         if (
@@ -56,7 +91,7 @@ class RenewSession:
         ):
             from accounts.models import Device
 
-            # a modified session is saved with a fresh expiry
+            # Django writes a changed session with a new expiry date.
             request.session["renewed_at"] = time.time()
             Device.objects.filter(
                 id=request.session.get("device_id"), user=user
@@ -68,13 +103,22 @@ CONSOLE_FILE = re.compile(r"^/assets/console-[A-Z0-9]{8}\.js(\.map)?$")
 
 
 class LeaveOutConsole:
-    """An install without the SQL console (IRONBANK_SQL_CONSOLE) doesn't serve
-    its file either."""
+    """Do not send the file of the SQL console if the installation does not
+    have the console (``IRONBANK_SQL_CONSOLE``)."""
 
     def __init__(self, get_response):
+        """Keep the next handler of the request.
+
+        :param get_response: The next middleware, or the view.
+        """
         self.get_response = get_response
 
     def __call__(self, request):
+        """Send 404 for the files of the SQL console when the console is off.
+
+        :param request: The request.
+        :returns: A 404 response, or the response of the next handler.
+        """
         if not settings.SQL_CONSOLE and CONSOLE_FILE.match(request.path):
             return HttpResponseNotFound()
         return self.get_response(request)

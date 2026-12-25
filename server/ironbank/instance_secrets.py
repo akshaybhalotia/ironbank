@@ -1,8 +1,11 @@
-"""Instance secrets: taken from the environment if set, otherwise generated
-once into the data volume.
+"""Get the secrets of this installation.
 
-Losing them loses no data: everyone signs in again and push subscriptions are
-renewed.
+Each secret comes from the environment, if it is set there. If not, the server
+generates the secret one time and keeps it in the data volume.
+
+If the server does not have these secrets, it generates new secrets. All the
+data stays. All users sign in again, and the push subscriptions are made
+again.
 """
 
 import functools
@@ -12,6 +15,13 @@ from pathlib import Path
 
 
 def stored(data_dir: Path, name: str, make) -> str:
+    """Read a secret from the data volume, or generate it and write it there.
+
+    :param data_dir: The data folder (``IRONBANK_DATA_DIR``).
+    :param name: The name of the file that holds the secret.
+    :param make: A function that generates a new value.
+    :returns: The secret.
+    """
     folder = data_dir / "secrets"
     folder.mkdir(parents=True, exist_ok=True, mode=0o700)
     path = folder / name
@@ -20,8 +30,8 @@ def stored(data_dir: Path, name: str, make) -> str:
     except FileNotFoundError:
         pass
     value = make()
-    # O_EXCL: if two processes start together, exactly one writes and both read
-    # the same value.
+    # ``O_EXCL``: if two processes start at the same time, only one process
+    # writes the file. Then the two processes read the same value.
     try:
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
     except FileExistsError:
@@ -32,13 +42,27 @@ def stored(data_dir: Path, name: str, make) -> str:
 
 
 def secret_key(data_dir: Path) -> str:
+    """Get the secret key of Django.
+
+    :param data_dir: The data folder (``IRONBANK_DATA_DIR``).
+    :returns: ``DJANGO_SECRET_KEY`` if it is set, or the secret in the data
+        volume.
+    """
     return os.environ.get("DJANGO_SECRET_KEY") or stored(
         data_dir, "django_secret_key", lambda: secrets.token_urlsafe(50)
     )
 
 
-@functools.cache  # read on every sign-in attempt with an unknown username
+# The server reads it each time a person tries to sign in with an unknown
+# username.
+@functools.cache
 def salt_key(data_dir: Path) -> bytes:
-    """Key for made-up salts, so the salt lookup never reveals which usernames
-    exist (protocol.md)."""
+    """Get the key that the server uses to make salts for unknown usernames.
+
+    With these salts, the salt request does not show which usernames are in
+    the database (protocol.md).
+
+    :param data_dir: The data folder (``IRONBANK_DATA_DIR``).
+    :returns: The key, 32 bytes.
+    """
     return bytes.fromhex(stored(data_dir, "salt_key", lambda: secrets.token_hex(32)))

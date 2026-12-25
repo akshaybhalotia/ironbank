@@ -1,3 +1,8 @@
+"""Make the Celery app, which runs the background jobs.
+
+The app finds the tasks in each Django app (``tasks.py``).
+"""
+
 import os
 
 from celery import Celery

@@ -1,3 +1,5 @@
+"""Make the ASGI application of Django, which uvicorn runs (serve.py)."""
+
 import os
 
 from django.core.asgi import get_asgi_application

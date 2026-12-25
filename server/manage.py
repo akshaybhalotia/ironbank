@@ -1,4 +1,7 @@
 #!/usr/bin/env python3
+"""Run the command-line tool of Django for the server, for example
+``manage.py migrate``."""
+
 import os
 import sys
 

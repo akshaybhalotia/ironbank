@@ -1,6 +1,13 @@
-"""What's running, for /api/v1/status: the build (build.json, written when the
-image is built), when this server started, the versions it has run, the app's
-files it serves, and the database's migrations."""
+"""Give the data about the server that runs, for /api/v1/status.
+
+The data is:
+
+- the build (build.json, which is written when the image is built).
+- when this server started.
+- the versions that this server had.
+- the app files that it sends.
+- the migrations of the database.
+"""
 
 import json
 import os
@@ -14,13 +21,20 @@ from django.utils import timezone
 from . import treehash
 
 BUILD_FILE = settings.BASE_DIR / "build.json"
-# set once by serve(); Litestream's child and the web workers inherit it
+# serve() sets it one time. The child process of Litestream and the web
+# workers get it from the environment.
 STARTED = "IRONBANK_STARTED"
 _imported = timezone.now()
 
 
 @cache
 def build() -> dict:
+    """Read the data of the build from build.json.
+
+    :returns: ``commit``, ``built``, ``image``, ``repo`` and ``version``. The
+        version is ``dev`` if the file does not give one, for example in a
+        local build.
+    """
     try:
         data = json.loads(BUILD_FILE.read_text())
     except OSError, ValueError:
@@ -31,10 +45,16 @@ def build() -> dict:
 
 
 def mark_started() -> None:
+    """Record the time at which the server started, in the environment."""
     os.environ[STARTED] = timezone.now().isoformat()
 
 
 def started() -> datetime:
+    """Get the time at which the server started.
+
+    :returns: The time that ``mark_started`` recorded. If there is no time, or
+        the time is not correct, the time at which this module was imported.
+    """
     value = os.environ.get(STARTED)
     try:
         return datetime.fromisoformat(value) if value else _imported
@@ -43,8 +63,10 @@ def started() -> datetime:
 
 
 def record_version() -> None:
-    """Called as the server starts: the first start on a version is its
-    deployment."""
+    """Record the version of this server when the server starts.
+
+    The first start of a version is its deployment.
+    """
     from accounts.models import ServerVersion
 
     b = build()
@@ -57,15 +79,32 @@ def record_version() -> None:
 
 @cache
 def client_sha256() -> str | None:
+    """Calculate one hash for all the app files that the server sends.
+
+    The function calculates it one time in each process.
+
+    :returns: The SHA-256 as hex, or None if the app is not built.
+    """
     return treehash.client_sha256(settings.CLIENT_DIR)
 
 
 @cache
 def sw_sha256() -> str | None:
+    """Calculate the hash of the service worker script.
+
+    The function calculates it one time in each process.
+
+    :returns: The SHA-256 as hex, or None if the app is not built.
+    """
     return treehash.sw_sha256(settings.CLIENT_DIR)
 
 
 def migrations() -> dict[str, str]:
+    """Find the last migration of each Django app of ironbank in the database.
+
+    :returns: A dict from the name of the Django app to the name of its last
+        migration.
+    """
     latest = {}
     for app, name in MigrationRecorder.Migration.objects.filter(
         app__in=("accounts", "workspaces", "push")
@@ -75,8 +114,12 @@ def migrations() -> dict[str, str]:
 
 
 def image() -> dict | None:
-    """Where to find this release's image, its digest and its signed
-    provenance; a local build has none."""
+    """Tell where to find the image of this release, its digest and its signed
+    provenance.
+
+    :returns: The name of the image, and the commands that find its digest and
+        examine its provenance. None for a local build.
+    """
     b = build()
     if not (b["image"] and b["repo"]) or b["version"] == "dev":
         return None
