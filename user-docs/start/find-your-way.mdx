@@ -1,0 +1,149 @@
+---
+title: "Find your way"
+description: "The screens of ironbank, the tabs and the sidebar, the status line, the notices, the command palette and the keyboard keys."
+---
+
+This page tells you where each screen is, on a phone and on a laptop. It also tells about the status line, the notices at the top of a screen, the command palette and the keys that open screens quickly.
+
+## How it works
+
+### The main screens
+
+| Screen | What it shows | Key |
+| --- | --- | --- |
+| **Log** | The entries of the workspace. See [The Log](/log/the-log). | 1 |
+| **Budget** | The budget heads and the month. See [Budget heads](/budget/budget-heads). | 2 |
+| **Analytics** | Reports, pivots and saved views. See [Reports](/analytics/reports). | 3 |
+| **Books** | The accounts, cards and loans. See [Accounts](/books/accounts). | 4 |
+| **Members** | The members, roles and invites. Only a household has this screen. See [Members and roles](/people/members-and-roles). | 5 |
+| **Notifications** | The notifications of this device. See [Notifications](/notifications/notifications). | |
+| **Settings** | The settings of the workspace, of this device and of your account. See [Settings](/reference/settings). | |
+
+### On a laptop: the sidebar
+
+The sidebar is on the left side. From top to bottom, it shows:
+
+1. The workspace switcher: the name of the workspace, with "A household" or "Just you" below it. See [Workspaces](/people/workspaces).
+2. **Search…**, with **⌘K** on a Mac or **Ctrl K** on other laptops. It opens the command palette.
+3. **Log**, **Budget**, **Analytics**, **Books**, and **Members** in a household. Each shows its key.
+4. **Notifications**, with the number of notifications that you did not read.
+5. **Settings**.
+6. The status line.
+
+### On a phone: the top bar and the tabs
+
+- **The top bar** shows the workspace switcher, a search button that opens the command palette, and the bell. The bell has a dot when there are notifications that you did not read. Tap the bell to open **Notifications**.
+- **The tabs** at the bottom are **Log**, **Budget**, **Analytics**, **Books** and **More**. **More** opens **Settings**.
+- **Members** has no tab. In a household, go to **Settings** and tap **See all** next to **Members**.
+
+### The status line
+
+The status line tells you if your data is synced. On a laptop, it is at the bottom of the sidebar, after "End-to-end encrypted.".
+
+| Status | What it means |
+| --- | --- |
+| **Checking for changes** | The app opened, and it has not finished its first sync. |
+| **Synced** | The app is online and finished its sync. |
+| **Offline** | The app has no connection to the server. |
+
+On a phone, the top bar shows a lock icon when the app is synced. If not, it shows **Checking for changes** or **Offline**.
+
+### The notices at the top of a screen
+
+A notice shows at the top of a screen when the app must tell you about a problem or a change. The app shows a maximum of 2 notices at the same time.
+
+| Notice | What to do | More |
+| --- | --- | --- |
+| "A new version of ironbank is ready. …" | Tap **Reload**. | [Updates](/safety/updates) |
+| "This update is not a published ironbank release. Possibly, a person changed it on the server." | Tap **Use it anyway** or **Not now**. | [Updates](/safety/updates) |
+| "Offline. What you see is saved on this phone." (or "laptop", or "tablet") | No step is necessary. The app syncs when it is online again. | [Offline and sync](/data/offline-and-sync) |
+| "Could not sync [workspace]. ironbank tries again in a minute." | Wait, or tap **Try now**. | [Sync problems](/stuck/sync) |
+| "One of your changes was not allowed any more." | Tap **Review**. | [Offline and sync](/data/offline-and-sync) |
+| "The server stored a change to [workspace] that is not correct." | Tap **Details**. | [Sync problems](/stuck/sync) |
+| "[workspace] must have a newer version of ironbank to continue to sync." | Tap **Reload**. | [Updates](/safety/updates) |
+| A notice about the saved copy of a workspace | Tap **Backups** or **Dismiss**. | [Backups](/data/backups) |
+| "Downloading a saved copy of [workspace]: …" | Wait. | [Backups](/data/backups) |
+
+The app fills in the name of the workspace in place of [workspace].
+
+### A page that the app does not know
+
+If you open an address that the app does not know, the screen "Nothing here" shows: "There is no such page.". Tap **Go to the log** to open the Log.
+
+## Use it
+
+### Open the command palette
+
+The command palette lets you find an action, a screen, an item or a view, and open it with the keyboard.
+
+1. Do one of these steps:
+   - On a laptop, push **⌘K** on a Mac or **Ctrl K** on other computers. This also works while you type in a field.
+   - On a laptop, tap **Search…** in the sidebar.
+   - On a phone, tap the search button in the top bar.
+2. Type some words, for example "spend" or the name of a budget head.
+3. Push the arrow keys to go up or down in the list.
+4. Push **Enter**, or tap an item.
+
+To close the palette, tap **Cancel** or push **Esc**.
+
+### What the palette shows
+
+Before you type, the palette shows "Recent and common": your recent picks, **Add spend** (or **Add**), and **Search the Log**.
+
+When you type, the palette shows the items that contain each word, in 3 groups:
+
+- **Actions**:
+  - **Add spend**, **Add spend to** [budget head], **Add refund**, **Add transfer**, **Add income** and **Paid for someone**.
+  - **Add account**, **Add budget head**, **Move between budget heads** and **Plan next month**.
+  - **Invite someone**, **Export this workspace** and **Make a new view**.
+  - **Lock ironbank** and **Switch to** [workspace].
+- **Places**: the screens, the budget heads, the groups, the accounts, the members and the tags.
+- **Views**: **Wide view**, **Over and under**, **Trends**, **Pivot**, **Tags**, **SQL console**, the trend of each budget head, and the saved views.
+
+The palette shows only the actions that your role lets you do. The last action in the list is always **Search the Log for** "[your words]". It opens the Log with a search for your words.
+
+Each group shows its best matches first: 5 actions, 8 places and 5 views. If there are more, tap **and** [number] **more**. While the palette reads the data, it shows "Reading…". If only the search of the Log matches, it shows "Nothing else matches.".
+
+The palette keeps your recent picks on this device, for each workspace. It does not keep tags in the recent picks.
+
+<Note>
+The palette does not open while a sheet is open, or while the app lock covers the app.
+</Note>
+
+### Use the keyboard keys
+
+| Key | What it does | Where |
+| --- | --- | --- |
+| **1** to **5** | Opens Log, Budget, Analytics, Books or Members. **5** works only in a household. | All screens |
+| **N** | Opens the **Add** list, if your role can add an entry. | Log, Books, Budget |
+| **P** | Opens **Plan next month**, if your role can make drafts. | Budget |
+| **I** | Opens **Invite someone**. Only earners. | Members |
+| **/** | Puts the cursor in the search field of the Log. | Log |
+| **⌘K** or **Ctrl K** | Opens the command palette. | All screens |
+| **Esc** | Closes the open sheet. | A sheet |
+| **⌘ Enter** or **Ctrl Enter** | Runs the query. | SQL console |
+
+The keys 1 to 5, N, P, I and / do not work while you type in a field, or while a sheet is open.
+
+## How it works with other features
+
+- The workspace switcher is on [Workspaces](/people/workspaces).
+- The settings of each part of Settings are on [Settings](/reference/settings).
+- The words that the app uses are in the [Glossary](/reference/glossary).
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Where is the Members screen on my phone?">
+    Go to **More** (Settings), then tap **See all** next to **Members**. Only a household has members. The personal workspace has only you.
+  </Accordion>
+  <Accordion title="The status line says Checking for changes for a long time. What do I do?">
+    The app tries to sync with the server. If the connection is slow, wait. If the status does not change, see [Sync problems](/stuck/sync).
+  </Accordion>
+  <Accordion title="Why does the palette not show an action that I need?">
+    Your role does not let you do that action in this workspace. Ask an earner of the household. See [Members and roles](/people/members-and-roles).
+  </Accordion>
+  <Accordion title="The keys do nothing. Why?">
+    The keys do not work while the cursor is in a field, or while a sheet is open. Push **Esc** to close the sheet, or tap the screen away from the field.
+  </Accordion>
+</AccordionGroup>

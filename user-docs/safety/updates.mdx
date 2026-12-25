@@ -1,0 +1,96 @@
+---
+title: "Updates"
+description: "How ironbank gets a new version, how it checks that the version is a published release, and the update settings in Settings."
+---
+
+Your server sends each new version of ironbank to your devices. Before your device moves to a new version, it checks that the version is a published ironbank release. If the version is not a release, the app shows a warning. You select when to move to the new version.
+
+## How it works
+
+- **The new version waits.** When the server has a new version, your device gets it while the app runs. The new version waits until you tap **Reload**. Then each ironbank tab on the device reloads into the new version.
+- **The app looks for a new version** each time that you come back to the app.
+- **The release check.** Each release adds its version to a public list of releases. Your device compares the new version with this list. The list is on GitHub. The first version that the device installs is also checked.
+- **The check is on each device.** The person who runs the server cannot turn off the check for you. But the server can stop access to the list. Then the app tells you that it could not do the check.
+- **GitHub sees a request.** For each new version, your device sends one request to GitHub for the list. GitHub can see the IP address of the device and the time.
+- **It is a warning, not a lock.** The check cannot stop a changed version. When all the ironbank tabs on a device are closed, the new version starts at the next open, with or without a check.
+
+## The update notice
+
+The notice shows at the top of each screen.
+
+| Notice | Buttons | What it means |
+| --- | --- | --- |
+| "A new version of ironbank is ready. Checking it…" | None | The app compares the version with the list of releases. |
+| "ironbank [version] is ready, a published release." | **Reload** | The new version is in the list. |
+| "A new version of ironbank is ready. ironbank could not check it against the published releases." | **Reload** | The app could not get the list, for example because it is offline. |
+| "A new version of ironbank is ready." | **Reload** | The check is off on this device, or this build has no list of releases. |
+| "This update is not a published ironbank release. Possibly, a person changed it on the server." | **Use it anyway**, **Not now** | The new version is not in the list. |
+
+<Warning>
+If the app shows "This update is not a published ironbank release", tap **Not now** and tell the person who runs the server. A changed version of the app can read your data.
+</Warning>
+
+## Use it
+
+### Move to the new version
+
+1. When the notice shows **Reload**, tap **Reload**.
+2. The app reloads into the new version.
+
+### If the update is not a published release
+
+1. Tap **Not now** to keep the version that you use now. The notice goes away.
+2. Tell the person who runs the server.
+3. If you know why the version is different, tap **Use it anyway**. For example, the person who runs the server built their own version.
+
+### See the version that you use
+
+1. Go to **Settings**.
+2. Under **About**, read the line next to **This version**.
+
+| Line | What it means |
+| --- | --- |
+| "ironbank [version]: a published release, checked [day]" | This version is in the list of releases. |
+| "A build that is not a published release" | This version is not in the list. |
+| "Not checked: ironbank could not get the list of releases" | The app could not get the list. |
+| "Not checked: this build has no list of releases" | This build of the app does not do the check. |
+| "Not checked" | The check was off, or the app has no result for this version. |
+
+### Turn the check on or off
+
+1. Go to **Settings**.
+2. Under **About**, tap the switch **Check updates**.
+
+The switch is on each device. It shows only if the build has a list of releases. The help text says: "Before this phone moves to a new version, it makes sure that the version is a published ironbank release. It checks the list that each release adds to." If an update was not a release before, the text also says "On [day], an update was not a published release."
+
+## How it works with other features
+
+- The limits of the protection against a changed app: [What the server can see](/safety/what-the-server-sees).
+- A workspace that needs a newer version shows "Needs a newer ironbank. Reload to update": [Workspaces](/people/workspaces#the-states-of-a-workspace).
+- The notices at the top of a screen: [Find your way](/start/find-your-way).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Versions that Settings remembers | The last 5 |
+| Requests to GitHub | 1 for each new version |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="The notice says that ironbank could not check the update. Is it safe?">
+    The app could not get the list of releases. The device can be offline, or the server can stop access to the list. You can tap **Reload**. To be sure, go online and wait for a new check, or ask the person who runs the server which version they installed.
+  </Accordion>
+  <Accordion title="I tapped Not now. Does the old version stay?">
+    Yes, while a tab of ironbank is open. When you close all the ironbank tabs on the device, the browser starts the new version at the next open.
+  </Accordion>
+  <Accordion title='A workspace says "[workspace] must have a newer version of ironbank to continue to sync."'>
+    A change in the workspace follows rules that this version of the app does not know. Tap **Reload**. No data is lost. If no new version is ready, ask the person who runs the server to update it.
+  </Accordion>
+  <Accordion title="Can the person who runs the server turn off the check?">
+    No. Only you can turn it off, on each device. The server can stop access to the list. Then the app says that it could not do the check.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [Notifications and updates](/stuck/notifications-and-updates).

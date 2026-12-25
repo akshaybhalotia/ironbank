@@ -1,0 +1,100 @@
+---
+title: "Sync"
+description: "Messages about offline use, sync, the state of a workspace, changes that did not count, and tabs."
+---
+
+These messages are about the connection to the server and the sync of your workspaces. For how sync works, see [Offline and sync](/data/offline-and-sync).
+
+## Offline and the connection
+
+<AccordionGroup>
+  <Accordion title='Offline. What you see is saved on this [device].'>
+    The device cannot get to the server. The app shows the copy on the device. You can read your data and add spends and refunds. Connect the device to the network. The app syncs when it can get to the server.
+  </Accordion>
+  <Accordion title='Offline.'>
+    An action needs a connection, but the device cannot get to the server, or the server did not answer in 30 seconds. Connect the device to the network and try again. If the device is online, the server can be stopped. Tell the person who runs the server.
+  </Accordion>
+  <Accordion title='You are offline. You must have a connection to [action]. Try again when you are back.'>
+    Only spends and refunds can change offline. Other changes need the server. Try again when the device is online. See [What works offline](/data/offline-and-sync#what-works-offline).
+  </Accordion>
+  <Accordion title='Saved on this [device]. It syncs when you are online again.'>
+    This is not an error. The device keeps the spend or refund, and sends it when it is online.
+  </Accordion>
+  <Accordion title="A button is gray when I am offline">
+    The action needs a connection. Connect the device to the network.
+  </Accordion>
+  <Accordion title='Could not sync [workspace]. ironbank tries again in a minute.'>
+    The last sync did not work. The app tries again after one minute. To try at once, tap **Try now**. If the message stays, check the network, and tell the person who runs the server.
+  </Accordion>
+  <Accordion title="The status line says Checking for changes for a long time">
+    The device waits for the server. Check the network. Close the app and open it again.
+  </Accordion>
+  <Accordion title='Downloading a saved copy of [workspace]: [n] of [total] MB'>
+    This is not an error. A new device downloads a saved copy of the workspace first. Keep the app open until the download ends. See [Backups](/data/backups#the-saved-copy).
+  </Accordion>
+  <Accordion title="The app shows only the word ironbank, and nothing else">
+    The app starts. A different ironbank tab can hold the data. Close the other ironbank tabs and windows on this device, then open ironbank again.
+  </Accordion>
+</AccordionGroup>
+
+## Changes that did not count
+
+<AccordionGroup>
+  <Accordion title='One of your changes was not allowed any more.'>
+    A change that you made offline got to the server after the rules changed. For example, your role changed, or a member deleted the budget head of your spend. Tap **Review** to see each change and its cause. Make the change again if it is still necessary. Then tap **Dismiss**.
+  </Accordion>
+  <Accordion title='A change that you made did not count'>
+    This notification is the same as the notice above. Tap it to open **Changes that did not count**.
+  </Accordion>
+  <Accordion title='Your role no longer allows this'>
+    An earner changed your role before your change got to the server. Ask an earner if you need the role again.
+  </Accordion>
+  <Accordion title='It was deleted on another device first'>
+    A member deleted the item before your change got to the server. Restore the item from its [history](/log/history) if necessary, then make the change again.
+  </Accordion>
+  <Accordion title="The household's keys changed before it synced">
+    The keys of the household changed (for example, a member left) before your change got to the server. Make the change again.
+  </Accordion>
+  <Accordion title='Another device set it first'>
+    A different device set the same setting first. Look at the setting now, and change it again if necessary.
+  </Accordion>
+  <Accordion title='Only a newer version of the app can read it'>
+    A member used a newer version of ironbank. Reload the app to update it.
+  </Accordion>
+  <Accordion title='The rules did not allow it any more'>
+    The rules of the app refused the change for a different cause. Look at the item, and make the change again if necessary.
+  </Accordion>
+</AccordionGroup>
+
+The pages [Books and entries](/stuck/money-entries) and [Budget](/stuck/budget) give the other causes that **Changes that did not count** can show.
+
+## The state of a workspace
+
+<AccordionGroup>
+  <Accordion title='Cannot verify. Syncing stopped'>
+    The server sent changes to the workspace that are not correct. The device stopped the sync, and the data on the device is as it was before. Open the workspace, and tap **Check again**. If the state stays, tap **Copy details** and send the details to the person who runs the server. A server that a person changed, or a server restored from an old backup, can cause this.
+  </Accordion>
+  <Accordion title='[workspace] must have a newer version of ironbank to continue to sync.'>
+    A member used a newer version of the app, and this version cannot read the change. No data is lost. Tap **Reload**. If the message stays, close all the ironbank tabs on the device and open ironbank again.
+  </Accordion>
+  <Accordion title='Not on the server any more. This device keeps your copy'>
+    You are no longer a member of the workspace, or the server lost it. You can still read the copy on the device. To remove the copy, open the workspace and tap **Remove [workspace] from this device**.
+  </Accordion>
+  <Accordion title='The server stored a change to [workspace] that is not correct.'>
+    The server kept a change that the rules do not allow. All devices ignore it, and the sync continues. Tap **Details**, then **Copy details**, and send the details to the person who runs the server.
+  </Accordion>
+  <Accordion title='You cannot change this workspace now.'>
+    The workspace has one of the states above. Open the workspace from the workspace switcher to see its state, and do what this page tells for that state.
+  </Accordion>
+</AccordionGroup>
+
+## Tabs
+
+<AccordionGroup>
+  <Accordion title='Another ironbank tab closed before this finished. Check, then try again.'>
+    One tab does the work for all the ironbank tabs on the device. That tab closed during your action. Look at the item. If your change is not there, do it again.
+  </Accordion>
+  <Accordion title="In a private window, my data went away when I closed it">
+    A private window does not let the app keep data on the device. The app keeps the data in memory, and you are signed out when the window closes. Your synced data is still on the server. Sign in again.
+  </Accordion>
+</AccordionGroup>

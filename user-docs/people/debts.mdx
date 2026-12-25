@@ -1,0 +1,143 @@
+---
+title: "Debts between members"
+description: "How to record that one member paid for another, how ironbank calculates who owes whom, and how to settle a debt."
+---
+
+In a household, a member sometimes pays for a different member outside the budget, for example for a haircut, tickets or money lent. Record this as a debt. ironbank then shows who owes whom, and you can settle the debt with a transfer or outside ironbank.
+
+## How it works
+
+- A debt is only in the household. "Only in [household]: nobody's books change. ironbank tells each member that it names."
+- A debt names the member who paid, and the members it was for. The part of each member who did not pay is owed to the member who paid. The part of the member who paid is not owed to anybody.
+- ironbank calculates one amount for each pair of members and each currency:
+  - It looks at each debt and settling, oldest first.
+  - Each one first clears the open amounts in the other direction, oldest first.
+  - The remainder stays open.
+- A debt with nothing left to pay shows the **Settled** stamp. A debt with a part left shows "[amount] left to pay".
+- When each pair is at zero, after one or more debts, **Between members** shows the "All square" [sticker](/budget/stickers).
+- A settling for less than the full amount is a part-payment. The rest stays owed.
+- A settling by transfer also records a transfer between two accounts in the books of the household. The transfer cannot change its accounts or its amount, and you cannot delete it, while its settling exists.
+- A member who leaves keeps their name on the debts. A new debt can name only the members of now.
+- Each member that a debt or a settling names gets a notification, for example "[member] paid ₹750.00 for you" or "[member] settled ₹1,250.00 with you". See [Notifications](/notifications/notifications).
+
+### Between members
+
+**Between members** is on the Books of the household. It shows each pair of members and currency:
+
+- "You owe [member] [amount]" or "[member] owes you [amount]", with **Settle the debt**.
+- "[member] and [member] are square", with the currency if it is not the main currency.
+- Below each pair, its debts and settlings, oldest first:
+  - A debt shows its note, or "Paid for someone", and "Paid by [member] for [member], [date]".
+  - A settling shows "[member] settled with [member]", and "By transfer, [date]" or "Outside ironbank, [date]".
+
+## Who can do this
+
+| Task | Who |
+| --- | --- |
+| Record a debt | Earners and spenders |
+| Settle a debt | One of the two members of the pair, or an earner |
+| Change or delete a debt or a settling | The member who recorded it, a member that it names, or an earner |
+| See Between members | All members |
+
+Debts and settlings must have a connection.
+
+## Use it
+
+### Record that someone paid
+
+1. In the household, tap **Add**, then **Paid for someone** ("One of you paid for another, outside the budget: a haircut, tickets, money lent").
+2. Type the amount. The default currency is the main currency. To change it, tap **Change** next to "In [currency]".
+3. Under **Paid by**, pick the member who paid.
+4. Under **For**, pick the members it was for. At first, all members except you are picked. You can also pick the member who paid.
+5. Pick **Evenly** or **By amounts**. For **By amounts**, type the part of each member.
+6. Check the preview, for example "[member] owes [member] ₹750.00".
+7. Change **When** if necessary, and type a **Note** if you want, for example "Concert tickets".
+8. Tap **Save**.
+
+With **Evenly**, if the amount does not divide equally, the first members in the list each get one more smallest unit.
+
+### Settle a debt
+
+1. Go to **Books** in the household.
+2. Under **Between members**, tap **Settle the debt** next to the pair.
+3. The amount is the full debt. To pay a part, type a smaller amount. The sheet shows "A part-payment: [amount] stays owed."
+4. Pick **A transfer** or **Outside ironbank**.
+5. For **A transfer**, pick the accounts in **From** and **To**.
+6. Change **When** if necessary, and type a **Note** if you want.
+7. Tap **Settle**.
+
+For a transfer, the sheet says "Any account in [household]'s books: its own, or ones members let it use. ironbank also records it as a transfer."
+
+- The accounts must be open, in the currency of the debt, and not loans.
+- A transfer cannot go from the account of a member to the account of a member.
+- **From** starts with an account of the member who owes. **To** starts with an account of the member who gets the money.
+- If no two accounts fit, the sheet says "No two accounts in [household]'s books fit, so it is settled outside ironbank."
+
+### Change or delete a debt
+
+1. Under **Between members**, tap the debt.
+2. Change the amount, **When** or the **Note**, then tap **Save changes**.
+3. To delete it, tap **Delete debt**. The app tells you: "The amount owed between [member] and [member] changes to its earlier value. The Log keeps a row that shows who deleted it, and you can restore it from there."
+4. Tap **Delete debt** to confirm, or **Keep it**.
+
+If you cannot change the debt, the fields are disabled, and the sheet has **Close**. The sheet also has a **History** link. See [History](/log/history).
+
+### Delete a settling
+
+1. Under **Between members**, tap the settling.
+2. Tap **Delete settling**.
+3. Read: "What it paid back is owed again." For a settling by transfer, it adds "Its transfer stays in the Log. If the money did not move, delete that too."
+4. Tap **Delete settling** to confirm, or **Keep it**.
+
+## How it works with other features
+
+- [Shares and Home](/people/shares-and-home): money that members give to the budget of the household.
+- [Transfers and income](/books/transfers-and-income): the transfer of a settling.
+- [The Log](/log/the-log): the **Debts** filter, and rows such as "[member] paid for [members]. Debt, added by [member]".
+- [Stickers](/budget/stickers): "All square".
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Where | Households only |
+| Note | 200 characters |
+| Members of a new debt | The members of the household now |
+| Accounts of a settling | Open, in the currency of the debt, not loans. Not from a member's account to a member's account. |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Does a debt change my budget or my accounts?">
+    No. A debt is only a record in the household. A settling by transfer records a transfer, and that transfer changes the accounts.
+  </Accordion>
+  <Accordion title="Why is there no Paid for someone in my Add list?">
+    Debts are only in households. Your role must also let you record debts.
+  </Accordion>
+  <Accordion title="Why is there no Settle the debt button?">
+    Only the two members of the pair, or an earner, can settle their debt. The pair also must owe an amount.
+  </Accordion>
+  <Accordion title="I cannot change the transfer of a settling. Why?">
+    The transfer of a settling keeps its accounts and its amount while the settling exists. Delete the settling first.
+  </Accordion>
+  <Accordion title='The form says "Pick who it was for, other than whoever paid". What do I do?'>
+    Under **For**, pick one or more members who did not pay.
+  </Accordion>
+  <Accordion title='The form says "The total of the parts must be" an amount. What do I do?'>
+    With **By amounts**, the parts must add up to the amount of the debt. Change the parts.
+  </Accordion>
+  <Accordion title='The form says "Type the amount as a number". What do I do?'>
+    Type an amount that is more than zero, with digits only.
+  </Accordion>
+  <Accordion title='The form says "Pick both accounts". What do I do?'>
+    For a settling by transfer, pick an account in **From** and in **To**.
+  </Accordion>
+  <Accordion title='The form says "Pick a day from" a date, "when" an account "starts". What do I do?'>
+    The date of the settling is before the first day of the **From** account. Pick a later date.
+  </Accordion>
+  <Accordion title='The app says "You are offline. You must have a connection to save a debt." What do I do?'>
+    Debts and settlings must have a connection. Save the debt when you are back online. For a settling, the message is "You are offline. You must have a connection to settle a debt."
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [If you are stuck: Money entries](/stuck/money-entries).

@@ -1,0 +1,68 @@
+---
+title: "What the server can see"
+description: "What your devices encrypt, what the server can see, and the limits of this protection."
+---
+
+ironbank encrypts your workspaces on your devices, before they send data to the server. The server keeps the encrypted data and sends it to your other devices. The server cannot read your money data. The person who runs the server also cannot read it.
+
+## How it works
+
+- **Your devices hold the keys.** Your password, your recovery code and your other devices unlock your keys. The server never gets your password or your keys.
+- **The password has two halves.** Your device makes two keys from your password. One key signs you in to the server. The other key unlocks your data, and it always stays on the device.
+- **Each change is encrypted and signed.** When you add a spend, your device encrypts it and signs it. Each device of each member makes sure that each change agrees with the rules of the app before it applies the change.
+- **The server cannot add a person.** An invite link holds a secret. The browser does not send this part of the link to the server. A new device must have the approval of a device that you have, your password or your recovery code. Thus, the server cannot add a member or a device of its own.
+- **Notifications are encrypted too.** Your devices encrypt the text of each reminder and alert. The server and the push service of your browser see only encrypted data.
+
+## What the server can see
+
+The server must have some data to do its work. It can see these items:
+
+- Usernames.
+- Which workspaces there are, who is in each workspace, and the role of each member.
+- For each change: the workspace, the member who made it, the device, the type of item and the type of change, the size and the time. For example, the server can see "a spend was edited".
+- When reminders and repeating entries are due, but not their text.
+- That one member sent an alert to a different member, in which household, and when. It cannot see the subject of the alert.
+- Your devices: how many, their names, and when the server last saw each device.
+- IP addresses, and the times when persons use the app.
+- The number and the size of the encrypted files and snapshots.
+
+## What the server cannot see
+
+- Amounts, balances and splits.
+- Currencies.
+- The names of workspaces, accounts, budget heads, groups and tags.
+- Notes.
+- The text of reminders and notifications.
+- Your SQL queries (the [SQL console](/analytics/sql-console) runs on your device).
+
+## What the person who runs the server can do
+
+- Stop your access to the server, or delete data, because that person controls the server.
+- Let you set a new password (a sign-in reset). This does not unlock your data. To unlock your data after a reset, you must have one of your devices or your [recovery code](/safety/password-and-recovery-code).
+- Hold back changes, or send them late.
+- Change the code of the app that the server sends. [Update checks](/safety/updates) help you find a version that is not a published release.
+
+## Limits of the protection
+
+- **The code of the app.** ironbank is a web app. A changed server can send a changed app. This limit applies to all web apps that encrypt on the device. The [update check](/safety/updates) shows a warning for a version that is not a published release, but it cannot stop the change.
+- **Changes that the server holds back.** Devices find gaps in the changes of one device. They cannot find all the changes that a server holds back.
+- **A member can read the workspace.** Each member can read the data of their workspaces, because the design lets them. A member can always copy the data that they can read. The [history](/log/history) keeps each edit.
+- **A stolen phone that is unlocked.** The lock of the device gives protection to the data on it. The [app lock](/safety/app-lock) only covers the app. If a device is lost, [revoke it](/safety/devices) from a different device.
+- **Password guesses.** A person who has a copy of the server data can try to guess passwords. Each guess is slow, and the app makes you use a strong password. Use a long password that you do not use on other sites.
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Can the person who runs the server read my budget?">
+    No. Your devices encrypt all the money data before they send it. The server keeps only encrypted data and the items in [What the server can see](#what-the-server-can-see).
+  </Accordion>
+  <Accordion title="Are backups of the server safe if a person gets a copy?">
+    A backup of the server holds the same encrypted data. A person who gets a copy cannot read your money data. The person can see the items in [What the server can see](#what-the-server-can-see).
+  </Accordion>
+  <Accordion title="If the server admin resets my sign-in, can the admin open my data?">
+    No. A sign-in reset lets you set a new password. Your data stays locked until you use one of your devices, your password or your recovery code. The server did not have your keys at any time.
+  </Accordion>
+  <Accordion title="Is the data on my phone encrypted?">
+    The app keeps a copy of your data on each device, in the storage of the browser. The lock of the device (your phone PIN, face or fingerprint) gives protection to this copy. The [app lock](/safety/app-lock) of ironbank does not encrypt it.
+  </Accordion>
+</AccordionGroup>

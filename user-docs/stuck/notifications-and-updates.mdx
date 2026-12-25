@@ -1,0 +1,170 @@
+---
+title: "Notifications and updates"
+description: "Messages about notifications, reminders, updates of the app, export, backups and the SQL console."
+---
+
+These messages are about alerts on your devices, new versions of the app, and the tools that copy or read your data. Find the message that the app shows, then do the steps. For how each feature works, follow the link.
+
+## Notifications
+
+<AccordionGroup>
+  <Accordion title='Blocked in this browser'>
+    Settings shows this next to **Notifications** because the settings of the browser block notifications from ironbank. Let ironbank show notifications in the settings of the browser, then reload the app. See [Notifications](/notifications/notifications#start-alerts-on-this-device).
+  </Accordion>
+  <Accordion title='Add ironbank to your Home Screen first'>
+    On an iPhone or an iPad, notifications work only in the app that you open from the Home Screen. Add ironbank to the Home Screen, open it from there, and tap **Start**. See [Open and install the app](/start/install#add-ironbank-to-the-home-screen-of-an-iphone).
+  </Accordion>
+  <Accordion title='Not in this browser'>
+    This browser cannot show notifications from a web app. Use a different browser. The list in **Notifications** still works.
+  </Accordion>
+  <Accordion title='This browser cannot show notifications from ironbank.'>
+    You tapped **Start**, but this browser cannot show notifications from a web app. Use a different browser.
+  </Accordion>
+  <Accordion title={`This browser's settings block notifications from ironbank.`}>
+    You did not let ironbank show notifications, or the browser blocks them. Let ironbank show notifications in the settings of the browser, then tap **Start** again.
+  </Accordion>
+  <Accordion title='Endpoint must be an https URL.'>
+    The push service of the browser gave an address that the server does not accept. Try a different browser. Tell the person who runs the server.
+  </Accordion>
+  <Accordion title='I do not get alerts on this device'>
+    Alerts are on each device. Go to **Settings** and look next to **Notifications**. If it shows **Start**, tap it. Reminders also come only to devices that have notifications on. See [Notifications](/notifications/notifications).
+  </Accordion>
+  <Accordion title='There is news from one of your workspaces. Open ironbank to see it.'>
+    This is not an error. No ironbank tab was open to read the encrypted alert, so the device shows a general text. Open ironbank and go to **Notifications**.
+  </Accordion>
+  <Accordion title='Something changed in ironbank. Open it to see what.'>
+    The server sent a kind of alert that this version of the app does not know. Open ironbank and go to **Notifications**. Reload the app if an update is ready.
+  </Accordion>
+  <Accordion title={`Nothing yet. When someone joins a household, a device waits for approval, or a change doesn't count, it shows here.`}>
+    This device has no notifications yet. Each device makes its own list from the changes that it syncs, so a new device starts with an empty list. See [Notifications](/notifications/notifications).
+  </Accordion>
+</AccordionGroup>
+
+## Reminders
+
+<AccordionGroup>
+  <Accordion title='The reminder settings are gray'>
+    You can change reminders only when the device is online. Connect the device, then change them. See [Reminders](/notifications/reminders).
+  </Accordion>
+  <Accordion title='The same on all your devices. Notifications must be on for this [device] to get them.'>
+    This is not an error. Your reminder settings sync to all your devices, but a device gets reminders only if notifications are on there. See [Reminders](/notifications/reminders).
+  </Accordion>
+</AccordionGroup>
+
+## Updates
+
+<AccordionGroup>
+  <Accordion title='A new version of ironbank is ready. Checking it…'>
+    This is not an error. The app compares the new version with the list of releases. Wait some seconds. See [Updates](/safety/updates).
+  </Accordion>
+  <Accordion title='ironbank [version] is ready, a published release.'>
+    The new version is a published release. Tap **Reload**.
+  </Accordion>
+  <Accordion title='A new version of ironbank is ready. ironbank could not check it against the published releases.'>
+    The app could not get the list of releases. The device can be offline, or the server can stop access to the list. Tap **Reload**, or wait until you are online. See [Updates](/safety/updates).
+  </Accordion>
+  <Accordion title='This update is not a published ironbank release. Possibly, a person changed it on the server.'>
+    The new version is not in the list of releases. Tap **Not now**, and tell the person who runs the server. See [If the update is not a published release](/safety/updates#if-the-update-is-not-a-published-release).
+  </Accordion>
+  <Accordion title='A build that is not a published release'>
+    Settings › About shows that the version that you use is not in the list of releases. Tell the person who runs the server. See [Updates](/safety/updates#see-the-version-that-you-use).
+  </Accordion>
+  <Accordion title='Not checked: ironbank could not get the list of releases'>
+    The app could not get the list when it checked this version. You can wait for the next update. See [Updates](/safety/updates#see-the-version-that-you-use).
+  </Accordion>
+  <Accordion title='Not checked: this build has no list of releases'>
+    This build of the app does not do the release check. The person who runs the server built it this way. See [Updates](/safety/updates).
+  </Accordion>
+  <Accordion title='Not checked'>
+    The check was off, or the app has no result for this version. To turn the check on, use the switch **Check updates**. See [Updates](/safety/updates#turn-the-check-on-or-off).
+  </Accordion>
+  <Accordion title='On [day], an update was not a published release.'>
+    On that day, the app found an update that was not in the list of releases. Tell the person who runs the server. See [Updates](/safety/updates).
+  </Accordion>
+  <Accordion title='[workspace] must have a newer version of ironbank to continue to sync.'>
+    See [Sync](/stuck/sync).
+  </Accordion>
+</AccordionGroup>
+
+## Export and backups
+
+These messages also have answers on [Export](/data/export) and [Backups](/data/backups).
+
+<AccordionGroup>
+  <Accordion title='Pick a time that is not in the past.'>
+    The time in **Snooze until…** is in the past. Pick a time after now. See [Export](/data/export#the-monthly-export-reminder).
+  </Accordion>
+  <Accordion title='Only earners and spenders keep a copy to check.'>
+    The devices of viewers keep no saved copy, so they cannot check the workspace. See [Backups](/data/backups#check-this-workspace).
+  </Accordion>
+  <Accordion title='This saved copy is from a newer version of the app.'>
+    The saved copy needs a newer app. Reload the app to update it. See [Backups](/data/backups#the-saved-copy).
+  </Accordion>
+  <Accordion title={`[workspace]'s copy on this [device] was different from the log. It now uses a copy rebuilt from the log.`}>
+    The device found a problem in its copy and made a new copy from the log. No data is lost. Tap **Dismiss**, or tap **Backups** for the details. See [Backups](/data/backups#the-saved-copy).
+  </Accordion>
+  <Accordion title={`[workspace]'s saved copy was different from the log. This [device] now uses a copy rebuilt from the log.`}>
+    A saved copy was not the same as the log, so the device made a new copy from the log. The message can also tell the day and who made the copy. It can also say that the device uploaded a new copy. No data is lost. See [Backups](/data/backups#the-saved-copy).
+  </Accordion>
+  <Accordion title={`This device's saved copy, [size] MB, is more than the server's limit of 200 MB, so the device did not upload it. It tries again in 7 days. Until then, new devices replay the log.`}>
+    The workspace is large. New devices use more time to open it, because they read the full log. No step is necessary. See [Backups](/data/backups#the-saved-copy).
+  </Accordion>
+  <Accordion title='The saved copy up to change [number] did not pass the check: [cause]. This device replayed the log instead.'>
+    A saved copy on the server was not correct, so the device did not use it. No data is lost. If it occurs again, tell the person who runs the server. See [Backups](/data/backups#the-check-of-a-workspace).
+  </Accordion>
+  <Accordion title='The saved copy up to change [number] was different from the log when this device checked it on [day].'>
+    The check found that a saved copy was not the same as the log. Devices use the log. If it occurs again, tell the person who runs the server. See [Backups](/data/backups#the-check-of-a-workspace).
+  </Accordion>
+</AccordionGroup>
+
+## SQL console
+
+These messages also have answers on [SQL console](/analytics/sql-console).
+
+<AccordionGroup>
+  <Accordion title='Type a query first.'>
+    The editor is empty. Type a query, then run it.
+  </Accordion>
+  <Accordion title='One statement at a time: run each on its own.'>
+    The editor has more than one statement. Run each statement alone, or highlight one and run it.
+  </Accordion>
+  <Accordion title='You can only read here. The console cannot change anything.'>
+    The console runs only queries that read. Remove the statement that changes data.
+  </Accordion>
+  <Accordion title='Give a value for [variable]. Or, put the part that uses it in [[ ]] to make it optional.'>
+    A variable has no value. Type a value, or put that part of the query in double square brackets. See [Variables](/analytics/sql-console#variables).
+  </Accordion>
+  <Accordion title='[variable] needs a number.'>
+    The value of the variable is not a number. Type a number.
+  </Accordion>
+  <Accordion title='[variable] needs a date, as 2026-01-31.'>
+    The value of the variable is not a date in this format. Type the date as year, month and day.
+  </Accordion>
+  <Accordion title='A [[ without its ]].'>
+    An optional part has no end. Add the two closing brackets. For "A ]] without its [[.", add the two opening brackets.
+  </Accordion>
+  <Accordion title='[[ ]] cannot go inside another.'>
+    An optional part is inside a different optional part. Move it out.
+  </Accordion>
+  <Accordion title='There is no snippet with the name "[name]".'>
+    The query uses a snippet that does not exist. Check the name, or make the snippet. See [Snippets](/analytics/sql-console#snippets).
+  </Accordion>
+  <Accordion title='Snippets inside snippets go five deep at most.'>
+    Snippets use other snippets more than 5 levels deep. Put some of the SQL directly in the query.
+  </Accordion>
+  <Accordion title='Give it a name and its SQL.'>
+    The name or the SQL of the snippet is empty. Type the two, then save. See [Make a snippet](/analytics/sql-console#make-a-snippet).
+  </Accordion>
+  <Accordion title='Up to 8,000 characters to save it.'>
+    The query is too long to save. Make it shorter. See [Save a query](/analytics/sql-console#save-a-query).
+  </Accordion>
+  <Accordion title='The copy is not open.'>
+    The console let go of its copy of the data, for example after the app lock. Open the SQL console again.
+  </Accordion>
+  <Accordion title='The console did not load: [cause].'>
+    The console could not open. Reload the app. If it occurs again, tell the person who runs the server.
+  </Accordion>
+  <Accordion title='ironbank could not format it: [cause].'>
+    The format tool could not read the query. Correct the query, then try again.
+  </Accordion>
+</AccordionGroup>

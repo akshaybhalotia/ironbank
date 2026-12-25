@@ -1,0 +1,253 @@
+---
+title: "Accounts"
+description: "Add, edit, close, reopen and delete the accounts of a workspace, and read the sums on Books."
+---
+
+An account is a place where money is: a bank account, a card, cash, a wallet or a loan. Each entry changes the balance of one or two accounts. Books shows each account of the workspace, with its balance, and tells you what the workspace holds and owes.
+
+## How it works
+
+### Types of account
+
+When you add an account, you pick a type:
+
+| Type | Side |
+| --- | --- |
+| **Savings** | Held |
+| **Current** | Held |
+| **Credit card** | Owed |
+| **Cash** | Held |
+| **Wallet** | Held |
+| **Deposit** | Held |
+| **Provident fund** | Held |
+| **Mutual fund** | Held |
+| **Loan taken** | Owed |
+| **Loan given** | Held |
+| **Your own type** | Held or owed, as you select |
+
+- **Your own type** lets you give a name to a new type, for example "Gold". You also tell if it is **Money you hold** or **Money you owe**. After you use an own type, it shows as a chip with the other types.
+- A credit card can also have a statement day and a due day. See [Credit cards](/books/cards).
+- A loan has its own form. See [Loans](/books/loans).
+
+### Held and owed
+
+Books puts each account in one of two parts:
+
+- **Held** is money that you have.
+- **Owed** is money that you must pay back: cards, loans taken, and your own types that you marked as **Money you owe**.
+
+An owed account shows the amount that you owe as a positive amount. Books shows the totals of **Held** and **Owed** for each currency.
+
+### The main currency
+
+Each workspace has one main currency. The app asks for it the first time that a person adds an account, a budget head or the expected income. New accounts start in the main currency, but each account can use a different currency.
+
+- In a personal workspace, the app picks the currency of the region of your browser first. The help line says "Picked from this browser's region."
+- In a household, the app picks the main currency of your personal workspace first. The help line says "The same as Personal's." (with the name of your personal workspace).
+- ironbank keeps the totals of each currency apart. It does not change amounts from one currency into a different currency.
+- The app does not let you change the main currency after you set it.
+
+### Currencies of an account
+
+- The currency of an account cannot change after you add the account. For a different currency, add a different account.
+- An entry between two accounts in different currencies asks for the two amounts. See [Transfers and income](/books/transfers-and-income).
+- An entry on an account that is not in the main currency also asks for its amount in the main currency. The label of this field is **In** and the name of the main currency, for example **In Indian rupees**. The totals of the budget use this amount.
+
+To find a currency, tap **Change** on the currency row. The **Currency** list opens. Type a name, a symbol or a code in the search field. Full matches come first, then matches at the start of a word, then the other matches.
+
+### The first balance and its day
+
+Each account starts on a day (**That day**), with a balance on that day. You take the balance from a statement or from the app of the bank.
+
+- An entry cannot have a date before the day that the account starts.
+- After an account has entries, its day cannot move after its first entry.
+- The page of the account shows this balance at the bottom, as "Starting balance", with the words "Its history starts here".
+
+### The sum of Books
+
+Books shows a sum for each currency:
+
+**Budget heads** + **Not yet given to a budget head** = **In your accounts**
+
+- **In your accounts** is the balance of all the accounts in that currency. Money that you owe on a card counts as less than zero.
+- **Budget heads** is the money that the budget heads have now.
+- **Not yet given to a budget head** is the difference between the two.
+- A loan counts only from the day that you added it. Then Books shows "Loans count from the day they were added."
+
+If the budget heads have more money than the accounts, Books shows "Budget heads have more than your accounts". The help line says "Budget heads got [amount] more than your accounts hold. Future income can cover it. Or, move money from a head." To move money between heads, see [Months](/budget/months).
+
+### Notices on Books
+
+- **Accounts to reconcile.** If an account never balanced, or changed after it balanced, Books shows "[n] accounts to reconcile." with **Show them**. A person who cannot reconcile sees "[n] not reconciled yet." When each account matches, Books shows "Every account matches its statement" with a **Balanced** stamp. Cash accounts do not count. See [Reconcile](/books/reconcile).
+- **Long-term heads.** The accounts of a long-term head can hold more or less money than the head saved. Then Books shows "[n] long-term heads are different from their accounts." with **Show them**. See [Long-term heads](/budget/long-term-heads).
+
+### The rows of Books
+
+Books shows the accounts in groups by currency. The main currency is first, and the other currencies follow in the sequence of their names. Each row shows the name, the type, the balance and one of these states:
+
+- "Balanced" and the date of the last reconcile.
+- "Changed since it balanced".
+- "Not reconciled yet". Cash accounts and loans do not show this state.
+- "Due" and a date, for a card with money left to pay.
+
+Closed accounts are in the **Closed** part at the bottom. In a household, the accounts of members that the household can use are in the part **Members' accounts [household] can use**. See [Shares and Home](/people/shares-and-home).
+
+If a workspace has no accounts, Books shows "No accounts yet" and "Accounts and their balances appear here."
+
+## Who can do this
+
+- **Earners** add, edit, close, reopen and delete accounts, and set the main currency.
+- **Spenders** and **viewers** see Books and each account page. They cannot change accounts.
+- Custom roles cannot change accounts.
+
+## Use it
+
+### Set the main currency
+
+The sheet opens the first time that you add an account. Its title is the name of the workspace and "main currency", for example "Personal's main currency".
+
+1. Look at the currency in the **Main currency** field.
+2. If it is not correct, tap **Change** and pick a currency.
+3. Tap **Use** and the name of the currency, for example **Use Indian rupee**.
+
+You must have a connection to set the main currency.
+
+### Add an account
+
+1. On Books, tap **Add an account**. Or tap **Add**, then **Account**.
+2. If the workspace has no main currency, set it first.
+3. Pick a type.
+4. If you picked **Your own type**, type the name of the type in **Type**. Then tap **Money you hold** or **Money you owe**.
+5. Type the name in **Name**.
+6. If the account is not in the main currency, tap **Change** on the **Currency** row and pick a currency.
+7. Type the balance in **Balance on the day you start**. For an owed account, this field is **Owed on that day**.
+8. Pick the date in **That day**.
+9. For a credit card, pick the **Statement day** and the **Due day**, or keep **None** for the two.
+10. Tap **Add account**.
+
+If you do not type a balance, the balance is zero. You must have a connection to add an account.
+
+### Edit an account
+
+1. Open the account from Books.
+2. Tap **Edit account**.
+3. Change the fields.
+4. Tap **Save changes**.
+
+- You cannot change the currency. The sheet says "You cannot change the currency. For a different currency, add an account."
+- You cannot change an account into a loan, or a loan into a different type.
+- After a card has a statement day and a due day, you can change the days, but you cannot remove them.
+
+### Close an account
+
+Close an account that you do not use now. A closed account leaves the lists that you pick from. Its entries and their history stay.
+
+1. Open the account from Books.
+2. Tap **Close account**.
+3. Read the balance line. You can close only an account with a balance of zero.
+4. Tap **Close account**.
+
+If the balance is not zero, the sheet says "Its balance is [amount]. You can close only an account at [zero]. Move the money out first." and the button is off. Move the money with a [transfer](/books/transfers-and-income).
+
+If households can use the account, the sheet tells you that they cannot use it after this.
+
+If the account holds money for a long-term head, the sheet "You cannot close [account] now" opens. It tells you which head. Tap **Record transfer** to move the money out with a transfer for that head. See [Long-term heads](/budget/long-term-heads).
+
+### Reopen an account
+
+1. On Books, open the account in the **Closed** part.
+2. Tap **Reopen account**.
+
+### Delete an account
+
+You can delete only an account that has no entries. If an account has entries, the page does not show **Delete account**. Close it instead.
+
+1. Open the account from Books.
+2. Tap **Delete account**.
+3. Tap **Delete account**.
+
+The account leaves Books for good. The Log keeps a line that shows that someone added and deleted it. You cannot restore a deleted account.
+
+### See the history of an account
+
+1. Open the account from Books.
+2. Tap **Account history**.
+
+The history shows the renames, and when someone closed or reopened the account. See [History](/log/history).
+
+### The page of an account
+
+The page of an account shows:
+
+- The type, the currency and the state of the last reconcile, for example "Last balanced" and a date.
+- The balance.
+- **Reconcile** (earners), **Add** (to add an entry with this account in it), and **Import**.
+- The entries, in groups by day, the newest first. Each row shows the kind of entry, who added it, and the amount.
+- A box "Includes a correction" if the account has a correction. See [Reconcile](/books/reconcile#corrections).
+- For a card, the statement. See [Credit cards](/books/cards).
+- The row **Starting balance**, at the bottom.
+
+Tap an entry to open it, if your role can edit it.
+
+## How it works with other features
+
+- [Transfers and income](/books/transfers-and-income) move money between accounts and into accounts.
+- [Spends and refunds](/log/spends-and-refunds) take money from an account and from a budget head.
+- [Reconcile](/books/reconcile) compares an account with the statement of the bank.
+- [Import](/books/import) adds the rows of a bank statement to an account.
+- [Credit cards](/books/cards) and [Loans](/books/loans) are accounts with more data.
+- [Shares and Home](/people/shares-and-home) tells how a household can use the account of a member.
+- [Long-term heads](/budget/long-term-heads) keep their money in accounts.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Name of an account | 60 characters |
+| Name of an own type | 30 characters |
+| Currency | Cannot change after you add the account |
+| Main currency | Cannot change after you set it |
+| Statement day and due day | 1st to 31st, the two or neither, cards only |
+| Delete an account | Only if it has no entries |
+| Close an account | Only at a balance of zero, and only if it holds no money for a long-term head |
+| Add, edit, close, reopen or delete | Online only |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why does ironbank not convert my accounts into one currency?">
+    ironbank converts nothing. It keeps the totals of each currency apart. Each entry in a different currency also keeps its amount in the main currency, which you type.
+  </Accordion>
+  <Accordion title="Why can I not delete an account?">
+    You can delete only an account with no entries. Close it instead. The page of a closed account keeps its entries.
+  </Accordion>
+  <Accordion title='The app says "Give the account a name".'>
+    The **Name** field is empty. Type a name.
+  </Accordion>
+  <Accordion title='The app says "Keep the name to 60 characters".'>
+    Make the name shorter.
+  </Accordion>
+  <Accordion title='The app says "Name your type" or "Keep the type to 30 characters".'>
+    You picked **Your own type**. Type a name for the type in **Type**, with a maximum of 30 characters.
+  </Accordion>
+  <Accordion title='The app says "Pick the day its balance is from".'>
+    Pick a date in **That day**.
+  </Accordion>
+  <Accordion title='The app says "Type the balance as a number".'>
+    The balance is not a number. Type only the number, as the example in the message shows.
+  </Accordion>
+  <Accordion title='The app says "Pick both days, or neither".'>
+    A card has a statement day and a due day, or no days. Pick the two days, or set the two to **None**.
+  </Accordion>
+  <Accordion title="The close sheet says that I can close only an account at zero.">
+    Move the money out of the account with a transfer first. When the balance is zero, close it.
+  </Accordion>
+  <Accordion title='The page says "Not in Books".'>
+    The page says "This account is not in [workspace] any more." Someone deleted the account, or you opened an old link. Tap **Books**.
+  </Accordion>
+  <Accordion title='The app says "You are offline. You must have a connection to change accounts. Try again when you are back."'>
+    Changes to accounts need a connection. Try again when you are online. See [Offline and sync](/data/offline-and-sync).
+  </Accordion>
+</AccordionGroup>
+
+For more error messages, see [Books and entries](/stuck/money-entries).

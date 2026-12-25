@@ -1,0 +1,125 @@
+---
+title: "What-if"
+description: "How to compare up to three scenarios with the budget now, and make a draft from one."
+---
+
+What-if lets you try a different income, and where it goes, beside the budget as it is now. For example, you can see what a salary hike or a new rent does to the money that remains. A scenario changes nothing in the budget. When you like a scenario, you can make a draft from it.
+
+## How it works
+
+- A workspace has up to three scenarios. Each scenario has a name, an income for each month, and a list of places.
+- A new scenario is a copy of now. It has the expected income of this month, and one place for each group. Each group gets what its heads get this month. Its name is "Scenario 1", "Scenario 2" or "Scenario 3".
+- A place is a group, a budget head or an account. Each place gets one of these:
+  - **An amount** each month.
+  - **A % of the income**.
+  - **The rest**: the income less all the other places. Only one place can get the rest. It is never less than zero.
+- All amounts are in the main currency. A head in a different currency counts at the rate that its two amounts give.
+- **Now** shows the expected income of this month, and what each head and group gets this month. An account has no value in **Now**.
+- **Remaining** is the income less the money of all the places. A value below zero shows in red.
+- A place that was deleted shows "Gone".
+
+### Make a draft from a scenario
+
+ironbank starts a draft for next month, with the name of the scenario as its reason. Then it does these steps:
+
+- Each head that the scenario names gets the amount of the scenario. For a yearly head, ironbank multiplies the monthly amount by 12. For an every-few-years head, it multiplies by 12 × the number of years.
+- The amount of a group divides between its heads that the scenario does not name, in proportion to what they get now.
+- In a personal workspace, the income of the scenario becomes the expected income of the draft, if it is different and more than zero.
+- A head whose amount does not change stays as it is.
+- The draft does not get accounts or targets. The draft shows a notice, for example "Made from Scenario 1. Not carried: Savings, Holiday: an account is not a budget head, and a target saves by its amount and month."
+
+## Who can do this
+
+Earners use What-if. Spenders and viewers see "What-ifs are earners' plans for the budget." Scenarios work offline.
+
+## Use it
+
+### Open What-if
+
+1. On the Budget screen, tap **More**, then **What-if**. Or, tap **What-if** on the list of drafts.
+2. The screen says "An income and where it goes, beside the budget as it is now. Up to three."
+
+If there are no scenarios, it says "No scenarios yet. Each starts as a copy of now."
+
+### Add a scenario
+
+1. Tap **Add a scenario**.
+2. The new scenario opens. Change it as in [Change a scenario](#change-a-scenario).
+
+### Change a scenario
+
+1. Tap **Edit** next to the name of the scenario.
+2. Change the **Name** and the **Income, a month**.
+3. Under **Where it goes**, for each place:
+   1. In **Place**, pick a group, a budget head or an account.
+   2. In **As**, pick **An amount**, **A % of the income** or **The rest**.
+   3. Type the amount in **A month**, or the percent in **%**.
+   4. To remove the place, tap **Remove**.
+4. To add a place, tap **Add a place**.
+5. Tap **Save**.
+
+The sheet says "In [currency]: a head in another currency counts at its rate. Without "the rest", the remaining amount shows at the bottom."
+
+### Delete a scenario
+
+1. Tap **Edit** next to the name of the scenario.
+2. Tap **Delete**.
+
+### Make a draft from a scenario
+
+1. Tap **Make a draft from [scenario]**.
+2. The new draft opens. Check it, then change or make it live. See [Drafts](/budget/drafts).
+
+## How it works with other features
+
+- [Drafts](/budget/drafts): a scenario becomes a draft for next month.
+- [Income check](/budget/income-check): **Now** uses the expected income of this month.
+- [Budget heads](/budget/budget-heads): the groups and heads that a place can name.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Scenarios in a workspace | 3 |
+| Places in a scenario | 60 |
+| Places that get the rest | 1 |
+| A percent | 0.01 to 100 |
+| Name of a scenario | 60 characters |
+| A place | One time in each scenario |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why is Add a scenario disabled?">
+    The workspace has three scenarios. The screen says "Three at most: delete one to add another." Delete a scenario first.
+  </Accordion>
+  <Accordion title="Why did my draft not get the money of a target?">
+    A target saves by its amount and its month, not by an amount each month. Change the target in the draft. See [Change a budget head in a draft](/budget/drafts#change-a-budget-head-in-a-draft).
+  </Accordion>
+  <Accordion title='The form says "Give it a name". What do I do?'>
+    Type a **Name** for the scenario.
+  </Accordion>
+  <Accordion title='The form says "Type the income as a number, like 2,00,000.00". What do I do?'>
+    Type the income with digits only. It can be zero, but not less than zero.
+  </Accordion>
+  <Accordion title='The form says "Each place once". What do I do?'>
+    Two rows have the same place. Remove one of them, or pick a different place.
+  </Accordion>
+  <Accordion title='The form says "The rest can go to one place only". What do I do?'>
+    Two places have **The rest**. Change one of them to an amount or a percent.
+  </Accordion>
+  <Accordion title='The form says "A percentage from 0.01 to 100". What do I do?'>
+    Type a percent from 0.01 to 100.
+  </Accordion>
+  <Accordion title='The form says "Type each amount as a number, like 12,000.00" or "Pick a place". What do I do?'>
+    Each place must have a place in **Place**, and an amount with digits only.
+  </Accordion>
+  <Accordion title={`The app says "Set the month's day first." What do I do?`}>
+    The workspace has no month's day. Add a budget head first. See [Budget heads](/budget/budget-heads#add-the-first-budget-head).
+  </Accordion>
+  <Accordion title='The app says "That scenario is not here any more." What does it mean?'>
+    A different earner deleted the scenario.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [If you are stuck: Budget](/stuck/budget).

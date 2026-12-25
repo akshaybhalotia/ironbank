@@ -1,0 +1,246 @@
+---
+title: "Loans"
+description: "How to add a loan, how ironbank makes its plan of EMIs, and how to change the terms."
+---
+
+A loan is an account of the type **Loan taken** or **Loan given**. ironbank uses the rate, the tenure and the first EMI to make a plan of EMIs. The page of the loan shows the amount left, the next EMI, and a chart of the amount left against the plan.
+
+## How it works
+
+### The two types
+
+- **Loan taken** is money that you borrowed. It is an owed account. In Books, it is under **Owed**.
+- **Loan given** is money that you lent to a person. It is under **Held**, because the person owes it to you. Its row shows "Loan given to [person]".
+- A loan always stays the same type. An account cannot become a loan, and a loan cannot become a different type.
+- You cannot pay a spend from a loan, and you cannot import into a loan. The money comes in and goes out with [EMIs](/books/emis) and transfers.
+
+### With EMIs or without EMIs
+
+The switch **Paid in EMIs** is on by default for a loan taken, and off for a loan given.
+- **With EMIs**, ironbank makes a plan. Each EMI has a due date, a principal part and an interest part.
+- **Without EMIs**, the loan has no plan. The page shows "No EMIs, so there is no plan to chart. Edit can add them." You can [add EMIs](#add-emis-to-a-loan-without-emis) at a different time.
+
+### How ironbank makes the plan
+
+1. **The interest for one EMI.** ironbank multiplies the amount left by the rate for one EMI period. It rounds the result half up to the smallest unit of the currency (for example, one paisa).
+2. **The rate for one EMI period.** If the rate is for a year and the EMI is every month, ironbank must change the rate. There are two methods:
+   - **In proportion** (the default): the rate multiplied by the length of the EMI period, divided by the length of the rate period. For example, 9.00% a year is 0.75% a month. Most lenders in India use this method.
+   - **Compounded**: the rate that gives the same total when it is added one time for each EMI period.
+3. **The lengths of periods.** A day is 1 day, a week is 7 days, a month is 365/12 days, and a year is 365 days.
+4. **The EMI.** ironbank uses the usual EMI formula. The amount, the rate for one period and the number of EMIs give one EMI that clears the loan. It rounds the EMI to the smallest unit. If the rate is 0, the EMI is the amount divided by the number of EMIs.
+5. **The number of EMIs.** This is the tenure divided by the EMI period. For example, a tenure of 5 years with an EMI every month gives 60 EMIs.
+6. **Each EMI.** The interest comes first. The remaining part of the EMI is principal, and it decreases the amount left.
+7. **The last EMI.** The last EMI is the amount left plus its interest. Thus the last EMI can be different from the others by a small amount. If an EMI is more than the amount left plus its interest, that EMI is only the amount left plus its interest.
+8. **The dates.** The first EMI is on the date that you pick. Each EMI after it is one period later. For a period of months or years, the EMIs keep the day of the month of the first EMI. In a shorter month, the EMI is on the last day.
+
+If you type the EMI of the lender, the plan uses that EMI. The number of EMIs stays, and the last EMI clears what is left.
+
+### A loan that started before you added it
+
+**That day** is the day that the balance of the loan is from. If EMIs were due before that day, ironbank fills in **Owed on the day you start** from the plan. This is the amount left after those EMIs, if each one was paid on time. The sheet tells you "From the schedule. Change it to match the lender's statement." ironbank does not ask for the EMIs that were due before that day.
+
+### Part-payments and money back
+
+- A part-payment is a transfer into a loan taken. Money back is a transfer out of a loan given.
+- Each one decreases the amount left. The EMI stays the same. Thus the interest of each EMI after it is less, the principal part is more, and the loan ends early.
+- The page compares the amount left with the plan. It shows "[amount] ahead of plan." or "[amount] behind plan."
+- If one part-payment makes the difference, the page tells you. For example: "A ₹50,000.00 part-payment in June puts you ₹48,210.00 ahead of plan." For a loan given, the text is "[amount] back early in [month] puts you [amount] ahead of plan."
+
+### Change the terms
+
+If the rate, the EMI or the period changes, you change the terms from one EMI. The EMIs before that EMI do not change.
+- By default, ironbank calculates a new EMI that keeps the same last EMI date.
+- If you type the EMI of the lender, the date of the last EMI moves.
+- In the Log, the change shows as "Loan's terms changed by [member], from EMI [n]. Was [old terms]".
+
+### Change the amount
+
+If you change **Amount borrowed** or **Amount lent** on a loan with EMIs, ironbank calculates each EMI again from the new amount. The EMIs end on the same day as before. If you typed the EMI of the lender before, ironbank does not keep it.
+
+### Paid off
+
+When the amount left is zero or less, the loan is paid off. The page shows "Paid off." (for a loan given, "Paid back."), and **Record an EMI** goes away. The loan gets the sticker "Loan paid off". See [Stickers](/budget/stickers).
+
+## Who can do this
+
+| Task | Roles |
+| --- | --- |
+| See loans, the plan and the chart | All members |
+| Add a loan, edit it, change the terms, add EMIs | Earners (the roles that can change accounts) |
+| **Record a part-payment** and **Record money back** | Earners and spenders (the roles that can record transfers) |
+| **Record an EMI** | Earners and spenders (the roles that can record EMIs) |
+| **Reconcile** | Earners |
+
+All these changes need a connection.
+
+## Use it
+
+### Add a loan
+
+1. In the Add list, tap **Account**.
+2. Pick **Loan taken** or **Loan given**. The title changes to **Add a loan taken** or **Add a loan given**.
+3. For a loan given, type the name of the person in **Lent to**. ironbank fills **Name** as "Lent to [person]". You can change the name.
+4. Type a **Name**.
+5. If necessary, tap **Change** on the **Currency** row and pick a currency.
+6. Type **Amount borrowed** or **Amount lent**.
+7. Set **Paid in EMIs** on or off.
+8. If **Paid in EMIs** is on, fill in the terms. See [The fields of the terms](#the-fields-of-the-terms).
+9. Make sure that **Owed on the day you start** (or **Owed to you on the day you start**) is correct.
+10. In **That day**, pick the day that the amount owed is from.
+11. Tap **Add loan**.
+
+### The fields of the terms
+
+| Field | What to type |
+| --- | --- |
+| **Rate** | The rate, in percent, for example 9.00. Then pick its period: **a day**, **a week**, **a month** or **a year**. |
+| **An EMI every** | A whole number, and a unit: **day**, **week**, **month** or **year**. For a monthly EMI, type 1 and pick **month**. |
+| **Tenure** | A whole number and a unit, for example 5 **years**. |
+| **First EMI** | The due date of the first EMI. |
+
+The period of the rate can be different from the EMI period. Then the sheet shows a choice, for example **From a yearly rate to a monthly EMI**. Pick **In proportion** or **Compounded**. The sheet shows the result, for example "9.00% a year is 0.75% a month, as most lenders in India work it out."
+
+The sheet shows a summary, for example "60 EMIs of ₹12,455.00, every month, from the rate and tenure." To type the EMI of the lender:
+1. Tap **Change**.
+2. Type the EMI in **EMI**.
+
+The sheet then shows "From the rate and tenure: [amount]. Type the lender's, and the plan follows it." It also shows the last EMI, for example "60 EMIs. The last, ₹12,451.00, on 5 Jan 2031."
+
+### Read the page of a loan
+
+The page shows these items, from the top:
+- A line with the type and the terms, for example "Loan taken. 9.00% a year, 60 EMIs of ₹12,455.00 from Jan 2026". For EMIs that are not monthly, the line gives the period and the full date.
+- The amount left, for example "₹5,40,000.00 left".
+- The buttons **Record an EMI**, **Record a part-payment** (or **Record money back**) and **Reconcile**.
+- A notice for each EMI that is past its date and not recorded: "Nobody recorded the EMI due [date]." Tap **Record it** to record that EMI.
+- "[n] of [total] EMIs paid." and the comparison with the plan.
+- The chart.
+- **Next EMI, [date]**, with its amount, and **Principal, then interest**. ironbank divides the next EMI as if you pay it today.
+
+In Books, the row of a loan shows, for example, "Loan taken. 3 of 60 EMIs paid", "Loan taken. No schedule" or "Loan given to [person]. Paid back".
+
+### Use the chart
+
+- The chart has two lines: **Left to pay** (for a loan given, **Left to get**) and **Planned**.
+- **Left to pay** shows the amount left, from your entries. It goes down at each EMI and each part-payment. A dot shows today.
+- **Planned** shows the amount left in the plan, if each EMI is paid on time.
+- To see the numbers of one EMI, put the pointer on the chart. The tip shows the date, **Left** (for EMIs up to today) and **Planned**.
+- On a keyboard, select the chart. Then use the arrow keys to go from one EMI to the next. **Home** goes to the first EMI and **End** goes to the last EMI.
+- To see a table, tap **Show the numbers**. The table has the columns **EMI**, **Due**, **Amount**, **Principal**, **Interest**, **Planned left** and **Left**. The row of the latest EMI is marked. To close the table, tap **Hide the numbers**.
+- To change the color of the chart, pick a color circle below it. ironbank keeps this color for this loan on this device only.
+
+### Record a part-payment or money back
+
+1. Open the loan.
+2. Tap **Record a part-payment** (for a loan given, **Record money back**).
+3. ironbank opens a transfer with the loan in it. Fill in the amount and the other account.
+4. Tap **Save transfer**.
+
+See [Transfers and income](/books/transfers-and-income).
+
+### Edit a loan
+
+1. Open the loan.
+2. Tap **Edit account**.
+3. Change the fields that are necessary: **Lent to**, **Name**, **Amount borrowed** (or **Amount lent**), **First EMI**, **Owed on the day you start** and **That day**.
+4. Tap **Save changes**.
+
+You cannot change the currency. If you change the amount on a loan with EMIs, the sheet tells you "ironbank will calculate the EMIs again from this amount. They end on the same day as before." If **Owed on the day you start** came from the plan, it changes with the amount.
+
+### Change the terms of a loan
+
+1. Open the loan.
+2. Tap **Edit account**.
+3. Tap **Change the terms**.
+4. In **From the EMI on**, pick the first EMI of the new terms, for example "5 Jun 2026, 18 of 60". The default is the next EMI after today.
+5. Read **Left then, from the plan**. This is the amount left before that EMI, in the plan.
+6. Change **Rate**, **An EMI every** or both.
+7. Read the new **EMI**. ironbank fills it in. The sheet tells you "Keeps the last EMI on [date]. Type the lender's EMI instead, and the end moves."
+8. If the lender gave you a new EMI, type it in **EMI**. The sheet then tells you "The last EMI moves to [date]."
+9. Tap **Change terms**.
+
+To go back to the loan sheet, tap **Back**.
+
+### Add EMIs to a loan without EMIs
+
+1. Open the loan.
+2. Tap **Edit account**.
+3. Tap **Add EMIs**.
+4. Fill in **Rate**, **An EMI every**, **Tenure** and **First EMI**.
+5. If the sheet shows **Calculate the EMIs from**, pick an option:
+   - **The remaining amount**: the plan starts today, from the amount left today. The sheet shows "[amount], the remaining amount today."
+   - **The amount borrowed** (or **The amount lent**): the plan starts from the full amount.
+6. Tap **Add EMIs**.
+
+The choice **Calculate the EMIs from** shows only if these are all true:
+- The first EMI is after today.
+- The amount left today is more than zero.
+- The amount left today is not the full amount.
+
+If you calculate the EMIs from the remaining amount, ironbank keeps the day that you added them:
+- **That day** must stay on or before that day.
+- **First EMI** must stay after that day.
+- If you change **Owed on the day you start**, ironbank calculates the EMIs again from the amount left on that day. The sheet tells you "ironbank will calculate the EMIs again from what was left on [date], now [amount]. They end on the same day as before."
+
+## How it works with other features
+
+- **EMIs.** Each EMI that you record decreases the loan by its principal part. See [EMIs](/books/emis).
+- **Reminders.** For a loan with EMIs, ironbank sends a reminder 3 days before each EMI and on its day, if the EMI is not recorded. There is no reminder for an EMI that a repeated entry pays. In a household, only earners get these reminders. See [Reminders](/notifications/reminders).
+- **EMIs that repeat.** You can make an EMI repeat on the plan. See [Repeating entries](/log/repeating).
+- **Reconcile.** For a loan taken, the reconcile page asks what the lender says you owe. For a loan given, it asks what the person owes you. See [Reconcile](/books/reconcile).
+- **Close a loan.** You can close a loan when its balance is zero, as with other accounts. See [Accounts](/books/accounts).
+- **History.** The Log shows each change of the terms. See [History](/log/history).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Name and **Lent to** | 60 characters |
+| **Rate** | 0 to 10,000 percent, with up to 4 decimals |
+| **An EMI every** | 1 to 1,000 days, weeks, months or years |
+| **Tenure** | A whole number. It must give a whole number of EMIs. |
+| Length of the plan | Up to 36,500 EMIs and up to 100 years |
+| Changes of the terms | Up to 100 sets of terms on one loan |
+| **From the EMI on** list | The first EMI, and up to 600 EMIs before and after the next EMI |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why is the last EMI different from the others?">
+    ironbank rounds each EMI to the smallest unit of the currency. The last EMI clears the amount that is left, so it gets the small differences that each round adds.
+  </Accordion>
+  <Accordion title="The EMI of my lender is different from the EMI of ironbank. What do I do?">
+    Tap **Change** in the summary of the terms, and type the EMI of the lender. The plan then uses that EMI. On a loan that exists, use **Change the terms** and type it in **EMI**.
+  </Accordion>
+  <Accordion title="I made a part-payment. Why did the EMI not change?">
+    A part-payment decreases the amount left, but the EMI stays the same. The loan ends early. If your lender changed the EMI, use **Change the terms**.
+  </Accordion>
+  <Accordion title="The app shows 'At [amount] a month the loan never gets smaller'. What do I do?">
+    The full text is "At [amount] a month the loan never gets smaller: the first month's interest is [amount]." The EMI is not more than the interest. Thus the loan never decreases. Increase the EMI, or decrease the rate or the tenure. For EMIs that are not monthly, the text gives the period.
+  </Accordion>
+  <Accordion title="The app shows '[n] months is not a whole number of EMIs every [period]'. What do I do?">
+    The tenure must be a whole number of EMI periods. For example, a tenure of 10 months with an EMI every 3 months does not work. Change the tenure or the EMI period.
+  </Accordion>
+  <Accordion title="What do the other messages of the loan sheet mean?">
+    - "Type the rate as a number, like 9.00": the rate is empty, not a number, or more than 10,000 percent.
+    - "Type how often as a whole number, like 1": **An EMI every** is not a whole number from 1 to 1,000.
+    - "Type the tenure as a whole number, like 5": the tenure is empty, not a whole number, or less than 1.
+    - "Keep the tenure to 100 years": the tenure is too long.
+    - "Type the EMI as a number": the EMI that you typed is empty or not a number.
+    - "Check the loan's terms": a part of the terms is missing.
+    - "Pick the first EMI's day": **First EMI** is empty.
+    - "Type the amount as a number, like 6,00,000.00": the amount borrowed or lent is empty, not a number, or zero.
+    - "Type what is owed as a number, for example 6,00,000.00": **Owed on the day you start** is not a number.
+    - "Keep the name to 60 characters": **Name** or **Lent to** is too long.
+
+    The examples in the messages use the format of the currency of the loan.
+  </Accordion>
+  <Accordion title="The app shows 'That day has to be on or before [date], when the EMIs were added'. Why?">
+    You added the EMIs from the remaining amount on that date. **That day** cannot move after it. In the same way, "The first EMI has to be after [date], when the EMIs were added" means that **First EMI** must stay after that date.
+  </Accordion>
+  <Accordion title="The app shows 'Nothing remained on [date] to calculate the EMIs from'. What do I do?">
+    With the new **Owed on the day you start**, nothing was left on the day that you added the EMIs. Make sure that the amount owed is correct.
+  </Accordion>
+</AccordionGroup>
+
+For other error messages, see [Books and entries](/stuck/money-entries).

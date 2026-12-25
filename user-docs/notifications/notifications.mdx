@@ -1,0 +1,108 @@
+---
+title: "Notifications"
+description: "The list of notifications in the app, and the alerts that your device shows when the app is closed."
+---
+
+ironbank tells you about events that need you, or that changed your data. For example, a person joined a household, a new device waits for your approval, or a member changed one of your entries. Each device keeps its own list. A device can also show alerts on its screen when ironbank is closed.
+
+## How it works
+
+ironbank has two parts for notifications:
+
+- **The list in the app.** Your device adds a notification to the list when it syncs a change that is for you. The list is on the **Notifications** screen. The list is on each device, and the device keeps each notification for 90 days.
+- **Alerts on the screen of the device (push).** If you start notifications on a device, the server sends an alert to that device. The alert shows when ironbank is closed. You start alerts on each device.
+
+The bell on a phone, and **Notifications** in the sidebar on a laptop, show how many notifications you did not read.
+
+A new device starts with an empty list. It adds only the notifications for changes that it syncs after its first sync.
+
+### What an alert can show
+
+The server cannot read your data. Thus, most alerts have a fixed text that does not tell names or amounts. For example: "A new device waits for your approval." To see the details, open the alert. The app opens the **Notifications** screen.
+
+Your devices encrypt the text of reminders and of alerts from other members. When an ironbank tab is open, the device decrypts the text and shows it. When no tab is open, the device shows "There is news from one of your workspaces. Open ironbank to see it."
+
+### The kinds of notifications
+
+| Notification | Who gets it | Tap it to open |
+| --- | --- | --- |
+| A person joined a household | The earners of the household | The member page. Check the role and the fingerprint. |
+| You are now a member of a household | The person who joined | The household |
+| The invite that you used was canceled | The person who asked to join | The details |
+| A new device waits for your approval | You | **Signed-in devices**, and the approval sheet if the device still waits |
+| One of your devices was signed out or reported lost | You | **Signed-in devices** |
+| Your role changed | The member | **Members** |
+| You are no longer a member of a household | The member | The status of the workspace |
+| A change that you made did not count | The author of the change | **Changes that did not count** |
+| A member changed, deleted or restored your entry | The person who made the entry | The entry in the Log |
+| A member recorded something with your account | The owner of the account | The account in your personal books |
+| A reminder | See [Reminders](/notifications/reminders) | The item of the reminder |
+| An earner made a draft live | The other earners | **Budget** |
+| A debt or a settling that names you | The members that it names | **Books** |
+| A saved copy of a workspace was not correct | The other earners | **Backups** |
+| The server stored changes that are not correct | The members | The status of the workspace |
+
+## Who can do this
+
+All members get notifications. Each notification is only for the persons in the table above.
+
+## Use it
+
+### Read your notifications
+
+1. On a phone, tap the bell. On a laptop, click **Notifications** in the sidebar.
+2. Tap a notification to open its item. The app marks it as read.
+3. To mark all the notifications as read, tap **Mark all as read**.
+
+The list shows the notifications by day, newest first. Each row shows the time, and the item that it opens.
+
+### Start alerts on this device
+
+1. Go to **Settings**.
+2. In the section for this device, find **Notifications**. Tap **Start**.
+3. When the browser asks for permission, allow notifications.
+
+To stop alerts on this device, tap **Stop** next to **On**.
+
+<Note>
+On an iPhone or an iPad, alerts work only in the ironbank app on the Home Screen. A Safari tab cannot get alerts. Add ironbank to your Home Screen first, then open it from there. See [Install the app](/start/install).
+</Note>
+
+## How it works with other features
+
+- [Reminders](/notifications/reminders) come as notifications. They come to a device only if alerts are on for that device.
+- [Devices](/safety/devices): a notification about a new device opens the approval sheet.
+- [Members and roles](/people/members-and-roles): a notification about a new member opens the member page.
+- [Offline and sync](/data/offline-and-sync#changes-that-did-not-count): a change that did not count has its own screen.
+- The Log shows all the changes in a workspace. Notifications show only the events that are for you.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| How long a device keeps a notification | 90 days |
+| Alerts | On each device. A device must allow notifications. |
+| iPhone and iPad | Alerts only from the app on the Home Screen |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title='Settings says "Blocked in this browser". What do I do?'>
+    The settings of the browser block notifications from ironbank. Open the settings of the browser, or of the phone, and allow notifications for the ironbank site. Then open **Settings** in ironbank again.
+  </Accordion>
+  <Accordion title='Settings says "Add ironbank to your Home Screen first".'>
+    On an iPhone or an iPad, only the app on the Home Screen can get alerts. In Safari, tap Share, then **Add to Home Screen**. Open ironbank from the Home Screen, and start notifications there.
+  </Accordion>
+  <Accordion title='Settings says "Not in this browser".'>
+    This browser cannot show notifications from ironbank. Use a different browser on this device.
+  </Accordion>
+  <Accordion title={`I tapped Start and saw "This browser's settings block notifications from ironbank."`}>
+    You, or the browser, did not allow notifications. Allow notifications for the ironbank site in the settings of the browser. Then tap **Start** again.
+  </Accordion>
+  <Accordion title="Why does my new device show no notifications?">
+    Each device makes its own list from the changes that it syncs. A new device starts with an empty list.
+  </Accordion>
+  <Accordion title="Why does the alert not tell me what happened?">
+    The server sends the alert, and the server cannot read your data. Open the alert to see the details on the **Notifications** screen.
+  </Accordion>
+</AccordionGroup>

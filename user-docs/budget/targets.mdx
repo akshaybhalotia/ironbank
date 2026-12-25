@@ -1,0 +1,171 @@
+---
+title: "Targets"
+description: "How a target saves an amount by a month, and how to answer its question."
+---
+
+A target is a budget head that saves an amount by a month, for example ₹1,20,000.00 by November 2027 for a holiday. Each month, ironbank calculates again how much the target must get, from the money that it must still save.
+
+## How it works
+
+### What counts toward the target
+
+When you add a target, you pick one of two options in **What counts toward the target**:
+
+| Option | What counts | If you spend from the target |
+| --- | --- | --- |
+| **What it holds** | The money that is in the head now. | The target saves that money again. |
+| **What was added** | All the money that went into the head: the money of each month, plus moves in, less moves out. | Spends and refunds do not change the count. |
+
+The form tells you what your choice does:
+
+- **What it holds:** "If you spend from it, it saves that again, so it holds [target] by [month]."
+- **What was added:** "If you spend from it, that is not a problem. It stops when it gets [target]."
+
+### The monthly amount
+
+Each month, a target gets this amount:
+
+(target − the money that counts) ÷ the number of months until the **By** month, with this month included
+
+- ironbank rounds the result up to the smallest unit of the currency.
+- The money that counts is the money at the end of the month before.
+- After the **By** month, the target gets nothing.
+- The form shows the amount for this month: "[amount] a month for now. ironbank calculates it again each month from the amount that it must save."
+- The **By** month is the budget month with that name. The target ends with that month. See [Months](/budget/months#the-names-of-months).
+
+### On the Budget screen
+
+A target row shows the money that it saved, of its target, and one of these lines:
+
+- "Target by [month], [amount] a month": the target saves.
+- "Target by [month], reached" or "Target by [month], stopped".
+- "Waiting for a choice": the target waits for an [answer](#the-question-of-a-target).
+- With **What was added**, after you spend from it: the row shows the money "left", and the line adds "[added] of [target] added".
+
+The page of the target shows how near it is, for example "Of ₹1,20,000.00, 40% there." With **What was added** and a spend, the page shows "[added] of [target] added, 40% there."
+
+A target can also show the stickers "Quarter there", "Halfway there", "Three-quarters there" and "Goal reached". See [Stickers](/budget/stickers).
+
+### The question of a target
+
+A target asks a question in two conditions:
+
+- **Reached:** the money that counts gets to the target.
+- **Short:** the **By** month ends, and the target did not get to its amount.
+
+Until somebody answers, the target gets no money. The app shows the question to each earner on all screens of the workspace. There is no "Later". Only the workspace switcher and the "Signed in as … Sign out" line stay. If the [ratio question](/people/shares-and-home#the-ratio-question) also waits, it comes first. Questions come oldest month first.
+
+The answers:
+
+| Question | Answer | What it does |
+| --- | --- | --- |
+| Reached | **Stop until something is spent** ("It gets nothing while it holds [target]") | The target gets nothing while it holds the target. If a spend makes it hold less, it saves again. Only for **What it holds**. |
+| Reached | **Raise the target** ("A new amount, and a new month if you like") | A new, higher target. You can also pick a later month. |
+| Reached | **Stop for good** ("It gets nothing more") | The target never gets money again. |
+| Short | **Give it the rest** ("[amount] in [next month]") | The next month gives all the money that it must save. |
+| Short | **Give it more time** ("Pick a new month to reach it by") | A later **By** month. |
+| Short | **Stop here** ("It keeps [amount] and gets nothing more") | The target keeps its money, and gets nothing more. |
+
+- The answer goes into the draft for next month. If there is no draft for next month, ironbank starts one, with the reason "[head] reached its target" or "[head] fell short". The answer counts after that draft becomes live. See [Drafts](/budget/drafts).
+- The month of the question gets nothing more. The question says: "Your answer goes into the draft for [next month], and counts after that draft becomes live. [month] gets nothing more."
+- An answer works offline.
+- If two earners answer at the same time, the first answer that the server gets counts. The other answer goes to "Changes that did not count" with "Another person answered that first". See [Offline and sync](/data/offline-and-sync).
+- An entry with an earlier date can change the question. Then the target asks again: "Something dated earlier changed this, so [head] asks again." The old answer stays, but it does not count.
+
+## Who can do this
+
+- **Earners** add targets and answer their questions.
+- **Spenders** and **viewers** do not get the question. Their Budget shows "Waiting for a choice" on the target.
+
+## Use it
+
+### Add a target
+
+1. Go to **Budget**, and tap **Add a budget head**. See [Budget heads](/budget/budget-heads#add-a-budget-head).
+2. Under **How often**, pick **Target**.
+3. In **Save**, type the amount.
+4. In **By**, pick the month. It must be this month or a later month.
+5. Under **What counts toward the target**, pick **What it holds** or **What was added**.
+6. Tap **Add budget head**.
+
+### Answer a reached target
+
+The question shows "[head] got to [target]" and "What should it do from [next month]?".
+
+1. To stop until a spend, tap **Stop until something is spent**.
+2. To stop for all time, tap **Stop for good**.
+3. To raise the target, tap **Raise the target**, then do these steps:
+   1. Type the **New target**. It must be more than the last target.
+   2. If you want a new month, pick it in **By**. It must be after the last **By** month.
+   3. Tap **Raise the target**. To go back to the answers, tap **Back**.
+
+### Answer a short target
+
+The question shows "[head] did not get to [target] by [month]" and "It has [amount]. What should it do from [next month]?".
+
+1. To give all the money that it needs next month, tap **Give it the rest**.
+2. To stop, tap **Stop here**.
+3. To move the month, tap **Give it more time**, then do these steps:
+   1. Pick a month in **By**. It must be after the last **By** month.
+   2. Tap **Give it more time**, or **Back**.
+
+### Change a target later
+
+Change the amount or the **By** month of a target in a [draft](/budget/drafts#change-a-budget-head-in-a-draft). In a draft, an answer shows on the row of the head:
+
+| Answer | Words in the draft |
+| --- | --- |
+| Stop until something is spent | "Stops until something is spent" |
+| Raise the target | "Target raised" |
+| Stop for good, Stop here | "Stops" |
+| Give it the rest | "Gets the rest" |
+| Give it more time | "Given more time" |
+
+## How it works with other features
+
+- [Drafts](/budget/drafts): the answers go into a draft. Pause and resume a target there.
+- [The next 12 months](/budget/drafts#the-next-12-months): shows the month in which each target gets to its amount.
+- [Long-term heads](/budget/long-term-heads): accounts hold the money of a target.
+- [The Log](/log/the-log): each answer gets a row, for example "Target raised to ₹1,50,000.00, to March 2028, by you".
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| **By** month | This month or a later month |
+| A raised target | More than the last target |
+| A new **By** month in an answer | After the last **By** month |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why did my target get more money this month than last month?">
+    The target calculates its amount again each month. If you spent from a target with **What it holds**, or fewer months are left, it must save more each month.
+  </Accordion>
+  <Accordion title="Why does my target not get money this month?">
+    It waits for an answer, or an answer stopped it. A target also gets nothing after its **By** month, and nothing while a live draft pauses it.
+  </Accordion>
+  <Accordion title="I answered, but the target gets nothing this month. Why?">
+    The month of the question gets nothing more. Your answer counts from next month, after its draft becomes live. Make the draft live before next month starts.
+  </Accordion>
+  <Accordion title="Why is there no Stop until something is spent?">
+    This answer shows only for a target with **What it holds**.
+  </Accordion>
+  <Accordion title='The form says "Pick a date for the target" or "Pick this month or a later one". What do I do?'>
+    Pick a month in **By**. It must be this month or a later month.
+  </Accordion>
+  <Accordion title='The form says "Pick what counts toward the target". What do I do?'>
+    Pick **What it holds** or **What was added**.
+  </Accordion>
+  <Accordion title='The question says "Make it more than" an amount. What do I do?'>
+    A raised target must be more than the last target. Type a higher amount.
+  </Accordion>
+  <Accordion title='The question says "Pick a month after" a month. What do I do?'>
+    The new **By** month must be after the last **By** month. Pick a later month.
+  </Accordion>
+  <Accordion title='The app says "Another person answered that first." What does it mean?'>
+    A different earner, or your other device, answered this question first. That answer counts. Open the draft for next month to see it.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [If you are stuck: Budget](/stuck/budget).

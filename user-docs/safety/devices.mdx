@@ -1,0 +1,175 @@
+---
+title: "Devices"
+description: "How to unlock and approve a new device, sign out a device, report a device lost, and sign out of this device."
+---
+
+You can use ironbank on more than one phone or laptop. Each device must get your keys before it can open your data. A device gets the keys in one of 3 ways:
+
+- You sign in with your password.
+- You approve it from a different device.
+- You type your recovery code. The screen **Signed-in devices** lists all the devices where you are signed in.
+
+## How it works
+
+- **A locked device.** After a sign-in with a passkey or with a reset link, the device is signed in but locked. It shows the screen "Unlock this phone" (or **laptop**, or **tablet**). Your data stays closed until you unlock the device.
+- **Approval gives your keys to the new device.** The device that approves sends your keys to the new device, encrypted. The server cannot read them. After the approval, the new device can read all the data that you can, in all your workspaces.
+- **The approval code.** A locked device shows a QR code and a code of 24 characters. Scan the QR code with a phone, or type the code on a device that is unlocked.
+- **Sign out of a device.** The device stops its sync and erases your data on it. Your keys do not change.
+- **Report a device lost.** ironbank signs the device out and replaces your keys. Each of your workspaces also gets new keys. Thus, the lost device cannot read the data that members add after this. What it saved before stays on it.
+- **The words for devices.** The app uses "phone", "tablet" or "laptop" for this device, from the type of the device.
+
+## Use it
+
+### Unlock a new device
+
+On the new device:
+
+1. Sign in. The screen "Unlock this phone" (or **laptop**, or **tablet**) shows: "You are signed in. To open your data here, approve this phone from an unlocked device."
+2. Keep this screen open. It shows a QR code, a code of 24 characters, and "Waiting for approval".
+3. Approve the device from a different device. See the next procedure.
+
+The new device checks for the approval each 3 seconds while you can see the screen. When the approval comes, the app opens your data.
+
+If you do not have a different device, tap **Use your recovery code instead**. See [Password and recovery code](/safety/password-and-recovery-code#unlock-a-device-with-your-recovery-code).
+
+To sign out of the new device, tap **Sign out** in the top bar, next to "Signed in as [username].".
+
+### Approve a new device with the QR code
+
+On a phone that is unlocked:
+
+1. Scan the QR code of the new device with the camera of the phone.
+2. Open the link. The screen "Approve a new device?" shows the name of the new device and "Signed in as [username]".
+3. Make sure that you hold the new device or can see it.
+4. Tap **Approve**.
+5. If the app asks, type your password and tap **Confirm**.
+
+The screen shows "Approved: [device]" and "It opens your data in a moment." Tap **Signed-in devices** to see the list. If you do not know the device, tap **Do not approve**.
+
+<Warning>
+Approve only a device that you hold or can see. If you did not sign in on a new device immediately before this, do not approve it. Then change your password.
+</Warning>
+
+### Approve a new device with the code
+
+On a device that is unlocked:
+
+1. Go to **Settings**.
+2. Under **This phone** (or **laptop**, or **tablet**), tap the link next to **Signed-in devices** (the number of devices, or **See all**).
+3. Tap **Approve a new device**.
+4. Type the 24 characters that the new device shows. When the code is complete, the sheet shows "[device] is waiting.".
+5. Make sure that the name is the name of your new device.
+6. Tap **Approve**, or push **Enter**.
+7. If the app asks, type your password and tap **Confirm**.
+
+The sheet shows "Approved: [device]" and "It opens your data in a moment." Tap **Done**. To stop, tap **Cancel** or push **Esc**.
+
+When a new device waits, your other devices also show a notification: "A new device waits for your approval: [device]". Tap the notification to open **Approve a new device**.
+
+### See your signed-in devices
+
+Go to **Settings**, then tap the link next to **Signed-in devices** (the number of devices, or **See all**). The screen shows "All the devices where you are signed in as [username]".
+
+Each row shows the name of the device and one of these lines:
+
+| Line | What it means |
+| --- | --- |
+| **This one** and "Signed in [day]" | The device that you use now. |
+| "Last used today", "Last used [day]", "Last used a month ago" or "Last used [number] months ago" | When the server last saw the device. |
+| "Waiting for approval, since [time]" | The device is signed in but locked. The time is "just now", "[number] minutes ago" or "at [hour:minute]". |
+| "Reported lost. Not finished yet" | The report did not finish. Tap **Finish**. |
+| "The sign-out did not finish" | The sign-out did not finish. Tap **Finish**. |
+| "In your workspaces' records, but the server did not list it. If it is not yours, report it lost" | Your workspaces know this device, but the server did not send it. If you do not know it, tap **Report lost**. |
+
+### Sign out a different device
+
+1. Open **Signed-in devices**.
+2. In the row of the device, tap **Sign out**.
+3. If the app asks, type your password and tap **Confirm**.
+
+The device goes from the list. The next time that the device connects, it erases your data on it. Its sign-in screen then says "You signed out this phone from another of your devices, and ironbank erased what was saved on it."
+
+### Report a device lost
+
+Report a device lost if a different person can have it. A device that waits for approval has no **Report lost**. Use **Sign out** for it.
+
+1. Open **Signed-in devices**.
+2. In the row of the device, tap **Report lost**.
+3. Read the sheet "Report [device] lost?".
+4. In **Your password, to lock your new keys**, type your password.
+5. Tap **Report lost and replace keys**. The button shows "Replacing keys…".
+6. If the app asks, type your password and tap **Confirm**.
+7. The sheet "Your new recovery code" shows. Save the new code in a safe place.
+8. Tick "I saved it in a safe place", and tap **Done**.
+
+After the report:
+
+- Your old recovery code does not work.
+- Your other devices lock, and show "Your keys were replaced from another device." Unlock each of them again. See [Unlock a new device](#unlock-a-new-device).
+- ironbank cancels all the open invites of your households. See [Invites](/people/invites#events-that-cancel-all-the-open-invites).
+
+### Sign out of this device
+
+1. Go to **Settings**.
+2. At the bottom, tap **Sign out of this phone** (or **laptop**, or **tablet**).
+
+The app says: "First, ironbank sends anything that is not synced. Then it erases the data on this phone. Everything that is synced stays on the server."
+
+If some changes did not sync, the sheet "[number] changes are not synced yet" opens. It tells you in which workspaces they are. Do one of these steps:
+
+- To keep the changes, tap **Stay signed in**. Go online, let the changes sync, and then sign out.
+- To erase the changes, tap **Sign out and erase them**.
+
+<Warning>
+If you tap **Sign out and erase them**, ironbank erases the changes that did not sync. Nobody can get them back.
+</Warning>
+
+## How it works with other features
+
+- Your password, your recovery code and the sheet "Confirm that it is you": [Password and recovery code](/safety/password-and-recovery-code).
+- Passkeys sign in, but do not unlock: [Passkeys](/safety/passkeys).
+- The app lock of each device: [App lock](/safety/app-lock).
+- The limits of the protection for a lost device: [What the server can see](/safety/what-the-server-sees).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Approval code | 24 characters |
+| Time that an approval request stays open | 10 minutes |
+| Check for the approval | Each 3 seconds, while you can see the screen |
+| Name of a device | 1 to 60 characters |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title='The app says "No new device waits for approval with that code."'>
+    The code is not correct, or the request ended. Look at the code again. If the new device showed the code more than 10 minutes ago, reload the screen on the new device to get a new code.
+  </Accordion>
+  <Accordion title='The app says "This approval is out of date. Start again on the new device."'>
+    The approval request ended. Reload the screen "Unlock this phone" on the new device, and approve the new code.
+  </Accordion>
+  <Accordion title='The app says "Start again to approve this device."'>
+    The new device lost its approval request. Reload the screen on the new device.
+  </Accordion>
+  <Accordion title='The app says "Approve this request on a different device."'>
+    You tried to approve the device from the same device. Approve it from a different device that is unlocked.
+  </Accordion>
+  <Accordion title='The app says "The approval did not come from your other device."'>
+    The new device found that the approval is not correct. Do not use this approval. Start again, and approve from a device that you hold.
+  </Accordion>
+  <Accordion title='The app says "ironbank cannot find that device."'>
+    The device is not in your list any more. Reload **Signed-in devices**.
+  </Accordion>
+  <Accordion title='The app says "Type your password to replace your keys."'>
+    The **Your password, to lock your new keys** field is empty. Type your password, then tap **Report lost and replace keys**.
+  </Accordion>
+  <Accordion title='The app says "Your keys were replaced from another device."'>
+    You reported a device lost from a different device, so your keys changed. Unlock this device again with an approval or your recovery code.
+  </Accordion>
+  <Accordion title="Does Sign out erase the data on the server?">
+    No. Sign out erases only the copy on the device. All the data that is synced stays on the server.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [Sign-in and unlock](/stuck/sign-in-and-unlock).

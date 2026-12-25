@@ -1,0 +1,158 @@
+---
+title: "EMIs"
+description: "How to record an EMI on a loan, how ironbank divides it into principal and interest, and how to change the split."
+---
+
+An EMI is one entry that pays one EMI of a [loan](/books/loans), as the bank shows it. ironbank divides the amount into principal and interest for you. The principal decreases the loan. On a loan taken, the full amount comes off a budget head. On a loan given, the interest is income.
+
+## How it works
+
+### What an EMI changes
+
+| | Loan taken | Loan given |
+| --- | --- | --- |
+| Title of the sheet | "EMI for [loan]" | "EMI from [person]" |
+| The account | The full amount goes out of the account in **From**. | The full amount comes into the account in **Into**. |
+| The loan | The principal part decreases what you owe. | The principal part decreases what the person owes you. |
+| The budget | The full amount comes off the budget head that you pick. | The interest is income, for the member in **Whose**. |
+
+The account must be an account of the workspace in the currency of the loan. It cannot be a card, a loan, or a type that you owe. A closed account is not in the list.
+
+### How ironbank divides an EMI
+
+1. ironbank finds the amount that was really left on the loan before the date of the EMI. This includes all EMIs, part-payments and other entries before that date.
+2. It calculates the interest on that amount, with the terms of the loan for that EMI. The method is the same as for the plan. See [How ironbank makes the plan](/books/loans#how-ironbank-makes-the-plan).
+3. The principal is the amount minus the interest. If the amount is less than the interest, the principal is zero, and all of the amount is interest.
+
+The sheet tells you the result, for example "₹8,400.00 lowers what you owe. ₹4,055.00 is interest. Calculated from the remaining amount." On a loan given, it is "[amount] lowers what [person] owes. [amount] is interest, as income."
+
+ironbank fills in the amount from the plan. For the last EMI, or if less is left than one EMI, the amount is what is left plus its interest. After a part-payment, less is left. Thus the interest of the next EMI is less and the principal is more.
+
+### The split of the lender
+
+The statement of the lender can show a different split. Tap **Change split** and type the principal and the interest. ironbank then keeps your numbers. A loan without EMIs has no plan, so you must always type the split. The sheet tells you "This loan has no schedule, so type the lender's split."
+
+### Which EMI
+
+On a loan with EMIs, each EMI pays one due date of the plan. You can record only one EMI for each due date. ironbank offers the due dates that are not recorded, from the day that the loan starts. You cannot change the due date of an EMI after you save it.
+
+### Missed EMIs
+
+For each past due date without an EMI, the page of the loan shows "Nobody recorded the EMI due [date]." See [Read the page of a loan](/books/loans#read-the-page-of-a-loan).
+
+## Who can do this
+
+- Earners and spenders can record, edit and delete EMIs.
+- **This was an EMI** needs a role that can record EMIs and delete transfers.
+- Viewers can see EMIs, but they cannot change them.
+
+All these actions need a connection.
+
+## Use it
+
+### Record an EMI
+
+1. Open the loan in Books.
+2. Tap **Record an EMI**. To record a missed EMI, tap **Record it** in its notice.
+3. Make sure that the amount is correct. ironbank fills it in from the plan.
+4. In **From** (on a loan given, **Into**), pick the account.
+5. In **When**, pick the day of the payment. The default is the due date if it is in the past, or today.
+6. In **Which EMI**, pick the due date that this EMI pays, for example "Due 5 Jan".
+7. For a loan taken, pick the **Budget head**. If the budget head is in a different currency, type the amount in **From [budget head]** too.
+8. For a loan given in a workspace with more than one member, pick the member in **Whose**. If the loan is not in the main currency, type the interest in **Interest, in [main currency]**.
+9. If necessary, type a **Note**.
+10. If necessary, set the EMI to repeat. See [Repeating entries](/log/repeating).
+11. Read the split below the fields. If it is not the split of the lender, [change the split](#change-the-split).
+12. Tap **Save EMI**.
+
+If you have no account that can pay the EMI, the sheet shows "Add an account in [currency] to pay it from."
+
+### Change the split
+
+1. In the sheet of the EMI, tap **Change split**.
+2. Type **Principal** and **Interest** (on a loan given, **Interest, as income**), as the statement of the lender shows them. The amount is the total of the two.
+3. Tap **Save EMI** or **Save changes**.
+
+The sheet shows "As the lender's statement says." To let ironbank calculate the split again, tap **Work it out again**.
+
+### Edit an EMI
+
+1. Tap the EMI in the Log or on the page of the account.
+2. Change the fields. The sheet shows the split that you saved, in **Principal** and **Interest**.
+3. Tap **Save changes**.
+
+The sheet shows who added the EMI, with a link to its [history](/log/history).
+
+### Delete an EMI
+
+1. Tap the EMI.
+2. Tap **Delete EMI**.
+3. Read the sheet "Delete this EMI?".
+   - On a loan taken, it shows "Its account, the loan and its budget head change back."
+   - On a loan given, it shows "Its account and the loan change back."
+   - It also shows "The Log keeps a row that shows who deleted it."
+4. Tap **Delete EMI**. To stop, tap **Keep it**.
+
+### Change a transfer into an EMI
+
+If you recorded an EMI as a transfer into a loan taken (or out of a loan given), you can change it into an EMI.
+
+1. Tap the transfer.
+2. Tap **This was an EMI**.
+3. The sheet **Turn this into an EMI** opens with the amount, the account, the date and the note of the transfer. **Which EMI** shows the first due date that is not recorded, on or before the date of the transfer.
+4. Fill in the other fields.
+5. Tap **Save EMI and delete the transfer**.
+
+ironbank saves the EMI first, and then deletes the transfer. If it cannot delete the transfer, the sheet "The transfer is not deleted" opens: "ironbank saved the EMI, but it could not delete the transfer. Until you delete it, the money counts twice." Tap **Delete the transfer**, or tap **Later** and delete it yourself. See [Transfers and income](/books/transfers-and-income).
+
+## How it works with other features
+
+- **The Log and Books.** An EMI shows as "EMI for [loan]" or "EMI from [person]". On the page of an account, its row shows the budget head and the split, for example "On Home loan. Principal ₹8,400.00, interest ₹4,055.00". On a loan given, the row ends with ", as income".
+- **Budget heads.** On a loan taken, the EMI uses its budget head as a spend does. See [Budget heads](/budget/budget-heads).
+- **EMIs that repeat.** An EMI that repeats follows the plan of the loan. It always asks you first. See [Repeating entries](/log/repeating).
+- **Reminders.** ironbank reminds you 3 days before an EMI and on its day, if nobody recorded it and no repeated entry pays it. See [Reminders](/notifications/reminders).
+- **Notifications.** If a different member changes, deletes or restores your EMI, you get "[member] changed your EMI" (or "deleted", or "restored"). See [Notifications](/notifications/notifications).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| EMIs for each due date | One |
+| Note | 200 characters |
+| Principal | Not more than the amount |
+| Date | On or after the day that the loan and the account start |
+| Account | In the currency of the loan. Not a card, a loan or a type that you owe. |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why is the interest of this EMI different from the plan?">
+    ironbank calculates the interest on the amount that was really left before the date of the EMI. After a part-payment, or if you paid an earlier EMI late, that amount is different from the plan. If the lender shows a different split, tap **Change split**.
+  </Accordion>
+  <Accordion title="Why does the full EMI come off my budget head?">
+    On a loan taken, an EMI is one payment from your account, as the bank shows it. Thus the full amount (principal and interest) comes off one budget head.
+  </Accordion>
+  <Accordion title="The app shows 'Every EMI so far is recorded'. What does it mean?">
+    Each due date of the plan has an EMI. There is no EMI left to record. For a payment that is more than the plan, use **Record a part-payment**. See [Loans](/books/loans#record-a-part-payment-or-money-back).
+  </Accordion>
+  <Accordion title="The app shows 'Pick a day from [date]'. What do I do?">
+    The date of the EMI is before the day that the loan or the account starts. Pick a date on or after the date in the message.
+  </Accordion>
+  <Accordion title="What do the other messages of the EMI sheet mean?">
+    - "Pick an account": pick an account in **From** or **Into**.
+    - "Type the amount as a number, like 12,455.00": the amount is empty, not a number, or zero.
+    - "Type the principal and interest, as the lender's statement says": the split that you typed is not correct. Each part must be zero or more, and the total must be more than zero.
+    - "Pick a budget head": a loan taken needs a budget head.
+    - "Type both amounts": the budget head is in a different currency. Type the amount in **From [budget head]** too.
+    - "Add the interest in [main currency]": a loan given that is not in the main currency needs the interest in the main currency.
+    - "Keep the note to 200 characters": make the note shorter.
+    - "That change is not valid (already_set).": a different member recorded an EMI for this due date first.
+
+    The examples in the messages use the format of the currency of the loan.
+  </Accordion>
+  <Accordion title="I am offline. Can I record an EMI?">
+    No. An EMI needs a connection, as a transfer does. The sheet shows "You are offline. You must have a connection to save an EMI. Try again when you are back."
+  </Accordion>
+</AccordionGroup>
+
+For other error messages, see [Books and entries](/stuck/money-entries).

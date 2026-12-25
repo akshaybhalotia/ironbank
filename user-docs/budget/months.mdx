@@ -1,0 +1,208 @@
+---
+title: "Months"
+description: "When each budget month starts, how months get their names, early starts, deficits, and moves between budget heads."
+---
+
+A budget month in ironbank starts on the month's day, not always on the 1st. On that day, each budget head gets its money for the month. Usually, the month's day is the day when you get your salary.
+
+## How it works
+
+### The month's day
+
+- Each workspace has one month's day, from the 1st to the 31st. An earner sets it one time, with the first budget head.
+- In a month that does not have that day, the month starts on the last day. For example, a month that starts on the 31st starts on 30 April, and on 28 or 29 February.
+- A month continues until the day before the next month starts.
+- An earner can change the day later, from a month that did not start. The new day can also be "The last working day": the last day from Monday to Friday of the calendar month before.
+- An earner can [start the next month early](#start-the-next-month-early), a maximum of 7 days before it starts.
+
+### The names of months
+
+- A month that starts on the 1st to the 15th gets the name of the calendar month in which it starts.
+- A month that starts on the 16th or later gets the name of the calendar month in which it ends.
+
+For example, with the 25th as the month's day, the month from 25 December to 24 January is "January".
+
+When a month is 12 months or more from today, the app adds the year, for example "December 2027".
+
+### Which month an entry counts in
+
+- A month that ended stays open. An entry with a date in it changes that month, and the money that the month carries over.
+- An entry with a date before the first month of a head counts in that first month. The entry keeps its own date.
+- An entry with a date after today counts at once, in its own month.
+- Each device calculates the current month from its own date.
+
+### Deficits and Over
+
+The money of a head carries over from month to month:
+
+money left = carried over + given + moved in − moved out − spent + refunded
+
+- If a head spends more than it has, its money goes below zero. The Budget shows the amount in red, the word "over" and the **Over** stamp.
+- A month's new money repays the deficit first. The money that is left after that stays in the head.
+- While a head is over, its line tells which money repays it, for example "Monthly. January's money repays this first".
+- When a change puts a month below zero, the Log gets a row "Went over by [amount]". Nobody gets a notification.
+
+### Not yet given to a budget head
+
+"Not yet given to a budget head" is the money in your accounts that no budget head has. On Books, budget heads plus "Not yet given to a budget head" are equal to the money in your accounts. See [Accounts](/books/accounts).
+
+- A [leftover](/budget/income-check#leftovers) stays in "Not yet given to a budget head".
+- An imported spend that has no head comes out of "Not yet given to a budget head" until it gets a head. See [Import](/books/import).
+- A move can give money from it to a head, or move money from a head back to it.
+
+### Move money between heads
+
+A move gives money from one head to a different head, or between a head and "Not yet given to a budget head".
+
+- A move between two heads must be in one currency.
+- A move to or from "Not yet given to a budget head" is in the currency of the head. If that is not the main currency, the form also asks for the amount in the main currency.
+- You cannot change a move. Delete it, and add it again.
+- Each move is in the Log. A move does not send a notification.
+- A move counts in the month of its date.
+
+## Who can do this
+
+| Task | Who |
+| --- | --- |
+| Set or change the month's day | Earners |
+| Start a month early, and undo it | Earners |
+| Add or delete a move | Earners |
+| See the month, deficits and moves | All members |
+
+All these changes must have a connection. When an earner changes the month's day, starts a month early or undoes an early start, all members see a row in the Log. In a household, the other earners also get a notification, for example "[member] started January early, on 27 Dec".
+
+## Use it
+
+### Set the month's day
+
+The app asks for the day when an earner adds the first budget head.
+
+1. In **When does your month start?** (in a household: "When does [household]'s month start?"), pick **1st**, **5th**, **10th** or **25th**.
+2. For a different day, pick **Another day**, and type the **Day** (1 to 31).
+3. Tap **Start on the [day]**.
+4. Read the confirmation: "Every budget head gets its money on the [day]. An earner can change it later, from a future month, in the Budget's More."
+5. Tap **Start on the [day]** to confirm, or **Back**.
+
+For a day after the 28th, the sheet tells you which months start on their last day. An example: "In months without a 31st, it starts on the last day: 30 April, and 28 or 29 February."
+
+In your personal workspace, your Budget can show "Your share of each household goes into a budget head here, month by month. First, when does your month start?". Tap **Set the day** to set it. See [Your Home head](/people/shares-and-home#your-home-head).
+
+### Change the month's day
+
+1. On the Budget screen, tap **More**.
+2. Tap **Month's day**. Its line shows the day now, for example "The 5th", and a planned change.
+3. Pick **A day** or **The last working day**.
+4. For **A day**, type the **Day**.
+5. In **From**, pick the first month for the new day. The list has the next 12 months.
+6. Read the preview. It tells when the next two months start, and if the month before runs short or long. "Monthly heads get their whole amount in it."
+7. Tap **Save**.
+
+The sheet tells you: "All members see it in the Log, and ironbank tells the other earners."
+
+A new change replaces a planned change from that month or later.
+
+### Start the next month early
+
+The menu shows this item from 7 days to 1 day before the next month starts.
+
+1. On the Budget screen, tap **More**.
+2. Tap **Start [month] early**. Its line says "Today, not [date]".
+3. Read the sheet: "Salary came early? [month] starts today, [date], and its budget heads get their money now. [current month] ends yesterday."
+4. Tap **Start [month]**, or **Not now**.
+
+The early start is for that month only.
+
+### Undo an early start
+
+You can undo an early start only on the same day, and only if nobody recorded a spend with a date from today.
+
+1. On the Budget screen, tap **More**.
+2. Tap **Undo starting [month] early**. Its line says "Only today". If it says "Someone spent money from it", you cannot select it.
+3. Read the sheet: "[earlier month] continues until [month] starts as planned, and [month]'s money waits until then."
+4. Tap **Undo**, or **Cancel**.
+
+### Add a move
+
+1. Tap **Add**, then **Move between budget heads**. Or, open the page of a head and tap **Move money**.
+2. Type the amount.
+3. In **From**, pick a head, or "Not yet given to a budget head".
+4. In **Into**, pick a head, or "Not yet given to a budget head".
+5. If the form shows a field such as **In Indian rupees**, type the amount in the main currency.
+6. Change **When** if necessary. The default is today.
+7. Type a **Note** if you want.
+8. Tap **Move money**.
+
+### See or delete a move
+
+1. Tap the move on the page of a head, or in the Log. The sheet shows "Into [head]" or "Out of [head]", the amount, **From** or **To**, **When**, the **Note**, and who moved it.
+2. To delete it, tap **Delete move**. The app tells you: "ironbank moves the money to where it came from. The Log keeps a row that shows who deleted it."
+3. Tap **Delete move** to confirm, or **Keep it**.
+
+### The More menu
+
+**More** on the Budget screen has these items:
+
+| Item | Line below it | Who sees it |
+| --- | --- | --- |
+| **Month's day** | The day now, and a planned change | Earners |
+| **Start [month] early** | "Today, not [date]" | Earners, 1 to 7 days before the next month |
+| **Undo starting [month] early** | "Only today" or "Someone spent money from it" | Earners, on the day of an early start |
+| **The next 12 months** | "Live, month by month" | All members. See [Drafts](/budget/drafts#the-next-12-months). |
+| **Drafts** | "[n] not live yet" | Earners. See [Drafts](/budget/drafts). |
+| **What-if** | "An income and where it goes" | Earners. See [What-if](/budget/what-if). |
+
+## How it works with other features
+
+- [Budget heads](/budget/budget-heads): what each kind of head gets each month.
+- [Drafts](/budget/drafts): a draft starts from the first day of a month. A change of the month's day can move the month of a draft.
+- [Income check](/budget/income-check): the check is month by month.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| The month's day | 1st to 31st, or the last working day |
+| Change of the day | From one of the next 12 months, which did not start |
+| Early start | 1 to 7 days before the planned start, for the next month only |
+| Undo an early start | On the same day, before a spend with a date from that day |
+| Note of a move | 200 characters |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why is my month called January when it starts in December?">
+    Your month's day is the 16th or later. Such a month gets the name of the month in which it ends.
+  </Accordion>
+  <Accordion title="Why does Start early not show in More?">
+    The item shows only from 7 days to 1 day before the next month starts, and only for earners.
+  </Accordion>
+  <Accordion title="Can I change a move?">
+    No. Delete the move and add it again.
+  </Accordion>
+  <Accordion title='The app says "That month started. Pick a later one." What do I do?'>
+    You can change the month's day only from a month that did not start. Pick a later month in **From**. If it says "With that day, the month would start before today. Pick a later one.", the new day puts the start of that month before today.
+  </Accordion>
+  <Accordion title='The app says "The month before would have no days. Pick a later month." What do I do?'>
+    The new day makes the month before it start on the same day, or later. Pick a later month in **From**, or a different day.
+  </Accordion>
+  <Accordion title='The app says that a draft "is live from" a month and "its month would move". What do I do?'>
+    A live draft starts on the first day of its month. The new day changes that day. Change the day from a month after that draft.
+  </Accordion>
+  <Accordion title='The app says "Up to 7 days early only." What do I do?'>
+    The next month starts in more than 7 days. Try again nearer to that day.
+  </Accordion>
+  <Accordion title='The app says "Only on the day that it started." or "Someone spent money from it." What do I do?'>
+    You can undo an early start only on the same day, and only before somebody records a spend with a date from that day. Otherwise the early start stays.
+  </Accordion>
+  <Accordion title='The form says "Pick two different budget heads". What do I do?'>
+    **From** and **Into** are the same, or both are "Not yet given to a budget head". Pick a different head in one of them.
+  </Accordion>
+  <Accordion title='The form says "Those budget heads are in different currencies". What do I do?'>
+    A move between two heads must be in one currency. Move the money through "Not yet given to a budget head" in each currency.
+  </Accordion>
+  <Accordion title='The app says "You are offline. You must have a connection to add a move." What do I do?'>
+    Moves, changes to the month's day and early starts must have a connection. Add the move when you are back online.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [If you are stuck: Budget](/stuck/budget).

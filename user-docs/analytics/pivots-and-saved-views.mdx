@@ -1,0 +1,133 @@
+---
+title: "Pivots and saved views"
+description: "Make your own table with the pivot, save a view with its settings, and share it with other members."
+---
+
+The pivot makes a table from your entries. You pick the rows, the columns and the figure. A saved view keeps the settings of a pivot, of another Analytics view, of a filtered Log or of an SQL query, with a name. You can keep a saved view for yourself, or share it with other members.
+
+## How it works
+
+### The pivot
+
+The pivot has 3 choices and some filters:
+
+| Choice | Values |
+| --- | --- |
+| **Rows** | **Group**, **Budget head**, **Account**, **Who recorded it**, **Whose account**, **Tag** |
+| **Columns** | **Month**, **Quarter**, **Year**, **None** |
+| **Figure** | **Spent**, **Got**, **Left**, **Over or under**, **How many**, **Came in**, **Moved** |
+| **Filters** | **Every group**, **Every budget head**, **Every account**, **Any tag** (only if the workspace has tags) |
+
+The figures:
+
+- **Spent**: spends, refunds and the EMIs on budget heads.
+- **Got**, **Left** and **Over or under**: figures of a budget head. They need rows by **Group** or **Budget head**.
+- **How many**: the number of entries.
+- **Came in**: income.
+- **Moved**: transfers.
+
+The pivot makes one table for each currency, with **All** as the last column and the last row. If the workspace has more than one currency, you can pick a currency or **In [symbol], as one total**.
+
+Some entries count in more than one row:
+
+- An entry with two tags counts under each tag.
+- A transfer counts under its two accounts.
+
+The **All** total counts each entry one time.
+
+### Saved views
+
+- A saved view keeps the settings, not the data. Each time that a person opens it, their device calculates it from the data that this person can see.
+- **Who sees it** has 4 choices:
+  - **Me**: only you.
+  - **Everyone**: all the members of the workspace.
+  - **Roles**: the members who have the roles that you tick.
+  - **Members**: the members that you tick. This choice shows only if the workspace has other members.
+- Each person sees only the data that they can see. A shared view does not show more data to a person.
+- The maker of a view can change it or delete it. Any earner can change or delete a shared view.
+- A member who did not make a view can make their own copy with **Copy as mine**.
+- If all the members that a view names leave the workspace, the view becomes a view for its maker only.
+
+## Who can do this
+
+| Action | Earner | Spender | Viewer |
+| --- | --- | --- | --- |
+| Use the pivot, open a saved view | Yes | Yes | Yes |
+| Save a view, **Copy as mine** | Yes | Yes | No |
+| Change or delete your own view | Yes | Yes | No |
+| Change or delete a view that another member shared | Yes | No | No |
+
+A custom role cannot save views, because the boxes of a custom role do not include views. A saved SQL query also needs the SQL console. See [SQL console](/analytics/sql-console).
+
+## Use it
+
+### Make a pivot
+
+1. Go to **Analytics**, then tap **Pivot**. Or, open the command palette and pick **Make a new view**.
+2. Pick **Rows**, **Columns** and **Figure**.
+3. Pick a range, for example **Last 12 months**.
+4. To filter, open **Filters** and pick a group, a budget head, an account or a tag.
+
+### Save a view
+
+1. Open a view, the pivot, the Log with a filter, or the SQL console.
+2. Tap **Save view**.
+3. Type a **Name**.
+4. Under **Who sees it**, pick **Me**, **Everyone**, **Roles** or **Members**. For **Roles** or **Members**, tick each one.
+5. Tap **Save**.
+
+The view shows under **Your views** on **Analytics**. Views that others share with you show under **Shared with you**.
+
+### Change a saved view
+
+1. Open the saved view.
+2. Change the settings. Then tap **Save changes**.
+3. To change the name or who sees it, tap **Name and who sees it**.
+4. To delete the view, tap **Name and who sees it**, then **Delete view**.
+
+You must be online to save, change or delete a view.
+
+### Copy a view that another member made
+
+1. Open the view.
+2. Tap **Copy as mine**.
+3. Type a name, pick who sees it, and tap **Save**.
+
+## How it works with other features
+
+- [Analytics views](/analytics/reports): each view can be a saved view.
+- [The Log](/log/the-log): a Log with a filter shows **Save view** and **Export**.
+- [Tags](/log/tags): rows or filters by tag.
+- [SQL console](/analytics/sql-console): a saved query is a saved view.
+- [Members and roles](/people/members-and-roles): **Roles** and **Members** in **Who sees it**.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Name of a view | 60 characters |
+| Roles that a view names | 50 |
+| Members that a view names | 200 |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title='Save view says "Give it a name, up to 60 characters".'>
+    The name is empty, or it has more than 60 characters. Type a shorter name.
+  </Accordion>
+  <Accordion title='Save view says "Tick a role at least" or "Tick a member at least".'>
+    You picked **Roles** or **Members**, but you did not tick one. Tick a minimum of one role or one member.
+  </Accordion>
+  <Accordion title='The pivot says that a figure "belongs to budget heads".'>
+    **Got**, **Left** and **Over or under** are figures of a budget head. Pick **Group** or **Budget head** for **Rows**.
+  </Accordion>
+  <Accordion title='The pivot says "The account and tag filters do not apply".'>
+    A figure of a budget head does not change with the account or tag filters. Remove those filters, or pick a different figure.
+  </Accordion>
+  <Accordion title="Why does a member see different numbers in my shared view?">
+    Each person sees only the data that they can see. Their device calculates the view from their own data.
+  </Accordion>
+  <Accordion title="Why can I not save a view?">
+    Your role does not let you save views. Viewers cannot save views. Ask an earner for a different role, or ask them to save the view for you.
+  </Accordion>
+</AccordionGroup>

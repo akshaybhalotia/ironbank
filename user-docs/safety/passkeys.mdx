@@ -1,0 +1,91 @@
+---
+title: "Passkeys"
+description: "How to add a passkey, sign in with it, and confirm actions with it, and why a new device stays locked after a passkey sign-in."
+---
+
+A passkey lets you sign in with your face, your fingerprint, the PIN of your device or a security key, in place of your password. Your device or your password manager keeps the passkey. A passkey only signs you in. It does not unlock your data on a new device.
+
+## How it works
+
+- **A passkey signs you in, but does not unlock.** Your data is encrypted with keys that come from your password. A passkey cannot make these keys. Thus, after a sign-in with a passkey on a new device, the device stays locked. You approve it from a different device, or you type your recovery code. See [Devices](/safety/devices#unlock-a-new-device).
+- **A passkey can confirm actions.** When the sheet "Confirm that it is you" opens, you can tap **Use a passkey instead**.
+- **A passkey works only for the address of your server.** If the address of the server changes, add your passkeys again.
+- **The browser must support passkeys.** If not, the app does not show the passkey buttons. These are **Sign in with a passkey**, **Add a passkey** and **Use a passkey instead**.
+- **The passkeys in Settings.** Settings shows each passkey with the name of the device where you added it, and "Added [day]".
+
+The passkey for the face or fingerprint of the [app lock](/safety/app-lock) is a different passkey. It stays on one device and does not sign you in.
+
+## Use it
+
+### Add a passkey
+
+1. Go to **Settings**.
+2. Under **Signing in**, tap **Add a passkey**.
+3. If the app asks, type your password and tap **Confirm**.
+4. Do the steps that your browser or your device shows.
+
+The passkey then shows in the list under **Signing in**. Its name is the name of this device.
+
+### Sign in with a passkey
+
+1. Open the sign-in screen.
+2. Tap **Sign in with a passkey**.
+3. Do the steps that your browser or your device shows.
+
+If ironbank signed you out after a long time away, the data stays on the device, and the app opens. If it is a new device, the screen "Unlock this phone" (or **laptop**, or **tablet**) shows. Approve the device from a different device, or use your recovery code. See [Devices](/safety/devices#unlock-a-new-device).
+
+### If you forgot your password and have a passkey
+
+1. Sign in with the passkey.
+2. If the device is locked, unlock it from a different device or with your recovery code.
+3. Go to **Settings**.
+4. Under **Signing in**, tap **Change** next to **Password**.
+5. In "Confirm that it is you", tap **Use a passkey instead**.
+6. Type the new password, and tap **Save password**.
+
+## How it works with other features
+
+- The password and the recovery code: [Password and recovery code](/safety/password-and-recovery-code).
+- Approve a new device: [Devices](/safety/devices).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Time to finish the steps of the browser | 5 minutes |
+| Passkey sign-ins from one IP address | 30 in 15 minutes |
+| Remove a passkey | Not possible in the app |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="I signed in with a passkey, but the app says Unlock this phone. Why?">
+    A passkey signs you in, but it cannot unlock your data. Approve the device from a different device, or type your recovery code. See [Devices](/safety/devices#unlock-a-new-device).
+  </Accordion>
+  <Accordion title='The app says "The time limit expired. Try again."'>
+    You used too much time for the steps of the browser. Tap the button again.
+  </Accordion>
+  <Accordion title='The app says "This server does not know that passkey."'>
+    The passkey is not for this server, or for this address of the server. Sign in with your password. Then add a passkey again.
+  </Accordion>
+  <Accordion title='The app says "That passkey is for a different account."'>
+    In "Confirm that it is you", you used a passkey of a different account. Use a passkey of your own account, or type your password.
+  </Accordion>
+  <Accordion title='The app says "This account has no passkeys."'>
+    You tapped **Use a passkey instead**, but you did not add a passkey. Type your password.
+  </Accordion>
+  <Accordion title='The app says "ironbank did not accept that passkey."'>
+    The server did not accept the passkey. Try again, or sign in with your password.
+  </Accordion>
+  <Accordion title='The app says "ironbank could not add that passkey."'>
+    The server could not check the new passkey. Try again. If it fails again, try a different browser or password manager.
+  </Accordion>
+  <Accordion title='The app says "This server has that passkey."'>
+    You added this passkey before. It is not necessary to add it again.
+  </Accordion>
+  <Accordion title="How do I remove a passkey?">
+    The app has no button to remove a passkey. Remove it from your device or password manager. The passkey then cannot sign you in from that device.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [Sign-in and unlock](/stuck/sign-in-and-unlock).
