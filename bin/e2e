@@ -1,21 +1,23 @@
 #!/bin/sh
-# End-to-end tests against the real server, serving the freshly built app, in one container:
-#  1. the engine in Node (client/test/engine.test.ts), including a server that lies;
-#  2. a new device's first sync of 3,000 entries, on a CPU slowed fourfold;
-#  3. the app in real browsers: Playwright's image, sharing the server's network, so the app runs on
-#     http://localhost (a secure context, as HTTPS is in production).
-# Extra arguments go to `playwright test`, e.g. bin/e2e --project=webkit
+# Run the end-to-end tests on the real server, which sends the new build of the app, in one container:
+#  1. The engine in Node (client/test/engine.test.ts), with a server that lies.
+#  2. The first sync of 3,000 entries on a new device, on a CPU that is 4 times slower.
+#  3. The app in real browsers, in the image of Playwright. The image uses the network of the server. Thus, the app
+#     runs on http://localhost, which is a secure context, as HTTPS is in production.
+# The script gives other arguments to `playwright test`, for example bin/e2e --project=webkit
 set -eu
 cd "$(dirname "$0")/.."
-bin/npm run build -- --gallery >/dev/null  # the gallery too, so it's tested under the real CSP
-# Playwright's browsers must match its npm package, so the image follows client/package.json.
+bin/npm run build -- --gallery >/dev/null  # also the gallery, to test it with the real CSP
+# The browsers of Playwright must have the same version as its npm package. Thus, the image version comes from
+# client/package.json.
 playwright=$(sed -n 's/.*"@playwright\/test": "\([^"]*\)".*/\1/p' client/package.json)
 docker build -q --target build -t ironbank-build . >/dev/null
 name="ironbank-e2e-$$"
 docker run -d --rm --name "$name" -v "$PWD":/repo -w /repo/server -e IRONBANK_DATA_DIR=/tmp/data \
   -e IRONBANK_URL=http://localhost:8000 -e IRONBANK_ALLOW_SIGNUPS=true -e IRONBANK_SQL_CONSOLE=true -e DJANGO_SETTINGS_MODULE=ironbank.settings_e2e \
   ironbank-build python3 -m ironbank.serve >/dev/null
-# On failure, the server's errors first (requests that succeeded or were refused left out), then remove it.
+# If a test fails, show the errors of the server first, without the requests that passed or that the server refused.
+# Then remove the container.
 trap '[ $? -eq 0 ] || docker logs "$name" 2>&1 | grep -vE "\" [234][0-9]{2} " | tail -n 400; docker rm -f "$name" >/dev/null 2>&1' EXIT
 docker exec "$name" python3 -c "
 import time, urllib.request
@@ -26,10 +28,10 @@ for _ in range(60):
 else: raise SystemExit('the server did not start')"
 docker run --rm --network "container:$name" -v "$PWD":/repo -w /repo/client -e IRONBANK_TEST_SERVER=http://localhost:8000 \
   dhi.io/node:26-dev node --test --test-concurrency=1 test/engine.test.ts test/lying_server.test.ts
-# A new device's first sync of 3,000 entries, on a quarter of a CPU: a CPU slowed fourfold, as a slow phone.
+# The first sync of 3,000 entries on a new device, on a quarter of a CPU. This CPU is 4 times slower, as on a slow phone.
 docker run --rm --cpus=0.25 --network "container:$name" -v "$PWD":/repo -w /repo/client -e IRONBANK_TEST_SERVER=http://localhost:8000 \
   dhi.io/node:26-dev node --test test/timing.test.ts
-# A failed test's trace lands in e2e-results/, which CI keeps (open one with `npx playwright show-trace`).
+# The trace of a failed test goes into e2e-results/, and CI keeps it. To open a trace, use `npx playwright show-trace`.
 rm -rf e2e-results 2>/dev/null || true
 docker run --rm --network "container:$name" -v "$PWD":/repo -v "$PWD/e2e-results":/tmp/playwright-results -w /repo/client -e CI="${CI:-}" \
   "mcr.microsoft.com/playwright:v$playwright-noble" npx playwright test "$@"

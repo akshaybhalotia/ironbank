@@ -1,11 +1,11 @@
 #!/bin/sh
-# Run the server test suite in the build image, the same image CI uses.
-# A Valkey server runs next to it, so the test of the live stream with Valkey runs too.
+# Run the server tests in the build image, which is the same image that CI uses.
+# A Valkey server runs next to the tests. Thus, the test of the live stream with Valkey also runs.
 # The Valkey image is the image in compose.yaml. The script removes Valkey and its network at the end.
 set -eu
 cd "$(dirname "$0")/.."
 valkey=$(sed -n 's/^ *image: \(dhi\.io\/valkey[^ ]*\)$/\1/p' compose.yaml)
-[ -n "$valkey" ] || { echo "bin/test: no dhi.io/valkey image in compose.yaml" >&2; exit 1; }
+[ -n "$valkey" ] || { echo "bin/test: compose.yaml does not have a dhi.io/valkey image" >&2; exit 1; }
 net="ironbank-test-$$"
 docker network create "$net" >/dev/null
 trap 'docker rm -f "$net-valkey" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
