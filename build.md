@@ -2149,7 +2149,7 @@ A new device, and the device of a viewer at each open, starts from a saved copy 
 | Checking a workspace | "Check this workspace" in Backups, and the devices of earners one time each month. If there is a difference, all earners get an alert (6b, 13b). In PR 2 |
 | Timing | A test measures the first sync from a snapshot, and the time must be less than 15 s. The test prints the time of the full replay, without a limit (8a, Q5a) |
 | Versions | There is no change to the content rules. The Snapshots section of protocol.md tells when, who and how (Q6a) |
-| Screens | "Downloading a saved copy" on a new device (PR 1). The Saved copy section of Backups, the check, a difference, and a message to all earners (PR 2). No Reminders switch, and the alert is always on (2026-12-24). The mock-ups of these screens are from 2026-12-23, and the owner agreed to them as they were |
+| Screens | "Downloading a saved copy" on a new device (PR 1). The Saved copy section of Backups, the check, a difference, and a message to all earners (PR 2). No Reminders switch, and the alert is always on (2026-12-24). The mock-ups of these screens are from 2026-12-23, and the owner agreed to them as they were. They are in `design/mockups/index.html` since 2026-12-25 ("Agreed in step 7: snapshots"), without the switch |
 
 ### PR 1: making, checking and using snapshots (as built)
 
