@@ -1,15 +1,46 @@
-// HTTPS in front of the test server, as the production reverse proxy would be. /__relay carries the device engine
-// tests' requests with their own Cookie header, which a browser's fetch can't set (each test device has its own jar).
+// This proxy puts HTTPS in front of the test server, as the reverse proxy does
+// in production. /__relay carries the requests of the engine tests on the
+// device, with their own Cookie header. The fetch of a browser cannot set this
+// header (each test device has its own cookie jar).
 import https from "node:https";
 import http from "node:http";
 import { readFileSync } from "node:fs";
 const certs = "/certs";
-// Test controls for the phone's browser tests (device/pw/): offline for the iPhone only, requests held back, a blank
-// page to empty the profile from, and cookies cleared (the session cookie is HttpOnly).
+// These are the test controls for the browser tests on the phone (device/pw/):
+// - Make only the iPhone offline.
+// - Hold back requests.
+// - Show a blank page. A test empties the profile from this page.
+// - Clear the cookies (the session cookie is HttpOnly).
 const state = { phoneOffline: false, routes: [], parked: new Map(), announced: new Set(), n: 0 };
+/**
+ * Tell if a request comes from the iPhone.
+ *
+ * @param req - The request.
+ * @returns True if its user agent contains "iPhone".
+ */
 const isPhone = (req) => /iPhone/.test(req.headers["user-agent"] ?? "");
+/**
+ * Read all the body of a request.
+ *
+ * @param req - The request.
+ * @returns The body, as text.
+ */
 const readBody = (req) => new Promise((r) => { const c = []; req.on("data", (x) => c.push(x)); req.on("end", () => r(Buffer.concat(c).toString())); });
+/**
+ * Send a value as JSON with the status 200.
+ *
+ * @param res - The response.
+ * @param x - The value.
+ */
 const json = (res, x) => { res.writeHead(200, { "content-type": "application/json" }); res.end(JSON.stringify(x)); };
+/**
+ * Do the test control that the URL of a request names.
+ *
+ * @param req - The request.
+ * @param res - The response.
+ * @returns false if the URL names no test control. Else a value that is not
+ *   false.
+ */
 async function control(req, res) {
   const body = req.method === "POST" ? JSON.parse((await readBody(req)) || "{}") : {};
   if (req.url === "/__offline") { state.phoneOffline = !!body.phone; return json(res, { ok: true }); }
@@ -42,7 +73,8 @@ https.createServer({ cert: readFileSync(`${certs}/server.pem`), key: readFileSyn
     await new Promise((go) => state.parked.set(id, go));
   }
   if (req.url === "/__relay" && req.method === "POST") {
-    // The answer's status, headers and cookies go in one header, and its body streams through (live updates).
+    // The status, headers and cookies of the response go in one header. The
+    // body of the response goes through as a stream (for live updates).
     const q = JSON.parse(await readBody(req));
     const up = http.request({ host: "127.0.0.1", port: 8000, path: q.path, method: q.method, headers: { ...q.headers, host: req.headers.host, origin: req.headers.origin ?? `https://${req.headers.host}`, "x-forwarded-proto": "https" } }, (r) => {
       const setCookie = [].concat(r.headers["set-cookie"] ?? []);

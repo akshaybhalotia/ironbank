@@ -1,4 +1,5 @@
-// Analytics (step 6, part 1): ranges of months and the sums the views show.
+// The tests of analytics (step 6). Part 1 tests the ranges of months and the
+// sums that the views show. Part 2 tests tags and pivots.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {isTag, normTag, splitTags} from '../src/content.ts';
@@ -16,6 +17,14 @@ import {
   type Fact,
 } from '../src/analytics.ts';
 
+/**
+ * Make a cell of a head for one month.
+ *
+ * A value that the test does not give is 0, false or null.
+ *
+ * @param x - The values that the test gives.
+ * @returns The cell.
+ */
 const cell = (x: Partial<Cell>): Cell => ({
   given: 0,
   got: 0,
@@ -148,7 +157,7 @@ test('a long-term head over a range: behind its plan only where it got less than
   assert.equal(longTerm([cell({waiting: true})]).waiting, true);
 });
 
-// --- step 6, part 2 ---------------------------------------------------------------------------------------------
+// --- step 6, part 2 ------------------------------------------------------
 
 test('a tag as typed: lower case, spaces as hyphens, marks dropped, 50 characters at most (1a, 12b)', () => {
   assert.equal(normTag('Diwali'), 'diwali');
@@ -198,6 +207,12 @@ test("a pivot's sums: an entry under two tags counts under each and once in the 
     '2026-Q4',
   ]);
   assert.equal(inr.currency, 'INR');
+  /**
+   * Find a row of the INR table by its tag.
+   *
+   * @param k - The tag.
+   * @returns The row.
+   */
   const row = (k: string) => inr.rows.find(r => r.key === k)!;
   assert.deepEqual(row('guests').cells, [210000, null, null, 480000]);
   assert.equal(row('guests').total, 690000);

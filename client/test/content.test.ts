@@ -1,4 +1,5 @@
-// Content rules (rule 4): each change judged by the rules version it carries.
+// The tests of the content rules (rule 4). The rules check each change by the
+// version of the rules that the change carries.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
@@ -25,45 +26,210 @@ const WS = '00'.repeat(16);
 const ID = '11'.repeat(16);
 const none = {exists: false, deleted: false};
 const there = {exists: true, deleted: false};
-// A workspace with nothing in it: for rules that don't look further than the change.
+// An empty workspace, for the rules that do not look at more than the change.
 const NO_CONTEXT: Context = {
+  /**
+   * Find no account.
+   *
+   * @returns null.
+   */
   account: () => null,
+  /**
+   * Give 0 for what the live entries of an account add.
+   *
+   * @returns 0.
+   */
   moved: () => 0,
+  /**
+   * Find no first entry for an account.
+   *
+   * @returns null.
+   */
   firstEntry: () => null,
+  /**
+   * Find that the user is not a member.
+   *
+   * @returns false.
+   */
   isMember: () => false,
+  /**
+   * Find no live entry.
+   *
+   * @returns null.
+   */
   entry: () => null,
+  /**
+   * Find no account of a member.
+   *
+   * @returns null.
+   */
   member: () => null,
+  /**
+   * Find no current members.
+   *
+   * @returns An empty list.
+   */
   members: () => [],
+  /**
+   * Find no record of the workspace.
+   *
+   * @returns null.
+   */
   workspace: () => null,
+  /**
+   * Find no group.
+   *
+   * @returns null.
+   */
   group: () => null,
+  /**
+   * Find no budget head.
+   *
+   * @returns null.
+   */
   head: () => null,
+  /**
+   * Find that no live entry names the budget head.
+   *
+   * @returns false.
+   */
   headUsed: () => false,
+  /**
+   * Find that the group has no live budget heads.
+   *
+   * @returns false.
+   */
   groupHasHeads: () => false,
+  /**
+   * Find that the leftover of the month does not have its account.
+   *
+   * @returns false.
+   */
   leftover: () => false,
+  /**
+   * Find no Home head.
+   *
+   * @returns null.
+   */
   homeHead: () => null,
+  /**
+   * Find that the share of the month is not written.
+   *
+   * @returns false.
+   */
   share: () => false,
+  /**
+   * Find no live starting amount for the head and the account.
+   *
+   * @returns false.
+   */
   held: () => false,
+  /**
+   * Find that the account does not hold or is not owed an amount for a head.
+   *
+   * @returns false.
+   */
   holds: () => false,
+  /**
+   * Find that no live transfer or starting amount names the head.
+   *
+   * @returns false.
+   */
   headNamed: () => false,
+  /**
+   * Find no live EMI for the loan on the day.
+   *
+   * @returns null.
+   */
   emiFor: () => null,
+  /**
+   * Find no record of an import.
+   *
+   * @returns null.
+   */
   importRec: () => null,
+  /**
+   * Find no record of how the app reads the files of the account.
+   *
+   * @returns null.
+   */
   columnsFor: () => null,
   author: null,
+  /**
+   * Find that the user is not an earner.
+   *
+   * @returns false.
+   */
   isEarner: () => false,
+  /**
+   * Find that no live settle entry names the transfer.
+   *
+   * @returns false.
+   */
   settles: () => false,
+  /**
+   * Let the role of each member add each type.
+   *
+   * @returns true.
+   */
   may: () => true,
+  /**
+   * Find no rule that repeats.
+   *
+   * @returns null.
+   */
   rule: () => null,
+  /**
+   * Find no occurrence that waits for a yes.
+   *
+   * @returns null.
+   */
   due: () => null,
+  /**
+   * Give the same ID for each occurrence.
+   *
+   * @returns 16 zero bytes.
+   */
   occurrenceId: () => new Uint8Array(16),
+  /**
+   * Make the ID of the statement of a card from the card and the date.
+   *
+   * The first byte is the first byte of the card ID. The second byte is the
+   * month of the date. The other bytes are 0.
+   *
+   * @param a - The ID of the card account.
+   * @param d - The date of the statement.
+   * @returns The ID.
+   */
   statementId: (a: Uint8Array, d: string) =>
     Uint8Array.from({length: 16}, (slot, i) =>
       i === 0 ? a[0] : i === 1 ? +d.slice(5, 7) : 0
     ),
+  /**
+   * Make the ID of the plan of a budget head in a draft from the two IDs.
+   *
+   * The first byte is the first byte of the draft ID. The second byte is the
+   * first byte of the head ID. The other bytes are 0.
+   *
+   * @param d - The ID of the draft.
+   * @param h - The ID of the head.
+   * @returns The ID.
+   */
   draftHeadId: (d: Uint8Array, h: Uint8Array) =>
     Uint8Array.from({length: 16}, (slot, i) =>
       i === 0 ? d[0] : i === 1 ? h[0] : 0
     ),
 };
+/**
+ * Check a change with the content rules, in an empty workspace.
+ *
+ * @param type - The type of the item.
+ * @param action - The action of the change.
+ * @param payload - The fields of the change.
+ * @param existing - The item as the change finds it.
+ * @param rules - The version of the rules.
+ * @returns The code of the problem, or null if there is no problem.
+ */
 const check = (
   type: string,
   action: string,
@@ -262,8 +428,15 @@ test('a deleted account takes no more changes, and your own type needs its name'
   );
 });
 
-// --- version 3: transfers and income, judged against the accounts as each change finds them -------------------
+// --- version 3: transfers and income ---
+// The rules check each change against the accounts as the change finds them.
 
+/**
+ * Make an ID that is 16 bytes of one value.
+ *
+ * @param n - The value of each byte.
+ * @returns The ID.
+ */
 const acct = (n: number) => new Uint8Array(16).fill(n);
 const [SAV, CASH, TRAVEL, OLD, GONE, ME, LEFT] = [1, 2, 3, 4, 5, 6, 7].map(
   acct
@@ -431,11 +604,24 @@ const ACCOUNTS = new Map<number, {fields: Fields; deleted: boolean}>([
     },
   ],
 ]);
-// entries: [account, amount, date] already on the books.
+/**
+ * Make a context with the records that these tests know.
+ *
+ * @param entries - The entries that are already on the books, as [account,
+ *   amount, date].
+ * @param ws - The record of the workspace.
+ * @returns The context.
+ */
 function ctx(
   entries: Array<[Uint8Array, number, string]> = [],
   ws: Fields | null = HOME
 ): Context {
+  /**
+   * Find the entries of an account.
+   *
+   * @param a - The ID of the account.
+   * @returns The entries.
+   */
   const on = (a: Uint8Array) => entries.filter(([x]) => x[0] === a[0]);
   return {
     account: id => ACCOUNTS.get(id[0]) ?? null,
@@ -492,7 +678,8 @@ function ctx(
       ),
   };
 }
-// Live entries by id: a transfer from savings to cash (8), income into savings (9), and a correction to cash (10).
+// The live entries by ID: a transfer from savings to cash (8), income into
+// savings (9), and a correction to cash (10).
 const ENTRIES = new Map<number, {type: string; fields: Fields}>([
   [
     8,
@@ -534,6 +721,18 @@ const ENTRIES = new Map<number, {type: string; fields: Fields}>([
     },
   ],
 ]);
+/**
+ * Check a change with the content rules, in a context.
+ *
+ * @param type - The type of the item.
+ * @param action - The action of the change.
+ * @param payload - The fields of the change.
+ * @param existing - The item as the change finds it.
+ * @param c - The context.
+ * @param rules - The version of the rules.
+ * @param entity - The ID of the item, in hex.
+ * @returns The code of the problem, or null if there is no problem.
+ */
 const v3 = (
   type: string,
   action: string,
@@ -797,7 +996,7 @@ test('what an entry adds to each account', () => {
   assert.deepEqual(effects('account', account), []);
 });
 
-// --- version 4: corrections and reconciles -------------------------------------------------------------------
+// --- version 4: corrections and reconciles ---
 
 const correction: Fields = {account: CASH, amount: 4000, date: '2026-12-12'};
 
@@ -930,6 +1129,13 @@ const loan: Fields = {
   first_emi: '2026-01-05',
   terms: [segment],
 };
+/**
+ * Copy fields without some of them.
+ *
+ * @param f - The fields.
+ * @param names - The names of the fields that the copy does not include.
+ * @returns The copy.
+ */
 const without = (f: Fields, ...names: string[]) =>
   Object.fromEntries(Object.entries(f).filter(([k]) => !names.includes(k)));
 
@@ -1019,7 +1225,7 @@ test('a change carrying version 4 knows no loans', () => {
 
 test("a loan's fields are checked", () => {
   const bad: Fields[] = [
-    {lent_to: 'Friend'}, // only on a loan given
+    {lent_to: 'Friend'}, // Only on a loan given.
     {principal: 0},
     {emi_base: 0, emi_base_on: '2027-01-01'},
     {emi_base: 1, emi_base_on: '2027-02-30'},
@@ -1102,7 +1308,8 @@ test('a loan stays the loan it was, and its terms can change', () => {
     'bad_field',
     "a savings account doesn't become a loan"
   );
-  // Whatever version a change claims: an older app can't turn a loan into something else either.
+  // The version that a change claims is not important. An older app also
+  // cannot change a loan into a different type of account.
   for (const rules of [2, 3, 4])
     assert.equal(
       check('account', 'update', {type: 'savings'}, was, rules),
@@ -1111,10 +1318,18 @@ test('a loan stays the loan it was, and its terms can change', () => {
     );
 });
 
-// --- version 6: a member's account a household can use, and the owner's copy -------------------------------------
+// --- version 6 ---
+// A member's account that a household can use, and the copy of the owner.
 
 const PARTNER = acct(12);
 const [P_SAV, P_CARD, L_SAV, MINE] = [20, 21, 22, 23].map(acct);
+/**
+ * Make an account of a member that a household can use.
+ *
+ * @param id - The ID of the account.
+ * @param more - Other fields of the account.
+ * @returns The fields of the account.
+ */
 const item = (id: Uint8Array, more: Fields = {}): Fields => ({
   id,
   name: 'Savings',
@@ -1124,7 +1339,8 @@ const item = (id: Uint8Array, more: Fields = {}): Fields => ({
   stopped: false,
   ...more,
 });
-// Partner's Savings (20) and stopped Card (21), a former member's Savings (22), and your own in dollars (23).
+// The Savings (20) and the stopped Card (21) of Partner, the Savings of a
+// former member (22), and your own account in dollars (23).
 const MEMBERS = new Map<number, {owner: Uint8Array; fields: Fields}>([
   [20, {owner: PARTNER, fields: item(P_SAV)}],
   [21, {owner: PARTNER, fields: item(P_CARD, {name: 'Card', stopped: true})}],
@@ -1201,6 +1417,15 @@ test("a member's account takes transfers either way, with one of the household's
 });
 
 test("a member's shared accounts: listed on their profile, stopped rather than removed", () => {
+  /**
+   * Check the creation or an update of my profile, with its shared accounts.
+   *
+   * @param items - The accounts on the profile.
+   * @param existing - The profile as the change finds it.
+   * @param c - The context.
+   * @param rules - The version of the rules.
+   * @returns The code of the problem, or null if there is no problem.
+   */
   const mine = (
     items: Fields[],
     existing: Existing = none,
@@ -1410,6 +1635,12 @@ const spend: Fields = {
   date: '2026-12-13',
   note: 'Weekly vegetables',
 };
+/**
+ * Make an item that exists, with its fields.
+ *
+ * @param f - The fields.
+ * @returns The item.
+ */
 const whole = (f: Fields) => ({...there, fields: f});
 
 test("a group: a name and one of the colours, and it goes only once it's empty", () => {
@@ -1659,9 +1890,10 @@ test("a budget head's kind can change while it's unused, with what no longer app
 });
 
 /**
- * A member's part of a head's shares.
+ * Make the part of a member in the shares of a head.
+ *
  * @param a - The member.
- * @param part - Their part, in hundredths of a percent.
+ * @param part - The part of the member, in hundredths of a percent.
  * @returns The share.
  */
 function memberShare(a: Uint8Array, part: number) {
@@ -1714,6 +1946,14 @@ test("a budget head's own shares: every current member once, adding up to 100%",
 
 test('a used budget head: only its group and name change (name from version 20), and it stays', () => {
   const used = whole(groceries);
+  /**
+   * Check a change to the used Groceries head.
+   *
+   * @param action - The action of the change.
+   * @param payload - The fields of the change.
+   * @param rules - The version of the rules.
+   * @returns The code of the problem, or null if there is no problem.
+   */
   const at = (action: string, payload: Fields, rules = RULES_VERSION) =>
     v3('head', action, payload, used, ctx(), rules, '35'.repeat(16));
   assert.equal(at('update', {group: FOOD}), null);
@@ -1734,6 +1974,13 @@ test("a target's choices: only grow, even once it's used, with a higher target o
     refill: true,
   };
   const answered = [{month: '2027-12-01', choice: 'pause'}];
+  /**
+   * Make a check of an update to the used holiday target.
+   *
+   * @param choices - The choices that the head already has.
+   * @returns A function that checks an update with its fields. The function
+   *   gives the code of the problem, or null if there is no problem.
+   */
   const used =
     (choices: Fields[] = []) =>
     (payload: Fields) =>
@@ -2012,6 +2259,12 @@ test("a move: between two budget heads in one currency, or to or from what's not
 });
 
 test("the day the month starts is set once; Home's ratio is only added to", () => {
+  /**
+   * Check an update to the workspace Home, in INR.
+   *
+   * @param f - The fields that the update changes.
+   * @returns The code of the problem, or null if there is no problem.
+   */
   const ws = (f: Fields) =>
     contentProblem(
       WS,
@@ -2023,6 +2276,13 @@ test("the day the month starts is set once; Home's ratio is only added to", () =
       RULES_VERSION,
       ctx()
     );
+  /**
+   * Check an update to the workspace Home, which has some fields set already.
+   *
+   * @param f - The fields that the update changes.
+   * @param now - The fields that are set now, in addition to the name.
+   * @returns The code of the problem, or null if there is no problem.
+   */
   const set = (f: Fields, now: Fields) =>
     contentProblem(
       WS,
@@ -2103,9 +2363,18 @@ test("the day the month starts is set once; Home's ratio is only added to", () =
   assert.equal(ws({ratio: [{...first, shares: []}]}), 'bad_field', 'nobody');
 });
 
-// --- income: expected income, leftovers, and amounts in the main currency (version 8) ---
+// --- income (version 8) ---
+// Expected income, leftovers, and amounts in the main currency.
 
 test("expected income: set once, from a month's first day, once the month's day and main currency are", () => {
+  /**
+   * Check an update to the workspace.
+   *
+   * @param f - The fields that the update changes.
+   * @param now - The fields of the workspace now.
+   * @param rules - The version of the rules.
+   * @returns The code of the problem, or null if there is no problem.
+   */
   const ws = (f: Fields, now: Fields = HOME, rules = RULES_VERSION) =>
     contentProblem(WS, 'workspace', WS, 'update', f, whole(now), rules, ctx());
   const first = {from: '2026-12-01', amount: 12000000};
@@ -2146,11 +2415,12 @@ test("expected income: set once, from a month's first day, once the month's day 
 });
 
 /**
- * What's wrong with an update to the workspace's record, if anything.
- * @param f - The fields it changes.
- * @param now - The record's fields now.
- * @param rules - The rules' version.
- * @returns The problem's code, or null.
+ * Check an update to the record of the workspace.
+ *
+ * @param f - The fields that the update changes.
+ * @param now - The fields of the record now.
+ * @param rules - The version of the rules.
+ * @returns The code of the problem, or null if there is no problem.
  */
 function workspaceUpdate(f: Fields, now: Fields, rules = RULES_VERSION) {
   return contentProblem(
@@ -2562,6 +2832,13 @@ test("a head's own shares when members change: only added to, from later days, o
       {member: PARTNER, part: 5000},
     ],
   };
+  /**
+   * Make the shares of a head from a later day.
+   *
+   * @param from - The first day of the shares.
+   * @param shares - The part of each member.
+   * @returns The shares, with their first day.
+   */
   const later = (
     from: string,
     shares = [
@@ -2646,9 +2923,15 @@ test("a head's own shares when members change: only added to, from later days, o
   );
 });
 
-// --- version 10: where long-term money sits ----------------------------------------------------------------------
+// --- version 10: where long-term money is ---
 
 const [FUND, HOLIDAY, CARD] = [55, 56, 24].map(acct);
+/**
+ * Make the context of these tests, with some changes.
+ *
+ * @param c - The changes.
+ * @returns The context.
+ */
 const holds = (c: Partial<Context>) => ({...ctx(), ...c});
 
 test('a transfer can be for a long-term head an account on either side can hold', () => {
@@ -2750,28 +3033,32 @@ test("an account can't close while it holds or is owed a head's money, nor a hea
 });
 
 /**
- * An account's fields, from the accounts these tests know.
- * @param id - The account's ID.
- * @returns Its fields, or undefined.
+ * Find the fields of an account, from the accounts that these tests know.
+ *
+ * @param id - The ID of the account.
+ * @returns The fields, or undefined if the tests do not know the account.
  */
 function accountFields(id: Uint8Array) {
   return ACCOUNTS.get(id[0])?.fields;
 }
 
 /**
- * A head's fields, from the heads these tests know.
- * @param id - The head's ID.
- * @returns Its fields, or undefined.
+ * Find the fields of a head, from the heads that these tests know.
+ *
+ * @param id - The ID of the head.
+ * @returns The fields, or undefined if the tests do not know the head.
  */
 function headFields(id: Uint8Array) {
   return HEADS.get(id[0])?.fields;
 }
 
 /**
- * What an entry adds to what accounts hold for heads, by the IDs' first bytes.
- * @param type - The entry's type.
- * @param e - The entry's fields.
- * @returns Each account's and head's first byte, and the amount.
+ * Find what an entry adds to what accounts hold for heads, by the first bytes
+ * of the IDs.
+ *
+ * @param type - The type of the entry.
+ * @param e - The fields of the entry.
+ * @returns The first byte of each account and head, and the amount.
  */
 function heldBy(type: string, e: Fields) {
   return heldEffects(type, e, accountFields, headFields).map(([x, h, n]) => [
@@ -2809,7 +3096,7 @@ test('what an entry adds to what an account holds for a head', () => {
   assert.deepEqual(heldBy('spend', spend), [], 'a monthly head');
 });
 
-// --- version 11: EMIs ------------------------------------------------------------------------------------------------
+// --- version 11: EMIs ---
 
 const [CAR, COUSIN, BIKE, ABROAD] = [25, 26, 27, 28].map(acct);
 const emi: Fields = {
@@ -2961,9 +3248,10 @@ test('an EMI received: no budget head; its interest is income, whose, in the mai
 });
 
 /**
- * What an EMI does to each account, by the account ID's first byte.
- * @param e - The EMI's fields.
- * @returns Each account's first byte, and the amount.
+ * Find what an EMI does to each account, by the first byte of the account ID.
+ *
+ * @param e - The fields of the EMI.
+ * @returns The first byte of each account, and the amount.
  */
 function emiEffects(e: Fields) {
   return effects('emi', e).map(([a, n]) => [a[0], n]);
@@ -2995,9 +3283,11 @@ test('what an EMI does: the account by the amount, the loan by the principal, it
   assert.equal(emiInterest(emi), 342900);
 });
 
-// --- version 12: imports, their entries, and how a bank's files are read ---------------------------------------
+// --- version 12 ---
+// Imports, their entries, and how the app reads the files of a bank.
 
-// An import into Savings and Home card (70), and one already undone (72).
+// An import into Savings and Home card (70), and an import that is already
+// undone (72).
 const [IMP, UNDONE, H_CARD, LOAN] = [70, 72, 24, 25].map(acct);
 const IMPORTS = new Map<number, Fields>([
   [70, {accounts: [acct(1), acct(24)], rows: 42}],
@@ -3282,6 +3572,12 @@ test("version 14: a leftover's account owes nothing; a bank's files can mark dec
 test('version 14: what long-term money accounts hold, same-day entries in log order (review A.4)', () => {
   const HEAD = acct(40);
   const heads = new Map([[40, {kind: 'target', currency: 'INR'} as Fields]]);
+  /**
+   * Find the fields of a head that this test knows.
+   *
+   * @param id - The ID of the head.
+   * @returns The fields, or undefined if the test does not know the head.
+   */
   const head = (id: Uint8Array) => heads.get(id[0]);
   const items: Array<{type: string; fields: Fields; seq: number}> = [
     {type: 'held', fields: {head: HEAD, account: SAV, amount: 10000}, seq: 1},
@@ -3302,6 +3598,12 @@ test('version 14: what long-term money accounts hold, same-day entries in log or
       seq: 2,
     },
   ];
+  /**
+   * Find what Savings holds for HEAD with a version of the rules.
+   *
+   * @param rules - The version of the rules.
+   * @returns The amount, or undefined if Savings holds nothing for the head.
+   */
   const held = (rules: number) =>
     foldHoldings(items, accountFields, head, rules).get(
       Array.from(SAV, x => x.toString(16).padStart(2, '0')).join('') +
@@ -3320,8 +3622,9 @@ test('version 14: what long-term money accounts hold, same-day entries in log or
 });
 
 /**
- * A record that's deleted, as the rules see it.
- * @param f - Its fields.
+ * Make a record that is deleted, as the rules see it.
+ *
+ * @param f - The fields of the record.
  * @returns The record.
  */
 function deletedRecord(f: Fields) {
@@ -3428,12 +3731,14 @@ test('restoring (version 15): a deleted record comes back as it was, checked as 
   );
 });
 
-// --- version 16: debts between members, and settling them -----------------------------------------------------
+// --- version 16: debts between members, and their settlings ---
 
 /**
- * The context for a debt's writer, who's an earner if `earner` says.
- * @param author - Who writes it.
- * @param earner - Whether they're an earner.
+ * Make the context for the writer of a debt, who is an earner if `earner` is
+ * true.
+ *
+ * @param author - The user who writes the debt.
+ * @param earner - True if the writer is an earner.
  * @returns The context.
  */
 function debtWriter(author: Uint8Array | null, earner = false) {
@@ -3482,6 +3787,12 @@ test('a debt (16): two current members, recorded by whoever writes it; its parti
   const third = acct(13);
   const three = {
     ...debtWriter(third),
+    /**
+     * Find if a user is me, Partner or the third member.
+     *
+     * @param u - The ID of the user.
+     * @returns True if the user is one of the three.
+     */
     isMember: (u: Uint8Array) => [ME[0], PARTNER[0], third[0]].includes(u[0]),
   };
   assert.equal(
@@ -3545,9 +3856,10 @@ test('a debt (16): two current members, recorded by whoever writes it; its parti
 });
 
 /**
- * The context for a settling's writer, an earner or not.
- * @param author - Who writes it.
- * @param earner - Whether they're an earner.
+ * Make the context for the writer of a settling, who is an earner or not.
+ *
+ * @param author - The user who writes the settling.
+ * @param earner - True if the writer is an earner.
  * @returns The context.
  */
 function settlingWriter(author: Uint8Array, earner = false) {
@@ -3630,7 +3942,16 @@ test('a settling (16): by one of its two or an earner, and as much as the transf
 });
 
 test('a transfer a settling names (16) keeps its money and accounts until the settling goes', () => {
-  const named = {...ctx(), settles: (t: Uint8Array) => t[0] === 8};
+  const named = {
+    ...ctx(),
+    /**
+     * Find if a settle entry names a transfer.
+     *
+     * @param t - The ID of the transfer.
+     * @returns True for transfer 8 only.
+     */
+    settles: (t: Uint8Array) => t[0] === 8,
+  };
   const t = ENTRIES.get(8)!.fields;
   assert.equal(
     v3(
@@ -3676,8 +3997,14 @@ test('a transfer a settling names (16) keeps its money and accounts until the se
   );
 });
 
-// --- version 17: recurring rules, and what they make -------------------------------------------------------
+// --- version 17: rules that repeat, and what they make ---
 
+/**
+ * Write bytes as hex.
+ *
+ * @param b - The bytes.
+ * @returns The hex.
+ */
 const hexOf = (b: Uint8Array) =>
   Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
 
@@ -3693,7 +4020,16 @@ test('a rule (17): what it posts is a valid entry of its kind; how often is fixe
     ask: false,
     tz: 'Asia/Kolkata',
   };
-  const viewer = {...ctx(), author: ME, may: () => false};
+  const viewer = {
+    ...ctx(),
+    author: ME,
+    /**
+     * Refuse each type to each member.
+     *
+     * @returns false.
+     */
+    may: () => false,
+  };
   assert.equal(v3('rule', 'create', r), null);
   assert.equal(v3('rule', 'create', r, none, ctx(), 16), 'unknown_entity_type');
   assert.equal(
@@ -3809,18 +4145,49 @@ test('an occurrence (17): the entry its rule makes that day, under the ID from b
     tz: 'UTC',
   };
   const base = ctx();
+  /**
+   * Make a context with rule 80 and an occurrence that waits for a yes.
+   *
+   * @param r - The fields of rule 80, or null if there is no rule.
+   * @param deleted - True if the rule is deleted.
+   * @param due - The occurrence that waits for a yes, or null if there is none.
+   * @returns The context.
+   */
   const c = (r: Fields | null, deleted = false, due: Fields | null = null) => ({
     ...base,
     rule: (id: Uint8Array) => (r && id[0] === 80 ? {fields: r, deleted} : null),
     due: () => due,
   });
+  /**
+   * Make the ID of an occurrence of rule R.
+   *
+   * @param due - The due date of the occurrence.
+   * @param tag - "entry" for the entry, or "due" for the occurrence that waits.
+   * @returns The ID.
+   */
   const idFor = (due: string, tag: 'entry' | 'due' = 'entry') =>
     base.occurrenceId(R, due, tag);
+  /**
+   * Make an occurrence of rule R: a spend and its ID.
+   *
+   * @param due - The due date of the occurrence.
+   * @param day - The date of the spend.
+   * @param extra - Other fields of the spend.
+   * @returns The fields of the spend, and its ID.
+   */
   const occ = (due: string, day: string, extra: Fields = {}) =>
     [
       {...spend, date: day, rule: R, rule_due: due, ...extra},
       idFor(due),
     ] as const;
+  /**
+   * Check the creation of an occurrence.
+   *
+   * @param o - The fields of the occurrence, and its ID.
+   * @param cx - The context.
+   * @param rules - The version of the rules.
+   * @returns The code of the problem, or null if there is no problem.
+   */
   const run = (
     o: readonly [Fields, Uint8Array],
     cx: Context,
@@ -3948,7 +4315,7 @@ test('an occurrence (17): the entry its rule makes that day, under the ID from b
   );
 });
 
-// --- version 18: reminders ------------------------------------------------------------------------------------
+// --- version 18: reminders ---
 
 test("reminder settings (18): your time and the kinds turned off, on your personal workspace's record only", () => {
   const personal = whole({currency: 'INR'});
@@ -4014,7 +4381,7 @@ test("reminder settings (18): your time and the kinds turned off, on your person
   );
 });
 
-// --- version 19: cards' dates ---------------------------------------------------------------------------------
+// --- version 19: the dates of cards ---
 
 test("a card's days (19): both or neither, only on a card", () => {
   const card = {...account, type: 'card', opening: 0};
@@ -4072,8 +4439,9 @@ test("a card's days (19): both or neither, only on a card", () => {
 });
 
 /**
- * The ID of card 40's statement on a date, in hex.
- * @param date - The statement's date.
+ * Make the ID of the statement of card 40 on a date, in hex.
+ *
+ * @param date - The date of the statement.
  * @returns The ID.
  */
 function statementId(date: string): string {
@@ -4086,6 +4454,13 @@ function statementId(date: string): string {
 
 test("a card's statement (19, 2b): one per card and statement date, its minimum typed (0: none)", () => {
   const STATEMENT_CARD = new Uint8Array(16).fill(40);
+  /**
+   * Make the fields of a statement of card 40.
+   *
+   * @param date - The date of the statement.
+   * @param more - Other fields of the statement.
+   * @returns The fields.
+   */
   const st = (date: string, more: Fields = {}) => ({
     account: STATEMENT_CARD,
     date,
@@ -4224,8 +4599,21 @@ test("reminder kinds (19): cards' can be turned off from version 19", () => {
 
 test("a draft's head stopping (version 21): merged into a live head in its currency, split by parts adding up, or closed", () => {
   const plan = whole({draft: acct(60), head: acct(50)});
+  /**
+   * Check an update to the stop of the plan of a head in a draft.
+   *
+   * @param stop - The `stop` field.
+   * @param rules - The version of the rules.
+   * @returns The code of the problem, or null if there is no problem.
+   */
   const at = (stop: Fields, rules = RULES_VERSION) =>
     v3('draft_head', 'update', {stop}, plan, ctx(), rules, '35'.repeat(16));
+  /**
+   * Make the list of heads that a stop goes into, with their parts.
+   *
+   * @param xs - The first byte of the ID of each head, and its part.
+   * @returns The list.
+   */
   const into = (...xs: Array<[number, number]>) =>
     xs.map(([h, part]) => ({head: acct(h), part}));
   assert.equal(at({how: 'merge', into: into([53, 10000])}), null);
@@ -4278,6 +4666,13 @@ test("a draft's head stopping (version 21): merged into a live head in its curre
 });
 
 test('a what-if scenario (version 22): heads, groups and accounts, each an amount, a part or the rest, once each', () => {
+  /**
+   * Check the creation of a what-if scenario.
+   *
+   * @param places - The places of the scenario.
+   * @param rules - The version of the rules.
+   * @returns The code of the problem, or null if there is no problem.
+   */
   const at = (places: Fields[], rules = RULES_VERSION) =>
     v3(
       'scenario',
@@ -4344,11 +4739,13 @@ test('a what-if scenario (version 22): heads, groups and accounts, each an amoun
 });
 
 /**
- * What's wrong with an update to the workspace's month's day, if anything.
- * @param f - The fields it changes.
- * @param now - The record's fields now, beyond its name and currency.
- * @param rules - The rules' version.
- * @returns The problem's code, or null.
+ * Check an update to the month's day of the workspace.
+ *
+ * @param f - The fields that the update changes.
+ * @param now - The fields of the record now, in addition to its name and
+ *   currency.
+ * @param rules - The version of the rules.
+ * @returns The code of the problem, or null if there is no problem.
  */
 function monthDayUpdate(
   f: Fields,
@@ -4426,7 +4823,9 @@ test("the month's day from a month on, and months started early (version 23)", (
   );
 });
 
-// --- version 24 (step 6, part 2): tags, a spend's and a transfer's main-currency amount, saved views ---------------
+// --- version 24 (step 6, part 2) ---
+// Tags, the amount in the main currency of a spend and of a transfer, and
+// saved views.
 
 test('version 24: tags on spends, refunds, transfers and income, lower-case words joined by hyphens, 50 characters and 30 an entry', () => {
   const tagged = {...spend, tags: ['diwali', 'monthly-shop', 'दिवाली', '2026']};
@@ -4494,7 +4893,8 @@ test('version 24: tags on spends, refunds, transfers and income, lower-case word
     null,
     'all taken off'
   );
-  const old = {...spend, account: TRAVEL, amount: 4200, amount_head: 352000}; // from before version 24, no main amount
+  // From before version 24, with no main amount.
+  const old = {...spend, account: TRAVEL, amount: 4200, amount_head: 352000};
   assert.equal(
     v3('spend', 'update', {tags: ['trip']}, whole(old)),
     null,
@@ -4504,7 +4904,8 @@ test('version 24: tags on spends, refunds, transfers and income, lower-case word
 });
 
 test('version 24: a spend or refund from an account not in the main currency says what it is in it (15b)', () => {
-  const usd = {...spend, account: TRAVEL, amount: 4200, amount_head: 352000}; // dollars on a rupee head
+  // Dollars on a rupee head.
+  const usd = {...spend, account: TRAVEL, amount: 4200, amount_head: 352000};
   for (const type of ['spend', 'refund']) {
     assert.equal(v3(type, 'create', usd), 'missing_field', type);
     assert.equal(
@@ -4623,9 +5024,10 @@ test("version 24: an import's columns may name a tags column", () => {
 });
 
 /**
- * The context for a saved view's writer, an earner or not.
- * @param who - Who writes it.
- * @param earner - Whether they're an earner.
+ * Make the context for the writer of a saved view, who is an earner or not.
+ *
+ * @param who - The user who writes the view.
+ * @param earner - True if the writer is an earner.
  * @returns The context.
  */
 function viewWriter(who: Uint8Array, earner = false): Context {
@@ -4640,6 +5042,13 @@ test('version 24: a saved view, who sees it, and who changes it (8, 18b)', () =>
     who: 'all',
     made_by: ME,
   };
+  /**
+   * Check the creation of a saved view.
+   *
+   * @param f - The fields of the view.
+   * @param c - The context.
+   * @returns The code of the problem, or null if there is no problem.
+   */
   const make = (f: Fields, c = viewWriter(ME)) =>
     v3('view', 'create', f, none, c);
   assert.equal(make(view), null);
@@ -4736,11 +5145,13 @@ test('version 24: a saved view, who sees it, and who changes it (8, 18b)', () =>
   );
 });
 
-// --- version 25 (step 6, part 3): exports, the reminder's snoozes, automated exports' settings ----------------------
+// --- version 25 (step 6, part 3) ---
+// Exports, the snoozes of the reminder, and the settings of automated exports.
 
 /**
- * The context for a record written by someone.
- * @param who - Who writes it.
+ * Make the context for a record that a user writes.
+ *
+ * @param who - The user who writes the record.
  * @returns The context.
  */
 function writtenBy(who: Uint8Array): Context {
@@ -4783,6 +5194,12 @@ test('version 25: an export recorded in its workspace, by whoever made it, kept 
 test("version 25: your exports, each workspace's reminder snoozed or off, and your automated exports, on your personal record only", () => {
   const personal = whole({currency: 'INR'});
   const home = acct(77);
+  /**
+   * Check an update to a personal workspace with version 25 of the rules.
+   *
+   * @param f - The fields that the update changes.
+   * @returns The code of the problem, or null if there is no problem.
+   */
   const ok = (f: Fields) =>
     v3('workspace', 'update', f, personal, ctx(), 25, WS);
   assert.equal(
@@ -4884,13 +5301,16 @@ test("version 25: your exports, each workspace's reminder snoozed or off, and yo
   );
 });
 
-// --- version 26 (step 6, part 4): saved queries --------------------------------------------------------------------
+// --- version 26 (step 6, part 4): saved queries ---
 
 /**
- * The context for a saved query's writer, with the console or not, an earner or not.
- * @param who - Who writes it.
- * @param console - Whether their role may use the console.
- * @param earner - Whether they're an earner.
+ * Make the context for the writer of a saved query.
+ *
+ * The writer can use the console or not, and is an earner or not.
+ *
+ * @param who - The user who writes the query.
+ * @param console - True if the role of the writer lets it use the console.
+ * @param earner - True if the writer is an earner.
  * @returns The context.
  */
 function queryWriter(who: Uint8Array, console = true, earner = false): Context {

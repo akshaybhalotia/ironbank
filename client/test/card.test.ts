@@ -1,3 +1,5 @@
+// The tests of the dates of a credit card (src/card.ts): the statement dates
+// and the due dates.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {

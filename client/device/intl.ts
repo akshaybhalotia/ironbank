@@ -1,4 +1,5 @@
-// How this device's Intl writes currencies, part by part, with each character's code point (the rupee's spacing).
+// This check shows how `Intl` on this device writes currencies. It gives each
+// part, with the code point of each character (to see the spaces at the rupee).
 
 /**
  * Write -1500 in a currency, as each part's type and its characters' code points.
@@ -21,6 +22,11 @@ function parts(locale: string, currency: string): string {
     .join(' | ');
 }
 
+/**
+ * Write -1500 in four pairs of locale and currency.
+ *
+ * @returns The parts for each pair, as `parts` gives them.
+ */
 export function run(): Record<string, string> {
   return {
     'en-IN INR': parts('en-IN', 'INR'),

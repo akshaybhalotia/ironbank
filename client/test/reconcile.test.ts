@@ -1,8 +1,18 @@
-// Reconciling's maths: how far apart, and the likely cause.
+// The tests of the calculations that reconcile an account: the difference from
+// the bank, and the likely cause.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {apart, likelyCause, type Tickable} from '../src/reconcile.ts';
 
+/**
+ * Make an entry that the user can tick.
+ *
+ * @param id - The ID of the entry.
+ * @param moved - The amount that the entry moved (negative for money out).
+ * @param date - The date of the entry.
+ * @param ticked - True if the entry is ticked.
+ * @returns The entry.
+ */
 const e = (
   id: string,
   moved: number,
@@ -24,7 +34,9 @@ test("apart: the bank, less the base and what's ticked", () => {
 });
 
 test('the likely cause, the most particular first', () => {
-  // The agreed screen: everything up to 12 Dec ticked, still ₹1,500.00 apart, and a ₹1,500.00 transfer out dated 13 Dec.
+  // This is the agreed screen. All entries up to 12 Dec are ticked. The
+  // difference is still ₹1,500.00. A transfer of ₹1,500.00 out has the date 13
+  // Dec.
   const drawn = [
     e('salary', 8500000, '2026-12-09'),
     e('cash', -150000, '2026-12-13', false),

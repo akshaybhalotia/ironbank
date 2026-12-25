@@ -1,10 +1,15 @@
-// The device tests, for a phone's page to import from a test build: the client's Node tests (test/*.test.ts) bundled
-// for Safari with stand-ins for what they take from Node (device/shims/), the runner, and the one-off checks.
+// This script builds the device tests, for the page on a phone to import from
+// a test build. The build holds these items:
+// - The Node tests of the client (test/*.test.ts), bundled for Safari. Shims
+//   (device/shims/) replace the parts of Node that the tests use.
+// - The runner.
+// - The one-off checks.
 import * as esbuild from 'esbuild';
 import {cp, mkdir, readFile, readdir, rm} from 'node:fs/promises';
 
 const out = 'dist/assets/device';
-// The doc comment and name checks are Node tools for this repository, not app code: they stay off the phone.
+// The checks of doc comments and names are Node tools for this repository.
+// They are not app code, thus they do not go on the phone.
 const NODE_ONLY = ['check_docs.test.ts', 'check_names.test.ts'];
 const tests = (await readdir('test')).filter(
   f => f.endsWith('.test.ts') && !NODE_ONLY.includes(f)
@@ -13,7 +18,8 @@ const checks = (await readdir('device')).filter(
   f => f.endsWith('.ts') && !['build.ts'].includes(f)
 );
 
-// Files the tests read from disk, inlined: readFileSync finds them by the end of their path.
+// These are the files that the tests read from the disk. The build puts their
+// text in the code. `readFileSync` finds a file by the end of its path.
 const files: Record<string, string> = {};
 for (const f of [
   '../spec/vectors/wire-v1.json',
@@ -25,6 +31,14 @@ for (const f of [
 
 const node: esbuild.Plugin = {
   name: 'node-for-safari',
+  /**
+   * Replace the Node modules that the tests use with the shims for Safari.
+   *
+   * The function also changes test/helpers.ts to send its requests through
+   * the relay.
+   *
+   * @param b - The build, from esbuild.
+   */
   setup(b) {
     b.onResolve({filter: /^node:test$/}, () => ({
       path: new URL('shims/test.ts', import.meta.url).pathname,
@@ -41,10 +55,21 @@ const node: esbuild.Plugin = {
 export function readFileSync(url) { const p = String(url); const k = Object.keys(files).find((f) => p.endsWith(f)); if (!k) throw new Error("not inlined for the device: " + p); return files[k]; }`,
       loader: 'js',
     }));
-    // A browser's fetch can't send a Cookie header or show Set-Cookie: each test device's jar goes through the relay.
+    // The fetch of a browser cannot send a Cookie header or show Set-Cookie.
+    // Thus the cookie jar of each test device goes through the relay.
     b.onLoad({filter: /test[\\/]helpers\.ts$/}, async a => {
       let s = await readFile(a.path, 'utf8');
-      // Whitespace in `from` matches any whitespace, or none, so the formatter can rewrap helpers.ts.
+      /**
+       * Replace one part of test/helpers.ts.
+       *
+       * Whitespace in `from` matches any whitespace, or none. Thus the
+       * formatter can wrap the lines of helpers.ts again.
+       *
+       * @param from - The code to find. It must occur one time.
+       * @param to - The code to put in its place.
+       * @throws Error if `from` occurs zero times or more than one time,
+       *   because test/helpers.ts changed.
+       */
       const swap = (from: string, to: string) => {
         const pattern = new RegExp(
           from

@@ -1,4 +1,5 @@
-// Reading a bank's statement or ironbank's template (version 12).
+// The tests of how the import reads the statement of a bank or the template
+// of ironbank (version 12).
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
@@ -28,7 +29,16 @@ Txn Date,Narration,Ref No.,Withdrawal Amt.,Deposit Amt.,Closing Balance
 Total,,,4500.00,412.00,
 `;
 
-// One row against what's recorded and the file's earlier rows: duplicates()' check, as the import screen uses it.
+/**
+ * Compare one row with the recorded entries and the earlier rows of the file.
+ *
+ * This uses the check of `duplicates()`, as the import screen uses it.
+ *
+ * @param r - The row.
+ * @param known - The recorded entries.
+ * @param earlier - The earlier rows of the file.
+ * @returns The recorded entry or the earlier row, or null if there is none.
+ */
 const likelyDuplicate = (
   r: Parameters<ReturnType<typeof duplicates>['check']>[0],
   known: Parameters<typeof duplicates>[0],
@@ -226,12 +236,13 @@ test('the template: a sample row of each kind, an account column for several acc
 });
 
 /**
- * A row of a file, as the import reads it, with no note.
- * @param line - Its line in the file.
- * @param account - The account it's in.
- * @param amount - Its amount, in minor units.
- * @param date - Its date.
- * @param kind - What it is, if the file says.
+ * Make a row of a file, as the import reads it, with no note.
+ *
+ * @param line - The line of the row in the file.
+ * @param account - The account of the row.
+ * @param amount - The amount of the row, in minor units.
+ * @param date - The date of the row.
+ * @param kind - The kind of the row, if the file gives it.
  * @returns The row.
  */
 function fileRow(
@@ -252,9 +263,12 @@ function fileRow(
 }
 
 /**
- * The decimals of an account in the template test: none for the Yen card.
- * @param name - The account's name.
- * @returns Its currency's decimals.
+ * Give the number of decimals of an account in the template test.
+ *
+ * The Yen card has no decimals.
+ *
+ * @param name - The name of the account.
+ * @returns The number of decimals of its currency.
  */
 function yenCardMinor(name: string): number {
   return name === 'Yen card' ? 0 : 2;
@@ -377,7 +391,9 @@ test("a file's duplicates found by account and amount, the first match as a scan
     'the first recorded within 3 days'
   );
   find.add(fileRow(1, 'sav', -500, '2026-12-04'));
-  find.add(fileRow(2, 'card', -700, '2026-12-20')); // added though another check skipped it: it still came first
+  // The row is added, although a different check skipped it. It still came
+  // first.
+  find.add(fileRow(2, 'card', -700, '2026-12-20'));
   assert.deepEqual(find.check(fileRow(3, 'card', -700, '2026-12-21')), {
     line: 2,
     date: '2026-12-20',

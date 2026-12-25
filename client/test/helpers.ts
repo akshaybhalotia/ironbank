@@ -1,4 +1,5 @@
-// Engines in Node against a real server (bin/e2e starts one): each with its own cookies and in-memory storage.
+// Test helpers that run engines in Node against a real server (bin/e2e starts
+// one). Each engine has its own cookies and its own storage in memory.
 import {strict as assert} from 'node:assert';
 import {Api, type Fetch, type Json} from '../src/api.ts';
 import {Engine} from '../src/engine.ts';
@@ -6,15 +7,22 @@ import {openStorage, type Storage} from '../src/storage.ts';
 
 export const SERVER = process.env.IRONBANK_TEST_SERVER ?? '';
 
-// fetch with a cookie jar, as a browser keeps one per site.
+/**
+ * Make a fetch that keeps cookies, as a browser keeps them for each site.
+ *
+ * @returns The fetch.
+ */
 export function jarFetch(): Fetch {
   const jar = new Map<string, string>();
   return async (url, init = {}) => {
     const headers = new Headers(init.headers);
     if (jar.size)
       headers.set('Cookie', [...jar].map(([k, v]) => `${k}=${v}`).join('; '));
-    // Node's fetch reuses a kept-alive connection the server may have just closed, more so on a starved CPU (the timing
-    // test's): browsers try again then, so this does too, once. Tests that drop the connection do it before this.
+    // Node's fetch can use again a kept-alive connection that the server
+    // possibly closed a short time before. This occurs more on a CPU that is
+    // too busy (as in the timing test). In that case, browsers try again. Thus
+    // this fetch also tries again, but only one time. Tests that drop the
+    // connection do it before this point.
     const res = await fetch(url, {...init, headers}).catch(() =>
       fetch(url, {...init, headers})
     );
@@ -29,21 +37,34 @@ export function jarFetch(): Fetch {
   };
 }
 
-// Stand between an engine and the server: `rewrite` may change any JSON answer (a lying server).
+// A function between an engine and the server. `rewrite` can change any JSON
+// response (as a lying server does).
 export type Rewrite = (path: string, body: Json) => Json | void;
 
+/**
+ * A test device: an engine with its own cookies and storage, and a network
+ * that the test controls.
+ */
 export class Device {
   engine: Engine;
   rewrite: Rewrite | null = null;
   offline = false;
-  failOnce: RegExp | null = null; // the next request to a matching path fails, as if the network dropped
-  refuseOnce: RegExp | null = null; // the next request to a matching path is refused, as for a stale password check
-  rejectOnce: {path: RegExp; reason: string} | null = null; // the next matching POST is refused with this reason, entry 0
-  posts: Array<{path: string; body: Json}> = []; // what this device sent, to count attempts
-  requests: string[] = []; // every request, as "GET workspaces/…/log" (IDs and queries left out), to count them
+  // The next request to a path that matches fails, as if the network failed.
+  failOnce: RegExp | null = null;
+  // The next request to a path that matches is refused, as for a password
+  // check that is too old.
+  refuseOnce: RegExp | null = null;
+  // The next POST that matches is refused with this reason, for entry 0.
+  rejectOnce: {path: RegExp; reason: string} | null = null;
+  // The POST requests that this device sent, to count the attempts.
+  posts: Array<{path: string; body: Json}> = [];
+  // Each request, as "GET workspaces/…/log" without IDs and queries, to count
+  // the requests.
+  requests: string[] = [];
 
   /**
-   * Makes a device whose engine goes through `send`.
+   * Make a device whose engine sends its requests through `send`.
+   *
    * @param real - The fetch that reaches the server.
    * @param storage - The engine's storage.
    */
@@ -55,6 +76,11 @@ export class Device {
     );
   }
 
+  /**
+   * Make a device with new cookies and new storage, and start its engine.
+   *
+   * @returns The device.
+   */
   static async create(): Promise<Device> {
     const device = new Device(jarFetch(), await openStorage(false));
     await device.engine.start();
@@ -62,12 +88,15 @@ export class Device {
   }
 
   /**
-   * Sends one request for the engine, as this device's network and server would answer it.
+   * Send one request for the engine, and answer it as the network and the
+   * server of this device would.
+   *
    * @param real - The fetch that reaches the server.
-   * @param url - Where the request goes.
-   * @param init - The request's options.
-   * @returns The server's answer, or a made-up one.
-   * @throws TypeError when the device is offline or the network drops.
+   * @param url - The URL of the request.
+   * @param init - The options of the request.
+   * @returns The response of the server, or a false response that the device
+   *   makes.
+   * @throws TypeError if the device is offline or if the network fails.
    */
   private async send(
     real: Fetch,
@@ -121,12 +150,24 @@ export class Device {
 }
 
 let n = 0;
+/**
+ * Make a unique username for a test user.
+ *
+ * @param role - A word that tells the function of the user in the test.
+ * @returns The username: the word, the process ID, the time and a counter.
+ */
 export const username = (role: string) =>
   `${role}-${process.pid}-${Date.now() % 100000}-${++n}`;
 export const PASSWORD = 'a long enough test passphrase';
 
 export const opts = {skip: !SERVER && 'needs a server: run bin/e2e'};
 
+/**
+ * Sign up a new user on a new device.
+ *
+ * @param role - The word at the start of the username.
+ * @returns The device, the username and the recovery code.
+ */
 export async function signedUp(
   role: string
 ): Promise<{device: Device; username: string; code: string}> {
@@ -142,13 +183,29 @@ export async function signedUp(
   return {device, username: name, code};
 }
 
+/**
+ * Sign up an earner and create a household.
+ *
+ * @param name - The name of the household.
+ * @returns The earner (as `signedUp` gives it) and the ID of the household.
+ */
 export async function household(name = 'Home') {
   const earner = await signedUp('earner');
   const ws = await earner.device.engine.createHousehold(name);
   return {earner, ws};
 }
 
-// Someone new joins with an invite to `role`, and the earner's device lets them in.
+/**
+ * Sign up a new user who joins with an invite to `role`. Then the device of
+ * the earner lets the new user in.
+ *
+ * @param earner - The device of the earner.
+ * @param ws - The ID of the workspace.
+ * @param role - The role of the invite.
+ * @returns The new user, as `signedUp` gives it.
+ * @throws AssertionError if the invite is not correct, or if the new user does
+ *   not get in.
+ */
 export async function join(earner: Device, ws: string, role: string) {
   const joiner = await signedUp('joiner');
   const link = await earner.engine.invite(ws, role);
@@ -160,12 +217,22 @@ export async function join(earner: Device, ws: string, role: string) {
     1,
     'waiting to be let in'
   );
-  await earner.engine.syncAll(); // the earner's device admits them (D9)
+  // The device of the earner lets the new user in (D9).
+  await earner.engine.syncAll();
   assert.deepEqual(await joiner.device.engine.waitingToJoin(), [], 'let in');
   return joiner;
 }
 
-// Another device of the user's, signed in but locked, as after signing in with a passkey: its data needs unlocking.
+/**
+ * Make another device of the user that is signed in but locked.
+ *
+ * This is the state after a sign-in with a passkey. The data of the device
+ * must be unlocked.
+ *
+ * @param user - The username.
+ * @param deviceName - The name of the device.
+ * @returns The device.
+ */
 export async function lockedDevice(
   user: string,
   deviceName = 'Phone'

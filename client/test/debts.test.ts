@@ -1,3 +1,5 @@
+// The tests of the debts between members (src/debts.ts): the net amounts, the
+// settlings and the even splits.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
@@ -9,6 +11,17 @@ import {
 } from '../src/debts.ts';
 
 let seq = 0;
+/**
+ * Make a debt. Each debt or settling gets the next seq, as in the Log.
+ *
+ * @param id - The ID of the debt.
+ * @param paidBy - The member who paid.
+ * @param paidFor - The member who owes the amount.
+ * @param amount - The amount, in minor units.
+ * @param date - The date of the debt.
+ * @param currency - The currency.
+ * @returns The debt.
+ */
 const debt = (
   id: string,
   paidBy: string,
@@ -25,6 +38,17 @@ const debt = (
   date,
   seq: ++seq,
 });
+/**
+ * Make a settling. Each debt or settling gets the next seq, as in the Log.
+ *
+ * @param id - The ID of the settling.
+ * @param paidBy - The member who pays back.
+ * @param paidTo - The member who gets the money.
+ * @param amount - The amount, in minor units.
+ * @param date - The date of the settling.
+ * @param currency - The currency.
+ * @returns The settling.
+ */
 const settle = (
   id: string,
   paidBy: string,
@@ -124,7 +148,8 @@ test('paying too much leaves the other one owing; currencies and pairs net on th
 
 test("the same day goes in log order, whatever order they're listed in", () => {
   const s = settle('s', 'Y', 'P', 100, '2026-12-01');
-  const d = debt('d', 'P', 'Y', 100, '2026-12-01'); // recorded after the settling, the same day
+  // Recorded after the settling, on the same day.
+  const d = debt('d', 'P', 'Y', 100, '2026-12-01');
   const [p] = netDebts([d], [s]);
   assert.deepEqual(
     [p.owes, p.amount, p.left.get('d')],

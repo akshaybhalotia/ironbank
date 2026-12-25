@@ -1,4 +1,5 @@
-// The app lock's crypto, in Node: the PIN's hash, and a face-or-fingerprint passkey's answer.
+// The tests of the cryptography of the app lock, in Node. The tests examine the
+// hash of the PIN, and the answer of a passkey with a face or a fingerprint.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {assertionOk, b64, derToRaw, pinHash, unb64} from '../src/ui/pin.ts';
@@ -14,9 +15,10 @@ test("the PIN's hash: the same PIN and salt give the same hash, another salt ano
 });
 
 /**
- * Writes one half of a signature as a DER INTEGER.
+ * Write one half of a signature as a DER INTEGER.
+ *
  * @param n - The half, big-endian.
- * @returns The INTEGER's bytes.
+ * @returns The bytes of the INTEGER.
  */
 function int(n: Uint8Array): number[] {
   let i = 0;
@@ -25,7 +27,15 @@ function int(n: Uint8Array): number[] {
   return v[0] & 0x80 ? [0x02, v.length + 1, 0, ...v] : [0x02, v.length, ...v];
 }
 
-// DER as WebAuthn sends it, from the raw r‖s WebCrypto makes: each half an INTEGER, with a 0 byte when its top bit is set.
+/**
+ * Change the raw r‖s signature that WebCrypto makes into DER, as WebAuthn
+ * sends it.
+ *
+ * Each half is an INTEGER, with a 0 byte at the start when its top bit is set.
+ *
+ * @param raw - The raw signature: r and then s, 32 bytes each.
+ * @returns The signature as DER.
+ */
 function rawToDer(raw: Uint8Array): Uint8Array<ArrayBuffer> {
   const body = [...int(raw.slice(0, 32)), ...int(raw.slice(32))];
   return new Uint8Array([0x30, body.length, ...body]);
@@ -52,6 +62,13 @@ test("a face-or-fingerprint passkey's answer: good, or refused for each way it c
   );
   const publicKey = b64(await crypto.subtle.exportKey('spki', keys.publicKey));
   const challenge = crypto.getRandomValues(new Uint8Array(32));
+  /**
+   * Make the answer of the passkey to a challenge, signed with the test key.
+   *
+   * @param o - The parts to change: the type, the challenge or the flags.
+   * @returns The client data, the authenticator data and the signature, as
+   *   WebAuthn gives them.
+   */
   const answer = async (
     o: {type?: string; challenge?: Uint8Array; flags?: number} = {}
   ) => {
@@ -67,7 +84,8 @@ test("a face-or-fingerprint passkey's answer: good, or refused for each way it c
       })
     );
     const authenticatorData = new Uint8Array(37);
-    authenticatorData[32] = o.flags ?? 0x05; // user present and verified
+    // The user is present and verified.
+    authenticatorData[32] = o.flags ?? 0x05;
     const hash = new Uint8Array(
       await crypto.subtle.digest('SHA-256', clientDataJSON)
     );

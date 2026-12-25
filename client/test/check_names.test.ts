@@ -1,12 +1,12 @@
-// The name check (tools/check_names.ts): Google's case for each kind of
-// name, and no private fields.
+// The tests of the name check (tools/check_names.ts). The check finds names
+// that do not have Google's case for their kind, and private fields.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {API} from 'typescript/sync';
 import {checkSource} from '../tools/check_names.ts';
 
 /**
- * Check a snippet and give back what is wrong, without paths and lines.
+ * Check a snippet, and give the problems without their paths and lines.
  *
  * @param source - The snippet.
  * @returns For each problem, the name and the message.

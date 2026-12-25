@@ -1,6 +1,8 @@
-// The engine in real browsers, under the app's real CSP, through the page's `ironbank` handle (no screens yet).
-// Most tests use a persistent profile, as people do: Playwright's default contexts are ephemeral, like private
-// windows, where WebKit refuses the private file system.
+// Tests of the engine in real browsers, under the real CSP of the app.
+// The tests use the `ironbank` handle of the page (no screens yet).
+// Most tests use a persistent profile, as people do. The default contexts of
+// Playwright are temporary, like private windows. In a private window, WebKit
+// refuses the private file system.
 import {createHash} from 'node:crypto';
 import {
   expect,
@@ -17,10 +19,10 @@ declare const ironbank: {
 };
 
 /**
- * Read the names of the workspaces the engine lists.
+ * Read the names of the workspaces that the engine lists.
  *
- * @param list - What listWorkspaces gave.
- * @returns The names (undefined for a workspace with no name yet).
+ * @param list - The value that `listWorkspaces` gave.
+ * @returns The names (undefined for a workspace that has no name yet).
  */
 function workspaceNames(list: unknown): Array<string | undefined> {
   return readers.listOf(list, (w, what) =>
@@ -29,7 +31,7 @@ function workspaceNames(list: unknown): Array<string | undefined> {
 }
 
 /**
- * Find the row that says which version this is, in Settings.
+ * Find the row in Settings that tells which version this is.
  *
  * @param page - The page.
  * @returns The row.
@@ -39,10 +41,11 @@ function versionRow(page: Page): Locator {
 }
 
 /**
- * Count the Web Locks this page's origin holds, and the ones waiting.
+ * Count the Web Locks that the origin of this page holds, and the locks that
+ * wait.
  *
  * @param page - The page.
- * @returns How many are held, and how many wait.
+ * @returns The number of locks that the origin holds, and the number that wait.
  */
 function locks(page: Page): Promise<{held: number; waiting: number}> {
   return page.evaluate(async () => {
@@ -55,14 +58,35 @@ const PASSWORD = 'a long enough test passphrase';
 
 test.setTimeout(90_000);
 
+/**
+ * Open the app and wait for its `ironbank` handle.
+ *
+ * @param page - The page.
+ */
 async function open(page: Page): Promise<void> {
   await page.goto('/');
   await page.waitForFunction(() => typeof ironbank !== 'undefined');
 }
 
+/**
+ * Call a method of the engine through the `ironbank` handle of the page.
+ *
+ * @param page - The page.
+ * @param method - The name of the method.
+ * @param args - The arguments for the method.
+ * @returns The value that the method gives.
+ */
 const call = (page: Page, method: string, ...args: unknown[]) =>
   page.evaluate(([m, a]) => ironbank.call(m, ...a), [method, args] as const);
 
+/**
+ * Sign up a new user with a recovery code, on this page.
+ *
+ * @param page - The page.
+ * @param role - A word for the user, which starts the username.
+ * @param browserName - The name of the browser, which is in the username.
+ * @returns The username.
+ */
 async function signUp(
   page: Page,
   role: string,
@@ -97,9 +121,10 @@ test("the landing page: what it does, why it's safe, and the way in", async ({
       .getByRole('region', {name: 'Yours, and only yours'})
       .getByRole('heading', {level: 3})
   ).toHaveCount(6);
+  // The e2e server lets users sign up.
   await expect(page.getByRole('link', {name: 'Create an account'})).toHaveCount(
     1
-  ); // the e2e server allows sign-ups
+  );
   await expect(
     page.getByRole('link', {name: 'Start your money diary'})
   ).toHaveAttribute('href', '/signup');
@@ -136,12 +161,19 @@ test("what's running: refused signed out; signed in, the version, when this serv
   await signUp(page, 'status', browserName);
   const s = await (await page.request.get('/api/v1/status')).json();
   expect(s).toMatchObject({ok: true, version: 'dev', image: null});
-  expect(s.deployments[0]).toMatchObject({version: 'dev'}); // bin/e2e starts the server as the image does
+  // bin/e2e starts the server as the image does.
+  expect(s.deployments[0]).toMatchObject({version: 'dev'});
   expect(s.uptime_s).toBeGreaterThanOrEqual(0);
   expect(s.client_sha256).toMatch(/^[0-9a-f]{64}$/);
 });
 
-// The test build's list of releases, answered here (build.ts); null: unreachable.
+/**
+ * Answer the requests for the list of releases of the test build (build.ts).
+ *
+ * @param context - The browser context.
+ * @param list - A function that gives the list, or null if the list is not
+ *   available.
+ */
 async function releases(
   context: BrowserContext,
   list: () => object | null
@@ -158,6 +190,13 @@ test('updates: this version, checked against the published releases as the devic
   profile,
   browserName,
 }) => {
+  /**
+   * Open the app on a new device, with a list of releases, and sign up.
+   *
+   * @param list - A function that gives the list for the hash of the service
+   *   worker, or null if the list is not available.
+   * @returns The Settings page, which the service worker controls.
+   */
   const thisVersion = async (list: (hash: string) => object | null) => {
     const context = await profile();
     const page = await context.newPage();
@@ -169,7 +208,8 @@ test('updates: this version, checked against the published releases as the devic
       .update(await (await page.request.get('/sw.js')).body())
       .digest('hex');
     await releases(context, () => list(hash));
-    await page.reload(); // a fresh check: the route is in place now
+    // Do a new check, because the route is in place now.
+    await page.reload();
     await page.evaluate(async () => {
       for (const r of await navigator.serviceWorker.getRegistrations())
         await r.unregister();
@@ -181,7 +221,8 @@ test('updates: this version, checked against the published releases as the devic
     await page.waitForFunction(() =>
       localStorage.getItem('ironbank.appcheck.versions')
     );
-    await page.reload(); // now the worker runs this page, as on every later open
+    // After this step, the service worker controls this page, each time.
+    await page.reload();
     await page.goto('/settings');
     return page;
   };
@@ -211,8 +252,11 @@ test('updates: this version, checked against the published releases as the devic
   );
 });
 
-// Chromium fetches a service worker's own script itself, beyond Playwright's reach, so the update is stood in for here:
-// the waiting worker and its check, as app.ts sets them (unit tests cover the check; the test above, the first install's).
+// Chromium gets the script of a service worker itself, and Playwright cannot
+// control that request. Thus this test puts a replacement for the update in
+// the app: the waiting service worker and its check, as app.ts sets them.
+// The unit tests examine the check. The test above examines the check of the
+// first installation.
 test("updates: the notice says what the check found; one that isn't a release is a warning, and Not now keeps this version", async ({
   profile,
   browserName,
@@ -222,13 +266,20 @@ test("updates: the notice says what the check found; one that isn't a release is
   await open(page);
   await signUp(page, 'update', browserName);
   const notice = page.locator('.notice', {hasText: /is ready|update/});
+  /**
+   * Give the app a replacement for a waiting service worker and its check.
+   *
+   * @param check - The result of the check, or null if the check did not end.
+   * @returns A promise for the end of the step in the page.
+   */
   const waiting = (check: object | null) =>
     page.evaluate(c => {
       const app = document.querySelector<App>('ib-app');
       if (!app) throw new Error('no ib-app');
       const sent: string[] = [];
       Object.assign(window, {sent});
-      // Object.assign takes the stand-in worker as it is: it isn't a ServiceWorker.
+      // Object.assign accepts the replacement as it is. The replacement is not
+      // a ServiceWorker.
       Object.assign(app, {
         updateReady: {postMessage: (m: string) => sent.push(m)},
         updateCheck: c,
@@ -236,6 +287,11 @@ test("updates: the notice says what the check found; one that isn't a release is
       });
       app.requestUpdate();
     }, check);
+  /**
+   * Read the messages that the app sent to the replacement service worker.
+   *
+   * @returns The messages, or undefined if the page has no list.
+   */
   const sent = () =>
     page.evaluate(() => ('sent' in window ? window.sent : undefined));
 
@@ -287,16 +343,23 @@ test("the service worker refuses a file that isn't this version's", async ({
   await page.waitForFunction(() => !!navigator.serviceWorker.controller);
   const main = await page.evaluate(
     () =>
-      // In the page: the readers aren't there, and the selector names a script.
+      // This runs in the page. The readers are not there, and the selector
+      // finds a script.
       new URL(
         document.querySelector<HTMLScriptElement>("script[src*='/assets/main']")
           ?.src ?? ''
       ).pathname
   );
+  /**
+   * Remove the main script from the caches, then get it again.
+   *
+   * @returns The HTTP status of the response.
+   */
   const fetched = () =>
     page.evaluate(async path => {
       for (const k of await caches.keys())
-        await (await caches.open(k)).delete(path); // as if loaded for the first time
+        // Do as if the page loads the script for the first time.
+        await (await caches.open(k)).delete(path);
       return (await fetch(path)).status;
     }, main);
   expect(await fetched()).toBe(200);
@@ -347,8 +410,9 @@ test('a second tab works through the first, and takes over when it closes', asyn
   );
   await first.close();
   await expect.poll(() => call(second, 'status')).toBe('ready');
-  // A closing tab's worker can answer for a moment after the tab goes; a write sent to it then comes back as "try
-  // again" (never run twice), so try again, as a person would.
+  // The worker of a tab that closes can answer for a short time after the tab
+  // closes. A write that goes to it then comes back as "try again" (it does
+  // not run two times). Thus, try again, as a person does.
   await call(second, 'renameWorkspace', household, 'After the hand-over').catch(
     e => {
       if (!/try again/.test(String(e))) throw e;
@@ -360,7 +424,8 @@ test('a second tab works through the first, and takes over when it closes', asyn
   );
 });
 
-// iPhone Safari keeps a page you leave, frozen, in its back-forward cache: these are the events it sends then.
+// When you go away from a page, iPhone Safari keeps the page, frozen, in its
+// back-forward cache. These are the events that Safari sends then.
 test("a page the browser caches stops leading, so a new tab isn't left waiting on it; shown again, it works through the new one", async ({
   profile,
   browserName,
@@ -375,7 +440,8 @@ test("a page the browser caches stops leading, so a new tab isn't left waiting o
   const second = await context.newPage();
   await open(second);
   await expect.poll(() => call(second, 'status')).toBe('ready');
-  expect(await locks(second)).toEqual({held: 1, waiting: 0}); // the cached page's worker let go
+  // The worker of the cached page released its lock.
+  expect(await locks(second)).toEqual({held: 1, waiting: 0});
   await first.evaluate(() =>
     dispatchEvent(new PageTransitionEvent('pageshow', {persisted: true}))
   );

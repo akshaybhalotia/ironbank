@@ -1,5 +1,9 @@
-// What the client's Node tests take from Node, for a phone's page: process.env (the server is this page's own),
-// a Buffer good enough for hex, and the cookie relay (device/build.ts swaps it into test/helpers.ts's jarFetch).
+// This shim gives the parts of Node that the Node tests of the client use, for
+// the page on a phone:
+// - `process.env`. The server is the server of this page.
+// - A `Buffer` that is sufficient for hex.
+// - The cookie relay. device/build.ts puts it into `jarFetch` in
+//   test/helpers.ts.
 import * as readers from '../../src/check.ts';
 
 if (Reflect.get(globalThis, 'process') == null)
@@ -30,6 +34,12 @@ if (Reflect.get(globalThis, 'Buffer') == null)
       },
     },
   });
+/**
+ * Encode bytes as base64.
+ *
+ * @param u - The bytes.
+ * @returns The base64 text.
+ */
 const b64 = (u: Uint8Array) => {
   let s = '';
   for (const x of u) s += String.fromCharCode(x);
@@ -37,11 +47,11 @@ const b64 = (u: Uint8Array) => {
 };
 
 /**
- * Get a request body's bytes, for the relay.
+ * Get the bytes of the body of a request, for the relay.
  *
  * @param body - The body: a string or bytes.
  * @returns The bytes.
- * @throws TypeError if the body is neither a string nor bytes.
+ * @throws TypeError if the body is not a string or bytes.
  */
 function bodyBytes(body: BodyInit): Uint8Array {
   if (typeof body === 'string') return new TextEncoder().encode(body);
@@ -52,11 +62,11 @@ function bodyBytes(body: BodyInit): Uint8Array {
 }
 
 /**
- * Send a request through the proxy's relay, with the test's own cookies.
+ * Send a request through the relay of the proxy, with the cookies of the test.
  *
- * @param url - The URL, on this page's server.
- * @param init - The request's options.
- * @returns The answer, with the cookies it set.
+ * @param url - The URL, on the server of this page.
+ * @param init - The options of the request.
+ * @returns The response, with the cookies that it sets.
  * @throws TypeError if the relay fails.
  */
 async function relayFetch(
