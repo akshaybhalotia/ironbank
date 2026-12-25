@@ -108,11 +108,14 @@ DOCS_DIR = BASE_DIR.parent / "docs-site" / "dist"
 # Because its origin is not the origin of this server, its scripts and its
 # search index load only with Access-Control-Allow-Origin. The pages are
 # the same for each person, thus "*" is safe.
+# In a sandbox, WebKit does not match 'self' with the origin of this server.
+# Thus the policy also names the origin of IRONBANK_URL.
+_docs = f"'self' {IRONBANK_ORIGIN}"
 DOCS_CSP = (
-    "sandbox allow-scripts; default-src 'self'; "
-    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; "
-    "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
-    "connect-src 'self'; object-src 'none'; base-uri 'none'; "
+    f"sandbox allow-scripts; default-src {_docs}; "
+    f"script-src {_docs} 'unsafe-inline' 'wasm-unsafe-eval'; "
+    f"style-src {_docs} 'unsafe-inline'; img-src {_docs} data:; "
+    f"connect-src {_docs}; object-src 'none'; base-uri 'none'; "
     "form-action 'none'; frame-ancestors 'none'"
 )
 

@@ -4,6 +4,7 @@ import tempfile
 from pathlib import Path
 from urllib.parse import urljoin
 
+from django.conf import settings
 from django.test import Client, TestCase, override_settings
 
 
@@ -39,6 +40,11 @@ class DocsTests(TestCase):
             r["Content-Security-Policy"].startswith("sandbox allow-scripts;")
         )
         self.assertNotIn("allow-same-origin", r["Content-Security-Policy"])
+        # WebKit does not match 'self' with this server in a sandbox.
+        self.assertIn(
+            f"connect-src 'self' {settings.IRONBANK_ORIGIN};",
+            r["Content-Security-Policy"],
+        )
         self.assertEqual(r["Access-Control-Allow-Origin"], "*")
 
     def test_the_pages_are_in_a_sandbox(self):

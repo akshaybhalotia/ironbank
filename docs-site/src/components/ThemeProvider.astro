@@ -1,10 +1,12 @@
 ---
-// Starlight's ThemeProvider, after a script that keeps the storage of the page in memory if the browser refuses it.
+// Starlight's ThemeProvider, after a script for the sandbox: storage in memory if the browser refuses it, and no worker.
 import Default from '@astrojs/starlight/components/ThemeProvider.astro';
 ---
 
 {/* The app sends the guide in a sandbox, with an origin of its own. There, localStorage and sessionStorage stop. */}
+{/* A worker also cannot load from the server there. Without Worker, Pagefind searches on the page. */}
 <script is:inline>
+  if (window.origin === 'null') window.Worker = undefined;
   for (const name of ['localStorage', 'sessionStorage']) {
     try {
       void window[name].length;
