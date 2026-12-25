@@ -1,5 +1,7 @@
 # rough notes on architecture
 
+These are the first notes of the project (2026-12-06). Some of them changed later. `prompt_enhancement.md` → Decisions gives the decisions, and `build.md` records the build.
+
 - Always in sync: look at how apps such as Linear keep all data up to date in real time across the apps and the web.
 - Container-based set-up: use containers, because then the deployment does not depend on the platform, the host or the cloud provider. Also, it must be easy to deploy the app locally. Use hardened images where possible. Build for all architectures.
 - Privacy first: all metadata is always fully encrypted. All the data of each user always stays with the client (with a real-time encrypted backup to the server, and sync with the server). This is approximately how 1Password works.
@@ -8,7 +10,7 @@
 - If native apps are necessary for mobile: iOS, android.
 - If native apps are necessary for desktop: windows app, mac app, linux/unix app.
 - Long-term auth, but secure: it must not be necessary for users to log in again and again. A secure mechanism must refresh the credentials in the background. For the user, it must feel almost as if they log in one time and it then works permanently.
-- First selection of framework: Ruby on Rails.
+- First selection of framework: Ruby on Rails. (Changed later: the server uses Django. See `prompt_enhancement.md` → Decisions.)
 - Nested multi-tenancy: it must be possible to create many tenants, to isolate data logically. In a tenant, there can be different workspaces. Different persons can get access to the full tenant, or only to some of its workspaces.
 - Workspace identification: a workspace has the identifier `/<workspace-name>` after the base URL. Self-hosters can set the URL that they want.
 - Permission models: each "entity type x action" connects to a granular permission or auth scope. Workspace admins start with all permissions. Subsequently, it is possible to remove permissions from them, but only if the workspace has a minimum of one active user with that permission. Compatibility with OAuth comes subsequently.

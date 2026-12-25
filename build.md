@@ -14,7 +14,7 @@ If this file and those files are different, the entry in this file, which comes 
 | Topic | Decision |
 |---|---|
 | Server admin | Only through the console. There is no admin screen, and no account is an admin. The commands are `signups`, `reset_signin` and `server_report` |
-| First account | A new installation shows "Create the first account". After that, sign-up follows `IRONBANK_ALLOW_SIGNUPS`, or the `signups` switch of the console |
+| First account | A new installation shows "Create the first account". (As built, the screen says "Create your account", as for each sign-up: `client/src/ui/screens/auth.ts:329`.) After that, sign-up follows `IRONBANK_ALLOW_SIGNUPS`, or the `signups` switch of the console |
 | Sign-in reset | `reset_signin` prints a one-time link (it works one time, for 24 hours). The reset sets a new password, but it cannot unlock data. The user must also have a device or their recovery code, as before. Then the user locks the master key again with the new password |
 | Passwords and passkeys | Each account starts with a password. After a user adds a passkey, the user can remove the password and become passkey-only. Then the user unlocks data with a device approval or with the recovery code |
 | Security reports | First, the private vulnerability reporting of GitHub. As the alternative, the security email (`SECURITY.md`) |
@@ -269,7 +269,7 @@ This step made the screens in two pull requests. The first pull request made the
   - **v1 changed in place,** because there is no real data at this time. In the wire format, `invite_pk` replaces `secret_box` and `proof` replaces `mac`. In the rules, `invite_unusable` now also includes canceled invites, and `bad_proof` also includes joins. The rule vectors have two new scenarios, and now have 16 scenarios and 157 entries. `JoinRequest.mac` becomes `proof` (migration 0002).
   - **The device of an earner examines the invite again** against its verified log at each attempt to admit a person, not against the list of the server.
   - **For the screens:**
-    - A mock-up of the "this invite was cancelled" state of the invitee
+    - A mock-up of the "this invite was cancelled" state of the invitee (changed 2026-12-25: the app says "The invite was canceled", `client/src/ui/screens/join.ts:148`)
     - A way to dismiss a canceled request, because only an admission removes it from the device
     - The remove confirmation and the leave confirmation, which say that open invites will be canceled
     - Members lists open invites with a Cancel button. This button needs a `cancel-invite` control entry (built first: see "Canceling one invite", below). There is no "copy link again", because only the link holds the secret. Thus, if a user loses a link, the user must make a new invite.
@@ -400,7 +400,7 @@ These are the screens of step 1, which we built from the approved mock-ups: the 
 
     These tests ran in Chromium locally. CI runs them in all three browsers, except the passkey, offline and notifications tests, which must have Chromium.
   - **Found by them, and fixed:**
-    - A sign-out could show "You were signed out after a long time away". The cause was a request from the screen that came after the server ended the session and before the device erased its copy. The app identified it incorrectly as an expired session.
+    - A sign-out could show "You were signed out after a long time away". The cause was a request from the screen that came after the server ended the session and before the device erased its copy. The app identified it incorrectly as an expired session. (Changed 2026-12-25: the message is now "ironbank signed you out after a long time away.", `client/src/ui/screens/auth.ts:502`.)
     - Members did not show a person who was let in until the user opened the screen again. Now, screens that load their data load it again after each refresh.
     - The device list continued to show "Signing out didn't finish" after the server refused the request, but there was nothing to finish (found in a review, and an engine test covers it).
     - In the WebKit of the test browser (the build of Playwright), Settings and the sign-out never became stable. The cause: a request to the browser for the push subscription without notification permission reloaded the page. Now the app asks for it only after the user gives permission.
@@ -492,7 +492,7 @@ Each change has one commit, and the message of the commit gives the reason. `pro
   - The password is examined before the keys are replaced.
   - Malformed logs and misdirected logs stop with the status "can't verify".
   - The server stops at a control entry that it kept and that is not valid.
-  - Trusted proxies are private addresses, and it is possible to change them.
+  - Trusted proxies are private addresses, and it is possible to change them. (Changed 2026-12-14: only loopback and the networks of Docker, see [The second security review](#the-second-security-review).)
   - The sign-in limits apply to each pair of username and address.
   - A tab that becomes the new leading tab does not do the writes again.
 - **Fixes:**
@@ -708,7 +708,7 @@ Step 2 is about accounts and the money that moves between them. It has five pull
   - **The currency picker.**
   - **The main currency,** which the app gets from the user before the first account and when a person makes a household.
   - **Add:** Until PR 2, it opens "Add an account" directly. On Books, `N` also does this.
-- **Icons:** The icons of Lucide, from npm `lucide-static` 1.91.0, but not the marigold (`client/assets/icons/README.md`).
+- **Icons:** The icons of Lucide, from npm `lucide-static` 1.91.0 (1.94.0 since 2026-12-21), but not the marigold (`client/assets/icons/README.md`).
 
 **Verified:**
 - **Locally,** in capped containers:
@@ -925,7 +925,7 @@ The three error lines on EMIs worked out on what was left were agreed as written
   - The page of your account, with who can use it, the links to let a household use it or to stop, "Waiting to sync Home" when the last sync of that household was not successful, and the copies. Each copy opens to "Change it in Home" or "See it in Home".
 - **Wording added while building** (not drawn):
   - The reason for a refused change: "A member's account can only take transfers with the household's own accounts"
-  - For an entry of a member who left: "Partner isn't in Home any more, so this transfer can't change." (and the same line on Books for the account of that member)
+  - For an entry of a member who left: "Partner isn't in Home any more, so this transfer can't change." (and the same line on Books for the account of that member). (Changed later: the app says "Partner isn't in Home any more", `client/src/ui/screens/books.ts:316` and `client/src/ui/screens/entries.ts:633`.)
   - The Log rows of a copy when Home changes or deletes the entry: "Changed in Home" and "Deleted in Home"
   - The sharing sheet says "like topping up a joint account" where the drawing named Joint savings.
   - The "Recorded" line of a copy has no date, because the copy does not know when Home recorded it.
@@ -997,6 +997,7 @@ Each fix has one commit, and the commit message gives the cause. `protocol.md` a
 - A change of the PIN: "Changing the PIN needs your password."
 - To leave a workspace: "Leaving {name} needs your password."
 - Password settings above the maximum: "the server asked for password settings ironbank doesn't allow; it may have been tampered with"
+- (Changed 2026-12-25, when the app's words changed to STE: a change of the PIN and a leave now show "This needs your password." (`client/src/ui/app.ts:440`). The error for the password settings is now "the server asked for password settings that ironbank does not allow. Possibly, a person tampered with the server" (`client/src/engine.ts:2334`).)
 
 ### Efficiency (the second review's second pull request)
 
@@ -1087,7 +1088,7 @@ These are the five items, selected on 2026-12-15, from the items above that coul
 
 ### Reconcile by its address (a fix after the held-out simplifications)
 
-Then loans and reconcile got the same check (asked 2026-12-15). Loans need no change. Add EMIs and Change the terms open from Edit account, which asks for `account:update`, and the part-payment asks for `transfer:create`. Reconcile's button asks for `reconcile:create`. But its address opened the page to all roles, with Save as balanced, Record a correction and Delete the correction, and then the engine and the server refused these actions. Now, after the workspace is known, the page shows "Your role can't reconcile accounts." in place of these, so an earner's page does not flash this text while it loads.
+Then loans and reconcile got the same check (asked 2026-12-15). Loans need no change. Add EMIs and Change the terms open from Edit account, which asks for `account:update`, and the part-payment asks for `transfer:create`. Reconcile's button asks for `reconcile:create`. But its address opened the page to all roles, with Save as balanced, Record a correction and Delete the correction, and then the engine and the server refused these actions. Now, after the workspace is known, the page shows "Your role can't reconcile accounts." in place of these, so an earner's page does not flash this text while it loads. (Changed 2026-12-25: the text is now "Your role cannot reconcile accounts.", `client/src/ui/screens/reconcile.ts:157`.)
 
 ## Tooling: uv and ty
 
@@ -1156,7 +1157,7 @@ Step 3 has heads in groups, spends and refunds, months, income, Home's shares, l
 | Pull requests | 1. Groups and heads, spends, refunds, moves between heads, and Books' sum. 2. Months, head types, deficits, and the Budget with each head's ledger. 3. Income: expected income, the check and leftovers. 4. Home and its members: the ratio, your Home head, Home's spends paid from a member's account, and "Moved to Home". 5. Where long-term money is, and its check. 6. The record of EMIs. 7. Import, with snapshots first if a timed import is too slow. 8. Stickers |
 | Budget head | The name that persons see in all places where the word is alone: titles, buttons, the Add list, Books, the Log, notifications, errors and empty screens. The short word "head" stays where a budget head is named next to it, as in the spend form's "More heads". These notes and the code use "head". Agreed 2026-12-17. |
 | Heads | Heads are in groups. Each spend goes to one head, with amounts only, and each head has one currency. There are four types: monthly, yearly (spread monthly), every few years (spread monthly), and a target by a date. The monthly amount of a target is calculated again each month from the money that is left to save. The form has all the fields from PR 1 (type, amount, target and date, currency, Home's shares), and each field is kept until it is used. A head that is added during a month gets the full amount of that month. A target's date is selected as a month, and the date is the last day of that month. A target's monthly amount is the money left to save over the months left (this month included), rounded up to the minor unit. For a yearly head, the monthly amount is a twelfth. For an every-few-years head, it is a twelfth of the share for one year. These are rounded to the nearest minor unit (asked 2026-12-17). A target uses the workspace's months: "by November" ends with the month that has the name November. Its month is the month in which it is added, or a subsequent month. A target also tells what counts toward it: "What it holds" or "What's been put in". With "What it holds", money spent from the target is saved again over the months left. With "What's been put in", the count is each month's money, plus moves in, less moves out, so spends and refunds do not change it. In that case, its row and its page show the money that was put in: "₹60,000.00 of ₹1,20,000.00 put in" (asked 2026-12-18) |
-| Changing heads before step 5 | Only additions. A head can be changed or deleted while no spend, refund or move names it. This is also true again if they are all deleted. After that, changes wait for the models of step 5. A group's name and color, and a head's group, can change at any time, because they are labels. A group can be deleted while it is empty. The page of a used head has "Change group" for earners, next to "Other changes come with a later version of ironbank." (asked 2026-12-17). A target's answers (see below) are the only other change that a used head accepts (asked 2026-12-18) |
+| Changing heads before step 5 | Only additions. A head can be changed or deleted while no spend, refund or move names it. This is also true again if they are all deleted. After that, changes wait for the models of step 5. A group's name and color, and a head's group, can change at any time, because they are labels. A group can be deleted while it is empty. The page of a used head has "Change group" for earners, next to "Other changes come with a later version of ironbank." (asked 2026-12-17). (Changed 2026-12-22: the app does not show that line now. The page has Rename, Change group and "Change its amount in a draft": `client/src/ui/screens/budget.ts:885`.) A target's answers (see below) are the only other change that a used head accepts (asked 2026-12-18) |
 | Months | Each workspace's month starts on a fixed day, which the workspace selects one time. From PR 1, the app asks for this day with the first head, with a confirm step. The day can be from the 1st to the 31st, and a month without that day starts on its last day (asked 2026-12-17). The rules refuse a head until its workspace's day is set. With two or more members, the rules also refuse it until Home's ratio is set, if the head does not have its own shares (asked 2026-12-17). This decision stayed when the question came again on the same day. Thus a household with one member may have no ratio, and PR 4 counts that member as 100% until an earner sets the new ratio. A rule, and a way to start a month by hand, come in step 5. A month that ended stays open: an entry with a date in it changes its ledger and its carry-over. A month that starts on the 1st to the 15th gets the name of the month in which it starts. A month that starts on the 16th or after gets the name of the month in which it ends. A head's first month is the month that contains the day on which the head was added, by the date on the device that added it. This month is kept with the head, so all devices agree. An entry with an earlier date counts in that first month and keeps its own date. An entry with a date after today counts immediately, in its own month. Each device calculates the current month from its own date (asked 2026-12-18) |
 | A head's money | Each device calculates it, and no device writes it. A month's new money repays the head's deficit first, and the money that is left stays in the head. Each month, a head gets its money for the month, also when the head is new or not used. The Budget's title gives the name of the month ("December budget" on a laptop, "December" on a phone, and "Budget" until the first head). The title is above the money left in its monthly heads in that month, for each currency. Yearly, every-few-years and target heads show the money that they saved of their amount in place of this, and they are not in that line (asked 2026-12-18) |
 | Moving money | Earners move money by hand, at any time, between heads or between a head and "Not yet given to a budget head". A move between two heads must be in one currency. A move to or from "Not yet given to a budget head" is in the head's currency. A move cannot be changed. It can only be deleted and made again (asked 2026-12-17). Each move is in the Log. Move between budget heads is the third item in the Add list, for earners, and it is also on a head's page |
@@ -2200,7 +2201,7 @@ Selections that we made during the build, for review:
 
 ## Verifiable builds
 
-The topic on 2026-12-24 was: is it possible to see the deployed version, and to verify the build? The owner selected four parts, with one PR for each. These are the version that runs and signed provenance (PR 1), and reproducible images (PR 2). The last part comes after a design note: the service worker examines the app's files at each update.
+The topic on 2026-12-24 was: is it possible to see the deployed version, and to verify the build? The owner selected four parts, in three PRs. These are the version that runs and signed provenance (PR 1), and reproducible images (PR 2). The last part comes after a design note: the service worker examines the app's files at each update.
 
 ### Decisions
 
@@ -2275,7 +2276,7 @@ The decisions on the design note (the owner, 2026-12-24): the list is on GitHub 
   - The build for each architecture calculates the hash of the app's files in the image that it pushed (`python3 -m ironbank.treehash`).
   - A new `list` job makes sure that the two hashes agree. It adds the release to `releases.json` on the `gh-pages` branch, writes its entry to `releases/<version>.json`, and attests that file.
   - `/api/v1/status` also reports `sw_sha256`.
-- **Before the first release:** GitHub Pages must serve the `gh-pages` branch. This is a repository setting. The first tag makes the branch. The owner wants us to get approval before the first tag, and before we publish the list.
+- **Before the first release:** GitHub Pages must serve the `gh-pages` branch. This is a repository setting. The first tag makes the branch. Thus, until the first release, the branch and the list do not exist. The owner wants us to get approval before the first tag, and before we publish the list.
 - **Tests:**
   - Unit: the hash, the lookup, the states of the check, and how the app fetches the list.
   - Server: `sw_sha256`, and the origin of the list for the CSP.
@@ -2364,7 +2365,7 @@ More decisions:
 
 ## The code style guides (as built)
 
-The owner's rule: the code follows PEP 8 and the Django coding style for Python, and the Google TypeScript style guide for TypeScript, with Oxlint. There are no exceptions. All of Ruff's rule groups are used. STYLE.md, "Code style", gives the rules.
+The owner's rule: the code follows PEP 8 and the Django coding style for Python, and the Google TypeScript style guide for TypeScript, with Oxlint. There are no exceptions. Ruff uses the 18 rule groups that `server/pyproject.toml` selects. STYLE.md, "Code style", gives the rules.
 
 ### Decisions
 
@@ -2383,7 +2384,7 @@ The owner's rule: the code follows PEP 8 and the Django coding style for Python,
   - `client/.oxfmtrc.json`: the settings of gts.
   - `client/tools/check_names.ts`: the case of names, and no private fields (`#name`). Oxlint does not have these rules.
   - The names of files use snake_case. Exports are named.
-- **The checked readers:** `str`, `num`, `bool`, `bytes`, `rec`, `listOf`, `opt`, `nullable`, `elementOf` and `definedOnly`. `opt` reads undefined and null as missing, as `??` does.
+- **The checked readers:** `str`, `num`, `bool`, `bytes`, `rec`, `listOf`, `opt`, `nullable` and `elementOf`. `readers.definedOnly` is a helper, not a reader: it removes the keys whose values are undefined. `opt` reads undefined and null as missing, as `??` does.
 - **The engine and the UI:** The result of `ironbank.call` has the type of the result of the engine method. The engine methods give their types, not `Json`, and the UI uses these types (`Result<K>`).
 - **Problems that the work found:**
   - The test build for the phone did not build after the update check, because 2 tests used Node modules.
