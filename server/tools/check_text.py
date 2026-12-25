@@ -1,4 +1,4 @@
-"""Check the text of the Markdown docs for some general patterns.
+"""Check the text of the Markdown and MDX docs for some general patterns.
 
 STYLE.md tells that the docs use Simplified Technical English (STE). This
 check does not have the STE dictionary, and it does not examine the words.
@@ -15,6 +15,11 @@ each one.
 The check does not examine code blocks, inline code, link targets, URLs,
 HTML tags and comments, and quoted text ("..." and the curly quotes). Quoted
 text can be product copy, and friendly copy can have contractions.
+
+The check also reads MDX files (``.mdx``), for the user guide in
+``user-docs/``. In these files, it also does not examine the frontmatter and
+the MDX comments (``{/* ... */}``). It does not examine the component tags
+(for example ``<Note>``), because they are the same as HTML tags.
 
 Run the check with ``bin/docs``. It gives a report and stops with exit status
 0. With ``--strict``, it stops with exit status 1 if it finds a problem.
@@ -99,6 +104,9 @@ NO_WORD = re.compile(
     re.MULTILINE,
 )
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
+# The frontmatter at the start of an MDX file, and the MDX comments.
+FRONTMATTER = re.compile(r"\A---\n.*?^---$", re.DOTALL | re.MULTILINE)
+MDX_COMMENT = re.compile(r"\{/\*.*?\*/\}", re.DOTALL)
 # The start of a block: a heading, a list item, a table row or a quote.
 BLOCK_START = re.compile(r"^\s*(?:#{1,6}\s|[-*+]\s|\d+[.)]\s|\||>)")
 # The end of a sentence, before a space, the end of the line or the end of a
@@ -144,17 +152,22 @@ def blank(text: str) -> str:
     return re.sub(r"[^\n]", " ", text)
 
 
-def hide(md: str) -> str:
+def hide(md: str, mdx: bool = False) -> str:
     """Hide the parts of a Markdown file that are not prose.
 
     The text keeps its length, its lines and its columns. Thus a hit in the
     prose has the same line and column as in the file.
 
     :param md: The text of the file.
+    :param mdx: True for an MDX file. Then the frontmatter and the MDX
+        comments are also hidden.
     :returns: The text with spaces in place of the code blocks, the comments,
         the link targets and the HTML tags. Inline code, quoted text, URLs
         and HTML entities change to one letter, which counts as one word.
     """
+    if mdx:
+        md = FRONTMATTER.sub(lambda m: blank(m.group()), md)
+        md = MDX_COMMENT.sub(lambda m: blank(m.group()), md)
     lines, fence = [], ""
     for line in md.split("\n"):
         mark = FENCE.match(line)
@@ -260,13 +273,14 @@ def long_sentences(prose: str, path: str) -> list[Hit]:
 
 
 def check_file(md: str, path: str) -> tuple[list[Hit], list[Hit]]:
-    """Check the text of one Markdown file.
+    """Check the text of one Markdown or MDX file.
 
     :param md: The text of the file.
-    :param path: The path of the file, for the report.
+    :param path: The path of the file, for the report. A path that ends in
+        ``.mdx`` is an MDX file.
     :returns: The problems, and the long sentences.
     """
-    prose = hide(md)
+    prose = hide(md, mdx=path.endswith(".mdx"))
     return check_patterns(prose, path), long_sentences(prose, path)
 
 
@@ -282,7 +296,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument(
         "paths",
         nargs="*",
-        help="the Markdown files, from the top folder of the repository",
+        help="the Markdown and MDX files, from the top folder of the repository",
     )
     parser.add_argument(
         "--repo",

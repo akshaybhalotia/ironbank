@@ -1,11 +1,11 @@
 #!/bin/sh
 # Check the doc comments of the server (Python) and the app (TypeScript), in the form that STYLE.md gives.
-# Then check the text of the Markdown docs for semicolons, contractions, British spellings and long sentences.
+# Then check the text of the Markdown and MDX docs for semicolons, contractions, British spellings and long sentences.
 # The script shows the totals, with exit status 0. With --strict, the exit status is 1 if the checks find a problem.
 # A long sentence is only a report, not a problem. --list shows each doc comment and each long sentence.
 set -eu
 cd "$(dirname "$0")/.."
 bin/run python3 tools/check_docs.py "$@"
 bin/npm node tools/check_docs.ts "$@"
-# The build image has no git, so git gives the list of the tracked Markdown files here.
-bin/run python3 tools/check_text.py "$@" -- $(git ls-files '*.md')
+# The build image has no git, so git gives the list of the tracked Markdown and MDX files here.
+bin/run python3 tools/check_text.py "$@" -- $(git ls-files '*.md' '*.mdx')

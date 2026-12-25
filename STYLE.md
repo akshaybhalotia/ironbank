@@ -3,7 +3,7 @@
 This guide is for the code and for all the text in ironbank.
 
 **All the text that we write for this repository and its GitHub project follows ASD-STE100 Simplified Technical English (STE), Issue 9.** This rule applies to new text and to changed text. It applies to these types of text:
-- **The docs:** all the Markdown files, for example README.md, build.md, CHANGELOG.md and this file.
+- **The docs:** all the Markdown files, for example README.md, build.md, CHANGELOG.md and this file. Also the pages of the user guide, in `user-docs/` (MDX files).
 - **Code comments and doc comments,** in Python, TypeScript, shell scripts and the workflow files.
 - **Product copy,** which is all the text that the app shows.
 - **Error messages and log messages,** from the server, the app and the scripts.
@@ -236,7 +236,7 @@ One word has two meanings that are almost the same. An **entry** is a record in 
 `bin/docs` examines the doc comments and the text of the docs:
 - `server/tools/check_docs.py` examines the Python code in `server/` and `.github/scripts/`.
 - `client/tools/check_docs.ts` examines the TypeScript code in `client/`.
-- `server/tools/check_text.py` examines the Markdown files that git tracks ([The text check](#the-text-check)).
+- `server/tools/check_text.py` examines the Markdown files and the MDX files that git tracks ([The text check](#the-text-check)).
 
 ```sh
 bin/docs            # the totals, and each problem in the text of the docs
@@ -267,6 +267,7 @@ The text check does not have the STE dictionary. Thus, it does not examine the w
   - code blocks and inline code.
   - link targets, URLs and HTML tags.
   - HTML comments.
+  - in an MDX file: the frontmatter, the MDX comments (`{/* … */}`) and the component tags, for example `<Note>`.
   - quoted text ("…" and “…”). Quoted text can be product copy, and friendly copy can have contractions.
 - **The check does not examine these files:** `init_prompt.md`, `tool_spec/`, `CODE_OF_CONDUCT.md` and the licenses ([Where STE does not apply](#where-ste-does-not-apply)).
 - **The report:** each problem has the file, the line, the column, the rule and the text. With `--list`, the report also gives each long sentence and its number of words. The last line gives the totals.
