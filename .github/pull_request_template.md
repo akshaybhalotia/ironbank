@@ -6,6 +6,6 @@
 
 - [ ] Text follows ASD-STE100 as [STYLE.md](https://github.com/akshaybhalotia/ironbank/blob/main/STYLE.md) describes (docs, comments, copy, messages and this text).
 - [ ] Each commit message starts with a type from [CONTRIBUTING.md](https://github.com/akshaybhalotia/ironbank/blob/main/CONTRIBUTING.md) (`feat`, `fix`, `refactor`, `docs`, `chore` or `lint`).
-- [ ] All the tests pass, and each new behavior has tests ([TESTING.md](https://github.com/akshaybhalotia/ironbank/blob/main/TESTING.md)).
+- [ ] All the tests pass, and there are tests for the new code ([TESTING.md](https://github.com/akshaybhalotia/ironbank/blob/main/TESTING.md)).
 - [ ] `bin/lint` and `bin/docs --strict` find no problems.
 - [ ] If users can see the change, [CHANGELOG.md](https://github.com/akshaybhalotia/ironbank/blob/main/CHANGELOG.md) has a line in the "Unreleased" section.
