@@ -119,7 +119,7 @@ The test vectors in `spec/vectors/` are the contract between the server and the 
 
 **Steps:**
 1. Make sure of the attestations of the image: `gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:<version> --repo akshaybhalotia/ironbank`.
-2. Get the SBOM of the image: `gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:<version> --repo akshaybhalotia/ironbank --predicate-type https://spdx.dev/Document/v2.3 --format json`.
+2. Get the SBOM of the image: `gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:<version> --repo akshaybhalotia/ironbank --predicate-type https://spdx.dev/Document/v2.3 --format json`. The type comes from the `spdxVersion` field of the SBOM. Syft writes SPDX 2.3. If Syft writes a different version, change the end of the type to agree with it.
 3. Build the image again from the tag: `git checkout v<version> && bin/reproduce --compare` ([README, "What the server runs"](../../README.md#what-the-server-runs)).
 4. Get the entry of the release: `curl -fsSLO https://akshaybhalotia.github.io/ironbank/releases/v<version>.json`.
 5. Make sure of the attestation of the entry: `gh attestation verify v<version>.json --repo akshaybhalotia/ironbank`.
