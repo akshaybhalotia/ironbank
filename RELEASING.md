@@ -50,8 +50,9 @@ Do these steps one time:
 
 1. **Secrets:** the repository must have `DOCKERHUB_USERNAME` and `DOCKERHUB_TOKEN`. The build uses them to pull
    Docker's hardened images (`dhi.io`). To make sure, run `gh secret list`.
-2. **A dry run:** the release workflow runs only on a tag. Thus, until the first tag, it does not run. Before the first
-   tag, read the workflow again. Be prepared to correct it (see [If a step fails](#if-a-step-fails)).
+2. **Read the workflow again:** the release workflow runs only on a tag. Thus, until the first release, it has not
+   run. Before the first tag, read `.github/workflows/release.yml` again. Be prepared to correct it (see
+   [If a step fails](#if-a-step-fails)).
 3. **After the first tag**, when the workflow completes, do these steps:
    - **Make the image public:** open the package `ironbank` on GitHub (the profile's Packages tab). Then open Package
      settings. Make sure that the package has a link to the repository. Make sure that its visibility is public. A new
