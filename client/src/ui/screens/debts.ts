@@ -134,7 +134,7 @@ const mayChange = (
  * Show "Between members" on the Books of a household (9a).
  *
  * The list has one part for each pair of members and currency. Each part shows
- * each debt and settling of the pair, in the sequence of their dates.
+ * each debt and settling of the pair, oldest first.
  *
  * @param app - The app.
  * @param d - The debts between members, if they are loaded.

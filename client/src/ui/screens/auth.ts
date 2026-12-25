@@ -115,8 +115,8 @@ export function top(
 /**
  * Show the signed-out screen for the path.
  *
- * At `/`, the landing page comes first. But this does not occur in these
- * conditions:
+ * At `/`, the landing page comes first if the status of the app is
+ * `signed_out`. But this does not occur in these conditions:
  * - The app signed out the user for a cause.
  * - The setup turns off the landing page.
  * - This tab keeps a link.
@@ -138,7 +138,7 @@ export function signedOut(app: App): TemplateResult {
 
 // --- the landing page ------------------------------------------------------------------------------------------
 
-// What the app does, in the sequence of the tasks that people come to do.
+// What the app does, grouped by the tasks that people come to do.
 // `PROMISES` tells why it is safe to keep money in ironbank.
 const FEATURES: Array<[icon: string, title: string, text: string]> = [
   [

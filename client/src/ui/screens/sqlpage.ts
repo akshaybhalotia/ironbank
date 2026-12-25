@@ -365,6 +365,7 @@ async function run(
  * @param values - The values that the user typed for the variables.
  * @throws SqlProblem if the query is not correct or if the web worker gives an
  *   error.
+ * @throws Malformed if the web worker does not send a result.
  */
 async function exportAll(
   app: App,

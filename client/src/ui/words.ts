@@ -255,7 +255,7 @@ export function since(iso: string, now = Date.now()): string {
  * @param iso - The time of the last use, as ISO 8601 text.
  * @param now - The time to compare with, in milliseconds.
  * @returns The line: "Last used today", the day if it was less than 30 days
- *   ago, or a number of months ago.
+ *   ago, "a month ago" if it was 30 to 59 days ago, or a number of months ago.
  */
 export function lastUsed(iso: string, now = Date.now()): string {
   const days = Math.floor((now - Date.parse(iso)) / 86400000);
@@ -782,6 +782,7 @@ export type AccountType = {type: string; own_type?: unknown};
  * @param a - The account.
  * @returns The label. For the type `own`, this is `own_type`, or "Other" if
  *   it is not set. For a type that is not known, this is the type.
+ * @throws `Malformed` if `own_type` is not text.
  */
 export const typeLabel = (a: AccountType): string =>
   a.type === 'own'
@@ -827,6 +828,7 @@ export type CopyWords = {
  *
  * @param e - The copy.
  * @returns The title.
+ * @throws `Malformed` if a field of the copy has an incorrect type.
  */
 export const copyTitle = (e: CopyWords): string =>
   e.kind === 'spend'
@@ -845,6 +847,7 @@ export const copyTitle = (e: CopyWords): string =>
  *
  * @param e - The copy.
  * @returns The sentence, or "" if the copy names no budget head.
+ * @throws `Malformed` if a field of the copy has an incorrect type.
  */
 export const copyHead = (e: CopyWords): string =>
   e.head
@@ -952,6 +955,7 @@ export type EntrySummaryIn = {
  *
  * @param e - The entry.
  * @returns The summary.
+ * @throws `Malformed` if `kind` or `date` is not text.
  */
 export function entrySummary(e: EntrySummaryIn): string {
   const what =
@@ -991,8 +995,9 @@ export const reconcileStatus = (
  * Only the accounts with a statement count. These are all the accounts that
  * are not cash. The data has these parts:
  * - The accounts that did not balance, or that changed after they balanced.
- * - The last day when one of these accounts balanced. The stamp shows this
- *   day when no account is left.
+ * - The last day when one of the accounts with a statement balanced. The
+ *   stamp shows this day when no account is left. It is "" if no account
+ *   ever balanced.
  *
  * @param open - The open accounts.
  * @returns The data, or null if no account has a statement.
@@ -1056,6 +1061,7 @@ export type HeadWords = {
  * @param today - The day. The default is the day of the call.
  * @param monthDay - The month's day: the day when each month starts.
  * @returns The amount for the month, in minor units.
+ * @throws `Malformed` if a field of the budget head has an incorrect type.
  */
 export function perMonth(
   h: HeadWords,
@@ -1123,13 +1129,14 @@ export const spentEarly = (h: HeadWords) =>
 /**
  * Give the line for a target in this month, as its choices made it.
  *
- * Example: "Target by March 2029, ₹7,500.00 a month". Other lines tell that
- * the target is "reached", "stopped", or "waiting".
+ * Example: "Target by March 2029, ₹7,500.00 a month". Other lines end in
+ * "reached" or "stopped", or are "Waiting for a choice".
  *
  * @param h - The budget head.
  * @param saved - `true` to add the money that was put in, if `spentEarly` is
  *   `true` for the head.
  * @returns The line.
+ * @throws `Malformed` if a field of the budget head has an incorrect type.
  */
 function targetLine(h: HeadWords, saved = true): string {
   const m: Partial<Month> = h.month ?? {};
@@ -1146,13 +1153,14 @@ function targetLine(h: HeadWords, saved = true): string {
 /**
  * Give the second line of a row on the Budget screen.
  *
- * If the balance of the head is less than zero, the line also tells which
- * money pays it back:
+ * If the balance of the head is less than zero, and the month of the head is
+ * not stopped and not waiting, the line also tells which money pays it back:
  * "Monthly. January's money repays this first".
  *
  * @param h - The budget head.
  * @param next - The next month, as `YYYY-MM`.
  * @returns The line.
+ * @throws `Malformed` if a field of the budget head has an incorrect type.
  */
 export function headLine(h: HeadWords, next: string): string {
   const line =
@@ -1186,6 +1194,7 @@ export const headLede = (h: HeadWords): string =>
  *
  * @param h - The budget head.
  * @returns The words.
+ * @throws `Malformed` if a field of the budget head has an incorrect type.
  */
 export function kindLine(h: HeadWords): string {
   if (h.kind === 'monthly')
@@ -1214,6 +1223,7 @@ export type EntryTitleIn = CopyWords & {
  *
  * @param e - The entry.
  * @returns The name.
+ * @throws `Malformed` if a field of the entry has an incorrect type.
  */
 export function entryTitle(e: EntryTitleIn): string {
   if (e.type === 'income') return incomeKind(optStr(e.kind, 'kind') ?? '');

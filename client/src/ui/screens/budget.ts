@@ -149,6 +149,7 @@ export const ordinal = (n: number) =>
  *
  * @param g - The group, or undefined.
  * @returns The class, or `g-neutral` if the group has no color.
+ * @throws `Malformed` if the `colour` of the group is not text.
  */
 const gc = (g?: Readonly<Record<string, unknown>>) =>
   `g-${optStr(g?.colour, 'colour') ?? 'neutral'}`;
@@ -646,6 +647,7 @@ const homeRow = (h: Head) => {
  *
  * @param h - The budget head.
  * @returns The figure. The bar is a percent.
+ * @throws `Malformed` if a field of the budget head has an incorrect type.
  */
 function figure(h: Head): {amt: number; word: string; of: number; bar: number} {
   const over = h.balance < 0;
@@ -681,6 +683,7 @@ function figure(h: Head): {amt: number; word: string; of: number; bar: number} {
  *
  * @param h - The budget head.
  * @returns The amount, in the currency of the head.
+ * @throws `Malformed` if a field of the budget head has an incorrect type.
  */
 const headOf = (h: Head): number =>
   h.kind === 'target'
@@ -766,7 +769,8 @@ export function headPage(app: App): TemplateResult {
   const x = figure(h);
   const of = headOf(h);
   /**
-   * Tell how near a target is, as a percent, for example "40% there".
+   * Tell how near a long-term head is to its amount, as a percent, for
+   * example "40% there".
    *
    * @param n - The money that the head has.
    * @returns The words.
@@ -2833,13 +2837,16 @@ export const asking = (app: App): boolean =>
   !!(asked.b?.home?.ask || asked.b?.waiting.length);
 
 /**
- * Show the oldest waiting question of an earner in this workspace.
+ * Show the question that waits for an earner in this workspace.
  *
- * The question shows on all screens, before all other items.
- * The app does not ask spenders. Their Budget shows "Waiting for a choice".
+ * The ratio question comes first, if there is one. If not, the oldest waiting
+ * question of a target shows. The question shows on all screens, before all
+ * other items. The app does not ask a user who cannot change budget heads.
+ * Their Budget shows "Waiting for a choice".
  *
  * @param app - The app.
- * @returns The question, or null if there is no question.
+ * @returns The question. Null before the data loads, if the user cannot change
+ *   budget heads, or if there is no question.
  */
 export function question(app: App): TemplateResult | null {
   if (!may(app, 'head', 'update')) return null;

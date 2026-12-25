@@ -452,7 +452,8 @@ export function wideView(app: App): TemplateResult {
    * @param h - The budget head.
    * @param i - The index of the month.
    * @returns The amount, "Paused", "No amount", or "" if the budget head has
-   * no data for the month.
+   * no data for the month. In the main currency, also "" if "spent" has no
+   * amount in the main currency.
    */
   const show = (h: AHead, i: number) => {
     const x = cellValue(h, i, fig, c);
@@ -638,8 +639,8 @@ function monthSheet(app: App, h: AHead, name: string): void {
  * Show "Over and under".
  *
  * For monthly heads, the screen shows the amount that they got less the
- * amount that they spent, by month or by year. It also shows long-term heads
- * against their plan.
+ * amount that they spent, by month or by year. When the view is not in the
+ * main currency, it also shows long-term heads against their plan.
  *
  * @param app - The app.
  * @returns The screen.

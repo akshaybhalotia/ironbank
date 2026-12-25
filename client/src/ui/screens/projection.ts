@@ -1,6 +1,6 @@
 // The screens for the projection and the what-if (step 5, part 3).
-// The projection shows the next 12 months. It shows the live budget next to a
-// draft (14a, and 1a–4a in PR 3).
+// The projection shows the next 12 months. It shows the live budget, and next
+// to a draft if there is one (14a, and 1a–4a in PR 3).
 // The what-if shows scenarios. A scenario is an income and the places that it
 // goes to. The screen shows up to 3 scenarios next to the budget as it is
 // now (15a, and 5a–8a in PR 3).
@@ -135,7 +135,8 @@ const fieldValue = (target: EventTarget | null): string =>
 // --- the projection ----------------------------------------------------------------------------------------------
 
 /**
- * Tell in words when the budget gets to a target, or the cause if it does not.
+ * Tell in words when the budget gets to a target. If it does not, tell when
+ * it is short or stops, or "Not within ten years".
  *
  * @param t - The result for the target, or `undefined`.
  * @returns The words, or "" if there is no result.
