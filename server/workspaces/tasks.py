@@ -65,7 +65,11 @@ def release_due(batch: int = 200) -> int:
                 # release adds no control entry.
                 wslog.append(workspace_id, entries, reauthed=True)
             except wslog.Rejected as e:
-                log.info("dropped a queued change that's no longer valid: %s", e.reason)
+                log.info(
+                    "removed a change from the queue, because the rules refuse it "
+                    "now: %s",
+                    e.reason,
+                )
                 dropped = items.pop(e.index)
                 # No person gets a notification about an entry that the
                 # server will not make (review A.24).
@@ -74,7 +78,8 @@ def release_due(batch: int = 200) -> int:
                 continue
             except projection.Damaged:
                 log.exception(
-                    "workspace %s is damaged; its queued changes wait an hour",
+                    "workspace %s is damaged. Its changes in the queue wait for "
+                    "one hour.",
                     workspace_id,
                 )
                 # The job tries these changes again after ``DAMAGED_WAIT``,

@@ -64,8 +64,8 @@ def litestream_config(db_path: Path, data_dir: Path) -> Path | None:
     else:
         if BACKUP_DIR.is_dir():
             log.warning(
-                "The backup folder isn't writable by the app (user 65532), "
-                "so there's no backup copy. See the README, 'Backups'."
+                "The app (user 65532) cannot write to the backup folder. Thus, "
+                "there is no backup copy. See the README, 'Backups'."
             )
         return None
     path = data_dir / "litestream.yml"
@@ -97,8 +97,8 @@ def serve():
     ):
         if value > cores:
             log.warning(
-                "%s=%s is above this machine's %s CPU cores; "
-                "it won't make ironbank faster. See the README.",
+                "%s=%s is more than the %s CPU cores of this computer. A higher "
+                "value does not make ironbank faster. See the README.",
                 name,
                 value,
                 cores,
@@ -119,8 +119,8 @@ def serve():
         ]
         os.execv(LITESTREAM, args)  # noqa: S606
     log.warning(
-        "No backup configured: the database is not being replicated. "
-        "See the README, 'Backups'."
+        "There is no backup, because Litestream does not copy the database "
+        "to a replica. See the README, 'Backups'."
     )
     app()
 
