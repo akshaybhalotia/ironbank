@@ -74,7 +74,7 @@ MIDDLEWARE = [
     "django.middleware.security.SecurityMiddleware",
     "django.middleware.csp.ContentSecurityPolicyMiddleware",
     "ironbank.middleware.LeaveOutConsole",
-    "whitenoise.middleware.WhiteNoiseMiddleware",
+    "ironbank.middleware.SendFiles",
     "django.contrib.sessions.middleware.SessionMiddleware",
     "django.middleware.common.CommonMiddleware",
     "django.middleware.csrf.CsrfViewMiddleware",
@@ -97,6 +97,41 @@ WHITENOISE_MIMETYPES = {".webmanifest": "application/manifest+json"}
 # Not used (the server sends the app from ``WHITENOISE_ROOT``), but this
 # value is necessary for whitenoise.
 STATIC_URL = "/static/"
+
+# --- the user guide, built from user-docs/ (docs-site/) and sent at /docs/ ---
+
+# In a checkout, it is next to server/. In the image, it is /docs-site/dist.
+DOCS_DIR = BASE_DIR.parent / "docs-site" / "dist"
+# The guide runs in a sandbox: the browser gives it an origin of its own.
+# Thus its scripts cannot read the keys and the data that the app keeps in
+# the browser, and its requests do not send the cookie of the session.
+# Because its origin is not the origin of this server, its scripts and its
+# search index load only with Access-Control-Allow-Origin. The pages are
+# the same for each person, thus "*" is safe.
+DOCS_CSP = (
+    "sandbox allow-scripts; default-src 'self'; "
+    "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval'; "
+    "style-src 'self' 'unsafe-inline'; img-src 'self' data:; "
+    "connect-src 'self'; object-src 'none'; base-uri 'none'; "
+    "form-action 'none'; frame-ancestors 'none'"
+)
+
+
+def docs_headers(headers, path: str, url: str) -> None:
+    """Add the headers of the guide to each file of the guide.
+
+    Whitenoise calls this function for each file that it sends.
+
+    :param headers: The headers of the response, which the function changes.
+    :param path: The path of the file on the disk.
+    :param url: The URL path of the file.
+    """
+    if url == "/docs" or url.startswith("/docs/"):
+        headers["Content-Security-Policy"] = DOCS_CSP
+        headers["Access-Control-Allow-Origin"] = "*"
+
+
+WHITENOISE_ADD_HEADERS_FUNCTION = docs_headers
 
 
 # The list of releases, which the app uses to find new releases

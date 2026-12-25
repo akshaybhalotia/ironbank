@@ -17,3 +17,6 @@ bin/npm exec -- oxlint --deny-warnings .
 bin/npm exec -- oxfmt --check '**/*.ts'
 bin/npm node tools/check_names.ts  # the rules of the guide that Oxlint does not have: the case of names, no #private
 bin/npm audit --audit-level=low
+# The user guide (docs-site/): the known advisories for its npm packages.
+DIR=docs-site bin/npm ci --no-audit >/dev/null
+DIR=docs-site bin/npm audit --audit-level=low

@@ -1,0 +1,64 @@
+---
+// The version line at the top of each page. On GitHub Pages it has the version menu. In the app, it names the
+// version of the app and links to the public site.
+const version = import.meta.env.PUBLIC_DOCS_VERSION || 'dev';
+const versions = import.meta.env.PUBLIC_DOCS_VERSIONS || '';
+const home = import.meta.env.PUBLIC_DOCS_HOME || '';
+const label = version === 'next' ? 'next (not released)' : version;
+---
+
+<div class="sl-banner ib-version" data-pagefind-ignore>
+  {
+    versions ? (
+      <>
+        <label>
+          Version{' '}
+          <select id="ib-versions" data-versions={versions} data-current={version}>
+            <option value={version} selected>{label}</option>
+          </select>
+        </label>
+        <span id="ib-note">
+          {version === 'next' ? 'This guide is for the next version. It is not released.' : ''}
+        </span>
+      </>
+    ) : (
+      <span>
+        {version === 'dev' ? 'This guide is for a build of ironbank that is not a release.' : `This guide is for ironbank ${version}.`}
+        {home && (
+          <>
+            {' '}For the guides of all versions, go to <a href={home}>{home}</a>.
+          </>
+        )}
+      </span>
+    )
+  }
+</div>
+
+{
+  versions && (
+    <script is:inline>
+      (async () => {
+        const select = document.getElementById('ib-versions');
+        const current = select.dataset.current;
+        const list = await (await fetch(select.dataset.versions)).json();
+        const root = new URL(select.dataset.versions, location.href);
+        select.replaceChildren(...list.versions.map(v => new Option(v.label, v.name, false, v.name === current)));
+        if (current !== 'next' && current !== list.latest)
+          document.getElementById('ib-note').textContent = 'This guide is for an older version.';
+        select.addEventListener('change', () => {
+          const page = location.pathname.slice(new URL(current + '/', root).pathname.length);
+          location.href = new URL(select.value + '/' + page, root).href;
+        });
+      })();
+    </script>
+  )
+}
+
+<style>
+  .ib-version select {
+    margin-inline-start: 0.25rem;
+  }
+  .ib-version span:not(:empty) {
+    margin-inline-start: 0.75rem;
+  }
+</style>

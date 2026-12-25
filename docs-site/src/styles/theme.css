@@ -1,0 +1,11 @@
+/* The colors of the guide: the amber of ironbank. */
+:root {
+  --sl-color-accent-low: #3d2400;
+  --sl-color-accent: #955800;
+  --sl-color-accent-high: #ffd9a0;
+}
+:root[data-theme='light'] {
+  --sl-color-accent-low: #ffe8c4;
+  --sl-color-accent: #955800;
+  --sl-color-accent-high: #4a2c00;
+}

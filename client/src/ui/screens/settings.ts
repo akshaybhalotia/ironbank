@@ -347,9 +347,9 @@ export function settings(app: App): TemplateResult {
  * Show the About part of Settings.
  *
  * It shows this version, with the check from the time when the device moved
- * to it. It also shows the switch for the check of updates (README, "Checking
- * the app's updates"). Each device has its own switch. The server cannot turn
- * it off.
+ * to it, and a link to the user guide (/docs/). It also shows the switch for
+ * the check of updates (README, "Checking the app's updates"). Each device has
+ * its own switch. The server cannot turn it off.
  *
  * @param app - The app.
  * @returns The About part.
@@ -371,6 +371,7 @@ function about(app: App): TemplateResult {
   return html`<p class="day">About</p>
     <div class="group">
       <div class="kv"><span>This version</span><span class="dim">${k === undefined ? '…' : line}</span></div>
+      <div class="kv"><span>User guide</span><a class="link" href="/docs/" target="_blank" rel="noopener">How to use ironbank</a></div>
       ${
         hasList()
           ? html`<div class="field"><label class="field switch"><span>Check updates</span><input type="checkbox" role="switch" .checked=${checksOn()}
