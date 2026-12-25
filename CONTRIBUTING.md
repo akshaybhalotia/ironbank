@@ -54,7 +54,7 @@ suggestion: Description # if you want to suggest a better way to implement a fea
 The code should:
 - have meaningful names: `snake_case` in Python, `camelCase` in TypeScript;
 - have no Ruff issues, including its security rules, and no TypeScript errors (`bin/lint` checks both);
-- pass the test suite, with tests for new behaviour;
+- pass the test suite, with tests for new behaviour ([TESTING.md](./TESTING.md) tells you how to run each test);
 - follow Django's conventions for file names, directory names and structure;
 - stay simple: prefer what Django, the standard library and the browser already provide over new dependencies. Security-critical code (crypto, passkeys) always uses a maintained library, never a hand-rolled one;
 - use roles, never person names, in tests, fixtures and docs ("a member", "the account owner").
@@ -86,10 +86,11 @@ Security problems go through [SECURITY.md](./SECURITY.md), not public issues.
 3. Fork it!
 4. Create your feature branch: `git checkout -b feature/my-new-feature`
 5. Set up and run the app locally (see [Run project locally](./README.md#run-project-locally)).
-6. Add your changes: `git add <paths>`
-7. Commit your changes: `git commit -m 'feat: Add some feature'`
-8. Push to the branch: `git push origin feature/my-new-feature`
-9. Submit a pull request :sunglasses:
+6. Run the tests, as [TESTING.md](./TESTING.md) tells you. For a change that touches the phone, also do the checks by hand.
+7. Add your changes: `git add <paths>`
+8. Commit your changes: `git commit -m 'feat: Add some feature'`
+9. Push to the branch: `git push origin feature/my-new-feature`
+10. Submit a pull request :sunglasses:
 
 ### Pull Requests
 
