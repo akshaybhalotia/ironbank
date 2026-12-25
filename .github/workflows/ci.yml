@@ -61,7 +61,7 @@ jobs:
       - run: bin/lint
 
   docs:
-    # Doc comments (STYLE.md, "The check: bin/docs"): reported, not enforced yet. --strict will make a missing one fail.
+    # Doc comments (STYLE.md, "The check: bin/docs"): a missing or incomplete doc comment stops the build.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -70,8 +70,9 @@ jobs:
           registry: dhi.io
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
-      - run: bin/npm ci --no-audit && bin/docs --list | tee docs.txt
+      - run: bin/npm ci --no-audit && bin/docs --strict --list | tee docs.txt
       - name: The totals, in the run's summary
+        if: always()
         run: grep -E '^(Python|TypeScript):' docs.txt >> "$GITHUB_STEP_SUMMARY"
 
   boot:
