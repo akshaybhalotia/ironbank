@@ -5309,7 +5309,7 @@ test("version 25: your exports, each workspace's reminder snoozed or off, and yo
  * The writer can use the console or not, and is an earner or not.
  *
  * @param who - The user who writes the query.
- * @param console - True if the role of the writer lets it use the console.
+ * @param console - True if the role lets the writer use the console.
  * @param earner - True if the writer is an earner.
  * @returns The context.
  */

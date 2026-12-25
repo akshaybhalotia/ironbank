@@ -133,6 +133,7 @@ const verdicts = (d: Device, ws: string) =>
  * @param e - The entry, as the server lists it.
  * @returns The decoded envelope.
  * @throws Malformed if `envelope` is not text.
+ * @throws WireError if the envelope is not base64url or not CBOR.
  */
 const env = (e: Json) => wire.decode(wire.b64d(readers.str(e.envelope)));
 /**
@@ -140,8 +141,8 @@ const env = (e: Json) => wire.decode(wire.b64d(readers.str(e.envelope)));
  *
  * @param body - The JSON of the page.
  * @param entry - The entry.
- * @throws Malformed if `entries` is not a list of objects, or if the last
- *   entry does not have a seq.
+ * @throws Malformed if `entries` is not a list of objects, if the page has no
+ *   entries, or if the seq of the last entry is not a number.
  */
 const append = (body: Json, entry: Json) => {
   const entries = listAt(body, 'entries');
@@ -648,7 +649,7 @@ test(
     const invitePk = sodium.crypto_sign_seed_keypair(
       wire.inviteSeed(secret)
     ).publicKey;
-    // The time is after the 7 days of grace for requests of the invite.
+    // Now is after the 7 days of grace for requests, after the invite expired.
     const expires = Date.now() - 8 * 86400000;
     await e['postControl'](w, () => ({
       type: 'invite',

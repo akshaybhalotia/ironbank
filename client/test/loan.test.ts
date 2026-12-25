@@ -29,7 +29,8 @@ import {
  * @param rate - The yearly rate (90000 is 9%).
  * @param emi - The EMI.
  * @param emis - The number of EMIs.
- * @param from - The first EMI of these terms.
+ * @param from - The number of the first EMI that these terms cover (1 is the
+ *   first EMI).
  * @returns The terms.
  */
 const monthly = (
