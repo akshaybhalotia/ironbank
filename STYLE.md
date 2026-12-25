@@ -1,11 +1,17 @@
 # Style guide
 
-This guide is for the text in ironbank:
-- **code comments and doc comments**, in Python and TypeScript.
-- **product copy**, which is all the text that the app shows.
-- **the docs:** README.md, build.md, CHANGELOG.md and this file.
+This guide is for the code and for all the text in ironbank.
 
-All this text follows ASD-STE100 Simplified Technical English (STE), Issue 9. There are some exceptions, which [Where STE does not apply](#where-ste-does-not-apply) gives. This file gives the rules in different words. The STE standard is not in this repository, because ASD does not let other persons copy it. To get a copy from ASD, go to [asd-ste100.org](https://www.asd-ste100.org).
+**All the text that we write for this repository and its GitHub project follows ASD-STE100 Simplified Technical English (STE), Issue 9.** This rule applies to new text and to changed text. It applies to these types of text:
+- **The docs:** all the Markdown files, for example README.md, build.md, CHANGELOG.md and this file.
+- **Code comments and doc comments,** in Python, TypeScript, shell scripts and the workflow files.
+- **Product copy,** which is all the text that the app shows.
+- **Error messages and log messages,** from the server, the app and the scripts.
+- **Script output,** for example the text that the scripts in `bin/` and the management commands show.
+- **Commit messages, pull request text and issue text,** which includes the titles and the comments.
+- **Release notes and wiki pages.**
+
+There are some exceptions, which [Where STE does not apply](#where-ste-does-not-apply) gives. This file gives the rules in different words. The STE standard is not in this repository, because ASD does not let other persons copy it. To get a copy from ASD, go to [asd-ste100.org](https://www.asd-ste100.org).
 
 ## Table of Contents
 
@@ -191,6 +197,8 @@ Some text cannot follow STE. Other text cannot do its work if it follows STE.
   - This copy is "playful" (the word of the owner). Keep it playful. Do not change it to STE.
   - This copy can have contractions.
 - **Text that ironbank did not write:** licenses, the names of libraries and services, and number formats such as "₹1,500.00".
+- **`init_prompt.md`:** the first prompt of the project. It stays as the owner wrote it.
+- **Names and fixed forms:** the type at the start of a commit message (for example `feat:`), and the names of files, settings, commands and items in the code.
 - **Test names:** the name of a test must be clear, but it can have more than 25 words.
 
 ### Technical nouns and technical verbs
@@ -208,10 +216,10 @@ One word has two meanings that are almost the same. An **entry** is a record in 
 - **Releases:** release, service worker, hash, image, provenance, workflow, version, script.
 - **Server:** user, username, secret, push subscription, request, response, session, cookie, CSRF token, header, endpoint, middleware, proxy, database, transaction, query, cache, queue, scheduler, stream, frame, process, environment variable, deployment, replica, URL, IP address, port, web worker.
 - **Keys and signatures:** key, public key, private key, identity key, exchange key, signing key, master key, workspace key, subkey, signature, certificate, challenge, credential, authenticator, relying party, nonce, salt, MAC, ciphertext, envelope, sealed box, commitment, epoch, seq, byte, hex, canonical CBOR, pairing, join request, test vector, sign-in, sign-up, sign-out.
-- **Software (category 19):** app, code, repository, client, screen, module, package, parser, overload, docstring, exit status, set-up, tear-down, browser, framework, event handler, settings, config, body, expression, declaration, license, format, number format, error message, comment, doc comment, function, method, constructor, accessor, class, field, parameter, callback, handler, template, constant, type, annotation, exception, generator, file, folder, path, link, server, job, check, test, test case, test helper, boilerplate, migration, tag, tool, library, service, label, button, tab, menu, error code, PR, CI.
+- **Software (category 19):** app, code, repository, client, screen, module, package, parser, overload, docstring, exit status, set-up, tear-down, browser, framework, event handler, settings, config, body, expression, declaration, license, format, number format, error message, comment, doc comment, function, method, constructor, accessor, class, field, parameter, callback, handler, template, constant, type, annotation, exception, generator, file, folder, path, link, server, job, check, test, test case, test helper, boilerplate, migration, tag, tool, library, service, label, button, tab, menu, error code, PR, CI, pull request, commit message, issue, project, wiki, wiki page, release notes, shell script, management command, log message, script output, Markdown, title.
 - **Documentation (category 15):** text, copy, product copy, friendly copy, doc, docs, guide, style guide, standard, dictionary, rule, word, sentence, paragraph, verb, noun, adjective, article, contraction, multi-word noun, part of speech, phrasal verb, punctuation, colon, semicolon, period, parentheses, empty state, celebration, headline, landing page, heading, table of contents, decision, identifier, summary, list, line, topic.
 - **Grammar and STE (category 15):** technical noun, technical verb, subject field, infinitive, imperative, tense, simple present tense, simple past tense, simple future tense, past participle, auxiliary verb, active voice, passive voice, descriptive text, instruction, note, warning, meaning, form, spelling, connecting word, quoted text, word count.
-- **Names (category 11):** ironbank, ASD, ASD-STE100, Simplified Technical English, Issue 9, American English, Python, TypeScript, Django, TSDoc, Sphinx, GitHub, README.md, build.md, CHANGELOG.md, STYLE.md.
+- **Names (category 11):** ironbank, ASD, ASD-STE100, Simplified Technical English, Issue 9, American English, Python, TypeScript, Django, TSDoc, Sphinx, GitHub, README.md, build.md, CHANGELOG.md, STYLE.md, AGENTS.md, CONTRIBUTING.md, TESTING.md.
 - **Technical verbs (computer processes):** sync, export, import, restore, reconcile, sign in, sign out, run, build, parse, generate, commit, push, merge, report, reload, throw, raise, destructure, sign, seal, encrypt, decrypt, encode, decode, append, revoke, rotate, publish, stretch, pay, owe, save, delete, undo, tick, approve, upload, download.
 
 ## Product copy
