@@ -29,7 +29,9 @@ This page gives the map of the test files and the test helpers. It tells how to 
 | `server/ironbank/tests/test_status.py` | `/api/v1/status`, the history of versions and the hashes of the app files |
 | `server/ironbank/tests/test_serve.py` | The Litestream config that the server makes when it starts (`ironbank/serve.py`) |
 | `server/ironbank/tests/test_app_paths.py` | Which paths get the page of the app |
+| `server/ironbank/tests/test_docs.py` | The user guide at `/docs/`: its sandbox, its headers, the redirect to the path with a slash, and its "not found" page |
 | `server/ironbank/tests/test_check_docs.py` | The check of the doc comments (`server/tools/check_docs.py`) |
+| `server/ironbank/tests/test_check_text.py` | The check of the text of the docs (`server/tools/check_text.py`), also for MDX |
 | `server/push/tests.py` | Push subscriptions, reminders and their limits |
 
 ### Unit tests of the app
@@ -63,6 +65,7 @@ These files are in `client/test/` too, but they run only when `IRONBANK_TEST_SER
 | `client/e2e/app.spec.ts` | The engine in real browsers, through the global `ironbank`, under the real content security policy. It does not use the screens |
 | `client/e2e/screens.spec.ts` | The app through its screens: sign-up, households, invites, passkeys, the app lock, offline use, budgets and the other screens |
 | `client/e2e/gallery.spec.ts` | The component gallery under the real content security policy |
+| `client/e2e/docs.spec.ts` | The user guide at `/docs/` with the real headers of the server: its own origin, the theme, the search, the questions and the links, the "not found" page, and the service worker of the app (Chromium only). `bin/e2e` builds the guide into `docs-site/dist/` first |
 
 ## The test helpers
 
@@ -176,10 +179,12 @@ The workflow `.github/workflows/ci.yml` has 7 jobs. For each failed job, read it
 | `tests` | `bin/test`, then `bin/npm ci --no-audit` and `bin/npm test` | Run the same commands locally. Then read the failure as [A server test](#a-server-test) or [A unit test of the app](#a-unit-test-of-the-app) tells |
 | `e2e` | `bin/npm ci --no-audit` and `bin/e2e`, in the three browsers | Download the artifact: `gh run download <run ID> -n e2e-results`. Then read it as [A browser test](#a-browser-test) tells. Run the test locally in the same browser |
 | `lint` | `bin/lint` | Find the step that failed in the log. Run that line of `bin/lint` locally. For the server, use `TARGET=dev` ([TESTING.md, "Lint"](../../TESTING.md#lint)). A failure in `uv audit` or `npm audit` is an advisory: read [Leaks, vulnerabilities and attacks](security-response.md#an-advisory-for-a-dependency) |
-| `docs` | `bin/docs --strict --list` | The log lists each function that has no full doc comment, and each problem in the text of the Markdown files. The summary of the run shows the totals. Run `bin/docs --list` locally ([Work on the docs](docs-work.md)) |
+| `docs` | `bin/docs --strict --list` | The log lists each function that has no full doc comment, and each problem in the text of the Markdown and MDX files. The summary of the run shows the totals. Run `bin/docs --list` locally ([Work on the docs](docs-work.md)) |
 | `boot` | `docker compose up -d --build --wait`, then the checks of the responses, Valkey, the content security policy, the fonts, the gallery, Litestream and the proxy header | The job shows `docker compose logs` after a failure. Find the check that failed in `ci.yml`. Then run the stack locally and do that check ([The daily loop](daily-loop.md#run-the-full-stack)) |
 | `reproducible` | `bin/reproduce` two times, the second time with `--no-cache` | If the digests are different, the job runs `.github/scripts/compare_images.py`. It shows the difference in the config first. Then it shows the files that are different in each layer. Read [Dependencies and images](dependencies.md#reproducible-builds) |
 | `secrets` | gitleaks on the full history, with `.gitleaks.toml` | Read the result. The log does not show the value (`--redact`). If it is a real secret, read [Leaks, vulnerabilities and attacks](security-response.md#a-leaked-secret). If it is test data, put it in `spec/vectors/` or make it clearly not a secret. Do not add a wide rule to `.gitleaks.toml` |
+
+The workflow `.github/workflows/pages.yml` also runs on a pull request that changes the user guide, its build or the workflow. Its `build` job runs `.github/scripts/build_pages.py`. If it fails, build the site locally ([Work on the docs, "Build the site of GitHub Pages on your computer"](docs-work.md#build-the-site-of-github-pages-on-your-computer)). The site is not published from a pull request.
 
 To run gitleaks locally, use the command of the job:
 
@@ -245,6 +250,8 @@ Usernames in tests contain digits. `username` in `client/test/helpers.ts` adds t
 | The engine in a real browser, without the screens | `client/e2e/app.spec.ts`, with the global `ironbank` |
 | A screen, a button, a text or a flow of a person | `client/e2e/screens.spec.ts`, with `test` and `profile()` from `client/e2e/profile.ts` |
 | A component of the design system | `client/e2e/gallery.spec.ts`, and an example in `client/gallery.html` |
+| The user guide, as the server sends it | `client/e2e/docs.spec.ts` |
+| How the server sends a path | `server/ironbank/tests/test_app_paths.py` or `test_docs.py` |
 
 **Result:** the test fails without the change of step 9 and passes with the code. `bin/docs --strict` passes, and step 7 shows `prepared`.
 

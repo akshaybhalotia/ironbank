@@ -70,7 +70,7 @@ This page tells how to prepare a computer for work on ironbank. It also tells ho
 | `mcr.microsoft.com/playwright:v<version>-noble` | `bin/e2e`, `bin/device browser` | A pull from the registry of Microsoft. The version is the version of `@playwright/test` in `client/package.json` |
 
 - **`bin/run` builds its image each time that it starts.** Docker uses its cache. Thus, after a small change, the build is fast.
-- **The containers use the files of the checkout,** not the copy in the image. `bin/run` and `bin/npm` mount the checkout at `/repo`. `bin/run` works in `/repo/server`, and `bin/npm` works in `/repo/client`.
+- **The containers use the files of the checkout,** not the copy in the image. `bin/run` and `bin/npm` mount the checkout at `/repo`. `bin/run` works in `/repo/server`, and `bin/npm` works in `/repo/client`. With `DIR=docs-site`, `bin/npm` works in `/repo/docs-site`, for the user guide.
 - **`bin/run` sets `IRONBANK_DATA_DIR=/tmp/data` in the container.** Thus, each `bin/run` starts with an empty database, and the container removes it when it stops.
 
 ## Limits on CPU and memory
@@ -91,7 +91,7 @@ RUN_ENV="--cpus=2 --memory=2g" bin/npm test
 | `bin/lint` | Yes, for each step but one. The step `manage.py check --deploy` sets a different `RUN_ENV`. Thus, that step has no limit |
 | `bin/docs` | Yes |
 | `bin/gallery` | No. The script replaces `RUN_ENV` with the option that publishes port 8001 |
-| `bin/e2e`, `bin/device` | Only for their `bin/npm` steps, for example the build of the app. The server, the engine tests and Playwright run in `docker run` commands that do not read `RUN_ENV`. The test of the first sync always has `--cpus=0.25` |
+| `bin/e2e`, `bin/device` | Only for their `bin/npm` steps, for example the build of the app and of the user guide. The server, the engine tests and Playwright run in `docker run` commands that do not read `RUN_ENV`. The test of the first sync always has `--cpus=0.25` |
 | `bin/reproduce` | No. It uses `docker buildx build` |
 
 ## A builder for bin/reproduce
@@ -136,6 +136,7 @@ The tests on a real iPhone are optional. They must have a Mac, a USB cable, two 
 7. Remove the folders that the builds and the tests made:
    ```sh
    rm -rf client/node_modules client/dist e2e-results client/device/pw/out
+   rm -rf docs-site/node_modules docs-site/dist docs-site/.astro docs-site/src/content/docs docs-site/public/favicon.png
    ```
 8. If you do not keep the local backup copy of the stack, remove the folder `backups` at the root of the checkout.
 9. Remove the images that the scripts built:
@@ -171,7 +172,7 @@ These are the containers and networks that the scripts make:
 - **`docker network rm` tells that the network has active endpoints:** a container is on the network. Remove the container first.
 - **`rm` cannot remove a file in `backups`:** on Linux, the files can have user 65532 as their owner. Remove them with `sudo`.
 - **`git worktree remove` refuses:** the worktree has changes or files that git does not know. Examine them. Commit the changes that you want to keep, then remove the worktree with `--force`.
-- **After the clean-up, a test fails immediately:** run `bin/npm ci` again. Step 7 removed the packages of the app.
+- **After the clean-up, a test fails immediately:** run `bin/npm ci` again. Step 7 removed the packages of the app. Also run `DIR=docs-site bin/npm ci` for the user guide.
 
 ## Disk space
 
@@ -182,6 +183,7 @@ These are the containers and networks that the scripts make:
 | The Playwright image (`bin/e2e`) | 2.5 GB |
 | `ironbank-build`, `ironbank-dev`, `dhi.io/node:26-dev` | 300 MB to 400 MB each |
 | `client/node_modules` | 230 MB |
+| `docs-site/node_modules` (the build of the user guide) | 210 MB |
 | The build cache of Docker | It increases with each change to the `Dockerfile` and to the packages |
 
 - **To make space,** do steps 9 to 11 of [Clean-up](#clean-up).

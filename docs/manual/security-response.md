@@ -47,16 +47,16 @@ The project and each server have these secrets:
 
 **Before you start:** the ID of the workflow run.
 
-GitHub makes a new `GITHUB_TOKEN` for each job, and the token stops at the end of the job. CI and the Security workflow have only `contents: read`. The release workflow can also write packages, attestations and the `gh-pages` branch.
+GitHub makes a new `GITHUB_TOKEN` for each job, and the token stops at the end of the job. CI and the Security workflow have only `contents: read`. The release workflow can also write packages, attestations and the `gh-pages` branch. In the workflow `Pages`, only the `deploy` job can publish to GitHub Pages (`pages: write` and `id-token: write`). Its `build` job has only `contents: read`.
 
 **Steps:**
 1. If the run did not stop, cancel it: `gh run cancel <run id>`.
-2. If it was a release run, examine the package versions of the image on GitHub, and the commits on `gh-pages`.
+2. If it was a release run, examine the package versions of the image on GitHub, and the commits on `gh-pages`. If it was a run of `Pages`, open the site, and examine `releases.json` and the version menu.
 3. Find the step that showed the token, and correct it in a pull request.
 
-**Result:** the run stopped, and the package and `gh-pages` have only the items of the release.
+**Result:** the run stopped, and the package and `gh-pages` have only the items of the release. The site of GitHub Pages has only the guide and the list of releases.
 
-**If it fails:** if you find an image or a commit that the workflow did not make, do the steps in [A bad release](#a-bad-release). Then report it as in [A vulnerability report](#a-vulnerability-report).
+**If it fails:** if the site of GitHub Pages is not correct, publish it again from `main`: `gh workflow run pages.yml`. If you find an image or a commit that the workflow did not make, do the steps in [A bad release](#a-bad-release). Then report it as in [A vulnerability report](#a-vulnerability-report).
 
 ### A key of a server
 

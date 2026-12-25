@@ -21,6 +21,7 @@ All the commands run in containers. You do not install a package manager on the 
 | --- | --- | --- | --- |
 | `uv` | `/server` | `server/pyproject.toml` and `server/uv.lock` | `python`: all packages in one pull request |
 | `npm` | `/client` | `client/package.json` and `client/package-lock.json` | `npm`: all packages in one pull request |
+| `npm` | `/docs-site` | `docs-site/package.json` and `docs-site/package-lock.json` (the build of the user guide) | All packages in one pull request |
 | `docker` | `/` | The `FROM` lines of `Dockerfile` (tag and digest) | `images`: all images in one pull request |
 | `docker-compose` | `/` | The Valkey image in `compose.yaml` | No group: one pull request for each image |
 | `github-actions` | `/` | The `uses:` lines in `.github/workflows/` | `actions`: all actions in one pull request |
@@ -42,12 +43,13 @@ Dependabot does not change these items. Change them by hand ([Where each version
 1. Open the pull request and read the release notes that Dependabot includes for each package.
 2. If a package has a new major version, read its notes about changes that are not compatible.
 3. Make sure that all the CI jobs pass: `gh pr checks <number>`.
-4. If the pull request changes `Dockerfile`, make sure that the two `dhi.io/python:3.15-dev` lines have the same digest.
+4. If the pull request changes `Dockerfile`, make sure that the two `dhi.io/python:3.15-dev` lines have the same digest, and that the two `dhi.io/node:26-dev` lines have the same digest.
 5. If the pull request changes the Node image, change `bin/npm`, `bin/e2e` and `bin/device` in the same pull request if the tag changed.
 6. If the pull request changes `@playwright/test`, read [Playwright](#playwright).
-7. If the pull request changes a tool of `bin/lint` (Ruff, ty, Oxlint, oxfmt, TypeScript), get the branch and run `bin/lint`.
-8. If a user can see the change, add a line to the "Unreleased" section of `CHANGELOG.md`. An example is a new Litestream version.
-9. Merge the pull request on GitHub.
+7. If the pull request changes `docs-site/`, read [The packages of the user guide](#the-packages-of-the-user-guide).
+8. If the pull request changes a tool of `bin/lint` (Ruff, ty, Oxlint, oxfmt, TypeScript), get the branch and run `bin/lint`.
+9. If a user can see the change, add a line to the "Unreleased" section of `CHANGELOG.md`. An example is a new Litestream version.
+10. Merge the pull request on GitHub.
 
 **Result:** the pull request is merged and CI on `main` passes.
 
@@ -152,6 +154,31 @@ There are two groups:
 **Result:** the new version is in the two files, and the checks pass.
 
 **If it fails:** read the release notes of the package. A new major version of TypeScript or Oxlint can add errors. Correct the code. Do not turn off a rule.
+
+### The packages of the user guide
+
+`docs-site/package.json` gives the two packages of the build of the user guide at one fixed version: `astro` and `@astrojs/starlight`. Starlight includes Pagefind, which makes the search index. `docs-site/package-lock.json` pins the full tree. These packages run only in the `docs` stage of `Dockerfile` and in `bin/e2e`. The image has only the built pages, not the packages. To run npm for the guide, put `DIR=docs-site` before `bin/npm`.
+
+**Goal:** move Astro or Starlight to a new version.
+
+**Before you start:** read the release notes of Starlight and of Astro. A version of Starlight works only with some versions of Astro (its `peerDependencies`).
+
+**Steps:**
+1. Install the versions: `DIR=docs-site bin/npm install --save-exact astro@<version> @astrojs/starlight@<version>`.
+2. Make sure that `docs-site/package.json` shows the versions with no `^` or `~`.
+3. Run the audit: `DIR=docs-site bin/npm audit --audit-level=low`.
+4. Build the guide: `DIR=docs-site bin/npm run build`.
+5. If the build shows a new warning, read it. A new version can change the name of a component or of a setting in `docs-site/astro.config.mjs`.
+6. If Starlight changed `ThemeProvider` or `Banner`, compare them with the files in `docs-site/src/components/`, which replace them.
+7. Run the browser test of the guide: `bin/e2e docs.spec.ts`.
+8. Build the image two times, as the `reproducible` job does ([When the reproducible job fails](#when-the-reproducible-job-fails)).
+9. Commit `docs-site/package.json` and `docs-site/package-lock.json` together.
+
+**Result:** the build has no error, the browser test passes in the 3 browsers, and the two builds of the image are the same.
+
+**If it fails:**
+- **The browser test finds a CSP violation or a script error in the guide:** the new version uses a feature that the sandbox stops, for example `localStorage` or a request to a different site. Read [Find the cause of a problem, "The user guide"](debugging.md#the-user-guide).
+- **The two builds of the image are different only in `/docs-site/dist/`:** the new version writes a time or a random value into the pages. Find the file with `compare_images.py`. Then select a different version.
 
 ## Images
 
@@ -277,8 +304,9 @@ The same commit builds the same image. A person can build a release again and co
 | One process compiles the bytecode | The `build` stage of `Dockerfile` | `uv sync` with `UV_COMPILE_BYTECODE=0`, then `python -m compileall` with `SOURCE_DATE_EPOCH=0` and `PYTHONHASHSEED=0`. Each `.pyc` has a hash, not a time, and the same bytes in each build |
 | The `buildinfo` stage | `Dockerfile` | Only this small stage gets the version, the commit and the time. Thus a new commit changes only `/app/build.json` |
 | The labels at the end | The last lines of `Dockerfile` | A new commit changes only the labels, not the layers before them |
-| `npm ci` from the lock | The `client` stage of `Dockerfile` | The app has the same packages in each build |
-| Only committed files | `bin/reproduce` (`git archive`) | Files that you did not commit do not go into the image |
+| `npm ci` from the lock | The `client` and `docs` stages of `Dockerfile` | The app and the user guide have the same packages in each build |
+| The guide has no time in it | The `docs` stage of `Dockerfile` | Starlight does not show the time of the last change, and the build has no sitemap in the image. Pagefind gives each file of the index a name from its content |
+| Only committed files | `bin/reproduce` (`git archive` of `server`, `client`, `docs-site`, `user-docs`, `Dockerfile` and `.dockerignore`) | Files that you did not commit do not go into the image |
 | No provenance or SBOM from BuildKit | `--provenance=false --sbom=false` | These items put the image in an index of its own. The release attests the image with signed attestations |
 
 ### What breaks it
@@ -335,7 +363,8 @@ Some images and versions are in more than one file. When you change one, change 
 | `dhi.io/uv` | `Dockerfile` (stage `uv`) | Dependabot `docker` |
 | `dhi.io/python:3.15-dev` | `Dockerfile`, two times (stages `build` and `buildinfo`) | The two lines must have the same digest |
 | `dhi.io/python:3.15` | `Dockerfile` (stage `runtime`) | The runtime image, with no shell |
-| `dhi.io/node:26-dev` | `Dockerfile` (stage `client`, with a digest), `bin/npm`, `bin/e2e`, `bin/device` (with no digest) | Dependabot changes only `Dockerfile` |
+| `dhi.io/node:26-dev` | `Dockerfile` (stages `client` and `docs`, with a digest), `bin/npm`, `bin/e2e`, `bin/device` (with no digest) | Dependabot changes only `Dockerfile`. The two lines in `Dockerfile` must have the same digest |
+| `astro`, `@astrojs/starlight` | `docs-site/package.json` and `docs-site/package-lock.json` | [The packages of the user guide](#the-packages-of-the-user-guide) |
 | `litestream/litestream` | `Dockerfile` (stage `litestream`) | Server owners see the change: write it in `CHANGELOG.md` |
 | `dhi.io/valkey` | `compose.yaml` | `bin/test` reads this line to start Valkey for the tests |
 | `mcr.microsoft.com/playwright` | `bin/e2e`, `bin/device` | The tag comes from `@playwright/test` in `client/package.json` |

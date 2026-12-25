@@ -94,20 +94,22 @@ The test vectors in `spec/vectors/` are the contract between the server and the 
 | What each device examines | [`client/src/workspace.ts`](../../client/src/workspace.ts), [`client/src/rules.ts`](../../client/src/rules.ts), [`client/src/content.ts`](../../client/src/content.ts) | Each signature, each key commitment, the control rules and the content rules, from `create` on. A device does not trust the verdict of the server |
 | Data from sources other than the code | [`client/src/check.ts`](../../client/src/check.ts) | The app reads JSON from the server, rows from SQLite and messages from other tabs only through the checked readers ([STYLE.md, "Data that the compiler cannot see"](../../STYLE.md#data-that-the-compiler-cannot-see)) |
 | The content security policy | `SECURE_CSP` in `settings.py` | Only `'self'` and `'wasm-unsafe-eval'` for scripts. `connect-src` adds only the origin of the list of releases |
+| The user guide at `/docs/` | `DOCS_CSP` and `docs_headers` in `settings.py`, `SendFiles` in `middleware.py`, and the `docs` stage of `Dockerfile` | The CSP starts with `sandbox allow-scripts`, with no `allow-same-origin`. Thus the guide has an origin of its own. Its scripts cannot read the storage of the app, and its requests send no session cookie. The service worker of the app does not answer for `/docs/` |
 | Cookies and sessions | `settings.py`, "sign-in" part | `SESSION_COOKIE_HTTPONLY`, `SESSION_COOKIE_SAMESITE = "Lax"`, `SESSION_COOKIE_SECURE` and `CSRF_COOKIE_SECURE` with `https://`, and the age of a session ([protocol.md, "Sessions and sensitive actions"](../../protocol.md#sessions-and-sensitive-actions)) |
-| Middleware | `MIDDLEWARE` in `settings.py`, and [`server/ironbank/middleware.py`](../../server/ironbank/middleware.py) | `RevokedDevice` ends the session of a revoked device. `RenewSession` extends a session. `LeaveOutConsole` does not send the SQL console when it is off |
+| Middleware | `MIDDLEWARE` in `settings.py`, and [`server/ironbank/middleware.py`](../../server/ironbank/middleware.py) | `RevokedDevice` ends the session of a revoked device. `RenewSession` extends a session. `LeaveOutConsole` does not send the SQL console when it is off. `SendFiles` sends the files of the app and of the user guide |
 | Rate limits | `rate_limit` and `too_many` in [`server/ironbank/http.py`](../../server/ironbank/http.py) | Find each limit with `git grep -n "rate_limit(\|too_many(" -- server`. The counters are in the cache (Valkey). The address of the client comes from `X-Forwarded-For`, only from `IRONBANK_TRUSTED_PROXIES` |
 | The service worker | [`client/src/sw.ts`](../../client/src/sw.ts) | It refuses each file whose hash is not in `HASHES`. It does not touch `/api/`. It holds no keys, and it shows built-in text for a notification |
 | The check of updates | [`client/src/appcheck.ts`](../../client/src/appcheck.ts) | The version that runs finds the hash of the new service worker in `releases.json` ([README, "Checking the app's updates"](../../README.md#checking-the-apps-updates)) |
+| The site of GitHub Pages | [`.github/workflows/pages.yml`](../../.github/workflows/pages.yml) and [`.github/scripts/build_pages.py`](../../.github/scripts/build_pages.py) | The same site holds the user guide and `releases.json`. Only the `deploy` job can publish, and only from `main` or after the release workflow. The packages of the guide build in a container, and their output goes only into the folder of its version. `build_pages.py` copies `releases.json` and `releases/` from the `gh-pages` branch. The attestation of each entry ([A release image](#a-release-image), step 5) does not come from Pages |
 
 **Steps:**
 1. For each row of the table, read the code that the row names.
 2. Make sure that the code does what the last column tells.
 3. Compare the data that the server reads with the "Can see" list in protocol.md.
-4. Read the response headers of a server that operates: `curl -fsS -D - -o /dev/null https://<server>/`.
+4. Read the response headers of a server that operates: `curl -fsS -D - -o /dev/null https://<server>/`. Then read the headers of the guide: `curl -fsS -D - -o /dev/null https://<server>/docs/`.
 5. Find the items that devices trust from the server in protocol.md, "Limits we document instead of fixing" (items 8 and 9). Make sure that the code trusts no other item.
 
-**Result:** the server reads only the items that protocol.md lists. The headers include `Content-Security-Policy` with `wasm-unsafe-eval`, and HSTS for an `https://` address.
+**Result:** the server reads only the items that protocol.md lists. The headers include `Content-Security-Policy` with `wasm-unsafe-eval`, and HSTS for an `https://` address. The `Content-Security-Policy` of `/docs/` starts with `sandbox allow-scripts`.
 
 **If it fails:** report each difference as a problem ([Leaks, vulnerabilities and attacks, "A vulnerability report"](security-response.md#a-vulnerability-report)).
 
@@ -129,6 +131,8 @@ The test vectors in `spec/vectors/` are the contract between the server and the 
    ```
 7. Compare `client_sha256` and `sw_sha256` with the entry, and with `/api/v1/status` of a server that runs the release.
 8. Calculate the hash of the service worker that a server sends: `curl -fsS https://<server>/sw.js | sha256sum`.
+
+The image also has the user guide in `/docs-site/dist/`. The reproducible build covers it, thus step 3 also examines the guide. The hashes of step 6 do not include the guide.
 
 [`server/ironbank/treehash.py`](../../server/ironbank/treehash.py) tells how the server calculates the two hashes. [RELEASING.md, "Check the release"](../../RELEASING.md#check-the-release) gives the checks of the maintainer.
 
@@ -153,6 +157,7 @@ The test vectors in `spec/vectors/` are the contract between the server and the 
 | Python checks: the `dev` group in `server/pyproject.toml` | `server/uv.lock` | No |
 | npm packages: `dependencies` in [`client/package.json`](../../client/package.json) | `client/package-lock.json` (`npm ci --ignore-scripts` in the `Dockerfile`) | Yes, as the built app files |
 | npm tools: `devDependencies` in `client/package.json` | `client/package-lock.json` | No. But `esbuild` builds the app files |
+| The build of the user guide: `dependencies` in [`docs-site/package.json`](../../docs-site/package.json) (Astro and Starlight. Starlight includes Pagefind) | `docs-site/package-lock.json` (`npm ci --ignore-scripts` in the `docs` stage of the `Dockerfile`) | Only the built pages, in `/docs-site/dist/`. They run in the sandbox of `/docs/` |
 | Base images in the `Dockerfile` | A digest (`@sha256:`) on each `FROM` line | The `runtime` stage, and the files that it copies |
 | Valkey in `compose.yaml` | A digest | A different container |
 | `bin/npm` | The tag `dhi.io/node:26-dev`, with no digest | No |
@@ -162,7 +167,7 @@ The test vectors in `spec/vectors/` are the contract between the server and the 
 1. List the runtime packages of the server: read `dependencies` in `server/pyproject.toml`. Each line has a comment that tells its use.
 2. List the runtime packages of the app: `python3 -c "import json; print(json.load(open('client/package.json'))['dependencies'])"`.
 3. List the image digests: `grep -n "@sha256" Dockerfile compose.yaml`.
-4. Run the audits: `bin/lint`. It runs `uv audit --locked` and `npm audit --audit-level=low` ([TESTING.md, "Lint"](../../TESTING.md#lint)).
+4. Run the audits: `bin/lint`. It runs `uv audit --locked` and `npm audit --audit-level=low` ([TESTING.md, "Lint"](../../TESTING.md#lint)). For the packages of the guide, also run `DIR=docs-site bin/npm audit --audit-level=low`.
 5. Read the SBOM of a release image ([A release image](#a-release-image), step 2) for the packages of the base image.
 
 **Result:** each runtime package is in a lockfile, each base image has a digest, and `bin/lint` passes.

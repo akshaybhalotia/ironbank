@@ -65,6 +65,7 @@ You run ironbank on a server that you control. The devices of its members encryp
 - [`todo.md`](./todo.md): the work that we keep for a subsequent time, by our decision.
 - [`build.md`](./build.md): the decisions and the changes that we made during the build.
 - [`docs/manual/`](./docs/manual/README.md): the developer manual. It gives the procedures to build, test, keep, extend and examine ironbank.
+- [The user guide](https://akshaybhalotia.github.io/ironbank/): how to use each feature, for the persons who use the app. Each copy of ironbank also has the guide of its own version, at `/docs/`. The source is in [`user-docs/`](./user-docs/).
 
 ### Built With
 
@@ -226,7 +227,7 @@ The script builds only from the committed files, as the release does. It prints 
 ironbank encrypts data with JavaScript that your server sends. A changed server can send different code. Thus each device does a check of each update before it moves to the update:
 
 - **The service worker of each release contains the SHA-256 of each file that the app loads.** It refuses all files that do not agree with their hashes. Thus the service worker refuses a changed file, and the app does not run it. As a result, the hash of the worker identifies the full version.
-- **Each release lists that hash** in [`releases.json`](https://akshaybhalotia.github.io/ironbank/releases.json), with a signed attestation of its item in the list.
+- **Each release lists that hash** in [`releases.json`](https://akshaybhalotia.github.io/ironbank/releases.json), with a signed attestation of its item in the list. GitHub Pages serves the list, with the user guide ([RELEASING.md, "The public site"](./RELEASING.md#the-public-site)).
 - **When a new version is installed but not in use,** the version that you run finds its worker in the list:
   - **A published release:** the app shows "ironbank 1.4.0 is ready, a published release.", and Reload.
   - **Not a release:** the app shows a warning, "This update is not a published ironbank release. Possibly, a person changed it on the server.", with "Use it anyway" or "Not now".
@@ -248,7 +249,8 @@ bin/test                  # the server's tests
 bin/npm ci                # the app's packages, into client/node_modules (install scripts off)
 bin/npm test              # the app's unit tests: the shared vectors, in TypeScript
 bin/gallery               # the component gallery on http://localhost:8001/gallery/, rebuilt as you edit
-bin/e2e                   # the real server, then the app's engine (Node) and the app in Chromium, Firefox and WebKit
+bin/e2e                   # the real server, then the app's engine (Node) and the app and the user guide in Chromium, Firefox and WebKit
+DIR=docs-site bin/npm ci && DIR=docs-site bin/npm run build   # the user guide, into docs-site/dist (the server sends it at /docs/)
 bin/lint                  # Ruff (with its security rules), ty, uv audit, Django's deployment checks, TypeScript (the app and its tests), npm audit
 bin/run python3 manage.py makemigrations   # any manage.py command, in the build image
 bin/run uv add <package>                   # a server package, into server/pyproject.toml, pinned in server/uv.lock
@@ -257,6 +259,7 @@ docker compose up -d --build              # the whole stack, built from source, 
 
 - **To build, you must sign in** to the hardened-image registry of Docker: use `docker login dhi.io`, with a Docker Hub access token. On macOS, sign in to Docker Desktop first. If you do not, Docker does not save the credential.
 - **The app** is in `client/`, in TypeScript. The engine (crypto, sync, accounts) runs in a worker, with SQLite in the private file system of the browser. `bin/npm run build` builds the app into `client/dist`, and the server sends the app from this folder.
+- **The user guide** is in `user-docs/`: an MDX file for each page, and `sidebar.json` for the sequence of the pages. Starlight builds it, from `docs-site/`. The server sends it at `/docs/`, in a sandbox. GitHub Pages has the guide of each version ([RELEASING.md, "The public site"](./RELEASING.md#the-public-site)). [docs/manual/docs-work.md](./docs/manual/docs-work.md) tells how to change it.
 - **The design system:** the colors and fonts are in `client/src/ui/tokens.css`, and the components are in `client/src/ui/base.css`. The illustrations and fonts are in `client/assets/`, with the icons (from Lucide, through npm). The gallery shows all of them. [`design.md`](./design.md) tells how to use them and how to add to them.
 - **`bin/e2e` pulls the Playwright image of Microsoft** the first time that it runs. This image is large (about 2 GB).
 - **The shared test vectors** in `spec/vectors/` are the contract between the server and the client. Generate them again only when the protocol changes. To do this, use `bin/run python3 -m tools.make_vectors` and `bin/run python3 -m tools.make_rule_vectors`.

@@ -96,6 +96,8 @@ curl -fsS http://127.0.0.1:3000/api/v1/health
 docker compose logs --tail 50 web      # warnings, for example about the backup folder
 ```
 
+Open `/docs/` in a browser. It shows the user guide of the version that the server runs.
+
 Sign in to the app. Then open `/api/v1/status` in the same browser. It shows the version, the commit and the versions
 that the server ran ([README, "What the server runs"](./README.md#what-the-server-runs)).
 
