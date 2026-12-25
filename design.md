@@ -196,7 +196,7 @@ The gallery shows each component in all its states, with its HTML.
 | Code card | `.code`, with `.c3` for pairing codes and `.fp` for fingerprints | Recovery codes (with numbered groups), pairing codes, fingerprints | Amounts |
 | Code input | `input.code-in`, `.long` | To type a code, or one group of a code | Usual text |
 | QR tile | `.qr`: always light, thus cameras can also read it in dark mode. It comes into the gallery with the screens, when `uqr` draws the code | The pairing link on a device that waits for approval | Decoration |
-| Notice | `.notice` with a dot: red when an action from the user is necessary, `.info` (accent) for news or a task, `.quiet` (gray) for a fact that this role cannot change | One line of status, with a maximum of one action | Errors that stop a full screen (use a panel and a stamp) |
+| Notice | `.notice` with a dot: red when an action from the user is necessary, `.info` (accent) for news or a task, `.quiet` (gray) for a fact that this role can do nothing about | One line of status, with a maximum of one action | Errors that stop a full screen (use a panel and a stamp) |
 | Waiting line | `.wait` | An event that will occur in a different place: an approval, or when a person lets the user in | Loading (the top bar shows "Checking for changes") |
 | PIN pad | `.pin` (six dots) and `.keys` (a number pad of round buttons) | The app lock: to select a PIN and to enter it | To type other numbers |
 | Stamp | `.stamp`, `.warn`, `.over`, and `.corner` on the edge of a panel | A settled or official status | Decoration |

@@ -274,7 +274,7 @@ permission before. The browser must get a user gesture.
 
 The Home Screen app gets notifications. A Safari tab on iOS does not get notifications.
 
-Apple's push service does not accept a server that has no public HTTPS name, for example a `.local` name. Such a
+Apple's push service refuses a server that has no public HTTPS name, for example a `.local` name. Such a
 server must set `VAPID_SUBJECT` ([README](./README.md#settings)). `bin/device` sets it.
 
 ### Sealed alerts
@@ -302,7 +302,7 @@ With this procedure, you can control the time of the alert:
 - **A sealed alert** shows its decrypted text only if an ironbank window is open to read it. The service worker holds
   no keys. Thus, it tells an open window to decrypt the alert.
 - **If no window is open,** a sealed alert shows the general "news" text. This is the design, not an error.
-- **An alert that the server sends again** shows the general text. The replay guard does not accept an alert that the
+- **An alert that the server sends again** shows the general text. The replay guard refuses an alert that the
   device saw before.
 
 [protocol.md](./protocol.md) gives the design of notifications and of the replay guard.

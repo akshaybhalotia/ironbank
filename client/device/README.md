@@ -47,7 +47,7 @@ ironbank tabs in Safari. As an alternative, use a new port. A new port is a new 
   The first profile of a test is Safari on the phone, and the data of this profile is removed first. All other
   profiles are Playwright's WebKit on the Mac, as the other person. Locators, actions and `expect` work in the page
   (`device/pw/inject.js`).
-  - For "offline", the proxy does not accept the connections of the phone. For a route, the proxy holds a request
+  - For "offline", the proxy refuses the connections of the phone. For a route, the proxy holds a request
     back. Thus, the phone runs the two tests that skip in browsers other than Chromium only because of the tools of
     Playwright.
   - The harness takes each download from the page when the app gives the file to the browser. It does not use the
