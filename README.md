@@ -138,6 +138,7 @@ Put settings in `.env` next to `compose.yaml`. Every setting has a default, so m
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | unset | Credentials for that bucket |
 | `DJANGO_SECRET_KEY` | generated | Signs sessions. Generated once into the data volume if unset; losing it signs everyone out, and loses no data |
 | `VAPID_PRIVATE_KEY` | generated | The push-notification key. Generated once into the data volume if unset; losing it means devices re-subscribe |
+| `VAPID_SUBJECT` | the server's URL | The contact that push services see, as `mailto:you@example.com` or a public `https://` URL. Set it if the server has no public HTTPS name (for example a `.local` name): Apple's push service refuses other subjects, and then iPhones get no notifications |
 | `DJANGO_TIME_ZONE` | `UTC` | For logs only. Budget periods and due dates use each workspace's own time zone |
 | `DJANGO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
 | `IRONBANK_TRUSTED_PROXIES` | loopback and `172.16.0.0/12` | Which proxies may say who the client is (`X-Forwarded-For`), as addresses or ranges separated by commas. The default suits a proxy on the same machine, which reaches the app through Docker's gateway, in Docker's default networks; it doesn't trust a home network. If your Docker uses other ranges, add its gateway. The proxy must replace the header, as Caddy does, or the client can make up its address and get past per-address limits |

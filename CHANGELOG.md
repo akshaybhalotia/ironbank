@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Push notifications reach iPhones:** a server with a port in its URL sent no notifications. The push library refused its contact address. Apple's push service also refuses a contact that is not public, such as a `.local` name. Set the new `VAPID_SUBJECT` (README) if your server has no public HTTPS name. We found this on a real iPhone.
   - **Litestream 0.5.21:** if an AWS region is set (for example `AWS_REGION`), Litestream now uses it and does not look up the region of an S3 bucket. If your bucket is in a different region, add `?region=` to `LITESTREAM_REPLICA_URL` (README). Buckets with their own endpoint, such as R2 or MinIO, do not change.
   - **Each function has its doc comment, and CI keeps it so:** the server, the app, the tests and the tools have doc comments in the form that STYLE.md gives, and their comments use Simplified Technical English. `bin/docs --strict` now runs in CI, so a function without its doc comment stops the build.
   - **Clearer words in the app:** instructions and error messages use short, direct sentences, with no contractions (STYLE.md). For example, "Signing a device out needs your password" is now "Type your password to sign a device out". Descriptions keep their friendly tone. Words use American spelling ("color", "canceled").
