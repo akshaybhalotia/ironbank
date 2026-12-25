@@ -2,24 +2,27 @@
 
 ## Reporting a vulnerability
 
-Please **don't open a public issue** for security problems.
+Do **not open a public issue** for a security problem.
 
-1. **Preferred:** report it privately on GitHub, through the repository's **Security** tab → **Report a vulnerability**.
-2. **If you can't use GitHub:** email **security@axy.one**.
+1. **Preferred:** send a private report on GitHub, through the **Security** tab of the repository → **Report a vulnerability**.
+2. **If you cannot use GitHub:** send an email to **security@axy.one**.
 
-Either way, include:
-- what the problem is and what an attacker could do with it;
-- steps to reproduce, or a proof of concept;
-- the version (release tag or commit) you tested.
+For the two methods, include this information:
+- What the problem is, and what an attacker can do with it
+- The steps that show the problem again, or a proof of concept
+- The version (release tag or commit) that you tested.
 
 ## What ironbank protects, and what it can't
 
-ironbank encrypts each workspace on its members' devices; the server stores and relays only ciphertext. The threat model, what the server admin can still see and do, and the limits we document instead of fixing are in [`protocol.md`](./protocol.md).
+ironbank encrypts each workspace on the devices of its members. The server keeps only ciphertext, and it sends only ciphertext to the devices. [`protocol.md`](./protocol.md) gives:
+- The threat model
+- What the server admin can see and do, also with the encryption
+- The limits that we do not correct, but tell about in the doc.
 
-In short:
-- **Protected:** a stolen disk or backup, and an admin reading or editing the database.
-- **Not protected:** an admin who changes the code the server sends. This is true of every web app that encrypts on the device.
+In summary:
+- **Protected:** a disk or a backup that a person steals, and an admin who reads or edits the database.
+- **Not protected:** an admin who changes the code that the server sends. This limit is the same for all web apps that encrypt on the device.
 
 ## Supported versions
 
-Fixes go into the latest release only. Update with `docker compose pull && docker compose up -d`.
+Only the most recent release gets the corrections. To update, run `docker compose pull && docker compose up -d`.

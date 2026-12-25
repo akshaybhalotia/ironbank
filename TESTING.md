@@ -1,6 +1,6 @@
 # Tests of ironbank
 
-This guide tells you how to do the tests of ironbank. It gives the kinds of tests, the commands that run them, and the
+This guide tells you how to do the tests of ironbank. It gives the types of tests, the commands that run them, and the
 checks that CI does. It also tells you how to test the app on a real iPhone, and which checks you must do by hand.
 
 ## Table of Contents
@@ -29,7 +29,7 @@ checks that CI does. It also tells you how to test the app on a real iPhone, and
 ## Overview
 
 All the tests run in Docker containers that this checkout builds. You do not install software on the host. The only
-exception is the test on a real iPhone: it needs two tools on the Mac (see
+exception is the test on a real iPhone. This test must have two tools on the Mac (see
 [Tests on a real iPhone](#tests-on-a-real-iphone)).
 
 To build, you must sign in to the registry of Docker's hardened images: `docker login dhi.io`. The README gives the
@@ -37,11 +37,13 @@ details ([Run project locally](./README.md#run-project-locally)).
 
 ### The kinds of tests
 
-- **Server tests:** the Django tests of the server, with the shared wire and rule vectors. They use a real SQLite file
-  and a real Valkey server.
-- **Unit tests of the app:** the Node tests in `client/test/`. They include the same shared vectors as the server tests.
-- **Engine tests:** the engine of the app in Node, against a real server. One test file uses a server that lies about
-  the log, keys and invites. These tests are in `client/test/` too, but they run only when a server is available.
+- **Server tests:** the Django tests of the server, with the shared wire vectors and rule vectors. These tests use a
+  real SQLite file and a real Valkey server.
+- **Unit tests of the app:** the Node tests in `client/test/`. These tests include the same shared vectors as the
+  server tests.
+- **Engine tests:** the engine of the app in Node, against a real server. One test file uses a server that gives
+  incorrect data about the log, the keys and the invites. These tests are also in `client/test/`, but they run only
+  when a server is available.
 - **Browser tests:** the app in Chromium, Firefox and WebKit, with Playwright, against a real server (`client/e2e/`).
 - **Lint and docs:** Ruff, ty, TypeScript, Oxlint, oxfmt, the dependency audits, the deployment checks of Django, and
   the check of the doc comments.
@@ -57,12 +59,12 @@ details ([Run project locally](./README.md#run-project-locally)).
 | `bin/e2e` | A real server, then the engine tests, the first sync on a slow CPU, and the browser tests |
 | `bin/lint` | Lint, types, security rules, dependency audits and the deployment checks of Django |
 | `bin/docs` | The check of the doc comments, in the form that [STYLE.md](./STYLE.md) gives |
-| `bin/device` | The tests on a real iPhone, over USB, from a Mac |
+| `bin/device` | The tests on a real iPhone, through USB, from a Mac |
 | `bin/run <command>` | A command in the build image of the server, for example `bin/run python3 manage.py test` |
 | `bin/npm <args>` | npm, npx or node for the app, in Docker's hardened Node image |
 
-`bin/run` and `bin/npm` are the base of the other commands. `bin/npm` puts the packages of the app in
-`client/node_modules`. It never runs install scripts. Run `bin/npm ci` one time before the first test of the app.
+The other commands use `bin/run` and `bin/npm`. `bin/npm` puts the packages of the app in `client/node_modules`. It
+does not run install scripts. Before the first test of the app, run `bin/npm ci` one time.
 
 ### What CI runs
 
@@ -73,13 +75,13 @@ The workflow `.github/workflows/ci.yml` runs on each pull request and on each pu
 - **lint:** `bin/lint`.
 - **docs:** `bin/docs --strict --list`. A function without a full doc comment stops the build. The summary of the run
   shows the totals.
-- **boot:** builds the real runtime image and starts the full stack with `docker compose`. Then it does a check that
-  the server answers, that the web container can use Valkey and that Litestream replicates.
+- **boot:** builds the real runtime image and starts the full stack with `docker compose`. Then it makes sure that the
+  server sends a response, that the web container can use Valkey, and that Litestream makes replicas.
 - **reproducible:** builds the image two times and compares the two images (`bin/reproduce`).
-- **secrets:** scans the history of the repository for secrets with gitleaks.
+- **secrets:** uses gitleaks to find secrets in the history of the repository.
 
-CI does not run the tests on a real iPhone or the checks by hand. Do these before a change that touches the phone,
-for example the service worker, notifications, storage or passkeys.
+CI does not run the tests on a real iPhone or the checks by hand. Before a change that has an effect on the phone, do
+these tests and checks. Examples are changes to the service worker, notifications, storage or passkeys.
 
 ## Server tests
 
@@ -90,14 +92,14 @@ bin/test push.tests                       # one module
 bin/test push.tests.SomeTests.test_name   # one test case
 ```
 
-`bin/test` runs `python3 manage.py test --parallel 1` in the build image, the same image that CI uses. Arguments go to
-`manage.py test`, thus a test label runs a part of the suite.
+`bin/test` runs `python3 manage.py test --parallel 1` in the build image, which is the same image that CI uses.
+`bin/test` sends its arguments to `manage.py test`. Thus, a test label runs a part of the test suite.
 
 `bin/test` also starts a Valkey server for the tests:
 
-1. It reads the Valkey image from `compose.yaml`. Thus the tests use the same image as the stack.
-2. It makes a Docker network for this run, and starts Valkey on it, with a limit on CPU and memory.
-3. It gives the address of Valkey to the tests in `IRONBANK_TEST_REDIS_URL`. Thus the test of the live stream with
+1. It reads the Valkey image from `compose.yaml`. Thus, the tests use the same image as the stack.
+2. It makes a Docker network for this run. It starts Valkey on this network, with a limit on CPU and memory.
+3. It gives the address of Valkey to the tests in `IRONBANK_TEST_REDIS_URL`. Thus, the test of the live stream with
    Valkey runs each time.
 4. At the end, it removes Valkey and the network. It also does this if the tests fail or if you stop them.
 
@@ -112,7 +114,7 @@ bin/npm node --test test/money.test.ts                   # one file
 bin/npm node --test --test-name-pattern='rupee' test/money.test.ts   # the tests whose names match
 ```
 
-The paths are relative to `client/`, because `bin/npm` runs there. The engine tests skip with the message "needs a
+The paths start at `client/`, because `bin/npm` runs in that folder. The engine tests skip with the message "needs a
 server: run bin/e2e". `bin/e2e` gives them a server.
 
 ### End-to-end tests
@@ -126,26 +128,26 @@ bin/e2e --project=chromium -g 'snapshots'     # the tests whose names match
 
 `bin/e2e` does these steps in sequence:
 
-1. It builds the app, with the component gallery. Thus the gallery also runs with the real content security policy.
-2. It starts the end-to-end server in the build image, on `http://localhost:8000`. The browser tests need a secure
-   context, and `localhost` is one.
+1. It builds the app, with the component gallery. Thus, the gallery also runs with the real content security policy.
+2. It starts the end-to-end server in the build image, on `http://localhost:8000`. The browser tests must have a
+   secure context, and `localhost` is a secure context.
 3. It runs the engine tests in Node, with `engine.test.ts` and `lying_server.test.ts`.
-4. It runs `timing.test.ts` on a quarter of a CPU. This test is the first sync of a new device, with 3,000 entries, on
-   a CPU that is four times slower.
-5. It runs the browser tests in the Playwright image. More arguments go to `playwright test`.
+4. It runs `timing.test.ts` on a quarter of a CPU. This test does the first sync of a new device, with 3,000 entries,
+   on a CPU that is four times slower.
+5. It runs the browser tests in the Playwright image. It sends all other arguments to `playwright test`.
 
 The Playwright image follows the version of `@playwright/test` in `client/package.json`, because its browsers must
-match the npm package. The first run pulls this image, and it is large.
+agree with the npm package. The first run downloads this image, and the image is large.
 
-If a browser test fails, `bin/e2e` puts its trace in `e2e-results/`. Open the trace with `npx playwright show-trace`.
-The log of the server also shows, without the requests that succeeded.
+If a browser test fails, `bin/e2e` puts its trace in `e2e-results/`. To open the trace, use
+`npx playwright show-trace`. The log of the server also shows, but without the requests that were correct.
 
 Some browser tests run only in Chromium, because they use tools that only Chromium has in Playwright. Examples are the
-virtual authenticator for passkeys and the replacement for the push service. Each of these tests has a `test.skip`
+virtual authenticator for passkeys and the tool that replaces the push service. Each of these tests has a `test.skip`
 that gives the cause.
 
-`bin/e2e` starts a server and some browsers. Thus it uses much memory. When you change code, run the unit tests and
-one browser first. Run all of `bin/e2e` at the end.
+`bin/e2e` starts a server and some browsers. Thus, it uses a large quantity of memory. When you change code, first run
+the unit tests and the browser tests in one browser. At the end, run all of `bin/e2e`.
 
 ### Lint
 
@@ -173,10 +175,10 @@ bin/docs --list     # print each doc comment that the check finds
 
 ## Tests on a real iPhone
 
-`bin/device` runs the tests of the app in the Safari of an iPhone that is connected to a Mac with a USB cable. The
-test server runs on the Mac. You do not install software on the phone.
-[client/device/README.md](./client/device/README.md) gives the set-up for the Mac and the phone. Do that set-up one
-time before the first run.
+`bin/device` runs the tests of the app in the Safari of an iPhone. A USB cable connects the iPhone to a Mac. The test
+server runs on the Mac. You do not install software on the phone.
+[client/device/README.md](./client/device/README.md) gives the set-up for the Mac and the phone. Before the first
+run, do that set-up one time.
 
 ```sh
 bin/device tests                 # the unit tests and the engine tests, in the Safari of the phone
@@ -187,120 +189,121 @@ bin/device check argon           # the time of Argon2id on the phone, and its me
 bin/device check intl            # how Intl on the phone writes currencies
 ```
 
-Before a run, unlock the phone and put Safari in front. Set Auto-Lock to off while the tests run.
+Before a run, unlock the phone. Then put Safari in front. Set Auto-Lock to off until the tests stop.
 
 ### How it works
 
-- **Web Inspector over USB:** `ios_webkit_debug_proxy` connects to Web Inspector on the phone. `bin/device` starts it
-  if it does not run. This method does not use WebDriver. Thus it also works on iOS versions that the WebDriver of
-  Safari on the Mac cannot control.
-- **Certificates:** the app needs a secure context, and the phone cannot get to `localhost` on the Mac. Thus the test
-  server uses HTTPS at the `.local` name of the Mac. The first run of `bin/device` makes a certificate with `mkcert`,
-  and then it stops. Before the next run, install the root certificate of `mkcert` on the phone and set full trust
-  for it.
+- **Web Inspector over USB:** `ios_webkit_debug_proxy` connects to Web Inspector on the phone. If it does not run,
+  `bin/device` starts it. This method does not use WebDriver. Thus, it also works on iOS versions that the WebDriver
+  of Safari on the Mac cannot control.
+- **Certificates:** the app must have a secure context, and the phone cannot get to `localhost` on the Mac. Thus, the
+  test server uses HTTPS at the `.local` name of the Mac. The first run of `bin/device` makes a certificate with
+  `mkcert`, and then it stops. Before the next run, install the root certificate of `mkcert` on the phone. Then set
+  full trust for it.
 - **The server and the proxy:** `bin/device` starts the end-to-end server in Docker, on port 8443.
   `client/device/proxy.mjs` is in front of it. The proxy ends HTTPS, as the reverse proxy does in production. It also
   has test controls, for example "make the phone offline" and "hold back a request".
-- **The driver:** `client/device/drive.mjs` finds the Safari tab that is on the screen through Web Inspector. Then it
+- **The driver:** through Web Inspector, `client/device/drive.mjs` finds the Safari tab that is on the screen. Then it
   opens the test server in that tab and runs a module there.
-  - With `tests`, the module is the bundle of the Node tests (`client/device/build.ts`). The bundle has replacements
-    for `node:test` and `node:assert/strict`.
+  - With `tests`, the module is the bundle of the Node tests (`client/device/build.ts`). The bundle contains code that
+    replaces `node:test` and `node:assert/strict`.
   - With `check <name>`, the module is `client/device/<name>.ts`. The module exports a function `run`, and the driver
     prints its result as JSON.
 - **The browser tests:** `client/device/pw/prepare.ts` copies the files of `client/e2e/` into `client/device/pw/out/`.
   In each test, the first person is Safari on the phone. All other persons are Playwright's WebKit on the Mac.
 - **A new origin:** `bin/device` starts a new server for each run, with no data. But Safari keeps the data of each
-  origin, and a tab from an older build can hold the lock of the app. If the app waits at its logo, close the
-  ironbank tabs in Safari. Or set `IRONBANK_DEVICE_PORT` to a different port. A new port is a new origin, with no kept
-  data.
+  origin, and a tab from an earlier build can hold the lock of the app. If the app waits at its logo, close the
+  ironbank tabs in Safari. As an alternative, set `IRONBANK_DEVICE_PORT` to a different port. A new port is a new
+  origin, with no kept data.
 
-To add a one-off check, add a module to `client/device/` that exports `run`. Then add it to the entry points in
-`client/device/build.ts`.
+To add a one-off check, add a module to `client/device/` that exports `run`. Then add the module to the entry points
+in `client/device/build.ts`.
 
 ### Browser tests that the phone skips
 
 The phone skips some browser tests. There are two groups.
 
-**Tests that need Chromium's tools.** These tests skip in all browsers except Chromium, thus they also skip on the
-phone:
+**Tests that need Chromium's tools.** These tests skip in all browsers other than Chromium. Thus, they also skip on
+the phone:
 
-- Passkeys: they need the virtual authenticator of Chromium. On a phone, a passkey needs Face ID.
-- Notifications: they need the replacement for the push service. On a phone, push needs the app on the Home Screen
-  and a real tap.
+- Passkeys: these tests must have the virtual authenticator of Chromium. On a phone, a passkey must have Face ID.
+- Notifications: these tests must have the tool that replaces the push service. On a phone, push must have the app on
+  the Home Screen and a real tap.
 
 Do these checks by hand (see [Checks by hand on a phone](#checks-by-hand-on-a-phone)).
 
 **Tests that a phone cannot run as they are.** The list `NOT_ON_A_PHONE` in `client/device/pw/prepare.ts` gives
-these tests and the cause for each. In each test, the app works as designed:
+these tests and the cause for each. In each test, the app works as its design tells:
 
-- A private window: it needs its own browser profile, and Web Inspector controls the one Safari of the phone.
-- The SQL console: it is only for screens of 900 px and wider. A phone is narrower.
-- The command palette: the test expects a different screen height from the height of the phone.
-- Snapshots, Backups: on an iPhone the screen says "this phone", where the test expects the words for a laptop.
+- A private window: this test must have a different browser profile, and Web Inspector controls the one Safari of the
+  phone.
+- The SQL console: it is only for screens with a width of 900 px or more. A phone has a smaller width.
+- The command palette: the test is for a screen height that is different from the height of the phone.
+- Snapshots, Backups: on an iPhone, the screen shows "this phone", but the test looks for the words for a laptop.
 
-Some tests skip outside Chromium only because they use the tools of Playwright. The phone runs these tests, because
-the proxy does the same work: it goes offline, or it holds back a download. The list `PLAYWRIGHT_ONLY` in
-`prepare.ts` gives them. If you change the message of a skip or the name of a test in `client/e2e/`, update the lists
-in `prepare.ts`. If you do not update them, `prepare.ts` stops with an error.
+Some tests skip in browsers other than Chromium only because they use the tools of Playwright. The phone runs these
+tests, because the proxy does the same work: it goes offline, or it holds back a download. The list `PLAYWRIGHT_ONLY`
+in `prepare.ts` gives them. If you change the message of a skip or the name of a test in `client/e2e/`, update the
+lists in `prepare.ts`. If you do not update them, `prepare.ts` stops with an error.
 
 ## Checks by hand on a phone
 
-Some features need a person at the phone. Do these checks before a change to notifications, the service worker,
-storage or passkeys. During these checks, the driver can do the steps in the page through Web Inspector. The
-tester does only the steps that the driver cannot do.
+For some functions of the app, a person must be at the phone. Before a change to notifications, the service worker,
+storage or passkeys, do these checks. During these checks, the driver can do the steps in the page through Web
+Inspector. The tester does only the steps that the driver cannot do.
 
 ### Two persons on one phone
 
 1. Open the test server in Safari.
-2. Tap Share, then tap **Add to Home Screen**.
-3. Open ironbank from the Home Screen, and sign up as the first person.
+2. Tap Share. Then tap **Add to Home Screen**.
+3. Open ironbank from the Home Screen. Then sign up as the first person.
 4. In a Safari tab, sign up as the second person.
 
-A web app on the Home Screen does not share its storage with Safari. Thus one phone can have two persons: one in the
+A web app on the Home Screen and Safari do not use the same storage. Thus, one phone can have two persons: one in the
 Home Screen app and one in a Safari tab.
 
-iOS suspends the one of Safari and the Home Screen app that is in the background. Web Inspector cannot get to the page
-of a suspended app: the page does not give answers. Thus the tester must put the correct app in front when the driver
-needs it.
+Safari and the Home Screen app cannot both stay active: iOS suspends the one that is in the background. Web Inspector
+cannot get to the page of a suspended app, because the page does not give a response. Thus, when the driver must use
+an app, the tester must put that app in front.
 
 ### Notifications
 
-To turn on notifications, a person must tap the button in the app, then tap **Allow** in the prompt of iOS. A
-scripted click does not subscribe the device to push, also when the person gave the permission before. The browser
-needs a user gesture.
+To set notifications to on, a person must tap the button in the app. Then the person must tap **Allow** in the prompt
+of iOS. A click from a script does not subscribe the device to push. This is also true if the person gave the
+permission before. The browser must get a user gesture.
 
-The Home Screen app gets notifications. A Safari tab on iOS does not.
+The Home Screen app gets notifications. A Safari tab on iOS does not get notifications.
 
-Apple's push service refuses a server that has no public HTTPS name, for example a `.local` name. Such a server must
-set `VAPID_SUBJECT` ([README](./README.md#settings)). `bin/device` sets it.
+Apple's push service does not accept a server that has no public HTTPS name, for example a `.local` name. Such a
+server must set `VAPID_SUBJECT` ([README](./README.md#settings)). `bin/device` sets it.
 
 ### Sealed alerts
 
-The server stores a sealed alert (for example, about a debt or an entry) as a reminder. A periodic Celery task,
+The server keeps a sealed alert (for example, about a debt or an entry) as a reminder. A periodic Celery task,
 `push.tasks.send_due_reminders`, sends the reminders that are due. In the full stack, the `worker` service runs Celery
 with its beat scheduler.
 
-The test server of `bin/device` has no Celery beat. Thus it sends the reminders only when you run the task. For
+The test server of `bin/device` has no Celery beat. Thus, it sends the reminders only when you run the task. For
 example:
 
 ```sh
 docker exec ironbank-device-server python3 manage.py shell -c "from push import tasks; tasks.send_due_reminders()"
 ```
 
-This lets you control the time of the alert:
+With this procedure, you can control the time of the alert:
 
-1. Put Safari in front, and do the step in the app that makes the alert.
+1. Put Safari in front. Then do the step in the app that makes the alert.
 2. Put the Home Screen app in front, or close it.
-3. Run the task to send the alert.
+3. To send the alert, run the task.
 
 ### What the alerts show
 
-- **Join and membership alerts** show fixed text. They do not need a key.
+- **Join and membership alerts** show text that does not change. A key is not necessary for these alerts.
 - **A sealed alert** shows its decrypted text only if an ironbank window is open to read it. The service worker holds
-  no keys, thus it asks an open window to decrypt the alert.
+  no keys. Thus, it tells an open window to decrypt the alert.
 - **If no window is open,** a sealed alert shows the general "news" text. This is the design, not an error.
-- **An alert that the server sends again** shows the general text. The replay guard refuses an alert that the device
-  saw before.
+- **An alert that the server sends again** shows the general text. The replay guard does not accept an alert that the
+  device saw before.
 
 [protocol.md](./protocol.md) gives the design of notifications and of the replay guard.
 
@@ -308,29 +311,30 @@ This lets you control the time of the alert:
 
 Do these checks by hand:
 
-- **Passkeys:** add a passkey with Face ID, then sign in with it. Make sure that a new device stays locked until
-  another device approves it.
+- **Passkeys:** add a passkey with Face ID. Then sign in with it. Make sure that a new device stays locked until a
+  different device approves it.
 - **A Private tab:** open the app in a Private tab in Safari. Make sure that the app works.
 
 ## Argon2id on slower devices
 
 The app stretches each password with Argon2id. A change to its cost changes the time of sign-in on each device.
-`bin/device check argon` measures the time on an iPhone. If you do not have a slower device, you can estimate its time
-on a desktop:
+`bin/device check argon` measures the time on an iPhone. If you do not have a slower device, you can estimate its
+time on a desktop:
 
-1. Write a small entry file that imports `stretchPassword` and `ready` from `client/src/wire.ts`, and times a call.
+1. Write a small entry file that imports `stretchPassword` and `ready` from `client/src/wire.ts`, and measures the
+   time of a call.
 2. Bundle it into one script: `bin/npm exec -- esbuild <entry> --bundle --format=iife --outfile=<bundle>`.
-3. In the Playwright image, open a blank page in Chromium, and add the bundle with `page.addScriptTag`. The test needs
-   no server.
-4. Open a CDP session for the page. Send `Emulation.setCPUThrottlingRate` with a rate of 4, then 6. This makes the
-   CPU four or six times slower.
-5. Run the timing in the page for each setting.
+3. In the Playwright image, open an empty page in Chromium. Then add the bundle with `page.addScriptTag`. A server is
+   not necessary for this test.
+4. Open a CDP session for the page. Send `Emulation.setCPUThrottlingRate` with a rate of 4, and then with a rate of 6.
+   These rates make the CPU four or six times slower.
+5. For each rate, measure the time in the page.
 6. Scale the times by the ratio of the Geekbench single-core scores of the two devices.
 
-Give the container one CPU, because Argon2id in the app uses one thread. Remove the entry file and the bundle after
-the test.
+Give the container one CPU, because Argon2id in the app uses one thread. After the test, remove the entry file and
+the bundle.
 
-First, run the measurement with no throttling. Compare it with a device that you know, to calibrate the method.
+First, do the measurement with no throttling. To calibrate the method, compare the result with a device that you know.
 
 This method does not test the memory limits of a device. A browser on a device with a small memory can refuse a large
-Argon2id memory setting. To test that, use a real device, for example on a cloud service of real devices.
+memory setting for Argon2id. To test that limit, use a real device, for example on a cloud service of real devices.
