@@ -1,45 +1,45 @@
 # Later
 
-Everything deliberately left out of v1. Decisions behind each item are in `prompt_enhancement.md` → `## Decisions`.
+This file lists all the items that v1 does not include, by decision. The decisions for each item are in `prompt_enhancement.md` → `## Decisions`.
 
 ## After v1
 
-- **Toolbox:** spec each tool separately, then build:
-  - goal planner;
-  - loan/EMI calculator with prepayment;
-  - debt payoff planner;
-  - deposit/provident fund maturity;
-  - emergency fund runway;
-  - "can I afford it";
-  - recurring cost audit;
-  - savings rate and trend;
-  - inflation-adjusted goal;
-  - retirement/financial independence (inflation, earnings, retirement age, life expectancy, withdrawal plans; linear and inflation-adjusted options; solves target corpus ↔ withdrawal amount);
-  - rent vs buy;
-  - raise planner;
-  - net worth snapshot;
-  - year-end review.
-- **Automated exports:** v1 stores only the schedule and destination settings. Still to spec and build:
+- **Toolbox:** write a spec for each tool independently, then build the tool:
+  - Goal planner
+  - Loan/EMI calculator with prepayment
+  - Debt payoff planner
+  - Deposit/provident fund maturity
+  - Emergency fund runway
+  - "can I afford it"
+  - Recurring cost audit
+  - Savings rate and trend
+  - Inflation-adjusted goal
+  - Retirement/financial independence: inflation, earnings, retirement age, life expectancy and withdrawal plans. It has linear and inflation-adjusted alternatives. It finds the target corpus from the withdrawal amount, or the withdrawal amount from the target corpus (target corpus ↔ withdrawal amount)
+  - Rent vs buy
+  - Raise planner
+  - Net worth snapshot
+  - Year-end review.
+- **Automated exports:** v1 keeps only the settings for the schedule and the destination. These items do not have a spec or a build at this time:
   - **Destinations:** a download, a cloud folder, or an encrypted copy to the off-site bucket.
-  - **How they run:** on a device, the next time one opens the app after the due date, since the server can't read the data.
-- **Analytics collector:** a small separate service, built after v1's core. Nothing is sent until it exists. The app documents the payload and shows it before anyone opts in.
+  - **How they run:** on a device, at the next time that a person opens the app after the due date. This is because the server cannot read the data.
+- **Analytics collector:** a small separate service, which comes after the core of v1. The app sends nothing until this service exists. The app documents the payload, and shows it before a person opts in.
 
 ## Not in v1, designed to allow later
 
-- **OAuth:** scopes (entity × action) are already named so they can become OAuth scopes.
-- **Unlocking with a passkey** (WebAuthn PRF extension): an extra unlock option for passkey-only users once browser support is even. v1 uses device approval or the recovery code.
-- **Side-income tax set-asides:** left out for now.
+- **OAuth:** the scopes (entity × action) have names from the start, thus they can become OAuth scopes.
+- **Unlocking with a passkey** (WebAuthn PRF extension): one more alternative to unlock, for users who have only a passkey. It can come when the support in all browsers is equal. v1 uses device approval or the recovery code.
+- **Side-income tax set-asides:** not included at this time.
 
 ## When CI exists
 
-- Check that GitHub Actions minutes are free for public repos before relying on native multi-arch runners.
-- Add the CI job names to the branch ruleset's required checks.
+- Before you depend on native multi-arch runners, make sure that GitHub Actions minutes are free for public repositories.
+- Add the names of the CI jobs to the required checks of the branch ruleset.
 
 ## Not planned; revisit only if needed
 
-- **Native apps** (iOS, Android, desktop). v1 is web + PWA only. Native apps from a separate store are the only way to close the "admin changes the code the server sends" limit.
-- **Plain-HTTP use:** HTTPS is required. A session-only HTTP mode, or saving data in IndexedDB, was considered and dropped.
-- **Holiday calendars** for moving recurring due dates (v1 handles weekends only).
-- **Importing history** from the old sheets (v1 starts fresh with opening balances).
-- **Currency conversion** (v1 never converts; cross-currency entries store both amounts).
-- **Market value of investments** (v1 tracks contributions only).
+- **Native apps** (iOS, Android, desktop). v1 is only web + PWA. Native apps from a separate store are the only way to close the "admin changes the code the server sends" limit.
+- **Plain-HTTP use:** HTTPS is necessary. The project examined a session-only HTTP mode, or a mode that keeps data in IndexedDB, and rejected them.
+- **Holiday calendars**, to move recurring due dates (v1 does this only for weekends).
+- **Importing history** from the old sheets (v1 starts with no history, only with opening balances).
+- **Currency conversion** (v1 does not convert at all. A cross-currency entry keeps the two amounts).
+- **Market value of investments** (v1 records only the contributions).
