@@ -221,7 +221,8 @@ test('updates: this version, checked against the published releases as the devic
     await page.waitForFunction(() =>
       localStorage.getItem('ironbank.appcheck.versions')
     );
-    // After this step, the service worker controls this page, each time.
+    // After this step, the service worker controls this page, as it does each
+    // time the app opens after this.
     await page.reload();
     await page.goto('/settings');
     return page;
