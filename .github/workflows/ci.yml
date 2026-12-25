@@ -94,6 +94,8 @@ jobs:
         run: |
           curl -fsS http://127.0.0.1:3000/api/v1/health
           curl -fsS http://127.0.0.1:3000/api/v1/setup
+          # The web container can use Valkey (the hardened image refuses other containers in protected mode).
+          docker compose exec -T web python3 -c "import os, redis; assert redis.Redis.from_url(os.environ['REDIS_URL']).ping()"
           curl -fsS -D headers.txt http://127.0.0.1:3000/ | grep -q /assets/main.js
           grep -qi "content-security-policy:.*wasm-unsafe-eval" headers.txt
           curl -fsS http://127.0.0.1:3000/ | grep -q /assets/app.css
