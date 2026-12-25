@@ -150,7 +150,8 @@ def restore():
     database.
 
     Litestream replaces this process and does the restore. It does not do the
-    restore if there is a database, or if there is no replica.
+    restore if there is a database, or if there is no replica. If there are no
+    backup settings, the function stops the process with an error message.
     """
     _setup()
     from django.conf import settings

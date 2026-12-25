@@ -76,8 +76,6 @@ def api(methods=("GET",), auth=True, json_body=True):
             :param args: The positional arguments from the URL.
             :param kwargs: The keyword arguments from the URL.
             :returns: The JSON response, with the CSRF token in a header.
-            :raises ApiError: Only in the wrapper. The wrapper catches each
-                one and sends it as a JSON error.
             """
             try:
                 if request.method not in methods:
@@ -178,8 +176,8 @@ def key32(data: dict, name: str) -> bytes:
 def from_ms(ms: int) -> datetime:
     """Change a time in milliseconds since 1970 into a datetime.
 
-    Entries can contain all integers. Thus the function limits the value to the
-    range of datetime, with space to add days.
+    An entry can contain any integer. Thus the function limits the value to
+    the range of datetime, with space to add days.
 
     :param ms: The time, in milliseconds since 1970.
     :returns: The time, in UTC.

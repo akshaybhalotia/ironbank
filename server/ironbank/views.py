@@ -34,8 +34,8 @@ def status(request):
     ``/api/v1/health`` stays public and gives only ``ok``.
 
     :param request: The request.
-    :returns: The build, the start time, the last 20 deployments, the hashes of
-        the app files and the last migrations.
+    :returns: The build, the image, the start time and the uptime, the last 20
+        deployments, the hashes of the app files and the last migrations.
     """
     current_device(request)
     from accounts.models import ServerVersion

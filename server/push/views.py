@@ -12,14 +12,14 @@ from workspaces.models import Membership, QueuedChange
 from . import vapid
 from .models import PushSubscription, Reminder
 
-# The push services accept a minimum of 4 KB. This limit, after base64 and
-# JSON, is much less than that.
+# Each push service accepts a message of 4 KB or more. This limit, after
+# base64 and JSON, makes a message that is much smaller than 4 KB.
 MAX_SEALED = 2048
 # The limit is for each person that sends, for reminders to other persons.
 MAX_REMINDERS_AN_HOUR = 30
-# This limit is for the reminders to the same person that the server did not
-# send. A device writes them 60 days before, thus there is no limit for each
-# hour (step 4, PR 4).
+# This limit is for the reminders from a user to the same user that the
+# server did not send yet. A device writes them 60 days before, thus there
+# is no limit for each hour (step 4, PR 4).
 MAX_OWN_WAITING = 2000
 
 

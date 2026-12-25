@@ -118,7 +118,8 @@ def image() -> dict | None:
     provenance.
 
     :returns: The name of the image, and the commands that find its digest and
-        examine its provenance. None for a local build.
+        examine its provenance. None for a local build, or if ``build.json``
+        does not give the image and the repository.
     """
     b = build()
     if not (b["image"] and b["repo"]) or b["version"] == "dev":

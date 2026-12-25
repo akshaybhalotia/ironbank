@@ -44,17 +44,20 @@ class Reminder(models.Model):
     send_at = models.DateTimeField(db_index=True)
     sealed = models.BinaryField(max_length=2048)
     sent_at = models.DateTimeField(null=True)
-    # The queued occurrence that the reminder tells about. When a person
-    # removes the occurrence from the queue, the server removes the reminder
-    # too (review A.24).
+    # The queued occurrence that the reminder tells about. If a member
+    # removes the occurrence from the queue, or the server will not release
+    # it, the server removes the reminder too. The member that removes it can
+    # be a different member from the author of the reminder (review A.24).
     change_id = models.UUIDField(null=True, db_index=True)
 
     class Meta:
         indexes = (models.Index(fields=["sent_at", "send_at"]),)
 
     def __str__(self) -> str:
-        """Show the reminder and its workspace by ID, because the text is
-        sealed."""
+        """Show the reminder and its workspace by ID.
+
+        The text of the reminder is sealed, thus it does not show.
+        """
         return f"Reminder {self.id} in workspace {self.workspace_id}"
 
 

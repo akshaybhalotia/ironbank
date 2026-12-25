@@ -1,4 +1,4 @@
-"""Test the Log of a workspace, its households, notifications and appends."""
+"""Test the Log of a workspace, households, notifications and appends."""
 
 import itertools
 import json
@@ -654,8 +654,8 @@ class HouseholdTests(TestCase):
         """Test the notification to the member that added a changed entry.
 
         The notification does not tell which entry, because the server cannot
-        read the entries (build.md, Step 2). The test uses a transfer, because
-        spenders can write transfers.
+        read the entries (build.md, Step 2). Spenders can now write transfers.
+        Thus the test uses a transfer.
         """
         self.admit("spender")
         earner, entry = str(self.earner.user_id), uuid.uuid4()
@@ -756,7 +756,7 @@ class HouseholdTests(TestCase):
         self.assertEqual(sent, [(earner, "entry-deleted")])
 
     def test_spends_refunds_and_emis_alert_whoever_added_them_and_moves_dont(self):
-        """Test which deletes send a notification to the member that added it.
+        """Test which deletes send a notification to the author of the entry.
 
         Members add spends, refunds and EMIs manually. Moves are a part of the
         budget work of the earners, the same as a reconcile. Thus the delete of

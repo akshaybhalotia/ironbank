@@ -561,9 +561,10 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         raise Invalid("unknown_type", "unknown control entry type")
 
     # protocol.md, "Inviting someone": these entries cancel all the open
-    # invites. A person who went out, or who is not an earner after the entry,
-    # can have the link of an invite. The link can also be on a ``lost``
-    # device, or with the replaced keys.
+    # invites. A person who went out can have the link of an invite. A person
+    # who was an earner before the entry, and is not an earner after it, can
+    # also have it. The link can also be on a ``lost`` device, or with the
+    # replaced keys.
     if (
         off_earner
         or kind in ("remove", "leave", "replace-keys")
@@ -626,8 +627,8 @@ def check_change(
     :param seq: The position of the change in the log.
     :param last_device_seq: A function that gives the last ``device_seq`` of
         a device.
-    :param queued: True for a change of a recurring rule that the server
-        releases.
+    :param queued: True for an occurrence of a recurring rule (an entry that
+        the rule makes) that the server releases.
     :returns: The checked change.
     :raises Invalid: If the change does not obey a rule.
     """
@@ -670,8 +671,9 @@ def check_change(
     ):
         raise Invalid("bad_signature", "bad signature")
 
-    # Rule 2: the author must be a member with the scope. Only the member of a
-    # display name (``profile``) can write it, for all roles.
+    # Rule 2: the author must be a member with the scope. A display name
+    # (``profile``) is different: only its own member can write it, and the
+    # role of the member is not important.
     if entity_type == PROFILE:
         own = entity_id == author and action in ("create", "update")
         if not own or not state.is_member(author):
@@ -679,8 +681,8 @@ def check_change(
     elif not state.may(author, entity_type, action):
         raise Invalid("not_allowed", "the author's role doesn't allow this")
 
-    # Rule 3: the epoch was correct when the author synced the last time, or
-    # it is correct at this time.
+    # Rule 3: the epoch was the current epoch (the latest key) when the author
+    # synced the last time, or it is the current epoch now.
     epoch, seen_seq = _int(env, "epoch"), _int(env, "seen_seq")
     if seen_seq >= seq:
         raise Invalid("seen_seq_ahead", "seen_seq is ahead of the log")
@@ -710,7 +712,7 @@ def evaluate(entries) -> list[str]:
     :param entries: The entries, as dicts as in spec/vectors/rules-v1.json,
         with the bytes parsed. Each entry has ``kind``, ``body`` or
         ``envelope``, ``nonce`` and ``ciphertext``, and ``signature``. A
-        released change of a recurring rule also has ``queued``.
+        released occurrence of a recurring rule also has ``queued``.
     :returns: For each entry, "accept" or the error code that rejects it.
     """
     state, results, last_device_seq = State(), [], {}

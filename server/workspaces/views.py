@@ -152,7 +152,8 @@ def create_household(request):
     :param request: The request. Its JSON body has the ID of the workspace, the
         entries and the wrapped keys.
     :returns: The ID of the workspace and the ``seq`` of each entry.
-    :raises ApiError: If the server rejects an entry.
+    :raises ApiError: If a field is bad, if an entry is not from the user and
+        this device, or if the server rejects an entry.
     """
     d = request.data
     ws_id = field(d, "id", uuid.UUID)
@@ -185,7 +186,10 @@ def workspace_log(request, workspace_id):
     :param workspace_id: The ID of the workspace.
     :returns: For POST, the ``seq`` of each entry. For GET, a page of entries,
         ``more`` if the log has more entries, and the keys of the user.
-    :raises ApiError: If a field is bad, or if the server rejects an entry.
+    :raises ApiError: If the user is not a member, or if a field is bad or
+        ``entries`` is empty. Also if an entry is not from the user and this
+        device, or if the server rejects an entry. Also if a D6 entry needs a
+        check of the password or passkey (``reauth_required``).
     """
     _membership(request, workspace_id)
     if request.method == "POST":
@@ -283,7 +287,9 @@ MAX_QUEUED = 1000  # For each member in each workspace (review A.10).
 
 @api(methods=("POST",))
 def queue(request, workspace_id):
-    """Put changes of a recurring rule in the queue.
+    """Put the occurrences of a recurring rule in the queue.
+
+    An occurrence is an entry that the rule makes, written before its day.
 
     Each change is fully signed and has no ``device_seq`` (protocol.md).
 
@@ -292,8 +298,9 @@ def queue(request, workspace_id):
     :param workspace_id: The ID of the workspace.
     :returns: The number of changes that the request put in the queue.
     :raises ApiError: If the server rejects an entry, or if a ``release_at``
-        time is not in the next 366 days. Also if the member has too many
-        changes in the queue, or if the queue has one of the changes.
+        time is not between 1 day before now and 366 days after now. Also if
+        the member has too many changes in the queue, or if the queue has one
+        of the changes.
     """
     workspace = _membership(request, workspace_id).workspace
     # One time for the batch, not for each item.
@@ -361,7 +368,8 @@ def withdraw_queued(request, workspace_id):
     """Remove changes from the queue, for example after a user changes a rule.
 
     An author can remove the changes that the author wrote. An earner can
-    remove all the changes (rotation, D5).
+    remove the changes of any author (rotation, D5). The server removes only
+    the changes that the request names.
 
     :param request: The request. Its JSON body has the IDs of the changes.
     :param workspace_id: The ID of the workspace.
@@ -454,7 +462,8 @@ def invite_chain(request, workspace_id, invite_id):
     :param workspace_id: The ID of the workspace.
     :param invite_id: The ID of the invite.
     :returns: The control entries, in sequence.
-    :raises ApiError: If the invite was used or canceled.
+    :raises ApiError: If the workspace or the invite is not there, or if the
+        invite was used or canceled.
     """
     workspace, invite = _open_invite(workspace_id, invite_id)
     if invite.used:
@@ -482,9 +491,10 @@ def join_request(request, workspace_id, invite_id):
     :param invite_id: The ID of the invite.
     :returns: The status of the request. For GET, also the end of the time
         when an earner can let the person in.
-    :raises ApiError: For GET, if there is no request. For POST, if the invite
-        is expired, used or canceled, or if the user is a member. Also if the
-        proof is bad, or if the invite has a request.
+    :raises ApiError: If the workspace or the invite is not there. For GET,
+        if there is no request. For POST, if the invite is expired, used or
+        canceled, or if the user is a member. Also if the proof is bad, or if
+        the invite has a request.
     """
     if request.method == "GET":
         jr = JoinRequest.objects.filter(
@@ -735,7 +745,8 @@ def snapshot_file(request, workspace_id, seq):
     async def chunks():
         """Read the file in parts.
 
-        :yields: The parts of the file, of 64 KiB each.
+        :yields: The parts of the file, of 64 KiB each. The last part can be
+            smaller.
         """
         # Use an async iterator. With ASGI, Django first reads all of a sync
         # iterator (as in ``FileResponse``) into memory.
@@ -776,7 +787,7 @@ async def stream(request):
         # request. Thus, the server checks the stream again while it runs. The
         # server reads the session again. The user can sign out, the session
         # time can end, or a password change on a different device can stop
-        # it.
+        # the session.
         fresh = HttpRequest()
         fresh.session = type(request.session)(session_key)
         now = get_user(fresh)

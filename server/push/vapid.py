@@ -55,7 +55,9 @@ def public_key() -> str:
 def claims() -> dict:
     """Make the VAPID claims for a push message.
 
-    :returns: The claims, with the URL of the server as the subject.
+    :returns: The claims. The subject is the URL of the server if
+        ``IRONBANK_ORIGIN`` starts with ``https://``. If not, the subject is
+        ``mailto:admin@localhost``.
     """
     # The push services must have a contact. The URL of the server gives the
     # minimum of information about the owner.

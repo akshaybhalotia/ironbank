@@ -38,8 +38,8 @@ class Incoming:
     signature: bytes
     nonce: bytes | None = None
     ciphertext: bytes | None = None
-    # True for a change of a recurring rule that the server releases. This
-    # type of change has no ``device_seq``.
+    # True for an occurrence of a recurring rule (an entry that the rule
+    # makes) that the server releases. This change has no ``device_seq``.
     queued: bool = False
 
 
@@ -392,8 +392,9 @@ def _check_rules_version(env):
     """Reject a change if its rules version is not in the permitted range.
 
     protocol.md, "Rules versions": a version can be less than the minimum
-    version that can write. Or no app from this server knows the version.
-    Such a change can stop all the devices for all time. The function gets
+    version that can write. Or the version can be more than all the apps that
+    this server sends. A change with such a newer version can stop all the
+    devices for all time. The function gets
     the parsed envelope. Thus, the server parses a change only one time
     (review C.1.24).
 
@@ -457,6 +458,8 @@ def check_queued(
         calculates it one time for the full batch.
     :param e: The change.
     :returns: The checked change.
+    :raises Invalid: (from ``projection``) If the change does not obey a rule.
+    :raises WireError: If the body of the change is not correct CBOR.
     """
     _check_rules_version(wire.decode(e.body))
     return projection.check_change(
@@ -505,8 +508,6 @@ def append(
         with the rules.
     :raises ReauthRequired: If a D6 entry must have a check that the user did
         not do.
-    :raises Invalid: Only in the function, for an entry of an unknown type.
-        The function then raises ``Rejected``.
     """
     # ``IMMEDIATE`` transactions (settings) get the write lock of SQLite at
     # the start. Thus, no ``seq`` is missing, also with many processes.

@@ -21,10 +21,13 @@ KEEP = timedelta(days=90)
 def prune() -> dict:
     """Remove the join requests, reset links and sent reminders after ``KEEP``.
 
-    The job also removes the expired sessions. The scheduler runs it one time
-    each day.
+    ``KEEP`` starts at the time when each row stops: ``valid_until`` for a
+    join request, ``expires_at`` for a reset link, and ``sent_at`` for a
+    reminder. The job also removes the expired sessions. The scheduler runs it
+    one time each day.
 
-    :returns: The number of rows that the job removed, for each table.
+    :returns: The number of rows that the job removed from each of the 3
+        tables. The count does not include the sessions.
     """
     cutoff = timezone.now() - KEEP
     counts = {

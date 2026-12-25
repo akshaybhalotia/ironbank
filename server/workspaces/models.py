@@ -132,7 +132,10 @@ class WrappedKey(models.Model):
 
 
 class QueuedChange(models.Model):
-    """Keep a change of a recurring rule that a device wrote before its time.
+    """Keep an occurrence of a recurring rule that a device wrote before it.
+
+    An occurrence is an entry that the rule makes. The device writes it before
+    its day.
 
     The server adds the change to the end of the log at ``release_at``.
     """
