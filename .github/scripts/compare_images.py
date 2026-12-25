@@ -28,11 +28,12 @@ def image(path: str) -> tuple[dict, list[bytes]]:
     :param path: The path of the image archive.
     :returns: The config, and the bytes of each layer in sequence.
     """
-    archive = tarfile.open(path)
-    manifest = json.loads(blob(archive, json.loads(blob_index(archive))["manifests"][0]["digest"]))
-    return json.loads(blob(archive, manifest["config"]["digest"])), [
-        blob(archive, layer["digest"]) for layer in manifest["layers"]
-    ]
+    with tarfile.open(path) as archive:
+        first = json.loads(blob_index(archive))["manifests"][0]
+        manifest = json.loads(blob(archive, first["digest"]))
+        return json.loads(blob(archive, manifest["config"]["digest"])), [
+            blob(archive, layer["digest"]) for layer in manifest["layers"]
+        ]
 
 
 def blob_index(archive: tarfile.TarFile) -> bytes:
@@ -61,7 +62,8 @@ def files(layer: bytes) -> dict[str, tuple]:
     with tarfile.open(fileobj=io.BytesIO(data)) as t:
         for m in t:
             content = t.extractfile(m).read() if m.isfile() else b""  # type: ignore[union-attr]
-            out[m.name] = (m.mode, m.uid, m.gid, int(m.mtime), m.linkname, hashlib.sha256(content).hexdigest()[:12])
+            digest = hashlib.sha256(content).hexdigest()[:12]
+            out[m.name] = (m.mode, m.uid, m.gid, int(m.mtime), m.linkname, digest)
     return out
 
 
@@ -74,7 +76,9 @@ def main(a: str, b: str) -> None:
     (config_a, layers_a), (config_b, layers_b) = image(a), image(b)
     for key in sorted(set(config_a) | set(config_b)):
         if config_a.get(key) != config_b.get(key):
-            print(f"config {key}: {json.dumps(config_a.get(key))[:200]} != {json.dumps(config_b.get(key))[:200]}")
+            was = json.dumps(config_a.get(key))[:200]
+            now = json.dumps(config_b.get(key))[:200]
+            print(f"config {key}: {was} != {now}")
     if len(layers_a) != len(layers_b):
         print(f"{len(layers_a)} layers != {len(layers_b)}")
     for i, (la, lb) in enumerate(zip(layers_a, layers_b, strict=False)):
@@ -82,7 +86,8 @@ def main(a: str, b: str) -> None:
             continue
         fa, fb = files(la), files(lb)
         differ = [n for n in sorted(set(fa) | set(fb)) if fa.get(n) != fb.get(n)]
-        print(f"layer {i}: {len(differ)} files differ (mode, uid, gid, mtime, link, sha256)")
+        fields = "mode, uid, gid, mtime, link, sha256"
+        print(f"layer {i}: {len(differ)} files differ ({fields})")
         for name in differ[:40]:
             print(f"  {name}: {fa.get(name)} != {fb.get(name)}")
 
