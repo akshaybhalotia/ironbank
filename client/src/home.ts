@@ -1,5 +1,7 @@
-// Home and its members (build.md, Home's ratio, Your Home head, Home's income check): who's expected to hand over what,
-// month by month. Pure: the engine reads the household and passes plain values in. Members are user ids in hex.
+// Home and its members (build.md, Home's ratio, Your Home head, Home's income
+// check). This file calculates what each member must give, month by month. It
+// has no side effects: the engine reads the household and gives plain values to
+// it. Members are user IDs in hex.
 
 import {monthName, monthStart, nextStart, type Day} from './months.ts';
 import {SHARES} from './limits.ts';
@@ -7,7 +9,7 @@ import {SHARES} from './limits.ts';
 export interface Part {
   member: string;
   part: number;
-} // hundredths of a percent; a list adds up to 10,000
+} // in 0.01 percent units. The parts of a list make a total of 10,000.
 export interface Ratio {
   from: string;
   shares: Part[];
@@ -15,15 +17,31 @@ export interface Ratio {
 export interface ShareHead {
   name: string;
   currency: string;
-  shares?: Part[]; // its own, when it was added with them
-  reshared?: Ratio[]; // its own, from later days
-  months: Array<{start: string; given: number}>; // what it gets each month (headMonths), in its own currency
-  inMain?: (n: number) => number; // its amount in the main currency, when its own differs (none: not counted in the main currency)
+  shares?: Part[]; // its own shares, if it had them when it was added
+  reshared?: Ratio[]; // its own shares, from later days
+  // What it gets each month (headMonths), in its own currency.
+  months: Array<{start: string; given: number}>;
+  // Its amount in the main currency, when its own currency is different. If
+  // this is missing, the amount does not count in the main currency.
+  inMain?: (n: number) => number;
 }
 
-// The parts that apply in the month starting `start`: a ratio set during a month, or before it, applies to it (the first one
-// to every month before it too, since heads come after it). A head's own shares come first. With no ratio at all, the only
-// member has the lot (build.md, Months: with one member a household may have no ratio).
+/**
+ * Find the parts that apply in the month that starts at `start`.
+ *
+ * A ratio that a member set during a month, or before it, applies to that
+ * month. The first ratio also applies to each month before it, because heads
+ * come after it. The own shares of a head come first. If there is no ratio, the
+ * only member gets all of it. (build.md, Months: a household with one member
+ * can have no ratio.)
+ *
+ * @param h - The budget head.
+ * @param ratio - The ratios of Home, with the oldest first.
+ * @param start - The first day of the month.
+ * @param day - The month's day.
+ * @param only - The only member, or null.
+ * @returns The parts, or an empty list if there is no ratio and no only member.
+ */
 export function partsFor(
   h: ShareHead,
   ratio: Ratio[],
@@ -32,6 +50,12 @@ export function partsFor(
   only: string | null
 ): Part[] {
   const end = nextStart(start, day);
+  /**
+   * Find the latest ratio that starts before the end of the month.
+   *
+   * @param list - The ratios, with the oldest first.
+   * @returns That ratio, or the first ratio if none starts before the end.
+   */
   const latest = (list: Ratio[]) => list.findLast(x => x.from < end) ?? list[0];
   if (h.reshared?.length && h.reshared[0].from < end)
     return latest(h.reshared).shares;
@@ -40,8 +64,17 @@ export function partsFor(
   return only ? [{member: only, part: SHARES}] : [];
 }
 
-// An amount split by parts, adding up to it exactly: each gets the whole units its part gives, and what's left goes one
-// unit at a time to the largest remainders, the earlier listed first on a tie.
+/**
+ * Divide an amount by parts. The total of the results is exactly the amount.
+ *
+ * Each member gets the whole units that its part gives. The remainder goes one
+ * unit at a time to the largest remainders. If two are equal, the one that
+ * comes first in the list gets the unit first.
+ *
+ * @param amount - The amount, in the smallest unit.
+ * @param parts - The parts.
+ * @returns The amount for each member, or an empty map if the parts total 0.
+ */
 export function split(amount: number, parts: Part[]): Map<string, number> {
   const out = new Map<string, number>();
   const total = parts.reduce((s, p) => s + p.part, 0);
@@ -74,8 +107,19 @@ export interface ShareMonth {
   byMember: Map<string, MemberShare>;
 }
 
-// Each member's share of the household's budget heads, by month and currency, oldest first, with each head's part.
-// main: the share in the main currency (a head in another currency at the rate its two amounts give).
+/**
+ * Calculate the share of each member of the budget heads of the household.
+ *
+ * The result is by month and by currency, with the oldest first. It has the
+ * part of each head. `main` is the share in the main currency. For a head in a
+ * different currency, the rate comes from its two amounts.
+ *
+ * @param heads - The budget heads.
+ * @param ratio - The ratios of Home, with the oldest first.
+ * @param day - The month's day.
+ * @param only - The only member, or null.
+ * @returns The shares, by month and currency.
+ */
 export function shareMonths(
   heads: ShareHead[],
   ratio: Ratio[],
@@ -112,9 +156,11 @@ export function shareMonths(
   );
 }
 
-// Home's income check, per member (build.md, Home's income check; answers 7b, 7d and 12): what they're expected to hand over
-// this month, what they've handed over, and the running total since their share started, in the main currency.
-// handed: money a member handed to the household (above zero) or got back from it, on its date, in the main currency.
+// The income check of Home, for each member (build.md, Home's income check,
+// answers 7b, 7d and 12). All amounts are in the main currency:
+// - What the member must give this month.
+// - What the member gave.
+// - The total from the start of their share until now.
 export interface Handing {
   member: string;
   share: number;
@@ -122,6 +168,17 @@ export interface Handing {
   carried: number;
   toGo: number;
 }
+/**
+ * Calculate the income check of Home for each member.
+ *
+ * @param shares - The shares, from `shareMonths`.
+ * @param handed - The money that a member gave to the household (above zero),
+ *   or got back from it, on its date, in the main currency.
+ * @param members - The members, in their order.
+ * @param day - The month's day.
+ * @param today - The day today.
+ * @returns The month, its name, and the check for each member.
+ */
 export function handing(
   shares: ShareMonth[],
   handed: Array<{date: string; member: string; n: number}>,
@@ -135,6 +192,12 @@ export function handing(
     string,
     {before: number; share: number; handed: number}
   >();
+  /**
+   * Get the totals of a member, and make them if they are new.
+   *
+   * @param m - The member.
+   * @returns The totals.
+   */
   const get = (m: string) =>
     totals.get(m) ?? totals.set(m, {before: 0, share: 0, handed: 0}).get(m)!;
   for (const month of shares) {
@@ -152,7 +215,7 @@ export function handing(
   const order = [
     ...members,
     ...[...totals.keys()].filter(m => !members.includes(m)),
-  ]; // then anyone who's left
+  ]; // then each person who is not in `members`
   return {
     start: now,
     name: monthName(now, day),

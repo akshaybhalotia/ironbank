@@ -1,5 +1,8 @@
-// The SQL console's tables in words (step 6, part 4): what each table and column holds, a few of its values, as
-// Metabase's data reference shows them, and examples to start from (12a). Pure.
+// The tables of the SQL console in words (step 6, part 4). This file has no
+// side effects. It gives these items:
+// - What each table and column holds, and some of its values, as the data
+//   reference of Metabase shows them.
+// - Examples to start from (12a).
 
 import {specOf, type Cell, type Table} from './exports.ts';
 
@@ -14,11 +17,26 @@ export type ConsoleTable = {
   }>;
 };
 
-// Each column's words, from the schema (review C.3.1).
+/**
+ * Get the words for a column, from the schema (review C.3.1).
+ *
+ * @param table - The name of the table.
+ * @param column - The name of the column.
+ * @returns The words, or an empty string if the schema has none.
+ */
 export const columnAbout = (table: string, column: string): string =>
   specOf(table)?.columns.find(c => c.name === column)?.about ?? '';
 
-// Up to three different values a column has, shortened, as a hint (Metabase's sample values).
+/**
+ * Find some different values that a column has, as a hint.
+ *
+ * This is the same as the sample values of Metabase. A long value is cut.
+ *
+ * @param t - The table.
+ * @param column - The name of the column.
+ * @param n - The maximum number of values. The default is three.
+ * @returns The values, shortened, with no empty values.
+ */
 export function samples(t: Table, column: string, n = 3): string[] {
   const i = t.columns.indexOf(column);
   const out: string[] = [];

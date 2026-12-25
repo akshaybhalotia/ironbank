@@ -1,5 +1,8 @@
-// Budget models (step 5, part 1; version 20): each draft made live is a model, the whole budget from its month (2b).
-// A month reads the latest model from on or before its start; before the first, the heads' and workspace's own fields.
+// The budget models (step 5, part 1, version 20). Each draft that a member made
+// live is a model. A model is the full budget from its month (2b). A month
+// reads the latest model that starts on or before the start of the month.
+// Before the first model, a month reads the own fields of the budget heads and
+// of the workspace.
 import {PLAN_KEYS} from './content.ts';
 import {fields, fieldsList, type Fields, hex, isFields, same} from './wire.ts';
 import * as readers from './check.ts';
@@ -16,7 +19,16 @@ export interface Model {
   changed: string[];
 }
 
-// Oldest first; of two from the same month, the one brought up to date after the other is later (2a).
+/**
+ * Read the models, with the oldest first.
+ *
+ * If two models have the same month, the model that was brought up to date
+ * after the other model comes later (2a).
+ *
+ * @param list - The records of the models, with their IDs.
+ * @returns The models, in order.
+ * @throws Malformed if a field of a model does not have the correct type.
+ */
 export function modelsOf(list: Array<{id: string; fields: Fields}>): Model[] {
   const out = list.map(({id, fields: m}) => ({
     id,
@@ -34,6 +46,14 @@ export function modelsOf(list: Array<{id: string; fields: Fields}>): Model[] {
     expected: readers.opt(readers.num)(m.expected),
     changed: readers.listOf(m.changed ?? [], readers.str),
   }));
+  /**
+   * Count the models of the same month that a model is based on, through its
+   * base.
+   *
+   * @param x - The model.
+   * @param seen - The number of steps until now. This stops a loop.
+   * @returns The number of models below this model.
+   */
   const depth = (x: Model, seen = 0): number =>
     seen > out.length
       ? seen
@@ -49,12 +69,30 @@ export function modelsOf(list: Array<{id: string; fields: Fields}>): Model[] {
   );
 }
 
-// The model a month starting `start` reads, if any.
+/**
+ * Find the model that a month reads.
+ *
+ * @param models - The models, with the oldest first.
+ * @param start - The first day of the month.
+ * @returns The latest model from on or before `start`, or null if there is
+ *   none.
+ */
 export const modelAt = (models: Model[], start: string): Model | null =>
   models.findLast(m => m.from <= start) ?? null;
 
-// A list "from a day" (Home's ratio, a head's own shares, expected income) with each model's entry added, by day; a
-// model's entry wins over one from the same day.
+/**
+ * Add the entries of each model to a list "from a day", in the order of the
+ * days.
+ *
+ * Examples of these lists are the ratio of Home, the own shares of a budget
+ * head, and the expected income. If a model has an entry for the same day as
+ * an entry in the list, the entry of the model replaces it.
+ *
+ * @param own - The list of the record itself.
+ * @param add - The entries from the models.
+ * @returns The list, in the order of the days.
+ * @throws Malformed if an entry has no `from` text.
+ */
 function merged(own: Fields[], add: Fields[]): Fields[] {
   const by = new Map<string, Fields>();
   for (const x of [...own, ...add]) by.set(readers.str(x.from), x);
@@ -63,8 +101,22 @@ function merged(own: Fields[], add: Fields[]): Fields[] {
   );
 }
 
-// A budget head's fields with its plans from each model (months.ts reads them month by month), its own shares from
-// each model's month, and a target's answer given in a draft counted from its model's month (1b in round 2).
+/**
+ * Add the data from the models to the fields of a budget head.
+ *
+ * The result has these items:
+ * - The plans of the head from each model. months.ts reads them month by month.
+ * - The own shares of the head from the month of each model.
+ * - The answer for a target that a draft gave. It counts from the month of its
+ *   model (1b in round 2).
+ *
+ * @param h - The fields of the head.
+ * @param id - The ID of the head.
+ * @param models - The models, with the oldest first.
+ * @returns The fields with the data from the models, or the same fields if no
+ *   model has the head.
+ * @throws Malformed if a list in the fields is not correct.
+ */
 export function headWithModels(h: Fields, id: string, models: Model[]): Fields {
   const plans: Fields[] = models
     .filter(m => m.heads[id])
@@ -80,7 +132,8 @@ export function headWithModels(h: Fields, id: string, models: Model[]): Fields {
       ? [{month: p.from, ...p.answer, model: true}]
       : []
   );
-  const stop = plans.find(p => isFields(p.stop) && p.stop.how); // version 21: from the first model that stops it
+  // Version 21: the stop comes from the first model that stops the head.
+  const stop = plans.find(p => isFields(p.stop) && p.stop.how);
   return {
     ...h,
     plans,
@@ -94,7 +147,16 @@ export function headWithModels(h: Fields, id: string, models: Model[]): Fields {
   };
 }
 
-// The workspace's own record with each model's ratio and expected income added from its month.
+/**
+ * Add the ratio and the expected income of each model to the own record of the
+ * workspace, from the month of the model.
+ *
+ * @param w - The record of the workspace.
+ * @param models - The models, with the oldest first.
+ * @returns The record with the data from the models, or the same record if
+ *   there are no models.
+ * @throws Malformed if a list in the record is not correct.
+ */
 export function workspaceWithModels(w: Fields, models: Model[]): Fields {
   if (!models.length) return w;
   const ratio = models.flatMap(m =>
@@ -112,8 +174,20 @@ export function workspaceWithModels(w: Fields, models: Model[]): Fields {
   };
 }
 
-// A head's values as a draft starting `start` plans them: its own, as the latest model before then left them.
-export {PLAN_KEYS}; // from content.ts's PLAN (review C.2.4)
+export {PLAN_KEYS}; // from PLAN in content.ts (review C.2.4)
+/**
+ * Get the values of a budget head as a draft that starts at `start` plans them.
+ *
+ * These are the own values of the head, as the latest model on or before
+ * `start` left them.
+ *
+ * @param h - The fields of the head.
+ * @param id - The ID of the head.
+ * @param models - The models, with the oldest first.
+ * @param start - The first day of the draft.
+ * @returns The values of the plan.
+ * @throws Malformed if a field of the head does not have the correct type.
+ */
 export function planAt(
   h: Fields,
   id: string,
@@ -148,5 +222,14 @@ export function planAt(
   return {...own, ...p};
 }
 
+/**
+ * Tell if two plans have the same values.
+ *
+ * The keys can be in any order (review C.2.10).
+ *
+ * @param a - The first plan.
+ * @param b - The second plan.
+ * @returns True if each plan key has the same value in the two plans.
+ */
 export const samePlan = (a: Fields, b: Fields): boolean =>
-  PLAN_KEYS.every(k => same(a[k], b[k])); // keys in any order (review C.2.10)
+  PLAN_KEYS.every(k => same(a[k], b[k]));

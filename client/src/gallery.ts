@@ -1,5 +1,6 @@
-// The gallery page (gallery.html): the theme and accent switch, colour swatches drawn from the token lists, and the
-// HTML under each example. Built only with `node build.ts --gallery`; never shipped in the app.
+// The gallery page (gallery.html). It has the switch for the theme and the
+// accent, the color swatches from the lists of tokens, and the HTML under each
+// example. Only `node build.ts --gallery` builds it. The app never has it.
 import './gallery.css';
 import {ACCENTS, GROUPS} from './ui/colours.ts';
 import {ICONS} from './ui/elements.ts';
@@ -7,13 +8,21 @@ import {qrSvg} from './ui/lazy.ts';
 import * as readers from './check.ts';
 
 const root = document.documentElement;
+/**
+ * Make an element.
+ *
+ * @param tag - The tag name.
+ * @param cls - The class name.
+ * @param text - The text in the element.
+ * @returns The element.
+ */
 const el = (tag: string, cls = '', text = '') =>
   Object.assign(document.createElement(tag), {
     className: cls,
     textContent: text,
   });
 
-// Theme and accent, as Settings → Appearance will set them.
+// The theme and the accent, as Settings → Appearance will set them.
 for (const r of document.querySelectorAll<HTMLInputElement>(
   'input[name="g-theme"]'
 )) {
@@ -42,7 +51,8 @@ for (const [id, name] of ACCENTS) {
   accents.append(label);
 }
 
-// Swatches: each takes its colour from tokens.css through a class or data-accent, never a second list of values.
+// The swatches. Each swatch gets its color from tokens.css through a class or
+// data-accent. There is never a second list of values.
 for (const box of document.querySelectorAll<HTMLElement>('[data-tokens]')) {
   for (const t of box.dataset.tokens!.split(' ')) {
     const tile = el('span', 'g-tile');
@@ -52,6 +62,12 @@ for (const box of document.querySelectorAll<HTMLElement>('[data-tokens]')) {
     box.append(tile);
   }
 }
+/**
+ * Make an icon element.
+ *
+ * @param name - The name of the icon.
+ * @returns The element.
+ */
 const icon = (name: string) => {
   const i = document.createElement('ib-icon');
   i.setAttribute('name', name);
@@ -91,7 +107,7 @@ for (const name of Object.keys(ICONS)) {
   document.querySelector('.g-icons')!.append(tile);
 }
 
-// The QR tile, drawn by uqr as on the unlock screen, for a placeholder link.
+// The QR tile, which uqr draws as on the unlock screen, for a placeholder link.
 void qrSvg('https://money.example/pair#placeholder.placeholder').then(
   svg => (document.querySelector('.g-qr')!.innerHTML = svg)
 );
@@ -102,7 +118,8 @@ for (const b of document.querySelectorAll<HTMLButtonElement>('[data-open]')) {
   );
 }
 
-// The HTML under each example, as written (icons emptied; the page fills them in).
+// The HTML under each example, as it is in the file. The icons are empty here,
+// because the page adds their content.
 for (const ex of document.querySelectorAll('.g-ex')) {
   const copy = readers.elementOf(ex.cloneNode(true), HTMLElement);
   for (const s of copy.querySelectorAll('ib-icon, ib-illustration'))
@@ -117,6 +134,7 @@ for (const ex of document.querySelectorAll('.g-ex')) {
   ex.after(details);
 }
 
-// Bars' widths, through element.style (the CSP refuses style attributes), after the HTML above is copied.
+// The widths of the bars, through element.style, because the CSP refuses style
+// attributes. This occurs after the code above copies the HTML.
 for (const i of document.querySelectorAll<HTMLElement>('[data-w]'))
   i.style.width = `${i.dataset.w}%`;

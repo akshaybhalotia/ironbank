@@ -1,14 +1,25 @@
-// The service worker. It keeps the app's files on the device, so the app opens offline and loads fast; a new version
-// waits until someone taps Reload, then every tab reloads onto it; push notifications show built-in text for the
-// types it knows, and a general text for any other. It never touches /api/: data goes through the engine, encrypted.
-// Every file it hands the app is checked against this version's hashes first (README, "Checking the app's updates").
+// The service worker.
+// - It keeps the files of the app on the device. Thus the app opens offline and
+//   loads quickly.
+// - A new version waits until someone taps Reload. Then each tab reloads into
+//   the new version.
+// - Notifications show built-in text for the types that it knows, and a
+//   general text for all other types.
+// - It never touches /api/. Data goes through the engine, encrypted.
+// - Before it gives a file to the app, it compares the file with the hashes of
+//   this version (README, "Checking the app's updates").
 import {sha256hex} from './integrity.ts';
 import {isRec} from './check.ts';
 
-declare const VERSION: string; // set by build.ts: a hash of every file
-declare const FILES: string[]; // set by build.ts: what to keep from the start (the password word lists load when used)
-declare const HASHES: Record<string, string>; // set by build.ts: each file's SHA-256; "/" is the page
-declare const STRICT: boolean; // set by build.ts: a file it has no hash for is refused (all but the test build)
+declare const VERSION: string; // build.ts sets this: a hash of all the files
+// build.ts sets this: the files to keep from the start. (The password word
+// lists load when the app uses them.)
+declare const FILES: string[];
+// build.ts sets this: the SHA-256 of each file. "/" is the page.
+declare const HASHES: Record<string, string>;
+// build.ts sets this. If it is true, the worker refuses a file that has no
+// hash. It is true for all builds but the test build.
+declare const STRICT: boolean;
 
 type Ev = {
   waitUntil(p: Promise<unknown>): void;
@@ -41,20 +52,20 @@ type Scope = {
 };
 
 /**
- * Tell if the global scope is a service worker's.
+ * Tell if the global scope is the scope of a service worker.
  *
  * @param g - The global scope.
- * @returns True if it has a service worker's registration and skipWaiting.
+ * @returns True if it has the registration and skipWaiting of a service worker.
  */
 function isScope(g: object): g is Scope {
   return 'registration' in g && 'skipWaiting' in g;
 }
 
 /**
- * Get this service worker's global scope.
+ * Get the global scope of this service worker.
  *
  * @returns The scope.
- * @throws Error if this script is not running as a service worker.
+ * @throws Error if this script does not run as a service worker.
  */
 function scope(): Scope {
   const g: object = globalThis;
@@ -64,7 +75,17 @@ function scope(): Scope {
 const sw = scope();
 const CACHE = `ironbank-${VERSION}`;
 
-// A file from the server, handed on only if it's this version's: a changed one is refused, never run.
+/**
+ * Get a file from the server, and give it to the app only if it is a file of
+ * this version.
+ *
+ * The worker refuses a changed file, and never runs it.
+ *
+ * @param request - The request, or its URL.
+ * @param path - The path of the file in the list of hashes.
+ * @returns The response, or a 502 response if the file is not a file of this
+ *   version.
+ */
 async function checked(
   request: Request | string,
   path: string
@@ -84,7 +105,8 @@ async function checked(
   });
 }
 
-// A file that doesn't check out stops the install: that version never takes over.
+// A file that does not pass the check stops the install. Thus that version
+// never takes control.
 sw.addEventListener('install', e =>
   e.waitUntil(
     caches.open(CACHE).then(c =>
@@ -108,8 +130,9 @@ sw.addEventListener('activate', e =>
   )
 );
 sw.addEventListener('message', e => {
-  if (e.data === 'update') void sw.skipWaiting(); // the page's Reload
-  if (e.data === 'version') e.ports?.[0]?.postMessage(VERSION); // which version this is, for the page's check
+  if (e.data === 'update') void sw.skipWaiting(); // the Reload of the page
+  // Which version this is, for the check of the page.
+  if (e.data === 'version') e.ports?.[0]?.postMessage(VERSION);
 });
 
 sw.addEventListener('fetch', e => {
@@ -124,7 +147,7 @@ sw.addEventListener('fetch', e => {
     if (url.pathname.startsWith('/gallery/')) return;
     e.respondWith(
       caches.match('/').then(page => page ?? checked(e.request, '/'))
-    ); // every app path is the same page
+    ); // each path of the app is the same page
     return;
   }
   if (!url.pathname.startsWith('/assets/')) return;
@@ -134,14 +157,16 @@ sw.addEventListener('fetch', e => {
         kept ??
         checked(e.request, url.pathname).then(async res => {
           if (res.ok)
-            await (await caches.open(CACHE)).put(e.request, res.clone()); // a file loaded on first use
+            // A file that loads when the app first uses it.
+            await (await caches.open(CACHE)).put(e.request, res.clone());
           return res;
         })
     )
   );
 });
 
-// Push carries no details the server could read; these are the only texts shown (protocol.md, Push notifications).
+// A push has no details that the server can read. These are the only texts
+// that the worker shows (protocol.md, Push notifications).
 const TEXTS: Record<string, string> = {
   'join-waiting':
     'Someone is waiting to join one of your workspaces. Open ironbank to let them in.',
@@ -159,9 +184,10 @@ const TEXTS: Record<string, string> = {
   'entry-restored':
     'Someone restored one of your entries. Open ironbank to see which.',
 };
-// A type from a newer server: browsers require something to be shown.
+// For a type from a newer server. Browsers need the worker to show something.
 const GENERAL = 'Something changed in ironbank. Open it to see what.';
-// A sealed alert with no ironbank tab open to read it: this worker holds no keys (answer 15a), nor knows its kind.
+// For a sealed alert when no ironbank tab is open to read it. This worker holds
+// no keys (answer 15a), and does not know the kind of the alert.
 const SEALED =
   "There's news from one of your workspaces. Open ironbank to see it.";
 
@@ -170,7 +196,7 @@ sw.addEventListener('push', e => {
   try {
     got = e.data?.json() ?? {};
   } catch {
-    // unreadable: shown as the general text
+    // The worker cannot read it. It shows the general text.
   }
   const data = isRec(got) ? got : {};
   const type = typeof data.t === 'string' ? data.t : '';
@@ -186,7 +212,14 @@ sw.addEventListener('push', e => {
   );
 });
 
-// An open tab opens a sealed text and checks who signed it; a text that doesn't check out shows the general text.
+/**
+ * Show the notification for a sealed text.
+ *
+ * An open tab opens the sealed text and checks who signed it. A text that does
+ * not pass the check shows the general text.
+ *
+ * @param text - The sealed text.
+ */
 async function sealed(text: string): Promise<void> {
   const tab = (await sw.clients.matchAll({type: 'window'}))[0];
   const read =
@@ -195,8 +228,9 @@ async function sealed(text: string): Promise<void> {
       done => {
         const ch = new MessageChannel();
         ch.port1.addEventListener('message', m => done(m.data));
-        ch.port1.start(); // as setting onmessage does
-        setTimeout(() => done(undefined), 5000); // a tab that doesn't answer, as none
+        ch.port1.start(); // as onmessage does when you set it
+        // A tab that does not answer is the same as no tab.
+        setTimeout(() => done(undefined), 5000);
         tab.postMessage({t: 'alert', sealed: text}, [ch.port2]);
       }
     ));
@@ -208,7 +242,7 @@ async function sealed(text: string): Promise<void> {
   });
 }
 
-// Opens Notifications, which has the details the alert can't carry.
+// Open Notifications, which has the details that the alert cannot carry.
 sw.addEventListener('notificationclick', e => {
   e.notification.close();
   e.waitUntil(

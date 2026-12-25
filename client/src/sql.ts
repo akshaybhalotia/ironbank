@@ -1,20 +1,39 @@
-// The SQL console's text work (step 6, part 4), as Metabase does it: one statement, {{variables}} bound as values,
-// [[optional parts]] kept only when their variables have values, and {{snippet: name}} put in. Pure.
+// The changes that the SQL console makes to the text of a query (step 6,
+// part 4), as Metabase makes them. This file has no side effects.
+// - A query has one statement.
+// - Each {{variable}} becomes a bound value.
+// - An [[optional part]] stays only when its variables have values.
+// - Each {{snippet: name}} becomes the SQL of the snippet.
 
 export type SqlVar = {
   name: string;
   type: 'text' | 'number' | 'date';
   default?: string;
 };
+/** A problem in a query, with a message for the person who typed it. */
 export class SqlProblem extends Error {}
 
-// Where a /* comment ends (its last character), or -1 if it never does (review A.20).
+/**
+ * Find where a /* comment ends (review A.20).
+ *
+ * @param sql - The text.
+ * @param i - The position of the /* that starts the comment.
+ * @returns The position of the last character of the comment, or -1 if the
+ *   comment does not end.
+ */
 const closeOf = (sql: string, i: number): number => {
   const at = sql.indexOf('*/', i + 2);
   return at < 0 ? -1 : at + 1;
 };
 
-// The spans of text that aren't strings, quoted names or comments: where tags and semicolons count.
+/**
+ * Find the parts of the text that are not strings, quoted names or comments.
+ *
+ * Tags and semicolons count only in these parts.
+ *
+ * @param sql - The text.
+ * @returns The start and the end of each part.
+ */
 function code(sql: string): Array<[number, number]> {
   const out: Array<[number, number]> = [];
   let i = 0;
@@ -36,21 +55,31 @@ function code(sql: string): Array<[number, number]> {
     out.push([from, i]);
     i = end < 0 ? sql.length : end + 1;
     if (c === "'" || c === '"' || c === '`')
-      while (sql[i] === c) i = sql.indexOf(c, i + 1) + 1 || sql.length; // '' inside a string
+      // '' inside a string
+      while (sql[i] === c) i = sql.indexOf(c, i + 1) + 1 || sql.length;
     from = i;
   }
   out.push([from, sql.length]);
   return out;
 }
 
-// Each piece of the text: either code or a string, quoted name or comment, left as it is.
+/**
+ * Split the text into pieces.
+ *
+ * A piece is code, or a string, a quoted name or a comment. The code does not
+ * change the pieces that are not code.
+ *
+ * @param sql - The text.
+ * @returns The pieces, in order.
+ */
 function pieces(sql: string): Array<{text: string; code: boolean}> {
   const out: Array<{text: string; code: boolean}> = [];
   let at = 0;
   for (const [a, b] of code(sql)) {
     if (a > at) out.push({text: sql.slice(at, a), code: false});
     if (b > a)
-      out.push({text: sql.slice(a, b).replace(/\u00a0/g, ' '), code: true}); // a browser's typed non-breaking spaces
+      // The non-breaking spaces that a browser types.
+      out.push({text: sql.slice(a, b).replace(/\u00a0/g, ' '), code: true});
     at = b;
   }
   if (at < sql.length) out.push({text: sql.slice(at), code: false});
@@ -59,7 +88,15 @@ function pieces(sql: string): Array<{text: string; code: boolean}> {
 
 const TAG = /\{\{\s*([^}]*?)\s*\}\}/g;
 
-// The variables a query names, in order, each once (snippets' own included, once put in).
+/**
+ * List the variables that a query names, in order, each one only one time.
+ *
+ * After the snippets are in the query, the list includes the variables of the
+ * snippets.
+ *
+ * @param sql - The query.
+ * @returns The names of the variables.
+ */
 export function varsIn(sql: string): string[] {
   const names: string[] = [];
   for (const p of pieces(sql))
@@ -69,7 +106,18 @@ export function varsIn(sql: string): string[] {
   return names;
 }
 
-// {{snippet: name}} replaced by that snippet's SQL, snippets in snippets too (up to five deep).
+/**
+ * Replace each {{snippet: name}} with the SQL of that snippet.
+ *
+ * This also replaces snippets in snippets, to a maximum of five levels.
+ *
+ * @param sql - The query.
+ * @param snippets - The SQL of each snippet, by name.
+ * @param depth - The level now.
+ * @returns The query with the snippets in it.
+ * @throws SqlProblem if the snippets go more than five levels deep, or if a
+ *   snippet is missing.
+ */
 export function withSnippets(
   sql: string,
   snippets: Map<string, string>,
@@ -98,12 +146,27 @@ export function withSnippets(
   return used ? withSnippets(out, snippets, depth + 1) : out;
 }
 
-// One statement, with no trailing semicolon; more than one is refused, as in Metabase.
+/**
+ * Get the one statement of a query, with no semicolon at the end.
+ *
+ * As in Metabase, the console refuses more than one statement.
+ *
+ * @param sql - The query.
+ * @returns The statement.
+ * @throws SqlProblem if there is more than one statement, or no statement.
+ */
 export function oneStatement(sql: string): string {
   const ps = pieces(sql);
   const semis = ps.flatMap((p, i) =>
     p.code ? [...p.text.matchAll(/;/g)].map(m => ({i, at: m.index})) : []
   );
+  /**
+   * Get the code after a semicolon.
+   *
+   * @param i - The index of the piece that has the semicolon.
+   * @param at - The position of the semicolon in the piece.
+   * @returns The code after it.
+   */
   const rest = (i: number, at: number) =>
     ps[i].text.slice(at + 1) +
     ps
@@ -122,7 +185,20 @@ export function oneStatement(sql: string): string {
   return s;
 }
 
-// A query ready to run: snippets in, [[optional parts]] kept or dropped, each {{variable}} a bound value.
+/**
+ * Prepare a query to run.
+ *
+ * The snippets go in. Each [[optional part]] stays or goes. Each {{variable}}
+ * becomes a bound value.
+ *
+ * @param sql - The query.
+ * @param snippets - The SQL of each snippet, by name.
+ * @param vars - The variables, with their types and default values.
+ * @param values - The values that the person typed, by name.
+ * @returns The SQL, with a ? for each value, and the values.
+ * @throws SqlProblem if a snippet, a value or a bracket is not correct, or if
+ *   there is not exactly one statement.
+ */
 export function prepare(
   sql: string,
   snippets: Map<string, string>,
@@ -130,6 +206,13 @@ export function prepare(
   values: Record<string, string>
 ): {sql: string; params: Array<string | number>} {
   const full = withSnippets(sql, snippets);
+  /**
+   * Get the value of a variable.
+   *
+   * @param name - The name of the variable.
+   * @returns The value, or null if it has no value.
+   * @throws SqlProblem if the value does not have the type of the variable.
+   */
   const value = (name: string): string | number | null => {
     const v = (
       values[name] ??
@@ -147,7 +230,8 @@ export function prepare(
       throw new SqlProblem(`${name} needs a date, as 2026-01-31.`);
     return v;
   };
-  // Tokens: text left as it is, [[, ]], {{tag}}, and code between them.
+  // The tokens: text that does not change, [[, ]], {{tag}}, and code between
+  // them.
   const toks: Array<{kind: 'text' | 'open' | 'close' | 'tag'; text: string}> =
     [];
   for (const p of pieces(full)) {
@@ -173,6 +257,13 @@ export function prepare(
   const params: Array<string | number> = [];
   let out = '';
   let part: typeof toks | null = null;
+  /**
+   * Add tokens to the output. Each tag becomes a ? and its value goes in the
+   * list.
+   *
+   * @param ts - The tokens.
+   * @throws SqlProblem if a tag has no value.
+   */
   const emit = (ts: typeof toks) => {
     for (const t of ts) {
       if (t.kind !== 'tag') {
@@ -195,7 +286,8 @@ export function prepare(
       part = [];
     } else if (t.kind === 'close') {
       if (!part) throw new SqlProblem('A ]] without its [[.');
-      // Kept, without its brackets, only when every variable in it has a value.
+      // The part stays, without its brackets, only when each variable in it has
+      // a value.
       if (
         part.every(
           x => x.kind !== 'tag' || value(x.text.slice(2, -2).trim()) !== null

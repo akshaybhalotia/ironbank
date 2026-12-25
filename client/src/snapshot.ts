@@ -1,5 +1,7 @@
-// Snapshots (protocol.md, Snapshots): a workspace's file, sealed and signed by the device that made it, and checked
-// against the signed control entries before a device starts from it (step 7, 5a).
+// The snapshots (protocol.md, Snapshots). A snapshot is the file of a
+// workspace. The device that made it seals and signs it. Before a device starts
+// from a snapshot, it compares it with the signed control entries (step 7,
+// 5a).
 
 import * as rules from './rules.ts';
 import * as wire from './wire.ts';
@@ -8,15 +10,26 @@ import {sodium} from './wire.ts';
 type Bytes = Uint8Array;
 
 export const PIECE = 64 * 1024;
-export const MAX_BYTES = 200 * 1024 * 1024; // the server's limit
-export const SAVES_AT_LEAST = 500; // changes a snapshot must save to be used, or made (4a)
-export const EVERY_MS = 7 * 86_400_000; // each device's, once a week (1c, 12b)
+export const MAX_BYTES = 200 * 1024 * 1024; // the limit of the server
+// The number of changes that a snapshot must save before a device uses it or
+// makes it (4a).
+export const SAVES_AT_LEAST = 500;
+// For each device, one time a week (1c, 12b).
+export const EVERY_MS = 7 * 86_400_000;
 
 const FILE_LABEL = new TextEncoder().encode('ironbank/snapshot-file/v1');
+/**
+ * Make the associated data for the first piece of a snapshot.
+ *
+ * @param wsId - The ID of the workspace.
+ * @param seq - The seq of the snapshot.
+ * @param epoch - The epoch of the key.
+ * @returns The bytes of the associated data.
+ */
 const fileAd = (wsId: Bytes, seq: number, epoch: number) =>
   wire.concat(FILE_LABEL, wsId, wire.u64be(seq), wire.u32be(epoch));
 
-// What the server says about the latest one.
+// What the server tells about the latest snapshot.
 export type Latest = {
   seq: number;
   epoch: number;
@@ -27,16 +40,40 @@ export type Latest = {
   made_at?: number;
 };
 
-// Why a snapshot wasn't used. `quiet` ones aren't faults: the device replays the log without a word.
+/**
+ * The cause that a device did not use a snapshot.
+ *
+ * A `quiet` cause is not a fault. The device replays the log and shows no
+ * message.
+ */
 export class NotUsed extends Error {
   quiet: boolean;
+  /**
+   * Make the error.
+   *
+   * @param message - The cause, in words.
+   * @param quiet - True if the cause is not a fault.
+   */
   constructor(message: string, quiet = false) {
     super(message);
     this.quiet = quiet;
   }
 }
 
-// The 24-byte header, then the file in 64 KiB pieces, the last tagged final; the first piece's associated data names it.
+/**
+ * Seal the file of a snapshot.
+ *
+ * The result is the 24-byte header, then the file in 64 KiB pieces. The last
+ * piece has the final tag. The associated data of the first piece names the
+ * snapshot.
+ *
+ * @param file - The file.
+ * @param key - The workspace key.
+ * @param wsId - The ID of the workspace.
+ * @param seq - The seq of the snapshot.
+ * @param epoch - The epoch of the key.
+ * @returns The sealed file.
+ */
 export function seal(
   file: Bytes,
   key: Bytes,
@@ -63,6 +100,18 @@ export function seal(
   return wire.concat(...out);
 }
 
+/**
+ * Open a sealed snapshot.
+ *
+ * @param sealed - The sealed file.
+ * @param key - The workspace key.
+ * @param wsId - The ID of the workspace.
+ * @param seq - The seq of the snapshot.
+ * @param epoch - The epoch of the key.
+ * @returns The file.
+ * @throws NotUsed if the file is too short, if a piece changed, or if the file
+ *   continues after its end.
+ */
 export function open(
   sealed: Bytes,
   key: Bytes,
@@ -96,6 +145,16 @@ export function open(
   return wire.concat(...out);
 }
 
+/**
+ * Sign a sealed snapshot.
+ *
+ * @param sealed - The sealed file.
+ * @param signSk - The private signing key of the device.
+ * @param wsId - The ID of the workspace.
+ * @param seq - The seq of the snapshot.
+ * @param epoch - The epoch of the key.
+ * @returns The signature.
+ */
 export const signature = (
   sealed: Bytes,
   signSk: Bytes,
@@ -108,7 +167,18 @@ export const signature = (
     signSk
   );
 
-// The control entries alone, checked as applying the log checks them; the state as it stood at `seq`, and now.
+/**
+ * Apply only the control entries, with the same checks as when the device
+ * applies the log.
+ *
+ * @param entries - The control entries, in the order of their seq.
+ * @param wsId - The ID of the workspace.
+ * @param createHash - The hash of the entry that made the workspace, or null.
+ * @param seq - The seq of the snapshot.
+ * @returns The state as it was at `seq`, and the state now.
+ * @throws NotUsed if a control entry is not valid, or if the entries are for a
+ *   different workspace. Other errors from the rules also go to the caller.
+ */
 export function controlStates(
   entries: Array<{seq: number; body: Bytes; signature: Bytes}>,
   wsId: Bytes,
@@ -138,7 +208,18 @@ export function controlStates(
 
 export type Maker = {signPk: Bytes; userId: string; name: string};
 
-// Before downloading: whose device made it, and that it was current and could write at its seq (5a).
+/**
+ * Check the device that made a snapshot, before the download (5a).
+ *
+ * The device must be current at the seq of the snapshot, and its member must
+ * have write access then.
+ *
+ * @param latest - What the server tells about the snapshot.
+ * @param at - The state at the seq of the snapshot.
+ * @param now - The state now.
+ * @returns The public signing key, the user ID and the name of the device.
+ * @throws NotUsed if the device, the member or the key is not correct.
+ */
 export function checkMaker(
   latest: Latest,
   at: rules.State,
@@ -157,7 +238,17 @@ export function checkMaker(
   return {signPk: cert.signPk, userId: cert.userId, name: cert.name};
 }
 
-// After downloading: the signature over the file as it came, not the server's word for its hash.
+/**
+ * Check the signature of a snapshot, after the download.
+ *
+ * The check uses the file as it came, not the hash that the server gives.
+ *
+ * @param sealed - The sealed file.
+ * @param latest - What the server tells about the snapshot.
+ * @param wsId - The ID of the workspace.
+ * @param signPk - The public signing key of the device that made it.
+ * @throws NotUsed if the hash or the signature does not agree.
+ */
 export function checkSigned(
   sealed: Bytes,
   latest: Latest,
@@ -177,8 +268,20 @@ export function checkSigned(
     throw new NotUsed("its signature doesn't match");
 }
 
-// The opened file (one from a newer app isn't read): at its seq, with the very control entries the log has up to there and
-// keys that match the commitments they sign.
+/**
+ * Check the opened file of a snapshot.
+ *
+ * The app does not read a file from a newer version of the app. The file must
+ * be at its seq. It must have the same control entries that the log has until
+ * that seq. Its keys must agree with the commitments that those entries sign.
+ *
+ * @param read - What the device read from the file.
+ * @param seq - The seq of the snapshot.
+ * @param control - The control entries of the log.
+ * @param wsId - The ID of the workspace.
+ * @param now - The state now.
+ * @throws NotUsed if the file is damaged or does not agree with the log.
+ */
 export function checkFile(
   read: {
     appliedSeq: number;

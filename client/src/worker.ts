@@ -1,12 +1,14 @@
-// The database worker, one per tab. One tab leads (a Web Lock decides): its worker holds the local databases and
-// talks to the server, live updates included. Other tabs' workers pass their page's calls to it over a
-// BroadcastChannel. When the leading tab closes, the lock passes to another tab, which takes over.
+// The database worker, one for each tab. One tab leads (a Web Lock decides).
+// The worker of that tab holds the local databases and talks to the server,
+// with live updates. The workers of other tabs send the calls of their page to
+// it over a BroadcastChannel. When the leading tab closes, the lock goes to a
+// different tab, which then leads.
 
 import type {Engine, EngineEvent} from './engine.ts';
 import * as readers from './check.ts';
 import {workerScope} from './workerscope.ts';
 
-// What pages may call. Everything else on the engine stays inside the worker.
+// What pages can call. All other methods of the engine stay in the worker.
 const CALLS = new Set([
   'status',
   'setup',
@@ -183,7 +185,8 @@ const CALLS = new Set([
   'dismissSnapshotNotice',
 ]);
 
-// Calls safe to run twice. Any other call, sent to a leader that closed before answering, may have run already.
+// The calls that are safe to run two times. Some calls go to a leader that
+// closes before it answers. Any other call of that type possibly ran already.
 const SAFE_AGAIN = new Set([
   'status',
   'whoami',
@@ -254,16 +257,28 @@ type Reply = {
 const tab = crypto.randomUUID();
 const channel = new BroadcastChannel('ironbank');
 let engine: Engine | null = null;
-let leader: string | null = null; // another tab's id, while it leads
+let leader: string | null = null; // the ID of a different tab, while it leads
 let visible = false;
-const unsent: Call[] = []; // this page's calls, before any leader is known
-const sent = new Map<string, Call>(); // this page's calls, sent to the leader and not yet answered
+const unsent: Call[] = []; // the calls of this page, before a leader is known
+// The calls of this page that went to the leader and have no answer yet.
+const sent = new Map<string, Call>();
 
 const page = workerScope();
+/**
+ * Send a message to the page of this tab.
+ *
+ * @param m - The message.
+ * @returns Nothing (the result of postMessage).
+ */
 const toPage = (m: unknown) => page.postMessage(m, []);
 
-// After a change of leader: calls never sent go out now; sent ones that weren't answered go again only if that's
-// safe. Anything else (an invite, a rotation) is reported, not run twice.
+/**
+ * Send the calls again after a change of leader.
+ *
+ * The calls that never went out go now. The calls that went out and have no
+ * answer go again only if that is safe. The worker reports all other calls (an
+ * invite, a rotation) to the page, and does not run them two times.
+ */
 function resendUnanswered(): void {
   const lost = [...sent.values()];
   sent.clear();
@@ -282,6 +297,13 @@ function resendUnanswered(): void {
   }
 }
 
+/**
+ * Run a call on the engine of this tab.
+ *
+ * @param c - The call.
+ * @returns The reply, with the result or the error. The function catches
+ *   the errors, and puts them in the reply.
+ */
 async function answer(c: Call): Promise<Reply> {
   try {
     if (!CALLS.has(c.method) && c.method !== 'visible')
@@ -308,6 +330,13 @@ async function answer(c: Call): Promise<Reply> {
   }
 }
 
+/**
+ * Send a call to the engine: here if this tab leads, or to the leader.
+ *
+ * If there is no leader yet, the call waits.
+ *
+ * @param c - The call.
+ */
 function dispatch(c: Call): void {
   if (engine) void answer(c).then(toPage);
   else if (!leader) unsent.push(c);
@@ -318,22 +347,35 @@ function dispatch(c: Call): void {
   }
 }
 
-// --- live updates, while any tab is visible (one connection per device) -----------------------------------------
+// --- Live updates, while a tab is visible (one connection for each device)
+// ---
 
 const visibleTabs = new Set<string>();
 let live: AbortController | null = null;
 
+/**
+ * Record if a tab is visible, and start or stop the live updates.
+ *
+ * @param fromTab - The ID of the tab.
+ * @param isVisible - True if the tab is visible.
+ */
 function setVisible(fromTab: string, isVisible: boolean): void {
   if (isVisible) visibleTabs.add(fromTab);
   else visibleTabs.delete(fromTab);
   updateLive();
 }
 
-// Live while a tab is visible and the engine is ready (signed in and unlocked).
+/**
+ * Start or stop the live updates.
+ *
+ * The updates are live while a tab is visible and the engine is ready (signed
+ * in and unlocked).
+ */
 function updateLive(): void {
   const wanted = visibleTabs.size > 0 && engine?.status === 'ready';
   if (wanted && !live) {
-    void engine!.catchUp().catch(() => {}); // on open or wake: catch up first
+    // When the app opens or wakes, get the changes that it does not have first.
+    void engine!.catchUp().catch(() => {});
     void keepLive((live = new AbortController()));
   } else if (!wanted && live) {
     live.abort();
@@ -341,6 +383,14 @@ function updateLive(): void {
   }
 }
 
+/**
+ * Keep the live connection open until the controller aborts it.
+ *
+ * After each break, the worker waits before it connects again. The wait starts
+ * at 1 second and doubles each time, to a maximum of 60 seconds.
+ *
+ * @param c - The controller that stops the connection.
+ */
 async function keepLive(c: AbortController): Promise<void> {
   for (let wait = 1000; !c.signal.aborted; wait = Math.min(wait * 2, 60000)) {
     await engine!.live(c.signal).catch(() => {});
@@ -348,10 +398,11 @@ async function keepLive(c: AbortController): Promise<void> {
   }
 }
 
-// --- leading ---------------------------------------------------------------------------------------------------
+// --- The leader ---
 
 void navigator.locks.request('ironbank-leader', async () => {
-  // Loaded only once this tab leads: a tab that follows never starts libsodium or SQLite.
+  // These modules load only when this tab leads. A tab that follows never
+  // starts libsodium or SQLite.
   const [{Api}, {Engine}, {openStorage}] = await Promise.all([
     import('./api.ts'),
     import('./engine.ts'),
@@ -372,7 +423,7 @@ void navigator.locks.request('ironbank-leader', async () => {
   leader = null;
   // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
   channel.postMessage({leader: tab});
-  resendUnanswered(); // this page's calls, now run here
+  resendUnanswered(); // the calls of this page, which now run here
   setVisible(tab, visible);
   return new Promise(() => {}); // lead until the tab closes
 });
@@ -399,7 +450,7 @@ channel.addEventListener('message', async ({data}) => {
 // oxlint-disable-next-line unicorn/require-post-message-target-origin -- a BroadcastChannel has no target origin
 channel.postMessage({hello: tab});
 
-// --- this tab's page ---------------------------------------------------------------------------------------------
+// --- The page of this tab ---
 
 page.addEventListener('message', ({data}: MessageEvent<Call>) => {
   if (data.method === 'visible') {

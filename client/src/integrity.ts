@@ -1,5 +1,14 @@
-// SHA-256 as hex: the service worker checks each file against its version's list, and the page checks a version's
-// service worker against the published releases (README, "Checking the app's updates").
+// The SHA-256 function, with the result as hex. The service worker compares
+// each file with the list of its version. The page compares the service worker
+// of a version with the published releases (README, "Checking the app's
+// updates").
+
+/**
+ * Calculate the SHA-256 hash of some bytes.
+ *
+ * @param data - The bytes.
+ * @returns The hash, as hex.
+ */
 export async function sha256hex(
   data: ArrayBuffer | Uint8Array<ArrayBuffer>
 ): Promise<string> {

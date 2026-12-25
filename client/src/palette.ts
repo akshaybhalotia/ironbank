@@ -1,9 +1,21 @@
+// The search of the command palette (step 6, part 5). This file has no side
+// effects.
+// - Each word that a person types must match the name of the item or the words
+//   of its kind.
+// - Each section has the best items first, cut to its limit (5a).
+// - Each item has the parts of the name that match, for the underline.
 import * as readers from './check.ts';
-// The command palette's finding (step 6, part 5): every word typed must match the item's name or its kind's words;
-// best first in each section, cut to its limit (5a), with the matched spans for the underline. Pure.
 
-// How well text matches what someone typed, as search ranks it: 0 exact, 1 a word starts with it, 2 it's inside, else
-// null. Case doesn't count; accents and vowel signs do.
+/**
+ * Rank how well text matches what a person typed, as a search ranks it.
+ *
+ * Case does not count. Accents and vowel signs count.
+ *
+ * @param query - What the person typed.
+ * @param text - The text.
+ * @returns 0 if they are the same, 1 if a word of the text starts with the
+ *   query, 2 if the text contains it, or null if not.
+ */
 export function matchRank(query: string, text: string): 0 | 1 | 2 | null {
   const q = query.trim().toLowerCase();
   const t = text.toLowerCase();
@@ -33,10 +45,26 @@ export const SECTIONS: Section[] = ['action', 'place', 'view'];
 export const LIMITS: Record<Section, number> = {action: 5, place: 8, view: 5};
 export const RECENT_MAX = 5;
 
+/**
+ * Split a query into its words, in lowercase.
+ *
+ * @param q - The query.
+ * @returns The words.
+ */
 const wordsOf = (q: string): string[] =>
   q.trim().toLowerCase().split(/\s+/u).filter(Boolean);
 
-// Each word's rank against the name, or else the kind's words (one worse); null if any word matches neither.
+/**
+ * Score an item for a query.
+ *
+ * Each word gets its rank against the name. If the name does not match, the
+ * word gets its rank against the words of the kind, plus one. A query that is
+ * the same as the name gets one less.
+ *
+ * @param query - The query.
+ * @param item - The item.
+ * @returns The score (lower is better), or null if a word matches neither.
+ */
 export function score(query: string, item: Item): number | null {
   const words = wordsOf(query);
   if (!words.length) return null;
@@ -50,7 +78,15 @@ export function score(query: string, item: Item): number | null {
   return total + (matchRank(query, item.label) === 0 ? -1 : 0);
 }
 
-// Where each word first appears in the name, joined where they touch.
+/**
+ * Find where each word first occurs in the name.
+ *
+ * The code joins the parts that touch or overlap.
+ *
+ * @param query - The query.
+ * @param label - The name.
+ * @returns The start and the end of each part, in order.
+ */
 export function marks(query: string, label: string): Array<[number, number]> {
   const low = label.toLowerCase();
   const out: Array<[number, number]> = [];
@@ -71,7 +107,16 @@ export function marks(query: string, label: string): Array<[number, number]> {
   return joined;
 }
 
-// The sections for a query, each best first; `open` lists the sections shown in full ("and 12 more").
+/**
+ * Find the items for a query, in sections. Each section has the best items
+ * first.
+ *
+ * @param items - All the items.
+ * @param query - The query.
+ * @param open - The sections that show all their items ("and 12 more").
+ * @returns The sections that have items, with the number of items that each
+ *   section does not show.
+ */
 export function find<T extends Item>(
   items: T[],
   query: string,
@@ -98,7 +143,17 @@ export function find<T extends Item>(
   }).filter(p => p.found.length);
 }
 
-// Before typing: recent choices still there, newest first, then the common ones not among them (4a).
+/**
+ * List the items to show before a person types (4a).
+ *
+ * First come the recent choices that are still available, with the newest
+ * first. Then come the common items that are not in that list.
+ *
+ * @param items - All the items.
+ * @param recent - The IDs of the recent choices, with the newest first.
+ * @param common - The IDs of the common items.
+ * @returns The items.
+ */
 export function before<T extends Item>(
   items: T[],
   recent: string[],
@@ -116,6 +171,14 @@ export function before<T extends Item>(
   return out;
 }
 
-// A choice goes to the front; only IDs are kept (4a).
+/**
+ * Put a choice at the front of the recent choices (4a).
+ *
+ * The list keeps only IDs.
+ *
+ * @param recent - The IDs of the recent choices.
+ * @param id - The ID of the choice.
+ * @returns The new list.
+ */
 export const remember = (recent: string[], id: string): string[] =>
   [id, ...recent.filter(x => x !== id)].slice(0, RECENT_MAX * 4);

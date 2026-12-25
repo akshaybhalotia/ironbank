@@ -1,9 +1,10 @@
-// The page's side of the engine: calls go to this tab's database worker (worker.ts), which answers them or passes
-// them to the leading tab. The screens use `ironbank`.
+// The side of the engine that is in the page. Calls go to the database worker
+// of this tab (worker.ts). The worker answers them, or sends them to the
+// leading tab. The screens use `ironbank`.
 
 import type {Engine, EngineEvent, Status} from './engine.ts';
 
-/** The engine's public methods, by name: what a page may call. */
+/** The public methods of the engine, by name: what a page can call. */
 type Methods = {
   [
     K in keyof Engine as Engine[K] extends (...args: never[]) => unknown
@@ -12,7 +13,10 @@ type Methods = {
   ]: Engine[K];
 };
 
-/** Each call's arguments and answer: an engine method's, or the worker's own. */
+/**
+ * The arguments and the answer of each call: of a method of the engine, or of
+ * the worker itself.
+ */
 type Calls = {
   [K in keyof Methods]: Methods[K] extends (...args: infer A) => infer R
     ? {args: A; result: Awaited<R>}
@@ -22,10 +26,10 @@ type Calls = {
   visible: {args: [visible: boolean]; result: void};
 };
 
-/** What a call answers, once it settles: for example `Result<'accounts'>`. */
+/** What a call answers when it settles, for example `Result<'accounts'>`. */
 export type Result<K extends keyof Calls> = Calls[K]['result'];
 
-/** A message from the worker: a call's answer, an engine event, or both. */
+/** A message from the worker: the answer to a call, an event, or both. */
 type WorkerMessage = {
   id?: string;
   result?: unknown;
@@ -33,7 +37,10 @@ type WorkerMessage = {
   event?: EngineEvent;
 };
 
-/** A call that waits for its answer, which the worker gives in the call's own result type. */
+/**
+ * A call that waits for its answer. The worker gives the answer in the result
+ * type of the call.
+ */
 type Waiting = {
   resolve(v: unknown): void;
   reject(e: Error): void;
@@ -43,14 +50,26 @@ let worker = start();
 const waiting = new Map<string, Waiting>();
 const listeners = new Set<(e: EngineEvent) => void>();
 
+/** An error from the engine, with its error code if it has one. */
 export class EngineError extends Error {
   code?: string;
+  /**
+   * Make the error.
+   *
+   * @param message - The error message.
+   * @param code - The error code, if there is one.
+   */
   constructor(message: string, code?: string) {
     super(message);
     this.code = code;
   }
 }
 
+/**
+ * Start the database worker of this tab and listen to its messages.
+ *
+ * @returns The worker.
+ */
 function start(): Worker {
   const w = new Worker('/assets/worker.js', {type: 'module'});
   w.addEventListener('message', ({data}: MessageEvent<WorkerMessage>) => {
@@ -66,7 +85,16 @@ function start(): Worker {
   return w;
 }
 
+/** The engine, as the screens use it. */
 export const ironbank = {
+  /**
+   * Call a method of the engine in the worker.
+   *
+   * @param method - The name of the method.
+   * @param args - The arguments.
+   * @returns The answer of the method. The promise rejects with an EngineError
+   *   if the call does not succeed.
+   */
   call: <K extends keyof Calls>(
     method: K,
     ...args: Calls[K]['args']
@@ -77,20 +105,32 @@ export const ironbank = {
       worker.postMessage({id, method, args}, []);
     });
   },
+  /**
+   * Listen to the events of the engine.
+   *
+   * @param listener - The function that gets each event.
+   * @returns A function that stops the listener.
+   */
   on(listener: (e: EngineEvent) => void): () => void {
     listeners.add(listener);
     return () => listeners.delete(listener);
   },
 };
 
-// Live updates run while the app is visible.
+/**
+ * Tell the worker if the page is visible.
+ *
+ * Live updates run while the app is visible.
+ */
 const report = () =>
   void ironbank.call('visible', document.visibilityState === 'visible');
 document.addEventListener('visibilitychange', report);
 report();
 
-// Safari keeps a page you leave in its back-forward cache, frozen, with its worker: a frozen worker that leads would
-// keep every new page waiting at the logo. So a cached page's worker stops, and a new one starts if it comes back.
+// When you go away from a page, Safari keeps it frozen in its back-forward
+// cache, with its worker. If a frozen worker leads, each new page waits at the
+// logo. Thus the worker of a page in the cache stops. If the page comes back, a
+// new worker starts.
 addEventListener('pagehide', e => {
   if (!e.persisted) return;
   worker.terminate();

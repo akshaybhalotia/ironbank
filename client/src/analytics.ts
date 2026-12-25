@@ -1,16 +1,26 @@
-// Analytics (step 6, part 1): ranges of budget months and the sums the views show, from the months the engine works out.
+// Analytics (step 6, part 1): the ranges of budget months, and the sums that
+// the views show. The sums come from the months that the engine calculates.
 import {addMonths, monthIndex} from './months.ts';
 import * as readers from './check.ts';
 
-// A range: a preset, or "YYYY-MM..YYYY-MM" picked (round 2: 2b, 7a). Presets move on with time.
+// A range is a preset, or a "YYYY-MM..YYYY-MM" that a person selects (round 2:
+// 2b, 7a). The presets move with time.
 export const PRESETS: Array<[key: string, label: string]> = [
   ['12', 'Last 12 months'],
   ['year', 'This year'],
   ['lastyear', 'Last year'],
   ['6', 'Last 6 months'],
 ];
-export const RANGE_MAX = 120; // months a picked range may cover
+export const RANGE_MAX = 120; // the months that a selected range can cover
 
+/**
+ * Find the first and the last month of a range.
+ *
+ * @param range - The key of a preset, or "YYYY-MM..YYYY-MM". If it is not
+ *   valid, the range is the last 12 months.
+ * @param now - The month now, as "YYYY-MM".
+ * @returns The key, the first month and the last month.
+ */
 export function resolveRange(
   range: string | null | undefined,
   now: string
@@ -30,14 +40,24 @@ export function resolveRange(
   return {key: '12', from: addMonths(now, -11), to: now};
 }
 
+/**
+ * List the months from one month to a different month, both included.
+ *
+ * @param from - The first month, as "YYYY-MM".
+ * @param to - The last month, as "YYYY-MM".
+ * @returns The months, with the oldest first.
+ */
 export function monthsIn(from: string, to: string): string[] {
   const out: string[] = [];
   for (let m = from; m <= to; m = addMonths(m, 1)) out.push(m);
   return out;
 }
 
-// What a head's month counts here: got is what the month gave and moves (1a, PR 1), never what was carried (3a, round
-// 2); spent is spends less refunds (2a), and for your share of Home, what you handed over (3a).
+// What the month of a budget head counts here:
+// - got is what the month gave, and the moves (1a, PR 1). It is never what the
+//   head carried (3a, round 2).
+// - spent is the spends minus the refunds (2a). For your share of Home, it is
+//   what you gave (3a).
 export interface Cell {
   given: number;
   got: number;
@@ -52,13 +72,21 @@ export interface MainCell {
   got: number | null;
   spent: number;
   missing: number;
-} // got null: the head has no main-currency amount
+} // got is null if the head has no amount in the main currency
 
 export const MONTHLY = ['monthly', 'home'];
+/**
+ * Tell if a kind of budget head counts as monthly.
+ *
+ * @param kind - The kind.
+ * @returns True for monthly heads and for Home.
+ */
 export const isMonthly = (kind: string): boolean => MONTHLY.includes(kind);
 
-// Each month's totals for the heads given, in one currency or the main one: spent and got over all, and over or under
-// for monthly heads only (4a). Missing: entries (and heads) left out of a main-currency sum (7a).
+// The totals of each month for the given heads, in one currency or in the main
+// currency. spent and got are for all heads. Over or under is for monthly heads
+// only (4a). missing counts the entries (and heads) that a sum in the main
+// currency does not include (7a).
 export interface Row {
   kind: string;
   cells: Array<Cell | null>;
@@ -73,6 +101,14 @@ export interface Totals {
   missing: number;
 }
 
+/**
+ * Calculate the totals of each month for the given heads.
+ *
+ * @param rows - The rows of the heads.
+ * @param months - The number of months.
+ * @param inMain - True for the totals in the main currency.
+ * @returns The totals, one for each month.
+ */
 export function totals(rows: Row[], months: number, inMain: boolean): Totals[] {
   const out: Totals[] = Array.from({length: months}, () => ({
     got: 0,
@@ -111,8 +147,14 @@ export function totals(rows: Row[], months: number, inMain: boolean): Totals[] {
   return out;
 }
 
-// A long-term head over the range (4a, PR 1): what it got, spent and holds at the end, and how far behind its plan it
-// fell in months it was paused or waited on a target's answer.
+/**
+ * Calculate the values of a long-term budget head over the range (4a, PR 1).
+ *
+ * @param cells - The months of the head in the range.
+ * @returns What the head got, what it spent, and what it holds at the end. Also
+ *   how far behind its plan it went in months when it was paused, or when it
+ *   waited for the answer of a target.
+ */
 export function longTerm(cells: Array<Cell | null>): {
   got: number;
   spent: number;
@@ -139,14 +181,21 @@ export function longTerm(cells: Array<Cell | null>): {
   return {got, spent, left, behind, waiting};
 }
 
-// The calendar years a range's months fall in, for over and under by year.
+/**
+ * List the calendar years of the months of a range, for over and under by year.
+ *
+ * @param months - The months, as "YYYY-MM".
+ * @returns The years, in the order of the months.
+ */
 export const yearsOf = (months: string[]): string[] => [
   ...new Set(months.map(m => m.slice(0, 4))),
 ];
 
-// --- step 6, part 2: tags and pivots ---------------------------------------------------------------------------------
+// --- Step 6, part 2: tags and pivots ---
 
-// A pivot's rows, columns and figure (6a; round 2 4a; 13a): who recorded an entry, or whose account it came out of.
+// The rows, the columns and the figure of a pivot (6a, round 2 4a, 13a). A row
+// can be the person who recorded an entry, or the owner of the account that the
+// money came out of.
 export const ROWS: Array<[key: string, label: string]> = [
   ['group', 'Group'],
   ['head', 'Budget head'],
@@ -170,11 +219,26 @@ export const FIGURES: Array<[key: string, label: string]> = [
   ['in', 'Came in'],
   ['moved', 'Moved'],
 ];
-export const BUDGET_FIGURES = ['got', 'left', 'over']; // a head's, so blank for other rows (7b)
+// These figures are for a budget head. Thus they are blank for other rows (7b).
+export const BUDGET_FIGURES = ['got', 'left', 'over'];
+/**
+ * Get a key from a list of choices.
+ *
+ * @param list - The choices, as key and label.
+ * @param key - The key to find.
+ * @returns The key if the list has it, or the first key of the list.
+ * @throws Malformed if the list has the key but it is not a string.
+ */
 export const pick = (list: Array<[string, string]>, key: unknown): string =>
   list.some(([k]) => k === key) ? readers.str(key) : list[0][0];
 
-// The column a budget month falls in.
+/**
+ * Find the column of a budget month.
+ *
+ * @param month - The month, as "YYYY-MM".
+ * @param cols - The kind of column: month, quarter, year or none.
+ * @returns The key of the column.
+ */
 export const colOf = (month: string, cols: string): string =>
   cols === 'month'
     ? month
@@ -184,8 +248,10 @@ export const colOf = (month: string, cols: string): string =>
         ? month.slice(0, 4)
         : 'all';
 
-// One thing a pivot counts: under each of its rows (an entry with two tags, both), in one column and currency. src and
-// month: for "left", what a head holds at the end of each column (the latest month's), summed over heads.
+// One item that a pivot counts. It counts under each of its rows (for an entry
+// with two tags, under the two tags), in one column and currency. src and month
+// are for "left". For "left", the pivot adds what each head holds at the end of
+// each column (in the latest month).
 export interface Fact {
   rows: string[];
   col: string;
@@ -205,28 +271,52 @@ export interface PivotTable {
   foot: {cells: Array<number | null>; total: number | null};
 }
 
-// Facts into a table per currency. Each fact counts once in each of its rows, once in its column's foot, and once in the
-// totals, however many rows it's under (6a: two tags, the total once).
+/**
+ * Put facts into a table for each currency.
+ *
+ * Each fact counts one time in each of its rows. It counts one time in the foot
+ * of its column, and one time in the totals, for all its rows together. (6a: an
+ * entry with two tags counts one time in the total.)
+ *
+ * @param facts - The facts.
+ * @param cols - The keys of the columns, in order.
+ * @param last - True for "left": add only the latest month of each head.
+ * @returns The tables.
+ */
 export function pivotTables(
   facts: Fact[],
   cols: string[],
   last = false
 ): PivotTable[] {
   const at = new Map(cols.map((c, i) => [c, i]));
-  const by = new Map<string, Fact[]>(); // grouped once, by currency, row and column: no rescans (review C.4.11)
+  // Put the facts into groups only one time, by currency, row and column. Thus
+  // there is no second scan (review C.4.11).
+  const by = new Map<string, Fact[]>();
   for (const x of facts)
     if (at.has(x.col))
       (by.get(x.currency) ?? by.set(x.currency, []).get(x.currency)!).push(x);
+  /**
+   * Put facts into groups by column.
+   *
+   * @param xs - The facts.
+   * @returns The facts of each column.
+   */
   const byCol = (xs: Fact[]) => {
     const m = new Map<string, Fact[]>();
     for (const x of xs) (m.get(x.col) ?? m.set(x.col, []).get(x.col)!).push(x);
     return m;
   };
   return [...by].map(([currency, list]) => {
+    /**
+     * Add the facts together.
+     *
+     * @param xs - The facts.
+     * @returns The sum, or null if there are no facts.
+     */
     const sum = (xs: Fact[]): number | null => {
       if (!xs.length) return null;
       if (!last) return xs.reduce((t, x) => t + x.n, 0);
-      const latest = new Map<string, Fact>(); // each head's latest month
+      const latest = new Map<string, Fact>(); // the latest month of each head
       for (const x of xs)
         if (!latest.has(x.src!) || latest.get(x.src!)!.month! < x.month!)
           latest.set(x.src!, x);
