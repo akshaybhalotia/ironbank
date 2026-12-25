@@ -1,5 +1,5 @@
-# Editors that don't read the formatters' own configs (server/pyproject.toml,
-# client/.oxfmtrc.json) still keep these.
+# Editors that do not read the configs of the formatters (server/pyproject.toml,
+# client/.oxfmtrc.json) also obey these settings.
 root = true
 
 [*]
