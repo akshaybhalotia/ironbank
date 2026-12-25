@@ -313,9 +313,9 @@ def main(argv: list[str] | None = None) -> int:
         for rule in ("semicolon", "contraction", "british-spelling")
     }
     print(
-        f"Text: {len(paths)} files; {len(problems)} problems "
+        f"Text: {len(paths)} files, {len(problems)} problems "
         f"({count['semicolon']} semicolons, {count['contraction']} contractions, "
-        f"{count['british-spelling']} British spellings); "
+        f"{count['british-spelling']} British spellings), "
         f"{len(long)} sentences with more than {LONG} words."
     )
     return 1 if args.strict and problems else 0
