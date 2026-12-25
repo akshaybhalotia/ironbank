@@ -188,8 +188,8 @@ class ReportTests(TestCase):
                 [
                     "a.md:1:1: contraction: Don't",
                     "a.md:1:6: semicolon: ;",
-                    "Text: 2 files; 2 problems (1 semicolons, 1 contractions, "
-                    "0 British spellings); 2 sentences with more than 25 words.",
+                    "Text: 2 files, 2 problems (1 semicolons, 1 contractions, "
+                    "0 British spellings), 2 sentences with more than 25 words.",
                 ],
             )
 
