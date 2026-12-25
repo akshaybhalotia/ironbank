@@ -22,7 +22,7 @@ IRONBANK_URL = os.environ.get("IRONBANK_URL", "http://localhost:3000").rstrip("/
 _url = urlsplit(IRONBANK_URL)
 if _url.scheme not in ("http", "https") or not _url.hostname:
     raise ImproperlyConfigured(
-        f"IRONBANK_URL must be an http(s) address, got {IRONBANK_URL!r}."
+        f"IRONBANK_URL must be an http or https URL, not {IRONBANK_URL!r}."
     )
 IRONBANK_HOST = _url.hostname
 IRONBANK_ORIGIN = f"{_url.scheme}://{_url.netloc}"
@@ -30,10 +30,10 @@ IS_LOCAL = IRONBANK_HOST in ("localhost", "127.0.0.1", "::1")
 
 if _url.scheme == "http" and not IS_LOCAL:
     raise ImproperlyConfigured(
-        "ironbank needs HTTPS: passkeys, the offline app, push and on-device "
-        "storage only work on HTTPS (or localhost). Put it behind an HTTPS "
-        "reverse proxy and set IRONBANK_URL=https://... "
-        "See the README, 'Serving over HTTPS'."
+        "ironbank must have HTTPS. Passkeys, the offline app, push and the "
+        "storage on the device operate only on HTTPS or localhost. Put "
+        "ironbank behind an HTTPS reverse proxy. Then set "
+        "IRONBANK_URL=https://... See the README, 'Serving over HTTPS'."
     )
 
 # The loopback addresses are also permitted, for the health check of the
