@@ -64,6 +64,7 @@ You run ironbank on a server that you control. The devices of its members encryp
 - [`design.md`](./design.md): how the app looks and feels. It also tells where the design system is: tokens, components, assets, the gallery and the mock-ups.
 - [`todo.md`](./todo.md): the work that we keep for a subsequent time, by our decision.
 - [`build.md`](./build.md): the decisions and the changes that we made during the build.
+- [`docs/manual/`](./docs/manual/README.md): the developer manual. It gives the procedures to build, test, keep, extend and examine ironbank.
 
 ### Built With
 
@@ -294,7 +295,7 @@ The sequence of the build:
 
 Contributions make the open source community a very good place to learn, to inspire and to create. We **thank you very much** for all the contributions that you make.
 
-Follow [CONTRIBUTING.md](./CONTRIBUTING.md), the [testing guide](./TESTING.md) and the [release guide](./RELEASING.md). Also follow the [style guide](./STYLE.md) for comments, copy and docs, and the [code of conduct](./CODE_OF_CONDUCT.md). Report security problems privately, as [SECURITY.md](./SECURITY.md) tells.
+Follow [CONTRIBUTING.md](./CONTRIBUTING.md), the [testing guide](./TESTING.md) and the [release guide](./RELEASING.md). The [developer manual](./docs/manual/README.md) gives the procedure for each task. Also follow the [style guide](./STYLE.md) for comments, copy and docs, and the [code of conduct](./CODE_OF_CONDUCT.md). Report security problems privately, as [SECURITY.md](./SECURITY.md) tells.
 
 ## Support
 
