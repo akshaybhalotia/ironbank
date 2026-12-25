@@ -58,7 +58,7 @@ details ([Run project locally](./README.md#run-project-locally)).
 | `bin/npm test` | The unit tests of the app (the engine tests skip, because there is no server) |
 | `bin/e2e` | A real server, then the engine tests, the first sync on a slow CPU, and the browser tests |
 | `bin/lint` | Lint, types, security rules, dependency audits and the deployment checks of Django |
-| `bin/docs` | The check of the doc comments, in the form that [STYLE.md](./STYLE.md) gives |
+| `bin/docs` | The check of the doc comments, in the form that [STYLE.md](./STYLE.md) gives, and the check of the text of the docs |
 | `bin/device` | The tests on a real iPhone, through USB, from a Mac |
 | `bin/run <command>` | A command in the build image of the server, for example `bin/run python3 manage.py test` |
 | `bin/npm <args>` | npm, npx or node for the app, in Docker's hardened Node image |
@@ -73,8 +73,9 @@ The workflow `.github/workflows/ci.yml` runs on each pull request and on each pu
 - **tests:** `bin/test`, then `bin/npm ci` and `bin/npm test`.
 - **e2e:** `bin/e2e`. If a browser test fails, CI keeps its trace and its page snapshot for 7 days, as `e2e-results`.
 - **lint:** `bin/lint`.
-- **docs:** `bin/docs --strict --list`. A function without a full doc comment stops the build. The summary of the run
-  shows the totals.
+- **docs:** `bin/docs --strict --list`. A function without a full doc comment stops the build. A semicolon, a
+  contraction or a British spelling in the docs also stops the build. The summary of the run shows the totals and the
+  number of sentences with more than 25 words. These sentences do not stop the build.
 - **boot:** builds the real runtime image and starts the full stack with `docker compose`. Then it makes sure that the
   server sends a response, that the web container can use Valkey, and that Litestream makes replicas.
 - **reproducible:** builds the image two times and compares the two images (`bin/reproduce`).
@@ -163,15 +164,17 @@ bin/lint
 To run one check, run its line from `bin/lint`. Run the server checks with `TARGET=dev`, for example
 `TARGET=dev bin/run ruff check .`.
 
-### Doc comments
+### Doc comments and the text of the docs
 
 ```sh
-bin/docs            # report the doc comments that are missing or incomplete, and exit 0
-bin/docs --strict   # exit 1 if a doc comment is missing or incomplete, as CI does
-bin/docs --list     # print each doc comment that the check finds
+bin/docs            # report the doc comments that are missing or incomplete, and the problems in the text, and exit 0
+bin/docs --strict   # exit 1 if a doc comment is missing or incomplete, or if the text has a problem, as CI does
+bin/docs --list     # print each doc comment that the check finds, and each sentence with more than 25 words
 ```
 
-[STYLE.md](./STYLE.md) gives the form of a doc comment ("The check: bin/docs").
+The text check examines the Markdown files that git tracks. It finds semicolons, contractions and British spellings,
+and it counts the sentences with more than 25 words. [STYLE.md](./STYLE.md) gives the form of a doc comment and the
+rules of the text check ("The checks: bin/docs").
 
 ## Tests on a real iPhone
 

@@ -2,6 +2,7 @@
 
   - **The facts in the docs agree with the app:** some facts in the docs were not correct or not current. Also, some quoted copy was not the same as the copy of the app. Now the docs agree with the code. For example, protocol.md tells that the service worker holds no keys.
   - **The docs are in Simplified Technical English** (STYLE.md): all the docs, except `init_prompt.md`, the notes in `tool_spec/`, the code of conduct and the license texts, now use ASD-STE100 Issue 9. The meaning does not change. STE is now the rule for all the text of the repository: docs, comments, copy, messages, script output, commit messages, pull requests, issues, release notes and wiki pages. AGENTS.md gives the rules to AI coding agents, and a pull request template has a check for STE.
+  - **CI examines the text of the docs:** `bin/docs` now also finds semicolons, contractions and British spellings in the Markdown files, and these stop the build. It also counts the sentences that have more than 25 words, and the summary of the CI run shows this number. The check does not have the STE dictionary (STYLE.md, "The text check").
   - **The messages of the server and the scripts are in Simplified Technical English:** these texts follow STYLE.md:
     - The error messages and the log messages of the server.
     - The output of the management commands and of the scripts in `bin/`.

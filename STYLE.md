@@ -30,7 +30,7 @@ There are some exceptions, which [Where STE does not apply](#where-ste-does-not-
   - [Where STE does not apply](#where-ste-does-not-apply)
   - [Technical nouns and technical verbs](#technical-nouns-and-technical-verbs)
 - [Product copy](#product-copy)
-- [The check: bin/docs](#the-check-bindocs)
+- [The checks: bin/docs](#the-checks-bindocs)
 
 ## Code style
 
@@ -218,7 +218,7 @@ One word has two meanings that are almost the same. An **entry** is a record in 
 - **Server:** user, username, secret, push subscription, request, response, session, cookie, CSRF token, header, endpoint, middleware, proxy, database, transaction, query, cache, queue, scheduler, stream, frame, process, environment variable, deployment, replica, URL, IP address, port, web worker.
 - **Keys and signatures:** key, public key, private key, identity key, exchange key, signing key, master key, workspace key, subkey, signature, certificate, challenge, credential, authenticator, relying party, nonce, salt, MAC, ciphertext, envelope, sealed box, commitment, epoch, seq, byte, hex, canonical CBOR, pairing, join request, test vector, sign-in, sign-up, sign-out.
 - **Software (category 19):** app, code, repository, client, screen, module, package, parser, overload, docstring, exit status, set-up, tear-down, browser, framework, event handler, settings, config, body, expression, declaration, license, format, number format, error message, comment, doc comment, function, method, constructor, accessor, class, field, parameter, callback, handler, template, constant, type, annotation, exception, generator, file, folder, path, link, server, job, check, test, test case, test helper, boilerplate, migration, tag, tool, library, service, label, button, tab, menu, error code, PR, CI, pull request, commit message, issue, project, wiki, wiki page, release notes, shell script, management command, log message, script output, Markdown, title.
-- **Documentation (category 15):** text, copy, product copy, friendly copy, doc, docs, guide, style guide, standard, dictionary, rule, word, sentence, paragraph, verb, noun, adjective, article, contraction, multi-word noun, part of speech, phrasal verb, punctuation, colon, semicolon, period, parentheses, empty state, celebration, headline, landing page, heading, table of contents, decision, identifier, summary, list, line, topic.
+- **Documentation (category 15):** text, copy, product copy, friendly copy, doc, docs, guide, style guide, standard, dictionary, rule, word, sentence, paragraph, verb, noun, adjective, article, contraction, multi-word noun, part of speech, phrasal verb, punctuation, colon, semicolon, period, parentheses, empty state, celebration, headline, landing page, heading, table of contents, decision, identifier, summary, list, line, topic, prose, pattern, possessive, British spelling, table, cell, column, anchor, link target, code block, inline code, HTML tag, HTML comment.
 - **Grammar and STE (category 15):** technical noun, technical verb, subject field, infinitive, imperative, tense, simple present tense, simple past tense, simple future tense, past participle, auxiliary verb, active voice, passive voice, descriptive text, instruction, note, warning, meaning, form, spelling, connecting word, quoted text, word count.
 - **Names (category 11):** ironbank, ASD, ASD-STE100, Simplified Technical English, Issue 9, American English, Python, TypeScript, Django, TSDoc, Sphinx, GitHub, README.md, build.md, CHANGELOG.md, STYLE.md, AGENTS.md, CONTRIBUTING.md, TESTING.md.
 - **Technical verbs (computer processes):** sync, export, import, restore, reconcile, sign in, sign out, run, build, parse, generate, commit, push, merge, report, reload, throw, raise, destructure, sign, seal, encrypt, decrypt, encode, decode, append, revoke, rotate, publish, stretch, pay, owe, save, delete, undo, tick, approve, upload, download, refuse, pick (select an item on the screen), edit (change an item that you saved before), skip (do not record one due payment or reminder), share (let other members see an item), join (become a member of a workspace).
@@ -231,17 +231,20 @@ One word has two meanings that are almost the same. An **entry** is a record in 
 - **Keep friendly copy "playful"** ([Where STE does not apply](#where-ste-does-not-apply)).
 - **Use the same name for the same item** in all the text ([Technical nouns and technical verbs](#technical-nouns-and-technical-verbs)).
 
-## The check: bin/docs
+## The checks: bin/docs
 
-`bin/docs` examines the doc comments:
+`bin/docs` examines the doc comments and the text of the docs:
 - `server/tools/check_docs.py` examines the Python code in `server/` and `.github/scripts/`.
 - `client/tools/check_docs.ts` examines the TypeScript code in `client/`.
+- `server/tools/check_text.py` examines the Markdown files that git tracks ([The text check](#the-text-check)).
 
 ```sh
-bin/docs            # the totals for each language
-bin/docs --list     # each function that does not have a full doc comment
-bin/docs --strict   # stop with exit status 1 if there are some
+bin/docs            # the totals, and each problem in the text of the docs
+bin/docs --list     # also each function that does not have a full doc comment, and each long sentence
+bin/docs --strict   # stop with exit status 1 if there is a problem
 ```
+
+### The doc comments
 
 - **The check finds these problems.** A function that must have a doc comment does not have one. Or, the doc comment does not have one of these items:
   - a summary line.
@@ -249,5 +252,23 @@ bin/docs --strict   # stop with exit status 1 if there are some
   - `@returns` or `:returns:`, if the function gives a value.
   - `@throws` or `:raises:`, if the function throws.
 - **The check reads only the code.** A function gives a value if its type tells this. If there is no type, the check looks at the body. A `return` with a value, a `yield`, and an arrow function with an expression as its body give a value.
-- **The check does not examine words or the comments of files and classes.** Persons examine these. A person who has the STE standard can examine the words with it.
+- **The check does not examine words or the comments of files and classes.** Persons examine these. A person who has the STE standard can examine the words with it. The text check finds some general patterns ([The text check](#the-text-check)).
 - **In CI,** the `docs` job uses `--strict`: a function without its doc comment, or a doc comment without its tags, stops the build. The job also shows the totals.
+
+### The text check
+
+The text check does not have the STE dictionary. Thus, it does not examine the words. It finds only some general patterns in the prose of the docs.
+- **These patterns are problems:**
+  - a semicolon, also in a table or a heading.
+  - a contraction, for example "don't" or "it's". A possessive, for example "the app's updates", is not a contraction.
+  - a British spelling, for example "colour", "behaviour", "organise", "centre" or "cancelled". The list is in `check_text.py`. Use the American spelling.
+- **This pattern is only a report:** a sentence with more than 25 words. Each cell of a table is one sentence. For the word count, a colon is the same as a period, and text in parentheses is one word. A person examines each long sentence.
+- **The check does not examine these parts of a file:**
+  - code blocks and inline code.
+  - link targets, URLs and HTML tags.
+  - HTML comments.
+  - quoted text ("…" and “…”). Quoted text can be product copy, and friendly copy can have contractions.
+- **The check does not examine these files:** `init_prompt.md`, `tool_spec/`, `CODE_OF_CONDUCT.md` and the licenses ([Where STE does not apply](#where-ste-does-not-apply)).
+- **The report:** each problem has the file, the line, the column, the rule and the text. With `--list`, the report also gives each long sentence and its number of words. The last line gives the totals.
+- **In CI,** the `docs` job uses `--strict`: a problem stops the build. The summary of the run shows the number of long sentences.
+- **If a heading has a problem,** change the heading. Then change each link to its anchor. The check has no list of exceptions.

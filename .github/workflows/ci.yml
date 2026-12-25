@@ -61,7 +61,9 @@ jobs:
       - run: bin/lint
 
   docs:
-    # Check the doc comments (STYLE.md, "The check: bin/docs"). A doc comment that is missing or not complete stops the build.
+    # Check the doc comments and the text of the docs (STYLE.md, "The checks: bin/docs"). A doc comment that is missing
+    # or not complete stops the build. A semicolon, a contraction or a British spelling in the docs also stops it. Long
+    # sentences are only a report.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -73,7 +75,7 @@ jobs:
       - run: bin/npm ci --no-audit && bin/docs --strict --list | tee docs.txt
       - name: Show the totals in the summary of the run
         if: always()
-        run: grep -E '^(Python|TypeScript):' docs.txt >> "$GITHUB_STEP_SUMMARY"
+        run: grep -E '^(Python|TypeScript|Text):' docs.txt >> "$GITHUB_STEP_SUMMARY"
 
   boot:
     # Build the real runtime image and start all the containers, as a person who hosts ironbank does.
