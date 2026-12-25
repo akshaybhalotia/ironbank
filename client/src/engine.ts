@@ -1,5 +1,7 @@
-// The engine: everything the app does that isn't drawing screens. It runs in the database worker (worker.ts),
-// and in Node for tests. Accounts, unlocking, devices, workspaces, membership and sync (protocol.md).
+// The engine: all the work of the app, but not the screens.
+// It runs in the database worker (worker.ts), and in Node for the tests.
+// It holds accounts, the unlock step, devices, workspaces, membership and sync
+// (protocol.md).
 
 import * as wire from './wire.ts';
 import * as rules from './rules.ts';
@@ -172,7 +174,8 @@ import * as readers from './check.ts';
 const {sodium} = wire;
 type Bytes = Uint8Array;
 
-// A what-if's place, as the screen sends it and the record keeps it (version 22).
+// The place of a what-if, as the screen sends it and the record keeps it
+// (version 22).
 type Place = {
   kind: 'head' | 'group' | 'account';
   id: string;
@@ -180,6 +183,13 @@ type Place = {
   part?: number;
   rest?: boolean;
 };
+/**
+ * Read a place from the fields of a what-if record.
+ *
+ * @param x - The fields of the place.
+ * @returns The place.
+ * @throws Malformed if the fields have no place, or a field has the wrong type.
+ */
 const placeOut = (x: wire.Fields): Place => {
   const kind = (['head', 'group', 'account'] as const).find(k => x[k])!;
   return {
@@ -192,6 +202,13 @@ const placeOut = (x: wire.Fields): Place => {
         : {rest: true}),
   };
 };
+/**
+ * Write a place as the fields of a what-if record.
+ *
+ * @param p - The place.
+ * @returns The fields.
+ * @throws Malformed if the place has no part, no amount and no `rest`.
+ */
 const placeIn = (p: Place): wire.Fields => ({
   [p.kind]: wire.fromHex(p.id),
   ...(p.rest
@@ -200,7 +217,17 @@ const placeIn = (p: Place): wire.Fields => ({
       ? {part: p.part}
       : {amount: readers.num(p.amount, 'amount')}),
 });
-// Each place's amount: as given, a part of the income, or what's left after the others (6a, PR 3), never below zero.
+/**
+ * Calculate the amount of each place.
+ *
+ * An amount is as given, or it is a part of the income.
+ * A `rest` place gets the income that the other places leave (6a, PR 3).
+ * This amount is never less than zero.
+ *
+ * @param income - The income to put in the places.
+ * @param list - The places.
+ * @returns The places, each with its amount as `n`.
+ */
 export function placeAmounts(
   income: number,
   list: Place[]
@@ -217,19 +244,41 @@ export function placeAmounts(
   return fixed.map(p => (p.rest ? {...p, n: Math.max(0, rest)} : p));
 }
 
-// A change this device won't write, with the rule's code (shared with the server), so callers switch on the code, not the
-// words (review C.1.1). The worker passes `code` to the page.
+/**
+ * A change that this device does not write, with the code of the rule.
+ *
+ * The server uses the same codes.
+ * Thus, callers make decisions on the code, not on the words (review C.1.1).
+ * The worker sends `code` to the page.
+ */
 export class Refused extends Error {
   readonly code: string;
+  /**
+   * Make the error.
+   *
+   * @param message - The words of the error.
+   * @param code - The code of the rule.
+   */
   constructor(message: string, code: string) {
     super(message);
     this.code = code;
   }
 }
 
-const KDF = {opslimit: 3, memlimit: 64 * 1024 * 1024}; // protocol.md: Argon2id, 64 MiB and 3 passes
-const KDF_MAX = {opslimit: 10, memlimit: 1024 * 1024 * 1024}; // more would hang the device
-// Not used, cancelled or past the 7 more days a request made before expiry stays valid.
+// Argon2id with 64 MiB and 3 passes (protocol.md).
+const KDF = {opslimit: 3, memlimit: 64 * 1024 * 1024};
+// More than this can make the device stop.
+const KDF_MAX = {opslimit: 10, memlimit: 1024 * 1024 * 1024};
+/**
+ * Find if an invite is open.
+ *
+ * An open invite is not used and not canceled.
+ * Also, it is not past its expiry plus 7 days.
+ * A request from before the expiry stays valid for these 7 days.
+ *
+ * @param i - The invite.
+ * @returns True if the invite is open.
+ */
 const inviteOpen = (i: rules.Invite) =>
   !i.used && Date.now() <= i.expires + INVITE_DAYS * 86400000;
 const REAUTH_MS = 5 * 60 * 1000;
@@ -260,7 +309,7 @@ type AccountRow = {user_id: Bytes; username: string} & DeviceRow & AccountKeys;
 const maybeBytes = readers.nullable(readers.bytes);
 
 /**
- * Read the device's account row.
+ * Read the account row of the device.
  *
  * @param r - The row, as SQLite gives it.
  * @returns The account.
@@ -285,7 +334,7 @@ function readAccount(r: Record<string, unknown>): AccountRow {
   };
 }
 
-// What the sign-in screen needs to know (the server's setup).
+// The setup of the server, which the sign-in screen must know.
 export type Setup = {
   first_account: boolean;
   signups_open: boolean;
@@ -322,7 +371,9 @@ function readPasskey(v: unknown, what = 'passkey'): Passkey {
   };
 }
 
-// A device signed in to this account: as the server lists it, still being revoked here, or only in a log.
+// A device of this account.
+// The server lists it, or this device did not complete its revoke yet,
+// or it is only in a log.
 export type Device = {
   id: string;
   name: string;
@@ -357,13 +408,14 @@ function readDevice(v: unknown, what = 'device'): Device {
   };
 }
 
-// An entry for the page: its fields (ids as hex), who made it and when, and the names its ids point to.
+// An entry for the page: its fields (ids as hex), the person who made it,
+// the time, and the names that its ids refer to.
 /**
- * A budget head as the stickers read it.
+ * Make a budget head in the form that the stickers read.
  *
  * @param h - The head, as the Budget shows it.
  * @returns Its kind, currency, refill, target and months.
- * @throws Malformed if its target isn't a number.
+ * @throws Malformed if its target is not a number.
  */
 function stickerHead(h: {
   kind: string;
@@ -383,10 +435,12 @@ function stickerHead(h: {
 }
 
 /**
- * Read what the server says of the latest snapshot.
+ * Read what the server tells about the latest snapshot.
  *
- * @param v - The server's `snapshot`.
- * @returns The snapshot; null if there's none, or its seq, epoch, size, hash or signature isn't what it should be.
+ * @param v - The `snapshot` of the server.
+ * @returns The snapshot.
+ *   Or null if there is no snapshot, or if its seq, epoch, size, hash or
+ *   signature is not valid.
  */
 function readLatest(v: unknown): snap.Latest | null {
   if (!readers.isRec(v)) return null;
@@ -404,7 +458,8 @@ function readLatest(v: unknown): snap.Latest | null {
   return {
     seq,
     epoch,
-    device_id: typeof v.device_id === 'string' ? v.device_id : '', // a garbled one names no device
+    // A damaged value does not name a device.
+    device_id: typeof v.device_id === 'string' ? v.device_id : '',
     size,
     hash,
     signature,
@@ -420,7 +475,7 @@ interface Snippet {
   by: string;
 }
 
-/** A saved SQL view's variable: its name, its type and what it starts as. */
+/** A variable of a saved SQL view: its name, its type and its first value. */
 interface ViewVar {
   name: string;
   type: string;
@@ -433,7 +488,7 @@ interface ViewVar {
  * @param v - The stored value.
  * @param what - What it is, for the error.
  * @returns The variable.
- * @throws Malformed if it isn't a map of strings.
+ * @throws Malformed if it is not a map of strings.
  */
 function readViewVar(v: unknown, what = 'var'): ViewVar {
   const r = readers.rec(v, what);
@@ -445,7 +500,10 @@ function readViewVar(v: unknown, what = 'var'): ViewVar {
   };
 }
 
-/** A row of the Log: a change, a member's, a shared account's, or a head going over. */
+/**
+ * A row of the Log. It is a change, a row for a member or a shared account,
+ * or a row for a budget head that goes over.
+ */
 interface LogRow {
   seq: number;
   at: number;
@@ -475,7 +533,8 @@ type RuleSummary = ReturnType<Engine['ruleSummary']>;
 export type EntryOut = ReturnType<Engine['entryJson']>;
 type Budget = Awaited<ReturnType<Engine['workBudget']>>;
 
-// Where a budget head that stopped went (version 21): closed and still open, or into other heads by their parts.
+// Where a budget head that stopped went (version 21).
+// It closed and it is still open, or it went into other heads by their parts.
 type HeadStop = {
   from: string;
   how: string;
@@ -485,7 +544,8 @@ type HeadStop = {
   started?: boolean;
 };
 
-// Where a long-term head's money sits: set on it as `holding` (longTerm).
+// Where the money of a long-term head is.
+// `longTerm` sets it on the head as `holding`.
 type Holding = HeadHeld & {
   into: string | null;
   intoName: string | null;
@@ -495,7 +555,8 @@ type Holding = HeadHeld & {
   accounts: Array<{id: string; name: string}>;
 };
 
-// Your Home head's household: this month's share, your part, and whether you've left (homeHeadView).
+// The household of your Home head: the share for this month, your part,
+// and if you left (`homeHeadView`).
 type HomeView = {
   share: {
     month: string;
@@ -506,10 +567,13 @@ type HomeView = {
   left: {at: string; removed: boolean} | null;
 };
 
-// What a budget head gets after it's made: a Home head's view, a long-term head's holding.
+// The data that a budget head gets after it is made:
+// the view of a Home head, and the holding of a long-term head.
 type HeadExtra = Partial<HomeView> & {holding?: Holding};
 
-// A change since an account last balanced, for a reconcile: an entry's (edited, deleted or added late) or the opening's.
+// A change since the last time that an account balanced, for a reconcile.
+// It is a change to an entry (edited, deleted or added late),
+// or a change to the opening.
 type ChangeInfo = {
   moved?: number;
   was: number;
@@ -523,7 +587,7 @@ type Changed =
   | (EntryOut & ChangeInfo & {change: 'edited' | 'deleted' | 'added'})
   | (ChangeInfo & {change: 'opening'});
 
-// The ticks a reconcile keeps on this device until it balances (1a).
+// The ticks that a reconcile keeps on this device until it balances (1a).
 export type ReconcileDraft = {date?: string; bank?: string; ticks?: string[]};
 
 /**
@@ -545,7 +609,8 @@ function readDraft(v: unknown): ReconcileDraft {
   };
 }
 
-// What a snapshot note keeps: whose device made it, when, and what was wrong.
+// The data of a snapshot note: whose device made the snapshot, when,
+// and what was wrong.
 type SnapNote = {
   device: string;
   by?: string | null;
@@ -577,7 +642,8 @@ function readSnapNote(v: unknown): SnapNote {
   };
 }
 
-// What a notification keeps, by kind: who and what it's about.
+// The data of a notification, by kind: the person and the item that it is
+// about.
 type NoteData = {
   member?: string;
   role?: string | null;
@@ -593,14 +659,15 @@ type NoteData = {
   madeAt?: number | null;
   differed?: boolean;
   count?: number;
-  // a reminder's (ReminderData)
+  // The fields of a reminder (`ReminderData`).
   kind?: string;
   due?: string;
   when?: string;
   ref?: string;
 };
 
-// A notification for the page: what it keeps, with names and words as this device has them now.
+// A notification for the page: its data, with the names and words that this
+// device has now.
 export type Notification = Omit<NoteData, 'kind'> & {
   id: number;
   kind: string;
@@ -632,7 +699,8 @@ function readNote(v: unknown): NoteData {
   const num = readers.opt(readers.num);
   const bool = readers.opt(readers.bool);
   const strOrNull = readers.opt(readers.nullable(readers.str));
-  // Only the keys that are stored: the data is spread over the row, and may name its own kind.
+  // Return only the keys that are stored.
+  // The data is spread over the row, and it can name its own kind.
   return readers.definedOnly({
     member: str(r.member, 'member'),
     role: strOrNull(r.role, 'role'),
@@ -655,7 +723,8 @@ function readNote(v: unknown): NoteData {
   });
 }
 
-// What a reminder tells about: a card's due date, an export, an EMI or a repeating entry, on a day.
+// The subject of a reminder, on a day: the due date of a card, an export,
+// an EMI or an entry that repeats.
 type ReminderData = {kind: string; due: string; when: string; ref: string};
 
 /**
@@ -685,7 +754,8 @@ function readReminderData(v: unknown): ReminderData {
   return reminderData(readNote(v));
 }
 
-// The account as the server tells it: what a sync reads (its workspaces, households left, devices waiting).
+// The account as the server tells it. A sync reads it: its workspaces,
+// the households that it left, and the devices that wait.
 type ServerMe = {
   identity_pk: string;
   exchange_pk: string;
@@ -707,7 +777,8 @@ type ServerMe = {
  * @param v - The value, if any.
  * @param item - Reads each item.
  * @param what - The field's name, for the error.
- * @returns The items, or undefined if there's no value.
+ * @returns The items, or undefined if there is no value.
+ * @throws Malformed if the value is not a list, or an item is not valid.
  */
 const optList = <T>(
   v: unknown,
@@ -718,7 +789,7 @@ const optList = <T>(
 /**
  * Read the account as the server tells it.
  *
- * @param r - The server's answer.
+ * @param r - The response of the server.
  * @returns The account.
  * @throws Malformed if a field is missing or of the wrong type.
  */
@@ -772,7 +843,7 @@ function readMe(r: Json): ServerMe {
   };
 }
 
-// A new device waiting for approval, as the server lists it.
+// A new device that waits for approval, as the server lists it.
 type Pairing = {
   id: string;
   device_name: string;
@@ -798,11 +869,29 @@ function readPairing(v: unknown, what = 'pairing'): Pairing {
   };
 }
 
+/**
+ * Make a pair of signing keys from a seed.
+ *
+ * @param seed - The seed.
+ * @returns The public key and the private key.
+ */
 const signKeys = (seed: Bytes) => sodium.crypto_sign_seed_keypair(seed);
+/**
+ * Calculate the public exchange key from a private exchange key.
+ *
+ * @param sk - The private key.
+ * @returns The public key.
+ */
 const exchangePk = (sk: Bytes) => sodium.crypto_scalarmult_base(sk);
+/**
+ * Write an id as the text of a UUID.
+ *
+ * @param b - The id, as bytes.
+ * @returns The UUID, as text.
+ */
 const uuid = (b: Bytes) => f.uuidText(b);
 
-// Signed in but locked: no master key, and none of the keys it opens.
+// Signed in, but locked: no master key, and none of the keys that it opens.
 const LOCKED: AccountKeys = {
   umk: null,
   identity_seed: null,
@@ -810,6 +899,13 @@ const LOCKED: AccountKeys = {
   notify_sk: null,
   recovery_code: null,
 };
+/**
+ * Make the account keys from a master key and the key bundle that it opens.
+ *
+ * @param umk - The master key.
+ * @param b - The key bundle.
+ * @returns The account keys.
+ */
 const keysOf = (umk: Bytes, b: f.KeyBundle): AccountKeys => ({
   umk,
   identity_seed: b.identitySeed,
@@ -817,6 +913,14 @@ const keysOf = (umk: Bytes, b: f.KeyBundle): AccountKeys => ({
   notify_sk: b.notifySk,
   recovery_code: b.recoveryCode,
 });
+/**
+ * Make the key bundle from the account keys.
+ *
+ * The keys must be there, thus the account must be unlocked.
+ *
+ * @param k - The account keys.
+ * @returns The key bundle.
+ */
 const bundleOf = (k: AccountKeys): f.KeyBundle => ({
   identitySeed: k.identity_seed!,
   exchangeSk: k.exchange_sk!,
@@ -824,14 +928,28 @@ const bundleOf = (k: AccountKeys): f.KeyBundle => ({
   recoveryCode: k.recovery_code!,
 });
 
-// A workspace key sealed to a member's exchange key, as the server stores it.
+/**
+ * Seal a workspace key to the exchange key of a member, as the server keeps it.
+ *
+ * @param epoch - The epoch of the workspace key.
+ * @param userId - The user id of the member.
+ * @param key - The workspace key.
+ * @param pk - The public exchange key of the member.
+ * @returns The epoch, the user id and the sealed key.
+ */
 const wrapKey = (epoch: number, userId: Bytes, key: Bytes, pk: Bytes) => ({
   epoch,
   user_id: uuid(userId),
   sealed: wire.b64e(sodium.crypto_box_seal(key, pk)),
 });
 
-// A new password: what the server stores (Argon2 settings, auth key), and the key that locks the master key.
+/**
+ * Make the data for a new password.
+ *
+ * @param password - The password.
+ * @returns The data that the server stores (the Argon2 settings and the auth
+ *   key), and the key that locks the master key.
+ */
 function newPassword(password: string): {
   fields: {
     kdf: {salt: string; opslimit: number; memlimit: number};
@@ -853,28 +971,35 @@ function newPassword(password: string): {
 }
 
 /**
- * An amount in a member account's currency.
+ * Show an amount in the currency of a member account.
  *
- * @param n - The amount, in the currency's smallest unit.
+ * A member account always gives its minor (content.ts, SHARED).
+ *
+ * @param n - The amount, in the smallest unit of the currency.
  * @param m - The member account.
  * @returns The amount as shown.
  */
 const memberAmount = (n: number, m: {fields: wire.Fields}) =>
-  formatAmount(n, readers.str(m.fields.currency), readers.num(m.fields.minor)); // a member account always says its minor (content.ts, SHARED)
+  formatAmount(n, readers.str(m.fields.currency), readers.num(m.fields.minor));
 
 /**
- * A member account as its owner reads it.
+ * Write the name of a member account as its owner reads it.
  *
  * @param m - The member account.
- * @returns "your" and the account's name.
+ * @returns "your" and the name of the account, or "your account" if it has no
+ *   name.
  */
 const yourAccount = (m: {fields: wire.Fields}) =>
   `your ${readers.opt(readers.str)(m.fields.name) ?? 'account'}`;
 
 /**
- * Run a step, letting a server refusal pass unless it ends the session.
+ * Run a step, and ignore a refusal from the server.
+ *
+ * A refusal that ends the session is not ignored.
  *
  * @param step - The step.
+ * @throws The error of the step, if it is not a refusal from the server or if
+ *   it ends the session.
  */
 const tolerate = async (step: () => Promise<void>) => {
   try {
@@ -885,10 +1010,14 @@ const tolerate = async (step: () => Promise<void>) => {
 };
 
 /**
- * Turn a server refusal into null; being offline or a session's end still throws.
+ * Change a refusal from the server into null.
  *
- * @param e - What was thrown.
+ * If the device is offline or the session ends, the error stays.
+ *
+ * @param e - The thrown value.
  * @returns null.
+ * @throws The same value, if it is not a refusal from the server, if the
+ *   device is offline, or if the session ends.
  */
 const quietly = (e: unknown) => {
   if (e instanceof ApiError && e.code !== 'offline' && !e.endsSession)
@@ -897,10 +1026,10 @@ const quietly = (e: unknown) => {
 };
 
 /**
- * Remember a lookup's answer for each key.
+ * Keep the result of a lookup for each key.
  *
  * @param fn - The lookup.
- * @returns The lookup, run once per key.
+ * @returns The lookup, which runs only one time for each key.
  */
 const memoByKey = <T>(fn: (k: Bytes) => T) => {
   const m = new Map<string, T>();
@@ -912,10 +1041,11 @@ const memoByKey = <T>(fn: (k: Bytes) => T) => {
 };
 
 /**
- * Read members' parts.
+ * Read the parts of the members.
  *
  * @param x - The parts, if any.
- * @returns Each member's hex ID and part.
+ * @returns The hex ID and the part of each member.
+ * @throws Malformed if a member or a part has the wrong type.
  */
 const shareParts = (x: wire.Value | undefined) =>
   wire.fieldsList(x ?? []).map(p => ({
@@ -924,13 +1054,19 @@ const shareParts = (x: wire.Value | undefined) =>
   }));
 
 /**
- * An entry's tags.
+ * Read the tags of an entry.
  *
- * @param e - The entry's fields.
+ * @param e - The fields of the entry.
  * @returns Its tags.
+ * @throws Malformed if the tags are not a list of strings.
  */
 const tagsOf = (e: wire.Fields) => readers.listOf(e.tags ?? [], readers.str);
 
+/**
+ * The engine of the app on this device.
+ *
+ * It holds accounts, the unlock step, devices, workspaces, membership and sync.
+ */
 export class Engine {
   readonly api: Api;
   private storage: Storage;
@@ -940,9 +1076,13 @@ export class Engine {
   private workspaces = new Map<string, Workspace>();
   private listeners = new Set<(e: EngineEvent) => void>();
   private reauthAt = 0;
-  private running = new Map<string, Promise<void>>(); // per workspace (and "all"): the latest sync
-  private waiting = new Map<string, Promise<void>>(); // per workspace (and "all"): one queued, not yet started
-  private toppedUp = new Map<string, string>(); // what each top-up last ran on (review C.4.1)
+  // For each workspace (and for "all"): the latest sync.
+  private running = new Map<string, Promise<void>>();
+  // For each workspace (and for "all"): one sync in the queue that did not
+  // start yet.
+  private waiting = new Map<string, Promise<void>>();
+  // The data that each top-up ran on the last time (review C.4.1).
+  private toppedUp = new Map<string, string>();
   private currencyMemo = new WeakMap<
     Workspace,
     {key: string; map: Map<string, string>}
@@ -956,37 +1096,77 @@ export class Engine {
     v: number;
     list: ReturnType<Workspace['liveEntries']>;
   } | null = null;
-  // Live entries, read once while nothing changes (review C.4.8).
+  /**
+   * Get the live entries.
+   *
+   * Read them only one time while nothing changes (review C.4.8).
+   *
+   * @param ws - The workspace.
+   * @returns The live entries.
+   */
   private liveOnce(ws: Workspace): ReturnType<Workspace['liveEntries']> {
     if (this.liveKept?.ws !== ws || this.liveKept.v !== ws.version)
       this.liveKept = {ws, v: ws.version, list: ws.liveEntries()};
     return this.liveKept.list;
   }
-  private needsProfile = new Set<string>(); // joined workspaces where this member's display name isn't set yet
-  private failures = new Map<string, string>(); // workspace hex -> why its last sync failed, until one works
+  // The joined workspaces where the display name of this member is not set
+  // yet.
+  private needsProfile = new Set<string>();
+  // Workspace hex -> the cause of the failure of its last sync.
+  // The value stays until a sync works.
+  private failures = new Map<string, string>();
   online = true;
   status: Status = 'signed_out';
 
+  /**
+   * Make the engine.
+   *
+   * @param api - The client for the server.
+   * @param storage - The storage for the databases.
+   * @param origin - The origin of the app, for the links of pairings and
+   *   invites.
+   */
   constructor(api: Api, storage: Storage, origin: string) {
     this.api = api;
     this.storage = storage;
     this.origin = origin;
   }
 
+  /**
+   * Add a listener for the events of the engine.
+   *
+   * @param listener - The listener.
+   * @returns A function that removes the listener.
+   */
   on(listener: (e: EngineEvent) => void): () => void {
     this.listeners.add(listener);
     return () => this.listeners.delete(listener);
   }
 
+  /**
+   * Send an event to each listener.
+   *
+   * @param e - The event.
+   */
   private emit(e: EngineEvent): void {
     for (const l of this.listeners) l(e);
   }
 
+  /**
+   * Set the status, and tell the listeners.
+   *
+   * @param status - The new status.
+   */
   private setStatus(status: Status): void {
     this.status = status;
     this.emit({type: 'status', status});
   }
 
+  /**
+   * Open the database of the device, and read the account.
+   *
+   * @returns The status: signed out, locked or ready.
+   */
   async start(): Promise<Status> {
     await wire.ready;
     this.db = await this.storage.open('device', true, DEVICE_SCHEMA);
@@ -1000,8 +1180,16 @@ export class Engine {
     return this.status;
   }
 
-  // --- who we are -----------------------------------------------------------------------------------------
+  // --- The identity of this device ------------------------------------------
 
+  /**
+   * Get the ids and the keys of the user and of this device.
+   *
+   * @returns The ids and the keys.
+   *   It includes the next exchange and identity keys if `pending_keys` has
+   *   them.
+   * @throws Error if the account is locked.
+   */
   private me(): Me {
     const a = this.account;
     if (!a?.umk) throw new Error('locked');
@@ -1031,10 +1219,21 @@ export class Engine {
     };
   }
 
+  /**
+   * Get the user id of the account, as hex.
+   *
+   * @returns The user id, as hex.
+   */
   private get userHex(): string {
     return wire.hex(this.account!.user_id);
   }
 
+  /**
+   * Tell the user and the device of this engine.
+   *
+   * @returns The user id, the username, the device id and the device name.
+   *   Or null if no account is signed in.
+   */
   whoami(): {
     userId: string;
     username: string;
@@ -1051,7 +1250,16 @@ export class Engine {
     };
   }
 
-  // Fingerprint: BLAKE2b of the identity and exchange public keys, as 8 groups of 4 digits (protocol.md, Keys).
+  /**
+   * Calculate the fingerprint of an account.
+   *
+   * The fingerprint is the BLAKE2b of the public identity key and the public
+   * exchange key, as 8 groups of 4 digits (protocol.md, Keys).
+   *
+   * @param identityPk - The public identity key.
+   * @param exchangeKey - The public exchange key.
+   * @returns The fingerprint.
+   */
   static fingerprint(identityPk: Bytes, exchangeKey: Bytes): string {
     const h = wire.blake2b(wire.concat(identityPk, exchangeKey));
     const view = new DataView(h.buffer, h.byteOffset, h.length);
@@ -1060,14 +1268,29 @@ export class Engine {
     ).join(' ');
   }
 
-  // --- requests, with the session's state --------------------------------------------------------------------
+  // --- Requests, with the state of the session ------------------------------
 
+  /**
+   * Set the online state, and tell the listeners if it changes.
+   *
+   * @param online - True if the device is online.
+   */
   private setOnline(online: boolean): void {
     if (online === this.online) return;
     this.online = online;
     this.emit({type: 'online', online});
   }
 
+  /**
+   * Send a request, and keep the online state and the session state.
+   *
+   * If another device revoked this device, the call removes the copy on this
+   * device. If the session ended, the status changes to `session_expired`.
+   *
+   * @param fn - The request.
+   * @returns The response.
+   * @throws The error of the request.
+   */
   private async call<T>(fn: () => Promise<T>): Promise<T> {
     try {
       const result = await fn();
@@ -1076,7 +1299,9 @@ export class Engine {
     } catch (e) {
       if (e instanceof ApiError) this.setOnline(e.code !== 'offline');
       if (e instanceof ApiError && e.code === 'device_revoked') {
-        await this.wipe(); // revoked from another device: this copy goes (protocol.md, Data on the device)
+        // Another device revoked this device. Thus, this copy goes
+        // (protocol.md, Data on the device).
+        await this.wipe();
         throw e;
       }
       if (e instanceof ApiError && e.code === 'not_signed_in' && this.account)
@@ -1085,10 +1310,32 @@ export class Engine {
     }
   }
 
+  /**
+   * Send a GET request.
+   *
+   * @param path - The path of the endpoint.
+   * @returns The response.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   private get = (path: string) => this.call(() => this.api.get(path));
+  /**
+   * Send a POST request.
+   *
+   * @param path - The path of the endpoint.
+   * @param body - The body of the request.
+   * @returns The response.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   private post = (path: string, body: Json = {}) =>
     this.call(() => this.api.post(path, body));
 
+  /**
+   * Get the setup of the server.
+   *
+   * @returns The setup.
+   * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if a field has the wrong type.
+   */
   async setup(): Promise<Setup> {
     const r = await this.api.get('setup');
     return {
@@ -1099,12 +1346,23 @@ export class Engine {
     };
   }
 
-  // --- signing up and in -------------------------------------------------------------------------------------
+  // --- Sign-up and sign-in --------------------------------------------------
 
+  /**
+   * Make a new recovery code.
+   *
+   * @returns The recovery code, as text.
+   */
   newRecoveryCode(): string {
     return wire.recoveryCodeText(f.random(20));
   }
 
+  /**
+   * Make the id and the keys of a new device.
+   *
+   * @param name - The name of the device.
+   * @returns The device row.
+   */
   private newDevice(name: string): DeviceRow {
     return {
       device_id: f.newId(),
@@ -1114,6 +1372,12 @@ export class Engine {
     };
   }
 
+  /**
+   * Write a device in the form that the server reads.
+   *
+   * @param d - The device.
+   * @returns The id, the name and the public keys of the device.
+   */
   private devicePayload(d: DeviceRow): {
     id: string;
     name: string;
@@ -1128,6 +1392,11 @@ export class Engine {
     };
   }
 
+  /**
+   * Make the fields of the device entry for this device.
+   *
+   * @returns The id, the public keys and the name of the device.
+   */
   private deviceEntryFields(): wire.Fields {
     const a = this.account!;
     return {
@@ -1139,6 +1408,11 @@ export class Engine {
     };
   }
 
+  /**
+   * Save the account on this device, and keep it in memory.
+   *
+   * @param a - The account.
+   */
   private saveAccount(a: AccountRow): void {
     this.db.exec({
       sql: `insert or replace into account values (1, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
@@ -1159,7 +1433,18 @@ export class Engine {
     this.account = a;
   }
 
-  // The recovery code comes from newRecoveryCode(), shown and confirmed as saved before signing up.
+  /**
+   * Make a new account, with this device and a personal workspace.
+   *
+   * The recovery code comes from `newRecoveryCode()`.
+   * Before the sign-up, the screen shows the code.
+   * Then the user confirms that the code is saved.
+   *
+   * @param o - The username, the password, the name of the device and the
+   *   recovery code.
+   * @throws Error if an account is signed in on this device.
+   * @throws ApiError if the server refuses the sign-up.
+   */
   async signUp(o: {
     username: string;
     password: string;
@@ -1183,7 +1468,7 @@ export class Engine {
       ...device,
       ...keysOf(umk, bundle),
     };
-    this.account = account; // in memory only until the server accepts it
+    this.account = account; // Only in memory, until the server accepts it.
     const me = this.me();
     const ws = f.newId();
     const key = f.random(32);
@@ -1216,14 +1501,27 @@ export class Engine {
       throw e;
     }
     this.saveAccount(account);
-    this.reauthAt = Date.now(); // signing up counts as a password check, on the server too
+    // A sign-up is a password check, also on the server.
+    this.reauthAt = Date.now();
     await this.addWorkspace(ws, 'personal', true, null, false);
-    this.needsProfile.add(wire.hex(ws)); // written in its first sync, and sent with it
+    // The first sync writes the profile, and sends it.
+    this.needsProfile.add(wire.hex(ws));
     this.setStatus('ready');
-    await this.syncAll(given); // one pass, with sign-up's answer for the account
+    // One pass, with the response of the sign-up for the account.
+    await this.syncAll(given);
   }
 
-  // A new workspace's first entries: create, then this device's certificate.
+  /**
+   * Make the first entries of a new workspace.
+   *
+   * The entries are `create`, then the certificate of this device.
+   *
+   * @param me - The ids and the keys of the user.
+   * @param ws - The id of the workspace.
+   * @param kind - The kind of the workspace.
+   * @param key - The workspace key.
+   * @returns The two signed entries.
+   */
   private newWorkspaceEntries(
     me: Me,
     ws: Bytes,
@@ -1251,14 +1549,32 @@ export class Engine {
     ];
   }
 
+  /**
+   * Stretch a password with the salt and the settings that the server gives.
+   *
+   * @param username - The username.
+   * @param password - The password.
+   * @returns The auth key, the password key, and the challenge of the server
+   *   (or null).
+   * @throws Error if the server asks for password settings that ironbank does
+   *   not permit.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   private async stretchFor(
     username: string,
     password: string
   ): Promise<{authKey: Bytes; passwordKey: Bytes; challenge: Bytes | null}> {
     const s = await this.api.post('salt', {username});
     const salt = wire.b64d(readers.str(s.salt, 'salt'));
-    // T2b: a server that lowers these gets a password that's cheap to guess, so never go below protocol.md's minimum;
-    // one that raises them far enough hangs the device.
+    // T2b: If a server lowers these, it gets a password that is easy to guess.
+    // Thus, never go below the minimum of protocol.md.
+    // If a server raises them too much, the device stops.
+    /**
+     * Find if a setting of the server is in the permitted range.
+     *
+     * @param k - The name of the setting.
+     * @returns True if the value is a number from the minimum to the maximum.
+     */
     const within = (k: 'opslimit' | 'memlimit') => {
       const v = s[k];
       return typeof v === 'number' && v >= KDF[k] && v <= KDF_MAX[k];
@@ -1285,6 +1601,15 @@ export class Engine {
     };
   }
 
+  /**
+   * Sign in with a username and a password.
+   *
+   * @param o - The username, the password and the name of the device.
+   * @returns The status after the sign-in: ready or locked.
+   * @throws Error if the server asks for password settings that ironbank does
+   *   not permit, or if the keys of the account do not match.
+   * @throws ApiError if the server refuses the sign-in.
+   */
   async signIn(o: {
     username: string;
     password: string;
@@ -1295,11 +1620,14 @@ export class Engine {
       username,
       o.password
     );
-    // Signing in again on this device (its session expired) keeps the device and its saved copy.
+    // A new sign-in on this device (after its session expired) keeps the
+    // device and its saved copy.
     const same = this.account?.username === username;
     if (this.account && !same) await this.wipe();
     const device = same ? this.account! : this.newDevice(o.deviceName);
-    // A device this account already has signs the challenge, so the server can let it past the per-username limit (review A.13).
+    // A device that this account already has signs the challenge.
+    // Thus, the server can let it go past the limit for each username
+    // (review A.13).
     const proof =
       same && challenge
         ? {
@@ -1343,21 +1671,40 @@ export class Engine {
         me
       );
     } else {
-      this.setStatus('locked'); // after a sign-in reset: unlock with another device or the recovery code
+      // This occurs after a sign-in reset.
+      // Unlock with another device or with the recovery code.
+      this.setStatus('locked');
     }
     if (this.status === 'ready') await this.syncAll(me);
     return this.status;
   }
 
-  // --- passkeys: the page runs the browser's prompt (it can't run in a worker) and hands the result back ---------
+  // --- Passkeys -------------------------------------------------------------
+  // The page runs the prompt of the browser, because it cannot run in a worker.
+  // Then the page gives the result back.
 
-  // The browser's options, passed on to it as they came.
+  /**
+   * Get the passkey options for the browser.
+   *
+   * The page gives the options to the browser as they came.
+   *
+   * @param kind - The step: register, sign in or reauth.
+   * @returns The options.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async passkeyOptions(kind: 'register' | 'signin' | 'reauth'): Promise<Json> {
     return kind === 'signin'
       ? this.api.post('passkeys/signin/options')
       : this.post(`passkeys/${kind}/options`);
   }
 
+  /**
+   * Get the passkeys of the account.
+   *
+   * @returns The passkeys.
+   * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if a passkey is not valid.
+   */
   async passkeys(): Promise<Passkey[]> {
     return readers.listOf(
       (await this.get('passkeys')).passkeys,
@@ -1366,23 +1713,52 @@ export class Engine {
     );
   }
 
+  /**
+   * Add a passkey to the account.
+   *
+   * @param credential - The credential from the browser.
+   * @param name - The name of the passkey.
+   * @throws ApiError if the server refuses the passkey.
+   */
   async addPasskey(credential: Json, name: string): Promise<void> {
     await this.post('passkeys/register', {credential, name});
   }
 
+  /**
+   * Confirm the identity of the user again with a passkey (a reauth).
+   *
+   * @param credential - The credential from the browser.
+   * @throws ApiError if the server refuses the passkey.
+   */
   async reauthWithPasskey(credential: Json): Promise<void> {
     await this.post('passkeys/reauth', {credential});
     this.reauthAt = Date.now();
   }
 
-  // --- push: the page subscribes in the browser; the server keeps one subscription per device ---------------
+  // --- Push ------------------------------------------------------------------
+  // The page subscribes in the browser.
+  // The server keeps one push subscription for each device.
 
+  /**
+   * Get the public key of the server for push.
+   *
+   * @returns The public key.
+   * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if the key is not a string.
+   */
   async pushKey(): Promise<string> {
     return readers.str((await this.get('push/key')).public_key, 'public_key');
   }
 
+  /**
+   * Send the push subscription of this device to the server.
+   *
+   * @param subscription - The push subscription, as the browser gives it.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async savePushSubscription(subscription: Json): Promise<void> {
-    // Again when the browser's changed, and daily anyway: the server drops one the push service calls gone.
+    // Send it again when the browser changes it, and also one time each day.
+    // The server removes a push subscription that the push service calls gone.
     const body = {endpoint: subscription.endpoint, keys: subscription.keys};
     const sent = JSON.stringify(body);
     if (
@@ -1399,13 +1775,30 @@ export class Engine {
     });
   }
 
+  /**
+   * Remove the push subscription of this device from the server.
+   *
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async removePushSubscription(): Promise<void> {
     await this.call(() => this.api.request('DELETE', 'push/subscription'));
     this.db.exec('delete from push_sent');
   }
 
-  // A passkey signs in but doesn't unlock data (protocol.md): a new device stays locked until approved or the recovery
-  // code is used. Signing in again on this device (its session expired) keeps it as it was.
+  /**
+   * Sign in with a passkey.
+   *
+   * A passkey signs in, but it does not unlock the data (protocol.md).
+   * Thus, a new device stays locked until it gets approval, or until the user
+   * gives the recovery code.
+   * A new sign-in on this device (after its session expired) keeps the device
+   * as it was.
+   *
+   * @param credential - The credential from the browser.
+   * @param deviceName - The name for a new device.
+   * @returns The status after the sign-in: ready or locked.
+   * @throws ApiError if the server refuses the passkey.
+   */
   async signInWithPasskey(
     credential: Json,
     deviceName: string
@@ -1429,8 +1822,18 @@ export class Engine {
     return this.status;
   }
 
-  // The one-time link the server admin printed (`reset_signin`): sets a new password and signs in, but data stays
-  // locked until a device approval or the recovery code; then changePassword() locks the master key with it.
+  /**
+   * Sign in with the one-time link that the server admin printed
+   * (`reset_signin`).
+   *
+   * This sets a new password and signs in.
+   * But the data stays locked until a device approval or the recovery code.
+   * Then `changePassword()` locks the master key with the password.
+   *
+   * @param o - The link, the new password and the name of the device.
+   * @returns The status, which is locked.
+   * @throws ApiError if the server refuses the link.
+   */
   async resetSignIn(o: {
     link: string;
     password: string;
@@ -1455,7 +1858,16 @@ export class Engine {
     return this.status;
   }
 
-  // Open the key bundle with the master key, and check it matches the account's public keys.
+  /**
+   * Open the key bundle with the master key.
+   *
+   * Then make sure that it matches the public keys of the account.
+   *
+   * @param umk - The master key.
+   * @param me - The account, as the server tells it.
+   * @throws Error if the master key does not open the key bundle, or if the
+   *   keys do not match.
+   */
   private unlock(umk: Bytes, me: Json): void {
     const a = this.account!;
     let b: f.KeyBundle;
@@ -1487,6 +1899,14 @@ export class Engine {
     this.setStatus('ready');
   }
 
+  /**
+   * Unlock this device with the recovery code.
+   *
+   * @param code - The recovery code.
+   * @throws Error if the recovery code is not correct, or if the keys of the
+   *   account do not match.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async unlockWithRecoveryCode(code: string): Promise<void> {
     const me = await this.get('me');
     let umk: Bytes;
@@ -1504,16 +1924,34 @@ export class Engine {
     await this.syncAll(me);
   }
 
-  // After unlocking without the password (device approval, recovery code), a user whose sign-in was reset sets a
-  // password again, so it unlocks data too.
+  /**
+   * Find if the user must set a password again.
+   *
+   * This is for an unlock without the password (device approval or recovery
+   * code). A user whose sign-in was reset sets a password again.
+   * Then the password also unlocks the data.
+   *
+   * @returns True if the account has a password, but the password does not
+   *   lock the master key.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async needsPassword(): Promise<boolean> {
-    const me = this.lastMe ?? readMe(await this.get('me')); // the sync's, when there's been one
+    // The data of the last sync, if there was a sync.
+    const me = this.lastMe ?? readMe(await this.get('me'));
     return me.has_password === true && !me.umk_by_password;
   }
 
-  // --- approving a new device (protocol.md, Adding a device) ---------------------------------------------------
+  // --- Approval of a new device (protocol.md, Adding a device) --------------
 
-  // On the new device: signed in, still locked. Shows the link (as a QR code) and the code to type.
+  /**
+   * Start a pairing, on the new device.
+   *
+   * The new device is signed in, but it is still locked.
+   * The screen shows the link (as a QR code) and the code to type.
+   *
+   * @returns The link and the code.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async startPairing(): Promise<{link: string; code: string}> {
     const a = this.account!;
     const secret = f.random(15);
@@ -1532,7 +1970,15 @@ export class Engine {
     };
   }
 
-  // On the new device: one check for approval. Returns true once unlocked.
+  /**
+   * Do one check for approval, on the new device.
+   *
+   * @returns True when the device is unlocked.
+   *   False if the pairing does not have approval yet.
+   * @throws Error if no pairing started, or if the approval did not come from
+   *   the other device of the user.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async checkPairing(): Promise<boolean> {
     const a = this.account!;
     const row = this.db.selectObject('select pairing_id, secret from pairing');
@@ -1563,12 +2009,31 @@ export class Engine {
     return true;
   }
 
-  // On an existing device: the scanned link or the typed code. Returns the new device's name.
-  // Its name, to show before approving. The new device chose it, so it's a cue, not a check.
+  /**
+   * Find the name of a new device that waits, on an existing device.
+   *
+   * The screen shows the name before the approval.
+   * The new device chose the name.
+   * Thus, the name is a cue, but it is not a check.
+   *
+   * @param scannedOrTyped - The scanned link or the typed code.
+   * @returns The name of the new device.
+   * @throws Error if no new device waits with that code.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async waitingDevice(scannedOrTyped: string): Promise<string> {
     return (await this.waitingPairing(scannedOrTyped)).match.device_name;
   }
 
+  /**
+   * Approve a new device: send the master key to it, sealed.
+   *
+   * @param scannedOrTyped - The scanned link or the typed code.
+   * @returns The name of the new device.
+   * @throws ApiError if the last reauth is too old (D6), if the device is
+   *   offline, or if the server gives an error.
+   * @throws Error if no new device waits with that code.
+   */
   async approveDevice(scannedOrTyped: string): Promise<string> {
     this.requireReauth(); // D6
     const {match, secret} = await this.waitingPairing(scannedOrTyped);
@@ -1583,7 +2048,16 @@ export class Engine {
     return match.device_name;
   }
 
-  // The waiting device the link or code points to, matched by its secret, never by anything the page passes.
+  /**
+   * Find the new device that the link or the code refers to.
+   *
+   * The match uses its secret, and never other data that the page sends.
+   *
+   * @param scannedOrTyped - The scanned link or the typed code.
+   * @returns The pairing and the secret.
+   * @throws Error if no new device waits with that code.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   private async waitingPairing(
     scannedOrTyped: string
   ): Promise<{match: Pairing; secret: Bytes}> {
@@ -1599,7 +2073,9 @@ export class Engine {
       readPairing,
       'pairings'
     );
-    // Typed: the key comes from the server, so the MAC under the typed secret proves it's the new device's.
+    // For a typed code, the key comes from the server.
+    // Thus, the MAC with the typed secret proves that it is the key of the new
+    // device.
     const match = pairings.find(p => {
       const key = wire.b64d(p.exchange_pk);
       return (
@@ -1611,13 +2087,25 @@ export class Engine {
     return {match, secret};
   }
 
-  // --- sensitive actions (D6) ----------------------------------------------------------------------------------
+  // --- Sensitive steps (D6) -------------------------------------------------
 
+  /**
+   * Confirm the password again, for sensitive steps.
+   *
+   * @param password - The password.
+   * @throws ApiError if the server refuses the password.
+   */
   async reauth(password: string): Promise<void> {
     await this.checkPassword(password);
   }
 
-  // The password_key, once the server has confirmed the password.
+  /**
+   * Make sure that the password is correct, with the server.
+   *
+   * @param password - The password.
+   * @returns The `password_key`, after the server confirms the password.
+   * @throws ApiError if the server refuses the password.
+   */
   private async checkPassword(password: string): Promise<Bytes> {
     const {authKey, passwordKey} = await this.stretchFor(
       this.account!.username,
@@ -1628,7 +2116,14 @@ export class Engine {
     return passwordKey;
   }
 
-  // Also for the page's own sensitive steps, such as turning the app lock on or off.
+  /**
+   * Make sure that the last reauth is not older than 5 minutes.
+   *
+   * The page also uses this for its own sensitive steps.
+   * For example, the page uses it to turn the app lock on or off.
+   *
+   * @throws ApiError `reauth_required` if the last reauth is too old.
+   */
   requireReauth(): void {
     if (Date.now() - this.reauthAt > REAUTH_MS)
       throw new ApiError(403, 'reauth_required', {
@@ -1636,6 +2131,12 @@ export class Engine {
       });
   }
 
+  /**
+   * Set a new password, and lock the master key with it.
+   *
+   * @param password - The new password.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async changePassword(password: string): Promise<void> {
     const a = this.account!;
     const {fields, passwordKey} = newPassword(password);
@@ -1648,12 +2149,27 @@ export class Engine {
     this.reauthAt = Date.now();
   }
 
+  /**
+   * Get the recovery code of the account.
+   *
+   * @returns The recovery code, as text.
+   * @throws ApiError `reauth_required` if the last reauth is too old.
+   */
   recoveryCode(): string {
     this.requireReauth();
     return wire.recoveryCodeText(this.account!.recovery_code!);
   }
 
-  // A new code replaces the old one: a new recovery copy of the master key, and a key bundle holding the new code.
+  /**
+   * Replace the recovery code with a new code.
+   *
+   * The server gets a new recovery copy of the master key, and a key bundle
+   * that holds the new code.
+   *
+   * @returns The new recovery code.
+   * @throws ApiError if the last reauth is too old, if the device is offline,
+   *   or if the server gives an error.
+   */
   async replaceRecoveryCode(): Promise<string> {
     this.requireReauth();
     const a = this.account!;
@@ -1670,10 +2186,19 @@ export class Engine {
     return code;
   }
 
-  // --- signing out and wiping --------------------------------------------------------------------------------
+  // --- Sign-out and the removal of the data ---------------------------------
 
-  // Sends what's waiting first. What still can't be sent (offline, say) is returned, and nothing is erased unless
-  // `erase` is set: the page asks first.
+  /**
+   * Sign out of this device.
+   *
+   * First, this sends the changes that wait.
+   * It returns the changes that it still cannot send (for example, offline).
+   * Then it erases nothing, unless `erase` is set. The page asks first.
+   *
+   * @param erase - True to sign out and erase the changes that it cannot send.
+   * @returns The changes that it cannot send, or an empty list after the
+   *   sign-out.
+   */
   async signOut(
     erase = false
   ): Promise<
@@ -1689,13 +2214,19 @@ export class Engine {
         entity_type: readers.str(r.entity_type, 'entity_type'),
         action: readers.str(r.action, 'action'),
       }));
-    await this.removePushSubscription().catch(() => {}); // no alerts to a browser nobody is signed in on
+    // Send no alerts to a browser where no one is signed in.
+    await this.removePushSubscription().catch(() => {});
     await this.api.post('signout').catch(() => {});
-    this.account = null; // a request still in flight now finds no session: it's signed out, not "session expired"
+    // A request that did not complete yet now finds no session.
+    // Thus, the status is signed out, not "session expired".
+    this.account = null;
     await this.wipe();
     return [];
   }
 
+  /**
+   * Remove all the data on this device, and set the status to signed out.
+   */
   async wipe(): Promise<void> {
     await this.storage.wipe();
     this.workspaces.clear();
@@ -1707,9 +2238,19 @@ export class Engine {
     this.setStatus('signed_out');
   }
 
-  // --- devices -----------------------------------------------------------------------------------------------
+  // --- Devices ---------------------------------------------------------------
 
-  // The server's list, and any revocation this device started but didn't finish (the server no longer lists those).
+  /**
+   * List the devices of the account.
+   *
+   * The list has the devices that the server lists.
+   * It also has each revoke that this device started but did not complete.
+   * (The server does not list those now.)
+   *
+   * @returns The devices.
+   * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if a device is not valid.
+   */
   async devices(): Promise<Device[]> {
     const unfinished = this.db
       .selectObjects('select device_id, name, lost from revoking')
@@ -1721,7 +2262,8 @@ export class Engine {
     const listed = readers
       .listOf((await this.get('devices')).devices, readDevice, 'devices')
       .filter(d => !unfinished.some(u => u.id === d.id));
-    // Certificates of yours in the logs that the server didn't list: it can't hide one from you (review B.1.2).
+    // Also show your certificates in the logs that the server did not list.
+    // Thus, the server cannot hide one from you (review B.1.2).
     const shown = new Set([...listed, ...unfinished].map(d => d.id));
     const unlisted = new Map<string, Device>();
     for (const ws of await this.activeWorkspaces()) {
@@ -1734,22 +2276,38 @@ export class Engine {
     return [...listed, ...unfinished, ...unlisted.values()];
   }
 
-  // Revoke another of your devices (after reauth). Lost or stolen: the account's keys are replaced too (D7), and
-  // the password is needed to lock the new master key; the new recovery code is returned and must be shown.
-  // Safe to run again after a failure: what's done is skipped.
+  /**
+   * Revoke another of your devices (after a reauth).
+   *
+   * If the device is lost or stolen, the keys of the account are also replaced
+   * (D7). The password is necessary to lock the new master key.
+   * The function returns the new recovery code, and the screen must show it.
+   * It is safe to run this again after a failure. It skips the steps that are
+   * done.
+   *
+   * @param deviceId - The id of the device.
+   * @param lost - True if the device is lost or stolen.
+   * @param password - The password, to lock the new master key.
+   * @returns The new recovery code if the device is lost, or null if not.
+   * @throws Error if the password is necessary, but it is not given.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async revokeDevice(
     deviceId: string,
     lost: boolean,
     password?: string
   ): Promise<string | null> {
-    // D7 locks the new master key with the password, so it's checked before anything changes.
+    // D7 locks the new master key with the password.
+    // Thus, the password check occurs before a change occurs.
     const passwordKey =
       lost && password !== undefined
         ? await this.checkPassword(password)
         : null;
     if (lost && !passwordKey && (await this.get('me')).has_password)
       throw new Error('your password is needed to replace your keys');
-    // Listed, with Finish, until every step is done. Named while the server still lists it; a retry keeps that name.
+    // The device stays in the list, with Finish, until all the steps are done.
+    // It gets its name while the server still lists it.
+    // A retry keeps that name.
     const id = f.uuidBytes(deviceId);
     const retry = !!this.db.selectValue(
       'select 1 from revoking where device_id = ?',
@@ -1767,10 +2325,12 @@ export class Engine {
       await this.post(`devices/${deviceId}/revoke`);
     } catch (e) {
       if (e instanceof ApiError && e.status === 404) {
-        // already revoked, on an earlier try
+        // An earlier try revoked it.
       } else {
-        // Refused on a first try (say, the password check is stale): nothing happened, so nothing to finish. A retry, a
-        // server error or no connection stays listed: an earlier try may have got through.
+        // The server refused a first try (for example, the password check is
+        // too old). Nothing occurred, thus there is nothing to finish.
+        // After a retry, a server error or no connection, the device stays in
+        // the list. The server possibly received an earlier try.
         if (
           !retry &&
           e instanceof ApiError &&
@@ -1785,7 +2345,8 @@ export class Engine {
       }
     }
     for (const ws of await this.activeWorkspaces()) {
-      await this.pull(ws); // its certificate may have arrived since this device last read the log
+      // Its certificate possibly arrived after this device last read the log.
+      await this.pull(ws);
       const cert = ws.state.devices.get(wire.hex(id));
       if (cert && !cert.revoked)
         await this.postControl(ws, () => ({
@@ -1798,7 +2359,18 @@ export class Engine {
     return code;
   }
 
-  // Resumable: the new keys are saved before the first workspace hears of them, and reused if this is run again.
+  /**
+   * Replace the keys of the account, after the revoke of a lost device.
+   *
+   * You can run this again after a failure.
+   * It saves the new keys before the first workspace gets them.
+   * If it runs again, it uses the same keys.
+   *
+   * @param passwordKey - The key to lock the new master key, or null if the
+   *   account has no password.
+   * @returns The new recovery code.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   private async replaceKeys(passwordKey: Bytes | null): Promise<string> {
     const a = this.account!;
     const old = this.me();
@@ -1837,14 +2409,14 @@ export class Engine {
     const identity = signKeys(bundle.identitySeed);
     const newExchangePk = exchangePk(bundle.exchangeSk);
     for (const ws of await this.activeWorkspaces()) {
-      // each just read by revokeDevice, its only caller
+      // `revokeDevice`, the only caller, read each workspace just before.
       if (
         wire.equal(
           ws.state.members.get(this.userHex)!.identityPk,
           identity.publicKey
         )
       )
-        continue; // done on an earlier run
+        continue; // An earlier run did it.
       const proof = sodium.crypto_sign_detached(
         wire.replaceKeysProofInput(
           ws.id,
@@ -1854,7 +2426,8 @@ export class Engine {
         ),
         identity.privateKey
       );
-      // Every epoch's key, sealed to the new exchange key, worked out after reading the latest log.
+      // The key of each epoch, sealed to the new exchange key.
+      // The function calculates them after it reads the latest log.
       await this.postControl(ws, () => ({
         type: 'replace-keys',
         fields: {
@@ -1862,7 +2435,7 @@ export class Engine {
           exchange_pk: newExchangePk,
           proof,
           keep: a.device_id,
-        }, // its other certificates go
+        }, // Its other certificates are removed.
         wrapped: [...ws.allKeys(old)].map(([epoch, key]) =>
           wrapKey(epoch, a.user_id, key, newExchangePk)
         ),
@@ -1880,20 +2453,33 @@ export class Engine {
         umk_by_password: wire.b64e(
           f.lockUmk('password', passwordKey, a.user_id, umk)
         ),
-      }), // none for passkey-only accounts
+      }), // None for an account that has only passkeys.
     });
     this.saveAccount({...a, ...p});
     this.db.exec('delete from pending_keys');
-    await this.syncAll(); // earners' devices (this one included) rotate every workspace
+    // The devices of the earners (this device also) rotate each workspace.
+    await this.syncAll();
     return code;
   }
 
-  // --- workspaces --------------------------------------------------------------------------------------------
+  // --- Workspaces ------------------------------------------------------------
 
-  // Workspaces this device added, by when: a refresh only takes for gone those it had before it asked for its list.
+  // The workspaces that this device added, by the time of the add.
+  // A refresh takes a workspace as gone only if the device had it before the
+  // refresh asked for its list.
   private adds = 0;
   private addedAt = new Map<string, number>();
 
+  /**
+   * Add a workspace to this device, open it, and sync it.
+   *
+   * @param id - The id of the workspace.
+   * @param kind - The kind of the workspace.
+   * @param saved - True to save the copy on this device.
+   * @param createHash - The hash of its `create` entry, or null.
+   * @param sync - False to not sync it now.
+   * @returns The workspace.
+   */
   private async addWorkspace(
     id: Bytes,
     kind: string,
@@ -1913,6 +2499,13 @@ export class Engine {
     return ws;
   }
 
+  /**
+   * Open a workspace, or get it if it is open.
+   *
+   * @param hex - The id of the workspace, as hex.
+   * @returns The workspace.
+   * @throws Error if this device does not have the workspace.
+   */
   private async open(hex: string): Promise<Workspace> {
     let ws = this.workspaces.get(hex);
     if (ws) return ws;
@@ -1942,6 +2535,11 @@ export class Engine {
     return ws;
   }
 
+  /**
+   * Open all the workspaces that have the status `ok`.
+   *
+   * @returns The workspaces.
+   */
   private async activeWorkspaces(): Promise<Workspace[]> {
     const rows = this.db.selectObjects(
       "select id from workspaces where status = 'ok'"
@@ -1949,6 +2547,13 @@ export class Engine {
     return Promise.all(rows.map(r => this.open(wire.hex(readers.bytes(r.id)))));
   }
 
+  /**
+   * List the workspaces on this device, for the page.
+   *
+   * @returns For each workspace: its id, kind, status, name, main currency,
+   *   role and scopes. Also the count of changes that wait, the sync failure,
+   *   the count of server problems, the download and the snapshot notice.
+   */
   async listWorkspaces() {
     const out = [];
     for (const r of this.db.selectObjects(
@@ -1964,9 +2569,11 @@ export class Engine {
         status: readers.str(r.status, 'status'),
         reason: readers.nullable(readers.str)(r.reason, 'reason'),
         name: readers.opt(readers.str)(own?.name) ?? null,
-        currency: readers.opt(readers.str)(own?.currency) ?? null, // the main currency, once set
+        // The main currency, after it is set.
+        currency: readers.opt(readers.str)(own?.currency) ?? null,
         role: member?.active ? member.role : null,
-        scopes: member?.active ? [...rules.scopes(ws.state, this.userHex)] : [], // what this user may write here
+        // What this user can write in this workspace.
+        scopes: member?.active ? [...rules.scopes(ws.state, this.userHex)] : [],
         pending: Number(
           this.db.selectValue(
             'select count(*) from outbox where workspace_id = ?',
@@ -1975,13 +2582,22 @@ export class Engine {
         ),
         syncFailure: this.failures.get(hex) ?? null,
         serverProblems: ws.serverProblems().length,
-        download: this.downloads.get(hex) ?? null, // a snapshot coming in (7a)
-        snapshotNotice: this.snapshotNotice(ws), // a difference a check found (13a)
+        // A snapshot that comes in now (7a).
+        download: this.downloads.get(hex) ?? null,
+        // A difference that a check found (13a).
+        snapshotNotice: this.snapshotNotice(ws),
       });
     }
     return out;
   }
 
+  /**
+   * Make a new household.
+   *
+   * @param name - The name of the household.
+   * @returns The id of the household, as hex.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async createHousehold(name: string): Promise<string> {
     const me = this.me();
     const id = f.newId();
@@ -2002,23 +2618,36 @@ export class Engine {
       {name: this.account!.username},
       false
     );
-    await this.sync(hex); // both in one send
+    await this.sync(hex); // This sends the two changes together.
     return hex;
   }
 
-  // The workspace list from the server: add new ones (made on another device, or joined). One no longer listed is
-  // kept, marked "gone": the server could be wrong (say, restored from an old backup), and departed members keep
-  // what they had anyway.
-  // asOf: how many workspaces this device had added when the list was asked for. One added since can't be in it yet:
-  // a household made while a refresh was under way was taken for gone, and its first changes refused.
+  // The account, as the server told it in the last refresh.
   private lastMe: ServerMe | null = null;
+  /**
+   * Read the workspace list from the server, and add the new workspaces.
+   *
+   * A new workspace was made on another device, or the user joined it.
+   * The device keeps a workspace that the server does not list now, and marks
+   * it "gone". The server can be wrong (for example, after a restore from an
+   * old backup). Also, members who left keep what they had.
+   *
+   * @param given - The account as the server told it, if the caller has it.
+   * @param asOf - The count of workspaces that this device added when it asked
+   *   for the list. A workspace added after that cannot be in the list yet.
+   *   Before this, a household made during a refresh was taken as gone, and
+   *   its first changes were refused.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   private async refresh(given?: Json, asOf = this.adds): Promise<void> {
     const me = (this.lastMe = readMe(given ?? (await this.get('me'))));
     if (this.lockIfReplaced(me)) return;
     const listed = new Map(
       me.workspaces.map(w => [wire.hex(f.uuidBytes(w.id)), w])
     );
-    let changed = false; // the list itself: a status change announces its own workspace
+    // A change to the list itself.
+    // A status change announces its own workspace.
+    let changed = false;
     for (const r of this.db.selectObjects(
       'select id, status, saved from workspaces'
     )) {
@@ -2037,14 +2666,15 @@ export class Engine {
             'gone',
             readers.bytes(r.id),
             Date.now()
-          ); // leaving drops the row first
+          ); // A leave removes the row first.
         }
         continue;
       }
       if (r.status === 'gone') this.setWorkspaceStatus(hex, 'ok', null);
     }
     for (const [hex, w] of listed) {
-      // Let in: new here, or a former member back in a workspace this device still holds, marked gone.
+      // Let in: new on this device, or a former member who is back in a
+      // workspace that this device still holds, with the mark "gone".
       const joining = this.db.selectObject(
         'select invite_id, create_hash from joining where workspace_id = ?',
         [wire.fromHex(hex)]
@@ -2060,15 +2690,17 @@ export class Engine {
         ])
       ) {
         changed = true;
-        // Viewers keep no saved copy (prompt_enhancement.md, Decisions).
+        // Viewers do not keep a saved copy (prompt_enhancement.md, Decisions).
         this.db.exec({
           sql: 'insert into workspaces (id, kind, saved, create_hash) values (?, ?, ?, ?)',
           bind: [
             wire.fromHex(hex),
             w.kind,
+            // A custom role starts with no saved copy.
+            // The first sync saves the copy if the role writes.
             ['earner', 'spender'].includes(w.role) ? 1 : 0,
             readers.opt(readers.bytes)(joining?.create_hash) ?? null,
-          ], // a custom role starts unsaved; the first sync saves it if it writes
+          ],
         });
       }
       if (joining) {
@@ -2089,7 +2721,7 @@ export class Engine {
           null,
           Date.parse(d.since),
           {device: d.id, name: d.name}
-        ); // each time it waits
+        ); // Each time that it waits.
     }
     this.db.exec({
       sql: 'delete from notifications where at < ?',
@@ -2098,13 +2730,22 @@ export class Engine {
     if (changed) this.emit({type: 'workspaces'});
   }
 
-  // Another device replaced the account's keys (D7): this one locks, and unlocks again (password, recovery code or
-  // another device) before it can read keys sealed to the new ones. A key replacement this device is making
-  // itself (pending_keys) isn't another device's.
+  /**
+   * Lock this device if another device replaced the keys of the account (D7).
+   *
+   * Then this device must unlock again (with the password, the recovery code
+   * or another device). After that, it can read keys sealed to the new keys.
+   * A key replacement that this device does itself (`pending_keys`) is not
+   * from another device.
+   *
+   * @param me - The account, as the server tells it.
+   * @returns True if this device is locked now.
+   */
   private lockIfReplaced(me: ServerMe): boolean {
     const a = this.account!;
     if (this.db.selectValue('select 1 from pending_keys')) return false;
-    if (!a.umk) return true; // another workspace's sync, at the same time, just locked it
+    // The sync of another workspace, at the same time, locked it just now.
+    if (!a.umk) return true;
     const mine = this.me();
     if (
       wire.equal(mine.identityPk, wire.b64d(me.identity_pk)) &&
@@ -2116,12 +2757,23 @@ export class Engine {
     return true;
   }
 
-  // The local copy goes; the next open starts it again, empty.
+  /**
+   * Remove the local copy of a workspace.
+   *
+   * The next open starts the copy again, empty.
+   *
+   * @param hex - The id of the workspace, as hex.
+   */
   private discardCopy(hex: string): void {
     this.workspaces.delete(hex);
     this.storage.drop(`ws-${hex}`);
   }
 
+  /**
+   * Remove a workspace and all its data from this device.
+   *
+   * @param hex - The id of the workspace, as hex.
+   */
   private dropWorkspace(hex: string): void {
     this.discardCopy(hex);
     for (const k of [`rules:${hex}`, `reminders:${hex}`])
@@ -2141,21 +2793,33 @@ export class Engine {
     this.emit({type: 'workspaces'});
   }
 
-  // --- notifications ---------------------------------------------------------------------------------------------
+  // --- Notifications ---------------------------------------------------------
+  // Each notification is recorded one time (by key), and kept for 90 days.
+  // It is read or unread only on this device. `at` is the time of the event.
 
-  // Recorded once each (by key), kept 90 days, read or unread on this device only. `at` is when it happened.
-  // Sealed alerts (answers 5b, 10, 15): to whoever owns an account a spend or refund you're sending names, sealed to their
-  // notification key and signed with your identity key, so the server learns only that one member alerted another.
+  /**
+   * Find the sealed alerts for the changes that you send (answers 5b, 10, 15).
+   *
+   * An alert goes to the owner of an account that a spend or refund names.
+   * It is sealed to their notification key, and signed with your identity key.
+   * Thus, the server learns only that one member alerted another.
+   *
+   * @param ws - The workspace.
+   * @param items - The changes that you send.
+   * @returns The recipient and the subject of each alert.
+   */
   private alertsFor(
     ws: Workspace,
     items: Pending[]
   ): Array<{to: Bytes; what: wire.AlertWhat}> {
     const ctx = ws.context();
     const out: Array<{to: Bytes; what: wire.AlertWhat}> = [];
-    const seen = new Set<string>(); // one per entry: its edits sent together say it once
+    // One alert for each entry. Its edits, sent together, tell it one time.
+    const seen = new Set<string>();
     for (const p of items) {
       if (p.entity_type === 'workspace' && p.action === 'update') {
-        // the month's day changed, or a month started early: other earners (1a, PR 4)
+        // The month's day changed, or a month started early.
+        // The alert goes to the other earners (1a, PR 4).
         const sent = wire.decode(p.payload);
         if (!('days' in sent) && !('early' in sent)) continue;
         const on = localDay(new Date(p.client_time));
@@ -2184,7 +2848,8 @@ export class Engine {
         continue;
       }
       if (p.entity_type === 'model' && p.action === 'create') {
-        // a draft made live: to the other earners (2a, round 2)
+        // A draft that became live.
+        // The alert goes to the other earners (2a, round 2).
         for (const [u, m] of ws.state.members) {
           if (
             m.active &&
@@ -2207,7 +2872,7 @@ export class Engine {
         DEBT_TYPES.includes(p.entity_type) &&
         !seen.has(wire.hex(p.entity_id))
       ) {
-        // its two people, not you (9a)
+        // To its two persons, but not to you (9a).
         seen.add(wire.hex(p.entity_id));
         const x = ws.entity(p.entity_type, p.entity_id)?.fields ?? {};
         for (const u of [x.paid_by, x.paid_for ?? x.paid_to]) {
@@ -2230,7 +2895,9 @@ export class Engine {
       )
         continue;
       const e = ws.entity(p.entity_type, p.entity_id);
-      if (!e || e.fields.import !== undefined) continue; // an import, or undoing one, alerts nobody per entry
+      // An import, or the undo of an import, does not alert a person for each
+      // entry.
+      if (!e || e.fields.import !== undefined) continue;
       seen.add(wire.hex(p.entity_id));
       const sides =
         p.entity_type === 'transfer'
@@ -2240,7 +2907,7 @@ export class Engine {
       for (const a of sides) {
         const m = ctx.member(readers.bytes(a));
         if (m && wire.hex(m.owner) !== this.userHex)
-          owners.add(wire.hex(m.owner)); // your own: no alert (10c, 23b)
+          owners.add(wire.hex(m.owner)); // Your own: no alert (10c, 23b).
       }
       for (const o of owners)
         out.push({
@@ -2256,8 +2923,22 @@ export class Engine {
     return out;
   }
 
-  // An alert's words, written by its recipient from its own copy (review A.7): "Partner paid ₹340.00 for Cabs from your
-  // Credit card", "Partner moved ₹35,000.00 from your Savings to Joint savings". Null if the copy doesn't have it yet.
+  /**
+   * Write the words of an alert.
+   *
+   * The recipient writes them from its own copy (review A.7). Examples:
+   * "Partner paid ₹340.00 for Cabs from your Credit card".
+   * "Partner moved ₹35,000.00 from your Savings to Joint savings".
+   *
+   * @param ws - The workspace.
+   * @param type - The type of the item.
+   * @param action - The action.
+   * @param x - The fields of the item.
+   * @param by - The name of the member who did the change.
+   * @returns The words, or null if the copy does not have the item yet, or if
+   *   the item does not name you.
+   * @throws Malformed if a field has the wrong type.
+   */
   private alertText(
     ws: Workspace,
     type: string,
@@ -2268,7 +2949,7 @@ export class Engine {
     if (DEBT_TYPES.includes(type))
       return this.debtNews(ws, type, action, x, by);
     if (type === 'workspace') {
-      // the month's day (version 23): its newest change, as the copy has it
+      // The month's day (version 23): its newest change, as the copy has it.
       const early = wire.fieldsList(x.early ?? []);
       if (action === 'day')
         return dayText(
@@ -2288,6 +2969,12 @@ export class Engine {
         monthName(readers.str(x.from), monthDays(ws.record()))
       );
     const ctx = ws.context();
+    /**
+     * Find your member account.
+     *
+     * @param a - The id of the account.
+     * @returns The member account if you own it, or null if not.
+     */
     const mine = (a: unknown) => {
       const m = a instanceof Uint8Array ? ctx.member(a) : null;
       return m && wire.hex(m.owner) === this.userHex ? m : null;
@@ -2328,7 +3015,18 @@ export class Engine {
     });
   }
 
-  // A debt or settling that names you, in words (9a); null if it doesn't name you.
+  /**
+   * Write the words for a debt or a settle entry that names you (9a).
+   *
+   * @param ws - The workspace.
+   * @param type - The type of the entry: `debt` or `settle`.
+   * @param action - The action.
+   * @param x - The fields of the entry.
+   * @param by - The name of the member who did the change.
+   * @returns The words, or null if the entry does not name you.
+   * @throws Malformed if the amount, the currency or the minor has the wrong
+   *   type.
+   */
   private debtNews(
     ws: Workspace,
     type: string,
@@ -2341,9 +3039,15 @@ export class Engine {
       return null;
     const paid = wire.hex(x.paid_by) === this.userHex;
     if (!paid && wire.hex(other) !== this.userHex) return null;
+    /**
+     * Get the name of a member.
+     *
+     * @param u - The user id of the member.
+     * @returns The name, or "A member" if it has no profile.
+     */
     const name = (u: Bytes) =>
       readers.opt(readers.str)(ws.entity('profile', u)?.fields.name) ??
-      'A member'; // kept once they've left (7a)
+      'A member'; // The profile stays after the member leaves (7a).
     const amount = formatAmount(
       readers.num(x.amount),
       readers.str(x.currency),
@@ -2359,9 +3063,24 @@ export class Engine {
     });
   }
 
-  // Once the changes are in the log (15c). Not again if this fails: your copy in their books still tells them.
-  // Queued with a recurring occurrence: sent on its day, under IDs from its change, so withdrawing it withdraws them (9a).
-  // change: the queued occurrence they tell about; the server drops them with it (review A.24). False if they didn't go.
+  /**
+   * Send sealed alerts, after the changes are in the log (15c).
+   *
+   * If this fails, the alerts are not sent again.
+   * Your copy in their books still tells them.
+   * Alerts for a repeated occurrence go into the queue with it.
+   * They are sent on its day, with IDs from its change.
+   * Thus, when you withdraw the occurrence, you also withdraw them (9a).
+   *
+   * @param ws - The workspace.
+   * @param alerts - The alerts.
+   * @param at - The time to send them.
+   * @param change - The occurrence in the queue that they tell about.
+   *   The server removes them with it (review A.24).
+   * @returns True if the alerts went or if there are none to send.
+   *   False if they did not go.
+   * @throws Error if the account is locked.
+   */
   private async sendAlerts(
     ws: Workspace,
     alerts: Array<{to: Bytes; what: wire.AlertWhat}>,
@@ -2403,7 +3122,13 @@ export class Engine {
     );
   }
 
-  // A sealed alert the service worker was sent, opened by this tab (15a b): its text, or null if it doesn't check out.
+  /**
+   * Open, in this tab, a sealed alert that came to the service worker (15a b).
+   *
+   * @param sealed - The sealed alert.
+   * @returns Its text, or null if it does not pass the checks.
+   * @throws Malformed if a field of the alert has the wrong type.
+   */
   openAlert(sealed: string): {title: string; body: string} | null {
     const a = this.account;
     if (!a?.notify_sk) return null;
@@ -2411,11 +3136,13 @@ export class Engine {
       const m = this.workspaces
         .get(wire.hex(w))
         ?.state.members.get(wire.hex(u));
-      return m?.active ? m.identityPk : null; // a member of the workspace it names, now
+      // A member of the workspace that the alert names, now.
+      return m?.active ? m.identityPk : null;
     });
     const ws = x && this.workspaces.get(wire.hex(x.workspace));
     if (!x || !ws) return null;
-    // Each shown once: a replay within its 2 days gets nothing (review A.15).
+    // Show each alert one time.
+    // A replay in its 2 days gets nothing (review A.15).
     const hash = sodium.crypto_generichash(32, wire.b64d(sealed), null);
     this.db.exec({
       sql: 'delete from seen_alerts where at < ?',
@@ -2428,8 +3155,9 @@ export class Engine {
       bind: [hash, Date.now()],
     });
     if (x.type === 'remind') {
-      // your own reminder (step 4, part 4): its words from your copy, now
-      if (!wire.equal(x.from, a.user_id)) return null; // only from yourself (review A.15)
+      // Your own reminder (step 4, part 4): its words from your copy, now.
+      // Only from yourself (review A.15).
+      if (!wire.equal(x.from, a.user_id)) return null;
       const [kind, due, when] = x.action.split(':');
       const r = this.reminderText(ws, {
         kind,
@@ -2443,13 +3171,14 @@ export class Engine {
       };
     }
     if (x.type === 'snapshot') {
-      // a snapshot that didn't check out on another member's device (Q4 b)
+      // A snapshot that did not pass the check on the device of another member
+      // (Q4 b).
       const [seqText, madeText, kind] = x.action.split(':');
       const [seq, madeAt, differed] = [
         Number(seqText),
         Number(madeText),
         kind === 'differed',
-      ]; // a check found it didn't match (13b)
+      ]; // A check found that it did not match (13b).
       const device = wire.hex(x.entity);
       this.notify(
         `snapshot-bad:${ws.hex}:${seq}${differed ? ':differed' : ''}`,
@@ -2479,7 +3208,9 @@ export class Engine {
       };
     }
     const by = alertName(ws.entity('profile', x.from)?.fields.name);
-    // The action as the log has it, not as the sender says; one not read yet gets the general words (review A.15).
+    // Use the action from the log, not the action that the sender tells.
+    // An action that this device did not read yet gets the general words
+    // (review A.15).
     const did =
       ws.lastActionBy(x.type, x.entity, x.from) === x.action ? x.action : null;
     const e = did ? ws.entity(x.type, x.entity) : null;
@@ -2492,7 +3223,18 @@ export class Engine {
     };
   }
 
-  // A change that didn't count: kept for "needs attention", and told once in the notifications under key, if any.
+  /**
+   * Record a change that did not count.
+   *
+   * The change stays for "needs attention".
+   * If `key` gives a key, a notification tells about it one time, under that
+   * key.
+   *
+   * @param ws - The workspace.
+   * @param a - The change, with the code of its problem.
+   * @param key - Gives the key of the notification from the id of the row,
+   *   or null for no notification.
+   */
   private recordAttention(
     ws: Workspace,
     a: Omit<Attention, 'seq'>,
@@ -2519,6 +3261,16 @@ export class Engine {
       });
   }
 
+  /**
+   * Add a notification, if no notification has its key.
+   *
+   * @param key - The key. Thus, each notification is recorded only one time.
+   * @param kind - The kind of the notification.
+   * @param workspaceId - The id of the workspace, or null.
+   * @param at - The time of the event.
+   * @param data - The data of the notification.
+   * @param read - True to add it as read.
+   */
   private notify(
     key: string,
     kind: string,
@@ -2534,8 +3286,20 @@ export class Engine {
     if (this.db.changes() > 0) this.emit({type: 'notifications'});
   }
 
-  // From the log: someone joining, this user's role changed by someone else, and another of their devices signed out
-  // (one entry per workspace, so keyed by the device).
+  /**
+   * Add notifications for the control entries from the log.
+   *
+   * A notification tells about a person who joins.
+   * A notification tells about a change to the role of this user by another
+   * person.
+   * A notification tells about the sign-out of another device of this user.
+   * There is one entry for each workspace, thus the key is the device.
+   *
+   * @param ws - The workspace.
+   * @param control - The control entries, with their seq.
+   * @param after - The last seq that is not new. Entries at or below it get no
+   *   notification.
+   */
   private noteControl(
     ws: Workspace,
     control: Array<{seq: number; body: wire.Fields}>,
@@ -2569,7 +3333,7 @@ export class Engine {
         const mine = !!this.db.selectValue(
           'select 1 from revoking where device_id = ?',
           [wire.fromHex(device)]
-        ); // this device is doing it: read
+        ); // This device does it, thus the notification is read.
         this.notify(
           `device-revoked:${device}`,
           'device-revoked',
@@ -2586,21 +3350,32 @@ export class Engine {
     }
   }
 
-  // Newest first, with names as this device knows them now: a member's own name for their household (or, before
-  // they've set it, their username, when online), and role names.
+  /**
+   * List the notifications, the newest first.
+   *
+   * The names are as this device knows them now.
+   * A member has the name that they set for the household.
+   * Before they set it, the name is their username, when the device is online.
+   * The roles also have their names.
+   *
+   * @returns The notifications.
+   */
   async notifications(): Promise<Notification[]> {
     const rows = this.db.selectObjects(
       'select id, kind, workspace_id, data, at, read from notifications order by at desc, id desc'
     );
     const open = new Map<string, Workspace | null>();
-    const ids = new Map<string, Set<string>>(); // the people each held workspace's notifications name
+    // For each workspace on this device: the persons that its notifications
+    // name.
+    const ids = new Map<string, Set<string>>();
     const parsed = [];
     for (const r of rows) {
       const hex = r.workspace_id
         ? wire.hex(readers.bytes(r.workspace_id))
         : null;
       const data = readNote(JSON.parse(readers.str(r.data)));
-      // Only households this device holds: never a copy of one it asked to join and wasn't let in to.
+      // Only households that this device holds.
+      // Never a copy of one that it asked to join, but did not get into.
       const held =
         hex &&
         this.db.selectValue('select 1 from workspaces where id = ?', [
@@ -2626,15 +3401,18 @@ export class Engine {
         ...stored,
       };
       const ws = hex ? open.get(hex) : null;
-      const kind = readers.str(r.kind, 'kind'); // the row's: a reminder's data has a kind of its own
+      // The kind of the row. The data of a reminder has its own kind.
+      const kind = readers.str(r.kind, 'kind');
       if (ws && data.member) {
         data.who = names.get(hex!)![data.member].name;
-        data.whoIsUsername = !ws.entity('profile', wire.fromHex(data.member)); // labelled: the server could relabel it
+        // It has a label, because the server can change the username.
+        data.whoIsUsername = !ws.entity('profile', wire.fromHex(data.member));
       }
       if (ws && data.by) {
         data.byName = names.get(hex!)![data.by].name;
+        // It has a label, as above.
         data.byIsUsername =
-          !!data.byName && !ws.entity('profile', wire.fromHex(data.by)); // labelled, as above
+          !!data.byName && !ws.entity('profile', wire.fromHex(data.by));
       }
       const entityType = readers.opt(readers.str)(data.entityType) ?? '';
       if (ws && data.entity && kind !== 'model')
@@ -2647,7 +3425,7 @@ export class Engine {
           readers.num(data.seq, 'seq')
         );
       if (ws && kind === 'debt') {
-        // as it was when it happened, named as now
+        // As it was at the time of the event, with the names of now.
         const seq = readers.num(data.seq, 'seq');
         const x = ws.fieldsAt(
           entityType,
@@ -2665,7 +3443,13 @@ export class Engine {
       if (ws && kind === 'reminder')
         Object.assign(data, this.reminderText(ws, reminderData(data)));
       if (ws && kind === 'model' && entityType === 'workspace') {
-        // the month's day (version 23)
+        // The month's day (version 23).
+        /**
+         * Get the fields of the workspace at a seq.
+         *
+         * @param n - The seq.
+         * @returns The fields of the workspace at that seq.
+         */
         const at = (n: number) => ws.fieldsAt('workspace', ws.id, n).fields;
         const seq = readers.num(data.seq, 'seq');
         data.text =
@@ -2687,13 +3471,22 @@ export class Engine {
     });
   }
 
+  /**
+   * Count the unread notifications.
+   *
+   * @returns The count.
+   */
   unreadNotifications(): number {
     return Number(
       this.db.selectValue('select count(*) from notifications where read = 0')
     );
   }
 
-  // One, or all (no id).
+  /**
+   * Mark one notification as read, or all of them if there is no id.
+   *
+   * @param id - The id of the notification, or none for all.
+   */
   markRead(id?: number): void {
     this.db.exec({
       sql: `update notifications set read = 1 where read = 0${id === undefined ? '' : ' and id = ?'}`,
@@ -2702,27 +3495,53 @@ export class Engine {
     if (this.db.changes() > 0) this.emit({type: 'notifications'});
   }
 
-  // --- sync ------------------------------------------------------------------------------------------------------
+  // --- Sync ------------------------------------------------------------------
 
-  // `me`: the account as the server just returned it (signing in, unlocking), so it isn't fetched again.
-  // A `me` just fetched (signing in or unlocking) serves the next pass, even one queued without it: becoming ready
-  // has the worker queue one before the caller gets here.
+  // A `me` that the device just got (at sign-in or unlock) serves the next
+  // pass. This is also true for a pass in the queue without it.
+  // When the status becomes ready, the worker puts a pass in the queue before
+  // the caller gets here.
   private freshMe: Json | null = null;
+  /**
+   * Sync all the workspaces, in one pass.
+   *
+   * @param me - The account as the server just returned it (at sign-in or
+   *   unlock). Thus, the device does not get it again.
+   * @throws The error of the refresh, or the error of the first sync that
+   *   failed.
+   */
   syncAll(me?: Json): Promise<void> {
     if (me) this.freshMe = me;
     return this.coalesce('all', () => this.syncAllOnce());
   }
 
-  // Opening or waking: one pass, which the worker and the page share. syncAll would queue a second one after it.
+  // The pass of `catchUp`, while it runs.
   private catchingUp: Promise<void> | null = null;
+  /**
+   * Sync all the workspaces when the app opens or wakes.
+   *
+   * The worker and the page share this one pass.
+   * A call to `syncAll` puts a second pass in the queue after the first.
+   *
+   * @throws The error of the refresh, or the error of the first sync that
+   *   failed.
+   */
   catchUp(): Promise<void> {
     return (this.catchingUp ??= this.syncAll().finally(
       () => (this.catchingUp = null)
     ));
   }
 
+  /**
+   * Run one pass of the sync for all the workspaces.
+   *
+   * @throws The error of the refresh, or the error of the first sync that
+   *   failed.
+   */
   private async syncAllOnce(): Promise<void> {
-    const me = this.freshMe ?? undefined; // taken even if this pass stops here, so a later one can't use it stale
+    // Take it, also if this pass stops here.
+    // Thus, a later pass cannot use it when it is old.
+    const me = this.freshMe ?? undefined;
     this.freshMe = null;
     if (this.status !== 'ready') return;
     await this.refresh(me);
@@ -2732,16 +3551,25 @@ export class Engine {
     );
     const results = await Promise.allSettled(
       rows.map(r => this.sync(wire.hex(readers.bytes(r.id))))
-    ); // all at once
+    ); // All at the same time.
     const failed = results.find(r => r.status === 'rejected');
     if (failed?.status === 'rejected') throw failed.reason;
   }
 
-  // "Verify this workspace": rebuild the local copy from the whole log, e.g. after it stopped as unverifiable.
+  /**
+   * Build the local copy again from the full log ("Verify this workspace").
+   *
+   * For example, use it after the workspace stopped as unverifiable.
+   *
+   * @param hex - The id of the workspace, as hex.
+   * @returns The status of the workspace after the sync.
+   * @throws The error of the sync.
+   */
   async reverify(hex: string): Promise<string> {
     this.discardCopy(hex);
     this.setWorkspaceStatus(hex, 'ok', null);
-    this.replayAll.add(hex); // never from a snapshot: this is the check of one
+    // Never from a snapshot, because this is the check of a snapshot.
+    this.replayAll.add(hex);
     try {
       await this.sync(hex);
     } finally {
@@ -2750,22 +3578,43 @@ export class Engine {
     return this.workspaceStatus(hex);
   }
 
-  // Remove a workspace's copy from this device (one that's gone, or can't be verified).
+  /**
+   * Remove the copy of a workspace from this device.
+   *
+   * This is for a workspace that is gone, or that cannot be verified.
+   *
+   * @param hex - The id of the workspace, as hex.
+   */
   forgetWorkspace(hex: string): void {
     this.dropWorkspace(hex);
   }
 
-  // topUps "after": a save's sync, which doesn't wait for the recurring and reminder top-ups (review C.4.1).
+  /**
+   * Sync a workspace, then do its top-ups.
+   *
+   * @param hex - The id of the workspace, as hex.
+   * @param topUps - "after" for the sync after a save. That sync does not wait
+   *   for the top-ups of repeated entries and reminders (review C.4.1).
+   * @throws The error of the sync, or of the top-ups if the sync waits.
+   */
   async sync(hex: string, topUps: 'wait' | 'after' = 'wait'): Promise<void> {
     await this.coalesce(hex, () =>
       this.noteFailure(hex, () => this.syncOnce(hex))
     );
     if (topUps === 'wait') await this.topUps(hex);
-    else void this.topUps(hex).catch(() => {}); // tried again with the next sync
+    // The next sync tries it again.
+    else void this.topUps(hex).catch(() => {});
   }
 
-  // The recurring entries queued ahead and your own reminders, each skipped when nothing it reads has changed
-  // since it last ran: the types it reads, its member's role and devices, and the hour.
+  /**
+   * Put the repeated entries in the queue ahead, and make your own reminders.
+   *
+   * Each of the two top-ups is skipped if nothing that it reads changed since
+   * it last ran. It reads the types, the role and the devices of its member,
+   * and the hour.
+   *
+   * @param hex - The id of the workspace, as hex.
+   */
   private topUps(hex: string): Promise<void> {
     return this.coalesce(`top:${hex}`, async () => {
       const ws = await this.open(hex);
@@ -2778,6 +3627,12 @@ export class Engine {
         return;
       const me = ws.state.members.get(this.userHex);
       const at = `${Math.floor(Date.now() / 3_600_000)}|${me?.role}|${ws.state.epoch}|${ws.state.devices.size}|${ws.state.members.size}`;
+      /**
+       * Make the key of a top-up from the versions of the types that it reads.
+       *
+       * @param types - The types.
+       * @returns The key.
+       */
       const of = (types: string[]) =>
         `${at}|${types.map(t => ws.typeVersion(t)).join(',')}`;
       const rulesKey = of([
@@ -2788,7 +3643,7 @@ export class Engine {
         'workspace',
         'profile',
         'emi',
-      ]); // an EMI recorded by hand makes its date
+      ]); // An EMI that a person records by hand makes its date.
       if (this.toppedUp.get(`rules:${hex}`) !== rulesKey) {
         await this.topUpRules(ws);
         this.toppedUp.set(`rules:${hex}`, rulesKey);
@@ -2802,12 +3657,27 @@ export class Engine {
     });
   }
 
+  /**
+   * Tell if the device is online.
+   *
+   * @returns True if the device is online.
+   */
   isOnline(): boolean {
     return this.online;
   }
 
-  // A failed sync is noted once, here, for the screens; the next one that works clears it. Being offline, signed out or
-  // revoked isn't a failure of this workspace.
+  /**
+   * Run a sync, and record a failure for the screens.
+   *
+   * A failed sync is recorded one time, here.
+   * The next sync that works removes the record.
+   * If the device is offline, signed out or revoked, that is not a failure of
+   * this workspace.
+   *
+   * @param hex - The id of the workspace, as hex.
+   * @param run - The sync.
+   * @throws The error of the sync.
+   */
   private async noteFailure(
     hex: string,
     run: () => Promise<void>
@@ -2824,15 +3694,36 @@ export class Engine {
     }
   }
 
-  // For a live update: once any sync in flight is done, sync only if this device still lacks entries up to `lastSeq`.
-  // Opening the app, or this device's own send coming back, then costs nothing more.
+  /**
+   * Sync a workspace for a live update, if this device does not have all the
+   * entries.
+   *
+   * First, wait until a sync that runs now is done.
+   * Then sync only if this device still does not have the entries up to
+   * `lastSeq`. Thus, when the app opens, or when the send of this device comes
+   * back, there is no more cost.
+   *
+   * @param hex - The id of the workspace, as hex.
+   * @param lastSeq - The last seq on the server.
+   * @throws The error of the sync.
+   */
   private async syncIfBehind(hex: string, lastSeq: number): Promise<void> {
     await (this.running.get(hex) ?? Promise.resolve()).catch(() => {});
     if ((await this.open(hex)).appliedSeq < lastSeq) await this.sync(hex);
   }
 
-  // At most one running and one waiting per key. Callers share the waiting one: it hasn't started, so it sees
-  // whatever they did before calling (a change in the outbox, say). Never one that's already running.
+  /**
+   * Run a job, with a maximum of one job that runs and one job that waits for
+   * each key.
+   *
+   * Callers share the job that waits. It did not start, thus it sees all that
+   * they did before the call (for example, a change in the outbox).
+   * Callers never share a job that runs.
+   *
+   * @param key - The key: a workspace, "all", or a top-up.
+   * @param run - The job.
+   * @throws The error of the job.
+   */
   private coalesce(key: string, run: () => Promise<void>): Promise<void> {
     const queued = this.waiting.get(key);
     if (queued) return queued;
@@ -2847,6 +3738,12 @@ export class Engine {
     return next;
   }
 
+  /**
+   * Sync a workspace one time: pull, push, and the steps around them.
+   *
+   * @param hex - The id of the workspace, as hex.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   private async syncOnce(hex: string): Promise<void> {
     let ws = await this.open(hex);
     if (this.workspaceStatus(hex) !== 'ok') return;
@@ -2860,8 +3757,11 @@ export class Engine {
     )
       return;
     await this.tellSnapshotFaults(ws);
-    // Members who can't write keep no saved copy: viewers, or a custom role with no scopes, as the server judges it
-    // for snapshots. The role comes from the verified log, not the server's word: on a change, the copy moves.
+    // Members who cannot write do not keep a saved copy.
+    // These are viewers, or a custom role with no scopes, as the server
+    // decides for snapshots.
+    // The role comes from the verified log, not from the word of the server.
+    // On a change, the copy moves.
     const saved = rules.writes(ws.state, this.userHex);
     if (
       saved !==
@@ -2878,8 +3778,10 @@ export class Engine {
       return;
     }
     const me = this.me();
-    // A device's certificate must be in the log before its changes count (protocol.md, Control entries); one a key
-    // replacement revoked is signed for again under the new key, once this device has it (review B.1.2).
+    // The certificate of a device must be in the log before its changes count
+    // (protocol.md, Control entries).
+    // If a key replacement revoked the certificate, sign it again with the new
+    // key, after this device has the key (review B.1.2).
     const cert = ws.state.devices.get(wire.hex(me.deviceId));
     if (!cert || cert.replaced)
       await this.postControl(ws, () => ({
@@ -2894,10 +3796,12 @@ export class Engine {
         'create',
         {name: this.account!.username},
         false
-      ); // kept from before, if let back in
+      ); // A profile from before stays, if the member is let in again.
     if (rules.isEarner(ws.state, this.userHex)) {
-      // Another earner's device may be doing the same: a failure here mustn't hold up this device's own changes.
-      // Separately, so a failed admission never holds up a due rotation.
+      // The device of another earner can do the same steps at the same time.
+      // Thus, a failure here must not delay the changes of this device.
+      // The two steps are separate.
+      // Thus, a failed admission never delays a rotation that is due.
       if (
         ws.state.kind === 'household' &&
         [...ws.state.invites.values()].some(inviteOpen)
@@ -2911,6 +3815,12 @@ export class Engine {
     this.checkLater(ws);
   }
 
+  /**
+   * Get the status of a workspace on this device.
+   *
+   * @param hex - The id of the workspace, as hex.
+   * @returns The status, or "gone" if this device does not have the workspace.
+   */
   private workspaceStatus(hex: string): string {
     return (
       readers.opt(readers.str)(
@@ -2921,6 +3831,13 @@ export class Engine {
     );
   }
 
+  /**
+   * Set the status of a workspace, and tell the listeners.
+   *
+   * @param hex - The id of the workspace, as hex.
+   * @param status - The new status.
+   * @param reason - The cause of the status, or null.
+   */
   private setWorkspaceStatus(
     hex: string,
     status: string,
@@ -2933,9 +3850,16 @@ export class Engine {
     this.emit({type: 'workspace', id: hex});
   }
 
+  /**
+   * Read the new log entries of a workspace from the server, and apply them.
+   *
+   * @param ws - The workspace.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   private async pull(ws: Workspace): Promise<void> {
     const me = this.me();
-    // Notifications count entries above where this device's first sync of the workspace ended. Null: this is it.
+    // Notifications count the entries above the end of the first sync of the
+    // workspace on this device. Null: this is the first sync.
     const notified = readers.opt(readers.nullable(readers.num))(
       this.db.selectValue('select notified_seq from workspaces where id = ?', [
         ws.id,
@@ -2945,10 +3869,13 @@ export class Engine {
     const counted = Math.max(
       notified ?? 0,
       ...ws.serverProblems().map(p => p.seq)
-    ); // problems above it are new
-    let applied = false; // the screen reloads once per pull, not once per page (review C.4.3)
+    ); // The problems above it are new.
+    // The screen reloads one time for each pull, not for each page
+    // (review C.4.3).
+    let applied = false;
     for (;;) {
-      // The caller's keys come with each page, read after its entries: a missing one is withheld, not late.
+      // The keys of the caller come with each page. They are read after its
+      // entries. Thus, a missing key is withheld, not late.
       const page = readLogPage(
         await this.get(`workspaces/${uuid(ws.id)}/log?after=${ws.appliedSeq}`)
       );
@@ -2957,12 +3884,15 @@ export class Engine {
       try {
         const {attention, control, touched} = ws.apply(page.entries, me);
         for (const a of attention) {
-          if (a.entityType === 'moved') continue; // a copy is worked out again from the household; nothing to do
+          // A copy is calculated again from the household.
+          // Thus, there is nothing to do.
+          if (a.entityType === 'moved') continue;
+          // An edit in the queue after a refused create: one row is enough.
           if (
             a.code === 'no_such_entity' &&
             !ws.entity(a.entityType, a.entityId)
           )
-            continue; // an edit queued behind a refused create: one row is enough
+            continue;
           this.recordAttention(ws, a, () =>
             notified != null && a.seq > notified
               ? `attention:${ws.hex}:${a.seq}`
@@ -2977,7 +3907,7 @@ export class Engine {
               ? 'entry-deleted'
               : c.action === 'restore'
                 ? 'entry-restored'
-                : 'entry-changed'); // paid-from: action says which
+                : 'entry-changed'); // paid-from: the action tells which.
           if (notified != null && c.seq > notified)
             this.notify(`entry:${ws.hex}:${c.seq}`, kind, ws.id, c.at, {
               entityType: c.type,
@@ -2992,7 +3922,8 @@ export class Engine {
           bind: [ws.appliedSeq, ws.id],
         });
       } catch (e) {
-        // Replaced on another device (D7)? Then this device unlocks again; otherwise the key was planted.
+        // If another device replaced the keys (D7), this device unlocks again.
+        // If not, someone put a false key there.
         if (
           e instanceof NotSealedToYou &&
           this.lockIfReplaced(readMe(await this.get('me')))
@@ -3020,7 +3951,7 @@ export class Engine {
       this.db.exec({
         sql: 'update workspaces set notified_seq = max(coalesce(notified_seq, 0), ?) where id = ?',
         bind: [ws.appliedSeq, ws.id],
-      }); // started from a snapshot, nothing after it
+      }); // It started from a snapshot, with nothing after it.
     const found = ws.serverProblems().filter(p => p.seq > counted);
     if (notified != null && found.length)
       this.notify(
@@ -3030,7 +3961,8 @@ export class Engine {
         Date.now(),
         {count: found.length}
       );
-    // Sent changes that the log now holds (a send whose answer was lost) leave the outbox.
+    // Sent changes that the log now holds leave the outbox.
+    // (This occurs for a send whose response was lost.)
     for (const r of this.db.selectObjects(
       'select id, change_id from outbox where workspace_id = ?',
       [ws.id]
@@ -3048,12 +3980,24 @@ export class Engine {
     ws.forgetUnsent();
   }
 
-  // Send unsent changes. A refused one goes to "needs attention", and the next reuses its device_seq (protocol.md).
+  /**
+   * Send the changes that this device did not send yet.
+   *
+   * The server can refuse a change. A refused change goes to
+   * "needs attention", and the next change uses its device_seq again
+   * (protocol.md).
+   *
+   * @param ws - The workspace.
+   * @throws ApiError if a request fails for a cause other than a refusal.
+   */
   private async push(ws: Workspace): Promise<void> {
     const me = this.me();
-    let pulled = false; // once a batch: a refusal that a pull can cure is tried again after one (review A.17)
+    // Pull only one time for each batch. If a pull can remove the cause of a
+    // refusal, send the batch again after that pull (review A.17).
+    let pulled = false;
     for (;;) {
-      // At most SEND_MAX a request: the server takes bodies up to 5 MB (an import fills the outbox 500 at a time).
+      // Send a maximum of SEND_MAX changes in each request. The server accepts
+      // a body of 5 MB or less. An import fills the outbox 500 at a time.
       const items = this.db
         .selectObjects(
           'select * from outbox where workspace_id = ? order by id limit ?',
@@ -3080,7 +4024,9 @@ export class Engine {
             return this.setWorkspaceStatus(ws.hex, 'update_app', e.message);
           if (!pulled && reason !== undefined && AFTER_PULL.includes(reason)) {
             pulled = true;
-            await this.pull(ws); // a key rotation or another device's changes landed first
+            // A key rotation or the changes of a different device got to the
+            // log first.
+            await this.pull(ws);
             if (
               this.status !== 'ready' ||
               this.workspaceStatus(ws.hex) !== 'ok'
@@ -3096,8 +4042,12 @@ export class Engine {
             payload: bad.payload,
             clientTime: bad.client_time,
           };
-          this.recordAttention(ws, refused, id => `refused:${id}`); // never in the log, so never read again
-          // Its edits and delete, queued behind it, go too: one row for it in "Changes that didn't count".
+          // The log never holds a refused change, so a pull never reads it
+          // again.
+          this.recordAttention(ws, refused, id => `refused:${id}`);
+          // Also remove the edits and the delete of the same item that wait
+          // behind the refused change. Then "Changes that didn't count" shows
+          // one row for that item.
           this.db.exec({
             sql: 'delete from outbox where workspace_id = ? and entity_type = ? and entity_id = ? and id >= ?',
             bind: [ws.id, bad.entity_type, bad.entity_id, bad.id],
@@ -3107,11 +4057,14 @@ export class Engine {
         }
         throw e;
       }
-      await this.pull(ws); // sent: each leaves the outbox once the log holds it, so a pull that fails doesn't lose it
+      // The server has the batch. Each change leaves the outbox only when the
+      // log holds it. Thus a pull that fails does not lose a change.
+      await this.pull(ws);
       pulled = false;
       await this.sendAlerts(ws, alerts);
       if (items.length < SEND_MAX) return;
-      // A pull that stopped leaves the batch unread: the next one's device_seq would be wrong, and the server would refuse it.
+      // A pull that stopped does not read the batch. Then the device_seq of
+      // the next batch is incorrect, and the server refuses that batch.
       if (
         this.status !== 'ready' ||
         this.workspaceStatus(ws.hex) !== 'ok' ||
@@ -3123,16 +4076,31 @@ export class Engine {
     }
   }
 
-  // --- snapshots (step 7) --------------------------------------------------------------------------------------
+  // --- snapshots (step 7) -------------------------------------------------
 
-  private downloads = new Map<string, {got: number; size: number}>(); // for the line that says how much (7a)
-  private snapshotting: Promise<void> = Promise.resolve(); // one at a time on this device (Q2)
+  // The progress of each download, for the line that tells how much (7a).
+  private downloads = new Map<string, {got: number; size: number}>();
+  // This device makes one snapshot at a time (Q2).
+  private snapshotting: Promise<void> = Promise.resolve();
   private snapshotQueued = new Set<string>();
-  private replayAll = new Set<string>(); // rebuilding from the whole log ("verify this workspace")
+  // The workspaces that the engine rebuilds from the full log
+  // ("verify this workspace").
+  private replayAll = new Set<string>();
 
-  // An empty copy (a new device, or a viewer's open) starts from the latest snapshot when it saves enough changes (4a)
-  // and checks out (5a). Otherwise the log is replayed as before; one that fails its checks is noted in Status and
-  // told to every earner (Q4 b).
+  /**
+   * Start an empty copy from the latest snapshot, if that snapshot is good.
+   *
+   * An empty copy comes from a new device, or from a viewer who opens the
+   * workspace. It starts from the latest snapshot when that snapshot saves
+   * enough changes (4a) and passes its checks (5a). If not, the engine
+   * replays the log as before. A snapshot that fails its checks gets a note
+   * in Status, and each earner gets a notification about it (Q4 b).
+   *
+   * @param ws - The workspace, with an empty copy.
+   * @returns The workspace, opened from the snapshot, or `ws` if the engine
+   *   did not use a snapshot.
+   * @throws ApiError if the device is offline or the session ended.
+   */
   private async fromSnapshot(ws: Workspace): Promise<Workspace> {
     const row = this.db.selectObject(
       'select saved, notified_seq from workspaces where id = ?',
@@ -3141,15 +4109,25 @@ export class Engine {
     const head = this.lastMe?.workspaces.find(
       w => w.id === uuid(ws.id)
     )?.last_seq;
-    if (typeof head === 'number' && head < snap.SAVES_AT_LEAST) return ws; // too short for one: not asked
+    // The log is too short for a snapshot, so do not ask the server.
+    if (typeof head === 'number' && head < snap.SAVES_AT_LEAST) return ws;
     const latest = await this.latestSnapshot(ws);
     if (!latest || latest.seq < snap.SAVES_AT_LEAST) return ws;
-    // A viewer's device away since before it replays, so it still hears what happened meanwhile.
+    // The device of a viewer that was away since before the snapshot replays
+    // the log. Thus it still hears what occurred in that time.
     if (row.notified_seq != null && latest.seq > readers.num(row.notified_seq))
       return ws;
     const seen: {maker?: snap.Maker} = {};
     try {
       let shown = 0;
+      /**
+       * Record the progress of the download, and tell the screens.
+       *
+       * The screens get a maximum of one event in 250 ms, and always get the
+       * last event.
+       *
+       * @param downloaded - The number of bytes that the device has.
+       */
       const progress = (downloaded: number) => {
         this.downloads.set(ws.hex, {got: downloaded, size: latest.size});
         if (Date.now() - shown < 250 && downloaded < latest.size) return;
@@ -3164,7 +4142,8 @@ export class Engine {
         file,
         WORKSPACE_SCHEMA
       );
-      // Its own first one a week on, as if it had made this one (12b).
+      // This device makes its own first snapshot one week from now, as if it
+      // made this snapshot (12b).
       this.db.exec({
         sql: 'update workspaces set started_from = ?, started_made_at = ?, started_device = ?, snapshot_at = coalesce(snapshot_at, ?), snapshot_epoch = coalesce(snapshot_epoch, ?) where id = ?',
         bind: [
@@ -3189,7 +4168,7 @@ export class Engine {
         e instanceof StopApplying ||
         (e instanceof ApiError && e.code !== 'offline' && !e.endsSession)
       )
-        return ws; // the replay says why, if it's anything
+        return ws; // if there is a problem, the replay tells why
       throw e;
     } finally {
       if (this.downloads.delete(ws.hex))
@@ -3197,7 +4176,14 @@ export class Engine {
     }
   }
 
-  // What the server says of the latest snapshot; null if none, or if asking fails other than offline.
+  /**
+   * Get what the server says of the latest snapshot.
+   *
+   * @param ws - The workspace.
+   * @returns The latest snapshot, or null if there is none. Also null if the
+   *   request fails for a cause other than offline.
+   * @throws ApiError if the device is offline or the session ended.
+   */
   private async latestSnapshot(ws: Workspace): Promise<snap.Latest | null> {
     return readLatest(
       await this.get(`workspaces/${uuid(ws.id)}/snapshots`).then(
@@ -3207,8 +4193,21 @@ export class Engine {
     );
   }
 
-  // The latest snapshot's file, checked against the control entries before and after downloading (5a). Throws NotUsed;
-  // `seen.maker` is set once the maker checks out, for the note.
+  /**
+   * Download the file of the latest snapshot, and check it.
+   *
+   * The engine checks the file against the control entries before and after
+   * the download (5a). When the maker passes its check, the engine sets
+   * `seen.maker`, for the note.
+   *
+   * @param ws - The workspace.
+   * @param latest - The latest snapshot, as the server tells it.
+   * @param seen - Gets the maker when the maker passes its check.
+   * @param progress - Gets the number of bytes that the device has.
+   * @returns The opened file.
+   * @throws NotUsed if the snapshot fails a check.
+   * @throws ApiError if a request fails.
+   */
   private async fetchSnapshot(
     ws: Workspace,
     latest: snap.Latest,
@@ -3252,8 +4251,22 @@ export class Engine {
     return file;
   }
 
-  // A snapshot that failed its checks ("bad", Q4) or didn't match the log ("differed", 13): kept for Status, told to
-  // every other earner once, and a difference shown until dismissed (4a, round 2).
+  /**
+   * Keep a note about a snapshot that is "bad" or that "differed".
+   *
+   * A "bad" snapshot failed its checks (Q4). A snapshot "differed" if it did
+   * not agree with the log (13). Status shows the note. Every other earner
+   * gets one notification about it. The app shows a difference until the user
+   * dismisses it (4a, round 2).
+   *
+   * @param ws - The workspace.
+   * @param kind - "bad" or "differed".
+   * @param latest - The snapshot.
+   * @param maker - The member who made the snapshot, or null if not known.
+   * @param more - More data for the note.
+   * @param device - The hex of the device that made the snapshot. If it is
+   *   empty, the engine reads the device from `latest`.
+   */
   private snapshotNote(
     ws: Workspace,
     kind: 'bad' | 'differed',
@@ -3276,7 +4289,16 @@ export class Engine {
     if (kind === 'differed') this.emit({type: 'workspace', id: ws.hex});
   }
 
-  // The log's control entries alone (Q1), and this member's sealed keys.
+  /**
+   * Get only the control entries of the log (Q1), and the sealed keys of this
+   * member.
+   *
+   * @param ws - The workspace.
+   * @returns The control entries in the sequence of seq, and the sealed keys
+   *   by epoch.
+   * @throws NotUsed if the server sends the control entries out of sequence.
+   * @throws ApiError if a request fails.
+   */
   private async controlEntries(ws: Workspace): Promise<{
     control: Array<{seq: number; body: Bytes; signature: Bytes}>;
     keys: Map<number, Bytes>;
@@ -3310,7 +4332,16 @@ export class Engine {
     };
   }
 
-  // What checkFile reads from the opened file. One from a newer app isn't read further.
+  /**
+   * Read from the opened file the data that `checkFile` uses.
+   *
+   * The engine stops the read of a file from a newer app.
+   *
+   * @param file - The opened file of the snapshot.
+   * @returns The data for `checkFile`.
+   * @throws NotUsed if the file is not a saved copy, or if a newer version of
+   *   the app made it.
+   */
   private readSnapshot(file: Bytes): Parameters<typeof snap.checkFile>[0] {
     let db: Db;
     try {
@@ -3352,7 +4383,16 @@ export class Engine {
     }
   }
 
-  // "Partner's Phone": a device by its member's name here and its own.
+  /**
+   * Name a device by the name of its member in this workspace, and by its own
+   * name.
+   *
+   * An example is "Partner's Phone".
+   *
+   * @param ws - The workspace.
+   * @param deviceHex - The hex of the device.
+   * @returns The name, or null if the workspace does not know the device.
+   */
   private deviceName(ws: Workspace, deviceHex: string): string | null {
     const d = ws.state.devices.get(deviceHex);
     if (!d) return null;
@@ -3362,7 +4402,14 @@ export class Engine {
     return who ? `${who}'s ${d.name}` : d.name;
   }
 
-  // Every other earner, at once, about each snapshot this device found wrong (Q4 b, 13b); tried again until it goes.
+  /**
+   * Tell each other earner immediately about each snapshot that this device
+   * found wrong (Q4 b, 13b).
+   *
+   * If the notification does not go, the engine tries again until it goes.
+   *
+   * @param ws - The workspace.
+   */
   private async tellSnapshotFaults(ws: Workspace): Promise<void> {
     for (const r of this.db.selectObjects(
       "select seq, kind, data from snapshot_notes where workspace_id = ? and kind in ('bad', 'differed') and told = 0",
@@ -3392,31 +4439,52 @@ export class Engine {
     }
   }
 
-  // --- checking a workspace (step 7, PR 2: 6b, 13) ---------------------------------------------------------------
+  // --- the check of a workspace (step 7, PR 2: 6b, 13) --------------------
 
   private checks = new Map<
     string,
     {done: number; total: number; stop: boolean}
-  >(); // in progress, for Backups
+  >(); // the checks in progress, for Backups
   private latestKept = new Map<
     string,
     {at: number; latest: snap.Latest | null}
-  >(); // Backups reloads often while checking
+  >(); // Backups reloads frequently during a check
 
-  // "Check this workspace": the whole log replayed into a second copy, compared with this device's copy and with the
-  // latest snapshot brought up to date. A copy that differs gives way to the rebuilt one; a snapshot that differs is
-  // shown until dismissed and told to every other earner (13a, 13b).
+  /**
+   * Check a workspace, for "Check this workspace".
+   *
+   * The engine replays the full log into a second copy. It compares that
+   * copy with the copy on this device. It also compares it with the latest
+   * snapshot, brought up to date. If the copy on this device is different,
+   * the rebuilt copy replaces it. If the snapshot is different, the app shows
+   * it until the user dismisses it. Every other earner also gets a
+   * notification about that snapshot (13a, 13b).
+   *
+   * @param hex - The hex of the workspace.
+   * @throws Error if this user is not an earner or a spender.
+   */
   checkWorkspace(hex: string): Promise<void> {
     return this.coalesce(`check:${hex}`, () => this.runCheck(hex));
   }
 
+  /**
+   * Stop the check of a workspace, if a check runs.
+   *
+   * @param hex - The hex of the workspace.
+   */
   stopCheck(hex: string): void {
     const c = this.checks.get(hex);
     if (c) c.stop = true;
   }
 
+  /**
+   * Run the check of a workspace (see `checkWorkspace`).
+   *
+   * @param hex - The hex of the workspace.
+   * @throws Error if this user is not an earner or a spender.
+   */
   private async runCheck(hex: string): Promise<void> {
-    await this.sync(hex); // to the log's head
+    await this.sync(hex); // to the head of the log
     const ws = await this.ws(hex);
     if (!rules.writes(ws.state, this.userHex))
       throw new Error('Only earners and spenders keep a copy to check');
@@ -3462,7 +4530,9 @@ export class Engine {
             });
         }
       }
-      // Compared at the same seq: the latest brought up to date, then this device's copy, which may have moved on.
+      // Compare the copies at the same seq. First compare the latest snapshot,
+      // brought up to date. Then compare the copy on this device, which can
+      // be at a later seq.
       const theirsDiffer =
         !!theirs &&
         theirs.appliedSeq === rebuilt.appliedSeq &&
@@ -3491,7 +4561,8 @@ export class Engine {
           mine: mineDiffers && from === latest!.seq,
         });
       if (mineDiffers) {
-        // Blamed on the snapshot this copy started from, if any; with none, there's no one to tell.
+        // Put the cause on the snapshot that this copy started from, if there
+        // is one. If there is none, there is no person to tell.
         if (from && !(theirsDiffer && from === latest!.seq)) {
           const device =
             readers.opt(readers.str)(row.started_device) ?? '00'.repeat(16);
@@ -3541,8 +4612,11 @@ export class Engine {
           ws.id,
         ],
       });
-      if (mineDiffers) await this.sync(hex); // the rebuilt copy is offered this member's keys
-      if (theirsDiffer) await this.makeSnapshot(hex, true).catch(() => {}); // so new devices stop starting from it
+      // The sync gives the keys of this member to the rebuilt copy.
+      if (mineDiffers) await this.sync(hex);
+      // Make a new snapshot, so that new devices do not start from the
+      // snapshot that differed.
+      if (theirsDiffer) await this.makeSnapshot(hex, true).catch(() => {});
       this.latestKept.delete(hex);
       await this.tellSnapshotFaults(await this.open(hex));
     } finally {
@@ -3551,8 +4625,19 @@ export class Engine {
     }
   }
 
-  // The log applied to `db` (a fresh copy, or a snapshot's file) up to `until()`, as a Workspace apart from the one this
-  // device uses; null if stopped. `onto` carries on with one already made.
+  /**
+   * Apply the log to `db` up to `until()`, as a Workspace that is not the one
+   * that this device uses.
+   *
+   * @param db - A new copy, or the file of a snapshot.
+   * @param ws - The workspace that this device uses.
+   * @param until - Gives the last seq to apply.
+   * @param progress - Gets the seq that the copy applied.
+   * @param onto - A Workspace that the engine made before. If there is one,
+   *   the engine continues with it.
+   * @returns The Workspace, or null if the check stopped.
+   * @throws ApiError if a request fails.
+   */
   private async replayInto(
     db: Db,
     ws: Workspace,
@@ -3585,8 +4670,15 @@ export class Engine {
     return copy;
   }
 
-  // Once a month on an earner's device, in the background, after a sync, once the log is long enough to have snapshots
-  // (6b); the first a month after this device got its copy.
+  /**
+   * Start a check of the workspace in the background, if a check is due.
+   *
+   * A check runs one time each month on the device of an earner, after a
+   * sync. It runs only when the log is long enough to have snapshots (6b).
+   * The first check comes one month after this device got its copy.
+   *
+   * @param ws - The workspace.
+   */
   private checkLater(ws: Workspace): void {
     if (
       !rules.isEarner(ws.state, this.userHex) ||
@@ -3613,7 +4705,15 @@ export class Engine {
       .catch(() => {});
   }
 
-  // Backups' Saved copy section (7a): the latest on the server, where this device's copy started, the last check.
+  /**
+   * Get the data for the "Saved copy" section of Backups (7a).
+   *
+   * The data tells about the latest snapshot on the server. It tells where the
+   * copy on this device started, and it tells about the last check.
+   *
+   * @param hex - The hex of the workspace.
+   * @returns The data for the section.
+   */
   async savedCopy(hex: string) {
     const ws = await this.open(hex);
     let kept = this.latestKept.get(hex);
@@ -3646,7 +4746,7 @@ export class Engine {
             maker: this.deviceName(ws, snapshotDevice(latest)),
           }
         : null,
-      unknown: !kept, // offline, and not asked yet
+      unknown: !kept, // offline, and the server did not get a request yet
       startedFrom: startedFrom
         ? {
             seq: startedFrom,
@@ -3663,7 +4763,14 @@ export class Engine {
     };
   }
 
-  // The difference shown at the top of every screen, until dismissed (4a, round 2).
+  /**
+   * Dismiss the difference that the app shows at the top of each screen
+   * (4a, round 2).
+   *
+   * The app shows the difference until the user dismisses it.
+   *
+   * @param hex - The hex of the workspace.
+   */
   dismissSnapshotNotice(hex: string): void {
     this.db.exec({
       sql: "update snapshot_notes set dismissed = 1 where workspace_id = ? and kind = 'differed'",
@@ -3672,6 +4779,12 @@ export class Engine {
     this.emit({type: 'workspace', id: hex});
   }
 
+  /**
+   * Get the latest snapshot that differed and that the user did not dismiss.
+   *
+   * @param ws - The workspace.
+   * @returns The snapshot for the notice, or null if there is none.
+   */
   private snapshotNotice(ws: Workspace): {
     seq: number;
     madeAt: number | null;
@@ -3694,8 +4807,17 @@ export class Engine {
     };
   }
 
-  // This device's own, after a sync that worked: once a week, or when the epoch has changed since (Q2, 11b, 12b);
-  // not before the log holds enough changes for one to be used (4a).
+  /**
+   * Tell if this device must make its own snapshot now.
+   *
+   * The device makes a snapshot after a sync that worked. It makes one each
+   * week, or when the epoch changed since the last one (Q2, 11b, 12b). It
+   * does not make one before the log holds enough changes for the engine to
+   * use a snapshot (4a).
+   *
+   * @param ws - The workspace.
+   * @returns True if a snapshot is due.
+   */
   private snapshotDue(ws: Workspace): boolean {
     if (
       this.workspaceStatus(ws.hex) !== 'ok' ||
@@ -3714,7 +4836,14 @@ export class Engine {
     );
   }
 
-  // In the background, one at a time; a failure waits for the next sync, without a word.
+  /**
+   * Make a snapshot of this device in the background, if one is due.
+   *
+   * The device makes one snapshot at a time. If it fails, the device tries
+   * again after the next sync, and does not tell the user.
+   *
+   * @param ws - The workspace.
+   */
   private snapshotLater(ws: Workspace): void {
     if (this.snapshotQueued.has(ws.hex) || !this.snapshotDue(ws)) return;
     this.snapshotQueued.add(ws.hex);
@@ -3724,6 +4853,13 @@ export class Engine {
       .finally(() => this.snapshotQueued.delete(ws.hex));
   }
 
+  /**
+   * Make a snapshot of the workspace, and send it to the server.
+   *
+   * @param hex - The hex of the workspace.
+   * @param force - True to make a snapshot also when it is not due.
+   * @throws ApiError if the upload fails.
+   */
   private async makeSnapshot(hex: string, force = false): Promise<void> {
     const ws = await this.open(hex);
     if (this.status !== 'ready' || (!force && !this.snapshotDue(ws))) return;
@@ -3739,13 +4875,14 @@ export class Engine {
       seq,
       epoch
     );
+    /** Record the time and the epoch of the last snapshot of this device. */
     const done = () =>
       void this.db.exec({
         sql: 'update workspaces set snapshot_at = ?, snapshot_epoch = ? where id = ?',
         bind: [Date.now(), epoch, ws.id],
       });
     if (sealed.length > snap.MAX_BYTES) {
-      // noted once, tried again in a week (Q3)
+      // Keep one note, and try again in one week (Q3).
       this.db.exec({
         sql: "insert or replace into snapshot_notes (workspace_id, seq, kind, data, at, told) values (?, 0, 'too_big', ?, ?, 1)",
         bind: [ws.id, JSON.stringify({size: sealed.length, seq}), Date.now()],
@@ -3775,7 +4912,22 @@ export class Engine {
     done();
   }
 
-  // Record a change. It's sent with the next sync, so it works offline (protocol.md, Data changes).
+  /**
+   * Record a change.
+   *
+   * The next sync sends the change, so this works offline
+   * (protocol.md, Data changes).
+   *
+   * @param hex - The hex of the workspace.
+   * @param entityType - The type of the item.
+   * @param entityId - The ID of the item.
+   * @param action - What the change does to the item.
+   * @param fields - The fields of the change.
+   * @param sync - True to sync after the change.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   * @throws ApiError if the sync fails for a cause other than offline.
+   */
   async write(
     hex: string,
     entityType: string,
@@ -3784,8 +4936,10 @@ export class Engine {
     fields: wire.Fields,
     sync = true
   ): Promise<void> {
-    const ws = await this.ws(hex); // not on a workspace that's gone or can't be verified: the change would never be sent
-    this.me(); // unlocked
+    // Do not record a change on a workspace that is gone or that the engine
+    // cannot verify. The engine cannot send a change on such a workspace.
+    const ws = await this.ws(hex);
+    this.me(); // the device must be unlocked
     this.toOutbox(ws, entityType, entityId, action, fields);
     this.emit({type: 'workspace', id: hex});
     if (sync)
@@ -3794,6 +4948,17 @@ export class Engine {
       });
   }
 
+  /**
+   * Check a change, and put it in the outbox.
+   *
+   * @param ws - The workspace.
+   * @param entityType - The type of the item.
+   * @param entityId - The ID of the item.
+   * @param action - What the change does to the item.
+   * @param fields - The fields of the change.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   private toOutbox(
     ws: Workspace,
     entityType: string,
@@ -3853,22 +5018,55 @@ export class Engine {
     });
   }
 
+  /**
+   * Change the name of a workspace.
+   *
+   * @param hex - The hex of the workspace.
+   * @param name - The new name.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   renameWorkspace(hex: string, name: string): Promise<void> {
     return this.write(hex, 'workspace', wire.fromHex(hex), 'update', {name});
   }
 
+  /**
+   * Change the name that this user shows in a workspace.
+   *
+   * @param hex - The hex of the workspace.
+   * @param name - The new name.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   setDisplayName(hex: string, name: string): Promise<void> {
     return this.write(hex, 'profile', this.account!.user_id, 'update', {name});
   }
 
-  // --- accounts (build.md, Step 2) ---------------------------------------------------------------------------------
-  // Everything here needs a connection; only spends and refunds work offline.
+  // --- accounts (build.md, Step 2) -----------------------------------------
+  // All the functions here need a connection. Only spends and refunds work
+  // offline.
 
+  /**
+   * Make sure that the device is online.
+   *
+   * @throws ApiError ("offline") if the device is offline.
+   */
   private needOnline(): void {
     if (!this.online) throw new ApiError(0, 'offline');
   }
 
-  // A personal workspace has no record of its own until this makes one (it has no name).
+  /**
+   * Set the main currency of a workspace.
+   *
+   * A personal workspace has no record of its own until this function makes
+   * one (it has no name).
+   *
+   * @param hex - The hex of the workspace.
+   * @param currency - The code of the currency.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async setMainCurrency(hex: string, currency: string): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
@@ -3881,18 +5079,36 @@ export class Engine {
     );
   }
 
-  // Oldest first. balance is in the currency's smallest unit, signed as held; side says where Books totals it.
-  // Kept until anything changes or the day turns: the spend sheet and the palette ask for names (review C.4.12).
+  /**
+   * Get the accounts of a workspace, the oldest first.
+   *
+   * `balance` is in the smallest unit of the currency, with the sign as for a
+   * held account. `side` tells where Books adds the account to a total.
+   *
+   * The engine keeps the list until something changes or the day changes.
+   * This is because the spend sheet and the palette ask for names
+   * (review C.4.12).
+   *
+   * @param hex - The hex of the workspace.
+   * @returns The accounts.
+   */
   async accounts(hex: string) {
     const ws = await this.open(hex);
     const key = `${localDay()}|${ws.version}|${ws.appliedSeq}`;
     const kept = this.accountsKept.get(hex);
-    if (kept?.key === key && kept.ws === ws) return kept.value; // a workspace opened again counts its versions from 0
+    // A workspace that the engine opens again counts its versions from 0.
+    if (kept?.key === key && kept.ws === ws) return kept.value;
     const value = this.workAccounts(ws);
     this.accountsKept.set(hex, {ws, key, value});
     return value;
   }
 
+  /**
+   * Calculate the accounts of a workspace (see `accounts`).
+   *
+   * @param ws - The workspace.
+   * @returns The accounts.
+   */
   private workAccounts(ws: Workspace) {
     const live = ws.liveEntries();
     const reconciles = ws.entities('reconcile');
@@ -3947,9 +5163,25 @@ export class Engine {
     });
   }
 
-  // A card's latest statement (step 4, part 5), worked out from what's recorded, never stored: what was owed at its day,
-  // what's been paid in since (transfers into it), what's left, the minimum typed from it, and when it's due. With its
-  // earlier statements, newest first (2b). Before its first statement, only when that is.
+  /**
+   * Calculate the latest statement of a card (step 4, part 5).
+   *
+   * The engine calculates the statement from the records, and never stores
+   * it. The statement tells what the card owed on its statement day. It tells
+   * what the user paid in since then (the transfers into the card), and what
+   * is left. It tells the minimum that the user typed from the statement, and
+   * when the statement is due. The earlier statements come with it, the
+   * newest first (2b). Before the first statement, it tells only the date of
+   * that statement.
+   *
+   * @param ws - The workspace.
+   * @param id - The ID of the card.
+   * @param a - The fields of the card.
+   * @param live - The live entries of the workspace.
+   * @param today - The date of today.
+   * @returns The latest statement and the earlier statements, or only the
+   *   date of the first statement if that date is in the future.
+   */
   private cardStatus(
     ws: Workspace,
     id: Bytes,
@@ -3972,6 +5204,12 @@ export class Engine {
         .filter(([x]) => wire.equal(x, id))
         .map(([, n]) => ({e, n}))
     );
+    /**
+     * Calculate what the card owed at the end of a day.
+     *
+     * @param day - The date.
+     * @returns The amount, 0 or more.
+     */
     const owedAt = (day: string) =>
       Math.max(
         0,
@@ -3982,6 +5220,12 @@ export class Engine {
             .reduce((s, x) => s + x.n, 0)
         )
       );
+    /**
+     * Get the minimum that the user typed from the statement of a day.
+     *
+     * @param day - The statement date.
+     * @returns The minimum, or undefined if there is none or if it is 0.
+     */
     const minimumOf = (day: string) =>
       readers.opt(readers.num)(
         ws.entity('statement', f.statementId(id, day))?.fields.minimum
@@ -4016,7 +5260,19 @@ export class Engine {
     };
   }
 
-  // The minimum due as typed from a statement (2b), one record per card and statement date; 0 for none.
+  /**
+   * Record the minimum due, as the user typed it from a statement (2b).
+   *
+   * There is one record for each card and statement date. The value 0 means
+   * that there is no minimum.
+   *
+   * @param hex - The hex of the workspace.
+   * @param accountId - The hex of the card.
+   * @param date - The statement date.
+   * @param minimum - The minimum due, or 0 for none.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async setStatementMinimum(
     hex: string,
     accountId: string,
@@ -4036,9 +5292,25 @@ export class Engine {
       });
   }
 
-  // Where an account stands against the bank (build.md, Step 2: Reconciling), worked out each time, never stored.
-  // base: its starting balance plus every entry a reconcile ticked, as they are now, so a later edit shows as a difference.
-  // ponytail: reads every reconcile and entry per account; keep a per-account index if workspaces grow large.
+  /**
+   * Calculate how an account compares with the bank
+   * (build.md, Step 2: Reconciling).
+   *
+   * The engine calculates this each time, and never stores it. `base` is the
+   * starting balance of the account plus each entry that a reconcile ticked.
+   * The entries are as they are now, so a later edit shows as a difference.
+   *
+   * ponytail: this reads each reconcile and each entry for each account. If
+   * workspaces become large, keep an index for each account.
+   *
+   * @param ws - The workspace.
+   * @param account - The ID of the account.
+   * @param opening - The starting balance of the account.
+   * @param live - The live entries of the workspace.
+   * @param reconciles - The reconciles of the workspace.
+   * @returns The base, the ticked entries, the entries on the account, the
+   *   last reconcile, the corrections, and if something changed since.
+   */
   private reconciled(
     ws: Workspace,
     account: Bytes,
@@ -4068,7 +5340,8 @@ export class Engine {
     let changedSince = false;
     const lastSeq = last ? (ws.creator('reconcile', last.id)?.seq ?? 0) : 0;
     if (last) {
-      // Its numbers no longer add up, or an entry dated before its statement's day was added afterwards.
+      // The numbers of the last reconcile do not add up now. Or, after that
+      // reconcile, a user added an entry with a date before its statement day.
       changedSince =
         base !== last.fields.balance ||
         on.some(
@@ -4097,8 +5370,20 @@ export class Engine {
     };
   }
 
-  // A reconcile's starting point: the base, since when, the entries not yet ticked (oldest first), the account's
-  // corrections for the top, and the ticks this device kept from last time (1a).
+  /**
+   * Get the start point of a reconcile.
+   *
+   * It tells the base, and the date that the reconcile starts from. It gives
+   * the entries that are not ticked yet, the oldest first. It gives the
+   * corrections of the account, for the top. It gives the ticks that this
+   * device kept from the last time (1a). It also gives what changed since the
+   * last reconcile.
+   *
+   * @param hex - The hex of the workspace.
+   * @param accountId - The hex of the account.
+   * @returns The start point of the reconcile.
+   * @throws Error if there is no such account.
+   */
   async reconcileView(hex: string, accountId: string) {
     const ws = await this.open(hex);
     const id = wire.fromHex(accountId);
@@ -4147,14 +5432,33 @@ export class Engine {
     };
   }
 
-  // What changed since the account last balanced, so a reconcile can name it: ticked entries edited or deleted since (by
-  // what they add to the account), entries dated before its statement but added afterwards, and the starting balance.
+  /**
+   * Find what changed since the account balanced the last time, so that a
+   * reconcile can name it.
+   *
+   * It finds the ticked entries that a user edited or deleted since then, by
+   * what they add to the account. It finds the entries with a date before the
+   * statement that a user added after the reconcile. It also finds a change
+   * to the starting balance.
+   *
+   * @param ws - The workspace.
+   * @param account - The ID of the account.
+   * @param r - What `reconciled` gives for the account.
+   * @returns The changes.
+   */
   private changedSince(
     ws: Workspace,
     account: Bytes,
     r: ReturnType<Engine['reconciled']>
   ): Changed[] {
     const seq = r.balancedSeq;
+    /**
+     * Calculate what an entry adds to the account.
+     *
+     * @param type - The type of the entry.
+     * @param entryFields - The fields of the entry.
+     * @returns The amount, with the sign as for a held account.
+     */
     const on = (type: string, entryFields: wire.Fields) =>
       effects(type, entryFields)
         .filter(([x]) => wire.equal(x, account))
@@ -4201,13 +5505,20 @@ export class Engine {
         })
       );
     }
+    /**
+     * Get the starting balance of the account at a seq.
+     *
+     * @param s - The seq.
+     * @returns The starting balance.
+     */
     const opening = (s: number) =>
       readers.num(ws.fieldsAt('account', account, s).fields.opening);
     const nowOpening = readers.num(
       ws.entity('account', account)!.fields.opening
     );
     if (opening(seq) !== nowOpening) {
-      const c = ws.fieldChange('account', account, 'opening'); // set after seq: it differs from then
+      // A user set it after seq, because it differs from the value at seq.
+      const c = ws.fieldChange('account', account, 'opening');
       out.push({
         change: 'opening',
         was: opening(seq),
@@ -4219,7 +5530,13 @@ export class Engine {
     return out;
   }
 
-  // Ticks kept on this device until the reconcile balances (null: forget them).
+  /**
+   * Keep the ticks on this device until the reconcile balances.
+   *
+   * @param hex - The hex of the workspace.
+   * @param accountId - The hex of the account.
+   * @param data - The ticks, or null to forget them.
+   */
   saveReconcileDraft(
     hex: string,
     accountId: string,
@@ -4238,8 +5555,24 @@ export class Engine {
       });
   }
 
-  // Saved once the two agree: the statement's day, the bank's balance (signed as held) and the entries ticked. Ticks for
-  // entries no longer on the account (deleted, or moved off since) are dropped, and it must still balance as things are now.
+  /**
+   * Save a reconcile when the two balances agree.
+   *
+   * The reconcile holds the statement day, the balance of the bank, and the
+   * ticked entries. The balance has the sign as for a held account. The
+   * engine removes the ticks for entries that are not on the account now.
+   * These entries were deleted, or moved off the account since. The
+   * reconcile must still balance with the entries as they are now.
+   *
+   * @param hex - The hex of the workspace.
+   * @param accountId - The hex of the account.
+   * @param r - The statement date, the balance of the bank, and the hex of
+   *   each ticked entry.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Error if there is no such account, or if it does not balance now.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async saveReconcile(
     hex: string,
     accountId: string,
@@ -4276,8 +5609,19 @@ export class Engine {
     this.saveReconcileDraft(hex, accountId, null);
   }
 
-  // a: name, type, own_type and owed (for your own type), currency, opening (signed as held) and opened. A loan's too:
-  // lent_to, principal, first_emi and terms (loan.ts).
+  /**
+   * Add an account.
+   *
+   * @param hex - The hex of the workspace.
+   * @param a - The fields of the account. These are `name`, `type`,
+   *   `own_type` and `owed` (for your own type), `currency`, `opening` (with
+   *   the sign as for a held account) and `opened`. A loan also has
+   *   `lent_to`, `principal`, `first_emi` and `terms` (loan.ts).
+   * @returns The hex of the new account.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async addAccount(hex: string, a: wire.Fields): Promise<string> {
     this.needOnline();
     const id = f.newId();
@@ -4288,13 +5632,25 @@ export class Engine {
     return wire.hex(id);
   }
 
+  /**
+   * Change an account.
+   *
+   * @param hex - The hex of the workspace.
+   * @param id - The hex of the account.
+   * @param changes - The fields to change.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async editAccount(
     hex: string,
     id: string,
     changes: wire.Fields
   ): Promise<void> {
     this.needOnline();
-    // A household that can use it sees its name and starting day: those go there first, since Home may refuse the day.
+    // A household that can use the account sees its name and starting day.
+    // Thus these changes go to the household first, because Home can refuse
+    // the day.
     const follow = Object.fromEntries(
       Object.entries(changes).filter(([k]) => k === 'name' || k === 'opened')
     );
@@ -4304,10 +5660,30 @@ export class Engine {
     return this.write(hex, 'account', wire.fromHex(id), 'update', changes);
   }
 
-  // Only at a zero balance. Every device checks it too (not_zero); asking first gives a plainer error. Closing stops any
-  // household using it (5a), after copying what it recorded up to then.
+  /**
+   * Close an account.
+   *
+   * The account must have a zero balance. Each device also checks this
+   * (not_zero), but a check here first gives an error that is easier to
+   * understand. When the account closes, each household stops its use of
+   * the account (5a). Before that, the engine copies what the household
+   * recorded up to then.
+   *
+   * @param hex - The hex of the workspace.
+   * @param id - The hex of the account.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Error if there is no such account, or if its balance is not zero.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async closeAccount(hex: string, id: string): Promise<void> {
     this.needOnline();
+    /**
+     * Make sure that the account exists and has a zero balance.
+     *
+     * @throws Error if there is no such account, or if its balance is not
+     *   zero.
+     */
     const zero = async () => {
       const a = (await this.accounts(hex)).find(x => x.id === id);
       if (!a) throw new Error('no such account');
@@ -4318,14 +5694,22 @@ export class Engine {
     if (hex === this.personalHex())
       for (const h of await this.sharing(id))
         if (h.uses) await this.setShared(h.id, id, {stopped: true});
-    await zero(); // a copy written on stopping may have moved it
+    await zero(); // a copy written at the stop can change the balance
     await this.editAccount(hex, id, {closed: true});
   }
 
-  // --- a member's account a household can use (build.md, Step 2; protocol.md, D2) ------------------------------------
-  // Listed on the member's own profile in the household, which only they can write. The household sees its name, currency
-  // and starting day; the owner's devices copy each transfer with it into their personal books.
+  // --- a member's account that a household can use ------------------------
+  // (build.md, Step 2; protocol.md, D2)
+  // The account is on the profile of the member in the household. Only that
+  // member can write the profile. The household sees the name, the currency
+  // and the starting day of the account. The devices of the owner copy each
+  // transfer with the account into the personal books of the owner.
 
+  /**
+   * Find the personal workspace of this user.
+   *
+   * @returns The hex of the workspace, or null if there is none.
+   */
   private personalHex(): string | null {
     const id = readers.opt(readers.bytes)(
       this.db.selectValue(
@@ -4335,12 +5719,28 @@ export class Engine {
     return id ? wire.hex(id) : null;
   }
 
-  // How a household names a member's account: "Partner's Savings", or "Your Savings".
+  /**
+   * Name the account of a member, as a household shows it.
+   *
+   * Examples are "Partner's Savings" and "Your Savings".
+   *
+   * @param ws - The household.
+   * @param owner - The ID of the member.
+   * @param name - The name of the account.
+   * @returns The name, as the household shows it.
+   */
   private memberLabel(ws: Workspace, owner: Bytes, name: string): string {
     if (wire.hex(owner) === this.userHex) return `Your ${name}`;
     return `${readers.opt(readers.str)(ws.entity('profile', owner)?.fields.name) ?? 'A member'}'s ${name}`;
   }
 
+  /**
+   * Get the name of an account of the workspace or of a member.
+   *
+   * @param ws - The workspace.
+   * @param id - The ID of the account.
+   * @returns The name, or null if the workspace does not know the account.
+   */
   private accountName(ws: Workspace, id: Bytes): string | null {
     const own = readers.opt(readers.str)(ws.entity('account', id)?.fields.name);
     if (own !== undefined) return own;
@@ -4348,7 +5748,14 @@ export class Engine {
     return m ? this.memberLabel(ws, m.owner, readers.str(m.fields.name)) : null;
   }
 
-  // The members' accounts a household can use, oldest first. No balance: the household can't see one.
+  /**
+   * Get the accounts of members that a household can use, the oldest first.
+   *
+   * There is no balance, because the household cannot see one.
+   *
+   * @param hex - The hex of the household.
+   * @returns The accounts.
+   */
   async memberAccounts(hex: string) {
     const ws = await this.open(hex);
     const live = ws.liveEntries();
@@ -4378,8 +5785,18 @@ export class Engine {
     );
   }
 
-  // Each household you're in, and whether it lists this personal account (listed), can use it now (uses), and whether
-  // its last sync failed, so copies may be waiting.
+  /**
+   * List each household that you are a member of, with the state of this
+   * personal account there.
+   *
+   * `listed` tells if the household lists the account. `uses` tells if the
+   * household can use it now. `waiting` tells if the last sync of the
+   * household failed. In that case, it is possible that some copies did not
+   * go yet.
+   *
+   * @param accountId - The hex of the personal account.
+   * @returns The households.
+   */
   async sharing(accountId: string) {
     const id = wire.fromHex(accountId);
     const out = [];
@@ -4403,7 +5820,18 @@ export class Engine {
     return out;
   }
 
-  // Let a household use one of your personal accounts (stopped: false), or stop (true).
+  /**
+   * Let a household use one of your personal accounts, or stop that use.
+   *
+   * @param homeHex - The hex of the household.
+   * @param accountId - The hex of the personal account.
+   * @param stopped - False to let the household use the account, or true to
+   *   stop.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Error if there is no such account.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async shareAccount(
     homeHex: string,
     accountId: string,
@@ -4425,14 +5853,26 @@ export class Engine {
     });
   }
 
-  // Changes this account's entry on your profile in a household, adding it if it's new. Stopping copies what came before.
+  /**
+   * Change the data of this account on your profile in a household.
+   *
+   * If the account is not on the profile, the engine adds it. A stop copies
+   * what came before.
+   *
+   * @param homeHex - The hex of the household.
+   * @param accountId - The hex of the personal account.
+   * @param changes - The fields to change.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   private async setShared(
     homeHex: string,
     accountId: string,
     changes: wire.Fields
   ): Promise<void> {
     const home = await this.ws(homeHex);
-    await this.pull(home); // the whole list is written back: start from the latest
+    // The engine writes back the full list, so start from the latest list.
+    await this.pull(home);
     const me = this.account!.user_id;
     const id = wire.fromHex(accountId);
     const profile = home.entity('profile', me);
@@ -4457,17 +5897,36 @@ export class Engine {
     if (changes.stopped === true) await this.copyMoves(home);
   }
 
-  // Your shares first, so your Home heads exist, then the copies, which come out of them (protocol.md, D2 and D3).
+  /**
+   * Copy what a household recorded with your accounts into your personal
+   * books.
+   *
+   * Copy your shares first, so that your Home heads exist. Then make the
+   * copies, which come out of those heads (protocol.md, D2 and D3).
+   *
+   * @param home - The household.
+   */
   private async copyMoves(home: Workspace): Promise<void> {
     await this.copyShares(home);
     await this.copyEntries(home);
   }
 
-  // Writes, changes and deletes the copies of a household's transfers, spends and refunds with your accounts in your personal
-  // books, so they match it (D2). From version 9 each comes out of your Home head: in the account's currency, or else in the
-  // currency of the household's side, at its amount there. A copy that can't be written (its account closed) waits; the next
-  // sync tries again.
-  private copied = new Map<string, string>(); // per household: both logs' seqs at its last pass that changed nothing
+  // For each household: the seqs of the two logs at the last pass of the
+  // household that changed nothing.
+  private copied = new Map<string, string>();
+  /**
+   * Keep the copies in your personal books the same as the household (D2).
+   *
+   * The copies are of the transfers, spends and refunds of a household that
+   * use your accounts. The engine writes, changes and deletes them. From
+   * version 9, each copy comes out of your Home head. That head is in the
+   * currency of the account. If not, it is in the currency of the household's
+   * side, at the amount there. If the engine cannot write a copy (because its
+   * account closed), the copy waits. The next sync tries again.
+   *
+   * @param home - The household.
+   * @throws ApiError if the sync fails for a cause other than offline.
+   */
   private async copyEntries(home: Workspace): Promise<void> {
     const mine = home
       .profileAccounts(this.account!.user_id)
@@ -4475,15 +5934,24 @@ export class Engine {
     const personal = this.personalHex();
     if (!mine.length || !personal) return;
     const ps = await this.open(personal);
-    const at = `${home.appliedSeq}:${ps.appliedSeq}`; // the copies follow from these two logs alone
+    // The copies come only from these two logs.
+    const at = `${home.appliedSeq}:${ps.appliedSeq}`;
     if (this.copied.get(home.hex) === at) return;
     const umk = this.account!.umk!;
     const where =
       readers.opt(readers.str)(home.record()?.name) ?? 'A household';
-    // Your Home head by what it is, not an id from your keys, which "Report lost" changes (as in copyShares, review A.6).
+    // Find your Home head by what it is, not by an ID from your keys.
+    // "Report lost" changes those keys (as in copyShares, review A.6).
     const pctx = ps.context();
+    /**
+     * Find your live Home head for the household and a currency.
+     *
+     * @param currency - The currency.
+     * @returns The ID of the head, or null if there is none.
+     */
     const homeHead = (currency: string) => pctx.homeHead(home.id, currency);
-    // Each lookup once per pass, not once per entry (review C.4.4).
+    // Do each lookup one time for each pass, not one time for each entry
+    // (review C.4.4).
     const currencyOf = memoByKey(a => this.accountCurrency(home, a));
     const nameOf = memoByKey(a => this.accountName(home, a));
     const headOf = memoByKey(h => home.entity('head', h)?.fields);
@@ -4493,8 +5961,11 @@ export class Engine {
     const creators = new Map(
       MEMBER_ACCOUNT_TYPES.map(t => [t, home.creators(t)])
     );
-    // The copy's id needs the entry's history replayed and two key derivations: only for a copy about to be made.
-    const want = new Map<string, {id: () => Bytes; fields: wire.Fields}>(); // by entry and account: a key replacement (D7) changes the UMK, not the copies
+    // The ID of a copy needs a replay of the history of the entry and two key
+    // derivations. Thus calculate it only for a copy that the engine makes.
+    // The map is by entry and account. A key replacement (D7) changes the
+    // UMK, but not the copies.
+    const want = new Map<string, {id: () => Bytes; fields: wire.Fields}>();
     for (const e of home.liveEntries()) {
       if (e.type !== 'transfer' && e.type !== 'spend' && e.type !== 'refund')
         continue;
@@ -4515,7 +5986,9 @@ export class Engine {
           ...(byName ? {recorded_by_name: byName} : {}),
         };
         let head = currency ? homeHead(currency) : null;
-        let there = 0; // the household's side, in its own currency, when your Home head is in that one
+        // The household's side, in its own currency, when your Home head is in
+        // that currency.
+        let there = 0;
         if (e.type === 'transfer') {
           const other = readers.bytes(
             wire.equal(a, readers.bytes(e.fields.from))
@@ -4535,7 +6008,7 @@ export class Engine {
         } else {
           const h = e.fields.head
             ? headOf(readers.bytes(e.fields.head))
-            : undefined; // an import's may have none
+            : undefined; // an entry from an import can have no head
           fields.other = fields.spent_on =
             readers.opt(readers.str)(h?.name) ?? 'A budget head';
           if (!head && h)
@@ -4560,6 +6033,13 @@ export class Engine {
     }
     let wrote = false;
     let failed = false;
+    /**
+     * Write a change to a copy, and record if it worked or failed.
+     *
+     * @param id - The ID of the copy.
+     * @param action - What the change does to the copy.
+     * @param fields - The fields of the change.
+     */
     const put = async (
       id: Bytes,
       action: 'create' | 'update' | 'delete',
@@ -4569,10 +6049,11 @@ export class Engine {
         await this.write(personal, 'moved', id, action, fields, false);
         wrote = true;
       } catch {
-        failed = true; // stays waiting, e.g. on an account closed since
+        failed = true; // it waits, for example if its account closed since
       }
     };
-    // Not twice: copies written but not yet sent wait for their sync.
+    // Do not write a copy two times. Copies that the engine wrote but did not
+    // send yet wait for their sync.
     const unsent = new Set(
       this.db
         .selectObjects(
@@ -4594,7 +6075,8 @@ export class Engine {
         await put(c.id, 'delete', {});
         continue;
       }
-      // A copy written before version 9 keeps having no kind: it's fixed once written.
+      // A copy written before version 9 continues to have no kind. The kind
+      // cannot change after the engine writes the copy.
       const diff = Object.fromEntries(
         Object.entries(w.fields).filter(
           ([n, v]) =>
@@ -4602,7 +6084,9 @@ export class Engine {
             !wire.same(c.fields[n], v)
         )
       );
-      // A field stays once set: a second amount the copy no longer needs (no Home head, or one in its own currency) goes to 0 (review A.19).
+      // A field stays after a change sets it. Thus a second amount that the
+      // copy does not need now goes to 0 (review A.19). The copy does not need
+      // it if there is no Home head, or if the head is in its own currency.
       if (c.fields.amount_head && !w.fields.amount_head)
         Object.assign(diff, {amount_head: 0});
       if (Object.keys(diff).length) await put(c.id, 'update', diff);
@@ -4619,8 +6103,21 @@ export class Engine {
       });
   }
 
-  // For "paid from your account" (10, 23): which of yours an entry named, as it stood at seq (a delete: just before), by its
-  // own name, and its amount on your side.
+  /**
+   * Find which of your accounts an entry named, for "paid from your account"
+   * (10, 23).
+   *
+   * The engine reads the entry as it was at seq. For a delete, it reads the
+   * entry just before seq. It gives the account by its own name, and the
+   * amount on your side.
+   *
+   * @param ws - The household.
+   * @param type - The type of the entry.
+   * @param id - The ID of the entry.
+   * @param seq - The seq of the change.
+   * @returns Your account and the amount on your side, or null if the entry
+   *   named none of your accounts.
+   */
   private yourSide(ws: Workspace, type: string, id: Bytes, seq: number) {
     const x = ws.fieldsAt(
       type,
@@ -4655,12 +6152,20 @@ export class Engine {
     return null;
   }
 
-  // An account's currency, the household's own or a member's.
+  /**
+   * Get the currency of an account of the household or of a member.
+   *
+   * @param ws - The workspace.
+   * @param id - The ID of the account.
+   * @returns The currency, or null if the workspace does not know the
+   *   account.
+   */
   private accountCurrency(ws: Workspace, id: Bytes): string | null {
     const key = `${ws.typeVersion('account')}|${ws.typeVersion('profile')}`;
     let c = this.currencyMemo.get(ws);
     if (c?.key !== key) {
-      // every live account's and member account's currency, once per change to them (review C.4.3)
+      // Get the currency of each live account and member account, one time
+      // for each change to them (review C.4.3).
       const map = new Map<string, string>();
       for (const a of ws.entities('account'))
         map.set(wire.hex(a.id), readers.str(a.fields.currency));
@@ -4674,10 +6179,17 @@ export class Engine {
       c.map.get(wire.hex(id)) ??
       readers.opt(readers.str)(ws.entity('account', id)?.fields.currency) ??
       null
-    ); // a deleted one: looked up
+    ); // the engine looks up a deleted account
   }
 
-  // Each head's first day, from the kept list; a deleted head's looked up (review C.4.3).
+  /**
+   * Make a function that gives the first day of each head (review C.4.3).
+   *
+   * The function uses the kept list, and looks up a deleted head.
+   *
+   * @param ws - The workspace.
+   * @returns A function that gives the first day of a head from its hex.
+   */
   private headFrom(ws: Workspace): (hid: string) => string {
     const froms = new Map(
       ws.entities('head').map(h => [wire.hex(h.id), readers.str(h.fields.from)])
@@ -4687,7 +6199,18 @@ export class Engine {
       readers.str(ws.entity('head', wire.fromHex(hid))?.fields.from);
   }
 
-  // The seq of the change from which a household entry has named this account, replaying its changes.
+  /**
+   * Find the seq of the change from which a household entry names this
+   * account.
+   *
+   * The engine replays the changes of the entry.
+   *
+   * @param home - The household.
+   * @param type - The type of the entry.
+   * @param entry - The ID of the entry.
+   * @param account - The ID of the account.
+   * @returns The seq, or 0 if the entry does not name the account.
+   */
   private namedSince(
     home: Workspace,
     type: string,
@@ -4696,6 +6219,12 @@ export class Engine {
   ): number {
     let fields: wire.Fields = {};
     let since = 0;
+    /**
+     * Tell if the fields of the entry name the account.
+     *
+     * @param x - The fields.
+     * @returns True if the fields name the account.
+     */
     const names = (x: wire.Fields) =>
       accountsNamed(type, x).some(a => wire.equal(a, account));
     for (const c of home.applied(type, entry)) {
@@ -4706,8 +6235,18 @@ export class Engine {
     return since;
   }
 
-  // Each member's share of a household's budget heads, by month and currency, to this month (home.ts). With no ratio, the
-  // member who made the household has the lot, until an earner sets one (build.md, Months).
+  /**
+   * Calculate the share of each member in the budget heads of a household,
+   * by month and currency, up to this month (home.ts).
+   *
+   * If there is no ratio, the member who made the household has all of it,
+   * until an earner sets a ratio (build.md, Months).
+   *
+   * @param home - The household.
+   * @param today - The date of today.
+   * @returns The shares, the month's day, the main currency, and the active
+   *   members.
+   */
   private homeShares(
     home: Workspace,
     today: string
@@ -4750,9 +6289,17 @@ export class Engine {
     };
   }
 
-  // Your Home head per currency, in a "Households" group, and your share of each month, kept in step with the household
-  // (D3; build.md, Your Home head). Each with an id from the household, so your devices write it once.
   private shared = new Map<string, string>();
+  /**
+   * Keep your Home heads and your shares the same as the household
+   * (D3; build.md, Your Home head).
+   *
+   * There is one Home head for each currency, in a "Households" group, and
+   * your share of each month. Each has an ID that comes from the household,
+   * so your devices write it one time.
+   *
+   * @param home - The household.
+   */
   private async copyShares(home: Workspace): Promise<void> {
     const personal = this.personalHex();
     if (!personal) return;
@@ -4765,7 +6312,8 @@ export class Engine {
     const myMain = readers.opt(readers.str)(ps.record()?.currency);
     const mine = all.shares.flatMap(m => {
       const s = m.byMember.get(this.userHex);
-      // In your main currency too, at Home's rate, when Home's main currency is yours (8b, 19b).
+      // Also give the share in your main currency, at the rate of Home, if
+      // Home has your main currency (8b, 19b).
       const main =
         m.currency !== myMain && all.main === myMain
           ? {amount_main: s?.main ?? 0}
@@ -4789,9 +6337,25 @@ export class Engine {
         ])
         .map(r => wire.hex(readers.bytes(r.entity_id)))
     );
+    /**
+     * Tell if an item is in the personal workspace or in its outbox.
+     *
+     * @param type - The type of the item.
+     * @param id - The ID of the item.
+     * @returns True if the item is there.
+     */
     const known = (type: string, id: Bytes) =>
       unsent.has(wire.hex(id)) || ps.existing(type, id).exists;
     let [wrote, failed] = [false, false];
+    /**
+     * Write a change to the personal workspace, and record if it worked or
+     * failed.
+     *
+     * @param type - The type of the item.
+     * @param id - The ID of the item.
+     * @param action - What the change does to the item.
+     * @param fields - The fields of the change.
+     */
     const put = async (
       type: string,
       id: Bytes,
@@ -4803,17 +6367,36 @@ export class Engine {
         unsent.add(wire.hex(id));
         wrote = true;
       } catch {
-        failed = true; // tried again on the next sync
+        failed = true; // the next sync tries again
       }
     };
     const where =
       readers.opt(readers.str)(home.record()?.name) ?? 'A household';
-    // Found by what they are, not by the ids they were made with: "Report lost" (D7) changes the key those come from (review
-    // A.6). A derived id names a new one, so each device writes it once; one already used (deleted since) gets a random id.
+    // Find the items by what they are, not by the IDs that they got at the
+    // start. "Report lost" (D7) changes the key that those IDs come from
+    // (review A.6). A derived ID names a new item, so each device writes it
+    // one time. If an item used the ID before (and is deleted since), the new
+    // item gets a random ID.
+    /**
+     * Make the ID for a new item.
+     *
+     * @param type - The type of the item.
+     * @param label - The label for the derived ID.
+     * @param scope - The ID that the derived ID comes from.
+     * @returns The derived ID, or a random ID if an item used the derived ID
+     *   before.
+     */
     const fresh = (type: string, label: string, scope = home.id) => {
       const id = f.homeId(umk, scope, label);
       return known(type, id) ? f.newId() : id;
     };
+    /**
+     * Tell if the personal workspace has a live item.
+     *
+     * @param type - The type of the item.
+     * @param id - The ID of the item.
+     * @returns True if the item is there and not deleted.
+     */
     const live = (type: string, id: Bytes) =>
       !!ps.entity(type, id) && !ps.entity(type, id)!.deleted;
     const ctx = ps.context();
@@ -4860,7 +6443,15 @@ export class Engine {
         from: mine.find(x => x.currency === currency)!.start,
       });
     }
-    // Shares by head and month (review A.16): one deleted can be written again, under a new id.
+    // Find the shares by head and month (review A.16). The engine can write a
+    // deleted share again, with a new ID.
+    /**
+     * Make the key of a share from its head and month.
+     *
+     * @param head - The ID of the head.
+     * @param month - The month.
+     * @returns The key.
+     */
     const key = (head: Bytes, month: string) => `${wire.hex(head)} ${month}`;
     const want = new Map<string, wire.Fields>();
     for (const {start, currency, amount, heads: parts, ...x} of mine)
@@ -4898,7 +6489,7 @@ export class Engine {
           )
         );
         if (c.fields.amount_main !== undefined && w.amount_main === undefined)
-          diff.amount_main = 0; // a field stays once set
+          diff.amount_main = 0; // a field stays after a change sets it
         if (Object.keys(diff).length) await put('share', c.id, 'update', diff);
       }
     }
@@ -4932,11 +6523,31 @@ export class Engine {
       });
   }
 
+  /**
+   * Open a closed account again.
+   *
+   * @param hex - The hex of the workspace.
+   * @param id - The hex of the account.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   reopenAccount(hex: string, id: string): Promise<void> {
     return this.editAccount(hex, id, {closed: false});
   }
 
-  // Only while it has no entries (has_entries). Any household using it stops first, as on closing.
+  /**
+   * Delete an account.
+   *
+   * The account must have no entries (has_entries). Each household that uses
+   * the account stops that use first, as when the account closes.
+   *
+   * @param hex - The hex of the workspace.
+   * @param id - The hex of the account.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async deleteAccount(hex: string, id: string): Promise<void> {
     this.needOnline();
     if (hex === this.personalHex())
@@ -4945,12 +6556,30 @@ export class Engine {
     return this.write(hex, 'account', wire.fromHex(id), 'delete', {});
   }
 
-  // --- entries: transfers, income, corrections, spends and refunds ------------------------------------------------
-  // A transfer: from, to, amount (in from's units), amount_to (in to's, when the currencies differ), date, note.
-  // Income: account, amount, kind, whose, date, note. A correction: account, amount (signed as held), date, note; delete only.
-  // A spend or refund: account, head, amount (in the account's units), amount_head (in the head's, when they differ), date, note.
-  // Ids come and go as hex. Only spends and refunds work offline.
+  // --- entries: transfers, income, corrections, spends and refunds --------
+  // A transfer has `from`, `to`, `date` and `note`. It also has `amount`
+  // (in the units of `from`), and `amount_to` (in the units of `to`, when
+  // the currencies differ).
+  // Income has `account`, `amount`, `kind`, `whose`, `date` and `note`.
+  // A correction has `account`, `amount` (with the sign as for a held
+  // account), `date` and `note`. The only change to a correction is a delete.
+  // A spend or a refund has `account`, `head`, `date` and `note`. It also has
+  // `amount` (in the units of the account), and `amount_head` (in the units
+  // of the head, when they differ).
+  // IDs come in and go out as hex. Only spends and refunds work offline.
 
+  /**
+   * Add an entry.
+   *
+   * @param hex - The hex of the workspace.
+   * @param type - The type of the entry.
+   * @param fields - The fields of the entry.
+   * @returns The hex of the new entry.
+   * @throws ApiError ("offline") if the device is offline and the entry
+   *   cannot be made offline.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async addEntry(
     hex: string,
     type: string,
@@ -4969,6 +6598,18 @@ export class Engine {
     return wire.hex(id);
   }
 
+  /**
+   * Change an entry.
+   *
+   * @param hex - The hex of the workspace.
+   * @param type - The type of the entry.
+   * @param id - The hex of the entry.
+   * @param changes - The fields to change.
+   * @throws ApiError ("offline") if the device is offline and the entry
+   *   cannot change offline.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async editEntry(
     hex: string,
     type: string,
@@ -4987,13 +6628,37 @@ export class Engine {
     );
   }
 
+  /**
+   * Delete an entry.
+   *
+   * @param hex - The hex of the workspace.
+   * @param type - The type of the entry.
+   * @param id - The hex of the entry.
+   * @throws ApiError ("offline") if the device is offline and the entry
+   *   cannot change offline.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   deleteEntry(hex: string, type: string, id: string): Promise<void> {
     if (!OFFLINE.includes(type)) this.needOnline();
     return this.write(hex, entryType(type), wire.fromHex(id), 'delete', {});
   }
 
-  // "This was an EMI" (10a): the EMI is recorded first, then the transfer deleted, so there's never a moment with neither.
-  // If the delete fails, the EMI stays and the transfer's page offers to delete it again.
+  /**
+   * Change a transfer into an EMI, for "This was an EMI" (10a).
+   *
+   * The engine records the EMI first, and then deletes the transfer. Thus
+   * there is never a time with neither of them. If the delete fails, the EMI
+   * stays, and the page of the transfer offers to delete the transfer again.
+   *
+   * @param hex - The hex of the workspace.
+   * @param transferId - The hex of the transfer.
+   * @param fields - The fields of the EMI.
+   * @returns The hex of the EMI, and true if the engine deleted the transfer.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Refused if the role of the user does not let the user add the
+   *   EMI, or if the EMI is not correct.
+   */
   async emiFromTransfer(
     hex: string,
     transferId: string,
@@ -5008,11 +6673,25 @@ export class Engine {
     }
   }
 
-  // --- recurring entries (build.md, Step 4, PR 3) -------------------------------------------------------------------
-  // A rule's first entry is written now; the rest are queued on the server QUEUE_DAYS ahead, topped up on every sync by
-  // any device whose member may add that kind (16a). A rule that asks first queues a `due` record instead (5a).
+  // --- entries that repeat (build.md, Step 4, PR 3) -----------------------
+  // The engine writes the first entry of a rule now. The server queues the
+  // other entries QUEUE_DAYS ahead. On each sync, a device tops up the queue
+  // if its member can add that kind of entry (16a). A rule that asks first
+  // queues a `due` record (5a), not an entry.
 
-  // A new rule, and the entry it starts with. EMI rules ask first and follow the loan's schedule (7b).
+  /**
+   * Add a new rule, and the entry that it starts with.
+   *
+   * EMI rules ask first, and follow the schedule of the loan (7b).
+   *
+   * @param hex - The hex of the workspace.
+   * @param r - The rule and its first entry.
+   * @returns The hex of the new rule.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws ApiError if the sync fails for a cause other than offline.
+   * @throws Refused if the role of the user does not let the user add the
+   *   rule or the entry. Also if one of them is not correct.
+   */
   async addRule(
     hex: string,
     r: {
@@ -5062,7 +6741,22 @@ export class Engine {
     return wire.hex(id);
   }
 
-  // Changed from now on (answer 1): this rule ends before `from`, and a new one starts there, pointing back to it.
+  /**
+   * Change a rule from now on (answer 1).
+   *
+   * This rule ends before `from`, and a new rule starts there. The new rule
+   * points back to this rule.
+   *
+   * @param hex - The hex of the workspace.
+   * @param id - The hex of the rule.
+   * @param from - The date that the new rule starts on.
+   * @param c - The changes.
+   * @returns The hex of the new rule.
+   * @throws Refused if the rule is gone. Also if the role of the user does
+   *   not let the user make a change, or if a change is not correct.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws ApiError if the sync fails for a cause other than offline.
+   */
   async changeRule(
     hex: string,
     id: string,
@@ -5082,8 +6776,9 @@ export class Engine {
     if (!old) throw new Refused('that rule is gone', 'no_rule');
     const nid = f.newId();
     const unit = c.unit ?? readers.opt(readers.str)(old.unit);
+    // Only from the end of a month (review A.23).
     const lastDay =
-      (c.last_day ?? old.last_day === true) && monthEnd(from) === from; // only from a month's end (review A.23)
+      (c.last_day ?? old.last_day === true) && monthEnd(from) === from;
     const rule: wire.Fields = {
       kind: old.kind,
       entry: this.withMain(
@@ -5115,7 +6810,20 @@ export class Engine {
     return wire.hex(nid);
   }
 
-  // One date only (4a): skipped, or with other amounts, day or note; null puts it back as the rule has it.
+  /**
+   * Change only one date of a rule (4a).
+   *
+   * The date can be skipped. Or, it can have other amounts, another day or
+   * another note. A null change puts the date back as the rule has it.
+   *
+   * @param hex - The hex of the workspace.
+   * @param id - The hex of the rule.
+   * @param due - The due date.
+   * @param change - The change for that date, or null.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Refused if the rule is gone. Also if the role of the user does
+   *   not let the user make the change, or if the change is not correct.
+   */
   async ruleOnce(
     hex: string,
     id: string,
@@ -5145,7 +6853,19 @@ export class Engine {
     await this.write(hex, 'rule', wire.fromHex(id), 'update', {once});
   }
 
-  // Stopped from a day on: nothing on or after it posts; entries already made stay.
+  /**
+   * Stop a rule from a day.
+   *
+   * Nothing on or after that day posts. The entries that the rule made
+   * before stay.
+   *
+   * @param hex - The hex of the workspace.
+   * @param id - The hex of the rule.
+   * @param from - The first day that does not post.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async stopRule(hex: string, id: string, from = localDay()): Promise<void> {
     this.needOnline();
     const start = readers.opt(readers.str)(
@@ -5153,15 +6873,36 @@ export class Engine {
     );
     await this.write(hex, 'rule', wire.fromHex(id), 'update', {
       ends: start && start > from ? start : from,
-    }); // one not started yet: none at all
+    }); // a rule that did not start yet posts nothing
   }
 
+  /**
+   * Delete a rule.
+   *
+   * @param hex - The hex of the workspace.
+   * @param id - The hex of the rule.
+   * @throws ApiError ("offline") if the device is offline.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   deleteRule(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, 'rule', wire.fromHex(id), 'delete', {});
   }
 
-  // A waiting occurrence (5a): confirmed with what it would post, or what the person changed first.
+  /**
+   * Confirm an occurrence that waits (5a).
+   *
+   * The entry has what the rule posts for it, or what the person changed
+   * first.
+   *
+   * @param hex - The hex of the workspace.
+   * @param dueId - The hex of the `due` record.
+   * @param fields - The fields of the entry.
+   * @throws Refused if the `due` record or its rule is gone. Also if the role
+   *   of the user does not let the user add the entry, or if the entry is not
+   *   correct.
+   */
   async confirmDue(
     hex: string,
     dueId: string,
@@ -5187,22 +6928,62 @@ export class Engine {
     ); // review A.12
   }
 
+  /**
+   * Skip an occurrence that waits.
+   *
+   * @param hex - The hex of the workspace.
+   * @param dueId - The hex of the `due` record.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   skipDue(hex: string, dueId: string): Promise<void> {
     return this.write(hex, 'due', wire.fromHex(dueId), 'update', {
       skipped: true,
     });
   }
 
-  // What a rule posts and its loan: repeat.ts's, which the content rules use too (review A.4).
+  /**
+   * Get what a rule posts on a due date.
+   *
+   * This uses the function in repeat.ts, which the content rules also use
+   * (review A.4).
+   *
+   * @param r - The fields of the rule.
+   * @param due - The due date.
+   * @returns The fields of the entry.
+   */
   private ruleEntry(r: wire.Fields, due: string): wire.Fields {
     return ruleEntry(r, due);
   }
 
+  /**
+   * Get the loan of a rule.
+   *
+   * This uses the function in repeat.ts, which the content rules also use
+   * (review A.4).
+   *
+   * @param ws - The workspace.
+   * @param r - The fields of the rule.
+   * @returns The loan, or null if the rule has no usable loan.
+   */
   private ruleLoan(ws: Workspace, r: wire.Fields): Loan | null {
     return ruleLoan(r, id => ws.entity('account', id));
   }
 
-  // Each date's state, from `from` to `to`: made (its entry, or its waiting record, exists), skipped, or still to come.
+  /**
+   * Get the state of each date of a rule, from `from` to `to`.
+   *
+   * A date is made (its entry or its record that waits exists), skipped, or
+   * still to come.
+   *
+   * @param ws - The workspace.
+   * @param id - The ID of the rule.
+   * @param r - The fields of the rule.
+   * @param from - The first date.
+   * @param to - The last date.
+   * @returns The dates and their states. The list is empty for an EMI rule
+   *   that has no loan.
+   */
   private ruleDates(
     ws: Workspace,
     id: Bytes,
@@ -5247,14 +7028,25 @@ export class Engine {
     });
   }
 
-  // On every sync (16a): queue what's due in the next QUEUE_DAYS that isn't queued since the rule last changed; withdraw
-  // what's stale where this member may. A date gone by with nothing made is written now if it still can be, or else
-  // stops its rule, saying why (8b). Failures here never hold up the sync.
+  /**
+   * Top up the queue of the rules on each sync (16a).
+   *
+   * The engine queues what is due in the next QUEUE_DAYS, if the queue does
+   * not have it since the last change to the rule. It removes the queued
+   * items that are out of date, where this member can. If a date went by and
+   * nothing was made, the engine writes it now if it still can. If not, the
+   * date stops its rule, and the engine tells the cause (8b). Failures here
+   * never delay the sync.
+   *
+   * @param ws - The workspace.
+   * @throws ApiError if the session ended.
+   */
   private async topUpRules(ws: Workspace): Promise<void> {
     if (!this.online || !ws.entities('rule').length) return;
     const me = this.me();
     const now = Date.now();
-    // In UTC, so devices in different time zones agree on the last day queued (review A.19).
+    // Use UTC, so that devices in different time zones agree on the last day
+    // in the queue (review A.19).
     const horizon = new Date(now + QUEUE_DAYS * 86_400_000)
       .toISOString()
       .slice(0, 10);
@@ -5281,11 +7073,14 @@ export class Engine {
       if (e instanceof ApiError && !e.endsSession) return;
       throw e;
     }
-    const byEntity = new Map<string, typeof queued>(); // not a scan of the queue per date (review C.4.1)
+    // Group the queue by item, so that there is no scan of the queue for each
+    // date (review C.4.1).
+    const byEntity = new Map<string, typeof queued>();
     for (const q of queued)
       byEntity.set(q.entity, [...(byEntity.get(q.entity) ?? []), q]);
     const fresh: Array<{p: Pending; at: number; alerts: Bytes[]}> = [];
-    const keep = new Set<string>(); // queued copies still as their rule makes them
+    // The queued copies that are still as their rule makes them.
+    const keep = new Set<string>();
     const earner = rules.isEarner(ws.state, this.userHex);
     let wrote = false;
     for (const {id, fields: r} of ws.entities('rule')) {
@@ -5309,7 +7104,9 @@ export class Engine {
           ? {rule: id, rule_due: d.due}
           : {...this.ruleEntry(r, d.due), rule: id, rule_due: d.due};
         const at = releaseAt(d.day, readers.str(r.tz));
-        // A copy still listed 2 hours past its release won't be released: it's withdrawn, and written here (review A.18).
+        // If the queue still lists a copy 2 hours after its release, the
+        // server will not release it. Thus the engine withdraws it, and
+        // writes it here (review A.18).
         const good = (byEntity.get(wire.hex(eid)) ?? []).find(
           q => q.seen >= lastSeq && q.release >= now - 2 * 3_600_000
         );
@@ -5328,7 +7125,7 @@ export class Engine {
           ws.context(me.userId)
         );
         if (at < now - 2 * 3_600_000) {
-          // gone by, and not made
+          // The date went by, and nothing was made for it.
           if (!problem) this.toOutbox(ws, type, eid, 'create', fields);
           else
             this.toOutbox(ws, 'rule', id, 'update', {
@@ -5339,7 +7136,9 @@ export class Engine {
           if (problem) break;
           continue;
         }
-        if (problem) continue; // it may be valid by its day (an account opened later, say); if not, it stops the rule then
+        // It can be correct by its day (for example, if an account opens
+        // later). If not, it stops the rule on that day.
+        if (problem) continue;
         const p: Pending = {
           id: 0,
           change_id: f.newChangeId(),
@@ -5358,7 +7157,9 @@ export class Engine {
         });
       }
     }
-    // The rest are stale (a rule changed, skipped, stopped or deleted since), or doubles: withdrawn where this member may.
+    // The other queued items are out of date, or they are duplicates. An item
+    // is out of date if a user changed, skipped, stopped or deleted its rule
+    // since. Withdraw these items where this member can.
     const stale = queued
       .filter(
         q =>
@@ -5368,7 +7169,7 @@ export class Engine {
     if (stale.length) {
       await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, {
         change_ids: stale.map(uuid),
-      }).catch(() => {}); // their alerts go with them
+      }).catch(() => {}); // their notifications go too
     }
     for (let i = 0; i < fresh.length; i += 100) {
       const batch = fresh.slice(i, i + 100);
@@ -5380,7 +7181,9 @@ export class Engine {
           })),
         });
       } catch (e) {
-        if (e instanceof ApiError && !e.endsSession) break; // full (too_many_queued), or refused: the next sync tries again
+        // The queue is full (too_many_queued), or the server refused the
+        // batch. The next sync tries again.
+        if (e instanceof ApiError && !e.endsSession) break;
         throw e;
       }
       const failed: Bytes[] = [];
@@ -5405,7 +7208,8 @@ export class Engine {
           failed.push(x.p.change_id);
       }
       if (failed.length) {
-        // withdrawn, so the next sync queues them again with their alerts (review A.25)
+        // Withdraw them, so that the next sync queues them again with their
+        // notifications (review A.25).
         await this.post(`workspaces/${uuid(ws.id)}/queue/withdraw`, {
           change_ids: failed.map(uuid),
         }).catch(() => {});
@@ -5415,7 +7219,17 @@ export class Engine {
     if (wrote) await this.push(ws);
   }
 
-  // Who an occurrence will alert on its day (9a): the owners of members' accounts it uses, other than you.
+  /**
+   * Find who gets a notification about an occurrence on its day (9a).
+   *
+   * These are the owners of the accounts of members that the occurrence
+   * uses, other than you.
+   *
+   * @param ws - The workspace.
+   * @param type - The type of the entry.
+   * @param x - The fields of the entry.
+   * @returns The IDs of the owners.
+   */
   private queuedAlerts(ws: Workspace, type: string, x: wire.Fields): Bytes[] {
     if (ws.state.kind !== 'household' || !MEMBER_ACCOUNT_TYPES.includes(type))
       return [];
@@ -5429,7 +7243,17 @@ export class Engine {
     return [...owners].map(wire.fromHex);
   }
 
-  // Repeating (More): each rule that nothing carries on from, with its next date, newest first.
+  /**
+   * List the rules for "Repeating" (More).
+   *
+   * The list has each rule that no other rule continues from, with its next
+   * date. The rule with the earliest next date is first. A rule with no next
+   * date is last.
+   *
+   * @param hex - The hex of the workspace.
+   * @param today - The date of today.
+   * @returns The rules, and if this user can add a rule.
+   */
   async repeating(hex: string, today = localDay()) {
     const ws = await this.open(hex);
     const all = ws.entities('rule');
@@ -5441,7 +7265,15 @@ export class Engine {
     const list = all
       .filter(r => !followed.has(wire.hex(r.id)))
       .map(({id, fields: r}) => {
-        // A month ahead first, the rest only if nothing's next in it: a daily rule needn't work out 400 dates (review C.4.10).
+        // Look one month ahead first. Look more only if there is no next
+        // date in that month. Then a daily rule does not need to calculate
+        // 400 dates (review C.4.10).
+        /**
+         * Find the first date to come in a number of days from today.
+         *
+         * @param days - The number of days.
+         * @returns The date, or undefined if there is none.
+         */
         const within = (days: number) =>
           this.ruleDates(
             ws,
@@ -5461,11 +7293,25 @@ export class Engine {
     };
   }
 
+  /**
+   * Make the summary of a rule for the screens.
+   *
+   * @param ws - The workspace.
+   * @param id - The ID of the rule.
+   * @param r - The fields of the rule.
+   * @returns The summary.
+   */
   private ruleSummary(ws: Workspace, id: Bytes, r: wire.Fields) {
     const e = wire.fields(r.entry, 'entry');
     const str = readers.opt(readers.str);
     const num = readers.opt(readers.num);
     const failed = r.failed === undefined ? undefined : wire.fields(r.failed);
+    /**
+     * Get the name of an account, if the value is the ID of an account.
+     *
+     * @param a - The value.
+     * @returns The name, or null.
+     */
     const acct = (a: unknown) =>
       a instanceof Uint8Array ? this.accountName(ws, a) : null;
     const head =
@@ -5505,7 +7351,18 @@ export class Engine {
     };
   }
 
-  // A rule's page: the rule, what's coming (each to change or skip), what it made, and the rules before it.
+  /**
+   * Get the data for the page of a rule.
+   *
+   * The page shows the rule, and the dates to come, which the user can
+   * change or skip. It also shows what the rule made, and the rules before
+   * it.
+   *
+   * @param hex - The hex of the workspace.
+   * @param id - The hex of the rule.
+   * @param today - The date of today.
+   * @returns The data for the page, or null if there is no such rule.
+   */
   async rulePage(hex: string, id: string, today = localDay()) {
     const ws = await this.open(hex);
     const rid = wire.fromHex(id);
@@ -5579,10 +7436,18 @@ export class Engine {
     };
   }
 
-  // What's waiting for a yes (5a), for the top of the Log: oldest first, with what it would post.
+  /**
+   * List the occurrences that wait for a yes (5a), for the top of the Log.
+   *
+   * The list is the oldest first, and tells what each occurrence posts.
+   *
+   * @param hex - The hex of the workspace.
+   * @returns The occurrences.
+   */
   async waitingDues(hex: string) {
     const ws = await this.open(hex);
-    // Each rule's latest entry, found in one pass, not a sort per due (review C.4.14).
+    // Find the latest entry of each rule in one pass, not with a sort for each
+    // due date (review C.4.14).
     const latest = new Map<string, wire.Fields>();
     for (const e of ws.liveEntries()) {
       if (!(e.fields.rule instanceof Uint8Array)) continue;
@@ -5637,11 +7502,20 @@ export class Engine {
       .toSorted((a, b) => readers.str(a.due).localeCompare(readers.str(b.due)));
   }
 
-  // --- reminders (build.md, Step 4, PR 4) ---------------------------------------------------------------------------
-  // Your own devices write your own reminders, sealed to yourself (1a), 60 days ahead (2b), on every sync; they say no
-  // words, so the device that opens one writes them from its copy, as things stand then (3a).
+  // --- reminders (build.md, Step 4, PR 4) ---------------------------------
+  // Your own devices write your own reminders on each sync, 60 days ahead
+  // (2b). The reminders are sealed to you (1a). They do not contain words.
+  // Thus the device that opens a reminder writes the words from its copy, as
+  // the data is at that time (3a).
 
-  // Your time and the kinds you've turned off, kept on your personal workspace's record (4a), the same on every device.
+  /**
+   * Get your reminder time, and the kinds of reminders that you turned off.
+   *
+   * The record of your personal workspace keeps them (4a), so they are the
+   * same on each device.
+   *
+   * @returns The time, and the kinds that are off.
+   */
   async reminderPrefs(): Promise<{at: string; off: string[]}> {
     const ps = this.personalHex();
     const w = ps ? (await this.open(ps)).record() : undefined;
@@ -5651,6 +7525,14 @@ export class Engine {
     };
   }
 
+  /**
+   * Set your reminder time, or the kinds of reminders that are off.
+   *
+   * @param p - The new time, the kinds that are off, or the two.
+   * @throws Error if there is no personal workspace.
+   * @throws Refused if the role of the user does not let the user make the
+   *   change, or if the change is not correct.
+   */
   async setReminderPrefs(p: {at?: string; off?: string[]}): Promise<void> {
     const ps = this.personalHex();
     if (!ps) throw new Error('no personal workspace');
@@ -5668,8 +7550,21 @@ export class Engine {
     );
   }
 
-  // What reminders you should get from this workspace in the next 60 days: what waits for a yes on its day; the day
-  // before each entry that posts by itself; an EMI no rule pays, 3 days before and on the day (6a: in Home, earners).
+  /**
+   * Find the reminders that you must get from this workspace in the next 60
+   * days.
+   *
+   * An occurrence that waits for a yes gets a reminder on its day. Each
+   * entry that posts without a yes gets a reminder on the day before. An EMI
+   * that no rule pays gets a reminder 3 days before and one on the day (6a:
+   * in Home, only earners get them).
+   *
+   * @param ws - The workspace.
+   * @param prefs - Your reminder time, the kinds that are off, and the
+   *   settings for the export reminders.
+   * @param now - The time now, in milliseconds.
+   * @returns The reminders, with their IDs and the times to send them.
+   */
   private wantedReminders(
     ws: Workspace,
     prefs: {at: string; off: string[]; exportRemind?: wire.Fields[]},
@@ -5679,6 +7574,15 @@ export class Engine {
     const horizon = localDay(new Date(now + QUEUE_DAYS * 86_400_000));
     const home = ws.state.kind === 'household';
     const out: Array<{id: string; sendAt: number; data: ReminderData}> = [];
+    /**
+     * Add a reminder, unless its kind is off or its due date went by.
+     *
+     * @param kind - The kind of reminder.
+     * @param entity - The ID of the item that the reminder is about.
+     * @param due - The due date.
+     * @param day - The day to send the reminder.
+     * @param when - "day" or "before", or a snooze.
+     */
     const add = (
       kind: string,
       entity: Bytes,
@@ -5703,7 +7607,7 @@ export class Engine {
         id,
         sendAt: Math.max(at, now),
         data: {kind, ref: wire.hex(entity), due, when},
-      }); // past its time: at once (7b)
+      }); // a reminder past its time goes immediately (7b)
     };
     const creators = ws.creators('rule');
     for (const {id, fields: r} of ws.entities('rule')) {
@@ -5721,9 +7625,10 @@ export class Engine {
       }
     }
     if (!home || rules.isEarner(ws.state, this.userHex)) {
+      // A rule that ended still pays before its end (review A.26).
       const paidByRule = ws
         .entities('rule')
-        .filter(r => r.fields.kind === 'emi'); // an ended rule still pays before its end (review A.26)
+        .filter(r => r.fields.kind === 'emi');
       for (const {id, fields: a} of ws.entities('account')) {
         if (
           !LOAN_TYPES.includes(readers.str(a.type)) ||
@@ -5756,8 +7661,11 @@ export class Engine {
         }
       }
     }
-    // The month's export (12a, 8a): on each month's first day at your time, to its earners (you, in your personal one),
-    // unless it's off for this workspace or done; a snooze sends it at its time instead, until the next month comes.
+    // The export of the month (12a, 8a). The reminder goes on the first day of
+    // each month at your time, to the earners of the workspace. In your
+    // personal workspace, it goes to you. It does not go if it is off for
+    // this workspace, or if the export is done. A snooze sends it at the time
+    // of the snooze, until the next month comes.
     const mine = wire
       .fieldsList(prefs.exportRemind ?? [])
       .find(x => wire.equal(readers.bytes(x.workspace), ws.id));
@@ -5768,6 +7676,12 @@ export class Engine {
       )
     ) {
       const day = monthDays(ws.record());
+      /**
+       * Tell if a member did the export since the start of a month.
+       *
+       * @param start - The first day of the month.
+       * @returns True if the export is done.
+       */
       const done = (start: string) => exportedSince(ws, start);
       const cur = monthStart(today, day);
       const until = readers.opt(readers.num)(mine?.until);
@@ -5801,7 +7715,9 @@ export class Engine {
       for (let s = nextStart(cur, day); s <= horizon; s = nextStart(s, day))
         if (!done(s)) add('export', ws.id, s, s, 'day');
     }
-    // A card's statement, until paid, 3 days before and on its due day: in Home, to whoever may pay it (5b).
+    // The statement of a card, until it is paid. The reminder goes 3 days
+    // before and on its due day. In Home, it goes to each member who can pay
+    // it (5b).
     if (!home || rules.may(ws.state, this.userHex, 'transfer', 'create')) {
       const live = ws.liveEntries();
       for (const {id, fields: a} of ws.entities('account')) {
@@ -5820,8 +7736,16 @@ export class Engine {
     return out;
   }
 
-  // On every sync: new or moved reminders sent, ones no longer due withdrawn; any whose time has come go into
-  // Notifications too (8a). Failures here never hold up the sync.
+  /**
+   * Send and withdraw your reminders on each sync.
+   *
+   * The engine sends new reminders and reminders that moved. It withdraws
+   * the reminders that are no longer due. Each reminder whose time came also
+   * goes into Notifications (8a). Failures here never delay the sync.
+   *
+   * @param ws - The workspace.
+   * @throws ApiError if the session ended.
+   */
   private async topUpReminders(ws: Workspace): Promise<void> {
     if (!this.online) return;
     const me = this.me();
@@ -5860,10 +7784,12 @@ export class Engine {
     try {
       if (stale.length) {
         await this.post('reminders/withdraw', {ids: stale});
+        // Delete the rows only after the server withdraws the reminders. If
+        // the withdraw fails, the next sync tries again (review A.22).
         this.db.exec({
           sql: `delete from reminders_sent where id in (${stale.map(() => '?').join(',')})`,
           bind: stale,
-        }); // only once withdrawn: a failure retries next sync (review A.22)
+        });
       }
       for (let i = 0; i < fresh.length; i += 100) {
         const batch = fresh.slice(i, i + 100);
@@ -5917,16 +7843,34 @@ export class Engine {
     this.db.exec({
       sql: 'delete from reminders_sent where workspace_id = ? and send_at < ?',
       bind: [ws.id, now - 7 * 86_400_000],
-    }); // long done
+    }); // the reminders that went a long time ago
   }
 
-  // A reminder's words, from this device's copy as it is now (3a): "Rent ₹42,000.00 posts tomorrow", "Electricity is
-  // waiting for your yes", "Car loan's EMI of ₹15,000.00 is due in 3 days", or that it's already recorded.
+  /**
+   * Write the words of a reminder from the copy on this device, as the copy
+   * is now (3a).
+   *
+   * Examples are "Rent ₹42,000.00 posts tomorrow", "Electricity is waiting
+   * for your yes" and "Car loan's EMI of ₹15,000.00 is due in 3 days". The
+   * words can also tell that the entry is already recorded.
+   *
+   * @param ws - The workspace.
+   * @param d - The data of the reminder.
+   * @param today - The date of today.
+   * @returns The words, and the path that the reminder opens.
+   */
   private reminderText(
     ws: Workspace,
     d: ReminderData,
     today = localDay()
   ): {text: string; path: string} {
+    /**
+     * Tell a day in relation to today, for example "tomorrow" or
+     * "in 3 days".
+     *
+     * @param day - The date.
+     * @returns The words for the day.
+     */
     const rel = (day: string) => {
       const n = Math.round((Date.parse(day) - Date.parse(today)) / 86_400_000);
       return n === 0
@@ -5939,12 +7883,14 @@ export class Engine {
     };
     const id = wire.fromHex(d.ref);
     if (d.kind === 'card') {
-      // "Credit card is due in 3 days: ₹23,450.00, minimum ₹1,200.00" (11a), or that it's paid
+      // "Credit card is due in 3 days: ₹23,450.00, minimum ₹1,200.00" (11a),
+      // or that the card is paid
       const a = ws.entity('account', id);
       const name = readers.opt(readers.str)(a?.fields.name) ?? 'A card';
       if (!a || a.deleted || a.fields.statement_day === undefined)
         return {text: `${name}: no longer has a due date`, path: '/books'};
-      // Kept until anything changes: Notifications asks again for each reminder row (review C.4.8).
+      // Keep the status until something changes, because Notifications asks
+      // again for each reminder row (review C.4.8).
       const k = `${ws.hex}|${d.ref}|${today}|${ws.version}`;
       if (this.cardKept?.k !== k)
         this.cardKept = {
@@ -5952,14 +7898,21 @@ export class Engine {
           c: this.cardStatus(ws, id, a.fields, this.liveOnce(ws), today),
         };
       const c = this.cardKept.c;
+      /**
+       * Format an amount in the currency of the card.
+       *
+       * @param n - The amount, in the smallest unit of the currency.
+       * @returns The formatted amount.
+       */
       const money = (n: number) =>
         formatAmount(
           n,
           readers.str(a.fields.currency),
           readers.num(a.fields.minor)
         );
+      // There is a later statement since.
       if (c.due !== d.due)
-        return {text: `${name} was due ${d.due}`, path: `/books/${d.ref}`}; // a later statement since
+        return {text: `${name} was due ${d.due}`, path: `/books/${d.ref}`};
       if (!c.left) return {text: `${name}: paid`, path: `/books/${d.ref}`};
       return {
         text: `${name} is due ${rel(d.due)}: ${money(c.left)}${c.minimum ? `, minimum ${money(c.minimum)}` : ''}`,
@@ -5967,7 +7920,8 @@ export class Engine {
       };
     }
     if (d.kind === 'export') {
-      // "Export Home: January started. Last export 1 Dec" (12a), or that it's done
+      // "Export Home: January started. Last export 1 Dec" (12a),
+      // or that the export is done
       const name = readers.opt(readers.str)(ws.record()?.name) ?? 'your data';
       const xs = ws
         .entities('export')
@@ -6028,7 +7982,15 @@ export class Engine {
     return {text: `${name}${amount} posts ${rel(day.day)}`, path};
   }
 
-  // The reminders this device has sent for a workspace, soonest first (for Settings and tests).
+  /**
+   * Get the reminders that this device sent for a workspace.
+   *
+   * The list starts with the first reminder to send. Settings and the tests
+   * use this list.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @returns The reminders, each with its ID, its time, its data and its text.
+   */
   async upcomingReminders(hex: string) {
     const ws = await this.open(hex);
     return this.db
@@ -6047,12 +8009,28 @@ export class Engine {
       });
   }
 
-  // --- import (build.md, PR 7) --------------------------------------------------------------------------------------
-  // The file is read by the screens on the device; here are what the check needs, and saving, resuming and undoing.
+  // --- import (build.md, PR 7) -----------------------------------------------
+  // The screens on the device read the file. This part gives the data that
+  // the check needs. It also saves, resumes and undoes an import.
 
-  // For Import and the check: the accounts it can go into, each with how its bank's files are read; entries already
-  // recorded (for duplicates and pairs: signed by account, waiting if an imported spend or income nobody has changed);
-  // the budget heads; each note's last head; and what this member may record.
+  /**
+   * Get the data that the Import screen and the check use.
+   *
+   * The data has these parts:
+   * - The accounts that the import can go into. Each account has the columns
+   *   that tell how to read the files of its bank.
+   * - The entries that are already recorded, for duplicates and pairs. Each
+   *   amount has a sign and an account. An entry is `waiting` if it is an
+   *   imported spend or income that no person changed.
+   * - The budget heads.
+   * - The last budget head of each note.
+   * - The changes that this member can record.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @returns An object with `accounts`, `known`, `heads` and `noteHeads`.
+   *   It also has `me` (the user), `main` (the main currency), `monthDay`,
+   *   and `may` (the changes that the member can make).
+   */
   async importView(hex: string) {
     const ws = await this.open(hex);
     const columns = new Map(
@@ -6121,6 +8099,13 @@ export class Engine {
         currency: readers.str(h.fields.currency, 'currency'),
         kind: readers.str(h.fields.kind, 'kind'),
       }));
+    /**
+     * Tell if this member can do an action on a type of record.
+     *
+     * @param t - The type of the record.
+     * @param a - The action. It is `create` if you do not give it.
+     * @returns True if the rules let the member do the action.
+     */
     const may = (t: string, a = 'create') =>
       rules.may(ws.state, this.userHex, t, a);
     return {
@@ -6145,7 +8130,17 @@ export class Engine {
     };
   }
 
-  // How an account's bank files are read (4a): made the first time, changed whole after.
+  /**
+   * Save how to read the bank files of an account (4a).
+   *
+   * The first save makes the record. After that, a save replaces all of it.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param accountId - The ID of the account, as hex.
+   * @param c - The columns: the amounts, the names, the date format and,
+   *   if there is one, the decimal mark.
+   * @throws ApiError if the device is offline.
+   */
   async saveColumns(
     hex: string,
     accountId: string,
@@ -6164,7 +8159,7 @@ export class Engine {
       names: c.names,
       date_format: c.date_format,
       ...(c.decimal ? {decimal: c.decimal} : {}),
-    }; // decimal kept (review A.1)
+    }; // The fields keep the decimal mark (review A.1).
     if (had) await this.write(hex, 'columns', had, 'update', fields);
     else
       await this.write(hex, 'columns', f.newId(), 'create', {
@@ -6173,8 +8168,19 @@ export class Engine {
       });
   }
 
-  // Save an import (2a): its record, then its entries, 500 at a time. joins: a row that's the other half of an entry
-  // already recorded (11a): the transfer replaces it. Done: all sent; otherwise Resume carries on (12a).
+  /**
+   * Save an import (2a): first its record, then its entries, 500 at a time.
+   *
+   * A join is a row that is the other half of an entry that is already
+   * recorded (11a). The transfer replaces that entry.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param importPlan - The accounts, the entries and the joins of the import.
+   * @returns The ID of the import as hex, and `done`. `done` is true if the
+   *   device sent all the changes. If not, Resume continues the import (12a).
+   * @throws ApiError if the device is offline.
+   * @throws Error if a transfer is not valid. Then the device saves nothing.
+   */
   async saveImport(
     hex: string,
     importPlan: {
@@ -6187,12 +8193,20 @@ export class Engine {
     const ws = await this.ws(hex);
     const id = f.newId();
     const rows = importPlan.entries.length + importPlan.joins.length;
-    // Each transfer is checked before anything is saved: a refused one would leave a joined entry deleted with nothing in its
-    // place (review A.3). Checked without its import, which isn't written yet; the rest of its checks are the same.
+    // Check each transfer before the save starts. If the rules refuse a
+    // transfer later, its joined entry stays deleted, and no entry replaces
+    // it (review A.3). The check does not include the import, because the
+    // import is not written yet. The other checks are the same.
     for (const t of [
       ...importPlan.entries.filter(e => e.type === 'transfer'),
       ...importPlan.joins,
     ]) {
+      /**
+       * Check the fields of a new transfer with the rules of the client.
+       *
+       * @param x - The fields of the transfer.
+       * @returns The problem, or null if there is no problem.
+       */
       const check = (x: wire.Fields) =>
         contentProblem(
           ws.hex,
@@ -6204,7 +8218,9 @@ export class Engine {
           RULES_VERSION,
           ws.context()
         );
-      // An import's transfer needs no main-currency amount (version 24), so one that only lacks it passes.
+      // A transfer of an import does not need an amount in the main currency
+      // (version 24). Thus the check accepts a transfer that has only that
+      // problem.
       const problem =
         check(idsIn(t.fields)) && check({...idsIn(t.fields), amount_main: 1});
       if (problem)
@@ -6226,7 +8242,8 @@ export class Engine {
       ...importPlan.joins.flatMap(
         (j): Array<[string, Bytes, string, wire.Fields]> => {
           const t = f.newId();
-          // The known entry goes only once its transfer is in: `join` names it, and leaves before sending.
+          // Delete the known entry only after its transfer is in. `join` names
+          // the transfer. The engine removes `join` before it sends the change.
           return [
             ['transfer', t, 'create', {...idsIn(j.fields), import: id}],
             [
@@ -6243,6 +8260,15 @@ export class Engine {
     return {id: wire.hex(id), done: await this.drain(hex)};
   }
 
+  /**
+   * Add changes to the import queue of a workspace, in one transaction.
+   *
+   * @param ws - The workspace.
+   * @param importId - The ID of the import that the changes are for.
+   * @param changes - The changes. Each change has a type, an entity ID, an
+   *   action and the fields.
+   * @throws The database error, after the rollback.
+   */
   private enqueue(
     ws: Workspace,
     importId: Bytes,
@@ -6250,7 +8276,9 @@ export class Engine {
   ): void {
     this.db.exec('begin');
     try {
-      // After any rows already waiting under this import (an undo while it's still saving), so none collides (review A.17).
+      // Put the changes after the rows that already wait under this import.
+      // Then no row collides (review A.17). Such rows occur if an undo starts
+      // while the import still saves.
       const from = Number(
         this.db.selectValue(
           'select coalesce(max(n) + 1, 0) from import_queue where workspace_id = ? and import_id = ?',
@@ -6278,9 +8306,23 @@ export class Engine {
     }
   }
 
-  // Send what's queued, SEND_MAX at a time, each batch leaving the queue as it enters the outbox. A change no longer valid
-  // (its budget head deleted meanwhile, say) is dropped. True once the queue is empty and the outbox sent. Also the page's
-  // Resume (12a), for a stopped import or undo: tried even while marked offline, as a drop may have passed.
+  /**
+   * Send the changes in the import queue, SEND_MAX at a time.
+   *
+   * Each batch goes out of the queue when it goes into the outbox. The engine
+   * drops a change that is no longer valid. For example, a member deleted its
+   * budget head in the meantime.
+   *
+   * This method is also the Resume of the page (12a), for an import or undo
+   * that stopped. It also tries when the device is marked offline, because
+   * the drop in the connection can be over.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @returns True when the queue is empty and the device sent the outbox.
+   *   False if the device is offline, or if the transfers of a batch do not go.
+   * @throws The error of a change, if it is not a refusal.
+   * @throws The error of the sync, if the device is not offline.
+   */
   async drain(hex: string): Promise<boolean> {
     const ws = await this.ws(hex);
     let stalled = 0;
@@ -6298,7 +8340,8 @@ export class Engine {
             const join = readers.opt(readers.bytes)(fields.join);
             delete fields.join;
             try {
-              // A joined entry goes only once its transfer is in the log; one refused leaves it be (review A.16).
+              // Delete a joined entry only after its transfer is in the Log. If
+              // the server refused the transfer, the entry stays (review A.16).
               const logged = join
                 ? ws.db.selectValue(
                     "select deleted from entities where entity_type = 'transfer' and entity_id = ?",
@@ -6337,7 +8380,8 @@ export class Engine {
           this.db.exec('commit');
         } catch (e) {
           this.db.exec('rollback');
-          ws.forgetUnsent(); // the batch's rows left the outbox with it
+          // The rows of the batch went out of the outbox with the rollback.
+          ws.forgetUnsent();
           throw e;
         }
         this.emit({type: 'workspace', id: hex});
@@ -6354,12 +8398,25 @@ export class Engine {
           [ws.id]
         );
       stalled = waiting === batch.length ? stalled + 1 : 0;
-      if (stalled > 1) return false; // its transfers didn't go: Resume tries again
+      // The transfers of the batch did not go. Resume tries again.
+      if (stalled > 1) return false;
     }
   }
 
-  // Imports: each with its accounts' names, how many rows it saved, how many of its entries the log holds, how many are
-  // still to send from this device, and how many undoing it deleted.
+  /**
+   * List the imports of a workspace.
+   *
+   * Each import has these data:
+   * - The names of its accounts.
+   * - The number of rows that it saved.
+   * - The number of its entries that the Log holds.
+   * - The number of its entries that this device must still send.
+   * - The number of entries that the undo of the import deleted.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @returns The imports. Each import also has the number of its rows in the
+   *   queue, the member who made it, and the time.
+   */
   async imports(hex: string) {
     const ws = await this.open(hex);
     const [saved, unsent] = [
@@ -6369,7 +8426,8 @@ export class Engine {
     for (const e of ws.liveEntries()) {
       if (e.fields.import === undefined) continue;
       const k = wire.hex(readers.bytes(e.fields.import));
-      const m = e.pending ? unsent : saved; // as entity() says, without a query each
+      // This is the same as `entity()`, without one query for each entry.
+      const m = e.pending ? unsent : saved;
       m.set(k, (m.get(k) ?? 0) + 1);
     }
     const queued = new Map(
@@ -6399,8 +8457,21 @@ export class Engine {
     });
   }
 
-  // What undoing an import would do (15a): its entries nobody has changed since go; those changed stay, and so does a
-  // transfer it joined with an entry recorded before (one side outside its accounts), since that entry is gone.
+  /**
+   * Show what an undo of an import will do (15a).
+   *
+   * The undo removes the entries of the import that no person changed since.
+   * The changed entries stay. A transfer that the import joined with an
+   * entry recorded before also stays, because that entry is gone. Such a
+   * transfer has one side that is not in the accounts of the import.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param importId - The ID of the import, as hex.
+   * @returns `gone`, the entries that the undo removes, as `type:id`. Also
+   *   `stay`, the entries that stay, each with its cause and the name of the
+   *   member who changed it.
+   * @throws Error if there is no such import.
+   */
   async undoView(hex: string, importId: string) {
     const ws = await this.open(hex);
     const imp = ws.entity('import', wire.fromHex(importId));
@@ -6449,7 +8520,20 @@ export class Engine {
     };
   }
 
-  // Undo an import (15a, earners): delete what nobody has changed since, 500 at a time, then say how many went.
+  /**
+   * Undo an import (15a, earners).
+   *
+   * Delete the entries that no person changed since, 500 at a time. Then tell
+   * how many entries went.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param importId - The ID of the import, as hex.
+   * @returns The number of entries that the undo removes, and `done`. `done`
+   *   is true if the device sent all the changes.
+   * @throws ApiError if the device is offline.
+   * @throws Refused if the role of the user does not let the user undo.
+   * @throws Error if there is no such import.
+   */
   async undoImport(
     hex: string,
     importId: string
@@ -6472,8 +8556,18 @@ export class Engine {
     return {undone: gone.length, done: await this.drain(hex)};
   }
 
-  // Imported spends still without a budget head (14a), newest first, and recent heads to give them.
-  // A spend on a closed head dated from its month on needs one too (3a, PR 2).
+  /**
+   * List the imported spends that still have no budget head (14a).
+   *
+   * The newest spend is first. A spend on a closed budget head also needs a
+   * budget head (3a, PR 2). This applies if the date of the spend is in the
+   * month of the close or after it.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param today - The date of today.
+   * @returns `rows`, the spends. Also `recent`, the recent budget heads that
+   *   the user can give to the spends.
+   */
   async headless(hex: string, today = localDay()) {
     const ws = await this.open(hex);
     const day = monthDays(ws.record());
@@ -6489,8 +8583,14 @@ export class Engine {
         ])
     );
     const countsIn = this.countsIn(ws, await this.budget(hex, today), day);
+    /**
+     * Tell if a spend is on a closed budget head, in its month or later.
+     *
+     * @param e - The spend.
+     * @returns True if the spend needs a new budget head.
+     */
     const late = (e: {fields: wire.Fields}) => {
-      // a head that took over may itself have closed since (review A.11)
+      // A budget head that took over can also be closed since (review A.11).
       const c = e.fields.head
         ? closed.get(
             countsIn(
@@ -6531,7 +8631,16 @@ export class Engine {
     return {rows, recent};
   }
 
-  // One budget head for several imported spends, sent together (review C.4.7). Spends work offline.
+  /**
+   * Give one budget head to a set of imported spends, and send them together.
+   *
+   * This is review C.4.7. Spends work offline.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param ids - The IDs of the spends, as hex.
+   * @param head - The ID of the budget head, as hex.
+   * @throws The error of the sync, if the device is not offline.
+   */
   async giveHead(hex: string, ids: string[], head: string): Promise<void> {
     for (const id of ids)
       await this.write(
@@ -6547,8 +8656,18 @@ export class Engine {
     });
   }
 
-  // Groups, heads, moves, the month's day and Home's ratio need a connection. Ids come and go as hex.
+  // Groups, budget heads, moves, the month's day and the ratio of Home need a
+  // connection. The IDs go in and come out as hex.
 
+  /**
+   * Add a group.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param name - The name of the group.
+   * @param colour - The color of the group.
+   * @returns The ID of the new group, as hex.
+   * @throws ApiError if the device is offline.
+   */
   async addGroup(hex: string, name: string, colour: string): Promise<string> {
     this.needOnline();
     const id = f.newId();
@@ -6556,6 +8675,14 @@ export class Engine {
     return wire.hex(id);
   }
 
+  /**
+   * Change the name or the color of a group.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the group, as hex.
+   * @param changes - The new name, the new color, or both.
+   * @throws ApiError if the device is offline.
+   */
   editGroup(
     hex: string,
     id: string,
@@ -6565,12 +8692,28 @@ export class Engine {
     return this.write(hex, 'group', wire.fromHex(id), 'update', changes);
   }
 
+  /**
+   * Delete a group.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the group, as hex.
+   * @throws ApiError if the device is offline.
+   */
   deleteGroup(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, 'group', wire.fromHex(id), 'delete', {});
   }
 
-  // h: name, group, currency, kind, then amount; every; or target and by; shares as [{member, part}] to override Home's ratio.
+  /**
+   * Add a budget head.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param h - The fields: name, group, currency and kind. Then `amount`,
+   *   `every`, or `target` and `by`. Also `shares` as [{member, part}], to
+   *   use in place of the ratio of Home.
+   * @returns The ID of the new budget head, as hex.
+   * @throws ApiError if the device is offline.
+   */
   async addHead(hex: string, h: wire.Fields): Promise<string> {
     this.needOnline();
     const id = f.newId();
@@ -6581,7 +8724,17 @@ export class Engine {
     return wire.hex(id);
   }
 
-  // A new kind clears what no longer applies: a field can't be removed, only set to none.
+  /**
+   * Change a budget head.
+   *
+   * A new kind clears the fields that do not apply now. The engine cannot
+   * remove a field. It can only set the field to none.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the budget head, as hex.
+   * @param changes - The fields to change.
+   * @throws ApiError if the device is offline.
+   */
   editHead(hex: string, id: string, changes: wire.Fields): Promise<void> {
     this.needOnline();
     const none: wire.Fields = changes.kind !== undefined ? PLAN_NONE : {};
@@ -6594,15 +8747,34 @@ export class Engine {
     );
   }
 
+  /**
+   * Delete a budget head.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the budget head, as hex.
+   * @throws ApiError if the device is offline.
+   */
   deleteHead(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, 'head', wire.fromHex(id), 'delete', {});
   }
 
-  // --- debts between members (build.md, Step 4, part 2) ---------------------------------------------------------
+  // --- debts between members (build.md, Step 4, part 2) ----------------------
 
-  // Paid for someone: d has paid_by (a member), parts [{member, amount}], currency, date and note. One debt per part,
-  // sharing a batch (1a); the payer's own part is left out (7a). Needs a connection, as every new thing but spends does.
+  /**
+   * Record that a member paid for other members.
+   *
+   * There is one debt for each part, and the debts share a batch (1a). The
+   * engine leaves out the part of the payer (7a). A debt needs a connection,
+   * as each new record does, except a spend.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param d - The fields: paid_by (a member), parts [{member, amount}],
+   *   currency, date and note.
+   * @returns The IDs of the new debts, as hex.
+   * @throws ApiError if the device is offline.
+   * @throws Refused if no part is for a member other than the payer.
+   */
   async addDebt(
     hex: string,
     d: {
@@ -6642,19 +8814,47 @@ export class Engine {
     return ids.map(wire.hex);
   }
 
-  // A debt's amount, date or note (5a); its people stay.
+  /**
+   * Change the amount, the date or the note of a debt (5a).
+   *
+   * The members of the debt do not change.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the debt, as hex.
+   * @param changes - The fields to change.
+   * @throws ApiError if the device is offline.
+   */
   editDebt(hex: string, id: string, changes: wire.Fields): Promise<void> {
     this.needOnline();
     return this.write(hex, 'debt', wire.fromHex(id), 'update', changes);
   }
 
+  /**
+   * Delete a debt.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the debt, as hex.
+   * @throws ApiError if the device is offline.
+   */
   deleteDebt(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, 'debt', wire.fromHex(id), 'delete', {});
   }
 
-  // Settle up: s has paid_by, paid_to, amount, currency, date, note, and from and to (account ids) for a transfer. The
-  // transfer goes first, then the settling naming it (2a); if the settling is refused, the transfer is taken back.
+  /**
+   * Settle up between two members.
+   *
+   * The transfer goes first. Then the settling goes, and it names the
+   * transfer (2a). If the server refuses the settling, the engine removes the
+   * transfer.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param s - The fields: paid_by, paid_to, amount, currency, date and
+   *   note. For a transfer, also from and to (the IDs of the accounts).
+   * @returns The ID of the settling, as hex.
+   * @throws ApiError if the device is offline.
+   * @throws The error of the transfer or of the settling.
+   */
   async settleUp(
     hex: string,
     s: {
@@ -6701,18 +8901,51 @@ export class Engine {
     return wire.hex(id);
   }
 
+  /**
+   * Delete a settling.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the settling, as hex.
+   * @throws ApiError if the device is offline.
+   */
   deleteSettle(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, 'settle', wire.fromHex(id), 'delete', {});
   }
 
-  // Between members (9a): each pair and currency netted, oldest first (3a), with each debt and settling, who's named,
-  // and whether everyone's square. Names as members signed them, kept once they've left (7a).
+  /**
+   * Show the debts between members (9a).
+   *
+   * The engine nets each pair and currency. The oldest is first (3a). Each
+   * pair has its debts and settlings. The result also has the names and tells
+   * if all the debts are settled. The names are as the members signed them.
+   * The engine keeps a name after its member leaves (7a).
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @returns The pairs, `allSquare`, the names, the active members and the
+   *   user.
+   */
   async debts(hex: string) {
     const ws = await this.open(hex);
-    const made = new Map(['debt', 'settle'].map(t => [t, ws.creators(t)])); // one query per type, not per record (review C.4.14)
+    // One query for each type, not for each record (review C.4.14).
+    const made = new Map(['debt', 'settle'].map(t => [t, ws.creators(t)]));
+    /**
+     * Get the seq of the change that made a record.
+     *
+     * @param type - The type of the record.
+     * @param id - The ID of the record.
+     * @returns The seq, or `Number.MAX_SAFE_INTEGER` if the record is not
+     *   sent yet.
+     */
     const at = (type: string, id: Bytes) =>
-      made.get(type)!.get(wire.hex(id))?.seq ?? Number.MAX_SAFE_INTEGER; // unsent: last
+      // A record that is not sent yet goes last.
+      made.get(type)!.get(wire.hex(id))?.seq ?? Number.MAX_SAFE_INTEGER;
+    /**
+     * Get the debts or the settlings, with the fields that the netting needs.
+     *
+     * @param type - `debt` or `settle`.
+     * @returns The records.
+     */
     const rec = (type: string) =>
       ws.entities(type).map(e =>
         merged(idsOut(e.fields), {
@@ -6756,10 +8989,23 @@ export class Engine {
     };
   }
 
-  // --- history and restoring (build.md, Step 4, part 1) -----------------------------------------------------------
+  // --- history and restore (build.md, Step 4, part 1) ------------------------
 
-  // A record's changes, oldest first: who, when, and each field it changed, from and to. Names (accounts, budget heads,
-  // groups, people) as they were at that change; amounts in their own currency. deleted: whether it's deleted now.
+  /**
+   * Get the changes of a record. The oldest change is first.
+   *
+   * Each change tells who made it, when, and each field that it changed,
+   * with the old and the new value. The names of accounts, budget heads,
+   * groups and persons are as they were at that change. The amounts are in
+   * their own currency.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param type - The type of the record.
+   * @param id - The ID of the record, as hex.
+   * @returns The changes, `deleted` (true if the record is deleted now), and
+   *   `now`, the fields that a restore brings back.
+   * @throws Error if records of that type have no history.
+   */
   async history(hex: string, type: string, id: string) {
     const ws = await this.open(hex);
     if (
@@ -6785,6 +9031,13 @@ export class Engine {
     let was: wire.Fields = {};
     for (const c of all) {
       const now = {...was, ...c.fields};
+      /**
+       * Show a value of a field in words, as it was at this change.
+       *
+       * @param k - The name of the field.
+       * @param v - The value.
+       * @returns The value in words, or null if there is no value.
+       */
       const named = (k: string, v: wire.Value | undefined): string | null =>
         v === undefined
           ? null
@@ -6820,7 +9073,8 @@ export class Engine {
       });
       was = now;
     }
-    // What a restore brings back: its fields as last changed, named as they're called today (2b's note).
+    // This is what a restore brings back: the fields as they were last
+    // changed, with the names that they have today (the note of 2b).
     const today = Object.keys(was)
       .filter(k => !HISTORY_SKIP.includes(k))
       .map(k => ({
@@ -6838,7 +9092,22 @@ export class Engine {
     return {deleted: !!ws.entity(type, eid)?.deleted, changes, now: today};
   }
 
-  // One value in a history, in words: an ID as the name it had at seq, an amount in its currency, a date as it's stored.
+  /**
+   * Show one value of a history in words.
+   *
+   * An ID becomes the name that it had at seq. An amount is in its currency.
+   * A date is as the database keeps it.
+   *
+   * @param ws - The workspace.
+   * @param type - The type of the record.
+   * @param k - The name of the field.
+   * @param v - The value.
+   * @param rec - The fields of the record at that change.
+   * @param seq - The seq of the change.
+   * @param main - The main currency, if there is one.
+   * @returns The value in words. It is an empty string for a list, and for
+   *   an ID in a different field.
+   */
   private historyValue(
     ws: Workspace,
     type: string,
@@ -6848,6 +9117,13 @@ export class Engine {
     seq: number,
     main?: string
   ): string {
+    /**
+     * Get the name of a record as it was at seq.
+     *
+     * @param t - The type of the record.
+     * @param x - The ID of the record.
+     * @returns The name, or null if there is no name.
+     */
     const at = (t: string, x: wire.Value) =>
       x instanceof Uint8Array
         ? (readers.opt(readers.str)(ws.fieldsAt(t, x, seq).fields.name) ?? null)
@@ -6887,11 +9163,25 @@ export class Engine {
     }
     if (typeof v === 'boolean') return v ? 'yes' : 'no';
     if (typeof v === 'string' || typeof v === 'number') return String(v);
-    return ''; // a list (shares, choices, terms): said as changed, without values
+    // A list (shares, choices, terms) shows as changed, without its values.
+    return '';
   }
 
-  // A deleted record back as it was (version 15), checked as if it were new. A budget head whose group was deleted too
-  // brings the group back first, and starts again empty from next month. Whoever may add it may restore it, online.
+  /**
+   * Bring back a deleted record as it was (version 15).
+   *
+   * The record is checked as if it were new. If the group of a budget head is
+   * also deleted, the group comes back first. The budget head starts again
+   * empty from next month. A member who can add the record can restore it,
+   * online.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param type - The type of the record.
+   * @param id - The ID of the record, as hex.
+   * @param today - The date of today.
+   * @throws ApiError if the device is offline.
+   * @throws Refused if records of that type cannot be restored.
+   */
   async restore(
     hex: string,
     type: string,
@@ -6921,7 +9211,17 @@ export class Engine {
     await this.write(hex, type, eid, 'restore', {});
   }
 
-  // m: from and to (heads, or left out for "Not yet given to a budget head"), amount, date, note. Never changed: deleted and made again.
+  /**
+   * Add a move of money between budget heads.
+   *
+   * A move does not change. To change it, delete it and make it again.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param m - The fields: from and to, amount, date and note. From and to
+   *   are budget heads. Leave one out for "Not yet given to a budget head".
+   * @returns The ID of the new move, as hex.
+   * @throws ApiError if the device is offline.
+   */
   async addMove(hex: string, m: wire.Fields): Promise<string> {
     this.needOnline();
     const id = f.newId();
@@ -6929,12 +9229,29 @@ export class Engine {
     return wire.hex(id);
   }
 
+  /**
+   * Delete a move.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the move, as hex.
+   * @throws ApiError if the device is offline.
+   */
   deleteMove(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, 'move', wire.fromHex(id), 'delete', {});
   }
 
-  // Money a long-term head already had in an account (6b): head, account, amount. Never changed: deleted and added again (12a).
+  /**
+   * Record money that a long-term budget head already had in an account (6b).
+   *
+   * This record does not change. To change it, delete it and add it again
+   * (12a).
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param x - The fields: head, account and amount.
+   * @returns The ID of the new record, as hex.
+   * @throws ApiError if the device is offline.
+   */
   async addHeld(hex: string, x: wire.Fields): Promise<string> {
     this.needOnline();
     const id = f.newId();
@@ -6942,14 +9259,33 @@ export class Engine {
     return wire.hex(id);
   }
 
+  /**
+   * Delete a record of money that a budget head already had.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the record, as hex.
+   * @throws ApiError if the device is offline.
+   */
   deleteHeld(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, 'held', wire.fromHex(id), 'delete', {});
   }
 
-  // A target's answer when it's reached or its month passed short: c is {month, choice, target?, by?}. It goes into next
-  // month's draft (18b; 1a in the checklist), started for it if there's none, and counts from that month once it's made
-  // live; the month it was asked gets nothing (1b, round 2). Works offline. Returns the draft's id.
+  /**
+   * Record the answer for a target that is reached, or whose month ended short.
+   *
+   * The answer goes into the draft for next month (18b, 1a in the checklist).
+   * If there is no draft, the engine starts one for it. The answer counts
+   * from that month after the draft is made live. The month of the question
+   * gets nothing (1b, round 2). This works offline.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param headId - The ID of the budget head, as hex.
+   * @param c - The answer: {month, choice, target?, by?}.
+   * @param today - The date of today.
+   * @returns The ID of the draft, as hex.
+   * @throws Error if a member already answered for that month.
+   */
   async answerTarget(
     hex: string,
     headId: string,
@@ -6965,7 +9301,8 @@ export class Engine {
       !w ||
       (this.draftAnswers(ws).get(headId)?.month ?? '') > readers.str(c.month)
     )
-      throw new Error('someone had already answered that by then'); // here, or on another device first
+      // The answer came here, or on another device first.
+      throw new Error('someone had already answered that by then');
     const {month: _m, ...answer} = c;
     const draft = await this.draftFor(
       hex,
@@ -6980,7 +9317,18 @@ export class Engine {
     return draft;
   }
 
-  // Next month's draft, the newest not yet live, or a new one with this reason.
+  /**
+   * Find the draft for next month, or start one.
+   *
+   * The draft is the newest draft that is not live yet. If there is none,
+   * the engine starts a new one with this reason.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param ws - The workspace.
+   * @param today - The date of today.
+   * @param reason - The reason for a new draft.
+   * @returns The ID of the draft, as hex.
+   */
   private async draftFor(
     hex: string,
     ws: Workspace,
@@ -7001,7 +9349,16 @@ export class Engine {
     return have?.id ?? this.startDraft(hex, next, reason, today);
   }
 
-  // Set once, with a confirm on the screen. A personal workspace may have no record of its own yet.
+  /**
+   * Set the month's day of a workspace.
+   *
+   * The user sets it one time, and the screen asks for a confirmation. A
+   * personal workspace can have no record of its own yet.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param day - The month's day.
+   * @throws ApiError if the device is offline.
+   */
   async setMonthDay(hex: string, day: number): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
@@ -7014,11 +9371,27 @@ export class Engine {
     );
   }
 
-  // --- the month's day (step 5, part 4; version 23) ----------------------------------------------------------------
+  // --- the month's day (step 5, part 4, version 23) --------------------------
 
-  // A new day from a month that hasn't started (16a; 1a in PR 4): a day of the month, or the last working day. The month
-  // before runs short or long to meet it. A change already planned from that month or later gives way to this one. A live
-  // budget model whose month would no longer start on its day is refused: its month would move.
+  /**
+   * Set a new month's day from a month that did not start yet (16a, 1a in
+   * PR 4).
+   *
+   * The new day is a day of the month, or the last working day. The month
+   * before becomes short or long, so that the next month starts on the new
+   * day. This change replaces a change that is already planned from that
+   * month or later. The engine refuses the change if a live budget model
+   * then does not start on its day, because its month will move.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param from - The month that the new day starts from.
+   * @param set - The day of the month, or the rule `last_working`.
+   * @param today - The date of today.
+   * @throws ApiError if the device is offline.
+   * @throws Error if the month's day is not set, or if the month already
+   *   started. Also if the month before has no days, or if a live budget
+   *   model will move.
+   */
   async setDay(
     hex: string,
     from: string,
@@ -7038,7 +9411,8 @@ export class Engine {
     ];
     const sched = monthDays({...w, days});
     const next: Schedule =
-      typeof sched === 'number' ? {base: sched, days: [], early: []} : sched; // days were given: a schedule
+      // The days are given, thus `sched` is a schedule.
+      typeof sched === 'number' ? {base: sched, days: [], early: []} : sched;
     if (namedStart(from, next) <= today)
       throw new Error(
         'With that day, the month would already have started. Pick a later one.'
@@ -7062,7 +9436,17 @@ export class Engine {
     await this.write(hex, 'workspace', ws.id, 'update', {days});
   }
 
-  // Starting next month early (16a): up to 7 days before it starts, for that month only. Its money is given then.
+  /**
+   * Start next month early (16a).
+   *
+   * The start can be a maximum of 7 days before the planned start, and it is
+   * for that month only. The money of the month is given at the early start.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param today - The date of today.
+   * @throws ApiError if the device is offline.
+   * @throws Error if next month starts in more than 7 days.
+   */
   async startEarly(hex: string, today = localDay()): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
@@ -7079,7 +9463,17 @@ export class Engine {
     await this.write(hex, 'workspace', ws.id, 'update', {early});
   }
 
-  // Undoing an early start (4b, PR 4): on the day it was started, if nothing's been spent since.
+  /**
+   * Undo an early start (4b, PR 4).
+   *
+   * The undo is possible only on the day of the early start, and only if no
+   * money was spent since.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param today - The date of today.
+   * @throws ApiError if the device is offline.
+   * @throws Error if the early start was not today, or if money was spent.
+   */
   async undoEarly(hex: string, today = localDay()): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
@@ -7098,14 +9492,30 @@ export class Engine {
     });
   }
 
-  // The month's day as the Budget's menu shows it: the setting now and any change planned, whether next month can start
-  // early (and when it would have), and an early start that can be undone today.
+  /**
+   * Show the month's day as the menu of the Budget shows it.
+   *
+   * The result has these parts:
+   * - The setting now, and each change that is planned.
+   * - If next month can start early, and its planned start.
+   * - An early start that the user can undo today.
+   *
+   * @param ws - The workspace.
+   * @param today - The date of today.
+   * @returns `now`, `planned`, `early` and `undo`.
+   */
   private dayView(ws: Workspace, today: string) {
     const w = ws.record() ?? {};
     const day = monthDays(w);
     const start = monthStart(today, day);
     const name = monthName(start, day);
     const s = typeof day === 'number' ? null : day;
+    /**
+     * Get the month's day that applies to a month.
+     *
+     * @param ym - The month.
+     * @returns The day, or the rule `last_working`.
+     */
     const setting = (ym: string) =>
       s
         ? settingAt(ym, s) === 'last_working'
@@ -7135,12 +9545,26 @@ export class Engine {
     };
   }
 
-  // Stickers (PR 8; version 13): the user's switch, on their personal workspace's record, so it reaches all their devices (1a).
+  /**
+   * Tell if the stickers are on for the user (PR 8, version 13).
+   *
+   * The switch is on the record of the personal workspace of the user. Thus
+   * it gets to all the devices of the user (1a).
+   *
+   * @returns True if the stickers are on, or if there is no personal
+   *   workspace.
+   */
   async stickersOn(): Promise<boolean> {
     const ps = this.personalHex();
     return !ps || (await this.open(ps)).record()?.stickers !== false;
   }
 
+  /**
+   * Set the stickers on or off for the user.
+   *
+   * @param on - True to show the stickers.
+   * @throws Error if the user has no personal workspace.
+   */
   async setStickers(on: boolean): Promise<void> {
     const ps = this.personalHex();
     if (!ps) throw new Error('no personal workspace');
@@ -7151,10 +9575,20 @@ export class Engine {
       ws.id,
       ws.existing('workspace', ws.id).exists ? 'update' : 'create',
       {stickers: on}
-    ); // none until a main currency
+    ); // There is no record until the workspace has a main currency.
   }
 
-  // Each screen's stickers, worked out from what's recorded (2a): none when switched off. Each shows until its month ends.
+  /**
+   * Get the stickers for each screen, from the records (2a).
+   *
+   * There are no stickers when the switch is off. Each sticker shows until
+   * the end of its month.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param today - The date of today.
+   * @returns `on`, the stickers of the budget heads and the loans, and the
+   *   other stickers.
+   */
   async stickers(
     hex: string,
     today = localDay()
@@ -7178,7 +9612,8 @@ export class Engine {
       const s = cameInUnder(sh, today) ?? milestone(sh, today);
       if (s) heads[h.id] = s;
     }
-    // A workspace's first spend, the earliest still recorded; unsent, it's the newest (8a, 8b).
+    // Find the first spend of the workspace: the earliest that is still
+    // recorded. A spend that is not sent is the newest (8a, 8b).
     const live = ws.liveEntries();
     const made = ws.creators('spend');
     const spends = live
@@ -7198,7 +9633,8 @@ export class Engine {
         .filter(a => LOAN_TYPES.includes(readers.str(a.fields.type)))
         .map(a => wire.hex(a.id))
     );
-    const byLoan = new Map<string, Array<{date: string; n: number}>>(); // one pass over the entries, not one per loan (review C.3.4)
+    // Do one pass through the entries, not one for each loan (review C.3.4).
+    const byLoan = new Map<string, Array<{date: string; n: number}>>();
     for (const e of live) {
       for (const [x, n] of effects(e.type, e.fields)) {
         const k = wire.hex(x);
@@ -7230,12 +9666,23 @@ export class Engine {
         today,
         b.month ?? dayOf(today, 1)
       ),
-      // An export of the whole workspace this month, after its reminder on the month's first day (design.md; 10b).
+      // An export of all the workspace this month, after its reminder on the
+      // first day of the month (`design.md`, 10b).
       backedUp: exportedSince(ws, start, today),
     };
   }
 
-  // Expected income, set once (build.md, Income): an amount in the main currency each month, from a month's first day.
+  /**
+   * Set the expected income, one time (build.md, Income).
+   *
+   * The expected income is an amount in the main currency for each month,
+   * from the first day of a month.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param from - The first day of the month that it starts from.
+   * @param amount - The amount for each month.
+   * @throws ApiError if the device is offline.
+   */
   async setExpected(hex: string, from: string, amount: number): Promise<void> {
     this.needOnline();
     const ws = await this.open(hex);
@@ -7244,8 +9691,17 @@ export class Engine {
     });
   }
 
-  // Which account holds each ended month's leftover: answers as [{month, account}]. Works offline, like a target's answer;
-  // of two answers for one month, the first to arrive counts.
+  /**
+   * Record which account holds the leftover of each month that ended.
+   *
+   * This works offline, as the answer for a target does. If there are two
+   * answers for one month, the first answer that the server gets counts.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param answers - The answers, as [{month, account}].
+   * @param today - The date of today.
+   * @throws Error if a month does not wait for an answer now.
+   */
   async answerLeftovers(
     hex: string,
     answers: Array<{month: string; account: string}>,
@@ -7263,7 +9719,15 @@ export class Engine {
       });
   }
 
-  // Home's ratio from a day (today, on the screen): shares as [{member, part}] over every member, parts adding up to 10,000.
+  /**
+   * Set the ratio of Home from a day. The screen gives today.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param from - The day that the ratio starts from.
+   * @param shares - The shares as [{member, part}], for all the members. The
+   *   parts add up to 10,000.
+   * @throws ApiError if the device is offline.
+   */
   async setRatio(
     hex: string,
     from: string,
@@ -7277,9 +9741,22 @@ export class Engine {
     });
   }
 
-  // After someone joins or leaves (answers 6c, 11): Home's ratio from the next month, if it's asked, then each budget head
-  // with its own shares, into next month's draft (18b), started for it if there's none. heads: [{id, shares}], shares as
-  // setRatio's. Returns the draft's id.
+  /**
+   * Set new shares after a member joins or leaves (answers 6c, 11).
+   *
+   * First, the engine sets the ratio of Home from next month, if the user
+   * asks for it. Then it sets each budget head that has its own shares. These
+   * changes go into the draft for next month (18b). If there is no draft, the
+   * engine starts one for them.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param shares - The new ratio of Home, as in `setRatio`, or null.
+   * @param heads - The budget heads, as [{id, shares}]. The shares are as in
+   *   `setRatio`.
+   * @param reason - The reason for a new draft.
+   * @param today - The date of today.
+   * @returns The ID of the draft, as hex.
+   */
   async setShares(
     hex: string,
     shares: wire.Fields[] | null,
@@ -7295,9 +9772,17 @@ export class Engine {
     return draft;
   }
 
-  // --- budget models and drafts (step 5, part 1; version 20) ------------------------------------------------------
+  // --- budget models and drafts (step 5, part 1, version 20) -----------------
 
-  // Each from its month's first day as it is now: a month started early takes its model with it (16a, PR 4).
+  /**
+   * Get the budget models of a workspace.
+   *
+   * Each model starts from the first day of its month as that day is now. A
+   * month that started early takes its model with it (16a, PR 4).
+   *
+   * @param ws - The workspace.
+   * @returns The budget models.
+   */
   private modelsIn(ws: Workspace): Model[] {
     const day = monthDays(ws.record());
     const list = modelsOf(
@@ -7308,11 +9793,24 @@ export class Engine {
       : list.map(m => ({...m, from: monthStart(m.from, day)}));
   }
 
-  // The workspace's record, and its budget heads, as the models leave them (models.ts).
+  /**
+   * Get the record of the workspace as the budget models make it (models.ts).
+   *
+   * @param ws - The workspace.
+   * @param models - The budget models.
+   * @returns The fields of the record.
+   */
   private wsFields(ws: Workspace, models = this.modelsIn(ws)): wire.Fields {
     return workspaceWithModels(ws.record() ?? {}, models);
   }
 
+  /**
+   * Get the budget heads as the budget models make them (models.ts).
+   *
+   * @param ws - The workspace.
+   * @param models - The budget models.
+   * @returns The budget heads, with their fields from the models.
+   */
   private modelHeads(
     ws: Workspace,
     models = this.modelsIn(ws)
@@ -7323,7 +9821,13 @@ export class Engine {
     }));
   }
 
-  // A draft's budget heads it plans, by head id.
+  /**
+   * Get the budget heads that a draft plans.
+   *
+   * @param ws - The workspace.
+   * @param draft - The ID of the draft, as hex.
+   * @returns The plan of each budget head, by the ID of the budget head.
+   */
   private draftHeads(ws: Workspace, draft: string): Map<string, wire.Fields> {
     const out = new Map<string, wire.Fields>();
     for (const e of ws.entities('draft_head'))
@@ -7332,7 +9836,17 @@ export class Engine {
     return out;
   }
 
-  // The model a draft's month reads now, when it isn't the one the draft was planned from: it has fallen behind (13a).
+  /**
+   * Find the budget model that the month of a draft uses now, if the draft
+   * is behind (13a).
+   *
+   * The draft is behind if that model is not the model that the draft was
+   * planned from.
+   *
+   * @param models - The budget models.
+   * @param d - The fields of the draft.
+   * @returns The model, or null if the draft is live or not behind.
+   */
   private behind(models: Model[], d: wire.Fields): Model | null {
     if (d.live) return null;
     const m = modelAt(models, readers.str(d.month));
@@ -7341,7 +9855,14 @@ export class Engine {
       : null;
   }
 
-  // Each budget head's target answer given in a draft, by head: the draft, its month and reason (1a in the checklist).
+  /**
+   * Find the target answer for each budget head that a draft holds.
+   *
+   * This is 1a in the checklist.
+   *
+   * @param ws - The workspace.
+   * @returns For each budget head: the draft, its month and its reason.
+   */
   private draftAnswers(
     ws: Workspace
   ): Map<string, {draft: string; month: string; reason: string}> {
@@ -7363,7 +9884,17 @@ export class Engine {
     return out;
   }
 
-  // Drafts: those not live first, by month, then those made live, newest first (3a).
+  /**
+   * List the drafts of a workspace (3a).
+   *
+   * The drafts that are not live come first, in the sequence of their months.
+   * Then come the drafts that are live, the newest first.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param today - The date of today.
+   * @returns The drafts, next month, the name of next month, and the names
+   *   of the members.
+   */
   async drafts(hex: string, today = localDay()) {
     const ws = await this.open(hex);
     const models = this.modelsIn(ws);
@@ -7412,8 +9943,18 @@ export class Engine {
     return {drafts: rows, next, nextName: monthName(next, day), names};
   }
 
-  // What a draft changes from what's live for its month: heads by id, then "expected" and "ratio". The draft's page
-  // counts with the same rules (review A.2).
+  /**
+   * Find what a draft changes from the live budget for its month.
+   *
+   * The page of the draft counts with the same rules (review A.2).
+   *
+   * @param ws - The workspace.
+   * @param id - The ID of the draft, as hex.
+   * @param d - The fields of the draft.
+   * @param models - The budget models.
+   * @returns The IDs of the changed budget heads, then `expected` and
+   *   `ratio` if they changed.
+   */
   private draftChanges(
     ws: Workspace,
     id: string,
@@ -7446,9 +9987,25 @@ export class Engine {
     return out;
   }
 
-  // A draft as its screen shows it (round 2): every budget head by group, what's live for its month beside what the draft
-  // plans, and the check: what heads get each month, against expected income. against: another draft to compare with (12a).
-  // A draft made live compares with the budget as it was before it.
+  /**
+   * Show a draft as its screen shows it (round 2).
+   *
+   * The result has these parts:
+   * - All the budget heads, by group.
+   * - The live plan for its month, next to the plan of the draft.
+   * - The check: what the budget heads get each month, against the expected
+   *   income.
+   *
+   * A draft that is live compares with the budget as it was before the
+   * draft.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the draft, as hex.
+   * @param against - The ID of another draft to compare with (12a), or null.
+   * @param today - The date of today.
+   * @returns The draft, its groups and budget heads, and the check.
+   * @throws Error if the draft is not there.
+   */
   async draft(
     hex: string,
     id: string,
@@ -7480,6 +10037,14 @@ export class Engine {
           : 0,
       ])
     );
+    /**
+     * Calculate what a budget head gets each month with a plan.
+     *
+     * @param h - The fields of the budget head.
+     * @param p - The plan.
+     * @param hid - The ID of the budget head, as hex.
+     * @returns The amount for each month, in the currency of the budget head.
+     */
     const perMonth = (h: wire.Fields, p: wire.Fields, hid: string): number => {
       if (h.kind === 'target')
         return p.target
@@ -7501,10 +10066,24 @@ export class Engine {
         ) ?? 0
       );
     };
+    /**
+     * Change an amount of a budget head into the main currency.
+     *
+     * @param h - The fields of the budget head.
+     * @param p - The plan.
+     * @param n - The amount.
+     * @returns The amount in the main currency.
+     */
     const asMain = (h: wire.Fields, p: wire.Fields, n: number) =>
       h.currency === main ? n : headInMain({...h, ...p}, n);
     const total = {live: 0, draft: 0};
     let changes = 0;
+    /**
+     * Get a plan as the screen reads it, with the shares as hex.
+     *
+     * @param p - The plan.
+     * @returns The plan.
+     */
     const plansOut = (p: wire.Fields) =>
       p.shares ? merged(p, {shares: sharesOut(wire.fieldsList(p.shares))}) : p;
     const groups = ws
@@ -7529,8 +10108,9 @@ export class Engine {
                 (st.from === month &&
                   !(wire.isFields(liveStop) && liveStop.how)))
             )
-              return null; // stopped already
-            if (monthStart(readers.str(h.from), day) > month) return null; // added for a later month
+              return null; // The budget head stopped already.
+            // The budget head is added for a later month.
+            if (monthStart(readers.str(h.from), day) > month) return null;
             const live = planAt(h, hid, models, month);
             const was = theirs
               ? {...live, ...planOnly(theirs.get(hid) ?? {})}
@@ -7545,10 +10125,17 @@ export class Engine {
               wire.isFields(own.answer) && own.answer.choice
                 ? own.answer
                 : null;
-            const stop = stopOf(own); // version 21
+            const stop = stopOf(own); // This is version 21.
             const wasStop = stopOf(theirs?.get(hid) ?? {});
             const changed = headChanged(was, headDraft, own, wasStop);
             if (changed) changes++;
+            /**
+             * Calculate what a budget head gets each month.
+             *
+             * @param p - The plan.
+             * @param s - The stop, or null.
+             * @returns The amount, or 0 if the budget head stops or pauses.
+             */
             const pay = (p: wire.Fields, s: wire.Fields | null) =>
               s || p.paused ? 0 : perMonth(h, p, hid);
             const [a, n] = [pay(was, wasStop), pay(headDraft, stop)];
@@ -7597,7 +10184,9 @@ export class Engine {
         };
       })
       .filter(g => g.heads.length);
-    // Your share of each household, as given this month: the same in both (Home heads aren't planned here).
+    // Add your share of each household, as given this month. It is the same
+    // in the two totals, because the draft does not plan the budget heads of
+    // Home.
     for (const h of b.heads)
       if (h.kind === HOME_KIND && h.currency === main)
         [total.live, total.draft] = [
@@ -7657,7 +10246,8 @@ export class Engine {
           }
         : null,
       started: monthStart(today, day) >= month,
-      // Its day no longer starts a month, since the day changed (6b, PR 4): it moves before it's made live.
+      // Its day does not start a month now, because the day changed (6b,
+      // PR 4). The draft moves before it is made live.
       moved:
         !liveModel && monthStart(month, day) !== month
           ? {
@@ -7711,7 +10301,19 @@ export class Engine {
     };
   }
 
-  // A new draft for a month that hasn't started (13a), as a copy of what's live then: it holds only what it changes.
+  /**
+   * Start a new draft for a month that did not start yet (13a).
+   *
+   * The draft is a copy of the live budget for that month. It holds only
+   * what it changes.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param month - The month of the draft.
+   * @param reason - The reason for the draft.
+   * @param today - The date of today.
+   * @returns The ID of the new draft, as hex.
+   * @throws Error if the month already started.
+   */
   async startDraft(
     hex: string,
     month: string,
@@ -7733,7 +10335,18 @@ export class Engine {
     return wire.hex(id);
   }
 
-  // A draft's reason or month; expected income (0: as live) or Home's ratio ([]: as live), as [{member, part}].
+  /**
+   * Change the reason, the month, the expected income or the ratio of Home of
+   * a draft.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the draft, as hex.
+   * @param x - The changes. An expected income of 0 keeps the live value. A
+   *   ratio of [] keeps the live ratio. The ratio is [{member, part}].
+   * @param today - The date of today.
+   * @throws Error if the draft is not there or is live, or if the month
+   *   already started.
+   */
   async editDraft(
     hex: string,
     id: string,
@@ -7762,8 +10375,19 @@ export class Engine {
       await this.write(hex, 'draft', wire.fromHex(id), 'update', sent);
   }
 
-  // What a draft plans for a budget head: {amount?, every?, target?, by?, shares?, amount_main?, note?, answer?}, each
-  // replacing what's there. As live again: the live values, with no note and no answer.
+  /**
+   * Set what a draft plans for a budget head.
+   *
+   * Each value replaces the value that is there. To go back to the live plan,
+   * give the live values, with no note and no answer.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param draft - The ID of the draft, as hex.
+   * @param head - The ID of the budget head, as hex.
+   * @param headPlan - The plan: {amount?, every?, target?, by?, shares?,
+   *   amount_main?, note?, answer?}.
+   * @throws Error if the draft is not there or is live.
+   */
   async planHead(
     hex: string,
     draft: string,
@@ -7804,8 +10428,23 @@ export class Engine {
       });
   }
 
-  // Splitting in a draft (6a; 2a in PR 2): the new heads are added now, in its group and currency, each with its amount a
-  // month from the draft's month (17a); the head's stop gives each its part of what's left (of SHARES; one: all to it).
+  /**
+   * Split a budget head in a draft (6a, 2a in PR 2).
+   *
+   * The engine adds the new budget heads now, in the group and the currency
+   * of the budget head. Each new budget head has its amount for each month,
+   * from the month of the draft (17a). The stop of the budget head gives each
+   * new budget head its part of the remaining money. The parts are of SHARES.
+   * If there is one part, all the money goes to it.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param draft - The ID of the draft, as hex.
+   * @param head - The ID of the budget head, as hex.
+   * @param parts - The new budget heads: name, amount and part.
+   * @returns The IDs of the new budget heads, as hex.
+   * @throws Error if the draft or the budget head is not there, or if the
+   *   draft is live. Also if the parts do not add up to `SHARES`.
+   */
   async splitHead(
     hex: string,
     draft: string,
@@ -7821,7 +10460,7 @@ export class Engine {
     const base =
       (readers.opt(readers.num)(h.amount) ||
         readers.opt(readers.num)(h.target)) ??
-      0; // a target once monthly keeps amount 0 (review A.7)
+      0; // A target that was monthly keeps amount 0 (review A.7).
     const rate =
       h.amount_main !== undefined && base
         ? readers.num(h.amount_main) / base
@@ -7850,11 +10489,22 @@ export class Engine {
           .map((id, i) => ({head: id, part: parts[i].part}))
           .filter(x => x.part > 0),
       },
-    }); // all to one: the rest get none
+    }); // If all goes to one, the others get none.
     return ids;
   }
 
-  // The month a head's current pause began, as the models before `month` have it; null if it isn't paused then.
+  /**
+   * Find the month when the current pause of a budget head started.
+   *
+   * The budget models before `month` give the pause.
+   *
+   * @param models - The budget models.
+   * @param hid - The ID of the budget head, as hex.
+   * @param month - The month.
+   * @param day - The month's day.
+   * @returns The name of the month, or null if the budget head is not paused
+   *   then.
+   */
   private pausedFrom(
     models: Model[],
     hid: string,
@@ -7869,7 +10519,14 @@ export class Engine {
     return from ? monthName(from, day) : null;
   }
 
-  // A head back to what's live in a draft.
+  /**
+   * Set a budget head in a draft back to the live plan.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param draft - The ID of the draft, as hex.
+   * @param head - The ID of the budget head, as hex.
+   * @throws Error if the draft is live.
+   */
   async unplanHead(hex: string, draft: string, head: string): Promise<void> {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(draft))?.fields;
@@ -7891,7 +10548,16 @@ export class Engine {
     await this.planHead(hex, draft, head, back);
   }
 
-  // After another draft was made live for its month (13a): planned from that one now, its own changes kept.
+  /**
+   * Bring a draft up to date after another draft is made live for its month
+   * (13a).
+   *
+   * The draft is then planned from that other draft. It keeps its own
+   * changes.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the draft, as hex.
+   */
   async bringUpToDate(hex: string, id: string): Promise<void> {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(id))?.fields;
@@ -7902,7 +10568,13 @@ export class Engine {
       });
   }
 
-  // A draft not yet live, and its budget heads (3a).
+  /**
+   * Delete a draft that is not live yet, and its budget heads (3a).
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the draft, as hex.
+   * @throws Error if the draft is not there or is live.
+   */
   async deleteDraft(hex: string, id: string): Promise<void> {
     const ws = await this.open(hex);
     const d = ws.entity('draft', wire.fromHex(id))?.fields;
@@ -7913,8 +10585,21 @@ export class Engine {
     await this.write(hex, 'draft', wire.fromHex(id), 'delete', {});
   }
 
-  // Making a draft live (2b, 13a): an earner online, for a month that hasn't started, planned from what's live now. Saves
-  // the whole budget from its month as a model; the months before keep theirs.
+  /**
+   * Make a draft live (2b, 13a).
+   *
+   * An earner does this online, for a month that did not start yet. The
+   * draft must be planned from the live budget of now. The engine saves all
+   * the budget from the month of the draft as a budget model. The months
+   * before keep their budget models.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the draft, as hex.
+   * @param today - The date of today.
+   * @throws ApiError if the device is offline.
+   * @throws Error if the draft is already live, is behind, has a month that
+   *   started or moved, or changes nothing. Also if a stop is not possible.
+   */
   async makeLive(hex: string, id: string, today = localDay()): Promise<void> {
     this.needOnline();
     const v = await this.draft(hex, id, null, today);
@@ -7952,8 +10637,16 @@ export class Engine {
     await this.write(hex, 'draft', wire.fromHex(id), 'update', {live: model});
   }
 
-  // The model a draft's view (draft()) makes: from, reason, heads, changed, and expected income and Home's ratio if it
-  // changes them. strict: refuse what can't be made live.
+  /**
+   * Make the fields of a budget model from the view of a draft (`draft()`).
+   *
+   * @param v - The view of the draft.
+   * @param mine - The plan of each budget head in the draft.
+   * @param strict - True to refuse a draft that cannot be made live.
+   * @returns `from`, `reason`, `heads` and `changed`. Also the expected
+   *   income and the ratio of Home, if the draft changes them.
+   * @throws Error if `strict` is true and a stop is not possible.
+   */
   private modelFields(
     v: Awaited<ReturnType<Engine['draft']>>,
     mine: Map<string, wire.Fields>,
@@ -7990,7 +10683,8 @@ export class Engine {
         }
         heads[h.id] = p;
         if (!strict) continue;
-        // Closing needs it at zero now (8b; 5, PR 2); a head another stop gives to must go on.
+        // A close needs the budget head at zero now (8b, 5 in PR 2). A budget
+        // head that another stop gives money to must continue.
         if (h.stop?.how === 'close' && h.balance !== 0)
           throw new Error(
             `${h.name} has ${formatAmount(Math.abs(h.balance), h.currency, h.minor)} ${h.balance < 0 ? 'over' : 'left'}. Move money first, then close it.`
@@ -8019,12 +10713,26 @@ export class Engine {
     };
   }
 
-  // --- analytics (step 6, part 1) -------------------------------------------------------------------------------------
+  // --- analytics (step 6, part 1) --------------------------------------------
 
-  // The wide view, over and under, and trends, for a range of budget months (round 2: 2b, 7a): each head's months as the
-  // Budget works them out, by group, in its own currency and in the main one (7a; 5a, PR 1). A head shows only for the
-  // months it existed (6a, PR 1). Nothing is stored.
-  // Kept per range until anything changes, as budget() is: the pivot and exports ask for it again (review C.4.3).
+  /**
+   * Get the wide view, over and under, and trends, for a range of budget
+   * months (round 2: 2b, 7a).
+   *
+   * Each budget head has its months as the Budget calculates them, by group.
+   * The months are in its own currency and in the main currency (7a, 5a in
+   * PR 1). A budget head shows only for the months when it was there (6a,
+   * PR 1). The engine does not keep this data in the database.
+   *
+   * The engine keeps the result for each range until a change occurs, as it
+   * does for `budget()`. The pivot and the exports ask for it again (review
+   * C.4.3).
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param range - The range of months, or null for the default range.
+   * @param today - The date of today.
+   * @returns The analytics.
+   */
   async analytics(
     hex: string,
     range: string | null = null,
@@ -8040,6 +10748,15 @@ export class Engine {
     return value;
   }
 
+  /**
+   * Calculate the analytics for `analytics()`, which keeps the result.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param range - The range of months, or null for the default range.
+   * @param today - The date of today.
+   * @returns The months, the main currency, the groups, the budget heads
+   *   with their cells, and the currencies.
+   */
   private async workAnalytics(
     hex: string,
     range: string | null,
@@ -8092,6 +10809,13 @@ export class Engine {
             planned,
           };
         });
+        /**
+         * Change an amount of the budget head into the main currency.
+         *
+         * @param n - The amount.
+         * @returns The amount in the main currency, or null if there is no
+         *   rate.
+         */
         const rate = (n: number): number | null =>
           h.currency === main
             ? n
@@ -8105,7 +10829,8 @@ export class Engine {
           if (h.currency === main)
             return {got: c.got, spent: c.spent, missing: 0};
           if (home) {
-            // its share says what it is in the main currency (answer 19b); what you handed over goes at that rate
+            // Its share tells what it is in the main currency (answer 19b).
+            // The money that you handed over goes at that rate.
             const g = m.givenMain ?? null;
             const handed = m.handed
               ? g !== null && m.given
@@ -8141,12 +10866,13 @@ export class Engine {
               ? 1
               : fields.amount_main
                 ? headInMain(fields, 1_000_000) / 1_000_000
-                : null, // for what's left, in a pivot
+                : null, // This is for the remaining money, in a pivot.
         };
       })
       .filter(h => h !== null);
     const shown = new Set(heads.map(h => h.id));
-    // Months before any head had one aren't shown: the range starts at the first that has something.
+    // Do not show the months before a budget head had a month. The range
+    // starts at the first month that has data.
     const lead = Math.max(
       0,
       months.findIndex((month, i) => heads.some(h => h.cells[i]))
@@ -8179,15 +10905,31 @@ export class Engine {
     };
   }
 
-  // Each head's spends less refunds by month in the main currency, from each entry's own main-currency amount (7a); an
-  // entry without one is counted as missing. Entries after a head stopped count in the head that took over (3a, PR 2).
-  // Which head an entry on a head counts in on a date: the head, or, from a stop's month on, the head that took over,
-  // following a chain of stops (A into B, then B into C). The one place it's worked out (review A.5, A.11).
+  /**
+   * Make a function that tells which budget head an entry counts in.
+   *
+   * An entry on a budget head counts in that budget head. From the month of
+   * a stop, it counts in the budget head that took over. The function goes
+   * along a chain of stops (A into B, then B into C). This is the only place
+   * that calculates it (review A.5, A.11).
+   *
+   * @param ws - The workspace.
+   * @param b - The budget.
+   * @param day - The month's day.
+   * @returns A function of the ID of a budget head and a date. It gives the
+   *   ID of the budget head that the entry counts in.
+   */
   private countsIn(
     ws: Workspace,
     b: Budget,
     day: Day
   ): (hid: string, date: string) => string {
+    /**
+     * Get the first month of a budget head.
+     *
+     * @param hid - The ID of the budget head, as hex.
+     * @returns The start of the first month.
+     */
     const first = (hid: string) =>
       monthStart(
         readers.str(ws.entity('head', wire.fromHex(hid))?.fields.from),
@@ -8211,7 +10953,7 @@ export class Engine {
     );
     return (hid, date) => {
       for (let hops = 0; hops < 50; hops++) {
-        // a cycle can't be made, but don't trust that
+        // A cycle cannot occur, but do not trust that.
         const t = takers.get(hid);
         if (!t || flowMonth(date, t.first, day) < t.at) return hid;
         hid = t.to;
@@ -8220,6 +10962,21 @@ export class Engine {
     };
   }
 
+  /**
+   * Calculate the spends of each budget head, less the refunds, by month, in
+   * the main currency.
+   *
+   * Each entry gives its own amount in the main currency (7a). If an entry
+   * has no such amount, it counts as missing. Entries after a budget head
+   * stopped count in the budget head that took over (3a, PR 2).
+   *
+   * @param ws - The workspace.
+   * @param b - The budget.
+   * @param main - The main currency, or null.
+   * @param day - The month's day.
+   * @returns For each `head|month`, the amount and the number of missing
+   *   amounts.
+   */
   private spentInMain(
     ws: Workspace,
     b: Budget,
@@ -8230,7 +10987,8 @@ export class Engine {
     const heads = new Map(b.heads.map(h => [readers.str(h.id), h]));
     const countsIn = this.countsIn(ws, b, day);
     const fromOf = this.headFrom(ws);
-    if (!b.heads.some(h => h.currency !== main)) return out; // all in the main currency: nothing to work out
+    // All are in the main currency, thus there is nothing to calculate.
+    if (!b.heads.some(h => h.currency !== main)) return out;
     for (const e of ws.liveEntries()) {
       if (!['spend', 'refund', 'emi'].includes(e.type)) continue;
       for (const [hb, n] of headEffects(e.type, e.fields)) {
@@ -8238,7 +10996,8 @@ export class Engine {
         if (!heads.has(h0)) continue;
         const hid = countsIn(h0, readers.str(e.fields.date));
         const h = heads.get(hid);
-        if (!h || h.currency === main) continue; // before any lookup (review C.4.3)
+        // Do this check before all lookups (review C.4.3).
+        if (!h || h.currency === main) continue;
         const at = flowMonth(
           readers.str(e.fields.date),
           monthStart(fromOf(h0), day),
@@ -8266,7 +11025,16 @@ export class Engine {
     return out;
   }
 
-  // A head's month, from a cell of the wide view (17a): its figures and the entries counted in it.
+  /**
+   * Show the month of a budget head, from a cell of the wide view (17a).
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param headId - The ID of the budget head, as hex.
+   * @param name - The name of the month.
+   * @param today - The date of today.
+   * @returns The numbers of the month and the entries that count in it.
+   * @throws Error if the month is not there.
+   */
   async headMonth(
     hex: string,
     headId: string,
@@ -8315,9 +11083,17 @@ export class Engine {
     };
   }
 
-  // --- tags, pivots and saved views (step 6, part 2; version 24) -------------------------------------------------------
+  // --- tags, pivots and saved views (step 6, part 2, version 24) -------------
 
-  // Every tag in use, with how many live entries carry it, most used first (9b).
+  /**
+   * List all the tags in use (9b).
+   *
+   * Each tag has the number of live entries that have it. The most used tag
+   * is first.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @returns The tags, each with its count.
+   */
   async tags(hex: string) {
     const ws = await this.open(hex);
     const out = new Map<string, number>();
@@ -8329,7 +11105,15 @@ export class Engine {
       .toSorted((a, b) => b.count - a.count || a.tag.localeCompare(b.tag));
   }
 
-  // A tag's page: its entries, newest first, and how many of them you may change (9b: renaming changes only those).
+  /**
+   * Get the data for the page of a tag.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param tag - The tag.
+   * @returns The tag, its entries with the newest first, and `mine`. `mine`
+   *   is the number of these entries that you can change. A rename changes
+   *   only those entries (9b).
+   */
   async tagEntries(hex: string, tag: string) {
     const ws = await this.open(hex);
     const list = ws
@@ -8350,7 +11134,16 @@ export class Engine {
     return {tag, entries, mine: list.filter(e => this.mayRetag(ws, e)).length};
   }
 
-  // You may change an entry's tags when your role may change its kind and its accounts are open.
+  /**
+   * Tell if you can change the tags of an entry.
+   *
+   * You can if your role can change that type of entry and its accounts are
+   * open.
+   *
+   * @param ws - The workspace.
+   * @param e - The entry.
+   * @returns True if you can change the tags.
+   */
   private mayRetag(
     ws: Workspace,
     e: {type: string; fields: wire.Fields}
@@ -8365,8 +11158,21 @@ export class Engine {
     });
   }
 
-  // Renames a tag on every entry you may change, or removes it (to: null); one already there merges with it. The rest
-  // keep it (9b). Sent together, as a budget head given to imported spends is.
+  /**
+   * Rename a tag, or remove it, on each entry that you can change.
+   *
+   * If the new tag is already on an entry, the two tags merge. The other
+   * entries keep the tag (9b). The changes go together, as a budget head that
+   * the user gives to imported spends does.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param from - The tag to change.
+   * @param to - The new tag, or null to remove the tag.
+   * @returns `changed`, the number of entries that changed. Also `left`, the
+   *   number of entries that keep the tag.
+   * @throws ApiError if the device is offline.
+   * @throws The error of the sync, if the device is not offline.
+   */
   async retag(
     hex: string,
     from: string,
@@ -8401,8 +11207,21 @@ export class Engine {
     return {changed, left};
   }
 
-  // Version 24 (15b): a spend or refund from an account not in the main currency, on a head that is, says what it is in
-  // the main currency: its head amount. Not from an account in the main currency: none.
+  /**
+   * Add the amount in the main currency to a spend or a refund (version 24,
+   * 15b).
+   *
+   * If the account of the entry is not in the main currency, but its budget
+   * head is, the entry tells its amount in the main currency. That amount is
+   * its amount for the budget head. An entry from an account in the main
+   * currency has no such amount.
+   *
+   * @param ws - The workspace.
+   * @param type - The type of the entry.
+   * @param fields - The fields that change.
+   * @param was - The fields before the change, or null for a new entry.
+   * @returns The fields, with `amount_main` if it applies.
+   */
   private withMain(
     ws: Workspace,
     type: string,
@@ -8431,9 +11250,25 @@ export class Engine {
       : fields;
   }
 
-  // A pivot (6a): rows, columns and a figure over a range of budget months, filtered as the Log is, by currency or in the
-  // main one (7a). Spent, how many, came in and moved count entries; got, left and over or under are a head's months as
-  // the Budget works them out, so only rows by group or head have them (7b), and only group and head filters apply.
+  /**
+   * Make a pivot (6a).
+   *
+   * A pivot has rows, columns and a figure, for a range of budget months.
+   * It has the same filters as the Log. The amounts are by currency or in the
+   * main currency (7a).
+   *
+   * The figures "spent", "how many", "came in" and "moved" count entries. The
+   * figures "got", "left" and "over or under" come from the months of a
+   * budget head, as the Budget calculates them. Thus only rows by group or by
+   * budget head have them (7b). Also, only the group and the budget head
+   * filters apply to them.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param q - The query: rows, cols, fig, in, range and the filters.
+   * @param today - The date of today.
+   * @returns The tables, the range, the currencies, the count of missing
+   *   amounts and the options for the filters.
+   */
   async pivot(
     hex: string,
     q: Record<string, string | undefined>,
@@ -8457,6 +11292,12 @@ export class Engine {
     const cols = [...new Set(months.map(m => colOf(m, colsBy)))];
     const b = await this.budget(hex, today);
     const heads = new Map(b.heads.map(h => [readers.str(h.id), h]));
+    /**
+     * Get the group of a budget head.
+     *
+     * @param h - The ID of the budget head, as hex.
+     * @returns The ID of the group, or an empty string.
+     */
     const groupOf = (h: string | undefined) =>
       h ? (readers.opt(readers.str)(heads.get(h)?.group) ?? '') : '';
     const countsIn = this.countsIn(ws, b, day);
@@ -8467,9 +11308,12 @@ export class Engine {
       ])
     );
     const ctx = ws.context();
-    const owners = new Map<string, string>(); // each account's owner, looked up once (review C.4.3)
+    // Find the owner of each account one time only (review C.4.3).
+    const owners = new Map<string, string>();
     const facts: Fact[] = [];
-    const seen = new Set<string>(); // the currencies counted, before any are added up in the main one
+    // These are the currencies that the pivot counts, before it adds them up
+    // in the main currency.
+    const seen = new Set<string>();
     let missing = 0;
     if (BUDGET_FIGURES.includes(fig)) {
       const a = await this.analytics(hex, r.key, today);
@@ -8528,7 +11372,9 @@ export class Engine {
         if (!kinds.includes(e.type) || (e.type === 'emi' && !emiPaid(e.fields)))
           continue;
         const x = e.fields;
-        // As Budget counts it: an early-dated entry in its head's first month, a stopped head's in the head that took over (review A.5).
+        // Count as the Budget does (review A.5). An entry with an early date
+        // counts in the first month of its budget head. An entry on a stopped
+        // budget head counts in the budget head that took over.
         const headFrom = x.head
           ? readers.opt(readers.str)(
               ws.entity('head', readers.bytes(x.head))?.fields.from
@@ -8554,6 +11400,12 @@ export class Engine {
           (q.tag && !tagsOf(x).includes(q.tag))
         )
           continue;
+        /**
+         * Get the owner of an account, from `owners` if it is there.
+         *
+         * @param a - The ID of the account, as hex.
+         * @returns The ID of the owner as hex, or `home`.
+         */
         const owner = (a: string) =>
           owners.get(a) ??
           (owners.set(
@@ -8631,6 +11483,12 @@ export class Engine {
       }
     }
     const tables = pivotTables(facts, cols, fig === 'left');
+    /**
+     * Get the label of a row.
+     *
+     * @param k - The key of the row.
+     * @returns The label.
+     */
     const name = (k: string): string => {
       if (rowsBy === 'group')
         return k
@@ -8660,6 +11518,13 @@ export class Engine {
         : rowsBy === 'head'
           ? [...heads.keys()]
           : [];
+    /**
+     * Get the position of a row in the sequence of groups or budget heads.
+     *
+     * @param k - The key of the row.
+     * @returns The position. An empty key goes last. A key that is not in
+     *   the sequence gives -1.
+     */
     const rank = (k: string) =>
       k === '' ? 1e9 : order.includes(k) ? order.indexOf(k) : -1;
     for (const t of tables) {
@@ -8732,8 +11597,17 @@ export class Engine {
     };
   }
 
-  // The saved views you can see (8, 18b): yours, and those shared with everyone, your role or you. may: you may change
-  // or delete it (its maker, or any earner a shared one); copy: you may keep views of your own.
+  /**
+   * List the saved views that you can see (8, 18b).
+   *
+   * These are your saved views, and the saved views that are shared with all
+   * persons, with your role or with you.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @returns The saved views. `may` is true if you can change or delete the
+   *   saved view. Its maker can, and for a shared saved view, each earner can.
+   *   `copy` is true if you can keep saved views of your own.
+   */
   async views(hex: string) {
     const ws = await this.open(hex);
     const me = this.userHex;
@@ -8780,7 +11654,8 @@ export class Engine {
           vars: readers.listOf(x.vars ?? [], readViewVar),
           roleNames: readers
             .listOf(x.roles ?? [], readers.str)
-            .map(r => this.roleName(ws, r)), // a custom role by its name (review C.1.22)
+            // Show a custom role by its name (review C.1.22).
+            .map(r => this.roleName(ws, r)),
         };
       })
       .filter(v => v !== null)
@@ -8790,7 +11665,16 @@ export class Engine {
       );
   }
 
-  // Saves a view, new (id null) or changed. Who sees it: "me", "all", "roles" (role ids) or "members" (user ids, hex).
+  /**
+   * Save a new saved view, or a changed one.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the saved view as hex, or null for a new one.
+   * @param v - The saved view. `who` tells who sees it: `me`, `all`, `roles`
+   *   (the IDs of the roles) or `members` (the IDs of the users, as hex).
+   * @returns The ID of the saved view, as hex.
+   * @throws ApiError if the device is offline.
+   */
   async saveView(
     hex: string,
     id: string | null,
@@ -8820,9 +11704,11 @@ export class Engine {
         ? (v.members ?? [])
             .map(wire.fromHex)
             .filter(m => rules.isMember(ws.state, wire.hex(m)))
-        : []; // who left drops out (review A.27)
-    if (v.who === 'members' && !members.length) fields.who = 'me'; // all of them left: only the maker sees it
-    if (roles.length || was?.roles) fields.roles = roles; // a field stays once set
+        : []; // A member who left goes out of the list (review A.27).
+    // If all of them left, only the maker sees the saved view.
+    if (v.who === 'members' && !members.length) fields.who = 'me';
+    // A field stays after it is set one time.
+    if (roles.length || was?.roles) fields.roles = roles;
     if (members.length || was?.members) fields.members = members;
     if (v.path === SQL_PATH && (v.vars?.length || was?.vars))
       fields.vars = (v.vars ?? []).map((x): wire.Fields =>
@@ -8835,15 +11721,33 @@ export class Engine {
     return wire.hex(vid);
   }
 
+  /**
+   * Delete a saved view.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the saved view, as hex.
+   * @throws ApiError if the device is offline.
+   */
   deleteView(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, 'view', wire.fromHex(id), 'delete', {});
   }
 
-  // --- the SQL console (step 6, part 4; version 26) -------------------------------------------------------------------
-  // A read-only copy of what you can see, as the database export's tables (14a, 1a, 9b), handed to the console's own
-  // worker as bytes; it lives only in memory there (8a). Anyone who sees a saved query gets one to run it on (19a).
+  // --- the SQL console (step 6, part 4, version 26) --------------------------
 
+  /**
+   * Make a read-only copy of the data that you can see, for the SQL console.
+   *
+   * The copy has the tables of the database export (14a, 1a, 9b). The engine
+   * gives it to the web worker of the console as bytes. The copy is only in
+   * the memory of that web worker (8a). Each person who sees a saved query
+   * gets a copy to run the query on (19a).
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param today - The date of today.
+   * @returns The bytes, the time of the copy, the tables, the snippets, and
+   *   true if the user can use the console.
+   */
   async consoleCopy(
     hex: string,
     today = localDay()
@@ -8877,11 +11781,24 @@ export class Engine {
     };
   }
 
-  // The snippets alone, after one's saved: not the whole copy again (review C.4.9).
+  /**
+   * Get only the snippets, after a save of a snippet.
+   *
+   * This does not make all the copy again (review C.4.9).
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @returns The snippets.
+   */
   async snippets(hex: string): Promise<Snippet[]> {
     return this.snippetsOf(await this.open(hex));
   }
 
+  /**
+   * Get the snippets of a workspace, in the sequence of their names.
+   *
+   * @param ws - The workspace.
+   * @returns The snippets.
+   */
   private snippetsOf(ws: Workspace): Snippet[] {
     return ws
       .entities('snippet')
@@ -8894,7 +11811,19 @@ export class Engine {
       .toSorted((a, b) => a.name.localeCompare(b.name));
   }
 
-  // A snippet, new (id null) or changed (12): for whoever has the console.
+  /**
+   * Save a new snippet, or a changed one (12).
+   *
+   * Each member who has the console can do this.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the snippet as hex, or null for a new one.
+   * @param name - The name of the snippet.
+   * @param sql - The SQL of the snippet.
+   * @returns The ID of the snippet, as hex.
+   * @throws ApiError if the device is offline.
+   * @throws Refused if another snippet has that name.
+   */
   async saveSnippet(
     hex: string,
     id: string | null,
@@ -8924,16 +11853,34 @@ export class Engine {
     return wire.hex(sid);
   }
 
+  /**
+   * Delete a snippet.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param id - The ID of the snippet, as hex.
+   * @throws ApiError if the device is offline.
+   */
   deleteSnippet(hex: string, id: string): Promise<void> {
     this.needOnline();
     return this.write(hex, 'snippet', wire.fromHex(id), 'delete', {});
   }
 
-  // --- exports (step 6, part 3; version 25) ---------------------------------------------------------------------------
-  // Made on this device from what you can see (10a, 11a); nothing goes to the server but the record that one was made.
+  // --- exports (step 6, part 3, version 25) ----------------------------------
+  // This device makes an export from the data that you can see (10a, 11a).
+  // Only the record that an export was made goes to the server.
 
-  // The plain tables a CSV export, a database copy and the console hold (1a, 3a): names, not IDs (an id column last),
-  // amounts in minor units with their currency (part 4, 1a); CSV turns them into decimals.
+  /**
+   * Make the plain tables of a CSV export, a database copy and the console
+   * (1a, 3a).
+   *
+   * The tables hold names, not IDs. An ID column is last. Each amount is in
+   * minor units, with its currency (part 4, 1a). CSV changes the amounts into
+   * decimals.
+   *
+   * @param hex - The ID of the workspace, as hex.
+   * @param today - The date of today.
+   * @returns The tables, and the template of the import.
+   */
   private async exportTables(
     hex: string,
     today: string
@@ -8941,6 +11888,13 @@ export class Engine {
     const ws = await this.open(hex);
     const ctx = ws.context();
     const members = await this.members(hex);
+    /**
+     * Get the name of a member.
+     *
+     * @param u - The ID of the user as hex, or null.
+     * @returns The name, "A member" if there is no name, or an empty string
+     *   for null.
+     */
     const nameOf = (u: string | null) =>
       u
         ? (readers.opt(readers.str)(members.find(m => m.userId === u)?.name) ??
@@ -8949,6 +11903,13 @@ export class Engine {
           ) ??
           'A member')
         : '';
+    /**
+     * Get the name, the currency and the minor units of an account.
+     *
+     * @param id - The ID of the account.
+     * @returns The data of the account, empty data if the account is not
+     *   there, or null if there is no ID.
+     */
     const acct = (id: Bytes | undefined) => {
       if (!id) return null;
       const a = ws.entity('account', id)?.fields ?? ctx.member(id)?.fields;
@@ -8965,7 +11926,8 @@ export class Engine {
       b.groups.map(g => [readers.str(g.id), readers.str(g.name)])
     );
     const heads = new Map(b.heads.map(h => [readers.str(h.id), h]));
-    type Row = Record<string, ExportCell>; // keyed by the schema's columns (review C.3.1)
+    // The keys are the columns of the schema (review C.3.1).
+    type Row = Record<string, ExportCell>;
     const accounts: Row[] = (await this.accounts(hex)).map(a => ({
       name: a.name,
       type: a.type,
@@ -8993,7 +11955,8 @@ export class Engine {
     const entries: Row[] = [];
     const tags: Row[] = [];
     const template: ExportCell[][] = [];
-    const main = readers.opt(readers.str)(ws.record()?.currency); // the budget has no main of its own
+    // The budget has no main currency of its own.
+    const main = readers.opt(readers.str)(ws.record()?.currency);
     const live = ws
       .liveEntries()
       .toSorted((x, y) =>
@@ -9045,7 +12008,15 @@ export class Engine {
       });
       for (const t of readers.listOf(x.tags ?? [], readers.str))
         tags.push({entry_id: id, tag: t});
-      // Import's own template (3b): signed as the account saw it, a transfer as its two rows.
+      // Make the template of Import (3b). Each amount has the sign that the
+      // account gave it. A transfer has two rows.
+      /**
+       * Add a row to the template of the import.
+       *
+       * @param a - The account.
+       * @param n - The amount, with its sign.
+       * @returns The new length of the template.
+       */
       const row = (a: typeof one, n: number) =>
         template.push([
           readers.str(x.date),
@@ -9083,7 +12054,7 @@ export class Engine {
       hex,
       `${addMonths(now, -119)}..${now}`,
       today
-    ); // ten years, the most a range holds
+    ); // Ten years, the maximum that a range holds.
     const months: Row[] = [];
     for (const h of a.heads) {
       readers.listOf(a.months, readers.str).forEach((m, i) => {
@@ -9123,8 +12094,15 @@ export class Engine {
         record_id: wire.hex(c.entity_id),
       }));
     const used = new Set<string>();
+    /**
+     * Add the currencies of the rows of a table to `used`.
+     *
+     * @param table - The name of the table.
+     * @param rows - The rows.
+     */
     const take = (table: string, rows: Row[]) => {
-      // every currency column: currency, or ending _currency
+      // Use each currency column: `currency`, or a name that ends in
+      // `_currency`.
       const at = specOf(table)!
         .columns.map(c => c.name)
         .filter(c => c === 'currency' || c.endsWith('_currency'));
@@ -9149,7 +12127,7 @@ export class Engine {
         tableOf('entry_tags', tags),
         tableOf('members', people),
         tableOf('currencies', currencies),
-        tableOf('changes', changes), // 9b
+        tableOf('changes', changes), // This is 9b.
       ],
       template: {
         name: 'import',
@@ -9159,10 +12137,26 @@ export class Engine {
     };
   }
 
-  // Every record as you can see it, and its history (4b): others' views not shown to you are left out of both.
+  /**
+   * Make the JSON export: each record as you can see it, and its history (4b).
+   *
+   * The views of other members that the app does not show to you are not in
+   * the records, and they are not in the history.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param today - The day of the export.
+   * @returns The export, as an object that JSON can hold.
+   */
   private async exportJson(hex: string, today: string) {
     const ws = await this.open(hex);
     const seen = new Set((await this.views(hex)).map(v => readers.str(v.id)));
+    /**
+     * Tell if a record is a view that the app does not show to you.
+     *
+     * @param type - The type of the record.
+     * @param id - The ID of the record.
+     * @returns `true` if the record is a view that you cannot see.
+     */
     const hidden = (type: string, id: Bytes) =>
       type === 'view' && !seen.has(wire.hex(id));
     const names = new Map(
@@ -9208,8 +12202,19 @@ export class Engine {
     };
   }
 
-  // A whole-workspace export (CSV in a zip, JSON or a database copy), recorded in the workspace (5a) and in your own list
-  // (5c) where you may; it's made either way.
+  /**
+   * Make an export of the full workspace: CSV in a zip, JSON or a copy of the
+   * database.
+   *
+   * The app records the export in the workspace (5a) and in your list (5c),
+   * where your role lets you. If it cannot record the export, it makes the
+   * file all the same.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param kind - The format: "csv", "json" or "db".
+   * @param today - The day of the export.
+   * @returns The file: its name, its type and its bytes.
+   */
   async exportData(
     hex: string,
     kind: 'csv' | 'json' | 'db',
@@ -9251,14 +12256,24 @@ export class Engine {
         };
       }
     }
-    await this.recordExport(ws, kind, today).catch(() => {}); // a refused record never loses the file
+    // If the server does not accept the record, you still get the file.
+    await this.recordExport(ws, kind, today).catch(() => {});
     return out;
   }
 
-  // A database file of the plain tables, made in memory (1a; part 4's console copy too).
+  /**
+   * Make a database file of the plain tables in memory (1a).
+   *
+   * The copy for the SQL console of part 4 also uses this function.
+   *
+   * @param tables - The tables.
+   * @returns The database file, as bytes.
+   */
   private tablesFile(tables: Table[]): Uint8Array {
     return this.storage.fileOf(db => {
-      db.exec('begin'); // one transaction, and one statement per table, not per row (review C.4.9)
+      // Use one transaction. Prepare one `insert` for each table, not one for
+      // each row (review C.4.9).
+      db.exec('begin');
       for (const t of tables) {
         db.exec(createSql(t));
         const st = db.prepare(
@@ -9274,6 +12289,17 @@ export class Engine {
     });
   }
 
+  /**
+   * Record an export in the workspace and in your list of exports.
+   *
+   * The record goes in the workspace only if your role lets you make it.
+   * Your list is in your personal workspace. If you do not have a personal
+   * workspace, the list does not get the record.
+   *
+   * @param ws - The workspace.
+   * @param kind - The format of the export.
+   * @param today - The day of the export.
+   */
   private async recordExport(
     ws: Workspace,
     kind: string,
@@ -9289,7 +12315,8 @@ export class Engine {
     const ps = this.personalHex();
     if (!ps) return;
     const p = await this.open(ps);
-    // Only each workspace's latest is read, so it replaces the one before: the list stays small (review C.4.13).
+    // The app reads only the last export of each workspace. Thus a new export
+    // replaces the export before it, and the list stays small (review C.4.13).
     const mine = wire
       .fieldsList(p.record()?.my_exports ?? [])
       .filter(x => !wire.equal(readers.bytes(x.workspace), ws.id))
@@ -9303,7 +12330,17 @@ export class Engine {
     );
   }
 
-  // What a view shows, as CSV (9a): the screens give the table; this names the file. No record: a view isn't a backup (6a).
+  /**
+   * Make a CSV file of what a view shows (9a).
+   *
+   * The screens give the table, and this function gives the name of the file.
+   * It does not record an export, because a view is not a backup (6a).
+   *
+   * @param name - The name to put in the name of the file.
+   * @param t - The table: its `columns` and its `rows`.
+   * @param today - The day of the export.
+   * @returns The file: its name, its type and its bytes.
+   */
   viewExport(
     name: string,
     t: Pick<Table, 'columns' | 'rows'>,
@@ -9316,8 +12353,21 @@ export class Engine {
     };
   }
 
-  // For Backups and the reminder: the last export of this workspace and who made it, yours, your snooze or "off", the
-  // reminder's switch, and automated exports' settings, the workspace's and yours (11, both).
+  /**
+   * Get the export status of a workspace, for Backups and for the reminder.
+   *
+   * The status has these items:
+   * - The last export of this workspace, and the member who made it.
+   * - Your last export of this workspace.
+   * - Your snooze, or "off".
+   * - The on and off setting of the reminder.
+   * - The settings of automatic exports: the settings of the workspace and
+   *   your settings (11 for the two).
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param today - The day to use as today.
+   * @returns The status.
+   */
   async exportStatus(hex: string, today = localDay()) {
     const ws = await this.open(hex);
     const xs = ws
@@ -9327,6 +12377,13 @@ export class Engine {
     const last = xs.at(-1);
     const ps = this.personalHex();
     const p = ps ? (await this.open(ps)).record() : undefined;
+    /**
+     * Find the items of a list in your personal workspace that are for this
+     * workspace.
+     *
+     * @param list - The list, or undefined if there is no list.
+     * @returns The items for this workspace.
+     */
     const mineFor = (list: wire.Value | undefined) =>
       wire
         .fieldsList(list ?? [])
@@ -9371,9 +12428,16 @@ export class Engine {
         ? {every: readers.str(myAuto.every), to: readers.str(myAuto.to)}
         : {every: 'off', to: 'download'},
       mayAuto: rules.may(ws.state, this.userHex, 'workspace', 'update'),
-      backedUp: (await this.stickersOn()) && exportedSince(ws, start, today), // the sticker, without working out the rest (review C.1.22)
-      // This month's reminder came: it's sent for this workspace, which was there on the month's first day, and it isn't
-      // done or snoozed past now. The reminder's own test, so the two agree (review C.2.7).
+      // This is for the sticker. If stickers are off, the app does not do the
+      // remaining calculation (review C.1.22).
+      backedUp: (await this.stickersOn()) && exportedSince(ws, start, today),
+      // The reminder for this month came, if all these conditions apply:
+      // - The app sends the reminder for this workspace.
+      // - The workspace was there on the first day of the month.
+      // - The export is not done.
+      // - No snooze continues after now.
+      // This is the same test that the reminder uses, so the two agree
+      // (review C.2.7).
       due:
         this.exportReminded(
           ws,
@@ -9386,8 +12450,21 @@ export class Engine {
     };
   }
 
-  // Whether the month's export reminder is sent to you for this workspace: there's something to back up, you're an earner
-  // there (or it's yours), and it isn't off (12a, 8a). Backups' "due" and the reminders both ask this (review C.2.7).
+  /**
+   * Tell if the app sends you the export reminder of the month for this
+   * workspace.
+   *
+   * The app sends it if all these conditions apply:
+   * - The workspace has data for a backup.
+   * - You are an earner in the workspace, or the workspace is yours.
+   * - The reminder is not off (12a, 8a).
+   *
+   * The "due" of Backups and the reminders use this test (review C.2.7).
+   *
+   * @param ws - The workspace.
+   * @param off - `true` if you set the reminder off.
+   * @returns `true` if the app sends you the reminder.
+   */
   private exportReminded(ws: Workspace, off: boolean): boolean {
     if (
       off ||
@@ -9397,7 +12474,17 @@ export class Engine {
     return ws.entities('account').length > 0 || ws.entities('head').length > 0;
   }
 
-  // Snooze this workspace's reminder until a time (ms), turn it off ("off"), or back on (null): yours, on every device (7a).
+  /**
+   * Snooze the reminder of this workspace until a time, or set it off or on.
+   *
+   * The setting is yours, and it applies on all your devices (7a).
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param v - A time in milliseconds to snooze until, "off" to set the
+   *   reminder off, or null to set it on again.
+   * @throws ApiError if you are offline.
+   * @throws Error if you do not have a personal workspace.
+   */
   async setExportRemind(hex: string, v: number | 'off' | null): Promise<void> {
     this.needOnline();
     const ps = this.personalHex();
@@ -9425,7 +12512,19 @@ export class Engine {
     );
   }
 
-  // Automated exports' settings, kept for a later version (13b): the workspace's (earners), or your own for it.
+  /**
+   * Keep the settings of automatic exports, for a subsequent version (13b).
+   *
+   * These are the settings of the workspace (for earners), or your settings
+   * for the workspace.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param v - How frequently to export, and where to put the export.
+   * @param mine - `true` for your settings, `false` for the settings of the
+   *   workspace.
+   * @throws ApiError if you are offline.
+   * @throws Error if `mine` is `true` and you do not have a personal workspace.
+   */
   async setAutoExport(
     hex: string,
     v: {every: string; to: string},
@@ -9455,11 +12554,27 @@ export class Engine {
     );
   }
 
-  // --- the projection and what-if (step 5, part 3; version 22) -------------------------------------------------------
+  // --- The projection and what-if (step 5, part 3, version 22) ---------------
 
-  // Twelve months ahead (14a): from a draft's month, live beside the draft; or from this month, live alone (1a, PR 3).
-  // Monthly heads spend what they get; long-term heads save it. Each month: expected income, what heads get, what's left;
-  // each head's balance at its end; each target's month it's reached, looked for up to ten years ahead.
+  /**
+   * Calculate the projection for the next 12 months (14a).
+   *
+   * With a draft, it starts at the month of the draft, and it shows live next
+   * to the draft. Without a draft, it starts at this month, and it shows only
+   * live (1a, PR 3).
+   *
+   * Monthly heads spend what they get. Long-term heads keep it.
+   * For each month, the projection gives these items:
+   * - The expected income, what the heads get, and what remains.
+   * - The balance of each head at the end of the month.
+   * For each target, it gives the month in which the head gets to the target.
+   * It looks for this month up to ten years forward.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param draft - The draft ID, as hex, or null for live only.
+   * @param today - The day to use as today.
+   * @returns The months, the heads and the targets, for live and the draft.
+   */
   async projection(
     hex: string,
     draft: string | null = null,
@@ -9517,6 +12632,12 @@ export class Engine {
         .filter(e => e.fields.kind !== HOME_KIND)
         .map(e => [wire.hex(e.id), e.fields])
     );
+    /**
+     * Calculate the rows, the balances and the targets for one list of models.
+     *
+     * @param models - The models of live, or the models with the draft.
+     * @returns The rows, the balances and the targets.
+     */
     const side = (models: Model[]) => {
       const months = this.allMonths(ws, today, true, models, starts.at(-1));
       const w = this.wsFields(ws, models);
@@ -9625,14 +12746,32 @@ export class Engine {
     };
   }
 
-  // What-if (15a): the scenarios, and "Now" (5a, PR 3): expected income this month, and each head's and group's money this
-  // month in the main currency (8a). Each place's amount worked out against its scenario's income; what's left.
+  /**
+   * Get the scenarios of what-if (15a), and "Now" (5a, PR 3).
+   *
+   * "Now" has the expected income this month. It also has what each head and
+   * each group gets this month, in the main currency (8a).
+   * For each scenario, the app calculates the amount of each place from the
+   * income of the scenario. It also calculates what remains.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param today - The day to use as today.
+   * @returns The scenarios, "Now", and the heads, groups and accounts that a
+   *   place can use.
+   */
   async scenarios(hex: string, today = localDay()) {
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
     const w = this.wsFields(ws);
     const main = readers.opt(readers.str)(w.currency) ?? null;
     const now = this.nowPlaces(ws, b, main);
+    /**
+     * Find the name of a head, a group or an account.
+     *
+     * @param k - The type of the record.
+     * @param id - The ID of the record, as hex.
+     * @returns The name, or null if the record has no name.
+     */
     const name = (k: string, id: string) =>
       readers.opt(readers.str)(ws.entity(k, wire.fromHex(id))?.fields.name) ??
       null;
@@ -9676,7 +12815,15 @@ export class Engine {
     };
   }
 
-  // This month as it is: expected income, and each head's and group's money in the main currency.
+  /**
+   * Get this month as it is: the expected income, and what each head and each
+   * group gets in the main currency.
+   *
+   * @param ws - The workspace.
+   * @param b - The budget.
+   * @param main - The main currency, or null if there is none.
+   * @returns The income, and the sums for each head and for each group.
+   */
   private nowPlaces(
     ws: Workspace,
     b: Budget,
@@ -9709,7 +12856,17 @@ export class Engine {
     return {income, head, group};
   }
 
-  // A new scenario (5a, PR 3): a copy of now, a place for each group. Three at most (15a).
+  /**
+   * Make a new scenario (5a, PR 3): a copy of "Now", with a place for each
+   * group.
+   *
+   * A workspace can have a maximum of three scenarios (15a).
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param today - The day to use as today.
+   * @returns The ID of the new scenario, as hex.
+   * @throws Error if the workspace has three scenarios.
+   */
   async newScenario(hex: string, today = localDay()): Promise<string> {
     const ws = await this.open(hex);
     const list = ws.entities('scenario');
@@ -9735,7 +12892,14 @@ export class Engine {
     return wire.hex(id);
   }
 
-  // places: [{kind: "head" | "group" | "account", id, amount? | part? | rest?}].
+  /**
+   * Keep the changes to a scenario.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param id - The scenario ID, as hex.
+   * @param x - The name, the income and the places of the scenario. Each place
+   *   is `{kind: "head" | "group" | "account", id, amount? | part? | rest?}`.
+   */
   async saveScenario(
     hex: string,
     id: string,
@@ -9748,13 +12912,36 @@ export class Engine {
     });
   }
 
+  /**
+   * Remove a scenario.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param id - The scenario ID, as hex.
+   */
   async deleteScenario(hex: string, id: string): Promise<void> {
     await this.write(hex, 'scenario', wire.fromHex(id), 'delete', {});
   }
 
-  // "Make a draft from this" (15a; 7a, PR 3): next month's draft, named as the scenario. A group's amount divides among its
-  // heads as they get now; an account isn't a budget head, nor is a target's saving an amount, so neither is carried:
-  // returned in skipped, for the screen to say. Expected income goes in as the draft's.
+  /**
+   * Make a draft from a scenario for "Make a draft from this" (15a, 7a, PR 3).
+   *
+   * The draft is for the next month, and it has the name of the scenario.
+   * The amount of a group goes to its heads in proportion to what they get
+   * now.
+   * An account is not a budget head. What a target keeps is not an `amount`.
+   * Thus the draft does not get these two types of place. The function gives
+   * them in `skipped`, for the screen to tell.
+   * The expected income of the scenario becomes the expected income of the
+   * draft.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param id - The scenario ID, as hex.
+   * @param today - The day to use as today.
+   * @returns The draft ID, as hex, and the names of the places that the draft
+   *   does not get.
+   * @throws Error if the scenario is not there, or if the month's day is not
+   *   set.
+   */
   async draftFromScenario(
     hex: string,
     id: string,
@@ -9784,6 +12971,12 @@ export class Engine {
         );
       if (p.kind !== 'group') continue;
       const list = heads.filter(h => h.group === p.id && !want.has(h.id));
+      /**
+       * Get what a head gets now.
+       *
+       * @param h - The head.
+       * @returns What the head gets now, or 0.
+       */
       const weight = (h: {id: string}) => now.head[h.id] ?? 0;
       const sum = list.reduce((t, h) => t + weight(h), 0);
       const cut = split(
@@ -9857,11 +13050,7 @@ export class Engine {
     return {draft, skipped};
   }
 
-  // Budget: groups with their heads, oldest first, each head with its months (months.ts) and what it has, in its own units.
-  // Books' sum per currency: what the accounts hold (each loan from the day it was added: 1a), the heads, and what's left.
-  // Targets waiting for an answer, oldest month first, then in the Budget's order.
-  // Kept until any open workspace's records or outbox move, so the screen, its question and its stickers share one (review
-  // C.4.2). Callers in the page get copies, by message.
+  // The kept budgets, one for each workspace (see `budget`).
   private budgets = new Map<
     string,
     {key: string; value: ReturnType<Engine['workBudget']>}
@@ -9877,7 +13066,27 @@ export class Engine {
   private analyticsKept = new Map<
     string,
     {key: string; value: ReturnType<Engine['workAnalytics']>}
-  >(); // the last range asked for, per workspace
+  >(); // The last range that a caller asked for, one for each workspace.
+  /**
+   * Get the budget of a workspace.
+   *
+   * The budget has these items:
+   * - The groups with their heads, the oldest first. Each head has its months
+   *   (months.ts) and what it has, in the units of its currency.
+   * - The sums of the books for each currency: what the accounts hold, the
+   *   heads, and what remains. Each loan counts from the day that it was
+   *   added (1a).
+   * - The targets that wait for an answer: the oldest month first, then in
+   *   the order of the Budget.
+   *
+   * The app keeps the budget until the records or the outbox of an open
+   * workspace change. Thus the screen, its question and its stickers share
+   * one budget (review C.4.2). Callers in the page get copies, by message.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param today - The day to use as today.
+   * @returns The budget.
+   */
   async budget(hex: string, today = localDay()) {
     await this.open(hex);
     const key = `${today}|${[...this.workspaces].map(([h, w]) => `${h}:${w.version}:${w.appliedSeq}`).join(',')}`;
@@ -9889,10 +13098,24 @@ export class Engine {
     return value;
   }
 
-  // Every budget head's months, the models applied (version 21): a head that stopped ends before its month; what it had
-  // then carries into the heads that took over, by their parts (1a, 2a in PR 2), and its later entries count in the first
-  // of them (3a); a closed one's are left for a head to be picked. A close that isn't at zero once its month has started
-  // doesn't happen (5): the head goes on.
+  /**
+   * Calculate the months of each budget head, with the models applied
+   * (version 21).
+   *
+   * A head that stopped ends before its stop month. What it had then goes to
+   * the heads that took its place, by their parts (1a, 2a in PR 2). Its
+   * subsequent entries count in the first of these heads (3a). The subsequent
+   * entries of a closed head stay there until a user picks a head for them.
+   * If a head is not at zero when its close month has started, the close does
+   * not occur (5). The head continues.
+   *
+   * @param ws - The workspace.
+   * @param today - The day to use as today.
+   * @param ahead - `true` to include the months after this month.
+   * @param models - The models to apply.
+   * @param until - The last month to include, if there is one.
+   * @returns For each head ID: its fields, its months and its stop.
+   */
   private allMonths(
     ws: Workspace,
     today: string,
@@ -9914,13 +13137,30 @@ export class Engine {
           headWithModels(e.fields, wire.hex(e.id), models),
         ])
     );
-    const extra = new Map<string, Flow[]>(); // carried in, and entries counted here for a head that stopped
+    // What a head gets from a stopped head: the carry, and the entries that
+    // count in this head.
+    const extra = new Map<string, Flow[]>();
+    /**
+     * Add a flow to the extra flows of a head.
+     *
+     * @param hid - The head ID, as hex.
+     * @param flow - The flow.
+     * @returns The map of extra flows.
+     */
     const add = (hid: string, flow: Flow) =>
       extra.set(hid, [...(extra.get(hid) ?? []), flow]);
     const out = new Map<
       string,
       {fields: wire.Fields; months: Month[]; stop: HeadStop | null}
     >();
+    /**
+     * Calculate the months of one head from its flows and its extra flows.
+     *
+     * @param hid - The head ID, as hex.
+     * @param h - The fields of the head.
+     * @param stopAt - The stop month, if the head stops.
+     * @returns The months of the head.
+     */
     const run = (hid: string, h: wire.Fields, stopAt?: string) =>
       headMonths(
         readHeadDef(h, stopAt || undefined),
@@ -9944,7 +13184,8 @@ export class Engine {
       const months = run(hid, h, at);
       const left = months.at(-1)?.left ?? 0;
       if (how === 'close' && left !== 0 && at <= now) {
-        // not at zero on its month's first day: it stays open
+        // The head is not at zero on the first day of its month, so it stays
+        // open.
         out.set(hid, {
           fields: h,
           months: run(hid, h),
@@ -9959,7 +13200,7 @@ export class Engine {
       const cut = split(
         left,
         stopInto.map((x, i) => ({member: String(i), part: x.part}))
-      ); // largest remainder: never a −1 (review A.6)
+      ); // This uses the largest remainder: never a −1 (review A.6).
       const shares = stopInto.map((x, i) => ({
         ...x,
         n: cut.get(String(i)) ?? 0,
@@ -9970,7 +13211,7 @@ export class Engine {
       const later = [
         ...(flows.get(hid) ?? []),
         ...(extra.get(hid) ?? []).filter(flow => flow.type !== 'carry'),
-      ]; // what it took in goes on too: chains (review A.11)
+      ]; // What came in to this head also continues, for chains (review A.11).
       for (const flow of later)
         if (stopInto.length && flowMonth(flow.date, first, day) >= at)
           add(stopInto[0].head, flow);
@@ -9986,6 +13227,13 @@ export class Engine {
     return out;
   }
 
+  /**
+   * Calculate the budget of a workspace. The `budget` method keeps the result.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param today - The day to use as today.
+   * @returns The budget.
+   */
   private async workBudget(hex: string, today: string) {
     const ws = await this.open(hex);
     const live = ws.liveEntries();
@@ -9996,6 +13244,12 @@ export class Engine {
     const thisMonth = monthStart(today, day);
     const answered = this.draftAnswers(ws);
     const all = this.allMonths(ws, today, false, models);
+    /**
+     * Find the name of a head.
+     *
+     * @param h - The head ID, as hex.
+     * @returns The name, or null if the head has no name.
+     */
     const nameOf = (h: string) =>
       readers.opt(readers.str)(
         ws.entity('head', wire.fromHex(h))?.fields.name
@@ -10004,7 +13258,8 @@ export class Engine {
       const hid = wire.hex(id);
       const {fields, months, stop} = all.get(hid)!;
       const now = months.findLast(m => m.start <= today) ?? months[0] ?? null;
-      // Where a head that stopped went, and what came in from those that stopped into this one (version 21).
+      // Where a stopped head went, and what came in to this head from the heads
+      // that stopped into it (version 21).
       const came = [...all].flatMap(([src, x]) => {
         const y = x.stop?.into?.find(z => z.head === hid);
         return x.stop && y
@@ -10020,7 +13275,8 @@ export class Engine {
             ]
           : [];
       });
-      // As this month's model plans it, and the latest model from this month on that changes it ("From January", 10a).
+      // The head as the model of this month plans it, and the last model from
+      // this month forward that changes it ("From January", 10a).
       const {plans: _p, stop: _s, ...rest} = fields;
       const at =
         own.kind === HOME_KIND
@@ -10040,7 +13296,9 @@ export class Engine {
         ...at,
         ...(at.shares ? {shares: own.shares} : {}),
       });
-      const extra: HeadExtra = {}; // set below: a Home head's view and a long-term head's holding
+      // The code below sets this: the view of a Home head, and the holding of a
+      // long-term head.
+      const extra: HeadExtra = {};
       const view = merged(merged({id: hid}, out), {
         name: readers.str(out.name, 'name'),
         kind: readers.str(out.kind, 'kind'),
@@ -10099,6 +13357,12 @@ export class Engine {
       string,
       {inAccounts: number; heads: number; notYetGiven: number; loans: boolean}
     > = {};
+    /**
+     * Get the sums for a currency, and make them if they are not there.
+     *
+     * @param c - The currency.
+     * @returns The sums for the currency.
+     */
     const sum = (c: string) =>
       (sums[c] ??= {inAccounts: 0, heads: 0, notYetGiven: 0, loans: false});
     const moved = new Map<string, number>();
@@ -10109,7 +13373,7 @@ export class Engine {
           emiPaid(e.fields) &&
           wire.equal(a, readers.bytes(e.fields.loan))
         )
-          continue; // gone, as its head counts it
+          continue; // This is gone, because its head counts it.
         moved.set(wire.hex(a), (moved.get(wire.hex(a)) ?? 0) + n);
       }
     }
@@ -10119,7 +13383,8 @@ export class Engine {
         (loan ? 0 : readers.num(a.opening)) + (moved.get(wire.hex(id)) ?? 0);
       if (loan) sum(readers.str(a.currency)).loans = true;
     }
-    for (const h of heads) if (!h.stopped) sum(h.currency).heads += h.balance; // a stopped head's money went on (1a, PR 2)
+    // The money of a stopped head moved on to other heads (1a, PR 2).
+    for (const h of heads) if (!h.stopped) sum(h.currency).heads += h.balance;
     for (const x of Object.values(sums)) x.notYetGiven = x.inAccounts - x.heads;
     const groups = ws.entities('group').map(({id, fields}) =>
       merged(merged({id: wire.hex(id)}, fields), {
@@ -10128,7 +13393,8 @@ export class Engine {
       })
     );
     const order = groups.flatMap(g => g.heads);
-    // A target answered in a draft for a later month isn't asked again (1a); the month it was asked gets nothing (1b).
+    // The app does not ask again about a target that has an answer in a draft
+    // for a subsequent month (1a). The month of the question gets nothing (1b).
     const waiting = order
       .flatMap((h, i) =>
         h.months
@@ -10136,7 +13402,9 @@ export class Engine {
           .map(m => ({head: h.id, i, ...m}))
       )
       .toSorted((a, b) => a.start.localeCompare(b.start) || a.i - b.i);
-    // The heads of your own latest spends and refunds, newest first; unsent ones (no creator yet) are yours and newest.
+    // The heads of your last spends and refunds, the newest first. Entries that
+    // the app did not send yet (no creator yet) are yours, and they are the
+    // newest.
     const creators = {
       spend: ws.creators('spend'),
       refund: ws.creators('refund'),
@@ -10207,7 +13475,7 @@ export class Engine {
         day,
         today,
         household?.forIncome
-      ), // your Home head's share counts as given (8a)
+      ), // The share of your Home head counts as given (8a).
       home: household ? {month: household.month, ask: household.ask} : null,
       month: w.month_day
         ? {
@@ -10218,7 +13486,8 @@ export class Engine {
             ...dayOf(today, day),
           }
         : null,
-      // Budget models from this month on, for "From January: Salary hike" (10a), and drafts not yet live (11b).
+      // The budget models from this month forward, for "From January: Salary
+      // hike" (10a). Also the drafts that are not live yet (11b).
       planned: models
         .filter(m => m.from >= start)
         .map(m => ({
@@ -10242,8 +13511,22 @@ export class Engine {
     };
   }
 
-  // Where each long-term head's money sits (build.md, Long-term money; version 10): its accounts and what each holds, its gap,
-  // this month's amount to move, and the accounts Record transfer fills in (19a, 6a, 7b). Set on each head as `holding`.
+  /**
+   * Find where the money of each long-term head is (build.md, Long-term money,
+   * version 10).
+   *
+   * For each head, the function finds these items:
+   * - Its accounts, and what each account holds.
+   * - Its gap.
+   * - The amount to move this month.
+   * - The accounts that "Record transfer" fills in (19a, 6a, 7b).
+   * It sets these items on each head as `holding`.
+   *
+   * @param ws - The workspace.
+   * @param heads - The heads. The function changes them.
+   * @param start - The start of this month, or null if the month's day is not
+   *   set.
+   */
   private longTerm(
     ws: Workspace,
     heads: Array<{
@@ -10256,7 +13539,19 @@ export class Engine {
     }>,
     start: string | null
   ): void {
+    /**
+     * Get the fields of an account.
+     *
+     * @param id - The account ID.
+     * @returns The fields, or undefined if the account is not there.
+     */
     const account = (id: Bytes) => ws.entity('account', id)?.fields;
+    /**
+     * Get the fields of a head.
+     *
+     * @param id - The head ID.
+     * @returns The fields, or undefined if the head is not there.
+     */
     const head = (id: Bytes) => ws.entity('head', id)?.fields;
     const totals = ws.holdings();
     const last = new Map<
@@ -10286,6 +13581,12 @@ export class Engine {
       const rows = [...totals]
         .filter(([k, n]) => n !== 0 && k.endsWith(h.id))
         .map(([k, n]) => ({account: k.slice(0, 32), n}));
+      /**
+       * Get the name of an account.
+       *
+       * @param id - The account ID, as hex.
+       * @returns The name.
+       */
       const named = (id: string) =>
         readers.str(account(wire.fromHex(id))?.name);
       const x = headHeld(
@@ -10329,10 +13630,26 @@ export class Engine {
     }
   }
 
-  // Your own books' income check (build.md, Income), once expected income is set: this month's figures, and each ended month
-  // whose leftover (what came in less what budget heads got) is above zero and has no account yet, oldest first.
-  // A household's (answer 7c): expected income is what members are expected to hand over, and what came in counts what
-  // they handed over as well as its income.
+  /**
+   * Do the income check of your books (build.md, Income), after the expected
+   * income is set.
+   *
+   * The check gives the numbers of this month. It also gives each month that
+   * ended with a leftover above zero and no account for it yet, the oldest
+   * first. The leftover is what came in minus what the budget heads got.
+   *
+   * For a household (answer 7c), the expected income is what the app expects
+   * the members to hand over. What came in counts what they handed over, and
+   * also the income of the household.
+   *
+   * @param ws - The workspace.
+   * @param heads - The budget heads.
+   * @param day - The month's day.
+   * @param today - The day to use as today.
+   * @param home - The income of the household, for a household.
+   * @returns The check, or null if the expected income or the main currency is
+   *   not set, or if there are no months.
+   */
   private income(
     ws: Workspace,
     heads: IncomeHead[],
@@ -10349,6 +13666,13 @@ export class Engine {
       }));
     const main = readers.opt(readers.str)(w.currency);
     if (!expected.length || !main) return null;
+    /**
+     * Get an amount in the main currency.
+     *
+     * @param currency - The currency of the amount.
+     * @param x - The fields that have the `amount` and the `amount_main`.
+     * @returns The amount in the main currency.
+     */
     const asMain = (currency: unknown, x: wire.Fields) =>
       inMain(currency, main, readers.num(x.amount), x.amount_main);
     const moves = ws
@@ -10396,11 +13720,21 @@ export class Engine {
       .map(m => ({start: m.start, name: m.name, amount: m.cameIn - m.given}));
     return months.length
       ? {currency: main, from: expected[0].from, month: months.at(-1)!, waiting}
-      : null; // none: set from a month ahead of this clock
+      : null; // No months: the expected income starts after this clock's month.
   }
 
-  // Your Home head (build.md, Your Home head): its household, your part when every one of its heads follows its ratio,
-  // this month's share by head, and whether you've left it.
+  /**
+   * Get the view of your Home head (build.md, Your Home head).
+   *
+   * The view has the household of the Home head, and your part when each head
+   * of the household follows its ratio. It also has the share of this month
+   * for each head, and if you left the household.
+   *
+   * @param ws - The workspace.
+   * @param h - The Home head: its ID and its household.
+   * @param today - The day to use as today.
+   * @returns The view of the Home head.
+   */
   private async homeHeadView(
     ws: Workspace,
     h: {id: string; household: string},
@@ -10417,7 +13751,8 @@ export class Engine {
         readers.str(a.fields.month).localeCompare(readers.str(b.fields.month))
       )
       .at(-1)?.fields;
-    // left: when you left or were removed, as the server tells you alone (answer 24); null while you're a member.
+    // `left` tells when you left or when you were removed. Only you get this
+    // from the server (answer 24). It is null while you are a member.
     const gone = (this.lastMe?.left ?? []).find(
       x => wire.hex(f.uuidBytes(x.id)) === h.household
     );
@@ -10444,7 +13779,8 @@ export class Engine {
     const ratio = wire.fieldsList(w.ratio ?? []);
     const end = nextStart(monthStart(today, monthDays(w)), monthDays(w));
     const now = ratio.findLast(r => readers.str(r.from) < end) ?? ratio[0];
-    // No ratio: the first member has it all, as partsFor() writes the shares (review C.2.11), not you.
+    // If there is no ratio, the first member has all of it, not you. This is
+    // how `partsFor()` writes the shares (review C.2.11).
     if (!own)
       out.part = now
         ? (readers.opt(readers.num)(
@@ -10459,7 +13795,14 @@ export class Engine {
     return out;
   }
 
-  // An EMI received's interest, in the main currency (7a).
+  /**
+   * Get the interest of a received EMI, in the main currency (7a).
+   *
+   * @param ws - The workspace.
+   * @param e - The fields of the EMI.
+   * @param main - The main currency.
+   * @returns The interest, in the main currency.
+   */
   private emiIncome(ws: Workspace, e: wire.Fields, main: string): number {
     return inMain(
       this.accountCurrency(ws, readers.bytes(e.account)),
@@ -10469,14 +13812,34 @@ export class Engine {
     );
   }
 
-  // What members handed a household (build.md, Home's income check), in its main currency, signed as given: transfers from
-  // an account a member lets it use, its spends and refunds paid from one, and its income marked as theirs. kind: what it was.
+  /**
+   * Find what the members handed over to a household (build.md, Home's income
+   * check).
+   *
+   * The sums are in the main currency of the household. A sum that a member
+   * gave is positive. These items count:
+   * - The transfers from an account that a member lets the household use.
+   * - The spends and refunds of the household paid from such an account.
+   * - The income of the household that is marked as the income of a member.
+   * `kind` tells what each item was.
+   *
+   * @param ws - The workspace of the household.
+   * @param main - The main currency, or null if there is none.
+   * @returns For each item: its date, the member, the sum and the kind.
+   */
   private handedOver(
     ws: Workspace,
     main: string | null
   ): Array<{date: string; member: string; n: number; kind: string}> {
     const ctx = ws.context();
-    const currencies = new Map<string, string | null>(); // each account's, looked up once
+    // The currency of each account. The app finds each one only once.
+    const currencies = new Map<string, string | null>();
+    /**
+     * Get the currency of an account, and keep it for the next time.
+     *
+     * @param a - The account ID.
+     * @returns The currency, or null.
+     */
     const currencyOf = (a: Bytes) => {
       const k = wire.hex(a);
       if (!currencies.has(k)) currencies.set(k, this.accountCurrency(ws, a));
@@ -10513,7 +13876,7 @@ export class Engine {
         const head = e.fields.head
           ? (heads.get(wire.hex(readers.bytes(e.fields.head))) ??
             ws.entity('head', readers.bytes(e.fields.head))?.fields)
-          : undefined; // a deleted one too
+          : undefined; // This also finds a deleted head.
         const n = entryInMain(
           e.type,
           e.fields,
@@ -10543,7 +13906,7 @@ export class Engine {
             kind: 'income',
           });
       } else if (e.type === 'emi' && e.fields.whose && main) {
-        // an EMI received: its interest, as income
+        // A received EMI: its interest counts as income.
         const n = this.emiIncome(ws, e.fields, main);
         if (n)
           out.push({
@@ -10557,12 +13920,30 @@ export class Engine {
     return out;
   }
 
-  // A household's check (answers 7b, 7c, 7d and 12): each member's share this month, what they've handed over, what's carried
-  // and what's to go; the figures its own income check uses; and the ratio question when members have changed.
+  /**
+   * Do the check of a household (answers 7b, 7c, 7d and 12).
+   *
+   * The check has these items:
+   * - The share of each member this month, what each member handed over,
+   *   what is carried, and what remains to hand over.
+   * - The numbers that the income check of the household uses.
+   * - The question about the ratio, when the members changed.
+   *
+   * @param ws - The workspace of the household.
+   * @param today - The day to use as today.
+   * @returns The month, the question about the ratio, and the numbers for the
+   *   income check.
+   */
   private homeCheck(ws: Workspace, today: string) {
     const {shares, day, main, members} = this.homeShares(ws, today);
     const handed = this.handedOver(ws, main);
     const h = handing(shares, handed, members, day, today);
+    /**
+     * Find the name of a member.
+     *
+     * @param u - The user ID, as hex.
+     * @returns The name, or null if the member has no name.
+     */
     const name = (u: string) =>
       readers.opt(readers.str)(
         ws.entity('profile', wire.fromHex(u))?.fields.name
@@ -10589,13 +13970,25 @@ export class Engine {
           .map(([from, amount]) => ({from, amount})),
         came: handed
           .filter(x => x.kind !== 'income')
-          .map(x => ({date: x.date, n: x.n})), // income is counted already
+          .map(x => ({date: x.date, n: x.n})), // The income counts already.
       } satisfies HomeIncome,
     };
   }
 
-  // When someone has joined or left since the ratio that applies now, earners are asked for the next month's (answers 6a,
-  // 6b, 6c, 11): Home's ratio, and each budget head with its own shares that no longer covers every member.
+  /**
+   * Make the question about the ratio for the next month (answers 6a, 6b, 6c,
+   * 11).
+   *
+   * The app asks the earners when a member joined or left after the ratio
+   * that applies now. The question is about the ratio of Home. It is also
+   * about each budget head with its own shares, if these shares do not cover
+   * all the members now.
+   *
+   * @param ws - The workspace of the household.
+   * @param today - The day to use as today.
+   * @param members - The user IDs of the members now, as hex.
+   * @returns The question, or null if there is no question.
+   */
   private ratioAsk(ws: Workspace, today: string, members: string[]) {
     const models = this.modelsIn(ws);
     const w = this.wsFields(ws, models);
@@ -10604,6 +13997,12 @@ export class Engine {
     );
     if (!heads.length) return null;
     const day = monthDays(w);
+    /**
+     * Tell if a list has the same members as the members now.
+     *
+     * @param list - The user IDs, as hex.
+     * @returns `true` if the list has the same members.
+     */
     const same = (list: string[]) =>
       list.length === members.length && list.every(m => members.includes(m));
     const ratio = wire.fieldsList(w.ratio ?? []);
@@ -10623,8 +14022,15 @@ export class Engine {
         };
       })
       .filter(x => !same(x.shares.map(y => y.member)));
-    // Already answered in a draft not yet live (18b): not asked again.
+    // The app does not ask again if a draft that is not live yet has the
+    // answer (18b).
     const pending = ws.entities('draft').filter(d => !d.fields.live);
+    /**
+     * Tell if shares cover the same members as the members now.
+     *
+     * @param shares - The shares, or undefined if there are none.
+     * @returns `true` if the shares cover the same members.
+     */
     const covers = (shares: wire.Value | undefined) =>
       Array.isArray(shares) &&
       shares.length > 0 &&
@@ -10650,8 +14056,17 @@ export class Engine {
     };
   }
 
-  // What each live spend, refund and move adds to its heads, on its date, by head.
-  // Kept until anything changes: a household's budget asked for it three times (review C.4.14). Read, never changed.
+  /**
+   * Get what each live spend, refund and move adds to its heads, on its date,
+   * by head.
+   *
+   * The app keeps the result until something changes, because the budget of a
+   * household used it three times (review C.4.14). Callers read the result,
+   * and they never change it.
+   *
+   * @param ws - The workspace.
+   * @returns The flows of each head, by head ID.
+   */
   private headFlows(ws: Workspace): Map<string, Flow[]> {
     const kept = this.flowsKept.get(ws);
     if (kept?.v === ws.version) return kept.flows;
@@ -10660,6 +14075,12 @@ export class Engine {
     return flows;
   }
 
+  /**
+   * Calculate the flows of each head. The `headFlows` method keeps the result.
+   *
+   * @param ws - The workspace.
+   * @returns The flows of each head, by head ID.
+   */
   private workFlows(ws: Workspace): Map<string, Flow[]> {
     const flows = new Map<string, Flow[]>();
     for (const e of [
@@ -10673,7 +14094,7 @@ export class Engine {
       }
     }
     for (const {fields: x} of ws.entities('share')) {
-      // a Home head's month money (version 9)
+      // The money of a Home head for a month (version 9).
       const k = wire.hex(readers.bytes(x.head));
       if (!flows.has(k)) flows.set(k, []);
       flows.get(k)!.push({
@@ -10688,7 +14109,15 @@ export class Engine {
     return flows;
   }
 
-  // An account's entries, newest first by their own date, with what each added to it.
+  /**
+   * Get the entries of an account, the newest first by the date of the entry,
+   * with what each entry added to the account.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param accountId - The account ID, as hex.
+   * @returns The rows, with the names of who added and who changed each
+   *   entry.
+   */
   async accountEntries(hex: string, accountId: string) {
     const ws = await this.open(hex);
     const account = wire.fromHex(accountId);
@@ -10701,8 +14130,11 @@ export class Engine {
       )
       .toSorted(byDateDesc)
       .map(r => {
-        // Its last edit, so an entry changed since the account balanced can say who changed it, and when.
-        const c = ws.lastChangeAfter(r.type, wire.fromHex(r.id), 0); // a live entry's last is an update: a delete would end it
+        // Find the last change of the entry. Thus an entry that changed after
+        // the account balanced can tell who changed it, and when.
+        // The last change of a live entry is an update, because a delete ends
+        // the entry.
+        const c = ws.lastChangeAfter(r.type, wire.fromHex(r.id), 0);
         const changed: {
           changedSeq?: number;
           changedBy?: string;
@@ -10729,8 +14161,18 @@ export class Engine {
     );
   }
 
-  // A budget head's spends, refunds and moves, newest first by their own date, with what each added to it.
-  // Those dated after a head stopped count in the first head that took over, and say where they were (3a, PR 2).
+  /**
+   * Get the spends, refunds and moves of a budget head, with what each one
+   * added to the head. The newest are first, by the date of the entry.
+   *
+   * The entries with a date after a head stopped count in the first head that
+   * took its place. These entries tell the head that they were in (3a, PR 2).
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param headId - The head ID, as hex.
+   * @param today - The day to use as today.
+   * @returns The rows, with the names of who added each entry.
+   */
   headEntries(
     hex: string,
     headId: string,
@@ -10739,7 +14181,17 @@ export class Engine {
     return this.headRows(hex, headId, today);
   }
 
-  // keep: which entries to make rows of, judged on their fields first, so a month's rows don't cost the head's (review C.4.4).
+  /**
+   * Make the rows of a budget head (see `headEntries`).
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param headId - The head ID, as hex.
+   * @param today - The day to use as today.
+   * @param keep - Tells which entries to make rows of, from their fields
+   *   first. Thus the rows of a month do not cost as much as the rows of the
+   *   full head (review C.4.4).
+   * @returns The rows, with the names of who added each entry.
+   */
   private async headRows(
     hex: string,
     headId: string,
@@ -10793,14 +14245,38 @@ export class Engine {
     );
   }
 
-  // An entry as the screens read it: ids as hex, with who added it and when. A deleted one keeps its last fields.
+  /**
+   * Make an entry as the screens read it: IDs as hex, with who added it and
+   * when.
+   *
+   * A deleted entry keeps its last fields.
+   *
+   * @param ws - The workspace.
+   * @param type - The type of the entry.
+   * @param id - The entry ID.
+   * @returns The entry for the screens.
+   */
   private entryJson(ws: Workspace, type: string, id: Bytes) {
     const e = ws.entity(type, id);
     const made = ws.creator(type, id);
+    /**
+     * Find the name of the account in a field of the entry.
+     *
+     * @param k - The name of the field.
+     * @returns The name of the account, or undefined if the entry does not
+     *   have the field.
+     */
     const name = (k: string) =>
       e?.fields[k]
         ? this.accountName(ws, readers.bytes(e.fields[k]))
         : undefined;
+    /**
+     * Find the name of the head in a field of the entry.
+     *
+     * @param k - The name of the field.
+     * @returns The name of the head, null if the head has no name, or
+     *   undefined if the entry does not have the field.
+     */
     const head = (k: string) =>
       e?.fields[k]
         ? (readers.opt(readers.str)(
@@ -10821,14 +14297,28 @@ export class Engine {
     });
   }
 
-  // The Log (build.md, Step 2): each accepted change, and members joining, leaving and changing role, newest first.
-  // A change's row carries the entity as it left it, and what the fields it set were before. The screens word, filter
-  // and search the rows. ponytail: every row at once; page here if logs grow past a few thousand rows.
+  /**
+   * Make the Log (build.md, Step 2): each accepted change, the newest first.
+   *
+   * The Log also has a row when a member joins, leaves or gets a new role.
+   * The row of a change has the record as the change left it. It also has the
+   * values that the fields of the change had before.
+   * The screens give the words for the rows, and filter and search them.
+   * ponytail: the app makes all the rows at one time. If logs become larger
+   * than a few thousand rows, add pages here.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param today - The day to use as today.
+   * @returns The rows, the names, the roles, the last row seen, and the last
+   *   applied seq.
+   */
   async log(hex: string, today = localDay()) {
     const ws = await this.open(hex);
     const day = monthDays(ws.record());
-    const now = new Map<string, wire.Fields>(); // entity key -> its fields so far
-    const made = new Map<string, {by: string; at: number}>(); // entity key -> who added it, and when
+    // Record key -> the fields of the record up to now.
+    const now = new Map<string, wire.Fields>();
+    // Record key -> who added the record, and when.
+    const made = new Map<string, {by: string; at: number}>();
     const gone = new Set<string>();
     const rows: LogRow[] = [];
     const sentRows = ws.db
@@ -10845,8 +14335,10 @@ export class Engine {
         client_time: readers.num(r.client_time, 'client_time'),
         unsent: false,
       }));
-    // This device's unsent changes follow, as if sent, with "Not sent yet" in place of who made them (build.md, Offline).
-    const author = this.me().userId; // once, not per row (review C.4.10)
+    // The changes that this device did not send yet come next, as if sent.
+    // They show "Not sent yet" in place of who made them (build.md, Offline).
+    // Get the author once, not for each row (review C.4.10).
+    const author = this.me().userId;
     const unsentRows = ws.unsent().map((p, i) => ({
       seq: ws.appliedSeq + i + 1,
       author,
@@ -10857,15 +14349,28 @@ export class Engine {
       client_time: p.client_time,
       unsent: true,
     }));
-    const flows = new Map<string, Map<string, Flow[]>>(); // head -> entry key -> what the entry adds to it, for the "went over" rows (build.md, Months)
-    // Each head's months below zero after the last change that touched it, reused as the next one's "before" (review C.4.1).
+    // Head -> entry key -> what the entry adds to the head. This is for the
+    // "went over" rows (build.md, Months).
+    const flows = new Map<string, Map<string, Flow[]>>();
+    // The months of each head below zero after the last change that had an
+    // effect on the head. The next change uses this as its "before"
+    // (review C.4.1).
     const lastUnder = new Map<string, Map<string, number>>();
-    const madeLive: Array<{id: string; fields: wire.Fields}> = []; // models so far, as each month read them then
+    // The models up to now, as each month read them at that time.
+    const madeLive: Array<{id: string; fields: wire.Fields}> = [];
     let models: Model[] = [];
-    // Each head's flows summed by month and kind, kept up to date entry by entry: headMonths adds them up the same way,
-    // so a change costs a pass over months, not over every entry (review C.4.2).
+    // The flows of each head, added by month and kind. The app updates them
+    // after each entry. `headMonths` adds them in the same way. Thus a change
+    // costs one pass over the months, not over all the entries (review C.4.2).
     const ledger = new Map<string, Map<string, Flow>>();
     const monthOf = new Map<string, string>();
+    /**
+     * Add flows to the `ledger` of a head, or remove them.
+     *
+     * @param h - The head ID, as hex.
+     * @param list - The flows.
+     * @param sign - 1 to add the flows, -1 to remove them.
+     */
     const post = (h: string, list: Flow[], sign: 1 | -1) => {
       let l = ledger.get(h);
       if (!l) ledger.set(h, (l = new Map()));
@@ -10873,14 +14378,23 @@ export class Engine {
         let m = monthOf.get(flow.date);
         if (m === undefined)
           monthOf.set(flow.date, (m = monthStart(flow.date, day)));
-        const k = `${m}|${flow.type}|${flow.type === 'move' && flow.n < 0 ? '-' : '+'}`; // a move's sign says in or out
+        // The sign of a move tells if it goes in or out.
+        const k = `${m}|${flow.type}|${flow.type === 'move' && flow.n < 0 ? '-' : '+'}`;
         const x = l.get(k);
         if (x) x.n += sign * flow.n;
         else l.set(k, {date: m, type: flow.type, n: sign * flow.n});
       }
     };
+    /**
+     * Find the months in which a head ends below zero.
+     *
+     * The money of each month counts, and the months after this month are
+     * included.
+     *
+     * @param h - The head ID, as hex.
+     * @returns The amount below zero, by the start of the month.
+     */
     const under = (h: string) => {
-      // the months a head ends below zero, each month's money counted, those ahead too
       const def = now.get(`head:${h}`);
       if (!def?.from) return new Map<string, number>();
       const ms = headMonths(
@@ -10895,11 +14409,14 @@ export class Engine {
     for (const c of [...sentRows, ...unsentRows]) {
       const type = c.entity_type;
       const key = `${type}:${wire.hex(c.entity_id)}`;
-      if (c.action === 'create' && now.has(key)) continue; // a create for one that exists is accepted but ignored
+      // The server accepts a create for a record that exists, but the create
+      // has no effect.
+      if (c.action === 'create' && now.has(key)) continue;
       const sent = c.payload ? wire.decode(c.payload) : {};
       const before = now.get(key) ?? {};
       if (type === 'profile') {
-        // Display names change in Members. A shared account gets rows when it's shared, stopped or renamed.
+        // Display names change in Members. A shared account gets a row when a
+        // member shares it, stops it or changes its name.
         now.set(key, {...before, ...sent});
         for (const x of wire.fieldsList(sent.accounts ?? [])) {
           const b = wire
@@ -10946,7 +14463,7 @@ export class Engine {
         type === 'scenario' ||
         type === 'view'
       )
-        continue; // earners' planning, not the Log's (4a; 15a); saved views
+        continue; // Earner plans (4a, 15a) and saved views are not for the Log.
       if (type === 'model') {
         madeLive.push({id: wire.hex(c.entity_id), fields: after});
         models = modelsOf(madeLive);
@@ -10964,7 +14481,8 @@ export class Engine {
                 heads: {},
               }
             : after;
-      const folded = c.action === 'create' && after.import !== undefined; // one row for an import, not one per entry (2a)
+      // One row for an import, not one row for each entry (2a).
+      const folded = c.action === 'create' && after.import !== undefined;
       if (!folded)
         rows.push({
           seq: c.seq,
@@ -10979,9 +14497,13 @@ export class Engine {
           key,
           unsent: c.unsent,
         });
-      // A change that leaves a month of a budget head below zero, that wasn't before, gets a row nobody made just above it,
-      // with the first such month's amount: its own month, or a later one its carry-over reaches.
-      if (type === 'head') lastUnder.delete(wire.hex(c.entity_id)); // its amount or kind may have changed
+      // A change can put a month of a budget head below zero, when the month
+      // was not below zero before. Then the change gets a row just above it
+      // that no member made. The row has the amount of the first such month.
+      // This is the month of the change, or a subsequent month that its
+      // carry-over gets to.
+      // The amount or the kind of the head can be different now.
+      if (type === 'head') lastUnder.delete(wire.hex(c.entity_id));
       const touched = new Set(
         [
           ...(c.action === 'create' ? [] : headEffects(type, before)),
@@ -11023,7 +14545,8 @@ export class Engine {
       if (c.action === 'delete') gone.add(key);
       if (c.action === 'restore') gone.delete(key);
     }
-    // A draft made live whose close didn't happen, not at zero on its month's first day (5, PR 2), says so.
+    // A draft that became live tells if a close in it did not occur. The cause
+    // is that the head was not at zero on the first day of its month (5, PR 2).
     const all = rows.some(r => r.type === 'model')
       ? this.allMonths(ws, today)
       : null;
@@ -11047,7 +14570,8 @@ export class Engine {
           minor: readers.num(x.fields.minor, 'minor'),
         }));
     }
-    // An undo's deletes fold into the import's row too: those by whoever undid it.
+    // The deletes of an undo also go into the row of the import. These are the
+    // deletes by the member who did the undo.
     const undoneBy = new Map(
       rows
         .filter(r => r.type === 'import' && r.action === 'update')
@@ -11065,7 +14589,8 @@ export class Engine {
       )
         rows.splice(i, 1);
     }
-    // Debts recorded together are one row (1a): the newest part's, with every part.
+    // Debts recorded together are one row (1a): the row of the newest part,
+    // with all the parts.
     const batches = new Map<string, LogRow[]>();
     for (const r of rows) {
       const batch = r.fields?.batch;
@@ -11093,7 +14618,7 @@ export class Engine {
         r.accountNames = readers
           .listOf(now.get(r.key)!.accounts, readers.bytes)
           .map(a => this.accountName(ws, a));
-    // An entry's rows open it as it is now, with who added it.
+    // The rows of an entry open the entry as it is now, with who added it.
     for (const r of rows) {
       if (!ENTRY_TYPES.includes(r.type) || r.key === undefined) continue;
       Object.assign(r, {
@@ -11103,8 +14628,16 @@ export class Engine {
         addedAt: made.get(r.key)?.at ?? null,
       });
     }
-    // Recurring (10a): an entry a rule made says so, and a rule's own rows name it.
-    const summaries = new Map<string, RuleSummary | null>(); // once per rule, not per row (review C.4.7)
+    // "Recurring" (10a): an entry that a rule made tells so. The rows of the
+    // rule also show the rule.
+    // Make the summary once for each rule, not for each row (review C.4.7).
+    const summaries = new Map<string, RuleSummary | null>();
+    /**
+     * Get the summary of a rule, and keep it for the next row.
+     *
+     * @param id - The rule ID, as hex.
+     * @returns The summary, or null if the rule is not there.
+     */
     const summary = (id: string): RuleSummary | null => {
       if (!summaries.has(id)) {
         const rec = ws.entity('rule', wire.fromHex(id));
@@ -11172,17 +14705,35 @@ export class Engine {
         this.db.selectValue('select log_seen from workspaces where id = ?', [
           ws.id,
         ]) ?? 0
-      ) || ws.appliedSeq; // never shown: nothing's new
+      ) || ws.appliedSeq; // Never shown before: nothing is new.
     return {rows, names, roles, seen, applied: ws.appliedSeq};
   }
 
-  // A member's own name, signed in the log; else the server's username for them, flagged, since the server could swap those.
+  /**
+   * Find the name of each member.
+   *
+   * The name is the name that the member signed in the log. If there is none,
+   * it is the username that the server has for the member. The function
+   * flags a username, because the server can put one username in place of
+   * another.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param ws - The workspace.
+   * @param ids - The user IDs, as hex.
+   * @returns For each ID: the name or null, and `true` if it is a username.
+   */
   private async nameMap(
     hex: string,
     ws: Workspace,
     ids: Iterable<string>
   ): Promise<Record<string, {name: string | null; username: boolean}>> {
     const names: Record<string, {name: string | null; username: boolean}> = {};
+    /**
+     * Get the name that a member signed in the log.
+     *
+     * @param id - The user ID, as hex.
+     * @returns The name, or undefined if there is none.
+     */
     const own = (id: string) =>
       readers.opt(readers.str)(
         ws.entity('profile', wire.fromHex(id))?.fields.name
@@ -11204,7 +14755,14 @@ export class Engine {
     return names;
   }
 
-  // The Log was shown up to seq: rows above it get the dot next time.
+  /**
+   * Record that the app showed the Log up to a seq.
+   *
+   * The rows above this seq get the dot the next time.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param seq - The last seq that the app showed.
+   */
   markLogSeen(hex: string, seq: number): void {
     this.db.exec({
       sql: 'update workspaces set log_seen = max(log_seen, ?) where id = ?',
@@ -11212,8 +14770,14 @@ export class Engine {
     });
   }
 
+  /**
+   * Get the entries in "needs attention".
+   *
+   * @returns The entries.
+   */
   attention() {
-    // fields: what the change set, so a change to the workspace's record can say which setting it was.
+    // `fields` tells what the change set. Thus a change to the record of the
+    // workspace can tell which setting it was.
     const str = readers.nullable(readers.str);
     return this.db
       .selectObjects(
@@ -11233,15 +14797,29 @@ export class Engine {
       }));
   }
 
-  // Dismiss one entry in "needs attention", or all of them.
+  /**
+   * Remove one entry from "needs attention", or all of them.
+   *
+   * @param id - The ID of the entry, or undefined for all the entries.
+   */
   dismissAttention(id?: number): void {
     if (id === undefined) this.db.exec('delete from attention');
     else this.db.exec({sql: 'delete from attention where id = ?', bind: [id]});
   }
 
-  // --- control entries -------------------------------------------------------------------------------------------
+  // --- Control entries -------------------------------------------------------
 
-  // Membership changes are online only. Another earner may have just added an entry: then sync and sign again.
+  /**
+   * Post a control entry to the server, and then pull the workspace.
+   *
+   * Changes to the members are possible only online. If another earner added
+   * an entry just before, sync and sign again.
+   *
+   * @param ws - The workspace.
+   * @param build - Makes the entry, or gives null if there is nothing to do.
+   * @throws rules.Invalid if the rules refuse the entry.
+   * @throws ApiError if the server refuses the entry.
+   */
   private async postControl(
     ws: Workspace,
     build: () => {
@@ -11252,7 +14830,7 @@ export class Engine {
   ): Promise<void> {
     for (let attempt = 0; ; attempt++) {
       const built = build();
-      if (!built) return; // nothing to do any more (another device did it)
+      if (!built) return; // Nothing to do now (another device did it).
       const {type, fields, wrapped} = built;
       const entry = ws.control(this.me(), type, fields);
       rules.applyControl(
@@ -11260,7 +14838,7 @@ export class Engine {
         wire.b64d(entry.body),
         wire.b64d(entry.signature),
         ws.appliedSeq + 1
-      ); // throws rules.Invalid: never post what the rules refuse
+      ); // This throws rules.Invalid. Never post what the rules refuse.
       try {
         await this.post(`workspaces/${uuid(ws.id)}/log`, {
           entries: [entry],
@@ -11282,6 +14860,13 @@ export class Engine {
     await this.pull(ws);
   }
 
+  /**
+   * Open a workspace that you can change now.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @returns The workspace.
+   * @throws Error if you cannot change the workspace now.
+   */
   private async ws(hex: string): Promise<Workspace> {
     const ws = await this.open(hex);
     if (this.workspaceStatus(hex) !== 'ok')
@@ -11289,6 +14874,13 @@ export class Engine {
     return ws;
   }
 
+  /**
+   * Get the active members of a workspace, with their names, roles and
+   * fingerprints.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @returns The members.
+   */
   async members(hex: string) {
     const ws = await this.open(hex);
     const usernames = new Map<string, string>();
@@ -11308,7 +14900,7 @@ export class Engine {
             readers.str(m.username, 'username')
           );
     } catch {
-      // offline: names come from the workspace alone
+      // Offline: the names come only from the workspace.
     }
     const out = [];
     for (const [id, m] of ws.state.members) {
@@ -11319,7 +14911,8 @@ export class Engine {
       out.push({
         userId: id,
         name: shown ?? usernames.get(id) ?? null,
-        nameIsUsername: !shown, // shown labelled: the server could relabel usernames
+        // A username gets a label, because the server can change usernames.
+        nameIsUsername: !shown,
         role: m.role,
         roleName: this.roleName(ws, m.role),
         me: id === this.userHex,
@@ -11329,9 +14922,22 @@ export class Engine {
     return out;
   }
 
-  // The presets, then the workspace's own roles, with what each may do and how many members have it.
+  /**
+   * Get the roles: the presets, then the custom roles of the workspace.
+   *
+   * Each role has what it lets a member do, and how many members have it.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @returns The roles.
+   */
   async roles(hex: string) {
     const ws = await this.open(hex);
+    /**
+     * Count the active members that have a role.
+     *
+     * @param role - The role ID.
+     * @returns The number of members.
+     */
     const count = (role: string) =>
       [...ws.state.members.values()].filter(m => m.active && m.role === role)
         .length;
@@ -11351,6 +14957,16 @@ export class Engine {
     return [...presets, ...custom];
   }
 
+  /**
+   * Get the name of a role.
+   *
+   * The name of a preset is its ID. If the app cannot decrypt the name of a
+   * custom role, the name is "Custom role".
+   *
+   * @param ws - The workspace.
+   * @param role - The role ID.
+   * @returns The name of the role.
+   */
   private roleName(ws: Workspace, role: string): string {
     const custom = ws.state.roles.get(role);
     if (!custom) return role;
@@ -11366,6 +14982,15 @@ export class Engine {
     }
   }
 
+  /**
+   * Make an invite to a workspace.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param role - The role for the new member.
+   * @returns The invite link.
+   * @throws ApiError if you must confirm your password first (D6).
+   * @throws Error if you cannot change the workspace now.
+   */
   async invite(hex: string, role: string): Promise<string> {
     this.requireReauth(); // D6
     const ws = await this.ws(hex);
@@ -11388,7 +15013,16 @@ export class Engine {
     });
   }
 
-  // Its link stops working, and a request waiting through it is turned away. No D6 check: it only takes access away.
+  /**
+   * Cancel an invite.
+   *
+   * Its link does not work after this, and a request that waits through it
+   * cannot get in. There is no D6 check, because this only removes access.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param inviteId - The invite ID, as hex.
+   * @throws Error if you cannot change the workspace now.
+   */
   async cancelInvite(hex: string, inviteId: string): Promise<void> {
     const ws = await this.ws(hex);
     await this.postControl(ws, () =>
@@ -11398,8 +15032,19 @@ export class Engine {
     );
   }
 
-  // The invitee checks the workspace before asking to join: its control entries start from the `create` named in the
-  // link and form a valid chain containing this unused invite (protocol.md, Inviting someone).
+  /**
+   * Check the workspace of an invite link before the invitee asks to join.
+   *
+   * The control entries of the workspace must start from the `create` that
+   * the link names. They must make a valid chain that has this unused invite
+   * in it (protocol.md, Inviting someone).
+   *
+   * @param link - The invite link.
+   * @returns The workspace ID as hex, its kind, and the role with its name.
+   * @throws Error if the chain is not valid, or if it is not the workspace of
+   *   the link.
+   * @throws Refused if the invite was used or canceled.
+   */
   async checkInvite(link: string): Promise<{
     workspaceId: string;
     kind: string;
@@ -11448,6 +15093,16 @@ export class Engine {
     };
   }
 
+  /**
+   * Ask to join the workspace of an invite link, after a check of the
+   * workspace.
+   *
+   * This device records the request in `joining`.
+   *
+   * @param link - The invite link.
+   * @throws Error or Refused if the check of the invite fails (see
+   *   `checkInvite`).
+   */
   async requestJoin(link: string): Promise<void> {
     await this.checkInvite(link);
     const l = f.parseInviteLink(link);
@@ -11472,7 +15127,13 @@ export class Engine {
     });
   }
 
-  // Forget a request to join, e.g. after its invite was cancelled: only being let in clears one otherwise.
+  /**
+   * Forget a request to join, for example after its invite was canceled.
+   *
+   * Otherwise, the app removes a request only after you get in.
+   *
+   * @param hex - The workspace ID, as hex.
+   */
   forgetJoin(hex: string): void {
     this.db.exec({
       sql: 'delete from joining where workspace_id = ?',
@@ -11480,7 +15141,15 @@ export class Engine {
     });
   }
 
-  // Requests still waiting to be let in ("Waiting to be let in"). Admitted ones become workspaces on the next sync.
+  /**
+   * Get your requests that still wait to get in ("Waiting to be let in").
+   *
+   * A request that the workspace accepted becomes a workspace at the next
+   * sync.
+   *
+   * @returns The requests, each with its workspace, its times and if it was
+   *   canceled.
+   */
   async waitingToJoin() {
     const out = [];
     for (const r of this.db.selectObjects('select * from joining')) {
@@ -11509,7 +15178,15 @@ export class Engine {
     return out;
   }
 
-  // D9: an earner's device admits valid join requests without asking. The proof shows the keys came from the link.
+  /**
+   * Accept the valid join requests of a workspace (D9).
+   *
+   * The device of an earner does this, and it does not ask the earner first.
+   * The proof shows that the keys came from the link.
+   *
+   * @param ws - The workspace.
+   * @throws The errors that are not a refusal from the rules or the server.
+   */
   private async admitWaiting(ws: Workspace): Promise<void> {
     const requests = readers.listOf(
       (await this.get(`workspaces/${uuid(ws.id)}/join-requests`)).requests,
@@ -11523,8 +15200,9 @@ export class Engine {
         readers.str(r.exchange_pk, 'exchange_pk')
       );
       const proof = wire.b64d(readers.str(r.proof, 'proof'));
-      // Checked on every attempt against this device's own verified log, never the server's list: after a retry, a
-      // removal may have cancelled the invite.
+      // Do the check at each attempt against the verified log of this device,
+      // never against the list of the server. Before a retry, a removal can
+      // cancel the invite.
       await this.postControl(ws, () => {
         const invite = ws.state.invites.get(wire.hex(inviteId));
         if (!invite || !inviteOpen(invite)) return null;
@@ -11541,7 +15219,7 @@ export class Engine {
             proof
           )
         )
-          return null; // not from the link
+          return null; // The proof is not from the link.
         return {
           type: 'join',
           fields: {
@@ -11556,7 +15234,9 @@ export class Engine {
           ),
         };
       }).catch(e => {
-        // One the rules or the server refuse (say, someone already in) is skipped; the others can still be let in.
+        // The app skips a request that the rules or the server do not accept,
+        // for example from a person who is already in. The other requests can
+        // still get in.
         if (
           !(e instanceof rules.Invalid) &&
           !(e instanceof ApiError && e.code === 'entry_rejected')
@@ -11566,15 +15246,24 @@ export class Engine {
     }
   }
 
-  // For Members: earners see every open invite (stopping being one cancels them all). An expired one shows only while
-  // someone who asked in time is waiting.
+  /**
+   * Get the open invites of a workspace, for Members.
+   *
+   * Earners see all the open invites. If you stop as an earner, this cancels
+   * all of them. The app shows an expired invite only while a person who
+   * asked in time waits.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @returns The invites, each with its role, who made it, and when.
+   */
   async openInvites(hex: string) {
     const ws = await this.open(hex);
     const open = rules.isEarner(ws.state, this.userHex)
       ? [...ws.state.invites].filter(([, i]) => inviteOpen(i))
       : [];
     if (!open.length) return [];
-    const made = new Map<string, {by: string; at: number}>(); // who signed each invite's entry, and when
+    // Who signed the entry of each invite, and when.
+    const made = new Map<string, {by: string; at: number}>();
     for (const r of ws.db.selectObjects('select body from control')) {
       const b = wire.decode(readers.bytes(r.body));
       if (b.type === 'invite')
@@ -11588,7 +15277,7 @@ export class Engine {
     ).then(
       r => readers.listOf(r.requests, readers.rec),
       () => []
-    ); // offline: none shown
+    ); // Offline: the app shows no requests.
     const waiting = new Set<string>(
       requests.map(r =>
         wire.hex(f.uuidBytes(readers.str(r.invite_id, 'invite_id')))
@@ -11607,6 +15296,14 @@ export class Engine {
       }));
   }
 
+  /**
+   * Give a member a different role.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param userId - The user ID of the member, as hex.
+   * @param role - The role ID.
+   * @throws Error if you cannot change the workspace now.
+   */
   async setRole(hex: string, userId: string, role: string): Promise<void> {
     const ws = await this.ws(hex);
     await this.postControl(ws, () => ({
@@ -11615,6 +15312,16 @@ export class Engine {
     }));
   }
 
+  /**
+   * Make a custom role in a workspace.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param name - The name of the role. The app seals it with the workspace
+   *   key.
+   * @param scopes - What the role lets a member do.
+   * @returns The role ID, as hex.
+   * @throws Error if you cannot change the workspace now.
+   */
   async defineRole(
     hex: string,
     name: string,
@@ -11642,6 +15349,13 @@ export class Engine {
     return wire.hex(roleId);
   }
 
+  /**
+   * Remove a member from a workspace, and then rotate the workspace key.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param userId - The user ID of the member, as hex.
+   * @throws Error if you cannot change the workspace now.
+   */
   async removeMember(hex: string, userId: string): Promise<void> {
     const ws = await this.ws(hex);
     await this.postControl(ws, () => ({
@@ -11651,18 +15365,35 @@ export class Engine {
     await this.rotate(hex, true);
   }
 
+  /**
+   * Leave a workspace, and then remove it from this device.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @throws Error if you cannot change the workspace now.
+   */
   async leave(hex: string): Promise<void> {
     const ws = await this.ws(hex);
-    await this.pull(ws); // the entry names the last control entry it saw, so catch up first
-    await this.copyMoves(ws); // every copy of what it recorded with your accounts, before you lose sight of it
+    // The entry names the last control entry that it saw. Thus pull the new
+    // entries first.
+    await this.pull(ws);
+    // Make a copy of all that the workspace recorded with your accounts,
+    // before you cannot see it.
+    await this.copyMoves(ws);
     await this.post(`workspaces/${uuid(ws.id)}/log`, {
       entries: [ws.control(this.me(), 'leave', {})],
     });
     this.dropWorkspace(hex);
   }
 
-  // A new key for a new epoch, sealed to every remaining member (protocol.md, Key rotation). `ifDue`: only if a
-  // rotation is still due (another earner's device may have just made it).
+  /**
+   * Rotate the workspace key: make a new key for a new epoch, and seal it to
+   * each remaining member (protocol.md, Key rotation).
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param ifDue - `true` to rotate only if a rotation is still due. The
+   *   device of another earner can do the rotation just before.
+   * @throws Error if you cannot change the workspace now.
+   */
   async rotate(hex: string, ifDue = false): Promise<void> {
     const ws = await this.ws(hex);
     const key = f.random(32);
@@ -11680,6 +15411,13 @@ export class Engine {
     });
   }
 
+  /**
+   * Get the problems of a workspace: its status, the problems with the server,
+   * and the notes about snapshots.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @returns The status, the problems with the server, and the snapshot notes.
+   */
   workspaceProblems(hex: string) {
     const ws = this.workspaces.get(hex);
     const snapshots = this.db
@@ -11714,13 +15452,28 @@ export class Engine {
     };
   }
 
+  /**
+   * Get a record from an open workspace.
+   *
+   * @param hex - The workspace ID, as hex.
+   * @param type - The type of the record.
+   * @param id - The record ID, as hex.
+   * @returns The record, or null if it is not there.
+   */
   entity(hex: string, type: string, id: string) {
     return this.workspaces.get(hex)?.entity(type, wire.fromHex(id)) ?? null;
   }
 
-  // --- live updates ------------------------------------------------------------------------------------------------
+  // --- Live updates ----------------------------------------------------------
 
-  // While the app is visible: the server says "workspace X now ends at seq N" and this device syncs it.
+  /**
+   * Get the live updates from the server while you can see the app.
+   *
+   * The server tells "workspace X now ends at seq N", and this device syncs
+   * that workspace.
+   *
+   * @param signal - Stops the stream.
+   */
   async live(signal: AbortSignal): Promise<void> {
     await this.call(() =>
       this.api.events(signal, (event, data) => {
@@ -11735,7 +15488,7 @@ export class Engine {
             wire.fromHex(hex),
           ])
         )
-          void this.syncAll().catch(() => {}); // new to this device
+          void this.syncAll().catch(() => {}); // A new workspace.
         else if (!ws || last > ws.appliedSeq)
           void this.syncIfBehind(hex, last).catch(() => {});
       })
@@ -11744,8 +15497,9 @@ export class Engine {
 }
 
 const OFFLINE = ['spend', 'refund'];
-const DEBT_TYPES = ['debt', 'settle']; // version 16
-// A history leaves out what nobody typed: decimals, the import it came from, a head's first month, a join.
+const DEBT_TYPES = ['debt', 'settle']; // Version 16.
+// A history does not show what no person typed. Examples are the decimals, the
+// import that it came from, the first month of a head, and a join.
 const HISTORY_SKIP = [
   'minor',
   'import',
@@ -11771,12 +15525,19 @@ const HISTORY_AMOUNTS = [
   'opening',
   'refill_to',
 ];
-// What a draft or model holds for a head's money, without its note or answer.
-// A member's name in a pushed alert: cut at its first punctuation and quoted, so it can't pass for the app's own words (review A.15).
-const CHECK_EVERY_MS = 30 * 86_400_000; // earners' devices check each workspace once a month (6b)
+// The devices of earners check each workspace one time each month (6b).
+const CHECK_EVERY_MS = 30 * 86_400_000;
 
-// A database's contents read in order and hashed, to compare two copies. Keys are left out: each copy opens those it
-// needs, and they're checked against the log's commitments anyway.
+/**
+ * Calculate a hash of the contents of a database, read in order, to compare
+ * two copies.
+ *
+ * The hash does not include the keys. Each copy opens the keys that it needs,
+ * and the app checks them against the commitments of the log in all cases.
+ *
+ * @param db - The database.
+ * @returns The hash, as hex.
+ */
 function digest(db: Db): string {
   const h = sodium.crypto_generichash_init(null, 32);
   const te = new TextEncoder();
@@ -11805,11 +15566,28 @@ function digest(db: Db): string {
   return wire.hex(sodium.crypto_generichash_final(h, 32));
 }
 
-// The device a snapshot names, as hex; zeros for one the server garbled, so it never breaks a sync.
+/**
+ * Get the device that a snapshot names, as hex.
+ *
+ * If the device ID from the server is not valid, the function gives zeros.
+ * Thus such an ID never causes a sync to fail.
+ *
+ * @param latest - The snapshot.
+ * @returns The device ID as hex, or zeros.
+ */
 const snapshotDevice = (latest: {device_id?: string}): string => {
   const id = (latest.device_id ?? '').replaceAll('-', '').toLowerCase();
   return /^[0-9a-f]{32}$/.test(id) ? id : '00'.repeat(16);
 };
+/**
+ * Make the name of a member for a push notification.
+ *
+ * The function cuts the name at its first punctuation, and puts it in quotes.
+ * Thus the name cannot look like the words of the app (review A.15).
+ *
+ * @param name - The name of the member.
+ * @returns The name in quotes, or "A member" if no name remains.
+ */
 const alertName = (name: unknown): string => {
   const cut =
     typeof name === 'string'
@@ -11820,8 +15598,20 @@ const alertName = (name: unknown): string => {
       : '';
   return cut ? `“${cut}”` : 'A member';
 };
-// A spend's, refund's or transfer's amount in the main currency, or 0 when nothing says it: the one rule (review A.10).
-// A transfer's is the from side's.
+/**
+ * Get the amount of a spend, a refund or a transfer in the main currency.
+ *
+ * This is the one rule for this amount (review A.10). The amount is 0
+ * when no field gives it. The amount of a transfer is the amount of its
+ * `from` side.
+ *
+ * @param type - The type of the entry.
+ * @param x - The fields of the entry.
+ * @param cur - The currency of the entry.
+ * @param main - The main currency, or null if there is none.
+ * @param other - The other currency: of the `to` account, or of the head.
+ * @returns The amount in the main currency, or 0.
+ */
 const entryInMain = (
   type: string,
   x: wire.Fields,
@@ -11840,10 +15630,24 @@ const entryInMain = (
     (other === main ? (readers.opt(readers.num)(x.amount_head) ?? 0) : 0)
   );
 };
-// A head's stop in a draft, if it has one (version 21).
+/**
+ * Get the stop of a head in a draft, if it has one (version 21).
+ *
+ * @param p - The plan of the head in the draft.
+ * @returns The stop, or null if there is none.
+ */
 const stopOf = (p: wire.Fields): wire.Fields | null =>
   wire.isFields(p.stop) && p.stop.how ? p.stop : null;
-// Whether a draft changes a head: its plan, an answer to a question, or a stop (review A.2).
+/**
+ * Tell if a draft changes a head: its plan, an answer to a question, or a stop
+ * (review A.2).
+ *
+ * @param was - The plan of the head before the draft.
+ * @param drafted - The plan of the head in the draft.
+ * @param own - The fields of the head in the draft.
+ * @param wasStop - The stop before the draft, or null if there was none.
+ * @returns `true` if the draft changes the head.
+ */
 const headChanged = (
   was: wire.Fields,
   drafted: wire.Fields,
@@ -11853,7 +15657,18 @@ const headChanged = (
   !samePlan(was, drafted) ||
   !!(wire.isFields(own.answer) && own.answer.choice) ||
   !wire.same(stopOf(own) ?? undefined, wasStop ?? undefined);
-// Expected income and the ratio a draft is compared with: what's live for its month, or another draft's where it has them.
+/**
+ * Get the expected income and the ratio to compare a draft with.
+ *
+ * These are the live values for the month of the draft. If another draft has
+ * them, they are the values of the other draft.
+ *
+ * @param w - The fields of the workspace.
+ * @param month - The month of the draft.
+ * @param day - The month's day.
+ * @param other - The fields of the other draft, or null if there is none.
+ * @returns The expected income, and the ratio.
+ */
 const draftTotals = (
   w: wire.Fields,
   month: string,
@@ -11879,15 +15694,29 @@ const draftTotals = (
         : live.ratio,
   };
 };
+/**
+ * Get what a draft or a model holds for the money of a head, without its note
+ * or its answer.
+ *
+ * @param p - The plan of the head.
+ * @returns Only the fields of the plan.
+ */
 const planOnly = (p: wire.Fields): wire.Fields =>
   Object.fromEntries(
     PLAN_KEYS.filter(k => p[k] !== undefined).map(k => [k, p[k]])
   );
-// Who has it all while a household has no ratio: its first member (home.ts, partsFor).
+/**
+ * Get the member who has all of it while a household has no ratio: its first
+ * member (home.ts, partsFor).
+ *
+ * @param ws - The workspace of the household.
+ * @returns The user ID of the first member as hex, or null if there are no
+ *   members.
+ */
 const firstMember = (ws: Workspace): string | null =>
   [...ws.state.members.keys()][0] ?? null;
 
-// Ids in entries' fields: hex from the screens, bytes in the log.
+// The ID fields of entries: hex from the screens, bytes in the log.
 const ID_FIELDS = [
   'from',
   'to',
@@ -11899,25 +15728,54 @@ const ID_FIELDS = [
   'import',
 ];
 const SEND_MAX = 500;
-// Refusals that can pass once this device has read the log again: a device change, or its own changes (review A.17).
+// A request with one of these refusals can pass after this device reads the
+// log again. The cause is a device change, or the changes of this device
+// (review A.17).
 const AFTER_PULL = ['device_not_current', 'device_seq_gap'];
 type HomeIncome = {
   expected: Array<{from: string; amount: number}>;
   came: Array<{date: string; n: number}>;
 };
+/**
+ * Change shares from the screens for the log: member IDs from hex to bytes.
+ *
+ * @param x - The shares.
+ * @returns The shares for the log.
+ */
 const sharesIn = (x: wire.Fields[]) =>
   x.map(s => ({member: wire.fromHex(readers.str(s.member)), part: s.part}));
+/**
+ * Change shares from the log for the screens: member IDs as hex, and parts as
+ * numbers.
+ *
+ * @param x - The shares.
+ * @returns The shares for the screens.
+ */
 const sharesOut = (x: wire.Fields[]) =>
   x.map(s => ({
     member: wire.hex(readers.bytes(s.member)),
     part: readers.num(s.part),
   }));
-// A head's from is the day it was added, not a move's head.
+/**
+ * Change a head from the screens for the log: ID fields from hex to bytes.
+ *
+ * The `from` of a head is the day that it was added, not the head of a move.
+ * Thus `from` stays as it is.
+ *
+ * @param h - The fields of the head.
+ * @returns The fields for the log.
+ */
 const headIn = ({from, ...h}: wire.Fields): wire.Fields => ({
   ...idsIn(h),
   ...(from === undefined ? {} : {from}),
   ...(h.shares ? {shares: sharesIn(wire.fieldsList(h.shares))} : {}),
 });
+/**
+ * Change a head from the log for the screens: IDs as hex, and its shares.
+ *
+ * @param h - The fields of the head.
+ * @returns The head for the screens.
+ */
 const headOut = (h: wire.Fields) =>
   merged(idsOut(h), {
     ...(h.shares ? {shares: sharesOut(wire.fieldsList(h.shares))} : {}),
@@ -11932,23 +15790,29 @@ const headOut = (h: wire.Fields) =>
   });
 
 /**
- * Merge two objects, the second's keys winning, and keep both types: a spread would drop the first's index signature.
+ * Merge two objects, and keep the two types.
  *
- * @param a - The first object, such as an entity's fields.
- * @param b - The second, such as what's worked out from them.
- * @returns A new object with the keys of both.
+ * If the two objects have the same key, the value of the second object
+ * stays. If you use a spread, it removes the index signature of the first
+ * object.
+ *
+ * @param a - The first object, for example the fields of a record.
+ * @param b - The second object, for example what the app calculates from
+ *   these fields.
+ * @returns A new object with the keys of the two objects.
  */
 function merged<T extends object, U extends object>(a: T, b: U): T & U {
   return {...a, ...b};
 }
 
 /**
- * Order rows newest first: by their own date, then by when they were added.
+ * Compare two rows to put the newest first: by the dates in the rows, then by
+ * when they were added.
  *
  * @param a - One row.
- * @param b - The other.
- * @returns Below zero if a comes first.
- * @throws Malformed if a row's date isn't a string.
+ * @param b - The other row.
+ * @returns A number below zero if `a` comes first.
+ * @throws `Malformed` if the date of a row is not a string.
  */
 function byDateDesc(
   a: {date?: unknown; seq: number},
@@ -11958,8 +15822,14 @@ function byDateDesc(
     readers.str(b.date).localeCompare(readers.str(a.date)) || b.seq - a.seq
   );
 }
-const REMIND_AT = '09:00'; // until a time is picked in Settings (10b)
-// A day and "HH:MM" as a time, in this device's time zone (7a).
+const REMIND_AT = '09:00'; // Until a user picks a time in Settings (10b).
+/**
+ * Change a day and "HH:MM" to a time, in the time zone of this device (7a).
+ *
+ * @param day - The day.
+ * @param hm - The time of the day, as "HH:MM".
+ * @returns The time, in milliseconds.
+ */
 const localTime = (day: string, hm: string): number =>
   new Date(
     +day.slice(0, 4),
@@ -11968,12 +15838,40 @@ const localTime = (day: string, hm: string): number =>
     +hm.slice(0, 2),
     +hm.slice(3, 5)
   ).getTime();
+/**
+ * Add days to a day.
+ *
+ * @param day - The day.
+ * @param n - The number of days to add.
+ * @returns The new day.
+ */
 const addDays = (day: string, n: number): string =>
   new Date(Date.parse(day) + n * 86_400_000).toISOString().slice(0, 10);
+/**
+ * Get the time zone of this device.
+ *
+ * @returns The name of the time zone, or "UTC" if the device does not give
+ *   one.
+ */
 const zone = (): string =>
   Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
+/**
+ * Make the ID of a push notification from a change and the user who gets it.
+ *
+ * The same change and the same user always give the same ID.
+ *
+ * @param change - The ID of the change.
+ * @param to - The user ID of the person who gets the notification.
+ * @returns The ID, as a UUID.
+ */
 const alertId = (change: Bytes, to: Bytes): string =>
   uuid(sodium.crypto_generichash(16, wire.concat(change, to), null));
+/**
+ * Change the ID fields from hex to bytes, for the log.
+ *
+ * @param x - The fields from the screens.
+ * @returns The fields, with the ID fields as bytes.
+ */
 const idsIn = (x: wire.Fields): wire.Fields =>
   Object.fromEntries(
     Object.entries(x).map(([k, v]) => [
@@ -11981,16 +15879,22 @@ const idsIn = (x: wire.Fields): wire.Fields =>
       ID_FIELDS.includes(k) ? wire.fromHex(readers.str(v)) : v,
     ])
   );
-// A value for the page: bytes as hex, all the way down.
+// A value for the page: bytes as hex, at all levels.
 export type Plain =
   | boolean
   | number
   | string
   | Plain[]
   | {[key: string]: Plain};
-// An entity's fields for the page: bytes at the top as hex; inside, as the log has them.
+// The fields of a record for the page. The bytes at the top level are hex.
+// The values in them are as the log has them.
 export type FieldsOut = {[key: string]: Exclude<wire.Value, Uint8Array>};
-// For JSON: bytes as hex, all the way down.
+/**
+ * Change a value for JSON: bytes as hex, at all levels.
+ *
+ * @param v - The value.
+ * @returns The value for JSON.
+ */
 const jsonOut = (v: wire.Value): Plain =>
   v instanceof Uint8Array
     ? wire.hex(v)
@@ -11999,8 +15903,20 @@ const jsonOut = (v: wire.Value): Plain =>
       : typeof v === 'object'
         ? fieldsJson(v)
         : v;
+/**
+ * Change fields for JSON: bytes as hex, at all levels.
+ *
+ * @param x - The fields.
+ * @returns The fields for JSON.
+ */
 const fieldsJson = (x: wire.Fields): {[key: string]: Plain} =>
   Object.fromEntries(Object.entries(x).map(([k, v]) => [k, jsonOut(v)]));
+/**
+ * Change fields for the page: the bytes at the top level as hex.
+ *
+ * @param x - The fields.
+ * @returns The fields for the page.
+ */
 const idsOut = (x: wire.Fields): FieldsOut =>
   Object.fromEntries(
     Object.entries(x).map(([k, v]) => [
@@ -12008,12 +15924,29 @@ const idsOut = (x: wire.Fields): FieldsOut =>
       v instanceof Uint8Array ? wire.hex(v) : v,
     ])
   );
+/**
+ * Check that a type is an entry type.
+ *
+ * @param type - The type.
+ * @returns The same type.
+ * @throws Error if the type is not an entry type.
+ */
 function entryType(type: string): string {
   if (!ENTRY_TYPES.includes(type)) throw new Error('not an entry');
   return type;
 }
 
-// Whether the workspace was exported since a day (and up to another): the reminder, Backups and the sticker (review C.2.7).
+/**
+ * Tell if the workspace has an export on or after a day, and up to another
+ * day.
+ *
+ * The reminder, Backups and the sticker use this test (review C.2.7).
+ *
+ * @param ws - The workspace.
+ * @param start - The first day.
+ * @param until - The last day. Without it, all the days after `start` count.
+ * @returns `true` if the workspace has an export in these days.
+ */
 const exportedSince = (ws: Workspace, start: string, until = '9999'): boolean =>
   ws
     .entities('export')
