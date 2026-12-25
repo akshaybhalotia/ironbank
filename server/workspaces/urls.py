@@ -1,3 +1,5 @@
+"""Connect the URL paths of the workspace API to their views."""
+
 from django.urls import path
 
 from . import views
