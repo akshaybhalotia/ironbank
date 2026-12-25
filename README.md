@@ -2,7 +2,7 @@
 <div align="center">
   <h2>ironbank</h2>
 
-  A self-hosted, end-to-end encrypted app for household money: accounts, budgets and splitting expenses.
+  A self-hosted app for the money of a household, with end-to-end encryption: accounts, budgets and the division of expenses.
   <br />
   <br />
   <a href="https://github.com/akshaybhalotia/ironbank/issues">Report Bug</a>
@@ -49,45 +49,45 @@
 
 ## About The Project
 
-> **Status:** in development. Step 1 is built: the server, the app's engine and its screens for accounts, devices, households and members. Step 2 is built: Books has accounts and each workspace's main currency, with transfers and income between them, reconciling against the bank with corrections, loans with their schedules and burndowns, and a member's account a household can use, and the Log lists everything with filters and search. Step 3 is under way: budget heads in groups, spends and refunds on them (which work offline), moving money between budget heads, Books' sum, months, with each budget head's ledger and what a target should do once it's reached, an income check with the month's leftover, Home and its members: each member's share, what they've handed over, and spends paid from a member's account, which accounts hold long-term budget heads' money, recording EMIs, importing bank statements, and stickers. Nothing is released.
+> **Status:** in development. Step 1 is built: the server, the engine of the app, and its screens for accounts, devices, households and members. Step 2 is built. Books has accounts and the main currency of each workspace, with transfers and income between the accounts. Books also has the reconciliation with the bank, with corrections, and loans with their schedules and burndowns. A household can also use an account of a member, and the Log lists all the entries, with filters and search. Work on step 3 continues. Step 3 has budget heads in groups, and spends and refunds on them (which work offline). It also has transfers of money between budget heads, the sum in Books, and months. The months show the ledger of each budget head, and the action that a target does when the budget head gets to the target. Step 3 also has an income check, with the money that stays in the month. Home shows its members: the share of each member and the money that each member gave. Home also shows the spends that come from the account of a member. Step 3 also shows which accounts hold the money of long-term budget heads. It also has the record of EMIs, the import of bank statements, and stickers. No version is released.
 
-ironbank keeps a household's money in one place:
-- **Accounts,** reconciled with the bank.
-- **Budgets,** with monthly, yearly and long-term heads.
-- **Shared expenses,** split between members and settled up.
+ironbank keeps the money of a household in one location:
+- **Accounts,** which you reconcile with the bank.
+- **Budgets,** with monthly, yearly and long-term budget heads.
+- **Shared expenses,** which members divide between them, and then pay what they owe.
 
-You run it on your own server. Each workspace is encrypted on its members' devices, so the server, and whoever runs it, stores only data it can't read. It works offline and syncs when you're back online.
+You run ironbank on a server that you control. The devices of its members encrypt each workspace. Thus the server keeps only data that it cannot read, and the person who runs the server also cannot read it. ironbank works offline. When you are online again, it syncs.
 
-**Where the details live:**
-- [`prompt_enhancement.md`](./prompt_enhancement.md): every product and technical decision.
-- [`protocol.md`](./protocol.md): the encryption and sync protocol, and the threat model.
-- [`design.md`](./design.md): how it looks and feels, and where the design system lives: tokens, components, assets, the gallery and the mock-ups.
-- [`todo.md`](./todo.md): what's deliberately left for later.
-- [`build.md`](./build.md): decisions and changes made while building.
+**The files that give more information:**
+- [`prompt_enhancement.md`](./prompt_enhancement.md): all the product decisions and the technical decisions.
+- [`protocol.md`](./protocol.md): the protocol for encryption and sync, and the threat model.
+- [`design.md`](./design.md): how the app looks and feels. It also tells where the design system is: tokens, components, assets, the gallery and the mock-ups.
+- [`todo.md`](./todo.md): the work that we keep for a subsequent time, by our decision.
+- [`build.md`](./build.md): the decisions and the changes that we made during the build.
 
 ### Built With
 
 - **Server:** Django, SQLite with Litestream, Celery with Valkey.
 - **Client:** TypeScript, Lit and SQLite in WebAssembly.
-- **Crypto:** libsodium on both sides.
-- **Delivery:** Docker images, published to GitHub's container registry.
+- **Crypto:** libsodium, on the server and on the client.
+- **Delivery:** Docker images, which we publish to the container registry of GitHub.
 
 <!-- GETTING STARTED -->
 
 ## Getting Started
 
-> So far you can sign up, make a household, invite people, manage your devices, and add accounts with their balances. These instructions are for trying it and for development. To run it on a server of your own, follow [DEPLOYING.md](./DEPLOYING.md).
+> At this time, you can sign up, make a household, invite persons, control your devices, and add accounts with their balances. These instructions are for a test of the app and for development. To run ironbank on a server that you control, follow [DEPLOYING.md](./DEPLOYING.md).
 
 **On each device:**
-- **Passkeys** sign you in. To open your data on a new device, approve it from another of your devices, or use your recovery code.
-- **The app lock** (Settings → App lock) covers the app with a PIN, or your face or fingerprint, on opening and after time away. It doesn't encrypt what's saved on the device; the device's own lock does that.
-- **Notifications** are switched on per device, in Settings. On an iPhone, add ironbank to the Home Screen first: the browser offers them only there. Alerts never name anyone; the bell (phone) or Notifications (laptop) lists the details, alerts on or off.
-- **Updates:** when a new version is out, the app says so; Reload moves every open tab onto it.
+- **Passkeys** sign you in. To open your data on a new device, approve it from one of your other devices. Or, use your recovery code.
+- **The app lock** (Settings → App lock) puts a PIN, or your face or fingerprint, in front of the app. It does this when you open the app, and after a period of time away from it. The app lock does not encrypt the data that the app saves on the device. The lock of the device does that.
+- **Notifications** have a setting on each device, in Settings. On an iPhone, add ironbank to the Home Screen first. The browser gives notifications only there. Alerts do not show the name of a person. The bell (phone) or Notifications (laptop) lists the full information, when alerts are on and when they are off.
+- **Updates:** when a new version is available, the app tells you. Reload moves all the open tabs to the new version.
 
 ### Dependencies
 
-- Docker with Compose v2. Nothing else is installed on the host; builds and tests run in containers.
-- An HTTPS reverse proxy for anything beyond `localhost` (see [Serving over HTTPS](#serving-over-https)).
+- Docker with Compose v2. You install no other software on the host. Builds and tests run in containers.
+- An HTTPS reverse proxy, for all addresses other than `localhost` (refer to [Serving over HTTPS](#serving-over-https)).
 
 ### Installing
 
@@ -98,15 +98,15 @@ echo "IRONBANK_URL=https://ironbank.example.com" > .env   # your address; see Se
 docker compose up -d
 ```
 
-- **The first account:** the first person to open the app creates it. After that, sign-up follows `IRONBANK_ALLOW_SIGNUPS`.
-- **Updating:** `docker compose pull && docker compose up -d`. Database changes apply on start.
+- **The first account:** the first person who opens the app makes it. After that, `IRONBANK_ALLOW_SIGNUPS` controls sign-up.
+- **Updating:** use `docker compose pull && docker compose up -d`. The server applies the changes to the database when it starts.
 
 ### Serving over HTTPS
 
-Passkeys, the offline app, push notifications and the app's on-device storage all need HTTPS, or `localhost`. Plain HTTP on a home network doesn't work, by browser design.
+Passkeys, the offline app, push notifications and the storage of the app on the device operate only with HTTPS, or `localhost`. Plain HTTP on a home network does not work, because of the design of browsers.
 
-- **The port:** `compose.yaml` publishes the app on `127.0.0.1:3000` by default, so a reverse proxy on the same machine can reach it and nothing else can. `PORT` and `IRONBANK_BIND_ADDRESS` change it.
-- **[Caddy](https://caddyserver.com/)** gets a certificate automatically with this in its Caddyfile:
+- **The port:** by default, `compose.yaml` publishes the app on `127.0.0.1:3000`. Thus a reverse proxy on the same machine can get access to the app, but no other system can. `PORT` and `IRONBANK_BIND_ADDRESS` change this.
+- **[Caddy](https://caddyserver.com/)** gets a certificate automatically if its Caddyfile contains this text:
   ```
   ironbank.example.com {
       request_body {
@@ -115,42 +115,42 @@ Passkeys, the offline app, push notifications and the app's on-device storage al
       reverse_proxy 127.0.0.1:3000
   }
   ```
-  The size limit makes the proxy refuse an oversized upload before it reaches the app. Snapshots are at most 200 MB, and the app only checks that after receiving the whole body.
-- **[Tailscale](https://tailscale.com/kb/1312/serve):** `tailscale serve --bg 3000` serves it over HTTPS on your tailnet.
-- **A proxy on another machine:** set `IRONBANK_BIND_ADDRESS` to an address of this machine that the proxy can reach. Only do this on a network you trust: the app trusts the proxy's "this was HTTPS" header. If the app sees the proxy at an address outside `IRONBANK_TRUSTED_PROXIES`' default (Docker run without its userland proxy shows the real one), add it there, or the app sees every client as the proxy, and per-address limits apply to everyone at once.
+  Because of the size limit, the proxy refuses an upload that is too large, before the upload gets to the app. Snapshots are a maximum of 200 MB. The app does a check of this limit only after it receives the full body.
+- **[Tailscale](https://tailscale.com/kb/1312/serve):** `tailscale serve --bg 3000` serves the app over HTTPS on your tailnet.
+- **A proxy on a different machine:** set `IRONBANK_BIND_ADDRESS` to an address of this machine that the proxy can get access to. Do this only on a network that you trust. The app trusts the header from the proxy with the text "this was HTTPS". The app can see the proxy at an address that is not in the default of `IRONBANK_TRUSTED_PROXIES` (for example, when Docker runs without its userland proxy, the app sees the real address). In this condition, add that address to `IRONBANK_TRUSTED_PROXIES`. If you do not add it, the app sees all clients as the proxy. Then the limits for each address apply to all persons at the same time.
 
-With an `https://` address in `IRONBANK_URL`, the app marks cookies secure, sends HSTS and redirects plain HTTP. It refuses to start with an `http://` address other than `localhost`.
+If `IRONBANK_URL` has an `https://` address, the app marks cookies as secure, sends HSTS and redirects plain HTTP. The app refuses to start if it has an `http://` address other than `localhost`.
 
 ### Settings
 
-Put settings in `.env` next to `compose.yaml`. Every setting has a default, so most installs need only `IRONBANK_URL`.
+Put the settings in `.env`, in the same folder as `compose.yaml`. Each setting has a default value. Thus, for most installations, `IRONBANK_URL` is the only necessary setting.
 
 | Setting | Default | What it does |
 |---|---|---|
-| `IRONBANK_URL` | `http://localhost:3000` | The address people use. Passkeys are bound to its hostname, so changing it later means registering passkeys again. Must be `https://` unless it's `localhost` |
+| `IRONBANK_URL` | `http://localhost:3000` | The address that persons use. Each passkey operates only for the hostname of this address. Thus, if you change the address subsequently, persons must register their passkeys again. It must be `https://`, if it is not `localhost` |
 | `PORT` | `3000` | The port that the reverse proxy connects to |
-| `IRONBANK_BIND_ADDRESS` | `127.0.0.1` | The host address that the port listens on. Keep `127.0.0.1` for a proxy on the same machine; set an address of the machine only for a proxy on another machine, on a network you trust |
-| `IRONBANK_DATA_PATH` | the Docker volume `ironbank_data` | A host folder for the database and the server's keys, for example `/srv/ironbank/data`. User 65532 must own it. To move existing data there, see [DEPLOYING.md](./DEPLOYING.md#move-the-data-to-a-host-folder) |
-| `IRONBANK_VERSION` | `latest` | The image tag to run, e.g. `0.1.0` to stay on one release |
-| `IRONBANK_ALLOW_SIGNUPS` | `false` | Whether new people can sign up after the first account. The console's `signups` command overrides it |
-| `IRONBANK_LANDING_PAGE` | `true` | Whether the address shows a short page about ironbank to people who aren't signed in. `false` opens on sign-in |
-| `IRONBANK_SQL_CONSOLE` | `false` | Whether earners (and custom roles given it) get the SQL console in Analytics. It runs on each device on a copy of what that person can see; the server never sees a query. `false` leaves it out: its files aren't served, and the server refuses SQL snippets. Saved queries look like any other view to the server, so it keeps them; they show nothing without the console |
-| `IRONBANK_BACKUP_DIR` | `./backups` | Host folder for the continuous backup copy. Point it at another disk (see [Backups](#backups)). Not used when `LITESTREAM_REPLICA_URL` is set |
-| `LITESTREAM_REPLICA_URL` | unset | An S3-compatible bucket, e.g. `s3://bucket/ironbank`. When set, the backup goes there instead of to the folder. If an AWS region is set (for example `AWS_REGION`), Litestream uses it and does not look up the bucket's region. Thus, if the bucket is in a different region, add `?region=` and the bucket's region to the URL |
-| `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | unset | Credentials for that bucket |
-| `DJANGO_SECRET_KEY` | generated | Signs sessions. Generated once into the data volume if unset; losing it signs everyone out, and loses no data |
-| `VAPID_PRIVATE_KEY` | generated | The push-notification key. Generated once into the data volume if unset; losing it means devices re-subscribe |
-| `VAPID_SUBJECT` | the server's URL | The contact that push services see, as `mailto:you@example.com` or a public `https://` URL. Set it if the server has no public HTTPS name (for example a `.local` name): Apple's push service refuses other subjects, and then iPhones get no notifications |
-| `DJANGO_TIME_ZONE` | `UTC` | For logs only. Budget periods and due dates use each workspace's own time zone |
+| `IRONBANK_BIND_ADDRESS` | `127.0.0.1` | The host address on which the port listens. For a proxy on the same machine, keep `127.0.0.1`. Set an address of the machine only for a proxy on a different machine, on a network that you trust |
+| `IRONBANK_DATA_PATH` | the Docker volume `ironbank_data` | A folder on the host for the database and the keys of the server, for example `/srv/ironbank/data`. The folder must have user 65532 as its owner. To move the data that you have to this folder, refer to [DEPLOYING.md](./DEPLOYING.md#move-the-data-to-a-host-folder) |
+| `IRONBANK_VERSION` | `latest` | The tag of the image to run, for example `0.1.0` to stay on one release |
+| `IRONBANK_ALLOW_SIGNUPS` | `false` | If new persons can sign up after the first account. The `signups` command in the console overrides it |
+| `IRONBANK_LANDING_PAGE` | `true` | If the address shows a short page about ironbank to persons who are not signed in. With `false`, the address opens on sign-in |
+| `IRONBANK_SQL_CONSOLE` | `false` | If earners (and custom roles that have it) get the SQL console in Analytics. The console runs on each device, on a copy of the data that the person can see. The server does not see a query. With `false`, the app does not include the console: the server does not send its files, and the server refuses SQL snippets. To the server, saved queries look like all other views, thus the server keeps them. Without the console, saved queries show no data |
+| `IRONBANK_BACKUP_DIR` | `./backups` | The folder on the host for the continuous backup copy. Set it to a folder on a different disk (refer to [Backups](#backups)). It is not used when `LITESTREAM_REPLICA_URL` is set |
+| `LITESTREAM_REPLICA_URL` | unset | A bucket that is compatible with S3, for example `s3://bucket/ironbank`. When it is set, the backup goes to the bucket, not to the folder. If an AWS region is set (for example `AWS_REGION`), Litestream uses it and does not find the region of the bucket. Thus, if the bucket is in a different region, add `?region=` and the region of the bucket to the URL |
+| `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | unset | The credentials for that bucket |
+| `DJANGO_SECRET_KEY` | generated | It signs sessions. If it is not set, the server generates it one time into the data volume. If you lose it, all users are signed out, but you lose no data |
+| `VAPID_PRIVATE_KEY` | generated | The key for push notifications. If it is not set, the server generates it one time into the data volume. If you lose it, the devices subscribe again |
+| `VAPID_SUBJECT` | the server's URL | The contact that push services see, as `mailto:you@example.com` or a public `https://` URL. If the server has no public HTTPS name (for example a `.local` name), set it. The push service of Apple refuses other subjects, and then iPhones get no notifications |
+| `DJANGO_TIME_ZONE` | `UTC` | Only for logs. Budget periods and due dates use the time zone of each workspace |
 | `DJANGO_LOG_LEVEL` | `INFO` | `DEBUG`, `INFO`, `WARNING` or `ERROR` |
-| `IRONBANK_TRUSTED_PROXIES` | loopback and `172.16.0.0/12` | Which proxies may say who the client is (`X-Forwarded-For`), as addresses or ranges separated by commas. The default suits a proxy on the same machine, which reaches the app through Docker's gateway, in Docker's default networks; it doesn't trust a home network. If your Docker uses other ranges, add its gateway. The proxy must replace the header, as Caddy does, or the client can make up its address and get past per-address limits |
-| `WEB_CONCURRENCY` | `2` | Web server processes. No hard limit, but going past your CPU cores gains nothing; the app warns on start if you do |
-| `CELERY_WORKER_CONCURRENCY` | `2` | Background-job processes. The jobs are small: 1 or 2 is plenty |
-| `REDIS_URL` | the bundled queue | Set by `compose.yaml` to the `redis` service (Valkey). Override only to use a Redis-compatible server of your own |
+| `IRONBANK_TRUSTED_PROXIES` | loopback and `172.16.0.0/12` | The proxies that can tell the identity of the client (`X-Forwarded-For`), as addresses or ranges, with commas between them. The default is correct for a proxy on the same machine. In the default networks of Docker, this proxy gets to the app through the gateway of Docker. The default does not trust a home network. If your Docker uses other ranges, add its gateway. The proxy must replace the header, as Caddy does. If not, the client can give an incorrect address and go around the limits for each address |
+| `WEB_CONCURRENCY` | `2` | The number of web server processes. There is no hard limit. But more processes than your CPU cores do not help. If you set more, the app shows a warning when it starts |
+| `CELERY_WORKER_CONCURRENCY` | `2` | The number of processes for background jobs. The jobs are small, thus 1 or 2 is sufficient |
+| `REDIS_URL` | the bundled queue | `compose.yaml` sets it to the `redis` service (Valkey). Override it only to use a different Redis-compatible server, which you supply |
 
 ### Server admin commands
 
-There's no admin screen: the server admin uses the console. None of these show anyone's data, because the server can't read it.
+There is no admin screen. The server admin uses the console. These commands do not show the data of a person, because the server cannot read it.
 
 ```sh
 docker compose exec web python3 manage.py signups            # is sign-up open?
@@ -159,41 +159,41 @@ docker compose exec web python3 manage.py reset_signin NAME  # prints a one-time
 docker compose exec web python3 manage.py server_report      # users, devices, workspaces and entry counts
 ```
 
-**A sign-in reset** lets someone set a new password. It can't unlock their data: they still need one of their devices or their recovery code, because the server never had their keys.
+**A sign-in reset** lets a person set a new password. It cannot unlock the data of that person. To open the data, the person must have one of their devices or their recovery code. This is because the server did not have their keys at any time.
 
 ### Backups
 
-The database replicates continuously, with [Litestream](https://litestream.io/), to **one** place:
+[Litestream](https://litestream.io/) copies the database continuously to **one** location:
 - **An off-site bucket,** if `LITESTREAM_REPLICA_URL` is set.
-- **Otherwise, a folder on another disk:** `IRONBANK_BACKUP_DIR`.
+- **If not, a folder on a different disk:** `IRONBANK_BACKUP_DIR`.
 
-Litestream keeps one copy per database, so setting a bucket replaces the disk copy.
+Litestream keeps one copy for each database. Thus, if you set a bucket, the copy in the bucket replaces the copy on the disk.
 
-Everything in the backup is encrypted except the metadata listed in [`protocol.md`](./protocol.md). So an off-site copy reveals nothing even if the bucket leaks.
+All the data in the backup is encrypted, but not the metadata that [`protocol.md`](./protocol.md) lists. Thus an off-site copy shows no data, even if the contents of the bucket become public.
 
-- **The folder must be writable by the app's user (65532).** For example: `sudo mkdir -p /mnt/other-disk/ironbank && sudo chown 65532:65532 /mnt/other-disk/ironbank`, then set `IRONBANK_BACKUP_DIR=/mnt/other-disk/ironbank`. If it isn't writable, the app warns in its log and runs without that copy.
+- **The user of the app (65532) must be able to write to the folder.** For example, use `sudo mkdir -p /mnt/other-disk/ironbank && sudo chown 65532:65532 /mnt/other-disk/ironbank`. Then set `IRONBANK_BACKUP_DIR=/mnt/other-disk/ironbank`. If the app cannot write to the folder, it writes a warning in its log and runs without that copy.
 - **Restoring** onto an empty data volume (a new machine, or a lost disk):
   ```sh
   docker compose run --rm --no-deps web python3 -m ironbank.serve restore
   docker compose up -d
   ```
-  It refuses to overwrite an existing database.
-- **People keep their own keys.** Without them, a backup can't be read by anyone, including you. Each person's safety net is their recovery code and the exports the app reminds them to make.
+  The restore refuses to replace a database that is there.
+- **Each person keeps their keys.** Without the keys, no person can read a backup, and you also cannot. The protection of each person is their recovery code and the exports that the app tells them to make.
 
 ### What's running
 
-Signed in to the app, open `/api/v1/status` in the same browser. It says:
-- **The build:** `version`, `commit` and `built`, the commit's own time. A build from a checkout says `"dev"`.
+When you are signed in to the app, open `/api/v1/status` in the same browser. It shows:
+- **The build:** `version`, `commit` and `built` (the time of the commit). A build from a checkout shows `"dev"`.
 - **This server:** `started` and `uptime_s`.
-- **`deployments`:** each version it has run, with when it first started on it. A restart on the same version isn't a new one.
-- **`client_sha256`:** one hash of the app's files as served. It's each file's path, a zero byte and the file's SHA-256, for every file under `client/dist` in path order, all hashed together.
-- **`sw_sha256`:** the service worker's hash. It names every file's hash, and devices check updates against it ([Checking the app's updates](#checking-the-apps-updates)).
-- **`migrations`:** the last database change applied, for each part of the server.
-- **`image`:** for a release, its image's name, with the commands to find its digest and to check its signatures.
+- **`deployments`:** each version that the server ran, with the time when the server first started on that version. A restart on the same version is not a new deployment.
+- **`client_sha256`:** one hash of the app files that the server sends. For each file below `client/dist`, in the sequence of the paths, the hash includes the path, a zero byte and the SHA-256 of the file.
+- **`sw_sha256`:** the hash of the service worker. The service worker contains the hash of each file, and devices use this hash for the check of updates ([Checking the app's updates](#checking-the-apps-updates)).
+- **`migrations`:** the last change to the database that the server applied, for each part of the server.
+- **`image`:** for a release, the name of its image, with the commands to find its digest and to make sure of its signatures.
 
-Signed out, it answers 401. `/api/v1/health` stays open to anyone, for health checks, and says only `{"ok": true}`.
+When you are signed out, it gives the response 401. `/api/v1/health` is open to all persons, for health checks. It shows only `{"ok": true}`.
 
-**Checking a release's image.** Each release's images are built by GitHub Actions from the tagged commit (`.github/workflows/release.yml`). Each comes with signed attestations: what built it, from which commit, and an SBOM of what's inside. To check one, with the GitHub CLI:
+**Checking a release's image.** GitHub Actions builds the images of each release from the tagged commit (`.github/workflows/release.yml`). Each image has signed attestations: the system that built it, the commit that it came from, and an SBOM of its contents. To do a check of an image, use the GitHub CLI:
 
 ```sh
 gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:1.4.0 --repo akshaybhalotia/ironbank
@@ -201,11 +201,11 @@ docker buildx imagetools inspect ghcr.io/akshaybhalotia/ironbank:1.4.0   # its d
 ```
 
 **Rebuilding it yourself.** The same commit builds the same image:
-- base images are pinned by digest;
-- timestamps are the commit's;
-- bytecode carries hashes, not times.
+- Base images are identified by their digest.
+- Timestamps are the time of the commit.
+- Bytecode contains hashes, not times.
 
-CI checks this on every change by building twice, the second time from nothing. To rebuild a release and compare it with the published one:
+CI does a check of this on each change. It builds the image two times, and the second build starts again from the beginning. To build a release again and compare it with the published release, do these steps:
 
 ```sh
 git checkout v1.4.0
@@ -213,33 +213,33 @@ docker buildx create --use        # once: a builder that can write OCI images
 bin/reproduce --compare           # or: bin/reproduce --compare linux/amd64
 ```
 
-It builds from the committed files alone, as the release does, and prints two digests:
+The script builds only from the committed files, as the release does. It prints two digests:
 - **The image's manifest.**
-- **Its config:** this names every layer by its uncompressed contents, so it matches even when another BuildKit version compressed the layers differently.
+- **Its config:** this identifies each layer by its contents before compression. Thus it is the same even when a different BuildKit version compressed the layers differently.
 
-`--compare` fetches the release's digests for the same platform and says whether they match.
+`--compare` gets the digests of the release for the same platform, and tells you if they are the same.
 
 ### Checking the app's updates
 
-ironbank encrypts in JavaScript that your server sends. A changed server could send different code. So each device checks every update before moving onto it:
+ironbank encrypts data with JavaScript that your server sends. A changed server can send different code. Thus each device does a check of each update before it moves to the update:
 
-- **Each release's service worker names the SHA-256 of every file the app loads.** It refuses any file that doesn't match, so a changed file is refused, not run. The worker's own hash therefore stands for the whole version.
-- **Each release lists that hash** in [`releases.json`](https://akshaybhalotia.github.io/ironbank/releases.json), with a signed attestation of its entry.
-- **When a new version is waiting,** the version you're running looks its worker up in the list:
-  - **A published release:** "ironbank 1.4.0 is ready, a published release", and Reload.
-  - **Not a release:** a warning, "This update isn't a published ironbank release. It may have been changed on the server", with "Use it anyway" or "Not now".
-  - **The list can't be reached:** Reload as usual, saying it couldn't check.
-- **Settings › About** shows how this version was checked, has the switch, and notes the last update that wasn't a release.
+- **The service worker of each release contains the SHA-256 of each file that the app loads.** It refuses all files that do not agree with their hashes. Thus the service worker refuses a changed file, and the app does not run it. As a result, the hash of the worker identifies the full version.
+- **Each release lists that hash** in [`releases.json`](https://akshaybhalotia.github.io/ironbank/releases.json), with a signed attestation of its item in the list.
+- **When a new version is installed but not in use,** the version that you run finds its worker in the list:
+  - **A published release:** the app shows "ironbank 1.4.0 is ready, a published release", and Reload.
+  - **Not a release:** the app shows a warning, "This update isn't a published ironbank release. It may have been changed on the server", with "Use it anyway" or "Not now".
+  - **The list cannot be reached:** the app shows Reload as usual, and tells you that it could not do the check.
+- **Settings › About** shows how the app did a check of this version. It also has the switch, and shows the last update that was not a release.
 
 **Its limits:**
-- **It's a warning, not a lock.** Browsers install a new service worker whatever the old one thinks. Once every ironbank tab on a device is closed, the new version takes over at the next open, checked or not.
-- **Your server's operator can't turn it off for you.** They can stop the list being reached, and then devices say they couldn't check.
-- **Each device asks the list's host,** GitHub, once per new version. That reveals its IP address and the time.
-- **A build of your own, or a fork, never matches the official list.** Build with `--build-arg IRONBANK_RELEASE_LIST=<your list's address>`, or `=off` to leave the check out. The server allows that address in the page's CSP.
+- **It is a warning, not a lock.** Browsers install a new service worker, and the old service worker cannot stop this. When all ironbank tabs on a device are closed, the new version starts at the next open, with or without a check.
+- **The operator of your server cannot stop the check for you.** The operator can stop access to the list, and then devices tell you that they could not do the check.
+- **Each device sends a request to the host of the list,** GitHub, one time for each new version. As a result, the host sees the IP address of the device and the time.
+- **Your build, or a fork, is not in the official list at any time.** Build with `--build-arg IRONBANK_RELEASE_LIST=<your list's address>`. To remove the check, use `=off`. The server includes that address in the CSP of the page.
 
 ### Run project locally
 
-Everything runs in containers built from this checkout.
+All these commands run in containers, built from this checkout.
 
 ```sh
 bin/test                  # the server's tests
@@ -253,62 +253,62 @@ bin/run uv add <package>                   # a server package, into server/pypro
 docker compose up -d --build              # the whole stack, built from source, on http://localhost:3000
 ```
 
-- **Building needs a sign-in** to Docker's hardened-image registry: `docker login dhi.io`, with a Docker Hub access token. On macOS, sign in to Docker Desktop itself first, or the credential isn't saved.
-- **The app** lives in `client/`, in TypeScript: the engine (crypto, sync, accounts) runs in a worker, with SQLite in the browser's private file system. `bin/npm run build` builds it into `client/dist`, which the server serves.
-- **The design system:** colours and fonts live in `client/src/ui/tokens.css`, components in `client/src/ui/base.css`, and illustrations and fonts in `client/assets/`, with the icons (Lucide's, from npm). The gallery shows them all; [`design.md`](./design.md) says how to use and extend them.
-- **`bin/e2e` pulls Microsoft's Playwright image** the first time, which is large (about 2 GB).
-- **The shared test vectors** in `spec/vectors/` are the contract between server and client. Regenerate them only when the protocol changes, with `bin/run python3 -m tools.make_vectors` and `bin/run python3 -m tools.make_rule_vectors`.
+- **To build, you must sign in** to the hardened-image registry of Docker: use `docker login dhi.io`, with a Docker Hub access token. On macOS, sign in to Docker Desktop first. If you do not, Docker does not save the credential.
+- **The app** is in `client/`, in TypeScript. The engine (crypto, sync, accounts) runs in a worker, with SQLite in the private file system of the browser. `bin/npm run build` builds the app into `client/dist`, and the server sends the app from this folder.
+- **The design system:** the colors and fonts are in `client/src/ui/tokens.css`, and the components are in `client/src/ui/base.css`. The illustrations and fonts are in `client/assets/`, with the icons (from Lucide, through npm). The gallery shows all of them. [`design.md`](./design.md) tells how to use them and how to add to them.
+- **`bin/e2e` pulls the Playwright image of Microsoft** the first time that it runs. This image is large (about 2 GB).
+- **The shared test vectors** in `spec/vectors/` are the contract between the server and the client. Generate them again only when the protocol changes. To do this, use `bin/run python3 -m tools.make_vectors` and `bin/run python3 -m tools.make_rule_vectors`.
 
 ### Run tests
 
-[TESTING.md](./TESTING.md) gives all the tests, what CI runs, the tests on a real iPhone and the checks that you do by hand on a phone.
+[TESTING.md](./TESTING.md) gives all the tests and the tests that CI runs. It also gives the tests on a real iPhone, and the checks that you do by hand on a phone.
 
-- **`bin/test`** runs the server's tests, including the shared wire and rule vectors, against a real SQLite file. Pass a test label to run part of it: `bin/test workspaces`.
-- **`bin/npm test`** runs the app's unit tests, including the same vectors.
-- **`bin/e2e`** runs the app against a real server: its engine in Node, including a server that lies about the log, keys and invites, and then the app in three browsers. Extra arguments go to Playwright, for example `bin/e2e --project=webkit`. A failed browser test leaves its trace and page snapshot in `e2e-results/` (open a trace with `npx playwright show-trace`); CI keeps them for 7 days with the failed run, as `e2e-results`.
+- **`bin/test`** runs the tests of the server, which include the shared wire and rule vectors, on a real SQLite file. To run only a part of the tests, give a test label, for example `bin/test workspaces`.
+- **`bin/npm test`** runs the unit tests of the app, which include the same vectors.
+- **`bin/e2e`** runs the app with a real server. First, it runs the engine of the app in Node, also with a server that gives incorrect data about the log, keys and invites. Then it runs the app in 3 browsers. More arguments go to Playwright, for example `bin/e2e --project=webkit`. If a browser test is not correct, it keeps its trace and page snapshot in `e2e-results/` (to open a trace, use `npx playwright show-trace`). CI keeps them for 7 days with the run that was not correct, as `e2e-results`.
 
 <!-- CHANGELOG -->
 
 ## Versioning
 
-We use [SemVer](https://semver.org/) for versioning. For the versions available, see the [tags on this repository](https://github.com/akshaybhalotia/ironbank/tags). Changes are listed in the [CHANGELOG](./CHANGELOG.md). [RELEASING.md](./RELEASING.md) tells maintainers how a release is made.
+We use [SemVer](https://semver.org/) for the version numbers. For the available versions, refer to the [tags on this repository](https://github.com/akshaybhalotia/ironbank/tags). The [CHANGELOG](./CHANGELOG.md) lists the changes. [RELEASING.md](./RELEASING.md) tells maintainers how to make a release.
 
 <!-- ROADMAP -->
 
 ## Roadmap
 
-The build order:
+The sequence of the build:
 1. Workspaces, sign-in, members and roles, the sync engine and the app shell.
 2. Accounts, transfers, income, reconciliation and loans.
-3. Budget heads and budgets, spends and refunds, import, ledgers, splits and the income check.
-4. Recurring entries, history, debts and reminders.
+3. Budget heads and budgets, spends and refunds, import, ledgers, the division of expenses, and the income check.
+4. Entries that occur again and again, history, debts and reminders.
 5. Budget models.
 6. Views, analysis, exports and the SQL console.
-7. Snapshots: a new device starts from a saved copy instead of replaying every change.
+7. Snapshots: a new device starts from a saved copy, and does not apply all the changes again.
 
-What comes after v1 is in [`todo.md`](./todo.md). See also the [open issues](https://github.com/akshaybhalotia/ironbank/issues).
+[`todo.md`](./todo.md) gives the work that comes after v1. Also, refer to the [open issues](https://github.com/akshaybhalotia/ironbank/issues).
 
 <!-- CONTRIBUTING -->
 
 ## Contributing
 
-Contributions are what make the open source community such an amazing place to learn, inspire, and create. Any contributions you make are **greatly appreciated**.
+Contributions make the open source community a very good place to learn, to inspire and to create. We **thank you very much** for all the contributions that you make.
 
-Please follow [CONTRIBUTING.md](./CONTRIBUTING.md), the [testing guide](./TESTING.md), the [release guide](./RELEASING.md), the [style guide](./STYLE.md) for comments, copy and docs, and the [code of conduct](./CODE_OF_CONDUCT.md). Report security problems privately, as described in [SECURITY.md](./SECURITY.md).
+Follow [CONTRIBUTING.md](./CONTRIBUTING.md), the [testing guide](./TESTING.md) and the [release guide](./RELEASING.md). Also follow the [style guide](./STYLE.md) for comments, copy and docs, and the [code of conduct](./CODE_OF_CONDUCT.md). Report security problems privately, as [SECURITY.md](./SECURITY.md) tells.
 
 ## Support
 
-Contributions, issues, and feature requests are welcome!
-Give a ⭐️ if you like this project!
+We are glad to get contributions, issues and feature requests!
+If you like this project, give it a ⭐️!
 
 <!-- LICENSE -->
 
 ## License
 
-- **Code and design assets** (the app's icons, illustrations, textures and stylesheets, and the mock-ups in `design/`) are licensed under the [GNU Affero General Public License v3.0 or later](https://www.gnu.org/licenses/agpl-3.0.html) (AGPL-3.0-or-later); full text in [LICENSE](./LICENSE). You may use, change and host them, including commercially. If you run a modified version for others, you must publish your changes under the same license.
-- **Everything else** (documentation and the logo) is licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0); full text in [LICENSE-docs](./LICENSE-docs).
-- **The fonts** in `client/assets/fonts` (and Delius, from its npm package) are other people's work under the SIL Open Font License 1.1; see [their README](./client/assets/fonts/README.md).
-- **The icons** are [Lucide](https://lucide.dev)'s, from the npm package `lucide-static`, under the ISC licence; see [their README](./client/assets/icons/README.md).
+- **Code and design assets** (the icons, illustrations, textures and stylesheets of the app, and the mock-ups in `design/`) are licensed under the [GNU Affero General Public License v3.0 or later](https://www.gnu.org/licenses/agpl-3.0.html) (AGPL-3.0-or-later). [LICENSE](./LICENSE) has the full text. You may use, change and host them, also for commercial use. If you run a changed version for other persons, you must publish your changes under the same license.
+- **Everything else** (the docs and the logo) is licensed under [Creative Commons Attribution-NonCommercial-ShareAlike 4.0](https://creativecommons.org/licenses/by-nc-sa/4.0/) (CC BY-NC-SA 4.0). [LICENSE-docs](./LICENSE-docs) has the full text.
+- **The fonts** in `client/assets/fonts` (and Delius, from its npm package) are the work of other persons, under the SIL Open Font License 1.1. For more information, refer to [their README](./client/assets/fonts/README.md).
+- **The icons** are from [Lucide](https://lucide.dev), through the npm package `lucide-static`, under the ISC license. For more information, refer to [their README](./client/assets/icons/README.md).
 
 ## Acknowledgments
 
@@ -316,4 +316,4 @@ Give a ⭐️ if you like this project!
 
 ## About Authors
 
-`ironbank` is created & maintained by Akshay Bhalotia. You can find me on Twitter - [@akshay_bhalotia](https://twitter.com/akshay_bhalotia) or write to me at `github [at] axy.one`.
+Akshay Bhalotia made `ironbank` and maintains it. You can find me on Twitter ([@akshay_bhalotia](https://twitter.com/akshay_bhalotia)), or you can write to me at `github [at] axy.one`.
