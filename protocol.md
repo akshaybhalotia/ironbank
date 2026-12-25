@@ -2,7 +2,7 @@
 
 This file tells how ironbank lets only the devices of the members of a workspace read the data of that workspace. It also tells how those devices stay in sync through a server that cannot read the data that it transmits.
 
-**Status:** We agreed on this protocol in build step 1a, and the server (step 1b) and the engine of the app (step 1c-1) apply it. `build.md` records the decisions and changes from the build, and this file also records the protocol changes. `prompt_enhancement.md` → `## Decisions` gives the product decisions. This file changes the encryption and sync decisions in that section into a protocol. Where one of those decisions did not work as written, this file gives the final decision (see [Decisions](#decisions)). `SECURITY.md` will hold the policy for how to report a vulnerability, and a short summary that has a link to this file.
+**Status:** We agreed on this protocol in build step 1a, and the server (step 1b) and the engine of the app (step 1c-1) apply it. `build.md` records the decisions and changes from the build, and this file also records the protocol changes. `prompt_enhancement.md` → `## Decisions` gives the product decisions. This file changes the encryption and sync decisions in that section into a protocol. Where one of those decisions did not work as written, this file gives the final decision (see [Decisions](#decisions)). `SECURITY.md` holds the policy for how to report a vulnerability, and a short summary that has a link to this file.
 
 ## Contents
 
@@ -111,7 +111,7 @@ Only the device of an earner can give the workspace keys to other persons (D1). 
 ### Also agreed
 
 - **Where the protocol lives:** this file holds the protocol. `SECURITY.md` continues to be the standard "how to report a vulnerability" file, and it has a link to this file.
-- **Argon2id:** 256 MiB and 3 passes. These settings are measured on phones before the release (the memory increased from 64 MiB on 2026-12-25). Later, it is possible to increase them for each user.
+- **Argon2id:** 256 MiB and 3 passes. We measured these settings on an iPhone on 2026-12-25 (see [The password, split in two](#the-password-split-in-two)). A test on a real Android phone is still to do before the first release (the memory increased from 64 MiB on 2026-12-25). Later, it is possible to increase them for each user.
 - **Recovery code:** 32 characters, in 8 groups of 4.
 - **Invite links:** they expire after 7 days, and each link works only one time.
 - **v1 limits:** the limits in [Limits we document instead of fixing](#limits-we-document-instead-of-fixing).
@@ -232,7 +232,7 @@ The server and the client must both pass the two files. A change to one of the t
 | **Device signing key** | Ed25519 key pair, one for each device. It signs each change that the device makes | Only the device | Public half, and a certificate that the user identity key signed |
 | **Device exchange key** | X25519 key pair, one for each device. The approval of a new device uses it | Only the device | Public half |
 | **Workspace key** | Random, 32 bytes, with an epoch number that increases at each rotation | The devices of members | One sealed copy for each member for each epoch, wrapped to the exchange key of that member |
-| **Notification key pair** | X25519, one for each user (D4) | Private half on the devices of the user, where the background worker of the app can read it | Public half in each `device` entry, and private half encrypted with the UMK |
+| **Notification key pair** | X25519, one for each user (D4) | Private half on the devices of the user, in the storage of the app. The background worker cannot read it (D4) | Public half in each `device` entry, and private half encrypted with the UMK |
 | **Password key** | Derived from the password (next section). Never stored | Calculated at sign-in | Never |
 | **Recovery key** | Derived from the recovery code. Never stored | Calculated when a user uses the code | Never |
 
@@ -391,7 +391,7 @@ Each control entry has a signature from an identity key, under the label `ironba
 
 **Devices examine every control entry from `create` onwards.** This check includes the signatures, the role of the signer at that point, and the proof in each `join`, against the `invite_pk` in its `invite`. The server also examines the proof, because this check does not need a secret.
 
-**If the checks find a problem,** the workspace shows "can't verify this workspace; the server may have been tampered with". After that, it does not apply changes.
+**If the checks find a problem,** the app stops the sync of the workspace and shows "Cannot verify. Syncing stopped". After that, it does not apply changes.
 
 **"At least one active earner"** has the same enforcement: devices refuse each entry after which there would be no active earner, and the server also refuses it.
 
@@ -416,7 +416,7 @@ Each control entry has a signature from an identity key, under the label `ironba
 
 **While they wait:**
 - **The invitee sees "Waiting to be let in".** It tells the invitee that the app sent the request, and that the device of an earner must open ironbank to complete it. The invitee can close the app and come back.
-- **The earners of the workspace get a push with no details:** "Someone is waiting to join one of your workspaces." The server knows that a request waits, but it cannot name the workspace or the person, because these are encrypted. When the earner opens the app, the app shows the details.
+- **The earners of the workspace get a push with no details:** "Someone asked to join one of your workspaces. Open ironbank to let them in." The server knows that a request waits, but it cannot name the workspace or the person, because these are encrypted. When the earner opens the app, the app shows the details.
 - **Join requests do not become stale.** If the invitee makes a request before the invite expires, the request stays valid for 7 more days. Thus, if an earner opens the app late, this does not break the request. The exception is a canceled invite (next).
 
 **Only the link holds the secret of an invite.** The log has only the public half of the invite key. Thus a person who reads the log cannot use an open invite, and this is also true if that person has every workspace key. But a person who made or saw the link can use it. For this reason:
@@ -640,7 +640,7 @@ A data change is accepted only if all these conditions apply at its position in 
 **Invalid changes are ignored everywhere.** The devices of the author list them under "needs attention".
 
 **When a check finds a problem, a device does this:**
-- **The workspace stops, as "can't verify this workspace"**, when:
+- **The workspace stops, as "Cannot verify. Syncing stopped"**, when:
   - A control entry breaks a rule, for example a `join` whose proof does not verify against the key of its invite.
   - A workspace key does not agree with its signed commitment.
   - There is a missing number in `seq`.
@@ -648,8 +648,8 @@ A data change is accepted only if all these conditions apply at its position in 
   - The `create` names a different workspace from the workspace in the request of the device, or it is not the `create` that an invite link named.
 - **Ignored, but it keeps its position and is listed as an error of the server:** a data change that breaks rules 1 to 3, or that has the same `change_id` as a change that was accepted before.
 - **Ignored, and listed under "needs attention" on the devices of its author:** a change that breaks the content rules (rule 4), or that the server refused when the device sent it.
-- **A missing workspace key is withheld:** the keys of the device come with each page of the log, and the device reads them after the entries of that page. A rotation stores its keys with its entry. Thus a key that a page needs is always there, unless the server does not send it. In that case, the workspace stops as "can't verify".
-- **"Verify this workspace"** makes the copy of the device again from the full log, for example after the workspace stopped.
+- **A missing workspace key is withheld:** the keys of the device come with each page of the log, and the device reads them after the entries of that page. A rotation stores its keys with its entry. Thus a key that a page needs is always there, unless the server does not send it. In that case, the workspace stops as "Cannot verify".
+- **"Check again"** makes the copy of the device again from the full log, after the workspace stopped. **"Check this workspace"** in Backups also replays the full log (see [Snapshots](#snapshots)).
 
 **How the server uses rules 1 to 3:**
 - **It refuses** entries that break them, with a stable code (`not_allowed`, `stale_epoch`, `device_seq_gap` and other codes). The full list is in `rules-v1.json`. Thus a correct server does not store such an entry.
@@ -671,7 +671,7 @@ A data change is accepted only if all these conditions apply at its position in 
 | It changes a change, its envelope or its signature | Yes: the signature does not verify |
 | It adds its own change, member or device | Yes: there is no valid signature from a member, and no `join` signed with the key of an invite |
 | It sends an old change again | Yes: the `change_id` is a repeat |
-| It removes one change from a device, and the subsequent changes from that device to the same workspace come | Yes: a gap in the `device_seq` of that device. The app shows "a change from one of this member's devices is missing" |
+| It removes one change from a device, and the subsequent changes from that device to the same workspace come | Yes: a gap in the `device_seq` of that device. The app shows that the change "comes after a change from the same device, and that change is missing" |
 | It moves an entry before or after a membership or device event, to change if the entry is valid | Partly: it can only select from the orders that agree with the `device_seq` and `seen_seq` of each device, but in those orders, it selects |
 | It withholds all entries after a point, or shows different histories to different members | Not in v1 (see Limits) |
 
@@ -688,7 +688,7 @@ Edit history comes directly from the log: every valid change to an entity, in `s
   - The current workspace key encrypts it, with secretstream (see "Snapshot file" above).
   - The device that made it signs it. The signature is over the hash of the encrypted file, the `seq` and the epoch.
 - **Who makes them, and when (since step 7):** the device of an earner or of a spender makes them. The device does this if it applied the log from the start, or from a snapshot that it checked. Each device makes its own snapshot at the end of a sync that worked, in the background. It does this when its last snapshot is 7 days old, or when the epoch changed after its last snapshot. If a device started from a snapshot, that snapshot counts as its last snapshot. No device makes a snapshot before the log holds 500 changes. If a file is larger than the limit of the server (200 MB), the device does not upload it. The device records this in Status and tries again after 7 days. The devices of viewers hold no saved copy, thus they never upload a snapshot.
-- **Who starts from one:** a new device starts from a snapshot, and a viewer's device starts from a snapshot each time it opens the workspace. They do this when the latest snapshot holds 500 or more changes that the device then does not replay. If a viewer's device last opened the workspace before the `seq` of the snapshot, it replays the log instead. Thus, it still gets the information about what occurred after its last visit. "Verify this workspace" always replays the full log.
+- **Who starts from one:** a new device starts from a snapshot, and a viewer's device starts from a snapshot each time it opens the workspace. They do this when the latest snapshot holds 500 or more changes that the device then does not replay. If a viewer's device last opened the workspace before the `seq` of the snapshot, it replays the log instead. Thus, it still gets the information about what occurred after its last visit. "Check again" and "Check this workspace" always replay the full log.
 - **How a device checks one before using it:**
   1. It gets only the control entries of the log (`GET …/log?kind=control&after=0`, in pages, as for the log). It does a check of these entries in the same way as when it applies the log.
   2. From these entries, it makes sure of two things. The device of the snapshot was a current device of a member who could write at the `seq` of the snapshot. The log has a key commitment for the epoch of the snapshot.
@@ -702,7 +702,7 @@ Edit history comes directly from the log: every valid change to an entity, in `s
 
   A device does not use a snapshot from a newer app (with more schema steps than this app knows), and this is not a fault. A device also does not use a snapshot that fails one of the checks. In that case, the device replays the log as before, records in Status which snapshot failed and why, and sends one alert to every other earner (type `snapshot`, below).
 - **The rest of the log is kept.** The server keeps every change, thus history and audits are possible without snapshots.
-- **Limit:** a new device trusts the contents of the snapshot. Thus, the device of a malicious member can upload an incorrect snapshot. Any device that has the full log can do a check of a snapshot: it builds the state again itself. A "verify this workspace" action does this.
+- **Limit:** a new device trusts the contents of the snapshot. Thus, the device of a malicious member can upload an incorrect snapshot. Any device that has the full log can do a check of a snapshot: it builds the state again itself. "Check this workspace" in Backups does this.
 
 ---
 
@@ -740,10 +740,10 @@ Edit history comes directly from the log: every valid change to an entity, in `s
 ## Push notifications
 
 **With D4:**
-1. **The device writes reminders ahead of time.** For each reminder and each member that the reminder is for, it seals the text (for example "Rent ₹42,000.00 due tomorrow") to the notification public key of that member.
+1. **The device writes reminders ahead of time.** It seals each reminder to the notification public key of each member that the reminder is for. The message has no text (see "Signed, and no text", below).
 2. **The server stores** the ciphertext and the send time.
 3. **At the send time,** the server encrypts the ciphertext again with standard Web Push encryption, for each push subscription of the member, and sends it.
-4. **The app's background worker** reads the notification private key from the storage of the device, decrypts the text and shows it.
+4. **The app's background worker** holds no keys. It gives the sealed message to an open ironbank tab, which opens it and writes the words. If no ironbank tab is open, the worker shows a fixed text (next paragraphs).
 
 **Signed, and no text.** A sealed box does not tell who sealed it, and notification public keys are readable. Thus, the server can seal a notification of its own ("Your bank needs you to sign in again"). Also, a member can seal any words. Thus, the sealed message has no text. It has only the user ID of the sender, the time, and what happened (the workspace, the type and ID of the record, and the action). It also has the identity-key signature of the sender over `"ironbank/alert/v1" ‖ canonical CBOR {from, to, at, workspace, type, action, entity}`.
 
@@ -765,7 +765,7 @@ The background worker holds no keys. It gives the sealed message to an open iron
 
 In a household, the reminders of a rule go to the person who made the rule. The server sends each reminder at the time that the member selected in Settings (09:00 until then), in the time zone of the device that wrote it. If that time is in the past, the server sends it immediately. Its message is the same signed message without words as an alert. It has type `remind`, the kind, date and timing in `action`, and the rule or loan as `entity`. Thus, the device that opens it writes the words from its copy, as the data is at that time ("Rent: already recorded"). Its ID is derived from the workspace, the record, the kind, the date and the timing. Thus, a device sends it again only when its time changes, and any device of the member withdraws a reminder that is no longer due. Reminders to yourself do not count in the 30 for each hour that a sender may send to others. A maximum of 2,000 reminders that are not sent yet may wait for each member (`too_many_reminders`).
 
-**Alerts for what the server can see.** The server can read control entries, devices and join requests. Thus, it sends these alerts itself, as a type with no other content. The app's background worker shows a fixed text for each type. For a type that it does not know, it shows a general text ("Something changed in ironbank"). The cause is that an app that did not reload may get the types of a newer server. The server sends each alert when its change commits:
+**Alerts for what the server can see.** The server can read control entries, devices and join requests. Thus, it sends these alerts itself, as a type with no other content. The app's background worker shows a fixed text for each type. For a type that it does not know, it shows a general text ("Something changed in ironbank. Open it to see what."). The cause is that an app that did not reload may get the types of a newer server. The server sends each alert when its change commits:
 
 | Type | When | To |
 |---|---|---|
@@ -834,7 +834,7 @@ Some problems only a device can see, after it decrypts (a change that did not co
    - Devices find gaps in the changes of one device, but they do not find a full branch that the server does not send.
    - In a subsequent version, it is possible to let the devices of members compare their latest `seq` and a hash of the log with each other.
 3. **Metadata.** This limit includes all the items in the "can see" list above.
-4. **A malicious member.** They can read the data that they have access to. They can also upload an incorrect snapshot ("verify this workspace" finds it).
+4. **A malicious member.** They can read the data that they have access to. They can also upload an incorrect snapshot ("Check this workspace" finds it).
 5. **A stolen, unlocked device.** The device lock is the protection. D6 and D7 limit what a thief can do.
 6. **Offline password guessing.** Any person with the data of the server can guess passwords, at the cost of one Argon2id calculation for each guess. This is why there is a minimum strength.
 7. **Invite links.** The first person who opens an unused invite link gets the seat. Only the link holds the secret of the invite. Thus, no person can use an open invite from the log, and this includes members. These events cancel every open invite: a removal, a departure, a move off earner, a lost device or replaced keys. Thus, a departed member, or a member who is no longer an earner, who saw a link cannot come back through it.
@@ -862,6 +862,6 @@ Some problems only a device can see, after it decrypts (a change that did not co
 - **Argon2id on a phone:**
   - Measure the time of the settings in the libsodium build on a mid-range Android phone and an iPhone. The target is about 1 s. This was done on an iPhone. The Android times are estimates from a Chromium that was made slower, and from benchmarks. A test on a real Android phone is still to do.
   - Find the memory limit of the build. This was done on an iPhone: 1 GiB works, and 2 GiB is refused.
-- **The app's background worker**, when it reads the notification private key from IndexedDB on an iPhone home-screen app.
+- **Push on an iPhone home-screen app:** checked on a real iPhone on 2026-12-25. The background worker holds no keys, and it does not read IndexedDB. A sealed alert shows its words only when an ironbank window is open to read it. Otherwise, the worker shows the fixed text for a sealed message.
 - **Push payload size:** test it in Chrome, Firefox and Safari.
 - **The private file system in real Safari,** on a Mac and an iPhone (WebKit on Linux is not Safari).
