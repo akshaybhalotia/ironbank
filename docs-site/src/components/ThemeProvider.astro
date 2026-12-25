@@ -1,0 +1,31 @@
+---
+// Starlight's ThemeProvider, after a script that keeps the storage of the page in memory if the browser refuses it.
+import Default from '@astrojs/starlight/components/ThemeProvider.astro';
+---
+
+{/* The app sends the guide in a sandbox, with an origin of its own. There, localStorage and sessionStorage stop. */}
+<script is:inline>
+  for (const name of ['localStorage', 'sessionStorage']) {
+    try {
+      void window[name].length;
+    } catch {
+      const items = new Map();
+      try {
+        Object.defineProperty(window, name, {
+          configurable: true,
+          value: {
+            getItem: key => (items.has(key) ? items.get(key) : null),
+            setItem: (key, value) => void items.set(key, String(value)),
+            removeItem: key => void items.delete(key),
+            clear: () => items.clear(),
+            key: i => [...items.keys()][i] ?? null,
+            get length() {
+              return items.size;
+            },
+          },
+        });
+      } catch {}
+    }
+  }
+</script>
+<Default />

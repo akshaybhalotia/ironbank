@@ -2,12 +2,13 @@
 # Run the end-to-end tests on the real server, which sends the new build of the app, in one container:
 #  1. The engine in Node (client/test/engine.test.ts), with a server that lies.
 #  2. The first sync of 3,000 entries on a new device, on a CPU that is 4 times slower.
-#  3. The app in real browsers, in the image of Playwright. The image uses the network of the server. Thus, the app
+#  3. The app and the user guide in real browsers, in the image of Playwright. The image uses the network of the server. Thus, the app
 #     runs on http://localhost, which is a secure context, as HTTPS is in production.
 # The script gives other arguments to `playwright test`, for example bin/e2e --project=webkit
 set -eu
 cd "$(dirname "$0")/.."
 bin/npm run build -- --gallery >/dev/null  # also the gallery, to test it with the real CSP
+DIR=docs-site bin/npm ci --no-audit >/dev/null && DIR=docs-site bin/npm run build >/dev/null  # the user guide
 # The browsers of Playwright must have the same version as its npm package. Thus, the image version comes from
 # client/package.json.
 playwright=$(sed -n 's/.*"@playwright\/test": "\([^"]*\)".*/\1/p' client/package.json)

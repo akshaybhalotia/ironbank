@@ -105,6 +105,11 @@ jobs:
           font=$(curl -fsS http://127.0.0.1:3000/assets/app.css | grep -o 'MonaspaceRadon-Var-[A-Z0-9]*\.woff2' | head -1)
           curl -fsS -o /dev/null "http://127.0.0.1:3000/assets/$font"
           test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/gallery/)" = 404  # the image does not contain the gallery
+          # The user guide, in its sandbox, with its search index.
+          curl -fsS -D docs-headers.txt http://127.0.0.1:3000/docs/ | grep -q 'ironbank user guide'
+          grep -qi "content-security-policy: sandbox allow-scripts;" docs-headers.txt
+          curl -fsS -o /dev/null http://127.0.0.1:3000/docs/pagefind/pagefind.js
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/docs/no-such-page/)" = 404
           docker compose logs web | grep -q '"replicating to"' || { echo "Litestream does not copy the database to a replica"; exit 1; }
           # The published port of Docker sends requests to the app from its gateway. By default, the app trusts the gateway to name the client.
           docker network inspect ironbank_default -f 'gateway: {{range .IPAM.Config}}{{.Gateway}}{{end}}'

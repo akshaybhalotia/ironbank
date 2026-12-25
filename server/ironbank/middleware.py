@@ -4,6 +4,7 @@
 - ``RenewSession`` keeps the sessions of devices in use.
 - ``LeaveOutConsole`` does not send the files of the SQL console when the
   console is off.
+- ``SendFiles`` sends the files of the app and of the user guide.
 """
 
 import re
@@ -13,6 +14,7 @@ from django.conf import settings
 from django.contrib.auth import logout
 from django.http import HttpResponseNotFound
 from django.utils import timezone
+from whitenoise.middleware import WhiteNoiseMiddleware
 
 from .http import ApiError, error_response
 
@@ -122,3 +124,21 @@ class LeaveOutConsole:
         if not settings.SQL_CONSOLE and CONSOLE_FILE.match(request.path):
             return HttpResponseNotFound()
         return self.get_response(request)
+
+
+class SendFiles(WhiteNoiseMiddleware):
+    """Send the files of the app (``WHITENOISE_ROOT``) and of the user guide.
+
+    The files of the guide (``DOCS_DIR``) are at /docs/. Their headers come
+    from ``docs_headers`` in the settings.
+    """
+
+    def __init__(self, get_response=None, settings=settings):
+        """Add the files of the guide, if the folder is there.
+
+        :param get_response: The next middleware, or the view.
+        :param settings: The settings.
+        """
+        super().__init__(get_response, settings=settings)
+        if settings.DOCS_DIR.is_dir():
+            self.add_files(settings.DOCS_DIR, prefix="docs/")

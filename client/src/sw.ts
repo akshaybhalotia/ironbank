@@ -144,7 +144,8 @@ sw.addEventListener('fetch', e => {
   )
     return;
   if (e.request.mode === 'navigate') {
-    if (url.pathname.startsWith('/gallery/')) return;
+    // The gallery and the user guide are pages of their own, not the app.
+    if (/^\/(gallery\/|docs(\/|$))/.test(url.pathname)) return;
     e.respondWith(
       caches.match('/').then(page => page ?? checked(e.request, '/'))
     ); // each path of the app is the same page

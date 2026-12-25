@@ -1,7 +1,14 @@
 *
 !server/
 !client/
+!docs-site/
+!user-docs/
 client/node_modules/
 client/dist/
+docs-site/node_modules/
+docs-site/dist/
+docs-site/.astro/
+docs-site/public/favicon.png
+docs-site/src/content/docs/
 server/data/
 **/__pycache__/

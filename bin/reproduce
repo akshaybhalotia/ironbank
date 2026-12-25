@@ -15,8 +15,8 @@ repo="${IRONBANK_REPO:-akshaybhalotia/ironbank}"
 version=$(git describe --tags --exact-match 2>/dev/null || echo dev)
 out="${IRONBANK_REPRODUCE_DIR:-$(mktemp -d)}"
 mkdir -p "$out/context"
-git diff --quiet HEAD -- server client Dockerfile .dockerignore || echo "This script builds only the commit. It does not build the changes that you did not commit." >&2
-git archive HEAD server client Dockerfile .dockerignore | tar -x -C "$out/context"
+git diff --quiet HEAD -- server client docs-site user-docs Dockerfile .dockerignore || echo "This script builds only the commit. It does not build the changes that you did not commit." >&2
+git archive HEAD server client docs-site user-docs Dockerfile .dockerignore | tar -x -C "$out/context"
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) docker buildx build -q $nocache ${platform:+--platform "$platform"} \
   --target runtime --provenance=false --sbom=false \
   --build-arg IRONBANK_VERSION="$version" --build-arg IRONBANK_COMMIT="$(git rev-parse HEAD)" \

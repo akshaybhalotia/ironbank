@@ -32,6 +32,26 @@ COPY client/ ./
 ARG IRONBANK_RELEASE_LIST
 RUN npm run build
 
+# The user guide (user-docs/): Starlight builds it into static pages, with a search index (docs-site/). The server
+# sends it at /docs/. The pages name the version, and link to the guides of all versions on GitHub Pages.
+# .github/workflows/pages.yml builds this stage for each version, with a different base path.
+FROM dhi.io/node:26-dev@sha256:35170de8ad8e3c0871c51b3375c08f4b9bdeae18c7c146ab79bbdd983ccb8d8d AS docs
+WORKDIR /docs-site
+COPY docs-site/package.json docs-site/package-lock.json ./
+RUN npm ci --ignore-scripts --no-audit --no-fund
+COPY docs-site/ ./
+COPY user-docs/ /user-docs/
+ARG IRONBANK_VERSION=dev IRONBANK_REPO DOCS_BASE=/docs DOCS_SITE DOCS_VERSIONS
+# In the app, the line at the top links to GitHub Pages of the repository (IRONBANK_REPO), with the guides of all versions.
+RUN owner="${IRONBANK_REPO%%/*}" name="${IRONBANK_REPO#*/}" \
+ && home="" && if [ -n "$IRONBANK_REPO" ] && [ -z "$DOCS_VERSIONS" ]; then home="https://$owner.github.io/$name/"; fi \
+ && DOCS_BASE="$DOCS_BASE" DOCS_SITE="$DOCS_SITE" PUBLIC_DOCS_VERSION="$IRONBANK_VERSION" PUBLIC_DOCS_VERSIONS="$DOCS_VERSIONS" \
+    PUBLIC_DOCS_HOME="$home" npm run build
+
+# Only the built pages, for `docker build --target docs-out --output <folder>` (.github/workflows/pages.yml).
+FROM scratch AS docs-out
+COPY --from=docs /docs-site/dist /
+
 # Litestream (it copies SQLite to a replica all the time), from its official image.
 FROM litestream/litestream:0.5.21@sha256:6b1f965e3f8d6bc6b8b6664f956526b340e10b5f7ae04dc2b51c9cbce097d1a1 AS litestream
 
@@ -47,6 +67,7 @@ COPY --from=litestream /usr/local/bin/litestream /usr/local/bin/litestream
 COPY --from=build /venv /venv
 COPY --from=build /app /app
 COPY --from=client /client/dist /client/dist
+COPY --from=docs /docs-site/dist /docs-site/dist
 COPY --from=build --chown=65532:65532 /data /data
 COPY --from=build --chown=65532:65532 /backup /backup
 COPY --from=buildinfo /build.json /app/build.json

@@ -12,5 +12,6 @@ urlpatterns = [
     path("api/v1/", include("workspaces.urls")),
     path("api/v1/", include("push.urls")),
     # Whitenoise sends the files before a request gets to these paths.
+    re_path(r"^docs(?:/.*)?$", views.docs_missing),
     re_path(r"^(?!api/|assets/|gallery/)[^.]*$", views.app),
 ]

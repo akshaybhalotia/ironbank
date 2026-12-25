@@ -3,7 +3,7 @@ and the pages of the app."""
 
 from django.conf import settings
 from django.db import connection
-from django.http import Http404, HttpResponse, JsonResponse
+from django.http import Http404, HttpResponse, HttpResponseNotFound, JsonResponse
 from django.utils import timezone
 
 from accounts.devices import current_device
@@ -80,4 +80,26 @@ def app(request):
         raise Http404
     response = HttpResponse(index.read_bytes(), content_type="text/html; charset=utf-8")
     response["Cache-Control"] = "no-cache"
+    return response
+
+
+def docs_missing(request):
+    """Send the "not found" page of the user guide for a path in /docs/ that
+    the guide does not have.
+
+    Whitenoise sends the pages that the guide has, before a request gets to
+    this view.
+
+    :param request: The request.
+    :returns: ``404.html`` of the guide, with status 404 and the headers of
+        the guide.
+    :raises Http404: If the guide has no ``404.html``.
+    """
+    page = settings.DOCS_DIR / "404.html"
+    if not page.is_file():
+        raise Http404
+    response = HttpResponseNotFound(
+        page.read_bytes(), content_type="text/html; charset=utf-8"
+    )
+    settings.WHITENOISE_ADD_HEADERS_FUNCTION(response, str(page), "/docs/404.html")
     return response
