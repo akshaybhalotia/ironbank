@@ -1,5 +1,6 @@
-// One workspace's log on this device: verify every entry from `create` on, decrypt changes, apply them in seq order
-// (protocol.md, The workspace log). Also builds the entries this device sends.
+// The log of one workspace on this device. The code verifies each entry from
+// `create` on, decrypts the changes and applies them in seq order (protocol.md,
+// "The workspace log"). It also builds the entries that this device sends.
 
 import * as wire from './wire.ts';
 import * as rules from './rules.ts';
@@ -25,7 +26,8 @@ import * as readers from './check.ts';
 const {sodium} = wire;
 type Bytes = Uint8Array;
 
-// The signed-in user and this device: what applying and writing entries needs.
+// The signed-in user and this device. The code needs them to apply and write
+// entries.
 export type Me = {
   userId: Bytes;
   deviceId: Bytes;
@@ -34,14 +36,17 @@ export type Me = {
   identitySk: Bytes;
   exchangePk: Bytes;
   exchangeSk: Bytes;
-  // While replacing the account's keys (D7): new keys are sealed to nextExchange, and a workspace that has the
-  // replace-keys entry takes entries signed by nextIdentity.
+  // During the replacement of the keys of the account (D7), new keys come
+  // sealed to `nextExchange`. A workspace that has the `replace-keys` entry
+  // accepts entries that `nextIdentity` signs.
   nextExchange?: {pk: Bytes; sk: Bytes};
   nextIdentity?: {pk: Bytes; sk: Bytes};
 };
 
-// A log entry as the server sends it (bytes in base64url).
-// A field that isn't text is left out, so decoding it is a WireError where the entry is applied, as for a missing one.
+// A log entry as the server sends it, with bytes in base64url.
+// The reader does not keep a field that is not text. Thus, where the code
+// applies the entry, the decode of that field causes a WireError, as for a
+// missing field.
 export type ServerEntry = {
   seq: number;
   kind: string;
@@ -56,7 +61,7 @@ export type ServerEntry = {
  * Keep a value if it is text.
  *
  * @param x - The value.
- * @returns The text, or undefined if it isn't text.
+ * @returns The text, or undefined if it is not text.
  */
 function text(x: unknown): string | undefined {
   return typeof x === 'string' ? x : undefined;
@@ -65,15 +70,14 @@ function text(x: unknown): string | undefined {
 /**
  * Read a log entry as the server sends it.
  *
- * @param v - The value.
- * @param what - The name of the value, for the error.
- * It doesn't throw: what's wrong with an entry is found when it's applied,
- * where the log's checks say what the server did (a malformed change, or an
- * unverifiable log), as they did before entries were read with checks.
+ * The function does not throw. The code finds the problems of an entry when it
+ * applies the entry. There, the checks of the log tell what the server did (a
+ * malformed change, or a log that the device cannot verify). This is the same
+ * as before the code read entries with checks.
  *
  * @param v - The value.
- * @returns The entry: a seq that isn't a number is NaN, which no log follows
- *   with; a field that isn't text is left out.
+ * @returns The entry. A seq that is not a number is NaN, which no log has as
+ * its next seq. The entry does not keep a field that is not text.
  */
 export function readServerEntry(v: unknown): ServerEntry {
   const r = readers.isRec(v) ? v : {};
@@ -94,7 +98,8 @@ export function readServerEntry(v: unknown): ServerEntry {
   return e;
 }
 
-// A page of a workspace's log: its entries, the caller's sealed keys, and whether there's more.
+// A page of the log of a workspace: its entries, the sealed keys of the caller,
+// and if there are more entries.
 export type LogPage = {
   entries: ServerEntry[];
   keys: Array<{epoch: number; sealed: string}>;
@@ -104,7 +109,7 @@ export type LogPage = {
 /**
  * Read a page of the log as the server sends it.
  *
- * @param r - The server's answer.
+ * @param r - The response of the server.
  * @returns The page.
  * @throws Malformed if a field is missing or of the wrong type.
  */
@@ -136,17 +141,39 @@ export type Entry =
       signature: string;
     };
 
-// Applying stops at this entry; everything before it is saved.
+/**
+ * The code does not apply this entry or the entries after it. It saves all the
+ * entries before it.
+ */
 export class StopApplying extends Error {}
-// The log broke a rule only the server could have broken, or that devices must refuse: stop applying.
+/**
+ * The log broke a rule that only the server can break, or a rule that devices
+ * must refuse. The code stops and does not apply more entries.
+ */
 export class Unverifiable extends StopApplying {}
-// A change written under content rules newer than this app knows: stop applying until the app is updated.
+/**
+ * A change that follows content rules newer than this app knows. The code does
+ * not apply more entries until the app gets an update.
+ */
 export class UpdateApp extends StopApplying {}
-// No key for an epoch, though each page of the log comes with every key the user has: the server is withholding it.
+/**
+ * There is no key for an epoch, but each page of the log comes with all the
+ * keys that the user has. Thus the server does not give the key.
+ */
 export class MissingKey extends StopApplying {}
-// A key copy that doesn't open with this account's keys: the keys were replaced on another device, or it's planted.
+/**
+ * A copy of a key that does not open with the keys of this account. A different
+ * device replaced the keys, or an attacker added the copy.
+ */
 export class NotSealedToYou extends StopApplying {}
 
+/**
+ * Sign the body of a control entry, and make the entry to send.
+ *
+ * @param body - The body, as canonical CBOR.
+ * @param sk - The private identity key that signs.
+ * @returns The control entry, with its bytes in base64url.
+ */
 export const signControl = (
   body: Bytes,
   sk: Bytes
@@ -158,7 +185,8 @@ export const signControl = (
   ),
 });
 
-// One of this user's changes that didn't count, though the server was right to store it.
+// A change of this user that did not take effect, but that the server was
+// correct to store.
 export type Attention = {
   seq: number;
   code: string;
@@ -169,7 +197,7 @@ export type Attention = {
   clientTime: number;
 };
 
-// An accepted change by someone else to an entry this user added.
+// An accepted change by a different member to an entry that this user added.
 export type Touched = {
   seq: number;
   type: string;
@@ -177,8 +205,10 @@ export type Touched = {
   action: string;
   author: Bytes;
   at: number;
+  // Why it causes a notification. If there is no kind, it is an entry of yours
+  // (review C.1.8).
   kind?: 'model' | 'debt' | 'paid-from';
-}; // why it alerts: none, an entry of yours (review C.1.8)
+};
 
 export type Pending = {
   id: number;
@@ -193,7 +223,7 @@ export type Pending = {
 };
 
 /**
- * Read an outbox row: a change this device hasn't sent yet.
+ * Read an outbox row: a change that this device did not send yet.
  *
  * @param r - The row, as SQLite gives it.
  * @returns The change.
@@ -213,7 +243,22 @@ export function readPending(r: Record<string, unknown>): Pending {
   };
 }
 
-// A sealed copy of an epoch's key, opened with this user's exchange key and matched to the commitment its rotation signed.
+/**
+ * Open the sealed copy of the key of an epoch, and compare the key with the
+ * commitment that its rotation signed.
+ *
+ * The function opens the copy with the exchange key of this user. It tries the
+ * next exchange key (D7) too, if there is one.
+ *
+ * @param wsId - The ID of the workspace.
+ * @param epoch - The epoch.
+ * @param sealed - The sealed copy of the key.
+ * @param commitment - The commitment that the rotation signed.
+ * @param me - The user and this device.
+ * @returns The key.
+ * @throws NotSealedToYou if no exchange key of this user opens the copy.
+ * @throws Unverifiable if the key does not agree with the commitment.
+ */
 export function openKey(
   wsId: Bytes,
   epoch: number,
@@ -227,7 +272,7 @@ export function openKey(
     try {
       key = sodium.crypto_box_seal_open(sealed, k.pk, k.sk);
     } catch {
-      // try the next
+      // Try the next key.
     }
   }
   if (!key)
@@ -240,26 +285,48 @@ export function openKey(
   return key;
 }
 
+/** The log of one workspace on this device, and the records that it makes. */
 export class Workspace {
   readonly id: Bytes;
   readonly hex: string;
   readonly db: Db;
   state: rules.State = rules.emptyState();
-  private keys = new Map<number, Bytes>(); // checked against the signed commitments
-  private offeredKeys = new Map<number, Bytes>(); // sealed copies from the server, not yet opened and checked
+  // The keys, checked against the signed commitments.
+  private keys = new Map<number, Bytes>();
+  // Sealed copies from the server, which the code did not open and check yet.
+  private offeredKeys = new Map<number, Bytes>();
   private deviceSeqs = new Map<string, number>();
   appliedSeq = 0;
   private expectedCreateHash: Bytes | null;
   private unsentMemo: {at: number; list: Pending[]} | null = null;
-  pending: () => Pending[] = () => []; // this device's unsent changes, oldest first: reads show them as if sent (build.md, Offline)
-  private raw = false; // while applying the log, which is judged on the log alone
+  /**
+   * Get the unsent changes of this device, the oldest first.
+   *
+   * Reads show them as if the device sent them (build.md, "Offline").
+   *
+   * @returns The unsent changes.
+   */
+  pending: () => Pending[] = () => [];
+  // True while the code applies the log. The verdict on the log uses only the
+  // log.
+  private raw = false;
 
+  /**
+   * Open a workspace from its database on this device.
+   *
+   * @param id - The ID of the workspace.
+   * @param db - The database of the workspace.
+   * @param expectedCreateHash - The hash of the `create` entry that the invite
+   * link gives, or null.
+   */
   constructor(id: Bytes, db: Db, expectedCreateHash: Bytes | null) {
     this.id = id;
     this.hex = wire.hex(id);
     this.db = db;
     this.expectedCreateHash = expectedCreateHash;
-    // Control entries are few: replaying them rebuilds the state (they were all checked when first applied).
+    // There are not many control entries. Thus the code applies them again to
+    // make the state again. The code checked all of them when it first applied
+    // them.
     for (const r of db.selectObjects(
       'select seq, body, signature from control order by seq'
     )) {
@@ -282,6 +349,12 @@ export class Workspace {
     );
   }
 
+  /**
+   * Save a number in the `meta` table.
+   *
+   * @param k - The name.
+   * @param v - The number.
+   */
   private setMeta(k: string, v: number): void {
     this.db.exec({
       sql: 'insert or replace into meta values (?, ?)',
@@ -289,15 +362,34 @@ export class Workspace {
     });
   }
 
-  // --- keys -----------------------------------------------------------------------------------------------
+  // --- keys ------------------------------------------------------------------
 
+  /**
+   * Keep the sealed copies of keys from the server, for the epochs that do not
+   * have a key yet.
+   *
+   * @param sealed - The sealed copies by epoch, in base64url.
+   * @throws WireError if a copy is not base64url.
+   */
   offerKeys(sealed: Array<{epoch: number; sealed: string}>): void {
     for (const k of sealed)
       if (!this.keys.has(k.epoch))
         this.offeredKeys.set(k.epoch, wire.b64d(k.sealed));
   }
 
-  // The key for an epoch, once its copy has opened and matched the commitment signed into create or rotate.
+  /**
+   * Get the key for an epoch.
+   *
+   * The function gives the key only after its copy opened and agreed with the
+   * commitment that the `create` or `rotate` entry signed.
+   *
+   * @param epoch - The epoch.
+   * @param me - The user and this device.
+   * @returns The key, or null if there is no sealed copy or no commitment for
+   * the epoch.
+   * @throws NotSealedToYou if no exchange key of this user opens the copy.
+   * @throws Unverifiable if the key does not agree with the commitment.
+   */
   key(epoch: number, me: Me): Bytes | null {
     const known = this.keys.get(epoch);
     if (known) return known;
@@ -314,12 +406,29 @@ export class Workspace {
     return key;
   }
 
+  /**
+   * Get the keys of all the epochs that the code can open.
+   *
+   * @param me - The user and this device.
+   * @returns The keys by epoch. Some epochs can be missing.
+   * @throws NotSealedToYou if no exchange key of this user opens a copy.
+   * @throws Unverifiable if a key does not agree with its commitment.
+   */
   private keyMap(me: Me): Map<number, Bytes> {
     for (let e = 0; e <= this.state.epoch; e++) this.key(e, me);
     return this.keys;
   }
 
-  // Every epoch's key, for sealing to a new member (D8) or to this user's replaced exchange key (D7).
+  /**
+   * Get the key of each epoch, to seal the keys to a new member (D8) or to the
+   * replaced exchange key of this user (D7).
+   *
+   * @param me - The user and this device.
+   * @returns The keys by epoch.
+   * @throws Unverifiable if an epoch has no key, or if a key does not agree
+   * with its commitment.
+   * @throws NotSealedToYou if no exchange key of this user opens a copy.
+   */
   allKeys(me: Me): Map<number, Bytes> {
     const keys = this.keyMap(me);
     for (let e = 0; e <= this.state.epoch; e++)
@@ -327,11 +436,22 @@ export class Workspace {
     return keys;
   }
 
-  // --- applying the log -----------------------------------------------------------------------------------
+  // --- apply the log ---------------------------------------------------------
 
-  // Apply a page of entries in one transaction. Returns this user's changes that didn't take effect, except those the
-  // server should have refused (they're among serverProblems), and the control entries applied, for notifications.
-  // Throws a StopApplying after saving everything before it.
+  /**
+   * Apply a page of entries in one transaction.
+   *
+   * @param entries - The entries, in seq order.
+   * @param me - The user and this device.
+   * @returns These lists:
+   * - `attention`: the changes of this user that did not take effect. The list
+   *   does not include the changes that the server should have refused.
+   *   `serverProblems` has those changes.
+   * - `control`: the control entries that the code applied, for notifications.
+   * - `touched`: the accepted changes by other members that cause a
+   *   notification for this user.
+   * @throws StopApplying after the function saves all the entries before it.
+   */
   apply(
     entries: ServerEntry[],
     me: Me
@@ -349,6 +469,17 @@ export class Workspace {
     }
   }
 
+  /**
+   * Apply a page of entries in one transaction, while `raw` is true.
+   *
+   * If the transaction throws, the function puts back the state from before
+   * the page.
+   *
+   * @param entries - The entries, in seq order.
+   * @param me - The user and this device.
+   * @returns The lists that `apply()` gives.
+   * @throws StopApplying after the function saves all the entries before it.
+   */
   private applyAll(
     entries: ServerEntry[],
     me: Me
@@ -408,7 +539,8 @@ export class Workspace {
               return;
             }
             if (err instanceof wire.WireError) {
-              stop = new Unverifiable(`entry ${e.seq} is malformed`); // bad base64 or a missing field
+              // bad base64 or a missing field
+              stop = new Unverifiable(`entry ${e.seq} is malformed`);
               return;
             }
             throw err;
@@ -422,7 +554,7 @@ export class Workspace {
         state: this.state,
         appliedSeq: this.appliedSeq,
         deviceSeqs: this.deviceSeqs,
-      } = before); // the database rolled back
+      } = before); // the database canceled the transaction
       this.bumpAll();
       throw err;
     }
@@ -430,8 +562,20 @@ export class Workspace {
     return {attention, control, touched};
   }
 
-  // Someone else changed or deleted an entry this user added (build.md, Step 2: "your entry"), or added, changed or
-  // deleted a spend or refund on an account of theirs (version 9; answers 10b, 15c).
+  /**
+   * Find if an accepted change causes a notification for this user.
+   *
+   * This occurs if a different member changed or deleted an entry that this
+   * user added (build.md, Step 2: "your entry"). It also occurs if a different
+   * member added, changed or deleted a spend or refund on an account of this
+   * user. This is version 9, answers 10b and 15c.
+   *
+   * @param seq - The position of the change in the log.
+   * @param env - The envelope of the change.
+   * @param me - The user and this device.
+   * @returns The data for the notification, or null if the change does not
+   * cause a notification for this user.
+   */
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
     const type = readers.str(env.entity_type);
     if (
@@ -440,7 +584,7 @@ export class Workspace {
       !wire.equal(readers.bytes(env.author), me.userId) &&
       rules.may(this.state, wire.hex(me.userId), 'model', 'create')
     ) {
-      // the month's day (version 23; 1a, PR 4)
+      // the month's day (version 23, 1a, PR 4)
       const [a, b] = [
         this.fieldsAt(type, readers.bytes(env.entity_id), seq - 1).fields,
         this.fieldsAt(type, readers.bytes(env.entity_id), seq).fields,
@@ -462,7 +606,7 @@ export class Workspace {
       !wire.equal(readers.bytes(env.author), me.userId) &&
       rules.may(this.state, wire.hex(me.userId), 'model', 'create')
     ) {
-      // a draft made live: other earners (2a, round 2)
+      // a draft made live, for the other earners (2a, round 2)
       return {
         seq,
         type,
@@ -477,7 +621,7 @@ export class Workspace {
       (type === 'debt' || type === 'settle') &&
       !wire.equal(readers.bytes(env.author), me.userId)
     ) {
-      // version 16: one that names you (9a)
+      // version 16: a debt or a settle entry that names you (9a)
       const x = this.fieldsAt(
         type,
         readers.bytes(env.entity_id),
@@ -504,7 +648,7 @@ export class Workspace {
     )
       return null;
     if (MEMBER_ACCOUNT_TYPES.includes(type)) {
-      // transfers too (answer 23b)
+      // also transfers (answer 23b)
       const x = this.fieldsAt(
         type,
         readers.bytes(env.entity_id),
@@ -541,8 +685,18 @@ export class Workspace {
     };
   }
 
-  // An entity's accepted changes that took effect, up to seq: a create after the first is accepted but ignored, even
-  // once the entity is deleted, as apply() does.
+  /**
+   * Get the accepted changes to an entity that took effect, up to `seq`.
+   *
+   * The log accepts a `create` after the first `create`, but the code ignores
+   * it. This is also true after a member deletes the entity. `apply()` does the
+   * same.
+   *
+   * @param type - The type of the entity.
+   * @param id - The ID of the entity.
+   * @param seq - The last position in the log to read.
+   * @returns The changes, the oldest first.
+   */
   applied(
     type: string,
     id: Bytes,
@@ -571,8 +725,16 @@ export class Workspace {
     return out;
   }
 
-  // Every accepted change that took effect, oldest first: a create after an entity's first is left out, as applied()
-  // does. History, every export and the console's copy read this (review A.9).
+  /**
+   * Get all the accepted changes that took effect, the oldest first.
+   *
+   * The list does not include a `create` after the first `create` of an
+   * entity, as in `applied()`. The history, each export and the copy for the
+   * console read this list (review A.9).
+   *
+   * @returns The changes.
+   * @throws Malformed if a column has the wrong type.
+   */
   history(): Array<{
     seq: number;
     author: Bytes;
@@ -604,7 +766,13 @@ export class Workspace {
     return out;
   }
 
-  // Every live record by type, as the screens see them: this device's unsent changes included (review A.9).
+  /**
+   * Get all the live records by type, as the screens see them.
+   *
+   * The records include the unsent changes of this device (review A.9).
+   *
+   * @returns For each type, in sequence, the type and its records.
+   */
   records(): Array<[string, Array<{id: Bytes; fields: wire.Fields}>]> {
     const types = new Set([
       ...this.db
@@ -615,7 +783,14 @@ export class Workspace {
     return [...types].toSorted().map(t => [t, this.entities(t)]);
   }
 
-  // An entity's fields as they stood at seq, and whether it was live then.
+  /**
+   * Get the fields of an entity as they were at `seq`, and if it was live then.
+   *
+   * @param type - The type of the entity.
+   * @param id - The ID of the entity.
+   * @param seq - The position in the log.
+   * @returns The fields, and `live`, which is true if the entity was live.
+   */
   fieldsAt(
     type: string,
     id: Bytes,
@@ -630,7 +805,19 @@ export class Workspace {
     return {fields, live};
   }
 
-  // What a member last did to an entity, as the log has it: an alert's claim is checked against this (review A.15).
+  /**
+   * Find the last action of a member on an entity, as the log has it.
+   *
+   * The code compares the claim of a notification with this action
+   * (review A.15).
+   *
+   * @param type - The type of the entity.
+   * @param id - The ID of the entity.
+   * @param author - The user ID of the member.
+   * @returns The action, or null if the member did no accepted action on the
+   * entity.
+   * @throws Malformed if the action is not text.
+   */
   lastActionBy(type: string, id: Bytes, author: Bytes): string | null {
     return (
       readers.opt(readers.str)(
@@ -642,7 +829,16 @@ export class Workspace {
     );
   }
 
-  // The last accepted change to an entity after seq: who made it, when, and what it did.
+  /**
+   * Find the last accepted change to an entity after `seq`: who made it, when,
+   * and what it did.
+   *
+   * @param type - The type of the entity.
+   * @param id - The ID of the entity.
+   * @param seq - The position in the log.
+   * @returns The change, or null if there is no change after `seq` other than
+   * a `create`.
+   */
   lastChangeAfter(
     type: string,
     id: Bytes,
@@ -662,7 +858,13 @@ export class Workspace {
       : null;
   }
 
-  // Who added each of a type, and when: one query for all of them.
+  /**
+   * Find who added each entity of a type, and when, with one query for all of
+   * them.
+   *
+   * @param type - The type of the entities.
+   * @returns For the hex ID of each entity, the author, the time and the seq.
+   */
   creators(
     type: string
   ): Map<string, {author: Bytes; at: number; seq: number}> {
@@ -682,6 +884,14 @@ export class Workspace {
     );
   }
 
+  /**
+   * Find who added an entity, and when.
+   *
+   * @param type - The type of the entity.
+   * @param id - The ID of the entity.
+   * @returns The author, the time and the seq of the first accepted `create`,
+   * or null if there is none.
+   */
   creator(
     type: string,
     id: Bytes
@@ -699,6 +909,16 @@ export class Workspace {
       : null;
   }
 
+  /**
+   * Apply one control entry from the server, and save it.
+   *
+   * @param e - The entry.
+   * @returns The fields of the body.
+   * @throws Unverifiable if the entry is not valid. Also if the `create` entry
+   * is not for the workspace of the invite link, or the log is for a different
+   * workspace.
+   * @throws WireError if a field is not base64url.
+   */
   private applyControl(e: ServerEntry): wire.Fields {
     const body = wire.b64d(e.body);
     const signature = wire.b64d(e.signature);
@@ -732,7 +952,22 @@ export class Workspace {
     return fields;
   }
 
-  // serverFault: the change breaks a rule the server checks (rules 1-3, or a replay), so it shouldn't have stored it.
+  /**
+   * Apply one change from the server, and record its verdict.
+   *
+   * `serverFault` is true if the change breaks a rule that the server checks
+   * (rules 1 to 3, or a replay). Thus the server should not have stored it.
+   *
+   * @param e - The entry.
+   * @param me - The user and this device.
+   * @returns The verdict code, the envelope, the payload and `serverFault`.
+   * @throws UpdateApp if the change follows newer content rules.
+   * @throws MissingKey if there is no key for the epoch of the change.
+   * @throws NotSealedToYou if no exchange key of this user opens the copy of
+   * the key.
+   * @throws Unverifiable if the key does not agree with its commitment.
+   * @throws WireError if a field is not base64url.
+   */
   private applyChange(
     e: ServerEntry,
     me: Me
@@ -740,6 +975,16 @@ export class Workspace {
     const envelope = wire.b64d(e.envelope);
     const nonce = wire.b64d(e.nonce);
     const ciphertext = wire.b64d(e.ciphertext);
+    /**
+     * Save the verdict on the change.
+     *
+     * @param code - The verdict.
+     * @param env - The decoded envelope, if there is one.
+     * @param payload - The decrypted payload, if there is one.
+     * @param serverFault - True if the server should not have stored the
+     * change.
+     * @returns The verdict and its data.
+     */
     const record = (
       code: string,
       env?: wire.Fields,
@@ -768,7 +1013,8 @@ export class Workspace {
       return {code, env, payload, serverFault};
     };
 
-    // Rules 1-3. A correct server never stores a change that breaks them; if one appears, skip it (it keeps its seq).
+    // Rules 1 to 3. A correct server does not store a change that breaks them.
+    // If one occurs, skip it. The change keeps its seq.
     let change: rules.Change;
     try {
       const queued = !Object.hasOwn(wire.decode(envelope), 'device_seq');
@@ -821,7 +1067,8 @@ export class Workspace {
       plain = f.aeadOpen(key, wire.concat(nonce, ciphertext), envelope);
       payload = wire.decode(plain);
     } catch {
-      return record('unreadable', env); // signed by the author's device, so not the server's doing
+      // The device of the author signed it, so the server did not cause this.
+      return record('unreadable', env);
     }
     const type = readers.str(env.entity_type);
     const entityId = readers.bytes(env.entity_id);
@@ -838,9 +1085,11 @@ export class Workspace {
     );
     if (problem) return record(problem, env, plain);
 
-    this.bump(type); // what entities() kept of this type is out of date
+    this.bump(type); // the list that entities() kept for this type is old
     if (env.action === 'create') {
-      if (existing.exists) return record('accept', env, plain); // already exists: a duplicate (recurring occurrence, mirror), ignored
+      // The entity exists already. This is a duplicate (a recurring occurrence,
+      // or a mirror), and the code ignores it.
+      if (existing.exists) return record('accept', env, plain);
       this.db.exec({
         sql: 'insert into entities (entity_type, entity_id, created_seq) values (?, ?, ?)',
         bind: [type, entityId, e.seq],
@@ -857,7 +1106,8 @@ export class Workspace {
         'select seq, device_id from fields where entity_type = ? and entity_id = ? and field = ?',
         [type, entityId, name]
       );
-      // Neither author had seen the other's edit: last write wins, and the entity is flagged for review.
+      // The two authors did not see the edit of the other author. The last
+      // write wins, and the code marks the entity for review.
       if (
         prior &&
         readers.num(env.seen_seq) < readers.num(prior.seq) &&
@@ -883,20 +1133,43 @@ export class Workspace {
     return record('accept', env, plain);
   }
 
-  // --- reading --------------------------------------------------------------------------------------------
+  // --- read ------------------------------------------------------------------
 
+  /**
+   * Tell if an entity exists, if it is deleted, and what its fields are.
+   *
+   * @param type - The type of the entity.
+   * @param id - The ID of the entity.
+   * @returns The facts about the entity, for the content rules.
+   */
   existing(type: string, id: Bytes): Existing {
     const e = this.entity(type, id);
     return {exists: !!e, deleted: !!e?.deleted, fields: e?.fields};
   }
 
-  // The personal accounts a member lets this household use: their profile's list, if they have one.
+  /**
+   * Get the personal accounts that a member lets this household use.
+   *
+   * This is the list in the profile of the member, if the member has one.
+   *
+   * @param userId - The user ID of the member.
+   * @returns The accounts, or an empty list.
+   * @throws Malformed if the list is not a list of maps.
+   */
   profileAccounts(userId: Bytes): wire.Fields[] {
     return wire.fieldsList(
       this.entity('profile', userId)?.fields.accounts ?? []
     );
   }
 
+  /**
+   * Get an entity, with the unsent changes of this device on it.
+   *
+   * @param type - The type of the entity.
+   * @param id - The ID of the entity.
+   * @returns The fields, and if the entity is deleted, has a conflict, or is
+   * pending. Or null if the entity does not exist.
+   */
   entity(
     type: string,
     id: Bytes
@@ -929,8 +1202,17 @@ export class Workspace {
     return e;
   }
 
-  // Unsent changes the log doesn't hold yet (one whose send lost its answer leaves the outbox at the next pull).
-  // Kept until the outbox changes (forgetUnsent) or the log moves: every read asks, and an import's batch is 500 changes.
+  /**
+   * Get the unsent changes that the log does not hold yet.
+   *
+   * If the device sent a change but lost the response, the change goes out of
+   * the outbox at the next pull. The function keeps the list until the outbox
+   * changes (`forgetUnsent`) or the log moves. Each read asks for it, and the
+   * batch of an import is 500 changes.
+   *
+   * @returns The unsent changes, the oldest first. The list is empty while the
+   * code applies the log.
+   */
   unsent(): Pending[] {
     if (this.raw) return [];
     if (this.unsentMemo?.at === this.appliedSeq) return this.unsentMemo.list;
@@ -944,12 +1226,19 @@ export class Workspace {
     return list;
   }
 
+  /** Forget the kept list of unsent changes, because the outbox changed. */
   forgetUnsent(): void {
     this.unsentMemo = null;
     this.bumpAll();
   }
 
-  // One more change written here: added to what's kept, not read again with the rest (review C.4.5).
+  /**
+   * Add one more change that this device wrote to the kept list.
+   *
+   * The function does not read the list again (review C.4.5).
+   *
+   * @param p - The change.
+   */
   addUnsent(p: Pending): void {
     if (this.unsentMemo?.at === this.appliedSeq)
       this.unsentMemo = {
@@ -960,22 +1249,46 @@ export class Workspace {
     this.bump(p.entity_type);
   }
 
-  // Bumped by every write to the entities, a rollback and every outbox change: entities() keeps its answer until then.
-  // Each type has its own count too, so a spend doesn't throw away what's kept of rules (review C.4.5).
+  // Each write to the entities, each rollback and each outbox change increases
+  // these counts. `entities()` keeps its answer until then. Each type also has
+  // its own count. Thus a spend does not discard the kept list of rules
+  // (review C.4.5).
   private gen = 0;
   private all = 0;
   private gens = new Map<string, number>();
+  /**
+   * Get the count of the writes to the entities, the rollbacks and the outbox
+   * changes.
+   *
+   * @returns The count.
+   */
   get version(): number {
     return this.gen;
   }
-  // A type's version: changes only when something of that type may have.
+  /**
+   * Get the version of a type.
+   *
+   * The version changes only if something of that type possibly changed.
+   *
+   * @param type - The type.
+   * @returns The version.
+   */
   typeVersion(type: string): string {
     return `${this.all}.${this.gens.get(type) ?? 0}`;
   }
+  /**
+   * Increase the counts after a write to an entity of a type.
+   *
+   * @param type - The type of the entity.
+   */
   private bump(type: string): void {
     this.gen++;
     this.gens.set(type, (this.gens.get(type) ?? 0) + 1);
   }
+  /**
+   * Increase the counts for all the types, after a rollback or a change of the
+   * outbox.
+   */
   private bumpAll(): void {
     this.gen++;
     this.all++;
@@ -988,7 +1301,16 @@ export class Workspace {
     }
   >();
 
-  // Who last set a field, and when: its change's own time, as the author's device gave it.
+  /**
+   * Find who last set a field, and when.
+   *
+   * The time is the time of the change, as the device of the author gave it.
+   *
+   * @param type - The type of the entity.
+   * @param id - The ID of the entity.
+   * @param field - The name of the field.
+   * @returns The author and the time, or null if no change set the field.
+   */
   fieldChange(
     type: string,
     id: Bytes,
@@ -1003,14 +1325,21 @@ export class Workspace {
       : null;
   }
 
-  // Every entity of a type that isn't deleted, oldest first.
+  /**
+   * Get all the entities of a type that are not deleted, the oldest first.
+   *
+   * @param type - The type.
+   * @returns A copy of the list.
+   */
   entities(type: string): Array<{
     id: Bytes;
     fields: wire.Fields;
     conflict: boolean;
     pending?: boolean;
   }> {
-    const key = this.raw ? `raw ${type}` : type; // while applying, the log alone: unsent changes left out
+    // While the code applies the log, it uses only the log, without the unsent
+    // changes.
+    const key = this.raw ? `raw ${type}` : type;
     const k = this.kept.get(key);
     if (k?.gen === this.typeVersion(type)) return [...k.list];
     const list = this.readEntities(type);
@@ -1018,6 +1347,13 @@ export class Workspace {
     return [...list];
   }
 
+  /**
+   * Read all the entities of a type that are not deleted, the oldest first,
+   * with the unsent changes on them.
+   *
+   * @param type - The type.
+   * @returns The entities.
+   */
   private readEntities(type: string): Array<{
     id: Bytes;
     fields: wire.Fields;
@@ -1072,19 +1408,27 @@ export class Workspace {
           [type, p.entity_id]
         )
       )
-        continue; // deleted already
+        continue; // already deleted
       const e = unsentOnto(all.get(k) ?? null, p);
       if (e) all.set(k, {...e, id: p.entity_id});
     }
     return [...all.values()].filter(e => !e.deleted);
   }
 
-  // Live entries of every entry type, oldest first.
-  // The workspace's own record's fields (review C.1.7).
+  /**
+   * Get the fields of the record of the workspace itself (review C.1.7).
+   *
+   * @returns The fields, or undefined if there is no record.
+   */
   record(): wire.Fields | undefined {
     return this.entity('workspace', this.id)?.fields;
   }
 
+  /**
+   * Get the live entries of each entry type, the oldest first.
+   *
+   * @returns The entries, each with its type.
+   */
   liveEntries(): Array<{
     type: string;
     id: Bytes;
@@ -1096,11 +1440,17 @@ export class Workspace {
     );
   }
 
-  // Members' accounts by ID, with whose they are: rebuilt only when a profile changes (review C.4.5).
+  // The accounts of the members by ID, with the owner of each. The code makes
+  // the index again only when a profile changes (review C.4.5).
   private memberIndex: {
     v: string;
     map: Map<string, {owner: Bytes; fields: wire.Fields}>;
   } | null = null;
+  /**
+   * Get the accounts of the members by ID, with the owner of each.
+   *
+   * @returns The accounts, by the hex ID of each account.
+   */
   private memberAccounts(): Map<string, {owner: Bytes; fields: wire.Fields}> {
     const v = `${this.raw}|${this.typeVersion('profile')}`;
     if (this.memberIndex?.v !== v) {
@@ -1114,16 +1464,38 @@ export class Workspace {
     return this.memberIndex.map;
   }
 
-  // ponytail: every question reads all live entries; a running total per account if workspaces grow large.
-  // author: who wrote the change being checked (version 16's debts), when known.
+  /**
+   * Make the context that the content rules use to check a change.
+   *
+   * ponytail: each question reads all the live entries. If workspaces become
+   * large, keep a running total for each account.
+   *
+   * @param author - The author of the change that the code checks (for the
+   * debts of version 16), if the code knows it.
+   * @returns The context.
+   */
   context(author: Bytes | null = null): Context {
-    let live: ReturnType<Workspace['liveEntries']> | null = null; // once per context: each change gets a new one
-    let named: Bytes[] | null = null; // the budget heads live spends, refunds and moves name
+    // The code reads the live entries one time for each context. Each change
+    // gets a new context.
+    let live: ReturnType<Workspace['liveEntries']> | null = null;
+    // the budget heads that live spends, refunds and moves name
+    let named: Bytes[] | null = null;
+    /**
+     * Get the budget heads that live spends, refunds and moves name.
+     *
+     * @returns The IDs of the budget heads.
+     */
     const used = () =>
       (named ??= [
         ...(live ??= this.liveEntries()),
         ...this.entities('move').map(e => ({type: 'move', ...e})),
       ].flatMap(e => headEffects(e.type, e.fields).map(([h]) => h)));
+    /**
+     * Get the effects of the live entries on an account.
+     *
+     * @param a - The ID of the account.
+     * @returns For each effect, the amount and the date of the entry.
+     */
     const on = (a: Bytes) =>
       (live ??= this.liveEntries()).flatMap(e =>
         effects(e.type, e.fields)
@@ -1219,8 +1591,15 @@ export class Workspace {
     };
   }
 
-  // What each account holds for each long-term head: foldHoldings (content.ts), over the live entries it reads, each with
-  // the seq that made it (unsent: last).
+  /**
+   * Calculate what each account holds for each long-term head.
+   *
+   * The function uses `foldHoldings` (content.ts) on the live entries that it
+   * reads. Each entry has the seq that made it. An unsent entry is the last.
+   *
+   * @param rulesVersion - The version of the content rules to use.
+   * @returns The holdings.
+   */
   holdings(rulesVersion = RULES_VERSION): Holdings {
     const seqs = new Map(
       this.db
@@ -1247,7 +1626,14 @@ export class Workspace {
     );
   }
 
-  // Changes the server stored but that broke rules 1-3: it misbehaved (protocol.md, Detecting tampering).
+  /**
+   * Get the changes that the server stored but that broke rules 1 to 3.
+   *
+   * These changes show that the server did not obey the protocol (protocol.md,
+   * "Detecting tampering").
+   *
+   * @returns The seq, the verdict and the author of each change.
+   */
   serverProblems(): Array<{
     seq: number;
     verdict: string;
@@ -1264,12 +1650,30 @@ export class Workspace {
       }));
   }
 
+  /**
+   * Get the last device seq of a device in this log.
+   *
+   * @param deviceId - The ID of the device.
+   * @returns The last device seq, or 0 if there is none.
+   */
   lastDeviceSeq(deviceId: Bytes): number {
     return this.deviceSeqs.get(wire.hex(deviceId)) ?? 0;
   }
 
-  // --- writing --------------------------------------------------------------------------------------------
+  // --- write -----------------------------------------------------------------
 
+  /**
+   * Make and sign a control entry for this workspace.
+   *
+   * If the log already lists the next identity key of this user (D7), that key
+   * signs. If not, the identity key signs.
+   *
+   * @param me - The user and this device.
+   * @param type - The type of the control entry.
+   * @param fields - The other fields of the body.
+   * @returns The control entry.
+   * @throws WireError if a field has a type that the format cannot hold.
+   */
   control(
     me: Me,
     type: string,
@@ -1292,14 +1696,25 @@ export class Workspace {
     return signControl(body, signer);
   }
 
-  // deviceSeq null: queued on the server to be released later, which has none (protocol.md).
+  /**
+   * Make, encrypt and sign the entry for an unsent change.
+   *
+   * @param me - The user and this device.
+   * @param p - The unsent change.
+   * @param deviceSeq - The device seq, or null for a change that the server
+   * queues to release later. That change has no device seq (protocol.md).
+   * @returns The entry.
+   * @throws Unverifiable if there is no key for the epoch of the change.
+   */
   change(me: Me, p: Pending, deviceSeq: number | null): Entry {
     const key = this.key(p.epoch, me);
     if (!key) throw new Unverifiable(`no key for epoch ${p.epoch}`);
     const envelope = wire.encode({
       v: 1,
       rules: RULES_VERSION,
-      change_id: p.change_id, // kept across retries: if a send's answer was lost, the log already has it
+      // The same for each retry. If the device lost the response to a send, the
+      // log already has the change.
+      change_id: p.change_id,
       workspace_id: this.id,
       entity_type: p.entity_type,
       entity_id: p.entity_id,
@@ -1328,7 +1743,7 @@ export class Workspace {
   }
 }
 
-// An entity's state, as an unsent change reads and leaves it.
+// The state of an entity, as an unsent change reads it and leaves it.
 type Onto = {
   fields: wire.Fields;
   deleted: boolean;
@@ -1336,9 +1751,17 @@ type Onto = {
   pending?: boolean;
 };
 
-// An entity as an unsent change would leave it.
+/**
+ * Apply an unsent change to an entity.
+ *
+ * @param e - The entity, or null if it does not exist.
+ * @param p - The unsent change.
+ * @returns The entity as the change leaves it, or null if the entity does not
+ * exist and the change is not a `create`.
+ */
 function unsentOnto(e: Onto | null, p: Pending): Onto | null {
-  const sent = wire.decodeStored(p.payload); // this device's own bytes (review C.4.12)
+  // bytes that this device wrote (review C.4.12)
+  const sent = wire.decodeStored(p.payload);
   if (p.action === 'create')
     return e ?? {fields: sent, deleted: false, conflict: false, pending: true};
   if (!e) return null;
