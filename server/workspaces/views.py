@@ -1,5 +1,9 @@
-"""Workspace logs: create a household, append entries, read them back with your
-wrapped keys."""
+"""Give the API of the workspace logs.
+
+A user can make a household, add entries, and read the entries with the
+wrapped keys of that user. This file also holds the views for the members, the
+queue, the invites, the snapshots and the stream of live changes.
+"""
 
 import uuid
 from datetime import timedelta
@@ -32,10 +36,19 @@ from .models import (
     WrappedKey,
 )
 
+# The maximum number of entries in one page of the log.
 PAGE = 500
 
 
 def _membership(request, workspace_id) -> Membership:
+    """Find the active ``Membership`` of the signed-in user in a workspace.
+
+    :param request: The request.
+    :param workspace_id: The ID of the workspace.
+    :returns: The ``Membership``, with its workspace.
+    :raises ApiError: If the workspace is not there, or if the user is not an
+        active member.
+    """
     m = (
         Membership.objects.filter(
             workspace_id=workspace_id, user=request.user, active=True
@@ -49,9 +62,18 @@ def _membership(request, workspace_id) -> Membership:
 
 
 def _only_own(request, entries):
-    """Entries are signed, but each request may only carry the signed-in user's
-    own entries, from this device: a key certified from a stolen phone would
-    otherwise outlive reporting it lost (protocol.md, D7)."""
+    """Make sure that the entries are from the signed-in user and this device.
+
+    The entries are signed. But a request can send only the entries of the
+    signed-in user, from this device. If not, a stolen phone can sign a
+    certificate for a new device key. That key can then continue to work
+    after the user revokes the missing phone (protocol.md, D7).
+
+    :param request: The request.
+    :param entries: The entries of the request.
+    :raises ApiError: If an entry is bad, is not from the user, or is not from
+        this device. Also if a ``device`` entry is not for this device.
+    """
     me = request.user.id.bytes
     device = current_device(request)
     for i, e in enumerate(entries):
@@ -81,13 +103,23 @@ def _only_own(request, entries):
 
 
 def _entry_json(kind, signature, body, nonce=None, ciphertext=None) -> dict:
-    """An entry as devices read it: bytes in base64url, and a change's body
-    named envelope."""
+    """Make the JSON of an entry, as devices read it.
+
+    The bytes are in base64url. The body of a change has the name
+    ``envelope``.
+
+    :param kind: The type of entry, ``control`` or ``change``.
+    :param signature: The signature.
+    :param body: The body of a control entry, or the envelope of a change.
+    :param nonce: The nonce of a change.
+    :param ciphertext: The ciphertext of a change.
+    :returns: The entry, as a JSON object.
+    """
     e = {"kind": kind, "signature": wire.b64e(bytes(signature))}
     if kind == LogEntry.CONTROL:
         e["body"] = wire.b64e(bytes(body))
     else:
-        # Changes always have both a nonce and a ciphertext.
+        # A change always has a nonce and a ciphertext.
         e.update(
             envelope=wire.b64e(bytes(body)),
             nonce=wire.b64e(bytes(nonce)),  # ty: ignore[invalid-argument-type]
@@ -97,6 +129,12 @@ def _entry_json(kind, signature, body, nonce=None, ciphertext=None) -> dict:
 
 
 def _wrapped(data):
+    """Read the wrapped keys of a request.
+
+    :param data: The JSON body of the request.
+    :returns: The keys, as (epoch, user ID, sealed key) tuples. An empty list
+        if the request has no keys.
+    """
     return [
         (
             field(w, "epoch", int),
@@ -109,6 +147,13 @@ def _wrapped(data):
 
 @api(methods=("POST",))
 def create_household(request):
+    """Make a household workspace from its first entries.
+
+    :param request: The request. Its JSON body has the ID of the workspace, the
+        entries and the wrapped keys.
+    :returns: The ID of the workspace and the ``seq`` of each entry.
+    :raises ApiError: If the server rejects an entry.
+    """
     d = request.data
     ws_id = field(d, "id", uuid.UUID)
     entries = [wslog.incoming(e) for e in field(d, "entries", list)]
@@ -121,8 +166,8 @@ def create_household(request):
             create="household",
             requester=request.user.id,
             device=request.session.get("device_id"),
-            # a new workspace only its sender owns: nothing in it to protect
-            # yet
+            # Only the user who sends it is a member of the new workspace.
+            # The workspace has no data to keep safe at this time.
             reauthed=True,
         )
     except wslog.Rejected as e:
@@ -132,6 +177,16 @@ def create_household(request):
 
 @api(methods=("GET", "POST"))
 def workspace_log(request, workspace_id):
+    """Add entries to the log (POST), or read a page of the log (GET).
+
+    GET reads the entries after ``after``, and the wrapped keys of the user.
+
+    :param request: The request.
+    :param workspace_id: The ID of the workspace.
+    :returns: For POST, the ``seq`` of each entry. For GET, a page of entries,
+        ``more`` if the log has more entries, and the keys of the user.
+    :raises ApiError: If a field is bad, or if the server rejects an entry.
+    """
     _membership(request, workspace_id)
     if request.method == "POST":
         entries = [wslog.incoming(e) for e in field(request.data, "entries", list)]
@@ -148,7 +203,7 @@ def workspace_log(request, workspace_id):
                 reauthed=recently_reauthed(request),
             )
         except wslog.ReauthRequired:
-            require_recent_reauth(request)  # raises reauth_required
+            require_recent_reauth(request)  # This raises ``reauth_required``.
             raise
         except wslog.Rejected as e:
             raise e.api_error() from e
@@ -160,16 +215,16 @@ def workspace_log(request, workspace_id):
     kind = request.GET.get("kind")
     if kind not in (None, LogEntry.CONTROL):
         raise ApiError(400, "bad_field", "kind must be control", field="kind")
-    # kind=control: the control entries alone, for checking a snapshot before
-    # using it (step 7, 5a).
+    # ``kind=control`` gives only the control entries. A device uses them to
+    # check a snapshot before it uses the snapshot (step 7, 5a).
     found = LogEntry.objects.filter(
         workspace_id=workspace_id, seq__gt=after, **({"kind": kind} if kind else {})
     )
     rows = list(found.order_by("seq")[: PAGE + 1])
     more = len(rows) > PAGE
     rows = rows[:PAGE]
-    # The caller's keys, read after the entries: a rotation in this page stored
-    # its keys with it, so they're all here.
+    # Read the keys of the user after the entries. A rotation in this page
+    # keeps its keys with it. Thus, all the keys for this page are here.
     keys = WrappedKey.objects.filter(
         workspace_id=workspace_id, user=request.user
     ).order_by("epoch")
@@ -191,9 +246,16 @@ def workspace_log(request, workspace_id):
 
 @api()
 def members(request, workspace_id):
-    """Usernames of the current members. Devices show them only as a labelled
-    fallback: members' own display names are signed content (protocol.md, Roles
-    and scopes), and the server could relabel these."""
+    """Give the usernames of the active members.
+
+    Devices show these names only as an alternative, with a label. The display
+    names of the members are signed data (protocol.md, "Roles and scopes").
+    But the server can change these usernames.
+
+    :param request: The request.
+    :param workspace_id: The ID of the workspace.
+    :returns: The user ID and the username of each active member.
+    """
     _membership(request, workspace_id)
     rows = (
         Membership.objects.filter(workspace_id=workspace_id, active=True)
@@ -211,19 +273,31 @@ def members(request, workspace_id):
 #     ------------------------------------------------------------
 
 
-# devices queue 60 days ahead (protocol.md); this is only a sanity cap
+# Devices put changes in the queue for the next 60 days (protocol.md). This
+# limit only stops values that are clearly incorrect.
 MAX_QUEUE_AHEAD = timedelta(days=366)
 
 
-MAX_QUEUED = 1000  # per member and workspace (review A.10)
+MAX_QUEUED = 1000  # For each member in each workspace (review A.10).
 
 
 @api(methods=("POST",))
 def queue(request, workspace_id):
-    """Queue occurrences of a recurring rule. Each is a fully signed change
-    with no device_seq (protocol.md)."""
+    """Put changes of a recurring rule in the queue.
+
+    Each change is fully signed and has no ``device_seq`` (protocol.md).
+
+    :param request: The request. Its JSON body has the items, each with an
+        entry and a ``release_at`` time.
+    :param workspace_id: The ID of the workspace.
+    :returns: The number of changes that the request put in the queue.
+    :raises ApiError: If the server rejects an entry, or if a ``release_at``
+        time is not in the next 366 days. Also if the member has too many
+        changes in the queue, or if the queue has one of the changes.
+    """
     workspace = _membership(request, workspace_id).workspace
-    state = wslog.current_state(workspace)  # once for the batch, not per item
+    # One time for the batch, not for each item.
+    state = wslog.current_state(workspace)
     items = field(request.data, "items", list)
     rows = []
     for i, item in enumerate(items):
@@ -262,8 +336,9 @@ def queue(request, workspace_id):
         )
     try:
         with transaction.atomic():
-            # At most MAX_QUEUED waiting per member here, so one member can't
-            # crowd out everyone's releases (review A.10).
+            # Each member can have a maximum of ``MAX_QUEUED`` changes in the
+            # queue of this workspace. Thus, one member cannot stop the
+            # releases of all the other members (review A.10).
             waiting = QueuedChange.objects.filter(
                 workspace_id=workspace_id, author=request.user.id
             ).count()
@@ -283,8 +358,15 @@ def queue(request, workspace_id):
 
 @api(methods=("POST",))
 def withdraw_queued(request, workspace_id):
-    """Withdraw queued occurrences, e.g. after editing a rule. Authors withdraw
-    their own; earners any (rotation, D5)."""
+    """Remove changes from the queue, for example after a user changes a rule.
+
+    An author can remove the changes that the author wrote. An earner can
+    remove all the changes (rotation, D5).
+
+    :param request: The request. Its JSON body has the IDs of the changes.
+    :param workspace_id: The ID of the workspace.
+    :returns: The number of changes that the server removed.
+    """
     m = _membership(request, workspace_id)
     ids = [
         field({"id": x}, "id", uuid.UUID)
@@ -294,7 +376,8 @@ def withdraw_queued(request, workspace_id):
     if m.role != "earner":
         qs = qs.filter(author=request.user.id)
     with transaction.atomic():
-        # whoever may withdraw it withdraws its alerts (review A.24)
+        # The user who can remove a change also removes its notifications
+        # (review A.24).
         drop_alerts(qs.values_list("change_id", flat=True))
         n, _ = qs.delete()
     return {"withdrawn": n}
@@ -302,10 +385,19 @@ def withdraw_queued(request, workspace_id):
 
 @api()
 def queued_list(request, workspace_id):
-    """What's queued, so a device can check and top up the next 60 days."""
+    """List the changes in the queue.
+
+    A device uses the list to check the queue. Then it adds the changes that
+    are missing for the next 60 days.
+
+    :param request: The request.
+    :param workspace_id: The ID of the workspace.
+    :returns: The items in the queue, in the sequence of their release times.
+    """
     _membership(request, workspace_id)
-    # What a device checks, from each envelope: no ciphertext or signature,
-    # which it never reads here (review C.4.1).
+    # Read only the fields that a device checks, from each envelope. Do not
+    # read the ciphertext or the signature, because the device does not read
+    # them here (review C.4.1).
     rows = (
         QueuedChange.objects.filter(workspace_id=workspace_id)
         .order_by("release_at")
@@ -327,13 +419,21 @@ def queued_list(request, workspace_id):
     return {"items": items}
 
 
-# --- invites and join requests (protocol.md, Inviting someone; D9)
+# --- invites and join requests (protocol.md, "Inviting someone", D9)
 #     ----------------------------------------
 
+# The time that a join request can wait after the end of its invite.
 JOIN_GRACE = timedelta(days=7)
 
 
 def _open_invite(workspace_id, invite_id):
+    """Find a workspace and one of its invites.
+
+    :param workspace_id: The ID of the workspace.
+    :param invite_id: The ID of the invite.
+    :returns: The workspace and the invite.
+    :raises ApiError: If the workspace or the invite is not there.
+    """
     workspace = Workspace.objects.filter(id=workspace_id).first()
     if not workspace:
         raise ApiError(404, "not_found", "This invite link isn't valid.")
@@ -345,8 +445,17 @@ def _open_invite(workspace_id, invite_id):
 
 @api()
 def invite_chain(request, workspace_id, invite_id):
-    """The workspace's control entries, for an invitee to check against the
-    hash in their link before joining."""
+    """Give the control entries of a workspace to a person with an invite.
+
+    The person checks them against the hash in the invite link, before they
+    become a member.
+
+    :param request: The request.
+    :param workspace_id: The ID of the workspace.
+    :param invite_id: The ID of the invite.
+    :returns: The control entries, in sequence.
+    :raises ApiError: If the invite was used or canceled.
+    """
     workspace, invite = _open_invite(workspace_id, invite_id)
     if invite.used:
         raise ApiError(
@@ -362,8 +471,21 @@ def invite_chain(request, workspace_id, invite_id):
 
 @api(methods=("GET", "POST"))
 def join_request(request, workspace_id, invite_id):
-    """POST: ask to join (the invitee). GET: is my request still waiting, or
-    was I let in?"""
+    """Send a join request (POST), or get its status (GET).
+
+    With POST, the person with the invite sends a request to become a
+    member. With GET, the person finds if the request waits, or if an earner
+    let them in.
+
+    :param request: The request.
+    :param workspace_id: The ID of the workspace.
+    :param invite_id: The ID of the invite.
+    :returns: The status of the request. For GET, also the end of the time
+        when an earner can let the person in.
+    :raises ApiError: For GET, if there is no request. For POST, if the invite
+        is expired, used or canceled, or if the user is a member. Also if the
+        proof is bad, or if the invite has a request.
+    """
     if request.method == "GET":
         jr = JoinRequest.objects.filter(
             workspace_id=workspace_id, invite_id=invite_id, user=request.user
@@ -397,8 +519,8 @@ def join_request(request, workspace_id, invite_id):
         bytes(user.exchange_pk),
     )
     if not wire.verify(invite.invite_pk, signed, proof):
-        # Only the link's holder can sign, so nobody else can take the invite's
-        # one request.
+        # Only a person with the link can sign. Thus, no other person can use
+        # the one request of the invite.
         raise ApiError(
             403,
             "bad_proof",
@@ -420,15 +542,25 @@ def join_request(request, workspace_id, invite_id):
     earners = Membership.objects.filter(
         workspace=workspace, active=True, role="earner"
     ).values_list("user_id", flat=True)
-    # tell the earners, without naming anyone (protocol.md, D9)
+    # Tell the earners, but do not give the name of the person (protocol.md,
+    # D9).
     alerts.after_commit("join-waiting", earners)
     return {"status": JoinRequest.WAITING}
 
 
 @api()
 def join_requests_waiting(request, workspace_id):
-    """For earners' devices: requests to admit, with the keys and the proof
-    they'll check against the invite."""
+    """List the join requests that wait, for the devices of earners.
+
+    Each request has the keys of the user and the proof. The device checks
+    the proof against the invite.
+
+    :param request: The request.
+    :param workspace_id: The ID of the workspace.
+    :returns: The requests that wait and are not expired, in the sequence
+        that they came.
+    :raises ApiError: If the user is not an earner.
+    """
     m = _membership(request, workspace_id)
     if m.role != "earner":
         raise ApiError(403, "earners_only", "Only earners can let people in.")
@@ -458,18 +590,36 @@ def join_requests_waiting(request, workspace_id):
 
 # --- snapshots ---------------------------------------------------------------
 
+# The number of snapshots that the server keeps for each workspace.
 KEEP_SNAPSHOTS = 3
+# The maximum number of bytes in one snapshot file.
 MAX_SNAPSHOT_BYTES = 200 * 1024 * 1024
 
 
 def _snapshot_path(workspace_id, seq):
+    """Find the path of a snapshot file.
+
+    :param workspace_id: The ID of the workspace.
+    :param seq: The ``seq`` of the snapshot.
+    :returns: The path in the data folder.
+    """
     return settings.DATA_DIR / "snapshots" / str(workspace_id) / f"{seq}.bin"
 
 
 @api(methods=("GET", "POST"), json_body=False)
 def snapshots(request, workspace_id):
-    """POST the encrypted file as the raw body, metadata in headers. GET
-    returns the latest snapshot's metadata."""
+    """Keep a snapshot (POST), or give the metadata of the last snapshot (GET).
+
+    With POST, the body has only the encrypted file, and the headers have the
+    metadata.
+
+    :param request: The request.
+    :param workspace_id: The ID of the workspace.
+    :returns: For GET, the metadata of the last snapshot, or None. For POST,
+        the ``seq`` of the snapshot.
+    :raises ApiError: If a header is missing or bad, or if the device or the
+        user cannot send snapshots. Also if the file is not correct.
+    """
     m = _membership(request, workspace_id)
     if request.method == "GET":
         s = Snapshot.objects.filter(workspace_id=workspace_id).order_by("-seq").first()
@@ -502,7 +652,7 @@ def snapshots(request, workspace_id):
         raise ApiError(
             403, "unknown_device", "Snapshots come from one of your current devices."
         )
-    # review A.14: every role records exports since version 25
+    # review A.14: since version 25, all roles record exports.
     if not state.writes(request.user.id.bytes):
         raise ApiError(
             403,
@@ -511,8 +661,8 @@ def snapshots(request, workspace_id):
         )
     if not 0 < seq <= workspace.last_seq or epoch != state.epoch:
         raise ApiError(400, "bad_snapshot", "seq must be in the log and epoch current")
-    # Stream to disk while hashing; the body can be far bigger than Django's
-    # in-memory limit.
+    # Write the body to the disk in parts, and calculate the hash at the same
+    # time. The body can be much more than the memory limit of Django.
     path = _snapshot_path(workspace.id, seq)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp, hasher, size = (
@@ -560,6 +710,15 @@ def snapshots(request, workspace_id):
 
 
 def snapshot_file(request, workspace_id, seq):
+    """Send a snapshot file to a member of its workspace.
+
+    :param request: The request.
+    :param workspace_id: The ID of the workspace.
+    :param seq: The ``seq`` of the snapshot.
+    :returns: The file, as a stream.
+    :raises Http404: If the user is not signed in or is not a member. Also if
+        the snapshot is not there.
+    """
     if not request.user.is_authenticated:
         raise Http404
     if not Membership.objects.filter(
@@ -574,8 +733,12 @@ def snapshot_file(request, workspace_id, seq):
         raise Http404
 
     async def chunks():
-        # An async iterator: under ASGI, Django reads a sync one
-        # (FileResponse's) wholly into memory first.
+        """Read the file in parts.
+
+        :yields: The parts of the file, of 64 KiB each.
+        """
+        # Use an async iterator. With ASGI, Django first reads all of a sync
+        # iterator (as in ``FileResponse``) into memory.
         with path.open("rb") as f:
             while chunk := await sync_to_async(f.read)(64 * 1024):
                 yield chunk
@@ -589,6 +752,11 @@ def snapshot_file(request, workspace_id, seq):
 
 
 async def stream(request):
+    """Send a stream of events about new entries to a signed-in user.
+
+    :param request: The request.
+    :returns: The stream, or an error if the user is not signed in.
+    """
     user = await request.auser()
     if not user.is_authenticated:
         return error_response(ApiError(401, "not_signed_in"))
@@ -599,9 +767,16 @@ async def stream(request):
 
     @sync_to_async
     def still_allowed():
-        # The middleware checks every request, and a stream is one long
-        # request: so it's checked again as it runs. The session is read
-        # afresh: signed out, expired, or ended by a password change elsewhere.
+        """Find if the stream can continue.
+
+        :returns: True if the same user is signed in, and the device is not
+            revoked.
+        """
+        # The middleware checks each request, and a stream is one long
+        # request. Thus, the server checks the stream again while it runs. The
+        # server reads the session again. The user can sign out, the session
+        # time can end, or a password change on a different device can stop
+        # it.
         fresh = HttpRequest()
         fresh.session = type(request.session)(session_key)
         now = get_user(fresh)
@@ -615,5 +790,5 @@ async def stream(request):
         live.stream(user.id, still_allowed), content_type="text/event-stream"
     )
     response["Cache-Control"] = "no-cache"
-    response["X-Accel-Buffering"] = "no"  # tell proxies not to buffer the stream
+    response["X-Accel-Buffering"] = "no"  # Tell proxies not to buffer the stream.
     return response

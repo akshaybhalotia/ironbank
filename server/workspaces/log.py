@@ -1,5 +1,8 @@
-"""Appending to a workspace's log: check each entry against the log so far,
-then give it the next seq."""
+"""Add entries to the end of the log of a workspace.
+
+The server checks each entry against the log before it. Then it gives the
+entry the next ``seq``.
+"""
 
 import uuid
 from dataclasses import dataclass
@@ -28,14 +31,20 @@ from .models import (
 
 @dataclass
 class Incoming:
+    """Hold one entry as a device sends it, before the checks."""
+
     kind: str  # "control" | "change"
-    body: bytes  # control body or change envelope
+    body: bytes  # The body of a control entry, or the envelope of a change.
     signature: bytes
     nonce: bytes | None = None
     ciphertext: bytes | None = None
-    queued: bool = False  # a recurring occurrence released by the server: no device_seq
+    # True for a change of a recurring rule that the server releases. This
+    # type of change has no ``device_seq``.
+    queued: bool = False
 
 
+# The notification that the member who added an entry gets for each
+# ``action``.
 ACTION_ALERTS = {
     "update": "entry-changed",
     "delete": "entry-deleted",
@@ -44,11 +53,23 @@ ACTION_ALERTS = {
 
 
 def _entry_owner_alert(firsts, state, row, env):
-    """Someone changed, deleted or restored another member's entry: whoever
-    added it is told, without saying which. Returns (kind, owner) or None;
-    append sends each once a batch, so undoing an import is one alert, not one
-    per entry. `firsts`: each entity's first stored (author, body), read once
-    for the batch."""
+    """Find the notification for the member who added an entry.
+
+    A member can do an ``update``, ``delete`` or ``restore`` on the entry of a
+    different member. Then the member who added the entry gets a
+    notification. The notification does not tell which entry. ``append``
+    sends each notification one time for each batch. Thus, when a member
+    removes the entries of an import, the owner gets one notification, not
+    one for each entry.
+
+    :param firsts: The first entry of each entity in the log, as (author,
+        body). The server reads these entries one time for the batch.
+    :param state: The state of the workspace at this entry.
+    :param row: The new log entry.
+    :param env: The parsed envelope of the change.
+    :returns: (type, owner), with the type of notification and the user ID of
+        the owner. None if no member gets a notification.
+    """
     if (
         env.get("entity_type") not in projection.ALERTED_ENTRY_TYPES
         or env.get("action") not in ACTION_ALERTS
@@ -60,7 +81,9 @@ def _entry_owner_alert(firsts, state, row, env):
     owner, body = first
     made = wire.decode(bytes(body))
     if (made.get("entity_type"), made.get("action")) != (env["entity_type"], "create"):
-        return None  # another entity's id, such as a member's profile: nobody's entry
+        # The ID is of a different entity, for example the ``profile`` of
+        # a member. This entity is not an entry of a member.
+        return None
     member = state.members.get(owner.bytes)
     if owner != row.author and member and member.active:
         return (ACTION_ALERTS[env["action"]], owner)
@@ -68,7 +91,13 @@ def _entry_owner_alert(firsts, state, row, env):
 
 
 def incoming(data) -> Incoming:
-    """An entry as a device sends it (JSON, bytes in base64url)."""
+    """Read an entry as a device sends it (JSON, with the bytes in base64url).
+
+    :param data: The JSON object of the entry.
+    :returns: The entry.
+    :raises ApiError: If ``kind`` is not ``control`` or ``change``, or if a
+        field is missing or bad.
+    """
     kind = field(data, "kind")
     if kind == "control":
         return Incoming(
@@ -85,8 +114,10 @@ def incoming(data) -> Incoming:
     raise ApiError(400, "bad_field", "kind must be control or change", field="kind")
 
 
-# protocol.md, D6: inviting, removing a member, leaving, changing a role,
-# rotating keys and revoking a device need a recent password or passkey check.
+# protocol.md, D6: these control entries must have a check of the password or
+# the passkey a short time before. They include the entries that invite a
+# person, remove a member, ``leave``, change a role, rotate the keys and revoke
+# a device.
 SENSITIVE_CONTROL = {
     "invite",
     "remove",
@@ -100,25 +131,47 @@ SENSITIVE_CONTROL = {
 
 
 class ReauthRequired(Exception):
-    """A D6 entry from someone without a recent password or passkey check."""
+    """Show that a D6 entry came from a user with no check a short time before.
+
+    The check is of the password or the passkey.
+    """
 
 
 class Rejected(Exception):
+    """An entry that the server rejects, with its position and the cause."""
+
     def __init__(self, index: int, reason: str, code: str):
+        """Make the exception for one rejected entry.
+
+        :param index: The position of the entry in the batch, from 0.
+        :param reason: The cause, as text for persons.
+        :param code: The error code, which devices compare.
+        """
         super().__init__(reason)
         self.index, self.reason, self.code = index, reason, code
 
     def api_error(self) -> ApiError:
-        """Every endpoint answers a refused entry the same way, so devices can
-        tell refusals apart by `reason`."""
+        """Make the API error for the rejected entry.
+
+        All endpoints give the same error for a rejected entry. Thus, devices
+        can find the cause from the ``reason`` field.
+
+        :returns: The error, with the HTTP status 409.
+        """
         return ApiError(
             409, "entry_rejected", self.reason, index=self.index, reason=self.code
         )
 
 
 def current_state(workspace: Workspace) -> projection.State:
-    # ponytail: replays every control entry on each append; control entries are
-    # few. Cache per workspace if they grow.
+    """Calculate the state of a workspace from its control entries.
+
+    :param workspace: The workspace.
+    :returns: The state after the last control entry.
+    """
+    # ponytail: each time that ``append`` runs, it applies all the control
+    # entries again. This is satisfactory because there are not many control
+    # entries. If their number increases, keep a cache for each workspace.
     rows = (
         LogEntry.objects.filter(workspace=workspace, kind=LogEntry.CONTROL)
         .order_by("seq")
@@ -128,6 +181,13 @@ def current_state(workspace: Workspace) -> projection.State:
 
 
 def _last_device_seq(workspace: Workspace, device_id: bytes) -> int:
+    """Find the last ``device_seq`` of a device in the log.
+
+    :param workspace: The workspace.
+    :param device_id: The ID of the device, as bytes.
+    :returns: The last ``device_seq``, or 0 if the log has no change from the
+        device.
+    """
     row = (
         LogEntry.objects.filter(
             workspace=workspace,
@@ -144,6 +204,17 @@ def _last_device_seq(workspace: Workspace, device_id: bytes) -> int:
 def _sync_memberships(
     workspace: Workspace, state: projection.State, bodies: list[dict]
 ):
+    """Make the ``Membership`` rows agree with the state.
+
+    A ``leave`` or ``remove`` entry in ``bodies`` can make a member not
+    active.
+    For that member, keep the time and the type of the entry. For an active
+    member, clear these two fields.
+
+    :param workspace: The workspace.
+    :param state: The state after the entries.
+    :param bodies: The parsed bodies of the new control entries.
+    """
     gone = {
         b["member"] if b["type"] == "remove" else b["signer"]: b["type"]
         for b in bodies
@@ -170,11 +241,20 @@ def _side_effects(
     bodies: list[dict],
     device: str | None,
 ):
-    """Server bookkeeping that follows from control entries (their decoded
-    bodies), and the alerts the server can send about them. `before` and
-    `state` are before and after the entries; `device` sent them."""
-    # Invites the entries cancelled (projection.py decides which), so nobody
-    # waiting on them can be let in any more.
+    """Do the server tasks that come from new control entries.
+
+    Also send the notifications that the server can send about these entries.
+
+    :param workspace: The workspace.
+    :param before: The state before the entries.
+    :param state: The state after the entries.
+    :param bodies: The parsed bodies of the control entries.
+    :param device: The ID of the device that sent the entries. This device
+        gets no notification.
+    """
+    # Find the invites that the entries canceled (projection.py selects
+    # them). The server voids their join requests. Thus, an earner cannot let
+    # in a person who waits on one of these invites.
     joined = {b["invite_id"] for b in bodies if b["type"] == "join"}
     cancelled = [
         i
@@ -206,15 +286,17 @@ def _side_effects(
                 uuid.UUID(bytes=body["device_id"]),
                 uuid.UUID(bytes=body["signer"]),
             )
-            # protocol.md: a revoked device's queued recurring entries are
-            # dropped; another earner's device re-queues them.
+            # protocol.md: the server removes the recurring entries in the
+            # queue that a revoked device wrote. The device of a different
+            # earner puts them in the queue again.
             gone = QueuedChange.objects.filter(
                 workspace=workspace, device_id=device_id, author=signer
             )
             drop_alerts(gone.values_list("change_id", flat=True))
             gone.delete()
-            # Signed out, as if by POST devices/<id>/revoke, which may not have
-            # got through. One alert, whichever is first.
+            # Sign out the device, as ``POST devices/<id>/revoke`` does. That
+            # request possibly did not get to the server. The user gets one
+            # notification, from the first of the two.
             if Device.objects.filter(
                 id=device_id, user_id=signer, revoked_at__isnull=True
             ).update(revoked_at=timezone.now()):
@@ -226,7 +308,10 @@ def _side_effects(
 
 
 def _void(requests):
-    """Void waiting join requests, telling whoever asked."""
+    """Void join requests that wait, and tell the users who sent them.
+
+    :param requests: The query set of the join requests.
+    """
     alerts.after_commit("invite-cancelled", requests.values_list("user_id", flat=True))
     requests.update(status=JoinRequest.VOID)
 
@@ -239,10 +324,23 @@ def _store_wrapped_keys(
     index: int,
     joined: set,
 ):
-    """Who may store a sealed workspace key for whom. Devices also check every
-    key against the signed commitment in create/rotate (protocol.md), so a
-    planted key is caught; these rules stop members planting or clobbering
-    them. `joined`: members (user id bytes) let in by a `join` in this batch.
+    """Keep the sealed workspace keys of a batch, if the rules let the user.
+
+    The rules tell which user can keep a sealed key for which member. Devices
+    also check each key against the signed commitment in ``create`` or
+    ``rotate`` (protocol.md). Thus, devices find an incorrect key that a
+    member put there. These rules stop members who try to add incorrect keys,
+    or to write on the keys of other members.
+
+    :param workspace: The workspace.
+    :param state: The state after the entries of the batch.
+    :param wrapped_keys: The keys, as (epoch, user ID, sealed key) tuples.
+    :param requester: The ID of the user who sent the keys, or None.
+    :param index: The position for a ``Rejected`` error. It is the number of
+        entries in the batch.
+    :param joined: The members (user IDs as bytes) that a ``join`` in this
+        batch let in.
+    :raises Rejected: If the rules do not let the user keep a key.
     """
     if wrapped_keys and requester is None:
         raise Rejected(index, "keys need a signed-in sender", "not_allowed")
@@ -265,8 +363,9 @@ def _store_wrapped_keys(
             raise Rejected(index, "unknown user", "not_a_member")
         held = (epoch, user_id) in have or (epoch, user_id) in new
         if user_id != requester:
-            # An earner hands keys to others (create, admit, rotate), but never
-            # replaces someone's existing copy...
+            # An earner gives keys to other members (``create``, ``join``,
+            # ``rotate``).
+            # But an earner does not replace the copy that a member has...
             if not state.is_earner(requester.bytes):
                 raise Rejected(
                     index, "only earners can hand out workspace keys", "earners_only"
@@ -276,8 +375,9 @@ def _store_wrapped_keys(
                     index, "that member already has this key", "duplicate_id"
                 )
         if (epoch, user_id) in have:
-            # ...except a former member's, let in again; and your own you may
-            # replace, e.g. after replacing your keys (D7).
+            # ...but an earner can replace the copy of a member who went out
+            # and came in again. Also, each user can replace their copy, for
+            # example after they replace their keys (D7).
             WrappedKey.objects.filter(
                 workspace=workspace, epoch=epoch, user_id=user_id
             ).update(sealed=sealed)
@@ -289,9 +389,17 @@ def _store_wrapped_keys(
 
 
 def _check_rules_version(env):
-    """protocol.md, Rules versions: too old to write, or newer than any app
-    this server serves (which would stop every device for good). Takes the
-    decoded envelope: a change is decoded once here (review C.1.24)."""
+    """Reject a change if its rules version is not in the permitted range.
+
+    protocol.md, "Rules versions": a version can be less than the minimum
+    version that can write. Or no app from this server knows the version.
+    Such a change can stop all the devices for all time. The function gets
+    the parsed envelope. Thus, the server parses a change only one time
+    (review C.1.24).
+
+    :param env: The parsed envelope of the change.
+    :raises Invalid: If the server does not let the rules version write.
+    """
     rules = env.get("rules") if isinstance(env, dict) else None
     if isinstance(rules, int) and rules < settings.MIN_RULES_VERSION:
         raise projection.Invalid(
@@ -306,8 +414,20 @@ def _check_rules_version(env):
 def _check_keys_complete(
     state: projection.State, wrapped_keys, joined: set, rotated: bool, index: int
 ):
-    """A new member gets every epoch's key (D8), and a rotation gives every
-    member the new one: else they can't read."""
+    """Make sure that all the members get the keys that they must have.
+
+    A new member gets the key of each epoch (D8). A rotation gives each member
+    the new key. If not, these members cannot read the data.
+
+    :param state: The state after the entries of the batch.
+    :param wrapped_keys: The keys, as (epoch, user ID, sealed key) tuples.
+    :param joined: The members (user IDs as bytes) that a ``join`` in this
+        batch let in.
+    :param rotated: True if the batch has a ``rotate`` entry.
+    :param index: The position for a ``Rejected`` error. It is the number of
+        entries in the batch.
+    :raises Rejected: If a member does not get a key that it must have.
+    """
     given = {(user_id.bytes, epoch) for epoch, user_id, _ in wrapped_keys}
     for member in joined:
         if any((member, epoch) not in given for epoch in range(state.epoch + 1)):
@@ -327,9 +447,17 @@ def _check_keys_complete(
 def check_queued(
     workspace: Workspace, state: projection.State, e: Incoming
 ) -> projection.Change:
-    """Check a change to be released later as if it were appended now. It's
-    checked again at release. `state` is current_state(workspace), worked out
-    once for the whole batch."""
+    """Check a change for the queue, as if the server added it to the log.
+
+    The server checks the change again when it releases the change. The
+    ``seq`` for the check is the next ``seq`` of the log.
+
+    :param workspace: The workspace.
+    :param state: The value of ``current_state(workspace)``. The server
+        calculates it one time for the full batch.
+    :param e: The change.
+    :returns: The checked change.
+    """
     _check_rules_version(wire.decode(e.body))
     return projection.check_change(
         state,
@@ -353,18 +481,35 @@ def append(
     device: str | None = None,
     reauthed: bool,
 ) -> list[int]:
-    """Check and append entries in order, all or nothing. Returns their seqs.
+    """Check entries and add them to the end of the log, in sequence.
 
-    `create` is the workspace kind when these entries create the workspace.
-    `wrapped_keys` are (epoch, user_id, sealed) tuples stored alongside, e.g.
-    the keys sealed to a member being admitted. `requester` is the signed-in
-    user sending them (None for the worker's releases, which carry no keys),
-    and `device` their device, which alerts skip. Without a recent check
-    (`reauthed` False), a D6 entry raises ReauthRequired, except a rotation
-    that's due on the state just before it.
+    The server adds all the entries or none of them.
+
+    :param workspace_id: The ID of the workspace.
+    :param entries: The entries.
+    :param wrapped_keys: The keys to keep with the entries, as (epoch, user
+        ID, sealed key) tuples. An example is the keys sealed for a member
+        that an earner lets in.
+    :param create: The type of workspace, if these entries make the
+        workspace.
+    :param requester: The ID of the signed-in user who sends the entries.
+        None for the releases of the worker, which have no keys.
+    :param device: The ID of the device of that user. Notifications do not go
+        to this device.
+    :param reauthed: True if the user did a check of the password or passkey
+        a short time before. If False, a D6 entry raises ``ReauthRequired``.
+        The exception is a rotation that is due in the state immediately
+        before it.
+    :returns: The ``seq`` of each entry.
+    :raises Rejected: If an entry is not correct, or if the keys do not agree
+        with the rules.
+    :raises ReauthRequired: If a D6 entry must have a check that the user did
+        not do.
+    :raises Invalid: Only in the function, for an entry of an unknown type.
+        The function then raises ``Rejected``.
     """
-    # IMMEDIATE transactions (settings) take SQLite's write lock up front, so
-    # seq stays gap-free across processes.
+    # ``IMMEDIATE`` transactions (settings) get the write lock of SQLite at
+    # the start. Thus, no ``seq`` is missing, also with many processes.
     with transaction.atomic():
         if create:
             if Workspace.objects.filter(id=workspace_id).exists():
@@ -376,9 +521,10 @@ def append(
             state = current_state(workspace)
         before = state
         seq, seqs, device_seqs, bodies, owners = workspace.last_seq, [], {}, [], set()
-        # One query each for the batch, not per entry (review C.4.11): changes
-        # already stored, and the first stored entry of each entity it changes.
-        # Malformed envelopes are left to the checks below.
+        # Get two sets of data with one query each for the full batch, not one
+        # query for each entry (review C.4.11). The first set is the changes
+        # that the log has. The other set is the first entry of each entity
+        # that the batch changes. The checks below find bad envelopes.
         change_ids, entity_ids = set(), set()
         for e in entries:
             if e.kind == LogEntry.CHANGE:
@@ -393,8 +539,8 @@ def append(
                 "change_id", flat=True
             )
         )
-        # Each entity's first entry only: its seq found first, then just those
-        # rows read (review C.4.14).
+        # Read only the first entry of each entity. First, find the ``seq`` of
+        # these entries. Then, read only those rows (review C.4.14).
         first_seqs = (
             LogEntry.objects.filter(workspace=workspace, entity_id__in=entity_ids)
             .order_by()
@@ -422,9 +568,10 @@ def append(
                 if e.kind == LogEntry.CONTROL:
                     body = wire.decode(e.body)
                     kind = body.get("type")
-                    # A due rotation only protects, and earners' devices make
-                    # it unasked. Judged here, under the lock.
-                    # any other type is refused below
+                    # A due rotation only makes the workspace more safe. Also,
+                    # the devices of earners make it with no request from a
+                    # user. The server examines this here, while it has the
+                    # lock. ``apply_control`` below rejects all other types.
                     sensitive = isinstance(kind, str) and kind in SENSITIVE_CONTROL
                     if (
                         not reauthed
@@ -441,7 +588,8 @@ def append(
                     snippet = (
                         isinstance(env, dict) and env.get("entity_type") == "snippet"
                     )
-                    # off: no snippets either (review C.3.6)
+                    # If the SQL console is off, the server also rejects
+                    # snippets (review C.3.6).
                     if not settings.SQL_CONSOLE and snippet:
                         raise Rejected(
                             i, "the SQL console is off on this server", "not_allowed"
@@ -487,9 +635,10 @@ def append(
             if row.change_id and row.change_id in stored:
                 raise Rejected(i, "change already received", "replayed")
             if row.change_id:
-                stored.add(row.change_id)  # twice in one batch is a replay too
+                # The same change two times in one batch is also a replay.
+                stored.add(row.change_id)
             if row.entity_id:
-                # created earlier in this batch
+                # If the batch made the entity, this entry is its first entry.
                 firsts.setdefault(row.entity_id, (row.author, row.body))
             rows.append(row)
             seqs.append(seq)
@@ -502,11 +651,11 @@ def append(
             alerts.after_commit(kind, [o for k, o in owners if k == kind])
         workspace.last_seq = seq
         workspace.save(update_fields=["last_seq"])
-        if bodies:  # only control entries change membership
+        if bodies:  # Only control entries change the members.
             _sync_memberships(workspace, state, bodies)
         _side_effects(workspace, before, state, bodies, device)
-        # Members before and after: someone removed hears of it, someone
-        # admitted hears of it.
+        # Tell the members before and after the batch. Thus, a removed member
+        # and a new member also get this information.
         told = {u for s in (before, state) for u, m in s.members.items() if m.active}
         live.publish_after_commit(workspace.id, seq, [uuid.UUID(bytes=u) for u in told])
         joined = {b["member"] for b in bodies if b["type"] == "join"}

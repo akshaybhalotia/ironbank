@@ -1,9 +1,9 @@
-"""Who may do what in a workspace, worked out from its log (protocol.md, The
-workspace log).
+"""Calculate from the log of a workspace which changes each member can make.
 
-Pure functions over the log: no clocks, no database. Devices apply the same
-rules, so given the same log every device and the server reach the same answer.
-Content rules (balances, open periods) are checked on devices only.
+The rules are in protocol.md, "The workspace log". These functions use only
+the log. They do not use clocks or the database. Devices apply the same rules.
+Thus, for the same log, all the devices and the server get the same result.
+Only devices check the content rules (balances, open periods).
 """
 
 import logging
@@ -16,60 +16,78 @@ from ironbank import wire
 log = logging.getLogger(__name__)
 
 ROLE_PRESETS = {
-    "viewer": frozenset({"export:create"}),  # exports made (content rules version 25)
+    # Records of exports (content rules version 25).
+    "viewer": frozenset({"export:create"}),
     "spender": frozenset(
         {
             f"{e}:{a}"
             for e in ("spend", "refund", "transfer", "emi", "debt", "settle")
             for a in ("create", "update", "delete")
         }
-        # importing; undoing one is an earner's
+        # Imports. Only an earner can remove an import.
         | {"import:create", "columns:create", "columns:update"}
-        # saved views (content rules version 24)
+        # Saved views (content rules version 24).
         | {"view:create", "view:update", "view:delete"}
-        | {"export:create"}  # exports made (version 25)
+        | {"export:create"}  # Records of exports (version 25).
     ),
     "earner": frozenset({"*"}),
 }
-# entries a recurring rule can make (content rules version 17)
+# The entries that a recurring rule can make (content rules version 17).
 REPEATS = ("spend", "income", "transfer", "emi")
-# Records whose writing another scope decides: any one of these allows it.
-# Emitted into rules-v1.json (review C.2.1).
+# Records that a different scope controls. One of the scopes in the list lets
+# a member write the record. This table goes into rules-v1.json (review
+# C.2.1).
 DERIVED = {
-    # recurring: whoever may add an entry a rule makes (v17, answer 2)
+    # Recurring rules: a member who can add an entry that a rule makes (v17,
+    # answer 2).
     "rule": tuple(f"{k}:create" for k in REPEATS),
     "due": tuple(f"{k}:create" for k in REPEATS),
-    # a card's statement: whoever may pay the card (v19, answer 5b)
+    # The statement of a card: a member who can make a transfer to the card
+    # (v19, answer 5b).
     "statement": ("transfer:create",),
-    # models and what-ifs: earners (v20, v22)
+    # Models and what-ifs: earners (v20, v22).
     **dict.fromkeys(("draft", "draft_head", "model", "scenario"), ("head:update",)),
-    "snippet": ("console:create",),  # a saved bit of SQL: whoever has the console (v26)
+    # A saved SQL query: a member who can use the SQL console (v26).
+    "snippet": ("console:create",),
 }
-# restore: content rules version 15, a deleted record back
+# ``restore`` puts back a record after a ``delete`` (content rules version
+# 15).
 ACTIONS = ("create", "update", "delete", "restore")
-# Entry kinds whose author is told when someone else changes or deletes one
-# (protocol.md, Push notifications). The rule vectors carry it, so the app's
-# list is checked against it.
+# These types of entry cause a notification to the author (protocol.md, "Push
+# notifications"). The author gets it when a different member does an
+# ``update`` or a ``delete`` on the entry. The rule vectors include this list.
+# Thus, a test compares the list of the app with it.
 ALERTED_ENTRY_TYPES = ("transfer", "income", "spend", "refund", "emi")
-# a member's display name in this workspace; its entity id is the member's user
-# id
+# The display name of a member in this workspace. Its entity ID is the user ID
+# of the member.
 PROFILE = "profile"
 ENTITY_TYPE = re.compile(r"^[a-z][a-z_]{0,31}$")
 SCOPE = re.compile(r"^[a-z][a-z_]{0,31}:(create|update|delete)$")
 
 
 class Invalid(ValueError):
-    """An entry the protocol doesn't allow at this point in the log. `code` is
-    stable and shared with the client."""
+    """An entry that the protocol rejects at this position in the log.
+
+    The value of ``code`` does not change, and the client uses the same codes.
+    """
 
     def __init__(self, code: str, message: str = ""):
+        """Make the exception.
+
+        :param code: The error code.
+        :param message: The text of the error. If empty, the text is the code.
+        """
         super().__init__(message or code)
         self.code = code
 
 
 @dataclass(frozen=True)
 class Member:
-    role: str  # a preset name, or the hex id of a custom role
+    """A member of a workspace, as the control entries give it."""
+
+    # The name of a role in ``ROLE_PRESETS``, or the hex ID of a role that a
+    # ``define-role`` entry made.
+    role: str
     identity_pk: bytes
     exchange_pk: bytes
     active: bool = True
@@ -77,86 +95,145 @@ class Member:
 
 @dataclass(frozen=True)
 class DeviceCert:
+    """The certificate of a device, from a ``device`` entry."""
+
     user_id: bytes
     sign_pk: bytes
     exchange_pk: bytes
     notify_pk: bytes
     name: str
     revoked: bool = False
-    # revoked by its owner's key replacement: it may certify again (review
-    # B.1.2)
+    # True if a ``replace-keys`` entry of its owner revoked it. Then the new
+    # key can sign a certificate for it again (review B.1.2).
     replaced: bool = False
 
 
 @dataclass(frozen=True)
 class Invite:
+    """An invite, from an ``invite`` entry."""
+
     role: str
     expires: int
-    invite_pk: bytes  # signs the join request; only the link holds its secret
-    used: bool = False  # taken by a join, or cancelled
+    # This key signs the join request. Only the link has its secret key.
+    invite_pk: bytes
+    used: bool = False  # True after a ``join`` used it, or after it was canceled.
 
 
 def allows(scopes, entity_type: str, action: str) -> bool:
-    """Whether these scopes allow the action: DERIVED's records by any of
-    theirs, the rest by their own (rules.ts allows)."""
+    """Find if these scopes let a member make a type of change to an entity.
+
+    For a record in ``DERIVED``, one of its scopes in ``DERIVED`` is
+    sufficient. Other records must have their scope. This is the same as
+    ``allows`` in rules.ts.
+
+    :param scopes: The scopes of the member.
+    :param entity_type: The type of entity.
+    :param action: The type of change, for example ``create``.
+    :returns: True if the scopes let the member make the change.
+    """
     if "*" in scopes:
         return True
     if entity_type in DERIVED:
         return any(x in scopes for x in DERIVED[entity_type])
-    # who may add a record may restore it
+    # A member who can add a record can also restore it.
     return f"{entity_type}:{'create' if action == 'restore' else action}" in scopes
 
 
 @dataclass(frozen=True)
 class State:
+    """The state of a workspace after a sequence of control entries."""
+
     workspace_id: bytes = b""
     kind: str = ""
-    owner: bytes = b""  # the creator; for a personal workspace, its owner
+    # The user who made the workspace. For a personal workspace, this is the
+    # owner.
+    owner: bytes = b""
     last_hash: bytes | None = None
     epoch: int = 0
-    epoch_since: tuple = ((0, 0),)  # (first seq, epoch) pairs, oldest first
+    epoch_since: tuple = ((0, 0),)  # (first seq, epoch) pairs, in sequence
     members: dict = field(default_factory=dict)  # user id -> Member
     devices: dict = field(default_factory=dict)  # device id -> DeviceCert
     invites: dict = field(default_factory=dict)  # invite id -> Invite
-    # custom role id hex -> frozenset of scopes
+    # The role ID (hex) of a ``define-role`` entry -> frozenset of scopes
     roles: dict = field(default_factory=dict)
-    # epoch -> commitment; devices check opened keys against it
+    # Epoch -> commitment. Devices check the keys that they open against it.
     key_commitments: dict = field(default_factory=dict)
-    # someone left, was removed, lost a device or replaced keys since the last
-    # rotation
+    # True if, after the last rotation, a member went out, was removed,
+    # revoked a ``lost`` device or replaced keys.
     rotation_due: bool = False
 
-    # --- questions devices and the server ask ---
+    # --- the checks of devices and the server ---
 
     def scopes(self, user_id: bytes) -> frozenset:
+        """Find the scopes of a user.
+
+        :param user_id: The user ID, as bytes.
+        :returns: The scopes of the role of the user. No scopes if the user is
+            not an active member.
+        """
         m = self.members.get(user_id)
         if not m or not m.active:
             return frozenset()
         return ROLE_PRESETS.get(m.role) or self.roles.get(m.role, frozenset())
 
     def writes(self, user_id: bytes) -> bool:
-        """Whether a member writes the workspace (keeps a saved copy, may
-        upload snapshots); recording an export doesn't count."""
+        """Find if a member writes to the workspace.
+
+        A member who writes keeps a saved copy, and can send snapshots. A
+        record of an export is not a write.
+
+        :param user_id: The user ID, as bytes.
+        :returns: True if the member has a scope other than
+            ``export:create``.
+        """
         return any(x != "export:create" for x in self.scopes(user_id))
 
     def may(self, user_id: bytes, entity_type: str, action: str) -> bool:
+        """Find if a user can make a type of change to a type of entity.
+
+        :param user_id: The user ID, as bytes.
+        :param entity_type: The type of entity.
+        :param action: The type of change, for example ``create``.
+        :returns: True if the role of the user lets the user make the change.
+        """
         return allows(self.scopes(user_id), entity_type, action)
 
     def is_member(self, user_id: bytes) -> bool:
+        """Find if a user is an active member.
+
+        :param user_id: The user ID, as bytes.
+        :returns: True if the user is an active member.
+        """
         m = self.members.get(user_id)
         return bool(m and m.active)
 
     def current_device(self, device_id: bytes, user_id: bytes) -> DeviceCert | None:
-        """The device's certificate, if it's one of the user's and not
-        revoked."""
+        """Find the certificate of a device of a user.
+
+        :param device_id: The ID of the device, as bytes.
+        :param user_id: The user ID, as bytes.
+        :returns: The certificate. None if the device is not a device of the
+            user, or if it is revoked.
+        """
         cert = self.devices.get(device_id)
         return cert if cert and not cert.revoked and cert.user_id == user_id else None
 
     def is_earner(self, user_id: bytes) -> bool:
+        """Find if a user is an active earner.
+
+        :param user_id: The user ID, as bytes.
+        :returns: True if the user is an active member with the role
+            ``earner``.
+        """
         m = self.members.get(user_id)
         return bool(m and m.active and m.role == "earner")
 
     def epoch_at(self, seq: int) -> int:
+        """Find the epoch at a position in the log.
+
+        :param seq: The position in the log.
+        :returns: The epoch of the last rotation at or before ``seq``.
+        """
         current = 0
         for since, epoch in self.epoch_since:
             if since <= seq:
@@ -164,6 +241,10 @@ class State:
         return current
 
     def active_earners(self) -> int:
+        """Count the active earners.
+
+        :returns: The number of active members with the role ``earner``.
+        """
         return sum(1 for m in self.members.values() if m.active and m.role == "earner")
 
 
@@ -171,11 +252,24 @@ class State:
 
 
 def _is_version_1(body: dict) -> bool:
-    # not True, which Python counts as 1
+    """Find if a body has version 1.
+
+    :param body: The parsed body or envelope.
+    :returns: True if ``v`` is the ``int`` 1.
+    """
+    # The type check rejects ``True``, which Python counts as 1.
     return type(body.get("v")) is int and body["v"] == 1
 
 
 def _bytes(body: dict, name: str, size: int | None = 32) -> bytes:
+    """Read a field that must be bytes.
+
+    :param body: The parsed body or envelope.
+    :param name: The name of the field.
+    :param size: The length that the field must have, or None for all lengths.
+    :returns: The value.
+    :raises Invalid: If the value is not bytes, or does not have the length.
+    """
     v = body.get(name)
     if not isinstance(v, bytes) or (size is not None and len(v) != size):
         raise Invalid(
@@ -186,6 +280,13 @@ def _bytes(body: dict, name: str, size: int | None = 32) -> bytes:
 
 
 def _int(body: dict, name: str) -> int:
+    """Read a field that must be an ``int`` of 0 or more.
+
+    :param body: The parsed body or envelope.
+    :param name: The name of the field.
+    :returns: The value.
+    :raises Invalid: If the value is not an ``int`` of 0 or more.
+    """
     v = body.get(name)
     if isinstance(v, bool) or not isinstance(v, int) or v < 0:
         raise Invalid("malformed", f"{name} must be a non-negative integer")
@@ -193,6 +294,14 @@ def _int(body: dict, name: str) -> int:
 
 
 def _text(body: dict, name: str, max_len: int) -> str:
+    """Read a field that must be text.
+
+    :param body: The parsed body or envelope.
+    :param name: The name of the field.
+    :param max_len: The maximum number of characters.
+    :returns: The value.
+    :raises Invalid: If the value is not text, is empty, or is too long.
+    """
     v = body.get(name)
     if not isinstance(v, str) or not 0 < len(v) <= max_len:
         raise Invalid(
@@ -202,14 +311,29 @@ def _text(body: dict, name: str, max_len: int) -> str:
 
 
 def _valid_role(state: State, role: str) -> str:
+    """Make sure that the workspace knows a role.
+
+    :param state: The state of the workspace.
+    :param role: The name or the ID of the role.
+    :returns: The role.
+    :raises Invalid: If the role is not in ``ROLE_PRESETS`` and is not a
+        role of the workspace.
+    """
     if role in ROLE_PRESETS or role in state.roles:
         return role
     raise Invalid("unknown_role", "unknown role")
 
 
 def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -> State:
-    """Apply one control entry at position `seq`. Returns the new state, or
-    raises Invalid."""
+    """Apply one control entry at position ``seq``.
+
+    :param state: The state before the entry.
+    :param body_bytes: The body of the entry, as CBOR.
+    :param signature: The signature of the body.
+    :param seq: The position of the entry in the log.
+    :returns: The new state.
+    :raises Invalid: If the entry is not correct at this position.
+    """
     try:
         body = wire.decode(body_bytes)
     except wire.WireError as e:
@@ -271,9 +395,13 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
     epoch, epoch_since = state.epoch, state.epoch_since
     rotation_due = state.rotation_due or kind in ("remove", "leave", "replace-keys")
     personal = state.kind == "personal"
-    off_earner = False  # a role entry moved an earner off earner
+    off_earner = False  # True if a ``role`` entry gave an earner a new role.
 
     def require_earner():
+        """Make sure that the user who signed the entry is an earner.
+
+        :raises Invalid: If that user is not an earner.
+        """
         if signer_member.role != "earner":
             raise Invalid("earners_only", "only an earner can do this")
 
@@ -377,8 +505,8 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
     elif kind == "device":
         device_id = _bytes(body, "device_id", 16)
         had = devices.get(device_id)
-        # Once only, unless a key replacement revoked it: then the same device,
-        # signed for by the new key.
+        # A device gets a certificate only one time. But if a ``replace-keys``
+        # entry revoked it, the new key can sign for the same device.
         if had and not (
             had.replaced
             and had.user_id == signer
@@ -413,8 +541,9 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
         )
         if not wire.verify(identity_pk, proof_input, _bytes(body, "proof", 64)):
             raise Invalid("bad_proof", "the new key's proof doesn't verify")
-        # Every other certificate the old key signed goes: one planted with a
-        # stolen key doesn't survive (review B.1.2).
+        # Revoke all the other certificates that the previous key signed.
+        # Thus, a certificate that a person added with a stolen key does not
+        # stay (review B.1.2).
         keep = _bytes(body, "keep", 16)
         kept = devices.get(keep)
         if not kept or kept.user_id != signer or kept.revoked:
@@ -431,9 +560,10 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
     else:
         raise Invalid("unknown_type", "unknown control entry type")
 
-    # protocol.md, Inviting someone: these cancel every open invite. Whoever
-    # left or stopped being an earner, or holds a lost device or the replaced
-    # keys, may have its link.
+    # protocol.md, "Inviting someone": these entries cancel all the open
+    # invites. A person who went out, or who is not an earner after the entry,
+    # can have the link of an invite. The link can also be on a ``lost``
+    # device, or with the replaced keys.
     if (
         off_earner
         or kind in ("remove", "leave", "replace-keys")
@@ -463,6 +593,8 @@ def apply_control(state: State, body_bytes: bytes, signature: bytes, seq: int) -
 
 @dataclass(frozen=True)
 class Change:
+    """A checked change, with the fields of its envelope for the server."""
+
     envelope: dict
     change_id: bytes
     device_id: bytes
@@ -480,8 +612,25 @@ def check_change(
     last_device_seq: Callable[[bytes], int],
     queued: bool = False,
 ) -> Change:
-    """Rules 1-3 of protocol.md "Validity" for a change at position `seq`. Rule
-    4 (content) is for devices."""
+    """Check a change at position ``seq`` with rules 1 to 3 of protocol.md.
+
+    The rules are in protocol.md, "Validity". Rule 4 (content) is for
+    devices.
+
+    :param state: The state at the change.
+    :param envelope_bytes: The envelope, as CBOR.
+    :param nonce: The nonce.
+    :param ciphertext: The ciphertext.
+    :param signature: The signature of the envelope, the nonce and the
+        ciphertext.
+    :param seq: The position of the change in the log.
+    :param last_device_seq: A function that gives the last ``device_seq`` of
+        a device.
+    :param queued: True for a change of a recurring rule that the server
+        releases.
+    :returns: The checked change.
+    :raises Invalid: If the change does not obey a rule.
+    """
     try:
         env = wire.decode(envelope_bytes)
     except wire.WireError as e:
@@ -507,7 +656,8 @@ def check_change(
     if len(nonce) != 24 or len(ciphertext) < 16:
         raise Invalid("malformed", "bad nonce or ciphertext")
 
-    # Rule 1: a current certificate from this author, and a good signature.
+    # Rule 1: the author must have a certificate that is not revoked, and the
+    # signature must be good.
     cert = state.current_device(device_id, author)
     if not cert:
         raise Invalid(
@@ -520,8 +670,8 @@ def check_change(
     ):
         raise Invalid("bad_signature", "bad signature")
 
-    # Rule 2: a member with the scope. A display name (profile) is written only
-    # by its own member, whatever the role.
+    # Rule 2: the author must be a member with the scope. Only the member of a
+    # display name (``profile``) can write it, for all roles.
     if entity_type == PROFILE:
         own = entity_id == author and action in ("create", "update")
         if not own or not state.is_member(author):
@@ -529,16 +679,16 @@ def check_change(
     elif not state.may(author, entity_type, action):
         raise Invalid("not_allowed", "the author's role doesn't allow this")
 
-    # Rule 3: the epoch was current when the author last synced, or is current
-    # now.
+    # Rule 3: the epoch was correct when the author synced the last time, or
+    # it is correct at this time.
     epoch, seen_seq = _int(env, "epoch"), _int(env, "seen_seq")
     if seen_seq >= seq:
         raise Invalid("seen_seq_ahead", "seen_seq is ahead of the log")
     if epoch != state.epoch and epoch != state.epoch_at(seen_seq):
         raise Invalid("stale_epoch", "stale key epoch")
 
-    # Per-device counter: no gaps, so a dropped change is noticed. Queued
-    # changes have none.
+    # Each device has a counter, which must have no missing numbers. Thus, a
+    # missing change is found. Changes in the queue have no counter.
     if queued:
         if "device_seq" in env:
             raise Invalid("malformed", "queued changes have no device_seq")
@@ -552,13 +702,16 @@ def check_change(
 
 
 def evaluate(entries) -> list[str]:
-    """Judge a whole log the way a device does: invalid entries are ignored and
-    the rest carry on.
+    """Examine a full log as a device does.
 
-    `entries` are dicts as in spec/vectors/rules-v1.json (bytes already
-    decoded): kind, body or envelope/nonce/ ciphertext, signature, and queued
-    for released recurring changes. Returns "accept" or the rejection code per
-    entry.
+    The function ignores the entries that are not correct, and continues with
+    the other entries.
+
+    :param entries: The entries, as dicts as in spec/vectors/rules-v1.json,
+        with the bytes parsed. Each entry has ``kind``, ``body`` or
+        ``envelope``, ``nonce`` and ``ciphertext``, and ``signature``. A
+        released change of a recurring rule also has ``queued``.
+    :returns: For each entry, "accept" or the error code that rejects it.
     """
     state, results, last_device_seq = State(), [], {}
     for seq, e in enumerate(entries, start=1):
@@ -587,16 +740,24 @@ def evaluate(entries) -> list[str]:
 
 
 class Damaged(Exception):
-    """A stored control entry fails the rules. A correct server never stores
-    one, so this is corruption or tampering."""
+    """Show that a control entry in the database does not obey the rules.
+
+    A correct server does not keep such an entry. Thus, the data is damaged,
+    or a person changed it.
+    """
 
 
 def replay(control_entries) -> State:
-    """State after a sequence of (seq, body, signature) control entries.
+    """Calculate the state after a sequence of control entries.
 
-    An invalid one stops everything, as it does on devices. Skipping it would
-    leave every later entry failing prev_mismatch, and the members it removed
-    counting as members again in the server's checks.
+    An entry that is not correct stops the procedure, as on devices. If the
+    server ignores the entry, all the subsequent entries get the error
+    ``prev_mismatch``. Also, the checks of the server then count the members
+    that the entry removed as members again.
+
+    :param control_entries: The entries, as (seq, body, signature) tuples.
+    :returns: The state after the last entry.
+    :raises Damaged: If an entry is not correct.
     """
     state = State()
     for seq, body, signature in control_entries:
