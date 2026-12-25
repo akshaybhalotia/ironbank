@@ -42,7 +42,7 @@ test('the guide works in its sandbox, with its search', async ({page}) => {
   await expect(page.locator('.pagefind-ui__result').first()).toBeVisible();
 
   await page.goto('/docs/stuck/money-entries/');
-  const question = page.locator('details').first();
+  const question = page.locator('.sl-markdown-content details').first();
   await question.locator('summary').click();
   await expect(question).toHaveAttribute('open', '');
   await question.getByRole('link', {name: 'Offline and sync'}).click();
