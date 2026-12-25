@@ -240,4 +240,4 @@ bin/docs --strict   # stop with exit status 1 if there are some
   - `@throws` or `:raises:`, if the function throws.
 - **The check reads only the code.** A function gives a value if its type tells this. If there is no type, the check looks at the body. A `return` with a value, a `yield`, and an arrow function with an expression as its body give a value.
 - **The check does not examine words or the comments of files and classes.** Persons examine these. A person who has the STE standard can examine the words with it.
-- **In CI,** the `docs` job shows the totals and does not stop the build. When the code has its doc comments, the job will use `--strict`.
+- **In CI,** the `docs` job uses `--strict`: a function without its doc comment, or a doc comment without its tags, stops the build. The job also shows the totals.

@@ -1,5 +1,6 @@
 - Unreleased
 
+  - **Each function has its doc comment, and CI keeps it so:** the server, the app, the tests and the tools have doc comments in the form that STYLE.md gives, and their comments use Simplified Technical English. `bin/docs --strict` now runs in CI, so a function without its doc comment stops the build.
   - **Clearer words in the app:** instructions and error messages use short, direct sentences, with no contractions (STYLE.md). For example, "Signing a device out needs your password" is now "Type your password to sign a device out". Descriptions keep their friendly tone. Words use American spelling ("color", "canceled").
   - **Valkey is now Docker's hardened image** (`dhi.io/valkey`), as the other images are. The hardened image starts in protected mode, and `compose.yaml` turns that off. Valkey has no published port, thus only the containers of ironbank can connect to it. In CI, the boot job now does a check that the web container can use Valkey.
   - **The test of live updates with Valkey runs each time:** `bin/test` starts a Valkey server for the tests, from the image in `compose.yaml`. It removes the server at the end. Before this change, the test ran only when you set `IRONBANK_TEST_REDIS_URL`, and CI did not set it.
