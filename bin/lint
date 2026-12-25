@@ -7,7 +7,7 @@ export TARGET=dev
 bin/run ruff check . ../.github/scripts  # also the CI scripts, with the settings of the server
 bin/run ruff format --check . ../.github/scripts
 bin/run ty check
-bin/run uv audit --locked --preview-features audit-command  # each locked package, also the packages of the checks (a test feature in uv 0.13)
+bin/run uv audit --locked --preview-features audit-command  # each locked package, also the packages of the checks (a test feature in uv 0.14)
 RUN_ENV="-e IRONBANK_URL=https://ironbank.example.test" bin/run python3 manage.py check --deploy --fail-level WARNING
 # The app: the types, and the known advisories for its npm packages.
 bin/npm ci --no-audit >/dev/null
