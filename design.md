@@ -190,7 +190,7 @@ The gallery shows each component in all its states, with its HTML.
 | Tick box, choice, segments | `label.check`, `label.choice`, `.seg`: a native input, which the `<i>` after it draws | To confirm, to select one of a small number of items (roles), to change a view | Long lists |
 | Import's check | `.list` of `button.item` rows. Each row opens a `.row-edit` below it, with its kind, budget head and "Keep this row" | Many rows that a user must examine before the user saves them. The user can change each row | A list that a user only reads (use `.item` rows) |
 | Choosing a file | `label.pill.file` that holds a hidden `input type=file`. `.off` when the user cannot use it | Import's "Choose a file" | Items that are not files |
-| Switch | `label.field.switch`: a native checkbox with `role="switch"`, which the `<i>` after it draws | A setting that shows or hides a part of a form: "Paid back in EMIs" | To agree to a condition (use a tick box) |
+| Switch | `label.field.switch`: a native checkbox with `role="switch"`, which the `<i>` after it draws | A setting that shows or hides a part of a form: "Paid in EMIs" | To agree to a condition (use a tick box) |
 | Unit picker | `select.unit` next to a number, in the `.line` of a field | The unit of the number before it: the period of a rate, how often, a tenure | To select between items (use chips) |
 | Swatches | `.swatches` of `label.sw`, and `.groups` for group colors | The pickers for the accent and the group color | Items that are not colors |
 | Code card | `.code`, with `.c3` for pairing codes and `.fp` for fingerprints | Recovery codes (with numbered groups), pairing codes, fingerprints | Amounts |
@@ -210,7 +210,7 @@ The gallery shows each component in all its states, with its HTML.
 | Month line | `.sum-line` under the title of the Budget: the money that is left in the monthly heads for each currency, with `.amt`, and "Day 16 of 31" | The month up to today | The figure of one head |
 | A target's question | `.panel.asking`, in place of the screen, with `.list.kinds` of the selections and the "Signed in as" line. The side links and tabs do not show, but the switcher stays | An earner who answers about a target that is reached or past its month | Items that can wait (use a notice) |
 | Shares | `.split`, one box for each member, with the part of the member and `.amt` | The month of a budget head, for each member | Amounts that are not split |
-| Your Home head's row | `a.bhead` with `.what`, `.amt` and `.kind`, and no bar: "₹2,760.00 to hand over", "₹500.00 more than your share" in plain ink, or "All handed over", over "Your 60%" | Your share of a household, in the "Households" group of your Budget | Budget heads with an amount for each month |
+| Your Home head's row | `a.bhead` with `.what`, `.amt` and `.kind`, and no bar: "₹2,760.00 to give", "₹500.00 more than your share" in plain ink, or "All given", over "Your 60%" | Your share of a household, in the "Households" group of your Budget | Budget heads with an amount for each month |
 | Members' lines | `.group` of `.kv.member`: the member, the share of the member under it in `.meta` ("60%, of ₹38,100.00", or the amount that carries from before), and the money that the member gave. A summary `.help` under it | The check of Home: "Handed to Home this month" | Amounts that are not for one member |
 | Money to move | `.group` of `.kv.to-move`: the head, with the amount and the account for it in `.meta`, and a quiet pill that stays on one line. One `.link` under the group to move the list to a later time | "Long-term money to move" on the Budget | A list in which no person does a step for each row |
 | Held in | `.group` of `.kv` rows, one for each account and the amount that it holds, then a `.total` row. One `.help` line under it, and `.help.over` in red when the accounts hold more than the head saved | The page of a long-term head | Balances that are not for one head |
@@ -246,7 +246,7 @@ The gallery shows each component in all its states, with its HTML.
 ## Patterns
 
 - **Forms:** labels are above values, in a group. Help goes under the group, not in it. The main button is under the form, with the full width on a phone.
-- **Sensitive actions** (to view the recovery code, to change a role, to sign a device out): first, a "Confirm it's you" sheet asks for the password or a passkey. Then, it does not ask again for 5 minutes.
+- **Sensitive actions** (to view the recovery code, to change a role, to sign a device out): first, a "Confirm that it is you" sheet asks for the password or a passkey. Then, it does not ask again for 5 minutes.
 - **Something that cannot be undone:** before the red button, tell what occurs. Also tell what does not change.
 - **Errors:** in the voice of the interface, tell what the problem is and what to do. Do not include apologies. When the problem is on the server, tell this, and give the details that the user can send to a different person.
 - **Waiting on someone else:** tell who must do what. Also tell the user that they can close the app with no problem.
@@ -289,7 +289,7 @@ The first chart is the burndown of a loan. The app draws charts as SVG, with no 
 - **Sentence case,** active voice, no filler.
 - **A button tells exactly what happens:** "Report lost and replace keys", not "Confirm". An action keeps its name through all of the flow.
 - **The interface's voice, not a person's:** no "we", and no apologies. Errors tell what occurred and what to do next.
-- **Tell what is not affected** when a message can cause alarm: "What's saved on this device is as it was before." (`client/src/ui/screens/status.ts:112`)
+- **Tell what is not affected** when a message can cause alarm: "The data on this device is as it was before." (`client/src/ui/screens/status.ts:112`)
 - **Numbers:**
   - Amounts always have their currency symbol. Rupees use Indian digit grouping (`₹1,23,456.78`).
   - Money that comes in is green, with a `+`. Overspent amounts are red, with a true minus sign (`−₹300.00`).
