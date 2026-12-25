@@ -293,7 +293,7 @@ The server and the client must both pass the two files. A change to one of the t
 | Password, but not devices | On a signed-in device, authenticate again with a passkey if you have one. Then set a new password (D6). Or, use the recovery code |
 | Every device | The password, or the recovery code |
 | Every device, the password and the recovery code | No device can open the personal workspace again. For shared workspaces, a different member sends you a new invite, and you join as a new identity |
-| Sign-in reset by the admin | The admin can let you sign in again, but your data stays locked until you use a device, your password or the recovery code |
+| Sign-in reset by the admin | The admin can let you sign in again, but your data stays locked until you use a device or the recovery code. The new password does not unlock it |
 
 **Recovery code:** 160 random bits, shown as 8 groups of 4 characters (Crockford base32, where case, hyphens and spaces have no effect, and I, L and O read as 1, 1 and 0). It has high entropy. Thus, the device makes a key from it with a hash and `crypto_kdf_derive_from_key` (context `ib_recov`), and not with Argon2id (see Byte layouts). libsodium contexts are exactly 8 bytes. When a user replaces the code, the device makes a new code, a new locked copy of the UMK and a new key bundle that holds the new code. The server replaces both in one step.
 
