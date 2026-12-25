@@ -82,7 +82,7 @@ def _challenge(request, purpose: str) -> bytes:
     """
     saved = request.session.pop(f"webauthn_{purpose}", None)
     if not saved or time.time() - saved["t"] > CHALLENGE_TTL:
-        raise ApiError(400, "challenge_expired", "That took too long. Try again.")
+        raise ApiError(400, "challenge_expired", "The time limit expired. Try again.")
     return base64url_to_bytes(saved["c"])
 
 
@@ -122,7 +122,9 @@ def _use(passkey: Passkey, credential: dict, challenge: bytes):
             **_rp(),
         )
     except InvalidAuthenticationResponse as e:
-        raise ApiError(401, "passkey_failed", "That passkey did not work.") from e
+        raise ApiError(
+            401, "passkey_failed", "ironbank did not accept that passkey."
+        ) from e
     passkey.sign_count, passkey.last_used_at = verified.new_sign_count, timezone.now()
     passkey.save(update_fields=["sign_count", "last_used_at"])
 
@@ -139,7 +141,7 @@ def _find(credential: dict) -> Passkey:
         Passkey.objects.filter(credential_id=raw_id).select_related("user").first()
     )
     if not passkey:
-        raise ApiError(401, "passkey_failed", "That passkey is not registered here.")
+        raise ApiError(401, "passkey_failed", "This server does not know that passkey.")
     return passkey
 
 
@@ -194,7 +196,9 @@ def register(request):
             **_rp(),
         )
     except InvalidRegistrationResponse as e:
-        raise ApiError(400, "passkey_failed", "Could not add that passkey.") from e
+        raise ApiError(
+            400, "passkey_failed", "ironbank could not add that passkey."
+        ) from e
     try:
         Passkey.objects.create(
             user=request.user,
@@ -204,7 +208,7 @@ def register(request):
             name=name,
         )
     except IntegrityError as e:
-        raise ApiError(409, "conflict", "That passkey is already registered.") from e
+        raise ApiError(409, "conflict", "This server has that passkey.") from e
     return {"ok": True}
 
 
@@ -243,12 +247,13 @@ def remove(request, passkey_id):
     require_recent_reauth(request)
     passkey = request.user.passkeys.filter(id=passkey_id).first()
     if not passkey:
-        raise ApiError(404, "not_found", "No such passkey.")
+        raise ApiError(404, "not_found", "ironbank cannot find that passkey.")
     if not request.user.has_password and request.user.passkeys.count() == 1:
         raise ApiError(
             400,
             "last_sign_in_method",
-            "Add a password or another passkey first, so you can still sign in.",
+            "Add a password or a different passkey first. Without one, you "
+            "cannot sign in.",
         )
     passkey.delete()
     return {"ok": True}
@@ -325,7 +330,7 @@ def reauth(request):
     passkey = _find(credential)
     if passkey.user_id != request.user.id:
         raise ApiError(
-            401, "passkey_failed", "That passkey belongs to another account."
+            401, "passkey_failed", "That passkey is for a different account."
         )
     _use(passkey, credential, challenge)
     request.session["reauth_at"] = time.time()
@@ -346,7 +351,9 @@ def remove_password(request):
     require_recent_reauth(request)
     if not request.user.passkeys.exists():
         raise ApiError(
-            400, "last_sign_in_method", "Add a passkey first, so you can still sign in."
+            400,
+            "last_sign_in_method",
+            "Add a passkey first. Without a passkey or a password, you cannot sign in.",
         )
     user = request.user
     user.set_unusable_password()

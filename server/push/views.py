@@ -111,7 +111,7 @@ def reminders(request):
                 raise ApiError(
                     403,
                     "not_a_member",
-                    f"reminder {i}: both people must be members of the workspace",
+                    f"reminder {i}: the two persons must be members of the workspace",
                     index=i,
                 )
             change_id = (
@@ -126,7 +126,7 @@ def reminders(request):
                 raise ApiError(
                     400,
                     "bad_field",
-                    f"reminder {i}: that occurrence isn't one of yours in the queue",
+                    f"reminder {i}: the queue has no change of yours with that id",
                     index=i,
                 )
             counted += recipient != request.user.id and not change_id
@@ -135,7 +135,7 @@ def reminders(request):
                 raise ApiError(
                     409,
                     "conflict",
-                    f"reminder {i}: that id belongs to someone else",
+                    f"reminder {i}: that id is for a different user",
                     index=i,
                 )
             Reminder.objects.update_or_create(
@@ -166,7 +166,8 @@ def reminders(request):
             raise ApiError(
                 429,
                 "too_many_reminders",
-                f"at most {MAX_OWN_WAITING} reminders to yourself can wait to be sent",
+                f"a maximum of {MAX_OWN_WAITING} reminders to you can wait in "
+                "the queue",
             )
     return {"ok": True, "count": len(items)}
 

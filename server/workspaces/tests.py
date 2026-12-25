@@ -112,16 +112,18 @@ class LogTests(TestCase):
         post(c, "signup", other.signup_payload())
         other.keys[self.ws] = {0: os.urandom(32)}
         r = self.append(self.c, self.ws, other.change(self.ws, seen_seq=2))
-        self.assertEqual(r.json()["message"], "entries must be your own")
+        self.assertEqual(r.json()["message"], "each entry must be from you")
 
     def test_entries_come_from_this_device(self):
         # Use a key that a different device certified, for example a stolen
         # phone.
         self.owner.device_id = uuid.uuid4()
         r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2))
-        self.assertEqual(r.json()["message"], "changes must come from this device")
+        self.assertEqual(r.json()["message"], "each change must come from this device")
         r = self.append(self.c, self.ws, self.owner.device_entry(self.ws))
-        self.assertEqual(r.json()["message"], "a device certifies only itself")
+        self.assertEqual(
+            r.json()["message"], "a device can sign a certificate only for that device"
+        )
 
     def test_too_old_rules_version_refused(self):
         with override_settings(MIN_RULES_VERSION=2):
@@ -424,7 +426,7 @@ class HouseholdTests(TestCase):
 
     def test_last_earner_cannot_leave(self):
         r = self.append(self.ce, self.earner.control(self.ws, "leave"))
-        self.assertIn("at least one earner", r.json()["message"])
+        self.assertIn("a minimum of one earner", r.json()["message"])
 
     def test_wrong_prev_rejected(self):
         self.earner.prev[self.ws] = os.urandom(32)
@@ -825,7 +827,7 @@ class HouseholdTests(TestCase):
             invite_pk=bytes(32),
         )
         r = post(self.ce, f"workspaces/{personal}/log", {"entries": [invite]})
-        self.assertIn("viewers", r.json()["message"])
+        self.assertIn("must be for a viewer", r.json()["message"])
 
 
 class ConcurrentAppendTests(TransactionTestCase):

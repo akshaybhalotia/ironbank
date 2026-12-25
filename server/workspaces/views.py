@@ -57,7 +57,11 @@ def _membership(request, workspace_id) -> Membership:
         .first()
     )
     if not m:
-        raise ApiError(404, "not_found", "No such workspace, or you are not a member.")
+        raise ApiError(
+            404,
+            "not_found",
+            "ironbank cannot find this workspace, or you are not a member of it.",
+        )
     return m
 
 
@@ -82,10 +86,12 @@ def _only_own(request, entries):
         except wire.WireError as err:
             raise ApiError(400, "entry_rejected", str(err), index=i) from err
         if body.get("signer" if e.kind == "control" else "author") != me:
-            raise ApiError(400, "entry_rejected", "entries must be your own", index=i)
+            raise ApiError(
+                400, "entry_rejected", "each entry must be from you", index=i
+            )
         if e.kind == "change" and body.get("device_id") != device.id.bytes:
             raise ApiError(
-                400, "entry_rejected", "changes must come from this device", index=i
+                400, "entry_rejected", "each change must come from this device", index=i
             )
         if (
             e.kind == "control"
@@ -98,7 +104,10 @@ def _only_own(request, entries):
             )
         ):
             raise ApiError(
-                400, "entry_rejected", "a device certifies only itself", index=i
+                400,
+                "entry_rejected",
+                "a device can sign a certificate only for that device",
+                index=i,
             )
 
 
@@ -195,7 +204,9 @@ def workspace_log(request, workspace_id):
     if request.method == "POST":
         entries = [wslog.incoming(e) for e in field(request.data, "entries", list)]
         if not entries:
-            raise ApiError(400, "missing_field", "entries is empty", field="entries")
+            raise ApiError(
+                400, "missing_field", "the list of entries is empty", field="entries"
+            )
         _only_own(request, entries)
         try:
             seqs = wslog.append(
@@ -311,7 +322,9 @@ def queue(request, workspace_id):
         e = wslog.incoming(field(item, "entry", dict))
         e.queued = True
         if e.kind != "change":
-            raise ApiError(400, "entry_rejected", "only changes can be queued", index=i)
+            raise ApiError(
+                400, "entry_rejected", "you can put only changes in the queue", index=i
+            )
         _only_own(request, [e])
         try:
             change = wslog.check_queued(workspace, state, e)
@@ -326,7 +339,7 @@ def queue(request, workspace_id):
             < timezone.now() + MAX_QUEUE_AHEAD
         ):
             raise ApiError(
-                400, "bad_field", "release_at must be within the next year", index=i
+                400, "bad_field", "release_at must be in the next 12 months", index=i
             )
         rows.append(
             QueuedChange(
@@ -353,13 +366,11 @@ def queue(request, workspace_id):
                 raise ApiError(
                     429,
                     "too_many_queued",
-                    f"at most {MAX_QUEUED} changes can wait to be released here",
+                    f"a maximum of {MAX_QUEUED} of your changes can wait in this queue",
                 )
             QueuedChange.objects.bulk_create(rows)
     except IntegrityError as err:
-        raise ApiError(
-            409, "duplicate", "one of these changes is already queued"
-        ) from err
+        raise ApiError(409, "duplicate", "the queue has one of these changes") from err
     return {"queued": len(rows)}
 
 
@@ -444,10 +455,10 @@ def _open_invite(workspace_id, invite_id):
     """
     workspace = Workspace.objects.filter(id=workspace_id).first()
     if not workspace:
-        raise ApiError(404, "not_found", "This invite link is not valid.")
+        raise ApiError(404, "not_found", "This invite link is not correct.")
     invite = wslog.current_state(workspace).invites.get(invite_id.bytes)
     if not invite:
-        raise ApiError(404, "not_found", "This invite link is not valid.")
+        raise ApiError(404, "not_found", "This invite link is not correct.")
     return workspace, invite
 
 
@@ -468,7 +479,10 @@ def invite_chain(request, workspace_id, invite_id):
     workspace, invite = _open_invite(workspace_id, invite_id)
     if invite.used:
         raise ApiError(
-            410, "invite_used", "This invite was used or canceled. Ask for a new one."
+            410,
+            "invite_used",
+            "A person used this invite, or an earner canceled it. "
+            "Get a new invite from an earner.",
         )
     rows = workspace.entries.filter(kind=LogEntry.CONTROL).order_by("seq")
     return {
@@ -501,7 +515,7 @@ def join_request(request, workspace_id, invite_id):
             workspace_id=workspace_id, invite_id=invite_id, user=request.user
         ).first()
         if not jr:
-            raise ApiError(404, "not_found", "No request for this invite.")
+            raise ApiError(404, "not_found", "There is no request for this invite.")
         return {
             "status": jr.status,
             "valid_until": int(jr.valid_until.timestamp() * 1000),
@@ -513,14 +527,13 @@ def join_request(request, workspace_id, invite_id):
         raise ApiError(
             410,
             "invite_expired",
-            "This invite is out of date, was used or was canceled. Ask for a new one.",
+            "This invite is out of date, or a person used it, or an earner "
+            "canceled it. Get a new invite from an earner.",
         )
     proof = field(request.data, "proof", bytes)
     user = request.user
     if Membership.objects.filter(workspace=workspace, user=user, active=True).exists():
-        raise ApiError(
-            409, "already_a_member", "You are already a member of this workspace."
-        )
+        raise ApiError(409, "already_a_member", "You are a member of this workspace.")
     signed = wire.join_signing_input(
         workspace.id.bytes,
         invite_id.bytes,
@@ -547,7 +560,7 @@ def join_request(request, workspace_id, invite_id):
         )
     except IntegrityError as err:
         raise ApiError(
-            409, "already_requested", "Someone has already used this invite."
+            409, "already_requested", "A different person used this invite before."
         ) from err
     earners = Membership.objects.filter(
         workspace=workspace, active=True, role="earner"
@@ -573,7 +586,7 @@ def join_requests_waiting(request, workspace_id):
     """
     m = _membership(request, workspace_id)
     if m.role != "earner":
-        raise ApiError(403, "earners_only", "Only earners can let people in.")
+        raise ApiError(403, "earners_only", "Only earners can approve a join request.")
     rows = (
         JoinRequest.objects.filter(
             workspace_id=workspace_id,
@@ -654,23 +667,31 @@ def snapshots(request, workspace_id):
         device_id = uuid.UUID(request.headers["X-Ironbank-Device"])
         signature = wire.b64d(request.headers["X-Ironbank-Signature"])
     except (KeyError, ValueError, wire.WireError) as err:
-        raise ApiError(400, "bad_snapshot", "missing or bad snapshot headers") from err
+        raise ApiError(
+            400, "bad_snapshot", "the snapshot headers are missing or not correct"
+        ) from err
     workspace = m.workspace
     state = wslog.current_state(workspace)
     cert = state.current_device(device_id.bytes, request.user.id.bytes)
     if not cert:
         raise ApiError(
-            403, "unknown_device", "Snapshots come from one of your current devices."
+            403,
+            "unknown_device",
+            "A snapshot must come from one of your active devices.",
         )
     # review A.14: since version 25, all roles record exports.
     if not state.writes(request.user.id.bytes):
         raise ApiError(
             403,
             "not_allowed",
-            "Viewers keep no saved copy, so they do not upload snapshots.",
+            "Viewers keep no saved copy. Thus, they do not upload snapshots.",
         )
     if not 0 < seq <= workspace.last_seq or epoch != state.epoch:
-        raise ApiError(400, "bad_snapshot", "seq must be in the log and epoch current")
+        raise ApiError(
+            400,
+            "bad_snapshot",
+            "seq must be in the Log, and epoch must be the latest epoch",
+        )
     # Write the body to the disk in parts, and calculate the hash at the same
     # time. The body can be much more than the memory limit of Django.
     path = _snapshot_path(workspace.id, seq)
@@ -685,18 +706,18 @@ def snapshots(request, workspace_id):
             while chunk := request.read(1024 * 1024):
                 size += len(chunk)
                 if size > MAX_SNAPSHOT_BYTES:
-                    raise ApiError(400, "bad_snapshot", "too large")
+                    raise ApiError(400, "bad_snapshot", "the snapshot is too large")
                 hasher.update(chunk)
                 f.write(chunk)
         if size == 0:
-            raise ApiError(400, "bad_snapshot", "empty")
+            raise ApiError(400, "bad_snapshot", "the snapshot is empty")
         blob_hash = hasher.digest()
         if not wire.verify(
             cert.sign_pk,
             wire.snapshot_signing_input(workspace.id.bytes, seq, epoch, blob_hash),
             signature,
         ):
-            raise ApiError(400, "bad_snapshot", "bad signature")
+            raise ApiError(400, "bad_snapshot", "the signature is not correct")
         tmp.replace(path)
     finally:
         tmp.unlink(missing_ok=True)

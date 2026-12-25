@@ -2888,7 +2888,7 @@ export class Engine {
   requireReauth(): void {
     if (Date.now() - this.reauthAt > REAUTH_MS)
       throw new ApiError(403, 'reauth_required', {
-        message: 'Confirm your password first.',
+        message: 'Type your password again first.',
       });
   }
 

@@ -133,7 +133,9 @@ def field(data: dict, name: str, kind=str, *, required=True, default=None):
     value = data.get(name, default)
     if value is None:
         if required:
-            raise ApiError(400, "missing_field", f"{name} is required", field=name)
+            raise ApiError(
+                400, "missing_field", f"the request does not have {name}", field=name
+            )
         return default
     if kind is bytes:
         try:
@@ -152,7 +154,7 @@ def field(data: dict, name: str, kind=str, *, required=True, default=None):
     if kind is int and (isinstance(value, bool) or not isinstance(value, int)):
         raise ApiError(400, "bad_field", f"{name} must be an integer", field=name)
     if kind in (str, dict, list, bool) and not isinstance(value, kind):
-        raise ApiError(400, "bad_field", f"{name} has the wrong type", field=name)
+        raise ApiError(400, "bad_field", f"{name} has an incorrect type", field=name)
     return value
 
 
@@ -230,7 +232,7 @@ def too_many(bucket: str, key: str, limit: int):
         raise ApiError(
             429,
             "too_many_attempts",
-            "Too many attempts. Wait a few minutes and try again.",
+            "You tried too many times. Try again after some minutes.",
         )
 
 
@@ -248,5 +250,5 @@ def rate_limit(bucket: str, key: str, limit: int, window_seconds: int):
         raise ApiError(
             429,
             "too_many_attempts",
-            "Too many attempts. Wait a few minutes and try again.",
+            "You tried too many times. Try again after some minutes.",
         )

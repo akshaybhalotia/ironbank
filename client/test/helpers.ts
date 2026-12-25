@@ -122,7 +122,7 @@ export class Device {
     if (this.refuseOnce?.test(new URL(url).pathname)) {
       this.refuseOnce = null;
       return Response.json(
-        {error: 'reauth_required', message: 'Confirm your password first.'},
+        {error: 'reauth_required', message: 'Type your password again first.'},
         {status: 403}
       );
     }
