@@ -282,6 +282,7 @@ export function tagPage(app: App): TemplateResult {
    *
    * @param e - The entry.
    * @returns The row. It is a button if the user can change the entry.
+   * @throws Malformed if a field has an incorrect type.
    */
   const row = (e: TagEntry) => {
     const icon =

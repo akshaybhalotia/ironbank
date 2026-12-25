@@ -520,6 +520,7 @@ export function draftScreen(app: App): TemplateResult {
  * @param app - The app.
  * @param d - The draft.
  * @param h - The budget head.
+ * @throws Malformed if a field has an incorrect type.
  */
 function headSheet(app: App, d: Draft, h: DHead): void {
   const p = h.draft;
@@ -553,6 +554,7 @@ function headSheet(app: App, d: Draft, h: DHead): void {
    *
    * @param k - The field.
    * @returns The input handler.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set = (k: 'amount' | 'by' | 'note') => (e: Event) => {
     v[k] = readers.fieldValue(e.target);
@@ -1061,6 +1063,7 @@ function mergeSheet(app: App, d: Draft, h: DHead): void {
  * @param r - The row.
  * @param k - The field.
  * @returns The input handler.
+ * @throws Malformed if the target of the event is not a form field.
  */
 const setRow =
   <K extends string>(r: Record<K, string>, k: K) =>

@@ -126,6 +126,7 @@ function load<T>(
  *
  * @param target - The target of the event.
  * @returns The value.
+ * @throws Malformed if the target is not a form field.
  */
 const fieldValue = (target: EventTarget | null): string =>
   target instanceof HTMLSelectElement

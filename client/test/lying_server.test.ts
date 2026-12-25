@@ -154,6 +154,7 @@ const append = (body: Json, entry: Json) => {
  *
  * @param x - The entry, as the server lists it.
  * @returns The type, or null for a change.
+ * @throws Malformed if the body is not text.
  */
 function controlType(x: Json): wire.Value | null | undefined {
   return x.kind === 'control'
@@ -173,6 +174,7 @@ function controlType(x: Json): wire.Value | null | undefined {
  * @param who - The device of the user who asks to join.
  * @returns The join request.
  * @throws AssertionError if the device is not signed in.
+ * @throws Malformed if the account of the device has no identity seed.
  */
 function listedRequest(
   secret: Uint8Array,

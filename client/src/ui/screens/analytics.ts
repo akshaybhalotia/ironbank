@@ -185,6 +185,7 @@ const dec = (n: number | null, c: {minor: number}) =>
  *
  * @param el - The chart, or null.
  * @returns The SVG text, or "" if there is no chart.
+ * @throws Malformed if the copy is not an SVG element.
  */
 export function svgOf(el: SVGSVGElement | null): string {
   if (!el) return '';
@@ -858,6 +859,7 @@ function chart(
    * Show the tip for the month that is nearest to the pointer.
    *
    * @param e - The pointer event.
+   * @throws Malformed if the chart is not an SVG element.
    */
   const move = (e: PointerEvent) => {
     const box = readers

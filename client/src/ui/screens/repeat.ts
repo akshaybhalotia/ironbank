@@ -498,6 +498,7 @@ function onceSheet(app: App, r: RulePage, d: Coming): void {
    *
    * @param k - The name of the field.
    * @returns The event handler.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set = (k: keyof typeof v) => (e: Event) => {
     v[k] = readers.fieldValue(e.target);
@@ -582,6 +583,7 @@ function changeSheet(app: App, r: RulePage, again: boolean): void {
    *
    * @param k - The name of the field.
    * @returns The event handler.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set = (k: keyof typeof v) => (e: Event) => {
     v[k] = readers.fieldValue(e.target);

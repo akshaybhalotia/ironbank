@@ -247,6 +247,7 @@ const addFor = (app: App) =>
  *
  * @param app - The app.
  * @returns The screen.
+ * @throws Malformed if a field has an incorrect type.
  */
 export function budget(app: App): TemplateResult {
   const b = budgetOf(app);
@@ -732,6 +733,7 @@ const headRow = (h: Head, next: string) => {
  *
  * @param app - The app.
  * @returns The page.
+ * @throws Malformed if a field has an incorrect type.
  */
 export function headPage(app: App): TemplateResult {
   const b = budgetOf(app);
@@ -835,6 +837,7 @@ export function headPage(app: App): TemplateResult {
    *
    * @param list - The entries.
    * @returns The entries, under a heading for each day.
+   * @throws Malformed if a field has an incorrect type.
    */
   const days = (list: HeadEntry[]) => {
     const d = new Map<string, HeadEntry[]>();
@@ -1035,6 +1038,7 @@ export function headEntryRow(app: App, h: Unit, e: HeadEntry): TemplateResult {
    * Open the sheet of the entry.
    *
    * @returns `undefined`.
+   * @throws Malformed if a field has an incorrect type.
    */
   const open = () =>
     e.type === 'move'
@@ -1592,6 +1596,7 @@ const REFILL: Array<[key: boolean, label: string]> = [
  * @param app - The app.
  * @param h - The budget head to edit, or undefined for a new head.
  * @param main - The main currency.
+ * @throws Malformed if a field has an incorrect type.
  */
 export async function headSheet(
   app: App,
@@ -1643,6 +1648,7 @@ export async function headSheet(
    *
    * @param k - The field.
    * @returns The input handler.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set = (k: Typed) => (e: Event) => {
     v[k] = readers.fieldValue(e.target);
@@ -2062,6 +2068,7 @@ type SpendAccount = {
  *
  * @param target - The target of the event.
  * @returns The value.
+ * @throws Malformed if the target is not a form field.
  */
 const fieldValue = (target: EventTarget | null): string =>
   target instanceof HTMLSelectElement
@@ -2076,6 +2083,7 @@ const fieldValue = (target: EventTarget | null): string =>
  * @param e - The entry to edit, or undefined for a new entry.
  * @param preset - The values to start with: an account, a budget head, the
  *   ID of a waiting entry to confirm, and that entry.
+ * @throws Malformed if a field has an incorrect type.
  */
 export async function spendSheet(
   app: App,
@@ -2312,6 +2320,7 @@ export async function spendSheet(
    * Show the form.
    *
    * @returns The form.
+   * @throws Malformed if a field has an incorrect type.
    */
   const render = (): TemplateResult => {
     const a = accounts.get(v.account);
@@ -2459,6 +2468,7 @@ export type MoveIn = ByWhom & {
  * @param app - The app.
  * @param m - The move to show, or undefined for a new move.
  * @param into - The budget head to move money into, if there is one.
+ * @throws Malformed if a field has an incorrect type.
  */
 export async function moveSheet(
   app: App,
@@ -2604,6 +2614,7 @@ function moveView(app: App, m: MoveIn, h: Unit | undefined): void {
    * Show the move.
    *
    * @returns The view.
+   * @throws Malformed if a field has an incorrect type.
    */
   const view =
     (): TemplateResult => html`<h2 class="title small">${m.to ? `Into ${m.toName ?? 'a budget head'}` : `Out of ${m.fromName ?? 'a budget head'}`}</h2>
@@ -3004,6 +3015,7 @@ export function question(app: App): TemplateResult | null {
    *
    * @param k - The field.
    * @returns The input handler.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set = (k: 'target' | 'by') => (e: Event) => {
     if (f) f[k] = readers.fieldValue(e.target);

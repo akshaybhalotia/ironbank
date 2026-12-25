@@ -182,6 +182,7 @@ function changeLine(x: FieldChange): string {
  * @param e - The error.
  * @param kind - The name of the kind of record, in a sentence.
  * @returns The sentence.
+ * @throws Malformed if the code of the error is not text.
  */
 function restoreWhy(e: unknown, kind: string): string {
   const code = readers.opt(readers.str)(readers.isRec(e) ? e.code : undefined);

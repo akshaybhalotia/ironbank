@@ -86,6 +86,7 @@ const queryNow = (): string => {
  *
  * @param x - The view.
  * @returns The words, for example "Only you".
+ * @throws Malformed if a field has an incorrect type.
  */
 const whoWords = (x: SavedView): string =>
   x.who === 'me'

@@ -1249,6 +1249,7 @@ function accountSheet(
    *
    * @param k - "statement_day" or "due_day".
    * @returns The day, or "" if the account does not have it.
+   * @throws Malformed if a field has an incorrect type.
    */
   const cardDay = (k: string) =>
     String(readers.opt(readers.num)(a?.[k], k) ?? '');
@@ -1744,6 +1745,7 @@ export function pickCurrency(
  * @param app - The app.
  * @param then - The function that gets the main currency after it is set.
  * This function is optional.
+ * @throws Malformed if a field has an incorrect type.
  */
 export function mainCurrencySheet(
   app: App,

@@ -86,6 +86,7 @@ const optNum = readers.opt(readers.num);
  *
  * @param e - The entry.
  * @returns The parts of its byline.
+ * @throws Malformed if a field has an incorrect type.
  */
 const byWhom = (e: OpenedEntry): ByWhom => ({
   by: optText(e.by, 'by'),
@@ -120,6 +121,7 @@ const pick = (id: string) =>
  * @param type - The type of the item, for example "spend".
  * @param action - The action, for example "create" or "delete".
  * @returns True if the role lets the user do the action.
+ * @throws Malformed if a field has an incorrect type.
  */
 export const may = (app: App, type: string, action = 'create'): boolean =>
   allows(
@@ -162,6 +164,7 @@ export const addLabel = (app: App): string =>
  *
  * @param app - The app.
  * @returns The ID, or `null` if the app does not have it.
+ * @throws Malformed if a field has an incorrect type.
  */
 export const meHex = (app: App): string | null =>
   readers.opt(readers.str)(app.me?.userId)?.replaceAll('-', '') ?? null;
@@ -277,6 +280,7 @@ export type ForHead = {
  * @param confirm - A waiting occurrence to change before the user confirms it
  *   (5a): its ID and its entry.
  * @param amount - The amount to fill in, in the currency of the preset account.
+ * @throws Malformed if a field has an incorrect type.
  */
 export async function entrySheet(
   app: App,
@@ -420,6 +424,7 @@ export async function entrySheet(
    *
    * @param k - The name of the field.
    * @returns The event handler.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set =
     (

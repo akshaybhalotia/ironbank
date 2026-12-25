@@ -42,6 +42,7 @@ function byCodeUnits(a: string, b: string): number {
  *
  * @param who - The user, as `whoami` gives the user.
  * @returns The ID.
+ * @throws Malformed if the user ID is not text.
  */
 function userHex(who: ReturnType<Engine['whoami']>): string {
   return readers.str(who?.userId).replaceAll('-', '');
@@ -4200,6 +4201,7 @@ test(
      *
      * @param x - The engine.
      * @returns The ID.
+     * @throws Malformed if the user ID is not text.
      */
     const hex = (x: typeof e) =>
       readers.str(x.whoami()!.userId).replaceAll('-', '');
@@ -4344,6 +4346,7 @@ test(
      * List the copies that the server holds in the queue for the workspace.
      *
      * @returns The copies, each with its `change_id` decoded to bytes.
+     * @throws Malformed if a value from the server has an incorrect type.
      */
     const queued = async () =>
       readers
@@ -6221,6 +6224,7 @@ function bigHousehold() {
  * @param d - The device that asks.
  * @param ws - The ID of the workspace.
  * @returns The snapshot as listed, with its seq, epoch and device checked.
+ * @throws Malformed if a value from the server has an incorrect type.
  */
 async function latestSnapshot(
   d: Device,
@@ -6357,6 +6361,7 @@ test(
  * @param spoil - The function that changes the snapshot file before the seal.
  * @param piece - True to change one byte of the sealed file.
  * @returns The seq of the snapshot.
+ * @throws Malformed if the key is not bytes.
  */
 async function uploadSpoiled(
   d: Device,

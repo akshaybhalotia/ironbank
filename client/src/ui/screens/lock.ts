@@ -231,6 +231,8 @@ function passwordInstead(app: App, v: Unlocking): TemplateResult {
    * Check the password, then open Settings → App lock to select a new PIN.
    *
    * @param e - The submit event.
+   * @throws Malformed if the target of the event is not a form, or if the form
+   *   does not have text for the password.
    */
   const submit = (e: SubmitEvent) => {
     e.preventDefault();

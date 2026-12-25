@@ -23,6 +23,7 @@ declare const ironbank: {
  *
  * @param list - The value that `listWorkspaces` gave.
  * @returns The names (undefined for a workspace that has no name yet).
+ * @throws Malformed if the list or a name has an incorrect type.
  */
 function workspaceNames(list: unknown): Array<string | undefined> {
   return readers.listOf(list, (w, what) =>

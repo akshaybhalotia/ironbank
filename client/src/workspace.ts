@@ -318,6 +318,7 @@ export class Workspace {
    * @param db - The database of the workspace.
    * @param expectedCreateHash - The hash of the `create` entry that the invite
    * link gives, or null.
+   * @throws Malformed if a column has an incorrect type.
    */
   constructor(id: Bytes, db: Db, expectedCreateHash: Bytes | null) {
     this.id = id;
@@ -579,6 +580,7 @@ export class Workspace {
    * @param me - The user and this device.
    * @returns The data for the notification, or null if the change does not
    * cause a notification for this user.
+   * @throws Malformed if a field has an incorrect type.
    */
   private touchedMine(seq: number, env: wire.Fields, me: Me): Touched | null {
     const type = readers.str(env.entity_type);
@@ -700,6 +702,7 @@ export class Workspace {
    * @param id - The ID of the entity.
    * @param seq - The last position in the log to read.
    * @returns The changes, the oldest first.
+   * @throws Malformed if a column has an incorrect type.
    */
   applied(
     type: string,
@@ -842,6 +845,7 @@ export class Workspace {
    * @param seq - The position in the log.
    * @returns The change, or null if there is no change after `seq` other than
    * a `create`.
+   * @throws Malformed if a column has an incorrect type.
    */
   lastChangeAfter(
     type: string,
@@ -895,6 +899,7 @@ export class Workspace {
    * @param id - The ID of the entity.
    * @returns The author, the time and the seq of the first accepted `create`,
    * or null if there is none.
+   * @throws Malformed if a column has an incorrect type.
    */
   creator(
     type: string,
@@ -971,6 +976,7 @@ export class Workspace {
    * the key.
    * @throws Unverifiable if the key does not agree with its commitment.
    * @throws WireError if a field is not base64url.
+   * @throws Malformed if a column or a field has an incorrect type.
    */
   private applyChange(
     e: ServerEntry,
@@ -988,6 +994,7 @@ export class Workspace {
      * @param serverFault - True if the server should not have stored the
      * change.
      * @returns The verdict and its data.
+     * @throws Malformed if a field has an incorrect type.
      */
     const record = (
       code: string,
@@ -1173,6 +1180,7 @@ export class Workspace {
    * @param id - The ID of the entity.
    * @returns The fields, and if the entity is deleted, has a conflict, or is
    * pending. Or null if the entity does not exist.
+   * @throws Malformed if a column has an incorrect type.
    */
   entity(
     type: string,
@@ -1314,6 +1322,7 @@ export class Workspace {
    * @param id - The ID of the entity.
    * @param field - The name of the field.
    * @returns The author and the time, or null if no change set the field.
+   * @throws Malformed if a column has an incorrect type.
    */
   fieldChange(
     type: string,
@@ -1357,6 +1366,7 @@ export class Workspace {
    *
    * @param type - The type.
    * @returns The entities.
+   * @throws Malformed if a column has an incorrect type.
    */
   private readEntities(type: string): Array<{
     id: Bytes;
@@ -1454,6 +1464,7 @@ export class Workspace {
    * Get the accounts of the members by ID, with the owner of each.
    *
    * @returns The accounts, by the hex ID of each account.
+   * @throws Malformed if a field has an incorrect type.
    */
   private memberAccounts(): Map<string, {owner: Bytes; fields: wire.Fields}> {
     const v = `${this.raw}|${this.typeVersion('profile')}`;

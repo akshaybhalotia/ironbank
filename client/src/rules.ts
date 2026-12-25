@@ -419,6 +419,7 @@ function decodeOrMalformed(data: Bytes): wire.Fields {
  * @param seq - The position of the entry in the log.
  * @returns The new state. The old state does not change.
  * @throws Invalid if the protocol does not allow the entry at this position.
+ * @throws Malformed if a field has an incorrect type.
  */
 export function applyControl(
   state: State,

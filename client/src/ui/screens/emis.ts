@@ -90,6 +90,7 @@ const fieldValue = (target: EventTarget | null): string =>
  *   - `transfer`: an earlier transfer to change into an EMI (10a).
  *   - `confirm`: the waiting occurrence of a rule that this EMI records
  *     (5a, 7b).
+ * @throws Malformed if a field has an incorrect type.
  */
 export async function emiSheet(
   app: App,
@@ -372,6 +373,7 @@ export async function emiSheet(
    * Show the EMI sheet.
    *
    * @returns The sheet.
+   * @throws Malformed if a field has an incorrect type.
    */
   const render = (): TemplateResult => {
     const a = byId(v.account);
