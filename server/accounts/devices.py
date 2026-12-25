@@ -89,9 +89,10 @@ def revoke(request, device_id):
         raise ApiError(404, "not_found", "No such device.")
     device.revoked_at = timezone.now()
     device.save(update_fields=["revoked_at"])
-    # Send the notification one time, from here, and not one time for each
-    # workspace. The signed entries in the workspaces also show that the
-    # device signed out. Do not send it to the device that does the revoke.
+    # Only the first sign-out of the device sends the notification. This
+    # view or a signed entry can be first. A signed entry that comes later
+    # finds the device signed out, and sends nothing. The device that does
+    # the revoke does not get the notification.
     alerts.after_commit(
         "device-signed-out",
         [request.user.id],
@@ -167,8 +168,9 @@ def pairing(request, pairing_id):
 
     :param request: The HTTP request.
     :param pairing_id: The ID of the pairing.
-    :returns: ``ok`` for a ``POST``. For a ``GET``, the status, and the sealed
-        key if a device approved the pairing.
+    :returns: ``ok`` for a ``POST``. For a ``GET``, the status. If a device
+        approved the pairing, also the sealed key and the MAC. The server then
+        removes the pairing.
     :raises ApiError: If the pairing is not there or it expired, or if an
         incorrect device sends the request.
     """
@@ -186,7 +188,7 @@ def pairing(request, pairing_id):
         if me.id == p.device_id:
             raise ApiError(400, "same_device", "Approve from another of your devices.")
         # The device gives the master key. Thus, the user must do a check of
-        # the password a short time before (D6).
+        # the password or passkey a short time before (D6).
         require_recent_reauth(request)
         p.sealed_umk = field(request.data, "sealed_umk", bytes)
         p.sealed_mac = key32(request.data, "mac")

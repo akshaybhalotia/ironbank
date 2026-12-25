@@ -214,7 +214,9 @@ def main():
 
 
 def _aead_box(key: bytes, nonce: bytes, message: bytes, ad: bytes) -> bytes:
-    """Seal a message in the box that each format of the client uses.
+    """Seal a message in the box that each client-only format uses.
+
+    A client-only format is a format that only the devices read.
 
     The box is ``nonce ‖ XChaCha20-Poly1305(key, nonce, message, ad)``.
 

@@ -1,7 +1,8 @@
 """Add a release to the list of releases, and write its entry to a file.
 
-The devices compare their version with the list ``releases.json`` (README,
-"Checking the app's updates"). The script also writes the entry alone to
+Before a device uses a new version, it finds the hash of the service worker
+of that version in ``releases.json`` (README, "Checking the app's
+updates"). The script also writes the entry alone to
 ``releases/<version>.json``. The release workflow attests that file.
 
 Run the script in the ``gh-pages`` checkout::

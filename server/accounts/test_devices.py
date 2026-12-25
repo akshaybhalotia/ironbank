@@ -181,9 +181,10 @@ class DeviceTests(TestCase):
         )
 
     def test_a_signed_revoke_entry_signs_the_device_out_too(self):
-        """Test that only the signed entry signs out the device.
+        """Test that the signed entry alone can sign out the device.
 
-        This is necessary if ``POST devices/<id>/revoke`` did not occur first.
+        This is necessary if ``POST devices/<id>/revoke`` did not get to the
+        server first.
         """
         ws, phone = self.owner.personal_id, self.phone_member
         cert = self.owner.control(

@@ -63,7 +63,7 @@ class HouseholdPermissionTests(TestCase):
     def test_viewer_uploads_no_snapshot(self):
         """Test that a viewer cannot send a snapshot.
 
-        Since version 25, each role records exports. But only this does not
+        Since version 25, each role records exports. But this alone does not
         make a viewer a writer (review A.14).
         """
         r = self.log(self.cv, self.viewer.device_entry(self.ws))

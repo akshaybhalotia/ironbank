@@ -1236,8 +1236,9 @@ CODES = {
 def main():
     """Make the scenarios, compare them with the rules, and write the file.
 
-    :raises SystemExit: If an error code has no scenario, or if the rules do
-        not agree with a scenario.
+    :raises SystemExit: If an error code has no scenario, or if a scenario
+        uses a code that ``CODES`` does not list. Also if the rules do not
+        agree with a scenario.
     """
     data = {
         "alerted_entry_types": list(projection.ALERTED_ENTRY_TYPES),

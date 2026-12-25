@@ -86,7 +86,9 @@ def _kdf(data) -> tuple[bytes, int, int]:
 
     :param data: The body of the request.
     :returns: The salt, the number of passes and the memory limit.
-    :raises ApiError: If one of the settings is less than the minimum.
+    :raises ApiError: If a setting is missing or bad, or if the salt is not
+        16 bytes. Also if the passes or the memory limit is less than the
+        minimum.
     """
     kdf = field(data, "kdf", dict)
     salt_bytes, opslimit, memlimit = (
@@ -153,8 +155,8 @@ def _device_for(user: User, device: dict) -> Device:
 def _sign_in(request, user: User, device: Device):
     """Sign in a user on a device, and start the session.
 
-    A sign-in is also a check of the password, thus the session records the
-    time of the check.
+    A sign-in with a password or a passkey is also a check of the user. Thus
+    the session records the time of the check.
 
     :param request: The HTTP request.
     :param user: The user.
@@ -442,7 +444,8 @@ def _proven(d, username: str, user: User, device_id: uuid.UUID) -> bool:
     :param username: The username.
     :param user: The user of the username.
     :param device_id: The ID of the device.
-    :returns: ``True`` if the signature is correct.
+    :returns: ``True`` if the challenge is for this username, the device is a
+        device of the user that is not revoked, and the signature is correct.
     """
     proof = d.get("device_proof")
     if not isinstance(proof, dict):
@@ -540,7 +543,9 @@ def reauth(request):
 
 
 def recently_reauthed(request) -> bool:
-    """Find if the session did a check of the password a short time before.
+    """Find if the user did a check a short time before, in this session.
+
+    A sign-in, a password check and a passkey check each count.
 
     :param request: The HTTP request.
     :returns: ``True`` if the check is in ``REAUTH_WINDOW_SECONDS``.
@@ -555,8 +560,8 @@ def require_recent_reauth(request):
     """Stop the request if the session did not do a check a short time before.
 
     :param request: The HTTP request.
-    :raises ApiError: If the time since the last check of the password is
-        more than the limit.
+    :raises ApiError: If the time since the last check of the password or
+        passkey is more than the limit.
     """
     if not recently_reauthed(request):
         raise ApiError(403, "reauth_required", "Confirm your password first.")
@@ -622,7 +627,7 @@ def reset_signin(request):
 def password(request):
     """Set a new password, and lock the master key with the new password key.
 
-    The user must do a check of the password a short time before.
+    The user must do a check of the password or passkey a short time before.
 
     :param request: The HTTP request, with the new password and the locked
         master key.
