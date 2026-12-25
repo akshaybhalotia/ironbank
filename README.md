@@ -173,12 +173,13 @@ Litestream keeps one copy for each database. Thus, if you set a bucket, the copy
 All the data in the backup is encrypted, but not the metadata that [`protocol.md`](./protocol.md) lists. Thus an off-site copy shows no data, even if the contents of the bucket become public.
 
 - **The user of the app (65532) must be able to write to the folder.** For example, use `sudo mkdir -p /mnt/other-disk/ironbank && sudo chown 65532:65532 /mnt/other-disk/ironbank`. Then set `IRONBANK_BACKUP_DIR=/mnt/other-disk/ironbank`. If the app cannot write to the folder, it writes a warning in its log and runs without that copy.
-- **Restoring** onto an empty data volume (a new machine, or a lost disk):
+- **Restoring** onto an empty data volume (a new machine, or a lost disk). First, put back your copy of the `secrets` folder into the data folder ([DEPLOYING.md](./DEPLOYING.md#move-to-a-new-machine)). Then restore, and make sure that the report shows your users before you start the app:
   ```sh
   docker compose run --rm --no-deps web python3 -m ironbank.serve restore
+  docker compose run --rm --no-deps web python3 manage.py server_report
   docker compose up -d
   ```
-  The restore refuses to replace a database that is there.
+  The restore refuses to replace a database that is there. If it finds no copy in the backup, it writes no database. Then the report shows an error, and the app makes an empty database when it starts. Do not start the app in this condition.
 - **Each person keeps their keys.** Without the keys, no person can read a backup, and you also cannot. The protection of each person is their recovery code and the exports that the app tells them to make.
 
 ### What the server runs

@@ -430,12 +430,12 @@ Each control entry has a signature from an identity key, under the label `ironba
 
 ### Roles and scopes
 
-- **Roles are sets of scopes.** A scope is an entity type and an action, for example `spend:edit`.
+- **Roles are sets of scopes.** A scope is an entity type and an action, for example `spend:create`.
 - **The server enforces scopes** on every data change. It uses the envelope, which it can read.
 - **Devices enforce them as well,** and they read the role of the author from the control entries before that change in the log. This is the check that the server cannot fake.
 - **The presets:**
   - `viewer` writes no changes, but since content rules version 25 it writes `export:create`, the note that they made an export.
-  - `spender` may create, update and delete `spend`, `refund`, `transfer` and, since 2026-12-19, `emi`. Since 2026-12-20, it may also create `import`, and create and update `columns`. Since 2026-12-23, it may also create, update and delete `view`, and create `export`.
+  - `spender` may create, update and delete `spend`, `refund`, `transfer` and, since 2026-12-19, `emi`. Since 2026-12-20 (version 16), it may also create, update and delete `debt` and `settle`. Since 2026-12-20, it may also create `import`, and create and update `columns`. Since 2026-12-23, it may also create, update and delete `view`, and create `export`.
   - `earner` may do all actions (`*`). This includes the undo of an import (`import:update`) and, since content rules version 26, the use of the SQL console (`console:create`). A custom role may also have this scope.
 - **The names of custom roles are content,** so they are encrypted. The server can read their lists of scopes, because the server must use them.
 - **Display names:** each member sets their own display name, in each workspace, as a `profile` entity whose ID is their user ID. Each member may create and update their own display name, and this includes viewers. No other member may do this, and this includes earners. No person deletes a display name. The server and the devices enforce this, as part of rule 2. Devices show the username that the server reports only as a fallback, with a label that tells this, because the server could change the usernames.

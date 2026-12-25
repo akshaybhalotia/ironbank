@@ -158,16 +158,21 @@ To move the data from the default Docker volume to `IRONBANK_DATA_PATH`, do thes
 4. Point the name in `IRONBANK_URL` at the new machine. Keep the same name. If you change the name, persons cannot use
    their passkeys.
 
-If you do not have a copy of the data folder, restore the data from the backup. Start with an empty data folder. Then
-do these steps:
+If you do not have a copy of the data folder, restore the data from the backup. The restore puts back the database, but
+it does not put back the server's keys. The keys are in the `secrets` folder of the data, and the backup does not
+include them. Without the keys, persons must sign in again and start notifications again. Thus, after the first start,
+keep one copy of the `secrets` folder in a safe place, apart from the backup.
 
-```sh
-docker compose run --rm --no-deps web python3 -m ironbank.serve restore
-docker compose up -d
-```
+1. Start with an empty data folder. Put the copy of the `secrets` folder into it. Do this before the restore, because
+   the restore makes a new secret key if it finds none.
+2. Restore the database, then make sure that the report shows your users and workspaces:
+   ```sh
+   docker compose run --rm --no-deps web python3 -m ironbank.serve restore
+   docker compose run --rm --no-deps web python3 manage.py server_report
+   ```
+3. If the report shows your data, start the app: `docker compose up -d`.
 
-The restore refuses to write over a database that is there. The restore puts back the database, but it does not
-put back the server's keys. The keys are in the `secrets` folder of the data, and the backup does not include them.
-Without the keys, persons must sign in again and start notifications again. Thus, after the first start, keep one copy
-of the `secrets` folder in a safe place, apart from the backup. Before you start the app on the new machine, put that
-copy back into the data folder.
+The restore refuses to write over a database that is there. If the restore finds no copy in the backup, it writes no
+database, and the report shows an error. Do not start the app then: it makes an empty database, and Litestream starts
+to copy that database to the backup. Examine the backup settings first. The
+[developer manual](./docs/manual/operations.md#restore) gives more steps.

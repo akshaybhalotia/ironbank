@@ -14,7 +14,7 @@ checks that CI does. It also tells you how to test the app on a real iPhone, and
   - [Unit tests of the app](#unit-tests-of-the-app)
   - [End-to-end tests](#end-to-end-tests)
   - [Lint](#lint)
-  - [Doc comments](#doc-comments)
+  - [Doc comments and the text of the docs](#doc-comments-and-the-text-of-the-docs)
 - [Tests on a real iPhone](#tests-on-a-real-iphone)
   - [How it works](#how-it-works)
   - [Browser tests that the phone skips](#browser-tests-that-the-phone-skips)
@@ -81,6 +81,10 @@ The workflow `.github/workflows/ci.yml` runs on each pull request and on each pu
 - **reproducible:** builds the image two times and compares the two images (`bin/reproduce`).
 - **secrets:** uses gitleaks to find secrets in the history of the repository.
 
+The workflow `.github/workflows/security.yml` runs each week, and a maintainer can also start it by hand. Its job
+`audit` runs `bin/lint`, which includes the audits of the dependencies. Its job `secrets` runs gitleaks. Thus, it finds
+a new advisory also when the code does not change.
+
 CI does not run the tests on a real iPhone or the checks by hand. Before a change that has an effect on the phone, do
 these tests and checks. Examples are changes to the service worker, notifications, storage or passkeys.
 
@@ -141,7 +145,8 @@ The Playwright image follows the version of `@playwright/test` in `client/packag
 agree with the npm package. The first run downloads this image, and the image is large.
 
 If a browser test fails, `bin/e2e` puts its trace in `e2e-results/`. To open the trace, use
-`npx playwright show-trace`. The log of the server also shows, but without the requests that were correct.
+`npx playwright show-trace`. The log of the server also shows, but without the requests that passed or that the server
+refused (each status 2xx, 3xx and 4xx).
 
 Some browser tests run only in Chromium, because they use tools that only Chromium has in Playwright. Examples are the
 virtual authenticator for passkeys and the tool that replaces the push service. Each of these tests has a `test.skip`
@@ -169,7 +174,7 @@ To run one check, run its line from `bin/lint`. Run the server checks with `TARG
 ```sh
 bin/docs            # report the doc comments that are missing or incomplete, and the problems in the text, and exit 0
 bin/docs --strict   # exit 1 if a doc comment is missing or incomplete, or if the text has a problem, as CI does
-bin/docs --list     # print each doc comment that the check finds, and each sentence with more than 25 words
+bin/docs --list     # also list each function without a full doc comment, and each sentence of more than 25 words
 ```
 
 The text check examines the Markdown files that git tracks. It finds semicolons, contractions and British spellings,

@@ -2,7 +2,7 @@
 //
 // A function needs a TSDoc comment (/** … */) with a one-line summary. It also needs a tag for each parameter
 // (@param x - …), for the value it returns (@returns) and for the errors it throws (@throws).
-// Boilerplate is exempt (STYLE.md, "What needs a doc comment").
+// Boilerplate is exempt (STYLE.md, "Which functions must have a doc comment").
 //
 // Run it with bin/docs. It reports and exits 0; with --strict, it exits 1 if one or more functions do not agree.
 import {readdir, readFile} from 'node:fs/promises';
