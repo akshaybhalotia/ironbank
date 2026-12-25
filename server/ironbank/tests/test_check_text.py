@@ -118,6 +118,41 @@ class SkippedPartsTests(TestCase):
         self.assertEqual(hits("A note (don't).\n"), ["1:9: contraction: don't"])
 
 
+class MdxTests(TestCase):
+    """Test the parts of an MDX file that the check does not examine."""
+
+    def test_the_frontmatter_comments_and_component_tags(self):
+        mdx = dedent("""\
+            ---
+            title: "Don't; stop"
+            description: The colour of it; don't.
+            ---
+
+            <Note>
+            A note; with a semicolon.
+            </Note>
+            {/* CHECK: don't; colour */}
+            <Accordion title='It says "Don't."'>
+            The app doesn't.
+            </Accordion>
+        """)
+        found, _ = check_text.check_file(mdx, "a.mdx")
+        self.assertEqual(
+            [f"{h.line}:{h.column}: {h.rule}: {h.text}" for h in found],
+            ["7:7: semicolon: ;", "11:9: contraction: doesn't"],
+        )
+
+    def test_a_markdown_file_keeps_its_frontmatter(self):
+        md = "---\ntitle: a; b\n---\n"
+        found, _ = check_text.check_file(md, "a.md")
+        self.assertEqual([h.rule for h in found], ["semicolon"])
+
+    def test_the_frontmatter_must_be_at_the_start(self):
+        mdx = "Text.\n\n---\nA; b.\n---\n"
+        found, _ = check_text.check_file(mdx, "a.mdx")
+        self.assertEqual([h.rule for h in found], ["semicolon"])
+
+
 class LongSentenceTests(TestCase):
     """Test the count of the sentences with more than 25 words."""
 

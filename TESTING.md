@@ -172,9 +172,9 @@ bin/docs --strict   # exit 1 if a doc comment is missing or incomplete, or if th
 bin/docs --list     # print each doc comment that the check finds, and each sentence with more than 25 words
 ```
 
-The text check examines the Markdown files that git tracks. It finds semicolons, contractions and British spellings,
-and it counts the sentences with more than 25 words. [STYLE.md](./STYLE.md) gives the form of a doc comment and the
-rules of the text check ("The checks: bin/docs").
+The text check examines the Markdown files and the MDX files that git tracks. It finds semicolons, contractions and
+British spellings, and it counts the sentences with more than 25 words. [STYLE.md](./STYLE.md) gives the form of a doc
+comment and the rules of the text check ("The checks: bin/docs").
 
 ## Tests on a real iPhone
 
