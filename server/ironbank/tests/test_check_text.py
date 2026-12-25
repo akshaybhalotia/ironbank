@@ -128,19 +128,26 @@ class MdxTests(TestCase):
             description: The colour of it; don't.
             ---
 
-            <Note>
+            import { Steps } from '@astrojs/starlight/components';
+
+            :::note
             A note; with a semicolon.
-            </Note>
+            :::
             {/* CHECK: don't; colour */}
-            <Accordion title='It says "Don't."'>
+            <details>
+            <summary>{"It says \\"Don't; stop.\\""}</summary>
             The app doesn't.
-            </Accordion>
+            </details>
         """)
         found, _ = check_text.check_file(mdx, "a.mdx")
         self.assertEqual(
             [f"{h.line}:{h.column}: {h.rule}: {h.text}" for h in found],
-            ["7:7: semicolon: ;", "11:9: contraction: doesn't"],
+            ["9:7: semicolon: ;", "14:9: contraction: doesn't"],
         )
+
+    def test_an_import_line_in_markdown_is_prose(self):
+        found, _ = check_text.check_file("import a; b\n", "a.md")
+        self.assertEqual([h.rule for h in found], ["semicolon"])
 
     def test_a_markdown_file_keeps_its_frontmatter(self):
         md = "---\ntitle: a; b\n---\n"

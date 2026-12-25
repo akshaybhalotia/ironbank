@@ -71,9 +71,9 @@ When the check ends, **Last checked** shows the result.
 
 The **Automated exports** section has two parts: **For [workspace]** and **Yours**. Each part has **Every** (**Off**, **Every week**, **Every month**) and **To** (**A download**, **A cloud folder**, **The off-site copy**).
 
-<Note>
+:::note
 Automated exports do not run in this version. The screen says "Not available now: a later version adds this. ironbank keeps what you set here."
-</Note>
+:::
 
 ## How it works with other features
 
@@ -93,20 +93,33 @@ Automated exports do not run in this version. The screen says "Not available now
 
 ## Questions
 
-<AccordionGroup>
-  <Accordion title="Check this workspace is gray.">
-    You are offline. The check must get the log from the server. Try again when you are online.
-  </Accordion>
-  <Accordion title="I do not see Check this workspace.">
-    Your role does not write to this workspace, so your device keeps no copy to check. Only earners and spenders can check.
-  </Accordion>
-  <Accordion title="A notice says that the saved copy was different from the log. Did I lose data?">
-    No. Your device now uses a copy that it built from the log. The log has all the changes. Tap **Dismiss** to close the notice.
-  </Accordion>
-  <Accordion title="The Status screen says that the saved copy is more than the limit of 200 MB.">
-    The device did not upload the saved copy, because the server accepts a maximum of 200 MB. It tries again in 7 days. Until then, new devices apply the log from the start. This takes more time, but no data goes away.
-  </Accordion>
-  <Accordion title="Can I set automated exports?">
-    You can pick the settings, and ironbank keeps them. But this version does not run automated exports. Use [Export](/data/export) and the monthly reminder.
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Check this workspace is gray."}</summary>
+
+  You are offline. The check must get the log from the server. Try again when you are online.
+
+</details>
+<details>
+<summary>{"I do not see Check this workspace."}</summary>
+
+  Your role does not write to this workspace, so your device keeps no copy to check. Only earners and spenders can check.
+
+</details>
+<details>
+<summary>{"A notice says that the saved copy was different from the log. Did I lose data?"}</summary>
+
+  No. Your device now uses a copy that it built from the log. The log has all the changes. Tap **Dismiss** to close the notice.
+
+</details>
+<details>
+<summary>{"The Status screen says that the saved copy is more than the limit of 200 MB."}</summary>
+
+  The device did not upload the saved copy, because the server accepts a maximum of 200 MB. It tries again in 7 days. Until then, new devices apply the log from the start. This takes more time, but no data goes away.
+
+</details>
+<details>
+<summary>{"Can I set automated exports?"}</summary>
+
+  You can pick the settings, and ironbank keeps them. But this version does not run automated exports. Use [Export](/data/export) and the monthly reminder.
+
+</details>

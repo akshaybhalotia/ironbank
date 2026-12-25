@@ -200,56 +200,102 @@ The sheet shows up to 6 recent budget heads, and only heads in the currency of t
 
 ## Questions
 
-<AccordionGroup>
-  <Accordion title="Does ironbank keep my bank statement?">
-    No. ironbank reads the file on your device and does not keep it. Only the entries that you save go into the workspace.
-  </Accordion>
-  <Accordion title='What do I do if the app shows "This file has no rows to read. Is it a CSV?"'>
-    ironbank did not find a table in the file. Save the statement from your bank as a CSV file. Then pick that file again. A PDF or a spreadsheet file does not work.
-  </Accordion>
-  <Accordion title='What do I do if the app shows "Up to 5,000 rows an import: this file has [n]. Split it, and import each part."'>
-    The file has more than 5,000 rows. Divide the file into two or more files. Then import each file.
-  </Accordion>
-  <Accordion title="Can I import a bank file into two accounts?">
-    The app shows "A bank's file is for one account: pick one, or use the template for several." A bank's file can go into one account only. Under **Into**, pick one account. To import into many accounts in one file, use the template.
-  </Accordion>
-  <Accordion title="Why does ironbank say that the file is in a different currency?">
-    The app shows "This file's amounts look like [currency]. [account] is in [currency]." The amounts in the file show a currency that is not the currency of the account. Pick the correct account, or pick the correct file.
-  </Accordion>
-  <Accordion title="Why can ironbank not read the dates?">
-    The app shows "ironbank cannot read this column's dates as dates." The column that you picked for **Date** has no dates that ironbank can read. Pick a different column. A date must have a day, a month and a year.
-  </Accordion>
-  <Accordion title='What does "No row reads as an entry yet: check the columns." mean?'>
-    With the columns that you picked, no row has a date and an amount. Check **Amounts are in**, the columns, and the formats of dates and amounts.
-  </Accordion>
-  <Accordion title="Why are some rows of money in not in the import?">
-    The check step can show "[n] rows of money in are not in the import". There are two causes:
+<details>
+<summary>{"Does ironbank keep my bank statement?"}</summary>
 
-    - Your role cannot add income.
-    - The account is not in the main currency. Income on such an account must have its amount in the main currency. Add these entries one at a time, from **Add**.
-  </Accordion>
-  <Accordion title='What do I do if the app shows "You cannot save the money in on [date] as income ([cause]). Join it, or skip it"?'>
-    The row cannot be income. Tap the row. Then set **Join as one transfer** on, or set **Keep this row** off.
-  </Accordion>
-  <Accordion title='What do I do if the app shows "Give the refund on [date] a budget head"?'>
-    Tap the row of the refund. Then pick a budget head in **Budget head**.
-  </Accordion>
-  <Accordion title='What do I do if the app shows "You kept no rows. Keep one, or cancel"?'>
-    Each row is skipped. Tap a row, and set **Keep this row** on. Or, tap **Cancel**.
-  </Accordion>
-  <Accordion title='What do I do if the app shows "You cannot save the transfer on [date] ([code]). Save its rows apart instead"?'>
-    One of the joined transfers is not correct. ironbank saved nothing. Tap the row of that date, and set **Join as one transfer** off. Then save again.
-  </Accordion>
-  <Accordion title="Why does the check step say that some tags are not added?">
-    An entry can have 30 tags. The check step tells you how many tags are past this limit. ironbank does not add those tags.
-  </Accordion>
-  <Accordion title="Why can I not undo an import?">
-    Only an earner can undo an import. You also cannot undo an import before its device sends all its rows. Wait until the import is complete, or tap **Resume** on the device that started it.
-  </Accordion>
-  <Accordion title="Why did some entries stay after an undo?">
-    An undo removes only the entries that nobody changed. An entry that a member edited, or that joined an earlier entry as a transfer, stays. Delete it from the Log if you do not want it.
-  </Accordion>
-  <Accordion title='What does "You are offline. You must have a connection to import. Try again when you are back." mean?'>
-    An import needs a connection. Connect the device to the internet, and try again. More errors are on [Books and entries](/stuck/money-entries).
-  </Accordion>
-</AccordionGroup>
+  No. ironbank reads the file on your device and does not keep it. Only the entries that you save go into the workspace.
+
+</details>
+<details>
+<summary>{"What do I do if the app shows \"This file has no rows to read. Is it a CSV?\""}</summary>
+
+  ironbank did not find a table in the file. Save the statement from your bank as a CSV file. Then pick that file again. A PDF or a spreadsheet file does not work.
+
+</details>
+<details>
+<summary>{"What do I do if the app shows \"Up to 5,000 rows an import: this file has [n]. Split it, and import each part.\""}</summary>
+
+  The file has more than 5,000 rows. Divide the file into two or more files. Then import each file.
+
+</details>
+<details>
+<summary>{"Can I import a bank file into two accounts?"}</summary>
+
+  The app shows "A bank's file is for one account: pick one, or use the template for several." A bank's file can go into one account only. Under **Into**, pick one account. To import into many accounts in one file, use the template.
+
+</details>
+<details>
+<summary>{"Why does ironbank say that the file is in a different currency?"}</summary>
+
+  The app shows "This file's amounts look like [currency]. [account] is in [currency]." The amounts in the file show a currency that is not the currency of the account. Pick the correct account, or pick the correct file.
+
+</details>
+<details>
+<summary>{"Why can ironbank not read the dates?"}</summary>
+
+  The app shows "ironbank cannot read this column's dates as dates." The column that you picked for **Date** has no dates that ironbank can read. Pick a different column. A date must have a day, a month and a year.
+
+</details>
+<details>
+<summary>{"What does \"No row reads as an entry yet: check the columns.\" mean?"}</summary>
+
+  With the columns that you picked, no row has a date and an amount. Check **Amounts are in**, the columns, and the formats of dates and amounts.
+
+</details>
+<details>
+<summary>{"Why are some rows of money in not in the import?"}</summary>
+
+  The check step can show "[n] rows of money in are not in the import". There are two causes:
+
+  - Your role cannot add income.
+  - The account is not in the main currency. Income on such an account must have its amount in the main currency. Add these entries one at a time, from **Add**.
+
+</details>
+<details>
+<summary>{"What do I do if the app shows \"You cannot save the money in on [date] as income ([cause]). Join it, or skip it\"?"}</summary>
+
+  The row cannot be income. Tap the row. Then set **Join as one transfer** on, or set **Keep this row** off.
+
+</details>
+<details>
+<summary>{"What do I do if the app shows \"Give the refund on [date] a budget head\"?"}</summary>
+
+  Tap the row of the refund. Then pick a budget head in **Budget head**.
+
+</details>
+<details>
+<summary>{"What do I do if the app shows \"You kept no rows. Keep one, or cancel\"?"}</summary>
+
+  Each row is skipped. Tap a row, and set **Keep this row** on. Or, tap **Cancel**.
+
+</details>
+<details>
+<summary>{"What do I do if the app shows \"You cannot save the transfer on [date] ([code]). Save its rows apart instead\"?"}</summary>
+
+  One of the joined transfers is not correct. ironbank saved nothing. Tap the row of that date, and set **Join as one transfer** off. Then save again.
+
+</details>
+<details>
+<summary>{"Why does the check step say that some tags are not added?"}</summary>
+
+  An entry can have 30 tags. The check step tells you how many tags are past this limit. ironbank does not add those tags.
+
+</details>
+<details>
+<summary>{"Why can I not undo an import?"}</summary>
+
+  Only an earner can undo an import. You also cannot undo an import before its device sends all its rows. Wait until the import is complete, or tap **Resume** on the device that started it.
+
+</details>
+<details>
+<summary>{"Why did some entries stay after an undo?"}</summary>
+
+  An undo removes only the entries that nobody changed. An entry that a member edited, or that joined an earlier entry as a transfer, stays. Delete it from the Log if you do not want it.
+
+</details>
+<details>
+<summary>{"What does \"You are offline. You must have a connection to import. Try again when you are back.\" mean?"}</summary>
+
+  An import needs a connection. Connect the device to the internet, and try again. More errors are on [Books and entries](/stuck/money-entries).
+
+</details>

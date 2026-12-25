@@ -22,9 +22,9 @@ The CSV files use UTF-8. Amounts are decimal numbers, for example `1500.00`. If 
 
 The tables of the database file are the same as the tables of the [SQL console](/analytics/sql-console).
 
-<Note>
+:::note
 ironbank cannot import an export back into a workspace. Keep your exports as a copy that you can read. To start a workspace again, ironbank has [Import](/books/import) for entries from a CSV file.
-</Note>
+:::
 
 ## Who can do this
 
@@ -41,9 +41,9 @@ All members can export, also viewers. Each person gets only what they can see.
 
 The file is not encrypted. Anyone who has the file can read it.
 
-<Warning>
+:::caution
 Keep the export in a safe location. The file is not encrypted, and it holds all the data that you can see.
-</Warning>
+:::
 
 You can export offline. The note that you made an export goes to the server when you are online again.
 
@@ -80,17 +80,27 @@ The snooze and the stop are for you only, on all your devices. You must be onlin
 
 ## Questions
 
-<AccordionGroup>
-  <Accordion title='Snooze until… says "Pick a time that is not in the past."'>
-    The date and the time that you picked are before now. Pick a later date or time.
-  </Accordion>
-  <Accordion title="Why does a spender not get the export reminder?">
-    In a household, the reminder goes only to the earners. A spender can still export at any time.
-  </Accordion>
-  <Accordion title='Backups says "ironbank reminds only earners".'>
-    Your role in this workspace is not earner. Thus, you do not get the reminder for this workspace.
-  </Accordion>
-  <Accordion title="Can I restore a workspace from an export?">
-    No. ironbank cannot read an export back into a workspace. The server keeps the workspace, and each device keeps a copy. An export is a copy for you to keep and read.
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Snooze until… says \"Pick a time that is not in the past.\""}</summary>
+
+  The date and the time that you picked are before now. Pick a later date or time.
+
+</details>
+<details>
+<summary>{"Why does a spender not get the export reminder?"}</summary>
+
+  In a household, the reminder goes only to the earners. A spender can still export at any time.
+
+</details>
+<details>
+<summary>{"Backups says \"ironbank reminds only earners\"."}</summary>
+
+  Your role in this workspace is not earner. Thus, you do not get the reminder for this workspace.
+
+</details>
+<details>
+<summary>{"Can I restore a workspace from an export?"}</summary>
+
+  No. ironbank cannot read an export back into a workspace. The server keeps the workspace, and each device keeps a copy. An export is a copy for you to keep and read.
+
+</details>

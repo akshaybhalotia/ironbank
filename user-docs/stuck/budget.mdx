@@ -7,380 +7,637 @@ This page lists the messages that the app shows for budget heads, groups, months
 
 ## All areas
 
-<AccordionGroup>
-  <Accordion title='You are offline. You must have a connection to [action]. Try again when you are back.'>
-    The step needs the server, and this device is offline. In the Budget, the action is one of these:
-    - "change budget heads" or "change groups"
-    - "change the day", "start a month" or "undo it"
-    - "delete a move" or "make it live"
-    - "change accounts" or "do this"
+<details>
+<summary>{"You are offline. You must have a connection to [action]. Try again when you are back."}</summary>
 
-    Connect to the internet, then do the step again. See [Offline and sync](/data/offline-and-sync).
-  </Accordion>
-  <Accordion title='Your role does not let you do this.'>
-    Your role in this workspace does not let you do this step. Only earners change the budget. Ask an earner to do it, or to change your role. See [Members and roles](/people/members-and-roles).
-  </Accordion>
-  <Accordion title='That change is not valid ([code]).'>
-    The rules of the app refused the change. The code tells the cause. Correct the change and save again. If it occurs again, reload the app.
-  </Accordion>
-  <Accordion title="A change that I made offline is on Changes that did not count">
-    When your change got to the other devices, the rules did not allow it any more. The reason is under the change. These reasons apply to the budget:
-    - "Its budget head was gone by then": add the entry or the move again on a different head.
-    - "That budget head was in use by then": close the head in a draft. You cannot delete a head that has entries.
-    - "That group had budget heads by then": move the heads to a different group, then delete the group again.
-    - "Its group was gone by then": add the head again in a different group.
-    - "Both sides were the same budget head": add the move again with two different heads.
-    - "Its shares were not correct for the members of the household by then": set the shares again for the current members.
-    - "Another device set it first": no step is necessary.
-    - "Another person answered that first": no step is necessary. The first answer counts.
-    - "That transfer settles a debt": delete the settling first.
-    - "Both sides were the same member": record the debt again with two different members.
-    - "Its transfer was gone by then": settle the debt again.
-    - "The household had no ratio to share it by": set the ratio, then make the change again.
-    - "The month's day was not set by then": set the month's day, then make the change again.
-    - "That account held long-term money by then": move the money with a transfer for the head first.
-    - "A part of it was not correct" or "A necessary part of it was missing": make the change again.
-    - "You cannot delete that": no step is possible.
-    - "The rules did not allow it any more": make the change again. If it fails, read the error.
+  The step needs the server, and this device is offline. In the Budget, the action is one of these:
+  - "change budget heads" or "change groups"
+  - "change the day", "start a month" or "undo it"
+  - "delete a move" or "make it live"
+  - "change accounts" or "do this"
 
-    See [Offline and sync](/data/offline-and-sync).
-  </Accordion>
-</AccordionGroup>
+  Connect to the internet, then do the step again. See [Offline and sync](/data/offline-and-sync).
+
+</details>
+<details>
+<summary>{"Your role does not let you do this."}</summary>
+
+  Your role in this workspace does not let you do this step. Only earners change the budget. Ask an earner to do it, or to change your role. See [Members and roles](/people/members-and-roles).
+
+</details>
+<details>
+<summary>{"That change is not valid ([code])."}</summary>
+
+  The rules of the app refused the change. The code tells the cause. Correct the change and save again. If it occurs again, reload the app.
+
+</details>
+<details>
+<summary>{"A change that I made offline is on Changes that did not count"}</summary>
+
+  When your change got to the other devices, the rules did not allow it any more. The reason is under the change. These reasons apply to the budget:
+  - "Its budget head was gone by then": add the entry or the move again on a different head.
+  - "That budget head was in use by then": close the head in a draft. You cannot delete a head that has entries.
+  - "That group had budget heads by then": move the heads to a different group, then delete the group again.
+  - "Its group was gone by then": add the head again in a different group.
+  - "Both sides were the same budget head": add the move again with two different heads.
+  - "Its shares were not correct for the members of the household by then": set the shares again for the current members.
+  - "Another device set it first": no step is necessary.
+  - "Another person answered that first": no step is necessary. The first answer counts.
+  - "That transfer settles a debt": delete the settling first.
+  - "Both sides were the same member": record the debt again with two different members.
+  - "Its transfer was gone by then": settle the debt again.
+  - "The household had no ratio to share it by": set the ratio, then make the change again.
+  - "The month's day was not set by then": set the month's day, then make the change again.
+  - "That account held long-term money by then": move the money with a transfer for the head first.
+  - "A part of it was not correct" or "A necessary part of it was missing": make the change again.
+  - "You cannot delete that": no step is possible.
+  - "The rules did not allow it any more": make the change again. If it fails, read the error.
+
+  See [Offline and sync](/data/offline-and-sync).
+
+</details>
 
 ## Budget heads and groups
 
-<AccordionGroup>
-  <Accordion title='Name the budget head'>
-    The **Name** field is empty. Type a name. See [Budget heads](/budget/budget-heads#add-a-budget-head).
-  </Accordion>
-  <Accordion title='Keep the name to 60 characters'>
-    The name of a head or a group has more than 60 characters. Type a shorter name. See [Budget heads](/budget/budget-heads).
-  </Accordion>
-  <Accordion title='Pick a group'>
-    The head has no group. Pick a group, or add one first. See [Budget heads](/budget/budget-heads#add-a-budget-head).
-  </Accordion>
-  <Accordion title='Type the amount as a number, like [8,000.00]'>
-    The amount field has letters or other characters that are not a number. Type only digits, and a decimal point if necessary. See [Budget heads](/budget/budget-heads).
-  </Accordion>
-  <Accordion title='Add its amount in [currency]'>
-    The head has an amount in one currency, but no amount in the other currency. Type the amount in the currency that the message names. See [Budget heads](/budget/budget-heads).
-  </Accordion>
-  <Accordion title='The total of the shares must be 100%'>
-    The shares of the members do not add up to 100%. Change the shares until their total is 100%. See [Shares and Home](/people/shares-and-home#give-a-head-its-own-shares).
-  </Accordion>
-  <Accordion title='Give it a name'>
-    You tried to rename a head with an empty name. Type a name. See [Budget heads](/budget/budget-heads).
-  </Accordion>
-  <Accordion title='Name the group'>
-    The name of the group is empty. Type a name. See [Budget heads](/budget/budget-heads).
-  </Accordion>
-  <Accordion title='Not in Budget'>
-    The page says "This budget head is not in [workspace] any more." Someone deleted the head, or you opened an old link. Tap **Budget** to go back. To get the head back, tap the row of the delete in the Log, then restore it. See [Restore a budget head](/log/history#restore-a-budget-head).
-  </Accordion>
-  <Accordion title='[n] imported spends must have a budget head.'>
-    An import added spends that have no budget head. Tap **Give them heads** and pick a head for each spend. See [Import](/books/import).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Name the budget head"}</summary>
+
+  The **Name** field is empty. Type a name. See [Budget heads](/budget/budget-heads#add-a-budget-head).
+
+</details>
+<details>
+<summary>{"Keep the name to 60 characters"}</summary>
+
+  The name of a head or a group has more than 60 characters. Type a shorter name. See [Budget heads](/budget/budget-heads).
+
+</details>
+<details>
+<summary>{"Pick a group"}</summary>
+
+  The head has no group. Pick a group, or add one first. See [Budget heads](/budget/budget-heads#add-a-budget-head).
+
+</details>
+<details>
+<summary>{"Type the amount as a number, like [8,000.00]"}</summary>
+
+  The amount field has letters or other characters that are not a number. Type only digits, and a decimal point if necessary. See [Budget heads](/budget/budget-heads).
+
+</details>
+<details>
+<summary>{"Add its amount in [currency]"}</summary>
+
+  The head has an amount in one currency, but no amount in the other currency. Type the amount in the currency that the message names. See [Budget heads](/budget/budget-heads).
+
+</details>
+<details>
+<summary>{"The total of the shares must be 100%"}</summary>
+
+  The shares of the members do not add up to 100%. Change the shares until their total is 100%. See [Shares and Home](/people/shares-and-home#give-a-head-its-own-shares).
+
+</details>
+<details>
+<summary>{"Give it a name"}</summary>
+
+  You tried to rename a head with an empty name. Type a name. See [Budget heads](/budget/budget-heads).
+
+</details>
+<details>
+<summary>{"Name the group"}</summary>
+
+  The name of the group is empty. Type a name. See [Budget heads](/budget/budget-heads).
+
+</details>
+<details>
+<summary>{"Not in Budget"}</summary>
+
+  The page says "This budget head is not in [workspace] any more." Someone deleted the head, or you opened an old link. Tap **Budget** to go back. To get the head back, tap the row of the delete in the Log, then restore it. See [Restore a budget head](/log/history#restore-a-budget-head).
+
+</details>
+<details>
+<summary>{"[n] imported spends must have a budget head."}</summary>
+
+  An import added spends that have no budget head. Tap **Give them heads** and pick a head for each spend. See [Import](/books/import).
+
+</details>
 
 ## Months and the month's day
 
-<AccordionGroup>
-  <Accordion title="Set the month's day first.">
-    The workspace has no month's day. You must set it before you use the budget, the early start or the what-ifs. Set the month's day. See [Months](/budget/months#set-the-months-day).
-  </Accordion>
-  <Accordion title='That month started. Pick a later one.'>
-    You tried to change the day from a month that started. Pick a month that did not start. See [Months](/budget/months).
-  </Accordion>
-  <Accordion title='With that day, the month would start before today. Pick a later one.'>
-    The new day puts the start of the month before today. Pick a later month for the change. See [Months](/budget/months).
-  </Accordion>
-  <Accordion title='The month before would have no days. Pick a later month.'>
-    The new day makes the month before it empty. The form also shows this text before you save. Pick a later month. See [Months](/budget/months).
-  </Accordion>
-  <Accordion title='[reason] is live from [month]: its month would move. Change the day from a month after it.'>
-    A live draft starts in that month. The new day would move the start of that month. Change the day from a month after the draft. See [Months](/budget/months).
-  </Accordion>
-  <Accordion title='Up to 7 days early only.'>
-    You can start the next month only in the 7 days before it. Try again when the next month is 7 days away or less. See [Months](/budget/months).
-  </Accordion>
-  <Accordion title='Start early does not show'>
-    **Start early** shows only in the 1 to 7 days before the next month. Before that, wait. On the first day of the month, the month starts without it. See [Months](/budget/months).
-  </Accordion>
-  <Accordion title='Only on the day that it started.'>
-    You can undo an early start only on the same day. After that day, the early start stays. See [Months](/budget/months).
-  </Accordion>
-  <Accordion title='Someone spent money from it.'>
-    A spend has a date in the new month. Thus, you cannot undo the early start. To undo it, delete or move those spends first. See [Months](/budget/months).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Set the month's day first."}</summary>
+
+  The workspace has no month's day. You must set it before you use the budget, the early start or the what-ifs. Set the month's day. See [Months](/budget/months#set-the-months-day).
+
+</details>
+<details>
+<summary>{"That month started. Pick a later one."}</summary>
+
+  You tried to change the day from a month that started. Pick a month that did not start. See [Months](/budget/months).
+
+</details>
+<details>
+<summary>{"With that day, the month would start before today. Pick a later one."}</summary>
+
+  The new day puts the start of the month before today. Pick a later month for the change. See [Months](/budget/months).
+
+</details>
+<details>
+<summary>{"The month before would have no days. Pick a later month."}</summary>
+
+  The new day makes the month before it empty. The form also shows this text before you save. Pick a later month. See [Months](/budget/months).
+
+</details>
+<details>
+<summary>{"[reason] is live from [month]: its month would move. Change the day from a month after it."}</summary>
+
+  A live draft starts in that month. The new day would move the start of that month. Change the day from a month after the draft. See [Months](/budget/months).
+
+</details>
+<details>
+<summary>{"Up to 7 days early only."}</summary>
+
+  You can start the next month only in the 7 days before it. Try again when the next month is 7 days away or less. See [Months](/budget/months).
+
+</details>
+<details>
+<summary>{"Start early does not show"}</summary>
+
+  **Start early** shows only in the 1 to 7 days before the next month. Before that, wait. On the first day of the month, the month starts without it. See [Months](/budget/months).
+
+</details>
+<details>
+<summary>{"Only on the day that it started."}</summary>
+
+  You can undo an early start only on the same day. After that day, the early start stays. See [Months](/budget/months).
+
+</details>
+<details>
+<summary>{"Someone spent money from it."}</summary>
+
+  A spend has a date in the new month. Thus, you cannot undo the early start. To undo it, delete or move those spends first. See [Months](/budget/months).
+
+</details>
 
 ## Moves
 
-<AccordionGroup>
-  <Accordion title='Pick two different budget heads'>
-    The **From** head and the **To** head are the same. Pick a different head on one side. See [Months](/budget/months#add-a-move).
-  </Accordion>
-  <Accordion title='Those budget heads are in different currencies'>
-    A move works only between heads with the same currency. Pick two heads in the same currency. See [Months](/budget/months#add-a-move).
-  </Accordion>
-  <Accordion title='Type the amount as a number, like [2,000.00]'>
-    The amount of the move is not a number. Type only digits, and a decimal point if necessary. See [Months](/budget/months#add-a-move).
-  </Accordion>
-  <Accordion title='Keep the note to 200 characters'>
-    The note has more than 200 characters. Type a shorter note. See [Months](/budget/months#add-a-move).
-  </Accordion>
-  <Accordion title='You are offline. You must have a connection to add a move. Add it when you are back.'>
-    A move needs the server. Connect to the internet, then add the move. See [Offline and sync](/data/offline-and-sync).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Pick two different budget heads"}</summary>
+
+  The **From** head and the **To** head are the same. Pick a different head on one side. See [Months](/budget/months#add-a-move).
+
+</details>
+<details>
+<summary>{"Those budget heads are in different currencies"}</summary>
+
+  A move works only between heads with the same currency. Pick two heads in the same currency. See [Months](/budget/months#add-a-move).
+
+</details>
+<details>
+<summary>{"Type the amount as a number, like [2,000.00]"}</summary>
+
+  The amount of the move is not a number. Type only digits, and a decimal point if necessary. See [Months](/budget/months#add-a-move).
+
+</details>
+<details>
+<summary>{"Keep the note to 200 characters"}</summary>
+
+  The note has more than 200 characters. Type a shorter note. See [Months](/budget/months#add-a-move).
+
+</details>
+<details>
+<summary>{"You are offline. You must have a connection to add a move. Add it when you are back."}</summary>
+
+  A move needs the server. Connect to the internet, then add the move. See [Offline and sync](/data/offline-and-sync).
+
+</details>
 
 ## Targets and their questions
 
-<AccordionGroup>
-  <Accordion title='Pick a date for the target'>
-    The target has no **By** month. Pick a month. See [Targets](/budget/targets).
-  </Accordion>
-  <Accordion title='Pick this month or a later one'>
-    The **By** month is before this month. Pick this month or a later month. See [Targets](/budget/targets).
-  </Accordion>
-  <Accordion title='Pick what counts toward the target'>
-    The form needs **What it holds** or **What was added**. Pick one. See [Targets](/budget/targets).
-  </Accordion>
-  <Accordion title='Make it more than [amount]'>
-    The answer **Raise the target** needs an amount more than the old target. Type a higher amount. See [Targets](/budget/targets#the-question-of-a-target).
-  </Accordion>
-  <Accordion title='Pick a month after [month]'>
-    The answer **Give it more time** needs a month after the old **By** month. Pick a later month. See [Targets](/budget/targets#the-question-of-a-target).
-  </Accordion>
-  <Accordion title='The target question covers every screen'>
-    A target reached its amount, or fell short. The question stays until an earner answers it, and there is no "Later". Pick an answer. See [Targets](/budget/targets#the-question-of-a-target).
-  </Accordion>
-  <Accordion title='Another person answered that first.'>
-    A different earner answered the same question before you. Their answer counts. No step is necessary. See [Targets](/budget/targets#the-question-of-a-target).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Pick a date for the target"}</summary>
+
+  The target has no **By** month. Pick a month. See [Targets](/budget/targets).
+
+</details>
+<details>
+<summary>{"Pick this month or a later one"}</summary>
+
+  The **By** month is before this month. Pick this month or a later month. See [Targets](/budget/targets).
+
+</details>
+<details>
+<summary>{"Pick what counts toward the target"}</summary>
+
+  The form needs **What it holds** or **What was added**. Pick one. See [Targets](/budget/targets).
+
+</details>
+<details>
+<summary>{"Make it more than [amount]"}</summary>
+
+  The answer **Raise the target** needs an amount more than the old target. Type a higher amount. See [Targets](/budget/targets#the-question-of-a-target).
+
+</details>
+<details>
+<summary>{"Pick a month after [month]"}</summary>
+
+  The answer **Give it more time** needs a month after the old **By** month. Pick a later month. See [Targets](/budget/targets#the-question-of-a-target).
+
+</details>
+<details>
+<summary>{"The target question covers every screen"}</summary>
+
+  A target reached its amount, or fell short. The question stays until an earner answers it, and there is no "Later". Pick an answer. See [Targets](/budget/targets#the-question-of-a-target).
+
+</details>
+<details>
+<summary>{"Another person answered that first."}</summary>
+
+  A different earner answered the same question before you. Their answer counts. No step is necessary. See [Targets](/budget/targets#the-question-of-a-target).
+
+</details>
 
 ## Expected income and leftovers
 
-<AccordionGroup>
-  <Accordion title='Type the amount as a number, like [1,20,000.00]'>
-    The expected income is not a number. Type only digits, and a decimal point if necessary. See [Income check](/budget/income-check).
-  </Accordion>
-  <Accordion title='Add an account to say where it is.'>
-    The leftover sheet needs an account in which the money is. It also shows "Add an account to say where they are." Add an account in Books first. See [Income check](/budget/income-check#leftovers).
-  </Accordion>
-  <Accordion title='Save on the leftover sheet is gray'>
-    **Save** works only when each month on the sheet has an account. Pick an account for each month. See [Income check](/budget/income-check#leftovers).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Type the amount as a number, like [1,20,000.00]"}</summary>
+
+  The expected income is not a number. Type only digits, and a decimal point if necessary. See [Income check](/budget/income-check).
+
+</details>
+<details>
+<summary>{"Add an account to say where it is."}</summary>
+
+  The leftover sheet needs an account in which the money is. It also shows "Add an account to say where they are." Add an account in Books first. See [Income check](/budget/income-check#leftovers).
+
+</details>
+<details>
+<summary>{"Save on the leftover sheet is gray"}</summary>
+
+  **Save** works only when each month on the sheet has an account. Pick an account for each month. See [Income check](/budget/income-check#leftovers).
+
+</details>
 
 ## Long-term heads
 
-<AccordionGroup>
-  <Accordion title='Type the amount as a number, like [40,000.00]'>
-    The earlier amount is not a number. Type only digits, and a decimal point if necessary. See [Long-term heads](/budget/long-term-heads#add-an-earlier-amount).
-  </Accordion>
-  <Accordion title="Every account that can hold [head]'s money says what it had: in [currency], not a card or a loan.">
-    Each account that can hold the money of the head has an earlier amount. To add a different account, add it in Books first. It must be in the currency of the head, and not a card or a loan. See [Long-term heads](/budget/long-term-heads#add-an-earlier-amount).
-  </Accordion>
-  <Accordion title='You cannot close [account] now'>
-    The account holds money for a long-term head, or the head owes it money. Tap **Record transfer** to move the money with a transfer for the head. Then close the account. See [Long-term heads](/budget/long-term-heads) and [Accounts](/books/accounts).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Type the amount as a number, like [40,000.00]"}</summary>
+
+  The earlier amount is not a number. Type only digits, and a decimal point if necessary. See [Long-term heads](/budget/long-term-heads#add-an-earlier-amount).
+
+</details>
+<details>
+<summary>{"Every account that can hold [head]'s money says what it had: in [currency], not a card or a loan."}</summary>
+
+  Each account that can hold the money of the head has an earlier amount. To add a different account, add it in Books first. It must be in the currency of the head, and not a card or a loan. See [Long-term heads](/budget/long-term-heads#add-an-earlier-amount).
+
+</details>
+<details>
+<summary>{"You cannot close [account] now"}</summary>
+
+  The account holds money for a long-term head, or the head owes it money. Tap **Record transfer** to move the money with a transfer for the head. Then close the account. See [Long-term heads](/budget/long-term-heads) and [Accounts](/books/accounts).
+
+</details>
 
 ## Drafts and make live
 
-<AccordionGroup>
-  <Accordion title='Give it a reason, like Salary hike'>
-    A new draft needs a reason. Type a short reason. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='Give it a reason'>
-    You removed the reason when you edited the draft. Type a reason. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='That month started. Plan a later month.'>
-    You tried to start a draft for a month that started. Pick a later month. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='That month started. Pick a later month.'>
-    You tried to move a draft to a month that started. Pick a later month. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='You cannot change that draft now.'>
-    The draft became live, or someone deleted it. A live draft does not change. To change the budget again, start a new draft. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='That draft is not here any more.'>
-    Someone deleted the draft on a different device. Go back to the list of drafts. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='A draft made live stays.'>
-    You cannot delete a live draft. To change its result, start a new draft for a later month. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='It is live.'>
-    The draft is live. No step is necessary. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='[reason] became live after this draft started. Make this draft current first.'>
-    A different draft became live for the same month. Tap **Bring it up to date**, then make this draft live. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='Its month started. Move this draft to a later month.'>
-    The month of the draft started before the draft became live. Tap **Edit** and pick a later month in **From**. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title="The month's day changed after this draft started. Move it first.">
-    The month of the draft now starts on a different day. Tap **Move it to [date]**, then make the draft live. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='This draft does not change anything yet.'>
-    The draft has no changes. For this reason, **Make live** is gray. Change a head, the expected income or the ratio first. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='Make live is gray'>
-    The draft has no changes, or this device is offline. Add a change, or connect to the internet. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='Type the amount as a number, like [12,000.00]'>
-    An amount in the draft is not a number. Type only digits, and a decimal point if necessary. See [Drafts](/budget/drafts#change-a-budget-head-in-a-draft).
-  </Accordion>
-  <Accordion title='Pick the month to reach it by'>
-    The target in the draft has no **By** month. Pick a month. See [Drafts](/budget/drafts#change-a-budget-head-in-a-draft).
-  </Accordion>
-  <Accordion title="Drafts are earners' plans for the budget.">
-    Only earners see and change drafts. Ask an earner. See [Members and roles](/people/members-and-roles).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Give it a reason, like Salary hike"}</summary>
+
+  A new draft needs a reason. Type a short reason. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"Give it a reason"}</summary>
+
+  You removed the reason when you edited the draft. Type a reason. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"That month started. Plan a later month."}</summary>
+
+  You tried to start a draft for a month that started. Pick a later month. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"That month started. Pick a later month."}</summary>
+
+  You tried to move a draft to a month that started. Pick a later month. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"You cannot change that draft now."}</summary>
+
+  The draft became live, or someone deleted it. A live draft does not change. To change the budget again, start a new draft. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"That draft is not here any more."}</summary>
+
+  Someone deleted the draft on a different device. Go back to the list of drafts. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"A draft made live stays."}</summary>
+
+  You cannot delete a live draft. To change its result, start a new draft for a later month. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"It is live."}</summary>
+
+  The draft is live. No step is necessary. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"[reason] became live after this draft started. Make this draft current first."}</summary>
+
+  A different draft became live for the same month. Tap **Bring it up to date**, then make this draft live. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"Its month started. Move this draft to a later month."}</summary>
+
+  The month of the draft started before the draft became live. Tap **Edit** and pick a later month in **From**. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"The month's day changed after this draft started. Move it first."}</summary>
+
+  The month of the draft now starts on a different day. Tap **Move it to [date]**, then make the draft live. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"This draft does not change anything yet."}</summary>
+
+  The draft has no changes. For this reason, **Make live** is gray. Change a head, the expected income or the ratio first. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"Make live is gray"}</summary>
+
+  The draft has no changes, or this device is offline. Add a change, or connect to the internet. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"Type the amount as a number, like [12,000.00]"}</summary>
+
+  An amount in the draft is not a number. Type only digits, and a decimal point if necessary. See [Drafts](/budget/drafts#change-a-budget-head-in-a-draft).
+
+</details>
+<details>
+<summary>{"Pick the month to reach it by"}</summary>
+
+  The target in the draft has no **By** month. Pick a month. See [Drafts](/budget/drafts#change-a-budget-head-in-a-draft).
+
+</details>
+<details>
+<summary>{"Drafts are earners' plans for the budget."}</summary>
+
+  Only earners see and change drafts. Ask an earner. See [Members and roles](/people/members-and-roles).
+
+</details>
 
 ## Merge, split and close
 
-<AccordionGroup>
-  <Accordion title='Pick the head that replaces it'>
-    A merge needs the head that gets the money and the entries. Pick a head in **Merge into**. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='Give each new head a name'>
-    A part of the split has no name. Type a name for each part. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='Type each amount as a number, like [3,000.00]'>
-    An amount of a part is not a number. Type only digits, and a decimal point if necessary. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='The total of the parts must be 100%'>
-    The parts of the split do not add up to 100%. Change the percentages until their total is 100%. See [Drafts](/budget/drafts).
-  </Accordion>
-  <Accordion title='[head] has [amount] left. Move money first, then close it.'>
-    A head that closes must be at zero. The message says "over" in place of "left" when the head spent more than it got. Move the money to or from a different head first. See [Drafts](/budget/drafts#close-a-budget-head).
-  </Accordion>
-  <Accordion title='[head] that [head] goes into also stops. Pick another.'>
-    The head that gets the money of the closed head also stops in this draft. Pick a head that stays. See [Drafts](/budget/drafts#close-a-budget-head).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Pick the head that replaces it"}</summary>
+
+  A merge needs the head that gets the money and the entries. Pick a head in **Merge into**. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"Give each new head a name"}</summary>
+
+  A part of the split has no name. Type a name for each part. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"Type each amount as a number, like [3,000.00]"}</summary>
+
+  An amount of a part is not a number. Type only digits, and a decimal point if necessary. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"The total of the parts must be 100%"}</summary>
+
+  The parts of the split do not add up to 100%. Change the percentages until their total is 100%. See [Drafts](/budget/drafts).
+
+</details>
+<details>
+<summary>{"[head] has [amount] left. Move money first, then close it."}</summary>
+
+  A head that closes must be at zero. The message says "over" in place of "left" when the head spent more than it got. Move the money to or from a different head first. See [Drafts](/budget/drafts#close-a-budget-head).
+
+</details>
+<details>
+<summary>{"[head] that [head] goes into also stops. Pick another."}</summary>
+
+  The head that gets the money of the closed head also stops in this draft. Pick a head that stays. See [Drafts](/budget/drafts#close-a-budget-head).
+
+</details>
 
 ## The next 12 months and what-if
 
-<AccordionGroup>
-  <Accordion title='Give it a name'>
-    The scenario has no name. Type a name. See [What-if](/budget/what-if).
-  </Accordion>
-  <Accordion title='Type the income as a number, like [2,00,000.00]'>
-    The income of the scenario is not a number. Type only digits, and a decimal point if necessary. See [What-if](/budget/what-if).
-  </Accordion>
-  <Accordion title='Each place once'>
-    Two rows send money to the same place. Delete one of the rows. See [What-if](/budget/what-if#change-a-scenario).
-  </Accordion>
-  <Accordion title='The rest can go to one place only'>
-    More than one row gets the rest. Give the rest to one row, and an amount or a percentage to the others. See [What-if](/budget/what-if#change-a-scenario).
-  </Accordion>
-  <Accordion title='Pick a place'>
-    A row has no place. Pick a place, or delete the row. See [What-if](/budget/what-if#change-a-scenario).
-  </Accordion>
-  <Accordion title='A percentage from 0.01 to 100'>
-    The percentage is not in the limits. Type a number from 0.01 to 100. See [What-if](/budget/what-if#change-a-scenario).
-  </Accordion>
-  <Accordion title='Type each amount as a number, like [12,000.00]'>
-    An amount of a row is not a number. Type only digits, and a decimal point if necessary. See [What-if](/budget/what-if#change-a-scenario).
-  </Accordion>
-  <Accordion title='Three at most: delete one first.'>
-    A workspace has 3 scenarios at most. The screen also says "Three at most: delete one to add another." and **Add a scenario** is gray. Delete a scenario first. See [What-if](/budget/what-if).
-  </Accordion>
-  <Accordion title='That scenario is not here any more.'>
-    Someone deleted the scenario on a different device. Go back to the list. See [What-if](/budget/what-if).
-  </Accordion>
-  <Accordion title="What-ifs are earners' plans for the budget.">
-    Only earners see and change what-ifs. Ask an earner. See [Members and roles](/people/members-and-roles).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Give it a name"}</summary>
+
+  The scenario has no name. Type a name. See [What-if](/budget/what-if).
+
+</details>
+<details>
+<summary>{"Type the income as a number, like [2,00,000.00]"}</summary>
+
+  The income of the scenario is not a number. Type only digits, and a decimal point if necessary. See [What-if](/budget/what-if).
+
+</details>
+<details>
+<summary>{"Each place once"}</summary>
+
+  Two rows send money to the same place. Delete one of the rows. See [What-if](/budget/what-if#change-a-scenario).
+
+</details>
+<details>
+<summary>{"The rest can go to one place only"}</summary>
+
+  More than one row gets the rest. Give the rest to one row, and an amount or a percentage to the others. See [What-if](/budget/what-if#change-a-scenario).
+
+</details>
+<details>
+<summary>{"Pick a place"}</summary>
+
+  A row has no place. Pick a place, or delete the row. See [What-if](/budget/what-if#change-a-scenario).
+
+</details>
+<details>
+<summary>{"A percentage from 0.01 to 100"}</summary>
+
+  The percentage is not in the limits. Type a number from 0.01 to 100. See [What-if](/budget/what-if#change-a-scenario).
+
+</details>
+<details>
+<summary>{"Type each amount as a number, like [12,000.00]"}</summary>
+
+  An amount of a row is not a number. Type only digits, and a decimal point if necessary. See [What-if](/budget/what-if#change-a-scenario).
+
+</details>
+<details>
+<summary>{"Three at most: delete one first."}</summary>
+
+  A workspace has 3 scenarios at most. The screen also says "Three at most: delete one to add another." and **Add a scenario** is gray. Delete a scenario first. See [What-if](/budget/what-if).
+
+</details>
+<details>
+<summary>{"That scenario is not here any more."}</summary>
+
+  Someone deleted the scenario on a different device. Go back to the list. See [What-if](/budget/what-if).
+
+</details>
+<details>
+<summary>{"What-ifs are earners' plans for the budget."}</summary>
+
+  Only earners see and change what-ifs. Ask an earner. See [Members and roles](/people/members-and-roles).
+
+</details>
 
 ## Shares, the ratio question and Home heads
 
-<AccordionGroup>
-  <Accordion title='The total of the shares must be 100%'>
-    The shares of the ratio, or of a head with its own shares, do not add up to 100%. Change the shares until their total is 100%. See [Shares and Home](/people/shares-and-home#set-the-ratio).
-  </Accordion>
-  <Accordion title='The ratio question covers every screen'>
-    A member joined or left the household. The question stays until an earner answers it, and there is no "Later". Type the new shares for each step. See [Shares and Home](/people/shares-and-home#the-ratio-question).
-  </Accordion>
-  <Accordion title="Waiting for a new ratio. An earner sets how [household]'s budget heads are shared from [month].">
-    A member joined or left, and the household waits for an earner to answer the ratio question. Ask an earner to answer it. See [Shares and Home](/people/shares-and-home#the-ratio-question).
-  </Accordion>
-  <Accordion title='Waiting for a choice'>
-    A head in a household waits for an answer to its target question. Only an earner can answer. Ask an earner. See [Targets](/budget/targets#the-question-of-a-target).
-  </Accordion>
-  <Accordion title='A new member has no share'>
-    The new ratio goes into the draft for next month. Until that draft becomes live, the old ratio stays. Make the draft live in its month. See [Shares and Home](/people/shares-and-home#the-ratio-question).
-  </Accordion>
-  <Accordion title='My Home head does not show'>
-    A Home head shows only for a member of a household. See [Shares and Home](/people/shares-and-home#your-home-head).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"The total of the shares must be 100%"}</summary>
+
+  The shares of the ratio, or of a head with its own shares, do not add up to 100%. Change the shares until their total is 100%. See [Shares and Home](/people/shares-and-home#set-the-ratio).
+
+</details>
+<details>
+<summary>{"The ratio question covers every screen"}</summary>
+
+  A member joined or left the household. The question stays until an earner answers it, and there is no "Later". Type the new shares for each step. See [Shares and Home](/people/shares-and-home#the-ratio-question).
+
+</details>
+<details>
+<summary>{"Waiting for a new ratio. An earner sets how [household]'s budget heads are shared from [month]."}</summary>
+
+  A member joined or left, and the household waits for an earner to answer the ratio question. Ask an earner to answer it. See [Shares and Home](/people/shares-and-home#the-ratio-question).
+
+</details>
+<details>
+<summary>{"Waiting for a choice"}</summary>
+
+  A head in a household waits for an answer to its target question. Only an earner can answer. Ask an earner. See [Targets](/budget/targets#the-question-of-a-target).
+
+</details>
+<details>
+<summary>{"A new member has no share"}</summary>
+
+  The new ratio goes into the draft for next month. Until that draft becomes live, the old ratio stays. Make the draft live in its month. See [Shares and Home](/people/shares-and-home#the-ratio-question).
+
+</details>
+<details>
+<summary>{"My Home head does not show"}</summary>
+
+  A Home head shows only for a member of a household. See [Shares and Home](/people/shares-and-home#your-home-head).
+
+</details>
 
 ## Debts and settlings
 
-<AccordionGroup>
-  <Accordion title='Type the amount as a number, like [1,500.00]'>
-    The amount of the debt is not a number. Type only digits, and a decimal point if necessary. See [Debts](/people/debts).
-  </Accordion>
-  <Accordion title='Pick who it was for, other than whoever paid'>
-    The debt has no member in **For**, or only the member who paid. Pick one or more different members. See [Debts](/people/debts).
-  </Accordion>
-  <Accordion title='The total of the parts must be [amount]'>
-    The parts of the members do not add up to the amount of the debt. Change the parts until their total is the amount. See [Debts](/people/debts).
-  </Accordion>
-  <Accordion title='Keep the note to 200 characters'>
-    The note of the debt has more than 200 characters. Type a shorter note. See [Debts](/people/debts).
-  </Accordion>
-  <Accordion title='Type the amount as a number'>
-    The amount in the edit form or the settle form is not a number. Type only digits, and a decimal point if necessary. See [Debts](/people/debts).
-  </Accordion>
-  <Accordion title='Pick both accounts'>
-    A settling needs an account on each side. Pick the two accounts. See [Debts](/people/debts).
-  </Accordion>
-  <Accordion title='Pick a day from [date], when [account] starts'>
-    The date of the settling is before the account starts. Pick that date or a later one. See [Debts](/people/debts).
-  </Accordion>
-  <Accordion title='You are offline. You must have a connection to save a debt. Save this one when you are back.'>
-    A debt needs the server. Connect to the internet, then save the debt. See [Offline and sync](/data/offline-and-sync).
-  </Accordion>
-  <Accordion title='You are offline. You must have a connection to settle a debt.'>
-    A settling needs the server. Connect to the internet, then settle the debt. See [Offline and sync](/data/offline-and-sync).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Type the amount as a number, like [1,500.00]"}</summary>
+
+  The amount of the debt is not a number. Type only digits, and a decimal point if necessary. See [Debts](/people/debts).
+
+</details>
+<details>
+<summary>{"Pick who it was for, other than whoever paid"}</summary>
+
+  The debt has no member in **For**, or only the member who paid. Pick one or more different members. See [Debts](/people/debts).
+
+</details>
+<details>
+<summary>{"The total of the parts must be [amount]"}</summary>
+
+  The parts of the members do not add up to the amount of the debt. Change the parts until their total is the amount. See [Debts](/people/debts).
+
+</details>
+<details>
+<summary>{"Keep the note to 200 characters"}</summary>
+
+  The note of the debt has more than 200 characters. Type a shorter note. See [Debts](/people/debts).
+
+</details>
+<details>
+<summary>{"Type the amount as a number"}</summary>
+
+  The amount in the edit form or the settle form is not a number. Type only digits, and a decimal point if necessary. See [Debts](/people/debts).
+
+</details>
+<details>
+<summary>{"Pick both accounts"}</summary>
+
+  A settling needs an account on each side. Pick the two accounts. See [Debts](/people/debts).
+
+</details>
+<details>
+<summary>{"Pick a day from [date], when [account] starts"}</summary>
+
+  The date of the settling is before the account starts. Pick that date or a later one. See [Debts](/people/debts).
+
+</details>
+<details>
+<summary>{"You are offline. You must have a connection to save a debt. Save this one when you are back."}</summary>
+
+  A debt needs the server. Connect to the internet, then save the debt. See [Offline and sync](/data/offline-and-sync).
+
+</details>
+<details>
+<summary>{"You are offline. You must have a connection to settle a debt."}</summary>
+
+  A settling needs the server. Connect to the internet, then settle the debt. See [Offline and sync](/data/offline-and-sync).
+
+</details>
 
 ## Stickers
 
-<AccordionGroup>
-  <Accordion title='No stickers show'>
-    Somebody turned stickers off for the workspace. Turn on **Stickers** under **Appearance** in the settings. See [Stickers](/budget/stickers).
-  </Accordion>
-  <Accordion title='The On track sticker does not show today'>
-    It never shows on the first day of a month, or when a currency spent faster than the expected rate. See [Stickers](/budget/stickers).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"No stickers show"}</summary>
+
+  Somebody turned stickers off for the workspace. Turn on **Stickers** under **Appearance** in the settings. See [Stickers](/budget/stickers).
+
+</details>
+<details>
+<summary>{"The On track sticker does not show today"}</summary>
+
+  It never shows on the first day of a month, or when a currency spent faster than the expected rate. See [Stickers](/budget/stickers).
+
+</details>
 
 ## Restore a budget head
 
-<AccordionGroup>
-  <Accordion title='Its budget head was deleted. Restore that first, then this [kind].'>
-    The item belongs to a deleted head. Restore the head from its history first, then restore the item. See [History](/log/history).
-  </Accordion>
-  <Accordion title="Its target's month is before next month, when it would start again. Thus, you cannot restore it as it was.">
-    The **By** month of the target of the head is past. Add a new head with a later target. See [History](/log/history) and [Targets](/budget/targets).
-  </Accordion>
-  <Accordion title='Your role does not let you add a [kind], so you cannot restore one.'>
-    Your role cannot add budget heads. Ask an earner to restore it. See [Members and roles](/people/members-and-roles).
-  </Accordion>
-  <Accordion title='Someone restored it first.'>
-    A different person restored it. No step is necessary. See [History](/log/history).
-  </Accordion>
-  <Accordion title='You must have a connection to restore it.'>
-    A restore needs the server. Connect to the internet, then restore it. See [Offline and sync](/data/offline-and-sync).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"Its budget head was deleted. Restore that first, then this [kind]."}</summary>
+
+  The item belongs to a deleted head. Restore the head from its history first, then restore the item. See [History](/log/history).
+
+</details>
+<details>
+<summary>{"Its target's month is before next month, when it would start again. Thus, you cannot restore it as it was."}</summary>
+
+  The **By** month of the target of the head is past. Add a new head with a later target. See [History](/log/history) and [Targets](/budget/targets).
+
+</details>
+<details>
+<summary>{"Your role does not let you add a [kind], so you cannot restore one."}</summary>
+
+  Your role cannot add budget heads. Ask an earner to restore it. See [Members and roles](/people/members-and-roles).
+
+</details>
+<details>
+<summary>{"Someone restored it first."}</summary>
+
+  A different person restored it. No step is necessary. See [History](/log/history).
+
+</details>
+<details>
+<summary>{"You must have a connection to restore it."}</summary>
+
+  A restore needs the server. Connect to the internet, then restore it. See [Offline and sync](/data/offline-and-sync).
+
+</details>

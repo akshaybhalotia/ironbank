@@ -205,42 +205,64 @@ If you calculate the EMIs from the remaining amount, ironbank keeps the day that
 
 ## Questions
 
-<AccordionGroup>
-  <Accordion title="Why is the last EMI different from the others?">
-    ironbank rounds each EMI to the smallest unit of the currency. The last EMI clears the amount that is left, so it gets the small differences that each round adds.
-  </Accordion>
-  <Accordion title="The EMI of my lender is different from the EMI of ironbank. What do I do?">
-    Tap **Change** in the summary of the terms, and type the EMI of the lender. The plan then uses that EMI. On a loan that exists, use **Change the terms** and type it in **EMI**.
-  </Accordion>
-  <Accordion title="I made a part-payment. Why did the EMI not change?">
-    A part-payment decreases the amount left, but the EMI stays the same. The loan ends early. If your lender changed the EMI, use **Change the terms**.
-  </Accordion>
-  <Accordion title="The app shows 'At [amount] a month the loan never gets smaller'. What do I do?">
-    The full text is "At [amount] a month the loan never gets smaller: the first month's interest is [amount]." The EMI is not more than the interest. Thus the loan never decreases. Increase the EMI, or decrease the rate or the tenure. For EMIs that are not monthly, the text gives the period.
-  </Accordion>
-  <Accordion title="The app shows '[n] months is not a whole number of EMIs every [period]'. What do I do?">
-    The tenure must be a whole number of EMI periods. For example, a tenure of 10 months with an EMI every 3 months does not work. Change the tenure or the EMI period.
-  </Accordion>
-  <Accordion title="What do the other messages of the loan sheet mean?">
-    - "Type the rate as a number, like 9.00": the rate is empty, not a number, or more than 10,000 percent.
-    - "Type how often as a whole number, like 1": **An EMI every** is not a whole number from 1 to 1,000.
-    - "Type the tenure as a whole number, like 5": the tenure is empty, not a whole number, or less than 1.
-    - "Keep the tenure to 100 years": the tenure is too long.
-    - "Type the EMI as a number": the EMI that you typed is empty or not a number.
-    - "Check the loan's terms": a part of the terms is missing.
-    - "Pick the first EMI's day": **First EMI** is empty.
-    - "Type the amount as a number, like 6,00,000.00": the amount borrowed or lent is empty, not a number, or zero.
-    - "Type what is owed as a number, for example 6,00,000.00": **Owed on the day you start** is not a number.
-    - "Keep the name to 60 characters": **Name** or **Lent to** is too long.
+<details>
+<summary>{"Why is the last EMI different from the others?"}</summary>
 
-    The examples in the messages use the format of the currency of the loan.
-  </Accordion>
-  <Accordion title="The app shows 'That day has to be on or before [date], when the EMIs were added'. Why?">
-    You added the EMIs from the remaining amount on that date. **That day** cannot move after it. In the same way, "The first EMI has to be after [date], when the EMIs were added" means that **First EMI** must stay after that date.
-  </Accordion>
-  <Accordion title="The app shows 'Nothing remained on [date] to calculate the EMIs from'. What do I do?">
-    With the new **Owed on the day you start**, nothing was left on the day that you added the EMIs. Make sure that the amount owed is correct.
-  </Accordion>
-</AccordionGroup>
+  ironbank rounds each EMI to the smallest unit of the currency. The last EMI clears the amount that is left, so it gets the small differences that each round adds.
+
+</details>
+<details>
+<summary>{"The EMI of my lender is different from the EMI of ironbank. What do I do?"}</summary>
+
+  Tap **Change** in the summary of the terms, and type the EMI of the lender. The plan then uses that EMI. On a loan that exists, use **Change the terms** and type it in **EMI**.
+
+</details>
+<details>
+<summary>{"I made a part-payment. Why did the EMI not change?"}</summary>
+
+  A part-payment decreases the amount left, but the EMI stays the same. The loan ends early. If your lender changed the EMI, use **Change the terms**.
+
+</details>
+<details>
+<summary>{"The app shows 'At [amount] a month the loan never gets smaller'. What do I do?"}</summary>
+
+  The full text is "At [amount] a month the loan never gets smaller: the first month's interest is [amount]." The EMI is not more than the interest. Thus the loan never decreases. Increase the EMI, or decrease the rate or the tenure. For EMIs that are not monthly, the text gives the period.
+
+</details>
+<details>
+<summary>{"The app shows '[n] months is not a whole number of EMIs every [period]'. What do I do?"}</summary>
+
+  The tenure must be a whole number of EMI periods. For example, a tenure of 10 months with an EMI every 3 months does not work. Change the tenure or the EMI period.
+
+</details>
+<details>
+<summary>{"What do the other messages of the loan sheet mean?"}</summary>
+
+  - "Type the rate as a number, like 9.00": the rate is empty, not a number, or more than 10,000 percent.
+  - "Type how often as a whole number, like 1": **An EMI every** is not a whole number from 1 to 1,000.
+  - "Type the tenure as a whole number, like 5": the tenure is empty, not a whole number, or less than 1.
+  - "Keep the tenure to 100 years": the tenure is too long.
+  - "Type the EMI as a number": the EMI that you typed is empty or not a number.
+  - "Check the loan's terms": a part of the terms is missing.
+  - "Pick the first EMI's day": **First EMI** is empty.
+  - "Type the amount as a number, like 6,00,000.00": the amount borrowed or lent is empty, not a number, or zero.
+  - "Type what is owed as a number, for example 6,00,000.00": **Owed on the day you start** is not a number.
+  - "Keep the name to 60 characters": **Name** or **Lent to** is too long.
+
+  The examples in the messages use the format of the currency of the loan.
+
+</details>
+<details>
+<summary>{"The app shows 'That day has to be on or before [date], when the EMIs were added'. Why?"}</summary>
+
+  You added the EMIs from the remaining amount on that date. **That day** cannot move after it. In the same way, "The first EMI has to be after [date], when the EMIs were added" means that **First EMI** must stay after that date.
+
+</details>
+<details>
+<summary>{"The app shows 'Nothing remained on [date] to calculate the EMIs from'. What do I do?"}</summary>
+
+  With the new **Owed on the day you start**, nothing was left on the day that you added the EMIs. Make sure that the amount owed is correct.
+
+</details>
 
 For other error messages, see [Books and entries](/stuck/money-entries).

@@ -125,34 +125,50 @@ ironbank saves the EMI first, and then deletes the transfer. If it cannot delete
 
 ## Questions
 
-<AccordionGroup>
-  <Accordion title="Why is the interest of this EMI different from the plan?">
-    ironbank calculates the interest on the amount that was really left before the date of the EMI. After a part-payment, or if you paid an earlier EMI late, that amount is different from the plan. If the lender shows a different split, tap **Change split**.
-  </Accordion>
-  <Accordion title="Why does the full EMI come off my budget head?">
-    On a loan taken, an EMI is one payment from your account, as the bank shows it. Thus the full amount (principal and interest) comes off one budget head.
-  </Accordion>
-  <Accordion title="The app shows 'Every EMI so far is recorded'. What does it mean?">
-    Each due date of the plan has an EMI. There is no EMI left to record. For a payment that is more than the plan, use **Record a part-payment**. See [Loans](/books/loans#record-a-part-payment-or-money-back).
-  </Accordion>
-  <Accordion title="The app shows 'Pick a day from [date]'. What do I do?">
-    The date of the EMI is before the day that the loan or the account starts. Pick a date on or after the date in the message.
-  </Accordion>
-  <Accordion title="What do the other messages of the EMI sheet mean?">
-    - "Pick an account": pick an account in **From** or **Into**.
-    - "Type the amount as a number, like 12,455.00": the amount is empty, not a number, or zero.
-    - "Type the principal and interest, as the lender's statement says": the split that you typed is not correct. Each part must be zero or more, and the total must be more than zero.
-    - "Pick a budget head": a loan taken needs a budget head.
-    - "Type both amounts": the budget head is in a different currency. Type the amount in **From [budget head]** too.
-    - "Add the interest in [main currency]": a loan given that is not in the main currency needs the interest in the main currency.
-    - "Keep the note to 200 characters": make the note shorter.
-    - "That change is not valid (already_set).": a different member recorded an EMI for this due date first.
+<details>
+<summary>{"Why is the interest of this EMI different from the plan?"}</summary>
 
-    The examples in the messages use the format of the currency of the loan.
-  </Accordion>
-  <Accordion title="I am offline. Can I record an EMI?">
-    No. An EMI needs a connection, as a transfer does. The sheet shows "You are offline. You must have a connection to save an EMI. Try again when you are back."
-  </Accordion>
-</AccordionGroup>
+  ironbank calculates the interest on the amount that was really left before the date of the EMI. After a part-payment, or if you paid an earlier EMI late, that amount is different from the plan. If the lender shows a different split, tap **Change split**.
+
+</details>
+<details>
+<summary>{"Why does the full EMI come off my budget head?"}</summary>
+
+  On a loan taken, an EMI is one payment from your account, as the bank shows it. Thus the full amount (principal and interest) comes off one budget head.
+
+</details>
+<details>
+<summary>{"The app shows 'Every EMI so far is recorded'. What does it mean?"}</summary>
+
+  Each due date of the plan has an EMI. There is no EMI left to record. For a payment that is more than the plan, use **Record a part-payment**. See [Loans](/books/loans#record-a-part-payment-or-money-back).
+
+</details>
+<details>
+<summary>{"The app shows 'Pick a day from [date]'. What do I do?"}</summary>
+
+  The date of the EMI is before the day that the loan or the account starts. Pick a date on or after the date in the message.
+
+</details>
+<details>
+<summary>{"What do the other messages of the EMI sheet mean?"}</summary>
+
+  - "Pick an account": pick an account in **From** or **Into**.
+  - "Type the amount as a number, like 12,455.00": the amount is empty, not a number, or zero.
+  - "Type the principal and interest, as the lender's statement says": the split that you typed is not correct. Each part must be zero or more, and the total must be more than zero.
+  - "Pick a budget head": a loan taken needs a budget head.
+  - "Type both amounts": the budget head is in a different currency. Type the amount in **From [budget head]** too.
+  - "Add the interest in [main currency]": a loan given that is not in the main currency needs the interest in the main currency.
+  - "Keep the note to 200 characters": make the note shorter.
+  - "That change is not valid (already_set).": a different member recorded an EMI for this due date first.
+
+  The examples in the messages use the format of the currency of the loan.
+
+</details>
+<details>
+<summary>{"I am offline. Can I record an EMI?"}</summary>
+
+  No. An EMI needs a connection, as a transfer does. The sheet shows "You are offline. You must have a connection to save an EMI. Try again when you are back."
+
+</details>
 
 For other error messages, see [Books and entries](/stuck/money-entries).

@@ -1,0 +1,111 @@
+[
+  {
+    "label": "Get started",
+    "items": [
+      "index",
+      "start/install",
+      "start/sign-up",
+      "start/first-steps",
+      "start/find-your-way"
+    ]
+  },
+  {
+    "label": "Workspaces and people",
+    "items": [
+      "people/workspaces",
+      "people/members-and-roles",
+      "people/invites",
+      "people/shares-and-home",
+      "people/debts"
+    ]
+  },
+  {
+    "label": "Books",
+    "items": [
+      "books/accounts",
+      "books/transfers-and-income",
+      "books/reconcile",
+      "books/cards",
+      "books/loans",
+      "books/emis",
+      "books/import"
+    ]
+  },
+  {
+    "label": "The Log",
+    "items": [
+      "log/the-log",
+      "log/spends-and-refunds",
+      "log/tags",
+      "log/history",
+      "log/repeating"
+    ]
+  },
+  {
+    "label": "Budget",
+    "items": [
+      "budget/budget-heads",
+      "budget/months",
+      "budget/targets",
+      "budget/income-check",
+      "budget/long-term-heads",
+      "budget/stickers",
+      "budget/drafts",
+      "budget/what-if"
+    ]
+  },
+  {
+    "label": "Analytics",
+    "items": [
+      "analytics/reports",
+      "analytics/pivots-and-saved-views",
+      "analytics/sql-console"
+    ]
+  },
+  {
+    "label": "Your data",
+    "items": [
+      "data/offline-and-sync",
+      "data/export",
+      "data/backups"
+    ]
+  },
+  {
+    "label": "Devices and safety",
+    "items": [
+      "safety/password-and-recovery-code",
+      "safety/passkeys",
+      "safety/devices",
+      "safety/app-lock",
+      "safety/what-the-server-sees",
+      "safety/updates"
+    ]
+  },
+  {
+    "label": "Notifications",
+    "items": [
+      "notifications/notifications",
+      "notifications/reminders"
+    ]
+  },
+  {
+    "label": "If you are stuck",
+    "items": [
+      "stuck/index",
+      "stuck/sign-in-and-unlock",
+      "stuck/sync",
+      "stuck/workspaces-and-members",
+      "stuck/money-entries",
+      "stuck/budget",
+      "stuck/notifications-and-updates"
+    ]
+  },
+  {
+    "label": "Reference",
+    "items": [
+      "reference/settings",
+      "reference/limits",
+      "reference/glossary"
+    ]
+  }
+]

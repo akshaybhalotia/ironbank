@@ -46,9 +46,9 @@ On a phone that is unlocked:
 
 The screen shows "Approved: [device]" and "It opens your data in a moment." Tap **Signed-in devices** to see the list. If you do not know the device, tap **Do not approve**.
 
-<Warning>
+:::caution
 Approve only a device that you hold or can see. If you did not sign in on a new device immediately before this, do not approve it. Then change your password.
-</Warning>
+:::
 
 ### Approve a new device with the code
 
@@ -120,9 +120,9 @@ If some changes did not sync, the sheet "[number] changes are not synced yet" op
 - To keep the changes, tap **Stay signed in**. Go online, let the changes sync, and then sign out.
 - To erase the changes, tap **Sign out and erase them**.
 
-<Warning>
+:::caution
 If you tap **Sign out and erase them**, ironbank erases the changes that did not sync. Nobody can get them back.
-</Warning>
+:::
 
 ## How it works with other features
 
@@ -142,34 +142,59 @@ If you tap **Sign out and erase them**, ironbank erases the changes that did not
 
 ## Questions
 
-<AccordionGroup>
-  <Accordion title='The app says "No new device waits for approval with that code."'>
-    The code is not correct, or the request ended. Look at the code again. If the new device showed the code more than 10 minutes ago, reload the screen on the new device to get a new code.
-  </Accordion>
-  <Accordion title='The app says "This approval is out of date. Start again on the new device."'>
-    The approval request ended. Reload the screen "Unlock this phone" on the new device, and approve the new code.
-  </Accordion>
-  <Accordion title='The app says "Start again to approve this device."'>
-    The new device lost its approval request. Reload the screen on the new device.
-  </Accordion>
-  <Accordion title='The app says "Approve this request on a different device."'>
-    You tried to approve the device from the same device. Approve it from a different device that is unlocked.
-  </Accordion>
-  <Accordion title='The app says "The approval did not come from your other device."'>
-    The new device found that the approval is not correct. Do not use this approval. Start again, and approve from a device that you hold.
-  </Accordion>
-  <Accordion title='The app says "ironbank cannot find that device."'>
-    The device is not in your list any more. Reload **Signed-in devices**.
-  </Accordion>
-  <Accordion title='The app says "Type your password to replace your keys."'>
-    The **Your password, to lock your new keys** field is empty. Type your password, then tap **Report lost and replace keys**.
-  </Accordion>
-  <Accordion title='The app says "Your keys were replaced from another device."'>
-    You reported a device lost from a different device, so your keys changed. Unlock this device again with an approval or your recovery code.
-  </Accordion>
-  <Accordion title="Does Sign out erase the data on the server?">
-    No. Sign out erases only the copy on the device. All the data that is synced stays on the server.
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"The app says \"No new device waits for approval with that code.\""}</summary>
+
+  The code is not correct, or the request ended. Look at the code again. If the new device showed the code more than 10 minutes ago, reload the screen on the new device to get a new code.
+
+</details>
+<details>
+<summary>{"The app says \"This approval is out of date. Start again on the new device.\""}</summary>
+
+  The approval request ended. Reload the screen "Unlock this phone" on the new device, and approve the new code.
+
+</details>
+<details>
+<summary>{"The app says \"Start again to approve this device.\""}</summary>
+
+  The new device lost its approval request. Reload the screen on the new device.
+
+</details>
+<details>
+<summary>{"The app says \"Approve this request on a different device.\""}</summary>
+
+  You tried to approve the device from the same device. Approve it from a different device that is unlocked.
+
+</details>
+<details>
+<summary>{"The app says \"The approval did not come from your other device.\""}</summary>
+
+  The new device found that the approval is not correct. Do not use this approval. Start again, and approve from a device that you hold.
+
+</details>
+<details>
+<summary>{"The app says \"ironbank cannot find that device.\""}</summary>
+
+  The device is not in your list any more. Reload **Signed-in devices**.
+
+</details>
+<details>
+<summary>{"The app says \"Type your password to replace your keys.\""}</summary>
+
+  The **Your password, to lock your new keys** field is empty. Type your password, then tap **Report lost and replace keys**.
+
+</details>
+<details>
+<summary>{"The app says \"Your keys were replaced from another device.\""}</summary>
+
+  You reported a device lost from a different device, so your keys changed. Unlock this device again with an approval or your recovery code.
+
+</details>
+<details>
+<summary>{"Does Sign out erase the data on the server?"}</summary>
+
+  No. Sign out erases only the copy on the device. All the data that is synced stays on the server.
+
+</details>
 
 For more messages, see [Sign-in and unlock](/stuck/sign-in-and-unlock).

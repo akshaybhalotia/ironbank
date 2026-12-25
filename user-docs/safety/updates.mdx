@@ -26,9 +26,9 @@ The notice shows at the top of each screen.
 | "A new version of ironbank is ready." | **Reload** | The check is off on this device, or this build has no list of releases. |
 | "This update is not a published ironbank release. Possibly, a person changed it on the server." | **Use it anyway**, **Not now** | The new version is not in the list. |
 
-<Warning>
+:::caution
 If the app shows "This update is not a published ironbank release", tap **Not now** and tell the person who runs the server. A changed version of the app can read your data.
-</Warning>
+:::
 
 ## Use it
 
@@ -78,19 +78,29 @@ The switch is on each device. It shows only if the build has a list of releases.
 
 ## Questions
 
-<AccordionGroup>
-  <Accordion title="The notice says that ironbank could not check the update. Is it safe?">
-    The app could not get the list of releases. The device can be offline, or the server can stop access to the list. You can tap **Reload**. To be sure, go online and wait for a new check, or ask the person who runs the server which version they installed.
-  </Accordion>
-  <Accordion title="I tapped Not now. Does the old version stay?">
-    Yes, while a tab of ironbank is open. When you close all the ironbank tabs on the device, the browser starts the new version at the next open.
-  </Accordion>
-  <Accordion title='A workspace says "[workspace] must have a newer version of ironbank to continue to sync."'>
-    A change in the workspace follows rules that this version of the app does not know. Tap **Reload**. No data is lost. If no new version is ready, ask the person who runs the server to update it.
-  </Accordion>
-  <Accordion title="Can the person who runs the server turn off the check?">
-    No. Only you can turn it off, on each device. The server can stop access to the list. Then the app says that it could not do the check.
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"The notice says that ironbank could not check the update. Is it safe?"}</summary>
+
+  The app could not get the list of releases. The device can be offline, or the server can stop access to the list. You can tap **Reload**. To be sure, go online and wait for a new check, or ask the person who runs the server which version they installed.
+
+</details>
+<details>
+<summary>{"I tapped Not now. Does the old version stay?"}</summary>
+
+  Yes, while a tab of ironbank is open. When you close all the ironbank tabs on the device, the browser starts the new version at the next open.
+
+</details>
+<details>
+<summary>{"A workspace says \"[workspace] must have a newer version of ironbank to continue to sync.\""}</summary>
+
+  A change in the workspace follows rules that this version of the app does not know. Tap **Reload**. No data is lost. If no new version is ready, ask the person who runs the server to update it.
+
+</details>
+<details>
+<summary>{"Can the person who runs the server turn off the check?"}</summary>
+
+  No. Only you can turn it off, on each device. The server can stop access to the list. Then the app says that it could not do the check.
+
+</details>
 
 For more messages, see [Notifications and updates](/stuck/notifications-and-updates).
