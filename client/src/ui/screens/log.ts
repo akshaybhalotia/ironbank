@@ -890,7 +890,7 @@ function describeEntry(
               : c.choice === 'rest'
                 ? 'Given the rest now'
                 : c.choice === 'pause'
-                  ? "Stopped until something's spent"
+                  ? 'Stopped until something is spent'
                   : 'Stopped'
         }, by ${by}`
       : r.action === 'create'

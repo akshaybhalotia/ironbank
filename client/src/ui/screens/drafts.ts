@@ -150,7 +150,7 @@ export const stopWords = (s: StopIn): string =>
       ? `Merges into ${s.into[0]?.name ?? 'another head'}`
       : `Splits into ${s.into.map(x => `${x.name ?? 'a head'} ${pct(x.part)}`).join(', ')}`;
 const ANSWERS: Record<string, string> = {
-  pause: "Stops until something's spent",
+  pause: 'Stops until something is spent',
   raise: 'Target raised',
   stop: 'Stops',
   rest: 'Gets the rest',

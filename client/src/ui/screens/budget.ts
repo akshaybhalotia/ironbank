@@ -2950,7 +2950,7 @@ export function question(app: App): TemplateResult | null {
           h.refill
             ? pick(
                 'star',
-                "Stop until something's spent",
+                'Stop until something is spent',
                 `It gets nothing while it holds ${target}`,
                 () => void answer({choice: 'pause'})
               )
