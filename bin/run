@@ -1,6 +1,6 @@
 #!/bin/sh
-# Run a command in the build image with this checkout mounted, e.g. bin/run python3 manage.py makemigrations
-# Nothing is installed on the host.
+# Run a command in the build image, with this checkout mounted, for example bin/run python3 manage.py makemigrations
+# The script installs nothing on the host.
 set -eu
 cd "$(dirname "$0")/.."
 target="${TARGET:-build}"

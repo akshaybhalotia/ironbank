@@ -1,11 +1,14 @@
 #!/bin/sh
-# The app on a real iPhone over USB, from this Mac (client/device/README.md):
-#   bin/device tests [file,file,…] [name regex]   the client's Node tests (unit and engine), run in the phone's Safari
+# Run the app on a real iPhone, through USB, from this Mac (client/device/README.md):
+#   bin/device tests [file,file,…] [name regex]   the Node tests of the client (unit and engine), in Safari on the phone
 #   bin/device browser [playwright args]          the browser tests, with the phone as the first person
-#   bin/device check argon                        a one-off check (client/device/argon.ts)
-# Needs: the phone unlocked with Safari in front, Web Inspector on, the local CA trusted, ios_webkit_debug_proxy and
-# mkcert (Homebrew). The test server runs here at this Mac's .local name, over HTTPS, on port 8443 or
-# IRONBANK_DEVICE_PORT (a new port is a new origin: nothing a page Safari kept holds, such as the app's lock).
+#   bin/device check argon                        one special check (client/device/argon.ts)
+# Before you start, make sure that these conditions are true:
+#   - The phone is unlocked, Safari is in front, and Web Inspector is on.
+#   - The phone trusts the local CA.
+#   - ios_webkit_debug_proxy and mkcert (Homebrew) are on this Mac.
+# The test server runs at the .local name of this Mac, with HTTPS, on port 8443 or IRONBANK_DEVICE_PORT.
+# A new port is a new origin. Thus, the pages on that origin do not have the data that Safari kept, such as the app lock.
 set -eu
 cd "$(dirname "$0")/.."
 mode="${1:-tests}"; [ $# -gt 0 ] && shift
@@ -13,14 +16,14 @@ certs="${IRONBANK_DEVICE_CERTS:-$HOME/Library/Application Support/ironbank-devic
 host="$(scutil --get LocalHostName).local"
 port="${IRONBANK_DEVICE_PORT:-8443}"
 url="https://$host:$port"
-[ -f "$certs/server.pem" ] || { mkdir -p "$certs"; (cd "$certs" && mkcert -cert-file server.pem -key-file server-key.pem "$host" localhost); echo "Trust $(mkcert -CAROOT)/rootCA.pem on the phone (README), then run this again."; exit 1; }
+[ -f "$certs/server.pem" ] || { mkdir -p "$certs"; (cd "$certs" && mkcert -cert-file server.pem -key-file server-key.pem "$host" localhost); echo "On the phone, trust $(mkcert -CAROOT)/rootCA.pem (README). Then run this script again."; exit 1; }
 curl -s -m 2 http://localhost:9222/json >/dev/null || { (ios_webkit_debug_proxy -c null:9221,:9222-9322 >/dev/null 2>&1 &); sleep 3; }
 
 bin/npm run build -- --gallery >/dev/null
 bin/npm node device/build.ts >/dev/null
 docker build -q --target build -t ironbank-build . >/dev/null
 docker rm -f ironbank-device-server ironbank-device-proxy >/dev/null 2>&1 || true
-# The server reads dist/ when it starts, so it starts after every build.
+# The server reads dist/ when it starts. Thus, the script starts the server after each build.
 docker run -d --rm --name ironbank-device-server -p "$port":8443 -v "$PWD":/repo -w /repo/server -e IRONBANK_DATA_DIR=/tmp/data -e VAPID_SUBJECT=mailto:ironbank@example.com \
   -e IRONBANK_URL="$url" -e IRONBANK_ALLOW_SIGNUPS=true -e IRONBANK_SQL_CONSOLE=true -e DJANGO_SETTINGS_MODULE=ironbank.settings_e2e \
   ironbank-build python3 -m ironbank.serve >/dev/null

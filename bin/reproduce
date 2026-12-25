@@ -1,9 +1,11 @@
 #!/bin/sh
-# Builds this commit's image as the release does, from the committed files alone, and prints its digests: the image's
-# manifest, and its config, which names each layer's uncompressed contents (README, "Checking a release's image").
-#   bin/reproduce [--no-cache] [--compare] [platform]   platform: linux/amd64 or linux/arm64 (default: this machine's)
-# --compare, on a release's tag: also fetches the release's digests for that platform and says whether they match.
-# Needs a buildx builder that writes OCI images, once: docker buildx create --use
+# Build the image of this commit as the release workflow does, from only the committed files. Then show its digests:
+# the digest of the manifest, and the digest of the config, which gives the uncompressed contents of each layer
+# (README, "Checking a release's image").
+#   bin/reproduce [--no-cache] [--compare] [platform]   platform: linux/amd64 or linux/arm64 (default: this computer's)
+# With --compare, on the tag of a release, the script also gets the digests of the release for that platform and
+# compares them.
+# Before the first run, make a buildx builder that writes OCI images: docker buildx create --use
 set -eu
 cd "$(dirname "$0")/.."
 nocache=""; compare=""
@@ -13,7 +15,7 @@ repo="${IRONBANK_REPO:-akshaybhalotia/ironbank}"
 version=$(git describe --tags --exact-match 2>/dev/null || echo dev)
 out="${IRONBANK_REPRODUCE_DIR:-$(mktemp -d)}"
 mkdir -p "$out/context"
-git diff --quiet HEAD -- server client Dockerfile .dockerignore || echo "Uncommitted changes aren't built: only the commit." >&2
+git diff --quiet HEAD -- server client Dockerfile .dockerignore || echo "This script builds only the commit. It does not build the changes that you did not commit." >&2
 git archive HEAD server client Dockerfile .dockerignore | tar -x -C "$out/context"
 SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) docker buildx build -q $nocache ${platform:+--platform "$platform"} \
   --target runtime --provenance=false --sbom=false \
@@ -23,18 +25,18 @@ SOURCE_DATE_EPOCH=$(git log -1 --format=%ct) docker buildx build -q $nocache ${p
 digest() { tr -d ' \n\t' | grep -o "\"$1\":{[^}]*}" | grep -o 'sha256:[0-9a-f]*' | head -1; }  # JSON, indented or not
 manifest=$(tar -xOf "$out/image.tar" index.json | tr -d ' \n\t' | grep -o 'sha256:[0-9a-f]*' | head -1)
 config=$(tar -xOf "$out/image.tar" "blobs/sha256/${manifest#sha256:}" | digest config)
-[ -n "$manifest" ] && [ -n "$config" ] || { echo "Couldn't read the image's digests from $out/image.tar" >&2; exit 1; }
+[ -n "$manifest" ] && [ -n "$config" ] || { echo "The script could not read the digests of the image from $out/image.tar" >&2; exit 1; }
 echo "manifest $manifest"
 echo "config $config"
 [ -n "$compare" ] || exit 0
-[ "$version" != dev ] || { echo "--compare needs a release's tag checked out" >&2; exit 2; }
+[ "$version" != dev ] || { echo "Before you use --compare, check out the tag of a release." >&2; exit 2; }
 ref="ghcr.io/$repo:${version#v}"
 arch=$(tar -xOf "$out/image.tar" "blobs/sha256/${config#sha256:}" | grep -o '"architecture":"[a-z0-9]*"' | head -1 | cut -d'"' -f4)
 theirs=$(docker buildx imagetools inspect "$ref" --format "{{range .Manifest.Manifests}}{{if eq .Platform.Architecture \"$arch\"}}{{.Digest}}{{end}}{{end}}")
 their_config=$(docker buildx imagetools inspect --raw "$ref@$theirs" | digest config)
 echo "$ref ($arch): manifest $theirs, config $their_config"
 if [ "$their_config" = "$config" ]; then
-  [ "$theirs" = "$manifest" ] && echo "Same image." || echo "Same contents; the manifest differs only in how layers were compressed (another BuildKit)."
+  [ "$theirs" = "$manifest" ] && echo "Same image." || echo "Same contents. The manifests are different only because a different BuildKit compressed the layers."
 else
   echo "Different contents." >&2; exit 1
 fi

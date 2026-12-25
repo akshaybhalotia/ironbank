@@ -1,6 +1,7 @@
 #!/bin/sh
 # Check the doc comments of the server (Python) and the app (TypeScript), in the form that STYLE.md gives.
-# It reports and exits 0. --strict exits 1 if a doc comment is missing or incomplete; --list prints each one.
+# The script shows the totals, with exit status 0. With --strict, the exit status is 1 if a doc comment is missing or
+# not complete. --list shows each of these doc comments.
 set -eu
 cd "$(dirname "$0")/.."
 bin/run python3 tools/check_docs.py "$@"

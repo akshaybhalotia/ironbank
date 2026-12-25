@@ -1,6 +1,6 @@
 #!/bin/sh
-# Run npm (or npx, node) for the client in Docker's hardened Node image, with this checkout mounted.
-# Nothing is installed on the host; packages land in client/node_modules. Install scripts never run.
+# Run npm (or npx, node) for the client in the hardened Node image of Docker, with this checkout mounted.
+# The script installs nothing on the host. The packages go into client/node_modules. Install scripts do not run.
 set -eu
 cd "$(dirname "$0")/.."
 cmd="npm"
