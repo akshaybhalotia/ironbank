@@ -138,7 +138,7 @@ Put the settings in `.env`, in the same folder as `compose.yaml`. Each setting h
 | `IRONBANK_BACKUP_DIR` | `./backups` | The folder on the host for the continuous backup copy. Set it to a folder on a different disk (refer to [Backups](#backups)). It is not used when `LITESTREAM_REPLICA_URL` is set |
 | `LITESTREAM_REPLICA_URL` | unset | A bucket that is compatible with S3, for example `s3://bucket/ironbank`. When it is set, the backup goes to the bucket, not to the folder. If an AWS region is set (for example `AWS_REGION`), Litestream uses it and does not find the region of the bucket. Thus, if the bucket is in a different region, add `?region=` and the region of the bucket to the URL |
 | `LITESTREAM_ACCESS_KEY_ID`, `LITESTREAM_SECRET_ACCESS_KEY` | unset | The credentials for that bucket |
-| `DJANGO_SECRET_KEY` | generated | It signs sessions. If it is not set, the server generates it one time into the data volume. If you lose it, all users are signed out, but you lose no data |
+| `DJANGO_SECRET_KEY` | generated | It signs sessions. If it is not set, the server generates it one time into the data volume. If you lose it, all users are signed out, but no person loses data |
 | `VAPID_PRIVATE_KEY` | generated | The key for push notifications. If it is not set, the server generates it one time into the data volume. If you lose it, the devices subscribe again |
 | `VAPID_SUBJECT` | the server's URL | The contact that push services see, as `mailto:you@example.com` or a public `https://` URL. If the server has no public HTTPS name (for example a `.local` name), set it. The push service of Apple refuses other subjects, and then iPhones get no notifications |
 | `DJANGO_TIME_ZONE` | `UTC` | Only for logs. Budget periods and due dates use the time zone of each workspace |
@@ -201,7 +201,7 @@ docker buildx imagetools inspect ghcr.io/akshaybhalotia/ironbank:1.4.0   # its d
 ```
 
 **Rebuilding it yourself.** The same commit builds the same image:
-- Base images are identified by their digest.
+- The build uses each base image at a fixed digest.
 - Timestamps are the time of the commit.
 - Bytecode contains hashes, not times.
 
@@ -265,7 +265,7 @@ docker compose up -d --build              # the whole stack, built from source, 
 
 - **`bin/test`** runs the tests of the server, which include the shared wire and rule vectors, on a real SQLite file. To run only a part of the tests, give a test label, for example `bin/test workspaces`.
 - **`bin/npm test`** runs the unit tests of the app, which include the same vectors.
-- **`bin/e2e`** runs the app with a real server. First, it runs the engine of the app in Node, also with a server that gives incorrect data about the log, keys and invites. Then it runs the app in 3 browsers. More arguments go to Playwright, for example `bin/e2e --project=webkit`. If a browser test is not correct, it keeps its trace and page snapshot in `e2e-results/` (to open a trace, use `npx playwright show-trace`). CI keeps them for 7 days with the run that was not correct, as `e2e-results`.
+- **`bin/e2e`** runs the app with a real server. First, it runs the engine of the app in Node, also with a server that gives incorrect data about the log, keys and invites. Then it runs the app in 3 browsers. More arguments go to Playwright, for example `bin/e2e --project=webkit`. If a browser test fails, the test keeps its trace and page snapshot in `e2e-results/` (to open a trace, use `npx playwright show-trace`). CI keeps them for 7 days with the failed run, as `e2e-results`.
 
 <!-- CHANGELOG -->
 

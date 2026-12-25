@@ -146,8 +146,8 @@ To move the data from the default Docker volume to `IRONBANK_DATA_PATH`, do thes
      python3 -c "import shutil; shutil.copytree('/data', '/to', dirs_exist_ok=True)"
    ```
 4. Set `IRONBANK_DATA_PATH=/srv/ironbank/data` in `.env`. Then start the app: `docker compose up -d`.
-5. Do the checks in [Check that it works](#check-that-it-works). When all is correct, you can remove the Docker volume:
-   `docker volume rm ironbank_data`.
+5. Do the checks in [Check that it works](#check-that-it-works). When all is correct, you can remove the old Docker
+   volume: `docker volume rm ironbank_data`.
 
 ## Move to a new machine
 
