@@ -294,7 +294,7 @@ export const SCHEMA: TableSpec[] = [
       txt('main_currency', CODE),
       txt('income_kind', 'For income: salary, interest, gain or other'),
       txt('note', 'As typed'),
-      txt('tags', 'Joined with ;'),
+      txt('tags', 'With a semicolon between them'),
       txt('recorded_by', 'Who added it'),
       txt('id', 'Its ID, to join on'),
     ],
@@ -361,7 +361,7 @@ export const SCHEMA: TableSpec[] = [
   },
   {
     name: 'members',
-    about: "Who's in this workspace, and their role",
+    about: 'The members of this workspace, and their roles',
     columns: [
       txt('name', 'Its name'),
       txt('role', "earner, spender, viewer, or a role's name"),

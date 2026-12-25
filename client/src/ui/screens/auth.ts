@@ -160,38 +160,38 @@ const FEATURES: Array<[icon: string, title: string, text: string]> = [
   [
     'tab-books',
     'Every account, in any currency',
-    "Bank accounts, cards and loans. Cards know their statement and due days. Loans work out each EMI's principal and interest. Reconcile against a statement and see how far apart you are, with the likely cause.",
+    'Bank accounts, cards and loans. Cards know their statement and due days. Loans calculate the principal and interest of each EMI. Reconcile against a statement and see how far apart you are, with the likely cause.',
   ],
   [
     'tab-analytics',
     'See where it went',
-    "Every budget head month by month, pivots by tag, account or person, and saved views to come back to. On a laptop, an SQL console for your own questions. Small stickers when you keep to the month's pace.",
+    "Every budget head month by month, pivots by tag, account or person, and saved views to open again. On a laptop, an SQL console for your own questions. Small stickers when you keep to the month's pace.",
   ],
   [
     'bell',
     'Reminders that keep quiet',
-    "An alert on the day an entry waits for your yes, the day before one posts by itself, and before an EMI falls due. Alerts never name anyone or say an amount: the server can't read them.",
+    'An alert on the day an entry waits for your yes, the day before one posts by itself, and before an EMI falls due. Alerts never name anyone or say an amount: the server cannot read them.',
   ],
 ];
 const PROMISES: Array<[title: string, text: string]> = [
   [
     'Only your devices can read it',
-    "ironbank locks your spends, budgets and notes on your phone or laptop. This server keeps them but can't open them.",
+    'ironbank locks your spends, budgets and notes on your phone or laptop. This server keeps them but cannot open them.',
   ],
   [
     'Works offline',
-    "Log a spend with no signal. It syncs when you're back online.",
+    'Log a spend with no signal. It syncs when you are online again.',
   ],
   [
     'No reset that opens your data',
-    'Sign in with a password or a passkey. To add a device, approve it from a device that you have. A recovery code gets you back in, and nobody else can do that.',
+    'Sign in with a password or a passkey. To add a device, approve it from a device that you have. A recovery code lets you sign in again, and nobody else can do that.',
   ],
   [
     'Take it all with you',
     'Export a workspace as CSV files, as JSON with its history, or as a database for any SQL tool, all made on your device.',
   ],
   [
-    "Check what's running",
+    'Check the code that runs',
     'Each release has a reproducible build and a signature. Before the app moves to an update, it makes sure that the update is a published release.',
   ],
   [
@@ -350,7 +350,7 @@ function closed(): TemplateResult {
   return html`<div class="solo">
     ${top(html`<a class="link top-link" href="/signin">Sign in</a>`)}
     <h1 class="title">Sign-up is closed</h1>
-    <p class="lede">Whoever runs ${location.host} has closed sign-up. Ask them to open it, or for an invite from someone already here.</p>
+    <p class="lede">Whoever runs ${location.host} closed sign-up. Ask them to open it. Or, ask a member for an invite.</p>
   </div>`;
 }
 
@@ -420,7 +420,7 @@ function yourCode(app: App): TemplateResult {
     <div class="code" aria-label="Recovery code">${codeGroups(code).map((g, i) => html`<b>${g}<small>${i + 1}</small></b>`)}</div>
     <div class="actions"><button class="pill quiet" type="button" @click=${copy}>${v.copied ? 'Copied' : 'Copy'}</button><button class="pill quiet" type="button" @click=${file}>Save as a file</button></div>
     <form @submit=${next} novalidate>
-      <label class="check"><input type="checkbox" name="saved"><i></i><span>I've saved it somewhere safe, like a password manager or on paper</span></label>
+      <label class="check"><input type="checkbox" name="saved"><i></i><span>I saved it in a safe place, for example in a password manager or on paper</span></label>
       ${error(app.error)}
       <button class="pill wide">Next</button>
     </form>
@@ -499,11 +499,11 @@ function signIn(app: App): TemplateResult {
   const v = state(app);
   const because =
     app.signedOutBecause === 'expired'
-      ? `ironbank signed you out after a long time away. What's saved on this ${deviceWord()} is still here.`
+      ? `ironbank signed you out after a long time away. The data on this ${deviceWord()} stays.`
       : app.signedOutBecause === 'revoked'
         ? `You signed out this ${deviceWord()} from another of your devices, and ironbank erased what was saved on it.`
         : kept()
-          ? 'Sign in, or create an account, to carry on with the link you opened.'
+          ? 'Sign in, or create an account, to continue with the link that you opened.'
           : '';
   /**
    * Sign in with the username and the password.
@@ -531,7 +531,7 @@ function signIn(app: App): TemplateResult {
   const forgot = () =>
     app.openSheet(
       () => html`<h2 class="title small">Forgot your password?</h2>
-      <p>Your password locks your data, so nobody can reset it and open your data for you. There are two ways back in:</p>
+      <p>Your password locks your data, so nobody can reset it and open your data for you. You can get access again in two ways:</p>
       <p><b>A passkey,</b> if you added one: sign in with it, then set a new password in Settings.</p>
       <p><b>A reset link</b> from the person who runs ${location.host}. It signs you in with a new password. Then another of your devices, or your recovery code, unlocks your data.</p>
       <div class="actions"><button class="pill" @click=${() => app.closeSheet()}>OK</button></div>`

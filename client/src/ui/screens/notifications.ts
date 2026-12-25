@@ -1,4 +1,4 @@
-// The Notifications screen. It shows the items that need the user, and the
+// The Notifications screen. It shows the items for the user, and the
 // events of the account, the households and the devices of the user.
 // The notifications are on this device for 90 days.
 // Each row opens the screen of its item, with its household selected.

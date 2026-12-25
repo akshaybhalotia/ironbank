@@ -678,13 +678,13 @@ function ruleWords(r: Row, by: string): Words {
   };
   out.meta =
     r.action === 'create'
-      ? `Repeating, set up by ${by}. ${x ? howOften(x) : ''}${f.follows ? '. Carries on an earlier rule' : ''}`
+      ? `Repeating, made by ${by}. ${x ? howOften(x) : ''}${f.follows ? '. Continues an earlier rule' : ''}`
       : r.action === 'delete'
         ? `Repeating, deleted by ${by}`
         : r.action === 'restore'
           ? `Repeating, restored by ${by}`
           : changed.includes('failed')
-            ? `Repeating stopped: it didn't post on ${isoDay(readers.str(readers.rec(f.failed, 'failed').due, 'due'))}`
+            ? `Repeating stopped: it did not post on ${isoDay(readers.str(readers.rec(f.failed, 'failed').due, 'due'))}`
             : changed.includes('ends')
               ? `Repeating, stopped by ${by} from ${isoDay(readers.str(f.ends, 'ends'))}`
               : changed.includes('once')
@@ -951,7 +951,7 @@ function describeEntry(
     // The money that a long-term head had in an account before ironbank (6b).
     // A user does not change it. A user only removes it and adds it again.
     out.title = `${name(s('account'))} holds ${money(n('amount'), heads.get(s('head') ?? ''))} for ${headName(s('head'))}`;
-    out.meta = `Where it's held, ${r.action === 'delete' ? 'deleted' : 'added'} by ${by}`;
+    out.meta = `Where it is held, ${r.action === 'delete' ? 'deleted' : 'added'} by ${by}`;
   } else if (r.type === 'leftover') {
     out.title = `${monthWord(readers.str(f.name, 'name'))}'s leftover`;
     out.meta = `In ${name(s('account'))}, by ${by}`;

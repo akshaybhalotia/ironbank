@@ -1,4 +1,4 @@
-// `<ib-app>` is the full app. It keeps the data that all the screens need:
+// `<ib-app>` is the full app. It keeps the data that all the screens use:
 // the user who is signed in, the workspaces, and the open path.
 // It selects the screen for the status of the engine and for the path.
 // It also runs the actions.
@@ -428,7 +428,7 @@ export class App extends LitElement {
    * Run an action for a screen.
    *
    * The app runs only one action at a time. The screen shows the error of the
-   * action. If the engine asks for it, "Confirm it's you" comes first (D6).
+   * action. If the engine asks for it, "Confirm that it is you" comes first (D6).
    *
    * @param fn - The action.
    * @param reason - The text that gives the reason for the password.
@@ -437,7 +437,7 @@ export class App extends LitElement {
    */
   async run(
     fn: () => Promise<unknown>,
-    reason = 'This needs your password.'
+    reason = 'Type your password to do this.'
   ): Promise<boolean> {
     if (this.busy) return false;
     this.busy = true;

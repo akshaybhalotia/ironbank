@@ -313,7 +313,7 @@ const cardDue = (a: Account) =>
 const stoppedLine = (app: App, m: MemberAccount) => {
   const home = wsName(app.workspace);
   return !m.stopped
-    ? `${m.ownerName ?? 'Its owner'} isn't in ${home} any more`
+    ? `${m.ownerName ?? 'Its owner'} is not in ${home} any more`
     : `${m.mine ? 'You' : (m.ownerName ?? 'Its owner')} stopped letting ${home} use it`;
 };
 /**
@@ -467,7 +467,7 @@ function sumBoxes(app: App, shown: string[]): TemplateResult | typeof nothing {
       ${over ? html`<p class="ok-line over">Budget heads have more than your accounts</p>` : nothing}
       <div class="eq"><span>Budget heads</span><span class="amt">${amt(x.heads)}</span><span>Not yet given to a budget head</span><span class="amt ${over ? 'over' : ''}">${amt(x.notYetGiven)}</span>
         <span class="total">In your accounts</span><span class="amt total">${amt(x.inAccounts)}</span></div>
-      ${over ? html`<p class="help">Budget heads got ${amt(-x.notYetGiven)} more than your accounts hold. Income that is still to come can cover it. Or, move money back from a head.</p>` : nothing}
+      ${over ? html`<p class="help">Budget heads got ${amt(-x.notYetGiven)} more than your accounts hold. Future income can cover it. Or, move money from a head.</p>` : nothing}
       ${x.loans ? html`<p class="help">Loans count from the day they were added.</p>` : nothing}</div>`;
   })}`;
 }
@@ -501,11 +501,11 @@ function notMatching(app: App): TemplateResult | typeof nothing {
    */
   const show = () =>
     app.openSheet(
-      () => html`<h2 class="title small">Long-term money that doesn't match</h2>
+      () => html`<h2 class="title small">Long-term money that is different</h2>
     <div class="list">${heads.map(x => html`<a class="entry" href="/budget/${x.head}" @click=${() => app.closeSheet()}><span><span class="what">${x.name}</span><span class="meta">${gap(x)}</span></span><span></span></a>`)}</div>
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button></div>`
     );
-  return html`<div class="notice info"><i></i><p>${heads.length === 1 ? "1 long-term head doesn't" : `${heads.length} long-term heads don't`} match ${heads.length === 1 ? 'its' : 'their'} accounts.</p><button class="link" @click=${show}>Show them</button></div>`;
+  return html`<div class="notice info"><i></i><p>${heads.length === 1 ? '1 long-term head is' : `${heads.length} long-term heads are`} different from ${heads.length === 1 ? 'its' : 'their'} accounts.</p><button class="link" @click=${show}>Show them</button></div>`;
 }
 
 // --- One account -------------------------------------------------------------
@@ -527,7 +527,7 @@ export function account(app: App): TemplateResult {
   const m = (v.members ?? []).find(x => x.id === app.path.split('/')[2]);
   if (!a && m) return memberPage(app, m);
   if (!a)
-    return html`<h1 class="title">Not in Books</h1><p class="lede">This account isn't in ${wsName(app.workspace)} any more. <a class="link" href="/books">Books</a></p>`;
+    return html`<h1 class="title">Not in Books</h1><p class="lede">This account is not in ${wsName(app.workspace)} any more. <a class="link" href="/books">Books</a></p>`;
   /**
    * Reopen the account.
    *
@@ -599,7 +599,7 @@ export function account(app: App): TemplateResult {
     <p class="big-amt">${money(a)}</p>${a.card ? cardBlock(app, a, a.card) : nothing}`
     }
     ${corrections.map(
-      c => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && a.side !== 'owed' ? 'in' : ''}">${signedMoney(a, c.amount)}</span> on ${isoDay(c.date)}, when the cause wasn't found. If you find it, delete the correction and reconcile again.</p>
+      c => html`<div class="cause"><b>Includes a correction</b><p><span class="amt ${c.amount > 0 && a.side !== 'owed' ? 'in' : ''}">${signedMoney(a, c.amount)}</span> on ${isoDay(c.date)}, when nobody found the cause. If you find it, delete the correction and reconcile again.</p>
       <button class="link" @click=${() => document.getElementById(`entry-${c.id}`)?.scrollIntoView({block: 'center'})}>See the correction</button></div>`
     )}
     ${
@@ -671,7 +671,7 @@ function cardBlock(
       <div class="field ro"><span>Statement, ${isoDay(c.statement)}</span><span class="amt">${c.owed ? cash(c.owed) : 'Nothing owed'}</span></div>
       ${c.minimum ? html`<div class="field ro"><span>Minimum due</span><span class="amt">${cash(c.minimum)}</span></div>` : nothing}
       ${c.owed ? html`<div class="field ro"><span>Due</span><span>${isoDay(c.due)}, ${when}</span></div>` : nothing}
-      ${c.paid ? html`<div class="field ro"><span>${c.left ? `Paid since ${isoDay(c.statement)}` : 'Paid'}</span><span class="amt">${cash(c.paid)}${c.left ? html`; <b>${cash(c.left)}</b> left` : nothing}</span></div>` : nothing}
+      ${c.paid ? html`<div class="field ro"><span>${c.left ? `Paid since ${isoDay(c.statement)}` : 'Paid'}</span><span class="amt">${cash(c.paid)}${c.left ? html`, <b>${cash(c.left)}</b> left` : nothing}</span></div>` : nothing}
     </div>
     <p class="help">Next statement ${isoDay(c.next)}.</p>
     ${
@@ -841,16 +841,16 @@ function shareSheet(app: App, a: Account, sharing: Sharing[]): void {
         .checked=${v.pick === x.id} ?disabled=${x.uses} @change=${() => {
           v.pick = x.id;
           app.requestUpdate();
-        }}><i></i><b>${wsName(x)}</b><small>${x.uses ? 'Can already use it' : "Can't use it yet"}</small></label>`
+        }}><i></i><b>${wsName(x)}</b><small>${x.uses ? 'Can use it' : 'Cannot use it'}</small></label>`
             )}</div>`
           : nothing
       }
       <div class="group">
         <div class="kvb"><b>${h} sees</b><span>Its name, currency and starting day, and what ${h} records with it</span></div>
-        <div class="kvb"><b>${h} doesn't see</b><span>Its balance, or anything else in your books</span></div>
+        <div class="kvb"><b>${h} does not see</b><span>Its balance, or anything else in your books</span></div>
         <div class="kvb"><b>${h} can</b><span>Move money with it in either direction, for example to add money to a joint account or to pay you back. Anyone in ${h} who records transfers can, spenders included. From step 3, pay spends from it too</span></div>
       </div>
-      <p class="help">You can stop this any time. What ${h} already recorded stays.</p>
+      <p class="help">You can stop this at any time. The entries that ${h} recorded before stay.</p>
       ${offline(app, 'change accounts')}${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
         <button class="pill" ?disabled=${app.busy || !app.online} @click=${share}>Let ${h} use it</button></div>`;
@@ -879,7 +879,7 @@ function stopSheet(app: App, a: Account, h: Sharing): void {
     });
   app.openSheet(
     () => html`<h2 class="title small">Stop letting ${name} use ${a.name}?</h2>
-    <p>${name} can't record anything new with it. What ${name} already recorded stays, in ${name} and in your books.</p>
+    <p>${name} cannot record new entries with it. The entries that ${name} recorded before stay, in ${name} and in your books.</p>
     ${offline(app, 'change accounts')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${stop}>Stop letting ${name} use it</button></div>`
@@ -944,7 +944,7 @@ function copySheet(app: App, a: RowAccount, e: Entry): void {
     app.openSheet(
       () => html`<h2 class="title small">${copyTitle(e)}</h2>
     <p class="big-amt">${formatAmount(Math.abs(e.moved), a.currency, a.minor)}</p>
-    <p>${recorderCap} recorded it in ${where}, ${kind === 'spend' ? 'from' : 'into'} your ${a.name}. ${e.head ? `It ${kind === 'spend' ? 'comes out of' : 'goes back into'} your budget head for ${where}.` : ''}</p>
+    <p>${recorderCap} recorded it in ${where}, ${kind === 'spend' ? 'from' : 'into'} your ${a.name}. ${e.head ? `It ${kind === 'spend' ? 'comes from' : 'goes into'} your budget head for ${where}.` : ''}</p>
     <div class="group"><div class="kvb"><b>When</b><span>${date}</span></div></div>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button>
@@ -960,7 +960,7 @@ function copySheet(app: App, a: RowAccount, e: Entry): void {
       <div class="kvb"><b>When</b><span>${date}</span></div>
       <div class="kvb"><b>Recorded</b><span>In ${where} by ${recorder}</span></div>
     </div>
-    <p class="help">It's a copy from ${where}, so it changes only there.</p>
+    <p class="help">It is a copy from ${where}, so it changes only there.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Close</button>
       ${home ? html`<button class="pill" @click=${go}>${can ? `Change it in ${where}` : `See it in ${where}`}</button>` : nothing}</div>`
@@ -1036,7 +1036,7 @@ function entryRow(app: App, a: RowAccount, e: Entry): TemplateResult {
       : e.type === 'spend' || e.type === 'refund'
         ? `${e.type === 'spend' ? 'Spend' : 'Refund'}${changed || by}`
         : e.type === 'correction'
-          ? `${note || "The cause wasn't found"}${by}`
+          ? `${note || 'Nobody found the cause'}${by}`
           : e.type === 'emi'
             ? `${e.head ? `On ${e.headName ?? 'a budget head'}. ` : ''}Principal ${formatAmount(readers.num(e.principal, 'principal'), a.currency, a.minor)}, interest ${formatAmount(readers.num(e.amount, 'amount') - readers.num(e.principal, 'principal'), a.currency, a.minor)}${e.head ? '' : ', as income'}${changed || by}`
             : `Income${e.whose === me ? ', yours' : ''}${changed || by}`;
@@ -1095,7 +1095,7 @@ async function closeSheet(
   app.openSheet(
     () => html`<h2 class="title small">Close ${a.name}?</h2>
     <p>It leaves the lists you pick from. Its entries and their history stay, and so does everything about it in the Log.</p>
-    ${using.length ? html`<p>${list(using.map(h => h.name ?? 'A household'))} can't use it after this.</p>` : nothing}
+    ${using.length ? html`<p>${list(using.map(h => h.name ?? 'A household'))} cannot use it after this.</p>` : nothing}
     ${
       a.balance === 0
         ? html`<p class="dim">Its balance is ${money(a)}. You can reopen it from Books.</p>`
@@ -1174,12 +1174,12 @@ async function holdsSheet(
               })
           : null;
   app.openSheet(
-    () => html`<h2 class="title small">${a.name} can't be closed yet</h2>
+    () => html`<h2 class="title small">You cannot close ${a.name} now</h2>
     ${
       untold
-        ? html`<p>It still holds ${amt(n)} for ${h.name}, but its money went out: the transfer that moved it didn't say it was for ${h.name}.</p>`
+        ? html`<p>It holds ${amt(n)} for ${h.name}, but the money is not in it. The transfer that moved the money did not say that it was for ${h.name}.</p>`
         : n < 0
-          ? html`<p>${h.name} owes it ${amt(-n)}. Each month's money for ${h.name} goes back into it, or move it back now with a transfer for ${h.name}.</p>`
+          ? html`<p>${h.name} owes it ${amt(-n)}. Each month's money for ${h.name} goes into it. Or, move the money now with a transfer for ${h.name}.</p>`
           : html`<p>It holds ${list(what)}. Move it out with a transfer for ${h.name} first.</p>`
     }
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it open</button>
@@ -1399,7 +1399,7 @@ function accountSheet(
             );
             if (!r)
               throw new Error(
-                `Nothing was left on ${fullDay(base)} to work the EMIs out on`
+                `Nothing remained on ${fullDay(base)} to calculate the EMIs from`
               );
             Object.assign(changed, r);
           }
@@ -1533,8 +1533,8 @@ function accountSheet(
           ${v.type === 'card' ? cardDays(v, set, !!a?.statement_day) : nothing}
           ${a ? html`<div class="field ro"><span>Currency</span><span class="line">${currencyLabel(a.currency)}</span></div>` : nothing}
         </div>
-        <p class="help">${a ? "The currency can't change. For another, add an account." : "Take it from a statement or the bank's app."}</p>
-        ${v.type === 'card' ? html`<p class="help">Both days are on your card's statement. It's due on the first due day after the statement day, in the same month or the next.</p>` : nothing}`
+        <p class="help">${a ? 'You cannot change the currency. For a different currency, add an account.' : "Take it from a statement or the bank's app."}</p>
+        ${v.type === 'card' ? html`<p class="help">Both days are on your card's statement. It is due on the first due day after the statement day, in the same month or the next.</p>` : nothing}`
         }`
         }
         ${offline(app, 'change accounts')}${error(app.error)}
@@ -1655,8 +1655,8 @@ function loanEdit(
       <label class="field"><span>That day</span><input type="date" max=${base ?? nothing} .value=${v.opened} @input=${upd('opened')} required></label>
       <div class="field ro"><span>Currency</span><span class="line">${currencyLabel(a.currency)}</span></div>
     </div>
-    ${Array.isArray(a.terms) && a.terms.length && !base && P !== a.principal ? html`<p class="help">ironbank will calculate the EMIs again from this amount. They still end on the same day.</p>` : nothing}
-    ${leftThen !== null && leftThen > 0 ? html`<p class="help">ironbank will calculate the EMIs again from what was left on ${fullDay(base!)}, now ${formatAmount(leftThen, a.currency, a.minor)}. They still end on the same day.</p>` : nothing}`;
+    ${Array.isArray(a.terms) && a.terms.length && !base && P !== a.principal ? html`<p class="help">ironbank will calculate the EMIs again from this amount. They end on the same day as before.</p>` : nothing}
+    ${leftThen !== null && leftThen > 0 ? html`<p class="help">ironbank will calculate the EMIs again from what was left on ${fullDay(base!)}, now ${formatAmount(leftThen, a.currency, a.minor)}. They end on the same day as before.</p>` : nothing}`;
 }
 
 /**

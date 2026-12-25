@@ -150,7 +150,7 @@ export async function forget(): Promise<void> {
  * Send the push subscription of this browser to the server again.
  *
  * After a new sign-in on this device, the server knows this device as a new
- * device. Thus the server needs the push subscription again. If the request
+ * device. Thus the server must get the push subscription again. If the request
  * fails, the function ignores the error.
  */
 export async function keepRegistered(): Promise<void> {

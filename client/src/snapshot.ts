@@ -14,7 +14,7 @@ export const MAX_BYTES = 200 * 1024 * 1024; // the limit of the server
 // The number of changes that a snapshot must save before a device uses it or
 // makes it (4a).
 export const SAVES_AT_LEAST = 500;
-// For each device, one time a week (1c, 12b).
+// Each device uploads a snapshot one time a week (1c, 12b).
 export const EVERY_MS = 7 * 86_400_000;
 
 const FILE_LABEL = new TextEncoder().encode('ironbank/snapshot-file/v1');
@@ -121,7 +121,7 @@ export function open(
 ): Bytes {
   const H = sodium.crypto_secretstream_xchacha20poly1305_HEADERBYTES;
   const piece = PIECE + sodium.crypto_secretstream_xchacha20poly1305_ABYTES;
-  if (sealed.length <= H) throw new NotUsed('the file is cut short');
+  if (sealed.length <= H) throw new NotUsed('the file stops before its end');
   const state = sodium.crypto_secretstream_xchacha20poly1305_init_pull(
     sealed.subarray(0, H),
     key
@@ -138,7 +138,9 @@ export function open(
       r.tag === sodium.crypto_secretstream_xchacha20poly1305_TAG_FINAL;
     if (final !== at + piece >= sealed.length)
       throw new NotUsed(
-        final ? 'the file goes on after its end' : 'the file is cut short'
+        final
+          ? 'the file continues after its end'
+          : 'the file stops before its end'
       );
     out.push(r.message);
   }

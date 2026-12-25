@@ -274,7 +274,7 @@ export function prepare(
       const v = value(name);
       if (v === null)
         throw new SqlProblem(
-          `Fill in ${name}, or put the part that uses it in [[ ]] to make it optional.`
+          `Give a value for ${name}. Or, put the part that uses it in [[ ]] to make it optional.`
         );
       params.push(v);
       out += '?';

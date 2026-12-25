@@ -238,7 +238,7 @@ function startSheet(app: App, month: string, head?: string): void {
       ) => {
         v.month = readers.fieldValue(e.target) || month.slice(0, 7);
       }}></label></div>
-      <p class="help">A copy of what's live then. Nothing changes until you make it live.</p>
+      <p class="help">A copy of the live budget at that time. Nothing changes until you make it live.</p>
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Start the draft</button></div>
     </form>`
@@ -484,12 +484,12 @@ export function draftScreen(app: App): TemplateResult {
     ${d.later.map(m => html`<div class="notice quiet"><i></i><p>${m.reason} is live from ${monthWord(m.name)}: from then, its amounts hold.</p></div>`)}
     ${
       moved
-        ? html`<div class="notice"><i></i><p>The month's day has changed: ${monthWord(moved.name)} now starts on ${isoDay(moved.to)}. Move this draft to make it live.</p>
+        ? html`<div class="notice"><i></i><p>The month's day changed: ${monthWord(moved.name)} now starts on ${isoDay(moved.to)}. Move this draft to make it live.</p>
       ${earner ? html`<button class="link" @click=${() => app.run(() => call('editDraft', app.current, d.id, {month: moved.to}, localDay()))}>Move it to ${isoDay(moved.to)}</button>` : nothing}</div>`
         : nothing
     }
     ${d.started && !d.live ? html`<div class="notice"><i></i><p>${monthWord(d.name)} has started. Move this draft to a later month to make it live.</p></div>` : nothing}
-    ${fromScenario.draft === d.id && fromScenario.skipped.length ? html`<div class="notice info"><i></i><p>Made from ${fromScenario.name}. Not carried: ${fromScenario.skipped.join(', ')}: an account isn't a budget head, and a target saves by its amount and month.</p></div>` : nothing}
+    ${fromScenario.draft === d.id && fromScenario.skipped.length ? html`<div class="notice info"><i></i><p>Made from ${fromScenario.name}. Not carried: ${fromScenario.skipped.join(', ')}: an account is not a budget head, and a target saves by its amount and month.</p></div>` : nothing}
     ${check(d)}
     <p class="row-l">${changedOnly(app)}<a class="link" href="${draftPath(d.id)}/projection">The next 12 months</a></p>
     ${groups.map(g => html`<section class="grp g-${g.colour ?? 'neutral'}"><h2>${g.name}</h2><div class="group">${g.heads.map(row)}</div></section>`)}
@@ -595,7 +595,7 @@ function headSheet(app: App, d: Draft, h: DHead): void {
           shares.some(s => !(s.part >= 0)) ||
           shares.reduce((t, s) => t + s.part, 0) !== SHARES
         )
-          throw new Error('Shares need to add up to 100%');
+          throw new Error('The total of the shares must be 100%');
         plan.shares = shares.filter(s => s.part > 0);
       }
       await call('planHead', app.current, d.id, h.id, plan);
@@ -626,8 +626,8 @@ function headSheet(app: App, d: Draft, h: DHead): void {
         h.stop
           ? nothing
           : html`<div class="list kinds">
-        ${pick('swap', 'Merge into…', 'Another head takes over', () => mergeSheet(app, d, h))}
-        ${pick('plus', 'Split…', 'New heads take over', () => splitSheet(app, d, h))}
+        ${pick('swap', 'Merge into…', 'Another head replaces it', () => mergeSheet(app, d, h))}
+        ${pick('plus', 'Split…', 'New heads replace it', () => splitSheet(app, d, h))}
         ${
           h.draft.paused
             ? pick(
@@ -763,7 +763,7 @@ function ratioSheet(app: App, d: Draft, draft: Share[] | null): void {
         shares.some(s => !(s.part > 0)) ||
         shares.reduce((t, s) => t + s.part, 0) !== SHARES
       )
-        throw new Error('Shares need to add up to 100%');
+        throw new Error('The total of the shares must be 100%');
       await call('editDraft', app.current, d.id, {ratio: shares}, localDay());
       app.closeSheet();
     });
@@ -775,7 +775,7 @@ function ratioSheet(app: App, d: Draft, draft: Share[] | null): void {
         v.pcts[m] = readers.fieldValue(e.target);
       }}><span class="dim">%</span></span></label>`
     )}</div>
-    <p class="help">Adds up to 100%. From ${monthWord(d.name)}.</p>${error(app.error)}
+    <p class="help">The total must be 100%. From ${monthWord(d.name)}.</p>${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy} @click=${save}>Done</button></div>`
   );
 }
@@ -842,7 +842,7 @@ function editSheet(app: App, d: Draft): void {
  */
 function deleteSheet(app: App, d: Draft): void {
   app.openSheet(
-    () => html`<h2 class="title small">Delete ${d.reason}?</h2><p>Its changes go with it. What's live stays as it is.</p>${error(app.error)}
+    () => html`<h2 class="title small">Delete ${d.reason}?</h2><p>Its changes go with it. The live budget stays as it is.</p>${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
       <button class="pill danger" ?disabled=${app.busy} @click=${() =>
         app.run(async () => {
@@ -970,7 +970,7 @@ export function compareScreen(app: App): TemplateResult {
                 readers.elementOf(e.target, HTMLSelectElement).value || null;
               app.requestUpdate();
             }}>
-        <option value="" ?selected=${!v.against}>What's live</option>${others.map(o => html`<option value=${o.id} ?selected=${v.against === o.id}>${o.reason}</option>`)}</select></label>`
+        <option value="" ?selected=${!v.against}>The live budget</option>${others.map(o => html`<option value=${o.id} ?selected=${v.against === o.id}>${o.reason}</option>`)}</select></label>`
           : nothing
       }</p>
     ${table}${list}${error(app.error)}`;
@@ -1036,7 +1036,7 @@ function mergeSheet(app: App, d: Draft, h: DHead): void {
    */
   const save = () =>
     app.run(async () => {
-      if (!v.into) throw new Error('Pick the head that takes over');
+      if (!v.into) throw new Error('Pick the head that replaces it');
       await call('planHead', app.current, d.id, h.id, {
         stop: {how: 'merge', into: [{head: v.into, part: SHARES}]},
       });
@@ -1116,7 +1116,7 @@ function splitSheet(app: App, d: Draft, h: DHead): void {
         (parts.some(p => !(p.part > 0)) ||
           parts.reduce((t, p) => t + p.part, 0) !== SHARES)
       )
-        throw new Error('The parts need to add up to 100%');
+        throw new Error('The total of the parts must be 100%');
       await call(
         'splitHead',
         app.current,
@@ -1132,13 +1132,13 @@ function splitSheet(app: App, d: Draft, h: DHead): void {
       (r, i) => html`<div class="group">
       <label class="field"><span>New head ${i + 1}</span><input maxlength=${NAME_MAX} .value=${r.name} @input=${setRow(r, 'name')} placeholder=${i ? 'Repairs' : 'Cleaning'}></label>
       <label class="field"><span>A month</span><input class="amt-in" inputmode="decimal" .value=${r.amount} @input=${setRow(r, 'amount')} placeholder="0.00"></label>
-      ${v.all ? nothing : html`<label class="field"><span>Of what's left</span><span class="line"><input inputmode="decimal" .value=${r.pct} @input=${setRow(r, 'pct')}><span class="dim">%</span></span></label>`}</div>`
+      ${v.all ? nothing : html`<label class="field"><span>Of the remaining amount</span><span class="line"><input inputmode="decimal" .value=${r.pct} @input=${setRow(r, 'pct')}><span class="dim">%</span></span></label>`}</div>`
     )}
     <p class="row-l"><button class="link" @click=${() => {
       v.rows.push({name: '', amount: '', pct: '0'});
       app.requestUpdate();
     }}>Add another</button></p>
-    <div class="seg" role="radiogroup" aria-label="What's left">
+    <div class="seg" role="radiogroup" aria-label="The remaining amount">
       <label><input type="radio" name="split-left" .checked=${v.all} @change=${() => {
         v.all = true;
         app.requestUpdate();
@@ -1191,7 +1191,7 @@ function resumeSheet(app: App, d: Draft, h: DHead): void {
   app.openSheet(
     () => html`<h2 class="title small">Resume ${h.name}</h2>
     <p>Paused since ${monthWord(from)}: ${n} ${n === 1 ? 'month' : 'months'}.</p>
-    <div class="list kinds">${pick('tick', `Keep ${monthOf(by)}`, "What's still to save spreads over the months left", () => void resume())}
+    <div class="list kinds">${pick('tick', `Keep ${monthOf(by)}`, 'The money that it must save spreads over the remaining months', () => void resume())}
       ${pick('plus', `Move it to ${monthOf(later)}`, `Later by the ${n === 1 ? 'month' : 'months'} it was paused`, () => void resume(later))}</div>
     ${error(app.error)}<div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button></div>`
   );
@@ -1226,7 +1226,7 @@ function closeSheet(app: App, d: Draft, h: DHead): void {
       <a class="link" href="/budget/${h.id}">Move money</a></div>`
         : nothing
     }
-    <p class="help">It stops for good from ${monthWord(d.name)}. Its page keeps its past. If it isn't at zero on ${monthWord(d.name)}'s first day, it stays open, and the Log says so.</p>
+    <p class="help">It stops for good from ${monthWord(d.name)}. Its page keeps its past. If it is not at zero on ${monthWord(d.name)}'s first day, it stays open, and the Log says so.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy} @click=${save}>Add to draft</button></div>`
   );

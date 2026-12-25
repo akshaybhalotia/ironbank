@@ -448,7 +448,7 @@ export function whatIfScreen(app: App): TemplateResult {
         ? html`<div class="numbers"><table><thead><tr><th></th><th></th><th>Now</th>${list.map(s => html`<th>${s.name} <button class="link" @click=${() => scenarioSheet(app, w, s)}>Edit</button></th>`)}</tr></thead>
       <tbody><tr><td>Income</td><td></td><td>${money(w.now.income, c)}</td>${list.map(s => html`<td>${money(s.income, c)}</td>`)}</tr>
         ${[...rows.values()].map(x => html`<tr><td>${x.name ?? 'Gone'}</td><td></td><td>${now(x)}</td>${list.map(s => html`<td>${at(s, x)}</td>`)}</tr>`)}</tbody>
-      <tfoot><tr><th>What's left</th><th></th><th>${left(nowLeft)}</th>${list.map(s => html`<th>${left(s.left)}</th>`)}</tr></tfoot></table></div>`
+      <tfoot><tr><th>Remaining</th><th></th><th>${left(nowLeft)}</th>${list.map(s => html`<th>${left(s.left)}</th>`)}</tr></tfoot></table></div>`
         : html`<p class="help">No scenarios yet. Each starts as a copy of now.</p>`
     }
     <div class="actions">${list.map(s => html`<button class="pill quiet" ?disabled=${app.busy} @click=${() => make(s)}>Make a draft from ${s.name}</button>`)}
@@ -609,7 +609,7 @@ function scenarioSheet(app: App, w: Scenarios, s: Scenario): void {
       });
       app.requestUpdate();
     }}>Add a place</button></p>
-    <p class="help">In ${w.currency ?? 'the main currency'}: a head in another currency counts at its rate. Without "the rest", what's left shows at the bottom.</p>
+    <p class="help">In ${w.currency ?? 'the main currency'}: a head in another currency counts at its rate. Without "the rest", the remaining amount shows at the bottom.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill danger" ?disabled=${app.busy} @click=${del}>Delete</button><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
       <button class="pill" ?disabled=${app.busy} @click=${save}>Save</button></div>`

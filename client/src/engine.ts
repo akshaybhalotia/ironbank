@@ -2199,7 +2199,7 @@ export class Engine {
     deviceName: string;
     recoveryCode: string;
   }): Promise<void> {
-    if (this.account) throw new Error('already signed in on this device');
+    if (this.account) throw new Error('this device is signed in');
     const userId = f.newId();
     const device = this.newDevice(o.deviceName);
     const umk = f.random(32);
@@ -5834,7 +5834,7 @@ export class Engine {
   }
 
   // --- accounts (build.md, Step 2) -----------------------------------------
-  // All the functions here need a connection. Only spends and refunds work
+  // All the functions here must have a connection. Only spends and refunds work
   // offline.
 
   /**
@@ -6500,7 +6500,7 @@ export class Engine {
   }
 
   // --- a member's account that a household can use ------------------------
-  // (build.md, Step 2; protocol.md, D2)
+  // (build.md, Step 2, and protocol.md, D2)
   // The account is on the profile of the member in the household. Only that
   // member can write the profile. The household sees the name, the currency
   // and the starting day of the account. The devices of the owner copy each
@@ -7102,7 +7102,7 @@ export class Engine {
   private shared = new Map<string, string>();
   /**
    * Keep your Home heads and your shares the same as the household
-   * (D3; build.md, Your Home head).
+   * (D3, and build.md, Your Home head).
    *
    * There is one Home head for each currency, in a "Households" group, and
    * your share of each month. Each has an ID that comes from the household,
@@ -8776,7 +8776,7 @@ export class Engine {
       const name = readers.opt(readers.str)(a?.name) ?? 'A loan';
       if (!a || ws.context().emiFor(id, d.due))
         return {
-          text: `${name}'s EMI due ${d.due}: already recorded`,
+          text: `${name}'s EMI due ${d.due}: recorded`,
           path: `/books/${d.ref}`,
         };
       const row = plan(readLoan(a)).find(x => x.date === d.due);
@@ -8800,7 +8800,7 @@ export class Engine {
       x => x.due === d.due
     );
     if (!day) return {text: `${name}: no longer due ${d.due}`, path};
-    if (day.state === 'made') return {text: `${name}: already recorded`, path};
+    if (day.state === 'made') return {text: `${name}: recorded`, path};
     if (day.state === 'skipped')
       return {text: `${name}: skipped this time`, path};
     if (d.kind === 'waiting') return {text: `${name} waits for your yes`, path};
@@ -10150,7 +10150,7 @@ export class Engine {
       (this.draftAnswers(ws).get(headId)?.month ?? '') > readers.str(c.month)
     )
       // The answer came here, or on another device first.
-      throw new Error('someone had already answered that by then');
+      throw new Error('another person answered that first');
     const {month: _m, ...answer} = c;
     const draft = await this.draftFor(
       hex,
@@ -10253,7 +10253,7 @@ export class Engine {
     if (w.month_day === undefined) throw new Error("Set the month's day first");
     const now = monthDays(w);
     if (namedStart(from, now) <= today)
-      throw new Error('That month has already started. Pick a later one.');
+      throw new Error('That month started. Pick a later one.');
     const days = [
       ...readers.listOf(w.days ?? [], readDaySet).filter(x => x.from < from),
       {from, ...(set.rule ? {rule: set.rule} : {day: set.day!})},
@@ -10264,7 +10264,7 @@ export class Engine {
       typeof sched === 'number' ? {base: sched, days: [], early: []} : sched;
     if (namedStart(from, next) <= today)
       throw new Error(
-        'With that day, the month would already have started. Pick a later one.'
+        'With that day, the month would start before today. Pick a later one.'
       );
     if (scheduleProblem(next))
       throw new Error(
@@ -10337,7 +10337,7 @@ export class Engine {
         .liveEntries()
         .some(x => x.type === 'spend' && readers.str(x.fields.date) >= today)
     )
-      throw new Error("Something's been spent from it already");
+      throw new Error('Someone spent money from it');
     await this.write(hex, 'workspace', ws.id, 'update', {
       early: list.filter(x => x !== e),
     });
@@ -10563,7 +10563,7 @@ export class Engine {
       ((await this.budget(hex, today)).income?.waiting ?? []).map(m => m.start)
     );
     if (answers.some(a => !waiting.has(a.month)))
-      throw new Error('someone had already answered that by then');
+      throw new Error('another person answered that first');
     for (const a of answers)
       await this.write(hex, 'leftover', f.newId(), 'create', {
         month: a.month,
@@ -11182,7 +11182,7 @@ export class Engine {
     const models = this.modelsIn(ws);
     const day = monthDays(ws.record());
     if (month <= monthStart(today, day))
-      throw new Error('That month has already started. Plan a later month.');
+      throw new Error('That month started. Plan a later month.');
     const id = f.newId();
     const base = modelAt(models, month);
     await this.write(hex, 'draft', id, 'create', {
@@ -11224,7 +11224,7 @@ export class Engine {
     if (x.reason !== undefined) sent.reason = x.reason;
     if (x.month !== undefined) {
       if (x.month <= monthStart(today, day))
-        throw new Error('That month has already started. Pick a later month.');
+        throw new Error('That month started. Pick a later month.');
       sent.month = x.month;
     }
     if (x.expected !== undefined) sent.expected = x.expected;
@@ -11315,7 +11315,7 @@ export class Engine {
     const h = ws.entity('head', wire.fromHex(head))?.fields;
     if (!d || d.live || !h) throw new Error('You cannot change that draft now');
     if (!parts.length || parts.reduce((t, x) => t + x.part, 0) !== SHARES)
-      throw new Error('The parts need to add up to 100%');
+      throw new Error('The total of the parts must be 100%');
     const base =
       (readers.opt(readers.num)(h.amount) ||
         readers.opt(readers.num)(h.target)) ??
@@ -11465,15 +11465,13 @@ export class Engine {
   async makeLive(hex: string, id: string, today = localDay()): Promise<void> {
     this.needOnline();
     const v = await this.draft(hex, id, null, today);
-    if (v.live) throw new Error('It is live already');
+    if (v.live) throw new Error('It is live');
     if (v.behind)
       throw new Error(
-        `${v.behind.reason} became live after this draft started. Bring this draft up to date first.`
+        `${v.behind.reason} became live after this draft started. Make this draft current first.`
       );
     if (v.started)
-      throw new Error(
-        'Its month has already started. Move this draft to a later month.'
-      );
+      throw new Error('Its month started. Move this draft to a later month.');
     if (v.moved)
       throw new Error(
         "The month's day changed after this draft started. Move it first."
@@ -12713,10 +12711,7 @@ export class Engine {
         .entities('snippet')
         .some(x => x.fields.name === n && wire.hex(x.id) !== id)
     )
-      throw new Refused(
-        'There is already a snippet with that name.',
-        'name_taken'
-      );
+      throw new Refused('A snippet with that name exists.', 'name_taken');
     const sid = id ? wire.fromHex(id) : f.newId();
     await this.write(
       hex,
@@ -16053,7 +16048,7 @@ export class Engine {
   }
 
   /**
-   * Get your requests that still wait to get in ("Waiting to be let in").
+   * Get your requests that wait for approval ("Waiting for approval").
    *
    * A request that the workspace accepted becomes a workspace at the next
    * sync.
@@ -16149,8 +16144,8 @@ export class Engine {
         };
       }).catch(e => {
         // The app skips a request that the rules or the server do not accept,
-        // for example from a person who is already in. The other requests can
-        // still get in.
+        // for example from a person who is a member. The other requests can
+        // continue.
         if (
           !(e instanceof rules.Invalid) &&
           !(e instanceof ApiError && e.code === 'entry_rejected')

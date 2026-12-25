@@ -267,7 +267,7 @@ function controls(app: App, a: Data, c: Cur): TemplateResult {
             code => html`<label><input type="radio" name="cur" .checked=${!c.main && c.code === code}
         @change=${() => setParam(app, 'in', code)}><span>${code}</span></label>`
           )}
-      ${a.main ? html`<label><input type="radio" name="cur" .checked=${c.main} @change=${() => setParam(app, 'in', 'main')}><span>In ${currencySymbol(a.main)}, added up</span></label>` : nothing}</div>`
+      ${a.main ? html`<label><input type="radio" name="cur" .checked=${c.main} @change=${() => setParam(app, 'in', 'main')}><span>In ${currencySymbol(a.main)}, as one total</span></label>` : nothing}</div>`
         : nothing
     }`;
 }
@@ -327,7 +327,7 @@ function rangeSheet(app: App, a: Range): void {
 function missingNote(t: Totals[], c: Cur): TemplateResult | typeof nothing {
   const n = t.reduce((s, x) => s + x.missing, 0);
   return c.main && n
-    ? html`<p class="help">${n === 1 ? '1 entry or budget head has' : `${n} entries or budget heads have`} no ${currencySymbol(c.code)} amount, so ${n === 1 ? "it's" : "they're"} left out.</p>`
+    ? html`<p class="help">${n === 1 ? '1 entry or budget head has' : `${n} entries or budget heads have`} no ${currencySymbol(c.code)} amount, so ${n === 1 ? 'it is' : 'they are'} not in the totals.</p>`
     : nothing;
 }
 /**
@@ -361,12 +361,12 @@ const item = (href: string, what: string, meta: string) =>
  * @returns The screen.
  */
 export function analytics(app: App): TemplateResult {
-  return html`<h1 class="title">Analytics</h1><p class="lede">Worked out on this device from what you can see</p>
+  return html`<h1 class="title">Analytics</h1><p class="lede">Calculated on this device from what you can see</p>
     <div class="group">${item('/analytics/wide', 'Wide view', 'Every budget head, month by month')}
       ${item('/analytics/over', 'Over and under', 'Monthly heads, month by month and by year')}
       ${item('/analytics/trends', 'Trends', "Each head's spends against what it got")}
       ${item('/analytics/pivot', 'Pivot', 'Pick the rows, the columns and the figure')}
-      ${item('/analytics/tags', 'Tags', "Every tag, and what's under it")}
+      ${item('/analytics/tags', 'Tags', 'Every tag, and the entries with it')}
       ${app.hasConsole && may(app, 'console') ? item('/analytics/sql', 'SQL console', 'Ask your own questions, in SQL') : nothing}</div>
     ${viewList(app, item)}`;
 }
@@ -532,7 +532,7 @@ export function wideView(app: App): TemplateResult {
       <div class="kv"><span>Monthly heads</span>${overWords(t[at].under, c)}</div></div>`
         : nothing
     }</div>`;
-  return html`${back}<h1 class="title">Wide view</h1><p class="lede">${rangeWords(a)}, in ${c.main ? `${currencySymbol(c.code)}, added up` : c.code}</p>
+  return html`${back}<h1 class="title">Wide view</h1><p class="lede">${rangeWords(a)}, in ${c.main ? `${currencySymbol(c.code)}, as one total` : c.code}</p>
     ${controls(app, a, c)}${seg}${viewBar(app, {
       name: 'Wide view',
       csv: (): Numbers => ({
@@ -621,7 +621,7 @@ function monthSheet(app: App, h: AHead, name: string): void {
       ${m.carried ? kv('Carried in', m.carried) : nothing}
       ${kv(m.head.kind === 'home' ? 'Your share' : 'Given', m.given)}
       ${m.movedIn ? kv('Moved in', m.movedIn) : nothing}${m.movedOut ? kv('Moved out', -m.movedOut) : nothing}
-      ${kv('Spent', m.spent)}${m.refunded ? kv('Refunded', m.refunded) : nothing}${m.handed ? kv('Handed over', m.handed) : nothing}
+      ${kv('Spent', m.spent)}${m.refunded ? kv('Refunded', m.refunded) : nothing}${m.handed ? kv('Handed to the household', m.handed) : nothing}
       ${kv(m.left < 0 ? 'Owes' : 'Left', Math.abs(m.left), m.left < 0 ? 'over' : '')}</div>
       ${m.paused ? html`<p class="help">Paused: it got nothing this month.</p>` : nothing}
       ${m.entries.length ? html`<div class="list">${m.entries.map(e => headEntryRow(app, h, e))}</div>` : html`<p class="help">Nothing spent from it this month.</p>`}`

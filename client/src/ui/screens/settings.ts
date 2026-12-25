@@ -280,7 +280,7 @@ export function settings(app: App): TemplateResult {
           ([id, name]) =>
             html`<label class="sw" data-accent=${id} title=${name}><input type="radio" name="accent" aria-label=${name} .checked=${accent === id} @change=${() => setAccent(id)}><i></i></label>`
         )}</div>
-        <p class="help">${ACCENTS.find(([id]) => id === accent)?.[1]}. Used for buttons, links and highlights. Category colors don't change.</p></div>
+        <p class="help">${ACCENTS.find(([id]) => id === accent)?.[1]}. Used for buttons, links and highlights. Category colors do not change.</p></div>
       ${
         v.stickersOn === undefined
           ? nothing
@@ -333,14 +333,14 @@ export function settings(app: App): TemplateResult {
       ${(v.passkeys ?? []).map(p => html`<div class="kv"><span class="with-icon"><ib-icon name="key"></ib-icon>${p.name}</span><span class="dim">Added ${day(Date.parse(p.created_at))}</span></div>`)}
       ${passkeysWork() ? html`<div class="kv"><button class="link" ?disabled=${app.busy} @click=${() => addPasskey(app)}>Add a passkey</button></div>` : nothing}
     </div>
-    <p class="help">A passkey signs you in. To open your data on a new device, you must still approve it from another device or use your recovery code.</p>
+    <p class="help">A passkey signs you in. To open your data on a new device, you must approve it from another device or use your recovery code.</p>
     <p class="day">Keeping your data safe</p>
     <div class="group">
       <div class="kv"><span>Recovery code</span><span class="acts"><button class="link" @click=${() => showCode(app, false)}>View</button> <button class="link" @click=${() => showCode(app, true)}>Replace</button></span></div>
     </div>
     ${error(app.error)}
     <button class="pill quiet wide" ?disabled=${app.busy} @click=${() => signOut(app)}>Sign out of this ${deviceWord()}</button>
-    <p class="note">First, ironbank sends anything that is not synced. Then it erases what's saved on this ${deviceWord()}. Everything that is synced stays on the server.</p>`;
+    <p class="note">First, ironbank sends anything that is not synced. Then it erases the data on this ${deviceWord()}. Everything that is synced stays on the server.</p>`;
 }
 
 /**
@@ -363,9 +363,9 @@ function about(app: App): TemplateResult {
     : c?.state === 'release'
       ? `ironbank ${c.version}: a published release, checked ${day(Date.parse(kept?.at ?? ''))}`
       : c?.state === 'not-release'
-        ? "A build that isn't a published release"
+        ? 'A build that is not a published release'
         : c?.state === 'unchecked'
-          ? "Not checked: ironbank couldn't get the list of releases"
+          ? 'Not checked: ironbank could not get the list of releases'
           : 'Not checked';
   const warned = lastWarned();
   return html`<p class="day">About</p>
@@ -378,7 +378,7 @@ function about(app: App): TemplateResult {
           setChecks(readers.elementOf(e.target, HTMLInputElement).checked);
           app.requestUpdate();
         }}><i></i></label>
-        <p class="help">Before this ${deviceWord()} moves to a new version, it makes sure that the version is a published ironbank release. It checks the list that each release adds to.${warned ? ` On ${day(Date.parse(warned))}, an update wasn't one.` : ''}</p></div>`
+        <p class="help">Before this ${deviceWord()} moves to a new version, it makes sure that the version is a published ironbank release. It checks the list that each release adds to.${warned ? ` On ${day(Date.parse(warned))}, an update was not a published release.` : ''}</p></div>`
           : nothing
       }
     </div>`;
@@ -422,9 +422,9 @@ function notifications(app: App): TemplateResult {
       v.push = on ? 'on' : 'off';
     });
   if (v.push === 'on')
-    return html`<span class="acts"><span>On</span><button class="link" ?disabled=${app.busy} @click=${() => set(false)}>Turn off</button></span>`;
+    return html`<span class="acts"><span>On</span><button class="link" ?disabled=${app.busy} @click=${() => set(false)}>Stop</button></span>`;
   if (v.push === 'off')
-    return html`<button class="link" ?disabled=${app.busy} @click=${() => set(true)}>Turn on</button>`;
+    return html`<button class="link" ?disabled=${app.busy} @click=${() => set(true)}>Start</button>`;
   if (v.push === 'blocked')
     return html`<span class="dim">Blocked in this browser</span>`;
   return html`<span class="dim">${/iPhone|iPad/.test(navigator.userAgent) ? 'Add ironbank to your Home Screen first' : 'Not in this browser'}</span>`;
@@ -586,7 +586,7 @@ export function codeSheet(
           ) => {
             v.saved = readers.elementOf(e.target, HTMLInputElement).checked;
             app.requestUpdate();
-          }}><i></i><span>I've saved it somewhere safe</span></label>`
+          }}><i></i><span>I saved it in a safe place</span></label>`
         : nothing
     }
     <div class="actions"><button class="pill" ?disabled=${mustSave && !v.saved} @click=${() => {

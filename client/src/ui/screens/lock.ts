@@ -262,7 +262,7 @@ function passwordInstead(app: App, v: Unlocking): TemplateResult {
       ${error(app.error)}
       <button class="pill wide" ?disabled=${app.busy}>Unlock</button>
     </form>
-    <p class="note">You'll choose a new PIN next. ironbank must have a connection to check the password.</p>
+    <p class="note">Then, you choose a new PIN. ironbank must have a connection to check the password.</p>
   </div>`;
 }
 
@@ -292,7 +292,7 @@ async function passkeyUnlock(app: App, lock: Lock): Promise<void> {
     )
       unlock(app);
   } catch {
-    // The user canceled, or the passkey is not available. The PIN still works.
+    // The user canceled, or the passkey is not available. The user can also use the PIN.
   }
 }
 
@@ -420,17 +420,17 @@ export function lockSettings(app: App): TemplateResult {
       await call('requireReauth');
       v.choosing = {pin: ''};
     }, 'Type your password to change the PIN.');
-  const note = html`<p class="help">The lock covers the app on this ${deviceWord()}. It doesn't encrypt the data on this ${deviceWord()}. The ${deviceWord()}'s own lock protects that data.</p>`;
+  const note = html`<p class="help">The lock covers the app on this ${deviceWord()}. It does not encrypt the data on this ${deviceWord()}. The ${deviceWord()}'s own lock protects that data.</p>`;
   if (!lock) {
     return html`<h1 class="title">App lock</h1>
       <p class="lede">Cover ironbank with a PIN, or your face or fingerprint, each time it opens and after time away. You set it on each device.</p>
       ${note}${error(app.error)}
-      <button class="pill wide" ?disabled=${app.busy} @click=${turnOn}>Turn on the app lock</button>`;
+      <button class="pill wide" ?disabled=${app.busy} @click=${turnOn}>Set an app lock</button>`;
   }
   return html`<h1 class="title">App lock</h1>
     <p class="day">Unlock with</p>
     <div class="group" role="radiogroup" aria-label="Unlock with">
-      <label class="choice"><input type="radio" name="with" .checked=${!!lock.credential} @change=${() => usePasskey(true)}><i></i><b>Face or fingerprint</b><small>Through a passkey on this ${deviceWord()}. The PIN still works</small></label>
+      <label class="choice"><input type="radio" name="with" .checked=${!!lock.credential} @change=${() => usePasskey(true)}><i></i><b>Face or fingerprint</b><small>Through a passkey on this ${deviceWord()}. You can also use the PIN</small></label>
       <label class="choice"><input type="radio" name="with" .checked=${!lock.credential} @change=${() => usePasskey(false)}><i></i><b>PIN only</b><small>6 digits</small></label>
     </div>
     <div class="group stack">
@@ -438,7 +438,7 @@ export function lockSettings(app: App): TemplateResult {
       <div class="kv"><span>Lock after</span><select aria-label="Lock after" .value=${String(lock.after)} @change=${(e: Event) => setAfter(readers.elementOf(e.target, HTMLSelectElement))}>${AFTER.map(([m, label]) => html`<option value=${m} ?selected=${lock.after === m}>${label} away</option>`)}</select></div>
     </div>
     ${note}${error(app.error)}
-    <button class="pill quiet wide" ?disabled=${app.busy} @click=${turnOff}>Turn off the app lock</button>`;
+    <button class="pill quiet wide" ?disabled=${app.busy} @click=${turnOff}>Remove the app lock</button>`;
 }
 
 /**

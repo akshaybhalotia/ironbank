@@ -1,5 +1,5 @@
 // The pivots and the tags (step 6, part 2).
-// A pivot has rows, columns and a figure (6a; round 2 4a; 7b, 13a).
+// A pivot has rows, columns and a figure (6a, round 2 4a, 7b, 13a).
 // The tag screens show each tag with its entries. The user can change the
 // name of a tag, or remove it, on the entries that the user can change (9b).
 // The device calculates all of this. The app keeps only the saved views.
@@ -162,7 +162,7 @@ export function pivot(app: App): TemplateResult {
     p.rows === 'tag' ||
     ((p.rows === 'account' || p.rows === 'whose') &&
       (p.fig === 'moved' || p.fig === 'count'));
-  return html`${back}<h1 class="title">Pivot</h1><p class="lede">${fig}, ${rangeWords(p)}${p.in === 'main' ? `, in ${currencySymbol(p.main ?? '')}, added up` : ''}</p>
+  return html`${back}<h1 class="title">Pivot</h1><p class="lede">${fig}, ${rangeWords(p)}${p.in === 'main' ? `, in ${currencySymbol(p.main ?? '')}, as one total` : ''}</p>
     <div class="group">${sel('rows', 'Rows', ROWS, p.rows)}${sel('cols', 'Columns', COLS, p.cols)}${sel('fig', 'Figure', FIGURES, p.fig)}</div>
     ${rangeChips(app, p)}
     ${
@@ -170,7 +170,7 @@ export function pivot(app: App): TemplateResult {
       p.fig !== 'count' &&
       (p.in === 'main' || p.currencies.some(c => c !== p.main))
         ? html`<div class="chips" role="radiogroup" aria-label="Currency"><label><input type="radio" name="cur" .checked=${p.in !== 'main'} @change=${() => setParam(app, 'in', null)}><span>By currency</span></label>
-      <label><input type="radio" name="cur" .checked=${p.in === 'main'} @change=${() => setParam(app, 'in', 'main')}><span>In ${currencySymbol(p.main)}, added up</span></label></div>`
+      <label><input type="radio" name="cur" .checked=${p.in === 'main'} @change=${() => setParam(app, 'in', 'main')}><span>In ${currencySymbol(p.main)}, as one total</span></label></div>`
         : nothing
     }
     <details class="filters" ?open=${['group', 'head', 'account', 'tag'].some(k => params().get(k))}><summary>Filters</summary><div class="group">
@@ -201,8 +201,8 @@ export function pivot(app: App): TemplateResult {
     ${!p.tables.length && !p.blank ? html`<p class="help">Nothing to count in ${rangeWords(p)}.</p>` : nothing}
     ${p.tables.map(table)}
     ${twice && p.tables.length ? html`<p class="help">${p.rows === 'tag' ? 'An entry with two tags counts under each' : 'A transfer counts under both its accounts'}. The totals count it once.</p>` : nothing}
-    ${BUDGET_FIGURES.includes(p.fig) && ['account', 'tag'].some(k => params().get(k)) ? html`<p class="help">${fig} isn't filtered by account or tag: it's the budget head's.</p>` : nothing}
-    ${p.missing ? html`<p class="help">${p.missing === 1 ? '1 entry or month has' : `${p.missing} entries or months have`} no ${currencySymbol(p.main ?? '')} amount, so ${p.missing === 1 ? "it's" : "they're"} left out.</p>` : nothing}
+    ${BUDGET_FIGURES.includes(p.fig) && ['account', 'tag'].some(k => params().get(k)) ? html`<p class="help">The account and tag filters do not apply to ${fig}: it is the figure of the budget head.</p>` : nothing}
+    ${p.missing ? html`<p class="help">${p.missing === 1 ? '1 entry or month has' : `${p.missing} entries or months have`} no ${currencySymbol(p.main ?? '')} amount, so ${p.missing === 1 ? 'it is' : 'they are'} not in the totals.</p>` : nothing}
     ${error(app.error)}`;
 }
 
@@ -330,7 +330,7 @@ const entryWhat = (e: TagEntry) =>
  * @returns The text.
  */
 const doneWords = (r: {changed: number; left: number}, what: string) =>
-  `${what} on ${r.changed === 1 ? '1 entry' : `${r.changed} entries`}.${r.left ? ` ${r.left === 1 ? "1 that you can't change keeps" : `${r.left} that you can't change keep`} it.` : ''}`;
+  `${what} on ${r.changed === 1 ? '1 entry' : `${r.changed} entries`}.${r.left ? ` ${r.left === 1 ? '1 that you cannot change keeps' : `${r.left} that you cannot change keep`} it.` : ''}`;
 
 /**
  * Open the sheet that changes the name of a tag.
@@ -374,7 +374,7 @@ function renameSheet(app: App, t: TagEntries): void {
       v.to = readers.fieldValue(e.target);
       app.requestUpdate();
     }}></label></div>
-    <p class="help">${normTag(v.to) && normTag(v.to) !== v.to.trim() ? `Saved as #${normTag(v.to)}. ` : ''}A tag that's already in use merges with it. Each entry changes, and the Log shows it.</p>
+    <p class="help">${normTag(v.to) && normTag(v.to) !== v.to.trim() ? `Saved as #${normTag(v.to)}. ` : ''}If a tag with that name exists, the two tags merge. Each entry changes, and the Log shows it.</p>
     ${error(app.error)}${app.online ? nothing : html`<p class="help">You are offline. You must have a connection to rename it.</p>`}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy || !app.online} @click=${save}>Rename</button></div>`
   );
@@ -408,7 +408,7 @@ function removeSheet(app: App, t: TagEntries): void {
     });
   app.openSheet(
     () => html`<h2 class="title small">Remove #${t.tag} from every entry?</h2>
-    <p>It comes off ${t.mine === 1 ? 'the 1 entry' : `the ${t.mine} entries`} you can change. Each entry changes, and the Log shows it.</p>
+    <p>ironbank removes it from ${t.mine === 1 ? 'the 1 entry' : `the ${t.mine} entries`} that you can change. Each entry changes, and the Log shows it.</p>
     ${error(app.error)}${app.online ? nothing : html`<p class="help">You are offline. You must have a connection to remove it.</p>`}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button><button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Remove</button></div>`
   );

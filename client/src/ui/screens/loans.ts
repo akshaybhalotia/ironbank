@@ -592,13 +592,13 @@ export function loanHead(
       ${partPayment ? html`<button class=${record ? 'link' : 'pill'} @click=${partPayment}>${a.type === 'loan_given' ? 'Record money back' : 'Record a part-payment'}</button>` : nothing}${reconcile}</p>`
         : nothing
     }
-    ${!done && f ? f.missing.map(d => html`<div class="notice info"><i></i><p>The EMI due ${isoDay(d)} isn't recorded yet.</p>${record ? html`<button class="link" @click=${() => record(d)}>Record it</button>` : nothing}</div>`) : nothing}
+    ${!done && f ? f.missing.map(d => html`<div class="notice info"><i></i><p>Nobody recorded the EMI due ${isoDay(d)}.</p>${record ? html`<button class="link" @click=${() => record(d)}>Record it</button>` : nothing}</div>`) : nothing}
     ${
       done
         ? html`<p class="body-t">${a.type === 'loan_given' ? 'Paid back.' : 'Paid off.'}</p>`
         : f
           ? html`<p class="body-t">${f.done} of ${f.rows.length} EMIs paid.${againstPlan(a, f, today)}</p>`
-          : html`<p class="small-note">No EMIs, so there's no plan to chart. Edit can add them.</p>`
+          : html`<p class="small-note">No EMIs, so there is no plan to chart. Edit can add them.</p>`
     }
     ${f ? burndown(app, a, f, entries, today) : nothing}
     ${
@@ -813,8 +813,8 @@ function burndown(
     app.requestUpdate();
   };
   return html`<div class="chart">
-    <div class="legend" data-accent=${picked ?? nothing}><span><i class="k-act"></i>${a.type === 'loan_given' ? 'Left to come back' : 'Left to pay'}</span><span><i class="k-plan"></i>Planned</span></div>
-    <svg class="burn" data-accent=${picked ?? nothing} viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="What's left of ${a.name}, planned against recorded. Arrow keys step through the EMIs."
+    <div class="legend" data-accent=${picked ?? nothing}><span><i class="k-act"></i>${a.type === 'loan_given' ? 'Left to get' : 'Left to pay'}</span><span><i class="k-plan"></i>Planned</span></div>
+    <svg class="burn" data-accent=${picked ?? nothing} viewBox="0 0 ${W} ${H}" role="img" tabindex="0" aria-label="The remaining amount of ${a.name}, planned against recorded. Use the arrow keys to go from one EMI to the next."
       @pointermove=${move} @pointerleave=${() => {
         v.loanHover = null;
         app.requestUpdate();
@@ -1175,7 +1175,7 @@ function emiSummary(
   const rows =
     s && w.P ? plan({principal: w.P, first_emi: first, terms: [s]}) : [];
   return rows.length
-    ? html`<div class="cause"><p>${rows.length} EMIs; the last, ${money(a, rows.at(-1)!.emi)}, on ${fullDay(rows.at(-1)!.date)}.</p></div>`
+    ? html`<div class="cause"><p>${rows.length} EMIs. The last, ${money(a, rows.at(-1)!.emi)}, on ${fullDay(rows.at(-1)!.date)}.</p></div>`
     : nothing;
 }
 
@@ -1256,11 +1256,11 @@ function baseChoice(
     v.base = b;
     app.requestUpdate();
   };
-  return html`<p class="sub-h">Work the EMIs out on</p>
-    <div class="seg" role="radiogroup" aria-label="Work the EMIs out on">
-      <label><input type="radio" name="base" .checked=${v.base !== 'amount'} @change=${pick('left')}><span>What's left</span></label>
+  return html`<p class="sub-h">Calculate the EMIs from</p>
+    <div class="seg" role="radiogroup" aria-label="Calculate the EMIs from">
+      <label><input type="radio" name="base" .checked=${v.base !== 'amount'} @change=${pick('left')}><span>The remaining amount</span></label>
       <label><input type="radio" name="base" .checked=${v.base === 'amount'} @change=${pick('amount')}><span>${a.type === 'loan_given' ? 'The amount lent' : 'The amount borrowed'}</span></label></div>
-    ${v.base !== 'amount' ? html`<p class="help">${money(a, left)}, what's left today.</p>` : nothing}`;
+    ${v.base !== 'amount' ? html`<p class="help">${money(a, left)}, the remaining amount today.</p>` : nothing}`;
 }
 
 /**
@@ -1331,7 +1331,7 @@ export function loanFields(
       ${currencyRow}
       <label class="field"><span>${given ? 'Amount lent' : 'Amount borrowed'}</span><input class="amt-in" inputmode="decimal" .value=${loan.principal} @input=${setL('principal')}
         placeholder=${formatAmount(0, a.currency, a.minor)}></label>
-      <label class="field switch"><span>Paid back in EMIs</span><input type="checkbox" role="switch" .checked=${loan.emis} @change=${(
+      <label class="field switch"><span>Paid in EMIs</span><input type="checkbox" role="switch" .checked=${loan.emis} @change=${(
         e: Event
       ) => {
         loan.emis = readers.elementOf(e.target, HTMLInputElement).checked;

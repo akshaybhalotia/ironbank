@@ -347,7 +347,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
           app.requestUpdate();
         }}>
           <option value="" ?selected=${c.names.tags === undefined}>No tags column</option>${t.header.filter(h => h !== '').map(h => html`<option ?selected=${c.names.tags === h}>${h}</option>`)}</select></label></div>
-      ${c.names.tags !== undefined ? html`<p class="help">ironbank splits several tags in one cell at ";" or ",".</p>` : nothing}
+      ${c.names.tags !== undefined ? html`<p class="help">If one cell has several tags, ironbank splits them at each semicolon or comma.</p>` : nothing}
       <p class="sub-h">Dates are written as</p>
       ${
         dates.possible.length
@@ -456,7 +456,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       // The app examines this after pairing. Money in can still be the other
       // half of a transfer (review A.20).
       const noIncome = !view.may.income
-        ? "your role can't record income"
+        ? 'your role cannot record income'
         : view.main && a.currency !== view.main
           ? `you type its amount in ${currencyName(view.main, true)} by hand: add it as income`
           : '';
@@ -496,7 +496,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         if (d)
           [it.keep, it.flag] = [
             false,
-            `Maybe already in: ${formatAmount(Math.abs(d.amount), a.currency, a.minor)} on ${isoDay(d.date)}. Skipped.`,
+            `Possibly in the Log: ${formatAmount(Math.abs(d.amount), a.currency, a.minor)} on ${isoDay(d.date)}. Skipped.`,
           ];
       }
       // Each row counts as an entry before the next row, if skipped or not.
@@ -719,7 +719,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
           : `Also on ${other}: kept apart.`
         : it.kind === 'income'
           ? 'Income, Other, yours'
-          : `${KIND_WORD[it.kind]}, ${head ? `on ${head}` : it.kind === 'refund' ? 'needs a budget head' : 'no budget head yet'}`;
+          : `${KIND_WORD[it.kind]}, ${head ? `on ${head}` : it.kind === 'refund' ? 'must have a budget head' : 'no budget head yet'}`;
     /** Open or close the controls of the row. */
     const toggle = () => {
       it.open = !it.open;
@@ -809,15 +809,15 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
           ? byId(v.chosen[0]).name
           : `${v.chosen.length} accounts`;
       return html`<h2 class="title small">${items.length} rows from ${where}</h2>
-        ${v.left ? html`<div class="notice info"><i></i><p>${v.left} ${v.left === 1 ? 'row' : 'rows'} of money in ${v.left === 1 ? 'is' : 'are'} left out: ${view.may.income ? `income on an account not in ${currencyName(view.main ?? '', true)} needs its amount in ${currencyName(view.main ?? '', true)}, so add ${v.left === 1 ? 'it' : 'them'} by hand` : "your role can't record income"}.</p></div>` : nothing}
-        ${v.unknown ? html`<p class="help">${v.unknown} ${v.unknown === 1 ? "line isn't an entry" : "lines aren't entries"} (no date or amount, or another account), so ${v.unknown === 1 ? "it's" : "they're"} left out.</p>` : nothing}
-        <div class="group"><label class="field"><span>Tag every row with</span><input placeholder="Tags, split at ; or ," .value=${v.allTags ?? ''} @input=${(
+        ${v.left ? html`<div class="notice info"><i></i><p>${v.left} ${v.left === 1 ? 'row' : 'rows'} of money in ${v.left === 1 ? 'is' : 'are'} not in the import: ${view.may.income ? `income on an account not in ${currencyName(view.main ?? '', true)} must have its amount in ${currencyName(view.main ?? '', true)}, so add ${v.left === 1 ? 'it' : 'them'} by hand` : 'your role cannot record income'}.</p></div>` : nothing}
+        ${v.unknown ? html`<p class="help">${v.unknown} ${v.unknown === 1 ? 'line is not an entry' : 'lines are not entries'} (no date or amount, or another account), so ${v.unknown === 1 ? 'it is' : 'they are'} not in the import.</p>` : nothing}
+        <div class="group"><label class="field"><span>Tag every row with</span><input placeholder="Tags, with a comma between them" .value=${v.allTags ?? ''} @input=${(
           ev: Event
         ) => {
           v.allTags = readers.fieldValue(ev.target);
           app.requestUpdate();
         }}></label></div>
-        ${v.cut ? html`<p class="help">${v.cut === 1 ? '1 tag is' : `${v.cut} tags are`} past the ${TAGS_MAX} an entry can have, so ${v.cut === 1 ? "it's" : "they're"} left off.</p>` : nothing}
+        ${v.cut ? html`<p class="help">${v.cut === 1 ? '1 tag is' : `${v.cut} tags are`} past the ${TAGS_MAX} an entry can have, so ironbank does not add ${v.cut === 1 ? 'it' : 'them'}.</p>` : nothing}
         <div class="list">${items.map(rowView)}</div>
         ${v.saving ? html`<p class="help" role="status">Saving ${v.saving.toLocaleString('en-IN')} entries…</p>` : nothing}
         ${error(app.error)}${offline(app, 'import')}
@@ -868,7 +868,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
 function stopped(app: App): void {
   app.openSheet(
     () => html`<h2 class="title small">The import stopped</h2>
-    <p>The connection dropped part-way. What's saved stays, and the rest waits on this device. Resume continues, and saves nothing twice.</p>
+    <p>The connection stopped before the end. The saved part stays, and the rest waits on this device. Resume continues, and does not save an entry two times.</p>
     ${error(app.error)}${offline(app, 'import')}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Later</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>

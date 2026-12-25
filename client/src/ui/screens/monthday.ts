@@ -106,9 +106,9 @@ export function moreSheet(app: App, b: Budget, reload: () => void): void {
   };
   app.openSheet(
     () => html`<h2 class="title small">${monthWord(month.name)}</h2><div class="list kinds">
-    ${earner && d ? item("Month's day", `${settingWords(d.now)}${last ? `; from ${monthWord(last.name)}, ${settingWords(last).toLowerCase()}` : ''}`, () => daySheet(app, inMonth, d, reload)) : nothing}
+    ${earner && d ? item("Month's day", `${settingWords(d.now)}${last ? `. From ${monthWord(last.name)}, ${settingWords(last).toLowerCase()}` : ''}`, () => daySheet(app, inMonth, d, reload)) : nothing}
     ${earner && early ? item(`Start ${monthWord(early.name)} early`, `Today, not ${isoDay(early.planned)}`, () => earlySheet(app, month.name, early, reload)) : nothing}
-    ${earner && undo ? item(`Undo starting ${monthWord(undo.name)} early`, undo.spent ? "Something's been spent from it already" : 'Only today', () => undoSheet(app, undo, reload), undo.spent) : nothing}
+    ${earner && undo ? item(`Undo starting ${monthWord(undo.name)} early`, undo.spent ? 'Someone spent money from it' : 'Only today', () => undoSheet(app, undo, reload), undo.spent) : nothing}
     ${item('The next 12 months', 'Live, month by month', () => go('/budget/projection'))}
     ${earner ? item('Drafts', b.drafts.length ? `${b.drafts.length} not live yet` : '', () => go('/budget/drafts')) : nothing}
     ${earner ? item('What-if', 'An income and where it goes', () => go('/budget/whatif')) : nothing}</div>
@@ -270,7 +270,7 @@ function undoSheet(app: App, undo: {name: string}, reload: () => void): void {
   const was = addMonths(undo.name, -1);
   app.openSheet(
     () => html`<h2 class="title small">Undo starting ${name} early?</h2>
-    <p>${monthWord(was)} goes on until ${name} starts as planned, and ${name}'s money waits until then.</p>
+    <p>${monthWord(was)} continues until ${name} starts as planned, and ${name}'s money waits until then.</p>
     ${offline(app, 'undo it')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>

@@ -1,5 +1,5 @@
 // Saved views (step 6, part 2). A saved view is a page with its settings.
-// The workspace keeps it, with the persons who see it (8, 18b; 2b, 3b, 4b).
+// The workspace keeps it, with the persons who see it (8, 18b, 2b, 3b, 4b).
 // Its maker selects who sees it.
 // Its maker can change or delete it. If it is shared, all the earners can
 // also change or delete it.
@@ -183,7 +183,7 @@ function exportSheet(app: App, exp: ViewExport, phone: boolean): void {
   app.openSheet(
     () => html`<h2 class="title small">${phone ? 'More' : `Export ${exp.name}`}</h2><div class="list kinds">
     ${exp.svg ? choice('Picture (SVG)', 'The chart as you see it', () => exportSvg(exp)) : nothing}
-    ${choice(exp.svg ? 'Numbers (CSV)' : 'Export these (CSV)', exp.svg ? 'Month, spent, got' : "What's shown, as a spreadsheet", () => exportCsv(app, exp))}</div>
+    ${choice(exp.svg ? 'Numbers (CSV)' : 'Export these (CSV)', exp.svg ? 'Month, spent, got' : 'The data on the screen, as a spreadsheet', () => exportCsv(app, exp))}</div>
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button></div>`
   );
 }

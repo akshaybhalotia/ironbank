@@ -46,7 +46,7 @@ export function paidFromText(p: PaidFrom): string {
   if (p.action !== 'create')
     return `${p.by} ${verb} ${head}, ${refund ? 'refunded to' : 'paid from'} ${p.yours}`;
   return refund
-    ? `${p.by} put ${p.amount} back on ${p.yours}, a refund for ${head}`
+    ? `${p.by} moved ${p.amount} to ${p.yours}, a refund for ${head}`
     : `${p.by} paid ${p.amount} for ${head} from ${p.yours}`;
 }
 
@@ -228,4 +228,4 @@ export const snapshotText = (
   madeOn: string | null,
   differed = false
 ): string =>
-  `${place}'s saved copy ${differed ? "didn't match its log" : "didn't check out"}. Made by ${maker ?? "a member's device"}${madeOn ? ` on ${madeOn}` : ''}. Your devices use the log.`;
+  `${place}'s saved copy ${differed ? 'was different from its log' : 'did not pass the check'}. Made by ${maker ?? "a member's device"}${madeOn ? ` on ${madeOn}` : ''}. Your devices use the log.`;

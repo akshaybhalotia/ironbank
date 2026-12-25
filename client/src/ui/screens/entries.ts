@@ -1,6 +1,6 @@
 // The entries. This file holds the Add list. It also holds the sheets that
 // add, change and delete a transfer or income (build.md, Step 2). These sheets
-// need a connection. The spends, refunds and moves are in budget.ts.
+// must have a connection. The spends, refunds and moves are in budget.ts.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -224,7 +224,7 @@ export function addList(
       ${
         may(app, 'income')
           ? html`<button class="item" @click=${() => entrySheet(app, 'income', undefined, account)}><span class="ico neutral"><ib-icon name="in"></ib-icon></span>
-        <span><span class="what">Income</span><span class="meta">Salary, interest the bank credited, or a gain when an investment pays out</span></span><span></span></button>`
+        <span><span class="what">Income</span><span class="meta">Salary, interest from the bank, or a gain from an investment</span></span><span></span></button>`
           : nothing
       }
       ${
@@ -630,7 +630,7 @@ export async function entrySheet(
     const lockedWhy = !locked
       ? ''
       : !locked.stopped
-        ? `${locked.ownerName ?? 'Its owner'} isn't in ${home} any more`
+        ? `${locked.ownerName ?? 'Its owner'} is not in ${home} any more`
         : locked.mine
           ? `You stopped letting ${home} use your ${locked.itemName}`
           : `${locked.ownerName ?? 'Its owner'} stopped letting ${home} use their ${locked.itemName}`;

@@ -532,7 +532,7 @@ function sidebar(app: App, s: State): TemplateResult {
             x => html`<li><button class="link" @click=${() => put(`{{snippet: ${x.name}}}`)}>${x.name}</button>
       <button class="link quiet" @click=${() => snippet(x)}>Edit</button></li>`
           )}</ul>`
-        : html`<p class="help">Bits of SQL you use often, put in as {{snippet: name}}.</p>`
+        : html`<p class="help">Parts of SQL that you use frequently. Add one to a query as {{snippet: name}}.</p>`
     }
     <button class="pill quiet" @click=${() => snippet()}>New snippet</button>
   </aside>`;
@@ -770,7 +770,7 @@ function savedQuery(app: App, s: State, x?: SavedView): TemplateResult {
       )}</div>
     <div class="actions"><button class="pill quiet" @click=${go}>Run again</button></div>`
     : nothing;
-  return html`${back}<h1 class="title">${x.name}</h1><p class="lede">Made with SQL by ${x.mine ? 'you' : x.byName}. Worked out on what you can see</p>
+  return html`${back}<h1 class="title">${x.name}</h1><p class="lede">Made with SQL by ${x.mine ? 'you' : x.byName}. Calculated from what you can see</p>
     ${boxes}${resultTable(s)}${error(app.error)}
     <div class="actions">${s.result ? html`<button class="pill" @click=${() => app.run(() => exportAll(app, x.name, x.query, vars, values))}>Export CSV</button>` : nothing}</div>
     <details class="sql-shown"><summary>Show the SQL</summary><pre class="sql">${x.query}</pre></details>`;

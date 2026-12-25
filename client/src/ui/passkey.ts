@@ -40,7 +40,7 @@ const credentials = (list: unknown, what: string) =>
 /**
  * Tell if the options for a new passkey have the data that the browser needs.
  *
- * The browser needs to know who asks, for whom, and with which algorithms.
+ * The browser must know who asks, for whom, and with which algorithms.
  *
  * @param o - The options, with the bytes decoded.
  * @returns True if the options can go to the browser.
@@ -63,7 +63,7 @@ function isCreation(
 /**
  * Tell if the options for a sign-in with a passkey have the challenge.
  *
- * The browser needs the challenge.
+ * The browser must have the challenge.
  *
  * @param o - The options, with the bytes decoded.
  * @returns True if the options can go to the browser.

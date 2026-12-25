@@ -184,12 +184,12 @@ const TEXTS: Record<string, string> = {
   'entry-restored':
     'Someone restored one of your entries. Open ironbank to see which.',
 };
-// For a type from a newer server. Browsers need the worker to show something.
+// For a type from a newer server. The worker must show a notification.
 const GENERAL = 'Something changed in ironbank. Open it to see what.';
 // For a sealed alert when no ironbank tab is open to read it. This worker holds
 // no keys (answer 15a), and does not know the kind of the alert.
 const SEALED =
-  "There's news from one of your workspaces. Open ironbank to see it.";
+  'There is news from one of your workspaces. Open ironbank to see it.';
 
 sw.addEventListener('push', e => {
   let got: unknown = {};
