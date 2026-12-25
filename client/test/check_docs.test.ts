@@ -33,6 +33,14 @@ test('a function needs a TSDoc comment: a line comment or no comment is not one'
   );
 });
 
+test('an error that a catch of the same function gets needs no @throws tag', () => {
+  const code =
+    '/** Load. */\nfunction load(): void {\n  try {\n    throw new Error("a");\n  } catch (e) {\n    console.log(e);\n  }\n}\n' +
+    '/** Again. */\nfunction again(): void {\n  try {\n    throw new Error("a");\n  } catch (e) {\n    throw e;\n  }\n}\n' +
+    '/** Last. */\nfunction last(): void {\n  try {\n    throw new Error("a");\n  } finally {\n    console.log(1);\n  }\n}';
+  assert.deepEqual(check(code).missing, ['again: @throws', 'last: @throws']);
+});
+
 test('each parameter, the value it gives back and the errors it throws each need a tag', () => {
   const code = `/** Add.\n * @param a - The first.\n */\nexport function add(a: number, b: number): number {\n  if (b < 0) throw new Error("no");\n  return a + b;\n}`;
   assert.deepEqual(check(code).missing, [

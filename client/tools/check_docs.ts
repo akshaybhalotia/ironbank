@@ -27,6 +27,7 @@ import {
   isPropertyDeclaration,
   isReturnStatement,
   isSatisfiesExpression,
+  isTryStatement,
   isVariableStatement,
 } from 'typescript/ast';
 import {API} from 'typescript/sync';
@@ -180,7 +181,10 @@ function givesValue(fn: FunctionLikeDeclaration, text: string): boolean {
 }
 
 /**
- * Find if a function throws an error itself.
+ * Find if a function throws an error that goes out of the function.
+ *
+ * A `throw` in the `try` block of a `try` that has a `catch` does not go out,
+ * because the `catch` gets it. A `throw` in the `catch` or `finally` goes out.
  *
  * @param fn - The function.
  * @returns True if the doc comment needs a `@throws` tag.
@@ -188,9 +192,30 @@ function givesValue(fn: FunctionLikeDeclaration, text: string): boolean {
 function throws(fn: FunctionLikeDeclaration): boolean {
   let found = false;
   ownNodes(fn, n => {
-    if (n.kind === K.ThrowStatement) found = true;
+    if (n.kind === K.ThrowStatement && !caught(n, fn)) found = true;
   });
   return found;
+}
+
+/**
+ * Find if a `try` of the same function catches a `throw`.
+ *
+ * @param node - The `throw` statement.
+ * @param fn - The function that holds it.
+ * @returns True if the `throw` is in the `try` block of a `try` with a `catch`.
+ */
+function caught(node: Node, fn: Node): boolean {
+  for (let child = node, up = node.parent; up && up !== fn;) {
+    if (
+      isTryStatement(up) &&
+      up.catchClause !== undefined &&
+      child === up.tryBlock
+    )
+      return true;
+    child = up;
+    up = up.parent;
+  }
+  return false;
 }
 
 /**
