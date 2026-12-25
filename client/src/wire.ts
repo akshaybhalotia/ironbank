@@ -1,5 +1,8 @@
-// The wire format from protocol.md, as server/ironbank/wire.py does it: canonical CBOR, signing inputs, hashes, MACs.
-// spec/vectors/wire-v1.json pins every byte. Signed bytes are checked exactly as received, never re-encoded first.
+// The wire format from protocol.md, as server/ironbank/wire.py does it:
+// canonical CBOR, signing inputs, hashes and MACs.
+// The test vectors in spec/vectors/wire-v1.json set each byte. The code checks
+// signed bytes as it receives them, with no change. It does not encode them
+// again first.
 
 import sodium, {
   base64_variants,
@@ -21,6 +24,12 @@ export {sodium};
 export const ready: Promise<void> = sodiumReady;
 
 const te = new TextEncoder();
+/**
+ * Encode the text of a label as UTF-8 bytes.
+ *
+ * @param s - The text of the label.
+ * @returns The bytes.
+ */
 const label = (s: string) => te.encode(s);
 
 const CHANGE_LABEL = label('ironbank/change/v1');
@@ -35,7 +44,10 @@ const SNAPSHOT_LABEL = label('ironbank/snapshot/v1');
 const SIGNIN_DEVICE_LABEL = label('ironbank/signin-device/v1');
 const ALERT_LABEL = label('ironbank/alert/v1');
 
-// What an alert says, with no text: its recipient writes the words from its own copy (review A.7).
+/**
+ * The data of a notification, with no text. Its recipient writes the words from
+ * the copy of the record that it has (review A.7).
+ */
 export type AlertWhat = {
   workspace: Uint8Array;
   type: string;
@@ -44,10 +56,17 @@ export type AlertWhat = {
 };
 const KEY_COMMITMENT_LABEL = label('ironbank/key-commitment/v1');
 
+/** An error in bytes or text that the wire format does not allow. */
 export class WireError extends Error {}
 
-// --- bytes ------------------------------------------------------------------------------------------------
+// --- bytes -------------------------------------------------------------------
 
+/**
+ * Join byte arrays into one array.
+ *
+ * @param parts - The byte arrays, in sequence.
+ * @returns A new array that holds all the bytes.
+ */
 export function concat(...parts: Uint8Array[]): Uint8Array {
   const out = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
   let at = 0;
@@ -58,11 +77,28 @@ export function concat(...parts: Uint8Array[]): Uint8Array {
   return out;
 }
 
+/**
+ * Compare two byte arrays.
+ *
+ * @param a - The first array.
+ * @param b - The second array.
+ * @returns True if the arrays have the same length and the same bytes.
+ */
 export function equal(a: Uint8Array, b: Uint8Array): boolean {
   return a.length === b.length && compare(a, b) === 0;
 }
 
-// Two field values alike: bytes by content, lists and maps as their canonical encodings. The one deep equality (review C.2.2).
+/**
+ * Tell if two field values are the same.
+ *
+ * The function compares bytes by their content, and lists and maps by their
+ * canonical encodings. It is the only deep equality (review C.2.2).
+ *
+ * @param a - The first value.
+ * @param b - The second value.
+ * @returns True if the values are the same.
+ * @throws WireError if a list or map holds a type that the format cannot hold.
+ */
 export function same(a: Value | undefined, b: Value | undefined): boolean {
   if (a === b) return true;
   if (a instanceof Uint8Array && b instanceof Uint8Array) return equal(a, b);
@@ -76,26 +112,66 @@ export function same(a: Value | undefined, b: Value | undefined): boolean {
   return equal(encode({v: a}), encode({v: b}));
 }
 
+/**
+ * Encode bytes as hex.
+ *
+ * @param b - The bytes.
+ * @returns The hex text.
+ */
 export const hex = (b: Uint8Array) => to_hex(b);
+/**
+ * Decode hex text to bytes.
+ *
+ * @param s - The hex text.
+ * @returns The bytes.
+ * @throws Error if the text is not hex.
+ */
 export const fromHex = (s: string) => from_hex(s);
 
+/**
+ * Encode a number as 4 bytes, big-endian.
+ *
+ * @param n - The number. It must fit in 32 bits.
+ * @returns The 4 bytes.
+ */
 export function u32be(n: number): Uint8Array {
   const b = new Uint8Array(4);
   new DataView(b.buffer).setUint32(0, n);
   return b;
 }
 
+/**
+ * Encode a number as 8 bytes, big-endian.
+ *
+ * @param n - The number. It must be an integer that is not negative.
+ * @returns The 8 bytes.
+ * @throws RangeError if the number is not an integer.
+ */
 export function u64be(n: number): Uint8Array {
   const b = new Uint8Array(8);
   new DataView(b.buffer).setBigUint64(0, BigInt(n));
   return b;
 }
 
-// base64url without padding: bytes in JSON.
+/**
+ * Encode bytes as base64url without padding, for bytes in JSON.
+ *
+ * @param b - The bytes.
+ * @returns The base64url text.
+ */
 export const b64e = (b: Uint8Array) =>
   to_base64(b, base64_variants.URLSAFE_NO_PADDING);
 
-// Missing (undefined) is a WireError too: a log entry from the server without the field.
+/**
+ * Decode base64url text without padding.
+ *
+ * A missing value (undefined) also causes a WireError. This occurs for a log
+ * entry from the server that does not have the field.
+ *
+ * @param s - The base64url text.
+ * @returns The bytes.
+ * @throws WireError if the value is not text, or is not base64url.
+ */
 export function b64d(s: string | undefined): Uint8Array {
   if (typeof s !== 'string') throw new WireError('expected base64url text');
   try {
@@ -105,9 +181,10 @@ export function b64d(s: string | undefined): Uint8Array {
   }
 }
 
-// --- canonical CBOR (RFC 8949 §4.2.1) --------------------------------------------------------------------
-// Allowed: maps with text keys, text, byte strings, integers within ±(2^53 - 1), booleans, arrays.
-// No floats, tags, null or indefinite lengths.
+// --- canonical CBOR (RFC 8949 §4.2.1) ----------------------------------------
+// The format can hold only these types: maps with text keys, text, byte
+// strings, integers from -(2^53 - 1) to 2^53 - 1, booleans and arrays.
+// It cannot hold floats, tags, null or indefinite lengths.
 
 export type Value =
   | boolean
@@ -172,17 +249,27 @@ export function fieldsList(v: Value | undefined, what = 'a value'): Fields[] {
 }
 
 /**
- * Tell if a decoded value holds only the types that canonical CBOR allows here.
+ * Tell if a decoded value holds only the types that the format can hold.
  *
  * @param value - The decoded value.
  * @returns True if it is a value of the wire format.
- * @throws WireError if it nests too deep or holds a type that is not allowed.
+ * @throws WireError if it nests too deep or holds a type that the format
+ * cannot hold.
  */
 function isValue(value: unknown): value is Value {
   checkTypes(value);
   return true;
 }
 
+/**
+ * Make sure that a decoded value holds only the types that the format can
+ * hold.
+ *
+ * @param value - The decoded value.
+ * @param depth - The level of nesting of the value. The limit is 8.
+ * @throws WireError if the value nests more than 8 levels deep, or holds a
+ * type that the format cannot hold.
+ */
 function checkTypes(value: unknown, depth = 0): void {
   if (depth > 8) throw new WireError('nested too deep');
   if (
@@ -213,13 +300,31 @@ function checkTypes(value: unknown, depth = 0): void {
   );
 }
 
+/**
+ * Encode fields as canonical CBOR.
+ *
+ * @param value - The fields.
+ * @returns The bytes.
+ * @throws WireError if the fields nest too deep, or hold a type that the
+ * format cannot hold.
+ */
 export function encode(value: Fields): Uint8Array {
   checkTypes(value);
   return cborEncode(value, rfc8949EncodeOptions);
 }
 
-// Decode canonical CBOR, refusing anything that isn't byte-for-byte canonical.
-// For bytes this device stored after decoding them strictly once: no type or canonical checks (review C.4.2).
+/**
+ * Decode CBOR bytes that this device stored after it decoded them one time
+ * with all the checks.
+ *
+ * The function does no type checks and no canonical checks on these bytes
+ * (review C.4.2).
+ *
+ * @param data - The stored bytes.
+ * @returns The fields.
+ * @throws WireError if the value is not a map. The CBOR decoder throws a
+ * different error if the bytes are not CBOR.
+ */
 export function decodeStored(data: Uint8Array): Fields {
   const value: unknown = cborDecode(data, {
     allowUndefined: false,
@@ -231,7 +336,9 @@ export function decodeStored(data: Uint8Array): Fields {
 }
 
 /**
- * Tell if a stored value is a map. Its contents were checked when it was first decoded.
+ * Tell if a stored value is a map.
+ *
+ * The code checked its contents when it first decoded it.
  *
  * @param value - The decoded value.
  * @returns True if the value is a map.
@@ -245,6 +352,15 @@ function isStored(value: unknown): value is Fields {
   );
 }
 
+/**
+ * Decode canonical CBOR, and stop with an error if the bytes are not canonical
+ * byte for byte.
+ *
+ * @param data - The bytes.
+ * @returns The fields.
+ * @throws WireError if the bytes are not CBOR, are not a map, hold a type that
+ * the format cannot hold, or are not canonical.
+ */
 export function decode(data: Uint8Array): Fields {
   let value: unknown;
   try {
@@ -272,8 +388,16 @@ export function decode(data: Uint8Array): Fields {
   return value;
 }
 
-// --- hashes, key derivation, passwords ---------------------------------------------------------------------
+// --- hashes, key derivation, passwords ---------------------------------------
 
+/**
+ * Calculate a BLAKE2b hash.
+ *
+ * @param data - The bytes.
+ * @param key - The key for a keyed hash (a MAC), or null for no key.
+ * @param size - The length of the hash, in bytes.
+ * @returns The hash.
+ */
 export function blake2b(
   data: Uint8Array,
   key: Uint8Array | null = null,
@@ -282,6 +406,17 @@ export function blake2b(
   return sodium.crypto_generichash(size, data, key);
 }
 
+/**
+ * Make a subkey from a master key with the KDF of libsodium.
+ *
+ * @param masterKey - The master key, 32 bytes.
+ * @param subkeyId - The number of the subkey.
+ * @param context - The context, 8 characters.
+ * @param size - The length of the subkey, in bytes.
+ * @returns The subkey.
+ * @throws WireError if the master key is not 32 bytes, or the context is not
+ * 8 characters.
+ */
 export function kdfDerive(
   masterKey: Uint8Array,
   subkeyId: number,
@@ -293,6 +428,15 @@ export function kdfDerive(
   return sodium.crypto_kdf_derive_from_key(size, subkeyId, context, masterKey);
 }
 
+/**
+ * Stretch a password into a 32-byte key with Argon2id.
+ *
+ * @param password - The password.
+ * @param salt - The salt.
+ * @param opslimit - The Argon2id limit on operations.
+ * @param memlimit - The Argon2id limit on memory, in bytes.
+ * @returns The 32-byte key.
+ */
 export function stretchPassword(
   password: string,
   salt: Uint8Array,
@@ -309,7 +453,15 @@ export function stretchPassword(
   );
 }
 
-// [auth_key, password_key]: the first is sent to sign in, the second never leaves the device.
+/**
+ * Make two keys from a stretched password.
+ *
+ * The device sends the first key to sign in. The other key stays on the
+ * device.
+ *
+ * @param stretched - The stretched password.
+ * @returns The two keys: `[auth_key, password_key]`.
+ */
 export function splitPassword(stretched: Uint8Array): [Uint8Array, Uint8Array] {
   return [
     kdfDerive(stretched, 1, 'ib_auth_'),
@@ -317,11 +469,23 @@ export function splitPassword(stretched: Uint8Array): [Uint8Array, Uint8Array] {
   ];
 }
 
-// --- typed codes: Crockford base32 in groups of 4 (recovery codes: 20 bytes; pairing codes: 15) ------------
+// --- typed codes: Crockford base32 in groups of 4 ----------------------------
+// A recovery code holds 20 bytes. A pairing code holds 15 bytes.
 
 const CROCKFORD = '0123456789ABCDEFGHJKMNPQRSTVWXYZ';
 
-// Case, spaces and hyphens are ignored; I and L read as 1, O as 0.
+/**
+ * Decode a typed code to bytes.
+ *
+ * The function ignores case, spaces and hyphens. It reads I and L as 1, and O
+ * as 0.
+ *
+ * @param code - The code that the user typed.
+ * @param size - The number of bytes in the code.
+ * @returns The bytes.
+ * @throws WireError if the code does not have the correct number of
+ * characters, or has a character that is not Crockford base32.
+ */
 export function crockfordBytes(code: string, size: number): Uint8Array {
   const cleaned = code
     .toUpperCase()
@@ -339,6 +503,12 @@ export function crockfordBytes(code: string, size: number): Uint8Array {
   return fromHex(n.toString(16).padStart(size * 2, '0'));
 }
 
+/**
+ * Encode bytes as a typed code: Crockford base32 in groups of 4, with hyphens.
+ *
+ * @param raw - The bytes.
+ * @returns The text of the code.
+ */
 export function crockfordText(raw: Uint8Array): string {
   let n = BigInt('0x' + hex(raw));
   let chars = '';
@@ -347,13 +517,34 @@ export function crockfordText(raw: Uint8Array): string {
   return chars.match(/.{4}/g)!.join('-');
 }
 
+/**
+ * Decode a recovery code to its 20 bytes.
+ *
+ * @param code - The code that the user typed.
+ * @returns The 20 bytes.
+ * @throws WireError if the code is not 32 Crockford base32 characters.
+ */
 export const recoveryCodeBytes = (code: string) => crockfordBytes(code, 20);
 
+/**
+ * Encode the 20 bytes of a recovery code as text.
+ *
+ * @param raw - The 20 bytes.
+ * @returns The text of the code.
+ * @throws WireError if there are not 20 bytes.
+ */
 export function recoveryCodeText(raw: Uint8Array): string {
   if (raw.length !== 20) throw new WireError('a recovery code holds 20 bytes');
   return crockfordText(raw);
 }
 
+/**
+ * Make the recovery key from a recovery code.
+ *
+ * @param code - The recovery code that the user typed.
+ * @returns The recovery key.
+ * @throws WireError if the code is not a recovery code.
+ */
 export function recoveryKey(code: string): Uint8Array {
   return kdfDerive(
     blake2b(concat(label('ironbank/recovery/v1'), recoveryCodeBytes(code))),
@@ -362,15 +553,38 @@ export function recoveryKey(code: string): Uint8Array {
   );
 }
 
-// --- hashes and MACs over protocol messages ----------------------------------------------------------------
+// --- hashes and MACs of protocol messages ------------------------------------
 
+/**
+ * Calculate the hash of the body of a control entry.
+ *
+ * @param body - The body.
+ * @returns The hash.
+ */
 export const controlHash = (body: Uint8Array) =>
   blake2b(concat(CONTROL_HASH_LABEL, body));
 
-// The invite's Ed25519 seed. Only the link holds the secret; the log holds just the public key.
+/**
+ * Make the Ed25519 seed of an invite.
+ *
+ * Only the link holds the secret. The log holds only the public key.
+ *
+ * @param inviteSecret - The secret of the invite.
+ * @returns The seed.
+ */
 export const inviteSeed = (inviteSecret: Uint8Array) =>
   blake2b(concat(INVITE_KEY_LABEL, inviteSecret));
 
+/**
+ * Make the bytes that the invite key signs for a join.
+ *
+ * @param workspaceId - The ID of the workspace.
+ * @param inviteId - The ID of the invite.
+ * @param member - The user ID of the member who joins.
+ * @param identityPk - The public identity key of the member.
+ * @param exchangePk - The public exchange key of the member.
+ * @returns The bytes to sign.
+ */
 export const joinSigningInput = (
   workspaceId: Uint8Array,
   inviteId: Uint8Array,
@@ -379,6 +593,13 @@ export const joinSigningInput = (
   exchangePk: Uint8Array
 ) => concat(JOIN_LABEL, workspaceId, inviteId, member, identityPk, exchangePk);
 
+/**
+ * Calculate the MAC of a pairing message.
+ *
+ * @param pairingSecret - The secret of the pairing.
+ * @param payload - The bytes of the message.
+ * @returns The MAC.
+ */
 export function pairingMac(
   pairingSecret: Uint8Array,
   payload: Uint8Array
@@ -389,15 +610,39 @@ export function pairingMac(
   );
 }
 
+/**
+ * Make the bytes that a change signs.
+ *
+ * @param envelope - The envelope.
+ * @param nonce - The nonce.
+ * @param ciphertext - The ciphertext.
+ * @returns The bytes to sign.
+ */
 export const changeSigningInput = (
   envelope: Uint8Array,
   nonce: Uint8Array,
   ciphertext: Uint8Array
 ) => concat(CHANGE_LABEL, envelope, nonce, ciphertext);
 
+/**
+ * Make the bytes that a control entry signs.
+ *
+ * @param body - The body of the control entry.
+ * @returns The bytes to sign.
+ */
 export const controlSigningInput = (body: Uint8Array) =>
   concat(CONTROL_LABEL, body);
 
+/**
+ * Make the bytes that the new identity key signs to replace the keys of a
+ * member.
+ *
+ * @param workspaceId - The ID of the workspace.
+ * @param oldIdentityPk - The old public identity key.
+ * @param identityPk - The new public identity key.
+ * @param exchangePk - The new public exchange key.
+ * @returns The bytes to sign.
+ */
 export const replaceKeysProofInput = (
   workspaceId: Uint8Array,
   oldIdentityPk: Uint8Array,
@@ -412,14 +657,32 @@ export const replaceKeysProofInput = (
     exchangePk
   );
 
-// Signed into create and rotate entries, so a device can tell a genuine workspace key from a planted one.
+/**
+ * Calculate the commitment to a workspace key.
+ *
+ * The `create` entries and the `rotate` entries sign it. Thus a device can
+ * tell a correct workspace key from a false key that an attacker added.
+ *
+ * @param workspaceId - The ID of the workspace.
+ * @param epoch - The epoch of the key.
+ * @param key - The workspace key.
+ * @returns The commitment.
+ */
 export const keyCommitment = (
   workspaceId: Uint8Array,
   epoch: number,
   key: Uint8Array
 ) => blake2b(concat(KEY_COMMITMENT_LABEL, workspaceId, u32be(epoch), key));
 
-// blobHash is BLAKE2b-256 of the encrypted snapshot file.
+/**
+ * Make the bytes that a snapshot signs.
+ *
+ * @param workspaceId - The ID of the workspace.
+ * @param seq - The seq of the log at the snapshot.
+ * @param epoch - The epoch of the workspace key.
+ * @param blobHash - The BLAKE2b-256 hash of the encrypted snapshot file.
+ * @returns The bytes to sign.
+ */
 export const snapshotSigningInput = (
   workspaceId: Uint8Array,
   seq: number,
@@ -427,7 +690,15 @@ export const snapshotSigningInput = (
   blobHash: Uint8Array
 ) => concat(SNAPSHOT_LABEL, workspaceId, u64be(seq), u32be(epoch), blobHash);
 
-// What a device signs to show sign-in it holds its key (review A.13): the salt call's one-time challenge.
+/**
+ * Make the bytes that a device signs at sign-in to show that it holds its key
+ * (review A.13).
+ *
+ * @param challenge - The one-time challenge that the salt endpoint gives.
+ * @param deviceId - The ID of the device.
+ * @param username - The username.
+ * @returns The bytes to sign.
+ */
 export const signinDeviceSigningInput = (
   challenge: Uint8Array,
   deviceId: Uint8Array,
@@ -440,7 +711,18 @@ export const signinDeviceSigningInput = (
     new TextEncoder().encode(username)
   );
 
-// What a sealed alert's sender signs: who it's from and to, when, and its text (protocol.md, Push notifications).
+/**
+ * Make the bytes that the sender of a sealed notification signs.
+ *
+ * The bytes tell who sends it, who gets it, when, and its text: the data of
+ * the notification (protocol.md, "Push notifications").
+ *
+ * @param from - The sender.
+ * @param to - The recipient.
+ * @param at - The time.
+ * @param w - The data of the notification.
+ * @returns The bytes to sign.
+ */
 export const alertSigningInput = (
   from: Uint8Array,
   to: Uint8Array,
@@ -460,6 +742,15 @@ export const alertSigningInput = (
     })
   );
 
+/**
+ * Do a check of an Ed25519 signature.
+ *
+ * @param publicKey - The public key of the signer.
+ * @param message - The signed bytes.
+ * @param signature - The signature.
+ * @returns True if the signature is correct, or false if not, or if an input
+ * is not correct.
+ */
 export function verify(
   publicKey: Uint8Array,
   message: Uint8Array,

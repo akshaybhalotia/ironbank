@@ -1,6 +1,9 @@
-// Who may do what in a workspace, worked out from its log: a port of server/workspaces/projection.py.
-// Same checks in the same order, so every device and the server give the same verdict and the same code
-// (spec/vectors/rules-v1.json). Pure: no clocks, no storage. Content rules (rule 4) live elsewhere.
+// Who can do what in a workspace, as the log of the workspace shows it. This
+// file is a port of server/workspaces/projection.py.
+// It does the same checks in the same order. Thus each device and the server
+// give the same verdict and the same code (spec/vectors/rules-v1.json).
+// The code is pure: it does not use clocks or storage. The content rules
+// (rule 4) are in a different file.
 
 import * as wire from './wire.ts';
 import * as readers from './check.ts';
@@ -13,32 +16,51 @@ const SPENDER_SCOPES = [
   ),
   'import:create',
   'columns:create',
-  'columns:update', // version 12: importing; undoing one is an earner's
+  'columns:update', // version 12: imports. Only an earner can undo an import.
   'view:create',
   'view:update',
   'view:delete', // content rules version 24: saved views (step 6, part 2, 3b)
   'export:create',
 ]; // version 25: exports
 export const ROLE_PRESETS = new Map<string, Set<string>>([
-  ['viewer', new Set(['export:create'])], // content rules version 25: everyone records the exports they make
+  // Content rules version 25: all members record the exports that they make.
+  ['viewer', new Set(['export:create'])],
   ['spender', new Set(SPENDER_SCOPES)],
   ['earner', new Set(['*'])],
 ]);
-const ACTIONS = ['create', 'update', 'delete', 'restore']; // restore: content rules version 15, a deleted record back
-export const PROFILE = 'profile'; // a member's display name here; its entity id is the member's user id
+// The action `restore` (content rules version 15) puts a deleted record back.
+const ACTIONS = ['create', 'update', 'delete', 'restore'];
+// The entity type of the display name of a member in this workspace. Its
+// entity ID is the user ID of the member.
+export const PROFILE = 'profile';
 const ENTITY_TYPE = /^[a-z][a-z_]{0,31}$/;
 const SCOPE = /^[a-z][a-z_]{0,31}:(create|update|delete)$/;
 
-// An entry the protocol doesn't allow at this point in the log. `code` is shared with the server.
+/**
+ * An entry that the protocol does not allow at this position in the log.
+ *
+ * The server uses the same `code`.
+ */
 export class Invalid extends Error {
   code: string;
+  /**
+   * Make the error.
+   *
+   * @param code - The rejection code, which the server also uses.
+   * @param message - The message. If it is empty, the message is the code.
+   */
   constructor(code: string, message = '') {
     super(message || code);
     this.code = code;
   }
 }
 
-// A genuine change under content rules newer than the caller knows: not a verdict, the app is out of date.
+/**
+ * A change with a correct signature that follows content rules newer than the
+ * caller knows.
+ *
+ * This is not a verdict. It tells that the app is out of date.
+ */
 export class NewerRules extends Error {}
 
 type Member = {
@@ -47,7 +69,9 @@ type Member = {
   exchangePk: Bytes;
   active: boolean;
 };
-// `replaced`: revoked by its owner's key replacement, so it may certify again under the new key (review B.1.2).
+// If `replaced` is true, a key replacement by its owner revoked the
+// certificate. Thus the device can get a certificate again under the new key
+// (review B.1.2).
 type DeviceCert = {
   userId: string;
   signPk: Bytes;
@@ -57,17 +81,19 @@ type DeviceCert = {
   revoked: boolean;
   replaced?: boolean;
 };
-// nameBox isn't needed for verdicts; devices keep it to show role names.
-// used: taken by a join, or cancelled.
+// `used` is true if a join used the invite, or if a member canceled it.
 export type Invite = {
   role: string;
   expires: number;
   used: boolean;
   invitePk: Bytes;
 };
+// The verdicts do not need `nameBox`. Devices keep it to show the names of
+// roles.
 type Role = {scopes: Set<string>; nameBox: Bytes};
 
-// Ids are hex strings in maps. Custom roles are named by their id's hex, as on the server.
+// The maps use IDs as hex strings. The name of a custom role is the hex of its
+// ID, as on the server.
 export type State = {
   workspaceId: Bytes;
   kind: string;
@@ -75,15 +101,22 @@ export type State = {
   createHash: Bytes | null;
   lastHash: Bytes | null;
   epoch: number;
-  epochSince: Array<[number, number]>; // (first seq, epoch), oldest first
+  epochSince: Array<[number, number]>; // (first seq, epoch), the oldest first
   members: Map<string, Member>;
   devices: Map<string, DeviceCert>;
   invites: Map<string, Invite>;
   roles: Map<string, Role>;
   keyCommitments: Map<number, Bytes>;
-  rotationDue: boolean; // someone left, was removed, lost a device or replaced keys since the last rotation
+  // True if, since the last rotation, a member left, lost a device or replaced
+  // keys, or an earner removed a member.
+  rotationDue: boolean;
 };
 
+/**
+ * Make the state of a workspace before its first entry.
+ *
+ * @returns The empty state.
+ */
 export function emptyState(): State {
   return {
     workspaceId: new Uint8Array(),
@@ -102,8 +135,16 @@ export function emptyState(): State {
   };
 }
 
-// --- questions devices and the server ask -----------------------------------------------------------------
+// --- questions that devices and the server ask -------------------------------
 
+/**
+ * Find the scopes of a member.
+ *
+ * @param state - The state of the workspace.
+ * @param userId - The user ID of the member.
+ * @returns The scopes of the role of the member. The set is empty if the user
+ * is not an active member, or if the role is not known.
+ */
 export function scopes(state: State, userId: string): Set<string> {
   const m = state.members.get(userId);
   if (!m || !m.active) return new Set();
@@ -112,29 +153,49 @@ export function scopes(state: State, userId: string): Set<string> {
   );
 }
 
-// Whether a member writes the workspace, and so keeps a saved copy and may upload snapshots: recording an export
-// doesn't count, since every role has it from version 25 (review A.14). The server's State.writes is the same test.
+/**
+ * Tell if a member writes to the workspace.
+ *
+ * A member who writes keeps a saved copy and can upload snapshots. The scope to
+ * record an export does not count, because each role has it from version 25
+ * (review A.14). The `State.writes` of the server is the same test.
+ *
+ * @param state - The state of the workspace.
+ * @param userId - The user ID of the member.
+ * @returns True if the member has a scope other than `export:create`.
+ */
 export const writes = (state: State, userId: string): boolean =>
   [...scopes(state, userId)].some(x => x !== 'export:create');
 
-// Version 17: a recurring rule, and an occurrence waiting for a yes, are for whoever may add an entry a rule can make; the
-// content rules check the kind (answer 2).
+// Version 17: a recurring rule is for each member who can add an entry that a
+// rule can make. An occurrence that waits for a yes is also for these members.
+// The content rules check the kind (answer 2).
 const REPEATS = ['spend', 'income', 'transfer', 'emi'].map(k => `${k}:create`);
 const MODELS = ['head:update'];
 
-// Records whose writing another scope decides: any one of these allows it (versions 17, 19, 20, 26). As projection.py's
-// DERIVED, checked against rules-v1.json; the screens use allows() too (review C.2.1).
+// Records for which a different scope decides who writes them. Any one of these
+// scopes lets a member write the record (versions 17, 19, 20, 26).
+// This is the same as `DERIVED` in projection.py, and the test vectors in
+// rules-v1.json check it. The screens also use `allows()` (review C.2.1).
 export const DERIVED: Record<string, string[]> = {
   rule: REPEATS,
   due: REPEATS,
-  statement: ['transfer:create'], // whoever may pay the card (5b)
+  statement: ['transfer:create'], // the members who can pay the card (5b)
   draft: MODELS,
   draft_head: MODELS,
   model: MODELS,
   scenario: MODELS, // drafts and models, for earners
-  snippet: ['console:create'], // whoever has the console
+  snippet: ['console:create'], // the members who have the console
 };
 
+/**
+ * Tell if a set of scopes lets a member do an action on a type of record.
+ *
+ * @param s - The scopes.
+ * @param entityType - The type of the record.
+ * @param action - The action.
+ * @returns True if the scopes let the member do the action.
+ */
 export function allows(
   s: ReadonlySet<string>,
   entityType: string,
@@ -143,9 +204,19 @@ export function allows(
   if (s.has('*')) return true;
   const any = DERIVED[entityType];
   if (any) return any.some(x => s.has(x));
-  return s.has(`${entityType}:${action === 'restore' ? 'create' : action}`); // whoever may add it may restore it
+  // A member who can add a record can also restore it.
+  return s.has(`${entityType}:${action === 'restore' ? 'create' : action}`);
 }
 
+/**
+ * Tell if a member can do an action on a type of record.
+ *
+ * @param state - The state of the workspace.
+ * @param userId - The user ID of the member.
+ * @param entityType - The type of the record.
+ * @param action - The action.
+ * @returns True if the role of the member lets it do the action.
+ */
 export const may = (
   state: State,
   userId: string,
@@ -153,15 +224,41 @@ export const may = (
   action: string
 ): boolean => allows(scopes(state, userId), entityType, action);
 
+/**
+ * Tell if a user is an active member.
+ *
+ * @param state - The state of the workspace.
+ * @param userId - The user ID.
+ * @returns True if the user is an active member.
+ */
 export const isMember = (state: State, userId: string) =>
   state.members.get(userId)?.active === true;
 
+/**
+ * Tell if a user is an active member with the earner role.
+ *
+ * @param state - The state of the workspace.
+ * @param userId - The user ID.
+ * @returns True if the user is an active earner.
+ */
 export function isEarner(state: State, userId: string): boolean {
   const m = state.members.get(userId);
   return !!m && m.active && m.role === 'earner';
 }
 
-// A display name (profile) is written only by its own member, whatever the role.
+/**
+ * Tell if a member can do an action on a record.
+ *
+ * Only the member of a display name (profile) can write it. The role does not
+ * change this.
+ *
+ * @param state - The state of the workspace.
+ * @param userId - The user ID of the member.
+ * @param entityType - The type of the record.
+ * @param entityId - The ID of the record.
+ * @param action - The action.
+ * @returns True if the member can do the action.
+ */
 export function mayWrite(
   state: State,
   userId: string,
@@ -177,6 +274,13 @@ export function mayWrite(
   );
 }
 
+/**
+ * Find the epoch that was current at a position in the log.
+ *
+ * @param state - The state of the workspace.
+ * @param seq - The position in the log.
+ * @returns The epoch.
+ */
 function epochAt(state: State, seq: number): number {
   let current = 0;
   for (const [since, epoch] of state.epochSince)
@@ -184,15 +288,37 @@ function epochAt(state: State, seq: number): number {
   return current;
 }
 
+/**
+ * Count the active earners.
+ *
+ * @param state - The state of the workspace.
+ * @returns The number of active earners.
+ */
 const activeEarners = (state: State) =>
   [...state.members.values()].filter(m => m.active && m.role === 'earner')
     .length;
 
-// --- reading fields ---------------------------------------------------------------------------------------
+// --- read the fields ---------------------------------------------------------
 
+/**
+ * Get a field of a body, but not a field that the prototype gives.
+ *
+ * @param body - The body.
+ * @param name - The name of the field.
+ * @returns The value, or undefined if the body does not have the field.
+ */
 const get = (body: wire.Fields, name: string): unknown =>
   Object.hasOwn(body, name) ? body[name] : undefined;
 
+/**
+ * Read a field as bytes.
+ *
+ * @param body - The body.
+ * @param name - The name of the field.
+ * @param size - The length that the bytes must have, or null for any length.
+ * @returns The bytes.
+ * @throws Invalid ('malformed') if the field is not bytes of that length.
+ */
 function bytes(
   body: wire.Fields,
   name: string,
@@ -208,6 +334,14 @@ function bytes(
   return v;
 }
 
+/**
+ * Read a field as an integer that is not negative.
+ *
+ * @param body - The body.
+ * @param name - The name of the field.
+ * @returns The integer.
+ * @throws Invalid ('malformed') if the field is not an integer, or is negative.
+ */
 function int(body: wire.Fields, name: string): number {
   const v = get(body, name);
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 0)
@@ -215,9 +349,20 @@ function int(body: wire.Fields, name: string): number {
   return v;
 }
 
+/**
+ * Read a field as text.
+ *
+ * @param body - The body.
+ * @param name - The name of the field.
+ * @param maxLen - The maximum number of characters.
+ * @returns The text.
+ * @throws Invalid ('malformed') if the field is not text, is empty, or has more
+ * than `maxLen` characters.
+ */
 function text(body: wire.Fields, name: string, maxLen: number): string {
   const v = get(body, name);
-  const len = typeof v === 'string' ? Array.from(v).length : 0; // characters (code points), as Python counts them
+  // characters (code points), as Python counts them
+  const len = typeof v === 'string' ? Array.from(v).length : 0;
   if (typeof v !== 'string' || !(0 < len && len <= maxLen))
     throw new Invalid(
       'malformed',
@@ -226,13 +371,34 @@ function text(body: wire.Fields, name: string, maxLen: number): string {
   return v;
 }
 
+/**
+ * Tell if a body is version 1.
+ *
+ * @param body - The body.
+ * @returns True if the field `v` is 1.
+ */
 const isVersion1 = (body: wire.Fields) => get(body, 'v') === 1;
 
+/**
+ * Make sure that a role is a preset or a role that the workspace defines.
+ *
+ * @param state - The state of the workspace.
+ * @param role - The role.
+ * @returns The role.
+ * @throws Invalid ('unknown_role') if the role is not known.
+ */
 function validRole(state: State, role: string): string {
   if (ROLE_PRESETS.has(role) || state.roles.has(role)) return role;
   throw new Invalid('unknown_role', 'unknown role');
 }
 
+/**
+ * Decode canonical CBOR, and change a WireError into an Invalid error.
+ *
+ * @param data - The bytes.
+ * @returns The fields.
+ * @throws Invalid ('malformed') if the bytes are not canonical CBOR.
+ */
 function decodeOrMalformed(data: Bytes): wire.Fields {
   try {
     return wire.decode(data);
@@ -242,9 +408,18 @@ function decodeOrMalformed(data: Bytes): wire.Fields {
   }
 }
 
-// --- control entries --------------------------------------------------------------------------------------
+// --- control entries ---------------------------------------------------------
 
-// Apply one control entry at position `seq`. Returns the new state (the old one is untouched), or throws Invalid.
+/**
+ * Apply one control entry at position `seq`.
+ *
+ * @param state - The state before the entry.
+ * @param bodyBytes - The body of the entry, as canonical CBOR.
+ * @param signature - The signature of the body.
+ * @param seq - The position of the entry in the log.
+ * @returns The new state. The old state does not change.
+ * @throws Invalid if the protocol does not allow the entry at this position.
+ */
 export function applyControl(
   state: State,
   bodyBytes: Bytes,
@@ -326,8 +501,13 @@ export function applyControl(
     kind === 'leave' ||
     kind === 'replace-keys';
   const personal = state.kind === 'personal';
-  let offEarner = false; // a role entry moved an earner off earner
+  let offEarner = false; // a role entry changed an earner to a different role
 
+  /**
+   * Make sure that the signer is an earner.
+   *
+   * @throws Invalid ('earners_only') if the signer is not an earner.
+   */
   const requireEarner = () => {
     if (signerMember.role !== 'earner')
       throw new Invalid('earners_only', 'only an earner can do this');
@@ -445,7 +625,9 @@ export function applyControl(
   } else if (kind === 'device') {
     const deviceId = wire.hex(bytes(body, 'device_id', 16));
     const had = devices.get(deviceId);
-    // Once only, unless a key replacement revoked it: then the same device, signed for by the new key.
+    // A device ID can occur only one time, unless a key replacement revoked it.
+    // Then the same device can occur again, and the new identity key signs for
+    // it.
     if (
       had &&
       !(
@@ -484,7 +666,9 @@ export function applyControl(
     );
     if (!wire.verify(identityPk, proofInput, bytes(body, 'proof', 64)))
       throw new Invalid('bad_proof', "the new key's proof doesn't verify");
-    // Every other certificate the old key signed goes: one planted with a stolen key doesn't survive (review B.1.2).
+    // Revoke all the other certificates that the old key signed, but not
+    // `keep`. Thus a certificate that an attacker added with a stolen key does
+    // not stay (review B.1.2).
     const keep = wire.hex(bytes(body, 'keep', 16));
     const kept = devices.get(keep);
     if (!kept || kept.userId !== signer || kept.revoked)
@@ -500,8 +684,9 @@ export function applyControl(
     throw new Invalid('unknown_type', 'unknown control entry type');
   }
 
-  // protocol.md, Inviting someone: these cancel every open invite. Whoever left or stopped being an earner, or holds a
-  // lost device or the replaced keys, may have its link.
+  // protocol.md, "Inviting someone": these entries cancel all the open invites.
+  // Each person who left or stopped being an earner, or holds a lost device or
+  // the replaced keys, can have the link of an invite.
   if (
     offEarner ||
     kind === 'remove' ||
@@ -533,7 +718,7 @@ export function applyControl(
   return next;
 }
 
-// --- data changes -----------------------------------------------------------------------------------------
+// --- data changes ------------------------------------------------------------
 
 export type Change = {
   envelope: wire.Fields;
@@ -543,7 +728,27 @@ export type Change = {
   deviceSeq: number | null;
 };
 
-// Rules 1-3 of protocol.md "Validity" for a change at position `seq`. Rule 4 (content) is checked after decrypting.
+/**
+ * Do a check of rules 1 to 3 of protocol.md, "Validity", for a change at
+ * position `seq`.
+ *
+ * The code checks rule 4 (content) after it decrypts the change.
+ *
+ * @param state - The state of the workspace.
+ * @param envelopeBytes - The envelope, as canonical CBOR.
+ * @param nonce - The nonce.
+ * @param ciphertext - The ciphertext.
+ * @param signature - The signature.
+ * @param seq - The position of the change in the log.
+ * @param lastDeviceSeq - A function that gives the last device seq of a device.
+ * @param queued - True for a queued change, which has no device seq.
+ * @param knownRules - The highest version of the content rules that the caller
+ * knows.
+ * @returns The change, with the decoded envelope.
+ * @throws Invalid if the change does not obey rules 1 to 3.
+ * @throws NewerRules if the change follows content rules newer than
+ * `knownRules`.
+ */
 export function checkChange(
   state: State,
   envelopeBytes: Bytes,
@@ -578,7 +783,8 @@ export function checkChange(
   if (nonce.length !== 24 || ciphertext.length < 16)
     throw new Invalid('malformed', 'bad nonce or ciphertext');
 
-  // Rule 1: a current certificate from this author, and a good signature.
+  // Rule 1: the device has a current certificate from this author, and the
+  // signature is correct.
   const cert = state.devices.get(deviceId);
   if (!cert || cert.revoked || cert.userId !== author)
     throw new Invalid(
@@ -594,13 +800,16 @@ export function checkChange(
   ) {
     throw new Invalid('bad_signature', 'bad signature');
   }
-  // Before rule 2: newer rules may give a role more scopes. After rule 1, so only a member's change can stop a device.
+  // Do this check before rule 2, because newer rules can give a role more
+  // scopes. Do it after rule 1, so that only the change of a member can stop a
+  // device.
   if (rulesVersion > knownRules)
     throw new NewerRules(
       "a change follows content rules this app doesn't know yet"
     );
 
-  // Rule 2: a member with the scope. A display name (profile) is written only by its own member, whatever the role.
+  // Rule 2: the author is a member with the scope. Only the member of a display
+  // name (profile) can write it. The role does not change this.
   if (!mayWrite(state, author, entityType, entityId, action)) {
     throw new Invalid(
       'not_allowed',
@@ -610,7 +819,8 @@ export function checkChange(
     );
   }
 
-  // Rule 3: the epoch was current when the author last synced, or is current now.
+  // Rule 3: the epoch was current when the author last synced, or it is current
+  // now.
   const epoch = int(env, 'epoch');
   const seenSeq = int(env, 'seen_seq');
   if (seenSeq >= seq)
@@ -618,7 +828,8 @@ export function checkChange(
   if (epoch !== state.epoch && epoch !== epochAt(state, seenSeq))
     throw new Invalid('stale_epoch', 'stale key epoch');
 
-  // Per-device counter: no gaps, so a dropped change is noticed. Queued changes have none.
+  // Each device has a counter with no gaps, so that a check finds a lost
+  // change. Queued changes do not have a counter.
   let deviceSeq: number | null = null;
   if (queued) {
     if (Object.hasOwn(env, 'device_seq'))
@@ -632,7 +843,7 @@ export function checkChange(
   return {envelope: env, changeId, deviceId, author, deviceSeq};
 }
 
-// --- judging a whole log, as in the shared vectors --------------------------------------------------------
+// --- the verdict on a full log, as in the shared vectors ---------------------
 
 export type VectorEntry = {
   kind: 'control' | 'change';
@@ -644,7 +855,16 @@ export type VectorEntry = {
   queued?: boolean;
 };
 
-// Invalid entries are ignored and the rest carry on. Returns "accept" or the rejection code per entry.
+/**
+ * Find the verdict on each entry of a log, as in the shared test vectors.
+ *
+ * The function ignores the entries that are not valid, and continues with the
+ * other entries.
+ *
+ * @param entries - The entries of the log, in sequence.
+ * @returns For each entry, "accept" or the rejection code.
+ * @throws An error that is not Invalid, if a check throws one.
+ */
 export function evaluate(entries: VectorEntry[]): string[] {
   let state = emptyState();
   const lastDeviceSeq = new Map<string, number>();
