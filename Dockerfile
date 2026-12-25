@@ -1,7 +1,7 @@
 # Each base image has a fixed digest. Thus, the same commit builds the same image (README, "Checking a release's image").
 # Dependabot makes pull requests for updates each week.
 # uv installs the packages of the server from server/uv.lock. Only the build stages have uv.
-FROM dhi.io/uv:0.14.0@sha256:cb991a2061989fadcaf201f2e393115ec17e900e0db21b592df9399913af31c5 AS uv
+FROM dhi.io/uv:0.14.0@sha256:ac8ec0160e8234da6125484ed231ba082dc1c8f7d53fe275fa27a3df7edc225f AS uv
 
 # Build stage: the hardened Python image of Docker, with uv. This stage installs the packages and runs the tests.
 FROM dhi.io/python:3.15-dev@sha256:83d89f3d6cb217f2d5183c8a759cc7d28248a7433379ff9be9b4891394cc53bf AS build
@@ -23,7 +23,7 @@ FROM build AS dev
 RUN uv sync --locked
 
 # The app (client/): the hardened Node image of Docker builds it. Only the built files go into the runtime image.
-FROM dhi.io/node:26-dev@sha256:d2a3be4cf8aa62da53bc42c00af0102ae67a0d64df74f28e121c882268f15d06 AS client
+FROM dhi.io/node:26-dev@sha256:35170de8ad8e3c0871c51b3375c08f4b9bdeae18c7c146ab79bbdd983ccb8d8d AS client
 WORKDIR /client
 COPY client/package.json client/package-lock.json ./
 RUN npm ci --ignore-scripts --no-audit --no-fund
