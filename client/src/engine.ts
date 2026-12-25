@@ -267,7 +267,7 @@ export class Refused extends Error {
 
 // Argon2id with 64 MiB and 3 passes (protocol.md).
 const KDF = {opslimit: 3, memlimit: 64 * 1024 * 1024};
-// More than this can make the device stop.
+// More than this would make the device stop responding.
 const KDF_MAX = {opslimit: 10, memlimit: 1024 * 1024 * 1024};
 /**
  * Find if an invite is open.
@@ -408,8 +408,6 @@ function readDevice(v: unknown, what = 'device'): Device {
   };
 }
 
-// An entry for the page: its fields (ids as hex), the person who made it,
-// the time, and the names that its ids refer to.
 /**
  * Make a budget head in the form that the stickers read.
  *
@@ -530,6 +528,8 @@ interface LogRow {
 }
 type RuleSummary = ReturnType<Engine['ruleSummary']>;
 
+// An entry for the page: its fields (ids as hex), the person who made it,
+// the time, and the names that its ids refer to.
 export type EntryOut = ReturnType<Engine['entryJson']>;
 type Budget = Awaited<ReturnType<Engine['workBudget']>>;
 
@@ -1559,6 +1559,8 @@ export class Engine {
    * @throws Error if the server asks for password settings that ironbank does
    *   not permit.
    * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if the answer of the server has a field of the wrong
+   *   type.
    */
   private async stretchFor(
     username: string,
@@ -1568,7 +1570,7 @@ export class Engine {
     const salt = wire.b64d(readers.str(s.salt, 'salt'));
     // T2b: If a server lowers these, it gets a password that is easy to guess.
     // Thus, never go below the minimum of protocol.md.
-    // If a server raises them too much, the device stops.
+    // If a server raised them too much, the device would stop responding.
     /**
      * Find if a setting of the server is in the permitted range.
      *
@@ -2550,9 +2552,10 @@ export class Engine {
   /**
    * List the workspaces on this device, for the page.
    *
-   * @returns For each workspace: its id, kind, status, name, main currency,
-   *   role and scopes. Also the count of changes that wait, the sync failure,
-   *   the count of server problems, the download and the snapshot notice.
+   * @returns For each workspace: its id, kind, status, reason, name, main
+   *   currency, role and scopes. Also the count of changes that wait, the
+   *   sync failure, the count of server problems, the download and the
+   *   snapshot notice.
    */
   async listWorkspaces() {
     const out = [];
@@ -2800,8 +2803,15 @@ export class Engine {
   /**
    * Find the sealed alerts for the changes that you send (answers 5b, 10, 15).
    *
-   * An alert goes to the owner of an account that a spend or refund names.
-   * It is sealed to their notification key, and signed with your identity key.
+   * These members get an alert:
+   * - the owner of an account that a spend, a refund or a transfer names (for
+   *   a transfer, the owners of the two accounts).
+   * - the other earners, when the month's day changes or a month starts early
+   *   (1a), and when a draft model goes live (2a).
+   * - the two persons of a debt or a settle entry (9a).
+   *
+   * Each alert is sealed to the notification key of its recipient, and signed
+   * with your identity key.
    * Thus, the server learns only that one member alerted another.
    *
    * @param ws - The workspace.
@@ -2935,8 +2945,9 @@ export class Engine {
    * @param action - The action.
    * @param x - The fields of the item.
    * @param by - The name of the member who did the change.
-   * @returns The words, or null if the copy does not have the item yet, or if
-   *   the item does not name you.
+   * @returns The words, or null if the item does not name you. Also null for
+   *   a type that has no notification text, and for a workspace action that
+   *   is not `day`, `early` or `undo`.
    * @throws Malformed if a field has the wrong type.
    */
   private alertText(
@@ -3077,8 +3088,10 @@ export class Engine {
    * @param at - The time to send them.
    * @param change - The occurrence in the queue that they tell about.
    *   The server removes them with it (review A.24).
-   * @returns True if the alerts went or if there are none to send.
-   *   False if they did not go.
+   * @returns True if the alerts went, if there are none to send, or if no
+   *   recipient has a device that can get them (then nothing goes). False if
+   *   they did not go: the caller then removes them and puts them in the queue
+   *   again (review A.25).
    * @throws Error if the account is locked.
    */
   private async sendAlerts(
@@ -3520,8 +3533,8 @@ export class Engine {
   /**
    * Sync all the workspaces when the app opens or wakes.
    *
-   * The worker and the page share this one pass.
-   * A call to `syncAll` puts a second pass in the queue after the first.
+   * The worker and the page share this one pass. If the caller used
+   * `syncAll`, it would put a second pass in the queue after the first.
    *
    * @throws The error of the refresh, or the error of the first sync that
    *   failed.
@@ -3669,7 +3682,7 @@ export class Engine {
   /**
    * Run a sync, and record a failure for the screens.
    *
-   * A failed sync is recorded one time, here.
+   * The engine records a failed sync here, and only here.
    * The next sync that works removes the record.
    * If the device is offline, signed out or revoked, that is not a failure of
    * this workspace.
@@ -4063,8 +4076,9 @@ export class Engine {
       pulled = false;
       await this.sendAlerts(ws, alerts);
       if (items.length < SEND_MAX) return;
-      // A pull that stopped does not read the batch. Then the device_seq of
-      // the next batch is incorrect, and the server refuses that batch.
+      // A pull that stopped does not read the batch. If the engine sent the
+      // next batch, its device_seq would be incorrect, and the server would
+      // refuse it. Thus the engine stops here.
       if (
         this.status !== 'ready' ||
         this.workspaceStatus(ws.hex) !== 'ok' ||
@@ -5517,7 +5531,8 @@ export class Engine {
       ws.entity('account', account)!.fields.opening
     );
     if (opening(seq) !== nowOpening) {
-      // A user set it after seq, because it differs from the value at seq.
+      // The value differs from the value at seq. Thus the last change to it
+      // is after seq.
       const c = ws.fieldChange('account', account, 'opening');
       out.push({
         change: 'opening',
@@ -5828,7 +5843,8 @@ export class Engine {
    * @param stopped - False to let the household use the account, or true to
    *   stop.
    * @throws ApiError ("offline") if the device is offline.
-   * @throws Error if there is no such account.
+   * @throws Error if there is no personal workspace or no such account, or
+   *   if the account is closed and `stopped` is false.
    * @throws Refused if the role of the user does not let the user make the
    *   change, or if the change is not correct.
    */
@@ -6313,7 +6329,7 @@ export class Engine {
     const mine = all.shares.flatMap(m => {
       const s = m.byMember.get(this.userHex);
       // Also give the share in your main currency, at the rate of Home, if
-      // Home has your main currency (8b, 19b).
+      // the main currency of Home is your main currency (8b, 19b).
       const main =
         m.currency !== myMain && all.main === myMain
           ? {amount_main: s?.main ?? 0}
@@ -8193,10 +8209,10 @@ export class Engine {
     const ws = await this.ws(hex);
     const id = f.newId();
     const rows = importPlan.entries.length + importPlan.joins.length;
-    // Check each transfer before the save starts. If the rules refuse a
-    // transfer later, its joined entry stays deleted, and no entry replaces
-    // it (review A.3). The check does not include the import, because the
-    // import is not written yet. The other checks are the same.
+    // Check each transfer before the save starts. If the rules refused a
+    // transfer later, its joined entry could stay deleted, with no entry in
+    // its place (review A.3). The check does not include the import, because
+    // the import is not written yet. The other checks are the same.
     for (const t of [
       ...importPlan.entries.filter(e => e.type === 'transfer'),
       ...importPlan.joins,
@@ -8321,7 +8337,7 @@ export class Engine {
    * @returns True when the queue is empty and the device sent the outbox.
    *   False if the device is offline, or if the transfers of a batch do not go.
    * @throws The error of a change, if it is not a refusal.
-   * @throws The error of the sync, if the device is not offline.
+   * @throws The error of the sync, if it is not an `offline` ApiError.
    */
   async drain(hex: string): Promise<boolean> {
     const ws = await this.ws(hex);
@@ -8639,7 +8655,7 @@ export class Engine {
    * @param hex - The ID of the workspace, as hex.
    * @param ids - The IDs of the spends, as hex.
    * @param head - The ID of the budget head, as hex.
-   * @throws The error of the sync, if the device is not offline.
+   * @throws The error of the sync, if it is not an `offline` ApiError.
    */
   async giveHead(hex: string, ids: string[], head: string): Promise<void> {
     for (const id of ids)
@@ -9284,7 +9300,12 @@ export class Engine {
    * @param c - The answer: {month, choice, target?, by?}.
    * @param today - The date of today.
    * @returns The ID of the draft, as hex.
-   * @throws Error if a member already answered for that month.
+   * @throws Error if the budget head is not there, or if its month does not
+   *   wait for an answer. Also if a draft has an answer for a later month.
+   *   Each means that a member answered first, on this device or a different
+   *   one.
+   * @throws Error from `draftFor` or `planHead`, for example if the draft
+   *   cannot change now.
    */
   async answerTarget(
     hex: string,
@@ -10871,8 +10892,8 @@ export class Engine {
       })
       .filter(h => h !== null);
     const shown = new Set(heads.map(h => h.id));
-    // Do not show the months before a budget head had a month. The range
-    // starts at the first month that has data.
+    // Do not show the months before the first month that any budget head
+    // had. The range starts at the first month that has data.
     const lead = Math.max(
       0,
       months.findIndex((month, i) => heads.some(h => h.cells[i]))
@@ -11171,7 +11192,7 @@ export class Engine {
    * @returns `changed`, the number of entries that changed. Also `left`, the
    *   number of entries that keep the tag.
    * @throws ApiError if the device is offline.
-   * @throws The error of the sync, if the device is not offline.
+   * @throws The error of the sync, if it is not an `offline` ApiError.
    */
   async retag(
     hex: string,
@@ -11220,7 +11241,9 @@ export class Engine {
    * @param type - The type of the entry.
    * @param fields - The fields that change.
    * @param was - The fields before the change, or null for a new entry.
-   * @returns The fields, with `amount_main` if it applies.
+   * @returns The fields, with `amount_main` if it applies. If the account is
+   *   in the main currency and the entry had `amount_main`, the result sets
+   *   it to 0.
    */
   private withMain(
     ws: Workspace,
@@ -13779,8 +13802,9 @@ export class Engine {
     const ratio = wire.fieldsList(w.ratio ?? []);
     const end = nextStart(monthStart(today, monthDays(w)), monthDays(w));
     const now = ratio.findLast(r => readers.str(r.from) < end) ?? ratio[0];
-    // If there is no ratio, the first member has all of it, not you. This is
-    // how `partsFor()` writes the shares (review C.2.11).
+    // If there is no ratio, the first member has all of it. The first member
+    // is not always you. This is how `partsFor()` writes the shares (review
+    // C.2.11).
     if (!own)
       out.part = now
         ? (readers.opt(readers.num)(
@@ -15249,9 +15273,9 @@ export class Engine {
   /**
    * Get the open invites of a workspace, for Members.
    *
-   * Earners see all the open invites. If you stop as an earner, this cancels
-   * all of them. The app shows an expired invite only while a person who
-   * asked in time waits.
+   * Earners see all the open invites. If you stop being an earner, all your
+   * open invites are canceled (by the rules, not by this function). The app
+   * shows an expired invite only while a person who asked in time waits.
    *
    * @param hex - The workspace ID, as hex.
    * @returns The invites, each with its role, who made it, and when.
@@ -15488,7 +15512,8 @@ export class Engine {
             wire.fromHex(hex),
           ])
         )
-          void this.syncAll().catch(() => {}); // A new workspace.
+          // This device does not have this workspace yet.
+          void this.syncAll().catch(() => {});
         else if (!ws || last > ws.appliedSeq)
           void this.syncIfBehind(hex, last).catch(() => {});
       })

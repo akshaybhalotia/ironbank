@@ -507,8 +507,9 @@ export const segmentAt = (l: Loan, k: number): Segment =>
  * Calculate the EMI due on a day, as the device records it (3a, 13a).
  *
  * The interest is on what is really left, with the terms for that EMI. The
- * amount is the EMI of the plan. For the last EMI, or when it is less, the
- * amount is what is left plus its interest.
+ * amount is the EMI of the plan. Some EMIs are different: the last EMI, and
+ * an EMI when what is left plus its interest is less than the EMI of the
+ * plan. For these, the amount is what is left plus its interest.
  *
  * @param l - The loan.
  * @param due - The day.

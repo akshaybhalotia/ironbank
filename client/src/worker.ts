@@ -185,8 +185,9 @@ const CALLS = new Set([
   'dismissSnapshotNotice',
 ]);
 
-// The calls that are safe to run two times. Some calls go to a leader that
-// closes before it answers. Any other call of that type possibly ran already.
+// The calls that are safe to run two times. If a call that is not in this set
+// goes to a leader that closes before it answers, the call possibly ran
+// already.
 const SAFE_AGAIN = new Set([
   'status',
   'whoami',

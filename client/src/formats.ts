@@ -108,7 +108,9 @@ export const ALERT_MAX_AGE = 2 * 86_400_000;
  * @param now - The time now, in milliseconds.
  * @returns What the alert says. It is null if the alert is not for you, or if
  *   its sender is not a member there. It is also null if the signature is not
- *   correct, or if the alert is more than two days old.
+ *   correct, or if the alert is more than two days old or more than one hour
+ *   in the future. It is also null if its version is not 1, or if it cannot
+ *   be read.
  */
 export function openAlert(
   sealed: Bytes,
@@ -318,6 +320,7 @@ export function sealBundle(
  * @returns The key bundle.
  * @throws FormatError if the box does not open, if the version is not known, or
  *   if a key does not have the correct size.
+ * @throws WireError if the opened box is not a CBOR map.
  */
 export function openBundle(umk: Bytes, userId: Bytes, box: Bytes): KeyBundle {
   const f = wire.decode(aeadOpen(umk, box, bundleAd(userId)));
@@ -568,6 +571,7 @@ export const inviteLink = (origin: string, l: InviteLink) =>
  * @returns The IDs, the secret and the hash of the invite.
  * @throws FormatError if the text is not an invite link, or if the link is
  *   damaged.
+ * @throws WireError if a part of the link is not base64url.
  */
 export function parseInviteLink(link: string): InviteLink {
   const m =
@@ -605,6 +609,7 @@ export const pairingLink = (origin: string, p: PairingLink) =>
  * @returns The secret and the public exchange key.
  * @throws FormatError if the text is not a pairing link, or if the link is
  *   damaged.
+ * @throws WireError if a part of the link is not base64url.
  */
 export function parsePairingLink(link: string): PairingLink {
   const m = /\/pair#([\w-]+)\.([\w-]+)$/.exec(link.trim());

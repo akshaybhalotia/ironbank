@@ -248,6 +248,7 @@ export function checkMaker(
  * @param wsId - The ID of the workspace.
  * @param signPk - The public signing key of the device that made it.
  * @throws NotUsed if the hash or the signature does not agree.
+ * @throws WireError if the hash or the signature is not base64url.
  */
 export function checkSigned(
   sealed: Bytes,

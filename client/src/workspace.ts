@@ -565,10 +565,14 @@ export class Workspace {
   /**
    * Find if an accepted change causes a notification for this user.
    *
-   * This occurs if a different member changed or deleted an entry that this
-   * user added (build.md, Step 2: "your entry"). It also occurs if a different
-   * member added, changed or deleted a spend or refund on an account of this
-   * user. This is version 9, answers 10b and 15c.
+   * These changes by a different member cause a notification:
+   * - a change or a delete of an entry that this user added (build.md, Step 2:
+   *   "your entry"). This is version 9, answers 10b and 15c.
+   * - an add, a change or a delete of a spend, a refund or a transfer on an
+   *   account of this user (answer 23b).
+   * - a change of `days` or `early` on the workspace record, or a new model by
+   *   an earner, if this user can make models (kind `model`).
+   * - a debt or a settle entry that names this user (kind `debt`).
    *
    * @param seq - The position of the change in the log.
    * @param env - The envelope of the change.

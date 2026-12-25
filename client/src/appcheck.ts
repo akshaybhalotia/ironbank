@@ -1,6 +1,6 @@
 // The check that tells if a version of the app is a published ironbank release.
 // The service worker of a version names the hash of each file that the app
-// loads. It refuses all other files. Thus the hash of the service worker is
+// loads. It refuses all other files. Thus the hash of the service worker
 // identifies the full version. The check finds this hash in the list that
 // each release adds to (README, "Checking the app's updates"). The version that
 // runs now, which you already trust, does the check.

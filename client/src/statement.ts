@@ -564,8 +564,9 @@ const amountKey = (account: string, amount: number) => `${account}|${amount}`;
  *
  * A likely duplicate has the same account and the same amount as a different
  * item. That item is an entry that is already recorded, or an earlier row of
- * the file. The two are 3 days or less apart. Use the check for the rows of a file in order. The check compares
- * each row with the records and with the rows before it. It finds them by
+ * the file. The two are 3 days or less apart. Use the check for the rows of
+ * a file in order. The check compares each row with the records and with the
+ * rows before it. It finds them by
  * account and amount, and does not compare with each one (review C.4.9). The
  * matches come in the same order as a scan finds them.
  *

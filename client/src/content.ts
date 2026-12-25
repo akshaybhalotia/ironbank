@@ -680,8 +680,8 @@ export const STOPS = ['merge', 'split', 'close'];
 /**
  * Check how a head stops.
  *
- * The value is empty, or "close", or "merge" or "split" into heads with parts
- * that add up to SHARES.
+ * The value is empty, or "close", or a "merge" into one head, or a "split"
+ * into 1 to 20 heads. The parts of the heads add up to SHARES.
  *
  * @param v - The value.
  * @param rules - The rules version of the change.
@@ -776,8 +776,8 @@ function placeProblem(items: Fields[], ctx: Context): string | null {
 /**
  * Check the heads that a stop names.
  *
- * Each head must be live, not a Home head, not the head itself, and in its
- * currency.
+ * Each head must be live, not a Home head, not the head that stops, and in
+ * the currency of the head that stops.
  *
  * @param stop - The stop, or undefined.
  * @param head - The ID of the head that stops.
@@ -970,7 +970,8 @@ const VAR_SPEC: Record<string, FieldRule> = {
   name: v => typeof v === 'string' && /^[a-z_][a-z0-9_]{0,39}$/.test(v),
   type: oneOf(VAR_TYPES),
   /**
-   * Check the default value of a variable: text with at most 200 characters.
+   * Check the default value of a variable: text with at most 200 UTF-16 code
+   * units.
    *
    * @param v - The value.
    * @returns True if the value obeys the rule.
@@ -1320,7 +1321,7 @@ export function headEffects(type: string, e: Fields): Array<[Bytes, number]> {
  * @param a - The fields of the account.
  * @param head - The fields of the head.
  * @returns True if the account is in the currency of the head, is not owed, and
- * is not a loan.
+ * is not a loan. False if the account or the head is undefined.
  */
 export const canHold = (
   a: Fields | undefined,
@@ -1683,7 +1684,8 @@ const between =
     /**
      * Tell if a user is one of the persons of the entry, or recorded it.
      *
-     * A user who recorded the entry counts only for a change or a restore.
+     * A user who recorded the entry counts only for a change, a delete or a
+     * restore.
      *
      * @param u - The user ID, or null.
      * @returns True if the user is one of these persons.
@@ -1693,7 +1695,8 @@ const between =
       [x.paid_by, x[other], ...(was || restoring ? [x.recorded_by] : [])].some(
         y => sameId(readers.bytes(y), u)
       );
-    // a new or restored debt: each member who can add one
+    // Not limited for a new or restored debt: each member who can add a debt
+    // can do it.
     const limited = other === 'paid_to' || was !== null;
     if (limited && by && !party(by) && !ctx.isEarner(by)) return 'not_allowed';
     if (!now) return null;
@@ -2034,8 +2037,8 @@ function asEntry(
  * date (version 17).
  *
  * The entry has the ID made from the rule and the date (3a). A rule that asks
- * first accepts what the person confirmed, after its occurrence waits (or on
- * its first date).
+ * first accepts what the person confirmed, when its occurrence is waiting (or
+ * on its first date).
  *
  * @param type - The type of the entry.
  * @param now - The entry as the change leaves it.
@@ -2781,8 +2784,8 @@ const ENTITIES: Record<string, EntityRule> = {
   // the model that it started from. It also has the expected income and the
   // ratio of Home if it changes them. Each head that it changes is a separate
   // `draft_head`. When a member makes it live, it is a model: the full budget
-  // from its month (2b), which does not change. Only earners have them (the
-  // control rules).
+  // from its month (2b), which does not change. Only earners can write them
+  // (the control rules).
   draft: {
     since: 20,
     fields: {
@@ -2865,7 +2868,7 @@ const ENTITIES: Record<string, EntityRule> = {
   },
   // Version 22 (step 5, part 3): a what-if scenario, kept with the drafts for
   // earners (15a). It has a name, an income in the main currency, and where the
-  // income goes. Members can change or delete it freely. It is not in the Log.
+  // income goes. Earners can change or delete it freely. It is not in the Log.
   scenario: {
     since: 22,
     fields: {
