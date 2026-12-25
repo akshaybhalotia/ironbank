@@ -25,7 +25,7 @@ export const unb64 = (s: string): Uint8Array<ArrayBuffer> =>
  * @param b - The bytes.
  * @returns The base64url text.
  */
-export const b64url = (b: Uint8Array) =>
+export const b64url = (b: Uint8Array): string =>
   b64(b).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
 
 /**

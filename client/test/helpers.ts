@@ -156,11 +156,14 @@ let n = 0;
  * @param role - A word that tells the function of the user in the test.
  * @returns The username: the word, the process ID, the time and a counter.
  */
-export const username = (role: string) =>
+export const username = (role: string): string =>
   `${role}-${process.pid}-${Date.now() % 100000}-${++n}`;
 export const PASSWORD = 'a long enough test passphrase';
 
 export const opts = {skip: !SERVER && 'needs a server: run bin/e2e'};
+
+/** A new user: the device, the username and the recovery code. */
+export type SignedUp = {device: Device; username: string; code: string};
 
 /**
  * Sign up a new user on a new device.
@@ -168,9 +171,7 @@ export const opts = {skip: !SERVER && 'needs a server: run bin/e2e'};
  * @param role - The word at the start of the username.
  * @returns The device, the username and the recovery code.
  */
-export async function signedUp(
-  role: string
-): Promise<{device: Device; username: string; code: string}> {
+export async function signedUp(role: string): Promise<SignedUp> {
   const device = await Device.create();
   const name = username(role);
   const code = device.engine.newRecoveryCode();
@@ -189,7 +190,9 @@ export async function signedUp(
  * @param name - The name of the household.
  * @returns The earner (as `signedUp` gives it) and the ID of the household.
  */
-export async function household(name = 'Home') {
+export async function household(
+  name = 'Home'
+): Promise<{earner: SignedUp; ws: string}> {
   const earner = await signedUp('earner');
   const ws = await earner.device.engine.createHousehold(name);
   return {earner, ws};
@@ -206,7 +209,11 @@ export async function household(name = 'Home') {
  * @throws AssertionError if the invite is not correct, or if the new user does
  *   not get in.
  */
-export async function join(earner: Device, ws: string, role: string) {
+export async function join(
+  earner: Device,
+  ws: string,
+  role: string
+): Promise<SignedUp> {
   const joiner = await signedUp('joiner');
   const link = await earner.engine.invite(ws, role);
   const checked = await joiner.device.engine.checkInvite(link);

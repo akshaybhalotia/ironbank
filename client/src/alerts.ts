@@ -150,7 +150,7 @@ const ordinal = (n: number) =>
  * @returns "the last working day", or the day as an ordinal number, for example
  *   "the 25th".
  */
-export const settingWords = (x: {day?: number; rule?: string}) =>
+export const settingWords = (x: {day?: number; rule?: string}): string =>
   x.rule === 'last_working'
     ? 'the last working day'
     : `the ${ordinal(x.day ?? 1)}`;

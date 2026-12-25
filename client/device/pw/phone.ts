@@ -367,7 +367,7 @@ export class PhoneLocator {
   locator(
     sel: string | PhoneLocator,
     o: {hasText?: string | RegExp; has?: PhoneLocator} = {}
-  ) {
+  ): PhoneLocator {
     const l =
       typeof sel === 'string'
         ? this.with({k: 'css', css: sel})
@@ -390,7 +390,7 @@ export class PhoneLocator {
       checked?: boolean;
       includeHidden?: boolean;
     } = {}
-  ) {
+  ): PhoneLocator {
     return this.with({
       k: 'role',
       role,
@@ -408,7 +408,7 @@ export class PhoneLocator {
    * @param o - The options: exact.
    * @returns The new locator.
    */
-  getByLabel(t: string | RegExp, o: {exact?: boolean} = {}) {
+  getByLabel(t: string | RegExp, o: {exact?: boolean} = {}): PhoneLocator {
     return this.with({k: 'label', text: text(t), exact: !!o.exact});
   }
   /**
@@ -418,7 +418,7 @@ export class PhoneLocator {
    * @param o - The options: exact.
    * @returns The new locator.
    */
-  getByText(t: string | RegExp, o: {exact?: boolean} = {}) {
+  getByText(t: string | RegExp, o: {exact?: boolean} = {}): PhoneLocator {
     return this.with({k: 'text', text: text(t), exact: !!o.exact});
   }
   /**
@@ -428,7 +428,10 @@ export class PhoneLocator {
    * @param o - The options: exact.
    * @returns The new locator.
    */
-  getByPlaceholder(t: string | RegExp, o: {exact?: boolean} = {}) {
+  getByPlaceholder(
+    t: string | RegExp,
+    o: {exact?: boolean} = {}
+  ): PhoneLocator {
     return this.with({k: 'placeholder', text: text(t), exact: !!o.exact});
   }
   /**
@@ -436,7 +439,7 @@ export class PhoneLocator {
    *
    * @returns The new locator.
    */
-  first() {
+  first(): PhoneLocator {
     return this.with({k: 'nth', i: 0});
   }
   /**
@@ -444,7 +447,7 @@ export class PhoneLocator {
    *
    * @returns The new locator.
    */
-  last() {
+  last(): PhoneLocator {
     return this.with({k: 'nth', i: -1});
   }
   /**
@@ -454,7 +457,7 @@ export class PhoneLocator {
    *   the end.
    * @returns The new locator.
    */
-  nth(i: number) {
+  nth(i: number): PhoneLocator {
     return this.with({k: 'nth', i});
   }
   /**
@@ -469,7 +472,7 @@ export class PhoneLocator {
     has?: PhoneLocator;
     hasNot?: PhoneLocator;
     visible?: boolean;
-  }) {
+  }): PhoneLocator {
     return this.with({
       k: 'filter',
       hasText: o.hasText === undefined ? undefined : text(o.hasText),
@@ -484,7 +487,7 @@ export class PhoneLocator {
    *
    * @returns The steps of the locator, as JSON.
    */
-  toString() {
+  toString(): string {
     return `phone locator ${JSON.stringify(this.chain)}`;
   }
 
@@ -529,7 +532,7 @@ export class PhoneLocator {
    * @param o - The options: timeout.
    * @returns True when the click is done.
    */
-  click(o: {timeout?: number} = {}) {
+  click(o: {timeout?: number} = {}): Promise<unknown> {
     return this.act('click', null, o.timeout);
   }
   /**
@@ -538,7 +541,7 @@ export class PhoneLocator {
    * @param o - The options: timeout.
    * @returns True when the tap is done.
    */
-  tap(o: {timeout?: number} = {}) {
+  tap(o: {timeout?: number} = {}): Promise<unknown> {
     return this.act('click', null, o.timeout);
   }
   /**
@@ -547,7 +550,7 @@ export class PhoneLocator {
    * @param o - The options: timeout.
    * @returns True when the element is checked.
    */
-  check(o: {timeout?: number} = {}) {
+  check(o: {timeout?: number} = {}): Promise<unknown> {
     return this.act('check', null, o.timeout);
   }
   /**
@@ -556,7 +559,7 @@ export class PhoneLocator {
    * @param o - The options: timeout.
    * @returns True when the element is not checked.
    */
-  uncheck(o: {timeout?: number} = {}) {
+  uncheck(o: {timeout?: number} = {}): Promise<unknown> {
     return this.act('uncheck', null, o.timeout);
   }
   /**
@@ -565,7 +568,7 @@ export class PhoneLocator {
    * @param v - True to check the element, false to uncheck it.
    * @returns True when the element has the state.
    */
-  setChecked(v: boolean) {
+  setChecked(v: boolean): Promise<unknown> {
     return v ? this.check() : this.uncheck();
   }
   /**
@@ -575,7 +578,7 @@ export class PhoneLocator {
    * @param o - The options: timeout.
    * @returns True when the field has the value.
    */
-  fill(v: string, o: {timeout?: number} = {}) {
+  fill(v: string, o: {timeout?: number} = {}): Promise<unknown> {
     return this.act('fill', v, o.timeout);
   }
   /**
@@ -583,7 +586,7 @@ export class PhoneLocator {
    *
    * @returns True when the field is empty.
    */
-  clear() {
+  clear(): Promise<unknown> {
     return this.act('fill', '');
   }
   /**
@@ -592,7 +595,7 @@ export class PhoneLocator {
    * @param k - The key, for example "Enter" or "Meta+a".
    * @returns True when the key is pressed.
    */
-  press(k: string) {
+  press(k: string): Promise<unknown> {
     return this.act('press', k);
   }
   /**
@@ -600,7 +603,7 @@ export class PhoneLocator {
    *
    * @param t - The text.
    */
-  async type(t: string) {
+  async type(t: string): Promise<void> {
     await this.act('focus');
     await this.page.tab.value(`window.pwShim.type(${JSON.stringify(t)})`);
   }
@@ -610,7 +613,7 @@ export class PhoneLocator {
    * @param t - The text.
    * @returns A promise that resolves when the text is typed.
    */
-  pressSequentially(t: string) {
+  pressSequentially(t: string): Promise<void> {
     return this.type(t);
   }
   /**
@@ -618,7 +621,7 @@ export class PhoneLocator {
    *
    * @returns True when the element has the focus.
    */
-  focus() {
+  focus(): Promise<unknown> {
     return this.act('focus');
   }
   /**
@@ -628,7 +631,7 @@ export class PhoneLocator {
    *   an index.
    * @returns The values of the selected options.
    */
-  selectOption(v: unknown) {
+  selectOption(v: unknown): Promise<unknown> {
     return this.act('select', v);
   }
   /**
@@ -636,7 +639,7 @@ export class PhoneLocator {
    *
    * @returns The value, as text.
    */
-  inputValue() {
+  inputValue(): Promise<unknown> {
     return this.act('value');
   }
   /**
@@ -644,7 +647,7 @@ export class PhoneLocator {
    *
    * @returns The text content.
    */
-  textContent() {
+  textContent(): Promise<unknown> {
     return this.act('text');
   }
   /**
@@ -653,7 +656,7 @@ export class PhoneLocator {
    * @param n - The name of the attribute.
    * @returns The value, or null if the element does not have the attribute.
    */
-  getAttribute(n: string) {
+  getAttribute(n: string): Promise<unknown> {
     return this.act('attr', n);
   }
   /**
@@ -661,7 +664,7 @@ export class PhoneLocator {
    *
    * @returns The x, y, width and height, or null if the box has no size.
    */
-  boundingBox() {
+  boundingBox(): Promise<unknown> {
     return this.act('box');
   }
   /**
@@ -671,7 +674,7 @@ export class PhoneLocator {
    * @param init - The options of the event.
    * @returns True when the event is sent.
    */
-  dispatchEvent(type: string, init: object = {}) {
+  dispatchEvent(type: string, init: object = {}): Promise<unknown> {
     return this.act('dispatch', {type, init});
   }
   /**
@@ -685,7 +688,7 @@ export class PhoneLocator {
     f:
       | {name: string; mimeType: string; buffer: Uint8Array}
       | Array<{name: string; mimeType: string; buffer: Uint8Array}>
-  ) {
+  ): Promise<unknown> {
     return this.act(
       'files',
       (Array.isArray(f) ? f : [f]).map(x => ({
@@ -727,7 +730,7 @@ export class PhoneLocator {
    *
    * @returns True if it is visible. False if there is no element.
    */
-  async isVisible() {
+  async isVisible(): Promise<boolean> {
     const r = await this.read();
     return r.length > 0 && r[0].visible;
   }
@@ -736,7 +739,7 @@ export class PhoneLocator {
    *
    * @returns True if it is not visible, or if there is no element.
    */
-  async isHidden() {
+  async isHidden(): Promise<boolean> {
     return !(await this.isVisible());
   }
   /**
@@ -744,7 +747,7 @@ export class PhoneLocator {
    *
    * @returns True if it is checked. False if there is no element.
    */
-  async isChecked() {
+  async isChecked(): Promise<boolean> {
     return (await this.read())[0]?.checked ?? false;
   }
   /**
@@ -752,7 +755,7 @@ export class PhoneLocator {
    *
    * @returns The texts.
    */
-  async allTextContents() {
+  async allTextContents(): Promise<string[]> {
     return (await this.read()).map(r => r.text);
   }
   /**
@@ -760,7 +763,7 @@ export class PhoneLocator {
    *
    * @returns The inner texts.
    */
-  async allInnerTexts() {
+  async allInnerTexts(): Promise<string[]> {
     return (await this.read()).map(r => r.inner);
   }
   /**
@@ -768,7 +771,7 @@ export class PhoneLocator {
    *
    * @returns The inner text.
    */
-  async innerText() {
+  async innerText(): Promise<unknown> {
     return this.act('inner');
   }
   /**
@@ -776,7 +779,7 @@ export class PhoneLocator {
    *
    * @returns True if it is enabled. False if there is no element.
    */
-  async isEnabled() {
+  async isEnabled(): Promise<boolean> {
     return (await this.read())[0]?.enabled ?? false;
   }
   /**
@@ -784,7 +787,7 @@ export class PhoneLocator {
    *
    * @returns The locators.
    */
-  async all() {
+  async all(): Promise<PhoneLocator[]> {
     return Array.from({length: await this.count()}, (slot, i) => this.nth(i));
   }
   /**
@@ -805,7 +808,7 @@ export class PhoneLocator {
   /**
    * Focus the element, in place of a scroll into view.
    */
-  async scrollIntoViewIfNeeded() {
+  async scrollIntoViewIfNeeded(): Promise<void> {
     await this.act('focus');
   }
   /**
@@ -820,7 +823,7 @@ export class PhoneLocator {
       state?: 'visible' | 'hidden' | 'attached' | 'detached';
       timeout?: number;
     } = {}
-  ) {
+  ): Promise<void> {
     const state = o.state ?? 'visible';
     const end = Date.now() + (o.timeout ?? 30_000);
     for (;;) {
@@ -886,14 +889,21 @@ class Download {
   }
 }
 
+/** The status, the headers and `ok` of a response, as `PhonePage.goto` gives them. */
+type PhoneResponse = {
+  status: () => number;
+  headers: () => Record<string, string>;
+  ok: () => boolean;
+};
+
 /**
  * The page of a Safari tab on the phone, as Playwright's Page.
  */
 export class PhonePage {
   readonly keyboard = {
-    press: (k: string) =>
+    press: (k: string): Promise<unknown> =>
       this.tab.value(`window.pwShim.press(${JSON.stringify(k)})`),
-    type: (t: string) =>
+    type: (t: string): Promise<unknown> =>
       this.tab.value(`window.pwShim.type(${JSON.stringify(t)})`),
   };
   private events = new Map<string, Array<(x: unknown) => void>>();
@@ -954,7 +964,7 @@ export class PhonePage {
    * @param f - The handler.
    * @returns This page.
    */
-  on(event: string, f: (x: unknown) => void) {
+  on(event: string, f: (x: unknown) => void): this {
     if (!this.events.has(event)) {
       this.events.set(event, []);
       if (event === 'response') {
@@ -972,7 +982,7 @@ export class PhonePage {
    *
    * @returns The context.
    */
-  context() {
+  context(): PhoneContext {
     return this.ctx;
   }
   /**
@@ -981,13 +991,13 @@ export class PhonePage {
    * @param f - The script, as text or as a function.
    * @returns A promise that resolves when the context has the script.
    */
-  addInitScript(f: string | (() => void)) {
+  addInitScript(f: string | (() => void)): Promise<void> {
     return this.ctx.addInitScript(f);
   }
   // This clock has only setFixedTime. From the next load, the Date of the page
   // stays at that time, as with Playwright.
   clock = {
-    setFixedTime: (t: Date | number | string) =>
+    setFixedTime: (t: Date | number | string): Promise<void> =>
       this.ctx
         .addInitScript(`(() => { const T = ${new Date(t).getTime()}, D = Date;
       globalThis.Date = class extends D { constructor(...a) { a.length ? super(...a) : super(T); } static now() { return T; } }; })()`),
@@ -999,7 +1009,10 @@ export class PhonePage {
    * @param o - The filters: a text in the element, or a locator in the element.
    * @returns The locator.
    */
-  locator(sel: string, o?: {hasText?: string | RegExp; has?: PhoneLocator}) {
+  locator(
+    sel: string,
+    o?: {hasText?: string | RegExp; has?: PhoneLocator}
+  ): PhoneLocator {
     return new PhoneLocator(this, []).locator(sel, o);
   }
   /**
@@ -1009,7 +1022,10 @@ export class PhonePage {
    * @param o - The options: name, exact, level, checked and includeHidden.
    * @returns The locator.
    */
-  getByRole(role: string, o?: Parameters<PhoneLocator['getByRole']>[1]) {
+  getByRole(
+    role: string,
+    o?: Parameters<PhoneLocator['getByRole']>[1]
+  ): PhoneLocator {
     return new PhoneLocator(this, []).getByRole(role, o);
   }
   /**
@@ -1019,7 +1035,7 @@ export class PhonePage {
    * @param o - The options: exact.
    * @returns The locator.
    */
-  getByLabel(t: string | RegExp, o?: {exact?: boolean}) {
+  getByLabel(t: string | RegExp, o?: {exact?: boolean}): PhoneLocator {
     return new PhoneLocator(this, []).getByLabel(t, o);
   }
   /**
@@ -1029,7 +1045,7 @@ export class PhonePage {
    * @param o - The options: exact.
    * @returns The locator.
    */
-  getByText(t: string | RegExp, o?: {exact?: boolean}) {
+  getByText(t: string | RegExp, o?: {exact?: boolean}): PhoneLocator {
     return new PhoneLocator(this, []).getByText(t, o);
   }
   /**
@@ -1039,7 +1055,7 @@ export class PhonePage {
    * @param o - The options: exact.
    * @returns The locator.
    */
-  getByPlaceholder(t: string | RegExp, o?: {exact?: boolean}) {
+  getByPlaceholder(t: string | RegExp, o?: {exact?: boolean}): PhoneLocator {
     return new PhoneLocator(this, []).getByPlaceholder(t, o);
   }
   /**
@@ -1063,7 +1079,7 @@ export class PhonePage {
    *
    * @returns "phone page".
    */
-  toString() {
+  toString(): string {
     return 'phone page';
   }
   /**
@@ -1092,7 +1108,7 @@ export class PhonePage {
    * @returns The status, the headers and `ok` of that response, or null if the
    *   fetch fails.
    */
-  async goto(url: string) {
+  async goto(url: string): Promise<PhoneResponse | null> {
     const full = new URL(url, BASE).href;
     await this.ctx.boot(this.tab);
     await this.tab.send('Page.navigate', {url: full});
@@ -1100,16 +1116,17 @@ export class PhonePage {
     const res = await fetch(full).catch(() => null);
     return (
       res && {
-        status: () => res.status,
-        headers: () => Object.fromEntries(res.headers.entries()),
-        ok: () => res.ok,
+        status: (): number => res.status,
+        headers: (): Record<string, string> =>
+          Object.fromEntries(res.headers.entries()),
+        ok: (): boolean => res.ok,
       }
     );
   }
   /**
    * Load the page again, with the init scripts.
    */
-  async reload() {
+  async reload(): Promise<void> {
     await this.ctx.boot(this.tab);
     await this.tab.send('Page.reload');
     await this.loaded();
@@ -1121,7 +1138,10 @@ export class PhonePage {
    * @param arg - The argument for the function. It goes to the page as JSON.
    * @returns The value.
    */
-  evaluate(f: string | ((a: never) => unknown), arg?: unknown) {
+  evaluate(
+    f: string | ((a: never) => unknown),
+    arg?: unknown
+  ): Promise<unknown> {
     return this.tab.awaitValue(
       typeof f === 'string'
         ? f
@@ -1140,7 +1160,7 @@ export class PhonePage {
     f: string | ((a: never) => unknown),
     arg?: unknown,
     o: {timeout?: number} = {}
-  ) {
+  ): Promise<void> {
     const end = Date.now() + (o.timeout ?? 30_000);
     for (;;) {
       if (await this.evaluate(f, arg).catch(() => false)) return;
@@ -1157,7 +1177,10 @@ export class PhonePage {
    * @throws Error if the event is not "download", if the download fails, or if
    *   no download occurs in time.
    */
-  async waitForEvent(event: string, o: {timeout?: number} = {}) {
+  async waitForEvent(
+    event: string,
+    o: {timeout?: number} = {}
+  ): Promise<Download> {
     if (event !== 'download')
       throw new Error(
         `waitForEvent("${event}") isn't stood in for on the phone`
@@ -1190,7 +1213,7 @@ export class PhonePage {
    *
    * @param s - The width and the height that the test asks for.
    */
-  async setViewportSize(s: {width: number; height: number}) {
+  async setViewportSize(s: {width: number; height: number}): Promise<void> {
     const w = readers.num(await this.tab.value('innerWidth'), 'innerWidth');
     if (Math.abs(w - s.width) > 40)
       console.log(
@@ -1203,7 +1226,7 @@ export class PhonePage {
    * The function does not close the first tab of the context in Safari. For all
    * tabs, it closes the socket.
    */
-  async close() {
+  async close(): Promise<void> {
     if (this.ctx.first !== this)
       await this.tab.value('window.close()').catch(() => {});
     this.tab.close();
@@ -1279,7 +1302,7 @@ export class PhoneContext {
    *
    * @param tab - The tab.
    */
-  async boot(tab: Tab) {
+  async boot(tab: Tab): Promise<void> {
     await tab.send('Page.enable').catch(() => {});
     await tab
       .send('Page.overrideUserPreference', {
@@ -1330,7 +1353,7 @@ export class PhoneContext {
    *
    * @param f - The script, as text or as a function.
    */
-  async addInitScript(f: string | (() => void)) {
+  async addInitScript(f: string | (() => void)): Promise<void> {
     this.init.push(typeof f === 'string' ? f : `(${f.toString()})()`);
   }
   /**
@@ -1338,7 +1361,7 @@ export class PhoneContext {
    *
    * @param on - True to make the phone offline.
    */
-  async setOffline(on: boolean) {
+  async setOffline(on: boolean): Promise<void> {
     await proxy('/__offline', {phone: on});
   }
   /**
@@ -1351,7 +1374,7 @@ export class PhoneContext {
   async route(
     pattern: RegExp,
     handler: (route: {continue: () => Promise<void>}) => Promise<void>
-  ) {
+  ): Promise<void> {
     // This stand-in only holds requests back, as the tests of the app do. The
     // proxy holds each request that matches until the handler continues it.
     await proxy('/__route', {re: pattern.source, flags: pattern.flags});
@@ -1379,7 +1402,7 @@ export class PhoneContext {
   /**
    * Close the other tabs, and the socket of the first tab.
    */
-  async close() {
+  async close(): Promise<void> {
     for (const p of this.pages.slice(1)) await p.close();
     this.first?.tab.close();
   }

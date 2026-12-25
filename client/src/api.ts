@@ -248,7 +248,7 @@ export class Api {
    * @param path - The path after /api/v1/.
    * @returns The JSON answer.
    */
-  get = (path: string) => this.request('GET', path);
+  get = (path: string): Promise<Json> => this.request('GET', path);
   /**
    * Send a POST request.
    *
@@ -256,7 +256,8 @@ export class Api {
    * @param body - The JSON body.
    * @returns The JSON answer.
    */
-  post = (path: string, body: Json = {}) => this.request('POST', path, body);
+  post = (path: string, body: Json = {}): Promise<Json> =>
+    this.request('POST', path, body);
 
   /**
    * Read Server-Sent Events from a fetch stream. This works in workers and in

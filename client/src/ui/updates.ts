@@ -13,27 +13,26 @@ export type Kept = {check: Check; at: string};
  *
  * @returns True if the checks are on.
  */
-export const checksOn = () => saved.get('appcheck.off') !== '1';
+export const checksOn = (): boolean => saved.get('appcheck.off') !== '1';
 /**
  * Turn the update checks on or off for this device.
  *
  * @param on - True to turn the checks on.
- * @returns Undefined. `saved.set` gives no value.
  */
-export const setChecks = (on: boolean) =>
+export const setChecks = (on: boolean): void =>
   saved.set('appcheck.off', on ? null : '1');
 /**
  * Tell if this build has the list of releases.
  *
  * @returns True if the list is not empty.
  */
-export const hasList = () => LIST !== '';
+export const hasList = (): boolean => LIST !== '';
 /**
  * Get the time of the last warning about a version that is not a release.
  *
  * @returns The time, as ISO text, or null if there was no warning.
  */
-export const lastWarned = () => saved.get('appcheck.warned');
+export const lastWarned = (): string | null => saved.get('appcheck.warned');
 
 /**
  * Ask a service worker for its version ID.

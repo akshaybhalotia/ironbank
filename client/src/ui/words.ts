@@ -441,21 +441,21 @@ export const worded = {
    * @param t - The content type.
    * @returns `true` if it has its own words.
    */
-  type: (t: string) => Object.hasOwn(ENTITIES, t),
+  type: (t: string): boolean => Object.hasOwn(ENTITIES, t),
   /**
    * Find if an error code has its own words.
    *
    * @param c - The error code.
    * @returns `true` if it has its own words.
    */
-  code: (c: string) => Object.hasOwn(WHY, c),
+  code: (c: string): boolean => Object.hasOwn(WHY, c),
   /**
    * Find if a field of the workspace has its own words, as a setting.
    *
    * @param k - The field.
    * @returns `true` if it has its own words.
    */
-  setting: (k: string) => SETTINGS.some(([f]) => f === k),
+  setting: (k: string): boolean => SETTINGS.some(([f]) => f === k),
 };
 
 // --- snapshots (step 7) -------------------------------------------------------------------------------------------
@@ -1025,7 +1025,7 @@ export function toReconcile<A extends ReconcileState>(
  * @param iso - The month as `YYYY-MM`, or a day in it.
  * @returns The name.
  */
-export const monthOf = (iso: string) =>
+export const monthOf = (iso: string): string =>
   new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, 1).toLocaleDateString(
     'en-GB',
     {month: 'long', year: 'numeric'}
@@ -1114,7 +1114,7 @@ const LONG = LONG_KINDS;
  * @param h - The budget head.
  * @returns `true` if its `kind` is one of the long-term kinds.
  */
-export const isLongTerm = (h: {kind: string}) => LONG.includes(h.kind);
+export const isLongTerm = (h: {kind: string}): boolean => LONG.includes(h.kind);
 /**
  * Find if a target counts the money put in, and some of that money was spent.
  *
@@ -1124,7 +1124,7 @@ export const isLongTerm = (h: {kind: string}) => LONG.includes(h.kind);
  * @param h - The budget head.
  * @returns `true` for this type of target.
  */
-export const spentEarly = (h: HeadWords) =>
+export const spentEarly = (h: HeadWords): boolean =>
   h.kind === 'target' && !h.refill && h.balance !== h.month?.put;
 
 /**

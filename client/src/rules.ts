@@ -231,7 +231,7 @@ export const may = (
  * @param userId - The user ID.
  * @returns True if the user is an active member.
  */
-export const isMember = (state: State, userId: string) =>
+export const isMember = (state: State, userId: string): boolean =>
   state.members.get(userId)?.active === true;
 
 /**

@@ -92,7 +92,7 @@ export class App extends LitElement {
    *
    * @returns The element.
    */
-  createRenderRoot() {
+  createRenderRoot(): this {
     return this; // The light DOM, so that app.css applies.
   }
 
