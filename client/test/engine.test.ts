@@ -4884,7 +4884,10 @@ test(
       ['Cheaper groceries', false, true],
       ['Salary hike', true, false],
     ]);
-    await assert.rejects(e.makeLive(ws, cheaper, dec), /Make this draft current first/);
+    await assert.rejects(
+      e.makeLive(ws, cheaper, dec),
+      /Make this draft current first/
+    );
     await e.bringUpToDate(ws, cheaper);
     const up = await e.draft(ws, cheaper, null, dec);
     assert.deepEqual(
