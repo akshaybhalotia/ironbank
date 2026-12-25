@@ -244,7 +244,7 @@ function earlySheet(
   app.openSheet(
     () => html`<h2 class="title small">Start ${name} today?</h2>
     <p>Salary came early? ${name} starts today, ${isoDay(today)}, and its budget heads get their money now. ${monthWord(monthName)} ends yesterday.</p>
-    <p class="help">You can undo it today, until something's spent from ${name}.</p>
+    <p class="help">You can undo it today, until someone spends money from ${name}.</p>
     ${offline(app, 'start a month')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Not now</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
