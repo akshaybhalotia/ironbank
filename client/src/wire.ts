@@ -173,11 +173,12 @@ export const b64e = (b: Uint8Array): string =>
  * @throws WireError if the value is not text, or is not base64url.
  */
 export function b64d(s: string | undefined): Uint8Array {
-  if (typeof s !== 'string') throw new WireError('expected base64url text');
+  if (typeof s !== 'string')
+    throw new WireError('the value must be base64url text');
   try {
     return from_base64(s, base64_variants.URLSAFE_NO_PADDING);
   } catch {
-    throw new WireError('bad base64url');
+    throw new WireError('the base64url text is not correct');
   }
 }
 
@@ -271,7 +272,7 @@ function isValue(value: unknown): value is Value {
  * type that the format cannot hold.
  */
 function checkTypes(value: unknown, depth = 0): void {
-  if (depth > 8) throw new WireError('nested too deep');
+  if (depth > 8) throw new WireError('the value has too many levels');
   if (
     typeof value === 'boolean' ||
     typeof value === 'string' ||
@@ -296,7 +297,7 @@ function checkTypes(value: unknown, depth = 0): void {
     return;
   }
   throw new WireError(
-    `type not allowed: ${value === null ? 'null' : typeof value}`
+    `this type is not permitted: ${value === null ? 'null' : typeof value}`
   );
 }
 
@@ -331,7 +332,7 @@ export function decodeStored(data: Uint8Array): Fields {
     allowIndefinite: false,
     allowBigInt: false,
   });
-  if (!isStored(value)) throw new WireError('expected a map');
+  if (!isStored(value)) throw new WireError('the data must be a map');
   return value;
 }
 
@@ -371,7 +372,7 @@ export function decode(data: Uint8Array): Fields {
       rejectDuplicateMapKeys: true,
     });
   } catch {
-    throw new WireError('not CBOR');
+    throw new WireError('the data is not CBOR');
   }
   if (
     value === null ||
@@ -379,12 +380,12 @@ export function decode(data: Uint8Array): Fields {
     Array.isArray(value) ||
     value instanceof Uint8Array
   ) {
-    throw new WireError('expected a map');
+    throw new WireError('the data must be a map');
   }
   if (!isValue(value) || !isFields(value))
-    throw new WireError('expected a map');
+    throw new WireError('the data must be a map');
   if (!equal(cborEncode(value, rfc8949EncodeOptions), data))
-    throw new WireError('not canonical CBOR');
+    throw new WireError('the data is not canonical CBOR');
   return value;
 }
 
@@ -424,7 +425,7 @@ export function kdfDerive(
   size = 32
 ): Uint8Array {
   if (masterKey.length !== 32 || context.length !== 8)
-    throw new WireError('kdf needs a 32-byte key and an 8-byte context');
+    throw new WireError('kdf must have a 32-byte key and an 8-byte context');
   return sodium.crypto_kdf_derive_from_key(size, subkeyId, context, masterKey);
 }
 

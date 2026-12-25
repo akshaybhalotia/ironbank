@@ -345,7 +345,10 @@ function bytes(
 function int(body: wire.Fields, name: string): number {
   const v = get(body, name);
   if (typeof v !== 'number' || !Number.isInteger(v) || v < 0)
-    throw new Invalid('malformed', `${name} must be a non-negative integer`);
+    throw new Invalid(
+      'malformed',
+      `${name} must be a whole number that is 0 or more`
+    );
   return v;
 }
 
@@ -366,7 +369,7 @@ function text(body: wire.Fields, name: string, maxLen: number): string {
   if (typeof v !== 'string' || !(0 < len && len <= maxLen))
     throw new Invalid(
       'malformed',
-      `${name} must be text of at most ${maxLen} characters`
+      `${name} must be text with a maximum of ${maxLen} characters`
     );
   return v;
 }
@@ -439,7 +442,7 @@ export function applyControl(
     if (state.lastHash !== null)
       throw new Invalid('create_not_first', 'create must be the first entry');
     if (Object.hasOwn(body, 'prev'))
-      throw new Invalid('malformed', 'create has no previous entry');
+      throw new Invalid('malformed', 'a create entry must not have prev');
     const identityPk = bytes(body, 'identity_pk');
     const exchangePk = bytes(body, 'exchange_pk');
     const wsKind = get(body, 'kind');
@@ -448,7 +451,7 @@ export function applyControl(
     if (
       !wire.verify(identityPk, wire.controlSigningInput(bodyBytes), signature)
     )
-      throw new Invalid('bad_signature', 'bad signature');
+      throw new Invalid('bad_signature', 'the signature is not correct');
     const commitment = bytes(body, 'key_commitment');
     const hash = wire.controlHash(bodyBytes);
     return {
@@ -468,17 +471,20 @@ export function applyControl(
   if (state.lastHash === null)
     throw new Invalid('create_not_first', 'the first entry must be create');
   if (!wire.equal(ws, state.workspaceId))
-    throw new Invalid('wrong_workspace', 'wrong workspace');
+    throw new Invalid(
+      'wrong_workspace',
+      'the entry is for a different workspace'
+    );
   const prev = get(body, 'prev');
   if (!(prev instanceof Uint8Array) || !wire.equal(prev, state.lastHash)) {
     throw new Invalid(
       'prev_mismatch',
-      'prev does not match the previous control entry'
+      'prev is not the hash of the previous control entry'
     );
   }
   const signerMember = state.members.get(signer);
   if (!signerMember || !signerMember.active)
-    throw new Invalid('not_a_member', 'signer is not a member');
+    throw new Invalid('not_a_member', 'the signer is not a member');
   if (
     !wire.verify(
       signerMember.identityPk,
@@ -486,7 +492,7 @@ export function applyControl(
       signature
     )
   ) {
-    throw new Invalid('bad_signature', 'bad signature');
+    throw new Invalid('bad_signature', 'the signature is not correct');
   }
 
   const members = new Map(state.members);
@@ -518,12 +524,12 @@ export function applyControl(
     requireEarner();
     const inviteId = wire.hex(bytes(body, 'invite_id', 16));
     if (invites.has(inviteId))
-      throw new Invalid('duplicate_id', 'invite id already used');
+      throw new Invalid('duplicate_id', 'there is an invite with this id');
     const role = validRole(state, text(body, 'role', 40));
     if (personal && role !== 'viewer')
       throw new Invalid(
         'personal_viewers_only',
-        'a personal workspace only takes viewers'
+        'an invite to a personal workspace must be for a viewer'
       );
     invites.set(inviteId, {
       role,
@@ -535,7 +541,10 @@ export function applyControl(
     const inviteId = wire.hex(bytes(body, 'invite_id', 16));
     const invite = invites.get(inviteId);
     if (!invite || invite.used)
-      throw new Invalid('invite_unusable', 'invite missing, used or canceled');
+      throw new Invalid(
+        'invite_unusable',
+        'the invite is not there, or a person used it, or an earner canceled it'
+      );
     requireEarner();
     invites.set(inviteId, {...invite, used: true});
   } else if (kind === 'join') {
@@ -543,10 +552,13 @@ export function applyControl(
     const inviteId = wire.hex(bytes(body, 'invite_id', 16));
     const invite = invites.get(inviteId);
     if (!invite || invite.used)
-      throw new Invalid('invite_unusable', 'invite missing, used or canceled');
+      throw new Invalid(
+        'invite_unusable',
+        'the invite is not there, or a person used it, or an earner canceled it'
+      );
     const member = wire.hex(bytes(body, 'member', 16));
     if (members.get(member)?.active)
-      throw new Invalid('already_a_member', 'already a member');
+      throw new Invalid('already_a_member', 'the person is a member');
     const identityPk = bytes(body, 'identity_pk');
     const exchangePk = bytes(body, 'exchange_pk');
     const input = wire.joinSigningInput(
@@ -559,7 +571,7 @@ export function applyControl(
     if (!wire.verify(invite.invitePk, input, bytes(body, 'proof', 64)))
       throw new Invalid(
         'bad_proof',
-        "the join was not signed with the invite link's key"
+        'the key of the invite link did not sign the join entry'
       );
     members.set(member, {
       role: invite.role,
@@ -573,12 +585,12 @@ export function applyControl(
     const member = wire.hex(bytes(body, 'member', 16));
     const current = members.get(member);
     if (!current || !current.active)
-      throw new Invalid('not_a_member', 'not a member');
+      throw new Invalid('not_a_member', 'the person is not a member');
     const role = validRole(state, text(body, 'role', 40));
     if (personal && role !== (member === state.owner ? 'earner' : 'viewer')) {
       throw new Invalid(
         'personal_viewers_only',
-        'in a personal workspace the owner is the earner and everyone else a viewer'
+        'in a personal workspace, the owner is the earner and all other members are viewers'
       );
     }
     members.set(member, {...current, role});
@@ -587,13 +599,16 @@ export function applyControl(
     requireEarner();
     const roleId = wire.hex(bytes(body, 'role_id', 16));
     if (roles.has(roleId))
-      throw new Invalid('duplicate_id', 'role id already used');
+      throw new Invalid('duplicate_id', 'there is a role with this id');
     const scopeList = get(body, 'scopes');
     if (
       !Array.isArray(scopeList) ||
       !scopeList.every(s => typeof s === 'string' && SCOPE.test(s))
     ) {
-      throw new Invalid('malformed', 'scopes must be entity:action strings');
+      throw new Invalid(
+        'malformed',
+        'each scope must be text in the form entity:action'
+      );
     }
     roles.set(roleId, {
       scopes: new Set(readers.listOf(scopeList, readers.str)),
@@ -605,17 +620,17 @@ export function applyControl(
     if (kind === 'remove') requireEarner();
     const current = members.get(member);
     if (!current || !current.active)
-      throw new Invalid('not_a_member', 'not a member');
+      throw new Invalid('not_a_member', 'the person is not a member');
     if (personal && member === state.owner)
       throw new Invalid(
         'owner_stays',
-        'the owner cannot leave their personal workspace'
+        'the owner of a personal workspace must stay a member'
       );
     members.set(member, {...current, active: false});
   } else if (kind === 'rotate') {
     requireEarner();
     if (int(body, 'epoch') !== state.epoch + 1)
-      throw new Invalid('epoch_step', 'epoch must go up by one');
+      throw new Invalid('epoch_step', 'epoch must increase by one');
     epoch = state.epoch + 1;
     epochSince = [...state.epochSince, [seq, epoch]];
     rotationDue = false;
@@ -637,7 +652,7 @@ export function applyControl(
         wire.equal(had.signPk, bytes(body, 'sign_pk'))
       )
     )
-      throw new Invalid('duplicate_id', 'device already registered');
+      throw new Invalid('duplicate_id', 'there is a device with this id');
     devices.set(deviceId, {
       userId: signer,
       signPk: bytes(body, 'sign_pk'),
@@ -651,7 +666,10 @@ export function applyControl(
     const deviceId = wire.hex(bytes(body, 'device_id', 16));
     const cert = devices.get(deviceId);
     if (!cert || cert.userId !== signer || cert.revoked)
-      throw new Invalid('not_own_device', "not one of the signer's devices");
+      throw new Invalid(
+        'not_own_device',
+        'the device is not a device of the signer'
+      );
     if (typeof get(body, 'lost') !== 'boolean')
       throw new Invalid('malformed', 'lost must be true or false');
     devices.set(deviceId, {...cert, revoked: true});
@@ -666,7 +684,7 @@ export function applyControl(
       exchangePk
     );
     if (!wire.verify(identityPk, proofInput, bytes(body, 'proof', 64)))
-      throw new Invalid('bad_proof', "the new key's proof does not verify");
+      throw new Invalid('bad_proof', 'the proof of the new key is not correct');
     // Revoke all the other certificates that the old key signed, but not
     // `keep`. Thus a certificate that an attacker added with a stolen key does
     // not stay (review B.1.2).
@@ -675,7 +693,7 @@ export function applyControl(
     if (!kept || kept.userId !== signer || kept.revoked)
       throw new Invalid(
         'not_own_device',
-        "keep must be one of the signer's current devices"
+        'keep must be an active device of the signer'
       );
     for (const [id, c] of devices)
       if (c.userId === signer && id !== keep && !c.revoked)
@@ -714,7 +732,7 @@ export function applyControl(
   if (activeEarners(next) === 0)
     throw new Invalid(
       'last_earner',
-      'a workspace must keep at least one earner'
+      'a workspace must have a minimum of one earner'
     );
   return next;
 }
@@ -766,7 +784,10 @@ export function checkChange(
     throw new Invalid('unknown_version', 'unknown change version');
   const rulesVersion = int(env, 'rules');
   if (!wire.equal(bytes(env, 'workspace_id', 16), state.workspaceId))
-    throw new Invalid('wrong_workspace', 'wrong workspace');
+    throw new Invalid(
+      'wrong_workspace',
+      'the entry is for a different workspace'
+    );
   const changeId = bytes(env, 'change_id', 16);
   const deviceId = wire.hex(bytes(env, 'device_id', 16));
   const author = wire.hex(bytes(env, 'author', 16));
@@ -779,10 +800,16 @@ export function checkChange(
     typeof action !== 'string' ||
     !ACTIONS.includes(action)
   ) {
-    throw new Invalid('malformed', 'bad entity type or action');
+    throw new Invalid(
+      'malformed',
+      'the entity type or the action is not correct'
+    );
   }
   if (nonce.length !== 24 || ciphertext.length < 16)
-    throw new Invalid('malformed', 'bad nonce or ciphertext');
+    throw new Invalid(
+      'malformed',
+      'the nonce or the ciphertext is not correct'
+    );
 
   // Rule 1: the device has a current certificate from this author, and the
   // signature is correct.
@@ -790,7 +817,7 @@ export function checkChange(
   if (!cert || cert.revoked || cert.userId !== author)
     throw new Invalid(
       'device_not_current',
-      'the device is not a current device of the author'
+      'the device is not an active device of the author'
     );
   if (
     !wire.verify(
@@ -799,7 +826,7 @@ export function checkChange(
       signature
     )
   ) {
-    throw new Invalid('bad_signature', 'bad signature');
+    throw new Invalid('bad_signature', 'the signature is not correct');
   }
   // Do this check before rule 2, because newer rules can give a role more
   // scopes. Do it after rule 1, so that only the change of a member can stop a
@@ -815,7 +842,7 @@ export function checkChange(
     throw new Invalid(
       'not_allowed',
       entityType === PROFILE
-        ? 'members set only their own display name'
+        ? 'a member can set only the display name of that member'
         : "the author's role does not allow this"
     );
   }
@@ -825,20 +852,26 @@ export function checkChange(
   const epoch = int(env, 'epoch');
   const seenSeq = int(env, 'seen_seq');
   if (seenSeq >= seq)
-    throw new Invalid('seen_seq_ahead', 'seen_seq is ahead of the log');
+    throw new Invalid(
+      'seen_seq_ahead',
+      'seen_seq is more than the last seq of the Log'
+    );
   if (epoch !== state.epoch && epoch !== epochAt(state, seenSeq))
-    throw new Invalid('stale_epoch', 'stale key epoch');
+    throw new Invalid('stale_epoch', 'the key epoch is not the latest epoch');
 
   // Each device has a counter with no gaps, so that a check finds a lost
   // change. Queued changes do not have a counter.
   let deviceSeq: number | null = null;
   if (queued) {
     if (Object.hasOwn(env, 'device_seq'))
-      throw new Invalid('malformed', 'queued changes have no device_seq');
+      throw new Invalid(
+        'malformed',
+        'a change in the queue must not have device_seq'
+      );
   } else {
     deviceSeq = int(env, 'device_seq');
     if (deviceSeq !== lastDeviceSeq(deviceId) + 1)
-      throw new Invalid('device_seq_gap', 'device_seq must go up by one');
+      throw new Invalid('device_seq_gap', 'device_seq must increase by one');
   }
   int(env, 'client_time');
   return {envelope: env, changeId, deviceId, author, deviceSeq};
