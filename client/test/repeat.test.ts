@@ -1,3 +1,5 @@
+// The tests of the rules that repeat (src/repeat.ts): their dates, weekends,
+// the time of day, and what a rule posts.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
@@ -70,7 +72,8 @@ test("a rule's dates: every so many units, the 29th to 31st on a shorter month's
 });
 
 test("weekends move to the Friday before or the Monday after, per rule; 00:05 in the rule's time zone", () => {
-  assert.equal(shift('2027-01-02', 'before'), '2027-01-01'); // a Saturday
+  // 2 Jan 2027 is a Saturday.
+  assert.equal(shift('2027-01-02', 'before'), '2027-01-01');
   assert.equal(shift('2027-01-03', 'before'), '2027-01-01');
   assert.equal(shift('2027-01-02', 'after'), '2027-01-04');
   assert.equal(shift('2027-01-03', 'after'), '2027-01-04');
@@ -92,10 +95,12 @@ test("weekends move to the Friday before or the Monday after, per rule; 00:05 in
 });
 
 /**
- * Looks up a loan of one type, as the content rules' context does.
- * @param type - The loan account's type.
- * @param deleted - Whether the loan is deleted.
- * @returns The lookup.
+ * Make a look-up of a loan of one type, as the context of the content rules
+ * does.
+ *
+ * @param type - The type of the loan account.
+ * @param deleted - True if the loan is deleted.
+ * @returns The look-up.
  */
 function loanLookup(type: string, deleted = false) {
   return () => ({

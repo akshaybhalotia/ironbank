@@ -1,4 +1,5 @@
-// The engine against the real server (bin/e2e). Skipped when no server is given.
+// Tests of the engine against the real server (bin/e2e).
+// The tests do not run if no server is given.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
@@ -23,18 +24,23 @@ import type {Engine} from '../src/engine.ts';
 await wire.ready;
 
 /**
- * Orders two texts by their UTF-16 code units, as Array#sort does with no compare function.
+ * Compare two texts by their UTF-16 code units.
+ *
+ * This is the same sequence that `Array#sort` gives with no compare function.
+ *
  * @param a - One text.
- * @param b - The other.
- * @returns Below zero if a comes first, above zero if b does, and 0 if they're the same.
+ * @param b - The other text.
+ * @returns A number below zero if `a` comes first, a number above zero if `b`
+ *   comes first, or 0 if the two texts are the same.
  */
 function byCodeUnits(a: string, b: string): number {
   return a < b ? -1 : a > b ? 1 : 0;
 }
 
 /**
- * A signed-in user's ID in hex, without the dashes.
- * @param who - The user, as whoami gives them.
+ * Get the ID of a signed-in user in hex, without the dashes.
+ *
+ * @param who - The user, as `whoami` gives the user.
  * @returns The ID.
  */
 function userHex(who: ReturnType<Engine['whoami']>): string {
@@ -42,8 +48,9 @@ function userHex(who: ReturnType<Engine['whoami']>): string {
 }
 
 /**
- * The user ID of a device's owner in hex, without the dashes.
- * @param d - The signed-up user and their device.
+ * Get the user ID of the owner of a device in hex, without the dashes.
+ *
+ * @param d - The signed-up user and the device of that user.
  * @returns The ID.
  */
 function deviceUserHex(d: {device: Device}): string {
@@ -51,16 +58,18 @@ function deviceUserHex(d: {device: Device}): string {
 }
 
 /**
- * The kinds of a device's notifications.
+ * Get the kinds of the notifications on a device.
+ *
  * @param d - The device.
- * @returns Each notification's kind, as listed.
+ * @returns The kind of each notification, in the sequence of the list.
  */
 async function notificationKinds(d: Device): Promise<string[]> {
   return (await d.engine.notifications()).map(n => n.kind);
 }
 
 /**
- * A new random ID for a record.
+ * Make a new random ID for a record.
+ *
  * @returns The ID.
  */
 function newEntityId(): Uint8Array {
@@ -68,8 +77,11 @@ function newEntityId(): Uint8Array {
 }
 
 /**
- * A day some days from today, on this device's calendar.
- * @param n - How many days ahead; below zero for days ago.
+ * Get a day that is a number of days from today, on the calendar of this
+ * device.
+ *
+ * @param n - The number of days ahead. A number below zero gives a day in
+ *   the past.
  * @returns The day, as YYYY-MM-DD.
  */
 function daysFromToday(n: number): string {
@@ -91,7 +103,8 @@ test(
     earner.device.requests.length = 0;
     const events: string[] = [];
     earner.device.engine.on(e => events.push(e.type));
-    await earner.device.engine.syncAll(); // the personal workspace and the household
+    // Two workspaces: the personal workspace and the household.
+    await earner.device.engine.syncAll();
     assert.deepEqual(earner.device.requests.toSorted(), [
       'GET me',
       'GET workspaces/…/log',
@@ -113,10 +126,13 @@ test(
     const stop = new AbortController();
     earner.device.requests.length = 0;
     const listening = earner.device.engine.live(stop.signal).catch(() => {});
-    await earner.device.engine.syncAll(); // opening: the stream's first frames arrive meanwhile
+    // The app opens. The first frames of the stream arrive during this sync.
+    await earner.device.engine.syncAll();
     await new Promise(r => setTimeout(r, 500));
     await earner.device.engine.renameWorkspace(ws, 'Counted live');
-    await new Promise(r => setTimeout(r, 2500)); // the edit's own update comes back (this server polls every 2s)
+    // The stream sends back the change of the edit.
+    // This server looks for changes every 2 seconds.
+    await new Promise(r => setTimeout(r, 2500));
     stop.abort();
     await listening;
     const counted = earner.device.requests
@@ -143,7 +159,7 @@ test(
         e.type === 'status' &&
         e.status === 'ready' &&
         void phone.engine.catchUp().catch(() => {})
-    ); // as worker.ts does
+    ); // `worker.ts` does the same.
     await phone.engine.signIn({
       username,
       password: PASSWORD,
@@ -168,7 +184,7 @@ test(
         e.type === 'status' &&
         e.status === 'ready' &&
         void device.engine.catchUp().catch(() => {})
-    ); // as worker.ts does
+    ); // `worker.ts` does the same.
     const name = uniqueUsername('new');
     await device.engine.signUp({
       username: name,
@@ -222,8 +238,10 @@ test(
     const devices = await phone.engine.devices();
     assert.deepEqual(devices.map(d => d.name).toSorted(), ['Laptop', 'Phone']);
 
-    // the recovery code is in the key bundle, so the phone can show it again after a password check (D6).
-    // Signing in with the password counts as one, for 5 minutes, as on the server; age it to see the check.
+    // The recovery code is in the key bundle.
+    // Thus the phone can show the code again after a password check (D6).
+    // A sign-in with the password is also a password check, for 5 minutes,
+    // as on the server. Make that check old to see the password check occur.
     assert.equal(phone.engine.recoveryCode(), code);
     phone.engine['reauthAt'] = 0;
     assert.throws(() => phone.engine.recoveryCode(), /Confirm your password/);
@@ -261,7 +279,8 @@ test(
       'everyone named: no usernames fetched'
     );
 
-    // a spender can't rename the workspace, and the device says so before the server would
+    // A spender cannot rename the workspace.
+    // The device gives this error before the server can.
     await assert.rejects(
       joiner.device.engine.renameWorkspace(ws, 'Mine now'),
       /role does not let you do this/
@@ -358,7 +377,7 @@ test(
     await joiner.device.engine.requestJoin(
       await earner.device.engine.invite(ws, 'viewer')
     );
-    await earner.device.engine.syncAll(); // let in again (D9)
+    await earner.device.engine.syncAll(); // The joiner gets access again (D9).
     await joiner.device.engine.syncAll();
     const back = (await joiner.device.engine.listWorkspaces()).find(
       w => w.id === ws
@@ -406,7 +425,8 @@ test(
     const link = await earner.device.engine.invite(ws, 'viewer');
     const invitee = await signedUp('invitee');
     await invitee.device.engine.requestJoin(link);
-    await spender.device.engine.leave(ws); // the earner's device hasn't seen this yet
+    // At this time, the device of the earner does not know this.
+    await spender.device.engine.leave(ws);
     assert.deepEqual(
       (await invitee.device.engine.waitingToJoin()).map(w => w.cancelled),
       [true],
@@ -436,7 +456,7 @@ test(
     const other = await earner.device.engine.invite(ws, 'viewer');
     const invitee = await signedUp('invitee');
     await invitee.device.engine.requestJoin(link);
-    earner.device.engine['reauthAt'] = 0; // the password was checked long ago
+    earner.device.engine['reauthAt'] = 0; // The password check was long ago.
     await earner.device.engine.cancelInvite(
       ws,
       wire.hex(f.parseInviteLink(link).inviteId)
@@ -529,7 +549,8 @@ test(
   async () => {
     const {earner, ws} = await household();
     earner.device.rewrite = path =>
-      path.includes('/log?') ? {entries: null, keys: []} : undefined; // nonsense
+      // A response that is not correct.
+      path.includes('/log?') ? {entries: null, keys: []} : undefined;
     await assert.rejects(earner.device.engine.syncAll());
     const failed = (await earner.device.engine.listWorkspaces()).find(
       w => w.id === ws
@@ -561,7 +582,8 @@ test(
     const secondId = second.device.engine.whoami()!.userId.replace(/-/g, '');
     const invitee = await signedUp('invitee');
     await invitee.device.engine.requestJoin(link);
-    const [seen] = await second.device.engine.openInvites(ws); // no sync first: it would let the invitee in
+    // There is no sync before this, because a sync lets the invitee in.
+    const [seen] = await second.device.engine.openInvites(ws);
     assert.deepEqual(
       [seen.role, seen.by, seen.waiting, typeof seen.madeAt],
       ['earner', secondId, true, 'number']
@@ -667,7 +689,9 @@ test(
 
     await e.reauth(PASSWORD);
     await e.setRole(ws, joinerId, 'viewer');
-    await joiner.device.engine.syncAll(); // a viewer keeps no saved copy: the copy goes, and the log is read again from seq 0
+    // A viewer keeps no saved copy.
+    // The device removes the copy and reads the log again from seq 0.
+    await joiner.device.engine.syncAll();
     const role = (await joiner.device.engine.notifications()).find(
       n => n.kind === 'role'
     )!;
@@ -680,7 +704,8 @@ test(
       ['role', 'let-in'],
       'read again, nothing recorded twice'
     );
-    joiner.device.engine['db'].exec('delete from notifications'); // as if pruned
+    // As if the device removed old notifications.
+    joiner.device.engine['db'].exec('delete from notifications');
     joiner.device.engine['discardCopy'](ws);
     await joiner.device.engine.syncAll();
     assert.deepEqual(
@@ -689,7 +714,9 @@ test(
       'a copy read again from seq 0 records nothing it had passed'
     );
 
-    // the earner's other devices: one waiting for approval, and one signed out (an entry in each workspace, one row)
+    // The other devices of the earner: one device waits for approval,
+    // and one device is signed out.
+    // Each workspace gets an entry, but the notifications show one row.
     const phone = await lockedDevice(earner.username);
     await phone.engine.startPairing();
     await e.syncAll();
@@ -859,7 +886,9 @@ test(
       password: PASSWORD,
       deviceName: 'Tablet',
     });
-    const desktop = await Device.create(); // not lost: it keeps working after the keys are replaced
+    // This device is not lost.
+    // It continues to work after the earner replaces the keys.
+    const desktop = await Device.create();
     await desktop.engine.signIn({
       username: earner.username,
       password: PASSWORD,
@@ -898,8 +927,11 @@ test(
       'the other member follows the replaced keys and the rotation'
     );
 
-    // the desktop, open on the household, gets the next change live: it finds its keys replaced, and locks rather
-    // than calling the rotated key planted. Then it unlocks again (here with the password) and reads on.
+    // The desktop has the household open, and gets the next change live.
+    // The desktop finds that its keys are replaced.
+    // It locks, and it does not call the rotated key planted.
+    // Then the desktop unlocks again (here with the password).
+    // Then it continues to read.
     await desktop.engine.sync(ws);
     assert.equal(desktop.engine.status, 'locked');
     assert.equal(desktop.engine.workspaceProblems(ws).status, 'ok');
@@ -913,7 +945,9 @@ test(
     );
     const [, d] = await desktop.engine.listWorkspaces();
     assert.deepEqual([d.status, d.name], ['ok', 'After the theft']);
-    // its certificate went with the old key (review B.1.2); signed for again under the new one, its changes count
+    // The certificate of the desktop went with the old key (review B.1.2).
+    // When the new key signs the certificate again, the changes of the desktop
+    // count.
     await desktop.engine.syncAll();
     const cert = (await desktop.engine['open'](ws)).state.devices.get(
       wire.hex(f.uuidBytes(ids.Desktop))
@@ -930,7 +964,8 @@ test(
       'From the desktop'
     );
 
-    // the stolen tablet signs in again (it knows the password): a new device, unlocked by the new keys
+    // The stolen tablet signs in again (it knows the password).
+    // It is a new device, and the new keys unlock it.
     assert.equal(
       await tablet.engine.signIn({
         username: earner.username,
@@ -1005,7 +1040,8 @@ test(
       const w = (await d.engine.listWorkspaces()).find(x => x.id === ws)!;
       assert.deepEqual([w.status, w.name], ['ok', 'Finished']);
     }
-    // the recovery code it returned is the one the account now has
+    // The recovery code that `revokeDevice` gave is the code that the
+    // account has now.
     const phone = await lockedDevice(earner.username);
     await phone.engine.unlockWithRecoveryCode(code!);
   }
@@ -1076,7 +1112,9 @@ test(
     const personal = (await e.listWorkspaces()).find(
       w => w.kind === 'personal'
     )!;
-    await e.setMainCurrency(personal.id, 'USD'); // no record of its own yet: this makes one
+    // The personal workspace has no record of its own at this time.
+    // This step makes one.
+    await e.setMainCurrency(personal.id, 'USD');
     assert.deepEqual(
       [
         (await e.listWorkspaces()).find(w => w.id === personal.id)!.currency,
@@ -1164,7 +1202,8 @@ test(
     );
 
     earner.device.offline = true;
-    await e.syncAll().catch(() => {}); // the engine notices
+    // The engine sees that the device is offline.
+    await e.syncAll().catch(() => {});
     await assert.rejects(
       e.addAccount(ws, {
         name: 'Cash',
@@ -1264,13 +1303,13 @@ test(
       to: car,
       amount: 5000000,
       date: '2026-06-20',
-    }); // a part-payment
+    }); // A payment of a part of the loan.
     await e.addEntry(ws, 'transfer', {
       from: lent,
       to: savings,
       amount: 1000000,
       date: '2026-07-01',
-    }); // money back
+    }); // Money that comes back.
     assert.deepEqual(
       (await e.accounts(ws)).map(a => [a.name, a.side, a.balance]),
       [
@@ -1425,6 +1464,13 @@ test(
       }),
       /same_account/
     );
+    /**
+     * Get the name, the balance and the `hasEntries` value of each account.
+     *
+     * @param engine - The engine to read.
+     * @returns For each account: the name, the balance, and true if the account
+     *   has entries.
+     */
     const balances = async (engine: typeof e) =>
       (await engine.accounts(ws)).map(a => [a.name, a.balance, a.hasEntries]);
     assert.deepEqual(await balances(e), [
@@ -1480,7 +1526,8 @@ test(
       'their own name, signed when they made the household'
     );
 
-    // A create for an entry that already exists is accepted but ignored, by devices and the Log alike.
+    // Devices and the Log accept a `create` for an entry that is already there.
+    // But they ignore it.
     await s.write(ws, 'transfer', wire.fromHex(t), 'create', {
       from: wire.fromHex(cash),
       to: wire.fromHex(savings),
@@ -1509,7 +1556,8 @@ test(
       ['Travel card', 20000, true],
     ]);
 
-    // Restoring (version 15): the entry comes back as it was, and whoever added it is told.
+    // Restore (version 15): the entry comes back as it was.
+    // The member who added the entry gets a notification.
     await assert.rejects(
       e.restore(ws, 'account', savings),
       /not_restorable/,
@@ -1640,7 +1688,8 @@ test(
       amount: 800000,
       from: day,
     };
-    const T = '2026-12-16'; // the month from 30 Nov, with the day set to the 31st
+    // The month from 30 Nov, with the month's day set to the 31st.
+    const T = '2026-12-16';
     await assert.rejects(
       e.addHead(ws, head),
       /no_month_day/,
@@ -1701,8 +1750,17 @@ test(
       amount: 1245501,
       date: '2026-12-05',
     });
+    /**
+     * Get the sums of the budget for the month of `T`.
+     *
+     * @param engine - The engine to read.
+     * @returns The sums for each currency.
+     */
     const sums = async (engine: typeof e) => (await engine.budget(ws, T)).sums;
-    // Each head has its month's money: ₹8,000.00, and $1,000.00 over the 7 months to the one named June, rounded up.
+    // Each head has its money for the month.
+    // One head gets ₹8,000.00.
+    // The other head gets $1,000.00 over the 7 months to the month named June,
+    // rounded up.
     assert.deepEqual(
       await sums(e),
       {
@@ -1727,7 +1785,9 @@ test(
       ['2026-11-30', '2026-12', '2027-01', 17, 31]
     );
 
-    // The spender, offline: the spend and its edit show everywhere at once, then go out in order.
+    // The spender is offline.
+    // The spend and its edit show on all the screens immediately.
+    // Then the device sends them in sequence.
     await s.syncAll();
     spender.device.offline = true;
     await s.syncAll().catch(() => {});
@@ -1791,7 +1851,8 @@ test(
       "another member's spends aren't yours"
     );
 
-    // Dollars on a rupee head: what's not yet given moves in both currencies.
+    // A spend in dollars on a head in rupees: the "Not yet given" amount
+    // changes in the two currencies.
     await e.addEntry(ws, 'spend', {
       account: travel,
       head: groceries,
@@ -1838,7 +1899,9 @@ test(
       -77000
     );
 
-    // Used: its group and name change at once (17a), its money only through a draft, and it stays. A group with heads stays too.
+    // A used head: its group and name change immediately (17a).
+    // Its money changes only through a draft, and the head stays.
+    // A group that has heads also stays.
     const drinks = await e.addGroup(ws, 'Drinks', 'teal');
     await assert.rejects(e.editHead(ws, groceries, {amount: 1}), /head_used/);
     await e.editHead(ws, groceries, {name: 'Food shopping'});
@@ -2179,8 +2242,21 @@ test(
       from: day,
     }); // ₹2,000.00
     const nov = '2026-11-05';
+    /**
+     * Read the budget on a day, with the `holding` of the two heads.
+     *
+     * @param today - The day. If no day is given, the day is `nov`.
+     * @returns The budget, and the `holding` of the emergency fund and of
+     *   Laptop.
+     */
     const view = async (today = nov) => {
       const b = await e.budget(ws, today);
+      /**
+       * Find the `holding` of a head in the budget.
+       *
+       * @param id - The ID of the head.
+       * @returns The `holding` of the head.
+       */
       const of = (id: string) => b.heads.find(h => h.id === id)!.holding;
       return {b, fund: of(fund), laptop: of(laptop)};
     };
@@ -2200,7 +2276,8 @@ test(
       'not the card'
     );
 
-    // Money already there (6b), once per head and account, never on a card.
+    // Money that is already there (6b): one time for each head and account,
+    // and not on a card.
     await e.addHeld(ws, {head: fund, account: liquid, amount: 500000});
     await assert.rejects(
       e.addHeld(ws, {head: fund, account: liquid, amount: 100}),
@@ -2221,7 +2298,8 @@ test(
       [[['Liquid fund', 500000]], 250000, 250000, liquid]
     );
 
-    // Record transfer for each: off the list, and they match.
+    // "Record transfer" for each: the list does not show them now,
+    // and they match.
     await e.addEntry(ws, 'transfer', {
       from: salary,
       to: liquid,
@@ -2253,7 +2331,9 @@ test(
       "a group isn't a head"
     );
 
-    // Spent from the Laptop deposit beyond what it held: Laptop owes it (13b), and December's money goes back into it.
+    // A spend from the Laptop deposit is more than the deposit held.
+    // The Laptop head owes the deposit (13b).
+    // The money for December goes back into the deposit.
     await e.addEntry(ws, 'spend', {
       account: deposit,
       head: laptop,
@@ -2272,7 +2352,10 @@ test(
       "December's ₹2,000.00 repays it"
     );
 
-    // Its money moved out without naming the head: closing is refused (9b) until that transfer says it was for it (16c).
+    // Money moved out of the liquid fund.
+    // The transfer did not name the head.
+    // The liquid fund cannot close (9b) until that transfer names the head
+    // (16c).
     const out = await e.addEntry(ws, 'transfer', {
       from: liquid,
       to: salary,
@@ -2289,7 +2372,9 @@ test(
     );
     await e.closeAccount(ws, liquid);
 
-    // A head with money for it can't go; its starting amount can, and then it can (12a).
+    // You cannot delete a head that has money for it.
+    // You can delete the money that it had at the start.
+    // Then you can delete the head (12a).
     const spare = await e.addHead(ws, {
       name: 'Spare',
       group: g,
@@ -2307,7 +2392,9 @@ test(
     await e.deleteHeld(ws, held);
     await e.deleteHead(ws, spare);
 
-    // Restored, it starts again empty: its money from the month after the restore, not from when it was first added.
+    // After a restore, the head starts again with no money.
+    // It gets money from the month after the restore.
+    // It does not get money from the month when it was first added.
     await e.restore(ws, 'head', spare, nov);
     const back = (await e.budget(ws, '2026-12-03')).heads.find(
       h => h.id === spare
@@ -2399,7 +2486,8 @@ test(
     });
     await e.setExpected(ws, '2026-12-01', 10000000);
 
-    // January to November, as the lender's plan with June's part-payment says.
+    // January to November, as given in the plan of the lender with the
+    // part-payment in June.
     await e.addEntry(ws, 'transfer', {
       from: savings,
       to: car,
@@ -2420,6 +2508,11 @@ test(
         head,
         date: r.date,
       });
+    /**
+     * Find the car loan in the accounts.
+     *
+     * @returns The account of the car loan.
+     */
     const loanNow = async () => (await e.accounts(ws)).find(a => a.id === car)!;
     assert.deepEqual(
       [(await loanNow()).balance, (await loanNow()).emiDues!.length],
@@ -2453,7 +2546,14 @@ test(
       'not from a card'
     );
 
-    // December's: the whole amount comes off the head and the account; Books' "Not yet given" doesn't move (asked 2026-12-19).
+    // The EMI for December: the full amount comes off the head and off the
+    // account.
+    // "Not yet given" in Books does not change (asked 2026-12-19).
+    /**
+     * Get the sums in rupees on 18 December.
+     *
+     * @returns The sums for INR.
+     */
     const sums = async () => (await e.budget(ws, '2026-12-18')).sums.INR;
     const was = await sums();
     const dec = await e.addEntry(ws, 'emi', {
@@ -2489,14 +2589,20 @@ test(
     await e.editEntry(ws, 'emi', dec, {
       principal: rows[11].principal + 4600,
       amount: rows[11].emi,
-    }); // the lender's split (9a)
+    }); // How the lender divides the EMI (9a).
     await assert.rejects(
       e.editEntry(ws, 'emi', dec, {due: rows[12].date}),
       /fixed_field/
     );
     assert.equal((await loanNow()).balance, -(rows[11].left - 4600));
 
-    // Received from Cousin: the principal lowers what's owed to you, the interest is income in the check (7a).
+    // Money received from Cousin: the principal decreases the amount owed to
+    // you. The interest is income in the check (7a).
+    /**
+     * Get the income that came in this month, on 18 December.
+     *
+     * @returns The amount that came in.
+     */
     const came = async () =>
       (await e.budget(ws, '2026-12-18')).income!.month.cameIn;
     const before = await came();
@@ -2515,7 +2621,8 @@ test(
       6000000 - 460000
     );
 
-    // "This was an EMI" (10a): the EMI first, then the transfer goes.
+    // "This was an EMI" (10a): the device adds the EMI first, and then it
+    // deletes the transfer.
     const late = await e.addEntry(ws, 'transfer', {
       from: savings,
       to: car,
@@ -2579,14 +2686,25 @@ test(
     const spender = await join(earner.device, ws, 'spender');
     const s = spender.device.engine;
     await s.syncAll();
+    /**
+     * Get the money spent from the first head on 16 December.
+     *
+     * @returns The amount spent.
+     */
     const spent = async () =>
       (await s.budget(ws, '2026-12-16')).heads[0].month.spent;
+    /**
+     * Count the entries that the device of the spender posted to the log.
+     *
+     * @returns The number of entries.
+     */
     const sent = () =>
       spender.device.posts
         .filter(p => p.path.endsWith('/log'))
         .flatMap(p => p.body.entries).length;
 
-    // Sent, then the pull after it fails: still shown, and not sent again.
+    // The device sends the spend, and then the pull after it is not successful.
+    // The spend still shows, and the device does not send it again.
     spender.device.offline = true;
     await s.syncAll().catch(() => {});
     await s.addEntry(ws, 'spend', {
@@ -2609,7 +2727,8 @@ test(
     await s.syncAll();
     assert.deepEqual([await spent(), sent() - before], [125000, 1], 'once');
 
-    // Its answer lost: the log has it, so it isn't sent again.
+    // The response is lost. The log has the spend.
+    // Thus the device does not send it again.
     const lost = sent();
     spender.device.rewrite = path => {
       if (path.endsWith('/log')) {
@@ -2622,12 +2741,14 @@ test(
       head: groceries,
       amount: 5000,
       date: '2026-12-13',
-    }); // sent at once
+    }); // The device sends it immediately.
     assert.equal(await spent(), 130000, 'shown while its answer is lost');
     await s.syncAll();
     assert.deepEqual([await spent(), sent() - lost], [130000, 1]);
 
-    // Written offline, then the household's keys change: it still lands (protocol.md, rule 3). A delete queued behind it follows.
+    // The spender writes a spend offline, and then the keys of the household
+    // change. The spend still gets into the log (protocol.md, rule 3).
+    // A delete in the queue behind it follows it.
     spender.device.offline = true;
     await s.syncAll().catch(() => {});
     const late = await s.addEntry(ws, 'spend', {
@@ -2700,6 +2821,13 @@ test(
       amount: 150000,
       date: '2026-12-13',
     });
+    /**
+     * Get the status of the reconcile for an account.
+     *
+     * @param id - The ID of the account.
+     * @returns The day the account balanced, true if it changed after that day,
+     *   and the number of corrections.
+     */
     const status = async (id: string) =>
       (({balancedOn, changedSince, corrections}) => ({
         balancedOn,
@@ -2789,7 +2917,8 @@ test(
       /fixed_field/,
       'delete it and reconcile again'
     );
-    // Every device refuses a tick for an entry on another account (bad_tick); saveReconcile drops such ticks before it gets there.
+    // No device accepts a tick for an entry on a different account
+    // (`bad_tick`). `saveReconcile` removes such ticks before it gets there.
     await assert.rejects(
       e.write(ws, 'reconcile', f.newId(), 'create', {
         account: wire.fromHex(savings),
@@ -2846,7 +2975,9 @@ test(
       'corrections send no alert'
     );
 
-    // Saving drops ticks for entries no longer there, and re-checks that it still balances as things are now.
+    // A save removes the ticks for entries that are not there now.
+    // It also examines again that the account still balances with the entries
+    // as they are now.
     const gone = await e.addEntry(ws, 'transfer', {
       from: savings,
       to: cash,
@@ -2872,7 +3003,8 @@ test(
       changedSince: false,
       corrections: 0,
     });
-    // An entry added later on the statement's own day doesn't count as a change; one dated before it does.
+    // An entry that is added subsequently, with the day of the statement as its
+    // date, is not a change. An entry with an earlier date is a change.
     await e.addEntry(ws, 'transfer', {
       from: savings,
       to: cash,
@@ -2950,7 +3082,8 @@ test(
       opened: '2026-11-01',
     });
 
-    await v.shareAccount(ws, sav); // viewers too: it's their own profile
+    // Viewers can also do this, because it is their own profile.
+    await v.shareAccount(ws, sav);
     await e.syncAll();
     const listed = await e.memberAccounts(ws);
     assert.deepEqual(
@@ -2995,14 +3128,21 @@ test(
       "Home's own accounts; the member's has no balance here"
     );
 
-    const second = await Device.create(); // the viewer's other device
+    const second = await Device.create(); // The other device of the viewer.
     await second.engine.signIn({
       username: viewer.username,
       password: PASSWORD,
       deviceName: 'Phone',
     });
-    await Promise.all([v.syncAll(), second.engine.syncAll()]); // both copy; the second create is ignored
+    // The two devices make the copy. The second `create` is ignored.
+    await Promise.all([v.syncAll(), second.engine.syncAll()]);
     await v.syncAll();
+    /**
+     * List the copies of entries in the savings account of the viewer.
+     *
+     * @returns For each copy: the type, the amount moved, the date, the
+     *   workspace and the other account.
+     */
     const copies = async () =>
       (await v.accountEntries(vp, sav)).map(r => [
         r.type,
@@ -3015,6 +3155,11 @@ test(
       ['moved', -2500000, '2026-12-14', 'Home', 'Joint savings'],
       ['moved', 300000, '2026-12-02', 'Home', 'Joint savings'],
     ]);
+    /**
+     * Get the balance of the savings account of the viewer.
+     *
+     * @returns The balance.
+     */
     const balance = async () =>
       (await v.accounts(vp)).find(a => a.id === sav)!.balance;
     assert.equal(await balance(), 17800000);
@@ -3025,13 +3170,14 @@ test(
     );
 
     await e.editEntry(ws, 'transfer', t1, {amount: 2400000});
-    await e.editEntry(ws, 'transfer', t2, {to: cash}); // off the member's account: the copy goes
+    // Not on the account of the member now: the copy is removed.
+    await e.editEntry(ws, 'transfer', t2, {to: cash});
     await v.syncAll();
     assert.deepEqual(
       (await copies()).map(c => c[1]),
       [-2400000]
     );
-    await e.editEntry(ws, 'transfer', t2, {to: sav}); // and back: a new copy
+    await e.editEntry(ws, 'transfer', t2, {to: sav}); // Back on it: a new copy.
     await v.syncAll();
     assert.deepEqual(
       (await copies()).map(c => c[1]),
@@ -3039,7 +3185,8 @@ test(
     );
     assert.equal(await balance(), 17900000);
 
-    await v.editAccount(vp, sav, {name: 'Salary account'}); // the name follows into Home
+    // The new name also shows in Home.
+    await v.editAccount(vp, sav, {name: 'Salary account'});
     await assert.rejects(
       v.editAccount(vp, sav, {opened: '2026-12-10'}),
       /has_entries/,
@@ -3129,7 +3276,8 @@ test(
   async () => {
     const {earner, ws} = await household();
     const e = earner.device.engine;
-    const today = localDay(); // your device writes shares up to its own today
+    // Your device writes shares up to today, on the calendar of that device.
+    const today = localDay();
     const first = monthStart(today, 1);
     await e.setMainCurrency(ws, 'INR');
     await e.setMonthDay(ws, 1);
@@ -3166,7 +3314,8 @@ test(
       from: today,
     });
 
-    // Your own books: an account Home may use, and your Home head, made by your device with this month's share.
+    // Your own books: an account that Home can use, and your Home head.
+    // Your device makes the head with the share for this month.
     const vp = readers.str(
       (await e.listWorkspaces()).find(w => w.kind === 'personal')!.id
     );
@@ -3188,6 +3337,11 @@ test(
     await e.shareAccount(ws, sav);
     await e.shareAccount(ws, card);
     await e.syncAll();
+    /**
+     * Find your Home head in your personal workspace.
+     *
+     * @returns The Home head, or undefined if there is none.
+     */
     const homeHead = async () =>
       (await e.budget(vp, today)).heads.find(h => h.kind === 'home');
     const h = await homeHead();
@@ -3208,7 +3362,8 @@ test(
     );
     await assert.rejects(e.deleteHead(vp, h.id), /not_deletable/);
 
-    // Handing over: a transfer from your Savings, and Partner's spend from your card, in Home.
+    // Money that you give to Home: a transfer from your Savings, and a spend
+    // by Partner from your card, in Home.
     await e.addEntry(ws, 'transfer', {
       from: sav,
       to: joint,
@@ -3224,7 +3379,7 @@ test(
       note: 'Cabs',
     });
     await e.syncAll();
-    await e.syncAll(); // the copies, after the shares
+    await e.syncAll(); // The copies come after the shares.
     assert.equal((await homeHead())!.balance, 276000, '₹2,760.00 to hand over');
     const paid = (await e.notifications())
       .filter(n => n.kind === 'paid-from')
@@ -3248,7 +3403,13 @@ test(
       ].toSorted((a, b) => byCodeUnits(a.join(), b.join()))
     );
 
-    // Home's check: each member's share this month, and what they've handed over.
+    // The check of Home: the share of each member for this month, and the
+    // money that each member gave.
+    /**
+     * Get the Home check of the household for today.
+     *
+     * @returns The Home check, as the budget gives it.
+     */
     const check = async () => (await e.budget(ws, today)).home;
     assert.deepEqual(
       (await check())!.month.members.map(m => [
@@ -3280,7 +3441,8 @@ test(
     await e.syncAll();
     assert.equal((await homeHead())!.balance, 310000);
 
-    // Someone joins: earners are asked for the ratio from next month; once set, nothing's asked.
+    // A person joins. The app asks the earners for the ratio from next month.
+    // After they set it, the app asks nothing.
     const third = await join(earner.device, ws, 'viewer');
     await e.syncAll();
     const ask = (await check())!.ask;
@@ -3310,7 +3472,8 @@ test(
       'this month keeps the old ratio'
     );
 
-    // Partner is removed: their Home head stays (6d), with the day the server tells them alone (24).
+    // Partner is removed. The Home head of Partner stays (6d).
+    // The head has the day that the server tells only to Partner (24).
     const sp = readers.str(
       (await s.listWorkspaces()).find(w => w.kind === 'personal')!.id
     );
@@ -3335,10 +3498,13 @@ test(
   async () => {
     const {device} = await signedUp('racer');
     const e = device.engine;
-    const asOf = e['adds']; // the refresh asks for its list here...
+    // The `refresh` asks for its list at this point...
+    const asOf = e['adds'];
     const stale = await e['get']('me');
-    const ws = await e.createHousehold('Home'); // ...the household is made...
-    await e['refresh'](stale, asOf); // ...and the list, without it, arrives after
+    // ...the device makes the household...
+    const ws = await e.createHousehold('Home');
+    // ...and the list, without the household, arrives after that.
+    await e['refresh'](stale, asOf);
     assert.equal(
       (await e.listWorkspaces()).find(w => w.id === ws)?.status,
       'ok'
@@ -3428,7 +3594,8 @@ test(
       'the decimal mark comes back (review A.1)'
     );
 
-    // The spender's import: a spend with a head, one without, a refund, and a card payment out of savings.
+    // The import of the spender: a spend with a head, a spend with no head,
+    // a refund, and a card payment from savings.
     const first = await s.saveImport(ws, {
       accounts: [savings],
       entries: [
@@ -3497,9 +3664,11 @@ test(
       'nobody alerted'
     );
 
-    // Spends without a head wait in a list; giving one a head is an edit.
+    // Spends with no head wait in a list.
+    // When you give a head to one of them, that is an edit.
     const headless = await e.headless(ws);
-    await e.budget(ws); // a spend with no head doesn't trip Budget
+    // A spend with no head does not cause an error in Budget.
+    await e.budget(ws);
     assert.deepEqual(
       headless.rows.map(r => r.note),
       ['Online order', 'Card payment']
@@ -3508,12 +3677,15 @@ test(
     const order = headless.rows[0].id;
     await e.editEntry(ws, 'spend', order, {head: groceries});
 
-    // The card's statement: the payment's other half joins the waiting spend as one transfer (11a).
+    // The statement of the card: the other half of the payment joins the
+    // spend that waits, as one transfer (11a).
     const known = (await e.importView(ws)).known.find(
       k => k.amount === -1240000
     );
     assert.equal(known!.waiting, true);
-    // The connection drops: the transfer waits to be sent, and the spend's delete waits for it to be in the log (review A.16).
+    // The connection stops. The transfer waits until the device sends it.
+    // The delete of the spend waits until the transfer is in the log
+    // (review A.16).
     earner.device.failOnce = /\/log$/;
     const second = await e.saveImport(ws, {
       accounts: [card],
@@ -3551,7 +3723,8 @@ test(
       (await e.accountEntries(ws, card)).some(r => r.type === 'transfer')
     );
 
-    // Undo (15a): earners only; what was changed since stays.
+    // Undo (15a): only earners can undo.
+    // The changes made after the import stay.
     await assert.rejects(s.undoImport(ws, first.id), /not let you do this/);
     const preview = await e.undoView(ws, first.id);
     assert.equal(preview.gone.length, 2, 'the stock-up and the refund');
@@ -3580,7 +3753,9 @@ test(
       "the undo's deletes fold into it"
     );
 
-    // A large import goes 500 at a time; a dropped connection stops it, and Resume carries on with nothing saved twice.
+    // A large import goes 500 entries at a time.
+    // A connection that drops stops the import.
+    // "Resume" continues the import, and saves nothing two times.
     const many = Array.from({length: 1200}, (slot, i) => ({
       type: 'spend',
       fields: {
@@ -3772,10 +3947,17 @@ test(
       );
     }
     const db = e['db'];
+    /**
+     * Count the requests that the device posted to the log.
+     *
+     * @returns The number of requests.
+     */
     const posted = () =>
       device.posts.filter(p => p.path.endsWith('/log')).length;
     const before = posted();
-    // Once the first batch is in, the server's next page skips a seq: the pull stops, and the workspace can't be verified.
+    // After the first batch is in, the next page from the server skips a seq.
+    // The pull stops, and the device cannot make sure that the workspace is
+    // correct.
     device.rewrite = (path, body) => {
       const entries = body.entries;
       if (
@@ -3844,6 +4026,11 @@ test(
     );
     await e.setMainCurrency(vp, 'INR');
     await e.syncAll();
+    /**
+     * Get the Home heads in your personal workspace.
+     *
+     * @returns The Home heads.
+     */
     const home = async () =>
       (await e.budget(vp, today)).heads.filter(h => h.kind === 'home');
     const [before] = await home();
@@ -4006,11 +4193,19 @@ test(
     const s = spender.device.engine;
     await s.syncAll();
     await s.setDisplayName(ws, 'Partner');
+    /**
+     * Get the user ID of the user of an engine in hex, without the dashes.
+     *
+     * @param x - The engine.
+     * @returns The ID.
+     */
     const hex = (x: typeof e) =>
       readers.str(x.whoami()!.userId).replaceAll('-', '');
     const [me, them] = [hex(e), hex(s)];
 
-    // Partner paid ₹1,500.00 for the two of them: their own part is left out, so one debt of ₹750.00 (7a).
+    // Partner paid ₹1,500.00 for the two of them.
+    // The part of Partner is not included.
+    // Thus there is one debt of ₹750.00 (7a).
     const ids = await s.addDebt(ws, {
       paid_by: them,
       parts: [
@@ -4025,7 +4220,9 @@ test(
     await e.syncAll();
     const told = (await e.notifications()).find(n => n.kind === 'debt');
     assert.equal(told?.text, 'Partner paid ₹750.00 for you');
-    // Then you paid ₹500.00 for Partner: netted, you owe ₹250.00, the dinner settled by the tickets (3a).
+    // Then you paid ₹500.00 for Partner.
+    // When the two debts are netted, you owe ₹250.00.
+    // The tickets settle the dinner (3a).
     await e.addDebt(ws, {
       paid_by: me,
       parts: [{member: them, amount: 50000}],
@@ -4051,7 +4248,8 @@ test(
     );
     assert.equal(d.allSquare, false);
 
-    // A part-payment by transfer (2a): the transfer can't go while the settling names it.
+    // A part-payment by transfer (2a): you cannot delete the transfer while
+    // the settle-up names it.
     await e.settleUp(ws, {
       paid_by: me,
       paid_to: them,
@@ -4074,7 +4272,8 @@ test(
       'the money moved'
     );
 
-    // Partner settles the rest outside ironbank, as one of the two (4a): All square.
+    // Partner settles the rest outside ironbank, as one of the two (4a).
+    // The result is "All square".
     await s.syncAll();
     await s.settleUp(ws, {
       paid_by: me,
@@ -4097,7 +4296,8 @@ test(
       )
     );
 
-    // One Log row for each, and a debt's history names its people.
+    // The Log has one row for each.
+    // The history of a debt names its persons.
     const rows = (await e.log(ws, '2026-12-06')).rows.filter(
       r => r.type === 'debt' || r.type === 'settle'
     );
@@ -4138,6 +4338,11 @@ test(
       opening: 0,
       opened: daysFromToday(-40),
     });
+    /**
+     * List the copies that the server holds in the queue for the workspace.
+     *
+     * @returns The copies, each with its `change_id` decoded to bytes.
+     */
     const queued = async () =>
       readers
         .listOf(
@@ -4152,12 +4357,20 @@ test(
           ...x,
           change_id: wire.b64d(readers.str(x.change_id)),
         }));
+    /**
+     * List the Log rows of the `create` action for a transfer.
+     *
+     * @returns The rows.
+     */
     const transfers = async () =>
       (await e.log(ws)).rows.filter(
         r => r.type === 'transfer' && r.action === 'create'
       );
 
-    // Weekly, from 15 days ago: that one now, the two gone by written by this device (8b's catch-up), the rest queued.
+    // A weekly rule that starts 15 days ago.
+    // The device writes the first transfer now.
+    // This device also writes the two past dates (the catch-up of 8b).
+    // The other dates go in the queue.
     const entry = {from: joint, to: cash, amount: 200000, note: 'Pocket money'};
     const rule = await e.addRule(ws, {
       kind: 'transfer',
@@ -4192,7 +4405,9 @@ test(
       [[rule, daysFromToday(6)]]
     );
 
-    // A copy the server still lists 2 hours past its release won't be released: it's withdrawn and made again (review A.18).
+    // If the server still lists a copy 2 hours after its release time, the
+    // server will not release it.
+    // The device withdraws the copy and makes it again (review A.18).
     const firstCopy = wire.hex(q[0].change_id);
     earner.device.rewrite = (path, body) =>
       /queue\/list/.test(path)
@@ -4213,7 +4428,9 @@ test(
       [8, false]
     );
 
-    // One date skipped (4a): the next is the week after; the stale copy is withdrawn and the rest queued again.
+    // One date is skipped (4a). The next date is one week after it.
+    // The device withdraws the old copy and puts the other dates in the queue
+    // again.
     await e.ruleOnce(ws, rule, daysFromToday(6), {skip: true});
     await e.syncAll();
     assert.equal((await e.repeating(ws)).rules[0].next, daysFromToday(13));
@@ -4228,7 +4445,8 @@ test(
     );
     assert.equal(page!.made.length, 3);
 
-    // Changed from now on (answer 1): a new rule from day 13 carries on from this one; the list shows only the new one.
+    // A change from now on (answer 1): a new rule from day 13 continues from
+    // this rule. The list shows only the new rule.
     const next = await e.changeRule(ws, rule, daysFromToday(13), {
       entry: {...entry, amount: 250000},
     });
@@ -4244,7 +4462,8 @@ test(
     );
     assert.ok((await queued()).every(x => readers.num(x.seen_seq) > 0));
 
-    // Asked first (5a): its gone-by date waits for a yes, and is confirmed with another amount.
+    // A rule that asks first (5a): its date in the past waits for a yes.
+    // Then the test confirms it with a different amount.
     const income = {
       account: joint,
       amount: 9000000,
@@ -4277,7 +4496,8 @@ test(
     );
     assert.equal(got?.repeat?.ask, true);
 
-    // Stopped: nothing next; the rule's rows say so, and it has a history.
+    // A stopped rule has no next date.
+    // The rows of the rule show this, and the rule has a history.
     await e.stopRule(ws, next);
     assert.equal(
       (await e.repeating(ws)).rules.find(r => r.id === next)!.next,
@@ -4364,6 +4584,11 @@ test(
       first: {...income, date: daysFromToday(-6)},
     });
     await e.syncAll();
+    /**
+     * Count the reminders of each kind that the server will send in the future.
+     *
+     * @returns The number for each of `emi`, `day_before` and `waiting`.
+     */
     const kinds = async () => {
       const up = await e.upcomingReminders(ws);
       return Object.fromEntries(
@@ -4392,7 +4617,8 @@ test(
       /waits for your yes$/
     );
 
-    // A kind turned off, for all your devices: withdrawn. A rule stopped: its reminders withdrawn.
+    // When you turn off a kind for all your devices, its reminders are
+    // withdrawn. When a rule stops, its reminders are withdrawn.
     await e.setReminderPrefs({off: ['day_before'], at: '07:15'});
     assert.deepEqual(await e.reminderPrefs(), {
       at: '07:15',
@@ -4448,14 +4674,19 @@ test(
       to: joint,
       amount: 200000,
       date: daysFromToday(-5),
-    }); // cash from the card, before the statement
+    }); // Cash from the card, before the statement.
     await e.addEntry(ws, 'transfer', {
       from: card,
       to: joint,
       amount: 100000,
       date: daysFromToday(-1),
-    }); // after it: the next statement's
+    }); // After the statement: this is for the next statement.
     await e.setStatementMinimum(ws, card, daysFromToday(-2), 50000);
+    /**
+     * Get the card data of the credit card account.
+     *
+     * @returns The card data, as the account gives it.
+     */
     const status = async () =>
       (await e.accounts(ws)).find(a => a.id === card)!.card;
     let c = await status();
@@ -4471,6 +4702,11 @@ test(
     );
 
     await e.syncAll();
+    /**
+     * List the card reminders that the server will send in the future.
+     *
+     * @returns The reminders.
+     */
     const cards = async () =>
       (await e.upcomingReminders(ws)).filter(
         r => r.kind === 'card' && r.sendAt > Date.now()
@@ -4493,7 +4729,7 @@ test(
       to: card,
       amount: 300000,
       date: daysFromToday(0),
-    }); // part of it
+    }); // A part of the amount.
     c = await status();
     assert.deepEqual([c!.paid, c!.left], [300000, 400000]);
     await e.addEntry(ws, 'transfer', {
@@ -4501,7 +4737,7 @@ test(
       to: card,
       amount: 400000,
       date: daysFromToday(0),
-    }); // the rest
+    }); // The rest of the amount.
     assert.equal((await status())!.left, 0);
     await e.syncAll();
     assert.equal((await cards()).length, 0, 'withdrawn once paid');
@@ -4539,7 +4775,8 @@ test(
       amount: 4200000,
       from: '2026-11-01',
     });
-    await e.addMove(ws, {to: groceries, amount: 1000, date: '2026-11-02'}); // used: its money changes only through a draft
+    // Now the head is used: its money changes only through a draft.
+    await e.addMove(ws, {to: groceries, amount: 1000, date: '2026-11-02'});
     const dec = '2026-12-21';
     await assert.rejects(
       e.startDraft(ws, '2026-12-01', 'Too late', dec),
@@ -4680,7 +4917,8 @@ test(
       /made Salary hike live: 2 changes from January$/,
       'the other earner is told'
     );
-    // The month's day changed (step 5, part 4; 1a): the other earner is told too, and the Log has it.
+    // The month's day changes (step 5, part 4, and 1a).
+    // The other earner also gets a notification, and the Log shows the change.
     await e.setDay(ws, '2027-03', {rule: 'last_working'}, dec);
     await o.syncAll();
     assert.match(
@@ -4717,6 +4955,13 @@ test(
       opened: nov,
     });
     const food = await e.addGroup(ws, 'Food', 'red');
+    /**
+     * Add a monthly head in rupees to Food, from November.
+     *
+     * @param name - The name of the head.
+     * @param amount - The amount for each month.
+     * @returns The ID of the head.
+     */
     const head = (name: string, amount: number) =>
       e.addHead(ws, {
         name,
@@ -4733,6 +4978,14 @@ test(
       await head('Household', 500000),
       await head('Gym', 200000),
     ];
+    /**
+     * Add a spend from the bank account.
+     *
+     * @param h - The ID of the head.
+     * @param amount - The amount of the spend.
+     * @param date - The date, as YYYY-MM-DD.
+     * @returns The ID of the spend.
+     */
     const spend = (h: string, amount: number, date: string) =>
       e.addEntry(ws, 'spend', {account: bank, head: h, amount, date});
     await spend(vegetables, 475000, '2026-12-10'); // ₹1,250.00 left
@@ -4781,9 +5034,17 @@ test(
     await e.syncAll();
 
     const jan = '2027-01-05';
-    await spend(vegetables, 100000, '2027-01-03'); // typed late: counts in Groceries
-    await spend(newspaper, 20000, '2027-01-03'); // a closed head's: needs a head
+    // Typed late: it counts in Groceries.
+    await spend(vegetables, 100000, '2027-01-03');
+    // On a closed head: it must have a head.
+    await spend(newspaper, 20000, '2027-01-03');
     const b = await e.budget(ws, jan);
+    /**
+     * Find a head in the budget for January.
+     *
+     * @param id - The ID of the head.
+     * @returns The head, or undefined if the budget does not have it.
+     */
     const h = (id: string) => b.heads.find(x => x.id === id);
     assert.deepEqual(
       [
@@ -4835,7 +5096,9 @@ test(
       [20000]
     );
 
-    // A spend dated before the close, typed late, leaves it not at zero on January's first day: it stays open, and the Log says so (5).
+    // A spend with a date before the close, typed late, makes the head not zero
+    // on the first day of January. The head stays open, and the Log shows this
+    // (5).
     await spend(newspaper, 10000, '2026-12-30');
     const after = await e.budget(ws, jan);
     assert.deepEqual(
@@ -4851,8 +5114,10 @@ test(
       [['Newspaper', -10000]]
     );
 
-    // A chain (review A.11): Groceries, which took in Vegetables, merges into Cleaning from February. A Vegetables spend
-    // typed late for February counts in Cleaning, on its page and in its month.
+    // A chain (review A.11): Vegetables merged into Groceries, and Groceries
+    // merges into Cleaning from February.
+    // A spend on Vegetables, typed late for February, counts in Cleaning.
+    // It counts on the page of Cleaning and in that month.
     const d2 = await e.startDraft(ws, '2027-02-01', 'Fold food', jan);
     await e.planHead(ws, d2, groceries, {
       stop: {how: 'merge', into: [{head: cleaning, part: 10000}]},
@@ -4932,7 +5197,9 @@ test(
     });
     const dec = '2026-12-21';
 
-    // Live alone, from this month (1a); monthly heads spend what they get, so Groceries holds what it has now (14a).
+    // Only the live plan, from this month (1a).
+    // Monthly heads spend what they get.
+    // Thus Groceries keeps what it has now (14a).
     const alone = await e.projection(ws, null, dec);
     assert.deepEqual(
       [
@@ -4954,7 +5221,8 @@ test(
       "November's and December's, kept"
     );
 
-    // A draft that brings the car forward and merges Vegetables into Groceries.
+    // A draft that moves the car to an earlier date, and merges Vegetables
+    // into Groceries.
     const d = await e.startDraft(ws, '2027-01-01', 'Car sooner', dec);
     await e.planHead(ws, d, car, {by: '2027-06-30'});
     await e.planHead(ws, d, vegetables, {
@@ -4983,7 +5251,9 @@ test(
       'reached in its month: December live, June with the draft'
     );
 
-    // What-if (15a): a copy of now (5a), then an income split by an amount, a percentage and the rest (6a).
+    // What-if (15a): a copy of the plan as it is now (5a).
+    // Then an income is divided by an amount, by a percentage, and the rest
+    // (6a).
     const s = await e.newScenario(ws, dec);
     let w = await e.scenarios(ws, dec);
     assert.deepEqual(
@@ -5017,10 +5287,17 @@ test(
       [w.scenarios[0].places.map(x => x.n), w.scenarios[0].left],
       [[2000000, 6000000, 12000000], 0]
     );
-    // Made a draft (7a): Food divides as its heads get now; an account and a target's saving aren't carried.
+    // Made into a draft (7a): Food divides as its heads get money now.
+    // The draft does not include an account or the money saved for a target.
     const made = await e.draftFromScenario(ws, s, dec);
     assert.deepEqual(made.skipped, ['Savings', 'Car']);
     const dv = await e.draft(ws, made.draft, null, dec);
+    /**
+     * Get the amount for a head in the draft.
+     *
+     * @param id - The ID of the head.
+     * @returns The amount, or undefined if the draft does not have the head.
+     */
     const planned = (id: string) =>
       dv.groups.flatMap(x => x.heads).find(h => h.id === id)?.draft.amount;
     assert.deepEqual(
@@ -5093,7 +5370,8 @@ test(
       'February from Fri 29 Jan: its whole amount (2a)'
     );
 
-    // A draft keeps its date (6b): it moves before it's made live.
+    // A draft keeps its date (6b).
+    // The draft must move before it becomes live.
     const d = await e.draft(ws, march, null, dec);
     assert.deepEqual(d.moved, {name: '2027-03', to: '2027-02-26'});
     await assert.rejects(e.makeLive(ws, march, dec), /Move it first/);
@@ -5105,7 +5383,9 @@ test(
       /Spring is live from March 2027: its month would move/
     );
 
-    // Starting March early, 4 days before Fri 26 Feb; undone the same day, then again, and a spend makes it stay (4b).
+    // March starts early, 4 days before Fri 26 Feb.
+    // This start is undone on the same day, and then it occurs again.
+    // Then a spend makes it stay (4b).
     const day = '2027-02-22';
     assert.deepEqual((await e.budget(ws, day)).days!.early, {
       name: '2027-03',
@@ -5213,14 +5493,14 @@ test(
       amount: 420000,
       amount_head: 5000,
       date: '2026-12-05',
-    }); // rupees for dollars: ₹4,200.00
+    }); // Rupees for dollars: ₹4,200.00.
     await e.addEntry(ws, 'spend', {
       account: usd,
       head: travel,
       amount: 1000,
       amount_main: 83000,
       date: '2026-12-06',
-    }); // dollars, with rupees (version 24)
+    }); // Dollars, with rupees (version 24).
     const d = await e.startDraft(
       ws,
       '2027-01-01',
@@ -5233,6 +5513,12 @@ test(
 
     const today = '2027-01-15';
     const a = await e.analytics(ws, '2026-11..2027-01', today);
+    /**
+     * Find a head in the analytics.
+     *
+     * @param id - The ID of the head.
+     * @returns The head, or undefined if the analytics do not have it.
+     */
     const h = (id: string) => a.heads.find(x => x.id === id);
     assert.deepEqual(
       [a.months, a.currencies, a.groups.map(g => g.name)],
@@ -5272,6 +5558,12 @@ test(
       ],
       "at the head's rate; spends at their own (5a)"
     );
+    /**
+     * Get the rows for `totals` from the heads in the analytics.
+     *
+     * @param cur - A currency, or null for all the heads.
+     * @returns For each head: its kind, its cells and its `main` value.
+     */
     const rows = (cur: string | null) =>
       a.heads
         .filter(x => !cur || x.currency === cur)
@@ -5426,6 +5718,12 @@ test(
     );
     const [inr, dollars] = byTag.tables;
     const {cols_: tagCols} = byTag;
+    /**
+     * Find a row in the table for INR.
+     *
+     * @param k - The key of the row.
+     * @returns The row, or undefined if the table does not have it.
+     */
     const row = (k: string) => inr.rows.find(r => r.key === k);
     assert.deepEqual(
       [tagCols, inr.currency, dollars.currency],
@@ -5575,6 +5873,11 @@ test(
       tags: ['guests', 'diwali'],
     });
     await e.syncAll();
+    /**
+     * List the export reminders.
+     *
+     * @returns The reminders.
+     */
     const exports = async () =>
       (await e.upcomingReminders(ws)).filter(r => r.kind === 'export');
     const first = await exports();
@@ -5652,7 +5955,10 @@ test(
       new TextDecoder().decode(db.bytes.slice(0, 15)),
       'SQLite format 3'
     );
-    // Offline, the JSON is what the screens show: a spend not sent yet is in it, one deleted here and not sent isn't (review A.9).
+    // Offline, the JSON has the data that the screens show.
+    // A spend that waits for the device to send it is in it.
+    // A spend that this device deleted and did not send is not in it
+    // (review A.9).
     device.offline = true;
     const later = await e.addEntry(ws, 'spend', {
       account: bank,
@@ -5773,6 +6079,12 @@ test(
     const {openCopy, runQuery} = await import('../src/sqlcopy.ts');
     const s = await init();
     const db = openCopy(s, c.bytes);
+    /**
+     * Run a query on the copy of the export.
+     *
+     * @param sql - The query.
+     * @returns The rows of the result.
+     */
     const q = (sql: string) => runQuery(s, db, sql, []).rows;
     assert.deepEqual(
       q('select kind, amount, currency, minor, main_currency from entries'),
@@ -5832,9 +6144,10 @@ test(
   }
 );
 
-// --- snapshots (step 7) ------------------------------------------------------------------------------------------
+// --- Snapshots (step 7) ------------------------------------------------------
 
-// A household past 500 changes: two earners and a viewer; the first earner's laptop has made the first snapshot.
+// A household with more than 500 changes: two earners and a viewer.
+// The laptop of the first earner made the first snapshot.
 let big: Promise<{
   a: Awaited<ReturnType<typeof household>>['earner'];
   b: Awaited<ReturnType<typeof join>>;
@@ -5843,6 +6156,13 @@ let big: Promise<{
   account: string;
   head: string;
 }> | null = null;
+/**
+ * Make the big household one time, and give the same household to each
+ * test.
+ *
+ * @returns The household: the first earner, the second earner, the viewer,
+ *   the workspace ID, the account and the head.
+ */
 function bigHousehold() {
   return (big ??= (async () => {
     const {earner: a, ws} = await household('Big');
@@ -5894,10 +6214,11 @@ function bigHousehold() {
   })());
 }
 /**
- * The latest snapshot the server lists for a workspace.
+ * Get the latest snapshot that the server lists for a workspace.
+ *
  * @param d - The device that asks.
- * @param ws - The workspace's ID.
- * @returns The snapshot as listed, its sequence number, epoch and device checked.
+ * @param ws - The ID of the workspace.
+ * @returns The snapshot as listed, with its seq, epoch and device checked.
  */
 async function latestSnapshot(
   d: Device,
@@ -5916,11 +6237,24 @@ async function latestSnapshot(
     device_id: readers.str(s.device_id, 'device_id'),
   };
 }
+/**
+ * Get the seq of the snapshot that a device started a workspace from.
+ *
+ * @param d - The device.
+ * @param ws - The ID of the workspace.
+ * @returns The `started_from` value, or null if there is none.
+ */
 const startedFrom = (d: Device, ws: string) =>
   d.engine['db'].selectValue(
     'select started_from from workspaces where id = ?',
     [wire.fromHex(ws)]
   ) ?? null;
+/**
+ * Count the snapshot downloads of a device.
+ *
+ * @param d - The device.
+ * @returns The number of requests for a snapshot.
+ */
 const downloads = (d: Device) =>
   d.requests.filter(r => /^GET workspaces\/…\/snapshots\/\d+$/.test(r)).length;
 
@@ -5940,7 +6274,7 @@ test(
       amount: 5,
       date: '2026-01-02',
       note: 'After it',
-    }); // the log moves on
+    }); // The log moves forward.
     const phone = await Device.create();
     const seen: Array<{got: number; size: number}> = [];
     phone.engine.on(() => {
@@ -5983,6 +6317,13 @@ test(
   async () => {
     const {viewer, ws} = await bigHousehold();
     const v = viewer.device;
+    /**
+     * Remove the copy of the viewer, and open the workspace again.
+     *
+     * @param notified - The `notified_seq` to set before the device opens it.
+     * @returns The seq that the device started from, or null if it replayed the
+     *   log.
+     */
     const reopen = async (notified: number) => {
       v.engine['discardCopy'](ws);
       v.engine['db'].exec({
@@ -5990,7 +6331,8 @@ test(
         bind: [notified, wire.fromHex(ws)],
       });
       v.requests.length = 0;
-      await v.engine.syncAll(); // as opening does: the account's list first
+      // As when the app opens: the list of the account comes first.
+      await v.engine.syncAll();
       return startedFrom(v, ws);
     };
     const made = await latestSnapshot(v, ws);
@@ -6004,14 +6346,23 @@ test(
   }
 );
 
-// The first earner's laptop uploads a snapshot it spoiled, signed as its own.
+/**
+ * Make the laptop of the first earner upload a snapshot that it spoiled,
+ * signed as its own.
+ *
+ * @param d - The device that uploads.
+ * @param ws - The ID of the workspace.
+ * @param spoil - The function that changes the snapshot file before the seal.
+ * @param piece - True to change one byte of the sealed file.
+ * @returns The seq of the snapshot.
+ */
 async function uploadSpoiled(
   d: Device,
   ws: string,
   spoil: (file: Uint8Array, e: Engine) => Uint8Array,
   piece = false
 ) {
-  await d.engine.sync(ws); // at the head, so it's the latest
+  await d.engine.sync(ws); // At the head. Thus the snapshot is the latest one.
   const e = d.engine;
   const w = await e['open'](ws);
   const me = e['me']();
@@ -6077,11 +6428,17 @@ test(
       assert.equal(notes.length, 1);
       assert.match(notes[0].why ?? '', why, what);
       assert.equal(notes[0].seq, seq);
+      /**
+       * List the reminders that the phone sent to other users.
+       *
+       * @returns The reminders.
+       */
       const told = () =>
         phone.posts
           .filter(p => p.path === 'reminders')
           .flatMap(p => readers.listOf(p.body.reminders, readers.rec))
-          .filter(r => r.recipient !== phone.engine.whoami()!.userId); // not its own reminders
+          // Not the reminders for the user of the phone.
+          .filter(r => r.recipient !== phone.engine.whoami()!.userId);
       assert.deepEqual(
         told().map(r => r.recipient),
         [a.device.engine.whoami()!.userId],
@@ -6101,7 +6458,9 @@ test(
       );
       await phone.engine.syncAll();
       assert.equal(told().length, 1, 'told once');
-      await phone.engine['snapshotting']; // its own, made after replaying: done before the next upload
+      // The phone made its own snapshot after the replay.
+      // That snapshot is done before the next upload.
+      await phone.engine['snapshotting'];
     }
   }
 );
@@ -6137,6 +6496,12 @@ test(
   opts,
   async () => {
     const {a, b, ws, account} = await bigHousehold();
+    /**
+     * Get the amounts of the entries in the account, in sequence, as one text.
+     *
+     * @param d - The device.
+     * @returns The amounts, joined with commas.
+     */
     const amounts = async (d: Device) =>
       (await d.engine.accountEntries(ws, account))
         .map(x => x.amount)
@@ -6147,7 +6512,8 @@ test(
       (await a.device.engine.savedCopy(ws)).checked!.result,
       'matched'
     );
-    // A wrong snapshot that passes every check before use: one spend's amount changed inside.
+    // An incorrect snapshot that passes all checks before use: the amount of
+    // one spend is changed in it.
     const seq = await uploadSpoiled(a.device, ws, (x, e) => {
       const db = e['storage'].openBytes(x);
       db.exec(
@@ -6221,6 +6587,11 @@ test(
   async () => {
     const {a, ws} = await bigHousehold();
     const e = a.device.engine;
+    /**
+     * Get the time of the last check of the workspace.
+     *
+     * @returns The `checked_at` value.
+     */
     const at = () =>
       e['db'].selectValue('select checked_at from workspaces where id = ?', [
         wire.fromHex(ws),

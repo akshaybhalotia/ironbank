@@ -1,4 +1,5 @@
-// Stickers, worked out from a head's months (headMonths) and a loan's changes.
+// The tests of stickers, which the app calculates from the months of a head
+// (headMonths) and the changes of a loan.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {headMonths, type Flow, type HeadDef} from '../src/months.ts';
@@ -10,6 +11,15 @@ import {
   type StickerHead,
 } from '../src/stickers.ts';
 
+/**
+ * Make a head for the stickers, with its months up to today.
+ *
+ * @param def - The definition of the head.
+ * @param flows - The spends and the other flows of the head.
+ * @param today - The date of today.
+ * @param currency - The currency of the head.
+ * @returns The head.
+ */
 const head = (
   def: HeadDef,
   flows: Flow[],
@@ -22,8 +32,23 @@ const head = (
   target: def.target,
   months: headMonths(def, flows, 1, today),
 });
+/**
+ * Make the monthly Groceries head, which gets ₹8,000.00 each month.
+ *
+ * @param flows - The spends and the other flows of the head.
+ * @param today - The date of today.
+ * @param from - The first day of the head.
+ * @returns The head.
+ */
 const groceries = (flows: Flow[], today: string, from = '2026-09-01') =>
   head({kind: 'monthly', amount: 800000, from}, flows, today);
+/**
+ * Make a spend.
+ *
+ * @param date - The date of the spend.
+ * @param n - The amount, as a positive number.
+ * @returns The flow, with a negative amount.
+ */
 const spend = (date: string, n: number): Flow => ({date, type: 'spend', n: -n});
 
 test("On track: this month's spending at or below the pace, in each currency; never on the 1st", () => {

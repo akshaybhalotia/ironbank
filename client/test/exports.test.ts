@@ -1,3 +1,5 @@
+// The tests of the exports (src/exports.ts): decimals, CSV, file names, zip
+// files and the SQL tables.
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {
@@ -12,9 +14,12 @@ import {
 } from '../src/exports.ts';
 
 /**
- * A currency's decimals in these tests: none for yen.
- * @param c - The currency's code.
- * @returns Its decimals.
+ * Give the number of decimals of a currency in these tests.
+ *
+ * Yen has no decimals.
+ *
+ * @param c - The code of the currency.
+ * @returns The number of decimals (0 for JPY, 2 for all other currencies).
  */
 function yenMinor(c: string): number {
   return c === 'JPY' ? 0 : 2;

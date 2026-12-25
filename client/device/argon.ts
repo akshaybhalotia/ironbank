@@ -1,11 +1,12 @@
-// Argon2id on this device, as the app runs it (protocol.md, real-phone checks): time, and the memory ceiling.
+// This check measures Argon2id on this device, as the app runs it (protocol.md,
+// real-phone checks). It gives the time and the maximum memory (the ceiling).
 import {ready, sodium, stretchPassword} from '../src/wire.ts';
 
 /**
  * Time a function.
  *
  * @param f - The function.
- * @returns How long it took, in whole milliseconds.
+ * @returns The time that the function used, in milliseconds, as an integer.
  */
 function ms(f: () => void): number {
   const t = performance.now();
@@ -13,6 +14,15 @@ function ms(f: () => void): number {
   return Math.round(performance.now() - t);
 }
 
+/**
+ * Measure Argon2id on this device.
+ *
+ * The function runs the settings of the app (64 MiB, 3 passes) three times.
+ * Then it tries 1 pass with 256, 512, 1024 and 2048 MiB, to find the ceiling.
+ *
+ * @returns The three times in ms, the time or the error for each memory size,
+ *   and the number of threads of the device.
+ */
 export async function run(): Promise<Record<string, unknown>> {
   await ready;
   const salt = sodium.randombytes_buf(16);

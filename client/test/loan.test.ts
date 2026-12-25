@@ -1,4 +1,5 @@
-// A loan's plan, checked against the agreed drawings' numbers (worked out to the paisa, 2b).
+// The tests of the plan of a loan. The tests compare the plan with the numbers
+// of the agreed drawings, which are calculated to the paisa (2b).
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
@@ -22,6 +23,15 @@ import {
   type Segment,
 } from '../src/loan.ts';
 
+/**
+ * Make one set of terms with a yearly rate, monthly EMIs and `split: 'p'`.
+ *
+ * @param rate - The yearly rate (90000 is 9%).
+ * @param emi - The EMI.
+ * @param emis - The number of EMIs.
+ * @param from - The first EMI of these terms.
+ * @returns The terms.
+ */
 const monthly = (
   rate: number,
   emi: number,
@@ -38,7 +48,7 @@ const monthly = (
   emis,
 });
 
-// The car loan: ₹6,00,000 at 9% a year, 60 monthly EMIs from 5 Jan 2026.
+// The car loan is ₹6,00,000 at 9% a year, with 60 monthly EMIs from 5 Jan 2026.
 const CAR_TERMS = monthly(90000, 0, 60);
 const CAR_EMI = emiFor(600000_00, periodRate(CAR_TERMS), 60);
 const car: Loan = {
@@ -79,7 +89,8 @@ test('a part-payment brings the end forward, at the same EMI', () => {
   );
 });
 
-// The home loan: ₹40,00,000 at 8.50% a year, 240 monthly EMIs from 5 Apr 2022, at the lender's EMI, added 1 Dec 2026.
+// The home loan is ₹40,00,000 at 8.50% a year, with 240 monthly EMIs from 5 Apr
+// 2022. It uses the EMI of the lender. It was added on 1 Dec 2026.
 const home: Loan = {
   principal: 4000000_00,
   first_emi: '2022-04-05',
@@ -305,7 +316,7 @@ test("terms at the rules' limits end the plan by year 9999, without throwing", (
 
 test('a new amount works every EMI out again, and each set of terms still ends where it did', () => {
   const half = reworkEmis(car, 300000_00);
-  assert.equal(half[0].emi, 6227_51); // exactly ₹6,227.5066
+  assert.equal(half[0].emi, 6227_51); // Exactly ₹6,227.5066.
   assert.equal(
     plan({...car, principal: 300000_00, terms: half}).at(-1)!.date,
     plan(car).at(-1)!.date
@@ -335,7 +346,9 @@ test('a new amount works every EMI out again, and each set of terms still ends w
 });
 
 test('EMIs worked out from what was left: only money back after that day counts as early (12b)', () => {
-  // Lent ₹40,000.00 on 2 Nov; ₹15,000.00 back on 20 Dec; on 1 Jan, 10 EMIs at 0% on the ₹25,000.00 left, from 5 Jan.
+  // ₹40,000.00 was lent on 2 Nov. ₹15,000.00 came back on 20 Dec. On 1 Jan,
+  // the EMIs were calculated: 10 EMIs at 0% from 5 Jan, on the ₹25,000.00 that
+  // was left.
   const l: Loan = {
     principal: 25000_00,
     first_emi: '2027-01-05',
@@ -365,7 +378,8 @@ test('EMIs worked out from what was left: only money back after that day counts 
     'money back on or before the day is already in what was left'
   );
   assert.equal(p.rows.at(-1)!.date, '2027-08-05', 'two EMIs early, not eight');
-  // ₹2,500.00 dated before the day, recorded later: counted on that day, so the end moves and the EMIs don't.
+  // ₹2,500.00 has a date before the day, but it was recorded later. It counts
+  // on that day. Thus the end moves, but the EMIs do not change.
   const late = fromBase(l, paid, day, 22500_00);
   assert.deepEqual(late.paid[0], {date: day, amount: 2500_00, late: true});
   assert.equal(late.rows.at(-1)!.date, '2027-07-05');

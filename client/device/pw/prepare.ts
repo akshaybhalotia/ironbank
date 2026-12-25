@@ -1,14 +1,22 @@
-// Copies the browser tests into device/pw/out/ to run against the phone: only their imports change, plus the skips
-// that are about Playwright's tools rather than the browser, which the phone can run for real (listed below).
+// This script copies the browser tests into device/pw/out/, to run them on
+// the phone. Only these parts change:
+// - The imports.
+// - The skips that are about the tools of Playwright, not about the browser.
+//   The phone can run these tests for real. The list below gives them.
 import {mkdir, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 
 const out = 'device/pw/out';
-// Each by its message: the test.skip(...) that holds it is commented out on the phone.
+// The list gives each skip by its message. On the phone, the script makes a
+// comment of the `test.skip(...)` that holds the message.
 const PLAYWRIGHT_ONLY = [
-  "the service worker under Playwright's offline mode is checked in Chromium", // the proxy goes offline instead
-  "holding back a worker's download is Chromium's", // the proxy holds it
+  // The proxy goes offline, in place of Playwright's offline mode.
+  "the service worker under Playwright's offline mode is checked in Chromium",
+  // The proxy holds the download.
+  "holding back a worker's download is Chromium's",
 ];
-// Tests a real phone can't run as written: skipped there, with why. The app's own behaviour in each is as designed.
+// These are the tests that a real phone cannot run as they are. The phone
+// skips them, and the list gives the cause. In each test, the app itself
+// works as designed.
 const NOT_ON_A_PHONE: Array<[string, string]> = [
   [
     'a private window: the app works',
@@ -32,7 +40,8 @@ await mkdir(out, {recursive: true});
 const seen = new Set<string>();
 for (const f of (await readdir('e2e')).filter(x => x.endsWith('.spec.ts'))) {
   let s = await readFile(`e2e/${f}`, 'utf8');
-  // Either quote mark: the formatter picks the one with fewer escapes.
+  // Match the two types of quote mark, because the formatter selects the
+  // quote mark that needs fewer escapes.
   s = s
     .replaceAll(/from (["'])@playwright\/test\1/g, "from '../fixtures.ts'")
     .replaceAll(/from (["'])\.\/profile\.ts\1/g, "from '../fixtures.ts'")

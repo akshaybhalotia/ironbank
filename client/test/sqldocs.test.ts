@@ -1,3 +1,5 @@
+// The tests of the words that tell about the tables of the SQL console
+// (src/sqldocs.ts), and of the schema of the console.
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {columnAbout, EXAMPLES, samples} from '../src/sqldocs.ts';

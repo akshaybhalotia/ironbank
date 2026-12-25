@@ -1,3 +1,5 @@
+// The tests of the command palette (src/palette.ts): matches, marks and
+// recent choices.
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {

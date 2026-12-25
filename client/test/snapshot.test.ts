@@ -1,4 +1,5 @@
-// Snapshots' sealing and checks (protocol.md, Snapshots; step 7, 5a), without a server.
+// The tests of how snapshots are sealed and checked (protocol.md, Snapshots,
+// and step 7, 5a), without a server.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import * as wire from '../src/wire.ts';
@@ -10,7 +11,15 @@ const {sodium} = wire;
 
 const ws = sodium.randombytes_buf(16);
 const key = sodium.crypto_secretstream_xchacha20poly1305_keygen();
-const file = sodium.randombytes_buf(snap.PIECE * 2 + 100); // three pieces
+const file = sodium.randombytes_buf(snap.PIECE * 2 + 100); // Three pieces.
+/**
+ * Check that a function throws `NotUsed` with a message that matches.
+ *
+ * @param fn - The function.
+ * @param why - The pattern of the message.
+ * @returns undefined.
+ * @throws AssertionError if the function does not throw that error.
+ */
 const refused = (fn: () => unknown, why: RegExp) =>
   assert.throws(
     fn,
@@ -48,14 +57,23 @@ test('a changed piece, a cut, an addition, or other details refuse to open', () 
     () => snap.open(wire.concat(extra, extra.subarray(24)), key, ws, 600, 0),
     /changed|after its end/
   );
-  refused(() => snap.open(sealed, key, ws, 601, 0), /changed/); // the first piece names its seq
+  // The first piece names its seq.
+  refused(() => snap.open(sealed, key, ws, 601, 0), /changed/);
   refused(
     () => snap.open(sealed, key, sodium.randombytes_buf(16), 600, 0),
     /changed/
   );
 });
 
-// A state with one device, its member's role chosen.
+/**
+ * Make a state with one device, whose member has the role that the test
+ * chooses.
+ *
+ * @param role - The role of the member.
+ * @param revoked - True if the device is revoked.
+ * @returns The state, the signing keys, the ID of the device and the ID of the
+ *   user.
+ */
 function stateWith(role: string, revoked = false) {
   const signer = sodium.crypto_sign_keypair();
   const user = wire.hex(sodium.randombytes_buf(16));
@@ -79,6 +97,15 @@ function stateWith(role: string, revoked = false) {
   return {s, signer, device, user};
 }
 
+/**
+ * Make the record of the latest snapshot, as the server lists it.
+ *
+ * @param sealed - The sealed file.
+ * @param device - The ID of the device that made the snapshot.
+ * @param signSk - The private signing key of the device.
+ * @param seq - The seq of the snapshot.
+ * @returns The record.
+ */
 function latestFor(
   sealed: Uint8Array,
   device: Uint8Array,
@@ -163,7 +190,7 @@ test("the signature is checked over the file as it came, not the server's word f
         sodium.crypto_sign_keypair().publicKey
       ),
     /signature/
-  ); // the wrong signer
+  ); // The wrong signer.
   const tampered = sealed.slice();
   tampered[100] ^= 1;
   refused(

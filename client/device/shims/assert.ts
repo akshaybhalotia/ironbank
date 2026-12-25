@@ -1,7 +1,17 @@
-// node:assert's strict assert, as the client's tests import it.
+// This shim gives the strict assert of node:assert, as the tests of the client
+// import it.
+
+/** The error that an assertion throws when it fails, as in Node. */
 export class AssertionError extends Error {
   actual: unknown;
   expected: unknown;
+  /**
+   * Make the error.
+   *
+   * @param message - The message.
+   * @param actual - The value that the test found.
+   * @param expected - The value that the test expected.
+   */
   constructor(message: string, actual?: unknown, expected?: unknown) {
     super(message);
     this.name = 'AssertionError';
@@ -9,6 +19,13 @@ export class AssertionError extends Error {
     this.expected = expected;
   }
 }
+/**
+ * Write a value for an error message.
+ *
+ * @param v - The value.
+ * @returns The value as text. Most values are JSON, with a readable form for
+ *   Maps, Sets, bigints and byte arrays.
+ */
 const show = (v: unknown): string => {
   try {
     return typeof v === 'string'
@@ -51,6 +68,16 @@ function isCheck(v: unknown): v is (e: unknown) => unknown {
   return typeof v === 'function';
 }
 
+/**
+ * Throw the error for a failed assertion.
+ *
+ * @param msg - The message of the test, or an error to throw as it is.
+ * @param dflt - The default message. It comes after the message of the test,
+ *   if there is one.
+ * @param actual - The value that the test found.
+ * @param expected - The value that the test expected.
+ * @throws The error in `msg` if it is an error, else an AssertionError.
+ */
 const fail = (
   msg: string | Error | undefined,
   dflt: string,
@@ -61,6 +88,15 @@ const fail = (
   throw new AssertionError(msg ? `${msg}\n${dflt}` : dflt, actual, expected);
 };
 
+/**
+ * Compare two values deeply, with the rules of the strict mode of Node.
+ *
+ * @param a - The first value.
+ * @param b - The second value.
+ * @param seen - The pairs of objects that the comparison found before. They
+ *   stop the comparison of cyclic values.
+ * @returns True if the values are equal.
+ */
 export function isDeepStrictEqual(
   a: unknown,
   b: unknown,
@@ -82,7 +118,7 @@ export function isDeepStrictEqual(
   if (a instanceof RegExp && b instanceof RegExp)
     return String(a) === String(b);
   if (ArrayBuffer.isView(a)) {
-    // A DataView has no length: it reads as empty, as before.
+    // A DataView has no length. Thus it is empty here, as before.
     const x: ArrayLike<unknown> = isIndexed(a) ? a : [],
       y: ArrayLike<unknown> = isIndexed(b) ? b : [];
     if (x.length !== y.length) return false;
@@ -127,7 +163,16 @@ export function isDeepStrictEqual(
   return true;
 }
 
-// Node's rules for rejects/throws' second argument.
+/**
+ * Tell if an error matches the second argument of `throws` or `rejects`.
+ *
+ * The function uses the rules of Node.
+ *
+ * @param err - The error.
+ * @param expected - The second argument: undefined, a pattern, a class, a
+ *   check function, or an object of fields.
+ * @returns True if the error matches.
+ */
 function matches(err: unknown, expected: unknown): boolean {
   if (expected === undefined) return true;
   if (expected instanceof RegExp)
@@ -153,6 +198,13 @@ function matches(err: unknown, expected: unknown): boolean {
   }
   return false;
 }
+/**
+ * Write an error for a message.
+ *
+ * @param e - The error.
+ * @returns The name, the message and the code of the error. If `e` is not an
+ *   Error, the value as `show` writes it.
+ */
 const describeErr = (e: unknown) => {
   if (!(e instanceof Error)) return show(e);
   const code: unknown = Reflect.get(e, 'code');

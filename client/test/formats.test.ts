@@ -1,4 +1,6 @@
-// spec/vectors/wire-v1.json → client_formats, generated independently in Python.
+// The tests of src/formats.ts against client_formats in
+// spec/vectors/wire-v1.json. Python generated these test vectors apart from
+// the client.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
@@ -135,7 +137,7 @@ test("a copy's id: fixed for the same household entry, since and UMK; another of
   assert.equal(
     w.hex(f.copyId(umk, home, entry, 5)),
     '692f3b5fdc86a82a9eb6b9d902b073c9'
-  ); // pinned: every device must derive it alike
+  ); // Pinned: each device must derive it the same.
   assert.equal(
     w.hex(f.copyId(umk, home, entry, 6)),
     '83a967a1a7f7a3d5f73e7553d196dd61'
@@ -146,7 +148,9 @@ test("a copy's id: fixed for the same household entry, since and UMK; another of
   );
 });
 
-// Pinned (review C.1.7): a drift would have a device write a second "Households" group, and its Home head and shares refused.
+// These IDs are pinned (review C.1.7). If a device derives a different ID, it
+// writes a second "Households" group. Then its Home head and its shares are
+// refused.
 test("your Home head's, the Households group's and a share's ids: derived alike on every device (protocol.md, D3)", () => {
   const [umk, home] = [new Uint8Array(32).fill(7), new Uint8Array(16).fill(1)];
   assert.equal(
@@ -183,8 +187,26 @@ test("a sealed alert: what happened, no text; opened and checked by its recipien
   };
   const at = 1766000000000;
   const sealed = f.sealAlert(what, from, to, at, sender.privateKey, notifyPk);
+  /**
+   * Make a look-up of identity keys that knows only one key.
+   *
+   * @param pk - The public key to give.
+   * @returns A function that gives `pk` for the sender in the workspace of
+   *   the notification, and null for all other users and workspaces.
+   */
   const keys = (pk: Uint8Array) => (u: Uint8Array, ws: Uint8Array) =>
     w.equal(u, from) && w.equal(ws, what.workspace) ? pk : null;
+  /**
+   * Open and check a sealed notification.
+   *
+   * @param box - The sealed notification.
+   * @param k - The look-up of identity keys.
+   * @param me - The user who opens it.
+   * @param sk - The private key that opens it.
+   * @param now - The time of the check, in milliseconds.
+   * @returns The notification, its sender and its time, or null if the check
+   *   fails.
+   */
   const open = (
     box: Uint8Array,
     k = keys(sender.publicKey),

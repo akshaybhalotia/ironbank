@@ -1,3 +1,5 @@
+// The tests of currencies and amounts (src/money.ts): decimals, names, symbols,
+// formats, typed amounts and totals.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
@@ -78,8 +80,9 @@ test('historic currencies are left out', () => {
 });
 
 /**
- * The parts of a formatted amount, as Intl gives them.
- * @param x - Each part's type and text.
+ * Make the parts of a formatted amount, as Intl gives them.
+ *
+ * @param x - The type and the text of each part.
  * @returns The parts.
  */
 function parts(

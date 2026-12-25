@@ -1,5 +1,8 @@
-// The browser tests' fixtures, on a USB iPhone: a test's first profile (or the one named below) is Safari on the
-// phone, emptied first; any other is Playwright's WebKit on the Mac, at the same server, as the other person.
+// This module gives the fixtures of the browser tests on an iPhone on USB.
+// The first profile of a test is Safari on the phone, emptied first. For some
+// tests, the list below names a different profile for the phone. All other
+// profiles are Playwright's WebKit on the Mac, on the same server, as the
+// other person.
 import {
   test as base,
   devices,
@@ -11,23 +14,26 @@ import {BASE, PhoneContext, PhonePage, expect} from './phone.ts';
 export {devices, expect};
 export type {BrowserContext, Locator, Page} from '@playwright/test';
 
-// Tests where the phone plays a later profile (counting from 0).
+// These are the tests in which the phone is a subsequent profile. The index
+// of the profile starts at 0.
 const PHONE_PROFILE: Record<string, number> = {
   'snapshots: a new device says how much of the saved copy it has downloaded, then shows the books': 1,
 };
 
 /**
- * Tell if a value stands in for Playwright's Page in the specs: the phone's
- * page has what they use of one.
+ * Tell if a value can replace Playwright's Page in the specs.
+ *
+ * The page of the phone has the parts of a Page that the specs use.
  *
  * @param x - The value.
- * @returns True if it is the phone's page.
+ * @returns True if it is the page of the phone.
  */
 function standsInForPage(x: unknown): x is Page {
   return x instanceof PhonePage;
 }
 
-// The phone's context is not a BrowserContext: the specs run on it untyped, from device/pw/out/.
+// The context of the phone is not a BrowserContext. The specs use it without
+// types, from device/pw/out/.
 export const test = base.extend<{
   profile: () => Promise<BrowserContext | PhoneContext>;
 }>({

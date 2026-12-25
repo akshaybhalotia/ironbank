@@ -1,4 +1,5 @@
-// The server's CSRF token: until one arrives, requests go one at a time, so they can't each set a different cookie.
+// The tests of the CSRF token of the server. Until a token comes, the requests
+// go one at a time. Thus they cannot each set a different cookie.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {Api} from '../src/api.ts';
@@ -29,9 +30,10 @@ test("requests made together before there's a token go one at a time, and the fi
 });
 
 /**
- * Never answers, and fails once the request is given up.
- * @param signal - The request's abort signal.
- * @returns A promise that only rejects, with the signal's reason.
+ * Give no response, and fail when the request is aborted.
+ *
+ * @param signal - The abort signal of the request.
+ * @returns A promise that only rejects, with the reason of the signal.
  */
 function stall(signal: AbortSignal): Promise<never> {
   return new Promise<never>((resolve, reject) =>
@@ -44,7 +46,7 @@ test("a request with no answer in time counts as offline, its answer's body incl
   const api = new Api(
     async (url, init) => {
       calls++;
-      if (calls === 1) return stall(init!.signal!); // no answer at all
+      if (calls === 1) return stall(init!.signal!); // No response at all.
       if (calls === 2)
         return new Response(
           new ReadableStream({
@@ -56,7 +58,7 @@ test("a request with no answer in time counts as offline, its answer's body incl
             },
           }),
           {headers: {'X-CSRFToken': 't'}}
-        ); // half an answer
+        ); // Half a response.
       return new Response('{"ok":true}', {headers: {'X-CSRFToken': 't'}});
     },
     '',

@@ -1,8 +1,33 @@
-// Installed into the phone's page by device/pw/phone.ts: finds elements as Playwright's locators do (role, label,
-// text, CSS, filters), checks them, and acts on them. Plain JS: it's sent over Web Inspector as text.
-// phone.ts runs it inside a function, so its names stay out of the page's globals.
+// device/pw/phone.ts installs this script into the page on the phone. The
+// script finds elements as Playwright's locators do (role, label, text, CSS,
+// filters). It checks the elements and does actions on them.
+// It is plain JavaScript, because it goes through Web Inspector as text.
+// phone.ts runs it in a function. Thus its names do not go into the globals of
+// the page.
+/**
+ * Collapse the spaces in a text, as Playwright does.
+ *
+ * @param s - The text.
+ * @returns The text with one space for each run of spaces, and no spaces at
+ *   the two ends.
+ */
 const norm = (s) => String(s ?? "").replace(/[\s\u00a0]+/g, " ").trim();
+/**
+ * Make a regular expression from a text match.
+ *
+ * @param m - The text match from phone.ts.
+ * @returns The regular expression, or null if the match is a plain text.
+ */
 const re = (m) => (m && m.re ? new RegExp(m.re, m.flags) : null);
+/**
+ * Tell if a text matches a text match.
+ *
+ * @param text - The text.
+ * @param m - The text match: a plain text or a pattern.
+ * @param exact - True if a plain text must be the full text. Else it can be
+ *   a part of the text, in uppercase or lowercase.
+ * @returns True if the text matches.
+ */
 const textMatch = (text, m, exact) => {
   const t = norm(text);
   const r = re(m);
@@ -10,7 +35,19 @@ const textMatch = (text, m, exact) => {
   const want = norm(m.s);
   return exact ? t === want : t.toLowerCase().includes(want.toLowerCase());
 };
+/**
+ * Get the computed style of an element.
+ *
+ * @param el - The element.
+ * @returns The computed style.
+ */
 const style = (el) => getComputedStyle(el);
+/**
+ * Tell if an element is visible, as Playwright does.
+ *
+ * @param el - The element.
+ * @returns True if the element is visible.
+ */
 const visible = (el) => {
   if (!el.isConnected) return false;
   if (el.tagName === "OPTION") return visible(el.closest("select") ?? el.parentElement);
@@ -20,7 +57,14 @@ const visible = (el) => {
   for (let e = el; e; e = e.parentElement) if (style(e).display === "none") return false;
   return true;
 };
-// Hidden from the accessibility tree, as getByRole leaves out by default.
+/**
+ * Tell if an element is hidden from the accessibility tree.
+ *
+ * By default, getByRole does not find these elements.
+ *
+ * @param el - The element.
+ * @returns True if the element is hidden.
+ */
 const hiddenA11y = (el) => {
   for (let e = el; e; e = e.parentElement) {
     if (e.getAttribute?.("aria-hidden") === "true" || e.hidden || e.inert) return true;
@@ -31,6 +75,12 @@ const hiddenA11y = (el) => {
   }
   return style(el).visibility !== "visible";
 };
+/**
+ * Find the ARIA role that the tag of an element gives.
+ *
+ * @param el - The element.
+ * @returns The role, or null if the tag gives no role.
+ */
 const implicitRole = (el) => {
   const t = el.tagName.toLowerCase();
   const type = (el.getAttribute("type") || "").toLowerCase();
@@ -69,8 +119,21 @@ const implicitRole = (el) => {
   if (t === "svg") return el.getAttribute("role");
   return null;
 };
+/**
+ * Find the ARIA role of an element: its role attribute, or its implicit role.
+ *
+ * @param el - The element.
+ * @returns The role, or null if it has no role.
+ */
 const role = (el) => (el.getAttribute("role") || "").split(/\s+/)[0] || implicitRole(el);
 const FROM_CONTENT = new Set(["button", "link", "heading", "radio", "switch", "checkbox", "option", "tab", "menuitem", "cell", "columnheader", "row", "treeitem", "tooltip", "listitem", "status", "alert"]);
+/**
+ * Get the text of a node, as the accessibility tree gives it.
+ *
+ * @param node - The node.
+ * @param top - The element whose text the function gets.
+ * @returns The text. It is not normalized.
+ */
 const textOf = (node, top) => {
   if (node.nodeType === 3) return node.textContent;
   if (node.nodeType !== 1) return "";
@@ -86,11 +149,25 @@ const textOf = (node, top) => {
   const block = el !== top && /^(block|flex|grid|list-item|table)/.test(style(el).display) ? " " : "";
   return block + [...el.childNodes].map((c) => textOf(c, top)).join("") + block;
 };
+/**
+ * Get the label elements of an element.
+ *
+ * @param el - The element.
+ * @returns The labels.
+ */
 const labelsOf = (el) => {
   const out = [];
   if (el.labels) for (const l of el.labels) out.push(l);
   return out;
 };
+/**
+ * Find the accessible name of an element, as Playwright does.
+ *
+ * @param el - The element.
+ * @param noContent - True if the name must not come from the content of the
+ *   element.
+ * @returns The name, normalized.
+ */
 const accName = (el, noContent) => {
   const by = el.getAttribute("aria-labelledby");
   if (by) return norm(by.split(/\s+/).map((id) => document.getElementById(id)).filter(Boolean).map((e) => textOf(e, e)).join(" "));
@@ -109,12 +186,41 @@ const accName = (el, noContent) => {
   if (!noContent && FROM_CONTENT.has(role(el))) return norm(textOf(el, el));
   return norm(el.getAttribute("title") || "");
 };
+/**
+ * Get all the elements in a root.
+ *
+ * @param root - The document or an element.
+ * @returns The elements under the root.
+ */
 const all = (root) => [...(root.querySelectorAll ? root.querySelectorAll("*") : [])];
+/**
+ * Tell if an element is checked, from aria-checked or from `checked`.
+ *
+ * @param el - The element.
+ * @returns True if the element is checked.
+ */
 const checkedOf = (el) => (el.getAttribute("aria-checked") != null ? el.getAttribute("aria-checked") === "true" : !!el.checked);
+/**
+ * Get the text of an element for getByText.
+ *
+ * @param e - The element.
+ * @returns The value of an input button, or else the text content.
+ */
 const own = (e) => (e.tagName === "INPUT" && ["button", "submit"].includes(e.type) ? e.value : e.textContent);
-// One step of a locator, applied to each element the previous steps found.
+/**
+ * Apply one step of a locator to each element that the previous steps found.
+ *
+ * @param roots - The elements that the previous steps found.
+ * @param s - The step.
+ * @returns The elements that the step finds.
+ */
 const step = (roots, s) => {
   const out = [];
+  /**
+   * Add an element to the result, if the result does not have it.
+   *
+   * @param e - The element.
+   */
   const add = (e) => { if (!out.includes(e)) out.push(e); };
   if (s.k === "nth") { const list = roots; const i = s.i < 0 ? list.length + s.i : s.i; return list[i] ? [list[i]] : []; }
   if (s.k === "filter") {
@@ -161,13 +267,50 @@ const step = (roots, s) => {
   }
   return out;
 };
+/**
+ * Find the elements of a locator.
+ *
+ * @param chain - The steps of the locator.
+ * @param roots - The elements where the first step starts.
+ * @returns The elements that the locator finds.
+ */
 const resolve = (chain, roots = [document]) => { let cur = roots; for (const s of chain) cur = step(cur, s); return cur.filter((e) => e !== document); };
 
-// The middle of its first box, as Playwright clicks: a link that wraps has a gap in its bounding box.
+/**
+ * Find the center of the first box of an element, where Playwright clicks.
+ *
+ * A link that wraps has a gap in its bounding box.
+ *
+ * @param el - The element.
+ * @returns The x and y of the center.
+ */
 const center = (el) => { const r = [...el.getClientRects()].find((b) => b.width && b.height) ?? el.getBoundingClientRect(); return { x: r.left + r.width / 2, y: r.top + r.height / 2 }; };
+/**
+ * Tell if an element is enabled.
+ *
+ * @param el - The element.
+ * @returns True if the element and its fieldset are not disabled.
+ */
 const enabled = (el) => !(el.disabled || el.closest("fieldset[disabled]") || el.getAttribute("aria-disabled") === "true");
+/**
+ * Tell if an element is editable.
+ *
+ * @param el - The element.
+ * @returns True if it is an enabled field that is not read-only.
+ */
 const editable = (el) => enabled(el) && !el.readOnly && (el.matches("input, textarea, select") || el.isContentEditable);
-// Playwright's actionability: one element (strict), visible, still, enabled, and the one a tap at its centre hits.
+/**
+ * Tell if the elements are actionable, as Playwright does.
+ *
+ * There must be one element (strict mode). The element must be visible, still
+ * and enabled. It must also be the element that a tap at its center hits.
+ * `need` tells which of these checks apply.
+ *
+ * @param els - The elements that the locator finds.
+ * @param need - The checks for the action.
+ * @returns `el` if the element is actionable. `wait` with the cause, if it
+ *   is not actionable now. `error` if more than one element matches.
+ */
 const actionable = (els, need) => {
   if (els.length === 0) return { wait: "no element yet" };
   if (els.length > 1 && !need.any) return { error: `strict mode: ${els.length} elements match` };
@@ -183,14 +326,38 @@ const actionable = (els, need) => {
   }
   return { el };
 };
+/**
+ * Send a pointer or mouse event of a touch to an element.
+ *
+ * @param el - The element.
+ * @param type - The type of the event, for example "pointerdown".
+ * @param p - The x and y of the touch.
+ * @returns False if a handler canceled the event, else true.
+ */
 const pointer = (el, type, p) => el.dispatchEvent(new (type.startsWith("pointer") ? PointerEvent : MouseEvent)(type, { bubbles: true, cancelable: true, composed: true, clientX: p.x, clientY: p.y, button: 0, buttons: type.endsWith("down") ? 1 : 0, pointerType: "touch", isPrimary: true, view: window }));
+/**
+ * Put a text into the focused element.
+ *
+ * @param text - The text.
+ */
 const insertText = (text) => { if (!document.execCommand("insertText", false, text)) { const el = document.activeElement; if (el && "value" in el) { setValue(el, el.value + text); } } };
+/**
+ * Set the value of a field, and send an input event.
+ *
+ * @param el - The field.
+ * @param v - The value.
+ */
 const setValue = (el, v) => {
   const proto = el.tagName === "TEXTAREA" ? HTMLTextAreaElement.prototype : el.tagName === "SELECT" ? HTMLSelectElement.prototype : HTMLInputElement.prototype;
   Object.getOwnPropertyDescriptor(proto, "value").set.call(el, v);
   el.dispatchEvent(new InputEvent("input", { bubbles: true, composed: true, inputType: "insertText", data: v }));
 };
 const KEYS = { Enter: 13, Escape: 27, ArrowDown: 40, ArrowUp: 38, Home: 36, End: 35, Tab: 9, Backspace: 8 };
+/**
+ * Press a key on the focused element, with its default actions.
+ *
+ * @param combo - The key and its modifier keys, for example "Meta+a".
+ */
 const press = (combo) => {
   const parts = combo.split("+");
   const key = parts.pop();
@@ -198,7 +365,8 @@ const press = (combo) => {
   const target = document.activeElement || document.body;
   const init = { key, code: key.length === 1 ? (/\d/.test(key) ? `Digit${key}` : `Key${key.toUpperCase()}`) : key, keyCode: KEYS[key] ?? key.toUpperCase().charCodeAt(0), bubbles: true, cancelable: true, composed: true, metaKey: mods.has("Meta"), ctrlKey: mods.has("Control"), shiftKey: mods.has("Shift"), altKey: mods.has("Alt") };
   const down = target.dispatchEvent(new KeyboardEvent("keydown", init));
-  // The browser's own default actions, which a scripted key event doesn't get.
+  // Do the default actions of the browser. A key event from a script does not
+  // get them.
   if (down) {
     const editableNow = target.matches?.("input, textarea") || target.isContentEditable;
     if (mods.has("Meta") && key.toLowerCase() === "a") { if (target.select) target.select(); else document.execCommand("selectAll"); }
@@ -211,12 +379,27 @@ const press = (combo) => {
   target.dispatchEvent(new KeyboardEvent("keyup", init));
 };
 
-// Files the app hands the browser to save: kept for waitForEvent("download") instead of iOS's download sheet.
+// These are the files that the app gives to the browser to save. The script
+// keeps them for waitForEvent("download"), in place of the download sheet of
+// iOS.
 const downloads = [];
+/**
+ * Keep the file of a download link. If this fails, keep the error.
+ *
+ * @param a - The link.
+ * @returns A promise that resolves when the file or the error is kept.
+ */
 const keep = (a) => take(a).catch((e) => downloads.push({ error: String(e?.message ?? e) }));
-// The app's CSP refuses fetch("blob:…"), so the Blob is read as given to createObjectURL.
+// The CSP of the app refuses fetch("blob:…"). Thus the script reads the Blob
+// that the app gave to createObjectURL.
 const blobs = new Map();
 const made = URL.createObjectURL.bind(URL);
+/**
+ * Read the Blob of a download link, and keep it as base64.
+ *
+ * @param a - The link.
+ * @throws Error if this page did not make the Blob.
+ */
 const take = async (a) => {
   const blob = blobs.get(a.href);
   if (!blob) throw new Error(`no Blob made here for ${a.href}`);
@@ -231,7 +414,8 @@ if (!window.pwShim) {
 
   window.pwShim = {
     count: (chain) => resolve(chain).length,
-    // What a matcher needs, for every element found.
+    // These give the data that a matcher needs, for each element that the
+    // locator finds.
     css: (chain, prop) => resolve(chain).map((el) => getComputedStyle(el).getPropertyValue(prop)),
     read: (chain) => resolve(chain).map((el) => ({ visible: visible(el), text: norm(el.textContent), inner: el.innerText ?? el.textContent, value: "value" in el ? String(el.value) : null, checked: checkedOf(el), enabled: enabled(el), editable: editable(el), focused: document.activeElement === el, attrs: Object.fromEntries([...el.attributes].map((a) => [a.name, a.value])), cls: String(el.className?.baseVal ?? el.className ?? "") })),
     act(chain, action, arg) {

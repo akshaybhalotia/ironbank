@@ -1,7 +1,14 @@
-// The app through its screens, in real browsers under the real CSP: signing up and out, joining a household by
-// invite, cancelling an invite, a change that didn't count, passkeys and approving a device, the app lock, opening
-// offline, and budget heads.
-// Persistent profiles, as people use (see profile.ts).
+// Tests of the app through its screens, in real browsers, under the real CSP.
+// The tests include these steps:
+// - sign up and sign out.
+// - join a household with an invite.
+// - cancel an invite.
+// - a change that did not count.
+// - passkeys, and the approval of a device.
+// - the app lock.
+// - open the app offline.
+// - budget heads.
+// The tests use persistent profiles, as people use (see profile.ts).
 import {readFile} from 'node:fs/promises';
 import {expect, type Page} from '@playwright/test';
 import {test} from './profile.ts';
@@ -11,7 +18,15 @@ const PASSWORD = 'a long enough test passphrase, with more words';
 
 test.setTimeout(120_000);
 
-// Sign-up's three steps, from its first page: the account, the recovery code, then two groups of it.
+/**
+ * Do the three steps of sign-up, from its first page.
+ *
+ * The steps are the account, the recovery code, and then two groups of the
+ * recovery code.
+ *
+ * @param page - The page, on the first page of sign-up.
+ * @param username - The username.
+ */
 async function signUp(page: Page, username: string): Promise<void> {
   await page.getByLabel('Username').fill(username);
   await page.locator('input[name=password]').fill(PASSWORD);
@@ -32,7 +47,12 @@ async function signUp(page: Page, username: string): Promise<void> {
   await expect(page.locator('.shell')).toBeVisible({timeout: 60_000});
 }
 
-// A household of one, made through the workspace list.
+/**
+ * Make a household of one member through the list of workspaces.
+ *
+ * @param page - The page.
+ * @param name - The name of the household.
+ */
 async function household(page: Page, name: string): Promise<void> {
   await page
     .locator('.side .wsbtn, .topbar .wsbtn')
@@ -44,11 +64,12 @@ async function household(page: Page, name: string): Promise<void> {
   await expect(page.locator('.wsbtn').locator('visible=true')).toContainText(
     name
   );
+  // The app asks for the main currency when it makes the household.
   await expect(
     page
       .locator('dialog')
       .getByRole('heading', {name: `${name}'s main currency`})
-  ).toBeVisible(); // asked when it's made
+  ).toBeVisible();
   await page.locator('dialog').getByRole('button', {name: /^Use /}).click();
   await expect(page.locator('dialog')).toBeHidden();
 }
@@ -56,8 +77,9 @@ async function household(page: Page, name: string): Promise<void> {
 /**
  * Get the time some days from now.
  *
- * @param n - How many days ahead; negative for days ago.
- * @returns That time.
+ * @param n - The number of days after now. A negative number is a number of
+ *   days before now.
+ * @returns The time.
  */
 function daysAhead(n: number): Date {
   return new Date(Date.now() + n * 86_400_000);
@@ -66,13 +88,20 @@ function daysAhead(n: number): Date {
 /**
  * Get the day of the month some days from now.
  *
- * @param n - How many days ahead; negative for days ago.
- * @returns That day of the month.
+ * @param n - The number of days after now. A negative number is a number of
+ *   days before now.
+ * @returns The day of the month.
  */
 function inDays(n: number): number {
   return daysAhead(n).getDate();
 }
 
+/**
+ * Type a PIN on the keys of the app lock.
+ *
+ * @param page - The page.
+ * @param digits - The digits of the PIN.
+ */
 const pin = async (page: Page, digits: string) => {
   for (const d of digits)
     await page
@@ -129,7 +158,8 @@ test("signing out with a change that couldn't be sent asks first, and erases not
   await page.getByRole('button', {name: 'Stay signed in'}).click();
   await context.setOffline(false);
   await page.getByRole('button', {name: /^Sign out of this/}).click();
-  await expect(page.getByRole('link', {name: 'Sign in'})).toBeVisible(); // sent first, then signed out
+  // The app sends the change first, and then it signs out.
+  await expect(page.getByRole('link', {name: 'Sign in'})).toBeVisible();
 });
 
 test('an invite: the invitee signs up from the link, asks to join, and is let in', async ({
@@ -155,7 +185,7 @@ test('an invite: the invitee signs up from the link, asks to join, and is let in
   await earner.getByRole('button', {name: 'Make invite link'}).click();
   await expect(
     earner.getByRole('heading', {name: "Confirm it's you"})
-  ).toBeVisible(); // the reload ended the last check
+  ).toBeVisible(); // The reload ended the last password check.
   await earner.locator('dialog input[name=password]').fill(PASSWORD);
   await earner.getByRole('button', {name: 'Confirm'}).click();
   const link = await earner.locator('dialog input[readonly]').inputValue();
@@ -173,15 +203,19 @@ test('an invite: the invitee signs up from the link, asks to join, and is let in
     invitee.getByRole('heading', {name: 'Waiting to be let in'})
   ).toBeVisible();
 
-  await earner.reload(); // opening the app syncs, and an earner's device lets them in
+  // When the app opens, it syncs. Then the device of an earner lets the invitee
+  // in.
+  await earner.reload();
   await expect(earner.locator('.item a.what')).toHaveCount(1, {
     timeout: 30_000,
-  }); // the new member, in the members list
+  }); // The new member shows in the list of members.
   await expect(earner.getByText('Open invites')).toHaveCount(0, {
     timeout: 30_000,
   });
 
-  // Notifications: the earner's says who joined, unread, and opens their page; the invitee's says they were let in.
+  // Notifications. The notification of the earner tells who joined. It is
+  // unread, and it opens the page of that member. The notification of the
+  // invitee tells that the invitee was let in.
   const unread = earner
     .locator('.side .count, .topbar .bell i')
     .locator('visible=true');
@@ -238,7 +272,8 @@ test("debts between members: Paid for someone, the debt on Home's Books, settled
     timeout: 30_000,
   });
 
-  // You paid 1,500.00 for the other member: Paid for someone, from Add in Home.
+  // You paid 1,500.00 for the other member. The test uses "Paid for someone"
+  // from Add, in Home.
   const dialog = earner.locator('dialog');
   await earner.goto('/');
   await earner
@@ -250,11 +285,12 @@ test("debts between members: Paid for someone, the debt on Home's Books, settled
   await dialog.getByLabel('Amount', {exact: true}).fill('1,500');
   await expect(dialog.locator('.split')).toContainText(
     new RegExp(`${them} owes you\\D*1,500\\.00`)
-  ); // in Home's main currency
+  ); // The amount is in the main currency of Home.
   await dialog.getByLabel('Note').fill('Concert tickets');
   await dialog.getByRole('button', {name: 'Save'}).click();
   await expect(dialog).toBeHidden();
-  await earner.goto('/books'); // no accounts yet: Between members shows all the same
+  // There are no accounts yet, but Between members shows the debt.
+  await earner.goto('/books');
   await expect(earner.locator('.owe')).toContainText(
     new RegExp(`${them} owes you \\D*1,500\\.00`)
   );
@@ -262,7 +298,9 @@ test("debts between members: Paid for someone, the debt on Home's Books, settled
     earner.locator('.log-row', {hasText: 'Concert tickets'})
   ).toBeVisible();
 
-  // Settled outside ironbank (Home has no two accounts that fit): square, the debt stamped, and All square.
+  // Settle "outside ironbank", because Home does not have two accounts that
+  // fit. Then the members are square, the debt has a stamp, and the "All
+  // square" sticker shows.
   await earner.getByRole('button', {name: 'Settle up'}).click();
   await expect(dialog.getByText('settled outside ironbank')).toBeVisible();
   await dialog.getByRole('button', {name: 'Settle'}).click();
@@ -368,11 +406,13 @@ test('reminders: the time and a kind turned off in Settings, kept after a reload
   await time.dispatchEvent('change');
   const before = page.getByRole('switch', {name: 'The day before'});
   await expect(before).toBeChecked();
-  await before.uncheck(); // while the time may still be saving: it waits its turn
+  // Do this while the app can still save the time. This change waits until the
+  // app saves the time.
+  await before.uncheck();
   await expect(before).not.toBeChecked();
   await expect(page.locator('main')).toHaveAttribute('aria-busy', 'false', {
     timeout: 30_000,
-  }); // both saved
+  }); // The app saved the two changes.
   await page.reload();
   await expect(page.getByLabel('Reminder time')).toHaveValue('07:30', {
     timeout: 30_000,
@@ -405,7 +445,8 @@ test("a card's dates: set on the card, its statement and due date on its page an
   await dialog.getByRole('button', {name: 'Add account'}).click();
   await expect(dialog).toBeHidden();
 
-  // Opened 5 days ago, its statement yesterday, due in 10 days (1a): today's payment comes after the statement.
+  // The card opened 5 days before today. Its statement was yesterday, and it is
+  // due in 10 days (1a). Thus, the payment of today comes after the statement.
   await page
     .getByRole('button', {name: /^Add/})
     .locator('visible=true')
@@ -434,7 +475,7 @@ test("a card's dates: set on the card, its statement and due date on its page an
   await expect(dialog).toBeHidden();
   await expect(due).toContainText('₹1,200.00');
 
-  // Pay it: what's left, filled in (6a).
+  // Pay it. The amount shows the amount that is left (6a).
   await page.getByRole('button', {name: 'Pay it'}).click();
   await expect(dialog.getByLabel('Amount', {exact: true})).toHaveValue(
     /12,400/
@@ -495,10 +536,10 @@ test("a change that didn't count: made offline, refused once the role changed, r
   await expect(
     joiner.getByRole('heading', {name: 'Waiting to be let in'})
   ).toBeVisible();
-  await earner.reload(); // the earner's device lets them in
+  await earner.reload(); // The device of the earner lets the joiner in.
   await expect(earner.locator('.item a.what')).toHaveCount(1, {
     timeout: 30_000,
-  }); // the new member, in the members list
+  }); // The new member shows in the list of members.
 
   await joiner.goto('/');
   await joiner.locator('.wsbtn').locator('visible=true').click();
@@ -513,9 +554,11 @@ test("a change that didn't count: made offline, refused once the role changed, r
   await joiner.locator('dialog').getByLabel('Name').fill('Renamed offline');
   await joiner.getByRole('button', {name: 'Save'}).click();
 
-  await earner.locator('.item a.what').first().click(); // the joiner's page
+  // Open the page of the joiner.
+  await earner.locator('.item a.what').first().click();
   await earner.locator('label.choice', {hasText: 'Viewer'}).click();
-  const asked = earner.locator('dialog[open] input[name=password]'); // only if the last password check is too old
+  // The app asks for the password only if the last password check is too old.
+  const asked = earner.locator('dialog[open] input[name=password]');
   if (
     await asked.waitFor({timeout: 3000}).then(
       () => true,
@@ -544,7 +587,9 @@ test("a change that didn't count: made offline, refused once the role changed, r
     joiner.getByRole('heading', {name: 'Nothing to review'})
   ).toBeVisible();
 
-  await joiner.goto(`/books/${'0'.repeat(32)}/reconcile`); // by its address: a viewer is told, whatever the account
+  // Open the page by its URL. The app tells a viewer about the role, for all
+  // accounts.
+  await joiner.goto(`/books/${'0'.repeat(32)}/reconcile`);
   await expect(
     joiner.getByText('Your role cannot reconcile accounts.')
   ).toBeVisible({timeout: 30_000});
@@ -583,7 +628,8 @@ test('passkeys: add one, sign in with it, and that device stays locked until ano
   await laptop.getByRole('button', {name: 'Add a passkey'}).click();
   await expect(laptop.locator('.kv', {hasText: 'Added'})).toBeVisible();
 
-  const phone = await (await profile()).newPage(); // another device, signed in with the password
+  // Another device signs in with the password.
+  const phone = await (await profile()).newPage();
   await phone.goto('/signin');
   await phone.getByLabel('Username').fill(username);
   await phone.locator('input[name=password]').fill(PASSWORD);
@@ -595,7 +641,7 @@ test('passkeys: add one, sign in with it, and that device stays locked until ano
   await laptop.getByRole('button', {name: 'Sign in with a passkey'}).click();
   await expect(
     laptop.getByRole('heading', {name: /^Unlock this/})
-  ).toBeVisible(); // a passkey signs in, but doesn't unlock
+  ).toBeVisible(); // A passkey signs in, but it does not unlock this device.
   await expect(laptop.locator('.qr svg')).toBeVisible();
   const code = (await laptop.locator('.pair .code b').allInnerTexts()).join(
     ' '
@@ -616,7 +662,8 @@ test('passkeys: add one, sign in with it, and that device stays locked until ano
     .getByRole('button', {name: /^Approve/})
     .click();
   await expect(phone.getByRole('heading', {name: /^Approved: /})).toBeVisible();
-  await expect(laptop.locator('.shell')).toBeVisible({timeout: 30_000}); // it unlocks on its own
+  // The laptop unlocks without help.
+  await expect(laptop.locator('.shell')).toBeVisible({timeout: 30_000});
 });
 
 test('the app lock: a PIN chosen twice, asked for on opening, a wrong one says how many tries are left, changing it asks for the password, and locking closes an open sheet', async ({
@@ -628,7 +675,8 @@ test('the app lock: a PIN chosen twice, asked for on opening, a wrong one says h
   await signUp(page, `locked-${browserName}-${Date.now() % 1e7}`);
   await page.goto('/settings/lock');
   await page.getByRole('button', {name: 'Turn on the app lock'}).click();
-  await page.locator('dialog input[name=password]').fill(PASSWORD); // the reload ended the last check
+  // The reload ended the last password check.
+  await page.locator('dialog input[name=password]').fill(PASSWORD);
   await page.getByRole('button', {name: 'Confirm'}).click();
   await expect(page.getByRole('heading', {name: 'Choose a PIN'})).toBeVisible();
   await pin(page, '246810');
@@ -649,9 +697,10 @@ test('the app lock: a PIN chosen twice, asked for on opening, a wrong one says h
   await expect(page.locator('.shell')).toBeVisible();
 
   await page.getByRole('button', {name: 'Change'}).click();
-  await expect(page.locator('dialog input[name=password]')).toBeVisible(); // changing the PIN asks for the password too
+  // A change of the PIN also asks for the password.
+  await expect(page.locator('dialog input[name=password]')).toBeVisible();
   await page.evaluate(() => {
-    // away for longer than the lock waits, with that sheet open
+    // Go away for more time than the lock waits, while that sheet is open.
     for (const away of [true, false]) {
       Object.defineProperty(document, 'hidden', {
         configurable: true,
@@ -665,7 +714,8 @@ test('the app lock: a PIN chosen twice, asked for on opening, a wrong one says h
     }
   });
   await expect(page.getByRole('heading', {name: 'Locked'})).toBeVisible();
-  await expect(page.locator('dialog')).toBeHidden(); // nothing stays open on top of the lock
+  // Nothing stays open on top of the lock.
+  await expect(page.locator('dialog')).toBeHidden();
   await pin(page, '246810');
   await expect(page.locator('.shell')).toBeVisible();
 });
@@ -683,7 +733,7 @@ test('offline: once the app has loaded, it opens with no connection', async ({
   await page.goto('/signup');
   await signUp(page, `offline-open-${Date.now() % 1e7}`);
   await page.evaluate(() => navigator.serviceWorker.ready);
-  await page.reload(); // from now on the service worker serves the app
+  await page.reload(); // After this, the service worker supplies the app.
   await expect(page.locator('.shell')).toBeVisible();
   await context.setOffline(true);
   await page.reload();
@@ -701,9 +751,12 @@ test("notifications: turned on in Settings, the device registers with the server
   );
   const context = await profile();
   await context.addInitScript(() => {
-    // Headless browsers have no notification prompt or push service: stand in for both, kept across reloads as a
-    // browser keeps them. The server still checks the subscription. Answers are slow, so opening the app on
-    // Settings asks twice at once (registering again, and the switch).
+    // Headless browsers have no notification prompt and no push service.
+    // Thus, put a replacement for each in the page. Keep the replacements
+    // across reloads, as a browser keeps them. The server still checks the
+    // subscription. Answers are slow. Thus, when the app opens on Settings, it
+    // asks two times at the same time (it registers again, and the switch
+    // asks).
     Object.defineProperty(Notification, 'permission', {
       get: () => localStorage.getItem('stub-permission') ?? 'default',
     });
@@ -714,10 +767,21 @@ test("notifications: turned on in Settings, the device registers with the server
     const keys = {p256dh: 'BPk', auth: 'xyz'};
     const sub = {
       endpoint: 'https://push.example.test/ironbank',
+      /**
+       * Give the subscription as JSON.
+       *
+       * @returns The endpoint and the keys.
+       */
       toJSON: () => ({endpoint: 'https://push.example.test/ironbank', keys}),
+      /**
+       * Remove the subscription from this browser.
+       *
+       * @returns True.
+       */
       unsubscribe: async () => (localStorage.removeItem('stub-sub'), true),
     };
-    // defineProperty takes the stand-in subscription as it is: it isn't a PushSubscription.
+    // defineProperty accepts the replacement as it is. The replacement is not a
+    // `PushSubscription`.
     Object.defineProperty(PushManager.prototype, 'subscribe', {
       value: async () => (localStorage.setItem('stub-sub', '1'), sub),
     });
@@ -741,7 +805,8 @@ test("notifications: turned on in Settings, the device registers with the server
     .click();
   const row = page.locator('.kv', {hasText: 'Notifications'});
   await row.getByRole('button', {name: 'Turn on'}).click();
-  await expect(row).toContainText('On'); // shown once the server took the subscription
+  // The app shows this only after the server accepted the subscription.
+  await expect(row).toContainText('On');
   await page.reload();
   await expect(row.getByRole('button', {name: 'Turn off'})).toBeVisible();
   await row.getByRole('button', {name: 'Turn off'}).click();
@@ -962,8 +1027,13 @@ test("budget heads: the month's day, then a head in a new group with its month's
   ).toBeVisible();
   await expect(page.locator('.kv', {hasText: /^Given for /})).toContainText(
     '₹8,000.00'
-  ); // its month's money, at once
+  ); // The budget head gets the money for its month immediately.
 
+  /**
+   * Open Add in Budget, and choose a kind of entry.
+   *
+   * @param kind - The name of the kind, as a pattern.
+   */
   const add = async (kind: RegExp) => {
     await page.goto('/budget');
     await page
@@ -993,7 +1063,8 @@ test("budget heads: the month's day, then a head in a new group with its month's
     '₹15,000.00'
   );
   await page.locator('.bhead', {hasText: 'Groceries'}).click();
-  await expect(page.locator('.entry')).toHaveCount(3); // under this month
+  // These are the entries under this month.
+  await expect(page.locator('.entry')).toHaveCount(3);
   await expect(page.getByRole('button', {name: 'Change group'})).toBeVisible();
 
   await page.goto('/books');
@@ -1007,12 +1078,15 @@ test("budget heads: the month's day, then a head in a new group with its month's
 
   await page.goto('/');
   await page.getByLabel('Budget head').selectOption({label: 'Groceries'});
-  await expect(page.locator('.log-row')).toHaveCount(4); // the head, the move, the spend, the refund
+  // The rows are the budget head, the move, the spend and the refund.
+  await expect(page.locator('.log-row')).toHaveCount(4);
   await page.getByLabel('Kind').selectOption({label: 'Spends'});
   await expect(page.locator('.log-row')).toHaveCount(1);
   await expect(page.locator('.log-row')).toContainText('Vegetables');
 
-  // History and restoring (step 4, part 1): a spend's sheet links its history; deleted, its Log row opens it with Restore.
+  // History and restore (step 4, part 1). The sheet of a spend has a link to
+  // its history. After you delete the spend, its row in the Log opens the
+  // history with Restore.
   await page.locator('.log-row', {hasText: 'Vegetables'}).click();
   await dialog.getByRole('button', {name: 'History'}).click();
   await expect(page.getByRole('heading', {name: 'History'})).toBeVisible();
@@ -1041,9 +1115,16 @@ test("budget heads: the month's day, then a head in a new group with its month's
   await page.goto('/budget');
   await expect(page.locator('.bhead', {hasText: 'Groceries'})).toContainText(
     '₹15,000.00'
-  ); // the spend counts again
+  ); // The spend counts again.
 
-  // Offline, a spend shows everywhere at once, marked, and takes Groceries over once it's sent.
+  // Offline, a spend shows immediately on all screens, with a mark. After the
+  // app sends the spend, Groceries goes over its budget.
+  /**
+   * Click a tab of the app, on the side or at the bottom.
+   *
+   * @param name - The first word or words of the name of the tab.
+   * @returns A promise for the click.
+   */
   const tab = (name: string) =>
     page
       .locator('.side a, .tabs a')
@@ -1076,7 +1157,8 @@ test("budget heads: the month's day, then a head in a new group with its month's
     0
   );
 
-  // A target reached by its month asks an earner first, on any screen, with only the switcher left; the answer works offline.
+  // When a budget head reaches its target by its month, the app asks an earner
+  // first, on all screens. Only the switcher stays. The answer works offline.
   const d = new Date();
   await page.goto('/budget');
   await page.getByRole('button', {name: 'Add a budget head'}).click();
@@ -1090,7 +1172,8 @@ test("budget heads: the month's day, then a head in a new group with its month's
   await dialog.getByRole('button', {name: 'Add budget head'}).click();
   await expect(page.getByRole('heading', {name: 'Holiday'})).toBeVisible();
   const next = new Date(d.getFullYear(), d.getMonth() + 1, 10, 12);
-  await page.clock.setFixedTime(next); // the 10th of next month, on the page's clock
+  // Set the clock of the page to the 10th of the next month.
+  await page.clock.setFixedTime(next);
   await page.goto('/books');
   await expect(
     page.getByRole('heading', {name: 'Holiday has reached ₹1,000.00'})
@@ -1102,9 +1185,11 @@ test("budget heads: the month's day, then a head in a new group with its month's
   await expect(
     page.getByRole('heading', {name: /^Holiday has reached/})
   ).toHaveCount(0);
-  await expect(page.locator('.tabs')).toHaveCount(1); // back, though a laptop hides it
+  // The tabs come back, but a laptop hides them.
+  await expect(page.locator('.tabs')).toHaveCount(1);
   await context.setOffline(false);
-  // The answer goes into the next month's draft (18b), to count once that's made live (1b, round 2); not asked again.
+  // The answer goes into the draft of the next month (18b). It counts when the
+  // draft becomes live (1b, round 2). The app does not ask again.
   await page.goto('/budget/drafts');
   await expect(
     page.locator('.item', {hasText: 'Holiday reached its target'})
@@ -1113,7 +1198,8 @@ test("budget heads: the month's day, then a head in a new group with its month's
     page.getByRole('heading', {name: /^Holiday has reached/})
   ).toHaveCount(0);
 
-  // Next month: its name and day, and Groceries' new money repays last month's ₹1,000.00 first.
+  // The next month: its name and its day. The new money of Groceries first
+  // pays back the ₹1,000.00 of the last month.
   await page.goto('/budget');
   await expect(page.locator('h1.title')).toContainText(
     next.toLocaleDateString('en-GB', {month: 'long'})
@@ -1216,7 +1302,7 @@ test("drafts: Plan next month, change a budget head with a note, compare, make i
   ).toContainText('Salary hike, 1 change.');
   await expect(page.locator('.bhead', {hasText: 'Groceries'})).toContainText(
     '₹12,000.00'
-  ); // this month keeps its amount
+  ); // This month keeps its amount.
   await page.locator('.bhead', {hasText: 'Groceries'}).click();
   await expect(
     page.locator('.notice', {hasText: `From ${month}`})
@@ -1417,11 +1503,18 @@ test("the month's day: changed from the Budget's More to the last working day; n
   await dialog.getByRole('button', {name: 'Add budget head'}).click();
   await expect(page.getByRole('heading', {name: 'Groceries'})).toBeVisible();
 
-  // The 27th of next month, on the page's clock: the month after starts on the 1st, up to 5 days away.
+  // Set the clock of the page to the 27th of the next month. The month after
+  // that starts on the 1st, a maximum of 5 days later.
   const d = new Date();
   await page.clock.setFixedTime(
     new Date(d.getFullYear(), d.getMonth() + 1, 27, 12)
   );
+  /**
+   * Get the name of a month, some months after this month.
+   *
+   * @param n - The number of months after this month.
+   * @returns The name of the month, in English.
+   */
   const word = (n: number) =>
     new Date(d.getFullYear(), d.getMonth() + n, 1).toLocaleDateString('en-GB', {
       month: 'long',
@@ -1498,7 +1591,7 @@ test("income: set once from Budget, the check counting a head in dollars at its 
   await dialog.getByRole('button', {name: 'Add budget head'}).click();
   await expect(page.getByRole('heading', {name: 'Groceries'})).toBeVisible();
 
-  // A head in dollars asks its amount in rupees too.
+  // A budget head in dollars also asks for its amount in rupees.
   await page.goto('/budget');
   await page.getByRole('button', {name: 'Add a budget head'}).click();
   await dialog.getByLabel('Name').fill('Cloud storage');
@@ -1532,7 +1625,8 @@ test("income: set once from Budget, the check counting a head in dollars at its 
   await dialog.getByRole('button', {name: 'Save expected income'}).click();
   await expect(dialog).toBeHidden();
   await expect(check).toContainText('Your income adds up');
-  await expect(check.locator('.eq')).toContainText('₹8,850.00'); // Groceries, and Cloud storage's rupees
+  // This is Groceries, and the rupees of Cloud storage.
+  await expect(check.locator('.eq')).toContainText('₹8,850.00');
   await expect(check.locator('.eq')).toContainText('₹1,11,150.00');
   await expect(check).toContainText('Nothing has come in yet this month.');
 
@@ -1547,7 +1641,8 @@ test("income: set once from Budget, the check counting a head in dollars at its 
   await page.goto('/budget');
   await expect(check).toContainText('Came in so far: ₹1,00,000.00, on ');
 
-  // Next month, Budget asks where last month's leftover is: what came in less what budget heads got.
+  // In the next month, Budget asks where the leftover of the last month is.
+  // The leftover is the income minus the money that the budget heads got.
   const d = new Date();
   await page.clock.setFixedTime(
     new Date(d.getFullYear(), d.getMonth() + 1, 10, 12)
@@ -1566,7 +1661,8 @@ test("income: set once from Budget, the check counting a head in dollars at its 
   ).toContainText('In Salary account, by you', {timeout: 30_000});
   await page.goto('/budget');
   await expect(page.locator('.panel.sum')).toContainText('Your income adds up');
-  await expect(dialog).toBeHidden(); // answered, so not asked again
+  // The person answered. Thus, the app does not ask again.
+  await expect(dialog).toBeHidden();
 });
 
 test("a household's first budget head: the month's day, then Home's ratio with its confirm, then the head shared by it", async ({
@@ -1620,7 +1716,9 @@ test("a household's first budget head: the month's day, then Home's ratio with i
   await dialog.getByRole('button', {name: 'Add budget head'}).click();
   await expect(page.getByRole('heading', {name: 'Rent'})).toBeVisible();
 
-  await page.goto('/budget'); // the day and the ratio are set once: the next head goes straight to its form
+  // The day and the ratio are set only one time. Thus, the next budget head
+  // opens its form directly.
+  await page.goto('/budget');
   await page.getByRole('button', {name: 'Add a budget head'}).click();
   await expect(
     dialog.getByRole('heading', {name: 'Add a budget head'})
@@ -1693,9 +1791,10 @@ test('reconciling: tick to balanced and save it; a difference nobody finds becom
     'Joint savings has ₹40.00 more than ironbank counts'
   );
   await dialog.getByRole('button', {name: 'Record correction'}).click();
+  // The app records the correction and saves the balance together.
   await expect(
     page.getByRole('heading', {name: 'Joint savings balances'})
-  ).toBeVisible(); // recorded and saved together
+  ).toBeVisible();
   await page.getByRole('link', {name: 'Back to Joint savings'}).click();
   await expect(page.locator('.cause')).toContainText('Includes a correction');
   await page.locator('.entry', {hasText: 'Correction'}).click();
@@ -1742,7 +1841,8 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   ).toBeChecked();
   await dialog.getByLabel('Rate, in percent').fill('9.00');
   await dialog.getByLabel('Tenure', {exact: true}).fill('5');
-  await dialog.getByLabel("The tenure's unit").selectOption('y'); // months by default, as drawn
+  // The unit is months by default, as the design shows.
+  await dialog.getByLabel("The tenure's unit").selectOption('y');
   await dialog.getByLabel('First EMI').fill(first);
   await expect(dialog.locator('.cause')).toContainText(
     '60 EMIs of ₹12,455.01, every month, from the rate and tenure.'
@@ -1787,7 +1887,8 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   );
   await page.getByRole('button', {name: 'Hide the numbers'}).click();
   await expect(page.locator('.numbers')).toHaveCount(0);
-  // The chart's colour: twelve dots, kept on this device for this loan.
+  // The color of the chart: twelve dots. This device keeps the color for this
+  // loan.
   await expect(
     page.getByRole('radiogroup', {name: "The chart's color"}).getByRole('radio')
   ).toHaveCount(12);
@@ -1800,7 +1901,8 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   ).toHaveAttribute('data-accent', 'indigo');
 
   await page.getByRole('button', {name: 'Edit account'}).click();
-  await expect(dialog.getByText('Loan taken', {exact: true})).toHaveCount(0); // a loan stays the loan it was
+  // A loan stays the same kind of loan.
+  await expect(dialog.getByText('Loan taken', {exact: true})).toHaveCount(0);
   await dialog.getByRole('button', {name: 'Change the terms'}).click();
   await expect(
     dialog.getByRole('heading', {name: 'Change the terms'})
@@ -1819,7 +1921,8 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
     "Loan's terms changed by you, from EMI 1. Was 9.00% a year, ₹12,455.01 every month"
   );
 
-  // A new amount: the EMIs are worked out again, and the starting balance follows it (11b, Q15).
+  // A new amount. The app calculates the EMIs again, and the starting balance
+  // changes to the new amount (11b, Q15).
   await page.goto('/books');
   await page.getByRole('link', {name: /Car loan/}).click();
   await page.getByRole('button', {name: 'Edit account'}).click();
@@ -1838,7 +1941,8 @@ test('loans: one taken with EMIs; a part-payment from its page; the chart and it
   await expect(page.locator('.lede')).toContainText('8.75% a year, 60 EMIs of');
   await expect(page.locator('.lede')).not.toContainText('₹12,');
 
-  // A loan given with no EMIs, money back, then EMIs on what's left (12a), and Edit on them (14a).
+  // A loan given with no EMIs. Then some money comes back. Then EMIs on the
+  // amount that is left (12a), and Edit on these EMIs (14a).
   await page.goto('/books');
   await page
     .getByRole('button', {name: /^Add/})
@@ -1900,11 +2004,22 @@ test("a member's account: let Home use your Savings, top up Joint savings with i
   await page.getByRole('link', {name: 'Create an account'}).click();
   await signUp(page, `members-${browserName}-${Date.now() % 1e7}`);
   const dialog = page.locator('dialog');
+  /**
+   * Go to a workspace, and open its books.
+   *
+   * @param name - The name of the workspace.
+   */
   const to = async (name: string) => {
     await page.locator('.wsbtn').locator('visible=true').click();
     await page.locator('dialog .ws', {hasText: name}).click();
     await page.goto('/books');
   };
+  /**
+   * Add a savings account in the open sheet.
+   *
+   * @param name - The name of the account.
+   * @param balance - The balance on the start day, as a person types it.
+   */
   const addSavings = async (name: string, balance: string) => {
     await dialog.getByText('Savings', {exact: true}).click();
     await dialog.getByLabel('Name').fill(name);
@@ -1947,7 +2062,8 @@ test("a member's account: let Home use your Savings, top up Joint savings with i
     .click();
   await dialog.getByRole('button', {name: /^Transfer/}).click();
   await dialog.getByLabel('Amount').fill('25,000');
-  await dialog.getByLabel('From').selectOption({label: 'Your Savings'}); // To is already Joint savings, Home's only account
+  // To already shows Joint savings, which is the only account of Home.
+  await dialog.getByLabel('From').selectOption({label: 'Your Savings'});
   await expect(dialog.getByLabel('To')).toHaveValue(/./);
   await dialog.getByRole('button', {name: 'Save transfer'}).click();
   await expect(dialog).toBeHidden();
@@ -1983,6 +2099,12 @@ test("Home and its members: a spend from your Savings in Home, your Home head in
   await page.getByRole('link', {name: 'Create an account'}).click();
   await signUp(page, `home-${browserName}-${Date.now() % 1e7}`);
   const dialog = page.locator('dialog');
+  /**
+   * Go to a workspace, and open a page in it.
+   *
+   * @param name - The name of the workspace.
+   * @param path - The path of the page.
+   */
   const to = async (name: string, path: string) => {
     await page.locator('.wsbtn').locator('visible=true').click();
     await page.locator('dialog .ws', {hasText: name}).click();
@@ -2022,7 +2144,8 @@ test("Home and its members: a spend from your Savings in Home, your Home head in
   await dialog.getByRole('button', {name: 'Let Home use it'}).click();
   await expect(dialog).toBeHidden();
 
-  // In Home: a spend paid from your account counts as yours, handed over.
+  // In Home, a spend that you paid from your account counts as yours, "handed
+  // to Home".
   await to('Home', '/budget');
   await page
     .getByRole('button', {name: /^Add spend/})
@@ -2046,7 +2169,7 @@ test("Home and its members: a spend from your Savings in Home, your Home head in
   );
   await expect(page.locator('.ok-line')).toHaveText("Home's income adds up");
 
-  // Your books: the month's day first (17a), then your Home head.
+  // Your books: first the month's day (17a), then your budget head for Home.
   await to('Personal', '/budget');
   await expect(page.locator('.grp', {hasText: 'Households'})).toContainText(
     'when does your month start?',
@@ -2133,7 +2256,8 @@ test("long-term money: this month's money listed to move, Record transfer for it
   await expect(page.getByText('Held in')).toBeVisible();
   await expect(page.getByText('₹7,500.00 not moved yet.')).toBeVisible();
 
-  // Budget lists this month's money, nowhere held yet, so Transfer asks where it goes (6a, 7b).
+  // Budget lists the money of this month, which no account holds yet. Thus,
+  // Transfer asks where the money goes (6a, 7b).
   await page.goto('/budget');
   await expect(page.getByText('Long-term money to move')).toBeVisible();
   const row = page.locator('.kv.to-move', {hasText: 'Emergency fund'});
@@ -2174,7 +2298,8 @@ test('EMIs: the ones not recorded named, Record an EMI with its split worked out
   await page.getByRole('link', {name: 'Create an account'}).click();
   await signUp(page, `emis-${browserName}-${Date.now() % 1e7}`);
   const dialog = page.locator('dialog');
-  // The loan started two months back, so at least two EMIs are due and none is recorded.
+  // The loan started two months before now. Thus, a minimum of two EMIs are
+  // due, and no EMI is recorded.
   const now = new Date();
   const back = new Date(now.getFullYear(), now.getMonth() - 2, 1);
   const ym = `${back.getFullYear()}-${String(back.getMonth() + 1).padStart(2, '0')}`;
@@ -2226,12 +2351,13 @@ test('EMIs: the ones not recorded named, Record an EMI with its split worked out
   );
   await page.getByRole('link', {name: /Car loan/}).click();
   const notices = page.locator('.notice', {hasText: "isn't recorded yet"});
-  await expect(notices.first()).toBeVisible(); // the loan's page has opened
+  await expect(notices.first()).toBeVisible(); // The page of the loan is open.
   const due = await notices.count();
   expect(due).toBeGreaterThanOrEqual(2);
   await expect(notices.first()).toContainText(`The EMI due 5 `);
 
-  // The oldest first, its split worked out from what's left (2a, 3a).
+  // Record the oldest EMI first. The app calculates its split from the amount
+  // that is left (2a, 3a).
   await page.getByRole('button', {name: 'Record an EMI'}).click();
   await expect(
     dialog.getByRole('heading', {name: 'EMI for Car loan'})
@@ -2247,7 +2373,8 @@ test('EMIs: the ones not recorded named, Record an EMI with its split worked out
   await expect(notices).toHaveCount(due - 1);
   await expect(page.locator('.big-amt')).toHaveText('₹5,92,044.99 left');
 
-  // The next one from its notice, with the lender's split typed (Change split).
+  // Record the next EMI from its notice. Type the split of the lender (Change
+  // split).
   await notices.first().getByRole('button', {name: 'Record it'}).click();
   await dialog.getByRole('button', {name: 'Change split'}).click();
   await dialog.getByLabel('Principal').fill('8,000');
@@ -2308,11 +2435,13 @@ test("import: a bank's file matched, the check, saved; a head given from Budget;
   await dialog.getByRole('button', {name: 'Add budget head'}).click();
   await expect(page.getByRole('heading', {name: 'Groceries'})).toBeVisible();
 
-  // A bank's file: matched once (4a, 5a), dates asked with the likeliest picked (6a).
+  // A file from a bank. The app matches it one time (4a, 5a). The app asks
+  // about the dates, and it selects the most probable format (6a).
   await page.goto('/books');
   await page.getByRole('button', {name: 'Import', exact: true}).click();
   await expect(dialog.getByRole('heading', {name: 'Import'})).toBeVisible();
-  // Money in dated today: last month's would leave a leftover for Budget to ask about first.
+  // The money in has the date of today. Money in from the last month leaves a
+  // leftover, and then Budget asks about the leftover first.
   const today = `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
   const csv = `Statement,,,\nTxn Date,Narration,Withdrawal Amt.,Deposit Amt.\n05/${mm}/${yyyy},Monthly stock-up,"3,250.00",\n06/${mm}/${yyyy},Online order,"1,299.00",\n${today},Interest credit,,412.00\n`;
   await dialog.locator('input[type=file]').setInputFiles({
@@ -2331,7 +2460,8 @@ test("import: a bank's file matched, the check, saved; a head given from Budget;
   ).toBeChecked();
   await dialog.getByRole('button', {name: 'Next'}).click();
 
-  // The check (8a, 9a): money out a spend with no budget head yet, money in income, yours.
+  // The check (8a, 9a). Money out is a spend that has no budget head yet.
+  // Money in is income, and it is yours.
   await expect(
     dialog.getByRole('heading', {name: '3 rows from Savings'})
   ).toBeVisible();
@@ -2349,7 +2479,7 @@ test("import: a bank's file matched, the check, saved; a head given from Budget;
   await dialog.getByRole('button', {name: 'Save 3 entries'}).click();
   await expect(dialog).toBeHidden();
 
-  // The spend without a head waits on Budget (14a).
+  // The spend that has no budget head waits in Budget (14a).
   await page.goto('/budget');
   await expect(
     page.locator('.notice', {hasText: '1 imported spend needs a budget head.'})
@@ -2364,7 +2494,8 @@ test("import: a bank's file matched, the check, saved; a head given from Budget;
     page.locator('.notice', {hasText: 'imported spend'})
   ).toHaveCount(0);
 
-  // The Log: one row for the import (2a, 3b); undo keeps what was changed since (15a).
+  // The Log has one row for the import (2a, 3b). Undo keeps the entries that
+  // changed after the import (15a).
   await page.goto('/');
   const row = page.locator('.log-row', {
     hasText: 'Imported 3 entries into Savings',
@@ -2437,7 +2568,7 @@ test("stickers: First entry by the Log's title and on its row; switched off in S
   await dialog.getByRole('button', {name: 'Save spend'}).click();
   await expect(dialog).toBeHidden();
 
-  // First entry (8a, 8b), read as text (12a).
+  // The sticker "First entry" (8a, 8b). The test reads it as text (12a).
   await page.goto('/');
   await expect(page.locator('h1.title .sticker')).toHaveText(
     'Sticker: First entry'
@@ -2446,7 +2577,7 @@ test("stickers: First entry by the Log's title and on its row; switched off in S
     page.locator('.log-row', {hasText: 'First shop'}).locator('.sticker')
   ).toHaveText('Sticker: First entry');
 
-  // The switch (1a): off, no sticker anywhere.
+  // The switch (1a). When it is off, no sticker shows on any screen.
   await page.goto('/settings');
   const sw = page.getByRole('switch', {name: 'Stickers'});
   await expect(sw).toBeChecked();
@@ -2554,7 +2685,8 @@ test("analytics: the wide view's switch, a cell's month into the filtered Log, o
   await expect(page).toHaveURL(/\/analytics\/trends\/[0-9a-f]{32}\?range=6$/);
   await page.getByRole('button', {name: 'Show the numbers'}).click();
   await expect(page.locator('.numbers.wide')).toContainText('₹13,000.00');
-  await expect(page.locator('.numbers.wide tbody tr')).toHaveCount(1); // from the first month anything had
+  // The table starts at the first month that had an entry.
+  await expect(page.locator('.numbers.wide tbody tr')).toHaveCount(1);
 });
 
 test('tags and saved views: a spend tagged, the Log filtered by a tag, a pivot by tag saved for everyone, a spender opening and copying it', async ({
@@ -2577,7 +2709,8 @@ test('tags and saved views: a spend tagged, the Log filtered by a tag, a pivot b
   await earner.getByRole('button', {name: 'Add a budget head'}).click();
   await dialog.getByRole('button', {name: 'Start on the 1st'}).click();
   await dialog.getByRole('button', {name: 'Start on the 1st'}).click();
-  await dialog.getByRole('button', {name: 'Save the ratio'}).click(); // Home's ratio, before its first head
+  // This is the ratio of Home, before its first budget head.
+  await dialog.getByRole('button', {name: 'Save the ratio'}).click();
   await dialog.getByRole('button', {name: 'Save the ratio'}).click();
   await dialog.getByLabel('Name').fill('Groceries');
   await dialog.getByRole('button', {name: /^Group/}).click();
@@ -2588,7 +2721,7 @@ test('tags and saved views: a spend tagged, the Log filtered by a tag, a pivot b
   await dialog.getByRole('button', {name: 'Add budget head'}).click();
   await expect(earner.getByRole('heading', {name: 'Groceries'})).toBeVisible();
 
-  // Tags typed freely, made lower case with hyphens (1a).
+  // You can type any tag. The app changes it to lower case with hyphens (1a).
   await earner.goto('/budget');
   await earner
     .getByRole('button', {name: /^Add spend/})
@@ -2609,7 +2742,8 @@ test('tags and saved views: a spend tagged, the Log filtered by a tag, a pivot b
   await dialog.getByRole('button', {name: /^Spend/}).click();
   await dialog.getByLabel('Amount').fill('900');
   await dialog.getByText('Groceries', {exact: true}).click();
-  await dialog.getByRole('button', {name: '#monthly-shop'}).click(); // suggested from those used
+  // The app suggests this tag from the tags that you used.
+  await dialog.getByRole('button', {name: '#monthly-shop'}).click();
   await dialog.getByRole('button', {name: 'Save spend'}).click();
   await expect(dialog).toBeHidden();
 
@@ -2623,7 +2757,8 @@ test('tags and saved views: a spend tagged, the Log filtered by a tag, a pivot b
     1
   );
 
-  // A pivot by tag: the spend with two tags under each, once in the total (6a).
+  // A pivot by tag. The spend that has two tags shows under each tag, but only
+  // one time in the total (6a).
   await earner.goto('/analytics/pivot?rows=tag&cols=none');
   const table = earner.locator('.numbers.wide').first();
   await expect(table.locator('tr', {hasText: '#monthly-shop'})).toContainText(
@@ -2643,7 +2778,8 @@ test('tags and saved views: a spend tagged, the Log filtered by a tag, a pivot b
   );
   await expect(earner.locator('.viewbar')).toContainText('Food by tag');
 
-  // A spender opens it from Shared with you, and copies it as their own (18b).
+  // A spender opens the saved view from "Shared with you". Then the spender
+  // copies it as a saved view of their own (18b).
   await earner.goto('/members');
   await earner.getByRole('button', {name: /Invite someone/}).click();
   await earner.locator('dialog label.choice', {hasText: 'Spender'}).click();
@@ -2663,7 +2799,8 @@ test('tags and saved views: a spend tagged, the Log filtered by a tag, a pivot b
     spender.getByRole('heading', {name: 'Waiting to be let in'})
   ).toBeVisible();
   await earner.reload();
-  const asking = earner.locator('.panel.asking'); // how Home shares its heads with them, asked first
+  // The app first asks how Home shares its budget heads with the new member.
+  const asking = earner.locator('.panel.asking');
   await asking.locator('input').first().fill('50', {timeout: 30_000});
   await asking.locator('input').last().fill('50');
   await asking.getByRole('button', {name: /^Add to .*'s draft$/}).click();
@@ -2682,7 +2819,7 @@ test('tags and saved views: a spend tagged, the Log filtered by a tag, a pivot b
   await expect(spender.locator('.viewbar')).toContainText('By ');
   await expect(
     spender.getByRole('button', {name: 'Name and who sees it'})
-  ).toHaveCount(0); // only its maker or an earner
+  ).toHaveCount(0); // Only its maker or an earner has this button.
   await expect(spender.locator('.numbers.wide').first()).toContainText(
     '#diwali'
   );
@@ -2741,7 +2878,8 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
   await page.goto('/settings');
   await page.getByRole('link', {name: 'CSV, JSON or a database'}).click();
   await expect(page.getByRole('heading', {name: /^Export/})).toBeVisible();
-  await expect(page.getByText("This month's reminder")).toHaveCount(0); // a new month's first day brings it
+  // The reminder shows on the first day of a new month.
+  await expect(page.getByText("This month's reminder")).toHaveCount(0);
   await page.locator('a.back').click();
   await page
     .getByRole('link', {name: 'The reminder and automated exports'})
@@ -2815,7 +2953,7 @@ test("exports: the whole workspace as CSV from Settings, a database copy, the re
   const d = new Date();
   await page.clock.setFixedTime(
     new Date(d.getFullYear(), d.getMonth() + 1, 1, 12)
-  ); // next month's first day
+  ); // The first day of the next month.
   await page.goto('/settings/export');
   await expect(page.getByText("This month's reminder")).toBeVisible();
   await page.getByRole('button', {name: 'Snooze a week'}).click();
@@ -2858,7 +2996,7 @@ test('the SQL console: a query on the copy, a change refused, a variable and a s
   await expect(page.locator('.sql-editor .cm-editor')).toHaveCSS(
     'display',
     'flex'
-  ); // its styles got past the CSP
+  ); // The CSP did not stop its styles.
   await box.click();
   await page.keyboard.type(
     'select name, balance / 100 as rupees from accounts'
@@ -2945,7 +3083,8 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
   const page = await context.newPage();
   await page.goto('/');
   await page.getByRole('link', {name: 'Create an account'}).click();
-  // Letters, not digits: the Log's search matches the author's name, and a username with "340" in it matched every row.
+  // Use letters, not digits, in the username. The search of the Log finds the
+  // name of the author. A username that contained "340" found all rows.
   await signUp(
     page,
     `palette-${browserName}-${String(Date.now() % 1e7).replace(/\d/g, d => 'abcdefghij'[Number(d)])}`
@@ -2975,7 +3114,9 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
   await dialog.getByRole('button', {name: 'Add budget head'}).click();
   await expect(page.getByRole('heading', {name: 'Groceries'})).toBeVisible();
 
-  // ⌘K works in a field (6a); typing narrows it, actions first, the match underlined; Enter does the first.
+  // ⌘K works in a field (6a). Text that you type removes items from the list.
+  // The actions are first, and the match has a line below it. Enter does the
+  // first item.
   await page.goto('/');
   await page.locator('#log-search').click();
   await page.keyboard.press('ControlOrMeta+k');
@@ -3004,13 +3145,16 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
   await dialog.getByRole('button', {name: 'Save spend'}).click();
   await expect(dialog).toBeHidden();
 
-  // ↓ to choose a place, Enter to open it; ⌘K doesn't open over a sheet.
+  // Use ↓ to select a place, and Enter to open it. ⌘K does not open over a
+  // sheet.
   await page.keyboard.press('ControlOrMeta+k');
   await find.fill('savings');
   const savings = dialog.getByRole('option', {
     name: /^Joint savings\s*Account/,
   });
-  await expect(savings).toBeVisible(); // read when it opens: ↓ once it's there
+  // The palette reads the places when it opens. Push ↓ only after the place
+  // shows.
+  await expect(savings).toBeVisible();
   await page.keyboard.press('ArrowDown');
   await expect(savings).toHaveAttribute('aria-selected', 'true');
   await page.keyboard.press('Enter');
@@ -3026,7 +3170,9 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
   await page.keyboard.press('Escape');
   await expect(dialog).toBeHidden();
 
-  // Before typing, the recent choice; kept by its ID, never its name (4a). Then the Log searched for what's typed (3a).
+  // Before you type, the list shows the recent choice. The app keeps it by its
+  // ID, not by its name (4a). Then the palette searches the Log for the text
+  // that you type (3a).
   await page.keyboard.press('ControlOrMeta+k');
   await expect(dialog.getByRole('option').first()).toHaveText(
     /^\s*Joint savings/
@@ -3044,7 +3190,8 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
   await expect(page.locator('#log-search')).toHaveValue('340');
   await expect(page.locator('.log-row', {hasText: 'Groceries'})).toHaveCount(1);
 
-  // On a phone, the search button at the top opens it, full screen.
+  // On a phone, the search button at the top opens the command palette in
+  // full screen.
   await page.setViewportSize({width: 390, height: 844});
   await page.getByRole('button', {name: 'Search', exact: true}).click();
   await find.fill('budget');
@@ -3060,6 +3207,14 @@ test("the command palette: ⌘K in a field, an action that adds to a head, a pla
 declare const ironbank: {
   call: (method: string, ...args: unknown[]) => Promise<unknown>;
 };
+/**
+ * Call a method of the engine through the `ironbank` handle of the page.
+ *
+ * @param page - The page.
+ * @param method - The name of the method.
+ * @param args - The arguments for the method.
+ * @returns The value that the method gives.
+ */
 const engine = (page: Page, method: string, ...args: unknown[]) =>
   page.evaluate(([m, a]) => ironbank.call(m, ...a), [method, args] as const);
 
@@ -3070,7 +3225,7 @@ test('snapshots: a new device says how much of the saved copy it has downloaded,
   test.skip(
     browserName !== 'chromium',
     "holding back a worker's download is Chromium's"
-  ); // the line shows only while it downloads
+  ); // The line shows only during the download.
   const laptop = await (await profile()).newPage();
   await laptop.goto('/');
   await laptop.waitForFunction(() => typeof ironbank !== 'undefined');
@@ -3131,7 +3286,8 @@ test('snapshots: a new device says how much of the saved copy it has downloaded,
   await phoneContext.route(
     /\/api\/v1\/workspaces\/[0-9a-f-]+\/snapshots\/\d+$/,
     async route => {
-      await new Promise(r => setTimeout(r, 4000)); // long enough to read the line
+      // This interval lets a person read the line.
+      await new Promise(r => setTimeout(r, 4000));
       await route.continue();
     }
   );
@@ -3169,6 +3325,12 @@ test("snapshots: Backups' saved copy, and Check this workspace matching the log"
     recoveryCode: await engine(page, 'newRecoveryCode'),
   });
   await page.goto('/settings/backups');
+  /**
+   * Find a row of the backups page by its label.
+   *
+   * @param label - A part of the label.
+   * @returns The row.
+   */
   const kv = (label: string) => page.locator('.kv', {hasText: label});
   await expect(page.locator('p.day', {hasText: 'Saved copy'})).toBeVisible();
   await expect(kv('On the server')).toContainText('None yet');
