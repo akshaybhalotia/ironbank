@@ -1,3 +1,5 @@
+"""Give the ``server_report`` command, which shows the data on the server."""
+
 from django.core.management.base import BaseCommand
 from django.db.models import Count, Max, Q
 
@@ -6,12 +8,21 @@ from workspaces.models import LogEntry, Workspace
 
 
 class Command(BaseCommand):
+    """Show the users, devices, workspaces and number of entries."""
+
     help = (
         "What the server holds: users, devices, workspaces and entry counts. "
         "Metadata only; content is encrypted."
     )
 
     def handle(self, **options):
+        """Show the report.
+
+        The report shows only metadata, because the data of the users is
+        encrypted.
+
+        :param options: The options of the command.
+        """
         users = User.objects.annotate(
             device_count=Count(
                 "devices", filter=Q(devices__revoked_at__isnull=True), distinct=True

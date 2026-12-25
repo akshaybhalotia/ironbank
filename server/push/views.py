@@ -1,3 +1,5 @@
+"""Give the views for push subscriptions and reminders."""
+
 import uuid
 
 from django.db import transaction
@@ -10,21 +12,38 @@ from workspaces.models import Membership, QueuedChange
 from . import vapid
 from .models import PushSubscription, Reminder
 
-# push services take at least 4 KB; base64 and JSON framing fit well within it
+# The push services accept a minimum of 4 KB. This limit, after base64 and
+# JSON, is much less than that.
 MAX_SEALED = 2048
-MAX_REMINDERS_AN_HOUR = 30  # per sender, to others
-# unsent reminders to yourself: written 60 days ahead, so not limited by the
-# hour (step 4, PR 4)
+# The limit is for each person that sends, for reminders to other persons.
+MAX_REMINDERS_AN_HOUR = 30
+# This limit is for the reminders to the same person that the server did not
+# send. A device writes them 60 days before, thus there is no limit for each
+# hour (step 4, PR 4).
 MAX_OWN_WAITING = 2000
 
 
 @api(auth=False)
 def vapid_key(request):
+    """Give the VAPID public key of the server.
+
+    :param request: The HTTP request.
+    :returns: The public key, in base64url.
+    """
     return {"public_key": vapid.public_key()}
 
 
 @api(methods=("POST", "DELETE"))
 def subscription(request):
+    """Keep or remove the push subscription of the device that sends the
+    request.
+
+    A ``POST`` keeps the subscription in the body. A ``DELETE`` removes it.
+
+    :param request: The HTTP request.
+    :returns: ``{"ok": True}``.
+    :raises ApiError: If the endpoint is not an https URL, or it is too long.
+    """
     device = current_device(request)
     if request.method == "DELETE":
         PushSubscription.objects.filter(device=device).delete()
@@ -49,11 +68,23 @@ def subscription(request):
 
 @api(methods=("POST",))
 def reminders(request):
-    """Queue reminders written ahead of time. Each is sealed to its recipient;
-    recipients share the workspace."""
+    """Keep the reminders that a device wrote before the time to send them.
+
+    Each reminder is sealed to its recipient. The recipient and the person
+    that sends are members of the same workspace.
+
+    :param request: The HTTP request.
+    :returns: ``ok`` and the number of reminders.
+    :raises ApiError: If a reminder is not correct, or if the request is
+        more than a limit. For example, a person is not a member, or a
+        different person has the ID.
+    """
     items = field(request.data, "reminders", list)
-    counted = 0  # to someone else, and not a queued occurrence's (review A.10, A.25)
-    # Looked up once for the request, not per reminder (review C.4.14).
+    # The number of reminders to other persons that are not for a queued
+    # occurrence (review A.10, A.25).
+    counted = 0
+    # Find the members one time for the request, not for each reminder
+    # (review C.4.14).
     members_of: dict[uuid.UUID, set] = {}
     ids = [field(item, "id", uuid.UUID) for item in items]
     with transaction.atomic():
@@ -119,7 +150,8 @@ def reminders(request):
                     "change_id": change_id,
                 },
             )
-        # Counted once checked (review A.19); a refusal rolls the request back.
+        # Count the reminders after all the checks (review A.19). If the
+        # request is more than the limit, the transaction does not commit.
         for _ in range(counted):
             rate_limit(
                 "reminders-sender",
@@ -141,6 +173,11 @@ def reminders(request):
 
 @api(methods=("POST",))
 def withdraw_reminders(request):
+    """Remove the reminders that the user wrote and the server did not send.
+
+    :param request: The HTTP request, with the reminder IDs in the body.
+    :returns: The number of reminders that the view removed.
+    """
     ids = [field({"id": x}, "id", uuid.UUID) for x in field(request.data, "ids", list)]
     n, _ = Reminder.objects.filter(
         id__in=ids, created_by=request.user, sent_at__isnull=True
@@ -149,6 +186,11 @@ def withdraw_reminders(request):
 
 
 def payload(reminder: Reminder) -> dict:
+    """Make the push message for a reminder.
+
+    :param reminder: The reminder.
+    :returns: The message, with the sealed text in base64.
+    """
     return {
         "t": "reminder",
         "id": str(reminder.id),

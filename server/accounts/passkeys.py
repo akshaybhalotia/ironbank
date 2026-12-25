@@ -1,9 +1,11 @@
-"""Passkeys (WebAuthn, via py_webauthn): add, sign in, re-check before
-sensitive actions, remove the password.
+"""Give the views for passkeys (WebAuthn, through ``py_webauthn``).
 
-A passkey signs you in but doesn't unlock data, so after a passkey sign-in on a
-new device the app asks for a device approval or the recovery code
-(protocol.md, Signing up and signing in).
+The views add a passkey, sign in, and do the check again before an important
+step. They also remove the password.
+
+A passkey signs you in, but it does not unlock data. Thus, after a passkey
+sign-in on a new device, the app must get a device approval or the recovery
+code. See protocol.md, "Signing up and signing in".
 """
 
 import json
@@ -37,10 +39,15 @@ from ironbank.http import ApiError, api, client_ip, field, rate_limit
 from .models import Passkey
 from .views import _account, _device, _device_for, _sign_in, require_recent_reauth
 
+# The maximum time in seconds between the options and the credential.
 CHALLENGE_TTL = 300
 
 
 def _rp():
+    """Give the values of the relying party that each WebAuthn check uses.
+
+    :returns: The ID and the URL of the server, as WebAuthn uses them.
+    """
     return {
         "expected_rp_id": settings.IRONBANK_HOST,
         "expected_origin": settings.IRONBANK_ORIGIN,
@@ -48,6 +55,13 @@ def _rp():
 
 
 def _remember(request, purpose: str, challenge: bytes):
+    """Keep a WebAuthn challenge in the session, with the time.
+
+    :param request: The HTTP request.
+    :param purpose: The step that uses the challenge, for example
+        ``"signin"``.
+    :param challenge: The challenge.
+    """
     request.session[f"webauthn_{purpose}"] = {
         "c": bytes_to_base64url(challenge),
         "t": time.time(),
@@ -55,6 +69,17 @@ def _remember(request, purpose: str, challenge: bytes):
 
 
 def _challenge(request, purpose: str) -> bytes:
+    """Get a WebAuthn challenge from the session and remove it.
+
+    The session gives each challenge one time only.
+
+    :param request: The HTTP request.
+    :param purpose: The step that uses the challenge, for example
+        ``"signin"``.
+    :returns: The challenge.
+    :raises ApiError: If the session has no challenge, or the challenge
+        expired.
+    """
     saved = request.session.pop(f"webauthn_{purpose}", None)
     if not saved or time.time() - saved["t"] > CHALLENGE_TTL:
         raise ApiError(400, "challenge_expired", "That took too long. Try again.")
@@ -62,14 +87,31 @@ def _challenge(request, purpose: str) -> bytes:
 
 
 def _options(options) -> dict:
+    """Change WebAuthn options into a JSON body.
+
+    :param options: The options from ``py_webauthn``.
+    :returns: The options as a ``dict``.
+    """
     return json.loads(options_to_json(options))
 
 
 def _credential(request) -> dict:
+    """Get the WebAuthn credential from the body of the request.
+
+    :param request: The HTTP request.
+    :returns: The credential.
+    """
     return field(request.data, "credential", dict)
 
 
 def _use(passkey: Passkey, credential: dict, challenge: bytes):
+    """Do a check of a passkey signature, and record the use of the passkey.
+
+    :param passkey: The passkey that the credential is for.
+    :param credential: The credential from the browser.
+    :param challenge: The challenge that the server sent.
+    :raises ApiError: If the signature is not correct.
+    """
     try:
         verified = verify_authentication_response(
             credential=credential,
@@ -86,6 +128,12 @@ def _use(passkey: Passkey, credential: dict, challenge: bytes):
 
 
 def _find(credential: dict) -> Passkey:
+    """Find the passkey of a credential.
+
+    :param credential: The credential from the browser.
+    :returns: The passkey, with its user.
+    :raises ApiError: If the server does not have the passkey.
+    """
     raw_id = field(credential, "rawId", bytes)
     passkey = (
         Passkey.objects.filter(credential_id=raw_id).select_related("user").first()
@@ -95,11 +143,18 @@ def _find(credential: dict) -> Passkey:
     return passkey
 
 
-# --- adding a passkey ---
+# --- Add a passkey ---
 
 
 @api(methods=("POST",))
 def register_options(request):
+    """Give the WebAuthn options to add a passkey.
+
+    The user must do a check of the password or passkey a short time before.
+
+    :param request: The HTTP request.
+    :returns: The options for the browser.
+    """
     require_recent_reauth(request)
     existing = [
         PublicKeyCredentialDescriptor(id=bytes(p.credential_id))
@@ -122,6 +177,13 @@ def register_options(request):
 
 @api(methods=("POST",))
 def register(request):
+    """Add a passkey from the credential that the browser gives.
+
+    :param request: The HTTP request, with the name and the credential.
+    :returns: ``{"ok": True}``.
+    :raises ApiError: If the credential is not correct, or if the server has
+        the passkey before.
+    """
     require_recent_reauth(request)
     name = field(request.data, "name").strip()[:60] or "Passkey"
     try:
@@ -148,6 +210,11 @@ def register(request):
 
 @api()
 def passkeys(request):
+    """Show the passkeys of the user.
+
+    :param request: The HTTP request.
+    :returns: The list of passkeys, in the sequence that the user added them.
+    """
     return {
         "passkeys": [
             {
@@ -163,6 +230,16 @@ def passkeys(request):
 
 @api(methods=("POST",))
 def remove(request, passkey_id):
+    """Remove a passkey of the user.
+
+    The user must keep one method to sign in.
+
+    :param request: The HTTP request.
+    :param passkey_id: The ID of the passkey.
+    :returns: ``{"ok": True}``.
+    :raises ApiError: If the user has no passkey with this ID, or if it is the
+        last method to sign in.
+    """
     require_recent_reauth(request)
     passkey = request.user.passkeys.filter(id=passkey_id).first()
     if not passkey:
@@ -177,11 +254,16 @@ def remove(request, passkey_id):
     return {"ok": True}
 
 
-# --- signing in, and re-checking ---
+# --- Sign in, and do the check again ---
 
 
 @api(methods=("POST",), auth=False)
 def signin_options(request):
+    """Give the WebAuthn options to sign in with a passkey.
+
+    :param request: The HTTP request.
+    :returns: The options for the browser.
+    """
     rate_limit("passkey-ip", client_ip(request), limit=30, window_seconds=900)
     options = generate_authentication_options(
         rp_id=settings.IRONBANK_HOST,
@@ -193,6 +275,11 @@ def signin_options(request):
 
 @api(methods=("POST",), auth=False)
 def signin(request):
+    """Sign in with a passkey, and record the device.
+
+    :param request: The HTTP request, with the credential and the device.
+    :returns: The account of the user.
+    """
     rate_limit("passkey-ip", client_ip(request), limit=30, window_seconds=900)
     challenge = _challenge(request, "signin")
     credential = _credential(request)
@@ -204,6 +291,12 @@ def signin(request):
 
 @api(methods=("POST",))
 def reauth_options(request):
+    """Give the WebAuthn options to do the check of a passkey again.
+
+    :param request: The HTTP request.
+    :returns: The options for the browser, with the passkeys of the user.
+    :raises ApiError: If the user has no passkeys.
+    """
     allow = [
         PublicKeyCredentialDescriptor(id=bytes(p.credential_id))
         for p in request.user.passkeys.all()
@@ -221,6 +314,12 @@ def reauth_options(request):
 
 @api(methods=("POST",))
 def reauth(request):
+    """Do the check of a passkey again, before an important step.
+
+    :param request: The HTTP request, with the credential.
+    :returns: ``{"ok": True}``.
+    :raises ApiError: If the passkey is for a different account.
+    """
     challenge = _challenge(request, "reauth")
     credential = _credential(request)
     passkey = _find(credential)
@@ -235,8 +334,15 @@ def reauth(request):
 
 @api(methods=("POST",))
 def remove_password(request):
-    """Become passkey-only. Data then unlocks with a device approval or the
-    recovery code (protocol.md)."""
+    """Remove the password, thus the user signs in only with passkeys.
+
+    The data then unlocks with a device approval or the recovery code
+    (protocol.md).
+
+    :param request: The HTTP request.
+    :returns: The account of the user.
+    :raises ApiError: If the user has no passkey.
+    """
     require_recent_reauth(request)
     if not request.user.passkeys.exists():
         raise ApiError(
@@ -246,5 +352,6 @@ def remove_password(request):
     user.set_unusable_password()
     user.has_password, user.umk_by_password = False, None
     user.save()
-    update_session_auth_hash(request, user)  # keep this device signed in
+    # Keep this device signed in.
+    update_session_auth_hash(request, user)
     return _account(user)

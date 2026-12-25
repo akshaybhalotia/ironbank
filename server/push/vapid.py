@@ -1,5 +1,8 @@
-"""VAPID keys for Web Push: from VAPID_PRIVATE_KEY if set, otherwise generated
-once into the data volume."""
+"""Get the VAPID keys for Web Push.
+
+The key comes from ``VAPID_PRIVATE_KEY`` if it has a value. If not, the server
+generates the key one time and keeps it in the data volume.
+"""
 
 import functools
 import os
@@ -12,6 +15,10 @@ from ironbank import instance_secrets
 
 
 def _new_pem() -> str:
+    """Generate a new VAPID private key.
+
+    :returns: The private key as PEM text.
+    """
     v = Vapid02()
     v.generate_keys()
     return v.private_pem().decode()
@@ -19,6 +26,11 @@ def _new_pem() -> str:
 
 @functools.cache
 def key() -> Vapid02:
+    """Get the VAPID private key of the server.
+
+    :returns: The key from ``VAPID_PRIVATE_KEY``, or the key in the data
+        volume.
+    """
     if os.environ.get("VAPID_PRIVATE_KEY"):
         return Vapid02.from_string(os.environ["VAPID_PRIVATE_KEY"])
     return Vapid02.from_pem(
@@ -29,8 +41,11 @@ def key() -> Vapid02:
 
 
 def public_key() -> str:
-    """The applicationServerKey the browser subscribes with (uncompressed P-256
-    point, base64url)."""
+    """Get the ``applicationServerKey`` that the browser uses for a
+    subscription.
+
+    :returns: The public key as an uncompressed P-256 point, in base64url.
+    """
     raw = key().public_key.public_bytes(
         serialization.Encoding.X962, serialization.PublicFormat.UncompressedPoint
     )
@@ -38,8 +53,12 @@ def public_key() -> str:
 
 
 def claims() -> dict:
-    # Push services want a contact; the server's own address is the least
-    # revealing one.
+    """Make the VAPID claims for a push message.
+
+    :returns: The claims, with the URL of the server as the subject.
+    """
+    # The push services must have a contact. The URL of the server gives the
+    # minimum of information about the owner.
     subject = (
         settings.IRONBANK_ORIGIN
         if settings.IRONBANK_ORIGIN.startswith("https://")

@@ -1,3 +1,5 @@
+"""Send the reminders when their time comes."""
+
 import logging
 
 from celery import shared_task
@@ -15,8 +17,13 @@ log = logging.getLogger(__name__)
 
 @shared_task
 def send_due_reminders(batch: int = 200) -> int:
-    """Run by the scheduler every few seconds: send reminders whose time has
-    come, once each."""
+    """Send each reminder one time when its time comes.
+
+    The scheduler runs this job at short intervals.
+
+    :param batch: The maximum number of reminders for one run.
+    :returns: The number of reminders that the job sent.
+    """
     sent = 0
     for reminder in Reminder.objects.filter(
         sent_at__isnull=True, send_at__lte=timezone.now()
@@ -26,9 +33,10 @@ def send_due_reminders(batch: int = 200) -> int:
             user_id=reminder.recipient_id,
             active=True,
         ).exists():
-            reminder.delete()  # they've left the workspace
+            # The recipient left the workspace.
+            reminder.delete()
             continue
-        # Claim it first, so two workers never send the same reminder.
+        # Mark the reminder first, thus two workers cannot send the same one.
         if Reminder.objects.filter(id=reminder.id, sent_at__isnull=True).update(
             sent_at=timezone.now()
         ):

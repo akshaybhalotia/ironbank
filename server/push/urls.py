@@ -1,3 +1,5 @@
+"""Give the URLs of the push and reminder views."""
+
 from django.urls import path
 
 from . import views
