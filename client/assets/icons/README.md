@@ -4,7 +4,7 @@ All the icons, other than one, come from [Lucide](https://lucide.dev), in the np
 
 | Icons | From | License |
 |---|---|---|
-| All but the flower | npm `lucide-static` 1.91.0 | ISC, in the `LICENSE` of the package. Each file keeps its license comment |
+| All but the flower | npm `lucide-static`, at the version in `client/package.json` | ISC, in the `LICENSE` of the package. Each file keeps its license comment |
 | `flower.svg`, the marigold on stickers | This project | The license of this project |
 
 **Style:** the icons are line icons on a 24 grid, with a 2 stroke and round ends. The app shows them at 20px. Thus, they look as heavy as a 1.7 stroke on a 20 grid.

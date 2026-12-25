@@ -76,7 +76,7 @@ You run ironbank on a server that you control. The devices of its members encryp
 
 ## Getting Started
 
-> At this time, you can sign up, make a household, invite persons, control your devices, and add accounts with their balances. These instructions are for a test of the app and for development. To run ironbank on a server that you control, follow [DEPLOYING.md](./DEPLOYING.md).
+> The status note in [About The Project](#about-the-project) tells which parts of the app are built. These instructions are for a test of the app and for development. To run ironbank on a server that you control, follow [DEPLOYING.md](./DEPLOYING.md).
 
 **On each device:**
 - **Passkeys** sign you in. To open your data on a new device, approve it from one of your other devices. Or, use your recovery code.
@@ -226,10 +226,10 @@ ironbank encrypts data with JavaScript that your server sends. A changed server 
 - **The service worker of each release contains the SHA-256 of each file that the app loads.** It refuses all files that do not agree with their hashes. Thus the service worker refuses a changed file, and the app does not run it. As a result, the hash of the worker identifies the full version.
 - **Each release lists that hash** in [`releases.json`](https://akshaybhalotia.github.io/ironbank/releases.json), with a signed attestation of its item in the list.
 - **When a new version is installed but not in use,** the version that you run finds its worker in the list:
-  - **A published release:** the app shows "ironbank 1.4.0 is ready, a published release", and Reload.
-  - **Not a release:** the app shows a warning, "This update isn't a published ironbank release. It may have been changed on the server", with "Use it anyway" or "Not now".
+  - **A published release:** the app shows "ironbank 1.4.0 is ready, a published release.", and Reload.
+  - **Not a release:** the app shows a warning, "This update is not a published ironbank release. Possibly, a person changed it on the server.", with "Use it anyway" or "Not now".
   - **The list cannot be reached:** the app shows Reload as usual, and tells you that it could not do the check.
-- **Settings › About** shows how the app did a check of this version. It also has the switch, and shows the last update that was not a release.
+- **Settings › About** shows how the app did a check of this version. It also has the "Check updates" switch, which turns the check on or off on that device. It also shows the last update that was not a release.
 
 **Its limits:**
 - **It is a warning, not a lock.** Browsers install a new service worker, and the old service worker cannot stop this. When all ironbank tabs on a device are closed, the new version starts at the next open, with or without a check.

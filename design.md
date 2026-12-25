@@ -216,7 +216,7 @@ The gallery shows each component in all its states, with its HTML.
 | Held in | `.group` of `.kv` rows, one for each account and the amount that it holds, then a `.total` row. One `.help` line under it, and `.help.over` in red when the accounts hold more than the head saved | The page of a long-term head | Balances that are not for one head |
 | An EMI not recorded | `.notice.info`, one for each EMI, oldest first, with a Record it `.link` that fills the form with that EMI | The page of a loan, from the day after an EMI is due | A notification: the app does not think that an EMI is paid, and it sends nothing |
 | An EMI's split | One `.small-note` under the fields of the form: the part that decreases the amount owed and the part that is interest. Then a Change split `.link` that opens two amount fields, with the amount at the top and then their sum | To record an EMI | A split that the app asks for each time |
-| The ratio question | `.panel.asking`, in place of the screen, as a target's question does, with a `.group` of the percentage of each member, "Until then, …" and "Save from January" | An earner who sets the shares after a person joins or leaves | To set the first ratio (use the sheet) |
+| The ratio question | `.panel.asking`, in place of the screen, as a target's question does, with a `.group` of the percentage of each member, "Until then, …" and "Add to January's draft" (`client/src/ui/screens/budget.ts:2806`) | An earner who sets the shares after a person joins or leaves | To set the first ratio (use the sheet) |
 | Picking | `button.field` for a field that opens a list, `.pick` rows, and `.chips .chip` for a chip that opens more | A group or a budget head | A small number of selections that do not change (use chips) |
 | Big amount | `.big-amt`, with `.big-sub` for a word after it ("left") | The balance of an account on its page | Rows |
 | Back link | `a.back`, with the back icon | A page under a tab, back to the screen of the tab | The tabs |
@@ -272,7 +272,7 @@ The gallery shows each component in all its states, with its HTML.
 The first chart is the burndown of a loan. The app draws charts as SVG, with no chart library.
 - **Lines:** the data that occurred is solid, in the text shade of the accent. A plan is dashed, in the partner color. Grid lines are faint.
 - **A chart's color:** twelve plain dots under the chart, as in the accent picker, select one of the accents for that chart. At first, the selection is your accent. The device keeps the selection, for each loan (agreed 2026-12-14). The app sets the selected accent on the plot and the legend of the chart (`data-accent`). Thus, its text shade and partner apply there, and links keep your accent.
-- **Saying what it shows:** the sentence above the chart tells what the numbers mean ("12 of 60 EMIs due so far. A ₹50,000.00 part-payment in June brings the last EMI to Jul 2030, five months early."). One line in the card tells what the chart cannot show at this time. There is a legend, plus one label on the line, thus color is not the only cue at any time. Until step 3 records EMIs, no text shows "paid" or "ahead".
+- **Saying what it shows:** the sentence above the chart tells what the numbers mean ("12 of 60 EMIs paid. A ₹50,000.00 part-payment in June puts you ₹50,000.00 ahead of plan.", `client/src/ui/screens/loans.ts:600`). One line in the card tells what the chart cannot show at this time. There is a legend, plus one label on the line, thus color is not the only cue at any time. The text tells "ahead of plan" or "behind plan" only after the plan starts.
 - **The numbers:** when the user points at the chart, or uses the arrow keys when the chart has focus, a tooltip shows the numbers of that EMI. The app draws the tooltip in the SVG (the CSP does not permit inline styles). "Show the numbers" opens all the numbers as a table (`.numbers`), with a mark on the row for today. On a phone, its first two columns stay in view.
 - **Size:** the app draws the chart for the width at which it opens, 600 by 220 on a laptop and 340 by 200 on a phone. Then the chart scales to fit.
 - **Colors** go through the dataviz palette check, in the two themes, before a chart ships.
@@ -280,7 +280,7 @@ The first chart is the burndown of a loan. The app draws charts as SVG, with no 
 ## Illustrations
 
 - **Style:** line art with a 3px ink stroke and round caps, over a soft blob in the tint of the accent. Fills come from the group colors and the coin yellow.
-- **The set:** the scales (Books: "Your books balance") and the ironbank safe with a ₹ coin (empty and waiting states).
+- **The set:** the scales (Reconcile: "{account} balances", `client/src/ui/screens/reconcile.ts:548`) and the ironbank safe with a ₹ coin (empty and waiting states).
 - **Files:** `client/assets/illustrations`. Each part gets its color from its class (`blob`, `ink`, `sheet`, `coin`…), with styles in `base.css`. Thus, the parts follow the theme and the accent.
 
 ## Writing
@@ -289,7 +289,7 @@ The first chart is the burndown of a loan. The app draws charts as SVG, with no 
 - **Sentence case,** active voice, no filler.
 - **A button tells exactly what happens:** "Report lost and replace keys", not "Confirm". An action keeps its name through all of the flow.
 - **The interface's voice, not a person's:** no "we", and no apologies. Errors tell what occurred and what to do next.
-- **Tell what is not affected** when a message can cause alarm: "What's saved on this phone is as it was before."
+- **Tell what is not affected** when a message can cause alarm: "What's saved on this device is as it was before." (`client/src/ui/screens/status.ts:112`)
 - **Numbers:**
   - Amounts always have their currency symbol. Rupees use Indian digit grouping (`₹1,23,456.78`).
   - Money that comes in is green, with a `+`. Overspent amounts are red, with a true minus sign (`−₹300.00`).
