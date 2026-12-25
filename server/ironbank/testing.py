@@ -18,7 +18,7 @@ from nacl import bindings, public, signing
 from ironbank import wire
 
 # The minimum of protocol.md. The server does not accept lower values.
-MIN_KDF = {"opslimit": 3, "memlimit": 64 * 1024 * 1024}
+MIN_KDF = {"opslimit": 3, "memlimit": 256 * 1024 * 1024}
 
 
 def post(client, path, data):

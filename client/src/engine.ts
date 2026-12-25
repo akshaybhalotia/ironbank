@@ -265,8 +265,8 @@ export class Refused extends Error {
   }
 }
 
-// Argon2id with 64 MiB and 3 passes (protocol.md).
-const KDF = {opslimit: 3, memlimit: 64 * 1024 * 1024};
+// Argon2id with 256 MiB and 3 passes, also the minimum (protocol.md).
+const KDF = {opslimit: 3, memlimit: 256 * 1024 * 1024};
 // More than this would make the device stop responding.
 const KDF_MAX = {opslimit: 10, memlimit: 1024 * 1024 * 1024};
 /**

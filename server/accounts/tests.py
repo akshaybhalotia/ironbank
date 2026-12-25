@@ -55,11 +55,14 @@ class SetupAndSignupTests(TestCase):
         self.assertEqual(r.status_code, 409)
 
     def test_weak_kdf_refused(self):
-        payload = Member("new-user").signup_payload()
-        payload["kdf"]["memlimit"] = 8 * 1024 * 1024
-        r = post(self.client, "signup", payload)
-        self.assertEqual(r.json()["error"], "weak_kdf")
-        self.assertFalse(User.objects.exists())
+        # 64 MiB was the minimum before 256 MiB.
+        for memlimit in (8 * 1024 * 1024, 64 * 1024 * 1024):
+            with self.subTest(memlimit=memlimit):
+                payload = Member("new-user").signup_payload()
+                payload["kdf"]["memlimit"] = memlimit
+                r = post(self.client, "signup", payload)
+                self.assertEqual(r.json()["error"], "weak_kdf")
+                self.assertFalse(User.objects.exists())
 
     def test_personal_workspace_must_be_signed_with_the_accounts_keys(self):
         someone, impostor = Member("new-user"), Member("impostor")

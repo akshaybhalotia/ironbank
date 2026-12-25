@@ -829,6 +829,7 @@ test(
     const settings = [
       {opslimit: 1},
       {memlimit: 8 * 1024 * 1024},
+      {memlimit: 64 * 1024 * 1024}, // the minimum before 256 MiB
       {salt: wire.b64e(new Uint8Array(8))},
       {opslimit: 11},
       {memlimit: 2 * 1024 ** 3},
