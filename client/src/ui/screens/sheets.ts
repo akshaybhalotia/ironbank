@@ -1,4 +1,5 @@
-// Sheets more than one screen opens: "Confirm it's you" (D6) and signing out.
+// The sheets that more than one screen opens: "Confirm it's you" (D6) and the
+// sign-out.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {
@@ -14,11 +15,24 @@ import {passkeysWork, usePasskey} from '../passkey.ts';
 import {forget} from '../push.ts';
 import * as readers from '../../check.ts';
 
-/** "Confirm it's you" while it's open: whether it's checking, what went wrong, and whether the password shows. */
+/**
+ * The state of "Confirm it's you" while it is open: if it checks, the error,
+ * and if the password shows.
+ */
 type Reauth = {busy?: boolean; error?: string; show?: boolean};
 const state = screenState<{reauth?: Reauth}>(() => ({}));
 
-// Before a sensitive action: the password, then the action runs again. Asks again only after 5 minutes.
+/**
+ * Show the "Confirm it's you" sheet before a sensitive action.
+ *
+ * The user gives the password (or uses a passkey), then the action runs again.
+ * The app asks again only after 5 minutes.
+ *
+ * @param app - The app.
+ * @param reason - The text that tells why the app asks for the password.
+ * @param then - The action to run after the confirmation.
+ * @returns The sheet.
+ */
 export function confirmItsYou(
   app: App,
   reason: string,
@@ -26,6 +40,13 @@ export function confirmItsYou(
 ): TemplateResult {
   const s = state(app);
   const v = (s.reauth ??= {});
+  /**
+   * Do a check, then close the sheet and run the action.
+   *
+   * If the check fails, the sheet shows the error.
+   *
+   * @param check - The check of the password or the passkey.
+   */
   const confirm = async (check: () => Promise<unknown>) => {
     v.busy = true;
     v.error = '';
@@ -42,6 +63,12 @@ export function confirmItsYou(
       app.requestUpdate();
     }
   };
+  /**
+   * Confirm with the password in the form.
+   *
+   * @param e - The submit event.
+   * @throws Malformed if the form has no password.
+   */
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const password = readers.str(
@@ -52,6 +79,11 @@ export function confirmItsYou(
     );
     void confirm(() => call('reauth', password));
   };
+  /**
+   * Confirm with a passkey.
+   *
+   * @returns A promise that resolves after the confirmation ends.
+   */
   const passkey = () =>
     confirm(async () =>
       call(
@@ -70,7 +102,14 @@ export function confirmItsYou(
     </form>`;
 }
 
-// Signing out sends what's waiting first. If something can't be sent, it asks before erasing it.
+/**
+ * Sign out of this device.
+ *
+ * The sign-out first sends the changes that wait. If the app cannot send a
+ * change, it asks before it erases the change.
+ *
+ * @param app - The app.
+ */
 export async function signOut(app: App): Promise<void> {
   app.view.signingOut = true;
   await app.run(async () => {
@@ -83,6 +122,14 @@ export async function signOut(app: App): Promise<void> {
   });
 }
 
+/**
+ * Show the sheet that asks before the sign-out erases the changes that did not
+ * sync.
+ *
+ * @param app - The app.
+ * @param unsent - The changes that did not sync.
+ * @returns The sheet.
+ */
 function unsentSheet(app: App, unsent: Result<'signOut'>): TemplateResult {
   const names = new Map(
     app.workspaces.map(w => [
@@ -93,6 +140,11 @@ function unsentSheet(app: App, unsent: Result<'signOut'>): TemplateResult {
   const where = [
     ...new Set(unsent.map(u => names.get(u.workspace_id) ?? 'a workspace')),
   ];
+  /**
+   * Sign out, and erase the changes that did not sync.
+   *
+   * @returns True if the action worked, as `App.run` tells.
+   */
   const erase = () =>
     app.run(async () => {
       await call('signOut', true);

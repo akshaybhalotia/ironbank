@@ -1,5 +1,8 @@
-// The command palette (step 6, part 5): ⌘K, the sidebar's Search row or the phone's search button. Actions, places
-// and views this role may use (1a, 2a); entries through "Search the Log for" (3a); recent choices by ID only (4a).
+// The command palette (step 6, part 5). The user opens it with ⌘K, the Search
+// row of the sidebar, or the search button on a phone.
+// It shows the actions, places and views that the role can use (1a, 2a).
+// It finds entries through "Search the Log for" (3a).
+// It keeps the recent choices by their ID only (4a).
 
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from './app.ts';
@@ -31,7 +34,20 @@ const HEADING: Record<Section, string> = {
   view: 'Views',
 };
 const COMMON = ['add:spend', 'add'];
+/**
+ * Give the storage key for the recent choices of the workspace.
+ *
+ * @param app - The app.
+ * @returns The key.
+ */
 const recentKey = (app: App) => `palette:${app.current}`;
+/**
+ * Read the recent choices of the workspace from this device.
+ *
+ * @param app - The app.
+ * @returns The IDs of the recent choices. The list is empty if there are no
+ *   choices, or if the value is not a list of IDs.
+ */
 const recentOf = (app: App): string[] => {
   try {
     return readers.listOf(
@@ -44,18 +60,35 @@ const recentOf = (app: App): string[] => {
   }
 };
 
+/**
+ * Tell if this device is a Mac, an iPhone or an iPad.
+ *
+ * @returns True if it is one of them.
+ */
 export const isMac = (): boolean => /Mac|iPhone|iPad/.test(navigator.platform);
+/**
+ * Give the keys that open the command palette on this device.
+ *
+ * @returns "⌘K" or "Ctrl K".
+ */
 export const paletteKey = (): string => (isMac() ? '⌘K' : 'Ctrl K');
 
 /**
- * Wait for a call, with null if it fails.
+ * Wait for a call, and give `null` if it fails.
  *
  * @param p - The call.
- * @returns Its answer, or null.
+ * @returns The answer, or `null`.
  */
 const orNull = <T>(p: Promise<T>): Promise<T | null> => p.catch(() => null);
 
-// Everything it can find, with what each does. Read when it opens.
+/**
+ * Make all the choices that the palette can find, with the action of each.
+ *
+ * The palette reads them when it opens.
+ *
+ * @param app - The app.
+ * @returns The choices.
+ */
 async function choices(app: App): Promise<Choice[]> {
   const hex = app.current;
   const [b, accounts, members, tags] = await Promise.all([
@@ -66,8 +99,24 @@ async function choices(app: App): Promise<Choice[]> {
       : Promise.resolve([]),
     orNull(call('tags', hex)),
   ]);
+  /**
+   * Make a function that goes to a path.
+   *
+   * @param path - The path.
+   * @returns The function.
+   */
   const go = (path: string) => () => app.go(path);
   const out: Choice[] = [];
+  /**
+   * Add an action to the choices.
+   *
+   * @param id - The ID of the action.
+   * @param label - The text of the action.
+   * @param run - The function that does the action.
+   * @param meta - The text after the label, if there is one.
+   * @param key - The key for the action on a keyboard, if there is one.
+   * @returns The new number of choices.
+   */
   const act = (
     id: string,
     label: string,
@@ -147,6 +196,18 @@ async function choices(app: App): Promise<Choice[]> {
       'N'
     );
 
+  /**
+   * Add a place to the choices.
+   *
+   * @param id - The ID of the place.
+   * @param label - The text of the place.
+   * @param words - The words that the search also finds.
+   * @param path - The path of the place.
+   * @param meta - The text after the label. If there is no value, it is
+   *   `words`.
+   * @param recent - True if the palette can keep the choice as recent.
+   * @returns The new number of choices.
+   */
   const place = (
     id: string,
     label: string,
@@ -223,8 +284,17 @@ async function choices(app: App): Promise<Choice[]> {
       `/analytics/tags/${encodeURIComponent(t.tag)}`,
       'Tag',
       false
-    ); // a tag is its name: never kept
+    ); // A tag is its name. Thus the palette never keeps it.
 
+  /**
+   * Add a view to the choices.
+   *
+   * @param id - The ID of the view.
+   * @param label - The text of the view.
+   * @param path - The path of the view.
+   * @param meta - The text after the label.
+   * @returns The new number of choices.
+   */
   const view = (id: string, label: string, path: string, meta: string) =>
     out.push({
       id,
@@ -268,6 +338,14 @@ const S = {
   ready: false,
 };
 
+/**
+ * Open the command palette, and read its choices.
+ *
+ * The palette does not open in these conditions: the app is not ready, is
+ * locked, shows a sheet, or has no workspace.
+ *
+ * @param app - The app.
+ */
 export function openPalette(app: App): void {
   if (app.status !== 'ready' || app.locked || app.sheet || !app.current) return;
   Object.assign(S, {all: [], q: '', open: [], at: 0, ready: false});
@@ -281,6 +359,16 @@ export function openPalette(app: App): void {
     });
 }
 
+/**
+ * Find the choices that the palette shows for the search text.
+ *
+ * With no search text, the palette shows the recent and common choices, and
+ * "Search the Log". With search text, it adds "Search the Log for" to the
+ * actions.
+ *
+ * @param app - The app.
+ * @returns The choices in their parts, and all of them in one list.
+ */
 function shown(app: App): {parts: Array<Part<Choice>>; flat: Choice[]} {
   const q = S.q.trim();
   if (!q) {
@@ -289,6 +377,7 @@ function shown(app: App): {parts: Array<Part<Choice>>; flat: Choice[]} {
       section: 'action',
       label: 'Search the Log',
       key: '/',
+      /** Go to the Log, and put the focus on its search field. */
       run: () => {
         app.go('/');
         setTimeout(() =>
@@ -313,6 +402,11 @@ function shown(app: App): {parts: Array<Part<Choice>>; flat: Choice[]} {
     id: 'search-for',
     section: 'action',
     label: `Search the Log for "${q}"`,
+    /**
+     * Search the Log for the search text.
+     *
+     * @returns Undefined. `app.go` gives no value.
+     */
     run: () => app.go(`/?q=${encodeURIComponent(q)}`),
   };
   const actions = parts.find(p => p.section === 'action');
@@ -326,6 +420,12 @@ function shown(app: App): {parts: Array<Part<Choice>>; flat: Choice[]} {
   return {parts, flat: parts.flatMap(p => p.found.map(f => f.item))};
 }
 
+/**
+ * Do a choice. If the choice can be recent, keep it as recent.
+ *
+ * @param app - The app.
+ * @param x - The choice.
+ */
 function pick(app: App, x: Choice): void {
   if (x.recent)
     localStorage.setItem(
@@ -336,6 +436,13 @@ function pick(app: App, x: Choice): void {
   x.run();
 }
 
+/**
+ * Underline the parts of a label that agree with the search text.
+ *
+ * @param label - The label.
+ * @param marks - The start and the end of each part.
+ * @returns The label with the lines.
+ */
 const underline = (
   label: string,
   marks: Array<[number, number]>
@@ -350,9 +457,21 @@ const underline = (
   return html`${bits}`;
 };
 
+/**
+ * Show the command palette.
+ *
+ * @param app - The app.
+ * @returns The palette.
+ */
 function sheet(app: App): TemplateResult {
   const {parts, flat} = shown(app);
   S.at = Math.min(S.at, Math.max(flat.length - 1, 0));
+  /**
+   * Move the selection with the arrow keys, or do the selected choice with
+   * Enter.
+   *
+   * @param e - The keyboard event.
+   */
   const key = (e: KeyboardEvent) => {
     if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
       e.preventDefault();

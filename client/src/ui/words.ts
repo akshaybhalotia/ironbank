@@ -1,5 +1,8 @@
-// What the screens say and check, as plain functions with no page or engine behind them, so unit tests can run them
-// in Node: wording for codes and dates, the recovery-code check, role descriptions, and device names.
+// The words that the screens show, and the checks that the screens do.
+// These are plain functions, with no page or engine behind them. Thus, unit
+// tests can run them in Node.
+// The file holds the words for codes and dates, the check of the recovery
+// code, the descriptions of roles, and the names of devices.
 import {currencyName, formatAmount} from '../money.ts';
 import {
   fixedMonth,
@@ -13,25 +16,37 @@ import {paidFromText} from '../alerts.ts';
 import * as readers from '../check.ts';
 import type {Notification} from '../engine.ts';
 import type {Day, Month} from '../months.ts';
-export {matchRank} from '../palette.ts'; // where it lives: palette.ts is pure (review C.1.22)
+// `matchRank` stays in palette.ts because that file is pure (review C.1.22).
+export {matchRank} from '../palette.ts';
 
 const optStr = readers.opt(readers.str);
 const optNum = readers.opt(readers.num);
 
-// An engine or server message as a sentence.
+/**
+ * Write a message from the engine or the server as a sentence.
+ *
+ * @param e - The error, or a different value that the code threw.
+ * @returns The sentence.
+ */
 export function sentence(e: unknown): string {
   const m = e instanceof Error ? e.message : String(e);
   const s = m.charAt(0).toUpperCase() + m.slice(1);
   return /[.!?]$/.test(s) ? s : `${s}.`;
 }
 
-// "7 Dec", or "7 Dec 2025" when it isn't this year.
 const DAY = new Intl.DateTimeFormat('en-GB', {day: 'numeric', month: 'short'});
 const DAY_YEAR = new Intl.DateTimeFormat('en-GB', {
   day: 'numeric',
   month: 'short',
   year: 'numeric',
 });
+/**
+ * Write a time as a day: "7 Dec", or "7 Dec 2025" if it is not this year.
+ *
+ * @param ms - The time, in milliseconds.
+ * @param now - The time to compare with, in milliseconds.
+ * @returns The day.
+ */
 export function day(ms: number, now = Date.now()): string {
   const d = new Date(ms);
   return (
@@ -43,15 +58,35 @@ export function day(ms: number, now = Date.now()): string {
 
 const USERNAME = /^[a-z0-9][a-z0-9_.-]{2,39}$/;
 
-// Usernames as the server takes them (accounts/views.py): what's wrong with one, or "".
+/**
+ * Check a username with the rules of the server (accounts/views.py).
+ *
+ * @param name - The username.
+ * @returns The problem with the username, or "" if there is no problem.
+ */
 export const usernameProblem = (name: string): string =>
   USERNAME.test(name)
     ? ''
     : "A username is 3 to 40 characters: letters, digits, '.', '_' or '-', starting with a letter or digit";
 
+/**
+ * Divide a recovery code into its groups.
+ *
+ * @param code - The recovery code, with `-` between the groups.
+ * @returns The groups.
+ */
 export const codeGroups = (code: string): string[] => code.split('-');
 
-// Crockford base32 forgives case, spaces and dashes, I and L for 1, and O for 0.
+/**
+ * Write a code that a user typed in its plain form.
+ *
+ * Crockford base32 lets a user type small or capital letters, spaces and
+ * dashes. It reads I and L as 1, and O as 0.
+ *
+ * @param s - The code, as the user typed it.
+ * @returns The code in capital letters, without spaces and dashes, with 1 for
+ *   I and L, and 0 for O.
+ */
 export const plainCode = (s: string): string =>
   s
     .toUpperCase()
@@ -59,7 +94,16 @@ export const plainCode = (s: string): string =>
     .replace(/[IL]/g, '1')
     .replace(/O/g, '0');
 
-// Sign-up's check that the code was saved: each picked group (0-based) typed as shown.
+/**
+ * Check that the user saved the recovery code, during the sign-up.
+ *
+ * The user must type each selected group as the screen shows it.
+ *
+ * @param code - The recovery code.
+ * @param picks - The selected groups, as indexes that start at 0.
+ * @param typed - The text that the user typed for each selected group.
+ * @returns `true` if each typed group agrees with its group in the code.
+ */
 export const groupsMatch = (
   code: string,
   picks: number[],
@@ -67,7 +111,12 @@ export const groupsMatch = (
 ): boolean =>
   picks.every((g, i) => plainCode(typed[i] ?? '') === codeGroups(code)[g]);
 
-// Two different groups of eight, in order.
+/**
+ * Select two different groups of the eight groups, in their sequence.
+ *
+ * @param random - The function that gives a random number from 0 to 1.
+ * @returns The indexes of the two groups, from low to high. They start at 0.
+ */
 export function pickGroups(random = Math.random): number[] {
   const first = Math.floor(random() * 8);
   const second = (first + 1 + Math.floor(random() * 7)) % 8;
@@ -76,11 +125,24 @@ export function pickGroups(random = Math.random): number[] {
 
 // --- workspaces ------------------------------------------------------------------------------------------------
 
-/** A workspace, as far as its name goes. */
+/** A workspace: only the fields for its name. */
 export type WorkspaceName = {name?: string | null; kind?: string};
 
+/**
+ * Give the name of a workspace.
+ *
+ * @param w - The workspace, or undefined.
+ * @returns The name of the workspace. If it has no name, "Personal" for a
+ *   personal workspace, or "A household" for others.
+ */
 export const wsName = (w: WorkspaceName | undefined): string =>
   w?.name ?? (w?.kind === 'personal' ? 'Personal' : 'A household');
+/**
+ * Give the first letter of a name, as a capital letter.
+ *
+ * @param name - The name.
+ * @returns The letter, or "?" if the name is empty.
+ */
 export const initial = (name: string): string =>
   name.trim().charAt(0).toUpperCase() || '?';
 
@@ -106,20 +168,39 @@ export const ACTIONS: Array<[action: string, label: string]> = [
   ['delete', 'Delete'],
 ];
 
+/**
+ * Find if a role is one of the preset roles.
+ *
+ * @param role - The ID of the role.
+ * @returns `true` if it is a preset role.
+ */
 export const isPreset = (role: string): boolean => Object.hasOwn(PRESETS, role);
-/** A role, as far as its label goes. */
+/** A role: only the fields for its label. */
 export type RoleName = {preset?: boolean; name: string};
-/** A role, as far as what it may do goes. */
+/** A role: only the fields that tell what it can do. */
 export type RoleScopes = {
   id?: string;
   preset?: boolean;
   scopes?: readonly string[];
 };
 
+/**
+ * Give the label of a role.
+ *
+ * @param r - The role.
+ * @returns The name, with a capital first letter for a preset role.
+ */
 export const roleLabel = (r: RoleName): string =>
   r.preset ? r.name.charAt(0).toUpperCase() + r.name.slice(1) : r.name;
 
-// What a role may do, in words: a preset's line, or a custom role's scopes.
+/**
+ * Tell in words what a role can do.
+ *
+ * For a preset role, give its line. For a custom role, give its scopes.
+ *
+ * @param r - The role.
+ * @returns The words.
+ */
 export function describeRole(r: RoleScopes): string {
   if (r.preset) return PRESETS[r.id ?? ''];
   const scopes = r.scopes ?? [];
@@ -139,6 +220,12 @@ export function describeRole(r: RoleScopes): string {
 
 // --- devices ---------------------------------------------------------------------------------------------------
 
+/**
+ * Select the icon for a device from its name.
+ *
+ * @param name - The name of the device.
+ * @returns "phone", "tablet" or "laptop".
+ */
 export const deviceIcon = (name: string): string =>
   /phone/i.test(name)
     ? 'phone'
@@ -146,6 +233,14 @@ export const deviceIcon = (name: string): string =>
       ? 'tablet'
       : 'laptop';
 
+/**
+ * Tell how long ago a time was, for example "5 minutes ago".
+ *
+ * @param iso - The time, as ISO 8601 text.
+ * @param now - The time to compare with, in milliseconds.
+ * @returns The words: "just now", a number of minutes, or "at" and the time of
+ *   day if the time was 60 minutes ago or more.
+ */
 export function since(iso: string, now = Date.now()): string {
   const minutes = Math.floor((now - Date.parse(iso)) / 60000);
   if (minutes < 1) return 'just now';
@@ -154,6 +249,14 @@ export function since(iso: string, now = Date.now()): string {
   return `at ${new Date(iso).toLocaleTimeString('en-GB', {hour: '2-digit', minute: '2-digit'})}`;
 }
 
+/**
+ * Write the "Last used" line for a time.
+ *
+ * @param iso - The time of the last use, as ISO 8601 text.
+ * @param now - The time to compare with, in milliseconds.
+ * @returns The line: "Last used today", the day if it was less than 30 days
+ *   ago, or a number of months ago.
+ */
 export function lastUsed(iso: string, now = Date.now()): string {
   const days = Math.floor((now - Date.parse(iso)) / 86400000);
   if (days < 1) return 'Last used today';
@@ -162,9 +265,10 @@ export function lastUsed(iso: string, now = Date.now()): string {
   return `Last used ${Math.floor(days / 30)} months ago`;
 }
 
-// --- when something's off ------------------------------------------------------------------------------------------
+// --- problems with changes -----------------------------------------------
 
-// The server stored a change it should have refused (rules 1-3): what each check means, in plain words.
+// The server kept a change, but it must refuse such a change (rules 1-3).
+// These words tell what each check means, in plain words.
 const PROBLEMS: Record<string, string> = {
   malformed: "isn't in a format ironbank reads",
   unknown_version: "uses a format this app doesn't know",
@@ -178,10 +282,17 @@ const PROBLEMS: Record<string, string> = {
   replayed: 'is a copy of one already applied',
 };
 
+/**
+ * Tell why a change that the server kept is incorrect.
+ *
+ * @param seq - The seq of the change.
+ * @param verdict - The check that found the problem.
+ * @returns The sentence.
+ */
 export const problemLine = (seq: number, verdict: string): string =>
   `Change ${seq} ${PROBLEMS[verdict] ?? `was refused (${verdict})`}.`;
 
-// One of your changes that didn't count: what it was, and why.
+// A change of yours that did not count: what it was, and why.
 const ENTITIES: Record<string, string> = {
   workspace: 'the name',
   leftover: "a month's leftover",
@@ -214,7 +325,7 @@ const ENTITIES: Record<string, string> = {
   view: 'a saved view',
   snippet: 'a SQL snippet',
   export: 'an export',
-}; // every content type (review C.3.5)
+}; // all the content types (review C.3.5)
 const WHY: Record<string, string> = {
   not_allowed: 'Your role no longer allows this',
   no_such_entity: 'It was deleted on another device first',
@@ -241,7 +352,7 @@ const WHY: Record<string, string> = {
   already_answered: 'Someone had already answered that by then',
   stale_epoch: "The household's keys changed before it synced",
   unreadable: "It couldn't be read",
-  // Versions 15 to 27, and the malformed (review C.3.5).
+  // Versions 15 to 27, and the `malformed` changes (review C.3.5).
   bad_field: "Something in it wasn't valid",
   missing_field: 'Something it needs was missing',
   fixed_field: "It changed something that can't be changed",
@@ -261,7 +372,8 @@ const WHY: Record<string, string> = {
   holds_money: 'That account still held long-term money by then',
 };
 
-// A change to the workspace's record is named by the setting it changed.
+// A change to the record of the workspace gets the name of the setting that
+// it changed.
 const SETTINGS: Array<[field: string, name: (workspace: string) => string]> = [
   ['expected', () => 'your expected income'],
   ['ratio', w => `${w}'s ratio`],
@@ -279,13 +391,20 @@ const SETTINGS: Array<[field: string, name: (workspace: string) => string]> = [
   ['auto_export', () => 'automated exports'],
 ];
 
-/** A change of yours that didn't count, as far as its title goes. */
+/** A change of yours that did not count: only the fields for its title. */
 export type ChangeWords = {
   entity_type?: string | null;
   action?: string | null;
   fields?: readonly string[] | null;
 };
 
+/**
+ * Give the title of a change of yours that did not count.
+ *
+ * @param a - The change.
+ * @param workspace - The name of the workspace.
+ * @returns The title, for example "An edit to a spend in Home".
+ */
 export function changeTitle(a: ChangeWords, workspace: string): string {
   const setting =
     a.entity_type === 'workspace'
@@ -305,31 +424,74 @@ export function changeTitle(a: ChangeWords, workspace: string): string {
   return `${how} in ${workspace}`;
 }
 
+/**
+ * Tell why a change did not count.
+ *
+ * @param code - The error code.
+ * @returns The cause, or "It wasn't allowed any more" if the code is not known.
+ */
 export const changeWhy = (code: string): string =>
   WHY[code] ?? "It wasn't allowed any more";
-// What has words of its own, for the coverage test.
+// The items that have their own words, for the coverage test.
 export const worded = {
+  /**
+   * Find if a content type has its own words.
+   *
+   * @param t - The content type.
+   * @returns `true` if it has its own words.
+   */
   type: (t: string) => Object.hasOwn(ENTITIES, t),
+  /**
+   * Find if an error code has its own words.
+   *
+   * @param c - The error code.
+   * @returns `true` if it has its own words.
+   */
   code: (c: string) => Object.hasOwn(WHY, c),
+  /**
+   * Find if a field of the workspace has its own words, as a setting.
+   *
+   * @param k - The field.
+   * @returns `true` if it has its own words.
+   */
   setting: (k: string) => SETTINGS.some(([f]) => f === k),
 };
 
 // --- snapshots (step 7) -------------------------------------------------------------------------------------------
 
+/**
+ * Write a number of bytes as MB, with one digit after the point.
+ *
+ * @param n - The number of bytes.
+ * @returns The number of MB, as text.
+ */
 const mb = (n: number) => (n / 1_000_000).toFixed(1);
-// While a new device, or a viewer's, starts from a snapshot (7a).
+/**
+ * Give the line for the time when a new device, or the device of a viewer,
+ * starts from a snapshot (7a).
+ *
+ * @param name - The name of the workspace.
+ * @param d - The number of bytes that the device has, and the number of
+ *   bytes in the snapshot.
+ * @returns The line.
+ */
 export const downloadLine = (
   name: string,
   d: {got: number; size: number}
 ): string =>
   `Downloading a saved copy of ${name}: ${mb(d.got)} of ${mb(d.size)} MB`;
-// While a check replays the log (6a).
+/**
+ * Give the line for the time when a check replays the log (6a).
+ *
+ * @param name - The name of the workspace.
+ * @param c - The number of changes that the check replayed, and the total.
+ * @returns The line.
+ */
 export const checkWords = (
   name: string,
   c: {done: number; total: number}
 ): string =>
   `Checking ${name}: ${c.done.toLocaleString('en-GB')} of ${c.total.toLocaleString('en-GB')} changes replayed`;
-// At the top of every screen until dismissed, when a check found a difference (13a; 4a, round 2).
 /** A difference that a check found between a saved copy and the log. */
 export type DifferedNotice = {
   seq?: number;
@@ -339,6 +501,16 @@ export type DifferedNotice = {
   replaced?: boolean;
 };
 
+/**
+ * Give the line for a difference that a check found (13a, and 4a in round 2).
+ *
+ * The line shows at the top of each screen until the user closes it.
+ *
+ * @param name - The name of the workspace.
+ * @param n - The difference.
+ * @param device - The word for this device, for example "phone".
+ * @returns The line.
+ */
 export function differedLine(
   name: string,
   n: DifferedNotice,
@@ -357,8 +529,7 @@ export function differedLine(
         : 'now uses a copy rebuilt from the log';
   return `${name}'s saved copy${made} didn't match the log. This ${device} ${did}.`;
 }
-// In Status' details: a snapshot that didn't check out (Q4), didn't match the log (13), or this device's too big (Q3).
-/** A saved copy's problem, as Status lists it. */
+/** A problem with a saved copy, in the list on the Status screen. */
 export type SnapshotProblem = {
   kind: string;
   seq?: number | null;
@@ -368,6 +539,17 @@ export type SnapshotProblem = {
   maker?: string | null;
 };
 
+/**
+ * Give the line for a problem with a snapshot, in the details on Status.
+ *
+ * The problem can be one of these:
+ * - The check of a snapshot found a problem (Q4).
+ * - A snapshot did not agree with the log (13).
+ * - The snapshot of this device is too large (Q3).
+ *
+ * @param n - The problem.
+ * @returns The line.
+ */
 export function snapshotLine(n: SnapshotProblem): string {
   if (n.kind === 'differed')
     return n.seq
@@ -380,7 +562,13 @@ export function snapshotLine(n: SnapshotProblem): string {
 
 // --- notifications -------------------------------------------------------------------------------------------------
 
-// "Today", "Yesterday", or the day.
+/**
+ * Write a time as "Today", "Yesterday", or the day.
+ *
+ * @param ms - The time, in milliseconds.
+ * @param now - The time to compare with, in milliseconds.
+ * @returns The label.
+ */
 export function dayLabel(ms: number, now = Date.now()): string {
   const midnight = new Date(now).setHours(0, 0, 0, 0);
   if (ms >= midnight) return 'Today';
@@ -389,21 +577,35 @@ export function dayLabel(ms: number, now = Date.now()): string {
   return day(ms, now);
 }
 
+/**
+ * Give the label of a role from its name.
+ *
+ * @param name - The name of the role.
+ * @returns The label.
+ */
 const roleWord = (name: string): string =>
   roleLabel({preset: isPreset(name), name});
 
-// One notification: what it says, a second line, where tapping it goes, and that place's name.
+// One notification: its text, a second line, the path that it opens on a tap,
+// and the label for that path.
 export type NoteRow = {
   what: string;
   meta: string;
   path: string;
   label: string;
   personal?: boolean;
-}; // personal: opens in your own books
+}; // personal: it opens in your own books
 
-/** A notification, as far as its row goes. */
+/** A notification: only the fields for its row. */
 export type NoteIn = Partial<Notification>;
 
+/**
+ * Give the row for a notification.
+ *
+ * @param n - The notification.
+ * @param household - The name of the household.
+ * @returns The row.
+ */
 export function noteRow(n: NoteIn, household: string): NoteRow {
   switch (n.kind) {
     case 'joined':
@@ -474,7 +676,8 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
         label: 'Log',
       };
     case 'paid-from': {
-      // a spend, refund or transfer with your account (10, 22, 23); it opens your copy
+      // A spend, refund or transfer with your account (10, 22, 23).
+      // It opens your copy.
       const y = n.yours;
       const by = n.byName ?? 'Someone';
       if (!y)
@@ -503,28 +706,34 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
         personal: true,
       };
     }
-    case 'reminder': // your own, in words from your copy as it is now (step 4, part 4; 3a)
+    // Your own reminder, in words from your copy as it is now
+    // (step 4, part 4, and 3a).
+    case 'reminder':
       return {
         what: n.text ?? 'A reminder',
         meta: `In ${household}.`,
         path: n.path ?? '/',
         label: 'Open',
       };
-    case 'model': // a draft made live by another earner (step 5; 2a, round 2)
+    // A draft that a different earner made live (step 5, and 2a in round 2).
+    case 'model':
       return {
         what: n.text ?? `${n.byName ?? 'Someone'} changed the budget`,
         meta: `In ${household}.`,
         path: '/budget',
         label: 'Budget',
       };
-    case 'debt': // a debt or settling that names you (step 4, part 2; 9a)
+    // A debt or a "settling" that names you (step 4, part 2, and 9a).
+    case 'debt':
       return {
         what: n.text ?? `${n.byName ?? 'Someone'} recorded a debt with you`,
         meta: `In ${household}.`,
         path: '/books',
         label: 'Books',
       };
-    case 'snapshot-bad': // a snapshot another member's device found wrong (step 7, Q4 b)
+    // A snapshot that the device of a different member found incorrect
+    // (step 7, Q4 b).
+    case 'snapshot-bad':
       return {
         what: `${household}'s saved copy ${n.differed ? "didn't match its log" : "didn't check out"}`,
         meta: `Made by ${n.maker ?? "a member's device"}${n.madeAt ? ` on ${day(n.madeAt)}` : ''}. Your devices use the log`,
@@ -539,13 +748,14 @@ export function noteRow(n: NoteIn, household: string): NoteRow {
         label: 'Details',
       };
     default:
-      return {what: 'Something changed', meta: '', path: '/', label: ''}; // a kind from a newer version
+      // A kind of notification from a newer version.
+      return {what: 'Something changed', meta: '', path: '/', label: ''};
   }
 }
 
 // --- accounts (build.md, Step 2) -------------------------------------------------------------------------------------
 
-// An account's types as Add an account offers them: key, label, icon.
+// The types of account, as "Add an account" shows them: key, label and icon.
 export const ACCOUNT_TYPES: Array<[key: string, label: string, icon: string]> =
   [
     ['savings', 'Savings', 'bank'],
@@ -560,21 +770,48 @@ export const ACCOUNT_TYPES: Array<[key: string, label: string, icon: string]> =
     ['loan_given', 'Loan given', 'loan'],
     ['own', 'Your own type', 'bank'],
   ];
-/** An account, as far as its type's words go; own_type is the account's own name for its type. */
+/**
+ * An account: only the fields for the words of its type. `own_type` is the
+ * name that the account gives to its type.
+ */
 export type AccountType = {type: string; own_type?: unknown};
 
+/**
+ * Give the label of the type of an account.
+ *
+ * @param a - The account.
+ * @returns The label. For the type `own`, this is `own_type`, or "Other" if
+ *   it is not set. For a type that is not known, this is the type.
+ */
 export const typeLabel = (a: AccountType): string =>
   a.type === 'own'
     ? (optStr(a.own_type, 'own_type') ?? 'Other')
     : (ACCOUNT_TYPES.find(t => t[0] === a.type)?.[1] ?? a.type);
+/**
+ * Give the icon of the type of an account.
+ *
+ * @param a - The account.
+ * @returns The name of the icon, or "bank" if the type is not known.
+ */
 export const typeIcon = (a: AccountType): string =>
   ACCOUNT_TYPES.find(t => t[0] === a.type)?.[2] ?? 'bank';
 export {owes} from '../content.ts';
-// A copy of a household's transfer, by which way it moved this account's money.
+/**
+ * Give the title of a copy of a transfer of a household.
+ *
+ * The title tells the direction in which the transfer moved the money of
+ * this account.
+ *
+ * @param amount - The amount. A negative amount moved out of this account.
+ * @param where - The name of the other side.
+ * @returns "Moved to" or "Moved from", and the name.
+ */
 export const movedTitle = (amount: number, where: string): string =>
   `${amount < 0 ? 'Moved to' : 'Moved from'} ${where}`;
-// A copy: "Moved to Home" for a transfer, "Cabs, paid for Home" for a spend (version 9).
-/** A copy of a household's entry in your books, as far as its words go. */
+/**
+ * A copy of an entry of a household in your books: only the fields for its
+ * words.
+ */
 export type CopyWords = {
   kind?: unknown;
   spent_on?: unknown;
@@ -583,6 +820,14 @@ export type CopyWords = {
   head?: unknown;
 };
 
+/**
+ * Give the title of a copy (version 9).
+ *
+ * Examples: "Moved to Home" for a transfer, "Cabs, paid for Home" for a spend.
+ *
+ * @param e - The copy.
+ * @returns The title.
+ */
 export const copyTitle = (e: CopyWords): string =>
   e.kind === 'spend'
     ? `${readers.str(e.spent_on, 'spent_on')}, paid for ${readers.str(e.where, 'where')}`
@@ -592,16 +837,38 @@ export const copyTitle = (e: CopyWords): string =>
           readers.num(e.moved, 'moved'),
           readers.str(e.where, 'where')
         );
-// Where a copy comes from or goes into in your books, when it names your Home head.
+/**
+ * Tell where a copy comes from, or goes into, in your books.
+ *
+ * This is only for a copy that names your budget head for the household,
+ * for example Home.
+ *
+ * @param e - The copy.
+ * @returns The sentence, or "" if the copy names no budget head.
+ */
 export const copyHead = (e: CopyWords): string =>
   e.head
     ? `${readers.num(e.moved, 'moved') < 0 ? 'Out of' : 'Back into'} your budget head for ${readers.str(e.where, 'where')}. `
     : '';
-// What turns an account's balance (signed as held) into what Books shows: owed accounts show what's owed.
+/**
+ * Give the sign that changes the balance of an account into the Books value.
+ *
+ * The balance has the sign of the money that the account holds. An account on
+ * the `owed` side shows the money that is owed.
+ *
+ * @param a - The account.
+ * @returns -1 for an account on the `owed` side, or 1 for others.
+ */
 export const owedSign = (a: {side?: string}): 1 | -1 =>
   a.side === 'owed' ? -1 : 1;
 
-// "2026-12-01", a day without a time, as "1 Dec".
+/**
+ * Write a day without a time, for example "2026-12-01", as "1 Dec".
+ *
+ * @param iso - The day, as `YYYY-MM-DD`.
+ * @param now - The time to compare with, in milliseconds.
+ * @returns The day in words.
+ */
 export const isoDay = (iso: string, now = Date.now()): string =>
   day(
     new Date(
@@ -614,15 +881,23 @@ export const isoDay = (iso: string, now = Date.now()): string =>
 export {localDay};
 
 /**
- * The part of a day's words after its number: " Dec" in "1 Dec".
+ * Give the part of the words for a day after its number: " Dec" in "1 Dec".
  *
  * @param s - The day, in words.
- * @returns What follows the day's number.
+ * @returns The text after the number of the day.
  */
 const tail = (s: string): string => s.slice(s.indexOf(' '));
 
-// The days something came in: "1 and 15 Dec", or "28 Dec and 3 Jan" across two calendar months.
 const LIST = new Intl.ListFormat('en-GB', {type: 'conjunction'});
+/**
+ * Write the days when an item came in.
+ *
+ * Examples: "1 and 15 Dec", or "28 Dec and 3 Jan" across two calendar months.
+ *
+ * @param days - The days, as `YYYY-MM-DD`.
+ * @param now - The time to compare with, in milliseconds.
+ * @returns The words.
+ */
 export function daysWord(days: string[], now = Date.now()): string {
   const said = days.map(d => isoDay(d, now));
   return said.every(s => tail(s) === tail(said[0]))
@@ -630,7 +905,15 @@ export function daysWord(days: string[], now = Date.now()): string {
     : LIST.format(said);
 }
 
-// A second amount's label, for something in another currency than the workspace's main one: "In Indian rupees".
+/**
+ * Give the label for a second amount, for an item in a currency that is not
+ * the main currency of the workspace.
+ *
+ * Example: "In Indian rupees".
+ *
+ * @param main - The main currency, as a code.
+ * @returns The label.
+ */
 export const inMain = (main: string): string =>
   `In ${currencyName(main, true)}`;
 
@@ -642,11 +925,16 @@ export const INCOME_KINDS: Array<[key: string, label: string]> = [
   ['gain', 'Investment gain'],
   ['other', 'Other'],
 ];
+/**
+ * Give the label for a kind of income.
+ *
+ * @param key - The key of the kind.
+ * @returns The label, or "Income" if the key is not known.
+ */
 export const incomeKind = (key: string): string =>
   INCOME_KINDS.find(k => k[0] === key)?.[1] ?? 'Income';
 
-// "Joint savings to Travel card, dated 12 Dec", or "Interest into Joint savings, dated 11 Dec".
-/** An entry, as far as its one-line summary goes. */
+/** An entry: only the fields for its summary on one line. */
 export type EntrySummaryIn = {
   type?: string;
   kind?: unknown;
@@ -656,6 +944,15 @@ export type EntrySummaryIn = {
   toName?: string | null;
 };
 
+/**
+ * Give the summary of an entry on one line.
+ *
+ * Examples: "Joint savings to Travel card, dated 12 Dec", or
+ * "Interest into Joint savings, dated 11 Dec".
+ *
+ * @param e - The entry.
+ * @returns The summary.
+ */
 export function entrySummary(e: EntrySummaryIn): string {
   const what =
     e.type === 'income'
@@ -665,23 +962,41 @@ export function entrySummary(e: EntrySummaryIn): string {
   return date ? `${what}, dated ${isoDay(date)}` : what;
 }
 
-// --- reconciling (build.md, Step 2) ------------------------------------------------------------------------------
+// --- reconcile (build.md, Step 2) -------------------------------------------
 
-// An account's line: "Balanced 7 Dec", "Changed since it balanced" (shown in the accent), or not yet.
-/** An account, as far as reconciling goes. */
+/** An account: only the fields for a reconcile. */
 export type ReconcileState = {
   type?: string;
   changedSince?: boolean;
   balancedOn?: string | null;
 };
 
+/**
+ * Find the reconcile state of an account, for the line of the account.
+ *
+ * The line shows "Balanced 7 Dec", or "Changed since it balanced" in the
+ * accent color. If the account never balanced, the line tells this.
+ *
+ * @param a - The account.
+ * @returns `changed`, `balanced` or `never`.
+ */
 export const reconcileStatus = (
   a: ReconcileState
 ): 'changed' | 'balanced' | 'never' =>
   a.changedSince ? 'changed' : a.balancedOn ? 'balanced' : 'never';
 
-// Books' reconcile line (build.md, Books): of the accounts with a statement (all but cash), those that haven't balanced
-// or changed since, and the latest day one balanced, for the stamp once none is left. Null with no such account.
+/**
+ * Find the data for the reconcile line on Books (build.md, Books).
+ *
+ * Only the accounts with a statement count. These are all the accounts that
+ * are not cash. The data has these parts:
+ * - The accounts that did not balance, or that changed after they balanced.
+ * - The last day when one of these accounts balanced. The stamp shows this
+ *   day when no account is left.
+ *
+ * @param open - The open accounts.
+ * @returns The data, or null if no account has a statement.
+ */
 export function toReconcile<A extends ReconcileState>(
   open: A[]
 ): {left: A[]; last: string} | null {
@@ -698,15 +1013,22 @@ export function toReconcile<A extends ReconcileState>(
 
 // --- budget heads ------------------------------------------------------------------------------------------------
 
+/**
+ * Write the name of a month and its year, for example "December 2027".
+ *
+ * @param iso - The month as `YYYY-MM`, or a day in it.
+ * @returns The name.
+ */
 export const monthOf = (iso: string) =>
   new Date(+iso.slice(0, 4), +iso.slice(5, 7) - 1, 1).toLocaleDateString(
     'en-GB',
     {month: 'long', year: 'numeric'}
   );
 
-// A head's month for now, as months.ts gives it (review C.1.4): a target's from what was put in before this month (or with
-// refill, left), so the head form's "a month" is what the month gets. h.months: the head's months so far, if any.
-/** A budget head, as far as its words go; the head's own fields (amount and the rest) are read where used. */
+/**
+ * A budget head: only the fields for its words. The code reads the fields of
+ * the head (`amount` and the others) where it uses them.
+ */
 export type HeadWords = {
   kind: string;
   currency: string;
@@ -721,6 +1043,20 @@ export type HeadWords = {
   month?: Partial<Month> | null;
 };
 
+/**
+ * Calculate the amount that a budget head gets for the month of a day.
+ *
+ * The amount is as months.ts gives it (review C.1.4). For a target, the amount
+ * comes from the money that was put in before this month. With `refill`, it
+ * comes from the money that was left. Thus, the "a month" value in the head
+ * form is the amount that the month gets.
+ *
+ * @param h - The budget head. `h.months` holds the months of the head until
+ *   now, if it has months.
+ * @param today - The day. The default is the day of the call.
+ * @param monthDay - The month's day: the day when each month starts.
+ * @returns The amount for the month, in minor units.
+ */
 export function perMonth(
   h: HeadWords,
   today = localDay(),
@@ -745,7 +1081,15 @@ export function perMonth(
   );
 }
 
-// A month, "YYYY-MM", as its name: "December", with its year when it's a year or more away ("December 2025").
+/**
+ * Write a month, as `YYYY-MM`, as its name: "December".
+ *
+ * If the month is 12 months or more away, add its year: "December 2025".
+ *
+ * @param ym - The month.
+ * @param today - The day to compare with.
+ * @returns The name.
+ */
 export function monthWord(ym: string, today = localDay()): string {
   const away = Math.abs(monthIndex(ym) - monthIndex(today));
   return away >= 12
@@ -757,12 +1101,36 @@ export function monthWord(ym: string, today = localDay()): string {
 }
 
 const LONG = LONG_KINDS;
+/**
+ * Find if a budget head is long-term.
+ *
+ * @param h - The budget head.
+ * @returns `true` if its `kind` is one of the long-term kinds.
+ */
 export const isLongTerm = (h: {kind: string}) => LONG.includes(h.kind);
-// Counting what's been put in, with something spent from it: it shows what it holds as left, and what's been put in under it.
+/**
+ * Find if a target counts the money put in, and some of that money was spent.
+ *
+ * If so, the head shows the money that it holds as "left", and below it, the
+ * money that was put in.
+ *
+ * @param h - The budget head.
+ * @returns `true` for this type of target.
+ */
 export const spentEarly = (h: HeadWords) =>
   h.kind === 'target' && !h.refill && h.balance !== h.month?.put;
 
-// A target as its choices left it, this month: "Target by March 2029, ₹7,500.00 a month", reached, stopped, or waiting.
+/**
+ * Give the line for a target in this month, as its choices made it.
+ *
+ * Example: "Target by March 2029, ₹7,500.00 a month". Other lines tell that
+ * the target is "reached", "stopped", or "waiting".
+ *
+ * @param h - The budget head.
+ * @param saved - `true` to add the money that was put in, if `spentEarly` is
+ *   `true` for the head.
+ * @returns The line.
+ */
 function targetLine(h: HeadWords, saved = true): string {
   const m: Partial<Month> = h.month ?? {};
   if (m.state === 'waiting') return 'Waiting for a choice';
@@ -775,7 +1143,17 @@ function targetLine(h: HeadWords, saved = true): string {
     : line;
 }
 
-// A Budget row's second line, with what repays it when it's over: "Monthly. January's money repays this first".
+/**
+ * Give the second line of a row on the Budget screen.
+ *
+ * If the balance of the head is less than zero, the line also tells which
+ * money pays it back:
+ * "Monthly. January's money repays this first".
+ *
+ * @param h - The budget head.
+ * @param next - The next month, as `YYYY-MM`.
+ * @returns The line.
+ */
 export function headLine(h: HeadWords, next: string): string {
   const line =
     h.kind === 'monthly'
@@ -790,10 +1168,25 @@ export function headLine(h: HeadWords, next: string): string {
     : line;
 }
 
-// Under a head's name on its page, after its group: "Monthly, ₹3,500.00", or a target's line.
+/**
+ * Give the line below the name of a budget head on its page, after its group.
+ *
+ * Examples: "Monthly, ₹3,500.00", or the line of a target.
+ *
+ * @param h - The budget head.
+ * @returns The line.
+ */
 export const headLede = (h: HeadWords): string =>
   h.kind === 'target' ? targetLine(h, false) : kindLine(h);
 
+/**
+ * Give the kind and the amount of a budget head in words.
+ *
+ * Example: "Monthly, ₹3,500.00".
+ *
+ * @param h - The budget head.
+ * @returns The words.
+ */
 export function kindLine(h: HeadWords): string {
   if (h.kind === 'monthly')
     return `Monthly, ${formatAmount(readers.num(h.amount, 'amount'), h.currency, h.minor)}`;
@@ -804,7 +1197,10 @@ export function kindLine(h: HeadWords): string {
   return `Save ${formatAmount(readers.num(h.target, 'target'), h.currency, h.minor)} by ${monthOf(readers.str(h.by, 'by'))}`;
 }
 
-/** An entry, as far as its title goes; a copy of a household's entry is titled as copyTitle words it. */
+/**
+ * An entry: only the fields for its title. A copy of an entry of a household
+ * gets the title that `copyTitle` gives it.
+ */
 export type EntryTitleIn = CopyWords & {
   type: string;
   headName?: string | null;
@@ -813,7 +1209,12 @@ export type EntryTitleIn = CopyWords & {
   fromName?: string | null;
 };
 
-// What an entry is called in a reconcile or on an account's page.
+/**
+ * Give the name of an entry in a reconcile, or on the page of an account.
+ *
+ * @param e - The entry.
+ * @returns The name.
+ */
 export function entryTitle(e: EntryTitleIn): string {
   if (e.type === 'income') return incomeKind(optStr(e.kind, 'kind') ?? '');
   if (e.type === 'moved') return copyTitle(e); // a copy of a household's entry

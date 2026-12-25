@@ -1,5 +1,7 @@
-// Signed in but locked (after a passkey sign-in, a reset link, or keys replaced on another device): approve this
-// device from one that's unlocked, or use the recovery code.
+// The screens for a device that is signed in but locked. This occurs after a
+// passkey sign-in, after a reset link, or after another device replaced the
+// keys. To unlock, approve this device from a device that is unlocked, or use
+// the recovery code.
 import {html, nothing, type TemplateResult} from 'lit';
 import {unsafeSVG} from 'lit/directives/unsafe-svg.js';
 import type {App} from '../app.ts';
@@ -10,14 +12,30 @@ import {signOut} from './sheets.ts';
 import {codeGroups} from '../words.ts';
 import * as readers from '../../check.ts';
 
+/**
+ * Show the unlock screen: by approval, or by recovery code at
+ * `/unlock/recovery`.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function locked(app: App): TemplateResult {
   return app.path === '/unlock/recovery' ? recovery(app) : byApproval(app);
 }
 
+/**
+ * Show the username of the user, with a button to sign out.
+ *
+ * @param app - The app.
+ * @returns The line.
+ */
 export const signedInAs = (app: App) =>
   html`<span class="dim">Signed in as ${app.me?.username ?? 'you'}. <button class="link" @click=${() => signOut(app)}>Sign out</button></span>`;
 
-/** Unlocking by approval: the pairing asked for, and its link, code and QR code once it's ready. */
+/**
+ * The state of the unlock by approval: the request for the pairing, and its
+ * link, code and QR code after the pairing is ready.
+ */
 type PairingState = {
   pairing?: Promise<void>;
   link?: string;
@@ -26,6 +44,15 @@ type PairingState = {
 };
 const state = screenState<PairingState>(() => ({}));
 
+/**
+ * Show the screen that unlocks this device by approval from an unlocked
+ * device.
+ *
+ * The first time, the function starts the pairing.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 function byApproval(app: App): TemplateResult {
   const v = state(app);
   const view = app.view;
@@ -70,13 +97,21 @@ function byApproval(app: App): TemplateResult {
   </div>`;
 }
 
-// Ask every few seconds whether another device approved this one, while this screen is open.
+/**
+ * Ask every few seconds if another device approved this device.
+ *
+ * The function asks while this screen is open. It does not ask while the page
+ * is hidden.
+ *
+ * @param app - The app.
+ * @param view - The view that was open when the pairing started.
+ */
 async function poll(app: App, view: object): Promise<void> {
   while (app.view === view && app.status === 'locked') {
     await new Promise(r => setTimeout(r, 3000));
     if (app.view !== view || document.hidden) continue;
     try {
-      if (await call('checkPairing')) return; // unlocked: the app moves on
+      if (await call('checkPairing')) return; // Unlocked. The app continues.
     } catch (e) {
       app.error = sentence(e);
       app.requestUpdate();
@@ -85,7 +120,19 @@ async function poll(app: App, view: object): Promise<void> {
   }
 }
 
+/**
+ * Show the screen that unlocks this device with the recovery code.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 function recovery(app: App): TemplateResult {
+  /**
+   * Unlock this device with the recovery code in the form.
+   *
+   * @param e - The submit event.
+   * @throws Malformed if the form has no code.
+   */
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const code = readers.str(

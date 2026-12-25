@@ -1,5 +1,8 @@
-// A record's history (build.md, Step 4, part 1): each change, oldest first, with who made it and when. A deleted
-// entry, budget head or group ends in Restore, for whoever may add one; accounts' histories are only to read.
+// The history of a record (build.md, Step 4, part 1). It shows each change,
+// the oldest first, with the person who made it and the time.
+// The history of a deleted entry, budget head or group ends with Restore.
+// Restore is for the users who can add a record of that kind.
+// The histories of accounts are only to read.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -9,18 +12,21 @@ import {may, meHex} from './entries.ts';
 import {RESTORABLE} from '../../content.ts';
 import * as readers from '../../check.ts';
 
-/** A record's history, as the engine gives it. */
+/** The history of a record, as the engine gives it. */
 type History = Result<'history'>;
-/** One change in a record's history. */
+/** One change in the history of a record. */
 type Change = History['changes'][number];
-/** One field a change set: its name, and what it was (on an edit) and became. */
+/**
+ * One field that a change set: its name, its old value (on an edit), and its
+ * new value.
+ */
 type FieldChange = Change['fields'][number];
 
-/** The history screen's own state. */
+/** The state of the history screen. */
 type State = {h?: History; busy?: boolean; loaded?: number};
 const state = screenState<State>(() => ({}));
 
-// Each kind's name in a sentence, and where its Back goes.
+// For each kind: its name in a sentence, and where its Back link goes.
 const KIND: Record<string, [word: string, back: string, label: string]> = {
   spend: ['spend', '/', 'Log'],
   refund: ['refund', '/', 'Log'],
@@ -68,18 +74,47 @@ const LABEL: Record<string, string> = {
   paid_for: 'Paid for',
   paid_to: 'Paid to',
 };
+/**
+ * Get the label of a field.
+ *
+ * @param k - The name of the field.
+ * @returns The label. If the field has no label, the name with a capital
+ *   letter first and spaces in place of underscores.
+ */
 const label = (k: string) =>
   LABEL[k] ?? k.charAt(0).toUpperCase() + k.slice(1).replace(/_/g, ' ');
-// A head's from and by, and an entry's date, are days.
+/**
+ * Show the value of a field, with days as the app shows them.
+ *
+ * The `from` and `by` of a budget head, and the `date` of an entry, are days.
+ *
+ * @param v - The value, or null.
+ * @returns The day as the app shows it, if the value is a day (YYYY-MM-DD).
+ *   If not, the value without a change.
+ */
 const shown = (v: string | null) =>
   v && /^\d{4}-\d{2}-\d{2}$/.test(v) ? isoDay(v) : v;
+/**
+ * Write the time of a moment in hours and minutes, for example "14:05".
+ *
+ * @param ms - The moment, in milliseconds.
+ * @returns The time.
+ */
 const clock = (ms: number) =>
   new Date(ms).toLocaleTimeString('en-GB', {
     hour: '2-digit',
     minute: '2-digit',
   });
 
-// "₹340.00 from Credit card, for Travel": what a record is, from its fields in words.
+/**
+ * Tell what a record is, in words, from its fields.
+ *
+ * For example: "₹340.00 from Credit card, for Travel".
+ *
+ * @param type - The type of the record.
+ * @param fields - The fields, with their values.
+ * @returns The words, or empty text if the record has no name.
+ */
 function summary(
   type: string,
   fields: ReadonlyArray<{field: string; to: string | null}>
@@ -118,7 +153,16 @@ function summary(
   return f.name ?? '';
 }
 
-// "Amount ₹340.00 → ₹430.00", "Note added: Airport cab", "Shares changed".
+/**
+ * Tell one change to a field, in words.
+ *
+ * Examples: "Amount ₹340.00 → ₹430.00", "Note added: Airport cab", "Shares
+ * changed".
+ *
+ * @param x - The change to the field.
+ * @returns The line.
+ * @throws Malformed if the old value is not text or null.
+ */
 function changeLine(x: FieldChange): string {
   const was =
     'from' in x ? readers.nullable(readers.str)(x.from, 'from') : undefined;
@@ -129,7 +173,16 @@ function changeLine(x: FieldChange): string {
   return `${label(x.field)} ${from} → ${to}`;
 }
 
-// A refusal, in words that say what to do first (the board's "when it can't come back").
+/**
+ * Tell about a refusal to restore a record, in words that tell what to do
+ * first.
+ *
+ * The words come from "when it can't come back" on the board.
+ *
+ * @param e - The error.
+ * @param kind - The name of the kind of record, in a sentence.
+ * @returns The sentence.
+ */
 function restoreWhy(e: unknown, kind: string): string {
   const code = readers.opt(readers.str)(readers.isRec(e) ? e.code : undefined);
   if (code === 'account_closed')
@@ -150,6 +203,12 @@ function restoreWhy(e: unknown, kind: string): string {
     : sentence(e);
 }
 
+/**
+ * Show the history screen of the record in the path.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function history(app: App): TemplateResult {
   const [, , type, id] = app.path.split('/');
   const [kind, back, backLabel] = KIND[type] ?? ['record', '/', 'Log'];
@@ -175,7 +234,21 @@ export function history(app: App): TemplateResult {
   if (!h.changes.length)
     return html`${top}<p class="lede">Nothing's known about this ${kind} here.</p>`;
   const me = meHex(app);
+  /**
+   * Tell who made a change: "you", the name, or "someone".
+   *
+   * @param c - The change.
+   * @returns The word or the name.
+   */
   const who = (c: Change) => (c.by === me ? 'you' : (c.byName ?? 'someone'));
+  /**
+   * Show one line of the history.
+   *
+   * @param c - The change.
+   * @param what - The text of the line.
+   * @param extra - More text after the time.
+   * @returns The row.
+   */
   const row = (
     c: Change,
     what: string,
@@ -196,7 +269,7 @@ export function history(app: App): TemplateResult {
     const from =
       c.action === 'restore'
         ? c.fields.find(x => x.field === 'from')?.to
-        : null; // a head starts again
+        : null; // A budget head starts again.
     if (c.action === 'restore')
       return [
         row(c, 'Restored', from ? `. Its money starts ${isoDay(from)}` : ''),
@@ -206,13 +279,19 @@ export function history(app: App): TemplateResult {
       : [row(c, 'Changed')];
   });
   const restorable = h.deleted && RESTORABLE.includes(type) && may(app, type);
+  /**
+   * Restore the deleted record, then read the history again.
+   *
+   * If the restore fails, the screen tells why.
+   */
   const restore = async () => {
     v.busy = true;
     app.error = '';
     app.requestUpdate();
     try {
       await call('restore', app.current, type, id);
-      v.loaded = undefined; // read the history again, now ending in Restored
+      // Read the history again. Now it ends with Restored.
+      v.loaded = undefined;
     } catch (e) {
       app.error = restoreWhy(e, kind);
     }
@@ -233,7 +312,16 @@ export function history(app: App): TemplateResult {
     }`;
 }
 
-// "History" under a sheet's by-line or on a page: the record's changes, on a screen of their own.
+/**
+ * Show the "History" link under the byline of a sheet, or on a page.
+ *
+ * The link opens the changes of the record on a screen of their own.
+ *
+ * @param app - The app.
+ * @param type - The type of the record.
+ * @param id - The ID of the record.
+ * @returns The link.
+ */
 export const historyLink = (
   app: App,
   type: string,

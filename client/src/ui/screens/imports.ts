@@ -1,5 +1,10 @@
-// Import (build.md, PR 7): ironbank's template or a bank's CSV, read on this device and never kept (16a). Pick the
-// accounts; match a bank's columns once per account (4a), dates always asked (6a); check each row; save. Needs a connection.
+// The import of ironbank's template or a bank's CSV (build.md, PR 7).
+// The app reads the file on this device. It does not keep the file (16a).
+// The user selects the accounts.
+// For a bank's file, the user tells which column is which, one time for each
+// account (4a). The app always asks for the format of the dates (6a).
+// Then the user checks each row, and the app records the entries.
+// A connection is necessary for an import.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -33,6 +38,7 @@ import {COLUMNS_NEEDED, TAGS_MAX} from '../../content.ts';
 import {splitTags} from '../../content.ts';
 import * as readers from '../../check.ts';
 
+/** A row of the file, with the data of the check step. */
 type Item = Row & {
   account: string;
   kind: string;
@@ -43,10 +49,17 @@ type Item = Row & {
   known: Known | null;
   join: boolean;
   open: boolean;
-  given?: string; // the template's own kind, if it said one: pairing reads it, not the kind worked out from the sign
-  noIncome?: string; // why money in can't be income here: it may still pair as a transfer
+  // The kind that the template gives, if it gives one. Pairing reads this kind,
+  // not the kind that comes from the sign of the amount.
+  given?: string;
+  // Why money in cannot be income here. The row can still pair as a transfer.
+  noIncome?: string;
 };
-/** What the Import sheet holds as it goes: the step, the accounts, and the file as read. */
+/**
+ * The data that the Import sheet holds during the steps.
+ *
+ * It holds the step, the accounts, and the file as the app read it.
+ */
 type ImportForm = {
   step: 'pick' | 'match' | 'check';
   chosen: string[];
@@ -61,13 +74,18 @@ type ImportForm = {
   allTags?: string;
   saving?: number;
 };
-/** An entry the import saves. */
+/** An entry that the import records. */
 type PlannedEntry = {type: string; fields: wire.Fields};
-/** A row joined with an entry recorded before, as one transfer. */
+/**
+ * A row that the import joins with an entry that a user recorded before, as
+ * one transfer.
+ */
 type PlannedJoin = {known: string; knownType: string; fields: wire.Fields};
 /** An import of this workspace, as the Log reads it. */
 type ImportRec = Result<'imports'>[number];
-/** A Log row for an import, as far as its title goes. */
+/**
+ * A row of the Log for an import, with only the fields that its title uses.
+ */
 export type ImportRow = {
   action?: string;
   accountNames?: unknown;
@@ -80,13 +98,13 @@ const DECIMALS: Decimal[] = ['dot', 'comma'];
 const optStr = readers.opt(readers.str);
 
 /**
- * Read one of a few known words.
+ * Read one of a small number of known words.
  *
- * @param list - The words it may be.
+ * @param list - The words that the value can be.
  * @param x - The value.
  * @param what - The name of the value, for the error.
  * @returns The value, as one of the words.
- * @throws Malformed if it is none of them.
+ * @throws Malformed if the value is not one of the words.
  */
 function oneOf<T extends string>(
   list: readonly T[],
@@ -100,11 +118,11 @@ function oneOf<T extends string>(
 }
 
 /**
- * Read an account's saved columns.
+ * Read the saved columns of an account.
  *
- * @param c - The saved columns, as the engine keeps them, or null.
- * @returns The columns, or null if none are saved.
- * @throws Malformed if a field is of the wrong type.
+ * @param c - The saved columns, as the engine keeps them, or `null`.
+ * @returns The columns, or `null` if the account has no saved columns.
+ * @throws Malformed if a field has an incorrect type.
  */
 function readColumns(
   c: Readonly<Record<string, unknown>> | null
@@ -132,15 +150,39 @@ const KIND_WORD: Record<string, string> = {
   income: 'Income',
   transfer: 'Transfer',
 };
+/**
+ * Show a format of dates with an example from the file.
+ *
+ * @param f - The format of dates.
+ * @param example - A date from the file.
+ * @returns The example and the date that it gives in this format. If the
+ *   example is not a date in this format, the name of the format.
+ */
 const FORMAT_WORD = (f: DateFormat, example: string) => {
   const d = parseDate(example, f);
   return d ? `${example} is ${isoDay(d)}` : f;
 };
 
+/**
+ * Open the Import sheet.
+ *
+ * If the engine does not give the data for the import, the sheet does not
+ * open.
+ *
+ * @param app - The app.
+ * @param accountId - The account to select at the start. If the list does not
+ *   have this account, the first account is selected.
+ */
 export async function importSheet(app: App, accountId?: string): Promise<void> {
   const view = await call('importView', app.current).catch(() => null);
   if (!view) return;
   const accounts = view.accounts;
+  /**
+   * Find an account by its identifier.
+   *
+   * @param id - The identifier.
+   * @returns The account.
+   */
   const byId = (id: string) => accounts.find(a => a.id === id)!;
   const v: ImportForm = {
     step: 'pick',
@@ -152,6 +194,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
   };
   const today = localDay();
 
+  /** Save ironbank's template as a CSV file, with the selected accounts. */
   const download = () => {
     const blob = new Blob([template(v.chosen.map(id => byId(id).name))], {
       type: 'text/csv',
@@ -163,7 +206,14 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
 
-  // A file chosen: the template goes straight to the check; a bank's file to matching, for one account.
+  /**
+   * Read the file that the user selected.
+   *
+   * The template goes directly to the check. A bank's file goes to the step
+   * that tells which column is which. A bank's file is for one account only.
+   *
+   * @param file - The file.
+   */
   const read = async (file: File) => {
     app.error = '';
     v.notice = '';
@@ -218,11 +268,25 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     ['comma', '1.234,50'],
   ];
 
-  // Matching (4a, 5a, 6a): which column is which, how amounts and dates are written; the first row read back.
+  /**
+   * Show the step that tells which column is which (4a, 5a, 6a).
+   *
+   * The user also tells how the file writes the amounts and the dates. The
+   * step shows the first row, as the app reads it.
+   *
+   * @returns The step.
+   */
   const match = (): TemplateResult => {
     const t = v.table!;
     const c = v.cols!;
     const a = byId(v.chosen[0]);
+    /**
+     * Show a list to select the column for a field.
+     *
+     * @param k - The field.
+     * @param label - The label of the list.
+     * @returns The list.
+     */
     const pick = (
       k: string,
       label: string
@@ -234,6 +298,14 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     }}>
       ${c.names[k] === undefined ? html`<option value="" selected disabled>Pick a column</option>` : nothing}
       ${t.header.filter(h => h !== '').map(h => html`<option ?selected=${c.names[k] === h}>${h}</option>`)}</select></label>`;
+    /**
+     * Make an event handler that sets how the file gives the amounts.
+     *
+     * The handler also removes the columns that this layout does not use.
+     *
+     * @param l - The layout of the amounts.
+     * @returns The event handler.
+     */
     const layout = (l: Columns['amounts']) => () => {
       c.amounts = l;
       for (const k of ['out', 'in', 'amount', 'drcr'])
@@ -247,7 +319,8 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       : {possible: [] as DateFormat[], example: null};
     if (dates.possible.length && !dates.possible.includes(c.date_format))
       c.date_format = dates.possible[0];
-    // How amounts mark decimals (review A.14): always asked, the file's likeliest picked, as dates are.
+    // How the amounts mark decimals (review A.14). The app always asks, as for
+    // the dates. It selects first the mark that fits the file most.
     const amountCells = ['out', 'in', 'amount']
       .map(k => t.header.indexOf(c.names[k] ?? '\0'))
       .filter(i => i >= 0)
@@ -316,18 +389,34 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
           })}>Next</button></div>`;
   };
 
-  // The check (8a–11a, 17a): each row with its kind and budget head; likely duplicates and rows outside the account's
-  // days start skipped; pairs offered as one transfer; kinds this role can't record left out.
+  /**
+   * Prepare the check step (8a–11a, 17a).
+   *
+   * Each row gets its kind and its budget head. Possible duplicates start as
+   * skipped rows. Rows outside the days of the account also start as skipped
+   * rows. The step offers each pair of rows as one transfer. It leaves out the
+   * kinds that the role of the user cannot record.
+   *
+   * If the amounts show a currency that is not the currency of an account, the
+   * sheet goes back to the first step.
+   */
   const check = () => {
     const t = v.table!;
     const c = v.cols!;
     const one = v.chosen.length === 1 ? byId(v.chosen[0]) : null;
-    // Each row in its own account's decimals (review A.13).
+    /**
+     * Get the number of decimal places of the account that has a name.
+     *
+     * Thus, each row uses the decimal places of its account (review A.13).
+     *
+     * @param name - The name of the account.
+     * @returns The number of decimal places, or 2 if no account has the name.
+     */
     const minorNamed = (name: string) =>
       accounts.find(a => a.name.toLowerCase() === name.toLowerCase())?.minor ??
       2;
     const {rows, skipped} = readRows(t, c, one ? one.minor : minorNamed);
-    // The file's currency, when its amounts say (17a).
+    // The currency of the file, if its amounts show it (17a).
     const amountCols = ['out', 'in', 'amount']
       .map(k => t.header.indexOf(c.names[k] ?? '\0'))
       .filter(i => i >= 0);
@@ -344,6 +433,12 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     }
     const nameOf = new Map(accounts.map(a => [a.name.toLowerCase(), a.id]));
     const heads = view.heads;
+    /**
+     * Find the budget head that has a name.
+     *
+     * @param n - The name.
+     * @returns The identifier of the head, or "" if no head has the name.
+     */
     const headNamed = (n: string) =>
       heads.find(h => h.name.toLowerCase() === n.toLowerCase())?.id ?? '';
     const items: Item[] = [];
@@ -358,7 +453,8 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       const a = byId(account);
       let kind = r.kind ?? (r.amount < 0 ? 'spend' : 'income');
       if (r.kind === 'refund' && r.amount < 0) kind = 'spend';
-      // Checked after pairing: money in may yet be a transfer's other half (review A.20).
+      // The app examines this after pairing. Money in can still be the other
+      // half of a transfer (review A.20).
       const noIncome = !view.may.income
         ? "your role can't record income"
         : view.main && a.currency !== view.main
@@ -403,7 +499,8 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
             `Maybe already in: ${formatAmount(Math.abs(d.amount), a.currency, a.minor)} on ${isoDay(d.date)}. Skipped.`,
           ];
       }
-      dup.add(it); // every row counts as one before the next, skipped or not
+      // Each row counts as an entry before the next row, if skipped or not.
+      dup.add(it);
     }
     const pairable = items.map((it, i) => ({it, i})).filter(({it}) => it.keep);
     for (const p of findPairs(
@@ -436,7 +533,8 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         r.it.kind = 'transfer';
       }
     }
-    // Money in that stayed income, where income can't be recorded: left out, and the notice counts it.
+    // The app leaves out money in that stays income, where the user cannot
+    // record income. The notice counts it.
     const out = new Set(
       items.flatMap((it, i) => (it.kind === 'income' && it.noIncome ? [i] : []))
     );
@@ -454,12 +552,27 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     app.requestUpdate();
   };
 
-  // Each row's tags, then those for every row (14a): those past TAGS_MAX are left off, and counted.
+  /**
+   * Add the tags for all the rows after the tags of one row (14a).
+   *
+   * The tags after `TAGS_MAX` are left off, and `cut` counts them.
+   *
+   * @param own - The tags of the row.
+   * @returns An object with the tags, or an empty object if there are no tags.
+   */
   const tagged = (own: string[]): {tags?: string[]} => {
     const all = [...new Set([...own, ...splitTags(v.allTags ?? '')])];
     if (all.length > TAGS_MAX) v.cut = (v.cut ?? 0) + all.length - TAGS_MAX;
     return all.length ? {tags: all.slice(0, TAGS_MAX)} : {};
   };
+  /**
+   * Plan the entries and the joins that the import records.
+   *
+   * @returns The entries, and the joins with entries that users recorded
+   *   before.
+   * @throws Error if a row of money in cannot be income, or if a refund does
+   *   not have a budget head.
+   */
   const saving = () => {
     const items = v.items ?? [];
     v.cut = items.reduce((n, it) => n + (it.keep ? (it.cut ?? 0) : 0), 0);
@@ -510,7 +623,19 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     });
     return {entries, joins};
   };
-  // A row on its own: money out a spend (or the refund it was marked as), money in income or a refund.
+  /**
+   * Make an entry from one row that has no pair.
+   *
+   * Money out is a spend, or the refund that the row was marked as. Money in is
+   * income or a refund.
+   *
+   * @param it - The row.
+   * @param base - The fields for each entry: the date, the note and the tags.
+   * @param amount - The amount, without its sign.
+   * @returns The entry.
+   * @throws Error if money in cannot be income here, or if a refund does not
+   *   have a budget head.
+   */
   const alone = (it: Item, base: wire.Fields, amount: number): PlannedEntry => {
     const kind =
       it.kind === 'transfer' ? (it.amount < 0 ? 'spend' : 'income') : it.kind;
@@ -542,6 +667,13 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     };
   };
 
+  /**
+   * Record the planned entries.
+   *
+   * If the import stops before the end, the sheet tells the user.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const save = () =>
     app.run(async () => {
       const plan = saving();
@@ -558,6 +690,12 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       else stopped(app);
     });
 
+  /**
+   * Show one row of the check step, with its controls when it is open.
+   *
+   * @param it - The row.
+   * @returns The row.
+   */
   const rowView = (it: Item): TemplateResult => {
     const items = v.items ?? [];
     const a = byId(it.account);
@@ -579,6 +717,7 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         : it.kind === 'income'
           ? 'Income, Other, yours'
           : `${KIND_WORD[it.kind]}, ${head ? `on ${head}` : it.kind === 'refund' ? 'needs a budget head' : 'no budget head yet'}`;
+    /** Open or close the controls of the row. */
     const toggle = () => {
       it.open = !it.open;
       app.requestUpdate();
@@ -644,6 +783,11 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
       }`;
   };
 
+  /**
+   * Show the current step of the Import sheet.
+   *
+   * @returns The step.
+   */
   const render = (): TemplateResult => {
     if (v.step === 'match') return match();
     if (v.step === 'check') {
@@ -652,7 +796,8 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         try {
           return saving();
         } catch {
-          return {entries: [1], joins: []}; // something to save, to say so
+          // Give one item to record. Then the save can tell the error.
+          return {entries: [1], joins: []};
         }
       })();
       const n = entries.length + joins.length;
@@ -676,6 +821,13 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
         <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy || !app.online || !n} @click=${save}>Save ${n.toLocaleString('en-IN')} ${n === 1 ? 'entry' : 'entries'}</button></div>`;
     }
+    /**
+     * Make an event handler that selects an account or removes it from the
+     * selection.
+     *
+     * @param id - The identifier of the account.
+     * @returns The event handler.
+     */
     const toggle = (id: string) => () => {
       v.chosen = v.chosen.includes(id)
         ? v.chosen.filter(x => x !== id)
@@ -702,7 +854,14 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
   app.openSheet(render);
 }
 
-// The connection dropped part-way (12a): what's saved stays; Resume, here or on the Log, carries on.
+/**
+ * Open the sheet that tells that the import stopped (12a).
+ *
+ * The connection stopped during the import. The entries that the app recorded
+ * stay. "Resume", here or on the Log, continues the import.
+ *
+ * @param app - The app.
+ */
 function stopped(app: App): void {
   app.openSheet(
     () => html`<h2 class="title small">The import stopped</h2>
@@ -716,7 +875,16 @@ function stopped(app: App): void {
   );
 }
 
-// The Log's notice for an import still to send from this device, and its row's words (2a, 3b, 12a, 15a).
+/**
+ * Show the notice of the Log for an import that this device must still send.
+ *
+ * This function and the two functions after it give the notice and the words
+ * for the row of the import (2a, 3b, 12a, 15a).
+ *
+ * @param app - The app.
+ * @param imports - The imports of the workspace.
+ * @returns The notice, or the Lit value `nothing` if no import waits.
+ */
 export function importNotice(
   app: App,
   imports: readonly ImportRec[]
@@ -734,20 +902,47 @@ export function importNotice(
     <button class="link" ?disabled=${app.busy || !app.online} @click=${() => app.run(() => call('drain', app.current))}>Resume</button></div>`;
 }
 
+/**
+ * Tell if this device still sends the rows of an import.
+ *
+ * @param imp - The import, or `undefined`.
+ * @returns `true` if the import is not undone, and this device has rows of it
+ *   in the queue or not sent.
+ */
 export const importing = (imp: ImportRec | undefined): boolean =>
   !!imp && imp.undone === null && imp.queued + imp.unsent > 0;
 
+/**
+ * Give the title of the row of the Log for an import.
+ *
+ * @param r - The row of the Log.
+ * @param imp - The import, or `undefined`.
+ * @returns The title.
+ * @throws Malformed if the row does not have the names of the accounts or the
+ *   number of rows.
+ */
 export function importTitle(r: ImportRow, imp: ImportRec | undefined): string {
   const into = readers.listOf(r.accountNames, readers.str).join(' and ');
   if (r.action === 'update') return `Undid an import into ${into}`;
   const n = readers.num(r.fields.rows).toLocaleString('en-IN');
-  // Still saving only while this device has its rows queued or unsent; entries deleted since don't count (review A.23).
+  // The title says "Importing" only while this device has its rows in the
+  // queue or not sent. Entries that a user deleted since then do not count
+  // (review A.23).
   if (imp && importing(imp))
     return `Importing into ${into}: ${Math.max(0, imp.rows - imp.queued - imp.unsent).toLocaleString('en-IN')} of ${n} entries so far`;
   return `Imported ${n} ${r.fields.rows === 1 ? 'entry' : 'entries'} into ${into}`;
 }
 
-// Undo this import? (15a): what goes, and what was changed since, which stays.
+/**
+ * Open the sheet "Undo this import?" (15a).
+ *
+ * The sheet tells which entries go. It also tells which entries a user changed
+ * since the import. These entries stay.
+ *
+ * @param app - The app.
+ * @param importId - The identifier of the import.
+ * @param rows - The number of entries in the import.
+ */
 export async function undoSheet(
   app: App,
   importId: string,
@@ -780,9 +975,16 @@ export async function undoSheet(
   );
 }
 
-// Imported spends still without a budget head (14a): one list, chips for the recent heads.
+/**
+ * Open the sheet for imported spends that do not have a budget head yet (14a).
+ *
+ * The sheet shows one list, with chips for the recent budget heads.
+ *
+ * @param app - The app.
+ */
 export async function headlessSheet(app: App): Promise<void> {
-  // Loaded once; a row given its head leaves the list here, with no reload (review C.4.7).
+  // The sheet loads the list one time. When a row gets its budget head, the
+  // row leaves the list here, without a reload (review C.4.7).
   const [waiting, view] = await Promise.all([
     call('headless', app.current),
     call('importView', app.current),
@@ -798,12 +1000,31 @@ export async function headlessSheet(app: App): Promise<void> {
     head: (typeof d.heads)[number];
     rows: HeadlessRow[];
     note: string;
-  } | null = null; // the same head for the other rows with this note
+  } | null = null; // the same head, for the other rows that have this note
+  /**
+   * Remove rows from the list after they get a budget head.
+   *
+   * The head goes to the start of the recent heads. If the list is empty, the
+   * sheet closes.
+   *
+   * @param ids - The identifiers of the rows.
+   * @param head - The identifier of the budget head.
+   */
   const given = (ids: string[], head: string) => {
     d.rows = d.rows.filter(r => !ids.includes(r.id));
     d.recent = [head, ...d.recent.filter(x => x !== head)].slice(0, 6);
     if (!d.rows.length) app.closeSheet();
   };
+  /**
+   * Give a budget head to one row.
+   *
+   * Then the sheet shows a button that gives the same head to the other rows
+   * that have the same note and currency.
+   *
+   * @param e - The row.
+   * @param head - The identifier of the budget head.
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const give = (e: HeadlessRow, head: string) =>
     app.run(async () => {
       await call('giveHead', app.current, [e.id], head);
@@ -817,6 +1038,11 @@ export async function headlessSheet(app: App): Promise<void> {
           ? {head: d.heads.find(x => x.id === head)!, rows: same, note}
           : null;
     });
+  /**
+   * Give the same budget head to the other rows that have the same note.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const giveAll = () =>
     app.run(async () => {
       const o = offer!;

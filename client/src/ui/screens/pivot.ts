@@ -1,5 +1,8 @@
-// Pivots and tags (step 6, part 2): a pivot's rows, columns and figure (6a; round 2 4a; 7b, 13a), and every tag with its
-// entries, renamed or removed on those you may change (9b). Worked out on the device; nothing is stored but saved views.
+// The pivots and the tags (step 6, part 2).
+// A pivot has rows, columns and a figure (6a; round 2 4a; 7b, 13a).
+// The tag screens show each tag with its entries. The user can change the
+// name of a tag, or remove it, on the entries that the user can change (9b).
+// The device calculates all of this. The app keeps only the saved views.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -15,16 +18,16 @@ import {entrySheet, may} from './entries.ts';
 import {spendSheet} from './budget.ts';
 import * as readers from '../../check.ts';
 
-/** A pivot, as the engine works it out. */
+/** A pivot, as the engine calculates it. */
 type Pivot = Result<'pivot'>;
-/** One currency's table in a pivot. */
+/** The table for one currency in a pivot. */
 type Table = Pivot['tables'][number];
 /** A tag with its entries. */
 type TagEntries = Result<'tagEntries'>;
 /** An entry with a tag. */
 type TagEntry = TagEntries['entries'][number];
 
-/** What the pivot and tag screens keep while their path is open. */
+/** The data that the pivot and tag screens keep while their path is open. */
 type State = {
   key?: string;
   pivot?: Pivot;
@@ -34,10 +37,28 @@ type State = {
 const state = screenState<State>(() => ({}));
 const optStr = readers.opt(readers.str);
 
+/**
+ * Read the search parameters of the URL.
+ *
+ * @returns The parameters.
+ */
 const params = () => new URLSearchParams(location.search);
+/**
+ * Make a link back to a screen.
+ *
+ * @param href - The path of the screen.
+ * @param label - The text of the link.
+ * @returns The link.
+ */
 const backTo = (href: string, label: string) =>
   html`<a class="back" href=${href}><ib-icon name="back"></ib-icon>${label}</a>`;
 
+/**
+ * Load the pivot for the search parameters of the URL.
+ *
+ * @param app - The app.
+ * @returns The last pivot that loaded, or `undefined` if no pivot loaded yet.
+ */
 function loadPivot(app: App): Pivot | undefined {
   const v = state(app);
   loadKeyed(
@@ -52,6 +73,13 @@ function loadPivot(app: App): Pivot | undefined {
   return v.pivot;
 }
 
+/**
+ * Make the label of a column.
+ *
+ * @param k - The key of the column.
+ * @param by - "month", "quarter" or "year".
+ * @returns The label, or "" for a different value of `by`.
+ */
 const colLabel = (k: string, by: string) =>
   by === 'month'
     ? monthOf(k)
@@ -61,10 +89,25 @@ const colLabel = (k: string, by: string) =>
         ? k
         : '';
 
+/**
+ * Show the pivot screen.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function pivot(app: App): TemplateResult {
   const p = loadPivot(app);
   const back = backTo('/analytics', 'Analytics');
   if (!p) return html`${back}${error(app.error)}`;
+  /**
+   * Make a select box that changes a search parameter.
+   *
+   * @param k - The name of the parameter.
+   * @param label - The label of the box.
+   * @param list - The options, as pairs of a value and a label.
+   * @param val - The selected value.
+   * @returns The select box.
+   */
   const sel = (
     k: string,
     label: string,
@@ -74,6 +117,15 @@ export function pivot(app: App): TemplateResult {
     ${list.map(([key, l]) => html`<option value=${key} ?selected=${key === val}>${l}</option>`)}</select></label>`;
   const o = p.options;
   const fig = FIGURES.find(([k]) => k === p.fig)![1];
+  /**
+   * Show the figure of a cell.
+   *
+   * For the figure "over", the text tells "over" or "under".
+   *
+   * @param n - The number, or `null`.
+   * @param t - The table, which gives the currency.
+   * @returns The figure, or "" for `null`.
+   */
   const fmt = (n: number | null, t: Table) =>
     n === null
       ? ''
@@ -83,9 +135,22 @@ export function pivot(app: App): TemplateResult {
           ? html`<span class="amt ${n < 0 ? 'over' : ''}">${formatAmount(Math.abs(n), t.currency, t.minor)} ${n < 0 ? 'over' : 'under'}</span>`
           : formatAmount(n, t.currency, t.minor);
   const cols = p['cols_'];
+  /**
+   * Give the figure of a cell as a number for the CSV.
+   *
+   * @param n - The number, or `null`.
+   * @param t - The table, which gives the minor units.
+   * @returns The count, the amount as a decimal, or `null`.
+   */
   const num = (n: number | null, t: Table) =>
     n === null ? null : p.fig === 'count' ? n : decimal(n, t.minor);
   const many = cols.length > 1;
+  /**
+   * Show the table for one currency.
+   *
+   * @param t - The table.
+   * @returns The table.
+   */
   const table = (
     t: Table
   ) => html`${p.tables.length > 1 ? html`<p class="sub-h">In ${t.currency}</p>` : nothing}
@@ -141,8 +206,14 @@ export function pivot(app: App): TemplateResult {
     ${error(app.error)}`;
 }
 
-// --- tags ----------------------------------------------------------------------------------------------------------
+// --- Tags --------------------------------------------------------------------
 
+/**
+ * Show the list of tags.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function tagList(app: App): TemplateResult {
   const v = state(app);
   loadKeyed(
@@ -169,6 +240,12 @@ export function tagList(app: App): TemplateResult {
     ${error(app.error)}`;
 }
 
+/**
+ * Show the page of one tag, with its entries.
+ *
+ * @param app - The app.
+ * @returns The page.
+ */
 export function tagPage(app: App): TemplateResult {
   const v = state(app);
   const tag = decodeURIComponent(app.path.split('/')[3] ?? '');
@@ -185,6 +262,12 @@ export function tagPage(app: App): TemplateResult {
   const t = v.tagged;
   if (!t || t.tag !== tag) return html`${back}${error(app.error)}`;
   const entries = t.entries;
+  /**
+   * Find the function that opens the sheet of an entry.
+   *
+   * @param e - The entry.
+   * @returns The function, or `null` if the user cannot change the entry.
+   */
   const open = (e: TagEntry) =>
     may(app, e.type, 'update')
       ? () =>
@@ -194,6 +277,12 @@ export function tagPage(app: App): TemplateResult {
               ? entrySheet(app, e.type, e)
               : undefined)
       : null;
+  /**
+   * Show the row of one entry.
+   *
+   * @param e - The entry.
+   * @returns The row. It is a button if the user can change the entry.
+   */
   const row = (e: TagEntry) => {
     const icon =
       e.type === 'transfer' ? 'swap' : e.type === 'spend' ? 'cart' : 'in';
@@ -218,21 +307,45 @@ export function tagPage(app: App): TemplateResult {
 }
 
 /**
- * What an entry with a tag is about: a transfer's two accounts, or its head or account.
+ * Tell the topic of an entry with a tag.
+ *
+ * The topic is the two accounts of a transfer, or the budget head or the
+ * account of the entry.
  *
  * @param e - The entry.
- * @returns It, in words.
+ * @returns The topic, in words.
  */
 const entryWhat = (e: TagEntry) =>
   e.type === 'transfer'
     ? `${e.fromName ?? 'An account'} to ${e.toName ?? 'an account'}`
     : (e.headName ?? e.accountName ?? '');
 
+/**
+ * Make the text that tells the result of a change to a tag.
+ *
+ * @param r - The number of entries that changed, and the number of entries
+ *   that the user cannot change.
+ * @param what - The first words, for example "Renamed #a to #b".
+ * @returns The text.
+ */
 const doneWords = (r: {changed: number; left: number}, what: string) =>
   `${what} on ${r.changed === 1 ? '1 entry' : `${r.changed} entries`}.${r.left ? ` ${r.left === 1 ? "1 you can't change keeps" : `${r.left} you can't change keep`} it.` : ''}`;
 
+/**
+ * Open the sheet that changes the name of a tag.
+ *
+ * @param app - The app.
+ * @param t - The tag with its entries.
+ */
 function renameSheet(app: App, t: TagEntries): void {
   const v = {to: t.tag, done: ''};
+  /**
+   * Change the name of the tag on the entries, and then show the result.
+   *
+   * If the name does not change, the function closes the sheet.
+   *
+   * @returns The result of `app.run`.
+   */
   const save = () =>
     app.run(async () => {
       const to = normTag(v.to);
@@ -266,7 +379,18 @@ function renameSheet(app: App, t: TagEntries): void {
   );
 }
 
+/**
+ * Open the sheet that removes a tag from all the entries.
+ *
+ * @param app - The app.
+ * @param t - The tag with its entries.
+ */
 function removeSheet(app: App, t: TagEntries): void {
+  /**
+   * Remove the tag from the entries, and then show the result.
+   *
+   * @returns The result of `app.run`.
+   */
   const remove = () =>
     app.run(async () => {
       const r = await call('retag', app.current, t.tag, null);

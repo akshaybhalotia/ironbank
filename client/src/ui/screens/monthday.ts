@@ -1,5 +1,7 @@
-// The Budget's menu and the month's day (step 5, part 4): the day from a month on, or the last working day (16a); starting
-// next month early, and undoing it the same day (4b, PR 4). Everything else the menu holds opens its own screen (3a).
+// The menu of the Budget and the month's day (step 5, part 4).
+// - The month's day from a given month: a day, or the last working day (16a).
+// - Start the next month early, and undo this on the same day (4b, PR 4).
+// All the other items in the menu open their own screens (3a).
 import {html, nothing} from 'lit';
 import type {App} from '../app.ts';
 import {call, error, offline} from '../util.ts';
@@ -18,6 +20,15 @@ import * as readers from '../../check.ts';
 
 const optNum = readers.opt(readers.num);
 
+/**
+ * Show one item of the menu.
+ *
+ * @param what - The name of the item.
+ * @param meta - The line under the name, or empty text.
+ * @param go - The function that opens the item.
+ * @param off - True if the user cannot select the item.
+ * @returns The item.
+ */
 const item = (
   what: string,
   meta: string,
@@ -25,17 +36,33 @@ const item = (
   off = false
 ) => html`<button type="button" class="item" ?disabled=${off} @click=${go}>
     <span><span class="what">${what}</span>${meta ? html`<span class="meta">${meta}</span>` : nothing}</span><span></span></button>`;
-/** The budget's month's day, as the menu words it: a day, or the last working day. */
+/**
+ * The month's day of the budget, as the menu tells it: a day, or the last
+ * working day.
+ */
 type Setting = {rule?: string; day?: unknown};
-/** The budget, with the month it's in. */
+/** The budget, with the month that it is in. */
 type InMonth = Budget & {month: NonNullable<Budget['month']>};
-/** The month's day settings, as the budget gives them. */
+/** The settings of the month's day, as the budget gives them. */
 type Days = NonNullable<Budget['days']>;
 
+/**
+ * Tell the month's day in words.
+ *
+ * @param x - The setting.
+ * @returns "The last working day", or the day, for example "The 5th".
+ * @throws Malformed if the setting is not the last working day and has no day.
+ */
 const settingWords = (x: Setting) =>
   x.rule === 'last_working'
     ? 'The last working day'
     : `The ${ordinal(readers.num(x.day, 'day'))}`;
+/**
+ * Write a day in a short form, for example "Mon 5 Jan".
+ *
+ * @param iso - The day, as YYYY-MM-DD.
+ * @returns The day in the short form.
+ */
 const short = (iso: string) =>
   new Date(`${iso}T00:00:00`).toLocaleDateString('en-GB', {
     weekday: 'short',
@@ -44,24 +71,35 @@ const short = (iso: string) =>
   });
 
 /**
- * The days from one day to another.
+ * Count the days from one day to another.
  *
  * @param a - The first day, "YYYY-MM-DD".
  * @param z - The last day, "YYYY-MM-DD".
- * @returns How many days apart they are.
+ * @returns The number of days between the two days.
  */
 const len = (a: string, z: string) =>
   Math.round((Date.parse(z) - Date.parse(a)) / 864e5);
 
-// More, by the month's name (3a, PR 4).
+/**
+ * Open the More sheet, which opens from the name of the month (3a, PR 4).
+ *
+ * @param app - The app.
+ * @param b - The budget.
+ * @param reload - The function that loads the budget again.
+ */
 export function moreSheet(app: App, b: Budget, reload: () => void): void {
   const earner = may(app, 'draft');
   const d = b.days;
   const month = b.month;
-  if (!month) return; // More is shown only in a month
+  if (!month) return; // The app shows More only in a month.
   const inMonth: InMonth = {...b, month};
   const last = d?.planned.at(-1);
   const [early, undo] = [d?.early, d?.undo];
+  /**
+   * Close the sheet, and go to a path.
+   *
+   * @param path - The path.
+   */
   const go = (path: string) => {
     app.closeSheet();
     app.go(path);
@@ -78,7 +116,17 @@ export function moreSheet(app: App, b: Budget, reload: () => void): void {
   );
 }
 
-// A new day from a month that hasn't started (16a; 1a, PR 4). The month before runs short or long to meet it.
+/**
+ * Open the sheet that sets a new month's day from a month that did not start.
+ *
+ * The month before becomes shorter or longer. Thus it ends where the new day
+ * starts (16a, and 1a, PR 4).
+ *
+ * @param app - The app.
+ * @param b - The budget, with its month.
+ * @param d - The settings of the month's day.
+ * @param reload - The function that loads the budget again.
+ */
 function daySheet(app: App, b: InMonth, d: Days, reload: () => void): void {
   const day: Day = b.monthDay ?? 1;
   const months = Array.from({length: 12}, (slot, i) =>
@@ -91,6 +139,12 @@ function daySheet(app: App, b: InMonth, d: Days, reload: () => void): void {
   };
   const base: Schedule =
     typeof day === 'number' ? {base: day, days: [], early: []} : day;
+  /**
+   * Make the schedule with the new day.
+   *
+   * @returns The schedule: the earlier days, then the new day from the
+   *   selected month.
+   */
   const after = (): Schedule => ({
     ...base,
     days: [
@@ -101,6 +155,11 @@ function daySheet(app: App, b: InMonth, d: Days, reload: () => void): void {
       },
     ],
   });
+  /**
+   * Show how the months start with the new day.
+   *
+   * @returns The text, or a warning if the month before would have no days.
+   */
   const preview = () => {
     const s = after();
     if (scheduleProblem(s))
@@ -163,7 +222,17 @@ function daySheet(app: App, b: InMonth, d: Days, reload: () => void): void {
   );
 }
 
-// Starting next month early (16a): today, for that month only; its money is given now.
+/**
+ * Open the sheet that starts the next month early (16a).
+ *
+ * The month starts today. This change is only for that month. The month gets
+ * its money now.
+ *
+ * @param app - The app.
+ * @param monthName - The name of the current month.
+ * @param e - The next month: its name and its planned start.
+ * @param reload - The function that loads the budget again.
+ */
 function earlySheet(
   app: App,
   monthName: string,
@@ -187,7 +256,15 @@ function earlySheet(
   );
 }
 
-// Undoing it the same day, if nothing's been spent from it (4b, PR 4).
+/**
+ * Open the sheet that undoes the early start of a month (4b, PR 4).
+ *
+ * The user can undo it on the same day, if nothing was spent from the month.
+ *
+ * @param app - The app.
+ * @param undo - The month that started early.
+ * @param reload - The function that loads the budget again.
+ */
 function undoSheet(app: App, undo: {name: string}, reload: () => void): void {
   const name = monthWord(undo.name);
   const was = addMonths(undo.name, -1);

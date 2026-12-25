@@ -1,5 +1,9 @@
-// Drafts (step 5, part 1): every change to the budget's money goes through one (3b). A draft shows the whole budget for
-// its month, changed heads marked, with the check at the top (round 2); comparing; making it live (13a).
+// The draft screens (step 5, part 1).
+// Each change to the money of the budget goes through a draft (3b).
+// A draft shows the full budget for its month, with a mark on each changed
+// budget head. The check is at the top (round 2).
+// This file also holds the screens that compare drafts, and the sheet that
+// makes a draft live (13a).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -24,18 +28,18 @@ import {monthEnd} from '../../months.ts';
 import {may, meHex} from './entries.ts';
 import * as readers from '../../check.ts';
 
-/** A currency and its minor units: what an amount is shown in. */
+/** A currency and its minor units: the unit that shows an amount. */
 type Unit = {currency: string; minor: number};
-/** A draft: the whole budget for its month, as it would be made live. */
+/** A draft: the full budget for its month, as it will be when it is live. */
 type Draft = Result<'draft'>;
-/** A budget head in a draft: what's live, and what the draft plans. */
+/** A budget head in a draft: the live values, and the plan of the draft. */
 type DHead = Draft['groups'][number]['heads'][number];
-/** Every draft, with who started them. */
+/** All the drafts, with the member who started each draft. */
 type Drafts = Result<'drafts'>;
-/** A member's part of a ratio, in hundredths of a percent. */
+/** The part of a ratio for one member, in hundredths of a percent. */
 type Share = {member: string; part: number};
 
-/** What the draft screens keep while their path is open. */
+/** The data that the draft screens keep while their path is open. */
 type State = {
   loaded?: number;
   list?: Drafts;
@@ -52,27 +56,62 @@ const optStr = readers.opt(readers.str);
 const optNum = readers.opt(readers.num);
 const numOrNull = readers.nullable(readers.num);
 
+/**
+ * Write an amount in its currency.
+ *
+ * @param units - The amount, in minor units.
+ * @param c - The unit.
+ * @returns The amount as text.
+ */
 const money = (units: number, c: Unit) =>
   formatAmount(units, c.currency, c.minor);
+/**
+ * Write a part in hundredths of a percent as a percent.
+ *
+ * @param part - The part, in hundredths of a percent.
+ * @returns The percent as text, for example "12.5%".
+ */
 const pct = (part: number) =>
   `${(part / 100).toLocaleString('en-GB', {maximumFractionDigits: 2})}%`;
+/**
+ * Write the local day of a time.
+ *
+ * @param at - The time in milliseconds, or null for the time of the call.
+ * @returns The day as text.
+ */
 const dayOf = (at: number | null) =>
   isoDay(localDay(at ? new Date(at) : new Date()));
+/**
+ * Make the path of the screen for a draft.
+ *
+ * @param id - The draft.
+ * @returns The path.
+ */
 const draftPath = (id: string) => `/budget/drafts/${id}`;
-// A draft just made from a what-if, and what it couldn't carry (7a, PR 3): said once on the draft.
+// The last draft that a member made from a what-if, and the items that it
+// could not include (7a, PR 3). The draft shows this one time.
 export const fromScenario: {draft: string; name: string; skipped: string[]} = {
   draft: '',
   name: '',
   skipped: [],
 };
 
-// What a draft plans for a head, in words: "₹14,000.00 a month", "₹6,00,000.00 by December 2027".
-/** A head stopping: closing, or merging or splitting into others. */
+/** How a budget head stops: it closes, or it merges or splits into others. */
 type StopIn = {
   how: unknown;
   into: Array<{name: string | null; part: number}>;
 };
 
+/**
+ * Give the plan of a draft for a budget head, in words.
+ *
+ * Examples: "₹14,000.00 a month", "₹6,00,000.00 by December 2027".
+ *
+ * @param h - The budget head: its unit, its `kind`, and its number of years.
+ * @param p - The plan for the head: live, or in the draft.
+ * @param stop - How the head stops, or null if it does not stop.
+ * @returns The words for the plan.
+ */
 export function planWords(
   h: Unit & {kind: string; every?: unknown},
   p: Readonly<Record<string, unknown>>,
@@ -93,7 +132,15 @@ export function planWords(
   return `${money(amount, h)} a month`;
 }
 
-// A head stopping in a draft (step 5, part 2): "Merges into Groceries", "Splits into Cleaning 30%, Repairs 70%", "Closes".
+/**
+ * Give, in words, how a budget head stops in a draft (step 5, part 2).
+ *
+ * Examples: "Merges into Groceries", "Splits into Cleaning 30%, Repairs 70%",
+ * "Closes".
+ *
+ * @param s - How the head stops.
+ * @returns The words.
+ */
 export const stopWords = (s: StopIn): string =>
   s.how === 'close'
     ? 'Closes'
@@ -108,15 +155,26 @@ const ANSWERS: Record<string, string> = {
   more_time: 'Given more time',
 };
 /**
- * A target's answer, in words.
+ * Give the answer of a target in words.
  *
  * @param a - The answer, as the draft keeps it.
- * @returns What it does, or undefined for a choice without words.
+ * @returns The words, or `undefined` for a `choice` that has no words.
  */
 const answered = (a: Readonly<Record<string, unknown>>): string | undefined =>
   ANSWERS[optStr(a.choice, 'choice') ?? ''];
 
-// "Plan January" (11b): next month's draft if there's one, the list if there are several, or a new one.
+/**
+ * Open the draft for the next month: the "Plan January" button (11b).
+ *
+ * If there is one draft for the next month, open it.
+ * If there are two or more, open the list of drafts.
+ * If there is no draft, start a new draft.
+ * If the budget has no month, stop.
+ *
+ * @param app - The app.
+ * @param b - The budget: its month and its drafts.
+ * @param head - The budget head to open in the draft, if there is one.
+ */
 export function planNext(
   app: App,
   b: {
@@ -134,8 +192,20 @@ export function planNext(
   else startSheet(app, month.nextStart, head);
 }
 
+/**
+ * Show the sheet that starts a new draft.
+ *
+ * @param app - The app.
+ * @param month - The first day of the month for the draft, as `YYYY-MM-DD`.
+ * @param head - The budget head to open in the new draft, if there is one.
+ */
 function startSheet(app: App, month: string, head?: string): void {
   const v = {reason: '', month: month.slice(0, 7)};
+  /**
+   * Start the draft from the form, then open it.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -174,6 +244,12 @@ function startSheet(app: App, month: string, head?: string): void {
 
 // --- the list ----------------------------------------------------------------------------------------------------
 
+/**
+ * Show the list of drafts.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function draftsScreen(app: App): TemplateResult {
   const v = state(app);
   loadOnce(
@@ -199,6 +275,12 @@ export function draftsScreen(app: App): TemplateResult {
     return html`${back}<p class="lede">Drafts are earners' plans for the budget.</p>`;
   const all = v.list;
   if (!all) return html`${back}${error(app.error)}`;
+  /**
+   * Give the name of a member, or "you" for this user.
+   *
+   * @param u - The member, as hex.
+   * @returns "you", the name of the member, or "a member" if there is no name.
+   */
   const who = (u: string) =>
     u === meHex(app) ? 'you' : (all.names[u]?.name ?? 'a member');
   const rows = all.drafts;
@@ -220,6 +302,17 @@ export function draftsScreen(app: App): TemplateResult {
 
 // --- one draft ---------------------------------------------------------------------------------------------------
 
+/**
+ * Get a draft from the engine, and keep it in the state of the screen.
+ *
+ * The engine gets a request only when the draft, the draft to compare with,
+ * or `app.generation` changes.
+ *
+ * @param app - The app.
+ * @param id - The draft.
+ * @param against - The draft to compare with, or null for the live budget.
+ * @returns The draft, or `undefined` until the engine gives it.
+ */
 function loadDraft(
   app: App,
   id: string,
@@ -242,6 +335,12 @@ function loadDraft(
   return v.draft?.id === id ? v.draft : undefined;
 }
 
+/**
+ * Show the two buttons that select all the budget heads, or only the changes.
+ *
+ * @param app - The app.
+ * @returns The buttons.
+ */
 const changedOnly = (
   app: App
 ) => html`<div class="seg" role="radiogroup" aria-label="Show">
@@ -255,14 +354,23 @@ const changedOnly = (
     }}><span>Changes only</span></label></div>`;
 
 /**
- * What's left once heads get theirs, if income is expected.
+ * Calculate the money that is left after the budget heads get their amounts.
  *
- * @param e - The expected income, or null.
- * @param h - What heads get.
- * @returns What's left, or null.
+ * @param e - The expected income, or null if there is no expected income.
+ * @param h - The total that the budget heads get.
+ * @returns The money that is left, or null if there is no expected income.
  */
 const left = (e: number | null, h: number) => (e === null ? null : e - h);
 
+/**
+ * Show the check at the top of a draft.
+ *
+ * The check shows the expected income, the total that the budget heads get,
+ * and the money that is left.
+ *
+ * @param d - The draft.
+ * @returns The check.
+ */
 function check(d: Draft): TemplateResult {
   const c = {currency: d.currency ?? '', minor: d.minor};
   const x = d.check;
@@ -270,6 +378,17 @@ function check(d: Draft): TemplateResult {
     live: numOrNull(x.expected.live, 'expected'),
     draft: numOrNull(x.expected.draft, 'expected'),
   };
+  /**
+   * Show one value of the check.
+   *
+   * If the draft changes the live value, the cell shows the live value with a
+   * line through it.
+   *
+   * @param what - The label.
+   * @param live - The live value, or null.
+   * @param now - The value in the draft, or null if it is not set.
+   * @returns The part of the check.
+   */
   const cell = (what: string, live: number | null, now: number | null) =>
     html`<div>${what}<span class="amt">${live !== null && live !== now ? html`<s class="was">${money(live, c)}</s> ` : nothing}${now === null ? 'Not set' : money(now, c)}</span></div>`;
   return html`<div class="split draft-check">
@@ -279,12 +398,27 @@ function check(d: Draft): TemplateResult {
     <p class="help">Each month, from ${monthWord(d.name)}.</p>`;
 }
 
+/**
+ * Show one draft: the full budget for its month, with the changes marked.
+ *
+ * If the URL has the ID of a budget head after `#`, the screen opens the sheet
+ * of that head one time.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function draftScreen(app: App): TemplateResult {
   const id = app.path.split('/')[3];
   const d = loadDraft(app, id);
   const back = html`<a class="back" href="/budget/drafts"><ib-icon name="back"></ib-icon>Drafts</a>`;
   if (!d) return html`${back}${error(app.error)}`;
   const earner = may(app, 'draft') && !d.live;
+  /**
+   * Give the name of a member, or "you" for this user.
+   *
+   * @param u - The member, as hex.
+   * @returns "you", the name of the member, or "a member" if there is no name.
+   */
   const who = (u: string) =>
     u === meHex(app) ? 'you' : (d.names[u]?.name ?? 'a member');
   const c = {currency: d.currency ?? '', minor: d.minor};
@@ -296,6 +430,12 @@ export function draftScreen(app: App): TemplateResult {
     const h = d.groups.flatMap(g => g.heads).find(x => x.id === open);
     if (h) queueMicrotask(() => headSheet(app, d, h));
   }
+  /**
+   * Show one budget head of the draft, as a button that opens its sheet.
+   *
+   * @param h - The budget head.
+   * @returns The row.
+   */
   const row = (
     h: DHead
   ) => html`<button class="kv draft-row ${h.changed ? 'changed' : ''}" ?disabled=${!earner} @click=${() => headSheet(app, d, h)}>
@@ -315,6 +455,12 @@ export function draftScreen(app: App): TemplateResult {
   };
   const moved = d.moved;
   const ratio = x.ratio;
+  /**
+   * Give the parts of a ratio in words.
+   *
+   * @param list - The parts, or null.
+   * @returns The words, or "Not set" if there are no parts.
+   */
   const ratioWords = (list: Share[] | null) =>
     (list ?? [])
       .map(
@@ -360,9 +506,24 @@ export function draftScreen(app: App): TemplateResult {
     ${earner ? html`<p class="foot-links"><button class="link danger" @click=${() => deleteSheet(app, d)}>Delete draft</button></p>` : nothing}`;
 }
 
-// A budget head in a draft: only what a draft carries (17a): its money, its own shares in Home, and a note.
+/**
+ * Show the sheet for a budget head in a draft.
+ *
+ * The sheet shows only the items that a draft includes (17a). These are the
+ * money of the head, the shares in Home for that head only, and a note.
+ *
+ * @param app - The app.
+ * @param d - The draft.
+ * @param h - The budget head.
+ */
 function headSheet(app: App, d: Draft, h: DHead): void {
   const p = h.draft;
+  /**
+   * Write an amount as a user types it, without the currency symbol.
+   *
+   * @param n - The amount, in minor units.
+   * @returns The amount, or `''` if the amount is zero or not set.
+   */
   const unit = (n: number | undefined) =>
     n ? formatAmount(n, h.currency, h.minor).replace(/[^\d.,]/g, '') : '';
   const v = {
@@ -382,11 +543,28 @@ function headSheet(app: App, d: Draft, h: DHead): void {
         ])
     ),
   };
+  /**
+   * Make an input handler that keeps the value of one field.
+   *
+   * @param k - The field.
+   * @returns The input handler.
+   */
   const set = (k: 'amount' | 'by' | 'note') => (e: Event) => {
     v[k] = readers.fieldValue(e.target);
   };
+  /**
+   * Give the name of a member, or "You" for this user.
+   *
+   * @param u - The member, as hex.
+   * @returns "You", the name of the member, or "A member" if there is no name.
+   */
   const who = (u: string) =>
     u === meHex(app) ? 'You' : (d.names[u]?.name ?? 'A member');
+  /**
+   * Send the plan for the budget head from the form to the engine.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -478,6 +656,13 @@ function headSheet(app: App, d: Draft, h: DHead): void {
   );
 }
 
+/**
+ * Show the sheet that changes the expected income in a draft.
+ *
+ * @param app - The app.
+ * @param d - The draft.
+ * @param expected - The expected income: the live value and the draft value.
+ */
 function expectedSheet(
   app: App,
   d: Draft,
@@ -492,6 +677,11 @@ function expectedSheet(
         )
       : '',
   };
+  /**
+   * Send the expected income from the form to the engine.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -524,6 +714,13 @@ function expectedSheet(
   );
 }
 
+/**
+ * Show the sheet that changes the ratio of Home in a draft.
+ *
+ * @param app - The app.
+ * @param d - The draft.
+ * @param draft - The ratio in the draft, or null if it is not set.
+ */
 function ratioSheet(app: App, d: Draft, draft: Share[] | null): void {
   const now = draft ?? [];
   const v = {
@@ -534,8 +731,19 @@ function ratioSheet(app: App, d: Draft, draft: Share[] | null): void {
       ])
     ),
   };
+  /**
+   * Give the name of a member, or "You" for this user.
+   *
+   * @param u - The member, as hex.
+   * @returns "You", the name of the member, or "A member" if there is no name.
+   */
   const who = (u: string) =>
     u === meHex(app) ? 'You' : (d.names[u]?.name ?? 'A member');
+  /**
+   * Send the ratio from the sheet to the engine.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const save = () =>
     app.run(async () => {
       const shares = d.members
@@ -565,11 +773,22 @@ function ratioSheet(app: App, d: Draft, draft: Share[] | null): void {
   );
 }
 
+/**
+ * Show the sheet that changes the "Reason" and the month of a draft.
+ *
+ * @param app - The app.
+ * @param d - The draft.
+ */
 function editSheet(app: App, d: Draft): void {
   const v = {
     reason: d.reason,
     month: d.month.slice(0, 7),
   };
+  /**
+   * Send the "Reason" and the month from the form to the engine.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -608,6 +827,12 @@ function editSheet(app: App, d: Draft): void {
   );
 }
 
+/**
+ * Show the sheet that deletes a draft.
+ *
+ * @param app - The app.
+ * @param d - The draft.
+ */
 function deleteSheet(app: App, d: Draft): void {
   app.openSheet(
     () => html`<h2 class="title small">Delete ${d.reason}?</h2><p>Its changes go with it. What's live stays as it is.</p>${error(app.error)}
@@ -621,7 +846,15 @@ function deleteSheet(app: App, d: Draft): void {
   );
 }
 
-// The confirm (13a): what changes, from when; an earner, online.
+/**
+ * Show the sheet that makes a draft live (13a).
+ *
+ * The sheet shows the changes, and the month that they start in.
+ * To make a draft live, the user must be an earner, and the app must be online.
+ *
+ * @param app - The app.
+ * @param d - The draft.
+ */
 function liveSheet(app: App, d: Draft): void {
   const c = {currency: d.currency ?? '', minor: d.minor};
   const heads = d.groups.flatMap(g => g.heads).filter(h => h.changed);
@@ -648,15 +881,21 @@ function liveSheet(app: App, d: Draft): void {
 }
 
 /**
- * How much more a head gets a month in the draft.
+ * Calculate how much more money a budget head gets each month in the draft.
  *
- * @param h - The head.
- * @returns The draft's amount a month less live's.
+ * @param h - The budget head.
+ * @returns The amount for each month in the draft, minus the live amount.
  */
 const diff = (h: DHead) => h.perMonth.draft - h.perMonth.live;
 
-// --- comparing (12a; 5a in round 2) ----------------------------------------------------------------------------------
+// --- compare drafts (12a, and 5a in round 2) ---------------------------------
 
+/**
+ * Show a draft, compared with the live budget or with a different draft (12a).
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function compareScreen(app: App): TemplateResult {
   const id = app.path.split('/')[3];
   const v = state(app);
@@ -679,6 +918,13 @@ export function compareScreen(app: App): TemplateResult {
   const only = !!v.only;
   const others = (v.list?.drafts ?? []).filter(x => x.id !== id && !x.live);
   const vs = d.against ? d.against.reason : 'live';
+  /**
+   * Write a difference with its sign, for example "+₹500.00".
+   *
+   * @param n - The difference, in minor units.
+   * @param cur - The unit.
+   * @returns The difference, or `''` if it is zero.
+   */
   const sign = (n: number, cur: Unit) =>
     n ? `${n > 0 ? '+' : '−'}${money(Math.abs(n), cur)}` : '';
   const groups = d.groups
@@ -723,8 +969,17 @@ export function compareScreen(app: App): TemplateResult {
     ${table}${list}${error(app.error)}`;
 }
 
-// --- merging, splitting, pausing and closing (step 5, part 2) ---------------------------------------------------------
+// --- merge, split, pause and close a budget head (step 5, part 2) -----------
 
+/**
+ * Show one item in the list on the sheet of a budget head.
+ *
+ * @param icon - The name of the icon.
+ * @param what - The label.
+ * @param meta - The line below the label.
+ * @param go - The function to run when the user clicks the item.
+ * @returns The button.
+ */
 const pick = (
   icon: string,
   what: string,
@@ -732,17 +987,46 @@ const pick = (
   go: () => void
 ) => html`<button type="button" class="item" @click=${go}><span class="ico neutral"><ib-icon name=${icon}></ib-icon></span>
     <span><span class="what">${what}</span><span class="meta">${meta}</span></span><span></span></button>`;
+/**
+ * Find the budget heads that can replace a budget head.
+ *
+ * @param d - The draft.
+ * @param h - The budget head.
+ * @returns The other heads in the draft that do not stop and that have the
+ *   same currency.
+ */
 const others = (d: Draft, h: DHead): DHead[] =>
   d.groups
     .flatMap(g => g.heads)
     .filter(x => x.id !== h.id && !x.stop && x.currency === h.currency);
+/**
+ * Tell how much money a budget head has "left" now, or how much it is "over".
+ *
+ * @param h - The budget head.
+ * @returns The words.
+ */
 const leftNow = (h: DHead) =>
   `${h.name} has ${money(Math.abs(h.balance), h)} ${h.balance < 0 ? 'over' : 'left'} now`;
 
-// What it has left, or owes, at its last month's end moves into the head that stays (5a; 1a in PR 2), which keeps its shares (6a).
+/**
+ * Show the sheet that merges a budget head into a different head.
+ *
+ * The head has money left, or it owes money, at the end of its last month.
+ * This money moves into the head that stays (5a, and 1a in PR 2).
+ * The head that stays keeps its shares (6a).
+ *
+ * @param app - The app.
+ * @param d - The draft.
+ * @param h - The budget head that stops.
+ */
 function mergeSheet(app: App, d: Draft, h: DHead): void {
   const list = others(d, h);
   const v = {into: list[0]?.id ?? ''};
+  /**
+   * Add the merge to the draft.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const save = () =>
     app.run(async () => {
       if (!v.into) throw new Error('Pick the head that takes over');
@@ -767,7 +1051,7 @@ function mergeSheet(app: App, d: Draft, h: DHead): void {
 }
 
 /**
- * Keep what's typed into a split row's field.
+ * Make an input handler that keeps the text in a field of a split row.
  *
  * @param r - The row.
  * @param k - The field.
@@ -779,7 +1063,17 @@ const setRow =
     r[k] = readers.fieldValue(e.target);
   };
 
-// New heads take over, each with an amount a month; what's left goes all to one, or by % (6a; 2a in PR 2).
+/**
+ * Show the sheet that splits a budget head into new heads.
+ *
+ * The new heads replace it, each with an amount for each month.
+ * The money that is left goes all to one head, or by a percent to each head
+ * (6a, and 2a in PR 2).
+ *
+ * @param app - The app.
+ * @param d - The draft.
+ * @param h - The budget head that stops.
+ */
 function splitSheet(app: App, d: Draft, h: DHead): void {
   const v: {
     rows: Array<{name: string; amount: string; pct: string}>;
@@ -791,6 +1085,11 @@ function splitSheet(app: App, d: Draft, h: DHead): void {
     ],
     all: false,
   };
+  /**
+   * Add the split to the draft.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const save = () =>
     app.run(async () => {
       const parts = v.rows.map((r, i) => ({
@@ -846,8 +1145,24 @@ function splitSheet(app: App, d: Draft, h: DHead): void {
   );
 }
 
-// Resuming a paused target: keep its month, or move it later by the months it was paused (4, PR 2).
+/**
+ * Start a paused budget head again in a draft.
+ *
+ * A paused target can keep its month. Or its month can move, by the
+ * number of months that it was paused, to a subsequent month (4, PR 2).
+ * Show a sheet for this selection. Start other heads again immediately.
+ *
+ * @param app - The app.
+ * @param d - The draft.
+ * @param h - The budget head.
+ */
 function resumeSheet(app: App, d: Draft, h: DHead): void {
+  /**
+   * Start the budget head again in the draft.
+   *
+   * @param by - The new last day of the target, if the month moves.
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const resume = (by?: string) =>
     app.run(async () => {
       await call('planHead', app.current, d.id, h.id, {
@@ -873,8 +1188,22 @@ function resumeSheet(app: App, d: Draft, h: DHead): void {
   );
 }
 
-// Closing needs it at zero first (8b): checked when the draft is made live, and again on its month's first day (5, PR 2).
+/**
+ * Show the sheet that closes a budget head.
+ *
+ * A head must be at zero before it can close (8b). This is checked when the
+ * draft is made live, and again on the first day of its month (5, PR 2).
+ *
+ * @param app - The app.
+ * @param d - The draft.
+ * @param h - The budget head.
+ */
 function closeSheet(app: App, d: Draft, h: DHead): void {
+  /**
+   * Add the close to the draft.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const save = () =>
     app.run(async () => {
       await call('planHead', app.current, d.id, h.id, {stop: {how: 'close'}});
@@ -894,8 +1223,22 @@ function closeSheet(app: App, d: Draft, h: DHead): void {
   );
 }
 
+/**
+ * Count the months from one month to a different month.
+ *
+ * @param a - The first month, as `YYYY-MM`, or a day in it.
+ * @param b - The last month, as `YYYY-MM`, or a day in it.
+ * @returns The number of months from `a` to `b`.
+ */
 const monthsBetween = (a: string, b: string) =>
   (+b.slice(0, 4) - +a.slice(0, 4)) * 12 + (+b.slice(5, 7) - +a.slice(5, 7));
+/**
+ * Add a number of months to a month.
+ *
+ * @param ym - The month, as `YYYY-MM`.
+ * @param n - The number of months.
+ * @returns The new month, as `YYYY-MM`.
+ */
 const addMonthsYm = (ym: string, n: number) => {
   const t = +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1 + n;
   return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, '0')}`;

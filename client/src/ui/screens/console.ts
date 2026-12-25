@@ -1,6 +1,10 @@
-// The SQL console's editor (step 6, part 4, 12): CodeMirror with SQLite's words coloured, tables and columns completed,
-// ⌘ Enter to run (the highlighted part, if any) and Format. Loaded only when the console opens; an install without the
-// console doesn't serve this file (IRONBANK_SQL_CONSOLE).
+// The editor of the SQL console (step 6, part 4, 12). It is CodeMirror with:
+// - colors for the SQLite words.
+// - the names of tables and columns, which CodeMirror completes.
+// - ⌘ Enter to run the query (only the highlighted part, if there is one).
+// - Format.
+// The app loads this file only when the console opens. A deployment without
+// the console does not serve this file (IRONBANK_SQL_CONSOLE).
 
 import {
   autocompletion,
@@ -33,7 +37,15 @@ export type Editor = {
   destroy(): void;
 };
 
-// Metabase's {{tags}} and [[optional parts]] kept through formatting as names and comments it leaves alone.
+/**
+ * Format an SQL query.
+ *
+ * The function keeps the Metabase `{{tags}}` and `[[optional parts]]`. During
+ * the format, they are names and comments that sql-formatter does not change.
+ *
+ * @param text - The query.
+ * @returns The formatted query.
+ */
 export function formatSql(text: string): string {
   const tags: string[] = [];
   const held = text
@@ -69,10 +81,18 @@ const THEME = EditorView.theme({
   '.cm-tooltip-autocomplete': {fontFamily: 'var(--mono)'},
 });
 
-// CodeMirror writes its styles into a <style> tag, which the app's CSP blocks; the same text in a constructed sheet,
-// which the CSP allows, takes its place (a shadow root would too, but Firefox's selection misbehaves in one).
+// CodeMirror writes its styles into a <style> tag, and the CSP of the app
+// blocks it. A constructed sheet with the same text replaces it, because the
+// CSP allows a constructed sheet. A shadow root can also work, but the
+// selection in Firefox does not work correctly in a shadow root.
 const sheet = new CSSStyleSheet();
 let watching = false;
+/**
+ * Copy the text of all the <style> tags into the constructed sheet.
+ *
+ * The function also monitors the head of the page. When the head changes, the
+ * function copies the text again.
+ */
 function mirrorStyles(): void {
   sheet.replaceSync(
     [...document.head.querySelectorAll('style')]
@@ -90,6 +110,15 @@ function mirrorStyles(): void {
   watching = true;
 }
 
+/**
+ * Make the SQL editor in an element.
+ *
+ * @param parent - The element that holds the editor.
+ * @param o - The text, the tables for completion, and the callbacks. The
+ *   editor calls `onRun` for ⌘ Enter, and `onChange` for each change of the
+ *   text.
+ * @returns The functions that control the editor.
+ */
 export function mountEditor(
   parent: HTMLElement,
   o: {
@@ -138,6 +167,12 @@ export function mountEditor(
     }),
   });
   mirrorStyles();
+  /**
+   * Replace all the text of the editor.
+   *
+   * @param text - The new text.
+   * @returns Undefined. `EditorView.dispatch` gives no value.
+   */
   const replace = (text: string) =>
     view.dispatch({
       changes: {from: 0, to: view.state.doc.length, insert: text},

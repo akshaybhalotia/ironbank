@@ -1,5 +1,11 @@
-// Stickers on screens (PR 8): each beside what earned it, never over text or a button; read once as text (12a); stuck on with a
-// short tilt-and-press the first time this device shows it (10a), none with reduced motion; smaller on a narrow screen (11b).
+// Show stickers on the screens (PR 8).
+// - Each sticker shows next to the item that earned it. It does not show on
+//   text or on a button.
+// - Each sticker is read only one time, as text (12a).
+// - The first time that this device shows a sticker, the sticker goes on with
+//   a short tilt and press (10a). With reduced motion, it has no tilt and
+//   press.
+// - Stickers are smaller on a narrow screen (11b).
 import {html, nothing, type TemplateResult} from 'lit';
 import {STICKER_WORDS, type Sticker} from '../stickers.ts';
 import {call, saved} from './util.ts';
@@ -10,6 +16,12 @@ import type {Result} from '../ironbank.ts';
 export type Stickers = Result<'stickers'>;
 
 const NONE: Stickers = {on: false, heads: {}, loans: {}};
+/**
+ * Get the stickers that the current workspace earned.
+ *
+ * @param app - The app state, with the ID of the current workspace.
+ * @returns The stickers, or no stickers if the engine call fails.
+ */
 export const loadStickers = (app: {current: string}): Promise<Stickers> =>
   call('stickers', app.current, localDay()).catch(() => NONE);
 
@@ -26,9 +38,18 @@ const ICON: Partial<Record<Sticker, string>> = {
   quarter: 'flower',
   three_quarters: 'flower',
 };
-const pressing = new Set<string>(); // shown for the first time on this device, while this page is open
+// The stickers that show for the first time on this device, while this page
+// is open.
+const pressing = new Set<string>();
 let pruned = false;
-// Earlier months' keys go, once a page: each records only that a sticker has pressed on.
+/**
+ * Remove the keys of earlier months from local storage.
+ *
+ * Do this only one time while the page is open. Each key records only that a
+ * sticker pressed on.
+ *
+ * @param month - The current month, as YYYY-MM.
+ */
 function prune(month: string): void {
   pruned = true;
   try {
@@ -36,11 +57,22 @@ function prune(month: string): void {
       if (k.startsWith('ironbank.sticker.') && !k.endsWith(`.${month}`))
         localStorage.removeItem(k);
   } catch {
-    // storage refused (a private window): nothing kept, nothing to drop
+    // The browser refused the storage (a private window). Thus the browser
+    // kept nothing, and the app has nothing to remove.
   }
 }
 
-// `where` names its place, so each sticker presses on once per place and month.
+/**
+ * Show a sticker, if there is one.
+ *
+ * The `where` parameter names the place of the sticker. Thus each sticker
+ * presses on only one time for each place and month.
+ *
+ * @param s - The sticker, or null or undefined if there is no sticker.
+ * @param where - The name of the place of the sticker.
+ * @param tint - The color class of the sticker.
+ * @returns The sticker, or `nothing` if there is no sticker.
+ */
 export function sticker(
   s: Sticker | null | undefined,
   where: string,

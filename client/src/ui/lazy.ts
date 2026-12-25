@@ -1,12 +1,23 @@
-// The two heavy helpers, each loaded the first time a screen needs it: password strength (zxcvbn-ts and its word
-// lists, on password screens) and the QR code (uqr, on the unlock screen).
+// Two large libraries. The app loads each one the first time that a screen
+// needs it.
+// - Password strength: zxcvbn-ts and its word lists, on the password screens.
+// - The QR code: uqr, on the unlock screen.
 import type {ZxcvbnFactory} from '@zxcvbn-ts/core';
 
 let checker: Promise<ZxcvbnFactory> | null = null;
 
 export type Strength = {score: number; strong: boolean; line: string};
 
-// Strong enough at zxcvbn's score 3: about 10^8 guesses, each an Argon2 run.
+/**
+ * Calculate the strength of a password with zxcvbn-ts.
+ *
+ * A password is strong enough at the zxcvbn score 3. That is approximately
+ * 10^8 guesses, and each guess is one Argon2 run.
+ *
+ * @param password - The password to examine.
+ * @returns The zxcvbn score, true if the password is strong enough, and a
+ *   line of text for the screen.
+ */
 export async function strength(password: string): Promise<Strength> {
   checker ??= (async () => {
     const [{ZxcvbnFactory}, common, en] = await Promise.all([
@@ -28,7 +39,14 @@ export async function strength(password: string): Promise<Strength> {
   return {score: r.score, strong, line};
 }
 
-// The pairing link as an SVG QR code, drawn dark on the light tile.
+/**
+ * Make an SVG QR code of the pairing link.
+ *
+ * The QR code is dark, and it shows on the light tile.
+ *
+ * @param text - The pairing link.
+ * @returns The SVG, as text.
+ */
 export async function qrSvg(text: string): Promise<string> {
   const {renderSVG} = await import('uqr');
   return renderSVG(text, {

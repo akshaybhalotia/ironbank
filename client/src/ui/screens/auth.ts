@@ -1,4 +1,6 @@
-// Signed out: the landing page, sign-up in three steps, sign-in, and signing in with a reset link.
+// The screens for a user who is signed out.
+// They are the landing page, the sign-up in 3 steps, and the sign-in.
+// A screen to sign in with a reset link is also here.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {
@@ -19,7 +21,12 @@ import {
 } from '../words.ts';
 import * as readers from '../../check.ts';
 
-/** The signed-out screens' state: the password's strength, sign-up's steps, and a reset link. */
+/**
+ * The state of the signed-out screens.
+ *
+ * It holds the strength of the password, the steps of the sign-up, and a reset
+ * link.
+ */
 type AuthState = {
   strength?: Strength;
   typed?: string;
@@ -35,28 +42,40 @@ type AuthState = {
 const state = screenState<AuthState>(() => ({}));
 
 /**
- * Read a form's text field.
+ * Read a text field of a form.
  *
- * @param form - The form's values.
- * @param name - The field's name.
- * @returns What's typed in it.
+ * @param form - The values of the form.
+ * @param name - The name of the field.
+ * @returns The text in the field.
  */
 const field = (form: FormData, name: string): string =>
   readers.str(form.get(name), name);
 
 const KEPT = 'ironbank.link';
 
-// A join or pairing link opened while signed out or locked: kept for this tab, then opened once the app is ready.
-// The secret stays in the #fragment, which browsers never send to the server.
+/**
+ * Keep a join link or a pairing link that the user opened while signed out or
+ * locked.
+ *
+ * The app keeps the link for this tab. It opens the link when the app is
+ * ready. The secret stays in the `#fragment`. Browsers do not send the
+ * fragment to the server.
+ */
 export function keepLink(): void {
   if (!/^\/(join\/|pair$)/.test(location.pathname)) return;
   try {
     sessionStorage.setItem(KEPT, location.pathname + location.hash);
   } catch {
-    // this tab can still open the link again
+    // If this fails, this tab can still open the link again.
   }
 }
 
+/**
+ * Get the link that this tab keeps, and remove it.
+ *
+ * @returns The path and the fragment of the link. The value is `null` if there
+ *   is no link, or if the browser does not let the app read the storage.
+ */
 export function takeLink(): string | null {
   try {
     const link = sessionStorage.getItem(KEPT);
@@ -67,6 +86,12 @@ export function takeLink(): string | null {
   }
 }
 
+/**
+ * Tell if this tab keeps a link.
+ *
+ * @returns `true` if the tab keeps a link. `false` if not, or if the browser
+ *   does not let the app read the storage.
+ */
 const kept = (): boolean => {
   try {
     return sessionStorage.getItem(KEPT) !== null;
@@ -75,12 +100,30 @@ const kept = (): boolean => {
   }
 };
 
+/**
+ * Show the top bar of a signed-out screen.
+ *
+ * @param right - The item on the right side. The default is the host.
+ * @returns The top bar.
+ */
 export function top(
   right: TemplateResult | string = location.host
 ): TemplateResult {
   return html`<div class="solo-top"><a class="mark" href="/">ironbank</a>${typeof right === 'string' ? html`<span class="dim">${right}</span>` : right}</div>`;
 }
 
+/**
+ * Show the signed-out screen for the path.
+ *
+ * At `/`, the landing page comes first. But this does not occur in these
+ * conditions:
+ * - The app signed out the user for a cause.
+ * - The setup turns off the landing page.
+ * - This tab keeps a link.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function signedOut(app: App): TemplateResult {
   if (app.path === '/signup') return signUp(app);
   if (app.path === '/reset-signin') return resetSignIn(app);
@@ -95,7 +138,8 @@ export function signedOut(app: App): TemplateResult {
 
 // --- the landing page ------------------------------------------------------------------------------------------
 
-// What the app does, by what people come to do; and why it's safe to keep money there.
+// What the app does, in the sequence of the tasks that people come to do.
+// `PROMISES` tells why it is safe to keep money in ironbank.
 const FEATURES: Array<[icon: string, title: string, text: string]> = [
   [
     'tab-budget',
@@ -155,6 +199,12 @@ const PROMISES: Array<[title: string, text: string]> = [
   ],
 ];
 
+/**
+ * Show the landing page.
+ *
+ * @param app - The app.
+ * @returns The page.
+ */
 function landing(app: App): TemplateResult {
   const join = app.setup.signups_open
     ? html`<a class="pill" href="/signup">Create an account</a>`
@@ -190,9 +240,24 @@ function landing(app: App): TemplateResult {
 
 // --- a new password, with its strength ---------------------------------------------------------------------------
 
+/**
+ * Show a field for a new password, with its strength.
+ *
+ * @param app - The app.
+ * @param label - The label of the field.
+ * @returns The field.
+ */
 function passwordField(app: App, label: string): TemplateResult {
   const v = state(app);
   const s = v.strength;
+  /**
+   * Calculate the strength of the typed password, and show it.
+   *
+   * The field shows the result only if the user did not type more text while
+   * the app calculated the strength.
+   *
+   * @param e - The input event.
+   */
   const check = async (e: Event) => {
     const value = readers.fieldValue(e.target);
     v.typed = value;
@@ -216,11 +281,25 @@ function passwordField(app: App, label: string): TemplateResult {
 
 // --- sign-up -----------------------------------------------------------------------------------------------------
 
+/**
+ * Show the sign-up screen for the current step.
+ *
+ * Step 1 asks for the username, the password and a name for this device. If
+ * sign-up is closed, the screen tells the user.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 function signUp(app: App): TemplateResult {
   const v = state(app);
   if (!app.setup.signups_open) return closed();
   if (v.step === 2) return yourCode(app);
   if (v.step === 3) return checkCode(app);
+  /**
+   * Check step 1, get a recovery code, and go to step 2.
+   *
+   * @param e - The submit event of the form.
+   */
   const next = (e: SubmitEvent) => {
     e.preventDefault();
     const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
@@ -259,6 +338,11 @@ function signUp(app: App): TemplateResult {
   </div>`;
 }
 
+/**
+ * Show that sign-up is closed.
+ *
+ * @returns The screen.
+ */
 function closed(): TemplateResult {
   return html`<div class="solo">
     ${top(html`<a class="link top-link" href="/signin">Sign in</a>`)}
@@ -267,9 +351,16 @@ function closed(): TemplateResult {
   </div>`;
 }
 
+/**
+ * Show step 2 of the sign-up: the recovery code.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 function yourCode(app: App): TemplateResult {
   const v = state(app);
   const code = readers.str(v.code);
+  /** Copy the recovery code to the clipboard, and show if the copy worked. */
   const copy = async () => {
     await navigator.clipboard.writeText(code).then(
       () => (v.copied = true),
@@ -277,6 +368,7 @@ function yourCode(app: App): TemplateResult {
     );
     app.requestUpdate();
   };
+  /** Save the recovery code as a text file on the device. */
   const file = () => {
     const text = `ironbank recovery code for ${v.account?.username} on ${location.host}\n\n${code}\n`;
     const a = Object.assign(document.createElement('a'), {
@@ -286,6 +378,11 @@ function yourCode(app: App): TemplateResult {
     a.click();
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
   };
+  /**
+   * Go to step 3, but only if the user ticked the box for a saved code.
+   *
+   * @param e - The submit event of the form.
+   */
   const next = (e: SubmitEvent) => {
     e.preventDefault();
     if (
@@ -325,9 +422,20 @@ function yourCode(app: App): TemplateResult {
   </div>`;
 }
 
+/**
+ * Show step 3 of the sign-up, which checks the recovery code.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 function checkCode(app: App): TemplateResult {
   const v = state(app);
   const code = readers.str(v.code);
+  /**
+   * Check the groups of the recovery code, and make the account.
+   *
+   * @param e - The submit event of the form.
+   */
   const finish = (e: SubmitEvent) => {
     e.preventDefault();
     const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
@@ -373,6 +481,12 @@ function checkCode(app: App): TemplateResult {
 
 // --- sign-in -----------------------------------------------------------------------------------------------------
 
+/**
+ * Show the sign-in screen.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 function signIn(app: App): TemplateResult {
   const v = state(app);
   const because =
@@ -383,6 +497,11 @@ function signIn(app: App): TemplateResult {
         : kept()
           ? 'Sign in, or create an account, to carry on with the link you opened.'
           : '';
+  /**
+   * Sign in with the username and the password.
+   *
+   * @param e - The submit event of the form.
+   */
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const form = new FormData(readers.elementOf(e.target, HTMLFormElement));
@@ -395,6 +514,11 @@ function signIn(app: App): TemplateResult {
       });
     });
   };
+  /**
+   * Open the sheet that tells what to do if the user forgot the password.
+   *
+   * @returns `undefined`.
+   */
   const forgot = () =>
     app.openSheet(
       () => html`<h2 class="title small">Forgot your password?</h2>
@@ -422,6 +546,11 @@ function signIn(app: App): TemplateResult {
   </div>`;
 }
 
+/**
+ * Sign in with a passkey.
+ *
+ * @param app - The app.
+ */
 function passkeySignIn(app: App): void {
   void app.run(async () => {
     app.signedOutBecause = '';
@@ -432,10 +561,22 @@ function passkeySignIn(app: App): void {
 
 // --- a reset link from the server's admin --------------------------------------------------------------------------
 
+/**
+ * Show the screen that signs in with a reset link and a new password.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 function resetSignIn(app: App): TemplateResult {
   const v = state(app);
   const link = (v.link ??= location.href);
-  if (location.hash) history.replaceState(null, '', '/reset-signin'); // the token isn't left in the address bar
+  // Remove the token from the address bar.
+  if (location.hash) history.replaceState(null, '', '/reset-signin');
+  /**
+   * Check the new password, and sign in with the reset link.
+   *
+   * @param e - The submit event of the form.
+   */
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const form = new FormData(readers.elementOf(e.target, HTMLFormElement));

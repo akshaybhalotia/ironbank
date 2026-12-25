@@ -1,4 +1,5 @@
-// The names people see for the accent and group colours. Their values are in tokens.css.
+// The names that the app shows for the accent colors and the group colors.
+// The values of these colors are in tokens.css.
 export const ACCENTS: Array<[id: string, name: string]> = [
   ['chilli', 'Chilli'],
   ['saffron', 'Saffron'],

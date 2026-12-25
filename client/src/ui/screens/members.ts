@@ -1,5 +1,8 @@
-// Members of a household: who's in it and their roles, open invites, one member's page, and inviting, removing,
-// leaving, renaming yourself and making a role.
+// The members of a household. This file holds these screens and sheets:
+// - The members and their roles, and the open invites.
+// - The page of one member.
+// - The sheets that invite, remove or leave, change the name of the user, and
+//   make a role.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {
@@ -26,7 +29,10 @@ import * as readers from '../../check.ts';
 
 /** A member, as the engine lists them. */
 type Member = Result<'members'>[number];
-/** The screens' state: the members, roles and open invites, once loaded. */
+/**
+ * The state of the screens: the members, the roles and the open invites, after
+ * they load.
+ */
 type MembersState = {
   loaded?: number;
   members?: Member[];
@@ -36,15 +42,22 @@ type MembersState = {
 const state = screenState<MembersState>(() => ({}));
 
 /**
- * Read a form's text field.
+ * Read a text field of a form.
  *
- * @param form - The form's values.
- * @param name - The field's name.
- * @returns What's typed in it.
+ * @param form - The values of the form.
+ * @param name - The name of the field.
+ * @returns The text in the field.
  */
 const field = (form: FormData, name: string): string =>
   readers.str(form.get(name), name);
 
+/**
+ * Load the members, the roles and the open invites of the household.
+ *
+ * If the load fails, the error shows on the screen.
+ *
+ * @param app - The app.
+ */
 async function load(app: App): Promise<void> {
   const v = state(app);
   try {
@@ -59,6 +72,14 @@ async function load(app: App): Promise<void> {
   app.requestUpdate();
 }
 
+/**
+ * Show the Members screen.
+ *
+ * For a workspace that is not a household, the screen shows only a note.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function members(app: App): TemplateResult {
   const v = state(app);
   if (app.workspace?.kind !== 'household')
@@ -67,6 +88,13 @@ export function members(app: App): TemplateResult {
   const people = v.members ?? [];
   const roles = v.roles ?? [];
   const invites = v.invites ?? [];
+  /**
+   * Find the name of a person.
+   *
+   * @param id - The ID of the user, or `null`.
+   * @returns "you", the name of the member, or "a former member" if the list
+   *   of members does not have the user.
+   */
   const nameOf = (id: string | null) =>
     id === meHex(app)
       ? 'you'
@@ -100,6 +128,12 @@ export function members(app: App): TemplateResult {
     ${error(app.error)}`;
 }
 
+/**
+ * Cancel an open invite, and then load the lists again.
+ *
+ * @param app - The app.
+ * @param id - The ID of the invite.
+ */
 function cancelInvite(app: App, id: string): void {
   void app.run(async () => {
     await call('cancelInvite', app.current, id);
@@ -107,8 +141,14 @@ function cancelInvite(app: App, id: string): void {
   });
 }
 
-// --- one member ------------------------------------------------------------------------------------------------
+// --- One member --------------------------------------------------------------
 
+/**
+ * Show the page of one member.
+ *
+ * @param app - The app.
+ * @returns The page. It is empty until the members load.
+ */
 export function member(app: App): TemplateResult {
   const v = state(app);
   const id = app.path.split('/')[2];
@@ -119,6 +159,12 @@ export function member(app: App): TemplateResult {
       ? html`<h1 class="title">Not a member</h1><p class="lede">They're no longer in ${wsName(app.workspace)}. <a class="link" href="/members">Members</a></p>`
       : html``;
   const roles = v.roles ?? [];
+  /**
+   * Give the member a different role, after the password.
+   *
+   * @param role - The ID of the role.
+   * @returns The result of `app.run`.
+   */
   const setRole = (role: string) =>
     app.run(async () => {
       await call('setRole', app.current, id, role);
@@ -143,12 +189,31 @@ export function member(app: App): TemplateResult {
     }`;
 }
 
+/**
+ * Make the line that tells that the open invites are canceled too.
+ *
+ * @param app - The app.
+ * @param open - The number of open invites.
+ * @returns The line, or `nothing` if there are no open invites.
+ */
 const invitesLine = (app: App, open: number) =>
   open
     ? html`<p class="dim">${wsName(app.workspace)}'s ${open === 1 ? 'open invite is' : `${open} open invites are`} cancelled too. Invite again anyone still waiting.</p>`
     : nothing;
 
+/**
+ * Open the sheet that removes a member from the household.
+ *
+ * @param app - The app.
+ * @param m - The member.
+ * @param open - The number of open invites.
+ */
 function removeSheet(app: App, m: Member, open: number): void {
+  /**
+   * Remove the member, after the password, and then go to Members.
+   *
+   * @returns The result of `app.run`.
+   */
   const remove = () =>
     app.run(async () => {
       await call('removeMember', app.current, m.userId);
@@ -164,8 +229,19 @@ function removeSheet(app: App, m: Member, open: number): void {
   );
 }
 
+/**
+ * Open the sheet where the user leaves the household.
+ *
+ * @param app - The app.
+ * @param open - The number of open invites.
+ */
 function leaveSheet(app: App, open: number): void {
   const name = wsName(app.workspace);
+  /**
+   * Leave the household, after the password, and then go to the Log.
+   *
+   * @returns The result of `app.run`.
+   */
   const leave = () =>
     app.run(async () => {
       await call('leave', app.current);
@@ -182,8 +258,19 @@ function leaveSheet(app: App, open: number): void {
   );
 }
 
+/**
+ * Open the sheet where the user changes the name that the other members see.
+ *
+ * @param app - The app.
+ * @param m - The member who is the user.
+ */
 function nameSheet(app: App, m: Member): void {
   app.openSheet(() => {
+    /**
+     * Check the name, and then save it.
+     *
+     * @param e - The submit event.
+     */
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
       const name = field(
@@ -209,8 +296,16 @@ function nameSheet(app: App, m: Member): void {
   });
 }
 
-// --- inviting --------------------------------------------------------------------------------------------------------
+// --- Invites -----------------------------------------------------------------
 
+/**
+ * Open the sheet that makes an invite link.
+ *
+ * The new member gets the role that the user selects. The first selection is
+ * "spender".
+ *
+ * @param app - The app.
+ */
 export function inviteSheet(app: App): void {
   const v: {
     role: string;
@@ -219,6 +314,11 @@ export function inviteSheet(app: App): void {
     roles?: Result<'roles'>;
     copied?: boolean;
   } = {role: 'spender'};
+  /**
+   * Make the invite link, after the password.
+   *
+   * @param e - The submit event.
+   */
   const make = (e: SubmitEvent) => {
     e.preventDefault();
     void app.run(async () => {
@@ -226,6 +326,11 @@ export function inviteSheet(app: App): void {
       v.until = Date.now() + INVITE_DAYS * 86400000;
     }, 'Inviting someone needs your password.');
   };
+  /**
+   * Share the invite link. If the browser cannot share, copy the link.
+   *
+   * @returns The promise of the share or of the copy.
+   */
   const share = () =>
     navigator.share
       ? navigator
@@ -235,6 +340,11 @@ export function inviteSheet(app: App): void {
           })
           .catch(() => {})
       : copy();
+  /**
+   * Copy the invite link.
+   *
+   * @returns The promise of the copy.
+   */
   const copy = () => copyText(v, app, v.link ?? '');
   void call('roles', app.current).then(r => {
     v.roles = r;
@@ -262,7 +372,17 @@ export function inviteSheet(app: App): void {
   );
 }
 
+/**
+ * Open the sheet that makes a role.
+ *
+ * @param app - The app.
+ */
 function roleSheet(app: App): void {
+  /**
+   * Check the name, and then make the role, after the password.
+   *
+   * @param e - The submit event.
+   */
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const form = new FormData(readers.elementOf(e.target, HTMLFormElement));

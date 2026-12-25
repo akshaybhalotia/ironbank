@@ -1,6 +1,13 @@
-// The Log (build.md, Step 2): everything in a workspace, newest first, as this device holds it. A dot marks what others
-// did since the Log was last shown here. Filters by kind, account, person, budget head and month, and search from one letter, in any script:
-// exact matches, then word starts, then the rest, newest first in each. It all runs on the device.
+// The Log (build.md, Step 2).
+// The Log shows all the records of a workspace, the newest first, as this
+// device holds them.
+// A dot marks the changes that other users made after this device last showed
+// the Log.
+// The user can filter by kind, account, person, budget head and month.
+// The search starts from one letter, in any alphabet.
+// It shows exact matches first, then matches at the start of a word, then the
+// other matches. Each part shows the newest first.
+// All of this runs on the device.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {call, error, loadOnce, marked, screenState, sentence} from '../util.ts';
@@ -38,7 +45,7 @@ import {viewBar, type Numbers} from '../views.ts';
 import * as readers from '../../check.ts';
 
 const PAGE = 100;
-/** What the Log can be filtered by, each kept in the address. */
+/** A filter of the Log. The address keeps each filter. */
 type Filter = 'q' | 'kind' | 'account' | 'person' | 'head' | 'month' | 'tag';
 const FILTERS: Filter[] = [
   'q',
@@ -56,9 +63,14 @@ const optNum = readers.opt(readers.num);
 type LogData = Result<'log'>;
 /** One row of the Log. */
 type Row = LogData['rows'][number];
-/** The names the Log knows members by. */
+/** The names of the members, as the Log knows them. */
 type Names = LogData['names'];
-/** An account the Log names: Home's own, or a member's by what Home calls it. */
+/**
+ * An account that the Log names.
+ *
+ * It is an account of Home, or an account of a member with the name that Home
+ * gives it.
+ */
 type LogAccount = {
   id: string;
   name: string;
@@ -67,9 +79,15 @@ type LogAccount = {
   member?: boolean;
   lentTo?: string;
 };
-/** A budget head the Log names. */
+/** A budget head that the Log names. */
 type LogHead = Result<'budget'>['heads'][number];
-/** The Log's state: its filters, what it loaded, and each row's words and month, worked out once per load. */
+/**
+ * The state of the Log.
+ *
+ * It holds the filters, the data that it loaded, and the words and the month
+ * of each row. The app calculates the words and the months one time for each
+ * load.
+ */
 type LogState = Record<Filter, string> & {
   loaded?: number;
   shown: number;
@@ -90,8 +108,15 @@ type LogState = Record<Filter, string> & {
   scrolled?: string;
 };
 const state = screenState<LogState>(() => {
-  // The filters live in the address (a wide view's cell sets a head and a month; a saved view all of them: step 6).
+  // The address keeps the filters. A cell of a wide view sets a head and a
+  // month. A saved view sets all of them (step 6).
   const asked = new URLSearchParams(location.search);
+  /**
+   * Read a filter from the address.
+   *
+   * @param k - The filter.
+   * @returns The value, or "" if the address does not have the filter.
+   */
   const get = (k: Filter) => asked.get(k) ?? '';
   return {
     q: get('q'),
@@ -106,19 +131,22 @@ const state = screenState<LogState>(() => {
 });
 
 /**
- * Keep only the ids among some fields' values: strings that aren't empty.
+ * Keep only the identifiers in the values of some fields.
+ *
+ * An identifier is a string that is not empty.
  *
  * @param xs - The values.
- * @returns The ids.
+ * @returns The identifiers.
  */
 const idsIn = (...xs: unknown[]): string[] =>
   xs.filter((x): x is string => typeof x === 'string' && x !== '');
 
 /**
- * A budget head's own fields, as kindLine and money read them.
+ * Read the fields of a budget head, as `kindLine` and `money` use them.
  *
- * @param f - The head's fields.
- * @returns The fields, with its kind, currency and minor read.
+ * @param f - The fields of the head.
+ * @returns The fields, with the kind, the currency and `minor` read.
+ * @throws Malformed if one of these 3 fields has an incorrect type.
  */
 const headWords = (f: FieldsOut) => ({
   ...f,
@@ -147,6 +175,14 @@ const KIND_FILTERS: Array<[key: string, label: string, types: string[]]> = [
   ['model', 'Budget changes', ['model']],
 ];
 
+/**
+ * Load the Log and the data that it shows.
+ *
+ * This data includes the accounts, the budget, the imports and the entries
+ * that wait. The app gets an error and shows it.
+ *
+ * @param app - The app.
+ */
 async function load(app: App): Promise<void> {
   try {
     const [logData, own, members, budget, imports, waiting] = await Promise.all(
@@ -171,7 +207,7 @@ async function load(app: App): Promise<void> {
         lentTo: optStr(a.lent_to, 'lent_to'),
       })),
       ...members.map(m => ({...m, name: m.label})),
-    ]; // members' accounts by what Home calls them
+    ]; // the accounts of members, with the names that Home gives them
     const now = state(app);
     Object.assign(now, {
       log: logData,
@@ -180,19 +216,34 @@ async function load(app: App): Promise<void> {
       imports,
       seen: now.seen ?? logData.seen,
     });
-    void call('markLogSeen', app.current, logData.applied); // the dot stays for this visit, then clears
+    // The dot stays for this visit. The next visit does not show it.
+    void call('markLogSeen', app.current, logData.applied);
   } catch (e) {
     app.error = sentence(e);
   }
   app.requestUpdate();
 }
 
-// First entry in place of On track, the month a workspace's first spend comes (8a).
+/**
+ * Show the stickers of the Log.
+ *
+ * In the month of the first spend of a workspace, `first_entry` shows in place
+ * of `on_track` (8a). The `backed_up` sticker can also show.
+ *
+ * @param app - The app.
+ * @returns The stickers.
+ */
 const logSticker = (app: App) => {
   const s = state(app).stickers;
   return html`${s?.firstEntry ? sticker('first_entry', `log-${app.current}`, 'coin') : s?.onTrack ? sticker('on_track', `log-${app.current}`) : nothing}${s?.backedUp ? sticker('backed_up', `log-b-${app.current}`) : nothing}`;
 };
 
+/**
+ * Show the Log of the current workspace, with its filters and its search.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function log(app: App): TemplateResult {
   const v = state(app);
   loadOnce(v, app, () => void load(app));
@@ -200,6 +251,11 @@ export function log(app: App): TemplateResult {
   if (!data) return html`${error(app.error)}`;
   const me = meHex(app);
   const {rows, names} = data;
+  /**
+   * Open the Add list.
+   *
+   * @returns `undefined`.
+   */
   const add = () => addList(app, () => startAdding(app));
   const fab = mayAdd(app)
     ? html`<button class="pill fab" @click=${add}><ib-icon name="plus"></ib-icon>${addLabel(app)}</button>`
@@ -211,11 +267,18 @@ export function log(app: App): TemplateResult {
   const accounts = new Map((v.accounts ?? []).map(a => [a.id, a]));
   const heads = new Map((v.budget?.heads ?? []).map(h => [h.id, h]));
   const groups = v.budget?.groups ?? [];
+  /**
+   * Name the user who made a change.
+   *
+   * @param id - The user, as hex, or `null`.
+   * @returns "you", the name of the user, or "someone" if the name is not
+   *   known.
+   */
   const who = (id: string | null) =>
     id === me ? 'you' : (names[id ?? '']?.name ?? 'someone');
   let said = v.said;
   if (v.saidFor !== data || !said) {
-    // each row's words once per load, not on every keystroke
+    // Make the words of each row one time for each load, not at each keystroke.
     v.saidFor = data;
     said = v.said = new Map(
       rows.map(r => [r, describe(r, accounts, heads, who, data.roles, app)])
@@ -224,6 +287,14 @@ export function log(app: App): TemplateResult {
   }
   const words = said;
   const found = (v.searchable ??= new Map());
+  /**
+   * Get the words of a row that the search looks through.
+   *
+   * The app finds these words one time for each row, and keeps them.
+   *
+   * @param r - The row.
+   * @returns The words.
+   */
   const searchable = (r: Row): string[] => {
     let w = found.get(r);
     if (!w) {
@@ -237,7 +308,8 @@ export function log(app: App): TemplateResult {
   const day = v.budget?.monthDay ?? null;
   let rowMonth = v.rowMonth;
   if (v.monthsFor !== data || v.monthsDay !== day || !rowMonth) {
-    // each row's month once per load, not on every keystroke (review C.4.6)
+    // Find the month of each row one time for each load, not at each keystroke
+    // (review C.4.6).
     [v.monthsFor, v.monthsDay] = [data, day];
     rowMonth = v.rowMonth = new Map(
       rows.map(r => {
@@ -253,6 +325,13 @@ export function log(app: App): TemplateResult {
     ];
   }
   const monthsByRow = rowMonth;
+  /**
+   * Get the month of a row.
+   *
+   * @param r - The row.
+   * @returns The month, or `null` if the row has no date or the month's day is
+   *   not known.
+   */
   const monthOfRow = (r: Row): string | null => monthsByRow.get(r) ?? null;
   const months = [
     ...new Set([...(v.rowMonths ?? []), ...(v.month ? [v.month] : [])]),
@@ -281,7 +360,8 @@ export function log(app: App): TemplateResult {
       .toSorted((a, b) => a.rank - b.rank || b.r.seq - a.r.seq)
       .map(x => x.r);
   }
-  // Opened at one change (from a notification): far enough down to show it, then scrolled to it.
+  // A notification can open the Log at one change. Then the Log shows
+  // sufficient rows to include the change, and scrolls to it.
   const at = location.hash.match(/^#log-(\d+)$/)?.[1];
   const index = at ? list.findIndex(r => r.seq === Number(at)) : -1;
   if (index >= v.shown) v.shown = index + 1;
@@ -292,6 +372,12 @@ export function log(app: App): TemplateResult {
     );
   }
   const shown = list.slice(0, v.shown);
+  /**
+   * Make an event handler that sets a filter and keeps it in the address.
+   *
+   * @param k - The filter.
+   * @returns The event handler.
+   */
   const set = (k: Filter) => (e: Event) => {
     v[k] = readers.fieldValue(e.target);
     v.shown = PAGE;
@@ -388,7 +474,12 @@ export function log(app: App): TemplateResult {
     ${error(app.error)}${fab}`;
 }
 
-/** A row's words: its title, second line, amount, the amount's look, and its note. */
+/**
+ * The words of a row.
+ *
+ * They are the title, the line below the title, the amount, the style of the
+ * amount, and the note.
+ */
 type Words = {
   title: string;
   meta: string;
@@ -397,6 +488,21 @@ type Words = {
   note: string;
 };
 
+/**
+ * Show one row of the Log.
+ *
+ * If the row has a step for the user, the row is a button. For example, the
+ * user can change an entry or undo an import.
+ *
+ * @param app - The app.
+ * @param r - The row.
+ * @param w - The words of the row.
+ * @param dot - If `true`, the row has the dot for a new change.
+ * @param me - The current user, as hex, or `null`.
+ * @param names - The names of the members.
+ * @param q - The search text, which the row marks.
+ * @returns The row.
+ */
 function logRow(
   app: App,
   r: Row,
@@ -416,7 +522,7 @@ function logRow(
           : (names[r.by ?? '']?.name ?? '?');
   const tagged = [r.type === 'member' ? r.member : null, r.by].some(
     id => id && id !== me && names[id]?.username
-  ); // a name the server supplied
+  ); // a name that the server gave
   const id = r.id ?? '';
   const f = r.fields ?? {};
   const live =
@@ -458,7 +564,8 @@ function logRow(
                 byName: names[r.by ?? '']?.name,
               })
           : r.action === 'delete' && RESTORABLE.includes(r.type) && !r.unsent
-            ? () => app.go(`/history/${r.type}/${r.id}`) // its history, ending in Restore
+            ? // The history of the record, which ends with "Restore".
+              () => app.go(`/history/${r.type}/${r.id}`)
             : (r.type === 'debt' || r.type === 'settle') && !r.gone
               ? () => app.go('/books') // Between members
               : r.type === 'rule'
@@ -479,19 +586,53 @@ function logRow(
     : html`<div class="item log-row" id="log-${r.seq}">${inner}</div>`;
 }
 
-// An entry's tags as the change left it (step 6, part 2).
+/**
+ * Get the tags of an entry, as the change left them (step 6, part 2).
+ *
+ * @param r - The row.
+ * @returns The tags.
+ * @throws Malformed if a tag is not a string.
+ */
 const tagsOf = (r: Row): string[] =>
   readers.listOf((r.now ?? r.fields)?.tags ?? [], readers.str);
 
+/**
+ * Find an import of the workspace by its identifier.
+ *
+ * @param app - The app.
+ * @param id - The identifier of the import.
+ * @returns The import, or `undefined` if the app did not load it.
+ */
 const importOf = (app: App, id: string) =>
   (state(app).imports ?? []).find(i => i.id === id);
 
+/**
+ * Format an amount in the currency of an account or a budget head.
+ *
+ * @param units - The amount, in the minimum unit.
+ * @param a - The account or the head, or `undefined`.
+ * @returns The amount, or "" if there is no account or head.
+ */
 const money = (
   units: number,
   a: {currency: string; minor: number} | undefined
 ) => (a ? formatAmount(units, a.currency, a.minor) : '');
 
-// A row's words: the entry first, then what happened to it and who did it. A rule's entry says it repeats (10a).
+/**
+ * Make the words of a row.
+ *
+ * The words tell about the entry first. Then they tell the change and the user
+ * who made it. An entry of a rule tells that it repeats (10a).
+ *
+ * @param r - The row.
+ * @param accounts - The accounts, by identifier.
+ * @param heads - The budget heads, by identifier.
+ * @param who - The function that names a user.
+ * @param roles - The names of the roles, by identifier.
+ * @param app - The app.
+ * @returns The words.
+ * @throws Malformed if a necessary field is not there or has an incorrect type.
+ */
 function describe(
   r: Row,
   accounts: Map<string, LogAccount>,
@@ -510,7 +651,17 @@ function describe(
   return out;
 }
 
-// A rule's own rows: set up, a date changed, stopped (and why), deleted, restored.
+/**
+ * Make the words of a row for a rule.
+ *
+ * A rule gets a row when a user sets it up, changes a date, stops it, removes
+ * it or restores it. A row for a stop tells the cause of the stop.
+ *
+ * @param r - The row.
+ * @param by - The name of the user who made the change.
+ * @returns The words.
+ * @throws Malformed if a necessary field is not there or has an incorrect type.
+ */
 function ruleWords(r: Row, by: string): Words {
   const x = r.repeat;
   const f = r.fields ?? {};
@@ -539,6 +690,18 @@ function ruleWords(r: Row, by: string): Words {
   return out;
 }
 
+/**
+ * Make the words of a row that is not for a rule.
+ *
+ * @param r - The row.
+ * @param accounts - The accounts, by identifier.
+ * @param heads - The budget heads, by identifier.
+ * @param who - The function that names a user.
+ * @param roles - The names of the roles, by identifier.
+ * @param app - The app.
+ * @returns The words.
+ * @throws Malformed if a necessary field is not there or has an incorrect type.
+ */
 function describeEntry(
   r: Row,
   accounts: Map<string, LogAccount>,
@@ -551,10 +714,29 @@ function describeEntry(
   const was = r.was ?? {};
   const changed = r.changed ?? [];
   const id = r.id ?? '';
-  // A field as text or a number, if it's there; a field that must be there, read as such.
+  /**
+   * Read a field as text, if the field is there.
+   *
+   * @param k - The name of the field.
+   * @returns The text, or `undefined` if the field is not there.
+   * @throws Malformed if the field is not text.
+   */
   const s = (k: string) => optStr(f[k], k);
+  /**
+   * Read a field that must be there, as a number.
+   *
+   * @param k - The name of the field.
+   * @returns The number.
+   * @throws Malformed if the field is not a number.
+   */
   const n = (k: string) => readers.num(f[k], k);
   const by = who(r.by);
+  /**
+   * Name a budget head.
+   *
+   * @param h - The identifier of the head, or `undefined`.
+   * @returns The name, or "A budget head" if the head is not known.
+   */
   const headName = (h?: string) => heads.get(h ?? '')?.name ?? 'A budget head';
   const out: Words = {
     title: '',
@@ -566,8 +748,15 @@ function describeEntry(
   const date = s('date');
   const dated =
     date && date !== localDay(new Date(r.at)) ? `. Dated ${isoDay(date)}` : '';
+  /**
+   * Name an account.
+   *
+   * @param a - The identifier of the account, or `undefined`.
+   * @returns The name, or "An account" if the account is not known.
+   */
   const name = (a?: string) => accounts.get(a ?? '')?.name ?? 'An account';
-  // A delete that can still be undone says so, for whoever may add one.
+  // If a user can still restore a deleted record, the row tells this. Only a
+  // user who can add this type of record sees it.
   const restore =
     r.action === 'delete' &&
     r.gone &&
@@ -577,7 +766,8 @@ function describeEntry(
       ? '. Restore'
       : '';
   if (r.type === 'import') {
-    // one row for an import (2a), without the file's name (3b); its undo a row too (15a)
+    // An import has one row (2a), without the name of the file (3b). The undo
+    // of an import is also a row (15a).
     const imp = importOf(app, id);
     out.title = importTitle({...r, fields: f}, imp);
     const undone =
@@ -590,12 +780,13 @@ function describeEntry(
       may(app, 'import', 'update') &&
       !importing(imp)
         ? '. Undo this import'
-        : ''; // not while saving (review A.17)
+        : ''; // not while the import continues (review A.17)
     out.meta = `By ${by}${undone}${undo}`;
     return out;
   }
   if (r.type === 'emi') {
-    // "EMI for Car loan", or received, "EMI from Cousin" (14a)
+    // "EMI for Car loan". For an EMI that the user gets: "EMI from Cousin"
+    // (14a).
     const loan = accounts.get(s('loan') ?? '');
     const paid = f.head !== undefined;
     out.title = paid
@@ -638,7 +829,8 @@ function describeEntry(
             : `Changed by ${by}`;
     if (r.action === 'update' && was.amount !== undefined)
       out.meta += `. Was ${transfer ? '' : '+'}${money(readers.num(was.amount, 'amount'), from)}`;
-    if (transfer && f.head) out.meta += `. For ${headName(s('head'))}`; // a long-term head's money (version 10)
+    // The money of a long-term budget head (version 10).
+    if (transfer && f.head) out.meta += `. For ${headName(s('head'))}`;
     out.meta += dated + restore;
   } else if (r.type === 'spend' || r.type === 'refund') {
     const spend = r.type === 'spend';
@@ -683,7 +875,7 @@ function describeEntry(
     out.title = s('name') ?? '';
     const c = changed.includes('choices')
       ? readers.listOf(f.choices, readers.rec, 'choices').at(-1)
-      : null; // a target's answer (build.md, Targets' choices)
+      : null; // the answer for a target (build.md, Targets' choices)
     const cBy = optStr(c?.by, 'by');
     const to = cBy ? `, to ${monthOf(cBy)}` : '';
     out.meta = c
@@ -706,7 +898,7 @@ function describeEntry(
             ? `Budget head, restored by ${by}`
             : `Budget head, changed by ${by}`;
   } else if (r.type === 'model') {
-    // a draft made live (step 5; 2a, round 2)
+    // A draft that a user made live (step 5, and 2a in round 2).
     out.title = s('reason') ?? '';
     const month = readers.str(f.name, 'name');
     out.meta =
@@ -728,7 +920,7 @@ function describeEntry(
             ? `Group, restored by ${by}`
             : `Group, changed by ${by}`;
   } else if (r.type === 'debt' || r.type === 'settle') {
-    // between members (step 4, part 2); a batch is one row (1a)
+    // Debts between members (step 4, part 2). A batch is one row (1a).
     const w = debtWords(r, who, by);
     out.title = w.title;
     out.meta = w.meta + dated + restore;
@@ -753,7 +945,8 @@ function describeEntry(
         ? `Correction, deleted by ${by}`
         : `Correction, by ${by}`) + dated;
   } else if (r.type === 'held') {
-    // What a long-term head had in an account before ironbank (6b): never changed, only deleted and added again.
+    // The money that a long-term head had in an account before ironbank (6b).
+    // A user does not change it. A user only removes it and adds it again.
     out.title = `${name(s('account'))} holds ${money(n('amount'), heads.get(s('head') ?? ''))} for ${headName(s('head'))}`;
     out.meta = `Where it's held, ${r.action === 'delete' ? 'deleted' : 'added'} by ${by}`;
   } else if (r.type === 'leftover') {
@@ -775,7 +968,8 @@ function describeEntry(
       });
     else out.meta = `Account changed by ${by}`;
   } else if (r.type === 'shared') {
-    // A member's account Home can use: only its owner shares, stops or renames it.
+    // An account of a member that Home can use. Only its owner shares it,
+    // stops the share, or changes its name.
     const home = wsName(app.workspace);
     const By = by === 'you' ? 'You' : by;
     out.title =
@@ -788,7 +982,9 @@ function describeEntry(
           ? `${By} stopped letting ${home} use it`
           : `Renamed by ${by}. Was ${optStr(was.name, 'name') ?? ''}`;
   } else if (r.type === 'moved') {
-    // The owner's copy of a household transfer: written by their own device, so it says who recorded it there.
+    // The copy of a household transfer for the owner. The device of the owner
+    // writes it. Thus, the row tells who recorded the transfer in the
+    // household.
     const a = accounts.get(s('account') ?? '');
     const amount = n('amount');
     const where = s('where') ?? '';
@@ -828,7 +1024,8 @@ function describeEntry(
       const first = readers.listOf(f.expected, readers.rec, 'expected')[0];
       out.meta = `Expected income set to ${money(readers.num(first.amount, 'amount'), {currency, minor: minorUnits(currency)})} a month, by ${by}`;
     }
-    // else: a household being made says nothing here, and stays out
+    // If not, the row is for a new household. It has no words here, and the
+    // Log does not show it.
   } else if (r.type === 'member') {
     out.title = who(r.member ?? null) === 'you' ? 'You' : who(r.member ?? null);
     const role = r.role
@@ -846,7 +1043,14 @@ function describeEntry(
   return out;
 }
 
-// The accounts and budget heads a row is about: what the filters match and search reads, alike (review C.2.12).
+/**
+ * Get the accounts that a row is about.
+ *
+ * The filters and the search use the same accounts (review C.2.12).
+ *
+ * @param r - The row.
+ * @returns The identifiers of the accounts.
+ */
 const accountsOf = (r: Row): string[] => {
   const f = r.fields ?? {};
   const imported = r.type === 'import' ? f.accounts : undefined;
@@ -859,6 +1063,14 @@ const accountsOf = (r: Row): string[] => {
     ...(Array.isArray(imported) ? imported : [])
   );
 };
+/**
+ * Get the budget heads that a row is about.
+ *
+ * The filters and the search use the same heads (review C.2.12).
+ *
+ * @param r - The row.
+ * @returns The identifiers of the heads.
+ */
 const headsOf = (r: Row): string[] => {
   const f = r.fields ?? {};
   return idsIn(
@@ -869,7 +1081,20 @@ const headsOf = (r: Row): string[] => {
   );
 };
 
-// What search looks through: the row's words, its note, account and people's names, its kind, and amounts by digits.
+/**
+ * Get the words that the search looks through for a row.
+ *
+ * These are the words of the row, its note, the names of its accounts and
+ * persons, and its kind. They also include the amounts as digits.
+ *
+ * @param r - The row.
+ * @param w - The words of the row.
+ * @param accounts - The accounts, by identifier.
+ * @param heads - The budget heads, by identifier.
+ * @param names - The names of the members.
+ * @returns The words.
+ * @throws Malformed if `amount_to` or a tag has an incorrect type.
+ */
 function searchWords(
   r: Row,
   w: Words,
@@ -896,7 +1121,16 @@ function searchWords(
   ].filter(Boolean);
 }
 
-// Confirming what waits (5a): as last time, at once; an EMI, or "Change first", opens its sheet filled in.
+/**
+ * Confirm an entry that waits (5a).
+ *
+ * The user can confirm it immediately, with the values of the last time. An
+ * EMI, or "Change first", opens the sheet of the entry with the values in it.
+ *
+ * @param app - The app.
+ * @param d - The entry that waits.
+ * @throws Malformed if an EMI does not have its loan.
+ */
 function confirmWaiting(app: App, d: WaitingDue): void {
   const kind = d.rule.kind;
   if (kind === 'emi') {
@@ -906,6 +1140,7 @@ function confirmWaiting(app: App, d: WaitingDue): void {
     });
     return;
   }
+  /** Open the sheet of the entry, with its values in it. */
   const change = () =>
     void (kind === 'spend'
       ? spendSheet(app, 'spend', undefined, {confirm: d.id, entry: d.entry})
@@ -913,6 +1148,11 @@ function confirmWaiting(app: App, d: WaitingDue): void {
           id: d.id,
           entry: d.entry,
         }));
+  /**
+   * Confirm the entry with the values of the last time.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const ok = () =>
     app.run(async () => {
       await call('confirmDue', app.current, d.id, d.entry);

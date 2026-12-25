@@ -1,5 +1,6 @@
-// Signed in and unlocked: the frame (top bar and tabs on a phone, sidebar on a laptop), the workspace switcher,
-// notices, and the screen for the path.
+// The app after the sign-in and the unlock. This file holds the frame (the top
+// bar and the tabs on a phone, the sidebar on a laptop). It also holds the
+// workspace switcher, the notices, and the screen for the path.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App, Workspace} from '../app.ts';
 import {call, deviceWord, error} from '../util.ts';
@@ -34,7 +35,8 @@ type Screen = {
   render: (app: App) => TemplateResult;
 };
 
-// The main screens, by path, with the number key that opens each. Members is only a household's.
+// The main screens, by path, with the number key that opens each screen.
+// Only a household has the Members screen.
 const MAIN: Array<[path: string, screen: Screen]> = [
   ['/', {title: 'Log', key: '1', render: log}],
   ['/budget', {title: 'Budget', key: '2', render: budget}],
@@ -42,12 +44,18 @@ const MAIN: Array<[path: string, screen: Screen]> = [
   ['/books', {title: 'Books', key: '4', render: books}],
   ['/members', {title: 'Members', key: '5', render: members}],
 ];
+/**
+ * Find the main screens for this workspace.
+ *
+ * @param app - The app.
+ * @returns The main screens. Members is in the list only for a household.
+ */
 const mainFor = (app: App) =>
   MAIN.filter(
     ([path]) => path !== '/members' || app.workspace?.kind === 'household'
   );
 
-// The screens of the signed-in app, by path.
+// The screens of the app after the sign-in, by path.
 const ROUTES: Array<[RegExp, Screen]> = [
   ...MAIN.map(([path, s]): [RegExp, Screen] => [new RegExp(`^${path}$`), s]),
   [/^\/books\/[0-9a-f]{32}$/, {title: 'Books', render: account}],
@@ -102,9 +110,18 @@ const ROUTES: Array<[RegExp, Screen]> = [
   [/^\/changes$/, {title: "Changes that didn't count", render: changes}],
 ];
 
-// Number keys switch screens, I invites someone on Members, N opens Add on Log and Books, and / searches the Log
-// (design.md, Keyboard).
-// Not while typing or in a sheet.
+/**
+ * Do the action of a key on the keyboard (design.md, Keyboard).
+ *
+ * ⌘K or Ctrl+K opens the palette, also in a field, but not over a sheet (6a).
+ * The number keys change the screen. I invites a person on Members. N opens
+ * Add on Log, Books and Budget. P plans the next month on Budget (11b). /
+ * searches the Log. These keys do nothing while the user types or while a
+ * sheet is open.
+ *
+ * @param app - The app.
+ * @param e - The keyboard event.
+ */
 export function onKey(app: App, e: KeyboardEvent): void {
   if (
     (e.metaKey || e.ctrlKey) &&
@@ -116,7 +133,7 @@ export function onKey(app: App, e: KeyboardEvent): void {
     !app.sheet &&
     !asking(app)
   ) {
-    e.preventDefault(); // ⌘K, in fields too; not over a sheet (6a)
+    e.preventDefault(); // ⌘K works in fields too, but not over a sheet (6a).
     openPalette(app);
     return;
   }
@@ -152,7 +169,7 @@ export function onKey(app: App, e: KeyboardEvent): void {
     may(app, 'draft')
   ) {
     const b = shownBudget(app);
-    if (b) planNext(app, b); // Plan next month (11b)
+    if (b) planNext(app, b); // Plan the next month (11b).
   } else if (e.key === '/' && app.path === '/') {
     e.preventDefault();
     document.querySelector<HTMLInputElement>('#log-search')?.focus();
@@ -167,6 +184,12 @@ const TABS: Array<[path: string, label: string, icon: string]> = [
   ['/settings', 'More', 'tab-more'],
 ];
 
+/**
+ * Show the frame of the app, with the screen for the path.
+ *
+ * @param app - The app.
+ * @returns The frame with the screen.
+ */
 export function shell(app: App): TemplateResult {
   const screen = ROUTES.find(([re]) => re.test(app.path))?.[1] ?? notFound;
   document.title = screen.title ? `${screen.title} · ironbank` : 'ironbank';
@@ -175,13 +198,23 @@ export function shell(app: App): TemplateResult {
     : app.checking
       ? 'Checking for changes'
       : 'Synced';
+  /**
+   * Tell if a link goes to the open page.
+   *
+   * A link to Settings, Books, Budget or Analytics also agrees with the pages
+   * under it.
+   *
+   * @param path - The path of the link.
+   * @returns "page" if the link goes to the open page, or `undefined` if not.
+   */
   const isCurrent = (path: string) =>
     app.path === path ||
     (['/settings', '/books', '/budget', '/analytics'].includes(path) &&
       app.path.startsWith(`${path}/`))
       ? 'page'
       : undefined;
-  // A target's question holds an earner in this workspace: only the switcher, Lock and Sign out stay (build.md, Targets' choices).
+  // The question of a target holds an earner in this workspace. Only the
+  // switcher, Lock and Sign out stay (build.md, Targets' choices).
   const asked = app.workspace?.status === 'ok' ? question(app) : null;
   return html`<div class="shell">
     <aside class="side" aria-label="Screens">
@@ -210,10 +243,23 @@ export function shell(app: App): TemplateResult {
 
 const notFound: Screen = {
   title: '',
+  /**
+   * Show the page for a path that the app does not have.
+   *
+   * @returns The page.
+   */
   render: () =>
     html`<h1 class="title">Nothing here</h1><p class="lede">This page doesn't exist. <a class="link" href="/">Go to the log</a></p>`,
 };
 
+/**
+ * Show the button that opens the list of workspaces.
+ *
+ * @param app - The app.
+ * @param laptop - True for the sidebar on a laptop. It also shows the kind of
+ *   the workspace.
+ * @returns The button.
+ */
 function switcher(app: App, laptop: boolean): TemplateResult {
   const w = app.workspace;
   const name = wsName(w);
@@ -224,7 +270,10 @@ function switcher(app: App, laptop: boolean): TemplateResult {
 }
 
 /**
- * A workspace's line in the list: its state when something's off, or whose it is.
+ * Make the line of a workspace in the list.
+ *
+ * If the workspace has a problem, the line tells its state. If not, the line
+ * tells whose workspace it is.
  *
  * @param w - The workspace.
  * @returns The line.
@@ -239,13 +288,31 @@ const meta = (w: Workspace): TemplateResult => {
   return html`<span class="meta">${w.kind === 'personal' ? 'Just you' : 'A household'}</span>`;
 };
 
-// Every workspace, in whatever state it's in, and requests to join.
+/**
+ * Show the sheet with all the workspaces, in all states, and the requests to
+ * join.
+ *
+ * @param app - The app.
+ * @returns The sheet.
+ */
 export function workspacesSheet(app: App): TemplateResult {
+  /**
+   * Select a workspace, and go to it.
+   *
+   * A workspace that is not "ok" opens its status page.
+   *
+   * @param w - The workspace.
+   */
   const pick = (w: Workspace) => {
     app.choose(w.id);
     app.closeSheet();
     app.go(w.status === 'ok' ? '/' : '/workspace');
   };
+  /**
+   * Open the waiting screen of a request to join.
+   *
+   * @param j - The request.
+   */
   const open = (j: App['joining'][number]) => {
     app.closeSheet();
     app.go(`/waiting/${j.workspaceId}`);
@@ -264,6 +331,12 @@ export function workspacesSheet(app: App): TemplateResult {
     <div class="actions"><button class="pill quiet wide" @click=${() => newHousehold(app)}><ib-icon name="plus"></ib-icon>New household</button></div>`;
 }
 
+/**
+ * Remove a request to join, and then get the data of the app again.
+ *
+ * @param app - The app.
+ * @param workspaceId - The ID of the workspace of the request.
+ */
 export async function dismissJoin(
   app: App,
   workspaceId: string
@@ -272,8 +345,18 @@ export async function dismissJoin(
   await app.refresh();
 }
 
+/**
+ * Open the sheet that makes a new household.
+ *
+ * @param app - The app.
+ */
 function newHousehold(app: App): void {
   app.openSheet(() => {
+    /**
+     * Check the name, make the household, and then go to it.
+     *
+     * @param e - The submit event.
+     */
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
       const name = readers
@@ -292,7 +375,9 @@ function newHousehold(app: App): void {
         await app.refresh();
         app.choose(id);
         app.go('/');
-        mainCurrencySheet(app); // asked when it's made, pre-filled from the personal workspace's
+        // The sheet asks for the main currency of the new household. The main
+        // currency of the personal workspace fills it in first.
+        mainCurrencySheet(app);
       });
     };
     return html`<h2 class="title small">New household</h2>
@@ -305,7 +390,15 @@ function newHousehold(app: App): void {
   });
 }
 
-// A new version, checked against the published releases before Reload (README, "Checking the app's updates").
+/**
+ * Show the notice for a new version.
+ *
+ * The app checks the version against the published releases before Reload
+ * (README, "Checking the app's updates").
+ *
+ * @param app - The app.
+ * @returns The notice.
+ */
 function updateNotice(app: App): TemplateResult {
   const c = app.updateCheck;
   const reload = html`<button class="link" @click=${() => app.updateReady!.postMessage('update', [])}>Reload</button>`;
@@ -327,7 +420,14 @@ function updateNotice(app: App): TemplateResult {
   return html`<div class="notice info"><i></i><p>${line}</p>${reload}</div>`;
 }
 
-// Small notices at the top of a screen: one or two at a time, newest first.
+/**
+ * Show the small notices at the top of a screen.
+ *
+ * The screen shows one or two notices at a time, the newest first.
+ *
+ * @param app - The app.
+ * @returns The notices, or `nothing` if there are no notices.
+ */
 function notices(app: App): TemplateResult | typeof nothing {
   const out: TemplateResult[] = [];
   const w = app.workspace;

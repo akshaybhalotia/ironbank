@@ -1,5 +1,9 @@
-// Budget (build.md, Step 3): budget heads in groups, each head's page, and the forms for heads, groups, the day the
-// month starts, Home's ratio, spends, refunds and moves. Spends and refunds work offline; the rest needs a connection.
+// The Budget screens (build.md, Step 3).
+// This file holds the budget heads in groups, and the page of each head.
+// It also holds the forms for heads, groups, the day when the month starts,
+// the ratio of Home, spends, refunds and moves.
+// Spends and refunds work offline. The other forms work only with a
+// connection.
 import {html, nothing, type TemplateResult} from 'lit';
 import {styleMap} from 'lit/directives/style-map.js';
 import type {App} from '../app.ts';
@@ -75,11 +79,11 @@ import {moreSheet} from './monthday.ts';
 import {tagField, tagsToSave, usedTags} from '../tags.ts';
 import * as readers from '../../check.ts';
 
-/** A currency and its minor units: what an amount is shown in. */
+/** A currency and its minor units: the unit that shows an amount. */
 type Unit = {currency: string; minor: number};
-/** What the engine's budget call answers. */
+/** The data that the `budget` call of the engine gives. */
 type BudgetData = Result<'budget'>;
-/** A budget head, with the sticker Budget shows by its name. */
+/** A budget head, with the sticker that Budget shows next to its name. */
 export type Head = BudgetData['heads'][number] & {
   sticker?: Sticker | null;
 };
@@ -90,12 +94,12 @@ export type Budget = Omit<BudgetData, 'heads' | 'groups'> & {
   heads: Head[];
   groups: Group[];
 };
-/** An entry on a budget head's page. */
+/** An entry on the page of a budget head. */
 type HeadEntry = Result<'headEntries'>[number];
-/** The stickers this workspace has earned. */
+/** The stickers that this workspace earned. */
 type Stickers = Awaited<ReturnType<typeof loadStickers>>;
 
-/** What the Budget screens keep while their path is open. */
+/** The data that the Budget screens keep while their path is open. */
 type State = {
   loaded?: number;
   budget?: Budget;
@@ -111,19 +115,67 @@ const state = screenState<State>(() => ({}));
 const optStr = readers.opt(readers.str);
 const optNum = readers.opt(readers.num);
 
+/**
+ * Write an amount in its currency.
+ *
+ * @param units - The amount, in minor units.
+ * @param h - The unit.
+ * @returns The amount as text.
+ */
 const money = (units: number, h: Unit) =>
   formatAmount(units, h.currency, h.minor);
+/**
+ * Write an amount, with a minus sign if it is less than zero.
+ *
+ * @param units - The amount, in minor units.
+ * @param h - The unit.
+ * @returns The amount as text.
+ */
 const signed = (units: number, h: Unit) =>
   `${units < 0 ? '−' : ''}${money(Math.abs(units), h)}`;
 const NOT_GIVEN = 'Not yet given to a budget head';
+/**
+ * Write a number as an ordinal, for example "1st" or "22nd".
+ *
+ * @param n - The number.
+ * @returns The ordinal.
+ */
 export const ordinal = (n: number) =>
   `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
+/**
+ * Give the CSS class for the color of a group.
+ *
+ * The class sets `--g` and `--g-bg` (tokens.css).
+ *
+ * @param g - The group, or undefined.
+ * @returns The class, or `g-neutral` if the group has no color.
+ */
 const gc = (g?: Readonly<Record<string, unknown>>) =>
-  `g-${optStr(g?.colour, 'colour') ?? 'neutral'}`; // sets --g and --g-bg (tokens.css)
+  `g-${optStr(g?.colour, 'colour') ?? 'neutral'}`;
+/**
+ * Find if the open workspace is a household.
+ *
+ * @param app - The app.
+ * @returns `true` for a household.
+ */
 const household = (app: App) => app.workspace?.kind === 'household';
+/**
+ * Give the word for the owner of the money.
+ *
+ * @param app - The app.
+ * @returns The name of the household with "'s", or "your".
+ */
 const whose = (app: App) =>
   household(app) ? `${wsName(app.workspace)}'s` : 'your';
 
+/**
+ * Get the budget, the stickers, and the number of spends with no head.
+ *
+ * Keep them in the state of the screen. If an error occurs, the screen
+ * shows the error.
+ *
+ * @param app - The app.
+ */
 async function load(app: App): Promise<void> {
   try {
     const [data, headless] = await Promise.all([
@@ -145,13 +197,19 @@ async function load(app: App): Promise<void> {
   app.requestUpdate();
 }
 
+/**
+ * Give the budget, and start to load it one time for each generation.
+ *
+ * @param app - The app.
+ * @returns The budget, or undefined before it loads.
+ */
 function budgetOf(app: App): Budget | undefined {
   loadOnce(state(app), app, () => void load(app));
   return state(app).budget;
 }
 
 /**
- * The budget the Budget screen has loaded, without loading it.
+ * Give the budget that the Budget screen loaded, but do not load it.
  *
  * @param app - The app.
  * @returns The budget, or undefined before it loads.
@@ -160,16 +218,35 @@ export function shownBudget(app: App): Budget | undefined {
   return state(app).budget;
 }
 
+/**
+ * Show the FAB that adds an entry, if the user can add entries.
+ *
+ * @param app - The app.
+ * @returns The button, or `nothing` if the user cannot add entries.
+ */
 const fabFor = (app: App) =>
   mayAdd(app)
     ? html`<button class="pill fab" @click=${() => addList(app, () => startAdding(app))}><ib-icon name="plus"></ib-icon>${addLabel(app)}</button>`
     : nothing;
-// The same, beside the title on a laptop, as on Books and the Log.
+/**
+ * Show the same button next to the title on a laptop.
+ *
+ * Books and the Log do the same.
+ *
+ * @param app - The app.
+ * @returns The button, or `nothing` if the user cannot add entries.
+ */
 const addFor = (app: App) =>
   mayAdd(app)
     ? html`<button class="pill add" @click=${() => addList(app, () => startAdding(app))}><ib-icon name="plus"></ib-icon>${addLabel(app)} <kbd>N</kbd></button>`
     : nothing;
 
+/**
+ * Show the Budget screen: the budget heads in their groups.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function budget(app: App): TemplateResult {
   const b = budgetOf(app);
   if (!b) return html`${error(app.error)}`;
@@ -186,8 +263,10 @@ export function budget(app: App): TemplateResult {
           : html`<p>Budget heads are what ${home} is for. An earner adds them.</p>`
       }${error(app.error)}</div>`;
   }
-  const m = b.heads.length ? b.month : null; // "Budget" until the first head
-  // What's left this month, per currency, over monthly heads only; other heads show what's saved.
+  // The title is "Budget" until there is a first head.
+  const m = b.heads.length ? b.month : null;
+  // The money that is left this month, for each currency, from the monthly
+  // heads only. The other heads show the money that they saved.
   const line = new Map<string, {left: number; of: number; h: Head}>();
   for (const h of b.heads) {
     if (h.kind !== 'monthly' || h.stopped) continue;
@@ -201,9 +280,11 @@ export function budget(app: App): TemplateResult {
   const sums = [...line.values()];
   const v = state(app);
   const income = b.income;
-  // A month's leftover is asked each time Budget opens, until it's answered; Later closes it until then (build.md, Income).
+  // Budget asks about the leftover of a month each time that it opens, until a
+  // member answers. "Later" closes the question until the next time that
+  // Budget opens (build.md, Income).
   if (m && earner && income?.waiting.length && !v.leftoverAsked && !app.sheet) {
-    // Home's too (13c)
+    // This includes the leftover of Home (13c).
     v.leftoverAsked = true;
     queueMicrotask(() => void leftoverSheet(app, income));
   }
@@ -253,8 +334,19 @@ export function budget(app: App): TemplateResult {
     ${error(app.error)}${fabFor(app)}`;
 }
 
-// "Long-term money to move" (build.md, Long-term money; 5a, 5b): each long-term head's money this month, into the account
-// that holds it. Not now hides it until Budget is next opened (33a); it stays until the month ends.
+/**
+ * Show the list "Long-term money to move" (build.md, Long-term money).
+ *
+ * For each long-term head, the list shows the money of this month to move
+ * into the account that holds it (5a, 5b).
+ * "Not now" hides the list until the next time that Budget opens (33a).
+ * The list stays until the month ends.
+ *
+ * @param app - The app.
+ * @param b - The budget.
+ * @returns The list, or `nothing` if there is no money to move, or if the
+ *   user selected "Not now".
+ */
 function toMoveList(app: App, b: Budget): TemplateResult | typeof nothing {
   if (!b.toMove.length || state(app).notNow) return nothing;
   return html`<p class="sub-h">Long-term money to move</p><div class="group">${b.toMove.map(
@@ -268,9 +360,15 @@ function toMoveList(app: App, b: Budget): TemplateResult | typeof nothing {
     }}>Not now</button></p>`;
 }
 
-/** Where a long-term head's money is: its holding, or its row in the money to move. */
+/**
+ * Where the money of a long-term head is: its holding, or its row in the money
+ * to move.
+ */
 type Holding = NonNullable<Head['holding']>;
-/** What Record transfer fills in from: a long-term head with its holding, or its row in the money to move. */
+/**
+ * The data that "Record transfer" fills in from: a long-term head with its
+ * holding, or its row in the money to move.
+ */
 type ForTransfer =
   | {
       id: string;
@@ -281,7 +379,16 @@ type ForTransfer =
     }
   | BudgetData['toMove'][number];
 
-// Transfer, filled in for a long-term head: x is the head with its holding, as budget() gives it (19a).
+/**
+ * Open the transfer form, filled in for a long-term head (19a).
+ *
+ * @param app - The app.
+ * @param x - The head with its holding, as `budget()` gives it, or its row in
+ *   the money to move.
+ * @param amount - The amount to move.
+ * @param from - The account to move from, or null.
+ * @param to - The account to move into, or null.
+ */
 function recordTransfer(
   app: App,
   x: ForTransfer,
@@ -302,7 +409,16 @@ function recordTransfer(
   });
 }
 
-// Where a long-term head's money is (4a, 13b, 16b): each account and what it holds, then whether it matches what's saved.
+/**
+ * Show where the money of a long-term head is (4a, 13b, 16b).
+ *
+ * The list shows each account and the money that it holds. Then it tells if
+ * this agrees with the money that the head saved.
+ *
+ * @param app - The app.
+ * @param h - The budget head.
+ * @returns The list, or `nothing` if there is no data to show.
+ */
 function heldIn(app: App, h: Head): TemplateResult | typeof nothing {
   const x = h.holding;
   if (!x || (!x.rows.length && !h.balance && !x.starts.length)) return nothing;
@@ -343,11 +459,26 @@ function heldIn(app: App, h: Head): TemplateResult | typeof nothing {
     }`;
 }
 
-// Money a long-term head already had in an account (6b): never changed, only deleted and added again (12a).
+/**
+ * Show the sheet that adds the money that a head had in an account (6b).
+ *
+ * This is money that the long-term head had before ironbank.
+ * A user cannot change this money. The user can only delete it and add it
+ * again (12a).
+ *
+ * @param app - The app.
+ * @param h - The long-term budget head.
+ * @param holding - The holding of the head.
+ */
 function heldSheet(app: App, h: Head, holding: Holding): void {
   const taken = new Set(holding.starts.map(x => x.account));
   const open = holding.accounts.filter(a => !taken.has(a.id));
   const v = {account: open[0]?.id ?? '', amount: ''};
+  /**
+   * Add the money from the form to the holding.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -389,6 +520,13 @@ function heldSheet(app: App, h: Head, holding: Holding): void {
   );
 }
 
+/**
+ * Show the sheet that deletes the money that an account had for a head.
+ *
+ * @param app - The app.
+ * @param h - The budget head.
+ * @param st - The money that the account had for the head before ironbank.
+ */
 function deleteHeldSheet(
   app: App,
   h: Head,
@@ -407,15 +545,36 @@ function deleteHeldSheet(
   );
 }
 
-// Your Home heads' group, "Households": made for you, with nothing to edit.
+/**
+ * Find if a group is the group of your Home heads, "Households".
+ *
+ * ironbank makes this group for you, and you cannot edit it.
+ *
+ * @param g - The group.
+ * @returns `true` if the group has heads, and all of them are Home heads.
+ */
 const isHomeGroup = (g: {heads: Array<{kind: string}>}) =>
   g.heads.length > 0 && g.heads.every(h => h.kind === HOME_KIND);
 
-// Your Home head's months follow your books' month's day, asked first (17a), with the main currency before it if there's none.
+/**
+ * Show the panel that asks for the month's day first.
+ *
+ * The months of your Home head follow the month's day of your books. Thus,
+ * the panel asks for this day first (17a). If there is no main currency, it
+ * asks for the main currency before the day.
+ *
+ * @param app - The app.
+ * @returns The panel.
+ */
 const dayFirst = (
   app: App
 ) => html`<div class="panel sum"><p>Your share of each household goes into a budget head here, month by month. First, when does your month start?</p>
   <p class="row-l"><button class="pill" @click=${() => {
+    /**
+     * Show the sheet that sets the month's day, then load the budget again.
+     *
+     * @returns `undefined`.
+     */
     const day = () =>
       monthDaySheet(app, () => {
         app.closeSheet();
@@ -426,8 +585,17 @@ const dayFirst = (
       : mainCurrencySheet(app, () => day());
   }}>Set the day</button></p></div>`;
 
-// Your Home head's figure (build.md, Your Home head): what's still to hand over, what you're ahead by, or all handed over.
-// Ahead reads in plain ink, never red. Once you've left, what's left stays until you move or spend it.
+/**
+ * Give the figure of your Home head (build.md, Your Home head).
+ *
+ * The figure shows the money "to hand over", the money that is "more than
+ * your share", or "All handed over".
+ * An amount that is ahead shows in plain ink, never in red.
+ * After you leave, the money that is left stays until you move or spend it.
+ *
+ * @param h - The Home head.
+ * @returns The amount, and the word after it.
+ */
 function homeFigure(h: Head): {amt: string; word: string} {
   if (h.left) return {amt: money(h.balance, h), word: 'left'};
   if (h.balance > 0) return {amt: money(h.balance, h), word: 'to hand over'};
@@ -435,15 +603,34 @@ function homeFigure(h: Head): {amt: string; word: string} {
     return {amt: money(-h.balance, h), word: 'more than your share'};
   return {amt: '', word: 'All handed over'};
 }
+/**
+ * Give, in words, the part of a Home head that is yours.
+ *
+ * @param h - The Home head.
+ * @returns The words: when you left, "Your share", or your percent.
+ */
 const yourPart = (h: Head) =>
   h.left
     ? leftWords(h.name, h.left)
     : h.part === null
       ? 'Your share'
       : `Your ${pct(h.part ?? NaN)}`;
+/**
+ * Tell when you left a household, or when a member removed you.
+ *
+ * @param name - The name of the household.
+ * @param left - The time when you left, and if a member removed you.
+ * @returns The words.
+ */
 const leftWords = (name: string, left: {at: string; removed: boolean}) =>
   `You ${left.removed ? 'were removed from' : 'left'} ${name} on ${isoDay(left.at.slice(0, 10))}`;
 
+/**
+ * Show the row of a Home head on the Budget screen.
+ *
+ * @param h - The Home head.
+ * @returns The row.
+ */
 const homeRow = (h: Head) => {
   const x = homeFigure(h);
   return html`<a class="bhead" href="/budget/${h.id}"><span class="what">${h.name}</span>
@@ -451,7 +638,15 @@ const homeRow = (h: Head) => {
     <span class="kind">${yourPart(h)}</span></a>`;
 };
 
-// A head's figure: left, saved or over, what it's of, and its bar (build.md, Months).
+/**
+ * Calculate the figure of a budget head (build.md, Months).
+ *
+ * The figure has the amount, the word "left", "saved" or "over", the amount
+ * that it is of, and its bar.
+ *
+ * @param h - The budget head.
+ * @returns The figure. The bar is a percent.
+ */
 function figure(h: Head): {amt: number; word: string; of: number; bar: number} {
   const over = h.balance < 0;
   if (h.kind === 'monthly') {
@@ -480,17 +675,28 @@ function figure(h: Head): {amt: number; word: string; of: number; bar: number} {
 }
 
 /**
- * What a head's figure is of: a target's amount, or what it gets each time.
+ * Give the amount that the figure of a budget head is of.
  *
- * @param h - The head.
- * @returns The amount, in the head's currency.
+ * This is the amount of a target, or the amount that the head gets each time.
+ *
+ * @param h - The budget head.
+ * @returns The amount, in the currency of the head.
  */
 const headOf = (h: Head): number =>
   h.kind === 'target'
     ? (h.month?.target ?? readers.num(h.target, 'target'))
     : readers.num(h.amount, 'amount');
 
-// A laptop shows "left of ₹8,000.00" over the head's line; a phone "left" over "of ₹8,000.00".
+/**
+ * Show the row of a budget head on the Budget screen.
+ *
+ * A laptop shows "left of ₹8,000.00" above the line of the head. A phone
+ * shows "left" above "of ₹8,000.00".
+ *
+ * @param h - The budget head.
+ * @param next - The next month, as `YYYY-MM`.
+ * @returns The row.
+ */
 const headRow = (h: Head, next: string) => {
   if (h.kind === HOME_KIND) return homeRow(h);
   const x = figure(h);
@@ -518,6 +724,12 @@ const headRow = (h: Head, next: string) => {
 
 // --- a budget head's page ------------------------------------------------------------------------------------------
 
+/**
+ * Show the page of a budget head.
+ *
+ * @param app - The app.
+ * @returns The page.
+ */
 export function headPage(app: App): TemplateResult {
   const b = budgetOf(app);
   if (!b) return html`${error(app.error)}`;
@@ -541,7 +753,8 @@ export function headPage(app: App): TemplateResult {
   }
   const months = h.months;
   const day = b.monthDay ?? 1;
-  // Each entry under its own month; one dated before the head's first month counts in that month (build.md, Months).
+  // Put each entry in its month. An entry with a date before the first
+  // month of the head counts in that first month (build.md, Months).
   const byMonth = new Map<string, HeadEntry[]>();
   for (const e of v.entries ?? []) {
     const m = flowMonth(readers.str(e.date, 'date'), months[0].start, day); // as months.ts counts it (review C.3.5)
@@ -552,6 +765,12 @@ export function headPage(app: App): TemplateResult {
   const earner = may(app, 'head');
   const x = figure(h);
   const of = headOf(h);
+  /**
+   * Tell how near a target is, as a percent, for example "40% there".
+   *
+   * @param n - The money that the head has.
+   * @returns The words.
+   */
   const there = (n: number) =>
     `${Math.max(0, Math.floor((100 * n) / of))}% there`;
   const ahead = html`${h.stop && !h.stop.open ? html`<div class="notice ${h.stopped ? 'quiet' : 'info'}"><i></i><p>${stoppedWords(h, h.stop)}.</p></div>` : nothing}
@@ -576,6 +795,17 @@ export function headPage(app: App): TemplateResult {
           ? html`<p class="help">${money(h.month.put, h)} of ${money(of, h)} put in, ${there(h.month.put)}.</p>`
           : html`<p class="help">Of ${money(of, h)}, ${there(h.balance)}.</p>`
     }${ahead}`;
+  /**
+   * Show one month on the page of the head.
+   *
+   * The month shows the money carried over, the money given, the sums, and
+   * the entries of each day.
+   *
+   * @param m - The month.
+   * @param i - The index of the month. The first month has no money carried
+   *   over.
+   * @returns The month.
+   */
   const lines = (
     m: Month,
     i: number
@@ -584,12 +814,24 @@ export function headPage(app: App): TemplateResult {
       <div class="kv"><span>Given for ${monthWord(m.name)}</span><span class="amt">${money(m.given, h)}</span></div>
       ${sums(m)}</div>
     ${days(byMonth.get(m.start) ?? [])}`;
+  /**
+   * Show the moves, the spends and the refunds of a month.
+   *
+   * @param m - The month, or the totals of a year.
+   * @returns The rows.
+   */
   const sums = (
     m: Pick<Month, 'movedIn' | 'movedOut' | 'spent' | 'refunded'>
   ) => html`${m.movedIn ? html`<div class="kv"><span>Moved in</span><span class="amt">${money(m.movedIn, h)}</span></div>` : nothing}
     ${m.movedOut ? html`<div class="kv"><span>Moved out</span><span class="amt">${money(m.movedOut, h)}</span></div>` : nothing}
     <div class="kv"><span>Spent</span><span class="amt">${money(m.spent, h)}</span></div>
     ${m.refunded ? html`<div class="kv"><span>Refunded</span><span class="amt in">+${money(m.refunded, h)}</span></div>` : nothing}`;
+  /**
+   * Show entries below their days.
+   *
+   * @param list - The entries.
+   * @returns The entries, under a heading for each day.
+   */
   const days = (list: HeadEntry[]) => {
     const d = new Map<string, HeadEntry[]>();
     for (const e of list) {
@@ -601,10 +843,17 @@ export function headPage(app: App): TemplateResult {
         html`<p class="day">${isoDay(date)}</p><div class="list">${es.map(e => headEntryRow(app, h, e))}</div>`
     );
   };
-  // A yearly head's year: twelve months from its first month, as far as it's gone.
+  // The year of a yearly head: 12 months from its first month, until this
+  // month.
   const now = months.findIndex(m => m.start === h.month.start);
   const year =
     h.kind === 'yearly' ? months.slice(now - (now % 12), now + 1) : [];
+  /**
+   * Add one value of all the months of the year.
+   *
+   * @param k - The value.
+   * @returns The total.
+   */
   const total = (k: 'given' | 'movedIn' | 'movedOut' | 'spent' | 'refunded') =>
     year.reduce((n, m) => n + m[k], 0);
   const yearView = year.length
@@ -639,9 +888,23 @@ export function headPage(app: App): TemplateResult {
     ${heldIn(app, h)}${yearView}${list}${error(app.error)}`;
 }
 
-// Where a head that stops goes (step 5, part 2): "Merged into Groceries in January: ₹1,250.00".
+/**
+ * Tell where a budget head that stops goes (step 5, part 2).
+ *
+ * Example: "Merged into Groceries in January: ₹1,250.00".
+ *
+ * @param h - The budget head.
+ * @param s - How the head stops.
+ * @returns The words.
+ */
 function stoppedWords(h: Head, s: NonNullable<Head['stop']>): string {
   const when = monthWord(s.name);
+  /**
+   * Give the amount that went into a head, if the stop started.
+   *
+   * @param x - The head that gets the money.
+   * @returns ": " and the amount, or "" if the stop did not start.
+   */
   const n = (x: {n: number}) => (s.started ? `: ${money(x.n, h)}` : '');
   if (s.how === 'close')
     return h.stopped ? `Closed from ${when}` : `Closes from ${when}`;
@@ -649,9 +912,22 @@ function stoppedWords(h: Head, s: NonNullable<Head['stop']>): string {
   return `${h.stopped ? (s.how === 'merge' ? 'Merged' : 'Split') : s.how === 'merge' ? 'Merges' : 'Splits'} into ${to} from ${when}`;
 }
 
-// A used head's name changes at once, by any earner (17a; 4a in the checklist).
+/**
+ * Show the sheet that changes the name of a budget head.
+ *
+ * Any earner can change the name of a used head. The change occurs
+ * immediately (17a, and 4a in the checklist).
+ *
+ * @param app - The app.
+ * @param h - The budget head.
+ */
 function renameSheet(app: App, h: Head): void {
   const v = {name: h.name};
+  /**
+   * Send the new name from the form to the engine.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -671,8 +947,18 @@ function renameSheet(app: App, h: Head): void {
   );
 }
 
-// Your Home head's page: your share of each of the household's heads this month, and what you've handed over. It stays
-// after you leave, with its history, and can't be deleted (6d).
+/**
+ * Show the page of your Home head.
+ *
+ * The page shows your share of each budget head of the household this month,
+ * and the money that you handed over. The page stays after you leave, with
+ * its history. A user cannot delete it (6d).
+ *
+ * @param app - The app.
+ * @param h - The Home head.
+ * @param entries - The entries of the head.
+ * @returns The page.
+ */
 function homePage(app: App, h: Head, entries: HeadEntry[]): TemplateResult {
   const x = homeFigure(h);
   const now = h.months.find(m => m.start === h.month.start) ?? h.month;
@@ -701,10 +987,20 @@ function homePage(app: App, h: Head, entries: HeadEntry[]): TemplateResult {
     ${error(app.error)}`;
 }
 
+/**
+ * Show one entry on the page of a budget head.
+ *
+ * @param app - The app.
+ * @param h - The unit of the head.
+ * @param e - The entry.
+ * @returns The row. It is a button that opens the entry, if the user can
+ *   open it.
+ */
 export function headEntryRow(app: App, h: Unit, e: HeadEntry): TemplateResult {
   const into = e.moved > 0;
   const note = optStr(e.note, 'note');
-  const was = e.wasHead ? ` (was ${e.wasHead})` : ''; // a head that stopped into this one (3a, PR 2)
+  // The name of a head that stopped into this head (3a, PR 2).
+  const was = e.wasHead ? ` (was ${e.wasHead})` : '';
   const [icon, title, meta] =
     e.type === 'spend'
       ? [
@@ -731,6 +1027,11 @@ export function headEntryRow(app: App, h: Unit, e: HeadEntry): TemplateResult {
                 : `To ${e.toName ?? NOT_GIVEN}`,
               note || (into ? 'Moved in' : 'Moved out'),
             ];
+  /**
+   * Open the sheet of the entry.
+   *
+   * @returns `undefined`.
+   */
   const open = () =>
     e.type === 'move'
       ? void moveSheet(app, e)
@@ -745,9 +1046,21 @@ export function headEntryRow(app: App, h: Unit, e: HeadEntry): TemplateResult {
     : html`<div class="entry">${inner}</div>`;
 }
 
-// --- adding a budget head: the month's day first, then Home's ratio, each once (build.md, Months and Home's ratio) ---
+// --- add a budget head -------------------------------------------------------
+// Ask for the month's day first, then for the ratio of Home. Ask for each one
+// time only (build.md, Months and Home's ratio).
 
-// main: the main currency, asked first when there's none yet, since a head in another one also says what it is in it.
+/**
+ * Start to add a budget head.
+ *
+ * First, ask for the main currency, the month's day, and the ratio of a
+ * household, if they are not set.
+ *
+ * @param app - The app.
+ * @param main - The main currency. If there is no main currency, ask for it
+ *   first. The cause: a head in a different currency also tells its value in
+ *   the main currency.
+ */
 export async function startHead(
   app: App,
   main = readers.opt(readers.str)(app.workspace?.currency)
@@ -768,16 +1081,26 @@ export async function startHead(
   return void headSheet(app, undefined, main);
 }
 
-// Another earner may have set it a moment ago: that's done, then.
+/**
+ * Ignore the error `already_set`, and throw all other errors again.
+ *
+ * It is possible that a different earner set the value a short time before.
+ * Then the work is done.
+ *
+ * @param e - The error.
+ * @throws The error, if its code is not `already_set`.
+ */
 const unlessSet = (e: unknown) => {
   if (!readers.isRec(e) || e.code !== 'already_set') throw e;
 };
 
 /**
- * The months without a day of the month: a month that starts on it starts on their last day.
+ * Give the months that do not have a given day of the month.
+ *
+ * In these months, a month that starts on that day starts on their last day.
  *
  * @param d - The day of the month.
- * @returns Those months, in words.
+ * @returns These months, in words.
  */
 const without = (d: number) =>
   d === 31
@@ -786,11 +1109,22 @@ const without = (d: number) =>
       ? '28 or 29 February'
       : '28 February';
 
+/**
+ * Show the sheet that sets the month's day.
+ *
+ * @param app - The app.
+ * @param then - The function to run after the day is set.
+ */
 function monthDaySheet(app: App, then: () => void): void {
   const v = {day: 1, other: false};
   const title = household(app)
     ? `When does ${wsName(app.workspace)}'s month start?`
     : 'When does your month start?';
+  /**
+   * Show the step that confirms the day.
+   *
+   * @returns `undefined`.
+   */
   const confirm = () =>
     app.openSheet(
       () => html`<h2 class="title small">Start ${whose(app)} month on the ${ordinal(v.day)}?</h2>
@@ -803,6 +1137,11 @@ function monthDaySheet(app: App, then: () => void): void {
           then();
         })}>Start on the ${ordinal(v.day)}</button></div>`
     );
+  /**
+   * Show the form that selects the day.
+   *
+   * @returns The form.
+   */
   const form = (): TemplateResult => html`<h2 class="title small">${title}</h2>
     <p class="help">Usually the day the salary lands. Each budget head gets its money on that day every month.</p>
     <div class="chips" role="radiogroup" aria-label="Day">${[1, 5, 10, 25].map(
@@ -833,10 +1172,16 @@ function monthDaySheet(app: App, then: () => void): void {
   app.openSheet(form);
 }
 
-// Members' parts as percentages, typed; null when they don't add up to 100%.
-/** A member's part of a ratio, in hundredths of a percent. */
+/** The part of a ratio for one member, in hundredths of a percent. */
 type Share = {member: string; part: number};
 
+/**
+ * Read the parts of the members, as the user typed them in percent.
+ *
+ * @param pcts - The percent for each member, as text.
+ * @returns The parts, or null if a part is not more than zero, or if the
+ *   parts do not add up to 100%.
+ */
 const parts = (pcts: Record<string, string>): Share[] | null => {
   const out = Object.entries(pcts).map(([member, p]) => ({
     member,
@@ -847,22 +1192,42 @@ const parts = (pcts: Record<string, string>): Share[] | null => {
     ? out
     : null;
 };
+/**
+ * Write a part in hundredths of a percent as a percent.
+ *
+ * @param part - The part, in hundredths of a percent.
+ * @returns The percent as text, for example "12.5%".
+ */
 const pct = (part: number) =>
   `${(part / 100).toLocaleString('en-GB', {maximumFractionDigits: 2})}%`;
 
 /** A current member of the household. */
 type Member = Result<'members'>[number];
 
-const membersOf = (app: App): Promise<Member[]> => call('members', app.current); // members() lists current members only
+/**
+ * Get the members of the open workspace.
+ *
+ * `members()` gives only the current members.
+ *
+ * @param app - The app.
+ * @returns The members.
+ */
+const membersOf = (app: App): Promise<Member[]> => call('members', app.current);
 
 /**
- * A member as the ratio's form names them.
+ * Give the name of a member, as the form for the ratio shows it.
  *
  * @param m - The member.
- * @returns "You", their name, or "A member".
+ * @returns "You", the name of the member, or "A member".
  */
 const memberLabel = (m: Member) => (m.me ? 'You' : (m.name ?? 'A member'));
 
+/**
+ * Show the sheet that sets the ratio of Home.
+ *
+ * @param app - The app.
+ * @param then - The function to run after the ratio is set.
+ */
 async function ratioSheet(app: App, then: () => void): Promise<void> {
   const members = await membersOf(app).catch((): Member[] => []);
   const even = Math.floor(SHARES / Math.max(1, members.length));
@@ -876,6 +1241,11 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
   };
   const label = memberLabel;
   const home = wsName(app.workspace);
+  /**
+   * Show the form for the ratio.
+   *
+   * @returns The form.
+   */
   const form =
     (): TemplateResult => html`<h2 class="title small">How ${home} shares its budget heads</h2>
     <div class="group">${members.map(
@@ -894,6 +1264,11 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
       }
       app.openSheet(confirm);
     }}>Save the ratio</button></div>`;
+  /**
+   * Show the step that confirms the ratio.
+   *
+   * @returns The step.
+   */
   const confirm = (): TemplateResult => {
     const shares = parts(v.pcts)!;
     const said = shares
@@ -916,8 +1291,19 @@ async function ratioSheet(app: App, then: () => void): Promise<void> {
   app.openSheet(form);
 }
 
-// --- income (build.md, Income): your own books only; Home's check comes with its members' shares ---------------------------
+// --- income (build.md, Income) -----------------------------------------------
+// This is for your own books only. The check of Home comes with the shares of
+// its members.
 
+/**
+ * Show the income check for your own books.
+ *
+ * @param app - The app.
+ * @param b - The budget.
+ * @param earner - `true` if the user is an earner.
+ * @returns The check. If there is no income data, a panel that sets the
+ *   expected income for an earner, or `nothing` for others.
+ */
 function incomeCheck(
   app: App,
   b: Budget,
@@ -940,8 +1326,20 @@ function incomeCheck(
     <p class="help">${m.days.length ? `Came in so far: ${money(m.cameIn, c)}, on ${daysWord(m.days)}.` : 'Nothing has come in yet this month.'}</p></div>`;
 }
 
-// Home's checks (7c, 12, 13): its own income check, with members' shares as expected and what they handed over as came
-// in; then each member's share this month and what they've handed over, with what's carried from earlier months.
+/**
+ * Show the checks of Home (7c, 12, 13).
+ *
+ * First, the income check of Home. In this check, the shares of the members
+ * are the expected income. The money that they handed over is the income that
+ * came in.
+ * Then, the share of each member this month, and the money that the member
+ * handed over. This includes the money that carries from earlier months.
+ *
+ * @param app - The app.
+ * @param b - The budget.
+ * @param homeMonth - The month of Home, with the lines of its members.
+ * @returns The checks.
+ */
 function homeCheck(
   app: App,
   b: Budget,
@@ -954,12 +1352,32 @@ function homeCheck(
     minor: minorUnits(i?.currency ?? app.workspace?.currency ?? 'INR'),
   };
   const members = homeMonth.members;
-  /** A member's line in Home's check. */
+  /** The line of a member in the check of Home. */
   type Line = (typeof members)[number];
   const total = members.reduce((n, x) => n + x.share, 0);
+  /**
+   * Give the name of a member, or "You" for this user.
+   *
+   * @param x - The line of the member.
+   * @returns "You", the name of the member, or "A member".
+   */
   const who = (x: Line) => (x.me ? 'You' : (x.name ?? 'A member'));
+  /**
+   * Give the part of a member, as a percent of all the shares.
+   *
+   * @param x - The line of the member.
+   * @returns The percent and ", ", or "" if the total is zero.
+   */
   const part = (x: Line) =>
     total ? `${pct(Math.round((SHARES * x.share) / total))}, ` : '';
+  /**
+   * Give the second line for a member.
+   *
+   * The line has the part, the share, and the money that carries from before.
+   *
+   * @param x - The line of the member.
+   * @returns The line.
+   */
   const line = (x: Line) =>
     x.carried
       ? `${part(x)}${money(x.share, c)} this month, ${money(Math.abs(x.carried), c)} ${x.carried > 0 ? 'from before' : 'ahead from before'}`
@@ -996,7 +1414,17 @@ function homeCheck(
     }`;
 }
 
-// Set once, with a confirm, from this month. main: the main currency, when it was set a moment ago.
+/**
+ * Show the sheet that sets the expected income.
+ *
+ * A user sets it one time, with a step that confirms it, from this month.
+ * If there is no main currency, the sheet asks for it first.
+ *
+ * @param app - The app.
+ * @param b - The budget.
+ * @param main - The main currency. A caller gives it when the main currency
+ *   was set a short time before.
+ */
 function expectedSheet(
   app: App,
   b: Budget,
@@ -1007,10 +1435,16 @@ function expectedSheet(
     return;
   }
   const month = b.month;
-  if (!month) return; // the income check is shown only in a month
+  if (!month) return; // the income check shows only in a month
   const c = {currency: main, minor: minorUnits(main)};
   const v = {amount: ''};
   const name = monthWord(month.name);
+  /**
+   * Show the step that confirms the expected income.
+   *
+   * @param units - The amount, in minor units.
+   * @returns The step.
+   */
   const confirm = (
     units: number
   ): TemplateResult => html`<h2 class="title small">Expect ${money(units, c)} each month?</h2>
@@ -1024,6 +1458,13 @@ function expectedSheet(
           );
           app.closeSheet();
         })}>Save expected income</button></div>`;
+  /**
+   * Go to the step that confirms the amount, if the amount is correct.
+   *
+   * If the amount is not correct, show an error.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const next = (ev: SubmitEvent) => {
     ev.preventDefault();
     const units = parseAmount(v.amount, c.minor);
@@ -1034,6 +1475,11 @@ function expectedSheet(
     app.error = `Type the amount as a number, like ${typedAmount(12000000, c)}`;
     app.requestUpdate();
   };
+  /**
+   * Show the form for the expected income.
+   *
+   * @returns The form.
+   */
   const form =
     (): TemplateResult => html`<h2 class="title small">Your expected income</h2>
     <form @submit=${next} novalidate>
@@ -1049,7 +1495,15 @@ function expectedSheet(
   app.openSheet(form);
 }
 
-// Which account holds each ended month's leftover, oldest first; Save waits for an account for each.
+/**
+ * Show the sheet that asks which account holds each leftover.
+ *
+ * There is one leftover for each month that ended. The oldest month is first.
+ * "Save" stays disabled until each month has an account.
+ *
+ * @param app - The app.
+ * @param i - The income data of the budget.
+ */
 async function leftoverSheet(
   app: App,
   i: NonNullable<Budget['income']>
@@ -1067,6 +1521,12 @@ async function leftoverSheet(
   const c = {currency: i.currency, minor: minorUnits(i.currency)};
   const one = months.length === 1;
   const picked: Record<string, string> = {};
+  /**
+   * Show the accounts as chips, for the leftover of one month.
+   *
+   * @param m - The month.
+   * @returns The chips.
+   */
   const chips = (m: (typeof months)[number]) =>
     html`<div class="chips" role="radiogroup" aria-label=${`${monthWord(m.name)}'s leftover`}>${accounts.map(
       a => html`<label>
@@ -1075,6 +1535,11 @@ async function leftoverSheet(
       app.requestUpdate();
     }}><span>${a.name}</span></label>`
     )}</div>`;
+  /**
+   * Send the account for each leftover to the engine.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const save = () =>
     app.run(async () => {
       await call(
@@ -1117,6 +1582,13 @@ const REFILL: Array<[key: boolean, label: string]> = [
   [false, "What's been put in"],
 ];
 
+/**
+ * Show the form that adds or edits a budget head.
+ *
+ * @param app - The app.
+ * @param h - The budget head to edit, or undefined for a new head.
+ * @param main - The main currency.
+ */
 export async function headSheet(
   app: App,
   h?: Head,
@@ -1158,19 +1630,39 @@ export async function headSheet(
       ])
     ),
   };
-  /** The head form's fields that are typed. */
+  /** The fields of the head form that the user types. */
   type Typed = 'name' | 'amount' | 'every' | 'target' | 'by' | 'amountMain';
+  /**
+   * Make an input handler that keeps the value of one field.
+   *
+   * The handler also shows the form again.
+   *
+   * @param k - The field.
+   * @returns The input handler.
+   */
   const set = (k: Typed) => (e: Event) => {
     v[k] = readers.fieldValue(e.target);
     app.requestUpdate();
   };
   const groups = b.groups;
   const day = b.monthDay ?? 1;
-  const first = monthName(monthStart(localDay(), day), day); // a target's month: this one or later
+  // A target must end in this month or in a subsequent month.
+  const first = monthName(monthStart(localDay(), day), day);
+  /**
+   * Give the name of a member, or "You" for this user.
+   *
+   * @param id - The member, as hex.
+   * @returns "You", the name of the member, or "A member".
+   */
   const label = (id: string) =>
     id === meHex(app)
       ? 'You'
       : (members.find(m => m.userId === id)?.name ?? 'A member');
+  /**
+   * Add or change the budget head from the form.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -1180,6 +1672,12 @@ export async function headSheet(
         throw new Error(`Keep the name to ${NAME_MAX} characters`);
       if (!v.group) throw new Error('Pick a group');
       const minor = h?.minor ?? minorUnits(v.currency);
+      /**
+       * Read an amount in the minor units of the head.
+       *
+       * @param s - The amount, as text.
+       * @returns The amount in minor units, or null if it is not a number.
+       */
       const units = (s: string) => parseAmount(s, minor);
       const example = `Type the amount as a number, like ${typedAmount(800000, {currency: v.currency, minor})}`;
       const fields: wire.Fields = {name, group: v.group, kind: v.kind};
@@ -1204,7 +1702,7 @@ export async function headSheet(
           fields.every = Math.min(50, Math.max(2, Number(v.every) || 2));
       }
       if (needsMain(v.currency, main)) {
-        // its amount in the main currency too, for the income check
+        // The amount in the main currency also, for the income check.
         const n = parseAmount(v.amountMain, minorUnits(main));
         if (!n || n <= 0)
           throw new Error(`Add its amount in ${currencyName(main, true)}`);
@@ -1231,6 +1729,11 @@ export async function headSheet(
       }
     });
   };
+  /**
+   * Show the form.
+   *
+   * @returns The form.
+   */
   const render = (): TemplateResult => {
     const cur = {
       currency: v.currency,
@@ -1257,8 +1760,16 @@ export async function headSheet(
             every: Number(v.every) || 2,
           });
     const typed = parseAmount(v.target, cur.minor);
+    // The target as the user typed it, for the help line.
     const goal =
-      typed && typed > 0 ? formatAmount(typed, cur.currency, cur.minor) : ''; // the target as typed, for the help line
+      typed && typed > 0 ? formatAmount(typed, cur.currency, cur.minor) : '';
+    /**
+     * Show a field for an amount.
+     *
+     * @param k - The field.
+     * @param labelText - The label.
+     * @returns The field.
+     */
     const amountField = (k: Typed, labelText: string) =>
       html`<label class="field"><span>${labelText}</span><input class="amt-in" inputmode="decimal" .value=${v[k]} @input=${set(k)} placeholder=${formatAmount(0, cur.currency, cur.minor)}></label>`;
     const group = groups.find(g => g.id === v.group);
@@ -1371,6 +1882,13 @@ export async function headSheet(
   app.openSheet(render);
 }
 
+/**
+ * Show the sheet that deletes a budget head.
+ *
+ * @param app - The app.
+ * @param h - The budget head.
+ * @param back - The sheet to go back to, if there is one.
+ */
 function deleteHeadSheet(app: App, h: Head, back?: () => TemplateResult): void {
   app.openSheet(
     () => html`<h2 class="title small">Delete this budget head?</h2>
@@ -1388,6 +1906,14 @@ function deleteHeadSheet(app: App, h: Head, back?: () => TemplateResult): void {
 
 // --- groups --------------------------------------------------------------------------------------------------------
 
+/**
+ * Show the sheet that selects a group.
+ *
+ * @param app - The app.
+ * @param b - The budget: its groups.
+ * @param picked - The selected group.
+ * @param done - The function to run with the group that the user selects.
+ */
 function groupPicker(
   app: App,
   b: Pick<BudgetData, 'groups'>,
@@ -1409,17 +1935,31 @@ function groupPicker(
   );
 }
 
-// Edit group (design.md): a name and one of the colours. New groups start neutral. It goes only while it's empty.
-/** A group as its sheet edits it. */
+/** A group, as its sheet edits it. */
 type GroupIn = {id: string; name: string; colour?: unknown; heads: unknown[]};
-/** A group just made, with what it was made with. */
+/** A new group, with its values. */
 type NewGroup = {id: string; name: string; colour: string};
 
+/**
+ * Show the sheet that adds or edits a group: "Edit group" (design.md).
+ *
+ * A group has a name and one of the colors. New groups start with the
+ * neutral color. A user can delete a group only while it is empty.
+ *
+ * @param app - The app.
+ * @param g - The group to edit, or undefined for a new group.
+ * @param made - The function to run with the new group, if there is one.
+ */
 function groupSheet(app: App, g?: GroupIn, made?: (g: NewGroup) => void): void {
   const v = {
     name: g?.name ?? '',
     colour: optStr(g?.colour, 'colour') ?? 'neutral',
   };
+  /**
+   * Show the form.
+   *
+   * @returns The form.
+   */
   const render =
     (): TemplateResult => html`<h2 class="title small">${g ? 'Edit group' : 'New group'}</h2>
     ${g ? html`<p class="help">${historyLink(app, 'group', g.id)}</p>` : nothing}
@@ -1479,7 +2019,10 @@ function groupSheet(app: App, g?: GroupIn, made?: (g: NewGroup) => void): void {
 
 // --- spends and refunds: they work offline -----------------------------------------------------------------------------
 
-/** A spend or refund to edit or confirm, as the screens pass it: its own fields are read where used. */
+/**
+ * A spend or a refund to edit or confirm, as the screens give it. The code
+ * reads its fields where it uses them.
+ */
 export type SpendEntry = ByWhom & {
   id?: string;
   unsent?: boolean;
@@ -1493,7 +2036,10 @@ export type SpendEntry = ByWhom & {
   tags?: unknown;
 };
 
-/** An account a spend can be from or a refund into: yours, or a member's that Home may use. */
+/**
+ * An account that a spend can come from, or that a refund can go into. It is
+ * your account, or the account of a member that Home can use.
+ */
 type SpendAccount = {
   id: string;
   name: string;
@@ -1508,16 +2054,25 @@ type SpendAccount = {
 };
 
 /**
- * Read the value of the input or select an event came from.
+ * Read the value of the input or the select that an event came from.
  *
- * @param target - The event's target.
- * @returns Its value.
+ * @param target - The target of the event.
+ * @returns The value.
  */
 const fieldValue = (target: EventTarget | null): string =>
   target instanceof HTMLSelectElement
     ? target.value
     : readers.fieldValue(target);
 
+/**
+ * Show the form that adds or edits a spend or a refund.
+ *
+ * @param app - The app.
+ * @param type - `spend` or `refund`.
+ * @param e - The entry to edit, or undefined for a new entry.
+ * @param preset - The values to start with: an account, a budget head, the
+ *   ID of a waiting entry to confirm, and that entry.
+ */
 export async function spendSheet(
   app: App,
   type: 'spend' | 'refund',
@@ -1543,21 +2098,30 @@ export async function spendSheet(
     ]
   );
   if (!b) return;
-  // A member's account Home may use counts as theirs, handed over (version 9). Shown by its label, "Partner's Credit card".
+  // An account of a member that Home can use counts as the account of that
+  // member, handed over (version 9). The form shows it by its label, for
+  // example "Partner's Credit card".
   const members: SpendAccount[] = theirs.map(a => ({...a, name: a.label}));
   const mine: SpendAccount[] = own;
   const open = [
     ...mine.filter(a => !a.closed && !LOAN_TYPES.includes(a.type ?? '')),
     ...members.filter(a => !a.closed),
   ]; // loans wait for EMIs (14b)
-  const recent = b.recent; // your latest spends' and refunds' heads, on any device (16a)
+  // The heads of your last spends and refunds, from all devices (16a).
+  const recent = b.recent;
   const accounts = new Map([...mine, ...members].map(a => [a.id, a]));
   const heads = new Map(
     b.heads
       .filter(h => h.kind !== HOME_KIND || h.id === e?.head)
       .map(h => [h.id, h])
-  ); // not your Home head: it's your share
+  ); // not your Home head, which is your share
   const spend = type === 'spend';
+  /**
+   * Give the words for the owner of an account.
+   *
+   * @param a - The account.
+   * @returns Three forms of the words for the owner.
+   */
   const whoseWords = (a: SpendAccount) =>
     a.mine
       ? ['Your own account', 'yours', "you've"]
@@ -1580,7 +2144,8 @@ export async function spendSheet(
             }
           ),
           account: readers.str(e.account, 'account'),
-          head: optStr(e.head, 'head') ?? '', // an imported spend may have none yet: Save asks for one
+          // An imported spend can have no head. Then "Save" asks for a head.
+          head: optStr(e.head, 'head') ?? '',
           date: readers.str(e.date, 'date'),
           note: optStr(e.note, 'note') ?? '',
           amountHead: e.amount_head
@@ -1614,10 +2179,21 @@ export async function spendSheet(
         ? typedAmount(typedMain, {currency: main, minor: minorUnits(main)})
         : '',
   };
-  // Version 24 (15b): from an account not in the main currency, its amount there too; the head's amount when that's in it.
+  /**
+   * Find if the form must ask for the amount in the main currency.
+   *
+   * This is version 24 (15b). For an account that is not in the main currency,
+   * the form asks for the amount in the main currency also. If the head is in
+   * the main currency, the amount of the head gives it.
+   *
+   * @param a - The account, if there is one.
+   * @param h - The budget head, if there is one.
+   * @returns `true` if the form must ask.
+   */
   const askMain = (a?: SpendAccount, h?: Head) =>
     !!(a && h && main && needsMain(a.currency, main) && h.currency !== main);
-  const p = preset?.entry; // a waiting occurrence, to change before confirming (5a)
+  // A waiting occurrence, to change before a user confirms it (5a).
+  const p = preset?.entry;
   const pAccount = p && accounts.get(readers.str(p.account, 'account'));
   if (p && pAccount) {
     const pHead = heads.get(optStr(p.head, 'head') ?? '');
@@ -1634,7 +2210,7 @@ export async function spendSheet(
     });
   }
   const rep = newRepeat();
-  /** The spend form's fields that are typed or picked. */
+  /** The fields of the spend form that the user types or selects. */
   type Typed =
     | 'amount'
     | 'account'
@@ -1642,12 +2218,25 @@ export async function spendSheet(
     | 'note'
     | 'amountHead'
     | 'amountMain';
+  /**
+   * Make an input handler that keeps the value of one field.
+   *
+   * The handler also shows the form again.
+   *
+   * @param k - The field.
+   * @returns The input handler.
+   */
   const set = (k: Typed) => (ev: Event) => {
     v[k] = fieldValue(ev.target);
     app.requestUpdate();
   };
   const words = spend ? 'spend' : 'refund';
   const me = meHex(app);
+  /**
+   * Add or change the spend or the refund from the form.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -1685,7 +2274,9 @@ export async function spendSheet(
         ...tagsToSave(v, e),
       };
       if (askMain(a, h)) {
-        // asked of a new one, or one whose account, head or head amount changes; old ones may stay without
+        // The form asks for it for a new entry. It also asks for it if the
+        // account, the head or the head amount of an entry changes. Entries
+        // that do not change can stay without it.
         const n = parseAmount(v.amountMain, minorUnits(main!));
         const needed =
           !e ||
@@ -1713,6 +2304,11 @@ export async function spendSheet(
       app.closeSheet();
     });
   };
+  /**
+   * Show the form.
+   *
+   * @returns The form.
+   */
   const render = (): TemplateResult => {
     const a = accounts.get(v.account);
     const h = heads.get(v.head);
@@ -1800,7 +2396,17 @@ export async function spendSheet(
   app.openSheet(render);
 }
 
-// Every budget head, by group, with what each has left.
+/**
+ * Show the sheet that selects a budget head.
+ *
+ * It shows all the budget heads by group, with the money that each head has
+ * left. It does not show the Home heads.
+ *
+ * @param app - The app.
+ * @param b - The budget: its groups.
+ * @param done - The function to run with the head that the user selects.
+ * @param back - The function to run when the user goes back.
+ */
 function pickHead(
   app: App,
   b: Pick<BudgetData, 'groups'>,
@@ -1824,9 +2430,14 @@ function pickHead(
   );
 }
 
-// --- moves: between two heads, or to or from what's not yet given to one. Never changed: deleted and made again --------
+// --- moves -------------------------------------------------------------------
+// A move goes between two heads, or to or from the money that is not given to
+// a head. A user cannot change a move. The user deletes it and makes it again.
 
-/** A move between budget heads, to show: its own fields are read where used. */
+/**
+ * A move between budget heads, to show. The code reads its fields where it
+ * uses them.
+ */
 export type MoveIn = ByWhom & {
   id?: string;
   from?: unknown;
@@ -1838,6 +2449,13 @@ export type MoveIn = ByWhom & {
   note?: unknown;
 };
 
+/**
+ * Show a move, or the form that adds a move.
+ *
+ * @param app - The app.
+ * @param m - The move to show, or undefined for a new move.
+ * @param into - The budget head to move money into, if there is one.
+ */
 export async function moveSheet(
   app: App,
   m?: MoveIn,
@@ -1868,20 +2486,48 @@ export async function moveSheet(
     amountMain: '',
   };
   const main = readers.opt(readers.str)(app.workspace?.currency);
-  // To or from what's not given yet, a head in another currency also asks the amount in the main one (build.md, Income).
+  /**
+   * Find if the form must ask for the amount in the main currency.
+   *
+   * This is for a move to or from the money that is not given. For this move,
+   * a head in a different currency also asks for the amount in the main
+   * currency (build.md, Income).
+   *
+   * @param h - The unit of the head, if there is one.
+   * @returns `true` if the form must ask.
+   */
   const needMain = (h?: Unit) =>
     !!(h && needsMain(h.currency, main) && !(v.from && v.to));
-  /** The move form's fields that are typed or picked. */
+  /** The fields of the move form that the user types or selects. */
   type Typed = 'amount' | 'from' | 'to' | 'date' | 'note' | 'amountMain';
+  /**
+   * Make an input handler that keeps the value of one field.
+   *
+   * The handler also shows the form again.
+   *
+   * @param k - The field.
+   * @returns The input handler.
+   */
   const set = (k: Typed) => (ev: Event) => {
     v[k] = fieldValue(ev.target);
     app.requestUpdate();
   };
+  /**
+   * Show the options for a select of budget heads, by group.
+   *
+   * @param picked - The selected head, or "" for the money that is not given.
+   * @returns The options.
+   */
   const options = (picked: string) =>
     html`<option value="" ?selected=${!picked}>${NOT_GIVEN}</option>${b.groups.map(
       g => html`<optgroup label=${g.name}>
     ${g.heads.map(h => html`<option value=${h.id} ?selected=${h.id === picked}>${h.name}</option>`)}</optgroup>`
     )}`;
+  /**
+   * Add the move from the form.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -1940,9 +2586,21 @@ export async function moveSheet(
   });
 }
 
+/**
+ * Show a move, with a button that deletes it if the user can delete moves.
+ *
+ * @param app - The app.
+ * @param m - The move.
+ * @param h - The unit of the head, or undefined.
+ */
 function moveView(app: App, m: MoveIn, h: Unit | undefined): void {
   const me = meHex(app);
   const note = optStr(m.note, 'note');
+  /**
+   * Show the move.
+   *
+   * @returns The view.
+   */
   const view =
     (): TemplateResult => html`<h2 class="title small">${m.to ? `Into ${m.toName ?? 'a budget head'}` : `Out of ${m.fromName ?? 'a budget head'}`}</h2>
     <p class="big-amt">${h ? money(readers.num(m.amount, 'amount'), h) : ''}</p>
@@ -1969,10 +2627,24 @@ function moveView(app: App, m: MoveIn, h: Unit | undefined): void {
   app.openSheet(view);
 }
 
-// --- the ratio question: when someone joins or leaves, earners set the shares from the next month (6a, 6b, 6c, 11) ------
+// --- the ratio question (6a, 6b, 6c, 11) -------------------------------------
+// When a member joins or leaves, earners set the shares from the next month.
 
-// Home's ratio first, if it no longer covers every member, then each head with its own shares, each from the same month.
-// There's no Later: until it's answered, the old ratio holds. All of it is saved together, at the last step.
+/**
+ * Show the ratio question.
+ *
+ * First, the question asks for the ratio of Home, if it does not include all
+ * the members now. Then it asks for each head that has its own shares. Each
+ * answer starts from the same month.
+ * There is no "Later". Until a member answers, the previous ratio stays.
+ * The engine gets all the answers together, at the last step.
+ *
+ * @param app - The app.
+ * @param b - The budget.
+ * @param home - The data of Home in the budget.
+ * @param ask - The question.
+ * @returns The question.
+ */
 function ratioQuestion(
   app: App,
   b: BudgetData,
@@ -1990,16 +2662,26 @@ function ratioQuestion(
         if (!r) return;
         for (const x of list)
           r.names[x.userId] = x.me ? 'You' : (x.name ?? 'A member');
-        r.ids = list.map(x => x.userId); // today's members, someone who just joined included (review A.18)
+        // The members now, with a member who joined a short time before
+        // (review A.18).
+        r.ids = list.map(x => x.userId);
         app.requestUpdate();
       },
       () => {}
     );
   }
   const q = asked.ratio;
+  /**
+   * Give the name of a member.
+   *
+   * @param id - The member, or null.
+   * @returns The name, "You" for this user, or "A member".
+   */
   const label = (id: string | null) =>
     q.names[id ?? ''] ?? (id === meHex(app) ? 'You' : 'A member');
-  // Until today's members load: the month's, with whoever joined and without whoever left, so the inputs don't change.
+  // Until the members of today load, use the members of the month. Add the
+  // members who joined, and remove the members who left. Thus, the inputs do
+  // not change.
   const members =
     q.ids ??
     [
@@ -2009,7 +2691,10 @@ function ratioQuestion(
       ]),
     ].filter(m => !ask.left.includes(m));
   const ratioNeeded = ask.joined.length > 0 || ask.left.length > 0;
-  /** One step of the question: Home's ratio, or a head's own shares; was: the shares until then. */
+  /**
+   * One step of the question: the ratio of Home, or the own shares of a head.
+   * `was` holds the shares until then.
+   */
   type Step =
     | {kind: 'ratio'; was: Array<{member: string | null; part: number}>}
     | ((typeof ask.heads)[number] & {kind: 'head'; was: Share[]});
@@ -2019,7 +2704,14 @@ function ratioQuestion(
   ];
   const step = steps[q.step];
   const even = Math.floor(SHARES / Math.max(1, members.length));
-  // Each step starts at the new ratio once it's typed, or an even split.
+  /**
+   * Give the values that a step starts with.
+   *
+   * Each step starts at the new ratio after the user types it, or at an equal
+   * part for each member.
+   *
+   * @returns The percent for each member, as text.
+   */
   const start = () =>
     q.answers[0] && ratioNeeded
       ? Object.fromEntries(
@@ -2034,12 +2726,24 @@ function ratioQuestion(
           ])
         );
   q.pcts ??= start();
+  /**
+   * Tell the shares until the change, in words.
+   *
+   * @param list - The shares.
+   * @returns The words.
+   */
   const until = (list: Array<{member: string | null; part: number}>) => {
     const said = list.map(s => `${label(s.member)} ${pct(s.part)}`);
     return said.length > 1
       ? `${said.slice(0, -1).join(', ')} and ${said.at(-1)}`
       : (said[0] ?? '');
   };
+  /**
+   * Give the names of members, with "and" between them.
+   *
+   * @param ids - The members.
+   * @returns The names.
+   */
   const names = (ids: string[]) => ids.map(label).join(' and ');
   const title =
     step.kind === 'ratio'
@@ -2050,6 +2754,13 @@ function ratioQuestion(
           .filter(Boolean)
           .join(', and ')
       : `${step.name}'s own shares`;
+  /**
+   * Keep the answer of this step, then go to the next step.
+   *
+   * At the last step, send all the answers to the engine.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const next = () =>
     app.run(async () => {
       const shares = parts(q.pcts ?? {});
@@ -2083,9 +2794,10 @@ function ratioQuestion(
 
 // --- a target's question: reached, or its month passed short (build.md, Targets' choices) ------------------------------
 
-// An earner's oldest waiting question in this workspace, asked on any screen before anything else; null when there's none.
-// Spenders aren't asked: their Budget shows "Waiting for a choice".
-/** The ratio question's progress: members' names, today's members, the step, its answers, and what's typed. */
+/**
+ * The state of the ratio question: the names of the members, the members now,
+ * the step, its answers, and the typed text.
+ */
 type RatioAsk = {
   key: string;
   names: Record<string, string>;
@@ -2094,9 +2806,9 @@ type RatioAsk = {
   answers: Share[][];
   pcts?: Record<string, string>;
 };
-/** A target's form: raise it or give it more time, with what's typed. */
+/** The form of a target: raise it or give it more time, with the typed text. */
 type TargetForm = {kind: string; target: string; by: string};
-/** The question asked before anything else, and what's known for it. */
+/** The question that the app asks before all other items, and its data. */
 type Asked = {
   ws?: string;
   key?: string;
@@ -2106,13 +2818,29 @@ type Asked = {
   ratio?: RatioAsk;
 };
 const asked: Asked = {};
-// Whether a question is up, without fetching or drawing it: for the keyboard, on every key (review C.2.9).
+/**
+ * Find if a question shows now, but do not get or show it.
+ *
+ * The keyboard uses this on each key (review C.2.9).
+ *
+ * @param app - The app.
+ * @returns `true` if a question shows.
+ */
 export const asking = (app: App): boolean =>
   asked.ws === app.current &&
   asked.key === `${app.current}:${app.generation}` &&
   may(app, 'head', 'update') &&
   !!(asked.b?.home?.ask || asked.b?.waiting.length);
 
+/**
+ * Show the oldest waiting question of an earner in this workspace.
+ *
+ * The question shows on all screens, before all other items.
+ * The app does not ask spenders. Their Budget shows "Waiting for a choice".
+ *
+ * @param app - The app.
+ * @returns The question, or null if there is no question.
+ */
 export function question(app: App): TemplateResult | null {
   if (!may(app, 'head', 'update')) return null;
   const [ws, key] = [app.current, `${app.current}:${app.generation}`];
@@ -2123,7 +2851,8 @@ export function question(app: App): TemplateResult | null {
         if (asked.key !== key) return;
         const q = b.waiting[0];
         const id = q && `${q.head}:${q.start}:${q.ask}`;
-        if (id !== asked.id) Object.assign(asked, {id, form: null}); // a sync keeps an open form; a new question doesn't
+        // A sync keeps an open form. A new question does not.
+        if (id !== asked.id) Object.assign(asked, {id, form: null});
         Object.assign(asked, {b, ws});
         app.requestUpdate();
       },
@@ -2132,7 +2861,8 @@ export function question(app: App): TemplateResult | null {
   }
   const b = asked.b;
   if (asked.ws !== ws || !b) return null;
-  if (b.home?.ask) return ratioQuestion(app, b, b.home, b.home.ask); // before a target's question, which waits behind it
+  // The ratio question comes before a target question, which waits after it.
+  if (b.home?.ask) return ratioQuestion(app, b, b.home, b.home.ask);
   const w = b.waiting[0];
   if (!w) return null;
   const h = b.heads.find(x => x.id === w.head)!;
@@ -2142,6 +2872,12 @@ export function question(app: App): TemplateResult | null {
     money(w.carried, h),
   ];
   const next = monthWord(b.month?.next ?? w.name);
+  /**
+   * Send the answer for the target to the engine.
+   *
+   * @param c - The choice, and its values.
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const answer = (c: wire.Fields) =>
     app.run(async () => {
       await call(
@@ -2154,6 +2890,15 @@ export function question(app: App): TemplateResult | null {
       b.waiting = b.waiting.slice(1); // not offered again before the reload
       asked.form = null;
     });
+  /**
+   * Show one item in the list of choices.
+   *
+   * @param icon - The name of the icon.
+   * @param what - The label.
+   * @param meta - The line below the label.
+   * @param go - The function to run when the user clicks the item.
+   * @returns The button.
+   */
   const pick = (
     icon: string,
     what: string,
@@ -2205,14 +2950,25 @@ export function question(app: App): TemplateResult | null {
             () => void answer({choice: 'stop'})
           ),
         ];
+  /**
+   * Open the form for a choice.
+   *
+   * @param kind - The choice: `raise` or `more_time`.
+   */
   const form = (kind: string) => {
     asked.form = {kind, target: '', by: ''};
     app.requestUpdate();
   };
   const f = asked.form;
-  // The last target and month the rules check a new one against: the head's, as every answer so far left them.
+  // The last target and month, which the rules compare with a new target and
+  // month. These are the values of the head, after all the answers until now.
   const last = targetNow({target: h.target, by: h.by, choices: h.choices});
   const after = addMonths(last.by, 1);
+  /**
+   * Check the form, then send the answer.
+   *
+   * @param ev - The `submit` event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     if (!f) return;
@@ -2236,6 +2992,12 @@ export function question(app: App): TemplateResult | null {
     }
     void answer(c);
   };
+  /**
+   * Make an input handler that keeps the value of one field.
+   *
+   * @param k - The field.
+   * @returns The input handler.
+   */
   const set = (k: 'target' | 'by') => (e: Event) => {
     if (f) f[k] = readers.fieldValue(e.target);
   };

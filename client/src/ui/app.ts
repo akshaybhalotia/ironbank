@@ -1,6 +1,10 @@
-// <ib-app>: the whole app. It keeps what every screen needs (who's signed in, the workspaces, where we are), picks the
-// screen for the engine's status and the path, and runs actions. Screens are functions in ./screens that return
-// templates; they keep their own small state in `app.view`, which resets when the path changes.
+// `<ib-app>` is the full app. It keeps the data that all the screens need:
+// the user who is signed in, the workspaces, and the open path.
+// It selects the screen for the status of the engine and for the path.
+// It also runs the actions.
+// The screens are functions in ./screens that return templates.
+// Each screen keeps its own small state in `app.view`.
+// `app.view` starts again when the path changes.
 import {LitElement, html, nothing, type TemplateResult} from 'lit';
 import {ironbank, EngineError, type Result} from '../ironbank.ts';
 import type {EngineEvent} from '../engine.ts';
@@ -20,11 +24,15 @@ import * as readers from '../check.ts';
 export type Workspace = Result<'listWorkspaces'>[number];
 
 /**
- * What the open path keeps: a new object each time the path changes. Screens keep their own state against it
- * (util.ts, screenState); this holds what more than one module reads.
+ * The data that the open path keeps.
+ *
+ * It is a new object each time the path changes. The screens keep their own
+ * state with this object as the key (util.ts, `screenState`). This type holds
+ * the data that more than one module reads.
  */
 export type View = {signingOut?: boolean};
 
+/** The `<ib-app>` element, which is the full app. */
 export class App extends LitElement {
   status = 'starting';
   setup: Partial<Result<'setup'>> = {};
@@ -33,34 +41,62 @@ export class App extends LitElement {
   joining: Result<'waitingToJoin'> = [];
   current = saved.get('workspace') ?? '';
   online = true;
-  checking = true; // "Checking for changes", until the first sync after opening
+  // True until the first sync after the app opens ("Checking for changes").
+  checking = true;
   path = location.pathname;
   view: View = {};
   error = '';
   busy = false;
-  waiting = 0; // settings saves waiting for busy to clear
+  // The number of settings saves that wait until `busy` is false.
+  waiting = 0;
   sheet: (() => TemplateResult) | null = null;
   signedOutBecause: '' | 'expired' | 'revoked' = '';
-  keysReplaced = false; // locked while open: another device replaced the account's keys
-  attention = 0; // the user's changes that didn't count, for the "Review" notice
-  unread = 0; // notifications not yet read on this device: the bell's dot and the sidebar's number
-  locked = false; // the app lock (screens/lock.ts) covers everything until it's passed
-  held: ((lock: boolean) => void) | null = null; // what a screen holds in memory, let go on leaving or locking (the SQL console's copy)
-  updateReady: ServiceWorker | null = null; // a new version, waiting for Reload
-  updateCheck: Check | null = null; // whether it's a published release; null while checking
-  updateHidden = false; // "Not now" on an update that isn't a release
+  // True if the app locked while it was open, because a different device
+  // replaced the keys of the account.
+  keysReplaced = false;
+  // The number of changes of the user that did not count.
+  // The "Review" notice uses it.
+  attention = 0;
+  // The number of notifications that the user did not read on this device.
+  // The bell shows a dot, and the sidebar shows the number.
+  unread = 0;
+  // True while the app lock (screens/lock.ts) covers all the app.
+  // It stays until the user passes the lock.
+  locked = false;
+  // The data that a screen holds in memory (the copy of the SQL console).
+  // The app tells the screen to remove it when the user goes to a different
+  // screen or when the app locks.
+  held: ((lock: boolean) => void) | null = null;
+  // A new version, which waits for the Reload button.
+  updateReady: ServiceWorker | null = null;
+  // The result of the check, which tells if the new version is a published
+  // release. It is `null` while the check runs.
+  updateCheck: Check | null = null;
+  // True after the user selects "Not now" on an update that is not a release.
+  updateHidden = false;
   private askedPassword = false;
-  private retry = 0; // a sync that failed is tried again a minute later
+  // The timer for a sync that failed. The app tries it again one minute later.
+  private retry = 0;
   private refreshing: Promise<void> | null = null;
   private queued: Promise<void> | null = null;
   private reload = false;
-  generation = 0; // counts refreshes: a screen that loaded its own data loads it again after each one
-  refreshes = 0; // every refresh, whichever workspace it was for: for what a screen reads from other workspaces
+  // The count of refreshes. After each refresh, a screen that loaded its own
+  // data loads it again.
+  generation = 0;
+  // The count of all refreshes, for all workspaces. A screen uses it for the
+  // data that it reads from other workspaces.
+  refreshes = 0;
 
+  /**
+   * Show the element in the light DOM, so that app.css applies.
+   *
+   * @returns The element.
+   */
   createRenderRoot() {
-    return this; // light DOM, so app.css applies
+    return this; // The light DOM, so that app.css applies.
   }
 
+  /** Start the app when the browser puts the element on the page. */
   connectedCallback(): void {
     super.connectedCallback();
     addEventListener('popstate', () => this.arrive(location.pathname));
@@ -72,6 +108,12 @@ export class App extends LitElement {
     void this.start();
   }
 
+  /**
+   * Get the status of the engine, and load the data for the first screen.
+   *
+   * If the status is "ready", the app then gets the changes from the server.
+   * After that, it asks for a new password if it is necessary.
+   */
   private async start(): Promise<void> {
     this.status = await call('status');
     if (this.status !== 'ready') await this.loadSetup();
@@ -88,9 +130,13 @@ export class App extends LitElement {
         });
   }
 
-  // Read only by the signed-out screens, so not fetched on every open. They wait for it.
+  // Only the signed-out screens read the setup. Thus the app does not get it
+  // each time that it opens. These screens wait for it.
   private setupAsked = false;
   private setupLoaded = false;
+  /**
+   * Get the setup one time, and keep the setting of the console on this device.
+   */
   private async loadSetup(): Promise<void> {
     if (this.setupAsked) return;
     this.setupAsked = true;
@@ -101,7 +147,13 @@ export class App extends LitElement {
     this.requestUpdate();
   }
 
-  // Whether this install has the SQL console (IRONBANK_SQL_CONSOLE): asked once, and kept for when offline.
+  /**
+   * Tell if this installation has the SQL console (`IRONBANK_SQL_CONSOLE`).
+   *
+   * The app asks one time, and keeps the answer for when it is offline.
+   *
+   * @returns True if the installation has the SQL console.
+   */
   get hasConsole(): boolean {
     void this.loadSetup();
     return typeof this.setup.console === 'boolean'
@@ -109,7 +161,12 @@ export class App extends LitElement {
       : saved.get('console') === '1';
   }
 
-  // Unlocked after a reset link: its password signs in but can't unlock data until it's set again.
+  /**
+   * Ask one time for a new password, if the user unlocked after a reset link.
+   *
+   * The password of a reset link signs in. But it cannot unlock data until the
+   * user sets the password again.
+   */
   private async askPassword(): Promise<void> {
     if (this.askedPassword) return;
     this.askedPassword = true;
@@ -117,6 +174,11 @@ export class App extends LitElement {
       passwordSheet(this, true);
   }
 
+  /**
+   * Change the app for an event from the engine.
+   *
+   * @param e - The event.
+   */
   private onEvent(e: EngineEvent): void {
     if (e.type === 'status') {
       const was = this.status;
@@ -126,7 +188,8 @@ export class App extends LitElement {
         this.signedOutBecause = this.view.signingOut ? '' : 'revoked';
       this.keysReplaced = e.status === 'locked' && was === 'ready';
       if (e.status !== 'ready') this.letGo(true);
-      // Signed in, up or unlocked: on to the link that brought them, or the log. Here, before anyone can tap.
+      // After a sign-in, a sign-up or an unlock, go to the link that brought
+      // the user, or to the Log. Do this here, before the user can tap.
       const fromAuth = [
         '/signup',
         '/signin',
@@ -141,7 +204,7 @@ export class App extends LitElement {
         void this.refresh().then(() => {
           this.checking = false;
           void this.askPassword();
-        }); // signing in or up just synced
+        }); // A sign-in or a sign-up did a sync a short time before.
       else void this.loadSetup();
       if (e.status === 'ready') void keepRegistered();
       this.requestUpdate();
@@ -149,18 +212,28 @@ export class App extends LitElement {
       this.online = e.online;
       this.requestUpdate();
     } else if (this.status === 'ready') {
-      void this.refresh(e.type !== 'workspace' || e.id === this.current); // another workspace's sync leaves this screen be
+      // A sync of a different workspace does not load this screen again.
+      void this.refresh(e.type !== 'workspace' || e.id === this.current);
     }
   }
 
-  // The service worker keeps the app's files on the device. A new version waits, and the notice's Reload moves every
-  // tab onto it at once.
+  /**
+   * Start the service worker, and monitor for a new version.
+   *
+   * The service worker keeps the files of the app on the device. A new version
+   * waits. The Reload button of the notice moves all the tabs to it at the same
+   * time.
+   */
   private async serviceWorker(): Promise<void> {
     if (!('serviceWorker' in navigator)) return;
     const reg = await navigator.serviceWorker
       .register('/sw.js')
       .catch(() => null);
     if (!reg) return;
+    /**
+     * Show the notice for a new version that waits, and check if it is a
+     * release.
+     */
     const check = () => {
       if (
         reg.waiting &&
@@ -177,7 +250,7 @@ export class App extends LitElement {
         });
       }
     };
-    // The first install is checked too, once it runs.
+    // The app also checks the first installation, when it starts to run.
     if (!navigator.serviceWorker.controller)
       void navigator.serviceWorker.ready.then(
         r => r.active && checkWorker(r.active)
@@ -190,11 +263,13 @@ export class App extends LitElement {
     );
     navigator.serviceWorker.addEventListener('message', e => {
       const data: unknown = e.data;
-      if (data === 'open-notifications') this.go('/notifications'); // an alert tapped
+      // If the user tapped a notification, open the notifications.
+      if (data === 'open-notifications') this.go('/notifications');
       else if (readers.isRec(data) && data.t === 'alert' && e.ports[0])
         void call('openAlert', readers.str(data.sealed, 'sealed'))
           .catch(() => null)
-          .then(x => e.ports[0].postMessage(x ?? null)); // read for the worker (15a)
+          // The app reads the sealed notification for the service worker (15a).
+          .then(x => e.ports[0].postMessage(x ?? null));
     });
     document.addEventListener(
       'visibilitychange',
@@ -203,8 +278,16 @@ export class App extends LitElement {
     check();
   }
 
-  // What every screen reads: who's signed in, the workspaces, and requests to join. A call during a refresh waits for
-  // one more after it, which takes in whatever arrived meanwhile; `reload` has the open screen load its data again.
+  /**
+   * Get again the data that all the screens read.
+   *
+   * This data is the user who is signed in, the workspaces, and the requests to
+   * join. A call during a refresh waits for one more refresh after it. That
+   * refresh gets all the data that came during the first refresh.
+   *
+   * @param reload - True if the open screen must load its data again.
+   * @returns A promise that is complete after the refresh.
+   */
   refresh(reload = true): Promise<void> {
     this.reload ||= reload;
     if (this.refreshing)
@@ -255,19 +338,37 @@ export class App extends LitElement {
     return this.refreshing;
   }
 
+  /**
+   * Find the workspace that the app shows now.
+   *
+   * @returns The workspace, or `undefined` if the list does not have it.
+   */
   get workspace(): Workspace | undefined {
     return this.workspaces.find(w => w.id === this.current);
   }
 
+  /**
+   * Select a workspace, and keep the selection on this device.
+   *
+   * @param id - The ID of the workspace, or "" for no workspace.
+   */
   choose(id: string): void {
     this.current = id;
     saved.set('workspace', id || null);
     this.requestUpdate();
   }
 
-  // --- moving around -----------------------------------------------------------------------------------------
+  // --- Movement in the app -------------------------------------------------
 
-  // `to` may carry a #fragment, as a join or pairing link does.
+  /**
+   * Go to a path in the app.
+   *
+   * The path can have a #fragment, as a join link or a pairing link has.
+   *
+   * @param to - The path.
+   * @param replace - True to replace the last item of the browser history.
+   *   False to add an item.
+   */
   go(to: string, replace = false): void {
     const url = new URL(to, location.href);
     if (url.href !== location.href)
@@ -275,12 +376,23 @@ export class App extends LitElement {
     this.arrive(url.pathname);
   }
 
+  /**
+   * Tell the screen to remove the data that it holds in memory.
+   *
+   * @param lock - True if the cause is a lock, false if the user goes to a
+   *   different screen.
+   */
   letGo(lock: boolean): void {
     const h = this.held;
     this.held = null;
     h?.(lock);
   }
 
+  /**
+   * Show the screen for a path, with a new view and no sheet or error.
+   *
+   * @param path - The path.
+   */
   private arrive(path: string): void {
     if (path !== this.path) this.letGo(false);
     this.path = path;
@@ -291,7 +403,11 @@ export class App extends LitElement {
     scrollTo(0, 0);
   }
 
-  // A link in the app: moves without reloading.
+  /**
+   * Go to the path of a link in the app without a reload of the page.
+   *
+   * @param e - The click event.
+   */
   link = (e: Event): void => {
     const a = readers.elementOf(e.target, Element).closest('a');
     if (
@@ -305,10 +421,19 @@ export class App extends LitElement {
     this.go(a.pathname + a.search);
   };
 
-  // --- actions -----------------------------------------------------------------------------------------------
+  // --- Actions ---------------------------------------------------------------
 
-  // Run an action for a screen: one at a time, its error shown on the screen, and "Confirm it's you" first when the
-  // engine asks for it (D6). Returns whether it worked.
+  /**
+   * Run an action for a screen.
+   *
+   * The app runs only one action at a time. The screen shows the error of the
+   * action. If the engine asks for it, "Confirm it's you" comes first (D6).
+   *
+   * @param fn - The action.
+   * @param reason - The text that gives the reason for the password.
+   * @returns True if the action worked. False if it did not work, or if a
+   *   different action runs.
+   */
   async run(
     fn: () => Promise<unknown>,
     reason = 'This needs your password.'
@@ -322,7 +447,9 @@ export class App extends LitElement {
       return true;
     } catch (e) {
       if (e instanceof EngineError && e.code === 'reauth_required') {
-        const covered = this.sheet; // a sheet the action came from comes back once it's confirmed
+        // The sheet that started the action opens again after the user
+        // confirms.
+        const covered = this.sheet;
         this.openSheet(() =>
           confirmItsYou(this, reason, () => {
             if (covered) this.openSheet(covered);
@@ -339,27 +466,39 @@ export class App extends LitElement {
     }
   }
 
+  /**
+   * Open a sheet, and clear the error.
+   *
+   * @param sheet - The function that shows the sheet.
+   */
   openSheet(sheet: () => TemplateResult): void {
     this.sheet = sheet;
     this.error = '';
     this.requestUpdate();
   }
 
+  /** Close the sheet, and clear the error. */
   closeSheet(): void {
     this.sheet = null;
     this.error = '';
     this.requestUpdate();
   }
 
-  // --- drawing -------------------------------------------------------------------------------------------------
+  // --- The screen ------------------------------------------------------------
 
+  /**
+   * Show the screen for the status of the engine, and the open sheet.
+   *
+   * @returns The template of the app.
+   */
   render(): TemplateResult | typeof nothing {
     if (
       this.status === 'starting' ||
       (!this.setupLoaded &&
         (this.status === 'signed_out' || this.status === 'session_expired'))
     )
-      return html`<div class="solo"><div class="solo-top"><span class="mark">ironbank</span></div></div>`; // while the engine starts
+      // Show this while the engine starts.
+      return html`<div class="solo"><div class="solo-top"><span class="mark">ironbank</span></div></div>`;
     const screen =
       this.status === 'signed_out' || this.status === 'session_expired'
         ? signedOut(this)
@@ -371,11 +510,13 @@ export class App extends LitElement {
     return html`<div @click=${this.link}>${screen}</div><dialog @close=${(e: Event) => this.sheet && !readers.elementOf(e.target, HTMLDialogElement).open && this.closeSheet()} @cancel=${() => this.closeSheet()}>${(!this.locked && this.sheet?.()) || nothing}</dialog>`;
   }
 
+  /** Open or close the dialog, so that it agrees with the sheet. */
   updated(): void {
     const dialog = this.querySelector('dialog');
     if (!dialog) return;
     if (this.sheet && !this.locked && !dialog.open) dialog.showModal();
-    if ((!this.sheet || this.locked) && dialog.open) dialog.close(); // locking closes it: nothing shows on top of the lock
+    // The lock closes the dialog. Nothing shows on top of the lock.
+    if ((!this.sheet || this.locked) && dialog.open) dialog.close();
   }
 }
 

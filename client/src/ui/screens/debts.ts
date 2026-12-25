@@ -1,5 +1,8 @@
-// Debts between members (build.md, Step 4, part 2): Paid for someone, Between members on Home's Books, and Settle up.
-// A debt is paid_for owing paid_by; a settling is paid_by paying paid_to back, by transfer or outside ironbank.
+// Debts between members (build.md, Step 4, part 2). This file holds the sheet
+// "Paid for someone", the list "Between members" on Home's Books, and the
+// sheet "Settle up".
+// In a debt, `paid_for` owes money to `paid_by`. In a settling, `paid_by` gives
+// the money back to `paid_to`, by a transfer or outside ironbank.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -24,20 +27,23 @@ import * as readers from '../../check.ts';
 
 /** Debts between members, as the engine gives them. */
 type Debts = Result<'debts'>;
-/** Two members' debts and settlings in one currency. */
+/** The debts and settlings of two members in one currency. */
 type Pair = Debts['pairs'][number];
-/** A debt, with what's left of it. */
+/** A debt, with the amount of it that stays owed. */
 type DebtRec = Pair['debts'][number];
 /** A settling. */
 type SettleRec = Pair['settles'][number];
-/** A row under a pair: a debt or a settling. */
+/** A row below a pair: a debt or a settling. */
 type Row = (DebtRec & {type: 'debt'}) | (SettleRec & {type: 'settle'});
-/** Who's who, for names: the members' names and your own id. */
+/** The data for names: the names of the members and your id. */
 type People = {
   me: string;
   names: Readonly<Record<string, {name: string | null}>>;
 };
-/** An account that a settling's transfer can use: Home's own, or one a member lets it use. */
+/**
+ * An account that the transfer of a settling can use. It is an account of
+ * Home itself, or an account that a member lets Home use.
+ */
 type Choice = {
   id: string;
   name: string;
@@ -48,26 +54,71 @@ type Choice = {
 const optStr = readers.opt(readers.str);
 
 /**
- * Read a record's field that its type leaves out: a debt keeps all its fields (note, recorded_by), though the
- * engine's type for a pair's debts names only some.
+ * Read a field of a record that the type of the record does not include.
+ *
+ * A debt keeps all its fields (note, recorded_by). But the type that the
+ * engine gives for the debts of a pair names only some of the fields.
  *
  * @param x - The record.
- * @param k - The field.
- * @returns The field's value, if any.
+ * @param k - The name of the field.
+ * @returns The value of the field, or `undefined` if the record does not
+ * have the field.
  */
 const field = (x: Readonly<Record<string, unknown>>, k: string): unknown =>
   x[k];
 
-// "You", or a member's own name, kept once they've left (7a).
+/**
+ * Give the name of a person: "You", or the name of the member.
+ *
+ * ironbank keeps the name of a member after the member leaves (7a).
+ *
+ * @param d - The names of the members and your id.
+ * @param id - The id of the person, or null.
+ * @returns "You", the name of the member, or "A member" if there is no name.
+ */
 export const personName = (d: People, id: string | null): string =>
   id === d.me ? 'You' : (d.names[id ?? '']?.name ?? 'A member');
+/**
+ * Change "You" to "you", for a name that is not at the start of a sentence.
+ *
+ * @param s - A name from `personName`.
+ * @returns "you" for "You", or the name with no change.
+ */
 const lower = (s: string) => (s === 'You' ? 'you' : s);
+/**
+ * Format an amount in its currency.
+ *
+ * @param n - The amount, in the smallest unit of the currency.
+ * @param currency - The currency code.
+ * @returns The amount as text, for example "₹1,500.00".
+ */
 const money = (n: number, currency: string) =>
   formatAmount(n, currency, minorUnits(currency));
-// "You owe Partner", "Partner owes you".
+/**
+ * Write which person owes money to which person.
+ *
+ * Examples: "You owe Partner", "Partner owes you".
+ *
+ * @param d - The names of the members and your id.
+ * @param owes - The id of the person who owes the money.
+ * @param to - The id of the person who gets the money.
+ * @returns The line.
+ */
 const owesLine = (d: People, owes: string | null, to: string | null) =>
   `${personName(d, owes)} ${owes === d.me ? 'owe' : 'owes'} ${lower(personName(d, to))}`;
-// Whoever recorded it, either person it names, or an earner may change or delete it (5a).
+/**
+ * Find if you can change or delete a debt or a settling (5a).
+ *
+ * The person who recorded it, a person that it names, or an earner can change
+ * or delete it. The scopes of your role must also let you do this.
+ *
+ * @param app - The app.
+ * @param d - The names of the members and your id.
+ * @param type - The type of the record: "debt" or "settle".
+ * @param x - The debt or the settling.
+ * @param action - The action: "update" or "delete".
+ * @returns `true` if you can do this.
+ */
 const mayChange = (
   app: App,
   d: People,
@@ -79,7 +130,17 @@ const mayChange = (
   (isEarner(app) ||
     [x.paid_by, x.paid_for, x.paid_to, x.recorded_by].includes(d.me));
 
-// Between members, on a household's Books (9a): per pair and currency, each debt and settling under it, oldest first.
+/**
+ * Show "Between members" on the Books of a household (9a).
+ *
+ * The list has one part for each pair of members and currency. Each part shows
+ * each debt and settling of the pair, in the sequence of their dates.
+ *
+ * @param app - The app.
+ * @param d - The debts between members, if they are loaded.
+ * @param stickersOn - `true` if stickers are on.
+ * @returns The list, or `nothing` if there are no debts or settlings.
+ */
 export function betweenMembers(
   app: App,
   d: Debts | undefined,
@@ -111,6 +172,15 @@ export function betweenMembers(
     })}`;
 }
 
+/**
+ * Show a debt or a settling as a row below its pair.
+ *
+ * @param app - The app.
+ * @param d - The debts between members.
+ * @param x - The debt or the settling.
+ * @returns The row, as a button that opens the debt or the settling.
+ * @throws `Malformed` if the note of a debt is not text.
+ */
 function debtRow(app: App, d: Debts, x: Row): TemplateResult {
   const debt = x.type === 'debt';
   const what =
@@ -127,8 +197,19 @@ function debtRow(app: App, d: Debts, x: Row): TemplateResult {
     <span class="amt ${debt ? '' : 'in'}">${money(x.amount, x.currency)}</span></button>`;
 }
 
-// Paid for someone (7a, 8a): who paid, who for (the payer too, if they like: their own part is left out), evenly or by
-// amounts. With e, one debt opened to change its amount, date or note, or delete it (5a).
+/**
+ * Open the sheet "Paid for someone" (7a, 8a).
+ *
+ * The user selects who paid, and for which persons. The person who paid can
+ * be in the list too, if the user wants. The part of that person is not owed.
+ * The parts are equal, or the user types the amounts.
+ *
+ * With `e`, the sheet opens one debt. You can change its amount, date or note,
+ * or delete it (5a).
+ *
+ * @param app - The app.
+ * @param e - The debt to open, if there is one.
+ */
 export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
   const d = await call('debts', app.current).catch(() => null);
   if (!d) return;
@@ -136,7 +217,8 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
     editDebt(app, d, e);
     return;
   }
-  const members = d.members; // current members only: a debt can't name someone who's left (7a)
+  // Only the members at this time. A debt cannot name a person who left (7a).
+  const members = d.members;
   const v: {
     amount: string;
     currency: string;
@@ -156,10 +238,32 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
     date: localDay(),
     note: '',
   };
+  /**
+   * Get the number of decimal places of the selected currency.
+   *
+   * @returns The number of decimal places.
+   */
   const minor = () => minorUnits(v.currency);
+  /**
+   * Find the members that the debt is for, in the sequence of the list.
+   *
+   * @returns The ids of the members.
+   */
   const chosen = () => members.filter(m => v.for.has(m));
+  /**
+   * Read the amount that the user typed.
+   *
+   * @returns The amount in the smallest unit, or 0 if it is not a number.
+   */
   const total = () => parseAmount(v.amount, minor()) ?? 0;
-  // Each chosen person's part, in the order shown; the extra smallest units to the first named (6a).
+  /**
+   * Calculate the part of each selected person, in the sequence on the screen.
+   *
+   * If the parts are equal, the first persons in the list each get one more
+   * smallest unit (6a).
+   *
+   * @returns The member and the amount of each part.
+   */
   const parts = (): Array<{member: string; amount: number}> => {
     const c = chosen();
     if (v.how === 'even')
@@ -171,10 +275,21 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
       amount: parseAmount(v.parts[m] ?? '', minor()) ?? 0,
     }));
   };
+  /**
+   * Make an event handler that keeps the value of a field of the form.
+   *
+   * @param k - The name of the field.
+   * @returns The handler for the input event.
+   */
   const set = (k: 'amount' | 'date' | 'note') => (ev: Event) => {
     v[k] = readers.fieldValue(ev.target);
     app.requestUpdate();
   };
+  /**
+   * Add the debt when the user sends the form.
+   *
+   * @param ev - The `submit` event.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -204,6 +319,11 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
       app.closeSheet();
     });
   };
+  /**
+   * Make the sheet.
+   *
+   * @returns The sheet.
+   */
   const render = (): TemplateResult => {
     const t = total();
     const owed = t
@@ -280,6 +400,14 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
   app.openSheet(render);
 }
 
+/**
+ * Open one debt, to change its amount, date or note, or to delete it (5a).
+ *
+ * @param app - The app.
+ * @param d - The debts between members.
+ * @param e - The debt.
+ * @throws `Malformed` if the note of the debt is not text.
+ */
 function editDebt(app: App, d: Debts, e: DebtRec): void {
   const was = optStr(field(e, 'note'), 'note');
   const v: {amount: string; date: string; note: string} = {
@@ -291,10 +419,24 @@ function editDebt(app: App, d: Debts, e: DebtRec): void {
     note: was ?? '',
   };
   const can = mayChange(app, d, 'debt', e, 'update');
+  /**
+   * Make an event handler that keeps the value of a field of the form.
+   *
+   * @param k - The name of the field.
+   * @returns The handler for the input event.
+   */
   const set = (k: keyof typeof v) => (ev: Event) => {
     v[k] = readers.fieldValue(ev.target);
     app.requestUpdate();
   };
+  /**
+   * Record the changes to the debt when the user sends the form.
+   *
+   * The request has only the fields that changed. If no field changed, the
+   * sheet closes and sends no request.
+   *
+   * @param ev - The `submit` event.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -310,6 +452,11 @@ function editDebt(app: App, d: Debts, e: DebtRec): void {
       app.closeSheet();
     });
   };
+  /**
+   * Make the sheet.
+   *
+   * @returns The sheet.
+   */
   const render =
     (): TemplateResult => html`<h2 class="title small">${owesLine(d, e.paid_for, e.paid_by)}</h2>
     <form @submit=${save} novalidate>
@@ -342,13 +489,32 @@ function editDebt(app: App, d: Debts, e: DebtRec): void {
   app.openSheet(render);
 }
 
-// Settle up (8a, 9b): a transfer between accounts in Home's books, in the debt's currency, or outside ironbank; less than
-// all of it is a part-payment. One side of a transfer is always one of Home's own accounts.
+/**
+ * Open the sheet "Settle up" for a pair of members (8a, 9b).
+ *
+ * A settling is a transfer between accounts in Home's books, in the currency
+ * of the debt. Or it is outside ironbank. A settling for less than the full
+ * amount is a "part-payment". One side of a transfer is always an account of
+ * Home itself.
+ *
+ * @param app - The app.
+ * @param d - The debts between members.
+ * @param p - The pair, with the amount that one member owes the other.
+ */
 export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
   const [own, theirs] = await Promise.all([
     call('accounts', app.current),
     call('memberAccounts', app.current),
   ]).catch((): [Result<'accounts'>, Result<'memberAccounts'>] => [[], []]);
+  /**
+   * Find if a transfer for this settling can use an account.
+   *
+   * The account must be open and in the currency of the debt. It must not be a
+   * loan.
+   *
+   * @param a - The account.
+   * @returns `true` if the transfer can use the account.
+   */
   const fits = (a: {closed: boolean; currency: string; type?: string}) =>
     !a.closed &&
     a.currency === p.currency &&
@@ -358,8 +524,23 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
     ...theirs.filter(fits).map(a => ({...a, name: a.label, member: true})),
   ];
   const byId = new Map(accounts.map(a => [a.id, a]));
+  /**
+   * Find an account of a member that Home can use.
+   *
+   * @param u - The id of the member, or null.
+   * @returns The id of the first such account, or `undefined` if there is none.
+   */
   const ownedBy = (u: string | null) =>
     accounts.find(a => a.member && a.owner === u)?.id;
+  /**
+   * List the accounts that can get a transfer from an account.
+   *
+   * A transfer cannot go from the account of a member to the account of a
+   * member.
+   *
+   * @param from - The id of the account that the money goes from.
+   * @returns The accounts. The list does not include `from`.
+   */
   const toList = (from: string) =>
     accounts.filter(
       a => a.id !== from && !(byId.get(from)?.member && a.member)
@@ -384,6 +565,15 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
     toList(v.from).find(a => a.owner === p.to)?.id ??
     toList(v.from)[0]?.id ??
     '';
+  /**
+   * Make an event handler that keeps the value of a field of the form.
+   *
+   * When the "From" account changes, the handler also changes the "To" account
+   * if a transfer to it is not possible.
+   *
+   * @param k - The name of the field.
+   * @returns The handler for the input or change event.
+   */
   const set =
     (k: 'amount' | 'from' | 'to' | 'date' | 'note') => (ev: Event) => {
       v[k] = readers.fieldValue(ev.target);
@@ -391,6 +581,11 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
         v.to = toList(v.from)[0]?.id ?? '';
       app.requestUpdate();
     };
+  /**
+   * Record the settling when the user sends the form.
+   *
+   * @param ev - The `submit` event.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -415,6 +610,11 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
       app.closeSheet();
     });
   };
+  /**
+   * Make the sheet.
+   *
+   * @returns The sheet.
+   */
   const render = (): TemplateResult => {
     const units = parseAmount(v.amount, p.minor) ?? 0;
     return html`<h2 class="title small">Settle up with ${lower(personName(d, p.owes === d.me ? p.to : p.owes))}</h2>
@@ -457,17 +657,32 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
 }
 
 /**
- * An account as an option in a list.
+ * Make a function that shows an account as an `option` in a list.
  *
- * @param sel - The id of the account that's chosen.
- * @returns The option for an account.
+ * @param sel - The id of the selected account.
+ * @returns A function that gives the `option` for an account.
  */
 const option = (sel: string) => (a: Choice) =>
   html`<option value=${a.id} ?selected=${a.id === sel}>${a.name}</option>`;
 
-// A settling, opened from Between members: what it was, its history, and deleting it (5a). Its transfer stays.
+/**
+ * Open a settling from "Between members" (5a).
+ *
+ * The sheet shows the data of the settling and its history. It also lets you
+ * delete the settling. The transfer of the settling stays.
+ *
+ * @param app - The app.
+ * @param d - The debts between members.
+ * @param s - The settling.
+ * @throws `Malformed` if the note of the settling is not text.
+ */
 function settledSheet(app: App, d: Debts, s: SettleRec): void {
   const note = optStr(s.note, 'note');
+  /**
+   * Make the sheet.
+   *
+   * @returns The sheet.
+   */
   const render =
     (): TemplateResult => html`<h2 class="title small">${personName(d, s.paid_by)} settled ${money(s.amount, s.currency)} with ${lower(personName(d, s.paid_to))}</h2>
     <p>${s.transfer ? 'By transfer' : 'Outside ironbank'}, on ${isoDay(s.date)}${note ? `. ${note}` : ''}.${historyLink(app, 'settle', s.id)}</p>
@@ -491,7 +706,10 @@ function settledSheet(app: App, d: Debts, s: SettleRec): void {
   app.openSheet(render);
 }
 
-/** A Log row for a debt or settling, as far as its words go. */
+/**
+ * A row of the Log for a debt or a settling. The type has only the fields
+ * that the words of the row use.
+ */
 export type DebtLogRow = {
   type?: string;
   action?: string;
@@ -500,20 +718,37 @@ export type DebtLogRow = {
 };
 
 /**
- * A name with its first letter in capitals.
+ * Change the first letter of a name to a capital letter.
  *
  * @param s - The name.
- * @returns The name, capitalised.
+ * @returns The name with a capital first letter.
  */
 const cap = (s: string): string => s.charAt(0).toUpperCase() + s.slice(1);
 
-// The Log's words for a debt or settling (debts that were recorded together are one row, 1a).
+/**
+ * Write the words of the Log for a debt or a settling.
+ *
+ * Debts that a person recorded together are one row (1a).
+ *
+ * @param r - The row of the Log.
+ * @param who - A function that gives the name of a person from an id.
+ * @param by - The name of the person who did the change.
+ * @returns The `title` and the `meta` line of the row.
+ * @throws `Malformed` if a field that names a person is not text.
+ */
 export function debtWords(
   r: DebtLogRow,
   who: (id: string) => string,
   by: string
 ): {title: string; meta: string} {
   const f = r.fields ?? {};
+  /**
+   * Read the id of a person in a field of the row.
+   *
+   * @param k - The name of the field.
+   * @returns The id.
+   * @throws `Malformed` if the field is not text.
+   */
   const id = (k: string) => readers.str(f[k], k);
   const verb =
     r.action === 'create'

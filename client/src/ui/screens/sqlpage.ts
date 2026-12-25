@@ -1,7 +1,15 @@
-// The SQL console and saved queries (step 6, part 4), laid out as Metabase's: the box, its variables as filter boxes,
-// the tables and snippets beside it, the result under it. On a read-only copy of what you can see, made when the page
-// opens and let go when you leave or lock (8a); the last query stays while the app is open (8a). Laptop only; a phone
-// shows saved queries' results (6b). Someone without the console sees a saved query's result and its SQL (11a).
+// The SQL console and the saved queries (step 6, part 4).
+// The layout is the same as the layout of Metabase.
+// The query box is at the top, and its variables show as filter boxes.
+// The tables and the snippets are next to the box. The result is under it.
+// A query runs on a read-only copy of the data that the user can see (8a).
+// The app makes the copy when the page opens. It removes the copy when the
+// user goes away or locks the app (8a).
+// The last query stays while the app is open (8a).
+// The console is only for a laptop. A phone shows the results of saved
+// queries (6b).
+// A user who does not have the console sees the result of a saved query and
+// its SQL (11a).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {call, error, screenState, sentence} from '../util.ts';
@@ -23,16 +31,30 @@ import type {Editor} from './console.ts';
 import {EXAMPLES, type ConsoleTable} from '../../sqldocs.ts';
 import * as readers from '../../check.ts';
 
-const SHOWN = 2000; // rows on the page, as Metabase (10a); Export CSV has them all
+// The number of rows on the page, as in Metabase (10a).
+// "Export CSV" gives all the rows.
+const SHOWN = 2000;
 
-/** A message from the console's worker: a call's answer, or what went wrong. */
+/**
+ * A message from the web worker of the console: the answer to a call, or the
+ * error.
+ */
 type RunnerReply = {id: string; result?: unknown; error?: {message: string}};
 
-/** The console page's state: the copy being made, and the saved query loaded or run. */
+/**
+ * The state of the console page.
+ *
+ * It holds the copy that the app makes now, and the saved query that the page
+ * loaded or ran.
+ */
 type SqlPageState = {copying?: string; loaded?: string; ran?: string};
 const pageState = screenState<SqlPageState>(() => ({}));
 
-// The console's own worker, holding the copy; Stop ends it and a fresh one loads the same bytes (10a).
+/**
+ * The web worker of the console, which holds the copy.
+ *
+ * "Stop" ends the worker. Then a new worker loads the same bytes (10a).
+ */
 class Runner {
   private w!: Worker;
   private waiting = new Map<
@@ -40,10 +62,16 @@ class Runner {
     {resolve: (v: unknown) => void; reject: (e: Error) => void}
   >();
   private bytes: Uint8Array;
+  /**
+   * Start a web worker that loads the copy.
+   *
+   * @param bytes - The copy of the database, as bytes.
+   */
   constructor(bytes: Uint8Array) {
     this.bytes = bytes;
     this.start();
   }
+  /** Start a web worker, and load the copy into it. */
   private start(): void {
     this.w = new Worker('/assets/sqlrun.js', {type: 'module'});
     this.w.addEventListener('message', ({data}: MessageEvent<RunnerReply>) => {
@@ -54,6 +82,13 @@ class Runner {
     });
     void this.ask({op: 'load', bytes: this.bytes});
   }
+  /**
+   * Send a message to the web worker, and wait for its answer.
+   *
+   * @param msg - The message.
+   * @returns The result. The promise rejects with `SqlProblem` if the worker
+   *   gives an error or if the worker stops.
+   */
   ask(msg: Record<string, unknown>): Promise<unknown> {
     const id = crypto.randomUUID();
     return new Promise((resolve, reject) => {
@@ -61,28 +96,43 @@ class Runner {
       this.w.postMessage({...msg, id}, []);
     });
   }
+  /**
+   * Stop the web worker, then start a new worker with the same copy.
+   *
+   * Each message that waits for an answer gets the error "Stopped.".
+   */
   stop(): void {
     this.w.terminate();
     for (const p of this.waiting.values()) p.reject(new SqlProblem('Stopped.'));
     this.waiting.clear();
     this.start();
   }
+  /**
+   * End the web worker.
+   *
+   * The messages that wait for an answer do not get an answer.
+   */
   close(): void {
     this.w.terminate();
     this.waiting.clear();
   }
 }
 
-/** A query's result: its columns, the rows shown, how many there were, and how long it took. */
+/**
+ * The result of a query.
+ *
+ * It holds the columns, the rows that the page shows, the number of all the
+ * rows, and the time for the query.
+ */
 type Ran = {columns: string[]; rows: Cell[][]; count: number; ms: number};
 
 /**
- * Read a cell of a query's result.
+ * Read a cell of the result of a query.
  *
  * @param v - The value.
- * @param what - Its name, for the error.
- * @returns The cell: text, a number or null.
- * @throws Malformed if it's anything else.
+ * @param what - The name of the value, for the error.
+ * @returns The cell: text, a number or `null`.
+ * @throws Malformed if the value is a different type.
  */
 function readCell(v: unknown, what?: string): Cell {
   if (v === null || typeof v === 'number') return v;
@@ -90,11 +140,11 @@ function readCell(v: unknown, what?: string): Cell {
 }
 
 /**
- * Read a query's result, as the console's worker sends it.
+ * Read the result of a query, as the web worker of the console sends it.
  *
  * @param v - The value.
  * @returns The result.
- * @throws Malformed if it isn't one.
+ * @throws Malformed if the value is not a result.
  */
 function readRan(v: unknown): Ran {
   const r = readers.rec(v, 'result');
@@ -111,11 +161,11 @@ function readRan(v: unknown): Ran {
 }
 
 /**
- * A variable's type, as SqlVar has it.
+ * Get the type of a variable, as `SqlVar` has it.
  *
- * @param t - The type, as saved or picked.
- * @returns It, if it's text, number or date.
- * @throws Malformed if it's another.
+ * @param t - The type, from a saved view or from the selection of the user.
+ * @returns The type, if it is text, number or date.
+ * @throws Malformed if it is a different type.
  */
 function varType(t: string): SqlVar['type'] {
   if (t === 'text' || t === 'number' || t === 'date') return t;
@@ -123,16 +173,18 @@ function varType(t: string): SqlVar['type'] {
 }
 
 /**
- * A saved view's variables, as the console uses them.
+ * Get the variables of a saved view, as the console uses them.
  *
  * @param x - The saved view.
- * @returns Its variables.
+ * @returns The variables.
+ * @throws Malformed if a variable has a type that is not text, number or date.
  */
 const varsOfView = (x: SavedView): SqlVar[] =>
   (x.vars ?? []).map(v => ({...v, type: varType(v.type)}));
 
-/** A snippet of SQL, as the engine lists it. */
+/** A snippet of SQL, as the engine gives it in its list. */
 type Snippet = Result<'snippets'>[number];
+/** The data of the console: the copy, its web worker and the last result. */
 type State = {
   hex: string;
   key: string;
@@ -152,12 +204,30 @@ let kept = {
   text: '',
   values: {} as Record<string, string>,
   types: {} as Record<string, SqlVar['type']>,
-}; // 8a: while the app is open
+}; // 8a: this stays while the app is open
 
+/**
+ * Tell if the screen is wide, as on a laptop.
+ *
+ * @returns `true` if the screen is 900 pixels wide or more.
+ */
 const wide = () => matchMedia('(min-width: 900px)').matches;
+/**
+ * Get the identifier of the saved view in the address.
+ *
+ * @returns The identifier, or `null` if the address does not have one.
+ */
 const viewId = () => new URLSearchParams(location.search).get('view');
 
-// The copy: made once per visit (and on "Make a fresh copy"), let go on leaving or locking.
+/**
+ * Get the copy, or start to make it.
+ *
+ * The app makes the copy one time for each visit, and again on "Make a fresh
+ * copy". It removes the copy when the user goes away or locks the app.
+ *
+ * @param app - The app.
+ * @returns The data of the console, or `null` until the copy is ready.
+ */
 function copy(app: App): State | null {
   const key = `${app.current}:${viewId() ?? ''}`;
   if (S && S.key === key) return S;
@@ -192,6 +262,11 @@ function copy(app: App): State | null {
   return null;
 }
 
+/**
+ * Remove the copy. Then the page makes a new copy.
+ *
+ * @param app - The app.
+ */
 function fresh(app: App): void {
   S?.editor?.destroy();
   S?.runner.close();
@@ -200,12 +275,27 @@ function fresh(app: App): void {
   app.requestUpdate();
 }
 
-// The variables a query names, its snippets' included.
+/**
+ * Get the variables that a query names, with the variables in its snippets.
+ *
+ * @param text - The query.
+ * @param snippets - The snippets.
+ * @returns The variables that have a correct name. Each variable has its type
+ *   from `kept`, or the type text.
+ */
 const varsOf = (text: string, snippets: Snippet[]): SqlVar[] =>
   varsIn(withSnippetsOr(text, snippets))
     .filter(n => /^[a-z_][a-z0-9_]{0,39}$/.test(n))
     .map(name => ({name, type: kept.types[name] ?? 'text'}));
 
+/**
+ * Put the snippets into a query, if possible.
+ *
+ * @param text - The query.
+ * @param snippets - The snippets.
+ * @returns The query with its snippets, or the query as it is if the snippets
+ *   cause an error.
+ */
 function withSnippetsOr(text: string, snippets: Snippet[]): string {
   try {
     return withSnippets(text, new Map(snippets.map(x => [x.name, x.sql])));
@@ -214,6 +304,16 @@ function withSnippetsOr(text: string, snippets: Snippet[]): string {
   }
 }
 
+/**
+ * Run a query on the copy, and show the result or the error.
+ *
+ * The page shows a maximum of `SHOWN` rows.
+ *
+ * @param app - The app.
+ * @param sql - The query.
+ * @param vars - The variables of the query.
+ * @param values - The values that the user typed for the variables.
+ */
 async function run(
   app: App,
   sql: string,
@@ -255,6 +355,17 @@ async function run(
   app.requestUpdate();
 }
 
+/**
+ * Run a query for all its rows, and save the rows as a CSV file.
+ *
+ * @param app - The app.
+ * @param name - The name for the file.
+ * @param sql - The query.
+ * @param vars - The variables of the query.
+ * @param values - The values that the user typed for the variables.
+ * @throws SqlProblem if the query is not correct or if the web worker gives an
+ *   error.
+ */
 async function exportAll(
   app: App,
   name: string,
@@ -287,8 +398,20 @@ async function exportAll(
 // --- pieces ---------------------------------------------------------------------------------------------------------
 
 const back = html`<a class="back" href="/analytics"><ib-icon name="back"></ib-icon>Analytics</a>`;
+/**
+ * Write a cell as text.
+ *
+ * @param v - The cell.
+ * @returns The text, or "" for `null`.
+ */
 const cellText = (v: Cell) => (v === null ? '' : String(v));
 
+/**
+ * Show the result of the last query, its error, or that it runs.
+ *
+ * @param s - The data of the console.
+ * @returns The result, or the Lit value `nothing` if there is no result.
+ */
 function resultTable(s: State): TemplateResult | typeof nothing {
   if (s.running) return html`<p class="help" role="status">Running…</p>`;
   if (s.error)
@@ -310,7 +433,17 @@ function resultTable(s: State): TemplateResult | typeof nothing {
     }`;
 }
 
-// Each {{variable}} as a box above the result, as Metabase's filter widgets; its type picked beside it in the console.
+/**
+ * Show each `{{variable}}` as a box above the result.
+ *
+ * The boxes are the same as the filter widgets of Metabase. In the console,
+ * the user selects the type of each variable next to its box.
+ *
+ * @param app - The app.
+ * @param vars - The variables.
+ * @param editable - If `true`, the user can select the type.
+ * @returns The boxes, or the Lit value `nothing` if there are no variables.
+ */
 function varBoxes(
   app: App,
   vars: SqlVar[],
@@ -342,9 +475,30 @@ function varBoxes(
   )}</div>`;
 }
 
-// The tables and snippets beside the box (12a's tables panel; Metabase's data reference and snippets).
+/**
+ * Show the tables and the snippets next to the query box.
+ *
+ * This is the tables panel of 12a. It is also the data reference and the
+ * snippets of Metabase.
+ *
+ * @param app - The app.
+ * @param s - The data of the console.
+ * @returns The sidebar.
+ */
 function sidebar(app: App, s: State): TemplateResult {
+  /**
+   * Put text into the editor, in place of the selected text.
+   *
+   * @param t - The text.
+   * @returns `undefined`.
+   */
   const put = (t: string) => s.editor?.insert(t);
+  /**
+   * Open the sheet for a snippet.
+   *
+   * @param x - The snippet, or `undefined` for a new snippet.
+   * @returns `undefined`.
+   */
   const snippet = (x?: Snippet) => snippetSheet(app, s, x);
   return html`<aside class="sql-side">
     <p class="day">Examples</p>
@@ -383,11 +537,25 @@ function sidebar(app: App, s: State): TemplateResult {
   </aside>`;
 }
 
+/**
+ * Open the sheet that adds or changes a snippet.
+ *
+ * A new snippet starts with the text that the user selected in the editor.
+ *
+ * @param app - The app.
+ * @param s - The data of the console.
+ * @param x - The snippet, or `undefined` for a new snippet.
+ */
 function snippetSheet(app: App, s: State, x?: Snippet): void {
   const v = {
     name: x?.name ?? '',
     sql: x?.sql ?? s.editor?.selected() ?? '',
   };
+  /**
+   * Check the snippet and keep it.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const save = () =>
     app.run(async () => {
       if (!v.name.trim() || !v.sql.trim())
@@ -395,9 +563,15 @@ function snippetSheet(app: App, s: State, x?: Snippet): void {
       if (v.sql.length > SQL_MAX)
         throw new Error(`Up to ${SQL_MAX.toLocaleString('en-IN')} characters`);
       await call('saveSnippet', s.hex, x?.id ?? null, v.name, v.sql);
-      s.snippets = await call('snippets', s.hex); // the list only: the copy stays as it was (review C.4.9)
+      // Get only the list again. The copy stays as it was (review C.4.9).
+      s.snippets = await call('snippets', s.hex);
       app.closeSheet();
     });
+  /**
+   * Remove the snippet.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const remove = () =>
     app.run(async () => {
       await call('deleteSnippet', s.hex, x?.id ?? '');
@@ -425,6 +599,12 @@ function snippetSheet(app: App, s: State, x?: Snippet): void {
 
 // --- the page -------------------------------------------------------------------------------------------------------
 
+/**
+ * Show the SQL console, or the saved query in the address.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function sqlConsole(app: App): TemplateResult {
   if (!app.hasConsole)
     return html`${back}<h1 class="title">SQL console</h1><p class="help">This install of ironbank has no SQL console.</p>`;
@@ -439,11 +619,26 @@ export function sqlConsole(app: App): TemplateResult {
   return s.console && wide() ? consolePage(app, s, x) : savedQuery(app, s, x);
 }
 
+/**
+ * Tell when the app made the read-only copy, with a button for a new copy.
+ *
+ * @param app - The app.
+ * @param s - The data of the console.
+ * @returns The line of text.
+ */
 function made(app: App, s: State): TemplateResult {
   return html`<p class="lede">A read-only copy of ${wsName(app.workspace)}, made ${since(new Date(s.made).toISOString())}. It's gone when you leave the console.
     <button class="link" @click=${() => fresh(app)}>Make a fresh copy</button></p>`;
 }
 
+/**
+ * Show the console on a laptop, with a saved view if there is one.
+ *
+ * @param app - The app.
+ * @param s - The data of the console.
+ * @param x - The saved view, or `undefined`.
+ * @returns The page.
+ */
 function consolePage(app: App, s: State, x?: SavedView): TemplateResult {
   const page = pageState(app);
   if (x && page.loaded !== x.id) {
@@ -457,6 +652,7 @@ function consolePage(app: App, s: State, x?: SavedView): TemplateResult {
     s.editor?.set(x.query);
   }
   const vars = varsOf(kept.text, s.snippets);
+  /** Run the selected text, or all the query if the user selected no text. */
   const go = () =>
     void run(app, s.editor?.selected() || kept.text, vars, kept.values);
   if (!s.editor && !s.loading) {
@@ -532,7 +728,18 @@ function consolePage(app: App, s: State, x?: SavedView): TemplateResult {
     </div>`;
 }
 
-// A saved query's result, run when it opens; its SQL shown, not changed (11a). A phone's way into one too (6b).
+/**
+ * Show the result of a saved query.
+ *
+ * The query runs when the page opens. The page shows its SQL, but the user
+ * cannot change it (11a). A phone also uses this page to open a saved query
+ * (6b).
+ *
+ * @param app - The app.
+ * @param s - The data of the console.
+ * @param x - The saved query, or `undefined`.
+ * @returns The page.
+ */
 function savedQuery(app: App, s: State, x?: SavedView): TemplateResult {
   if (!x)
     return html`${back}<h1 class="title">SQL console</h1><p class="help">${s.console ? 'The console is on a laptop: a wider screen. Saved queries open here too.' : "Your role doesn't include the SQL console."}</p>`;
@@ -540,6 +747,7 @@ function savedQuery(app: App, s: State, x?: SavedView): TemplateResult {
   const values = Object.fromEntries(
     vars.map(v => [v.name, kept.values[`${x.id}:${v.name}`] ?? v.default ?? ''])
   );
+  /** Run the saved query with the values in the boxes. */
   const go = () => void run(app, x.query, vars, values);
   const page = pageState(app);
   if (page.ran !== x.id) {

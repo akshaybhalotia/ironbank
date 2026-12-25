@@ -1,4 +1,6 @@
-// Recurring entries (build.md, Step 4, PR 3): Repeats on Add, Repeating in More, a rule's page, and what waits for a yes.
+// The screens for entries that repeat (build.md, Step 4, PR 3).
+// The file holds the "Repeats" rows on Add, and "Repeating" in More.
+// It also holds the page of a rule, and the entries that wait for a yes.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -11,6 +13,7 @@ import {EMI_RULE_KEYS, EVERY_MAX} from '../../repeat.ts';
 import {historyLink} from './history.ts';
 import * as readers from '../../check.ts';
 
+/** The values of the "Repeats" rows on the form of an entry. */
 export type Repeat = {
   on: boolean;
   every: string;
@@ -19,6 +22,14 @@ export type Repeat = {
   weekends: string;
   ask: boolean;
 };
+/**
+ * Make the values of the "Repeats" rows for a new entry.
+ *
+ * "Repeats" is off. When the user sets it on, the entry repeats every month,
+ * on the same day.
+ *
+ * @returns The values.
+ */
 export const newRepeat = (): Repeat => ({
   on: false,
   every: '1',
@@ -28,14 +39,14 @@ export const newRepeat = (): Repeat => ({
   ask: false,
 });
 
-/** A rule's own page. */
+/** The data for the page of a rule. */
 type RulePage = NonNullable<Result<'rulePage'>>;
-/** A date coming up on a rule's page. */
+/** A date in the future, on the page of a rule. */
 type Coming = RulePage['coming'][number];
-/** A rule's entry that waits for a yes, at the top of the Log. */
+/** An entry of a rule that waits for a yes, at the top of the Log. */
 export type WaitingDue = Result<'waitingDues'>[number];
 
-/** A rule, as far as how often it repeats goes. */
+/** A rule, with only the fields that tell how frequently it repeats. */
 export type HowOftenIn = {
   kind?: string;
   every?: number | null;
@@ -43,7 +54,7 @@ export type HowOftenIn = {
   last_day?: boolean;
   start: string;
 };
-/** A rule, as far as its name goes. */
+/** A rule, with only the fields that its name uses. */
 export type RuleNameIn = {
   kind: string;
   note?: string | null;
@@ -52,14 +63,18 @@ export type RuleNameIn = {
   loan?: string | null;
   head?: string | null;
 };
-/** Something with an amount in its currency, as amountOf words it. */
+/**
+ * An item with an amount in its currency, as `amountOf` puts it into words.
+ */
 type Priced = {
   amount?: number | null;
   currency?: string | null;
   minor?: number | null;
 };
 
-/** The Repeating screens' own state: the list, or one rule's page. */
+/**
+ * The state of the "Repeating" screens: the list, or the page of one rule.
+ */
 type State = {
   list?: Result<'repeating'>;
   r?: Result<'rulePage'>;
@@ -75,10 +90,24 @@ const UNIT: Record<string, [one: string, many: string]> = {
   m: ['month', 'months'],
   y: ['year', 'years'],
 };
+/**
+ * Write a day of the month as an ordinal number, for example "13th".
+ *
+ * @param n - The day of the month.
+ * @returns The ordinal number, as text.
+ */
 const ordinal = (n: number) =>
   `${n}${n % 10 === 1 && n !== 11 ? 'st' : n % 10 === 2 && n !== 12 ? 'nd' : n % 10 === 3 && n !== 13 ? 'rd' : 'th'}`;
 
-// "Every month on the 13th", "Every 2 weeks", "Every month on the last day": how often, in words.
+/**
+ * Tell in words how frequently a rule repeats.
+ *
+ * 3 examples are "Every month on the 13th", "Every 2 weeks" and "Every
+ * month on the last day".
+ *
+ * @param r - The rule.
+ * @returns The words.
+ */
 export function howOften(r: HowOftenIn): string {
   if (r.kind === 'emi') return "Each EMI on the loan's schedule";
   const n = r.every ?? 1;
@@ -93,13 +122,30 @@ export function howOften(r: HowOftenIn): string {
   return each;
 }
 
-// Repeats, under When on Add (spend, income, transfer, EMI): off until set.
+/**
+ * Show the "Repeats" rows, below "When" on Add.
+ *
+ * These rows are on the forms for a spend, an income, a transfer and an EMI.
+ * "Repeats" is off until the user sets it.
+ *
+ * @param app - The app.
+ * @param r - The values of the rows. The rows change these values.
+ * @param date - The date of the entry.
+ * @param opts - The options. If `emi` is `true`, the rows are for an EMI.
+ * @returns The rows.
+ */
 export function repeatRows(
   app: App,
   r: Repeat,
   date: string,
   opts: {emi?: boolean} = {}
 ): TemplateResult {
+  /**
+   * Set one value of the rows, and show the change.
+   *
+   * @param k - The name of the value.
+   * @param v - The new value.
+   */
   const set = <K extends keyof Repeat>(k: K, v: Repeat[K]) => {
     r[k] = v;
     app.requestUpdate();
@@ -147,7 +193,16 @@ export function repeatRows(
     }`;
 }
 
-// Saves the entry as a rule's first, when Repeats is on.
+/**
+ * Keep the entry as the first entry of a new rule, when "Repeats" is on.
+ *
+ * @param app - The app.
+ * @param kind - The type of the entry, for example "spend" or "emi".
+ * @param fields - The fields of the entry.
+ * @param r - The values of the "Repeats" rows.
+ * @throws Error if the number of units is not a whole number from 1 to
+ *   `EVERY_MAX` (not for an EMI), or if the engine gives an error.
+ */
 export async function saveRepeating(
   app: App,
   kind: string,
@@ -187,11 +242,11 @@ export async function saveRepeating(
 }
 
 /**
- * Word an amount in a rule's currency.
+ * Put an amount in the currency of a rule into words.
  *
  * @param r - The rule, for its currency.
- * @param n - The amount; the rule's own by default.
- * @returns The amount, or "" when there's no amount or currency.
+ * @param n - The amount. The default is the amount of the rule.
+ * @returns The amount, or "" if there is no amount or no currency.
  */
 const amountOf = (r: Priced, n: unknown = r.amount): string =>
   typeof n === 'number' && r.currency
@@ -203,6 +258,15 @@ const KIND_WORD: Record<string, string> = {
   transfer: 'Transfer',
   emi: 'EMI',
 };
+/**
+ * Give the name of a rule.
+ *
+ * The name is the note. If there is no note, the name comes from the accounts,
+ * the loan, the budget head or the type of entry.
+ *
+ * @param r - The rule.
+ * @returns The name.
+ */
 export const ruleName = (r: RuleNameIn): string =>
   r.note ||
   (r.kind === 'transfer'
@@ -211,7 +275,15 @@ export const ruleName = (r: RuleNameIn): string =>
       ? `${r.loan} EMI`
       : (r.head ?? r.account ?? KIND_WORD[r.kind]));
 
-// Repeating, in More (round 2, 3a): every rule in the workspace you're in, with what's next.
+/**
+ * Show "Repeating", in More (round 2, 3a).
+ *
+ * The screen shows all the rules in the workspace that the user is in. Each
+ * rule shows its next date.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function repeating(app: App): TemplateResult {
   const v = state(app);
   loadOnce(
@@ -241,8 +313,16 @@ export function repeating(app: App): TemplateResult {
   )}</div>`;
 }
 
-// A rule's page: what's waiting, each to change or skip; the rule changed from now on, or stopped. Entries already in the
-// Log stay, and change one by one.
+/**
+ * Show the page of the rule in the path.
+ *
+ * The page shows the dates in the future. The user can change or skip each
+ * one. The user can also change the rule from now on, or stop it. The entries
+ * that are already in the Log stay. The user changes them one at a time.
+ *
+ * @param app - The app.
+ * @returns The page.
+ */
 export function rulePage(app: App): TemplateResult {
   const id = app.path.split('/')[2];
   const v = state(app);
@@ -315,6 +395,12 @@ export function rulePage(app: App): TemplateResult {
     <p class="help">Set up by ${r.by ?? 'a member'}${r.before.length ? `; it carries on a rule from ${isoDay(r.before.at(-1)?.start ?? '')}` : ''}.${r.deleted ? nothing : historyLink(app, 'rule', r.id)}</p>`;
 }
 
+/**
+ * Tell in words the cause when a rule did not post an entry.
+ *
+ * @param code - The error code.
+ * @returns The cause, in words for a sentence.
+ */
 const failWords = (code: string): string =>
   (
     {
@@ -338,13 +424,14 @@ const reload = (app: App): void => {
   app.requestUpdate();
 };
 /**
- * Change or skip one date of a rule, or put it back.
+ * Change or skip one date of a rule, or put the date back.
  *
  * @param app - The app.
  * @param r - The rule.
- * @param due - The date it was due.
- * @param change - Skip it, its fields for that date, or null to put it back.
- * @returns Whether it worked.
+ * @param due - The date on which the entry was due.
+ * @param change - The skip, the fields for that date, or `null` to put the
+ *   date back.
+ * @returns `true` if the step worked, or `false` if not.
  */
 const once = (
   app: App,
@@ -357,7 +444,15 @@ const once = (
     reload(app);
   });
 
-// This date only (4a): another amount, day or note.
+/**
+ * Open the sheet that changes only one date of a rule (4a).
+ *
+ * The user can give a different amount, day or note.
+ *
+ * @param app - The app.
+ * @param r - The rule.
+ * @param d - The date.
+ */
 function onceSheet(app: App, r: RulePage, d: Coming): void {
   const unit = {currency: r.currency ?? '', minor: r.minor ?? 0};
   const amount = optNum(d.entry.amount, 'amount');
@@ -366,6 +461,11 @@ function onceSheet(app: App, r: RulePage, d: Coming): void {
     date: d.day,
     note: optStr(d.entry.note, 'note') ?? '',
   };
+  /**
+   * Check the form, and keep the changes for this date only.
+   *
+   * @param ev - The submit event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -393,6 +493,12 @@ function onceSheet(app: App, r: RulePage, d: Coming): void {
       reload(app);
     });
   };
+  /**
+   * Make an event handler that keeps the value of a field.
+   *
+   * @param k - The name of the field.
+   * @returns The event handler.
+   */
   const set = (k: keyof typeof v) => (e: Event) => {
     v[k] = readers.fieldValue(e.target);
     app.requestUpdate();
@@ -408,7 +514,16 @@ function onceSheet(app: App, r: RulePage, d: Coming): void {
   );
 }
 
-// Changed from now on (answer 1): from a date on, a new rule carries on from this one. Start again: the same, for a stopped one.
+/**
+ * Open the sheet that changes a rule from now on, or starts it again.
+ *
+ * To change a rule (answer 1), a new rule continues this rule from a date.
+ * "Start again" does the same for a rule that stopped.
+ *
+ * @param app - The app.
+ * @param r - The rule.
+ * @param again - If `true`, the sheet is "Start again".
+ */
 function changeSheet(app: App, r: RulePage, again: boolean): void {
   const next = r.coming.find(d => d.state === 'next')?.due ?? localDay();
   const unit = {currency: r.currency ?? '', minor: r.minor ?? 0};
@@ -425,6 +540,11 @@ function changeSheet(app: App, r: RulePage, again: boolean): void {
     weekends: r.weekends ?? 'keep',
     ask: r.ask,
   };
+  /**
+   * Check the form, and make the new rule. Then open its page.
+   *
+   * @param ev - The submit event of the form.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -457,6 +577,12 @@ function changeSheet(app: App, r: RulePage, again: boolean): void {
       app.go(`/repeating/${nid}`);
     });
   };
+  /**
+   * Make an event handler that keeps the value of a field.
+   *
+   * @param k - The name of the field.
+   * @returns The event handler.
+   */
   const set = (k: keyof typeof v) => (e: Event) => {
     v[k] = readers.fieldValue(e.target);
     app.requestUpdate();
@@ -473,7 +599,18 @@ function changeSheet(app: App, r: RulePage, again: boolean): void {
   );
 }
 
+/**
+ * Open the sheet that stops a rule.
+ *
+ * @param app - The app.
+ * @param r - The rule.
+ */
 function stopSheet(app: App, r: RulePage): void {
+  /**
+   * Stop the rule.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const stop = () =>
     app.run(async () => {
       await call('stopRule', app.current, r.id);
@@ -487,7 +624,18 @@ function stopSheet(app: App, r: RulePage): void {
   );
 }
 
+/**
+ * Open the sheet that removes a rule.
+ *
+ * @param app - The app.
+ * @param r - The rule.
+ */
 function deleteRuleSheet(app: App, r: RulePage): void {
+  /**
+   * Remove the rule, and go to the list of rules.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const remove = () =>
     app.run(async () => {
       await call('deleteRule', app.current, r.id);
@@ -501,8 +649,20 @@ function deleteRuleSheet(app: App, r: RulePage): void {
   );
 }
 
-// At the top of the Log (5a): a rule that asks first, on its day, with last time's amount to keep or change.
-// loadAgain: has the screen showing them load again; by default, every screen's load runs again (app.generation).
+/**
+ * Show the cards at the top of the Log (5a).
+ *
+ * A card is for a rule that asks first, on its day. The card shows the amount
+ * of the last time, and the user keeps it or changes it.
+ *
+ * @param app - The app.
+ * @param list - The entries that wait for a yes.
+ * @param confirm - The function that confirms an entry.
+ * @param loadAgain - The function that makes the screen with the cards load
+ *   its data again. By default, the load of each screen runs again
+ *   (`app.generation`).
+ * @returns The cards.
+ */
 export function waitingCards(
   app: App,
   list: readonly WaitingDue[],
@@ -512,6 +672,12 @@ export function waitingCards(
   }
 ): TemplateResult {
   if (!list.length) return html``;
+  /**
+   * Skip an entry that waits for a yes.
+   *
+   * @param d - The entry.
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const skip = (d: WaitingDue) =>
     app.run(async () => {
       await call('skipDue', app.current, d.id);
