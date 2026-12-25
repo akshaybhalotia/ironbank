@@ -46,11 +46,12 @@ To see a precedent, run `git show --stat <commit>`. Then read the diff of each f
 12. If a phone cannot run the test, add it with its cause to `NOT_ON_A_PHONE` in `client/device/pw/prepare.ts`.
 13. Run `bin/npm test`, then `bin/e2e --project=chromium -g '<name of the test>'`.
 14. Add a line to `CHANGELOG.md`.
+15. Add a page to the user guide, or change a page ([Work on the docs, "Change a page of the user guide"](docs-work.md#change-a-page-of-the-user-guide)).
 
 **Result:** the path opens the screen in the app, also after a reload. The browser test passes in the 3 browsers.
 
 **If it fails:**
-- **A reload of the path gives 404:** the server sends the page of the app only for a path with no dot that does not start with `api/`, `assets/` or `gallery/` (`server/ironbank/urls.py`). Use a path with no dot.
+- **A reload of the path gives 404:** the server sends the page of the app only for a path with no dot that does not start with `api/`, `assets/`, `gallery/` or `docs` (`server/ironbank/urls.py`). Use a path with no dot.
 - **The engine refuses the method with an error:** the method is not in `CALLS` in `client/src/worker.ts`.
 - **The gallery test or the console shows a CSP error:** the screen has a `style=""` attribute or a `data:` URL. Set a value that changes at run time through `element.style`.
 - **A different test fails after you add a link:** a test finds links by a part of their name. Give the new link a name that does not contain the name of a different link ([STYLE.md, "Product copy"](../../STYLE.md#product-copy)).

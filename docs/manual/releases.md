@@ -76,7 +76,7 @@ Do these items one time, before the first tag:
 4. Monitor the release workflow (step 4 of RELEASING.md).
 5. Do the checks in [After a release](#after-a-release).
 6. Make the GitHub release with the CHANGELOG entry as its notes (step 6 of RELEASING.md).
-7. If this is the first release, make the image public and turn on GitHub Pages ([RELEASING.md, "Before the first release"](../../RELEASING.md#before-the-first-release), step 3).
+7. If this is the first release, make the image public ([RELEASING.md, "Before the first release"](../../RELEASING.md#before-the-first-release), step 3). GitHub Pages is on already.
 
 **Result:** the workflow `Release` passed its three jobs: `build`, `publish` and `list` ([RELEASING.md, "What the workflow does"](../../RELEASING.md#what-the-workflow-does)).
 
@@ -96,16 +96,20 @@ Do these items one time, before the first tag:
 5. Sign in. Then open `/api/v1/status` in the same browser.
 6. On the device, wait until the app tells you about the new version. Then read the text of the update.
 7. Open the About part of Settings on the device. Read how the app did a check of this version.
-8. Deploy the release to the servers that you run ([DEPLOYING.md, "Update to a new release"](../../DEPLOYING.md#update-to-a-new-release)).
+8. Monitor the workflow `Pages`, which starts when the release workflow stops: `gh run watch "$(gh run list -w Pages -L 1 --json databaseId --jq '.[0].databaseId')"`.
+9. Open `https://akshaybhalotia.github.io/ironbank/`. Make sure that the version menu has `v<version> (newest)`, and that the root page goes to `v<version>/`.
+10. Deploy the release to the servers that you run ([DEPLOYING.md, "Update to a new release"](../../DEPLOYING.md#update-to-a-new-release)).
 
 **Result:**
 - `gh attestation verify` passes, and `bin/reproduce --compare` tells "Same image." or "Same contents.".
 - `releases.json` has an entry with `version` `v<version>`.
+- The workflow `Pages` passed. The site has the folder `v<version>/`, and the version line of its pages names `v<version>`.
 - `/api/v1/status` shows `version` `v<version>`, the commit of the tag, and the `image` of the release.
 - The device tells you that the update is a published release, with its version.
 
 **If it fails:**
-- **The device tells that the update is not a published release:** the `list` job failed, or GitHub Pages is not on. See [RELEASING.md, "If a step fails"](../../RELEASING.md#if-a-step-fails).
-- **The device tells that it could not do the check:** the device cannot get `releases.json`. Open the list in a browser. If it does not open, turn on GitHub Pages.
+- **The device tells that the update is not a published release:** the `list` job failed, or the workflow `Pages` did not publish the new list. See [RELEASING.md, "If a step fails"](../../RELEASING.md#if-a-step-fails). To publish the site again, run `gh workflow run pages.yml`.
+- **The device tells that it could not do the check:** the device cannot get `releases.json`. Open the list in a browser. If it does not open, make sure that GitHub Pages is on with the source "GitHub Actions": `gh api repos/akshaybhalotia/ironbank/pages --jq .build_type` must show `workflow`.
+- **The site has no folder for the new tag:** the workflow `Pages` failed, or it did not start. Read its log. Then run `gh workflow run pages.yml` ([Work on the docs, "The user guide on GitHub Pages"](docs-work.md#the-user-guide-on-github-pages)).
 - **`bin/reproduce --compare` tells "Different contents.":** the release is not reproducible. Find the cause with [Dependencies and images, "Reproducible builds"](dependencies.md#reproducible-builds). Then release a patch.
 - **The test server does not start:** see [Operate a server, "A database that does not start"](operations.md#a-database-that-does-not-start). If the release has the bug, see [Leaks, vulnerabilities and attacks, "A bad release"](security-response.md#a-bad-release).

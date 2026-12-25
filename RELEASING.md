@@ -22,9 +22,12 @@ A release is a signed tag `vX.Y.Z` on a commit of `main`. When you push the tag,
 - **The images:** `ghcr.io/akshaybhalotia/ironbank:X.Y.Z` and `:latest`, for amd64 and arm64.
 - **Signed attestations:** what built each image and from which commit, and an SBOM (SPDX) of the contents of each
   image.
-- **The entry in the list of releases:** `releases.json` on the `gh-pages` branch, which GitHub Pages serves. Each
-  device compares a waiting update with this list
-  ([README, "Checking the app's updates"](./README.md#checking-the-apps-updates)).
+- **The entry in the list of releases:** `releases.json` on the `gh-pages` branch. Each device compares a waiting
+  update with this list ([README, "Checking the app's updates"](./README.md#checking-the-apps-updates)).
+- **The guide of the release on GitHub Pages:** after the release workflow, the Pages workflow
+  (`.github/workflows/pages.yml`) publishes the site again. The site then has the new entry in `releases.json`, and
+  the user guide of the release in the folder `vX.Y.Z/`, with the version menu. See
+  [The public site](#the-public-site).
 
 The tag is the only version number. The code has no version field. Thus, you do not change a version number in the code.
 
@@ -57,10 +60,8 @@ Do these steps one time:
    - **Make the image public:** open the package `ironbank` on GitHub (the profile's Packages tab). Then open Package
      settings. Make sure that the package has a link to the repository. Make sure that its visibility is public. A new
      package can start as private. If it is private, no person can pull it.
-   - **Turn on GitHub Pages** for the `gh-pages` branch, which the workflow made:
-     `gh api -X POST repos/akshaybhalotia/ironbank/pages -f "source[branch]=gh-pages" -f "source[path]=/"`.
-     Then make sure that `https://akshaybhalotia.github.io/ironbank/releases.json` opens and lists the release.
-     Until Pages is on, devices show that they could not do a check of an update.
+   - **Make sure that the list has the release:** `https://akshaybhalotia.github.io/ironbank/releases.json` must
+     list it. The release workflow made the `gh-pages` branch, and the Pages workflow copied the list from it.
 
 ## Make a release
 
@@ -90,6 +91,27 @@ Do these steps one time:
 2. **publish:** this job joins the two images under the tags `X.Y.Z` and `latest`. It also attests the joined index.
 3. **list:** this job makes sure that the two architectures have the same app files. Then it adds the release to
    `releases.json` and `releases/vX.Y.Z.json` on `gh-pages`. It also attests the file of the release.
+4. **Pages:** when the release workflow stops, the Pages workflow starts. It builds the guide of each tag and of
+   `main`, copies the list from `gh-pages`, and publishes the site.
+
+## The public site
+
+GitHub Pages serves `https://akshaybhalotia.github.io/ironbank/`. The workflow `.github/workflows/pages.yml` builds
+it, and the source of Pages is "GitHub Actions". The site has these items:
+
+- **The user guide of each release,** in the folder `vX.Y.Z/`. Each tag builds from its own commit, with the stage
+  `docs-out` of its own `Dockerfile`. Thus the guide of a release does not change after the release. The workflow
+  keeps each built tag in its cache.
+- **The user guide of `main`,** in the folder `next/`. The version menu shows it as "next (not released)". Each push
+  to `main` publishes it again.
+- **`versions.json`:** the list of the folders, for the version menu on each page.
+- **The root page:** it goes to the newest release, or to `next/` if there is no release.
+- **The list of releases:** `releases.json` and `releases/vX.Y.Z.json`, from the `gh-pages` branch. If the branch is
+  not there, `releases.json` has no releases.
+
+The workflow publishes the site after each push to `main` and after each run of the release workflow. A pull request
+only builds the site. A fork does not publish. The copy of the guide in the app (at `/docs/`) has no version menu. It
+links to the root of this site.
 
 ## Check the release
 
@@ -97,6 +119,7 @@ Do these steps one time:
 gh attestation verify oci://ghcr.io/akshaybhalotia/ironbank:1.3.0 --repo akshaybhalotia/ironbank
 docker buildx imagetools inspect ghcr.io/akshaybhalotia/ironbank:1.3.0   # the two platforms
 curl -fsS https://akshaybhalotia.github.io/ironbank/releases.json        # the new entry
+curl -fsS https://akshaybhalotia.github.io/ironbank/versions.json        # the new version, as "latest"
 git checkout v1.3.0 && bin/reproduce --compare                          # the same digests from the source
 ```
 
@@ -112,6 +135,9 @@ Then start the new image on a test machine. Do the checks of
   `gh run rerun <id> --failed`. If the code must change, release the fix as the next patch version.
 - **The list job failed:** the images are available, but devices show a warning that the update is not a published
   release. Run the job again. If it fails again, correct it. Then release the next patch version.
+- **The Pages workflow failed:** the list on `gh-pages` is correct, but the site does not show it. Run the workflow
+  again: `gh workflow run pages.yml`. A failed build of one tag stops the site. Correct the cause on `main`, then run
+  the workflow again.
 - **A release has a bad bug:** release a fix as the next version. Do not delete a published version. If persons must
   not use it, write this in its GitHub release and in the CHANGELOG.
 

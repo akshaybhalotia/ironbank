@@ -32,7 +32,7 @@ The manual does not repeat the other docs. When a different doc gives the detail
 | [Prepare a computer](setup.md) | The first set-up, and the clean-up after work |
 | [The daily loop](daily-loop.md) | Edit, run and test, and the checks for each change |
 | [Tests and failures](tests.md) | Each layer of tests, one test at a time, and how to read a failure |
-| [Find the cause of a problem](debugging.md) | The server, the screens, the engine, sync, push and the service worker |
+| [Find the cause of a problem](debugging.md) | The server, the screens, the engine, sync, push, the service worker and the user guide |
 | [Examine a pull request](code-review.md) | What to examine in a pull request, with checklists |
 | [Dependencies and images](dependencies.md) | Add or change a package, a base image or a GitHub Action |
 | [Changes to data and formats](data-changes.md) | Migrations, the schemas on the device, the content rules, the wire format and the vectors |
@@ -41,7 +41,7 @@ The manual does not repeat the other docs. When a different doc gives the detail
 | [Leaks, vulnerabilities and attacks](security-response.md) | A leaked secret, a vulnerability report, a lost device, an attacked server and a bad release |
 | [Releases](releases.md) | The work before and after a release |
 | [Examine the crypto, the protocol and a release](auditing.md) | The crypto, the protocol, the trust boundaries, a release image and the dependencies |
-| [Work on the docs](docs-work.md) | The doc comments, the text checks, and which doc to change for each change |
+| [Work on the docs](docs-work.md) | The doc comments, the text checks, the user guide and its site on GitHub Pages, and which doc to change for each change |
 
 ## The tasks
 
@@ -79,6 +79,7 @@ This list gives each task that a developer or a maintainer must know how to do, 
 | Find a problem in sync: a workspace that stopped, a change that did not count, a server fault | [Find the cause of a problem](debugging.md#sync) |
 | Find a problem in push notifications and reminders | [Find the cause of a problem](debugging.md#push-and-reminders) |
 | Find a problem in the service worker and the check of updates | [Find the cause of a problem](debugging.md#the-service-worker) |
+| Find a problem in the user guide at `/docs/` | [Find the cause of a problem](debugging.md#a-page-of-the-guide-that-does-not-work) |
 
 ### Keep the code up to date
 
@@ -90,6 +91,7 @@ This list gives each task that a developer or a maintainer must know how to do, 
 | Add or change an npm package | [Dependencies and images](dependencies.md#npm-packages) |
 | Change a base image or a service image and its digest | [Dependencies and images](dependencies.md#images) |
 | Change the version of Playwright and its image | [Dependencies and images](dependencies.md#playwright) |
+| Change the version of Astro or Starlight, the packages of the user guide | [Dependencies and images](dependencies.md#the-packages-of-the-user-guide) |
 | Change a GitHub Action | [Dependencies and images](dependencies.md#github-actions) |
 | Keep the image reproducible | [Dependencies and images](dependencies.md#reproducible-builds) |
 | Change a server model, with a Django migration | [Changes to data and formats](data-changes.md#server-models) |
@@ -159,6 +161,8 @@ This list gives each task that a developer or a maintainer must know how to do, 
 | --- | --- |
 | Write doc comments, and correct the problems that the check finds | [Work on the docs](docs-work.md#doc-comments) |
 | Check the text of the docs | [Work on the docs](docs-work.md#the-text-of-the-docs) |
+| Change or add a page of the user guide, and see it | [Work on the docs](docs-work.md#change-a-page-of-the-user-guide) |
+| Build the site of GitHub Pages on your computer | [Work on the docs](docs-work.md#build-the-site-of-github-pages-on-your-computer) |
 | Find the docs to change for each change to the code | [Work on the docs](docs-work.md#which-docs-to-change) |
 | Record a decision in build.md and a change in CHANGELOG.md | [Work on the docs](docs-work.md#the-build-record-and-the-changelog) |
 | Change this manual | [Work on the docs](docs-work.md#this-manual) |

@@ -5,6 +5,7 @@ This page tells which folder and which module holds each part of ironbank. Each 
 - [The top level](#the-top-level)
 - [The server](#the-server)
 - [The app](#the-app)
+- [The user guide](#the-user-guide)
 - [The screens](#the-screens)
 - [The tests](#the-tests)
 - [The tools, the vectors and CI](#the-tools-the-vectors-and-ci)
@@ -16,11 +17,14 @@ This page tells which folder and which module holds each part of ironbank. Each 
 | --- | --- |
 | `server/` | The Django server: the JSON API, the log of each workspace, push and the background jobs |
 | `client/` | The app, in TypeScript: the engine, the database worker, the service worker and the screens |
+| `user-docs/` | The user guide: one MDX page for each feature, `sidebar.json` (the sequence of the pages) and `favicon.png` |
+| `docs-site/` | The build of the user guide with Starlight ([The user guide](#the-user-guide)) |
+| `docs/manual/` | This manual |
 | `spec/vectors/` | The shared test vectors. They are the contract between the server and the app ([protocol.md, "Formats only devices read"](../../protocol.md#formats-only-devices-read)) |
 | `bin/` | The scripts that build, test and check the code in containers ([TESTING.md, "The commands"](../../TESTING.md#the-commands)) |
 | `design/mockups/` | The mock-ups of the screens, as one HTML page |
 | `.github/` | The workflows, the scripts of the workflows, Dependabot and the pull request template |
-| `Dockerfile` | The stages of the image: `uv`, `build`, `dev`, `client`, `litestream`, `buildinfo` and `runtime` |
+| `Dockerfile` | The stages of the image: `uv`, `build`, `dev`, `client`, `docs`, `docs-out`, `litestream`, `buildinfo` and `runtime` |
 | `compose.yaml` | The stack of a server owner: `web`, `worker` and `redis` (Valkey) |
 | `.gitleaks.toml` | The settings of the scan for secrets in CI |
 | `.editorconfig`, `.vscode/` | The settings for editors ([STYLE.md, "Editors"](../../STYLE.md#editors)) |
@@ -34,13 +38,13 @@ The server is one Django project with three Django apps. It never sees the conte
 
 | Module | What it holds |
 | --- | --- |
-| `settings.py` | All the settings. It reads each setting of a server owner from the environment. It also holds `MIN_RULES_VERSION`, `MAX_RULES_VERSION`, the CSP and `CELERY_BEAT_SCHEDULE` |
+| `settings.py` | All the settings. It reads each setting of a server owner from the environment. It also holds `MIN_RULES_VERSION`, `MAX_RULES_VERSION`, the CSP, the folder and the headers of the user guide (`DOCS_DIR`, `DOCS_CSP`, `docs_headers`) and `CELERY_BEAT_SCHEDULE` |
 | `settings_e2e.py` | The settings of the test server of `bin/e2e` and `bin/device`, with no rate limits |
-| `urls.py` | The paths: `/api/v1/health`, `/api/v1/status`, the API of the three apps, and the page of the app for all other paths |
-| `views.py` | The health check, the status and the page of the app |
+| `urls.py` | The paths: `/api/v1/health`, `/api/v1/status`, the API of the three apps, the "not found" page of the user guide for `/docs/`, and the page of the app for all other paths |
+| `views.py` | The health check, the status, the page of the app, and `docs_missing` (the "not found" page of the user guide) |
 | `about.py` | The data about this build and the versions that the server ran, for `/api/v1/status` |
 | `http.py` | The helpers for the JSON API: the `api` decorator, `ApiError`, `field`, `key32`, `client_ip` and the rate limits |
-| `middleware.py` | `RevokedDevice`, `RenewSession` and `LeaveOutConsole` |
+| `middleware.py` | `RevokedDevice`, `RenewSession`, `LeaveOutConsole`, and `SendFiles` (whitenoise, for the files of the app and of the user guide) |
 | `wire.py` | The wire format: canonical CBOR, the signing inputs, hashes and MACs. `client/src/wire.ts` does the same in the app |
 | `live.py` | The stream of live updates (Server-Sent Events), with Valkey between the processes |
 | `serve.py` | The start of the container: the migrations, Litestream, the server, and `restore` |
@@ -84,7 +88,7 @@ The server is one Django project with three Django apps. It never sees the conte
 
 ### `server/tools/`
 
-The tools that make the vectors (`make_vectors.py`, `make_rule_vectors.py`) and the check of the doc comments (`check_docs.py`). Run them with `bin/run` and `bin/docs`.
+The tools that make the vectors (`make_vectors.py`, `make_rule_vectors.py`), the check of the doc comments (`check_docs.py`) and the check of the text of the docs (`check_text.py`). Run them with `bin/run` and `bin/docs`.
 
 ## The app
 
@@ -156,6 +160,22 @@ These modules have no side effects. The engine reads the data and gives plain va
 | `src/ui/palette.ts`, `views.ts`, `tags.ts`, `stickers.ts` | The command palette, the saved views, the tags and the stickers on the screens |
 | `src/ui/lazy.ts` | The two large libraries that load only when a screen uses them |
 
+## The user guide
+
+The pages are in `user-docs/`. The build is in `docs-site/`. The server sends the built guide at `/docs/`, and GitHub Pages has the guide of each version.
+
+| Path | What it holds |
+| --- | --- |
+| `user-docs/*/*.mdx` | The pages. Each page is MDX with the frontmatter `title` and `description` |
+| `user-docs/sidebar.json` | The groups of the side bar, and the pages in each group, by file name |
+| `docs-site/package.json` | The npm packages of the build (Astro and Starlight). `npm run build` runs `pages.ts`, then `astro build` |
+| `docs-site/pages.ts` | Copies the pages into `src/content/docs/`, adds the base path to each link, and compares the pages with `sidebar.json` |
+| `docs-site/astro.config.mjs` | The settings of Starlight, and the environment values of the build |
+| `docs-site/src/components/Banner.astro` | The version line at the top of each page, with the version menu on GitHub Pages |
+| `docs-site/src/components/ThemeProvider.astro` | Keeps the storage of the page in memory when the sandbox stops `localStorage` |
+| `.github/scripts/build_pages.py` | Builds the site of GitHub Pages: each release tag, `next`, `versions.json` and the list of releases |
+| `.github/workflows/pages.yml` | Builds and publishes the site of GitHub Pages |
+
 ## The screens
 
 Each file in `client/src/ui/screens/` holds functions that return Lit templates. A screen keeps its small state in `app.view`.
@@ -179,7 +199,7 @@ Each file in `client/src/ui/screens/` holds functions that return Lit templates.
 | `server/*/tests.py`, `server/*/test_*.py`, `server/ironbank/tests/` | The server tests. `bin/test` runs them |
 | `client/test/*.test.ts` | The unit tests of the app. `engine.test.ts`, `lying_server.test.ts` and `timing.test.ts` also must have a server, which `bin/e2e` gives |
 | `client/test/helpers.ts` | The helpers that run engines in Node against a real server |
-| `client/e2e/` | The browser tests (Playwright) |
+| `client/e2e/` | The browser tests (Playwright). `docs.spec.ts` tests the user guide at `/docs/` |
 | `client/device/` | The tests on a real iPhone ([client/device/README.md](../../client/device/README.md)) |
 
 [Tests and failures](tests.md) tells how to run and read each layer.
@@ -194,7 +214,8 @@ Each file in `client/src/ui/screens/` holds functions that return Lit templates.
 | `.github/workflows/ci.yml` | The jobs on each pull request and push to `main` ([TESTING.md, "What CI runs"](../../TESTING.md#what-ci-runs)) |
 | `.github/workflows/release.yml` | The release workflow ([RELEASING.md, "What the workflow does"](../../RELEASING.md#what-the-workflow-does)) |
 | `.github/workflows/security.yml` | Each week: `bin/lint` (with the audits) and the scan for secrets |
-| `.github/scripts/` | `add_release.py` (the list of releases) and `compare_images.py` (the differences between two images) |
+| `.github/workflows/pages.yml` | The site of GitHub Pages: the user guide of each version and the list of releases ([Work on the docs, "The user guide on GitHub Pages"](docs-work.md#the-user-guide-on-github-pages)) |
+| `.github/scripts/` | `add_release.py` (the list of releases), `build_pages.py` (the site of GitHub Pages) and `compare_images.py` (the differences between two images) |
 | `.github/dependabot.yml` | The weekly pull requests for updates |
 
 ## Where to start for a task
@@ -209,3 +230,4 @@ Each file in `client/src/ui/screens/` holds functions that return Lit templates.
 | A sum or a date on a screen | The calculation module in the table above |
 | The offline app or an update | `client/src/sw.ts`, `client/src/appcheck.ts` and `client/src/ui/updates.ts` |
 | The image and the start of the container | `Dockerfile`, then `server/ironbank/serve.py` |
+| A page of the user guide | `user-docs/`, then `docs-site/` ([Work on the docs, "The user guide"](docs-work.md#the-user-guide)) |

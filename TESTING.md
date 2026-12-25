@@ -61,7 +61,7 @@ details ([Run project locally](./README.md#run-project-locally)).
 | `bin/docs` | The check of the doc comments, in the form that [STYLE.md](./STYLE.md) gives, and the check of the text of the docs |
 | `bin/device` | The tests on a real iPhone, through USB, from a Mac |
 | `bin/run <command>` | A command in the build image of the server, for example `bin/run python3 manage.py test` |
-| `bin/npm <args>` | npm, npx or node for the app, in Docker's hardened Node image |
+| `bin/npm <args>` | npm, npx or node for the app, in Docker's hardened Node image. With `DIR=docs-site`, for the user guide |
 
 The other commands use `bin/run` and `bin/npm`. `bin/npm` puts the packages of the app in `client/node_modules`. It
 does not run install scripts. Before the first test of the app, run `bin/npm ci` one time.
@@ -77,9 +77,15 @@ The workflow `.github/workflows/ci.yml` runs on each pull request and on each pu
   contraction or a British spelling in the docs also stops the build. The summary of the run shows the totals and the
   number of sentences with more than 25 words. These sentences do not stop the build.
 - **boot:** builds the real runtime image and starts the full stack with `docker compose`. Then it makes sure that the
-  server sends a response, that the web container can use Valkey, and that Litestream makes replicas.
+  server sends a response, that the web container can use Valkey, and that Litestream makes replicas. It also makes
+  sure that the server sends the user guide at `/docs/`, in its sandbox.
 - **reproducible:** builds the image two times and compares the two images (`bin/reproduce`).
 - **secrets:** uses gitleaks to find secrets in the history of the repository.
+
+The workflow `.github/workflows/pages.yml` builds the site of GitHub Pages: the user guide of each release and of
+`main`, and the list of releases. It runs on a pull request that changes the guide, `docs-site/`, the `Dockerfile` or
+the workflow. On a pull request, it only builds the site. After a push to `main`, it also publishes the site
+([RELEASING.md, "The public site"](./RELEASING.md#the-public-site)).
 
 The workflow `.github/workflows/security.yml` runs each week, and a maintainer can also start it by hand. Its job
 `audit` runs `bin/lint`, which includes the audits of the dependencies. Its job `secrets` runs gitleaks. Thus, it finds
@@ -134,6 +140,7 @@ bin/e2e --project=chromium -g 'snapshots'     # the tests whose names match
 `bin/e2e` does these steps in sequence:
 
 1. It builds the app, with the component gallery. Thus, the gallery also runs with the real content security policy.
+   It also builds the user guide into `docs-site/dist`. Thus, the guide runs with the real headers of the server.
 2. It starts the end-to-end server in the build image, on `http://localhost:8000`. The browser tests must have a
    secure context, and `localhost` is a secure context.
 3. It runs the engine tests in Node, with `engine.test.ts` and `lying_server.test.ts`.
@@ -165,6 +172,7 @@ bin/lint
 
 - For the server: `ruff check`, `ruff format --check`, `ty check`, `uv audit` and `manage.py check --deploy`.
 - For the app: `tsc` (the app and its tests), Oxlint, oxfmt, `tools/check_names.ts` and `npm audit`.
+- For the user guide: `npm audit` of the packages in `docs-site/`.
 
 To run one check, run its line from `bin/lint`. Run the server checks with `TARGET=dev`, for example
 `TARGET=dev bin/run ruff check .`.
@@ -180,6 +188,9 @@ bin/docs --list     # also list each function without a full doc comment, and ea
 The text check examines the Markdown files and the MDX files that git tracks. It finds semicolons, contractions and
 British spellings, and it counts the sentences with more than 25 words. [STYLE.md](./STYLE.md) gives the form of a doc
 comment and the rules of the text check ("The checks: bin/docs").
+
+The build of the user guide (`DIR=docs-site bin/npm run build`) also does a check. It stops if a page is not in
+`user-docs/sidebar.json`, or if `sidebar.json` lists a page that is not there.
 
 ## Tests on a real iPhone
 

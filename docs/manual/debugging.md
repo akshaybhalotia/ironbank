@@ -8,6 +8,7 @@ This page tells how to find the cause of a problem in each part of ironbank. It 
 - [Sync](#sync)
 - [Push and reminders](#push-and-reminders)
 - [The service worker](#the-service-worker)
+- [The user guide](#the-user-guide)
 
 The procedures use two types of server:
 - **The full stack** of `compose.yaml` ([The daily loop, "Run the full stack"](daily-loop.md#run-the-full-stack)). Its commands start with `docker compose`.
@@ -360,7 +361,7 @@ TESTING.md, ["Sealed alerts"](../../TESTING.md#sealed-alerts), gives the same pr
 - **The cache** has the name `ironbank-<VERSION>`. At install, the worker gets `/` and each file in `FILES`. When a new version activates, it deletes the caches of the other versions.
 - **The hashes:** `HASHES` gives the SHA-256 of each file. If a file does not agree with its hash, the worker gives the status 502 in place of the file. At install, such a file stops the install. Thus, that version never gets control.
 - **The test build** sets `STRICT` to false. Then the worker gives a file that has no hash to the app. A release refuses such a file.
-- **The worker never touches `/api/`.** The files of the password word lists and of the SQL console load when the app first uses them.
+- **The worker never touches `/api/`.** It also does not answer for the gallery and the user guide (`/gallery/`, `/docs/`). The files of the password word lists and of the SQL console load when the app first uses them.
 
 ### The flow of a new version
 
@@ -402,3 +403,31 @@ TESTING.md, ["Sealed alerts"](../../TESTING.md#sealed-alerts), gives the same pr
 - **The server sends the earlier build:** the server reads `client/dist` when it starts. Restart the test server after each build.
 - **The install of the new version fails:** a file did not agree with its hash, and the worker stopped the install. Look for a 502 response in the Network panel. Build the app again, then restart the server.
 - **A tab of an earlier build holds the lock, and the app waits at its logo:** close all the tabs of the app. On a phone, read [TESTING.md, "How it works"](../../TESTING.md#how-it-works).
+
+## The user guide
+
+The server sends the user guide at `/docs/` ([Work on the docs, "How the guide is built and sent"](docs-work.md#how-the-guide-is-built-and-sent)). The guide runs in a sandbox, thus some problems occur only there.
+
+### A page of the guide that does not work
+
+**Goal:** find why a page of `/docs/` does not open, or why its search, its theme or its questions do not work.
+
+**Before you start:** the full stack or the test server, with a built guide. The test server of `bin/e2e` reads `docs-site/dist/`. Build it with `DIR=docs-site bin/npm run build`.
+
+**Steps:**
+1. Read the headers: `curl -fsS -D - -o /dev/null http://localhost:<port>/docs/`.
+2. Make sure that `Content-Security-Policy` starts with `sandbox allow-scripts` and that `Access-Control-Allow-Origin` is `*`.
+3. Open the page in a browser. Open the developer tools, then the Console panel.
+4. Read each error. In the console, `origin` shows `null`, because the page has an origin of its own.
+5. Open the Network panel, and reload. Look for a response with the status 404 or a blocked request.
+6. Run the browser test of the guide: `bin/e2e docs.spec.ts`. It shows each console error, script error, failed response and CSP block.
+
+**Result:** the headers are correct, the console has no errors, and `bin/e2e docs.spec.ts` passes.
+
+**If it fails:**
+- **`/docs/` shows the page of the app:** the server did not find the guide when it started, or the service worker of the app answered. In the image, the guide is in `/docs-site/dist/`. In a checkout, it is in `docs-site/dist/`. Build it, then restart the server. If the service worker answered, read [The service worker](#the-service-worker).
+- **`/docs/` gives a 404 with no page:** the folder of the guide is not there (`DOCS_DIR` in `server/ironbank/settings.py`).
+- **A script or the search index does not load, with an error about CORS:** a file of the guide has no `Access-Control-Allow-Origin`. The sandbox makes each request of the page a request from a different origin. Read `docs_headers` in `settings.py`.
+- **An error tells that the browser refused `localStorage` or `sessionStorage`:** a script of the guide uses the storage before the script in `docs-site/src/components/ThemeProvider.astro`. That script keeps the storage in memory. Make sure that Starlight still uses this component.
+- **The console shows a CSP block:** the guide uses an item that `DOCS_CSP` does not permit. Do not add `allow-same-origin` to the sandbox. Change the guide, or add only the item that it must have, and tell the reason in the pull request.
+- **A path with no slash at the end opens a different page:** the server sends a redirect to the path with a slash. A link in a page must have the slash ([Work on the docs, "Change a page of the user guide"](docs-work.md#change-a-page-of-the-user-guide)).

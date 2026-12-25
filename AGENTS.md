@@ -23,7 +23,8 @@ together with the instructions that the person who uses the agent gives.
 ## Before you push
 
 1. Run the tests that apply to your change, as TESTING.md tells you.
-2. Run `bin/lint` and `bin/docs --strict`. CI runs the same checks.
+2. Run `bin/lint` and `bin/docs --strict`. CI runs the same checks. If you changed the user guide (`user-docs/`), also
+   build it: `DIR=docs-site bin/npm run build`.
 3. Make sure that each new or changed text follows STYLE.md.
 4. If users can see the change, add a line in the "Unreleased" section of [CHANGELOG.md](./CHANGELOG.md).
 

@@ -112,6 +112,8 @@ Find each type of file that you changed. Then run all the checks in its row. CI 
 | `server/pyproject.toml`, `client/package.json`, the lock files | [Dependencies and images](dependencies.md) |
 | `.github/scripts/*.py` | `bin/lint` (Ruff examines these scripts) and `bin/docs --strict` |
 | `.github/workflows/*.yml` | The CI run of the pull request |
+| `user-docs/`, `docs-site/` | `DIR=docs-site bin/npm run build`, `bin/docs --strict`, and `bin/e2e docs.spec.ts` ([Work on the docs, "The user guide"](docs-work.md#the-user-guide)) |
+| `server/ironbank/settings.py` (`DOCS_CSP`, `docs_headers`), `server/ironbank/middleware.py` (`SendFiles`) | The checks for `server/`, `bin/test ironbank.tests.test_docs`, and `bin/e2e docs.spec.ts` |
 | Markdown files | `git add` for a new file, then `bin/docs --strict` (the text check examines only the files that git tracks). Also the procedure in [Work on the docs](docs-work.md#the-text-of-the-docs) |
 
 ## Before you push

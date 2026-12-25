@@ -66,17 +66,20 @@ The `worker` service also runs the scheduler. Thus, run only one `worker` contai
 4. Read the last lines of the log of the jobs: `docker compose logs --tail 50 worker`.
 5. Find the line from Litestream that tells that it copies the database: `docker compose logs web | grep 'replicating to'`.
 6. Sign in. Then open `/api/v1/status` in the same browser. The [README](../../README.md#what-the-server-runs) tells what it shows.
+7. Open `/docs/`. The user guide of the version of the image opens.
 
 **Result:**
 - `web` is `healthy`, and `worker` and `redis` are `running`.
 - The health response is `{"ok": true}`. The health view does a query on the database (`SELECT 1`). Thus, this response also tells that the database opens.
 - The log has no warning about the backup, and Litestream tells that it copies the database.
 - `/api/v1/status` shows the version that you set in `IRONBANK_VERSION`.
+- The version line at the top of the user guide names the same version.
 
 **If it fails:**
 - **`web` is `unhealthy`, or it starts again and again:** the health check in `compose.yaml` failed 3 times, at intervals of 30 seconds. See [A database that does not start](#a-database-that-does-not-start).
 - **`worker` does not start:** the worker starts only after `web` is healthy (`depends_on` with `service_healthy`). Correct `web` first.
 - **There is no line from Litestream:** see [Make sure that the backup copy works](#make-sure-that-the-backup-copy-works).
+- **`/docs/` does not open, or it opens the page of the app:** see [Find the cause of a problem, "The user guide"](debugging.md#the-user-guide).
 - **There is a warning about the CPU cores:** decrease `WEB_CONCURRENCY` or `CELERY_WORKER_CONCURRENCY` in `.env`. Then run `docker compose up -d`.
 
 ### Change a setting
