@@ -1,5 +1,8 @@
-"""The shared wire vectors: the server must reproduce every byte. The client
-runs the same file in 1c."""
+"""Test the server with the wire vectors of the server and the client.
+
+The server must make each byte the same as the vectors. The client runs the
+same file in 1c.
+"""
 
 import hashlib
 import json
@@ -20,6 +23,12 @@ VECTORS = json.loads(
 
 
 def fields(section, name):
+    """Read the fields of one item from the vectors, with the bytes decoded.
+
+    :param section: The part of the vectors, for example ``"change"``.
+    :param name: The name of the item, for example ``"envelope"``.
+    :returns: The fields. The fields that hold bytes are bytes, not hex.
+    """
     raw, byte_keys = (
         VECTORS[section][f"{name}_fields"],
         set(VECTORS[section][f"{name}_bytes_fields"]),
@@ -28,6 +37,8 @@ def fields(section, name):
 
 
 class PasswordTests(SimpleTestCase):
+    """Test how the server stretches and divides the password."""
+
     v = VECTORS["password"]
 
     def test_stretch_matches_vector(self):
@@ -40,8 +51,8 @@ class PasswordTests(SimpleTestCase):
         self.assertEqual(got.hex(), self.v["stretched"])
 
     def test_stretch_matches_an_independent_argon2id(self):
-        # argon2-cffi is a separate implementation; libsodium's Argon2id uses
-        # one lane.
+        # argon2-cffi is a different library. The Argon2id of libsodium
+        # uses one lane.
         got = hash_secret_raw(
             self.v["password"].encode(),
             bytes.fromhex(self.v["salt"]),
@@ -61,8 +72,8 @@ class PasswordTests(SimpleTestCase):
         self.assertNotEqual(auth_key, password_key)
 
     def test_kdf_matches_python_blake2b(self):
-        # libsodium's crypto_kdf_derive_from_key, recomputed with the standard
-        # library.
+        # Calculate ``crypto_kdf_derive_from_key`` of libsodium again with the
+        # standard library.
         master = bytes.fromhex(self.v["stretched"])
         expected = hashlib.blake2b(
             b"",
@@ -79,6 +90,8 @@ class PasswordTests(SimpleTestCase):
 
 
 class RecoveryTests(SimpleTestCase):
+    """Test the recovery code and the key that it gives."""
+
     v = VECTORS["recovery"]
 
     def test_round_trip_and_key(self):
@@ -106,6 +119,8 @@ class RecoveryTests(SimpleTestCase):
 
 
 class ChangeTests(SimpleTestCase):
+    """Test the envelope, the ciphertext and the signature of a change."""
+
     v = VECTORS["change"]
 
     def test_envelope_is_canonical_cbor(self):
@@ -146,6 +161,8 @@ class ChangeTests(SimpleTestCase):
 
 
 class ControlTests(SimpleTestCase):
+    """Test the body, the hash and the signature of a control message."""
+
     v = VECTORS["control"]
 
     def test_body_hash_and_signature(self):
@@ -160,6 +177,8 @@ class ControlTests(SimpleTestCase):
 
 
 class KeyCommitmentTests(SimpleTestCase):
+    """Test the commitment to a workspace key."""
+
     def test_commitment(self):
         v = VECTORS["key_commitment"]
         got = wire.key_commitment(
@@ -175,6 +194,8 @@ class KeyCommitmentTests(SimpleTestCase):
 
 
 class MacTests(SimpleTestCase):
+    """Test the join proof and the MAC of a pairing."""
+
     def test_join_proof(self):
         v = VECTORS["join_proof"]
         invite_key = signing.SigningKey(
@@ -207,6 +228,8 @@ class MacTests(SimpleTestCase):
 
 
 class SealedBoxTests(SimpleTestCase):
+    """Test that the server can open the sealed box of the vectors."""
+
     def test_opens(self):
         v = VECTORS["sealed_box"]
         box = public.SealedBox(public.PrivateKey(bytes.fromhex(v["recipient_secret"])))
@@ -214,10 +237,13 @@ class SealedBoxTests(SimpleTestCase):
 
 
 class CanonicalTests(SimpleTestCase):
+    """Test that the encoder and the decoder accept only canonical CBOR."""
+
     def test_refuses_non_canonical_bytes(self):
         import cbor2
 
-        loose = cbor2.dumps({"rules": 1, "v": 1})  # wrong key order
+        # The keys are not in the canonical order.
+        loose = cbor2.dumps({"rules": 1, "v": 1})
         with self.assertRaises(wire.WireError):
             wire.decode(loose)
 

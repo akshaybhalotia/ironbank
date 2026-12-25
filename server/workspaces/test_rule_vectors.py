@@ -1,5 +1,8 @@
-"""The shared rule vectors: the server's verdicts must match
-spec/vectors/rules-v1.json, as the client's will."""
+"""Test the server with the rule vectors of the server and the client.
+
+The results of the server must agree with ``spec/vectors/rules-v1.json``.
+The results of the client will also agree with this file.
+"""
 
 import json
 import uuid
@@ -21,12 +24,20 @@ BYTE_FIELDS = ("body", "envelope", "nonce", "ciphertext", "signature")
 
 
 def decoded(entry):
+    """Decode the hex fields of one entry of the vectors.
+
+    :param entry: The entry, as the vectors hold it.
+    :returns: The entry, with bytes for the fields in ``BYTE_FIELDS``.
+    """
     return {k: (bytes.fromhex(v) if k in BYTE_FIELDS else v) for k, v in entry.items()}
 
 
-# the shared rules; an install without the console also refuses snippets
+# The vectors use the rules of the server and the client, with the console on.
+# An install without the console also does not accept snippets.
 @override_settings(SQL_CONSOLE=True)
 class RuleVectorTests(TestCase):
+    """Test the rules of the server against the rule vectors."""
+
     def test_derived_scopes_match(self):
         self.assertEqual(
             {t: list(x) for t, x in projection.DERIVED.items()}, RULES["derived_scopes"]
@@ -50,19 +61,23 @@ class RuleVectorTests(TestCase):
                     self.assertEqual(code, entry["expect"])
 
     def test_server_append_path_matches(self):
-        """Feed each entry to the real append. In the vectors a refused entry
-        still holds its place in the log (as if a misbehaving server had stored
-        it), so when the server refuses one, the test stores it raw and carries
-        on. A refused control entry is stored as a change row: the server stops
-        at an invalid stored control entry."""
+        """Test the vectors with the append function of the server.
+
+        In the vectors, a refused entry keeps its position in the Log. This is
+        as if a bad server kept it. Thus, when the server does not accept an
+        entry, the test keeps it without a check and continues. The test keeps
+        a refused control entry as a change row. This is because the server
+        stops at a control entry in the database that is not correct.
+        """
         from accounts.models import User
 
         for scenario in RULES["scenarios"]:
             entries = [decoded(e) for e in scenario["entries"]]
-            # accounts for everyone who appears, so memberships have users to
-            # point at
+            # Make an account for each person in the entries. Then each
+            # membership has a user.
             for e in entries:
-                # plain decode: some entries are malformed on purpose
+                # Use the decoder of the library without checks, because the
+                # vectors have some entries that are not correct for the test.
                 fields = cbor2.loads(e.get("body") or e["envelope"])
                 for who in (
                     fields.get("signer"),
@@ -135,7 +150,7 @@ class RuleVectorTests(TestCase):
                     self.assertEqual(verdict, scenario["entries"][i]["expect"])
 
     def test_a_stored_invalid_control_entry_stops_the_server(self):
-        # Skipping it would leave later entries failing prev_mismatch and
-        # removed members active again.
+        # If the server ignores the entry, the subsequent entries get the error
+        # ``prev_mismatch``. Also, the removed members become active again.
         with self.assertRaises(projection.Damaged):
             projection.replay([(1, b"not cbor", b"\0" * 64)])

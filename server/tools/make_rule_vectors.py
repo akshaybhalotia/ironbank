@@ -1,12 +1,16 @@
-"""Generate spec/vectors/rules-v1.json: sample workspace logs and whether each
-entry is valid (protocol.md, Validity).
+"""Generate ``spec/vectors/rules-v1.json``, the rule vectors.
 
-The server (Python) and every device (TypeScript) must reach exactly these
-verdicts. Each scenario states its expected results by hand; generation fails
-if the Python rules disagree, so the file pins intended behaviour. Everything
-is deterministic: fixed keys, ids, times and nonces.
+The file holds sample Logs of workspaces. It tells if each entry is correct
+(protocol.md, "Validity").
 
-bin/run python3 -m tools.make_rule_vectors
+The server (Python) and each device (TypeScript) must give the same results
+as this file. A person writes the correct results of each scenario. If the
+Python rules do not agree, the script stops. Thus the file records the
+correct results. All the inputs are constant: keys, IDs, times and nonces.
+
+Run the script with this command::
+
+    bin/run python3 -m tools.make_rule_vectors
 """
 
 import json
@@ -24,9 +28,13 @@ T0 = 1796000000000
 
 
 class Actor:
-    """A member with one device, all keys derived from a number."""
+    """A member with one device. A number gives all the keys of the member."""
 
     def __init__(self, n: int):
+        """Make the IDs and the keys of the member from a number.
+
+        :param n: The number of the member. Each member has a different number.
+        """
         self.user_id = uuid.UUID(int=n << 64 | 1).bytes
         self.device_id = uuid.UUID(int=n << 64 | 2).bytes
         self.identity = signing.SigningKey(bytes([n, 1]) * 16)
@@ -37,7 +45,14 @@ class Actor:
 
 
 class Log:
+    """The Log of one scenario, with the correct result of each entry."""
+
     def __init__(self, workspace_n: int):
+        """Make an empty Log for a workspace.
+
+        :param workspace_n: The number of the workspace. It gives the workspace
+            ID and the keys.
+        """
         self.n = workspace_n
         self.ws = uuid.UUID(int=workspace_n << 96).bytes
         self.entries, self.expect, self.notes = [], [], []
@@ -47,6 +62,13 @@ class Log:
         self.keys = {0: bytes([workspace_n, 9]) * 16}
 
     def _next(self):
+        """Increase the counter of the Log by one.
+
+        The counter makes times, nonces and IDs that are different for each
+        entry.
+
+        :returns: The new value of the counter.
+        """
         self.counter += 1
         return self.counter
 
@@ -61,6 +83,22 @@ class Log:
         raw=False,
         **fields,
     ):
+        """Sign a control entry and add it to the Log.
+
+        :param actor: The member that signs the entry.
+        :param entry_type: The type of the entry, for example ``"invite"``.
+        :param expect: The result that the entry must get: ``"accept"`` or an
+            error code.
+        :param note: The note for the entry. An empty note gives the type.
+        :param signer_key: The signing key. None gives the identity key of the
+            actor.
+        :param prev: The hash of the previous control entry. None gives the
+            hash of the last accepted control entry.
+        :param raw: ``True`` to encode the body without the type checks of
+            ``wire``.
+        :param fields: More fields for the body.
+        :returns: The encoded body of the entry.
+        """
         body = {
             "v": 1,
             "type": entry_type,
@@ -71,8 +109,8 @@ class Log:
         }
         if entry_type != "create":
             body["prev"] = prev if prev is not None else self.prev
-        # raw: canonical CBOR without wire's type checks, to show what devices
-        # and the server refuse
+        # With ``raw``, use canonical CBOR without the type checks of ``wire``.
+        # This shows the bodies that the devices and the server do not accept.
         body_bytes = cbor2.dumps(body, canonical=True) if raw else wire.encode(body)
         sig = (
             (signer_key or actor.identity)
@@ -87,6 +125,14 @@ class Log:
         return body_bytes
 
     def create(self, actor, kind="household", expect="accept", note=""):
+        """Add the entry that makes the workspace.
+
+        :param actor: The member that makes the workspace.
+        :param kind: The type of workspace, ``"household"`` or ``"personal"``.
+        :param expect: The result that the entry must get.
+        :param note: The note for the entry.
+        :returns: The encoded body of the entry.
+        """
         return self.control(
             actor,
             "create",
@@ -99,6 +145,15 @@ class Log:
         )
 
     def rotate(self, actor, epoch, expect="accept", note="", **kw):
+        """Add an entry that rotates the workspace key to a new epoch.
+
+        :param actor: The member that signs the entry.
+        :param epoch: The new epoch. The Log makes a key for it if necessary.
+        :param expect: The result that the entry must get.
+        :param note: The note for the entry.
+        :param kw: More fields for the body.
+        :returns: The encoded body of the entry.
+        """
         key = self.keys.setdefault(epoch, bytes([self.n, 10 + epoch]) * 16)
         return self.control(
             actor,
@@ -111,6 +166,15 @@ class Log:
         )
 
     def device(self, actor, expect="accept", note="", name="Work laptop", **kw):
+        """Add an entry that certifies the device of a member.
+
+        :param actor: The member that signs the entry and has the device.
+        :param expect: The result that the entry must get.
+        :param note: The note for the entry.
+        :param name: The name of the device.
+        :param kw: More fields for the body.
+        :returns: The encoded body of the entry.
+        """
         return self.control(
             actor,
             "device",
@@ -126,10 +190,23 @@ class Log:
 
     @staticmethod
     def invite_key(invite_n):
-        """The signing key an invite link's secret gives."""
+        """Make the signing key that the secret of an invite link gives.
+
+        :param invite_n: The number of the invite.
+        :returns: The signing key.
+        """
         return signing.SigningKey(wire.invite_seed(bytes([invite_n]) * 16))
 
     def invite(self, earner, invite_n, role="viewer", expect="accept", note=""):
+        """Add an invite entry that expires after 7 days.
+
+        :param earner: The member that signs the invite.
+        :param invite_n: The number of the invite. It gives the ID and the key.
+        :param role: The role of the invite.
+        :param expect: The result that the entry must get.
+        :param note: The note for the entry.
+        :returns: The encoded body of the entry.
+        """
         invite_id = uuid.UUID(int=invite_n).bytes
         invite_pk = bytes(self.invite_key(invite_n).verify_key)
         return self.control(
@@ -153,6 +230,19 @@ class Log:
         proof_key=None,
         as_member=None,
     ):
+        """Add a join entry that lets a person in with an invite.
+
+        :param earner: The member that signs the entry.
+        :param joiner: The person that joins, who signs the proof.
+        :param invite_n: The number of the invite.
+        :param expect: The result that the entry must get.
+        :param note: The note for the entry.
+        :param proof_key: The key that signs the proof. None gives the key of
+            the invite.
+        :param as_member: The member that the entry names. None gives the
+            joiner.
+        :returns: The encoded body of the entry.
+        """
         invite_id = uuid.UUID(int=invite_n).bytes
         identity_pk, exchange_pk = (
             bytes(joiner.identity.verify_key),
@@ -174,6 +264,14 @@ class Log:
         )
 
     def cancel(self, actor, invite_n, expect="accept", note=""):
+        """Add an entry that cancels an invite.
+
+        :param actor: The member that signs the entry.
+        :param invite_n: The number of the invite.
+        :param expect: The result that the entry must get.
+        :param note: The note for the entry.
+        :returns: The encoded body of the entry.
+        """
         return self.control(
             actor,
             "cancel-invite",
@@ -183,6 +281,13 @@ class Log:
         )
 
     def admit(self, earner, joiner, role, invite_n):
+        """Add the invite, the join and the device of a new member.
+
+        :param earner: The member that invites and lets in the joiner.
+        :param joiner: The new member.
+        :param role: The role of the new member.
+        :param invite_n: The number of the invite.
+        """
         self.invite(earner, invite_n, role)
         self.join(earner, joiner, invite_n)
         self.device(joiner)
@@ -203,6 +308,27 @@ class Log:
         tamper=False,
         extra=None,
     ):
+        """Encrypt and sign a change, and add it to the Log.
+
+        :param actor: The member that writes the change.
+        :param expect: The result that the entry must get.
+        :param note: The note for the entry. An empty note gives the type and
+            the action.
+        :param entity_type: The type of the item that the change is about.
+        :param action: The action, for example ``"create"``.
+        :param entity_id: The ID of the item. None gives a new ID.
+        :param epoch: The epoch of the key. None gives the highest epoch.
+        :param seen_seq: The last position that the author saw. None gives the
+            number of entries in the Log.
+        :param device_seq: The number of the change on its device. None gives
+            the next number.
+        :param sign_with: The signing key. None gives the device key of the
+            actor.
+        :param queued: ``True`` for a queued change, which has no
+            ``device_seq``.
+        :param tamper: ``True`` to change one bit of the signature.
+        :param extra: More fields for the envelope.
+        """
         n = self._next()
         epoch = max(self.keys) if epoch is None else epoch
         env = {
@@ -253,10 +379,20 @@ class Log:
 
 
 def scenarios():
+    """Make all the scenarios, each with its Log and its correct results.
+
+    :returns: For each scenario, its name, the text about it and its Log.
+    """
     earner, joiner, other = Actor(1), Actor(2), Actor(3)
     out = []
 
     def done(name, description, log):
+        """Add a scenario to the result.
+
+        :param name: The name of the scenario.
+        :param description: The text that tells about the scenario.
+        :param log: The Log of the scenario.
+        """
         out.append((name, description, log))
 
     log = Log(1)
@@ -866,8 +1002,8 @@ def scenarios():
         log,
     )
 
-    # protocol.md, Inviting someone: a removal, a departure, a lost device or
-    # replaced keys cancels every open invite.
+    # Each of these cancels all the open invites: a removal, a member that
+    # leaves, a lost device or replaced keys (protocol.md, "Inviting someone").
     a, b, c, d = Actor(4), Actor(5), Actor(6), Actor(7)
     log = Log(15)
     log.create(earner)
@@ -986,8 +1122,8 @@ def scenarios():
         log,
     )
 
-    # Cancelling one invite: any earner may. Moving an earner off earner
-    # cancels every open invite, as leaving does.
+    # All earners can cancel an invite. If an earner gets a different role,
+    # this cancels all the open invites, as when an earner leaves.
     log = Log(17)
     log.create(earner)
     log.device(earner)
@@ -1030,8 +1166,14 @@ def scenarios():
 
 
 def _without_commitment(log, actor):
-    """Re-sign the scenario's create without key_commitment, to show it's
-    required."""
+    """Sign the first entry of the scenario again, without ``key_commitment``.
+
+    This shows that the field is necessary.
+
+    :param log: The Log of the scenario.
+    :param actor: The member that made the workspace.
+    :returns: The same Log, with the changed first entry.
+    """
     body = wire.decode(log.entries[0]["body"])
     del body["key_commitment"]
     body_bytes = wire.encode(body)
@@ -1092,15 +1234,21 @@ CODES = {
 
 
 def main():
+    """Make the scenarios, compare them with the rules, and write the file.
+
+    :raises SystemExit: If an error code has no scenario, or if the rules do
+        not agree with a scenario.
+    """
     data = {
         "alerted_entry_types": list(projection.ALERTED_ENTRY_TYPES),
-        # Each preset role's scopes in full, so the client's and the server's
-        # can't drift apart (review C.1.8).
+        # Write all the scopes of each preset role. Thus the client and the
+        # server cannot become different (review C.1.8).
         "role_presets": {
             role: sorted(scopes) for role, scopes in projection.ROLE_PRESETS.items()
         },
-        # Records another scope decides, so the client's screens and rules
-        # can't drift from the server's (review C.2.1).
+        # Write the records that a different scope controls. Thus the screens
+        # and rules of the client cannot become different from the server
+        # (review C.2.1).
         "derived_scopes": {t: list(x) for t, x in projection.DERIVED.items()},
         "codes": CODES,
         "format": "ironbank rule vectors v1",

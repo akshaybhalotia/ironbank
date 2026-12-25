@@ -1,3 +1,5 @@
+"""Test the push subscriptions, the reminders and their limits."""
+
 import os
 import uuid
 from datetime import timedelta
@@ -22,6 +24,8 @@ SUB = {
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
 class PushTests(TestCase):
+    """Test the push subscriptions and the reminders that the server sends."""
+
     def setUp(self):
         cache.clear()
         self.owner, self.outsider = Member("push-owner"), Member("outsider")
@@ -44,6 +48,16 @@ class PushTests(TestCase):
         self.assertEqual(PushSubscription.objects.count(), 1)
 
     def reminder(self, client, recipient, send_at, workspace=None, change_id=None):
+        """Send one sealed reminder to the server.
+
+        :param client: The test client that sends the reminder.
+        :param recipient: The user ID of the member that gets the reminder.
+        :param send_at: The time at which the server must send it.
+        :param workspace: The workspace ID. None gives the personal workspace
+            of the owner.
+        :param change_id: The queued change that the reminder is for, or None.
+        :returns: The response of the server.
+        """
         return post(
             client,
             "reminders",
@@ -62,8 +76,13 @@ class PushTests(TestCase):
         )
 
     def shared(self):
-        """A household of the owner and the outsider, made directly: these
-        tests are about alerts, not the log."""
+        """Make a household of the owner and the outsider in the database.
+
+        The household does not come from the Log, because these tests are
+        about notifications.
+
+        :returns: The workspace of the household.
+        """
         ws = Workspace.objects.create(id=uuid.uuid4(), kind="household")
         Membership.objects.create(
             workspace=ws, user_id=self.owner.user_id, role="earner"
@@ -74,6 +93,12 @@ class PushTests(TestCase):
         return ws
 
     def queued(self, ws, author):
+        """Put a change in the queue of a workspace for one day.
+
+        :param ws: The workspace.
+        :param author: The user ID of the author of the change.
+        :returns: The queued change.
+        """
         blob = b"x"
         return QueuedChange.objects.create(
             workspace=ws,
@@ -127,9 +152,15 @@ class PushTests(TestCase):
             r.json()["error"], "bad_field", "only for your own queued occurrence"
         )
 
-        # The outsider, a spender, can't withdraw the owner's; the owner, an
-        # earner, withdraws it, and its alerts go too (A.24).
+        # The outsider is a spender, and cannot withdraw the change of the
+        # owner. The owner is an earner and withdraws it. Its notifications
+        # also go (A.24).
         def withdraw(c):
+            """Withdraw the queued change of the owner.
+
+            :param c: The test client that sends the request.
+            :returns: The body of the response.
+            """
             return post(
                 c,
                 f"workspaces/{ws.id}/queue/withdraw",

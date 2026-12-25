@@ -1,3 +1,5 @@
+"""Test which paths get the page of the app."""
+
 import tempfile
 from pathlib import Path
 
@@ -5,8 +7,10 @@ from django.test import TestCase, override_settings
 
 
 class AppPathTests(TestCase):
-    """The app's own paths get the app's page; API, asset and file paths
-    don't."""
+    """Test that the paths of the app get the page of the app.
+
+    The paths of the API, of the assets and of other files do not get the page.
+    """
 
     def setUp(self):
         self.dir = Path(tempfile.mkdtemp())

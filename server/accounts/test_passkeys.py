@@ -1,3 +1,5 @@
+"""Test the passkeys: add, sign in, reauth and remove the password."""
+
 from django.core.cache import cache
 from django.test import TestCase
 
@@ -5,6 +7,8 @@ from ironbank.testing import Member, SoftAuthenticator, post
 
 
 class PasskeyTests(TestCase):
+    """Test the passkeys of an account, with a software authenticator."""
+
     def setUp(self):
         cache.clear()
         self.owner = Member("first-user")
@@ -13,6 +17,7 @@ class PasskeyTests(TestCase):
         self.authenticator = SoftAuthenticator()
 
     def add_passkey(self):
+        """Add a passkey to the account, and make sure that it is accepted."""
         options = post(self.c, "passkeys/register/options", {}).json()
         r = post(
             self.c,
@@ -25,6 +30,12 @@ class PasskeyTests(TestCase):
         self.assertEqual(r.json(), {"ok": True}, r.content)
 
     def passkey_signin(self, client, device_member):
+        """Sign in with the passkey on a device.
+
+        :param client: The test client of the device.
+        :param device_member: The member that holds the keys of the device.
+        :returns: The response of the server.
+        """
         options = post(client, "passkeys/signin/options", {}).json()
         return post(
             client,

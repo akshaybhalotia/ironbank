@@ -1,5 +1,8 @@
-"""The doc comment check (tools/check_docs.py): what it asks for, and what it
-leaves out as boilerplate."""
+"""Test the check of the doc comments (``tools/check_docs.py``).
+
+The tests show the items that the check looks for. They also show the
+boilerplate that the check does not examine.
+"""
 
 import io
 import tempfile
@@ -12,10 +15,11 @@ from tools import check_docs
 
 
 def missing(code: str, path: str = "server/ironbank/x.py") -> list[str]:
-    """Check one piece of code and list what is missing.
+    """Check some code and make a list of the items that are missing.
 
-    :param code: The code to check.
-    :param path: The path that the code has, which decides what is exempt.
+    :param code: The code to examine.
+    :param path: The path of the code. The path tells which functions do not
+        have a doc comment.
     :returns: Each problem, as ``name: item``.
     """
     _, problems = check_docs.check_source(dedent(code), Path(path))
@@ -23,6 +27,8 @@ def missing(code: str, path: str = "server/ironbank/x.py") -> list[str]:
 
 
 class CheckDocsTests(TestCase):
+    """Test the items that the check finds, and the report."""
+
     def test_a_function_needs_a_docstring_with_a_summary(self):
         self.assertEqual(
             missing("def a(): pass\n# b\ndef b(): pass\n"),

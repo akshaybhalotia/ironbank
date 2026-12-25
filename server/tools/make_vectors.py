@@ -1,10 +1,15 @@
-"""Generate spec/vectors/wire-v1.json, the byte-exact contract shared by the
-server and the client.
+"""Generate ``spec/vectors/wire-v1.json``, the wire vectors.
 
-Run once when the wire format changes (never to make a failing test pass):
-bin/run python3 -m tools.make_vectors Inputs are fixed, so the output is
-reproducible except for the sealed box, which is random by design and is
-checked by opening it.
+The server and the client must make each byte the same as this file.
+
+Run this script one time when the wire format changes. Do not run it to
+correct a test that fails::
+
+    bin/run python3 -m tools.make_vectors
+
+The inputs are constant. Thus each run gives the same output. The sealed box is
+the exception, because it is always random. The tests open the sealed box
+to check it.
 """
 
 import json
@@ -18,21 +23,32 @@ OUT = Path(__file__).resolve().parents[2] / "spec" / "vectors" / "wire-v1.json"
 
 
 def h(b: bytes) -> str:
+    """Write bytes as hex.
+
+    :param b: The bytes.
+    :returns: The hex text.
+    """
     return b.hex()
 
 
 def seed(n: int) -> bytes:
+    """Make a constant seed of 32 bytes, for keys that must not change.
+
+    :param n: The value of each byte.
+    :returns: The 32 bytes.
+    """
     return bytes([n]) * 32
 
 
 def main():
+    """Calculate all the vectors and write them to ``OUT``."""
     vectors = {
         "format": "ironbank wire vectors v1",
         "note": "All byte strings are hex. Labels are ASCII.",
     }
 
-    # Password stretching and split. Production settings are 64 MiB and 3
-    # passes; these are small to keep tests fast.
+    # Stretch and divide the password. The settings of the app are 64 MiB and
+    # 3 passes. These values are small, because the tests must be fast.
     password, salt = "correct horse battery staple", bytes(range(16))
     ops, mem = 2, 8 * 1024 * 1024
     stretched = wire.stretch_password(password, salt, ops, mem)
@@ -50,7 +66,7 @@ def main():
         "kdf_subkey_id": 1,
     }
 
-    # Recovery code
+    # The recovery code
     raw = bytes(range(100, 120))
     code = wire.recovery_code_text(raw)
     vectors["recovery"] = {
@@ -60,7 +76,7 @@ def main():
         "recovery_key": h(wire.recovery_key(code)),
     }
 
-    # A data change
+    # A change to the data
     device_key = signing.SigningKey(seed(1))
     workspace_key, nonce = seed(2), bytes(range(24))
     envelope_fields = {
@@ -109,7 +125,7 @@ def main():
         "signature": h(device_key.sign(signing_input).signature),
     }
 
-    # A control entry: create
+    # A control entry of the type "create"
     identity_key = signing.SigningKey(seed(3))
     exchange_key = public.PrivateKey(seed(4))
     body_fields = {
@@ -149,8 +165,8 @@ def main():
         "signature": h(identity_key.sign(wire.control_signing_input(body)).signature),
     }
 
-    # An invite's signing key, from the link's secret, and the join request it
-    # signs; then the device pairing MAC
+    # The signing key of an invite, from the secret of the link, and the join
+    # request that it signs. Then the MAC of a device pairing.
     invite_secret, invite_id = seed(5)[:16], bytes.fromhex("55" * 16)
     invite_key = signing.SigningKey(wire.invite_seed(invite_secret))
     workspace_id = envelope_fields["workspace_id"]
@@ -180,8 +196,8 @@ def main():
         "mac": h(wire.pairing_mac(pairing_secret, bytes(exchange_key.public_key))),
     }
 
-    # Wrapping a workspace key to a member's exchange key (random each time;
-    # check by opening)
+    # A workspace key, sealed to the exchange key of a member. The box is
+    # different each time. Thus the tests open it to check it.
     sealed = public.SealedBox(exchange_key.public_key).encrypt(workspace_key)
     vectors["sealed_box"] = {
         "recipient_secret": h(seed(4)),
@@ -198,16 +214,29 @@ def main():
 
 
 def _aead_box(key: bytes, nonce: bytes, message: bytes, ad: bytes) -> bytes:
-    """nonce ‖ XChaCha20-Poly1305(key, nonce, message, ad): the box every
-    client-only format uses."""
+    """Seal a message in the box that each format of the client uses.
+
+    The box is ``nonce ‖ XChaCha20-Poly1305(key, nonce, message, ad)``.
+
+    :param key: The key of 32 bytes.
+    :param nonce: The nonce of 24 bytes.
+    :param message: The message to seal.
+    :param ad: The associated data.
+    :returns: The nonce, then the ciphertext.
+    """
     return nonce + bindings.crypto_aead_xchacha20poly1305_ietf_encrypt(
         message, ad, nonce, key
     )
 
 
 def client_formats():
-    """Formats only devices read (protocol.md, Formats only devices read). The
-    server stores them as opaque bytes."""
+    """Calculate the vectors of the formats that only devices read.
+
+    See protocol.md, "Formats only devices read". The server keeps these
+    formats as bytes that it cannot read.
+
+    :returns: The vectors for each format.
+    """
     user_id, workspace_id = bytes.fromhex("33" * 16), bytes.fromhex("11" * 16)
     umk, password_key, recovery_key = seed(20), seed(21), seed(22)
     workspace_key, epoch = seed(23), 2

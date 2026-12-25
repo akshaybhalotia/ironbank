@@ -1,5 +1,8 @@
-"""Where two OCI image archives differ: the config, then each differing layer's
-files (CI's reproducible job)."""
+"""Show the differences between two OCI image archives.
+
+The script shows the config first, then the files of each layer that is
+different. The ``reproducible`` job in CI uses it.
+"""
 
 import gzip
 import hashlib
@@ -10,10 +13,21 @@ import tarfile
 
 
 def blob(archive: tarfile.TarFile, digest: str) -> bytes:
+    """Read one blob from the archive.
+
+    :param archive: The image archive.
+    :param digest: The digest of the blob, as ``sha256:<hex>``.
+    :returns: The bytes of the blob.
+    """
     return archive.extractfile(f"blobs/sha256/{digest.split(':')[1]}").read()  # type: ignore[union-attr]
 
 
 def image(path: str) -> tuple[dict, list[bytes]]:
+    """Read the config and the layers of the first image in an archive.
+
+    :param path: The path of the image archive.
+    :returns: The config, and the bytes of each layer in sequence.
+    """
     archive = tarfile.open(path)
     manifest = json.loads(blob(archive, json.loads(blob_index(archive))["manifests"][0]["digest"]))
     return json.loads(blob(archive, manifest["config"]["digest"])), [
@@ -22,10 +36,24 @@ def image(path: str) -> tuple[dict, list[bytes]]:
 
 
 def blob_index(archive: tarfile.TarFile) -> bytes:
+    """Read the index of the archive, ``index.json``.
+
+    :param archive: The image archive.
+    :returns: The bytes of the index.
+    """
     return archive.extractfile("index.json").read()  # type: ignore[union-attr]
 
 
 def files(layer: bytes) -> dict[str, tuple]:
+    """Make a list of the files in a layer, with the data that can change.
+
+    The script cannot read a zstd layer. For such a layer, the result has
+    one line that tells this.
+
+    :param layer: The bytes of the layer, as tar, gzip or zstd.
+    :returns: For each file name, its mode, uid, gid, mtime, link and a
+        short SHA-256 of its content.
+    """
     if layer[:4] == b"\x28\xb5\x2f\xfd":
         return {"(a zstd layer: its files aren't listed here)": ()}
     data = gzip.decompress(layer) if layer[:2] == b"\x1f\x8b" else layer
@@ -38,6 +66,11 @@ def files(layer: bytes) -> dict[str, tuple]:
 
 
 def main(a: str, b: str) -> None:
+    """Show the differences between the two archives.
+
+    :param a: The path of the first image archive.
+    :param b: The path of the second image archive.
+    """
     (config_a, layers_a), (config_b, layers_b) = image(a), image(b)
     for key in sorted(set(config_a) | set(config_b)):
         if config_a.get(key) != config_b.get(key):
