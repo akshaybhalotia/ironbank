@@ -4884,7 +4884,7 @@ test(
       ['Cheaper groceries', false, true],
       ['Salary hike', true, false],
     ]);
-    await assert.rejects(e.makeLive(ws, cheaper, dec), /this draft up to date/);
+    await assert.rejects(e.makeLive(ws, cheaper, dec), /Make this draft current first/);
     await e.bringUpToDate(ws, cheaper);
     const up = await e.draft(ws, cheaper, null, dec);
     assert.deepEqual(
@@ -5421,7 +5421,7 @@ test(
       [true, 100000],
       'the spend counts in March'
     );
-    await assert.rejects(e.undoEarly(ws, day), /spent from it already/);
+    await assert.rejects(e.undoEarly(ws, day), /Someone spent money from it/);
     assert.deepEqual(e.attention(), []);
   }
 );
@@ -6123,7 +6123,7 @@ test(
     const snip = await e.saveSnippet(ws, null, 'spends', "kind = 'spend'");
     await assert.rejects(
       e.saveSnippet(ws, null, 'spends', '1'),
-      /a snippet with that name/
+      /A snippet with that name exists/
     );
     await e.saveSnippet(ws, snip, 'spends', "kind = 'spend' and amount > 0");
     assert.deepEqual(
