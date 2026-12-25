@@ -1,17 +1,17 @@
 # rough notes on architecture
 
-- always in sync: look at how apps like Linear work to keep all data updated across apps and web in real time
-- container based setup: so that the deployment is platform/host/cloud provider independent, and can be deployed locally hassle free (use hardened images where possible); build for all architectures
-- privacy first: all metadata always strictly encrypted, all user specific data always lives with the client (with realtime encrypted backup and sync to the server) - sort of like how 1Password works
-- portable data storage: data architecture should be easy to understand and export, migration away from the app to another should be super easy
-- multi platform: web, mobile web, PWA (cos adding shortcuts > downloading apps) 
-- if native apps are required for mobile: iOS, android
-- if native apps are required for desktop: windows app, mac app, linux/unix app
-- long term auth but done securely: users shouldn't need to login frequently and there should be a secure background credential refresh mechanism that almost feels like you login once and it works forever
-- preferred framework: ruby on rails
-- nested multi-tenancy: ability to create multiple tenants for logical data isolation, and different workspaces within a tenant with different people being able to access the entire tenant or specific workspaces
-- workspace identification: workspaces are identified by `/<workspace-name>` after the base URL, self hosters can set whatever URL they want
-- permission models: every "entity type x action" is tied to a granular permission/auth scope; workspace admins start with all but can be downgraded later (provided there is at least one active user in the workspace with that permission); later compatibility with OAuth
-- opt-in, privacy first analytics (about product usage, never about user tracking)
-- container based development: anyone should be able to take the stack and deploy wherever, however they want, full instructions included
-- LTS mode: pick minimal dependencies, but if required pick them in such a way that the project keeps working with minimal to no maintenance for a long time from the date of latest code change/build/release
+- Always in sync: look at how apps such as Linear keep all data up to date in real time across the apps and the web.
+- Container-based set-up: use containers, because then the deployment does not depend on the platform, the host or the cloud provider. Also, it must be easy to deploy the app locally. Use hardened images where possible. Build for all architectures.
+- Privacy first: all metadata is always fully encrypted. All the data of each user always stays with the client (with a real-time encrypted backup to the server, and sync with the server). This is approximately how 1Password works.
+- Portable data storage: the data architecture must be clear and easy to export. It must be very easy to move from this app to a different app.
+- Multi-platform: web, mobile web, PWA (because it is better to add a shortcut than to download an app).
+- If native apps are necessary for mobile: iOS, android.
+- If native apps are necessary for desktop: windows app, mac app, linux/unix app.
+- Long-term auth, but secure: it must not be necessary for users to log in again and again. A secure mechanism must refresh the credentials in the background. For the user, it must feel almost as if they log in one time and it then works permanently.
+- First selection of framework: Ruby on Rails.
+- Nested multi-tenancy: it must be possible to create many tenants, to isolate data logically. In a tenant, there can be different workspaces. Different persons can get access to the full tenant, or only to some of its workspaces.
+- Workspace identification: a workspace has the identifier `/<workspace-name>` after the base URL. Self-hosters can set the URL that they want.
+- Permission models: each "entity type x action" connects to a granular permission or auth scope. Workspace admins start with all permissions. Subsequently, it is possible to remove permissions from them, but only if the workspace has a minimum of one active user with that permission. Compatibility with OAuth comes subsequently.
+- Opt-in, privacy-first analytics (about how persons use the product, and at no time to monitor users).
+- Container-based development: each person must be able to get the stack and deploy it where they want and how they want. The repository includes full instructions.
+- LTS mode: use a minimum of dependencies. If a dependency is necessary, select one with which the project continues to work for a long time with almost no maintenance, or with no maintenance. That time starts at the date of the last code change, build or release.
