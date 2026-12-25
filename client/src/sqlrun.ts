@@ -1,5 +1,6 @@
-// The SQL console's own worker (step 6, part 4): it holds the read-only copy in memory and runs one query at a time.
-// Stop ends this worker; the page starts a fresh one from the same bytes (10a). Nothing here is written anywhere.
+// The worker of the SQL console (step 6, part 4). It holds the read-only copy
+// in memory and runs one query at a time. Stop ends this worker. Then the page
+// starts a new worker from the same bytes (10a). This worker writes nothing.
 
 import sqlite3InitModule, {
   type Database,

@@ -1,5 +1,8 @@
-// Reconciling (build.md, Step 2): how far the bank and ironbank are apart, and the likely cause when they are.
-// Amounts are in the account's smallest unit, signed as held; an entry's `moved` is what it adds to the account.
+// The functions that reconcile an account (build.md, Step 2). They find how far
+// apart the bank and ironbank are. They also find the likely cause when the two
+// do not agree. Amounts are in the smallest unit of the account, with the sign
+// that the account holds them with. The `moved` of an entry is what it adds to
+// the account.
 
 export type Tickable = {
   id: string;
@@ -12,7 +15,15 @@ export type Cause = {
   entry: Tickable;
 };
 
-// What the bank says, less the base and everything ticked: zero when they agree.
+/**
+ * Calculate how far apart the bank and ironbank are.
+ *
+ * @param bank - The amount that the bank shows.
+ * @param base - The base amount.
+ * @param entries - The entries. Only the ticked entries count.
+ * @returns The amount of the bank, minus the base and all ticked entries. This
+ *   is zero when the bank and ironbank agree.
+ */
 export const apart = (
   bank: number,
   base: number,
@@ -22,17 +33,38 @@ export const apart = (
   base -
   entries.filter(e => e.ticked).reduce((sum, e) => sum + e.moved, 0);
 
-// One likely cause, the most particular first:
-//  after: an unticked entry dated after the statement for exactly the difference (its date may be wrong);
-//  duplicate: a ticked entry for the difference the other way, with a twin on the same day (entered twice);
-//  exact: an unticked entry for exactly the difference (the bank may show it); untick: a ticked one the other way;
-//  half: a ticked entry for half the difference, the other way round (money in entered as out, or out as in).
+/**
+ * Find one likely cause for a difference. The most specific cause comes first.
+ *
+ * - after: An unticked entry has a date after the statement and an amount that
+ *   is exactly the difference. Its date can be wrong.
+ * - duplicate: A ticked entry has the difference with the opposite sign. A
+ *   ticked twin with the same amount and day is also in the list. Thus, someone
+ *   wrote the entry two times.
+ * - exact: An unticked entry has exactly the difference. The bank can show it.
+ * - untick: A ticked entry has the difference with the opposite sign.
+ * - half: A ticked entry has half of the difference, with the opposite sign.
+ *   Thus, money in was written as money out, or money out as money in.
+ *
+ * @param diff - The difference, from `apart`.
+ * @param entries - The entries.
+ * @param statement - The date of the statement.
+ * @returns The cause and its entry, or null if the difference is zero or if no
+ *   cause agrees.
+ */
 export function likelyCause(
   diff: number,
   entries: Tickable[],
   statement: string
 ): Cause | null {
   if (diff === 0) return null;
+  /**
+   * Find the first entry that passes a test, as a cause of one kind.
+   *
+   * @param kind - The kind of cause.
+   * @param test - The test for an entry.
+   * @returns The cause, or null if no entry passes.
+   */
   const pick = (
     kind: Cause['kind'],
     test: (e: Tickable) => boolean

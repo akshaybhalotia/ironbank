@@ -1,6 +1,12 @@
-// Debts between members (build.md, Step 4, Debts): netted per pair and currency, worked out on the device, never written.
-// A debt is paid_for owing paid_by; a settling is paid_by paying paid_to back. Each, oldest first (date, then log order),
-// first clears what's still open the other way, oldest first; the rest stays open. A debt nothing is left of is settled.
+// The debts between members (build.md, Step 4, Debts). The device calculates
+// the net amount for each pair of members and each currency. It never writes
+// the result.
+// - In a debt, paid_for owes paid_by.
+// - In a settling, paid_by pays paid_to back.
+// The code takes each debt and settling with the oldest first (by date, then by
+// the order in the Log). Each one first clears the amounts that are still open
+// in the opposite direction, with the oldest first. The remainder stays open.
+// When no amount of a debt remains, the debt is settled.
 
 export interface DebtRec {
   id: string;
@@ -35,22 +41,47 @@ export interface Pair<
   currency: string; // a < b
   owes: string | null;
   to: string | null;
-  amount: number; // after everything; null and 0 when square
-  left: Map<string, number>; // what's still open of each debt (0: settled)
+  // The amount after all debts and settlings. When the pair is square, owes and
+  // to are null and this is 0.
+  amount: number;
+  left: Map<string, number>; // the open amount of each debt (0: settled)
   debts: D[];
-  settles: S[]; // oldest first
+  settles: S[]; // the oldest first
 }
 
+/**
+ * Compare two records by date, then by the order in the Log.
+ *
+ * @param x - The first record.
+ * @param y - The second record.
+ * @returns A negative number if x comes first, a positive number if y comes
+ *   first, or 0.
+ */
 const order = (
   x: {date: string; seq: number},
   y: {date: string; seq: number}
 ) => (x.date < y.date ? -1 : x.date > y.date ? 1 : x.seq - y.seq);
 
+/**
+ * Calculate the net debt for each pair of members and each currency.
+ *
+ * @param debts - The debts.
+ * @param settles - The settlings.
+ * @returns The pairs, in the order of their members and currency.
+ */
 export function netDebts<D extends DebtRec, S extends SettleRec>(
   debts: D[],
   settles: S[]
 ): Array<Pair<D, S>> {
   const pairs = new Map<string, Pair<D, S>>();
+  /**
+   * Get the pair of two members in a currency, and make it if it is new.
+   *
+   * @param p - One member.
+   * @param q - The other member.
+   * @param currency - The currency.
+   * @returns The pair.
+   */
   const pairOf = (p: string, q: string, currency: string): Pair<D, S> => {
     const [a, b] = p < q ? [p, q] : [q, p];
     const key = `${a}:${b}:${currency}`;
@@ -82,8 +113,17 @@ export function netDebts<D extends DebtRec, S extends SettleRec>(
     debt: boolean;
   };
   const evs = new Map<Pair<D, S>, Ev[]>();
+  /**
+   * Add an event to the list of a pair.
+   *
+   * This does not copy the list for each event (review C.4.14).
+   *
+   * @param p - The pair.
+   * @param e - The event.
+   * @returns The new length of the list.
+   */
   const add = (p: Pair<D, S>, e: Ev) =>
-    (evs.get(p) ?? evs.set(p, []).get(p)!).push(e); // no copy per add (review C.4.14)
+    (evs.get(p) ?? evs.set(p, []).get(p)!).push(e);
   for (const d of debts) {
     const p = pairOf(d.paid_by, d.paid_for, d.currency);
     p.debts.push(d);
@@ -98,7 +138,8 @@ export function netDebts<D extends DebtRec, S extends SettleRec>(
     });
   }
   for (const s of settles) {
-    // paying back: as if the one paid now owed the payer that much
+    // A payment back is the same as a debt where the person who got the money
+    // now owes the payer that amount.
     const p = pairOf(s.paid_by, s.paid_to, s.currency);
     p.settles.push(s);
     add(p, {
@@ -118,7 +159,7 @@ export function netDebts<D extends DebtRec, S extends SettleRec>(
     for (const e of list.toSorted(order)) {
       let rest = e.amount;
       for (const o of open) {
-        // what the other one still owes this one, oldest first
+        // What the other member still owes this member, with the oldest first.
         if (!rest) break;
         if (o.owes !== e.to || !o.left) continue;
         const n = Math.min(o.left, rest);
@@ -129,7 +170,9 @@ export function netDebts<D extends DebtRec, S extends SettleRec>(
       if (e.debt) p.left.set(e.id, rest);
       if (rest) open.push({id: e.id, owes: e.owes, to: e.to, left: rest});
     }
-    const still = open.filter(o => o.left > 0); // all one way, since each new one clears the other way first
+    // All of these are in one direction, because each new one first clears the
+    // opposite direction.
+    const still = open.filter(o => o.left > 0);
     p.amount = still.reduce((n, o) => n + o.left, 0);
     if (p.amount) [p.owes, p.to] = [still[0].owes, still[0].to];
   }
@@ -138,11 +181,25 @@ export function netDebts<D extends DebtRec, S extends SettleRec>(
   );
 }
 
-// Every pair at zero, once there's been a debt: All square.
+/**
+ * Tell if all members are square ("All square").
+ *
+ * @param pairs - The pairs.
+ * @returns True if there is one or more debts and each pair is at zero.
+ */
 export const allSquare = (pairs: Pair[]): boolean =>
   pairs.some(p => p.debts.length) && pairs.every(p => !p.amount);
 
-// An amount split evenly: the extra smallest units one each to the first named (answer 6a).
+/**
+ * Divide an amount into equal parts.
+ *
+ * Each of the first parts gets one of the extra smallest units. These parts are
+ * for the members that come first in the list (answer 6a).
+ *
+ * @param total - The amount, in the smallest unit.
+ * @param n - The number of parts.
+ * @returns The parts.
+ */
 export function evenly(total: number, n: number): number[] {
   const each = Math.floor(total / n);
   return Array.from(

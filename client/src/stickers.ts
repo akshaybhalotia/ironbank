@@ -1,5 +1,7 @@
-// Stickers (design.md, Stamps and stickers; build.md, PR 8): worked out from what's recorded each time a screen draws, never
-// stored, so deleting what earned one takes it away. Each shows until the month it was earned in ends.
+// The stickers (design.md, Stamps and stickers, build.md, PR 8). The code
+// calculates them from the records each time a screen draws. It never keeps
+// them. Thus, if you delete the records that earned a sticker, the sticker goes
+// away. Each sticker shows until the end of the month in which you earned it.
 import {got, type Month} from './months.ts';
 
 export const STICKER_WORDS = {
@@ -16,7 +18,8 @@ export const STICKER_WORDS = {
   first_entry: 'First entry',
   loan_paid_off: 'Loan paid off',
   all_square: 'All square',
-  backed_up: 'Backed up', // an export this month, after its reminder (step 6, part 3)
+  // An export this month, after its reminder (step 6, part 3).
+  backed_up: 'Backed up',
 } as const;
 export type Sticker = keyof typeof STICKER_WORDS;
 
@@ -28,15 +31,40 @@ export interface StickerHead {
   months: Month[];
 }
 
+/**
+ * Find the month that contains a day.
+ *
+ * @param months - The months, with the oldest first.
+ * @param today - The day.
+ * @returns The index of the last month that starts on or before the day, or 0
+ *   if there is none.
+ */
 const current = (months: Month[], today: string): number => {
   const i = months.findLastIndex(m => m.start <= today);
   return i < 0 ? 0 : i;
 };
-// What a month spent, less its refunds.
+/**
+ * Calculate what a month spent, minus its refunds.
+ *
+ * @param m - The month.
+ * @returns The net amount.
+ */
 const net = (m: Month) => m.spent - m.refunded;
 
-// Spending so far this month, over monthly heads, at or below the expected pace: their month's money × days gone ÷ days in
-// the month, in each currency. Not on a month's first day (3a), nor with no monthly head that got anything.
+/**
+ * Tell if the spends of this month until now are at or below the expected rate.
+ *
+ * The code adds the monthly budget heads together, in each currency. The
+ * expected amount is the money of their month × the days that went by ÷ the
+ * days in the month. The result is never true on the first day of a month (3a).
+ * It is also not true if no monthly head got money.
+ *
+ * @param heads - The budget heads.
+ * @param today - The day today.
+ * @param day - The number of today in the month (`n`), and the number of days
+ *   in the month (`of`).
+ * @returns True for the "On track" sticker.
+ */
 export function onTrack(
   heads: StickerHead[],
   today: string,
@@ -58,8 +86,18 @@ export function onTrack(
   );
 }
 
-// A monthly head's last ended month, ended with money left and within what it got: Came in under, or 3, 6 or 12 in a row,
-// the highest reached (5a). A month over starts the count again.
+/**
+ * Find the sticker for the last complete month of a monthly budget head.
+ *
+ * The month must end with money left, and the head must not spend more than it
+ * got. The sticker is "Came in under", or 3, 6 or 12 months in a row. It is the
+ * highest that the head reached (5a). A month that goes over starts the count
+ * again.
+ *
+ * @param h - The budget head.
+ * @param today - The day today.
+ * @returns The sticker, or null if there is none.
+ */
 export function cameInUnder(h: StickerHead, today: string): Sticker | null {
   if (h.kind !== 'monthly') return null;
   const ended = h.months.slice(0, current(h.months, today));
@@ -80,13 +118,28 @@ export function cameInUnder(h: StickerHead, today: string): Sticker | null {
         : 'came_in_under';
 }
 
-// A target's mark crossed this month, by what counts toward it: what it holds if it refills, else all that's been put in (6a).
+/**
+ * Find the mark of a target that the head went past this month.
+ *
+ * If the head refills, what it holds counts toward the target. If not, all the
+ * money that went into it counts (6a).
+ *
+ * @param h - The budget head.
+ * @param today - The day today.
+ * @returns The sticker for the mark, or null if there is none.
+ */
 export function milestone(h: StickerHead, today: string): Sticker | null {
   if (h.kind !== 'target' || !h.months.length) return null;
   const i = current(h.months, today);
   const m = h.months[i];
   const target = m.target ?? h.target ?? 0;
   if (target <= 0 || m.start > today) return null;
+  /**
+   * Calculate what counts toward the target in a month.
+   *
+   * @param x - The month, if there is one.
+   * @returns What the head holds if it refills, or all the money that went in.
+   */
   const reached = (x: Month | undefined) =>
     x ? (h.refill ? x.left : x.put) : 0;
   const [was, now] = [reached(h.months[i - 1]), reached(m)];
@@ -101,8 +154,14 @@ export function milestone(h: StickerHead, today: string): Sticker | null {
   return null;
 }
 
-// The day what's owed on a loan reached zero and stayed there, from what was owed at its start and each entry's change to
-// it (below zero pays it down), or null while some is still owed.
+/**
+ * Find the day when the amount owed on a loan went to zero and stayed there.
+ *
+ * @param owedAtStart - What was owed at the start of the loan.
+ * @param changes - The change of each entry to the amount owed. A change below
+ *   zero decreases the amount owed.
+ * @returns The day, or null while some of the amount is still owed.
+ */
 export function paidOffOn(
   owedAtStart: number,
   changes: Array<{date: string; n: number}>

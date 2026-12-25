@@ -1,5 +1,6 @@
-// The console's copy (step 6, part 4): opened read-only from a database file's bytes, and one query run on it (10a).
-// Used by the console's worker (sqlrun.ts) and the tests.
+// The copy that the SQL console uses (step 6, part 4). This file opens the copy
+// as read-only from the bytes of a database file. It also runs one query on the
+// copy (10a). The worker of the console (sqlrun.ts) and the tests use it.
 
 import type {Database, Sqlite3Static} from '@sqlite.org/sqlite-wasm';
 
@@ -10,6 +11,13 @@ export type Ran = {
   ms: number;
 };
 
+/**
+ * Change a value from SQLite into a value that the console can show.
+ *
+ * @param v - The value.
+ * @returns Bytes as an SQL hex literal, a bigint as a number, text or a number
+ *   as it is, or null for all other values.
+ */
 const cell = (v: unknown): string | number | null =>
   v instanceof Uint8Array
     ? `x'${[...v].map(b => b.toString(16).padStart(2, '0')).join('')}'`
@@ -19,6 +27,14 @@ const cell = (v: unknown): string | number | null =>
         ? v
         : null;
 
+/**
+ * Open a read-only copy of a database in memory.
+ *
+ * @param sqlite3 - The SQLite module.
+ * @param bytes - The bytes of the database file.
+ * @returns The database.
+ * @throws Error if SQLite cannot open the bytes.
+ */
 export function openCopy(sqlite3: Sqlite3Static, bytes: Uint8Array): Database {
   const {capi, wasm} = sqlite3;
   const db = new sqlite3.oo1.DB(':memory:');
@@ -34,11 +50,26 @@ export function openCopy(sqlite3: Sqlite3Static, bytes: Uint8Array): Database {
     )
   );
   db.exec('pragma query_only = 1');
-  capi.sqlite3_limit(db.pointer!, capi.SQLITE_LIMIT_ATTACHED, 0); // attach counts as reading to SQLite: no other files
+  // To SQLite, attach is a read. Thus this limit stops the use of other files.
+  capi.sqlite3_limit(db.pointer!, capi.SQLITE_LIMIT_ATTACHED, 0);
   return db;
 }
 
-// Columns, the first `limit` rows and how many there are; only a statement SQLite says reads runs.
+/**
+ * Run one query on the copy.
+ *
+ * Only a statement that SQLite calls read-only runs.
+ *
+ * @param sqlite3 - The SQLite module.
+ * @param db - The copy.
+ * @param sql - The query.
+ * @param params - The values for the parameters of the query.
+ * @param limit - The maximum number of rows to keep.
+ * @returns The columns, the first `limit` rows, the number of all rows, and the
+ *   time in milliseconds.
+ * @throws Error with the code "read_only" if the statement can change data, or
+ *   the error from SQLite if the query does not run.
+ */
 export function runQuery(
   sqlite3: Sqlite3Static,
   db: Database,
@@ -67,6 +98,11 @@ export function runQuery(
   }
 }
 
-// SQLite's message without its code: "near "x": syntax error".
+/**
+ * Remove the code from a message of SQLite.
+ *
+ * @param m - The message.
+ * @returns The message without its code, for example: "near "x": syntax error".
+ */
 export const plain = (m: string): string =>
   m.replace(/^SQLITE_\w+:\s*(sqlite3 result code \d+:\s*)?/, '');

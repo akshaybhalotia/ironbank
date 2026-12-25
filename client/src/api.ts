@@ -1,18 +1,30 @@
-// Talking to the server: JSON over fetch. The fetch is injectable, so tests can stand between the engine and a real
-// server and tamper with what it says.
+// The client for the server: JSON over fetch. The caller can give a different
+// fetch function. Thus tests can go between the engine and a real server, and
+// change what the server says.
 
 import {isRec} from './check.ts';
 
 export type Fetch = (url: string, init?: RequestInit) => Promise<Response>;
-// A request with no answer by then counts as offline, so a stalled connection can't hold the app's buttons for good.
+// A request that has no answer after this time counts as offline. Thus a
+// connection that stops cannot hold the buttons of the app forever.
 export const WAIT_MS = 30_000;
-// A JSON object from the server, its values not yet read: read them with check.ts.
+// A JSON object from the server, with values that the code did not read yet.
+// Read them with check.ts.
 export type Json = Record<string, unknown>;
 
+/** An error from a request, with its HTTP status and its error code. */
 export class ApiError extends Error {
   status: number;
   code: string;
   data: Json;
+  /**
+   * Make the error.
+   *
+   * @param status - The HTTP status, or 0 if the device is offline.
+   * @param code - The error code.
+   * @param data - The answer of the server. Its message, if it has one, becomes
+   *   the error message.
+   */
   constructor(status: number, code: string, data: Json = {}) {
     super(
       typeof data.message === 'string' && data.message ? data.message : code
@@ -21,14 +33,20 @@ export class ApiError extends Error {
     this.code = code;
     this.data = data;
   }
-  // Signed out or revoked: about the session, not the request.
+  /**
+   * Tell if the error ends the session: signed out or revoked.
+   *
+   * These errors are about the session, not about the request.
+   *
+   * @returns True for not_signed_in and device_revoked.
+   */
   get endsSession(): boolean {
     return this.code === 'not_signed_in' || this.code === 'device_revoked';
   }
 }
 
 /**
- * Read the error code from a failed request's answer.
+ * Read the error code from the answer to a request that failed.
  *
  * @param data - The answer.
  * @returns Its error code, or server_error if it has none.
@@ -39,12 +57,19 @@ function errorCode(data: Json): string {
     : 'server_error';
 }
 
+/**
+ * Make the error for a response that failed.
+ *
+ * @param res - The response.
+ * @returns The error, which the caller throws.
+ */
 async function failure(res: Response): Promise<ApiError> {
   const got: unknown = await res.json().catch(() => ({}));
   const data = isRec(got) ? got : {};
   return new ApiError(res.status, errorCode(data), data);
 }
 
+/** The client for the API of the server, with its CSRF token. */
 export class Api {
   private csrf = '';
   private queue: Promise<unknown> = Promise.resolve();
@@ -53,16 +78,34 @@ export class Api {
 
   private wait: number;
 
+  /**
+   * Make the client.
+   *
+   * @param fetchFn - The fetch function.
+   * @param base - The start of each URL. The default is the same origin.
+   * @param wait - The time in milliseconds before a request counts as offline.
+   */
   constructor(fetchFn: Fetch, base = '', wait = WAIT_MS) {
     this.fetchFn = fetchFn;
     this.wait = wait;
     this.base = base;
   }
 
+  /**
+   * Send a request with a JSON body.
+   *
+   * @param method - The HTTP method.
+   * @param path - The path after /api/v1/.
+   * @param body - The JSON body, if there is one.
+   * @returns The JSON answer.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async request(method: string, path: string, body?: Json): Promise<Json> {
     if (this.csrf) return this.send(method, path, body);
-    // No token yet: one request at a time until a response brings one. Sent together, cookie-less requests each get
-    // their own CSRF cookie, and the token kept could belong to a different one than the browser kept.
+    // There is no token yet. Thus send one request at a time until a response
+    // brings a token. If requests with no cookie go together, each one gets its
+    // own CSRF cookie. Then the token that the client keeps can be for a
+    // different cookie than the cookie that the browser keeps.
     const turn = this.queue.then(async () => {
       if (method !== 'GET' && !this.csrf) await this.send('GET', 'setup');
       return this.send(method, path, body);
@@ -71,6 +114,15 @@ export class Api {
     return turn;
   }
 
+  /**
+   * Send one request now.
+   *
+   * @param method - The HTTP method.
+   * @param path - The path after /api/v1/.
+   * @param body - The JSON body, if there is one.
+   * @returns The JSON answer.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   private async send(method: string, path: string, body?: Json): Promise<Json> {
     let res: Response;
     let text: string;
@@ -83,7 +135,7 @@ export class Api {
           ...(method === 'GET' ? {} : {'X-CSRFToken': this.csrf}),
         },
         body: body === undefined ? undefined : JSON.stringify(body),
-        signal: AbortSignal.timeout(this.wait), // the answer's body too
+        signal: AbortSignal.timeout(this.wait), // the body of the answer also
       });
       text = await res.text();
     } catch {
@@ -101,7 +153,17 @@ export class Api {
     return data;
   }
 
-  // A file as the raw body, its details in headers (a snapshot).
+  /**
+   * Send a file as the raw body, with its details in headers.
+   *
+   * A snapshot uses this.
+   *
+   * @param path - The path after /api/v1/.
+   * @param bytes - The file.
+   * @param headers - The details of the file.
+   * @returns The JSON answer.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async upload(
     path: string,
     bytes: Uint8Array,
@@ -131,7 +193,15 @@ export class Api {
     return isRec(got) ? got : {};
   }
 
-  // A file's bytes, read as they come, so `progress` can say how much.
+  /**
+   * Get the bytes of a file. The code reads them as they come, thus `progress`
+   * can tell how much came.
+   *
+   * @param path - The path after /api/v1/.
+   * @param progress - The function that gets the number of bytes until now.
+   * @returns The bytes.
+   * @throws ApiError if the device is offline or the server gives an error.
+   */
   async download(
     path: string,
     progress: (got: number) => void = () => {}
@@ -172,10 +242,33 @@ export class Api {
     return out;
   }
 
+  /**
+   * Send a GET request.
+   *
+   * @param path - The path after /api/v1/.
+   * @returns The JSON answer.
+   */
   get = (path: string) => this.request('GET', path);
+  /**
+   * Send a POST request.
+   *
+   * @param path - The path after /api/v1/.
+   * @param body - The JSON body.
+   * @returns The JSON answer.
+   */
   post = (path: string, body: Json = {}) => this.request('POST', path, body);
 
-  // Server-Sent Events, read from a fetch stream (works in workers and in Node). Calls `onEvent` until aborted.
+  /**
+   * Read Server-Sent Events from a fetch stream. This works in workers and in
+   * Node.
+   *
+   * This calls `onEvent` until the signal aborts the stream.
+   *
+   * @param signal - The signal that stops the stream.
+   * @param onEvent - The function that gets each event and its data.
+   * @throws ApiError if the server gives an error. Errors from fetch, from the
+   *   stream and from the parse also go to the caller.
+   */
   async events(
     signal: AbortSignal,
     onEvent: (event: string, data: Json) => void

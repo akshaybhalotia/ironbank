@@ -1,5 +1,8 @@
-// Reading a bank's statement or ironbank's template (version 12). Plain functions: the file is read on the device and
-// never kept (16a). Amounts are whole units of the account's smallest unit, signed: money in above zero, money out below.
+// The functions that read the statement of a bank or the template of ironbank
+// (version 12). These functions have no side effects. The device reads the file
+// and never keeps it (16a). An amount is a whole number of the smallest unit of
+// the account, with a sign. Money in is above zero, and money out is below
+// zero.
 
 import {clip, NOTE_MAX} from './limits.ts';
 import {splitTags} from './content.ts';
@@ -7,7 +10,8 @@ import {TAGS_MAX} from './content.ts';
 
 export type Layout = 'two' | 'signed' | 'drcr';
 export type DateFormat = 'dmy' | 'mdy' | 'ymd';
-export type Decimal = 'dot' | 'comma'; // version 14: how amounts mark their decimals, "1,234.50" or "1.234,50"
+// Version 14: how amounts mark their decimals, "1,234.50" or "1.234,50".
+export type Decimal = 'dot' | 'comma';
 export type Columns = {
   amounts: Layout;
   names: Record<string, string>;
@@ -18,7 +22,8 @@ export type Table = {
   header: string[];
   rows: Array<{line: number; cells: string[]}>;
 };
-// tags: from a Tags column (version 24, 14a); cut: how many were past TAGS_MAX, left off.
+// tags: from a Tags column (version 24, 14a). cut: the number of tags after
+// TAGS_MAX, which the row does not keep.
 export type Row = {
   line: number;
   date: string;
@@ -30,7 +35,8 @@ export type Row = {
   tags?: string[];
   cut?: number;
 };
-// An entry already recorded, for duplicates and pairs. waiting: an imported spend or income nobody has changed since.
+// An entry that is already recorded, for duplicates and pairs. waiting: an
+// imported spend or income that nobody changed after the import.
 export type Known = {
   id: string;
   type: string;
@@ -43,8 +49,16 @@ export type Known = {
 export const MAX_ROWS = 5000; // 12a
 export const TEMPLATE_KINDS = ['spend', 'refund', 'income', 'transfer'];
 
-// Cells, row by row: quotes, doubled quotes, line breaks inside quotes, CRLF and a BOM. The separator is a comma, a
-// semicolon or a tab, whichever the first lines use most.
+/**
+ * Parse CSV text into cells, row by row.
+ *
+ * The parser reads quotes, doubled quotes, line breaks in quotes, CRLF and a
+ * BOM. The separator is a comma, a semicolon or a tab: the one that the first
+ * lines use most.
+ *
+ * @param text - The text.
+ * @returns The cells of each row.
+ */
 export function parseCsv(text: string): string[][] {
   const t = text.replace(/^\uFEFF/, '');
   const sample = t
@@ -89,14 +103,25 @@ export function parseCsv(text: string): string[][] {
 }
 
 /**
- * How many cells of a line have something in them.
- * @param r - The line's cells.
+ * Count the cells of a line that are not empty.
+ *
+ * @param r - The cells of the line.
  * @returns The count of non-empty cells.
  */
 const filled = (r: string[]) => r.filter(c => c !== '').length;
 
-// The header and the rows under it. Banks put lines above (the account, the period) and below (totals): the header is the
-// first line as wide as most lines with three or more cells filled, and rows are the lines under it that wide.
+/**
+ * Find the header and the rows below it.
+ *
+ * Banks put lines above the table (the account, the period) and below it
+ * (totals). The header is the first line with the width of most lines and with
+ * three or more cells that are not empty. The rows are the lines below it with
+ * that width.
+ *
+ * @param cells - The cells of each line.
+ * @returns The header and the rows, or null if no line has two cells that are
+ *   not empty.
+ */
 export function findTable(cells: string[][]): Table | null {
   const widths = new Map<number, number>();
   for (const r of cells)
@@ -105,9 +130,18 @@ export function findTable(cells: string[][]): Table | null {
   const width = [...widths].toSorted(
     (a, b) => b[1] - a[1] || b[0] - a[0]
   )[0][0];
+  /**
+   * Find the first line with the width of the table and with n or more cells
+   * that are not empty.
+   *
+   * @param n - The minimum number of cells that are not empty.
+   * @returns The index of the line, or -1 if there is none.
+   */
   const wide = (n: number) =>
     cells.findIndex(r => r.length === width && filled(r) >= n);
-  const at = wide(Math.min(3, width)) >= 0 ? wide(Math.min(3, width)) : wide(2); // "Date,Amount," is 3 wide, 2 filled (review A.21)
+  // "Date,Amount," has a width of 3, with 2 cells that are not empty (review
+  // A.21).
+  const at = wide(Math.min(3, width)) >= 0 ? wide(Math.min(3, width)) : wide(2);
   const rows = cells
     .map((c, i) => ({line: i + 1, cells: c}))
     .slice(at + 1)
@@ -115,7 +149,14 @@ export function findTable(cells: string[][]): Table | null {
   return {header: cells[at], rows};
 }
 
-// ironbank's own template: its headings, as downloaded.
+/**
+ * Tell if a header is the header of the template of ironbank, as it was
+ * downloaded.
+ *
+ * @param header - The headings.
+ * @returns True if the header has date and amount, and only headings of the
+ *   template.
+ */
 export const isTemplate = (header: string[]): boolean => {
   const h = header.map(x => x.toLowerCase());
   return (
@@ -141,7 +182,15 @@ export const TEMPLATE_COLUMNS: Columns = {
   date_format: 'ymd',
 };
 
-// A first guess at which column is which, from the headings banks use. Matching shows it to change.
+/**
+ * Make a first guess of which column is which, from the headings that banks
+ * use.
+ *
+ * The Matching screen shows the guess, and the person can change it.
+ *
+ * @param header - The headings.
+ * @returns The columns.
+ */
 export function guessColumns(header: string[]): Columns {
   if (isTemplate(header))
     return {
@@ -152,6 +201,13 @@ export function guessColumns(header: string[]): Columns {
           .map(([k, v]) => [k, header.find(h => h.toLowerCase() === v)!])
       ),
     };
+  /**
+   * Find the first heading that matches a pattern.
+   *
+   * @param re - The pattern to match.
+   * @param not - A pattern that the heading must not match, if there is one.
+   * @returns The heading, or undefined if there is none.
+   */
   const find = (re: RegExp, not?: RegExp) =>
     header.find(h => re.test(h) && !(not && not.test(h)));
   const names: Record<string, string> = {};
@@ -192,6 +248,14 @@ const MONTHS = [
   'nov',
   'dec',
 ];
+/**
+ * Write a date as YYYY-MM-DD, if it is a real date.
+ *
+ * @param y - The year. A year below 100 is in the 2000s.
+ * @param m - The month, 1 to 12.
+ * @param d - The day.
+ * @returns The date, or null if the date does not exist.
+ */
 const iso = (y: number, m: number, d: number): string | null => {
   if (y < 100) y += 2000;
   const t = new Date(Date.UTC(y, m - 1, d));
@@ -204,7 +268,16 @@ const iso = (y: number, m: number, d: number): string | null => {
   return `${y}-${String(m).padStart(2, '0')}-${String(d).padStart(2, '0')}`;
 };
 
-// A date as the bank writes it, as YYYY-MM-DD, or null. A month's name settles the order; a time after it is left out.
+/**
+ * Read a date as the bank writes it.
+ *
+ * If the date has the name of a month, the name sets the order. The function
+ * ignores a time after the date.
+ *
+ * @param s - The text.
+ * @param f - The order of the day, the month and the year.
+ * @returns The date as YYYY-MM-DD, or null if it is not a date.
+ */
 export function parseDate(s: string, f: DateFormat): string | null {
   const parts = s
     .trim()
@@ -230,8 +303,16 @@ export function parseDate(s: string, f: DateFormat): string | null {
   return f === 'dmy' ? iso(c, b, a) : f === 'mdy' ? iso(c, a, b) : null;
 }
 
-// How a file's amounts mark decimals (version 14), the likeliest first: "12,50" or "1.234,56" says comma, "12.50" or
-// "1,234.50" dot. Asked in Matching beside the date's way, as dates are (review A.14).
+/**
+ * Find how the amounts of a file mark decimals (version 14).
+ *
+ * "12,50" or "1.234,56" tells comma. "12.50" or "1,234.50" tells dot. The
+ * Matching screen asks about this next to the format of the date, as it asks
+ * about dates (review A.14).
+ *
+ * @param values - The amounts, as text.
+ * @returns The two marks, with the most likely first.
+ */
 export function decimalMarks(values: string[]): Decimal[] {
   const vs = values.map(v => v.trim()).filter(v => /\d/.test(v));
   const comma = vs.some(v => /,\d{1,2}(\D*)$/.test(v) || /\.\d{3},/.test(v));
@@ -239,13 +320,23 @@ export function decimalMarks(values: string[]): Decimal[] {
   return comma && !dot ? ['comma', 'dot'] : ['dot', 'comma'];
 }
 
-// The ways of writing dates every value fits, the likeliest first: a day over 12 settles it. Matching always asks (6a,
-// with the note), with the likeliest picked; example: a value whose reading differs between them, to ask about.
+/**
+ * Find the date formats that agree with all the values, with the most likely
+ * first.
+ *
+ * A day above 12 makes it clear. The Matching screen always asks (6a, with the
+ * note), with the most likely format selected.
+ *
+ * @param values - The dates, as text.
+ * @returns The possible formats, and an example. The example is a value that
+ *   the formats read differently, for the question.
+ */
 export function dateFormats(values: string[]): {
   possible: DateFormat[];
   example: string | null;
 } {
-  // A "Total" line or a blank: not a date in any way, so it says nothing about the way.
+  // A "Total" line or a blank is not a date in any format. Thus it tells
+  // nothing about the format.
   const vs = values.filter(
     v =>
       v.trim() !== '' &&
@@ -263,8 +354,18 @@ export function dateFormats(values: string[]): {
   return {possible, example};
 }
 
-// An amount as a bank writes it: "1,234.50", "(1,234.50)" or "1,234.50 Dr" for money out, "-1234.5", "₹ 300", "Rs.300".
-// Signed whole units, or null when it isn't one; "" is null too.
+/**
+ * Read an amount as a bank writes it.
+ *
+ * Examples: "1,234.50", "(1,234.50)" or "1,234.50 Dr" for money out, "-1234.5",
+ * "₹ 300", "Rs.300".
+ *
+ * @param s - The text.
+ * @param minor - The number of decimal places of the account.
+ * @param decimal - The decimal mark.
+ * @returns The amount in whole units, with a sign, or null if the text is not
+ *   an amount. "" also gives null.
+ */
 export function readAmount(
   s: string,
   minor: number,
@@ -302,7 +403,8 @@ export function readAmount(
   return Number.isSafeInteger(units) ? sign * units : null;
 }
 
-// The currency a file's amounts are written in, when they say: its code, or null. Refused when it isn't the account's.
+// The currency of the amounts of a file, when the amounts show it. The import
+// refuses the file when it is not the currency of the account.
 const SYMBOLS: Array<[RegExp, string]> = [
   [/us\$|\$|\busd\b/i, 'USD'],
   [/€|\beur\b/i, 'EUR'],
@@ -311,21 +413,48 @@ const SYMBOLS: Array<[RegExp, string]> = [
   [/\baed\b/i, 'AED'],
   [/\bsgd\b/i, 'SGD'],
 ];
+/**
+ * Find the currency that the amounts show.
+ *
+ * @param values - The amounts, as text.
+ * @returns The currency code, or null if no amount shows one.
+ */
 export function currencyIn(values: string[]): string | null {
   for (const v of values)
     for (const [re, code] of SYMBOLS) if (re.test(v)) return code;
   return null;
 }
 
-// The rows of a table read with an account's columns. skipped: lines that aren't entries (no date, no amount, or zero).
-// minor: the account's decimals, or, for the template into several accounts, each row's account's by its name.
+/**
+ * Read the rows of a table with the columns of an account.
+ *
+ * @param t - The table.
+ * @param c - The columns.
+ * @param minor - The decimal places of the account. For the template into
+ *   several accounts, a function that gives the decimal places of the account
+ *   of each row, by its name.
+ * @returns The rows, and the skipped lines. A skipped line is not an entry: it
+ *   has no date, no amount, or an amount of zero.
+ */
 export function readRows(
   t: Table,
   c: Columns,
   minor: number | ((account: string) => number)
 ): {rows: Row[]; skipped: number[]} {
+  /**
+   * Find the index of a column that the person matched.
+   *
+   * @param k - The key of the column.
+   * @returns The index, or -1 if there is no such column.
+   */
   const col = (k: string) =>
     c.names[k] === undefined ? -1 : t.header.indexOf(c.names[k]);
+  /**
+   * Find the index of a heading of the template.
+   *
+   * @param k - The heading, in lowercase.
+   * @returns The index, or -1 if there is no such heading.
+   */
   const plain = (k: string) => t.header.findIndex(h => h.toLowerCase() === k);
   const [d, o, i, a, dc, n] = [
     'date',
@@ -347,9 +476,21 @@ export function readRows(
   const rows: Row[] = [];
   const skipped: number[] = [];
   for (const r of t.rows) {
+    /**
+     * Get a cell of the row.
+     *
+     * @param x - The index of the column.
+     * @returns The text of the cell, or "" if there is no such column.
+     */
     const cell = (x: number) => (x < 0 ? '' : (r.cells[x] ?? '').trim());
     const date = parseDate(cell(d), c.date_format);
     const units = typeof minor === 'number' ? minor : minor(cell(account));
+    /**
+     * Read an amount of the row.
+     *
+     * @param x - The text.
+     * @returns The amount, or null if it is not an amount.
+     */
     const read = (x: string) => readAmount(x, units, c.decimal);
     let amount: number | null = null;
     if (c.amounts === 'two') {
@@ -391,26 +532,57 @@ export function readRows(
   return {rows, skipped};
 }
 
+/**
+ * Change a date into a number of days.
+ *
+ * @param s - The date, as YYYY-MM-DD.
+ * @returns The number of days from 1970-01-01.
+ */
 const day = (s: string) =>
   Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10)) / 86400000;
+/**
+ * Count the days between two dates.
+ *
+ * @param a - One date, as YYYY-MM-DD.
+ * @param b - The other date, as YYYY-MM-DD.
+ * @returns The number of days.
+ */
 export const daysApart = (a: string, b: string): number =>
   Math.abs(day(a) - day(b));
 
 /**
- * The lookup key for an account and amount.
- * @param account - The account's ID.
+ * Make the key for an account and an amount.
+ *
+ * @param account - The ID of the account.
  * @param amount - The amount.
  * @returns The key.
  */
 const amountKey = (account: string, amount: number) => `${account}|${amount}`;
 
-// A likely duplicate (10a): on the same account, the same amount, within 3 days, of an entry already recorded or of the
-// file's own earlier row. For a file's rows in order: each checked against what's recorded and the rows before it, looked up by account
-// and amount rather than compared with every one (review C.4.9). Matches come in the same order as a scan would find them.
+/**
+ * Make a check for likely duplicates (10a).
+ *
+ * A likely duplicate has the same account and the same amount as a different
+ * item. That item is an entry that is already recorded, or an earlier row of
+ * the file. The two are 3 days or less apart. Use the check for the rows of a file in order. The check compares
+ * each row with the records and with the rows before it. It finds them by
+ * account and amount, and does not compare with each one (review C.4.9). The
+ * matches come in the same order as a scan finds them.
+ *
+ * @param known - The entries that are already recorded.
+ * @returns The check for a row, and the function that adds a row to the
+ *   earlier rows.
+ */
 export function duplicates(known: Known[]) {
   const recorded = groupBy(known, x => amountKey(x.account, x.amount));
   const earlier = new Map<string, Array<Row & {account: string}>>();
   return {
+    /**
+     * Find a likely duplicate of a row.
+     *
+     * @param r - The row, with its account.
+     * @returns The recorded entry or the earlier row, or null if there is none.
+     */
     check(
       r: Row & {account: string}
     ): {id?: string; line?: number; date: string; amount: number} | null {
@@ -423,6 +595,11 @@ export function duplicates(known: Known[]) {
         ?.find(x => daysApart(x.date, r.date) <= 3);
       return e ? {line: e.line, date: e.date, amount: e.amount} : null;
     },
+    /**
+     * Add a row to the earlier rows.
+     *
+     * @param r - The row, with its account.
+     */
     add(r: Row & {account: string}): void {
       const k = amountKey(r.account, r.amount);
       const list = earlier.get(k);
@@ -432,6 +609,13 @@ export function duplicates(known: Known[]) {
   };
 }
 
+/**
+ * Put items into groups by a key. Each group keeps the order of the items.
+ *
+ * @param items - The items.
+ * @param key - The function that gives the key of an item.
+ * @returns The items of each key.
+ */
 function groupBy<T>(
   items: T[],
   key: (x: T) => string | number
@@ -446,10 +630,20 @@ function groupBy<T>(
   return m;
 }
 
-// The two halves of a transfer (11a): money out of one account and the same amount into another within 5 days, either
-// both in this import, or one in it and the other an imported spend or income nobody has changed since. Each row pairs
-// once, with the nearest day. Keyed by the money-out side's index when both are rows.
+// The two halves of a transfer (11a). Money goes out of one account, and the
+// same amount goes into a different account, 5 days or less apart. The two can
+// be in this import. Or one can be in it, and the other can be an imported
+// spend or income that nobody changed after the import. Each row pairs only one
+// time, with the nearest day. When the two are rows, the index of the money out
+// is the key.
 export type Pair = {out: number; in: number} | {row: number; known: string};
+/**
+ * Find the two halves of transfers in an import (11a).
+ *
+ * @param rows - The rows of the import, with their accounts.
+ * @param known - The entries that are already recorded.
+ * @returns The pairs.
+ */
 export function findPairs(
   rows: Array<Row & {account: string}>,
   known: Known[]
@@ -457,12 +651,28 @@ export function findPairs(
   const used = new Set<number>();
   const taken = new Set<string>();
   const out: Pair[] = [];
-  const free = (r: Row) => !r.kind || r.kind === 'transfer'; // a row the template marks as another kind stays that kind
+  /**
+   * Tell if a row can be a half of a transfer.
+   *
+   * If the template gives a row a different kind, the row keeps that kind.
+   *
+   * @param r - The row.
+   * @returns True if the row has no kind or is a transfer.
+   */
+  const free = (r: Row) => !r.kind || r.kind === 'transfer';
+  /**
+   * Find the item with the nearest day to a row.
+   *
+   * @param r - The row.
+   * @param list - The items.
+   * @returns The nearest item. If two are equally near, the first one.
+   */
   const near = <T extends {date: string}>(r: Row, list: T[]) =>
     list.toSorted(
       (a, b) => daysApart(a.date, r.date) - daysApart(b.date, r.date)
     )[0];
-  // Candidates by amount, in their original order, so the nearest and first found are as before (review C.4.9).
+  // The candidates by amount, in their original order. Thus the nearest and the
+  // first are the same as before (review C.4.9).
   const byAmount = groupBy(
     rows.map((x, j) => ({...x, j})),
     x => x.amount
@@ -504,13 +714,22 @@ export function findPairs(
 }
 
 /**
- * A CSV cell, quoted when it needs to be.
- * @param x - The cell's text.
+ * Write a CSV cell, in quotes when it is necessary.
+ *
+ * @param x - The text of the cell.
  * @returns The text, quoted if it has a quote, comma or newline.
  */
 const q = (x: string) => (/[",\n]/.test(x) ? `"${x.replace(/"/g, '""')}"` : x);
 
-// ironbank's template (7a): a sample row of each kind; an account column when several accounts are picked.
+/**
+ * Make the template of ironbank (7a).
+ *
+ * It has a sample row of each kind. It has an account column when the person
+ * selects several accounts.
+ *
+ * @param accounts - The names of the selected accounts.
+ * @returns The CSV text.
+ */
 export function template(accounts: string[] = []): string {
   const many = accounts.length > 1;
   const cols = [

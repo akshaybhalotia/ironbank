@@ -1,4 +1,5 @@
-// Recurring entries (step 4, part 3): the dates a rule makes. Pure, so every device gives the same answer.
+// The recurring entries (step 4, part 3): the dates that a rule makes. This
+// file has no side effects, thus each device gives the same answer.
 
 import {
   addPeriod,
@@ -15,12 +16,16 @@ import * as readers from './check.ts';
 export type Weekends = 'keep' | 'before' | 'after';
 export const WEEKENDS: Weekends[] = ['keep', 'before', 'after'];
 export const REPEAT_KINDS = ['spend', 'income', 'transfer', 'emi'];
-export const QUEUE_DAYS = 60; // queued this far ahead (16a)
+export const QUEUE_DAYS = 60; // the queue goes this far ahead (16a)
 export const EVERY_MAX = 999; // a rule repeats every 1 to this many units
-export const EMI_RULE_KEYS = ['loan', 'account', 'head', 'whose', 'note']; // what an EMI rule's entry keeps (7b)
+// What the entry of an EMI rule keeps (7b).
+export const EMI_RULE_KEYS = ['loan', 'account', 'head', 'whose', 'note'];
 
-// How often: every so many units from the first date; the 29th to 31st fall on a shorter month's last day, and
-// last_day keeps to the month's last day. ends: no date on or after it. An EMI rule follows its loan's schedule instead.
+// How often a rule repeats: every so many units from the first date.
+// - The 29th to the 31st go to the last day of a shorter month.
+// - last_day keeps the date on the last day of the month.
+// - ends: the rule makes no date on or after it.
+// An EMI rule does not use these. It follows the schedule of its loan.
 export type Dates = {
   every?: number;
   unit?: Unit;
@@ -30,10 +35,23 @@ export type Dates = {
 };
 
 const DAY = 86_400_000;
+/**
+ * Change a date into a time.
+ *
+ * @param iso - The date, as YYYY-MM-DD.
+ * @returns The milliseconds at the start of the day, in UTC.
+ */
 const ms = (iso: string) =>
   Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10));
 
-// Does the rule make this date (before any weekend move)?
+/**
+ * Tell if the rule makes a date, before a weekend move.
+ *
+ * @param r - The dates of the rule.
+ * @param due - The date.
+ * @param loan - The loan of an EMI rule, if there is one.
+ * @returns True if the rule makes the date.
+ */
 export function makes(r: Dates, due: string, loan?: Loan | null): boolean {
   if (due < r.start || (r.ends && due >= r.ends)) return false;
   if (loan) return plan(loan).some(x => x.date === due);
@@ -50,13 +68,30 @@ export function makes(r: Dates, due: string, loan?: Loan | null): boolean {
   return months % per === 0 && nth(r, months / per) === due;
 }
 
-// The k-th date after the first (0: the first).
+/**
+ * Find the k-th date after the first date.
+ *
+ * @param r - The dates of the rule.
+ * @param k - The number of the date. 0 is the first date.
+ * @returns The date.
+ */
 export function nth(r: Dates, k: number): string {
   const day = r.last_day ? 31 : +r.start.slice(8, 10);
   return addPeriod(r.start, k * (r.every ?? 1), r.unit ?? 'm', day);
 }
 
-// Its dates from `from` to `to`, both included, oldest first.
+/**
+ * List the dates of the rule from `from` to `to`, with the oldest first.
+ *
+ * The list includes `from` and `to`.
+ *
+ * @param r - The dates of the rule.
+ * @param from - The first day.
+ * @param to - The last day.
+ * @param loan - The loan of an EMI rule, if there is one.
+ * @returns The dates, with a maximum of 1000 for a rule that is not an EMI
+ *   rule.
+ */
 export function dates(
   r: Dates,
   from: string,
@@ -70,7 +105,7 @@ export function dates(
       .filter(d => d >= r.start && d >= from && d <= end);
   const out: string[] = [];
   if (!((r.every ?? 0) > 0)) return out;
-  // Skip ahead to near `from` rather than walking from the first date.
+  // Go directly to a date near `from`. Do not walk from the first date.
   const per = (r.every ?? 1) * {d: 1, w: 7, m: 30.44, y: 365.25}[r.unit ?? 'm'];
   let k = Math.max(0, Math.floor((ms(from) - ms(r.start)) / DAY / per) - 1);
   for (let d = nth(r, k); d <= end && out.length < 1000; d = nth(r, ++k))
@@ -78,10 +113,25 @@ export function dates(
   return out;
 }
 
+/**
+ * Find the day before a day.
+ *
+ * @param iso - The day, as YYYY-MM-DD.
+ * @returns The day before, as YYYY-MM-DD.
+ */
 export const prevDay = (iso: string): string =>
   new Date(ms(iso) - DAY).toISOString().slice(0, 10);
 
-// The day an entry falls on: a Saturday or Sunday moved to the Friday before or the Monday after, if the rule says so.
+/**
+ * Find the day of an entry.
+ *
+ * If the rule tells it to, a Saturday or a Sunday moves to the Friday before or
+ * to the Monday after.
+ *
+ * @param due - The date that the rule makes.
+ * @param weekends - How the rule moves a date on a weekend, if it does.
+ * @returns The day.
+ */
 export function shift(due: string, weekends: Weekends | undefined): string {
   const wd = new Date(ms(due)).getUTCDay();
   if (!weekends || weekends === 'keep' || (wd !== 0 && wd !== 6)) return due;
@@ -89,16 +139,31 @@ export function shift(due: string, weekends: Weekends | undefined): string {
   return new Date(ms(due) + by * DAY).toISOString().slice(0, 10);
 }
 
-// 00:05 on a day in a time zone, as a time (6a). A zone this device doesn't know counts as UTC.
+/**
+ * Find the time of 00:05 on a day in a time zone (6a).
+ *
+ * If this device does not know the zone, the zone counts as UTC.
+ *
+ * @param day - The day, as YYYY-MM-DD.
+ * @param tz - The time zone.
+ * @returns The time, in milliseconds.
+ */
 export function releaseAt(day: string, tz: string): number {
   const guess = ms(day) + 5 * 60_000;
   let t = guess - offset(guess, tz);
-  t = guess - offset(t, tz); // once more, for a day the clocks change
+  t = guess - offset(t, tz); // one more time, for a day when the clocks change
   return t;
 }
 
-// One formatter per zone: making one costs far more than using it (review C.4.1).
+// One formatter for each zone, because it costs much more to make a formatter
+// than to use it (review C.4.1).
 const formatters = new Map<string, Intl.DateTimeFormat>();
+/**
+ * Get the formatter for a time zone, and make it if it is new.
+ *
+ * @param tz - The time zone.
+ * @returns The formatter.
+ */
 const formatter = (tz: string): Intl.DateTimeFormat => {
   let f = formatters.get(tz);
   if (!f)
@@ -118,6 +183,14 @@ const formatter = (tz: string): Intl.DateTimeFormat => {
   return f;
 };
 
+/**
+ * Find the offset of a time zone from UTC at a time.
+ *
+ * @param t - The time, in milliseconds.
+ * @param tz - The time zone.
+ * @returns The offset, in milliseconds, or 0 if this device does not know the
+ *   zone.
+ */
 function offset(t: number, tz: string): number {
   try {
     const p = Object.fromEntries(
@@ -134,10 +207,20 @@ function offset(t: number, tz: string): number {
   }
 }
 
-// --- what a rule posts (review A.4): the engine and the content rules both use these, so they can't drift apart ---
+// --- What a rule posts (review A.4). The engine and the content rules both use
+// these functions, thus they cannot become different. ---
 
 type Rec = {[key: string]: unknown};
-// A date's one-off, if it has one: a skip, or fields that differ that once.
+/**
+ * Find the one-off of a date, if it has one.
+ *
+ * A one-off is a skip, or fields that are different on that date only.
+ *
+ * @param r - The fields of the rule.
+ * @param due - The date.
+ * @returns The one-off, or undefined if the date has none.
+ * @throws Malformed if the list of one-offs is not correct.
+ */
 export const onceFor = (r: Fields, due: string): Fields | undefined =>
   (r.once === undefined ? [] : fieldsList(r.once, 'once')).find(
     o => o.due === due
@@ -146,7 +229,7 @@ export const onceFor = (r: Fields, due: string): Fields | undefined =>
 /**
  * Read how a rule moves a date on a weekend.
  *
- * @param v - The value: undefined if the rule doesn't say.
+ * @param v - The value, or undefined if the rule does not tell.
  * @returns The value, as a weekend move, or undefined.
  * @throws Malformed if the value is not one of the moves.
  */
@@ -157,7 +240,17 @@ export function weekendsOf(v: unknown): Weekends | undefined {
   return w;
 }
 
-// What a rule would post on a date: its entry, on the day (weekends moved), with that date's one-off.
+/**
+ * Make the entry that a rule posts on a date.
+ *
+ * This is the entry of the rule, on the day after a weekend move, with the
+ * one-off of that date.
+ *
+ * @param r - The fields of the rule.
+ * @param due - The date.
+ * @returns The fields of the entry.
+ * @throws Malformed if a field of the rule is not correct.
+ */
 export const ruleEntry = (r: Fields, due: string): Fields => {
   const once = onceFor(r, due)?.fields;
   return {
@@ -168,11 +261,11 @@ export const ruleEntry = (r: Fields, due: string): Fields => {
 };
 
 /**
- * Read a rule's dates: its start, end and how often it repeats.
+ * Read the dates of a rule: its start, its end and how often it repeats.
  *
- * @param r - The rule's fields.
- * @returns The rule's dates.
- * @throws Malformed if a field is of the wrong type.
+ * @param r - The fields of the rule.
+ * @returns The dates of the rule.
+ * @throws Malformed if a field has an incorrect type.
  */
 export function datesOf(r: Fields): Dates {
   const every = readers.opt(readers.num)(r.every, 'every');
@@ -188,7 +281,17 @@ export function datesOf(r: Fields): Dates {
   };
 }
 
-// An EMI rule's loan: an account of a loan's type, not deleted, with terms; null otherwise, or for other kinds.
+/**
+ * Find the loan of an EMI rule.
+ *
+ * The loan is an account of a loan type, not deleted, with terms.
+ *
+ * @param r - The fields of the rule.
+ * @param account - The function that finds an account by its ID.
+ * @returns The loan, or null if the account is not such a loan or if the rule
+ *   is not an EMI rule.
+ * @throws Malformed if a field of the rule or of the account is not correct.
+ */
 export function ruleLoan(
   r: Rec,
   account: (

@@ -1,28 +1,45 @@
-// A workspace's months (build.md, Months): each starts on its day, or on a shorter month's last day, and runs to the day
-// before the next one starts.
+// The months of a workspace (build.md, Months). Each month starts on its day,
+// or on the last day of a shorter month. It continues until the day before the
+// next month starts.
 import {addPeriod} from './loan.ts';
 import {HOME_KIND} from './limits.ts';
 import * as readers from './check.ts';
 
-// Today on this device, as an ISO day.
+/**
+ * Get the day today on this device, as an ISO day.
+ *
+ * @param d - The time. The default is now.
+ * @returns The day, as YYYY-MM-DD, in the local time zone.
+ */
 export const localDay = (d = new Date()): string =>
   `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
+/**
+ * Find the start of a month, n months after the month of a day.
+ *
+ * @param iso - A day in the first month.
+ * @param n - The number of months to add.
+ * @param day - The day of the month on which the month starts.
+ * @returns The start, on the last day of the month if the month is shorter.
+ */
 const startIn = (iso: string, n: number, day: number) =>
   addPeriod(`${iso.slice(0, 7)}-01`, n, 'm', day);
 
-// The month's day (step 5, part 4; version 23): one day, or a schedule: the day from a month on, or the last working day
-// (Monday to Friday) of the month before (16a; 3a in round 2), and months started early (16a). Months are keyed "YYYY-MM"
-// by name; a month's start is its first day.
+// The month's day (step 5, part 4, version 23). It is one day, or a schedule.
+// A schedule has a day from a month and after it. Or it has the last working
+// day (Monday to Friday) of the month before (16a, 3a in round 2). It also has
+// the months that started early (16a).
+// The key of a month is its name, "YYYY-MM". The start of a month is its first
+// day.
 export type DaySet = {from: string; day?: number; rule?: 'last_working'};
 
 /**
- * Read a month's day from a month on.
+ * Read the month's day from a month and after it.
  *
  * @param v - The value.
  * @param what - The name of the value, for the error.
  * @returns The day set.
- * @throws Malformed if a field is of the wrong type.
+ * @throws Malformed if a field has an incorrect type.
  */
 export function readDaySet(v: unknown, what = 'days'): DaySet {
   const r = readers.rec(v, what);
@@ -41,8 +58,8 @@ export function readDaySet(v: unknown, what = 'days'): DaySet {
  *
  * @param v - The value.
  * @param what - The name of the value, for the error.
- * @returns The month and the day it started on.
- * @throws Malformed if a field is missing or of the wrong type.
+ * @returns The month and the day on which it started.
+ * @throws Malformed if a field is missing or has an incorrect type.
  */
 export function readEarly(
   v: unknown,
@@ -61,36 +78,90 @@ export type Schedule = {
 };
 export type Day = number | Schedule;
 
+/**
+ * Get the day of the week of a date.
+ *
+ * @param iso - The date, as YYYY-MM-DD.
+ * @returns 0 for Sunday to 6 for Saturday.
+ */
 const weekday = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
+/**
+ * Find the day before a date.
+ *
+ * @param iso - The date, as YYYY-MM-DD.
+ * @returns The day before, as YYYY-MM-DD.
+ */
 const dayBefore = (iso: string) =>
   new Date(Date.parse(`${iso}T00:00:00Z`) - 864e5).toISOString().slice(0, 10);
-// The last Monday-to-Friday of month `ym`.
+/**
+ * Find the last Monday-to-Friday day of month `ym`.
+ *
+ * @param ym - The month, as "YYYY-MM".
+ * @returns The day, as YYYY-MM-DD.
+ */
 export function lastWorking(ym: string): string {
   let d = monthEnd(ym);
   while (weekday(d) === 0 || weekday(d) === 6) d = dayBefore(d);
   return d;
 }
-// Where month `ym` starts with one setting, not counting early starts: a day from the 16th starts the month it's named after
-// in the month before (build.md, Months).
+/**
+ * Find where month `ym` starts with one setting, without early starts.
+ *
+ * With a day from the 16th, the month that has the name starts in the month
+ * before it (build.md, Months).
+ *
+ * @param ym - The month, as "YYYY-MM".
+ * @param d - The day, or "last_working".
+ * @returns The start, as YYYY-MM-DD.
+ */
 const startWith = (ym: string, d: number | 'last_working') =>
   d === 'last_working'
     ? lastWorking(addMonths(ym, -1))
     : startIn(`${ym}-01`, d <= 15 ? 0 : -1, d);
-// The setting month `ym` has: the latest that's from it or before.
+/**
+ * Find the setting of month `ym`: the latest setting from that month or before.
+ *
+ * @param ym - The month, as "YYYY-MM".
+ * @param s - The schedule.
+ * @returns The day, or "last_working". If no setting applies, the base day.
+ */
 export const settingAt = (ym: string, s: Schedule): number | 'last_working' => {
   const x = s.days.findLast(y => y.from <= ym);
   return x ? (x.rule ?? x.day!) : s.base;
 };
-// Where month `ym` starts as planned, not started early.
+/**
+ * Find where month `ym` starts as planned, without an early start.
+ *
+ * @param ym - The month, as "YYYY-MM".
+ * @param d - The month's day.
+ * @returns The start, as YYYY-MM-DD.
+ */
 export const plannedStart = (ym: string, d: Day): string =>
   startWith(ym, typeof d === 'number' ? d : settingAt(ym, d));
-// The first day of the month named `ym` ("YYYY-MM"): where a target "by" that month ends.
+/**
+ * Find the first day of the month with the name `ym` ("YYYY-MM").
+ *
+ * A target "by" that month ends there.
+ *
+ * @param ym - The month, as "YYYY-MM".
+ * @param d - The month's day.
+ * @returns The first day, as YYYY-MM-DD.
+ */
 export const namedStart = (ym: string, d: Day): string =>
   (typeof d === 'number' ? undefined : d.early.find(e => e.month === ym)?.on) ??
   plannedStart(ym, d);
 
-// A schedule's answers, kept per schedule object: working them out walks several months each time (review C.4.2).
+// The answers of a schedule, kept for each schedule object. To calculate them,
+// the code walks through several months each time (review C.4.2).
 const memo = new WeakMap<Schedule, Map<string, string>>();
+/**
+ * Get a kept answer of a schedule, or calculate and keep it.
+ *
+ * @param day - The schedule.
+ * @param key - The key of the answer.
+ * @param work - The function that calculates the answer.
+ * @returns The answer.
+ */
 const kept = (day: Schedule, key: string, work: () => string): string => {
   let m = memo.get(day);
   if (!m) memo.set(day, (m = new Map()));
@@ -99,7 +170,13 @@ const kept = (day: Schedule, key: string, work: () => string): string => {
   return v;
 };
 
-// The first day of the month that holds `iso`.
+/**
+ * Find the first day of the month that holds `iso`.
+ *
+ * @param iso - The day, as YYYY-MM-DD.
+ * @param day - The month's day.
+ * @returns The first day, as YYYY-MM-DD.
+ */
 export function monthStart(iso: string, day: Day): string {
   if (typeof day === 'number') {
     const here = startIn(iso, 0, day);
@@ -114,8 +191,17 @@ export function monthStart(iso: string, day: Day): string {
   });
 }
 
-// A month's name, as "YYYY-MM": from the 1st to the 15th, the month it starts in; from the 16th, the month it ends in. With a
-// schedule, the month whose start it is (or that holds it).
+/**
+ * Find the name of a month, as "YYYY-MM".
+ *
+ * From the 1st to the 15th, the name is the month in which it starts. From the
+ * 16th, the name is the month in which it ends. With a schedule, the name is
+ * the month whose start it is (or that holds it).
+ *
+ * @param start - The first day of the month.
+ * @param day - The month's day.
+ * @returns The name.
+ */
 export function monthName(start: string, day: Day): string {
   if (typeof day === 'number')
     return (day <= 15 ? start : startIn(start, 1, 1)).slice(0, 7);
@@ -127,14 +213,21 @@ export function monthName(start: string, day: Day): string {
   });
 }
 
-// The first day of the month after the one starting on `start`.
+/**
+ * Find the first day of the month after the month that starts on `start`.
+ *
+ * @param start - The first day of the month.
+ * @param day - The month's day.
+ * @returns The first day of the next month.
+ */
 export const nextStart = (start: string, day: Day): string =>
   typeof day === 'number'
     ? startIn(start, 1, day)
     : namedStart(addMonths(monthName(start, day), 1), day);
 
 /**
- * The whole days from one ISO date to another.
+ * Count the whole days from one ISO date to a different ISO date.
+ *
  * @param a - The earlier date.
  * @param b - The later date.
  * @returns The days between them.
@@ -142,7 +235,15 @@ export const nextStart = (start: string, day: Day): string =>
 const daysBetween = (a: string, b: string) =>
   Math.round((Date.parse(b) - Date.parse(a)) / 864e5);
 
-// Where `iso` falls in its month, and how many days the month has: "Day 16 of 31".
+/**
+ * Find the number of `iso` in its month, and the number of days in the month.
+ *
+ * For example: "Day 16 of 31".
+ *
+ * @param iso - The day, as YYYY-MM-DD.
+ * @param day - The month's day.
+ * @returns The number of the day, and the number of days in the month.
+ */
 export function dayOf(iso: string, day: Day): {n: number; of: number} {
   const start = monthStart(iso, day);
   return {
@@ -151,7 +252,16 @@ export function dayOf(iso: string, day: Day): {n: number; of: number} {
   };
 }
 
-// A workspace's day as its record has it: month_day, then days and early (version 23). None set: the 1st.
+/**
+ * Read the month's day of a workspace from its record.
+ *
+ * The record has month_day, and then days and early (version 23). If none is
+ * set, the day is the 1st.
+ *
+ * @param w - The record of the workspace, if there is one.
+ * @returns The day, or a schedule if there are days or early starts.
+ * @throws Malformed if a field has an incorrect type.
+ */
 export function monthDays(
   w: {month_day?: unknown; days?: unknown; early?: unknown} | undefined
 ): Day {
@@ -161,8 +271,16 @@ export function monthDays(
   return days.length || early.length ? {base, days, early} : base;
 }
 
-// What's wrong with a schedule, if anything: each month must start after the one before, and an early start comes up to 7
-// days before its month's planned start (16a). Checked over the months around each change.
+/**
+ * Find a problem with a schedule, if there is one.
+ *
+ * Each month must start after the month before it. An early start must be 7
+ * days or less before the planned start of its month (16a). The check looks at
+ * the months around each change.
+ *
+ * @param s - The schedule.
+ * @returns "bad_field", or null if there is no problem.
+ */
 export function scheduleProblem(s: Schedule): string | null {
   for (const e of s.early) {
     const planned = plannedStart(e.month, s);
@@ -182,25 +300,63 @@ export function scheduleProblem(s: Schedule): string | null {
   return null;
 }
 
-// Month arithmetic on "YYYY-MM" (or a day in it), written once (review C.2.4).
+// Month arithmetic on "YYYY-MM" (or a day in it), written only one time
+// (review C.2.4).
+/**
+ * Change a month into a number of months.
+ *
+ * @param ym - The month, as "YYYY-MM", or a day in it.
+ * @returns The year × 12 plus the month, from 0.
+ */
 export const monthIndex = (ym: string): number =>
   +ym.slice(0, 4) * 12 + +ym.slice(5, 7) - 1;
 const index = monthIndex;
+/**
+ * Add n months to a month.
+ *
+ * @param ym - The month, as "YYYY-MM", or a day in it.
+ * @param n - The number of months. It can be below zero.
+ * @returns The new month, as "YYYY-MM".
+ */
 export const addMonths = (ym: string, n: number): string => {
   const i = monthIndex(ym) + n;
   return `${Math.floor(i / 12)}-${String((i % 12) + 1).padStart(2, '0')}`;
 };
-// The month's last day: where a target's "by" falls.
+/**
+ * Find the last day of a calendar month: the day of the "by" of a target.
+ *
+ * @param ym - The month, as "YYYY-MM", or a day in it.
+ * @returns The last day, as YYYY-MM-DD.
+ */
 export const monthEnd = (ym: string): string =>
   `${ym.slice(0, 7)}-${String(new Date(+ym.slice(0, 4), +ym.slice(5, 7), 0).getDate()).padStart(2, '0')}`;
-// What a head's month got: given, and moved in less moved out.
+/**
+ * Calculate what the month of a budget head got: given, plus moved in, minus
+ * moved out.
+ *
+ * @param m - The month.
+ * @returns The amount.
+ */
 export const got = (m: {
   given: number;
   movedIn: number;
   movedOut: number;
 }): number => m.given + m.movedIn - m.movedOut;
-// An entry's amount in the main currency: its own when its currency is the main one, else what it says it is there (0:
-// none). Your income check and Home's read entries through this one (review C.3.1).
+/**
+ * Get the amount of an entry in the main currency.
+ *
+ * If its currency is the main currency, this is its own amount. If not, this is
+ * the amount in the main currency that the entry gives (0 if none). Your income
+ * check and the income check of Home read entries through this function
+ * (review C.3.1).
+ *
+ * @param currency - The currency of the entry.
+ * @param main - The main currency.
+ * @param amount - The amount of the entry.
+ * @param amountMain - The amount in the main currency that the entry gives.
+ * @returns The amount in the main currency.
+ * @throws Malformed if amountMain is not a number.
+ */
 export const inMain = (
   currency: unknown,
   main: unknown,
@@ -208,7 +364,16 @@ export const inMain = (
   amountMain: unknown
 ): number =>
   currency === main ? amount : (readers.opt(readers.num)(amountMain) ?? 0);
-// A head's amount in the main currency, at the rate its two amounts give: 0 when it has none.
+/**
+ * Change an amount of a budget head into the main currency, at the rate that
+ * its two amounts give.
+ *
+ * @param h - The fields of the head.
+ * @param n - The amount, in the currency of the head.
+ * @returns The amount in the main currency, or 0 if the head has no amount in
+ *   the main currency.
+ * @throws Malformed if an amount of the head is not a number.
+ */
 export const headInMain = (
   h: {
     kind?: unknown;
@@ -227,9 +392,17 @@ export const headInMain = (
       )
     : 0;
 
-// A target as an answer leaves it: a raise's amount, a new month's last day (review C.3.6: one fold, for the rule and
-// the question). targetNow: as all its answers so far leave it, what the rule checks the next answer against.
+// A target as an answer leaves it: the amount of a raise, the last day of a new
+// month. (Review C.3.6: one fold, for the rule and the question.)
 export type TargetNow = {target: number; by: string};
+/**
+ * Apply an answer to a target.
+ *
+ * @param x - The target before the answer.
+ * @param c - The answer.
+ * @returns The target after the answer.
+ * @throws Malformed if a field of the answer has an incorrect type.
+ */
 export const afterChoice = (
   x: TargetNow,
   c: {target?: unknown; by?: unknown}
@@ -237,6 +410,15 @@ export const afterChoice = (
   target: readers.opt(readers.num)(c.target) ?? x.target,
   by: readers.opt(readers.str)(c.by) ?? x.by,
 });
+/**
+ * Get a target as all its answers until now leave it.
+ *
+ * The rule compares the next answer with this target.
+ *
+ * @param h - The fields of the head.
+ * @returns The target and its "by".
+ * @throws Malformed if a field has an incorrect type.
+ */
 export const targetNow = (h: {
   target?: unknown;
   by?: unknown;
@@ -247,11 +429,29 @@ export const targetNow = (h: {
     by: readers.str(h.by),
   });
 
-// The month an entry counts in, for a head whose first month starts `first`: its own, or the first if it's dated before.
+/**
+ * Find the month in which an entry counts, for a head whose first month starts
+ * on `first`.
+ *
+ * @param date - The date of the entry.
+ * @param first - The start of the first month of the head.
+ * @param day - The month's day.
+ * @returns The start of the month of the entry, or `first` if the date is
+ *   before it.
+ */
 export const flowMonth = (date: string, first: string, day: Day): string =>
   date < first ? first : monthStart(date, day);
 
-// What a monthly, yearly or every-few-years head gets each month. The one place it's worked out (review C.1.4).
+/**
+ * Calculate what a monthly, yearly or every-few-years head gets each month.
+ *
+ * This is the only place that calculates it (review C.1.4).
+ *
+ * @param kind - The kind of the head.
+ * @param amount - The amount of the head.
+ * @param every - The number of years, for a head of the kind "years".
+ * @returns The amount for each month, or null for other kinds.
+ */
 export function fixedMonth(
   kind: string,
   amount: number,
@@ -263,8 +463,19 @@ export function fixedMonth(
   return null;
 }
 
-// A target's month starting `start`: what's still to save (the target less `counted`: what was put in before, or with
-// refill what was left) over the months to its "by" month, this one included; nothing once that month has passed.
+/**
+ * Calculate what the month of a target that starts on `start` gets.
+ *
+ * This is what remains to save, divided by the months until its "by" month,
+ * with this month included. After that month, it is nothing.
+ *
+ * @param target - The target.
+ * @param by - The "by" month, as "YYYY-MM".
+ * @param counted - What went in before. With refill, what was left.
+ * @param start - The start of the month.
+ * @param day - The month's day.
+ * @returns The amount, or 0.
+ */
 export function targetMonth(
   target: number,
   by: string,
@@ -285,9 +496,11 @@ export interface Choice {
   target?: number;
   by?: string;
   model?: boolean;
-} // model: given in a draft made live
-// plans: what each budget model gave it from its month (models.ts; version 20), oldest first.
-// stopAt: the first month it no longer has (version 21): its months end before it, and later entries count elsewhere.
+} // model: the answer came from a draft that a member made live.
+// plans: what each budget model gave the head from its month (models.ts,
+// version 20), with the oldest first.
+// stopAt: the first month that the head does not have (version 21). Its months
+// end before it, and later entries count in a different place.
 export interface Plan {
   from: string;
   amount?: number;
@@ -314,7 +527,7 @@ export interface HeadDef {
  * @param v - The value.
  * @param what - The name of the value, for the error.
  * @returns The answer.
- * @throws Malformed if a field is missing or of the wrong type.
+ * @throws Malformed if a field is missing or has an incorrect type.
  */
 function readChoice(v: unknown, what = 'choice'): Choice {
   const r = readers.rec(v, what);
@@ -337,7 +550,7 @@ function readChoice(v: unknown, what = 'choice'): Choice {
  * @param v - The value.
  * @param what - The name of the value, for the error.
  * @returns The plan.
- * @throws Malformed if a field is missing or of the wrong type.
+ * @throws Malformed if a field is missing or has an incorrect type.
  */
 function readPlan(v: unknown, what = 'plan'): Plan {
   const r = readers.rec(v, what);
@@ -357,12 +570,13 @@ function readPlan(v: unknown, what = 'plan'): Plan {
 }
 
 /**
- * Read a budget head's fields as what its months are worked out from.
+ * Read the fields of a budget head as the data for the calculation of its
+ * months.
  *
- * @param h - The head's fields, with its plans from each model.
- * @param stopAt - The first month it no longer has, if it stopped.
- * @returns The head's definition.
- * @throws Malformed if a field is missing or of the wrong type.
+ * @param h - The fields of the head, with its plans from each model.
+ * @param stopAt - The first month that the head does not have, if it stopped.
+ * @returns The definition of the head.
+ * @throws Malformed if a field is missing or has an incorrect type.
  */
 export function readHeadDef(
   h: Record<string, unknown>,
@@ -391,15 +605,19 @@ export function readHeadDef(
   return d;
 }
 
-// What an entry adds to a head, on its date: a move in or out, a spend (below zero) or a refund; for a Home head, a month's
-// share (version 9; its date is the household's month's first day) and a copy of what you handed over or got back; or
-// what a head that stopped carried into it (version 21; dated the first day of the month it stopped).
+// What an entry adds to a head, on its date:
+// - A move in or out, a spend (below zero) or a refund.
+// - For a Home head, the share of a month (version 9). Its date is the first
+//   day of the month of the household. Also a copy of what you gave or got
+//   back.
+// - What a head that stopped carried into it (version 21). Its date is the
+//   first day of the month in which the head stopped.
 export interface Flow {
   date: string;
   type: string;
   n: number;
   main?: number;
-} // main: a share's amount in your main currency
+} // main: the amount of a share in your main currency
 export interface Month {
   start: string;
   name: string;
@@ -410,18 +628,30 @@ export interface Month {
   spent: number;
   refunded: number;
   left: number;
-  put: number; // what's in the head at its end, and all that's been put in by then
-  // A target's: saving, reached (stopped until something's spent), stopped for good, or waiting for a choice. A month not started is ahead.
+  // left: what is in the head at its end. put: all the money that went in until
+  // then.
+  put: number;
+  // For a target: saving, reached (stopped until something is spent), stopped
+  // permanently, or waiting for a choice. A month that did not start is ahead.
   state: 'saving' | 'reached' | 'stopped' | 'waiting' | 'ahead';
+  // For a target, as its choices left it: the amount, and its month as
+  // "YYYY-MM".
   target?: number;
-  by?: string; // a target's, as its choices left it: the amount, and its month as "YYYY-MM"
+  by?: string;
+  // ask is the question that a target waits for, and need is what it needs
+  // then. again: an earlier answer is no longer correct for the month.
   ask?: 'reached' | 'short';
   again?: boolean;
-  need?: number; // the question a target waits on, and what it needs then; again: an earlier answer no longer fits
-  handed?: number; // a Home head's: what you handed over that month, less what came back
+  need?: number;
+  // For a Home head: what you gave that month, minus what came back.
+  handed?: number;
+  // Version 21. mergedIn: what a head that stopped carried into this head.
+  // paused: the head is paused, thus it got nothing.
   mergedIn?: number;
-  paused?: boolean; // version 21: carried in from a head that stopped; paused, so it got nothing
-  givenMain?: number; // a Home head's in another currency: its share in your main currency (answer 19b)
+  paused?: boolean;
+  // For a Home head in a different currency: its share in your main currency
+  // (answer 19b).
+  givenMain?: number;
 }
 
 const FITS: Record<string, string[]> = {
@@ -429,11 +659,26 @@ const FITS: Record<string, string[]> = {
   short: ['rest', 'more_time', 'stop'],
 };
 
-// A head's months, oldest first, from its first to today's, and on to the latest entry dated ahead. An entry dated before its
-// first month counts in that month. A month gets its money when it starts, or at once with `ahead` (the Log's "went over").
-// A target reached, or past its month short, waits for an answer given for that month; until then it gets nothing.
-// until: a projection's last month (step 5, part 3): months to it are worked out, and after this one a monthly head spends
-// what it gets (14a).
+/**
+ * Calculate the months of a budget head, with the oldest first.
+ *
+ * The months go from its first month to the month of today, and then to the
+ * latest entry with a date in the future. An entry with a date before the first
+ * month counts in that month. A month gets its money when it starts, or
+ * immediately with `ahead` (the "went over" of the Log). A target that is
+ * reached, or that is short after its month, waits for an answer for that
+ * month. Until then, it gets nothing.
+ *
+ * @param h - The definition of the head.
+ * @param flows - What each entry adds to the head.
+ * @param day - The month's day.
+ * @param today - The day today.
+ * @param ahead - True to give each month its money immediately.
+ * @param until - The last month of a projection (step 5, part 3). The code
+ *   calculates the months until it. After this month, a monthly head spends
+ *   what it gets (14a).
+ * @returns The months.
+ */
 export function headMonths(
   h: HeadDef,
   flows: Flow[],
@@ -444,11 +689,18 @@ export function headMonths(
 ): Month[] {
   const first = monthStart(h.from, day);
   const now = monthStart(today, day);
+  /**
+   * Find the month in which an entry counts.
+   *
+   * @param date - The date of the entry.
+   * @returns The start of the month.
+   */
   const at = (date: string) => flowMonth(date, first, day);
   let last = now < first ? first : now;
   if (until && until > last) [last, ahead] = [until, true];
   else if (until) ahead = true;
-  const byMonth = new Map<string, Flow[]>(); // each flow's month worked out once (review C.4.1)
+  // The code calculates the month of each flow only one time (review C.4.1).
+  const byMonth = new Map<string, Flow[]>();
   for (const f of flows) {
     const k = at(f.date);
     if (h.stopAt && k >= h.stopAt) continue; // counted where it went (3a, PR 2)
@@ -504,18 +756,34 @@ export function headMonths(
     if (plan?.from === start && h.kind === 'target')
       [target, by] = [plan.target ?? target, plan.by?.slice(0, 7) || by];
     if (waiting && choices.some(c => c.model && c.month === start))
-      waiting = false; // an answer from a model's month (1b, round 2)
+      waiting = false; // an answer from the month of a model (1b, round 2)
     if (start > now && !ahead) m.state = 'ahead';
-    else if (h.kind === HOME_KIND) m.given = shared; // your share of the household's heads, as your device wrote it
-    else if (plan?.paused) m.paused = true; // nothing new until resumed (7a)
+    // Your share of the heads of the household, as your device wrote it.
+    else if (h.kind === HOME_KIND) m.given = shared;
+    else if (plan?.paused) m.paused = true; // nothing new until it resumes (7a)
     else if (h.kind !== 'target')
       m.given =
         fixedMonth(h.kind, plan?.amount ?? h.amount!, plan?.every || h.every) ??
         0;
     else if (stopped || waiting) m.state = stopped ? 'stopped' : 'waiting';
     else {
+      /**
+       * Calculate what the target still needs.
+       *
+       * @returns The target minus what counts toward it.
+       */
       const need = () => target - (h.refill ? m.carried : m.put);
+      /**
+       * Find the start of the "by" month.
+       *
+       * @returns The start.
+       */
       const lastStart = () => namedStart(by, day);
+      /**
+       * Calculate what this month saves for the target.
+       *
+       * @returns The amount.
+       */
       const save = () =>
         targetMonth(target, by, h.refill ? m.carried : m.put, start, day);
       const ask =
@@ -561,7 +829,8 @@ export function headMonths(
       }
     }
     if (h.kind === 'target') [m.target, m.by] = [target, by];
-    if (until && start > now && h.kind === 'monthly') m.spent += m.given; // assumed spent (14a)
+    // The projection assumes that the head spends it (14a).
+    if (until && start > now && h.kind === 'monthly') m.spent += m.given;
     m.put += got(m);
     m.left = m.carried + got(m) - m.spent + m.refunded - (m.handed ?? 0);
     months.push(m);
@@ -569,8 +838,10 @@ export function headMonths(
   return months;
 }
 
-// Expected income (build.md, Income): your own books' check, month by month from the month it's set in to today's. Every
-// amount is in the main currency: a head in another currency counts its month's money at the rate its two amounts give.
+// Expected income (build.md, Income) is the check of your own books, month by
+// month. It goes from the month in which it is set to the month of today. Each amount
+// is in the main currency. A head in a different currency counts the money of
+// its month at the rate that its two amounts give.
 export interface IncomeHead {
   currency: string;
   kind: string;
@@ -588,8 +859,21 @@ export interface IncomeMonth {
   days: string[];
 }
 
-// moves: to or from what's not yet given to a budget head, in the main currency (into a head: above zero).
-// came: income, in the main currency. Moves and income each count in the month their date falls in.
+/**
+ * Calculate the expected income check, month by month.
+ *
+ * Moves and income each count in the month of their date.
+ *
+ * @param expected - The expected income, from each month.
+ * @param main - The main currency.
+ * @param heads - The budget heads, with their months.
+ * @param moves - The moves to or from the money that is not given to a budget
+ *   head yet, in the main currency. A move into a head is above zero.
+ * @param came - The income, in the main currency.
+ * @param day - The month's day.
+ * @param today - The day today.
+ * @returns The months, or an empty list if there is no expected income.
+ */
 export function incomeMonths(
   expected: Array<{from: string; amount: number}>,
   main: string,
@@ -608,6 +892,12 @@ export function incomeMonths(
     start = nextStart(start, day)
   ) {
     const end = nextStart(start, day);
+    /**
+     * Tell if an item has a date in this month.
+     *
+     * @param x - The item.
+     * @returns True if its date is in this month.
+     */
     const inMonth = (x: {date: string}) => x.date >= start && x.date < end;
     let given = moves.filter(inMonth).reduce((s, x) => s + x.n, 0);
     for (const h of heads) {

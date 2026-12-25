@@ -1,11 +1,22 @@
+// Exports (step 6, part 3): CSV, a zip that only stores, file names, and the
+// plain tables that a database copy holds. This file has no side effects. The
+// engine collects the rows. Nothing here reads a workspace.
 import * as readers from './check.ts';
-// Exports (step 6, part 3): CSV, a zip that only stores, file names, and the plain tables a database copy holds.
-// Pure: the engine gathers the rows; nothing here reads a workspace.
 
 export type Cell = string | number | null;
 export type Table = {name: string; columns: string[]; rows: Cell[][]};
 
-// "1234.50" from 123450 with 2 decimal places; whole numbers in the smallest unit, so no float creeps in.
+/**
+ * Write an amount as a decimal, for example "1234.50" from 123450 with 2
+ * decimal places.
+ *
+ * The code uses whole numbers in the smallest unit. Thus no float error can
+ * get in.
+ *
+ * @param units - The amount, in the smallest unit.
+ * @param minor - The number of decimal places.
+ * @returns The decimal, as text.
+ */
 export function decimal(units: number, minor: number): string {
   const sign = units < 0 ? '-' : '';
   const s = String(Math.abs(units)).padStart(minor + 1, '0');
@@ -14,7 +25,15 @@ export function decimal(units: number, minor: number): string {
     : `${sign}${s}`;
 }
 
-// A note a spreadsheet would run as a formula gets a leading "'" (OWASP's CSV injection advice); numbers stay as they are.
+/**
+ * Write a cell for CSV.
+ *
+ * If a spreadsheet can run a note as a formula, the note gets a "'" at its
+ * start (the advice of OWASP on CSV injection). Numbers do not change.
+ *
+ * @param c - The cell.
+ * @returns The cell as CSV text, in quotes if it is necessary.
+ */
 const quote = (c: Cell): string => {
   let s = c === null ? '' : String(c);
   if (
@@ -26,7 +45,14 @@ const quote = (c: Cell): string => {
   return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
 };
 
-// RFC 4180, CRLF, with a byte-order mark so spreadsheets read UTF-8.
+/**
+ * Write a table as CSV: RFC 4180, with CRLF.
+ *
+ * The text has a byte-order mark, thus spreadsheets read it as UTF-8.
+ *
+ * @param t - The columns and the rows.
+ * @returns The CSV text.
+ */
 export function csv(t: Pick<Table, 'columns' | 'rows'>): string {
   return (
     '\ufeff' +
@@ -35,7 +61,14 @@ export function csv(t: Pick<Table, 'columns' | 'rows'>): string {
   );
 }
 
-// A file name's part from a workspace's or view's name: letters and digits, words joined by hyphens.
+/**
+ * Make a part of a file name from the name of a workspace or a view.
+ *
+ * The part has only letters and digits, with hyphens between the words.
+ *
+ * @param name - The name.
+ * @returns The part, or "export" if no letters or digits remain.
+ */
 export function slug(name: string): string {
   return (
     name
@@ -45,9 +78,18 @@ export function slug(name: string): string {
       .slice(0, 40) || 'export'
   );
 }
+/**
+ * Make the name of an export file.
+ *
+ * @param name - The name of the workspace or the view.
+ * @param day - The day, as YYYY-MM-DD.
+ * @param ext - The file extension.
+ * @returns The file name.
+ */
 export const fileName = (name: string, day: string, ext: string) =>
   `ironbank-${slug(name)}-${day}.${ext}`;
 
+// The table for CRC-32.
 const CRC = (() => {
   const t = new Uint32Array(256);
   for (let n = 0; n < 256; n++) {
@@ -57,13 +99,28 @@ const CRC = (() => {
   }
   return t;
 })();
+/**
+ * Calculate the CRC-32 of some bytes, as a zip needs it.
+ *
+ * @param b - The bytes.
+ * @returns The CRC-32, as an unsigned number.
+ */
 export function crc32(b: Uint8Array): number {
   let c = 0xffffffff;
   for (const x of b) c = CRC[(c ^ x) & 0xff] ^ (c >>> 8);
   return (c ^ 0xffffffff) >>> 0;
 }
 
-// A zip whose files are stored, not compressed (PKWARE APPNOTE 4.3): local headers, the data, then the directory.
+/**
+ * Make a zip that stores its files and does not compress them (PKWARE APPNOTE
+ * 4.3).
+ *
+ * The zip has the local headers and the data, then the directory.
+ *
+ * @param files - The files, with their names.
+ * @param day - The date of the files, as YYYY-MM-DD.
+ * @returns The bytes of the zip.
+ */
 export function zip(
   files: Array<{name: string; data: Uint8Array}>,
   day: string
@@ -143,8 +200,11 @@ export function zip(
   return out;
 }
 
-// Console schema 1 (protocol.md): the tables a CSV export, a database copy and the SQL console hold, with each column's
-// type, the column naming an amount's currency, and its words. Saved queries run on it: a rename is schema 2 (review C.3.1).
+// Console schema 1 (protocol.md). These are the tables that a CSV export, a
+// database copy and the SQL console hold. For each column, the schema has its
+// type, the column that names the currency of an amount, and its words. Saved
+// queries run on this schema. Thus a change to a name needs schema 2 (review
+// C.3.1).
 export const SCHEMA_VERSION = 1;
 export type Column = {
   name: string;
@@ -157,16 +217,38 @@ export type TableSpec = {name: string; about: string; columns: Column[]};
 const AMOUNT =
   'Whole minor units: 123450 in INR (minor 2) is ₹1,234.50. Divide by 10 to the power of minor';
 const CODE = 'Three letters, as INR';
+/**
+ * Make a text column.
+ *
+ * @param name - The name of the column.
+ * @param about - The words for the column.
+ * @returns The column.
+ */
 const txt = (name: string, about: string): Column => ({
   name,
   type: 'text',
   about,
 });
+/**
+ * Make an integer column.
+ *
+ * @param name - The name of the column.
+ * @param about - The words for the column.
+ * @returns The column.
+ */
 const int = (name: string, about: string): Column => ({
   name,
   type: 'integer',
   about,
 });
+/**
+ * Make a column for an amount.
+ *
+ * @param name - The name of the column.
+ * @param currency - The name of the column that has the currency.
+ * @param about - The words for the column.
+ * @returns The column.
+ */
 const money = (name: string, currency: string, about = AMOUNT): Column => ({
   name,
   type: 'integer',
@@ -304,9 +386,24 @@ export const SCHEMA: TableSpec[] = [
   },
 ];
 const SPEC = new Map(SCHEMA.map(t => [t.name, t]));
+/**
+ * Get the schema of a table.
+ *
+ * @param name - The name of the table.
+ * @returns The schema of the table, or undefined if there is no such table.
+ */
 export const specOf = (name: string): TableSpec | undefined => SPEC.get(name);
 
-// A schema table from rows keyed by column: a key the schema doesn't name is a mistake, so it throws.
+/**
+ * Make a table of the schema from rows that have the columns as keys.
+ *
+ * A key that the schema does not name is a mistake. Thus the function throws.
+ *
+ * @param name - The name of the table.
+ * @param rows - The rows.
+ * @returns The table, with null for each missing value.
+ * @throws Error if a row has a key that is not a column of the table.
+ */
 export function tableOf(
   name: string,
   rows: Array<Record<string, Cell>>
@@ -319,12 +416,27 @@ export function tableOf(
   return {name, columns, rows: rows.map(r => columns.map(c => r[c] ?? null))};
 }
 
+/**
+ * Write the SQL that makes a table.
+ *
+ * @param t - The table.
+ * @returns The `create table` statement.
+ */
 export function createSql(t: Table): string {
   const spec = SPEC.get(t.name);
   return `create table "${t.name}" (${t.columns.map(c => `"${c}" ${spec?.columns.find(x => x.name === c)?.type ?? 'text'}`).join(', ')})`;
 }
 
-// For spreadsheets (CSV, 3a): amounts as decimals in their currency, and no minor column.
+/**
+ * Change a table for spreadsheets (CSV, 3a).
+ *
+ * The amounts become decimals in their currency. The minor column goes away.
+ *
+ * @param t - The table.
+ * @param minorOf - The function that gives the decimal places of a currency.
+ * @returns The changed table.
+ * @throws Malformed if a currency cell is not text.
+ */
 export function asDecimals(
   t: Table,
   minorOf: (currency: string) => number

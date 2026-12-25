@@ -1,6 +1,9 @@
-// Bundle the app into dist/: the page, the database worker, the stylesheet, and SQLite's WebAssembly.
-//   --gallery  also builds the component gallery into dist/gallery/ (bin/e2e tests it; the image never ships it)
-//   --serve    then serves dist/ on port 8001 and rebuilds on every change, the HTML included (bin/gallery)
+// The build of the app into dist/: the page, the database worker, the
+// stylesheet, and the WebAssembly of SQLite.
+//   --gallery  also builds the component gallery into dist/gallery/. bin/e2e
+//              tests it. The image never has it.
+//   --serve    then serves dist/ on port 8001 and builds again after each
+//              change, also for the HTML (bin/gallery).
 import * as esbuild from 'esbuild';
 import {createHash} from 'node:crypto';
 import {cp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
@@ -8,8 +11,9 @@ import {cp, readFile, readdir, rm, writeFile} from 'node:fs/promises';
 const out = 'dist';
 const gallery =
   process.argv.includes('--gallery') || process.argv.includes('--serve');
-// Where each release adds its hashes, for checking updates (README, "Checking the app's updates"). A fork sets its
-// own, or "off" to leave the check out; the test build gets one the browser tests answer.
+// The list to which each release adds its hashes, for the check of updates
+// (README, "Checking the app's updates"). A fork sets its own list, or "off" to
+// remove the check. The test build gets a list that the browser tests answer.
 const listSetting =
   process.env.IRONBANK_RELEASE_LIST ||
   (gallery
@@ -17,9 +21,16 @@ const listSetting =
     : 'https://akshaybhalotia.github.io/ironbank/releases.json');
 const releaseList = listSetting === 'off' ? '' : listSetting;
 
-// Icons (Lucide's, and ours) and illustrations are inlined as text (ui/elements.ts); other SVGs, used from CSS, are files.
+// Icons (from Lucide, and our own) and illustrations go into the code as text
+// (ui/elements.ts). Other SVGs, which the CSS uses, are files.
+/** The esbuild plugin that loads icons and illustrations as text. */
 const svgText: esbuild.Plugin = {
   name: 'svg-text',
+  /**
+   * Tell esbuild to load the icon and illustration SVGs as text.
+   *
+   * @param b - The build.
+   */
   setup(b) {
     b.onLoad(
       {
@@ -51,11 +62,13 @@ const options: esbuild.BuildOptions = {
   chunkNames: '[name]-[hash]',
   plugins: [svgText],
   metafile: true,
-  splitting: true, // the QR code and password strength load only on the screens that use them
+  // The QR code and the password strength load only on the screens that use
+  // them.
+  splitting: true,
   define: {
     IRONBANK_TEST: String(gallery),
     RELEASE_LIST: JSON.stringify(releaseList),
-  }, // the test build (--gallery) also hands the browser tests `ironbank`
+  }, // the test build (--gallery) also gives `ironbank` to the browser tests
 };
 
 await rm(out, {recursive: true, force: true});
@@ -65,12 +78,15 @@ await cp(
   `${out}/assets/sqlite3.wasm`
 );
 await cp('index.html', `${out}/index.html`);
-await cp('manifest.webmanifest', `${out}/manifest.webmanifest`); // installing to a Home Screen, with a placeholder icon
+// For an install to a Home Screen, with a placeholder icon.
+await cp('manifest.webmanifest', `${out}/manifest.webmanifest`);
 await cp('assets/app-icon', `${out}/icons`, {recursive: true});
 
-// The service worker: kept files are everything but the password word lists and the SQL console's editor (they load
-// on first use; an install may leave the console out), and its
-// version is a hash of every file, so any change makes a new version that waits for Reload.
+// The service worker. It keeps all the files but the password word lists and
+// the editor of the SQL console. These load when the app first uses them, and
+// an install can be without the console. The version of the worker is a hash
+// of all the files. Thus each change makes a new version that waits for
+// Reload.
 const lazy = new Set(
   Object.entries(metafile!.outputs)
     .filter(([, o]) =>
@@ -87,7 +103,9 @@ const files = (await readdir(`${out}/assets`))
   .map(f => `/assets/${f}`)
   .filter(f => !f.endsWith('.map') && !f.includes('/gallery') && !lazy.has(f));
 const hash = createHash('sha256');
-const hashes: Record<string, string> = {}; // every file the worker hands the app, so it can refuse a changed one
+// Each file that the worker gives to the app. Thus the worker can refuse a
+// changed file.
+const hashes: Record<string, string> = {};
 for (const f of [
   ...(await readdir(`${out}/assets`)).map(name => `/assets/${name}`).toSorted(),
   '/index.html',
@@ -112,14 +130,16 @@ await esbuild.build({
     STRICT: String(!gallery),
   },
 });
-await writeFile(`${out}/release-list.txt`, releaseList); // the server allows this address in the page's CSP
+// The server allows this address in the CSP of the page.
+await writeFile(`${out}/release-list.txt`, releaseList);
 if (gallery) await cp('gallery.html', `${out}/gallery/index.html`);
 
 if (process.argv.includes('--serve')) {
   const ctx = await esbuild.context(options);
   await ctx.watch();
   await ctx.serve({host: '0.0.0.0', port: 8001, servedir: out});
-  setInterval(() => cp('gallery.html', `${out}/gallery/index.html`), 1000); // esbuild doesn't watch the HTML
+  // esbuild does not watch the HTML.
+  setInterval(() => cp('gallery.html', `${out}/gallery/index.html`), 1000);
   console.log(
     'Gallery: http://localhost:8001/gallery/ (rebuilds as you edit; Ctrl-C stops it)'
   );
