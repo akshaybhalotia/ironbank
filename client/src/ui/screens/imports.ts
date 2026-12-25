@@ -624,7 +624,10 @@ export async function importSheet(app: App, accountId?: string): Promise<void> {
     return {entries, joins};
   };
   /**
-   * Make an entry from one row that has no pair.
+   * Make an entry from a row that the import records on its own.
+   *
+   * This is a row with no pair, or a transfer row whose other half was
+   * skipped. It is also a row with a pair or a known entry that is not joined.
    *
    * Money out is a spend, or the refund that the row was marked as. Money in is
    * income or a refund.
@@ -1039,7 +1042,8 @@ export async function headlessSheet(app: App): Promise<void> {
           : null;
     });
   /**
-   * Give the same budget head to the other rows that have the same note.
+   * Give the same budget head to the other rows that have the same note and
+   * the same currency.
    *
    * @returns `true` if the step worked, or `false` if not.
    */

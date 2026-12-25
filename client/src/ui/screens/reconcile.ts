@@ -110,7 +110,7 @@ const amt = (s: string): TemplateResult => html`<span class="amt">${s}</span>`;
  * Load the accounts and the start data, and start the state from the draft.
  *
  * The draft gives the date, the balance and the ticks only one time, at the
- * start. The app gets an error and shows it.
+ * start. If a call fails, the page shows the error.
  *
  * @param app - The app.
  */

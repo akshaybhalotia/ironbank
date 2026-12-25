@@ -62,7 +62,7 @@ export function workspaceStatus(app: App): TemplateResult {
     problemLine(p.seq, p.verdict)
   );
   const name = wsName(w);
-  // Other screens do not tell about the snapshots (Q4).
+  // Other screens show only a notice, without these details (Q4).
   const snapshots = (v.problems?.snapshots ?? []).map(snapshotLine);
   const details = [
     w.reason ? sentence(w.reason) : '',

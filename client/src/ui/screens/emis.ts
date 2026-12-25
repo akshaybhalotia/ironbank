@@ -79,7 +79,8 @@ const fieldValue = (target: EventTarget | null): string =>
 /**
  * Open the sheet that records an EMI on a loan, or that edits an EMI.
  *
- * If the app cannot load the data, the function does nothing.
+ * If the app cannot load the data, or the loan is not one of the accounts,
+ * the function does nothing.
  *
  * @param app - The app.
  * @param loanId - The ID of the loan account.
@@ -211,7 +212,7 @@ export async function emiSheet(
    * payment.
    *
    * @returns The split, or null if the loan has no schedule or there is no
-   *   EMI to pay.
+   *   EMI to pay. Also null if the due date matches no row of the plan.
    */
   const auto = () =>
     l && v.due

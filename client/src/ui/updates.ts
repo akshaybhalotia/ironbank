@@ -101,7 +101,8 @@ const kept = (): Record<string, Kept> => {
 /**
  * Check the script of a service worker, and keep the result for its version.
  *
- * The device keeps the results of the last 5 versions. If the script is not a
+ * The device keeps the result only if the service worker gives its version.
+ * It keeps the results of the last 5 versions. If the script is not a
  * release, the function also records the time of the warning.
  *
  * @param w - The service worker.

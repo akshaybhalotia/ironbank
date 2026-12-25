@@ -323,7 +323,7 @@ export const owedBefore = (
       .reduce((sum, e) => sum + e.moved, 0));
 
 /**
- * List the EMIs of the loan that are not recorded, in date sequence (2a).
+ * List the EMIs of the loan that are not recorded, oldest first (2a).
  *
  * The list starts from the day that the loan started in ironbank. Only this
  * code calculates the list.
@@ -567,6 +567,7 @@ function againstPlan(
  * @param recordEmi - The function for "Record an EMI", or null. Only a person
  * who can record EMIs gets it. With a day, it fills in that EMI.
  * @returns The top of the page.
+ * @throws `Malformed` if a field of the loan or an entry has an incorrect type.
  */
 export function loanHead(
   app: App,
@@ -1305,7 +1306,8 @@ export function loanFields(
    * Keep the name of the person that the loan is for.
    *
    * If the user did not type a name for the account, the name of the account
-   * becomes "Lent to …".
+   * becomes "Lent to …". If "Lent to" is blank, the name of the account also
+   * becomes blank.
    *
    * @param e - The input event.
    */
@@ -1375,8 +1377,8 @@ export function followOpening(
  * @param loan - The draft of the loan.
  * @param w - The calculated terms.
  * @param opened - The starting day.
- * @returns The amount left before that day, the amount itself if there are no
- * EMIs, or null if there is no amount.
+ * @returns The amount left before that day, or null if there is no amount.
+ * If there are no EMIs, or the terms are not complete, the amount itself.
  */
 function autoOpening(
   loan: LoanDraft,

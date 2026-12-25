@@ -380,14 +380,16 @@ function renameSheet(app: App, t: TagEntries): void {
 }
 
 /**
- * Open the sheet that removes a tag from all the entries.
+ * Open the sheet that removes a tag from all the entries that the user can
+ * change.
  *
  * @param app - The app.
  * @param t - The tag with its entries.
  */
 function removeSheet(app: App, t: TagEntries): void {
   /**
-   * Remove the tag from the entries, and then show the result.
+   * Remove the tag from the entries that the user can change, and then show
+   * the result.
    *
    * @returns The result of `app.run`.
    */

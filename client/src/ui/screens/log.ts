@@ -179,7 +179,7 @@ const KIND_FILTERS: Array<[key: string, label: string, types: string[]]> = [
  * Load the Log and the data that it shows.
  *
  * This data includes the accounts, the budget, the imports and the entries
- * that wait. The app gets an error and shows it.
+ * that wait. If a call fails, the page shows the error.
  *
  * @param app - The app.
  */
@@ -655,7 +655,9 @@ function describe(
  * Make the words of a row for a rule.
  *
  * A rule gets a row when a user sets it up, changes a date, stops it, removes
- * it or restores it. A row for a stop tells the cause of the stop.
+ * it, restores it or changes it in a different way. A rule also gets a row
+ * when it stops by itself because it did not post. Only that row tells the
+ * cause of the stop. A row for a stop by a user gives no cause.
  *
  * @param r - The row.
  * @param by - The name of the user who made the change.
@@ -1122,10 +1124,12 @@ function searchWords(
 }
 
 /**
- * Confirm an entry that waits (5a).
+ * Open the sheet to confirm an entry that waits (5a).
  *
- * The user can confirm it immediately, with the values of the last time. An
- * EMI, or "Change first", opens the sheet of the entry with the values in it.
+ * The function does not confirm the entry by itself. On the sheet, the user
+ * can confirm it with the values of the last time. For an EMI, the function
+ * opens the EMI sheet. "Change first" opens the sheet of the entry with the
+ * values in it.
  *
  * @param app - The app.
  * @param d - The entry that waits.

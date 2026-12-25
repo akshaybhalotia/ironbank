@@ -88,8 +88,9 @@ const dayOf = (at: number | null) =>
  * @returns The path.
  */
 const draftPath = (id: string) => `/budget/drafts/${id}`;
-// The last draft that a member made from a what-if, and the items that it
-// could not include (7a, PR 3). The draft shows this one time.
+// The last draft that this user made from a what-if on this device, and the
+// items that it could not include (7a, PR 3). The app keeps this only in
+// memory. The draft shows this one time.
 export const fromScenario: {draft: string; name: string; skipped: string[]} = {
   draft: '',
   name: '',
@@ -111,6 +112,7 @@ type StopIn = {
  * @param p - The plan for the head: live, or in the draft.
  * @param stop - How the head stops, or null if it does not stop.
  * @returns The words for the plan.
+ * @throws `Malformed` if a field of the plan has an incorrect type.
  */
 export function planWords(
   h: Unit & {kind: string; every?: unknown},
@@ -159,6 +161,7 @@ const ANSWERS: Record<string, string> = {
  *
  * @param a - The answer, as the draft keeps it.
  * @returns The words, or `undefined` for a `choice` that has no words.
+ * @throws `Malformed` if the `choice` of the answer is not text.
  */
 const answered = (a: Readonly<Record<string, unknown>>): string | undefined =>
   ANSWERS[optStr(a.choice, 'choice') ?? ''];
@@ -370,6 +373,7 @@ const left = (e: number | null, h: number) => (e === null ? null : e - h);
  *
  * @param d - The draft.
  * @returns The check.
+ * @throws `Malformed` if the expected income is not a number or null.
  */
 function check(d: Draft): TemplateResult {
   const c = {currency: d.currency ?? '', minor: d.minor};
@@ -402,7 +406,8 @@ function check(d: Draft): TemplateResult {
  * Show one draft: the full budget for its month, with the changes marked.
  *
  * If the URL has the ID of a budget head after `#`, the screen opens the sheet
- * of that head one time.
+ * of that head one time. It does this only if the user can change the draft
+ * and the head is in the draft.
  *
  * @param app - The app.
  * @returns The screen.
@@ -1150,7 +1155,8 @@ function splitSheet(app: App, d: Draft, h: DHead): void {
  *
  * A paused target can keep its month. Or its month can move, by the
  * number of months that it was paused, to a subsequent month (4, PR 2).
- * Show a sheet for this selection. Start other heads again immediately.
+ * Show a sheet for this selection. Start other heads again immediately. Also
+ * start a target again immediately if it has no `by` or no `pausedFrom`.
  *
  * @param app - The app.
  * @param d - The draft.

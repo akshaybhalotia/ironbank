@@ -368,7 +368,9 @@ const kind = (x: SavedView): string =>
  *
  * @param app - The app.
  * @param item - The function that shows one item.
- * @returns The list, or `nothing` if there are no views.
+ * @returns The list, or `nothing` if there are no views. Also `nothing` while
+ *   the views load, and when all the views are SQL views and the console is
+ *   off.
  */
 export function viewList(
   app: App,

@@ -1742,8 +1742,8 @@ export function pickCurrency(
  * region of the browser.
  *
  * @param app - The app.
- * @param then - The function that gets the main currency after it is set, if
- * there is one.
+ * @param then - The function that gets the main currency after it is set.
+ * This function is optional.
  */
 export function mainCurrencySheet(
   app: App,
