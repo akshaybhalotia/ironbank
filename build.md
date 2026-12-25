@@ -547,7 +547,7 @@ One commit each, with the reason in its message.
 - **Live updates:**
   - they're published on a channel per member, to the members before and after the append, from one connection pool per process;
   - streams share one pool, and end when their session or device does, checked about once a heartbeat.
-  - **Tested against real Valkey once, locally:** a test that runs only with `IRONBANK_TEST_REDIS_URL` set (CI doesn't set it) passed against a `valkey/valkey:9` container. It found that streams subscribed after their opening frames, so an append in between went unannounced; they now subscribe first. CI covers the polling fallback, and what gets published, with Redis mocked.
+  - **Tested against real Valkey:** a test that runs with `IRONBANK_TEST_REDIS_URL` set passed against a `valkey/valkey:9` container. Since 25 December, `bin/test` starts the hardened Valkey image from `compose.yaml` and sets that variable, so the test runs locally and in CI. It found that streams subscribed after their opening frames, so an append in between went unannounced; they now subscribe first. CI covers the polling fallback, and what gets published, with Redis mocked.
 - **Also:**
   - a daily task prunes join requests, sign-in resets and sent reminders 90 days past their use, and expired sessions;
   - a partial index serves the list of a workspace's problems;

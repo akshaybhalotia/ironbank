@@ -1,4 +1,16 @@
 #!/bin/sh
 # Run the server test suite in the build image, the same image CI uses.
+# A Valkey server runs next to it, so the test of the live stream with Valkey runs too.
+# The Valkey image is the image in compose.yaml. The script removes Valkey and its network at the end.
 set -eu
-exec "$(dirname "$0")/run" python3 manage.py test --parallel 1 "$@"
+cd "$(dirname "$0")/.."
+valkey=$(sed -n 's/^ *image: \(dhi\.io\/valkey[^ ]*\)$/\1/p' compose.yaml)
+[ -n "$valkey" ] || { echo "bin/test: no dhi.io/valkey image in compose.yaml" >&2; exit 1; }
+net="ironbank-test-$$"
+docker network create "$net" >/dev/null
+trap 'docker rm -f "$net-valkey" >/dev/null 2>&1 || true; docker network rm "$net" >/dev/null 2>&1 || true' EXIT
+trap 'exit 1' INT TERM
+docker run -d --rm --name "$net-valkey" --network "$net" --cpus=1 --memory=256m \
+  "$valkey" valkey-server --save "" --appendonly no --protected-mode no >/dev/null
+RUN_ENV="--network $net -e IRONBANK_TEST_REDIS_URL=redis://$net-valkey:6379/0 ${RUN_ENV:-}" \
+  bin/run python3 manage.py test --parallel 1 "$@"
