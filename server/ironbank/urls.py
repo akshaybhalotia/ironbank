@@ -1,3 +1,6 @@
+"""Connect the URL paths of the server to their views: the JSON API and the
+pages of the app."""
+
 from django.urls import include, path, re_path
 
 from . import views
@@ -8,6 +11,6 @@ urlpatterns = [
     path("api/v1/", include("accounts.urls")),
     path("api/v1/", include("workspaces.urls")),
     path("api/v1/", include("push.urls")),
-    # files are served before this, by whitenoise
+    # Whitenoise sends the files before a request gets to these paths.
     re_path(r"^(?!api/|assets/|gallery/)[^.]*$", views.app),
 ]

@@ -1,3 +1,6 @@
+"""Hold the views that are not in a Django app: the health check, the status
+and the pages of the app."""
+
 from django.conf import settings
 from django.db import connection
 from django.http import Http404, HttpResponse, JsonResponse
@@ -10,6 +13,14 @@ from .http import api
 
 
 def health(request):
+    """Show that the server and its database operate.
+
+    This path is public and it gives only ``ok``. The health check of the
+    container uses it.
+
+    :param request: The request.
+    :returns: ``{"ok": true}``.
+    """
     with connection.cursor() as cursor:
         cursor.execute("SELECT 1")
     return JsonResponse({"ok": True})
@@ -17,8 +28,15 @@ def health(request):
 
 @api()
 def status(request):
-    """What's running, for a signed-in device (README, 'What's running').
-    /api/v1/health stays public and says only ok."""
+    """Give a signed-in device the data about the server that runs (README,
+    "What's running").
+
+    ``/api/v1/health`` stays public and gives only ``ok``.
+
+    :param request: The request.
+    :returns: The build, the start time, the last 20 deployments, the hashes of
+        the app files and the last migrations.
+    """
     current_device(request)
     from accounts.models import ServerVersion
 
@@ -46,8 +64,17 @@ def status(request):
 
 
 def app(request):
-    """The app's own paths (/join/..., /pair, /settings...): the same page as
-    /, which reads the path itself."""
+    """Send the page of the app for the paths of the app (/join/..., /pair,
+    /settings...).
+
+    The page is the same as the page for /. The app, not the server, reads the
+    path.
+
+    :param request: The request.
+    :returns: ``index.html``, which the browser must examine again each time
+        (``no-cache``).
+    :raises Http404: If the folder of the built app has no ``index.html``.
+    """
     index = settings.CLIENT_DIR / "index.html"
     if not index.is_file():
         raise Http404

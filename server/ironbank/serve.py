@@ -1,9 +1,11 @@
-"""Container entry point (the runtime image has no shell).
+"""Start the container. The runtime image has no shell.
 
-python3 -m ironbank.serve          migrate, then run the server under
-Litestream (if a backup is configured) python3 -m ironbank.serve app      run
-the server only (what Litestream starts) python3 -m ironbank.serve restore
-rebuild the database from the backup, if the data volume has none
+- ``python3 -m ironbank.serve``: do the migrations. Then run the server as a
+  child process of Litestream (if the config has a backup).
+- ``python3 -m ironbank.serve app``: run only the server. Litestream starts
+  this command.
+- ``python3 -m ironbank.serve restore``: build the database again from the
+  backup, if the data volume has no database.
 """
 
 import logging
@@ -17,6 +19,7 @@ log = logging.getLogger("ironbank.serve")
 
 
 def _setup():
+    """Prepare Django in this process."""
     os.environ.setdefault("DJANGO_SETTINGS_MODULE", "ironbank.settings")
     import django
 
@@ -24,6 +27,11 @@ def _setup():
 
 
 def _writable(path: Path) -> bool:
+    """Find if the app can write to a folder.
+
+    :param path: The folder.
+    :returns: True if the app can write a test file there and remove it.
+    """
     try:
         probe = path / ".ironbank-write-test"
         probe.write_text("ok")
@@ -34,16 +42,22 @@ def _writable(path: Path) -> bool:
 
 
 def litestream_config(db_path: Path, data_dir: Path) -> Path | None:
-    """Write Litestream's config from the environment. Returns its path, or
-    None if there's nowhere to replicate.
+    """Write the config of Litestream from the environment.
 
-    Litestream 0.5 keeps one replica per database, so it's one or the other
-    (build.md): the off-site bucket when LITESTREAM_REPLICA_URL is set,
-    otherwise the backup folder on another disk.
+    Litestream 0.5 keeps one replica for each database. Thus the replica is
+    one of these two (build.md):
+
+    - the off-site bucket, if ``LITESTREAM_REPLICA_URL`` is set.
+    - if not, the backup folder on a different disk.
+
+    :param db_path: The path of the database file.
+    :param data_dir: The folder for the config file.
+    :returns: The path of the config, or None if there is no location for a
+        replica.
     """
     if os.environ.get("LITESTREAM_REPLICA_URL"):
-        # Credentials come from LITESTREAM_ACCESS_KEY_ID /
-        # LITESTREAM_SECRET_ACCESS_KEY, which Litestream reads itself.
+        # Litestream, not this code, reads the credentials from
+        # ``LITESTREAM_ACCESS_KEY_ID`` and ``LITESTREAM_SECRET_ACCESS_KEY``.
         replica = "      - url: ${LITESTREAM_REPLICA_URL}\n"
     elif BACKUP_DIR.is_dir() and _writable(BACKUP_DIR):
         replica = f"      - type: file\n        path: {BACKUP_DIR / 'ironbank'}\n"
@@ -60,6 +74,13 @@ def litestream_config(db_path: Path, data_dir: Path) -> Path | None:
 
 
 def serve():
+    """Prepare the database and start the server.
+
+    This function records the start, does the migrations and records the
+    version. It writes a warning if a concurrency value is more than the
+    number of CPU cores. If the config has a backup, Litestream then runs the
+    app. If not, this function runs the app.
+    """
     _setup()
     from django.conf import settings
     from django.core.management import call_command
@@ -86,8 +107,8 @@ def serve():
         Path(settings.DATABASES["default"]["NAME"]), settings.DATA_DIR
     )
     if config and Path(LITESTREAM).exists():
-        # Hand over to Litestream, which runs the app as its child (no shell in
-        # the runtime image).
+        # Replace this process with Litestream, which runs the app as its child
+        # process. The runtime image has no shell.
         args = [
             LITESTREAM,
             "replicate",
@@ -105,23 +126,32 @@ def serve():
 
 
 def app():
+    """Run the web server (uvicorn) with the settings of ironbank."""
     _setup()
     import uvicorn
     from django.conf import settings
 
     uvicorn.run(
         "ironbank.asgi:application",
-        host="0.0.0.0",  # noqa: S104 - inside the container; compose publishes it on 127.0.0.1 only
+        # The server is in the container. Compose publishes the port on
+        # 127.0.0.1 only.
+        host="0.0.0.0",  # noqa: S104
         port=8000,
         workers=settings.WEB_CONCURRENCY,
         proxy_headers=True,
-        # never "*": the leftmost address is the client's to make up
+        # Do not use "*". The client can write an incorrect leftmost address.
         forwarded_allow_ips=settings.TRUSTED_PROXIES,
         log_level=settings.LOG_LEVEL.lower(),
     )
 
 
 def restore():
+    """Build the database again from the backup, if the data volume has no
+    database.
+
+    Litestream replaces this process and does the restore. It does not do the
+    restore if there is a database, or if there is no replica.
+    """
     _setup()
     from django.conf import settings
 
