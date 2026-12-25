@@ -245,7 +245,10 @@ test(
     // as on the server. Make that check old to see the password check occur.
     assert.equal(phone.engine.recoveryCode(), code);
     phone.engine['reauthAt'] = 0;
-    assert.throws(() => phone.engine.recoveryCode(), /Confirm your password/);
+    assert.throws(
+      () => phone.engine.recoveryCode(),
+      /Type your password again first/
+    );
     await phone.engine.reauth(PASSWORD);
     assert.equal(phone.engine.recoveryCode(), code);
   }
@@ -345,7 +348,7 @@ test(
         password: PASSWORD,
         deviceName: 'Phone',
       }),
-      /do not match/
+      /username or the password is not correct/
     );
     assert.equal(
       await phone.engine.signIn({
@@ -435,7 +438,7 @@ test(
     );
     await assert.rejects(
       invitee.device.engine.requestJoin(link),
-      /used or canceled/
+      /used this invite, or an earner canceled it/
     );
     const fresh = await earner.device.engine.invite(ws, 'viewer');
     await invitee.device.engine.requestJoin(fresh);
@@ -469,7 +472,7 @@ test(
     );
     await assert.rejects(
       invitee.device.engine.requestJoin(link),
-      /used or canceled/
+      /used this invite, or an earner canceled it/
     );
     await invitee.device.engine.requestJoin(other);
     await earner.device.engine.syncAll();
@@ -1018,7 +1021,7 @@ test(
     earner.device.refuseOnce = /\/revoke$/;
     await assert.rejects(
       earner.device.engine.revokeDevice(tabletId, true, PASSWORD),
-      /Confirm your password/
+      /Type your password again first/
     );
     assert.equal(
       (await earner.device.engine.devices()).find(d => d.name === 'Tablet')
@@ -1066,7 +1069,7 @@ test(
     laptop.refuseOnce = /\/revoke$/;
     await assert.rejects(
       laptop.engine.revokeDevice(phoneId, false),
-      /Confirm your password/
+      /Type your password again first/
     );
     const listed = (await laptop.engine.devices()).find(
       d => d.name === 'Phone'

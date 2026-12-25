@@ -330,7 +330,7 @@ test(
     });
     await assert.rejects(
       e['post'](`workspaces/${f.uuidText(w.id)}/log`, {entries: [joinEntry]}),
-      /invite link's key/,
+      /key of the invite link did not sign/,
       'the server refuses it'
     );
     // A server that lets the join in after it refused it.
@@ -788,7 +788,7 @@ test(
     const link = await earner.device.engine.invite(ws, 'viewer');
     await assert.rejects(
       joiner.device.engine.requestJoin(link),
-      /already a member/
+      /You are a member of this workspace/
     );
     const l = f.parseInviteLink(link);
     // The earner's device already posted the honest admission of the third
