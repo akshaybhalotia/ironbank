@@ -1,0 +1,159 @@
+---
+title: "Transfers and income"
+description: "Move money between two accounts, and record money that comes in."
+---
+
+A transfer moves money between two accounts of the workspace, for example a payment to a card or cash from an ATM. Income is money that comes into an account, for example a salary or interest from the bank. Neither is a spend: they change the balances of accounts, but not the money of the budget heads.
+
+## How it works
+
+### Transfers
+
+- A transfer takes money out of one account (**From**) and puts it into a different account (**To**).
+- ironbank does not count a transfer as spend. The sheet says "Transfer, not spend".
+- A payment to a card is a transfer into the card. A payment into a loan taken is a part-payment. See [Credit cards](/books/cards) and [Loans](/books/loans).
+- If the two accounts are in different currencies, the sheet asks for two amounts. These are the amount out of the first account and the amount into the second account. The sheet says "The accounts are in different currencies, so ironbank asks for both amounts."
+- If neither account is in the main currency, the sheet also asks for the amount in the main currency.
+
+### Income
+
+- Income puts money into one account (**Into**).
+- Each income has a kind: **Salary**, **Interest**, **Investment gain** or **Other**.
+- If the account is not in the main currency, the sheet also asks for the amount in the main currency.
+- In a household with more than one member, **Whose** tells which member the income is from. The default is you (**Yours**). The [income check](/budget/income-check) uses this.
+
+### Transfers for a long-term head
+
+A transfer can be for a long-term budget head. Then it moves the money of that head into or out of an account that holds it. The sheet shows "For" and the name of the head. An earner records these transfers with **Record transfer**. See [Long-term heads](/budget/long-term-heads).
+
+### Offline
+
+You must have a connection to save, edit or delete a transfer or income. When you are offline, the sheet tells you, and **Save transfer** or **Save income** is off. Spends and refunds work offline. See [Offline and sync](/data/offline-and-sync).
+
+## Who can do this
+
+| Action | Earner | Spender | Viewer |
+| --- | --- | --- | --- |
+| Add, edit, delete a transfer | Yes | Yes | No |
+| Add, edit, delete income | Yes | No | No |
+
+A custom role can have the boxes **Add**, **Edit** and **Delete** for **Transfers**. Only an earner can record income. See [Members and roles](/people/members-and-roles).
+
+## Use it
+
+### Add a transfer
+
+1. Tap **Add**, then **Transfer**.
+2. Type the amount.
+3. Pick the account in **From**.
+4. Pick the account in **To**.
+5. If the accounts are in different currencies, type the amount that arrives in the field **Into** and the name of the account.
+6. If the sheet shows **In** and the name of the main currency, type the amount in the main currency.
+7. Pick the date in **When**.
+8. Optional: type a note in **Note**.
+9. Optional: add tags. See [Tags](/log/tags).
+10. Tap **Save transfer**.
+
+To make the transfer repeat, use **Repeats** before you save. See [Repeating entries](/log/repeating).
+
+In a household, the lists of accounts can have two groups: the accounts of the household, and **Members' accounts**. One side of a transfer must always be an account of the household. See [Shares and Home](/people/shares-and-home).
+
+### Add income
+
+1. Tap **Add**, then **Income**.
+2. Type the amount.
+3. Tap the kind: **Salary**, **Interest**, **Investment gain** or **Other**.
+4. Pick the account in **Into**.
+5. If the sheet shows **In** and the name of the main currency, type the amount in the main currency.
+6. In a household, pick the member in **Whose**.
+7. Pick the date in **When**.
+8. Optional: type a note, and add tags.
+9. Tap **Save income**.
+
+Income can also repeat, with **Repeats**.
+
+### Add from the page of an account
+
+On the page of an account, tap **Add**. The **Add** list opens, and the sheet starts with that account.
+
+### Edit a transfer or income
+
+1. Tap the entry in the Log, or on the page of an account.
+2. Change the fields.
+3. Tap **Save changes**.
+
+The sheet shows who added the entry, and a **History** link. See [History](/log/history).
+
+### Delete a transfer or income
+
+1. Open the entry.
+2. Tap **Delete transfer** or **Delete income**.
+3. Tap **Delete transfer** or **Delete income** again.
+
+The balances change back. The Log keeps a row that shows who deleted the entry. You can [restore](/log/history) a deleted transfer or income.
+
+### Change a transfer into an EMI
+
+If a transfer into a loan taken, or out of a loan given, was an EMI, open the transfer and tap **This was an EMI**. See [EMIs](/books/emis).
+
+## How it works with other features
+
+- [Accounts](/books/accounts): each transfer and income changes the balances.
+- [Credit cards](/books/cards): **Pay it** opens a transfer to the card with the amount that is left.
+- [Loans](/books/loans): a part-payment is a transfer into a loan taken. Money back is a transfer out of a loan given.
+- [Debts](/people/debts): a transfer can settle a debt between members.
+- [Income check](/budget/income-check): income counts toward the expected income.
+- [Repeating entries](/log/repeating): a transfer or income can repeat.
+- [Reconcile](/books/reconcile): you tick transfers and income on the statement.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Note | 200 characters |
+| Tags on one entry | 30 |
+| Amount | More than zero |
+| Date | On or after the day that each account starts |
+| Kinds of income | Salary, Interest, Investment gain, Other |
+| Save, edit, delete | Online only |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Does a payment to my card count as spend?">
+    No. A payment to a card is a transfer. The spends on the card counted when you recorded them.
+  </Accordion>
+  <Accordion title="Why can I not change the amount of a transfer?">
+    The transfer settles a debt between members. Its accounts and amounts cannot change, and you cannot delete it, until someone deletes the settle entry. See [Debts](/people/debts).
+  </Accordion>
+  <Accordion title='The app says "Pick two different accounts".'>
+    **From** or **To** is empty, or the two are the same account. Pick two different accounts.
+  </Accordion>
+  <Accordion title='The app says "Pick an account".'>
+    Pick an account in **Into**.
+  </Accordion>
+  <Accordion title='The app says "Type the amount as a number".'>
+    The amount is empty, not a number, or zero. Type a number more than zero.
+  </Accordion>
+  <Accordion title='The app says "Type both amounts".'>
+    The accounts are in different currencies. Type the amount that arrives in the second field.
+  </Accordion>
+  <Accordion title='The app says "Pick a day from [date], when [account] starts".'>
+    The date is before the day that the account starts. Pick a later date.
+  </Accordion>
+  <Accordion title='The app says "Add its amount in [main currency]".'>
+    The account is not in the main currency. Type the amount in the main currency, in the field **In** and the name of the main currency.
+  </Accordion>
+  <Accordion title='The app says "Keep the note to 200 characters".'>
+    Make the note shorter.
+  </Accordion>
+  <Accordion title="The app tells me to pick an account that can hold the money of a head.">
+    The message is "Pick an account that can hold [head]'s money: in its currency, not a card or a loan".
+    One side of a transfer for a long-term head must be an account that can hold its money. This account is in the currency of the head, and it is not a card or a loan.
+  </Accordion>
+  <Accordion title='The sheet says "You are offline. You must have a connection to save a transfer. Save this one when you are back."'>
+    Transfers and income need a connection. Save the entry when you are online again.
+  </Accordion>
+</AccordionGroup>
+
+For more error messages, see [Books and entries](/stuck/money-entries).

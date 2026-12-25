@@ -1,0 +1,112 @@
+---
+title: "Backups"
+description: "The Backups screen: the export reminder, the saved copy of a workspace, the check of a workspace, and automated exports."
+---
+
+The **Backups** screen collects the safety copies of a workspace. It shows the state of the export reminder and the last export. It also shows the saved copy that helps new devices, and it lets you check the saved copy against the log.
+
+## How it works
+
+Your data is in 3 locations:
+
+- **The server** keeps the log of each workspace. The log is the list of all the encrypted changes. The person who runs the server makes backups of the server.
+- **Each device** keeps a copy of each workspace that it can write to. See [Offline and sync](/data/offline-and-sync).
+- **Your exports** are files that you keep. See [Export](/data/export).
+
+### The saved copy
+
+A saved copy (a snapshot) is an encrypted copy of a whole workspace at one point in its log. With a saved copy, a new device does not have to apply all the changes from the start. It downloads the saved copy, and then it applies only the changes after it.
+
+- Each device of an earner or a spender uploads a saved copy one time a week. The copy is encrypted, as all your data is.
+- A device makes or uses a saved copy only if the copy saves a minimum of 500 changes.
+- While a new device downloads a saved copy, the screen shows "Downloading a saved copy of [workspace]: [n] of [total] MB".
+- Before a device uses a saved copy, it compares the copy with the signed entries of the log. If the copy is not correct, the device builds its copy from the log.
+
+### The check of a workspace
+
+A check applies the whole log again on your device, and compares the result with the saved copy. Earners' devices also do this check one time a month, without a request.
+
+If the saved copy was different from the log:
+
+- The screen shows a notice, for example "Household A's saved copy of 7 Dec, made by a member, was different from the log. This phone now uses a copy rebuilt from the log." Tap **Backups** to see more, or **Dismiss**.
+- The other earners get the notification "[workspace]'s saved copy was different from its log".
+- The devices use the log. No data goes away.
+
+## Who can do this
+
+- All members can open **Backups**.
+- Only earners and spenders keep a copy, so only they can tap **Check this workspace**. Viewers keep no copy on the device.
+- Only earners can change the automated exports of the workspace.
+
+## Use it
+
+### Read the Backups screen
+
+Go to **Settings**, then tap **Backups**. The screen shows:
+
+| Row | What it shows |
+| --- | --- |
+| **Export reminder** | "On", "Off for you", "Off for all your workspaces", "Snoozed until [date and time]", or "ironbank reminds only earners" |
+| **Last export** | The day and the member, or "None yet" |
+| **Your last export** | Your own last export, if it is different from the last export |
+| **On the server** | The newest saved copy on the server: "Up to [date], made by [member]", "None yet", or "Not known while offline" |
+| **This phone's copy** (or **This laptop's copy**) | "Started from the one of [date]", or "Built from the log" |
+| **Last checked** | "[date]: it was the same as the log", "[date]: it was different from the log", or "Not yet" |
+
+### Stop or start the export reminder for this workspace
+
+1. Go to **Settings**, then **Backups**.
+2. Tap **Do not remind me again**, or tap **Start the reminder again**.
+
+### Check this workspace
+
+1. Go to **Settings**, then **Backups**.
+2. Tap **Check this workspace**. You must be online.
+3. Wait. The screen shows "Checking [workspace]: [n] of [total] changes replayed".
+4. To stop the check, tap **Stop**.
+
+When the check ends, **Last checked** shows the result.
+
+### Automated exports
+
+The **Automated exports** section has two parts: **For [workspace]** and **Yours**. Each part has **Every** (**Off**, **Every week**, **Every month**) and **To** (**A download**, **A cloud folder**, **The off-site copy**).
+
+<Note>
+Automated exports do not run in this version. The screen says "Not available now: a later version adds this. ironbank keeps what you set here."
+</Note>
+
+## How it works with other features
+
+- [Export](/data/export) makes the file. **Export now** on **Backups** opens it.
+- [Reminders](/notifications/reminders) has the switch that stops the export reminder for all your workspaces.
+- [Offline and sync](/data/offline-and-sync): a new device uses the saved copy for its first sync.
+- [What the server can see](/safety/what-the-server-sees): the server sees the number and the size of saved copies, not their contents.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Size of a saved copy | 200 MB. A device does not upload a larger copy, and it tries again in 7 days. |
+| Upload of a saved copy | One time a week, from each device of an earner or a spender |
+| Minimum changes for a saved copy | 500 |
+| Automatic check | One time a month, on the devices of earners |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Check this workspace is gray.">
+    You are offline. The check must get the log from the server. Try again when you are online.
+  </Accordion>
+  <Accordion title="I do not see Check this workspace.">
+    Your role does not write to this workspace, so your device keeps no copy to check. Only earners and spenders can check.
+  </Accordion>
+  <Accordion title="A notice says that the saved copy was different from the log. Did I lose data?">
+    No. Your device now uses a copy that it built from the log. The log has all the changes. Tap **Dismiss** to close the notice.
+  </Accordion>
+  <Accordion title="The Status screen says that the saved copy is more than the limit of 200 MB.">
+    The device did not upload the saved copy, because the server accepts a maximum of 200 MB. It tries again in 7 days. Until then, new devices apply the log from the start. This takes more time, but no data goes away.
+  </Accordion>
+  <Accordion title="Can I set automated exports?">
+    You can pick the settings, and ironbank keeps them. But this version does not run automated exports. Use [Export](/data/export) and the monthly reminder.
+  </Accordion>
+</AccordionGroup>

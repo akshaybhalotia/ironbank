@@ -1,0 +1,127 @@
+---
+title: "App lock"
+description: "How to cover ironbank with a PIN, or your face or fingerprint, on one device, and what to do after 5 incorrect PINs."
+---
+
+The app lock covers ironbank with a 6-digit PIN, or your face or fingerprint, on one device. The lock shows each time that the app opens, and after time away. Use it if other persons can use your unlocked phone or laptop.
+
+## How it works
+
+- **It covers the app, it does not encrypt.** The app says: "The lock covers the app on this phone. It does not encrypt the data on this phone. The phone's own lock protects that data." On a laptop or a tablet, the app says "laptop" or "tablet".
+- **One device at a time.** You set the app lock on each device. The lock of one device does not change your other devices.
+- **When it locks.** The lock shows when the app opens. It also shows when you did not see the app for longer than the time in **Lock after**.
+- **Face or fingerprint.** The app makes a passkey for the lock on this device. This passkey only opens the lock. It does not sign you in. The PIN always works too.
+- **5 incorrect PINs.** After 5 incorrect PINs, the PIN does not work. You must type the password of your account, and then type a new PIN two times. The check of the password must have a connection.
+- **The lock closes sheets.** When the app locks, it closes the open sheet, and the screen lets go of the data that it held.
+
+## Use it
+
+### Set an app lock
+
+1. Go to **Settings**.
+2. Under **This phone** (or **laptop**, or **tablet**), tap **Off** next to **App lock**.
+3. Tap **Set an app lock**.
+4. If the app asks, type your password and tap **Confirm**.
+5. On the screen "1 of 2" **Choose a PIN**, type 6 digits.
+6. On the screen "2 of 2" **Type it again**, type the same 6 digits.
+
+If the two PINs are not the same, the app shows "The two PINs did not match. Choose a PIN again." and starts again at step 5. To stop, tap **Cancel**.
+
+When the lock is on, Settings shows **On** next to **App lock**.
+
+### Unlock with your face or fingerprint
+
+1. Go to **Settings**, and tap **On** next to **App lock**.
+2. Under **Unlock with**, pick **Face or fingerprint**.
+3. If the app asks, type your password and tap **Confirm**.
+4. Do the steps that your device shows.
+
+To use only the PIN, pick **PIN only**.
+
+If the device cannot make the passkey, the app shows "Face or fingerprint is not available here:", and the cause from the browser.
+
+### Change the PIN
+
+1. Go to **Settings**, and tap **On** next to **App lock**.
+2. Tap **Change** next to **PIN**.
+3. If the app asks, type your password and tap **Confirm**.
+4. Type a new PIN, and type it again.
+
+### Change when it locks
+
+1. Go to **Settings**, and tap **On** next to **App lock**.
+2. In **Lock after**, pick a time: **1 minute away**, **5 minutes away**, **15 minutes away** or **1 hour away**.
+3. If the app asks, type your password and tap **Confirm**.
+
+### Remove the app lock
+
+1. Go to **Settings**, and tap **On** next to **App lock**.
+2. Tap **Remove the app lock**.
+3. If the app asks, type your password and tap **Confirm**.
+
+### Lock the app now
+
+1. Open the command palette.
+2. Pick **Lock ironbank**.
+
+This action shows only when the app lock is on.
+
+### Open the app when it is locked
+
+The screen "Locked" says "Enter your PIN.".
+
+1. If you use your face or fingerprint, the app asks for it one time. Do the steps that your device shows.
+2. If not, type your PIN on the number pad, or with the keyboard. Tap **Delete** to remove the last digit.
+3. To ask for your face or fingerprint again, tap the key button at the bottom left of the number pad.
+
+After an incorrect PIN, the app shows "Wrong PIN. [number] tries left, then your password.". When one try stays, it says "1 try left". The count stays when you reload the app.
+
+### After 5 incorrect PINs
+
+The screen "Enter your password" says: "That was 5 wrong PINs. Your account password unlocks the app instead."
+
+1. In **Password for [username]**, type the password of your account.
+2. Tap **Unlock**.
+3. Type a new PIN, and type it again.
+
+Face or fingerprint stays on, if you set it before.
+
+## How it works with other features
+
+- Each change of the app lock asks for your password: [Password and recovery code](/safety/password-and-recovery-code#confirm-that-it-is-you).
+- The limits of the app lock for a phone that a person stole: [What the server can see](/safety/what-the-server-sees).
+- If a device is lost, report it lost: [Devices](/safety/devices#report-a-device-lost).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| PIN | 6 digits |
+| Incorrect PINs before the password | 5 |
+| Lock after | 1 minute, 5 minutes, 15 minutes or 1 hour. The default is 5 minutes. |
+| Time for face or fingerprint | 60 seconds |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Does the app lock encrypt my data?">
+    No. It covers the app on this device. The lock of the device (its PIN, face or fingerprint) gives protection to the data on it.
+  </Accordion>
+  <Accordion title="I forgot my PIN. What do I do?">
+    Type 5 incorrect PINs. Then type the password of your account, and type a new PIN two times. The device must have a connection.
+  </Accordion>
+  <Accordion title='The app says "That password is not correct."'>
+    The password that you typed after 5 incorrect PINs is not correct. Type the password of your account again.
+  </Accordion>
+  <Accordion title='The app says "Offline."'>
+    The check of the password must have a connection. Connect the device, then tap **Unlock** again.
+  </Accordion>
+  <Accordion title="The app did not ask for my face or fingerprint. Why?">
+    The app asks one time when the lock shows. If you canceled it, tap the key button on the number pad. You can also type your PIN.
+  </Accordion>
+  <Accordion title="Is the app lock the same on all my devices?">
+    No. You set it on each device. Each device has its own PIN and its own time in **Lock after**.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [Sign-in and unlock](/stuck/sign-in-and-unlock).

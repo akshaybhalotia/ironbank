@@ -1,0 +1,147 @@
+---
+title: "Spends and refunds"
+description: "Record money that goes out from a budget head, and money that comes back to it."
+---
+
+A spend is money out of an account, from a budget head: shopping, bills, fees and interest that the bank charged. A refund is money back into an account and to a budget head: a return, or cashback. Spends and refunds are the entries that you record most. They work offline.
+
+## How it works
+
+### What counts as spend
+
+- A spend takes its amount from an account and from a budget head.
+- A refund puts its amount back into an account and into a budget head.
+- A [transfer](/books/transfers-and-income), income and a [correction](/books/reconcile#corrections) are not spend.
+- An EMI on a loan taken counts its full amount on one budget head. See [EMIs](/books/emis).
+
+### The budget head
+
+- The sheet shows up to 3 budget heads as chips. The first is the head of the entry, then the heads of your last spends and refunds, from all your devices.
+- Tap **More heads** to see all the heads. The list **Pick a budget head** shows the heads in their groups, with the amount of each head and "left", "saved" or "over".
+- The list does not show your Home heads. See [Shares and Home](/people/shares-and-home).
+
+### Accounts
+
+- **From** (for a spend) or **Into** (for a refund) lists the open accounts of the workspace.
+- Loans are not in the list. A loan takes [EMIs](/books/emis).
+- In a household, the list also has the accounts of members that the household can use. Then the sheet tells you how the entry counts. For a spend from your own account, it says "Your own account, so this counts as yours: handed to [household]." See [Shares and Home](/people/shares-and-home).
+
+### Two currencies
+
+- If the account and the budget head are in different currencies, the sheet asks for the two amounts. The second field is **From** (or **To**) and the name of the head. The sheet says "The account and the budget head are in different currencies, so ironbank asks for both amounts." For a card, the sheet says "card".
+- Sometimes the account and the head are both in other currencies than the main currency. Then the sheet asks for the amount in the main currency. The sheet says "The account is not in [main currency]. Thus, ironbank also asks for its amount in [main currency], for the totals."
+
+### Offline
+
+You can add, edit and delete spends and refunds offline. When you are offline, the sheet says "Saved on this phone. It syncs when you are online again." (On a laptop, it says "laptop".) Until the entry syncs, its row says "Not sent yet". If the entry cannot count when it syncs, the app tells you. See [Offline and sync](/data/offline-and-sync).
+
+## Who can do this
+
+| Action | Earner | Spender | Viewer |
+| --- | --- | --- | --- |
+| Add, edit, delete a spend | Yes | Yes | No |
+| Add, edit, delete a refund | Yes | Yes | No |
+
+A custom role can have the boxes **Add**, **Edit** and **Delete** for **Spends** and for **Refunds**. See [Members and roles](/people/members-and-roles).
+
+## Use it
+
+### Add a spend
+
+1. Tap **Add spend**. Or tap **Add**, then **Spend**.
+2. Type the amount.
+3. Tap a budget head. If the head is not there, tap **More heads** and pick a head.
+4. Pick the account in **From**.
+5. If the sheet shows a second amount field, type the amount in the currency of the head.
+6. If the sheet shows **In** and the name of the main currency, type the amount in the main currency.
+7. Pick the date in **When**.
+8. Optional: type a note in **Note**.
+9. Optional: add tags. See [Tags](/log/tags).
+10. Tap **Save spend**.
+
+To make a spend repeat, use **Repeats** before you save. See [Repeating entries](/log/repeating). A refund cannot repeat.
+
+On a laptop, press N to open the **Add** list.
+
+### Add a refund
+
+1. Tap **Add**, then **Refund**.
+2. Type the amount.
+3. Tap a budget head, or tap **More heads**.
+4. Pick the account in **Into**.
+5. Fill in the other fields as for a spend.
+6. Tap **Save refund**.
+
+### Add from the page of an account
+
+On the page of an account, tap **Add**, then **Spend** or **Refund**. The sheet starts with that account.
+
+### Edit a spend or a refund
+
+1. Tap the entry in the Log, or on the page of an account.
+2. Change the fields.
+3. Tap **Save changes**.
+
+The sheet shows who added the entry, and a **History** link. See [History](/log/history).
+
+### Delete a spend or a refund
+
+1. Open the entry.
+2. Tap **Delete spend** or **Delete refund**.
+3. Read the sheet: "Its account and its budget head change back. The Log keeps a row that shows who deleted it."
+4. Tap **Delete spend** or **Delete refund**.
+
+To keep the entry, tap **Keep it**. You can [restore](/log/history) a deleted spend or refund.
+
+## How it works with other features
+
+- [Budget heads](/budget/budget-heads): each spend takes money from a head, and each refund gives money back.
+- [Long-term heads](/budget/long-term-heads): a spend from an account that holds the money of a long-term head takes money from what it holds.
+- [Import](/books/import): imported spends can have no budget head yet. When you open one, give it a head.
+- [Reconcile](/books/reconcile): you tick spends and refunds on the statement.
+- [Analytics](/analytics/reports) shows the spends by head, by month and by tag.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Note | 200 characters |
+| Tags on one entry | 30 |
+| Budget head chips | 3 |
+| Amount | More than zero |
+| Date | On or after the day that the account starts |
+| Offline | Add, edit and delete work offline |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Can I record a spend without a connection?">
+    Yes. The spend stays on this device and syncs when you are online again.
+  </Accordion>
+  <Accordion title="Why is my loan not in the list of accounts?">
+    A loan takes EMIs, not spends. See [EMIs](/books/emis).
+  </Accordion>
+  <Accordion title='The app says "Pick a budget head".'>
+    Tap a budget head chip, or tap **More heads** and pick one. An imported spend can have no head. Give it a head before you save.
+  </Accordion>
+  <Accordion title='The app says "Pick an account".'>
+    The workspace has no open account that can take a spend. Add an account on Books first.
+  </Accordion>
+  <Accordion title='The app says "Type the amount as a number".'>
+    The amount is empty, not a number, or zero. Type a number more than zero.
+  </Accordion>
+  <Accordion title='The app says "Type both amounts".'>
+    The account and the budget head are in different currencies. Type the amount in the currency of the head.
+  </Accordion>
+  <Accordion title='The app says "Pick a day from [date], when [account] starts".'>
+    The date is before the day that the account starts. Pick a later date.
+  </Accordion>
+  <Accordion title='The app says "Add its amount in [main currency]".'>
+    Type the amount in the main currency, in the field **In** and the name of the main currency.
+  </Accordion>
+  <Accordion title='The app says "Keep the note to 200 characters".'>
+    Make the note shorter.
+  </Accordion>
+</AccordionGroup>
+
+For more error messages, see [Books and entries](/stuck/money-entries).

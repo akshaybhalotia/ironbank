@@ -1,0 +1,130 @@
+---
+title: "Credit cards"
+description: "How ironbank calculates the statement, the due date and the amount left on a credit card."
+---
+
+A credit card is an account of the type **Credit card**. You can give it a statement day and a due day. Then its page shows each statement: the amount owed, the minimum due, the due date and the amount paid. Use it to pay each statement on time.
+
+## How it works
+
+- **A card is an owed account.** In Books, a card is under **Owed**. Its balance shows as a positive amount that you owe. See [Accounts](/books/accounts).
+- **The two days are optional.** Without the days, a card is a usual owed account, without statements.
+- **The statement date.** Each month, the statement is on the statement day. If a month does not have that day, the statement is on the last day of the month. For example, a statement day of 31st gives 30 April.
+- **The due date.** A statement is due on the first due day after the statement date, in the same month or the next month. For example:
+
+  | Statement day | Due day | Statement | Due |
+  | --- | --- | --- | --- |
+  | 5th | 25th | 5 March | 25 March |
+  | 20th | 5th | 20 March | 5 April |
+  | 10th | 10th | 10 March | 10 April |
+
+- **The amount owed at the statement.** This is the balance of the card at the end of the statement date. It includes the balance on the day that the account starts, and each entry that is dated on or before that date. If the card holds money, the amount owed is zero, and the page shows "Nothing owed".
+- **Paid.** This is the total of the transfers into the card that are dated after the statement date. A refund on the card does not count as a payment.
+- **Left.** This is the amount owed minus the amount paid. It is never below zero.
+- **The minimum due.** ironbank does not calculate the minimum. You type it from the statement of the bank, one time for each statement. If you do not type it, the page does not show a minimum.
+- **The first statement.** ironbank shows only the statements from the day that the account starts. Before the first statement, the page shows "Its first statement is on [date]."
+
+## Who can do this
+
+| Task | Roles |
+| --- | --- |
+| See the statements | All members |
+| Set or change the statement day and the due day | Earners (the roles that can change accounts) |
+| **Pay it**, and add or change the minimum due | Earners and spenders (the roles that can record transfers) |
+
+On a closed card, nobody can use **Pay it** or change the minimum due.
+
+## Use it
+
+### Set the statement day and the due day
+
+1. Add a card, or open the card and tap **Edit account**. See [Accounts](/books/accounts).
+2. Pick the type **Credit card**.
+3. In **Statement day**, pick a day from 1st to 31st.
+4. In **Due day**, pick a day from 1st to 31st.
+5. Tap **Add account** or **Save changes**.
+
+Take the two days from the statement of your card. You must pick both days, or neither of them. After you set the days, you can change them, but you cannot remove them. The sheet tells you: "Both days are on your card's statement. It is due on the first due day after the statement day, in the same month or the next."
+
+You must have a connection to add or change an account.
+
+### Read the statement
+
+Open the card in Books. The page shows these lines:
+
+| Line | What it shows |
+| --- | --- |
+| **Statement, [date]** | The amount owed at the latest statement, or "Nothing owed" |
+| **Minimum due** | The minimum that you typed for this statement. The line shows only if you typed one. |
+| **Due** | The due date, and "today", "tomorrow", "in [n] days" or "passed". The line shows only if an amount is owed. |
+| **Paid since [date]** | The amount paid after the statement, and the amount left, for example "₹5,000.00, **₹18,450.00** left". When nothing is left, the label is **Paid**. |
+
+Below the lines, the page shows "Next statement [date]."
+
+In Books, the row of the card shows "Due [date]" while an amount is left and the due date is not past.
+
+### Pay the statement
+
+1. Open the card in Books.
+2. Tap **Pay it**.
+3. ironbank opens a transfer into the card, with the amount that is left. Pick the account in **From**.
+4. If necessary, change the amount or the date.
+5. Tap **Save transfer**.
+
+**Pay it** shows only while an amount is left. A transfer needs a connection. See [Transfers and income](/books/transfers-and-income).
+
+You can also pay the card with a usual transfer. Each transfer into the card after the statement date counts as paid.
+
+### Add the minimum due
+
+1. Open the card in Books.
+2. Tap **Add the minimum due**. If you added it before, tap **Change the minimum due**.
+3. In **Amount**, type the minimum from the statement.
+4. Tap **Save**.
+
+The sheet tells you "From the statement of [date]. Left blank, the page shows none." To remove the minimum, clear the field and tap **Save**. The minimum works offline. It syncs when you are online again.
+
+### See the earlier statements
+
+Open the card in Books. The list **Earlier statements** is below the latest statement, with the newest first. Each row shows the statement date, the amount owed or "Nothing owed", and "Due [date]". If you typed a minimum for that statement, the row also shows ", minimum [amount]".
+
+## How it works with other features
+
+- **Reminders.** ironbank sends a reminder 3 days before the due date and on the due date, while an amount is left. In a household, the reminder goes to each member who can record transfers. You can turn off **Cards due** in Settings. See [Reminders](/notifications/reminders).
+- **Spends.** A spend from the card increases the amount that you owe. See [Spends and refunds](/log/spends-and-refunds).
+- **Reconcile.** You can reconcile a card with the balance that the bank shows. See [Reconcile](/books/reconcile).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Statement day and due day | 1st to 31st. A day after the end of a month becomes the last day of that month. |
+| Days | Both or neither. You cannot remove them after you set them. |
+| Earlier statements on the page | Up to 11 |
+| Minimum due | One for each statement. Zero or more. |
+| Reminders | 3 days before and on the due date, for due dates in the next 60 days |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why does the page show 'Nothing owed' when I spent on the card?">
+    The amount owed is the balance at the end of the statement date. Spends after that date go on the next statement. If the card held money on the statement date, nothing was owed.
+  </Accordion>
+  <Accordion title="I paid the card, but the page still shows an amount left. Why?">
+    Only transfers into the card with a date after the statement date count as paid. Make sure that the payment is a transfer into the card, with a date after the statement. A refund does not count.
+  </Accordion>
+  <Accordion title="Why can I not pick 'None' for the statement day?">
+    After you set the two days, you can change them, but you cannot remove them.
+  </Accordion>
+  <Accordion title="The app shows 'Pick both days, or neither'. What do I do?">
+    You picked only one of the two days. Pick a day in **Statement day** and in **Due day**. Or, set both to **None** if the card does not have the days yet.
+  </Accordion>
+  <Accordion title="The app shows 'Type the minimum as a number, like 1,200.00'. What do I do?">
+    The minimum must be a number of zero or more. Type only the amount, with no other text. The example in the message uses the format of the currency of the card.
+  </Accordion>
+  <Accordion title="Why did I get the reminder '[card]: paid'?">
+    The reminder was due, but the transfers after the statement paid all of it. For the other texts of reminders, see [Reminders](/notifications/reminders).
+  </Accordion>
+</AccordionGroup>
+
+For other error messages, see [Books and entries](/stuck/money-entries).

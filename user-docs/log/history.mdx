@@ -1,0 +1,126 @@
+---
+title: "History"
+description: "How to see each change to a record, and how to restore a deleted record."
+---
+
+Each entry, budget head, group, account, debt and repeating rule has a history. The history shows each change to the record, with the oldest change first, the member who made it and the time. Use it to see who changed an amount, and to restore a record that somebody deleted.
+
+## How it works
+
+- **Each change stays.** ironbank keeps each change in the workspace. An edit does not remove the old value. The history shows the old value and the new value.
+- **The history of a deleted record.** A deleted record keeps its history. The history ends with "Deleted".
+- **Restore.** A restore adds the deleted record again, as it was when somebody deleted it. The history then shows "Restored".
+- **Records that you can restore:**
+  - Spends, refunds, transfers, income and EMIs.
+  - Budget heads and groups.
+  - Debts and settles between members.
+  - Repeating rules.
+- **Records that you cannot restore:** accounts, corrections, imports, moves between budget heads and reconciles.
+- **The history of an account** shows its renames, and when somebody closed or reopened it. It is only to read.
+
+### What the history shows
+
+The title is "History". The line under it is "Every change to this [kind], oldest first." For a deleted record, it is "This [kind] is deleted."
+
+Each line of the history shows the change, then "By [member], [day], [time]". The time has hours and minutes, for example 14:05. If the name is the username that the server knows, the line adds "(their username)".
+
+| Line | What it tells |
+| --- | --- |
+| "Added" | A member added the record. The line also tells what the record is, for example "₹340.00 from Credit card, for Travel". |
+| "[Field] [old] → [new]" | A member changed a field, for example "Amount ₹340.00 → ₹430.00". |
+| "[Field] added: [value]" | A member gave a value to an empty field, for example "Note added: Airport cab". |
+| "[Field] changed" | A member changed a field that has no short value, for example "Shares changed". |
+| "Deleted" | A member deleted the record. |
+| "Restored" | A member restored the record. For a budget head, the line adds "Its money starts [date]". |
+
+If this device knows no change to the record, the screen shows "Nothing's known about this [kind] here."
+
+## Who can do this
+
+- **See a history:** each member.
+- **Restore a record:** each member whose role can add that kind of record. For example, a spender can restore a spend, but only an earner can restore income or a budget head.
+
+See [Members and roles](/people/members-and-roles).
+
+## Use it
+
+### Open the history of an entry
+
+1. Open the sheet of the entry.
+2. In the line "Added by [member]", tap **History**.
+
+The sheets of spends, refunds, transfers, income and EMIs have this link. The sheets of groups, debts and settles also have it.
+
+### Open the history of other records
+
+- **A budget head:** open the page of the head, and tap **History** in the line under the title.
+- **An account:** open the page of the account, and tap **Account history**.
+- **A repeating rule:** open the page of the rule, and tap **History**.
+- **A deleted record:** in the Log, tap the row that shows the delete.
+
+To go back, tap the link at the top: **Log**, **Budget**, **Books** or **Repeating**.
+
+### Restore a deleted record
+
+1. In the Log, find the row of the delete. A row that you can restore ends with "Restore".
+2. Tap the row. The history of the record opens.
+3. Read the text above the button, for example "A restore adds ₹340.00 from Credit card, for Travel, dated 3 Apr, as it was when it was deleted."
+4. Tap **Restore**.
+
+The history then ends with "Restored". The record is back in the Log, in Books and in Budget.
+
+### Restore a budget head
+
+1. Open the history of the deleted head.
+2. Tap **Restore**.
+
+The text above the button adds "It starts again empty, and its money starts with next month."
+
+If its group is also deleted, ironbank restores the group too.
+
+## How it works with other features
+
+- The [Log](/log/the-log) shows each change as a row. The history shows the changes of one record.
+- A deleted [repeating rule](/log/repeating) comes back from its history.
+- A restore of an entry changes the balance of its account and its budget head again. See [Accounts](/books/accounts) and [Budget heads](/budget/budget-heads).
+- The history of each member's change stays in the workspace. See [What the server can see](/safety/what-the-server-sees).
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Restore | Online only |
+| Account history | Only to read |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why is there no Restore button?">
+    There are three possible causes:
+
+    - Your role cannot add that kind of record.
+    - The record is not deleted.
+    - You cannot restore that kind of record, for example an account or a correction.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "Its account is closed. Reopen it in Books, then restore this [kind]."?'>
+    Go to **Books**, open the closed account, and reopen it. Then restore the record again. See [Accounts](/books/accounts).
+  </Accordion>
+  <Accordion title='What do I do if the app shows "Its budget head was deleted. Restore that first, then this [kind]."?'>
+    Restore the budget head first. Then restore the entry.
+  </Accordion>
+  <Accordion title='What does "Its account was deleted, so you cannot restore this [kind]." mean?'>
+    The account of the record does not exist any more. You cannot restore the record. Add a new entry if necessary.
+  </Accordion>
+  <Accordion title='What does "Your role does not let you add a [kind], so you cannot restore one." mean?'>
+    Only a member who can add that kind of record can restore it. Ask an earner to restore it.
+  </Accordion>
+  <Accordion title='What does "Someone restored it first." mean?'>
+    A different member or device restored the record before you. Nothing more is necessary.
+  </Accordion>
+  <Accordion title="Why can I not restore a target budget head as it was?">
+    The app shows "Its target's month is before next month, when it would start again. Thus, you cannot restore it as it was." A restored head starts next month, but the month of its target is earlier. Add a new budget head. See [Targets](/budget/targets).
+  </Accordion>
+  <Accordion title='What does "You must have a connection to restore it." mean?'>
+    A restore needs a connection. Connect the device to the internet, and try again. More errors are on [Books and entries](/stuck/money-entries).
+  </Accordion>
+</AccordionGroup>

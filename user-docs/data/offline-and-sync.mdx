@@ -1,0 +1,112 @@
+---
+title: "Offline and sync"
+description: "How ironbank keeps a copy on each device, what works offline, how changes sync, and what the app does when a change cannot count."
+---
+
+ironbank keeps a copy of your workspaces on each device. Thus, you can read your data and add spends without a connection. When the device is online again, it syncs: it sends your changes and gets the changes of the other members.
+
+## How it works
+
+### The copy on each device
+
+- Each device keeps a copy of each workspace that it can write to, in the storage of the browser. The lock of the device gives protection to this copy.
+- Viewers, and custom roles with no boxes ticked, keep no copy on the device. Their device builds the data again from the log each time that the app opens. Thus, they cannot read the workspace offline.
+- In a private window, the browser does not let the app keep a copy. The app keeps the data in memory, and you are signed out when the window closes.
+- When you sign out, the device erases its copy. When a session expires after a long time away, the copy stays.
+
+### Sync
+
+- Each change goes to the server, encrypted. The server gives each change a number in sequence. Each device applies the changes in that sequence.
+- While the app is open and online, the device gets the changes of other members immediately (live updates).
+- When the app opens or wakes, it first gets the new changes. The status line shows **Checking for changes**, then **Synced**.
+- When the device is offline, the status line shows **Offline**, and a notice says "Offline. What you see is saved on this [device]."
+- If a sync fails, a notice says "Could not sync [workspace]. ironbank tries again in a minute." Tap **Try now** to try again at once.
+
+### Many tabs
+
+You can open ironbank in many tabs on one device. One tab does the work with the server and the storage. The other tabs send their work to it. When that tab closes, a different tab does the work.
+
+If the tab that did the work closed during an action, the app shows "Another ironbank tab closed before this finished. Check, then try again." Look at the item. If the change is not there, do it again.
+
+### What works offline
+
+| Works offline | Needs a connection |
+| --- | --- |
+| Read all the screens: the Log, Budget, Books, Analytics, history | Transfers, income, EMIs and corrections |
+| Add, edit and delete spends and refunds | Accounts, the main currency, loans and their terms |
+| Drafts and what-if scenarios | Reconcile, import, undo an import |
+| Answers to the questions of targets and leftovers | Budget heads, groups and moves |
+| Export, the SQL console, the command palette | The month's day, expected income, the ratio, make a draft live |
+| | Repeating entries, debts and settlings |
+| | Restore, tags (rename or remove), saved views and snippets |
+| | Members, roles, invites, devices, passwords and passkeys |
+| | The settings of reminders and of the export reminder |
+
+When you save a spend offline, the app says "Saved on this [device]. It syncs when you are online again."
+
+When an action needs a connection, its button is gray, or the app says, for example, "You are offline. You must have a connection to save a transfer. Save this one when you are back."
+
+### Two edits to the same entry
+
+If two members edit the same entry offline, each field keeps the value of the edit that got to the server last. The history keeps the two edits. See [History](/log/history).
+
+### Changes that did not count
+
+A change that you make offline can be not permitted when it gets to the server. For example, an earner changed your role, or a member deleted the budget head of your spend. Each device then refuses the change.
+
+- A notice says "One of your changes was not allowed any more." Tap **Review**.
+- The **Changes that did not count** screen lists each change, with its workspace, its day and the cause. For example: "Your role no longer allows this", or "Its budget head was gone by then".
+- You also get the notification "A change that you made did not count".
+
+To close an item, tap **Dismiss**. To close all, tap **Dismiss all**. Then, if necessary, make the change again.
+
+### The state of a workspace
+
+The workspace switcher and the status screen of a workspace show its state:
+
+| State | What it means | What to do |
+| --- | --- | --- |
+| **Cannot verify. Syncing stopped** | The server sent changes that are not correct. The device stopped the sync. The data on the device is as it was before. | Tap **Check again**. If it continues, tap **Copy details** and send them to the person who runs the server. |
+| **Needs a newer ironbank. Reload to update** | A member used a newer version of the app. This version cannot read the change. No data is lost. | Tap **Reload to update**. |
+| **Not on the server any more. This device keeps your copy** | You are no longer a member, or the server lost the workspace. | Read your copy. To remove it, tap **Remove [workspace] from this device**. |
+
+If the server kept changes that the rules do not allow, a notice says "The server stored a change to [workspace] that is not correct." Tap **Details**. All devices ignore these changes, and the sync continues.
+
+## Who can do this
+
+All members sync. Only members who can write keep a copy on the device. See [Members and roles](/people/members-and-roles).
+
+## How it works with other features
+
+- [Backups](/data/backups): a new device downloads a saved copy first, then the newer changes.
+- [Devices](/safety/devices): sign-out erases the copy on the device.
+- [What the server can see](/safety/what-the-server-sees): each device checks each change, so a server cannot add a change of its own.
+- [Notifications](/notifications/notifications) come from the changes that the device syncs.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| A request without a response | After 30 seconds, the app treats the device as offline |
+| A sync that failed | The app tries again after 1 minute |
+| Notices at the top of a screen | A maximum of 2 at a time |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title='The app says "Offline." but my device is online.'>
+    The server did not answer in 30 seconds, or the device cannot get to the server. Check the address of the server and your network. The person who runs the server can check if the server runs.
+  </Accordion>
+  <Accordion title="I added a spend offline. Where is it on my other device?">
+    It is on the device where you added it. It syncs when that device is online again and opens ironbank.
+  </Accordion>
+  <Accordion title="Can a viewer use ironbank offline?">
+    No. A viewer keeps no copy on the device, so the device must get the data from the server each time.
+  </Accordion>
+  <Accordion title='The status screen says "Syncing [workspace] stopped". Is my data safe?'>
+    Yes. The device refused the changes that are not correct, and it keeps the data that it had before. Tap **Copy details**, and send the details to the person who runs the server. A server that someone changed, or a server restored from an old backup, can cause this.
+  </Accordion>
+  <Accordion title="I signed out, and the app asked about changes that are not synced.">
+    Your device has changes that it did not send. If you sign out now, ironbank erases them. Tap **Stay signed in**, go online, and let the changes sync. Then sign out. See [Devices](/safety/devices#sign-out-of-this-device).
+  </Accordion>
+</AccordionGroup>

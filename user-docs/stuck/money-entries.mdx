@@ -1,0 +1,368 @@
+---
+title: "Books and entries"
+description: "The error messages of Books, the Log and the entries, what each one means, and what to do."
+---
+
+This page lists the messages that the app shows for accounts, entries, reconcile, loans, EMIs, imports, history, repeating entries and tags. Each item tells you the cause and what to do. In a message, a word in square brackets is a value that the app fills in, for example [account] for the name of an account.
+
+## All areas
+
+<AccordionGroup>
+  <Accordion title='You are offline. You must have a connection to [action]. Try again when you are back.'>
+    The step needs the server, and this device is offline. The action is one of these:
+    - "change accounts", "reconcile" or "import"
+    - "add EMIs", "change the terms", "save an EMI" or "delete an EMI"
+    - "delete a transfer" or "delete income"
+    - "undo an import" or "pick a budget head"
+
+    Connect to the internet, then do the step again. See [Offline and sync](/data/offline-and-sync).
+  </Accordion>
+  <Accordion title='Your role does not let you do this.'>
+    Your role in this workspace does not let you do this step. Ask an earner to do it, or to change your role. See [Members and roles](/people/members-and-roles).
+  </Accordion>
+  <Accordion title='That change is not valid ([code]).'>
+    The rules of the app refused the change. The code tells the cause, for example "before_start" (the date is before the account starts) or "account_closed" (the account is closed). Correct the entry and save again. If it occurs again, reload the app.
+  </Accordion>
+  <Accordion title='You cannot change this workspace now.'>
+    The state of the workspace does not let anyone change it now. Read the notice at the top of the screen. See [Workspaces](/people/workspaces).
+  </Accordion>
+  <Accordion title='No such account.'>
+    Someone deleted the account on a different device. Go back to Books. See [Accounts](/books/accounts).
+  </Accordion>
+  <Accordion title="A change that I made offline is on Changes that did not count">
+    When your change got to the other devices, the rules did not allow it any more. The reason is under the change. These reasons apply to entries and accounts:
+    - "Its account was closed by then" or "Its account was gone by then": reopen or add the account, then add the entry again.
+    - "It was dated before its account starts": add the entry again with a later date.
+    - "Its budget head was gone by then": add the entry again on a different head.
+    - "Its balance was not zero by then": move the money out, then close the account again.
+    - "That account had entries by then": close the account. You cannot delete an account with entries.
+    - "That account held long-term money by then": move the money with a transfer for the head first.
+    - "Both sides were the same account": pick two different accounts.
+    - "It named a person who was not a member": pick a current member in **Whose**.
+    - "A member's account can only take transfers with the household's own accounts": put an account of the household on the other side.
+    - "It ticked an entry that was not on that account": reconcile the account again.
+    - "That transfer settles a debt": delete the settle entry first.
+    - "Its import was gone or undone by then": import the file again.
+    - "It was not due on that day": record the EMI for a due date of the plan.
+    - "Another device set it first": no step is necessary.
+    - "It was not deleted: another device restored it first": no step is necessary.
+    - "A part of it was not correct", "A necessary part of it was missing" or "It changed a part that must not change": make the change again.
+    - "Your role no longer allows this": ask an earner.
+
+    See [Offline and sync](/data/offline-and-sync).
+  </Accordion>
+  <Accordion title="The Save button is gray">
+    Some buttons are off when this device is offline or while a step runs. Transfers, income, EMIs, accounts, reconcile and imports need a connection. Spends and refunds do not. Connect, then try again.
+  </Accordion>
+</AccordionGroup>
+
+## Accounts
+
+<AccordionGroup>
+  <Accordion title='Give the account a name'>
+    The **Name** field is empty. Type a name. See [Accounts](/books/accounts).
+  </Accordion>
+  <Accordion title='Keep the name to 60 characters'>
+    The name of the account, or the **Lent to** name of a loan, is too long. Make it 60 characters or less.
+  </Accordion>
+  <Accordion title='Name your type'>
+    You picked **Your own type**, but the **Type** field is empty. Type a name for the type.
+  </Accordion>
+  <Accordion title='Keep the type to 30 characters'>
+    The name of your own type is too long. Make it 30 characters or less.
+  </Accordion>
+  <Accordion title='Pick the day its balance is from'>
+    **That day** is empty. Pick the date of the balance.
+  </Accordion>
+  <Accordion title='Type the balance as a number, like [amount]'>
+    The balance is not a number. Type only the number, as the example shows.
+  </Accordion>
+  <Accordion title='Pick both days, or neither'>
+    A card has a statement day and a due day, or neither. Pick the two days, or set the two to **None**. See [Credit cards](/books/cards).
+  </Accordion>
+  <Accordion title='You can close only an account at a zero balance.'>
+    The balance is not zero. Move the money out with a transfer, then close the account. See [Accounts](/books/accounts#close-an-account).
+  </Accordion>
+  <Accordion title='You cannot close [account] now'>
+    The account holds money for a long-term budget head, or a head owes it money. Tap **Record transfer** to move the money with a transfer for that head. If the sheet shows **Open that transfer**, open it and set the head on it. See [Long-term heads](/budget/long-term-heads).
+  </Accordion>
+  <Accordion title="Delete account is not on the page">
+    You can delete only an account with no entries. Close the account instead. See [Accounts](/books/accounts#delete-an-account).
+  </Accordion>
+  <Accordion title="I cannot change the currency of an account">
+    The currency of an account cannot change. Add a new account in the other currency.
+  </Accordion>
+  <Accordion title='Type the minimum as a number, like [amount]'>
+    The minimum due is not a number, or it is less than zero. Type the minimum from the statement. See [Credit cards](/books/cards).
+  </Accordion>
+</AccordionGroup>
+
+## Transfers and income
+
+<AccordionGroup>
+  <Accordion title='Pick two different accounts'>
+    **From** or **To** is empty, or the two are the same account. Pick two different accounts. See [Transfers and income](/books/transfers-and-income).
+  </Accordion>
+  <Accordion title='Pick an account'>
+    No account is selected. Pick an account. If the list is empty, add an account on Books first.
+  </Accordion>
+  <Accordion title='Type the amount as a number, like [amount]'>
+    The amount is empty, not a number, or zero. Type a number more than zero.
+  </Accordion>
+  <Accordion title='Type both amounts'>
+    The two sides are in different currencies. Type the amount in the second field also.
+  </Accordion>
+  <Accordion title='Pick a day from [date], when [account] starts'>
+    The date is before the day that the account starts. Pick a later date.
+  </Accordion>
+  <Accordion title='Keep the note to 200 characters'>
+    The note is too long. Make it shorter.
+  </Accordion>
+  <Accordion title='Add its amount in [main currency]'>
+    The account is not in the main currency. Type the amount in the main currency, in the field **In** and the name of the main currency. See [Accounts](/books/accounts#the-main-currency).
+  </Accordion>
+  <Accordion title="The app tells me to pick an account that can hold the money of a head">
+    One side of a transfer for a long-term head must be an account that can hold its money. This account is in the currency of the head, and it is not a card or a loan. See [Long-term heads](/budget/long-term-heads).
+  </Accordion>
+  <Accordion title='You are offline. You must have a connection to save a transfer. Save this one when you are back.'>
+    Transfers need a connection. Save the transfer when you are online again. Income shows a similar message.
+  </Accordion>
+  <Accordion title="I cannot change the amount of a transfer, or delete it">
+    The transfer settles a debt between members. Delete the settle entry first. See [Debts](/people/debts).
+  </Accordion>
+  <Accordion title='The transfer says "so this transfer cannot change."'>
+    The transfer uses the account of a member that the household cannot use now. The member left, or stopped the use of the account. You can only read the transfer. See [Shares and Home](/people/shares-and-home).
+  </Accordion>
+</AccordionGroup>
+
+## Spends and refunds
+
+<AccordionGroup>
+  <Accordion title='Pick a budget head'>
+    No budget head is selected. Tap a head chip, or tap **More heads**. An imported spend can have no head. Give it one. See [Spends and refunds](/log/spends-and-refunds).
+  </Accordion>
+  <Accordion title="My loan is not in the list of accounts">
+    A loan takes EMIs, not spends. See [EMIs](/books/emis).
+  </Accordion>
+  <Accordion title='The row of my spend says "Not sent yet"'>
+    You saved the spend offline. It stays on this device until it syncs. Connect to the internet. See [Offline and sync](/data/offline-and-sync).
+  </Accordion>
+</AccordionGroup>
+
+The messages for the amount, the account, the date, the note and the currencies are the same as for [transfers](#transfers-and-income).
+
+## Reconcile
+
+<AccordionGroup>
+  <Accordion title='Type the balance as a number, like [amount]'>
+    The balance of the bank is empty or not a number. Type the balance of the statement. See [Reconcile](/books/reconcile).
+  </Accordion>
+  <Accordion title='Pick a day from [date], when it last balanced'>
+    The date of the statement is before the last reconcile. Pick a later date.
+  </Accordion>
+  <Accordion title='It does not balance any more. Look at it again.'>
+    An entry changed while you reconciled, for example on a different device. Look at the ticks and the difference again.
+  </Accordion>
+  <Accordion title='Your role cannot reconcile accounts.'>
+    Only earners can reconcile. Ask an earner.
+  </Accordion>
+  <Accordion title="Save as balanced does not show">
+    The account does not balance yet. Make **Apart** zero: tick or untick entries, or read the **Likely cause** box. If nobody finds the cause, record a correction. See [Reconcile](/books/reconcile#corrections).
+  </Accordion>
+  <Accordion title='The account says "Changed since it balanced"'>
+    Someone changed a ticked entry, added an entry with an earlier date, or changed the first balance. Reconcile the account again. See [Reconcile](/books/reconcile#changed-since-it-balanced).
+  </Accordion>
+</AccordionGroup>
+
+## Loans and EMIs
+
+<AccordionGroup>
+  <Accordion title='Type the amount as a number, like [amount]'>
+    **Amount borrowed** or **Amount lent** is not a number more than zero. Type the amount. See [Loans](/books/loans).
+  </Accordion>
+  <Accordion title='Type what is owed as a number, for example [amount]'>
+    The amount owed on the day that you start is not a number. Type the amount from the statement of the lender.
+  </Accordion>
+  <Accordion title='Type the rate as a number, like 9.00'>
+    The rate is empty, not a number, or too large. Type the rate in percent.
+  </Accordion>
+  <Accordion title='Type how often as a whole number, like 1'>
+    **An EMI every** must be a whole number from 1 to 1000.
+  </Accordion>
+  <Accordion title='Type the tenure as a whole number, like 5'>
+    **Tenure** must be a whole number of 1 or more.
+  </Accordion>
+  <Accordion title='[tenure] is not a whole number of EMIs [period]'>
+    The tenure does not divide into EMI periods. Change the tenure or the period of the EMIs.
+  </Accordion>
+  <Accordion title='Keep the tenure to 100 years'>
+    The tenure is too long. Make it 100 years or less.
+  </Accordion>
+  <Accordion title='Type the EMI as a number'>
+    The EMI that you typed is not a number more than zero. Type the EMI of the lender.
+  </Accordion>
+  <Accordion title="At [amount] a month the loan never gets smaller: the first month's interest is [amount].">
+    The EMI is not more than the interest of the first period. Make the EMI larger, or check the rate. See [Loans](/books/loans).
+  </Accordion>
+  <Accordion title="Check the loan's terms">
+    A term of the loan is missing or not correct. Look at the rate, the period, the tenure and the EMI.
+  </Accordion>
+  <Accordion title="Pick the first EMI's day">
+    **First EMI** is empty. Pick the date of the first EMI.
+  </Accordion>
+  <Accordion title='That day has to be on or before [date], when the EMIs were added'>
+    **That day** must not be after the day that you added the EMIs. Pick an earlier day.
+  </Accordion>
+  <Accordion title='The first EMI has to be after [date], when the EMIs were added'>
+    Pick a **First EMI** date after the day that you added the EMIs.
+  </Accordion>
+  <Accordion title='Nothing remained on [date] to calculate the EMIs from'>
+    With the new amount owed, nothing was left to pay on that day. Check the amount owed on the day that you start.
+  </Accordion>
+  <Accordion title="Type the principal and interest, as the lender's statement says">
+    The split that you typed is not correct. Type the principal and the interest from the statement of the lender. See [EMIs](/books/emis).
+  </Accordion>
+  <Accordion title='Pick a day from [date]'>
+    The EMI is dated before the day that the account or the loan starts. Pick a later date.
+  </Accordion>
+  <Accordion title='Every EMI so far is recorded'>
+    Each EMI of the plan up to now has an entry. Record the next EMI on or after its due date.
+  </Accordion>
+  <Accordion title='Add the interest in [main currency]'>
+    The loan is not in the main currency. Type the interest in the main currency.
+  </Accordion>
+  <Accordion title='Add an account in [currency] to pay it from.'>
+    No account can pay the EMI. Add an account in the currency of the loan that is not a card or a loan. See [Accounts](/books/accounts).
+  </Accordion>
+  <Accordion title='The transfer is not deleted'>
+    ironbank saved the EMI but could not delete the transfer. Until you delete it, the money counts two times. Tap **Delete the transfer**. See [EMIs](/books/emis).
+  </Accordion>
+  <Accordion title='Nobody recorded the EMI due [date].'>
+    An EMI of the plan has no entry. Tap **Record it**. See [EMIs](/books/emis).
+  </Accordion>
+</AccordionGroup>
+
+## Import
+
+<AccordionGroup>
+  <Accordion title='This file has no rows to read. Is it a CSV?'>
+    ironbank found no table in the file. Download the statement again as a CSV file. See [Import](/books/import).
+  </Accordion>
+  <Accordion title='Up to 5,000 rows an import: this file has [n]. Split it, and import each part.'>
+    The file is too large. Split it into files of 5,000 rows or less, and import each file.
+  </Accordion>
+  <Accordion title="A bank's file is for one account: pick one, or use the template for several.">
+    You picked no account, or more than one, for a bank file. Pick one account. To import into several accounts, use the template.
+  </Accordion>
+  <Accordion title="This file's amounts look like [currency]. [account] is in [currency].">
+    The currency in the file is not the currency of the account. Pick the correct account.
+  </Accordion>
+  <Accordion title="ironbank cannot read this column's dates as dates.">
+    The column that you picked as **Date** has no dates. Pick the correct column.
+  </Accordion>
+  <Accordion title='No row reads as an entry yet: check the columns.'>
+    The columns that you picked give no date and amount. Check the columns.
+  </Accordion>
+  <Accordion title='A row says "Skipped."'>
+    The row is before the account starts, in the future, or possibly in the Log already. Tap the row and keep it only if it is correct.
+  </Accordion>
+  <Accordion title='You cannot save the money in on [date] as income ([reason]). Join it, or skip it'>
+    Your role cannot record income, or the account is not in the main currency. Join the row with a different row as a transfer, or skip it. Add it as income by hand if necessary.
+  </Accordion>
+  <Accordion title='Give the refund on [date] a budget head'>
+    A refund must have a budget head. Tap the row and pick a head.
+  </Accordion>
+  <Accordion title='You kept no rows. Keep one, or cancel'>
+    Each row is skipped. Keep at least one row, or tap **Cancel**.
+  </Accordion>
+  <Accordion title='You cannot save the transfer on [date] ([code]). Save its rows apart instead.'>
+    Two rows that the import joined as one transfer are not a correct transfer. Tap the row and do not join it.
+  </Accordion>
+  <Accordion title='The import stopped'>
+    The connection stopped before the end. The saved part stays. Tap **Resume** when you are online. Resume does not save an entry two times.
+  </Accordion>
+  <Accordion title='[n] imported spends must have a budget head.'>
+    Some imported spends have no budget head yet. Tap **Give them heads** on Budget. See [Import](/books/import).
+  </Accordion>
+  <Accordion title='No such import.'>
+    Someone undid or removed the import on a different device. No step is necessary.
+  </Accordion>
+</AccordionGroup>
+
+## History and restore
+
+<AccordionGroup>
+  <Accordion title='Its account is closed. Reopen it in Books, then restore this [kind].'>
+    Reopen the account on Books, then tap **Restore** again. See [History](/log/history).
+  </Accordion>
+  <Accordion title='Its budget head was deleted. Restore that first, then this [kind].'>
+    Restore the budget head first, from its history. Then restore the entry.
+  </Accordion>
+  <Accordion title='Its account was deleted, so you cannot restore this [kind].'>
+    A deleted account cannot come back. Add the entry again on a different account.
+  </Accordion>
+  <Accordion title='Your role does not let you add a [kind], so you cannot restore one.'>
+    To restore an item, your role must let you add that kind of item. Ask an earner.
+  </Accordion>
+  <Accordion title='Someone restored it first.'>
+    A different person restored the item. No step is necessary.
+  </Accordion>
+  <Accordion title="Its target's month is before next month, when it would start again. Thus, you cannot restore it as it was.">
+    The target head would start again after its own target month. Add a new target head instead. See [Targets](/budget/targets).
+  </Accordion>
+  <Accordion title='You must have a connection to restore it.'>
+    A restore needs the server. Try again when you are online.
+  </Accordion>
+  <Accordion title="Nothing's known about this [kind] here.">
+    This device has no history for the item. Open the item from the Log on a device that synced it.
+  </Accordion>
+  <Accordion title="Restore is not on a deleted item">
+    Some items cannot come back: accounts, corrections, imports, moves and reconciles. See [History](/log/history).
+  </Accordion>
+</AccordionGroup>
+
+## Repeating entries
+
+<AccordionGroup>
+  <Accordion title='Repeat every 1 to 999 days, weeks, months or years'>
+    **Every** must be a whole number from 1 to 999. See [Repeating entries](/log/repeating).
+  </Accordion>
+  <Accordion title='Type the amount as a number'>
+    The amount is empty, not a number, or zero. Type a number more than zero.
+  </Accordion>
+  <Accordion title='This one is in two currencies: change it in the Log once it posts'>
+    You cannot change the amount of one date of an entry with two amounts. Wait until it posts, then edit it in the Log.
+  </Accordion>
+  <Accordion title='This one is in two currencies: stop it and add it again with both amounts'>
+    You cannot change the amount of a rule with two amounts. Stop the rule, then add a new repeating entry with the two amounts.
+  </Accordion>
+  <Accordion title='Pick today or a later day'>
+    A change from now on must start today or later. Pick a later date.
+  </Accordion>
+  <Accordion title='The rule says "Stopped: it did not post on [date] ([reason]). Start it again to continue."'>
+    The rule could not add an entry on that date, for example because its account is closed or its budget head is gone. Correct the cause, then tap **Start again**. See [Repeating entries](/log/repeating).
+  </Accordion>
+  <Accordion title='This rule is not here.'>
+    Someone deleted the rule, or the link is old. Go back to **Repeating**.
+  </Accordion>
+  <Accordion title="The Repeats switch is gray">
+    You must have a connection to make a repeating entry. Connect, then try again.
+  </Accordion>
+</AccordionGroup>
+
+## Tags
+
+<AccordionGroup>
+  <Accordion title='The tag field says "30 is the most"'>
+    An entry can have 30 tags. Remove a tag to add a different one. See [Tags](/log/tags).
+  </Accordion>
+  <Accordion title='Type a tag: letters, numbers and hyphens'>
+    The new name of the tag has no letters or numbers. Type a name with letters, numbers or hyphens.
+  </Accordion>
+  <Accordion title='You are offline. You must have a connection to rename it.'>
+    A rename changes each entry with the tag, and needs the server. Try again when you are online. A removal shows a similar message.
+  </Accordion>
+  <Accordion title="My tag looks different from what I typed">
+    ironbank keeps tags in lower case, with hyphens between words. It removes other marks.
+  </Accordion>
+</AccordionGroup>

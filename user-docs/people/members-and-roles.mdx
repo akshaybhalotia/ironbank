@@ -1,0 +1,179 @@
+---
+title: "Members and roles"
+description: "The members of a household, their roles, custom roles, and how to change a role, remove a member or leave."
+---
+
+Each member of a household has a role. The role tells what the member can do in the household: plan the budget, add spends, or only look. The Members screen shows the members, their roles, the open invites and the roles of the household.
+
+## How it works
+
+### Roles
+
+| Role | What the app says about it | What it can do |
+| --- | --- | --- |
+| **Earner** | "Everything, including members, roles and income" | All actions. Only earners can invite people, cancel invites, change roles, remove members, make roles, rename the household, and add income, accounts and budget heads. |
+| **Spender** | "Adds, edits and deletes spends, refunds, transfers and EMIs, and imports them. Records and settles debts between members" | Spends, refunds, transfers, EMIs, imports, debts and settlings. It can also make saved views and export the workspace. |
+| **Viewer** | "Sees everything, changes nothing" | It can read all the data of the household and export it. It cannot change data. |
+| A custom role | "Your own role: …" | The actions that an earner ticked when the earner made the role. |
+
+- **Each member sees all the data.** All roles can read all the data of the household. A role controls only what a member can change.
+- **A household must have one earner.** A household must always have a minimum of one earner. Thus, the last earner cannot leave or become a different role.
+- **The roles list.** At the bottom of the Members screen, **Roles** shows each role and its description. It also shows how many members have it: "Nobody yet", "1 person" or "[number] people".
+- **Viewers keep no saved copy.** The devices of a viewer do not keep a copy of the household. A custom role with no boxes ticked is the same. See [Offline and sync](/data/offline-and-sync).
+
+### Custom roles
+
+An earner can make a new role for the household. For each of these kinds of entry, the earner ticks **Add**, **Edit** or **Delete**:
+
+- **Spends**
+- **Refunds**
+- **Transfers**
+- **EMIs**
+- **Debts**
+- **Settlings**
+
+If the server has the SQL console, there is also **SQL console**, under **Analytics**. See [SQL console](/analytics/sql-console).
+
+The app describes a custom role by its boxes, for example "Your own role: add, edit spends". A custom role with no boxes ticked shows "Your own role: sees everything, changes nothing", and works as a viewer does.
+
+The name of a custom role is encrypted. A device that cannot read the name shows "Custom role".
+
+### The Members screen
+
+The Members screen shows "[household], a household" under the title. It has these parts:
+
+- **The members.** Each row shows the name and the role of the member. Your own row has the tag **You**, and the links **Change your name** and **Leave**. If a member has not chosen a name, the row shows the tag **Username** and the line "Has no name in [household]".
+- **Open invites.** Only earners see this part. See [Invites](/people/invites).
+- **Roles.** Each role, with the number of members that have it. Earners also see **Make a role**.
+
+In the personal workspace, the Members screen shows only "Personal is just you. Start a household from the workspace list to share one."
+
+### The page of a member
+
+Tap the name of a different member to open their page. It shows:
+
+- The name, and "[role] in [household]".
+- **Role**: a list of all the roles of the household. Only an earner can pick a different role.
+- **Fingerprint**: a set of groups of characters that identifies the account of the member.
+- For earners: the link **Remove** [name] **from** [household].
+
+{/* CHECK: The help text asks to compare with "what [name] sees under their own name", but the app has no link to your own member page. Two members can compare the fingerprint that each sees for the same person. */}
+
+The fingerprint lets you make sure that the account is the account of that person. The app says "Matches what [name] sees under their own name? Then this is really [name]'s account." Two members who look at the page of the same person see the same fingerprint. Compare it when you are with the person, or on the phone.
+
+## Who can do this
+
+| Action | Who |
+| --- | --- |
+| See the members and the roles | All members |
+| Change your name | All members, also viewers |
+| Leave a household | All members, but not the last earner |
+| Change the role of a member | Earners |
+| Remove a member | Earners |
+| Make a role | Earners |
+| See the open invites | Earners |
+
+## Use it
+
+### Change the role of a member
+
+1. Go to **Members**.
+2. Tap the name of the member.
+3. Under **Role**, pick the new role.
+4. If the app asks, type your password and tap **Confirm**.
+
+The member gets the notification "Your role in [household] is now [role]", with "Changed by [name]".
+
+<Warning>
+If you change the role of an earner to a different role, ironbank cancels all the open invites of the household. Make the invites again after the change.
+</Warning>
+
+### Remove a member
+
+1. Go to **Members**.
+2. Tap the name of the member.
+3. Tap **Remove** [name] **from** [household].
+4. Read the sheet. Then tap **Remove** [name].
+5. If the app asks, type your password and tap **Confirm**.
+
+The sheet says: "[household] gets new keys, so [name] cannot read the data that members add after this. What [name]'s devices saved before stays on them." If the household has open invites, ironbank cancels them too. The sheet then says "If people wait to join, invite them again."
+
+The removed member gets the notification "You are no longer a member of [household]". Their devices keep the copy that they saved before.
+
+### Leave a household
+
+1. Go to **Members**.
+2. In your own row, tap **Leave**.
+3. Read the sheet "Leave [household]?". Then tap **Leave** [household]. To stay, tap **Stay**.
+4. If the app asks, type your password and tap **Confirm**.
+
+The household goes from all your devices. You cannot see the data that members add after that. To join again, you must get a new invite. If the household has open invites, ironbank cancels them, "in case you saw the links".
+
+### Change your name
+
+Each member selects the name that the other members see, in each household. Until you select a name, the other members see your username.
+
+1. Go to **Members**.
+2. In your own row, tap **Change your name**.
+3. In **Name others see**, type a name.
+4. Tap **Save**.
+
+Only the devices of the members can read the name.
+
+### Make a role
+
+1. Go to **Members**.
+2. Under **Roles**, tap **Make a role**.
+3. In **Name**, type the name of the role.
+4. Tick the actions that the role can do.
+5. Tap **Make role**.
+6. If the app asks, type your password and tap **Confirm**.
+
+The new role then shows in the list of roles. You can pick it when you invite a person or change a role.
+
+### Confirm that it is you
+
+For some actions, the app asks for your password. The sheet "Confirm that it is you" opens. For how it works, see [Password and recovery code](/safety/password-and-recovery-code#confirm-that-it-is-you).
+
+## How it works with other features
+
+- Invite a person, and the events that cancel invites: [Invites](/people/invites).
+- The share of each member in the budget: [Shares and the Home head](/people/shares-and-home).
+- Changes that did not count after a role change: [Offline and sync](/data/offline-and-sync).
+- Notifications about members: [Notifications](/notifications/notifications).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Earners in a household | A minimum of 1 |
+| Name that others see | 1 to 60 characters |
+| Name of a custom role | 1 to 40 characters |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title='The app says "A workspace must have a minimum of one earner."'>
+    You are the last earner. Before you leave, make a different member an earner.
+  </Accordion>
+  <Accordion title='The app says "Pick a name."'>
+    The **Name others see** field is empty. Type a name, then tap **Save**.
+  </Accordion>
+  <Accordion title='The app says "Keep the name to 60 characters."'>
+    The name is too long. Type a name of 60 characters or less.
+  </Accordion>
+  <Accordion title='The app says "Give the role a name."'>
+    The **Name** field of the role is empty. Type a name, then tap **Make role**.
+  </Accordion>
+  <Accordion title="The page of a member says Not a member. Why?">
+    The page says "They are no longer in [household]." The member left, or an earner removed them. Tap **Members** to go back.
+  </Accordion>
+  <Accordion title="Can I edit or delete a custom role?">
+    No. The app has no button to edit or delete a role. Make a new role, and change the role of each member to it.
+  </Accordion>
+  <Accordion title="Can a removed member still read the data?">
+    The removed member keeps the copy that their devices saved before. They cannot read the data that members add after the removal, because the household gets new keys.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [Workspaces and members](/stuck/workspaces-and-members).

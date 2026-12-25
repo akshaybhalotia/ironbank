@@ -1,0 +1,102 @@
+---
+title: "Reminders"
+description: "The reminders that ironbank sends for repeating entries, EMIs, cards and exports, and how to set them."
+---
+
+A reminder tells you about a payment or a task before it is due, or on its day. ironbank has reminders for repeating entries, EMIs, card statements and the export of your data. You set the time and the kinds of reminders in **Settings**.
+
+## How it works
+
+- **Your devices write the reminders.** Each time a device syncs, it finds the reminders that you must get in the next 60 days. It encrypts the text, and the server keeps it until its time. The server sends it at that time. The server knows only the time, not the text.
+- **A reminder comes as a notification.** It shows in the **Notifications** list. If alerts are on for a device, the device also shows an alert. See [Notifications](/notifications/notifications).
+- **The text comes from your data at the time that you read it.** For example, a member records the EMI before you read its reminder. Then the reminder says that the EMI is recorded.
+- **A reminder that is late goes immediately.** If a device writes a reminder after its time, the server sends it at once.
+- **The settings are the same on all your devices.** ironbank keeps them in your personal workspace.
+
+### The kinds of reminders
+
+| Kind (label in Settings) | When it comes | Who gets it in a household |
+| --- | --- | --- |
+| **Waiting for you** | On its day, for a [repeating entry](/log/repeating) that asks first | The member who made the repeating entry |
+| **The day before** | The day before a repeating entry posts by itself | The member who made the repeating entry |
+| **EMIs due** | 3 days before and on the day, for an EMI of a loan that no repeating EMI pays | The earners |
+| **Cards due** | 3 days before and on the due day of a card statement, until you pay it | Each member who can add transfers |
+| **Export reminder** | On the first day of each month of the workspace, until a member exports it | The earners |
+
+In your personal workspace, you get all the kinds.
+
+### Examples of the text
+
+The reminder uses the names and amounts of your data. For example:
+
+- "Rent waits for your yes"
+- "Rent ₹25,000.00 posts tomorrow"
+- "Car loan's EMI of ₹15,000.00 is due in 3 days"
+- "Credit card is due today: ₹12,000.00, minimum ₹600.00"
+- "Export Household A: January started. Last export 1 Dec"
+
+When the item changes, the text changes. For example, a reminder can say:
+
+- "Rent: recorded"
+- "Rent: skipped this time"
+- "Rent: no longer repeats"
+- "Car loan's EMI due 2026-01-05: recorded"
+- "Credit card: paid"
+- "Household A: exported this month"
+
+## Who can do this
+
+Each member sets their own reminders. The table above tells who gets each kind.
+
+## Use it
+
+### Set the time of your reminders
+
+1. Go to **Settings**.
+2. In **Reminders**, change **Time**.
+
+The default time is 09:00. All your reminders come at this time, by the clock of the device that wrote them.
+
+### Turn a kind of reminder off or on
+
+1. Go to **Settings**.
+2. In **Reminders**, turn the switch of the kind off or on.
+
+You must be online to change these settings. The switches are not available offline.
+
+### Snooze the export reminder
+
+The export reminder has more choices on the **Export** and **Backups** screens. See [Export](/data/export#the-monthly-export-reminder).
+
+## How it works with other features
+
+- Alerts on a device must be on for the device to show reminders. See [Notifications](/notifications/notifications).
+- [Repeating entries](/log/repeating) make the **Waiting for you** and **The day before** reminders.
+- [Loans](/books/loans) with EMIs make the **EMIs due** reminders. A repeating EMI stops these reminders, because the repeating entry has its own reminders.
+- [Cards](/books/cards) with a statement day and a due day make the **Cards due** reminders.
+- [Export](/data/export) has the export reminder.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| How far ahead devices write reminders | 60 days |
+| EMI and card reminders | 3 days before, and on the day |
+| Default time | 09:00 |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="I turned a reminder on, but I get no alert.">
+    Alerts must be on for this device. Go to **Settings**, and look at **Notifications** in the section for this device. If it shows **Start**, tap it. The reminder also shows in the **Notifications** list.
+  </Accordion>
+  <Accordion title="Why are the reminder switches gray?">
+    You are offline. The settings of reminders need a connection. Try again when you are online.
+  </Accordion>
+  <Accordion title="Why does a spender get no EMI reminders?">
+    In a household, only earners get EMI reminders. Card reminders go to each member who can add transfers.
+  </Accordion>
+  <Accordion title="Can I stop the export reminder for good?">
+    You can stop it for one workspace, or for all your workspaces. See [Export](/data/export#the-monthly-export-reminder).
+  </Accordion>
+</AccordionGroup>

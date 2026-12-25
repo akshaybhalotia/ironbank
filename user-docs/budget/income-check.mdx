@@ -1,0 +1,125 @@
+---
+title: "Income check"
+description: "How to set your expected income, how the income check compares it with your budget heads, and how to record where each leftover is."
+---
+
+The income check compares the income that you expect each month with the money that your budget heads get. It tells you if your income is sufficient. After a month ends, ironbank also asks which account holds the money that was left over.
+
+This page is about your personal workspace. A household has its own check, with the shares of its members. See [Shares and Home](/people/shares-and-home#the-income-check-of-a-household).
+
+## How it works
+
+### Expected income
+
+- Expected income is one amount for each month, in the main currency.
+- An earner sets it one time, with a confirmation. It starts from the current month.
+- After that, a change to the expected income goes through a [draft](/budget/drafts#change-the-expected-income).
+
+### The check
+
+The check is a panel below the line of the month on the Budget screen. It has these lines:
+
+| Line | What it is |
+| --- | --- |
+| **Expected income** | The expected income for this month. |
+| **Given to budget heads** | The money that each budget head gets for this month, plus moves from "Not yet given to a budget head", less moves back to it. |
+| **Leftover** | Expected income less the money given to budget heads. |
+
+- If the heads get less than or the same as the expected income, the panel says "Your income is sufficient".
+- If the heads get more, the panel is red and says "Budget heads get [amount] more than you expect".
+- Below the lines, the panel shows the income that came in this month: "Income until now: [amount], on [days]."
+- If no income came in, the panel says "No income this month until now."
+- A head in a different currency counts in the main currency, at the rate that its two amounts give. Income in a different currency counts with its amount in the main currency.
+- Your [Home head](/people/shares-and-home#your-home-head) counts too: your share of each household is money that a head gets.
+- The income that came in includes the interest of each EMI on a loan given. See [EMIs](/books/emis).
+
+### Leftovers
+
+A leftover is the income that came in during a month, less the money that budget heads got in that month.
+
+- After a month ends, if its leftover is more than zero, ironbank asks which account holds it.
+- The question shows each time an earner opens Budget, until a member answers. **Later** closes it until Budget opens again.
+- One sheet shows all the months that wait, oldest month first.
+- The app does not ask about months before the expected income was set.
+- The sheet shows only open accounts in the main currency. It does not show cards, loans or other accounts that you owe.
+- ironbank keeps only the account. The money stays in "Not yet given to a budget head". To move the money, record a [transfer](/books/transfers-and-income).
+- An answer works offline. If two members answer for the same month, the first answer that the server gets counts.
+- The Log shows a row "[month]'s leftover", with "In [account], by [member]".
+- In a household, ironbank also asks about the leftovers of the household.
+
+## Who can do this
+
+- **Earners** set the expected income and answer the leftover question.
+- **Spenders** and **viewers** see the check. They do not see the panel that sets the expected income, or the leftover question.
+
+To set the expected income, you must have a connection.
+
+## Use it
+
+### Set your expected income
+
+1. Go to **Budget**. The panel says "Set your expected income to check your budget heads against it."
+2. Tap **Set expected income**.
+3. If the workspace has no main currency, pick one.
+4. In **Your expected income**, type the amount. The sheet says "From [month]" and "Used for the income check: what you expect, less what budget heads get, is your leftover."
+5. Tap **Save expected income**.
+6. Read the confirmation: "Expect [amount] each month?" and "Your income check uses it from [month]. After this, you make changes in a draft."
+7. Tap **Save expected income** to confirm, or **Back**.
+
+### Say where a leftover is
+
+The sheet opens by itself when you open Budget.
+
+1. Read the title: "[month]'s leftover" with its amount, or "Your leftovers" for two or more months.
+2. Under "Which account holds it?" (or "Which account holds each one?"), pick an account for each month.
+3. Tap **Save**. It stays disabled until each month has an account.
+
+If there is no account that fits, the sheet says "Add an account to say where it is." (or "where they are"). Tap **Add account**. To answer later, tap **Later**.
+
+### Change your expected income
+
+Open a draft, and tap **Expected income**. See [Drafts](/budget/drafts#change-the-expected-income).
+
+## How it works with other features
+
+- [Budget heads](/budget/budget-heads): each head in a different currency has an amount in the main currency for the check.
+- [Months](/budget/months): the check is for the budget month. "Not yet given to a budget head" holds the leftover.
+- [Drafts](/budget/drafts): a draft shows "Expected", "Heads get" and "Left" for its month.
+- [The next 12 months](/budget/drafts#the-next-12-months): the expected income and the money that is left, month by month.
+- [Transfers and income](/books/transfers-and-income): income entries make "Income until now".
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Set the expected income directly | One time. After that, in a draft. |
+| Expected income | More than zero, in the main currency |
+| Accounts for a leftover | Open, in the main currency, not a card, a loan or an account that you owe |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why does the check say that budget heads get more than I expect?">
+    Your heads get more money this month than your expected income. Moves from "Not yet given to a budget head" also count. Make some heads smaller in a draft, or change the expected income in a draft.
+  </Accordion>
+  <Accordion title="Why does Set expected income not show?">
+    The expected income is set, or you are not an earner. To change it, use a [draft](/budget/drafts#change-the-expected-income).
+  </Accordion>
+  <Accordion title="Does ironbank move the leftover to the account that I pick?">
+    No. ironbank keeps only the name of the account. Record a transfer if you want to move the money.
+  </Accordion>
+  <Accordion title="Why did the app not ask about the leftover of a month?">
+    The app asks only when the leftover is more than zero, after the month ends, and for months after you set the expected income. Or, a different member answered first.
+  </Accordion>
+  <Accordion title='The form says "Type the amount as a number, like 1,20,000.00". What do I do?'>
+    Type an amount that is more than zero, with digits only.
+  </Accordion>
+  <Accordion title='The app says "Another person answered that first." What does it mean?'>
+    A different member answered for that month first. That answer counts.
+  </Accordion>
+  <Accordion title='The app says "You are offline. You must have a connection to do this. Try again when you are back." What do I do?'>
+    To set the expected income, you must have a connection. Try again when you are back online.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [If you are stuck: Budget](/stuck/budget).

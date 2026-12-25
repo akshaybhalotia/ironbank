@@ -1,0 +1,111 @@
+---
+title: "Analytics views"
+description: "The wide view, Over and under, and Trends: how your budget heads did month by month."
+---
+
+**Analytics** shows how your budget heads did over many months. Your device calculates each view from the data that you can see. The server does not get the result.
+
+Open the **Analytics** tab, or press `3` on a laptop. The screen lists these items:
+
+| Item | What it shows |
+| --- | --- |
+| **Wide view** | "Every budget head, month by month" |
+| **Over and under** | "Monthly heads, month by month and by year" |
+| **Trends** | "Each head's spends against what it got" |
+| **Pivot** | Your own table. See [Pivots and saved views](/analytics/pivots-and-saved-views). |
+| **Tags** | Each tag and its entries. See [Tags](/log/tags). |
+| **SQL console** | Your own queries, if your role and the server let you. See [SQL console](/analytics/sql-console). |
+
+Under these items, **Analytics** lists your saved views and the views that other members shared with you.
+
+## How it works
+
+- **Months are budget months.** Each month starts on the month's day of the workspace. See [Months](/budget/months).
+- **The figures:**
+  - **Spent**: the spends, less the refunds, and the EMIs that went on the budget head.
+  - **Got**: the money that the budget head got in the month.
+  - **Left**: what the budget head had at the end of the month. A negative amount shows as **Owes**.
+- **Currencies stay apart.** If the workspace uses more than one currency, the view shows one currency at a time. A chip for each currency shows at the top. Pick **In [symbol], as one total** to see all in the main currency. This total uses the amounts in the main currency that you typed on each entry. An entry without such an amount is not in the total, and a note tells how many.
+- **The settings are in the address.** The range, the currency and the other choices stay when you go back, or when you save the view.
+
+### The range
+
+Each view has these chips: **Last 12 months** (the default), **This year**, **Last year**, **Last 6 months** and **Pick months…**.
+
+To pick your own range, tap **Pick months…**. Pick **From** and **To**, then tap **Show them**.
+
+## Who can do this
+
+All members can open the views, also viewers. Each person sees only what they can see. To save a view, see [Pivots and saved views](/analytics/pivots-and-saved-views).
+
+## Use it
+
+### Wide view
+
+The wide view is a table: one row for each budget head, by group, and one column for each month.
+
+1. Go to **Analytics**, then tap **Wide view**.
+2. Pick **Spent**, **Got** or **Left**. **Left** is not available in the main-currency total.
+3. To see the details of one month of one budget head, tap the cell.
+
+The sheet of a cell shows the amount that came in from the month before, what the budget head got, the moves in and out, the spends and the refunds, and what was left. It also lists the entries. Tap **Open in the Log** to see these entries in the Log.
+
+A cell can show "Paused" (the budget head got nothing because it was paused) or "No amount" (an amount in the main currency is missing). An empty cell means that the budget head had no data in that month.
+
+On a phone, the wide view shows one month at a time. Tap a month chip to change the month.
+
+The last rows show the total of the figure, and the over or under of the monthly heads.
+
+### Over and under
+
+This view shows, for your monthly budget heads, what they got, what they spent, and the difference.
+
+1. Go to **Analytics**, then tap **Over and under**.
+2. Pick **By month** or **By year**.
+
+The **All** row gives the total. A second table shows the long-term budget heads against their plan, with the columns **Budget head**, **Got**, **Spent**, **Holds at the end** and **Against plan**. **Against plan** shows "On plan", "behind by [amount]", or "Waiting for an answer" (a target waits for an answer to its question). This table shows only for one currency at a time.
+
+### Trends
+
+Trends shows a small chart for each budget head of a group, and one for the whole group. All the charts of a group use the same scale.
+
+1. Go to **Analytics**, then tap **Trends**.
+2. If you have more than one group, tap the chip of a group.
+3. Tap a chart to open it large.
+
+The large chart has a solid line for **Spent** and a dashed line for **Got**. Put the pointer on the chart, or use the arrow keys, to see the values of a month. Tap **Show the numbers** to see a table.
+
+### Export a view
+
+Each view has **Export** (on a phone, **…**). It makes a CSV file of the data on the screen. The large chart of Trends can also export the chart as a picture: **Picture (SVG)**, or **Numbers (CSV)**.
+
+## How it works with other features
+
+- [Budget heads](/budget/budget-heads) and [months](/budget/months) give the data of each view.
+- [The Log](/log/the-log): **Open in the Log** shows the entries of one cell.
+- [Pivots and saved views](/analytics/pivots-and-saved-views): save a view with its settings, and share it.
+- [The command palette](/start/find-your-way#open-the-command-palette) opens each view.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Your own range | A maximum of 120 months. A longer range shows the last 12 months. |
+| Currencies | One at a time, or all as one total in the main currency |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title='The view says "No budget head has a month in" the range.'>
+    No budget head existed in the months that you picked. Pick a different range, or add a [budget head](/budget/budget-heads).
+  </Accordion>
+  <Accordion title='Pick months says "Pick a first month before the last."'>
+    A field is empty, or **From** is after **To**. Pick a **From** month that is before the **To** month.
+  </Accordion>
+  <Accordion title="Why are some entries not in the total?">
+    In the main-currency total, an entry without an amount in the main currency is not in the total. A note at the top tells how many. Edit the entry, and type its amount in the main currency.
+  </Accordion>
+  <Accordion title="Why can I not pick Left in the main-currency total?">
+    **Left** needs the balance of each budget head in its own currency. Pick one currency to see it.
+  </Accordion>
+</AccordionGroup>

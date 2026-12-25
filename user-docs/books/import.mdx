@@ -1,0 +1,255 @@
+---
+title: "Import"
+description: "How to add many entries at one time from a bank statement or from the ironbank template."
+---
+
+An import adds many entries from one CSV file. The file can be a statement from your bank, or the ironbank template. Use an import to record a month of spends from a statement, or to move your records from a different app.
+
+## How it works
+
+- **The file stays on your device.** ironbank reads the file on this device and does not keep it. Only the entries go into the workspace.
+- **Two types of file.** A bank's file is for one account. The ironbank template can be for one account or for many accounts.
+- **You tell ironbank which column is which.** For a bank's file, you tell ironbank the column of the date, the amounts and the note. ironbank keeps this choice for the account, and each member of the workspace can use it. The next file from the same bank goes faster.
+- **You check each row before the save.** ironbank shows each row with its kind and its budget head. You can change a row or skip it.
+- **An import needs a connection.** The device sends the entries in groups. If the connection stops, the saved part stays and the rest waits on the device.
+- **The Log shows one row for each import.** An earner can undo an import from that row.
+
+### What the template holds
+
+Tap **Download the template** to get the file `ironbank-template.csv`. It has these columns:
+
+| Column | What to put in it |
+| --- | --- |
+| `date` | The date, as YYYY-MM-DD, for example 2026-12-03. |
+| `amount` | The amount with a sign. A minus sign shows money out, for example -3250.00. |
+| `note` | The note of the entry. This column is optional. |
+| `kind` | `spend`, `refund`, `income` or `transfer`. This column is optional. |
+| `head` | The name of a budget head. This column is optional. |
+| `account` | The name of the account. The template has this column only if you pick two or more accounts. |
+| `tags` | Tags, with a semicolon or a comma between them. This column is optional and not in the downloaded file. You can add it. |
+
+The template has sample rows. Replace them with your own rows before the import.
+
+### How ironbank reads a bank's file
+
+- **The table.** Banks put lines above and below the table, for example the account number and the totals. ironbank finds the header row and reads only the rows of the table.
+- **The separator.** The separator of the cells can be a comma, a semicolon or a tab.
+- **The amounts.** A bank's file gives the amounts in one of three layouts:
+  - **Out and in**: one column for money out and one column for money in.
+  - **Signed**: one column, with a minus sign for money out.
+  - **Dr/Cr beside it**: one column for the amount, and one column that says Dr (money out) or Cr (money in).
+- **Marks in amounts.** An amount in parentheses, for example (1,234.50), or with "Dr" after it, is money out. ironbank ignores the currency marks Rs, INR, USD, EUR, GBP, AED, SGD, $, €, £ and ₹.
+- **The currency.** If the amounts show a currency that is not the currency of the account, ironbank stops the import.
+- **Dates.** A date can have the day first, the month first or the year first. A date can have the name of a month, for example 3 Apr 2026. A year of two digits is in the 2000s. ironbank ignores a time after the date.
+- **Lines that are not entries.** A line with no date, no amount or an amount of zero is not an entry. A line for an account that you did not pick is also not an entry. The check step tells you how many lines ironbank leaves out.
+- **Long notes.** ironbank keeps the first 200 characters of a note.
+
+### Kinds and budget heads
+
+- If the template gives a kind, the row keeps that kind.
+- If a row has no kind, money out becomes a spend and money in becomes income. The kind of this income is "Other", and the income is yours.
+- A refund with a minus sign in the template becomes a spend.
+- The budget head comes from the `head` column of the template. If there is no head, ironbank uses the head of your last spend with the same note. The head must be in the currency of the account.
+- A spend can have no budget head. It then shows "no budget head yet", and it is not on a budget head until you give it one. See [Give heads to imported spends](#give-heads-to-imported-spends).
+- A refund must have a budget head.
+
+### Rows that start as skipped
+
+ironbank skips some rows at the start. You can keep them on the check step.
+
+- **A possible duplicate.** A different entry or an earlier row of the file has the same account and the same amount, 3 days apart or less.
+- **A row before the account starts.** The account has a start day, and an entry cannot be before it.
+- **A row with a date in the future.**
+
+### Transfers that ironbank joins
+
+Money that goes from one of your accounts into a different account shows on two statements. ironbank finds these pairs, and offers each pair as one transfer.
+
+- The money out and the money in have the same amount, and they are 5 days apart or less.
+- The two accounts are different, and they have the same currency.
+- One half can be in this import. The other half can be in this import, or it can be an imported spend or income that nobody changed after its import.
+- ironbank joins each row one time only, with the nearest date.
+- A row that the template marks as a spend, a refund or income does not join.
+
+When ironbank joins a row with an earlier imported spend or income, the transfer replaces that entry.
+
+## Who can do this
+
+- **Import:** earners and spenders. The **Import** button shows only if your role lets you import.
+- **Save the columns of a bank's file for an account:** earners and spenders.
+- **Undo an import:** earners only.
+- **Give heads to imported spends:** members whose role can change spends.
+- The check step offers only the kinds that your role can add. If your role cannot add income, rows of money in can only join as transfers. If your role cannot add transfers, ironbank does not join rows.
+- To join a row with an earlier imported entry, your role must let you delete that type of entry.
+
+Roles are on [Members and roles](/people/members-and-roles).
+
+## Use it
+
+### Import a bank's file
+
+1. On **Books**, tap **Import**. Or, on the page of an account, tap **Import**.
+2. Under **Into**, pick one account.
+3. Tap **Choose a file**, and pick the CSV file from your bank.
+4. On the step "[account]: which column is which?", go to **Amounts are in**. Pick **Out and in**, **Signed** or **Dr/Cr beside it**.
+5. Pick the columns for **Date**, **Money out** and **Money in** (or **Amount**), and **Note**. For **Dr/Cr beside it**, also pick the **Dr/Cr** column.
+6. If the file has a column of tags, pick it in **Tags**. If not, keep **No tags column**.
+7. Under **Dates are written as**, pick the format that gives the correct date.
+8. Under **Amounts are written as**, pick **1,234.50** or **1.234,50**.
+9. Read the line under the choices, for example "3 Apr, Coffee, ₹120.00 out. Does that look right?". If it is not correct, change the columns.
+10. Tap **Next**.
+11. Check the rows. See [Check the rows](#check-the-rows).
+12. Tap **Save** with the number of entries, for example **Save 42 entries**.
+
+The list of date formats shows only the formats that fit all the dates in the column. Each format shows a date of the file and the date that it gives, for example "03/04/26 is 3 Apr". The next time you import a file for this account, ironbank uses the same columns if the file has them.
+
+### Import the template
+
+1. On **Books**, tap **Import**.
+2. Under **Into**, pick the account. For many accounts, pick each account.
+3. Tap **Download the template**.
+4. Put your rows in the file. For two or more accounts, type the name of the account in the `account` column of each row.
+5. Tap **Choose a file**, and pick the file.
+6. Check the rows. See [Check the rows](#check-the-rows).
+7. Tap **Save** with the number of entries.
+
+The template goes directly to the check step.
+
+### Check the rows
+
+The title of the check step is "[n] rows from [account]", or "[n] rows from [n] accounts".
+
+1. To add tags to each row, type them in **Tag every row with**. Put a comma between the tags.
+2. Read each row. The row shows the note (or "No note"), the date and what ironbank does with the row.
+3. To change a row, tap it.
+4. For a pair, set **Join as one transfer** on or off.
+5. For money in, pick **Income** or **Refund** in **Kind**.
+6. For a spend or a refund, pick a budget head in **Budget head**. Or, keep **No budget head yet** for a spend.
+7. To leave a row out, set **Keep this row** off. To keep a skipped row, set it on.
+8. Tap **Save** with the number of entries. Or, tap **Cancel** to stop without a save.
+
+Each row tells what ironbank does with it:
+
+| Text on the row | What it tells |
+| --- | --- |
+| "Also on [account]: joined as one transfer." | The row and its other half become one transfer. |
+| "Also on [account]: kept apart." | You set **Join as one transfer** off. Each half is a spend or income. |
+| "Income, Other, yours" | The row becomes income. |
+| "Spend, on [head]" | The row becomes a spend on that budget head. |
+| "Spend, no budget head yet" | The row becomes a spend without a budget head. |
+| "Refund, must have a budget head" | Give the refund a budget head before the save. |
+| "Possibly in the Log: [amount] on [date]. Skipped." | A possible duplicate. |
+| "Before [account] starts ([date]). Skipped." | The row is before the start of the account. |
+| "Dated in the future. Skipped." | The date is after today. |
+
+While ironbank saves, the sheet shows "Saving [n] entries…".
+
+### Resume an import that stopped
+
+If the connection stops before the save is complete, ironbank shows "The import stopped" with the text "The connection stopped before the end. The saved part stays, and the rest waits on this device. Resume continues, and does not save an entry two times."
+
+1. Tap **Resume**. Or, tap **Later**.
+2. If you tapped **Later**, go to the Log. The Log shows "Saved [n] of [n] rows."
+3. Tap **Resume**.
+
+Only the device that started the import can resume it. While the import continues, its row in the Log says "Importing into [account]: [n] of [n] entries so far".
+
+### Undo an import
+
+1. In the Log, find the row "Imported [n] entries into [account]". Its line says "By [member]. Undo this import".
+2. Tap the row.
+3. Read the sheet "Undo this import?". It tells how many entries go, and which entries stay.
+4. Tap **Undo the import**. Or, tap **Keep it**.
+
+An undo deletes only the entries that nobody changed after the import. An entry stays if a member changed it ("Changed by [member]"), or if it joined an entry recorded before ("Joined with an entry recorded before"). After the undo, the import row says "Undone, [n] of [n]", and a new row says "Undid an import into [account]".
+
+### Give heads to imported spends
+
+When imported spends have no budget head, Budget shows "[n] imported spends must have a budget head."
+
+1. On **Budget**, tap **Give them heads**.
+2. On the sheet "Needs a budget head", find a spend.
+3. Tap a recent budget head under the spend. Or, pick a head in **More heads**.
+4. If other rows have the same note, the sheet shows "[n] other rows are noted "[note]"." To give them the same head, tap **Give them [head] too**.
+5. Tap **Done**.
+
+The sheet shows up to 6 recent budget heads, and only heads in the currency of the account. A spend on a budget head that closed also shows on this sheet, if its date is in the month of the close or later. Each choice needs a connection.
+
+## How it works with other features
+
+- The entries of an import are usual [spends and refunds](/log/spends-and-refunds), [transfers and income](/books/transfers-and-income). You can edit each one.
+- An import is not for loans or closed accounts. To record payments on a loan, use [EMIs](/books/emis).
+- Imported tags work like other [tags](/log/tags).
+- To find the entries of an import, filter the [Log](/log/the-log) by **Imports**.
+- An imported entry has an amount only in the currency of its account. Income on an account that is not in the [main currency](/books/accounts) must have its amount in the main currency. Thus, ironbank does not import it.
+- After an import, use [Reconcile](/books/reconcile) to compare the account with the statement.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Rows in one file | 5,000 |
+| Accounts in a bank's file | 1 |
+| Accounts in a template import | 1 to 100 |
+| Days apart for a possible duplicate | 3 or less |
+| Days apart for a pair that joins as a transfer | 5 or less |
+| Characters in a note | 200 |
+| Tags on one entry | 30 |
+| Recent heads on "Needs a budget head" | 6 |
+| Accounts that can take an import | Open accounts that are not loans |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Does ironbank keep my bank statement?">
+    No. ironbank reads the file on your device and does not keep it. Only the entries that you save go into the workspace.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "This file has no rows to read. Is it a CSV?"'>
+    ironbank did not find a table in the file. Save the statement from your bank as a CSV file. Then pick that file again. A PDF or a spreadsheet file does not work.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "Up to 5,000 rows an import: this file has [n]. Split it, and import each part."'>
+    The file has more than 5,000 rows. Divide the file into two or more files. Then import each file.
+  </Accordion>
+  <Accordion title="Can I import a bank file into two accounts?">
+    The app shows "A bank's file is for one account: pick one, or use the template for several." A bank's file can go into one account only. Under **Into**, pick one account. To import into many accounts in one file, use the template.
+  </Accordion>
+  <Accordion title="Why does ironbank say that the file is in a different currency?">
+    The app shows "This file's amounts look like [currency]. [account] is in [currency]." The amounts in the file show a currency that is not the currency of the account. Pick the correct account, or pick the correct file.
+  </Accordion>
+  <Accordion title="Why can ironbank not read the dates?">
+    The app shows "ironbank cannot read this column's dates as dates." The column that you picked for **Date** has no dates that ironbank can read. Pick a different column. A date must have a day, a month and a year.
+  </Accordion>
+  <Accordion title='What does "No row reads as an entry yet: check the columns." mean?'>
+    With the columns that you picked, no row has a date and an amount. Check **Amounts are in**, the columns, and the formats of dates and amounts.
+  </Accordion>
+  <Accordion title="Why are some rows of money in not in the import?">
+    The check step can show "[n] rows of money in are not in the import". There are two causes:
+
+    - Your role cannot add income.
+    - The account is not in the main currency. Income on such an account must have its amount in the main currency. Add these entries one at a time, from **Add**.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "You cannot save the money in on [date] as income ([cause]). Join it, or skip it"?'>
+    The row cannot be income. Tap the row. Then set **Join as one transfer** on, or set **Keep this row** off.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "Give the refund on [date] a budget head"?'>
+    Tap the row of the refund. Then pick a budget head in **Budget head**.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "You kept no rows. Keep one, or cancel"?'>
+    Each row is skipped. Tap a row, and set **Keep this row** on. Or, tap **Cancel**.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "You cannot save the transfer on [date] ([code]). Save its rows apart instead"?'>
+    One of the joined transfers is not correct. ironbank saved nothing. Tap the row of that date, and set **Join as one transfer** off. Then save again.
+  </Accordion>
+  <Accordion title="Why does the check step say that some tags are not added?">
+    An entry can have 30 tags. The check step tells you how many tags are past this limit. ironbank does not add those tags.
+  </Accordion>
+  <Accordion title="Why can I not undo an import?">
+    Only an earner can undo an import. You also cannot undo an import before its device sends all its rows. Wait until the import is complete, or tap **Resume** on the device that started it.
+  </Accordion>
+  <Accordion title="Why did some entries stay after an undo?">
+    An undo removes only the entries that nobody changed. An entry that a member edited, or that joined an earlier entry as a transfer, stays. Delete it from the Log if you do not want it.
+  </Accordion>
+  <Accordion title='What does "You are offline. You must have a connection to import. Try again when you are back." mean?'>
+    An import needs a connection. Connect the device to the internet, and try again. More errors are on [Books and entries](/stuck/money-entries).
+  </Accordion>
+</AccordionGroup>

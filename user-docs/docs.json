@@ -1,0 +1,125 @@
+{
+  "$schema": "https://mintlify.com/docs.json",
+  "theme": "mint",
+  "version": 2,
+  "name": "ironbank user guide",
+  "colors": {
+    "primary": "#955800",
+    "light": "#FFB23E",
+    "dark": "#955800"
+  },
+  "favicon": "/favicon.png",
+  "navigation": {
+    "groups": [
+      {
+        "group": "Get started",
+        "pages": [
+          "index",
+          "start/install",
+          "start/sign-up",
+          "start/first-steps",
+          "start/find-your-way"
+        ]
+      },
+      {
+        "group": "Workspaces and people",
+        "pages": [
+          "people/workspaces",
+          "people/members-and-roles",
+          "people/invites",
+          "people/shares-and-home",
+          "people/debts"
+        ]
+      },
+      {
+        "group": "Books",
+        "pages": [
+          "books/accounts",
+          "books/transfers-and-income",
+          "books/reconcile",
+          "books/cards",
+          "books/loans",
+          "books/emis",
+          "books/import"
+        ]
+      },
+      {
+        "group": "The Log",
+        "pages": [
+          "log/the-log",
+          "log/spends-and-refunds",
+          "log/tags",
+          "log/history",
+          "log/repeating"
+        ]
+      },
+      {
+        "group": "Budget",
+        "pages": [
+          "budget/budget-heads",
+          "budget/months",
+          "budget/targets",
+          "budget/income-check",
+          "budget/long-term-heads",
+          "budget/stickers",
+          "budget/drafts",
+          "budget/what-if"
+        ]
+      },
+      {
+        "group": "Analytics",
+        "pages": [
+          "analytics/reports",
+          "analytics/pivots-and-saved-views",
+          "analytics/sql-console"
+        ]
+      },
+      {
+        "group": "Your data",
+        "pages": [
+          "data/offline-and-sync",
+          "data/export",
+          "data/backups"
+        ]
+      },
+      {
+        "group": "Devices and safety",
+        "pages": [
+          "safety/password-and-recovery-code",
+          "safety/passkeys",
+          "safety/devices",
+          "safety/app-lock",
+          "safety/what-the-server-sees",
+          "safety/updates"
+        ]
+      },
+      {
+        "group": "Notifications",
+        "pages": [
+          "notifications/notifications",
+          "notifications/reminders"
+        ]
+      },
+      {
+        "group": "If you are stuck",
+        "pages": [
+          "stuck/index",
+          "stuck/sign-in-and-unlock",
+          "stuck/sync",
+          "stuck/workspaces-and-members",
+          "stuck/money-entries",
+          "stuck/budget",
+          "stuck/notifications-and-updates"
+        ]
+      },
+      {
+        "group": "Reference",
+        "pages": [
+          "reference/settings",
+          "reference/limits",
+          "reference/glossary"
+        ]
+      }
+    ]
+  }
+}

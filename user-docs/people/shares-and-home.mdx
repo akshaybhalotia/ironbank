@@ -1,0 +1,236 @@
+---
+title: "Shares and Home"
+description: "How a household shares its budget heads, and how each member gives their share."
+---
+
+In a household, the members share the budget heads. The ratio of the household tells which part of each head each member gives, for example 60% and 40%. Each member then gives their share each month. Your personal workspace keeps your share of each household in a budget head of its own, your Home head.
+
+In this page, "Home" is the name of a household. The app shows the name of your household.
+
+## How it works
+
+### The ratio and the shares
+
+- A household has one ratio. An earner sets it one time, with the first budget head of the household. After that, the ratio changes only in a [draft](/budget/drafts#change-the-ratio-of-a-household).
+- A head can have its own shares, which replace the ratio for that head. You set them when you add the head. After the head has entries, its shares change only in a draft.
+- Each share is a percent with up to two decimal places. The shares must add up to 100%, and each share must be more than zero.
+- For each month, a head uses the first of these that applies:
+  1. Its own shares from a later day, after a member joined or left.
+  2. Its own shares.
+  3. The ratio of the household.
+  4. If there is no ratio, the only member gets 100%.
+- A ratio that an earner sets during a month applies to that month.
+
+### How ironbank rounds the shares
+
+ironbank divides the money of each head by the shares, in the smallest unit of the currency. First, each member gets the whole units of their part. Then the units that remain go one at a time to the members with the largest remainders. If two remainders are the same, the member who comes first in the list gets the unit first. Thus, the shares always add up to the correct total.
+
+### The ratio question
+
+When a member joins or leaves, ironbank asks an earner for the new shares.
+
+- The question holds the screen of each earner, on all screens of the household. There is no "Later".
+- The first step asks for the ratio of the household: "How should [household]'s budget heads be shared from [month]?". Its title tells who joined or left, for example "[member] joined [household]".
+- Then there is one step for each head that has its own shares. Its title is "[head]'s own shares", and it says "From [month]. The ratio for [household] is in the fields. If [head] is different, change it."
+- Each step starts with equal parts, or with the new ratio after you type it.
+- The answer goes into the draft for next month. If there is no draft, ironbank starts one. The help line says "It goes into the draft for [month], to make live there. Until then, [old shares]."
+- Until that draft becomes live, the old ratio stays, and a new member has no share.
+- Spenders and viewers do not get the question. Their Budget shows "Waiting for a new ratio. An earner sets how [household]'s budget heads are shared from [month]."
+- The ratio question comes before the question of a [target](/budget/targets#the-question-of-a-target).
+
+### The income check of a household
+
+On the Budget screen of a household, the check compares the shares of the members with the money that the heads get.
+
+| Line | What it is |
+| --- | --- |
+| **Expected from members** | The shares of all the members for this month. |
+| **Given to budget heads** | The money that the heads get this month, plus moves from "Not yet given to a budget head", less moves back. |
+| **Leftover** | Expected from members, less the money given to budget heads. |
+
+- The panel says "[household]'s income is sufficient", or, in red, "Budget heads get [amount] more than members' shares".
+- Below, it shows "Income until now: [amount], on [days]." or "No income this month until now."
+- A household also asks where its leftovers are. See [Leftovers](/budget/income-check#leftovers).
+
+### What each member gave
+
+Below the check, **Handed to [household] this month** shows a line for each member:
+
+- The name of the member, or "You". A member who left shows "(left [household])".
+- The part of the member, as a percent of all the shares, and the share. For example "50%, of ₹20,000.00", or "50%, ₹20,000.00 this month, ₹2,000.00 from before".
+- "from before" is money that the member did not give in earlier months. "ahead from before" is money that the member gave more than their share.
+- The money that the member gave this month.
+
+The help line then tells who must give more, for example "You have ₹2,000.00 to go." or "[member] is ₹500.00 ahead." When all members gave their share, it says "Everyone gave their share."
+
+These count as money that a member gave:
+
+- A transfer from an account that the member lets the household use, into an account of the household. A transfer back to the account of the member counts as money that the member got back.
+- A spend of the household, paid from an account that the member lets the household use. A refund to that account counts as money that the member got back.
+- Income in the household that names the member as its owner. See [Transfers and income](/books/transfers-and-income).
+
+All amounts are in the main currency of the household. With heads that have their own shares, the percent is the part of the member in all the money.
+
+### Your Home head
+
+Your personal workspace has one Home head for each household and currency.
+
+- ironbank makes it for you, in a group "Households". It has the name of the household.
+- Each month, your share of all the heads of the household goes into it. Your device writes this share.
+- Money that you give to the household comes out of it.
+- You cannot edit or delete it while you are a member. After you leave, it stays, with its history.
+- It counts in your own [income check](/budget/income-check), as a head that gets money.
+
+The row of your Home head shows one of these:
+
+| Figure | Meaning |
+| --- | --- |
+| "[amount] to give" | You did not give all your share yet. |
+| "[amount] more than your share" | You gave more than your share. The amount does not show in red. |
+| "All given" | You gave all your share, and not more. |
+| "[amount] left" | You left the household. The money stays until you move it or spend it. |
+
+The line below the name shows one of these:
+
+- "Your 50%": your part of the ratio.
+- "Your share": some heads have their own shares.
+- "You left [household] on [day]" or "You were removed from [household] on [day]".
+
+The months of your Home head follow the month's day of your personal workspace. If you did not set that day, your Budget says "Your share of each household goes into a budget head here, month by month. First, when does your month start?". Tap **Set the day**. See [Months](/budget/months#set-the-months-day).
+
+### Members' accounts that a household can use
+
+You can let a household use one of your personal accounts. For example, you can then add money to a joint account, or pay a spend of the household.
+
+- The household sees "Its name, currency and starting day, and what [household] records with it".
+- The household does not see "Its balance, or anything else in your books".
+- Each member of the household who records transfers can move money with it in either direction, spenders included. Each member who records spends can pay spends of the household from it.
+- In the Books of the household, the account is in **Members' accounts [household] can use**. It shows no balance ("–"), and the line "[household] sees only what it records with it".
+- The page of the account in the household says "Yours, in [currency]." or "[member]'s, in [currency]." It also says "[household] can record with it from [day], when it starts." To record a transfer, tap **Add**.
+- If you stop it, or you leave the household, the account moves to **Closed** in the household. It shows "[member] stopped letting [household] use it" or "[member] is not in [household] any more". The entries that the household recorded before stay.
+- The sum of Books in the household does not include these accounts.
+- When a different person records, changes or deletes an entry with your account, you get a notification. See [Notifications](/notifications/notifications).
+
+### The copies in your personal books
+
+When the household records an entry with your account, your device copies it into your personal books:
+
+| Entry in the household | Title of the copy |
+| --- | --- |
+| A transfer from your account | "Moved to [household]" |
+| A transfer to your account | "Moved from [household]" |
+| A spend from your account | "[head], paid for [household]" |
+| A refund to your account | "[head], refunded in [household]" |
+
+- A copy changes the balance of your account. A spend or a transfer to the household also comes out of your Home head.
+- You cannot change a copy in your books. Its sheet says "It is a copy from [household], so it changes only there."
+- The sheet has **Change it in [household]** if your role in the household can change the entry, or **See it in [household]** if not.
+
+## Who can do this
+
+| Task | Who |
+| --- | --- |
+| Set the first ratio and own shares of a head | Earners |
+| Answer the ratio question | Earners |
+| Change the ratio or the shares later | Earners, in a draft |
+| See the check and what each member gave | All members |
+| Let a household use your account, or stop it | The owner of the account |
+| Record with a member's account | Members who record transfers or spends |
+
+The first ratio must have a connection. To let a household use an account, or to stop it, you must have a connection. The answer to the ratio question works offline.
+
+## Use it
+
+### Set the ratio
+
+The app asks for the ratio when an earner adds the first budget head of a household.
+
+1. In **How [household] shares its budget heads**, type the percent of each member. The fields start with equal parts.
+2. Tap **Save the ratio**. "The total must be 100%. Each head can have its own ratio when you add it."
+3. Read the confirmation, for example "You 50%, [member] 50%. After this, you make changes in a draft."
+4. Tap **Save the ratio** to confirm, or **Back**.
+
+### Give a head its own shares
+
+1. In the form of a new head, look at **Shared in [household]**. It shows the share of each member, "From [household]'s ratio."
+2. Tap **Change for this head**.
+3. Type the percent of each member. "Only for this head. The total must be 100%."
+4. Tap **Add budget head**.
+
+### Answer the ratio question
+
+1. Type the percent of each member.
+2. Tap **Add to [month]'s draft**.
+3. If heads have their own shares, do the same step for each head.
+
+ironbank sends all the answers at the last step.
+
+### Open your Home head
+
+1. In your personal workspace, go to **Budget**.
+2. In the group "Households", tap your Home head.
+
+The page shows these items:
+
+- "[your part] of [household]'s budget heads", and the figure.
+- **Your share this month**, with each head and **All of it**.
+- **Handed to the household**, with the money that you gave this month.
+ After you leave, the page says "It gets no more shares.", and it has **Move money** to move the money that is left.
+
+### Let a household use your account
+
+1. In your personal workspace, open the page of the account.
+2. Tap **Let [household] use it**. If you have two or more households, tap **Let a household use it**, then pick the household. Each one shows "Can use it" or "Cannot use it".
+3. Read what the household sees and can do. "You can stop this at any time. The entries that [household] recorded before stay."
+4. Tap **Let [household] use it**.
+
+The page of your account then says "[household] can use it".
+
+### Stop it
+
+1. Open the page of the account in your personal workspace.
+2. Tap **Stop letting [household] use it**.
+3. Read: "[household] cannot record new entries with it. The entries that [household] recorded before stay, in [household] and in your books."
+4. Tap **Stop letting [household] use it**, or **Keep it**.
+
+## How it works with other features
+
+- [Budget heads](/budget/budget-heads): each head of a household has shares.
+- [Drafts](/budget/drafts): change the ratio and the own shares of a head.
+- [Members and roles](/people/members-and-roles): when members join or leave.
+- [Debts](/people/debts): money that one member paid for a different member, outside the budget.
+- [Accounts](/books/accounts) and [Transfers and income](/books/transfers-and-income).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Total of the shares | 100% |
+| Each share | 0.01% to 100%, more than zero |
+| Members in a ratio | 100 |
+| Home heads | One for each household and currency |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why does the new member have no share this month?">
+    A new ratio applies from next month, after its draft becomes live. Until then, the old ratio stays.
+  </Accordion>
+  <Accordion title="Why does my Home head show an amount to give?">
+    Your share of this month, plus what you did not give before, is more than what you gave. Record a transfer from an account that the household can use, or pay a spend of the household from it.
+  </Accordion>
+  <Accordion title="I gave money from an account that the household cannot use. Why does it not count?">
+    Only accounts that you let the household use count. Let the household use that account, also if it is cash, and record a transfer.
+  </Accordion>
+  <Accordion title="Why do the shares of a head not add up to the percent that I typed?">
+    ironbank divides each amount in the smallest unit of the currency. One member can get one unit more, so that the shares add up to the correct total.
+  </Accordion>
+  <Accordion title="Can I delete my Home head?">
+    No. You cannot delete it while you are a member of the household. After you leave, it stays with its history.
+  </Accordion>
+  <Accordion title='The form says "The total of the shares must be 100%". What do I do?'>
+    The percents must add up to 100%, and each one must be more than zero. Change the percents.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [If you are stuck: Workspaces and members](/stuck/workspaces-and-members) and [If you are stuck: Budget](/stuck/budget).

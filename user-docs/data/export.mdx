@@ -1,0 +1,96 @@
+---
+title: "Export"
+description: "Make a copy of a workspace as CSV files, JSON or a database file, and use the monthly export reminder."
+---
+
+An export is a copy of a workspace in a file that you keep. Use it as your own backup, or to read your data in a different tool. Your device makes the file from the data that you can see. The server does not get the file.
+
+## How it works
+
+- **Your device makes the file.** The device reads its own copy of the workspace and makes the file. Then the browser downloads it.
+- **The file has only what you can see.** A member with a different role can get a different file.
+- **The server gets only a note.** When you export, your device records an encrypted note that you made an export, with the day. The note shows as "Last export" on the **Export** and **Backups** screens. The members of the workspace also see it.
+- **There are 3 formats:**
+
+| Button | What the file holds | File |
+| --- | --- | --- |
+| **CSV files** | A zip with 5 CSV files: the entries, the accounts, the budget heads, the months, and the entries in the form that [Import](/books/import) reads | `ironbank-<workspace>-<date>.zip` |
+| **JSON** | Each record that you can see, with its history | `ironbank-<workspace>-<date>.json` |
+| **A database file** | Plain tables for an SQL tool. It has no keys and no history. | `ironbank-<workspace>-<date>.sqlite` |
+
+The CSV files use UTF-8. Amounts are decimal numbers, for example `1500.00`. If a text in a cell starts with `=`, `+`, `-` or `@`, the file puts `'` before it. Thus, a spreadsheet does not run the text as a formula.
+
+The tables of the database file are the same as the tables of the [SQL console](/analytics/sql-console).
+
+<Note>
+ironbank cannot import an export back into a workspace. Keep your exports as a copy that you can read. To start a workspace again, ironbank has [Import](/books/import) for entries from a CSV file.
+</Note>
+
+## Who can do this
+
+All members can export, also viewers. Each person gets only what they can see.
+
+## Use it
+
+### Export a workspace
+
+1. Pick the workspace in the workspace switcher.
+2. Go to **Settings**, then tap **Export**. Or, open the [command palette](/start/find-your-way#open-the-command-palette) and pick **Export this workspace**.
+3. Tap **CSV files**, **JSON** or **A database file**.
+4. Keep the file in a safe location, for example a password manager or an encrypted disk.
+
+The file is not encrypted. Anyone who has the file can read it.
+
+<Warning>
+Keep the export in a safe location. The file is not encrypted, and it holds all the data that you can see.
+</Warning>
+
+You can export offline. The note that you made an export goes to the server when you are online again.
+
+### The monthly export reminder
+
+On the first day of each month of a workspace, ironbank reminds the earners to export the workspace. In your personal workspace, it reminds you. The reminder stops for that month when a member exports the workspace.
+
+When the reminder is due, the **Export** screen shows "This month's reminder: an export keeps a copy of [workspace] where you choose." It also shows these buttons:
+
+- **Snooze a week**: the reminder comes again in 7 days.
+- **Snooze until…**: pick a **Date** and a **Time**, then tap **Snooze**. The default is tomorrow at 10:00.
+- **Do not remind me again**: the reminder stops for you, for this workspace.
+
+To start the reminder again, go to **Settings**, then **Backups**, and tap **Start the reminder again**.
+
+To stop the export reminder for all your workspaces, go to **Settings**, then **Reminders**, and turn off **Export reminder**.
+
+The snooze and the stop are for you only, on all your devices. You must be online to change them.
+
+## How it works with other features
+
+- [Backups](/data/backups) shows the state of the reminder and the last export.
+- [Reminders](/notifications/reminders) has the switch for the export reminder, and the time of all your reminders.
+- [Stickers](/budget/stickers): after an export in the current month, the **Backed up** sticker shows.
+- [Analytics](/analytics/reports): each view and the Log also have **Export**, for the data on the screen only. That export does not count as an export of the workspace.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Formats | CSV files (zip), JSON, a database file |
+| The reminder | Earners only, in a household. Only for a workspace that has an account or a budget head. |
+| Snooze a week | 7 days |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title='Snooze until… says "Pick a time that is not in the past."'>
+    The date and the time that you picked are before now. Pick a later date or time.
+  </Accordion>
+  <Accordion title="Why does a spender not get the export reminder?">
+    In a household, the reminder goes only to the earners. A spender can still export at any time.
+  </Accordion>
+  <Accordion title='Backups says "ironbank reminds only earners".'>
+    Your role in this workspace is not earner. Thus, you do not get the reminder for this workspace.
+  </Accordion>
+  <Accordion title="Can I restore a workspace from an export?">
+    No. ironbank cannot read an export back into a workspace. The server keeps the workspace, and each device keeps a copy. An export is a copy for you to keep and read.
+  </Accordion>
+</AccordionGroup>

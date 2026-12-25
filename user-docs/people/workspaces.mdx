@@ -1,0 +1,101 @@
+---
+title: "Workspaces"
+description: "The personal workspace and households, the workspace switcher, its states, and how to make and rename a household."
+---
+
+A workspace holds a set of books: accounts, budget heads, entries and reports. You have one personal workspace, for your own money. You can also make or join households, to share a budget with the people that you live with. The workspace switcher lets you go from one workspace to a different one.
+
+## How it works
+
+- **The personal workspace.** ironbank makes it when you sign up. Its name is "Personal", and the switcher shows "Just you". Only you are in it. It has no Members screen. You cannot leave it, and you cannot rename it.
+- **A household.** A workspace that you share with other members. Each member has a role. The switcher shows "A household". A household has the Members screen, invites, roles and [debts between members](/people/debts).
+- **Names are encrypted.** Only the devices of the members can read the name of a household. The server cannot read it. If a device cannot read a name, the app shows "A household".
+- **Each workspace has its own data.** The accounts, budget heads, entries and settings of one workspace do not show in a different workspace. The share of each member of a household goes to the personal books of that member. See [Shares and the Home head](/people/shares-and-home).
+- **The app remembers the workspace.** The app opens the last workspace that you used on this device.
+
+## Who can do this
+
+- Each user can make a household. The person who makes it is its first earner.
+- Only an earner can rename a household. For other roles, Settings shows the name with no button.
+
+## Use it
+
+### Go to a different workspace
+
+1. Tap the name of the workspace. On a laptop, it is at the top of the sidebar. On a phone, it is at the top left.
+2. In the sheet **Workspaces**, tap a workspace. A tick shows next to the workspace that is open now.
+
+You can also open the command palette and pick **Switch to** [workspace]. See [Find your way](/start/find-your-way).
+
+### Make a household
+
+1. Open the workspace switcher.
+2. Tap **New household**.
+3. In **Name**, type the name of the household.
+4. Tap **Make household**.
+5. In the next sheet, pick the main currency of the household. The app fills in the main currency of your personal workspace first. See [Accounts](/books/accounts).
+
+The app then opens the new household. You can invite people after you make it. See [Invites](/people/invites).
+
+### Rename a household
+
+1. Open the household.
+2. Go to **Settings**.
+3. In the part with the name of the household, tap the name next to **Name**.
+4. In the sheet **Rename** [household], type the new name in **Name**.
+5. Tap **Save**.
+
+## The states of a workspace
+
+Each workspace in the switcher shows one of these lines:
+
+| Line | What it means |
+| --- | --- |
+| "Just you" | Your personal workspace. All is correct. |
+| "A household" | A household. All is correct. |
+| "Cannot verify. Syncing stopped" | The server sent changes that are not correct. The app stopped the sync of this workspace. |
+| "Needs a newer ironbank. Reload to update" | A change in this workspace needs a newer version of the app. |
+| "Not on the server any more. This device keeps your copy" | You are no longer a member, or the server lost the workspace. You can read the copy on this device. |
+| "Asked to join. Waiting for approval" | You asked to join a household from an invite. See [Invites](/people/invites). |
+| "Invite canceled" | The household canceled the invite before an earner let you in. See [Invites](/people/invites). |
+
+When you tap a workspace that has a problem, the app opens the workspace status screen. For what to do, see [Offline and sync](/data/offline-and-sync) and [Sync problems](/stuck/sync).
+
+## How it works with other features
+
+- The members and their roles: [Members and roles](/people/members-and-roles).
+- Invite people to a household: [Invites](/people/invites).
+- Leave a household: [Members and roles](/people/members-and-roles#leave-a-household).
+- Export a workspace: [Export](/data/export).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Name of a household | 1 to 60 characters |
+| Personal workspaces | 1 for each user |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title='The app says "Give the household a name."'>
+    The **Name** field is empty. Type a name, then tap **Make household**.
+  </Accordion>
+  <Accordion title='The app says "Keep the name to 60 characters."'>
+    The name is too long. Type a name of 60 characters or less.
+  </Accordion>
+  <Accordion title='The app says "Give it a name."'>
+    You tried to rename the household with an empty name. Type a name, then tap **Save**.
+  </Accordion>
+  <Accordion title='The app says "You cannot change this workspace now."'>
+    The workspace has a problem, for example "Cannot verify" or "Needs a newer ironbank". Open the switcher and tap the workspace to see its status. See [Sync problems](/stuck/sync).
+  </Accordion>
+  <Accordion title="Can I rename my personal workspace?">
+    No. The personal workspace always has the name "Personal".
+  </Accordion>
+  <Accordion title="Can I delete a household?">
+    The app has no button to delete a household. You can leave it. See [Members and roles](/people/members-and-roles#leave-a-household).
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [Workspaces and members](/stuck/workspaces-and-members).

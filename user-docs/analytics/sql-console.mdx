@@ -1,0 +1,132 @@
+---
+title: "SQL console"
+description: "Ask your own questions of a workspace in SQL, on a read-only copy on your device."
+---
+
+The SQL console lets you write your own queries in SQL. The query runs on your device, on a read-only copy of the data that you can see. The server does not see the query or the result.
+
+<Note>
+The SQL console is available only if the person who runs your server turned it on. If the server does not have it, **Analytics** does not show **SQL console**.
+</Note>
+
+## How it works
+
+- **A read-only copy.** When you open the console, your device makes a copy of the workspace in memory, with the data that you can see. The screen says "Making a read-only copy…". When you leave the console, or the app locks, ironbank removes the copy.
+- **You can only read.** A query that tries to change data stops with "You can only read here. The console cannot change anything."
+- **One statement at a time.** Run each statement alone.
+- **Amounts are whole minor units.** For example, ₹1,500.00 is `150000` (paise). The `currencies` table gives the minor units of each currency.
+- **The tables** are the same as the tables of the database file of an [export](/data/export): `entries`, `accounts`, `heads`, `months`, `groups`, `entry_tags`, `members`, `currencies` and `changes`. The **Tables** list in the console shows each column, its type, a description and examples.
+- **A wide screen.** The console is for a laptop, with a screen width of 900 pixels or more. On a phone, you can open saved queries, but not the console.
+
+### Variables
+
+Put `{{name}}` in a query to make a variable. A box with that name shows above the query. Pick its type: **Text**, **Number** or **Date**. Type a date as `2026-01-31`.
+
+To make a part of the query optional, put it in `[[` and `]]`. If the variable in that part has no value, the console leaves the part out.
+
+### Snippets
+
+A snippet is a part of a query with a name. To use a snippet in a query, write `{{snippet: name}}`. A snippet can use other snippets. All members who have the console see and can change each snippet.
+
+### Saved queries
+
+You can save a query as a [saved view](/analytics/pivots-and-saved-views). A member who opens a saved query sees only its result, calculated from the data that this member can see. Members without the console, and members on a phone, see the result page, with **Run again**, **Export CSV** and **Show the SQL**.
+
+## Who can do this
+
+- Earners have the console, if the server has it.
+- A custom role has it if its earners ticked **SQL console** in the role.
+- Spenders and viewers do not have the console. They can open saved queries that are shared with them.
+
+## Use it
+
+### Run a query
+
+1. Go to **Analytics**, then tap **SQL console**.
+2. Type a query, for example `select * from entries`. The console suggests the names of tables and columns.
+3. Tap **Run**, or press ⌘ Enter (Ctrl Enter on Windows and Linux).
+4. To run only a part, highlight that part. Then run.
+5. To stop a long query, tap **Stop**.
+
+The result shows the number of rows and the time. The screen shows a maximum of 2,000 rows. **Export CSV** gives all the rows.
+
+To make the query easy to read, tap **Format**.
+
+To get the newest data, tap **Make a fresh copy**.
+
+### Use an example
+
+In the sidebar, open **Examples**, and tap an example: "Spends by budget head this year", "The 20 biggest spends" or "Each month's spends". The example replaces the text of the query.
+
+### Make a snippet
+
+1. In the sidebar, tap **New snippet**. If you highlighted a part of the query, the snippet starts with that part.
+2. Type a **Name** and the **SQL**.
+3. Tap **Save**.
+
+To use the snippet, tap its name. The console adds `{{snippet: name}}` to the query. To change or delete a snippet, tap **Edit** next to it.
+
+### Save a query
+
+1. Run the query.
+2. Tap **Save as a view**.
+3. Type a name, pick who sees it, and tap **Save**.
+
+On a saved query, the button is **Save as new**: it saves a new view. On a saved query that you made, you can also tap **Save changes** or **Name and who sees it**.
+
+## How it works with other features
+
+- [Pivots and saved views](/analytics/pivots-and-saved-views): a saved query is a saved view, with the same choices for who sees it.
+- [Members and roles](/people/members-and-roles): the **SQL console** box of a custom role.
+- [Export](/data/export): the database file has the same tables.
+- [App lock](/safety/app-lock): when the app locks, ironbank removes the copy and the text of the query.
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Length of a saved query or a snippet | 8,000 characters |
+| Rows on the screen | 2,000 (Export CSV gives all) |
+| Statements in one run | 1 |
+| Snippets in snippets | 5 levels |
+| Variables in a saved query | 20 |
+| Name of a variable | Lowercase letters, digits and `_`, a maximum of 40 characters. It starts with a letter or `_`. |
+| Screen width for the console | 900 pixels |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title='The console says "This install of ironbank has no SQL console."'>
+    The person who runs your server did not turn on the console. Saved queries also show no data. Ask that person to turn it on.
+  </Accordion>
+  <Accordion title='It says "Your role does not include the SQL console."'>
+    Your role does not have the console. An earner can give you a role that has it.
+  </Accordion>
+  <Accordion title='It says "The console is on a laptop: a wider screen. Saved queries open here too."'>
+    The screen is narrower than 900 pixels. Open ironbank on a laptop, or make the window wider.
+  </Accordion>
+  <Accordion title='The query stops with "You can only read here. The console cannot change anything."'>
+    The query tries to change data, for example with `insert`, `update` or `delete`. The console can only read. Use the screens of the app to change data.
+  </Accordion>
+  <Accordion title='It says "One statement at a time: run each on its own."'>
+    The text has more than one statement. Highlight one statement and run it, or remove the others.
+  </Accordion>
+  <Accordion title='It says "Give a value for" a variable.'>
+    A variable has no value. Type a value in its box. Or, put the part of the query that uses it in `[[ ]]` to make it optional.
+  </Accordion>
+  <Accordion title='It says that a variable "needs a number" or "needs a date, as 2026-01-31".'>
+    The value in the box does not agree with the type of the variable. Type a number, or a date in the form `2026-01-31`.
+  </Accordion>
+  <Accordion title='It says "There is no snippet with the name" of a snippet.'>
+    No snippet has that name. Check the spelling in `{{snippet: name}}`, or make the snippet.
+  </Accordion>
+  <Accordion title='It says "Snippets inside snippets go five deep at most."'>
+    A snippet uses a snippet that uses a snippet, more than 5 levels. Put the parts together in fewer snippets.
+  </Accordion>
+  <Accordion title='It says "A snippet with that name exists."'>
+    Each snippet must have a different name. Type a different name.
+  </Accordion>
+  <Accordion title='It says "Up to 8,000 characters to save it."'>
+    The query is too long to save. You can still run it. To save it, make it shorter, or move parts into snippets.
+  </Accordion>
+</AccordionGroup>

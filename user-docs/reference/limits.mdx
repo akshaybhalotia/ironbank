@@ -1,0 +1,113 @@
+---
+title: "Limits"
+description: "All the limits of ironbank in one list: lengths, numbers, times and sizes."
+---
+
+This page lists the limits of the app. Each feature page also gives its own limits.
+
+## Account and sign-in
+
+| Item | Limit |
+| --- | --- |
+| Username | 3 to 40 characters: lowercase letters, digits, `.`, `_` or `-`. It starts with a letter or a digit. |
+| Password | It must not be too easy to guess. The app checks its strength on the device. |
+| Name of a device | 1 to 60 characters |
+| Recovery code | 32 characters, in 8 groups of 4 |
+| Code to approve a new device | 24 characters |
+| Time to approve a new device | 10 minutes |
+| Confirm that it is you | The password or passkey counts for 5 minutes |
+| Session | It ends after about 6 months without use |
+| Reset link from the server admin | 24 hours, one use |
+| PIN of the app lock | 6 digits. After 5 wrong PINs, the app asks for the password. |
+| Lock after | 1, 5 (the default), 15 or 60 minutes away |
+
+## Workspaces and members
+
+| Item | Limit |
+| --- | --- |
+| Name of a household, your name in a household | 60 characters |
+| Name of a custom role | 40 characters |
+| Earners | A minimum of 1 in each workspace |
+| Invite link | 7 days, for one person |
+| Request to join after the invite ends | 7 more days, if no person cancels the invite |
+
+## Books
+
+| Item | Limit |
+| --- | --- |
+| Name of an account | 60 characters |
+| Your own type of account | 30 characters |
+| Currency of an account | You cannot change it after you add the account |
+| Note on an entry | 200 characters |
+| Statement day and due day of a card | 1 to 31. A day after the end of a month becomes the last day of that month. |
+| EMI period | Every 1 to 1,000 days, weeks, months or years |
+| Tenure of a loan | 100 years |
+| Rows in one import | 5,000 |
+| Possible duplicate in an import | The same account and amount, a maximum of 3 days apart |
+| Transfer that an import joins | Opposite amounts in two accounts, a maximum of 5 days apart |
+
+## The Log and tags
+
+| Item | Limit |
+| --- | --- |
+| Rows that **Show older** adds | 100 |
+| Length of a tag | 50 characters |
+| Tags on one entry | 30 |
+
+## Budget
+
+| Item | Limit |
+| --- | --- |
+| Name of a budget head, a group, a draft or a scenario | 60 characters |
+| Note on a move or a debt | 200 characters |
+| Every few years | 2 to 50 years |
+| Group colors | 25 |
+| The month's day | 1 to 31, or the last working day |
+| Start a month early | A maximum of 7 days early |
+| Shares | Each part from 0.01% to 100%. The total must be 100%. |
+| What-if scenarios | 3 |
+| The projection | The next 12 months. A target that it cannot reach in 10 years shows "Not within ten years". |
+
+## Repeating entries and reminders
+
+| Item | Limit |
+| --- | --- |
+| Repeat every | 1 to 999 days, weeks, months or years |
+| How far ahead the server keeps the next entries | 60 days |
+| How far ahead devices write reminders | 60 days |
+| EMI and card reminders | 3 days before, and on the day |
+| Default time of reminders | 09:00 |
+
+## Analytics
+
+| Item | Limit |
+| --- | --- |
+| Your own range | 120 months |
+| Name of a saved view | 60 characters |
+| Roles or members in a saved view | 50 roles, 200 members |
+| Length of an SQL query or a snippet | 8,000 characters |
+| Rows on the screen of the SQL console | 2,000 (Export CSV gives all) |
+| Snippets in snippets | 5 levels |
+| Variables in a saved query | 20 |
+| Screen width for the SQL console | 900 pixels |
+
+## Data and devices
+
+| Item | Limit |
+| --- | --- |
+| Notifications on a device | 90 days |
+| Saved copy (snapshot) | 200 MB. A device uploads one a week. |
+| A request without a response | 30 seconds, then the app treats the device as offline |
+| A sync that failed | The app tries again after 1 minute |
+
+## Too many tries
+
+The server limits how often a person can try some actions. When you get to a limit, the server says "You tried too many times. Try again after some minutes." Wait, then try again.
+
+| Action | Limit |
+| --- | --- |
+| Sign in with a password | 30 tries in 15 minutes from one address, and 10 tries in 15 minutes for one username from one address |
+| Wrong passwords for one username | 100 in one hour. The devices that the account has can still sign in. A passkey also still works. |
+| Sign up | 10 in one hour from one address |
+| Confirm that it is you | 10 in 15 minutes |
+| Sign in with a passkey | 30 in 15 minutes from one address |

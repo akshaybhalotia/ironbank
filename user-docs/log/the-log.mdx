@@ -1,0 +1,152 @@
+---
+title: "The Log"
+description: "How the Log shows each change in a workspace, and how to filter and search it."
+---
+
+The Log shows each change in a workspace, with the newest change first. Each spend, transfer, budget change and change of a member is a row. Use the Log to see each change, who made it and when, and to open an entry and edit it.
+
+## How it works
+
+- **All on the device.** The Log shows the changes that this device holds. The filters and the search run on the device, also when you are offline.
+- **One row for each change.** An entry that a member adds, edits and deletes has three rows. An import has one row for all its entries.
+- **Day headings.** The rows are in groups by day: "Today", "Yesterday", then the date. The search removes the day headings.
+- **The dot.** A dot marks the changes that other members made after your last visit to the Log on this device. The dot stays until you leave the Log.
+- **100 rows at a time.** The Log shows 100 rows. Tap **Show older** to see 100 more.
+- **Notifications.** A notification about a change can open the Log at the row of that change.
+
+### What a row shows
+
+Each row has these parts:
+
+- The first letter of the name of the member who made the change. Your own changes show "Y".
+- The title, for example the budget head of a spend, the two accounts of a transfer, or the name of an account.
+- A line that tells the kind of change and who made it, for example "Spend, added by you. From Savings account".
+- The note, after "Note:".
+- The tags, for example "#travel #work".
+- The amount. Money in has a plus sign.
+
+The line of a row can also have these parts:
+
+| Text | What it tells |
+| --- | --- |
+| "Changed by [member]. Was [amount]" | A member edited the entry. The row shows the amount before the change. |
+| ". Dated [date]" | The date of the entry is not the day of the change. |
+| "Not sent yet" | This device saved the spend offline. It syncs when you are online again. |
+| ". Restore" | Somebody deleted the record, and you can restore it. |
+| ", repeating: [rule]. Posted by itself" | A [repeating entry](/log/repeating) posted it on its day. |
+| ", repeating: [rule]. Confirmed by [member]" | A member confirmed an entry that waited for a yes. |
+| "By [member]. Undo this import" | An [import](/books/import) that you can undo. |
+
+A label "Username" on a row shows that the name is the username that the server knows. The member did not give a name in this workspace.
+
+### What a tap on a row does
+
+| Row | A tap |
+| --- | --- |
+| A spend, refund, transfer, income or EMI | Opens the entry. Then you can edit it. |
+| An import | Opens "Undo this import?". |
+| A deleted record that you can restore | Opens its [history](/log/history), which ends with **Restore**. |
+| A debt or a settle | Opens **Books**, where the debts between members are. |
+| A repeating rule | Opens the page of the rule. |
+| A move between budget heads | Opens the move. |
+
+A row that you cannot change does not open.
+
+### At the top of the Log
+
+- **Entries that wait for a yes.** A card "Waiting for you · [date]" shows each repeating entry that asks first. See [Repeating entries](/log/repeating).
+- **An import that stopped.** The notice "Saved [n] of [n] rows." has a **Resume** button. See [Import](/books/import#resume-an-import-that-stopped).
+- **Stickers.** The title can show a [sticker](/budget/stickers).
+
+## Who can do this
+
+Each member can see the Log and use the filters and the search. A tap on a row opens the entry only if your role lets you edit that kind of entry. The **Add** button shows only if your role lets you add a record. See [Members and roles](/people/members-and-roles).
+
+## Use it
+
+### Open the Log
+
+1. Tap **Log**. On a laptop, you can also push the key 1.
+
+### Search the Log
+
+1. Tap **Search the Log**. On a laptop, you can also push the key /.
+2. Type a word, a name or an amount.
+
+The search starts from one letter, in each alphabet. The Log shows "[n] found" or "Nothing found". The search marks the text that matches in each row. The search looks through:
+
+- The title, the line and the note of each row.
+- The names of the accounts, the budget heads and the members.
+- The kind of the record.
+- The amounts, as digits.
+- The tags.
+
+The search shows the full matches first. Then it shows the matches at the start of a word, then the other matches. Each part has the newest first. Capital letters and small letters are the same for the search.
+
+### Filter the Log
+
+1. On the bar above the rows, pick a value in one or more filters.
+
+| Filter | Values |
+| --- | --- |
+| Kind | **All kinds**, **Spends**, **Refunds**, **Moves**, **Transfers**, **Income**, **EMIs**, **Corrections**, **Imports**, **Accounts**, **Members**, **Debts**, **Budget changes** |
+| Account | **All accounts**, or one account |
+| Person | **Everyone**, **You**, or one member |
+| Budget head | **All budget heads**, or one budget head, in groups |
+| Month | **Every month**, or one month |
+| Tag | **Any tag**, or one tag |
+
+- The filter for budget heads shows only if there are budget heads. The filter for months shows only if the month's day is set. The filter for tags shows only if an entry has a tag.
+- **Accounts** includes the changes to accounts, the reconciles and the changes to the workspace.
+- **Transfers** includes the copies in your personal books of transfers in a household.
+- The month of a row follows [the month's day](/budget/months) of the workspace, not the calendar month.
+- The address of the page keeps each filter. Thus you can go back to the same filtered Log.
+
+### Save or export a filtered Log
+
+When a filter or a search is set, a bar shows above the rows.
+
+1. To keep the filters as a saved view, tap **Save view**.
+2. To get the rows as a CSV file, tap **Export**.
+
+The CSV file has the columns When, Date, What, Details, Amount, Note and Tags. Saved views are on [Pivots and saved views](/analytics/pivots-and-saved-views).
+
+### See more rows
+
+1. Go to the end of the list.
+2. Tap **Show older**.
+
+## How it works with other features
+
+- Add entries from the **Add** button of the Log. See [Spends and refunds](/log/spends-and-refunds) and [Transfers and income](/books/transfers-and-income).
+- Each record has its own [history](/log/history). A deleted record can come back from there.
+- In the sheet of an entry, a tap on a tag opens the page of the tag. See [Tags](/log/tags).
+- Changes that the server did not accept show on [Offline and sync](/data/offline-and-sync).
+- The keys and the command palette are on [Find your way](/start/find-your-way).
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Rows each time you tap **Show older** | 100 |
+| Letters to start a search | 1 |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why is the Log empty?">
+    Nobody added or changed a record in this workspace yet. The empty Log shows "Nothing here yet" and "What anyone in [workspace] adds or changes shows up here."
+  </Accordion>
+  <Accordion title="Why does a row not open when I tap it?">
+    Your role does not let you edit that kind of entry, or the record is gone. A viewer can see each row, but cannot edit.
+  </Accordion>
+  <Accordion title='Why does a spend say "Not sent yet"?'>
+    This device saved the spend while it was offline. It syncs when the device is online again.
+  </Accordion>
+  <Accordion title="Can I find a deleted entry?">
+    Yes. The Log keeps a row that shows who deleted it. If the row ends with "Restore", tap the row and then tap **Restore**. See [History](/log/history).
+  </Accordion>
+  <Accordion title="Do other members see the dot?">
+    The dot is only on your device. It marks the changes of other members since your last visit to the Log.
+  </Accordion>
+</AccordionGroup>

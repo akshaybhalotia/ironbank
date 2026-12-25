@@ -1,0 +1,199 @@
+---
+title: "Repeating entries"
+description: "How to make a spend, income, transfer or EMI repeat, and how to change, skip and stop it."
+---
+
+A repeating entry is a rule that adds the same entry again on each date. Examples are rent each month, or salary on the last day of the month. Use it for the money that comes in or goes out on a fixed plan, so that you do not type it each time.
+
+## How it works
+
+- **A rule and its first entry.** When you turn on **Repeats** on a new entry, ironbank saves the entry and a rule. The rule then makes the next entries.
+- **Kinds that repeat.** Spends, income, transfers and EMIs can repeat. Refunds cannot repeat.
+- **How often.** A rule repeats every 1 to 999 days, weeks, months or years, from the date of the first entry.
+  - A rule from the 29th, 30th or 31st goes to the last day of a shorter month.
+  - If the first date is the last day of a month, the rule can stay on the last day of each month.
+  - An EMI rule follows the schedule of its loan, until the last EMI.
+- **Weekends.** A date on a Saturday or a Sunday can stay, or move to the Friday before or to the Monday after.
+- **Posts by itself, or asks first.**
+  - A rule that posts by itself adds the entry on its day, at 00:05 in the time zone of the device that made the rule.
+  - A rule that asks first shows a card at the top of the Log on its day. The entry is not added until a member confirms it.
+  - An EMI rule always asks first. On the day, ironbank calculates the amount and the split of the EMI.
+- **The amount of a card.** A card shows the amount of the last entry of the rule ("as last time").
+- **The server holds the next entries.** The devices put the entries of the next 60 days on the server. The server adds each entry on its day, also when no device is online.
+- **When a date cannot post.** If an entry is not correct on its day, for example because its account is closed, the rule stops. The Log shows "Repeating stopped: it did not post on [date]".
+
+## Who can do this
+
+- **Make a rule:** each member whose role can add that kind of entry. For example, a spender can repeat a spend, a transfer or an EMI, but not income.
+- **Change, skip, stop or delete a rule:** each member whose role can add the kind of entry of the rule.
+- **Confirm or skip an entry that waits:** the same members.
+- **See the rules:** each member.
+
+See [Members and roles](/people/members-and-roles).
+
+## Use it
+
+### Make an entry repeat
+
+1. Add a spend, income, transfer or EMI. See [Spends and refunds](/log/spends-and-refunds), [Transfers and income](/books/transfers-and-income) or [EMIs](/books/emis).
+2. Fill the fields of the entry, with **When** as the first date.
+3. Set **Repeats** on.
+4. In **Every**, type a number and pick **day**, **week**, **month** or **year**.
+5. If the date is the last day of a month, set **Always the month's last day** on or off.
+6. In **On a weekend**, pick **Keep the day**, **The Friday before** or **The Monday after**.
+7. To confirm each entry yourself, set **Ask me first** on.
+8. Save the entry.
+
+The line below the fields tells the plan:
+
+- A rule that posts by itself: for example, "Every month on the 1st, from 1 Dec. Each posts by itself on its day."
+- With **Ask me first** on: "Each waits at the top of the Log for a yes."
+- For an EMI: "Each EMI on its day, by the loan's schedule, until the last one. Each waits for your yes, and ironbank calculates its amount and split on that day."
+
+**Repeats** is only on a new entry. It is not on a transfer for a long-term budget head, or on an EMI that comes from a transfer.
+
+### Confirm an entry that waits
+
+On its day, a card "Waiting for you · [date]" shows at the top of the Log. It shows the name of the rule and the amount, "as last time".
+
+1. Tap **Confirm**. For an EMI, tap **Record it**. The EMI sheet opens.
+2. To save the entry with the amount of last time, tap **Confirm** again.
+3. To change the entry first, tap **Change first**. Change the fields, and save the entry.
+
+### Skip an entry that waits
+
+1. On the card, tap **Skip**.
+
+### See your repeating entries
+
+1. Go to **Settings** (on a phone, **More**).
+2. Next to **Repeating**, tap **See all**.
+
+The list shows each rule with its name, its kind, how often it repeats, and its amount. A rule that asks first shows "asks first". Each rule shows its next date ("Next [date]"), or "Stopped". The rule with the nearest date is first.
+
+The name of a rule is its note. If it has no note, the name is the budget head, the account, the two accounts of a transfer, or "[loan] EMI".
+
+### Open the page of a rule
+
+1. In the list, tap the rule.
+
+The page shows these parts:
+
+- The kind, the amount, the account, how often it repeats, and what it does on a weekend.
+- "Each posts by itself." or "Each waits for a yes."
+- **Coming up**: the dates of the next 60 days. Each date says "Will post", "Will ask", "Waiting for a yes", "Changed for this date" or "Skipped".
+- **Already in the Log**: the last entries that the rule made, up to 24. "These stay as they are. Change one from the Log."
+- "Made by [member]", and a **History** link.
+
+### Skip one date
+
+1. On the page of the rule, find the date under **Coming up**.
+2. Tap **Skip**.
+
+To put the date back, tap **Restore**.
+
+### Change one date
+
+1. On the page of the rule, find the date under **Coming up**.
+2. Tap **Change**.
+3. Change **Amount**, **When** or **Note**.
+4. Tap **Save**.
+
+Only this date changes. The rule carries on as it is. To put the date back as the rule has it, tap **Restore**. **Change** is not on a rule that asks first, because you can change each entry before you confirm it.
+
+### Change a rule from now on
+
+1. On the page of the rule, tap **Change from now on**.
+2. Change **Amount** and **Note** if necessary.
+3. In **First new date**, pick the first date of the new plan.
+4. Change the fields of **Repeats** if necessary.
+5. Tap **Save**.
+
+The old rule stops before the first new date, and a new rule starts on that date. Dates before it, and the entries in the Log, stay as they are. The page of the new rule opens. It says "It continues a rule from [date]". The list shows only the newest rule.
+
+### Stop a rule
+
+1. On the page of the rule, tap **Stop**.
+2. Read "Stop repeating?": "Nothing more posts from today. The entries in the Log stay. You can start it again later."
+3. Tap **Stop**. Or, tap **Cancel**.
+
+### Start a rule again
+
+1. On the page of a rule that stopped, tap **Start again**.
+2. Change **Amount**, **From**, **Note** and the fields of **Repeats** if necessary.
+3. Tap **Save**.
+
+The new rule continues the old rule. Thus, their history reads as one.
+
+### Delete a rule
+
+1. Stop the rule first.
+2. On the page of the rule, tap **Delete rule**.
+3. Read "Delete this rule?": "It leaves Repeating. Entries it made stay in the Log. Its History can bring it back."
+4. Tap **Delete**. Or, tap **Cancel**.
+
+To bring back a deleted rule, open its history and tap **Restore**. See [History](/log/history).
+
+## How it works with other features
+
+- The entries of a rule are usual entries. Edit or delete each one from the [Log](/log/the-log).
+- The Log shows a row when a member makes, changes, stops, deletes or restores a rule. A tap on that row opens the page of the rule.
+- An entry that a rule posted says "Posted by itself" in the Log. An entry that a member confirmed says "Confirmed by [member]".
+- ironbank does not send the EMI [reminder](/notifications/reminders) for a loan that a repeating EMI pays.
+- A rule needs a connection to make, change, skip, stop or delete. See [Offline and sync](/data/offline-and-sync).
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Every | 1 to 999 days, weeks, months or years |
+| Dates that the server holds | The next 60 days |
+| Entries under **Already in the Log** | 24 |
+| Kinds that repeat | Spend, income, transfer, EMI |
+| Time of a post | 00:05 on the day, in the time zone of the rule |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why is the Repeats switch off and grey?">
+    A rule needs a connection. Connect the device to the internet, and try again.
+  </Accordion>
+  <Accordion title="Why is there no Repeats switch on my entry?">
+    **Repeats** is only on a new spend, income, transfer or EMI. Your role must also let you add that kind of entry. A refund cannot repeat.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "Repeat every 1 to 999 days, weeks, months or years"?'>
+    In **Every**, type a whole number from 1 to 999.
+  </Accordion>
+  <Accordion title="Why did my rule stop by itself?">
+    The rule could not post an entry on its day. The page of the rule tells why, for example "Stopped: it did not post on [date] (its account is closed). Start it again to continue." The causes are:
+
+    - "its account is closed"
+    - "its account is gone"
+    - "its budget head is gone"
+    - "it cannot use that member's account any more"
+    - "the person who made it cannot add these any more"
+    - "its account starts later"
+    - "its loan's schedule changed"
+    - "it was not correct then"
+
+    Correct the cause, then tap **Start again**.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "This one is in two currencies: change it in the Log once it posts"?'>
+    The entry has amounts in two currencies. Thus, you cannot change its amount on the rule page. Wait until it posts. Then edit the entry in the Log.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "This one is in two currencies: stop it and add it again with both amounts"?'>
+    You cannot change the amount of a rule in two currencies. Stop the rule. Then add a new entry with both amounts, and set **Repeats** on.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "Pick today or a later day"?'>
+    A new plan cannot start in the past. Pick today or a later date.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "Type the amount as a number"?'>
+    Type an amount above zero, for example 1500.
+  </Accordion>
+  <Accordion title="Does a change to the rule change the entries that it made?">
+    No. The entries in the Log stay as they are. Edit each one from the Log.
+  </Accordion>
+  <Accordion title='What does "This rule is not here." mean?'>
+    This device does not have the rule. It can be in a different workspace. Go back to **Repeating**.
+  </Accordion>
+</AccordionGroup>

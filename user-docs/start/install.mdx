@@ -1,0 +1,111 @@
+---
+title: "Open and install the app"
+description: "How to open ironbank in a browser, add it to the Home Screen of a phone, and install it on a laptop."
+---
+
+ironbank is a web app. You do not get it from an app store. The person who runs your server gives you its address, for example `https://ironbank.example.com`. You open this address in a browser. Then you can add the app to the Home Screen of your phone, or install it on your laptop.
+
+## How it works
+
+- **One server, one address.** Each copy of ironbank runs on a server that a person or a household runs. Your account is on that server only. Use the address that the person who runs the server gives you.
+- **HTTPS is necessary.** Passkeys, the offline app, notifications and the storage of the app on your device work only on an `https://` address. An `http://` address on a home network does not work. The only exception is `localhost`.
+- **JavaScript is necessary.** The app encrypts and reads your data on your device. If JavaScript is off, the browser shows "ironbank needs JavaScript: it encrypts and reads your data on this device."
+- **The app opens offline after the first load.** When you open the address for the first time, the browser keeps the files of the app. After that, the app opens with no connection. For what you can do offline, see [Offline and sync](/data/offline-and-sync).
+- **Updates come from your server.** When a new version is ready, the app tells you. See [Updates](/safety/updates).
+
+## The landing page
+
+When you open the address and you are not signed in, the landing page shows. It tells what ironbank does and why your data is safe.
+
+- The headline is "A money diary for your household".
+- **What it does** has 6 parts:
+  - "Plan the month"
+  - "Log it as it happens"
+  - "Share it with your household"
+  - "Every account, in any currency"
+  - "See where it went"
+  - "Reminders that keep quiet"
+- **Yours, and only yours** has 6 promises:
+  - "Only your devices can read it"
+  - "Works offline"
+  - "No reset that opens your data"
+  - "Take it all with you"
+  - "Check the code that runs"
+  - "Free and open source"
+- The last line tells the address of the server, and has the link **About ironbank**.
+
+The buttons on the landing page:
+
+| Button | What it does | When it shows |
+| --- | --- | --- |
+| **Sign in** (top right) | Opens the sign-in screen. | Always |
+| **Create an account** | Opens the sign-up. | Only if sign-up is open on this server |
+| **Start your money diary** | Opens the sign-up. | Only if sign-up is open on this server |
+| **I already have an account** | Opens the sign-in screen. | Always |
+
+The app does not show the landing page in these conditions. It shows the sign-in screen:
+
+- The person who runs the server turned off the landing page.
+- ironbank signed you out, for example after a long time away.
+- You opened an invite link or a link to approve a device, and you are not signed in.
+
+## Use it
+
+### Open the app for the first time
+
+1. Get the address of the server from the person who runs it.
+2. Open the address in a browser on your phone or laptop.
+3. If you do not have an account, tap **Create an account**. See [Sign up](/start/sign-up).
+4. If you have an account, tap **Sign in**.
+
+### Add ironbank to the Home Screen of an iPhone
+
+1. Open the address of the server in Safari.
+2. Tap the Share button of Safari.
+3. Tap **Add to Home Screen**.
+4. Tap **Add**.
+
+The app then opens from its icon on the Home Screen, in a window of its own. On an iPhone or an iPad, notifications work only in the app that you open from the Home Screen. See [Notifications](/notifications/notifications).
+
+### Add ironbank to the Home Screen of an Android phone
+
+1. Open the address of the server in Chrome.
+2. Open the menu of Chrome.
+3. Tap **Add to Home screen** or **Install app**. The words are different in different versions of Chrome.
+4. Do the steps that Chrome shows.
+
+### Install ironbank on a laptop
+
+1. Open the address of the server in the browser.
+2. If the browser shows an install button in the address bar, tap it.
+3. If there is no install button, open the menu of the browser.
+4. Pick the item that installs the app, or the item that adds the page to the Dock.
+
+The installed app opens in a window of its own. It is the same app as the browser tab, with the same data on this device.
+
+<Note>
+The name of the items in the menu of a browser changes from browser to browser and from version to version. If you cannot find the item, use the app in a browser tab. The app works the same in a tab.
+</Note>
+
+## How it works with other features
+
+- Each device that you use must be approved, or must sign in with your password. See [Devices](/safety/devices).
+- Each browser on a device keeps its own copy of the app and of your data. A different browser on the same device is a different device for ironbank.
+- For what the server can see, see [What the server can see](/safety/what-the-server-sees).
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Can I get ironbank from the App Store or Google Play?">
+    No. ironbank is a web app. Open the address of your server in a browser, then add it to the Home Screen.
+  </Accordion>
+  <Accordion title="The address starts with http:// and the app does not work. What do I do?">
+    Tell the person who runs the server. The server must use an `https://` address. Browsers do not let passkeys, the offline app or notifications work on an `http://` address.
+  </Accordion>
+  <Accordion title="Does the app work with no connection?">
+    Yes, after the first load. The app opens and shows what is saved on this device. Some actions must have a connection. See [Offline and sync](/data/offline-and-sync).
+  </Accordion>
+  <Accordion title="The page shows only the word ironbank. What do I do?">
+    The app shows only its name while it starts. If this stays for a long time, reload the page. For more help, see [Sign-in and unlock](/stuck/sign-in-and-unlock).
+  </Accordion>
+</AccordionGroup>

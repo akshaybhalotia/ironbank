@@ -1,0 +1,127 @@
+---
+title: "Tags"
+description: "How to put tags on entries, and how to see, rename and remove a tag."
+---
+
+A tag is a short word that you put on an entry, for example "#holiday" or "#work". One entry can have many tags. Use tags to collect entries that are on different budget heads and accounts, for example all the costs of one trip.
+
+## How it works
+
+- **Entries that take tags.** Spends, refunds, transfers and income can have tags.
+- **The form of a tag.** A tag has small letters, numbers and hyphens. ironbank changes the text that you type:
+  - Capital letters become small letters.
+  - Spaces and underscores become hyphens.
+  - ironbank removes other marks, for example a period or a "#".
+  - Letters of other alphabets are also possible.
+- **Suggestions.** The tag field shows the tags that are already in use in the workspace, the most used first.
+- **The tag pages.** Each tag has a page with all the entries that have it. The page lets you rename the tag or remove it from each entry.
+- **Tags in other places.** The Log shows the tags of each row. You can filter the Log by tag, and use tags in pivots and saved views.
+
+## Who can do this
+
+- **Add or remove a tag on an entry:** each member whose role can add or edit that kind of entry.
+- **See the tag pages:** each member.
+- **Rename or remove a tag on many entries:** each member whose role can edit some of the entries. The change applies only to the entries that you can change. An entry on a closed account does not change.
+
+See [Members and roles](/people/members-and-roles).
+
+## Use it
+
+### Add a tag to an entry
+
+1. Open the sheet of a spend, a refund, a transfer or income.
+2. Tap **Tags**.
+3. Type the tag.
+4. Push Enter, or type a comma or a semicolon.
+5. Save the entry.
+
+The tag shows as a chip, for example **#holiday**. When you save, ironbank also adds the text in the field as a tag.
+
+### Use a suggested tag
+
+1. Open the sheet of an entry.
+2. Type the first letters of the tag in **Tags**.
+3. Tap a suggestion, for example **#holiday**.
+
+The field shows up to 6 suggestions. Each suggestion starts with the letters that you typed.
+
+### Remove a tag from an entry
+
+1. Open the sheet of the entry.
+2. Tap **×** next to the tag.
+3. Save the entry.
+
+### Open the page of a tag
+
+1. In the sheet of an entry, tap the tag chip. Or, go to **Analytics**, tap **Tags**, and then tap a tag.
+
+The command palette also finds each tag. See [Find your way](/start/find-your-way).
+
+The list of tags has the title "Tags" and the line "On spends, refunds, transfers and income". Each tag shows its number of entries. The most used tag is first. If no entry has a tag, the list shows "No entry has a tag yet. Add them on a spend, a refund, a transfer or income."
+
+The page of a tag shows the number of entries, and each entry with the newest first. Each entry shows its note, its date, its kind, and its budget head or accounts. Tap an entry to edit it, if your role lets you.
+
+### Rename a tag
+
+1. Open the page of the tag.
+2. Tap **Rename**.
+3. Type the new name in **New name**.
+4. Tap **Rename**. Or, tap **Cancel**.
+5. Read the result on the sheet "Renamed".
+6. To go to the page of the new tag, tap **Open #[tag]**.
+
+If a tag with the new name exists, the two tags merge. Each entry changes, and the Log shows a row for each entry. If ironbank changes the text that you typed, the sheet shows "Saved as #[tag]."
+
+After the rename, the sheet tells how many entries changed, and how many entries that you cannot change keep the old tag.
+
+### Remove a tag from each entry
+
+1. Open the page of the tag.
+2. Tap **Remove from every entry**.
+3. Read the sheet "Remove #[tag] from every entry?".
+4. Tap **Remove**. Or, tap **Keep it**.
+5. On the sheet "Removed", tap **Tags** to go to the list of tags.
+
+ironbank removes the tag only from the entries that you can change. Each entry changes, and the Log shows a row for each entry.
+
+## How it works with other features
+
+- Filter the [Log](/log/the-log) by tag with the filter **Any tag**.
+- Use tags as the rows of a pivot, and save the pivot as a view. See [Pivots and saved views](/analytics/pivots-and-saved-views).
+- An [import](/books/import) can add tags from a column of the file, or the same tags to each row.
+- A rename or a remove changes each entry, so each entry gets a line in its [history](/log/history).
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Characters in a tag | 50 |
+| Tags on one entry | 30 |
+| Suggestions in the tag field | 6 |
+| Rename and remove | Online only |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="Why did my tag change when I typed it?">
+    A tag has only small letters, numbers and hyphens. ironbank changes capital letters to small letters and spaces to hyphens, and it removes other marks.
+  </Accordion>
+  <Accordion title="Why can I not type more tags?">
+    The entry has 30 tags. The field shows "30 is the most". Remove a tag to add a different one.
+  </Accordion>
+  <Accordion title="Why did a rename not change all the entries?">
+    A rename changes only the entries that you can change. Your role must let you edit that kind of entry, and its accounts must be open. The page tells you "You can change [n] of them." The other entries keep the old tag.
+  </Accordion>
+  <Accordion title='What do I do if the app shows "Type a tag: letters, numbers and hyphens"?'>
+    The new name has no letters or numbers. Type a name with letters, numbers or hyphens.
+  </Accordion>
+  <Accordion title="Why are the Rename and Remove buttons not on the page?">
+    You cannot change one of the entries that have this tag. A different member with the correct role can rename or remove it.
+  </Accordion>
+  <Accordion title="Can I rename a tag offline?">
+    No. A rename or a remove needs a connection. Offline, the sheet shows "You are offline. You must have a connection to rename it." or "You are offline. You must have a connection to remove it."
+  </Accordion>
+  <Accordion title='Why does the tag page say "No entry has it now."?'>
+    No live entry has this tag. Somebody removed it from each entry, or deleted the entries.
+  </Accordion>
+</AccordionGroup>

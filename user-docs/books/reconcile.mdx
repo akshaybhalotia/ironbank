@@ -1,0 +1,146 @@
+---
+title: "Reconcile"
+description: "Compare an account with the statement of the bank, find the difference, and save the account as balanced."
+---
+
+To reconcile an account, you compare it with the statement of the bank. You type the balance that the bank shows, and you tick the entries that the statement shows. ironbank shows how far apart the two balances are, and it tells you the likely cause. When the two agree, you save the account as balanced.
+
+## How it works
+
+### The difference
+
+ironbank calculates the difference (**Apart**) each time that you type or tick:
+
+**Apart** = the balance of the bank − (the start + the ticked entries)
+
+- The start is the balance of the account on its first day, plus each entry that an earlier reconcile ticked. The panel calls it "Started" and a date the first time, and "Balanced" and a date after that.
+- The panel shows the start plus the ticked entries, and the difference below it.
+- When **Apart** is zero, the account balances, and **Save as balanced** shows.
+
+The list shows only the entries that no reconcile ticked before. Entries up to the date of the statement are under "Since it started on" or "Since it balanced on" and a date. Entries after that date are under "After the statement", in a lighter color.
+
+The status line tells you how many entries you ticked and the difference, for example "3 of 5 ticked, [amount] apart." or "All 5 ticked. It balances."
+
+### Likely cause
+
+If the difference is not zero, ironbank looks for one entry that can be the cause. It shows the first match, in this sequence:
+
+| Cause | What the panel says | Button |
+| --- | --- | --- |
+| An entry that you did not tick has a date after the statement, and is exactly the difference. | "... is dated [date], after the statement. It is exactly the difference. If the bank shows it, change its date." | **Change its date** |
+| A ticked entry is the difference with the opposite sign, and a ticked twin has the same amount and day. | "... is there twice on [date]. If it happened once, delete one." | **Open it** |
+| An entry that you did not tick is exactly the difference. | "... is exactly the difference. If the bank shows it, tick it." | **Tick it** |
+| A ticked entry is the difference with the opposite sign. | "... is exactly the difference. If the bank does not show it, untick it." | **Untick it** |
+| A ticked entry is half the difference, with the opposite sign. | "... is half the difference: it may be the wrong way round." | **Open it** |
+
+The last cause usually means that someone recorded money in as money out, or money out as money in.
+
+### Changed since it balanced
+
+After an account balances, a later change can make the old numbers wrong. Then the account shows "Changed since it balanced" on Books and on its page. This occurs in these cases:
+
+- Someone edited or deleted an entry that a reconcile ticked.
+- Someone added an entry with a date before the date of the last statement.
+- Someone changed the balance of the account on its first day.
+
+The next reconcile shows the box "Changed since it balanced". The box names each change, who made it, and when. If the changes are equal to the difference, the box says "That is exactly the difference. If the bank shows the old amount, change it back." For more than one change, it says "Together, they are exactly the difference. If the bank shows the old amounts, change them back."
+
+### Corrections
+
+If nobody finds the cause, you can record a correction. A correction is one entry for the exact difference, dated on the date of the statement. ironbank records it, ticks it and saves the account as balanced, all in one step.
+
+- ironbank does not count a correction as spend.
+- You cannot edit a correction. You can only delete it.
+- After you delete a correction, the account is apart by that amount again.
+- You cannot restore a deleted correction.
+- The page of the account shows the box "Includes a correction", with the amount and the date, and "See the correction".
+
+### Your draft
+
+This device keeps the date, the balance and the ticks until the account balances. If you close the screen and come back, they are still there. The draft is not on your other devices.
+
+### Which accounts to reconcile
+
+Books counts each open account that is not cash. Loans and cash do not show "Not reconciled yet", but you can reconcile them. See [Accounts](/books/accounts#notices-on-books).
+
+## Who can do this
+
+- Only **earners** can reconcile, record corrections and delete corrections.
+- Spenders, viewers and custom roles cannot. If they open the reconcile screen, it says "Your role cannot reconcile accounts."
+- You must have a connection to save as balanced, and to record or delete a correction.
+
+## Use it
+
+### Reconcile an account
+
+1. Open the account from Books.
+2. Tap **Reconcile**.
+3. Pick the date of the statement, after "The bank says, on".
+4. Type the balance of the statement in the amount field.
+5. Tick each entry that the statement shows.
+6. If **Apart** is not zero, read the **Likely cause** box and do its step.
+7. When the status line says "It balances.", tap **Save as balanced**.
+
+The screen "[account] balances" opens. It shows the two balances, and "Next time, you tick only the entries after [date]." Tap **Back to** and the name of the account.
+
+For an owed account, the label is "The bank says you owe, on". For a loan taken, it is "The lender says you owe, on". For a loan given, it is "[person] owes you, on", or "The amount owed to you, on" if the loan has no name of a person. Type the amount that is owed as a positive number.
+
+### Record a correction
+
+1. On the reconcile screen, tap **Cannot find it? Record a correction**.
+2. Read the sheet "Record a correction of [amount]?". It tells you if the correction adds money or takes it out.
+3. Tap **Record correction**.
+
+To look again, tap **Keep looking**.
+
+### Delete a correction
+
+1. Tap the correction on the page of the account. Or, on the reconcile screen, tap **Delete the correction**.
+2. Read the sheet "Delete this correction?".
+3. Tap **Delete correction**.
+
+Then reconcile the account again.
+
+## How it works with other features
+
+- [Accounts](/books/accounts) show the state of the last reconcile.
+- [Transfers and income](/books/transfers-and-income) and [Spends and refunds](/log/spends-and-refunds) are the entries that you tick.
+- [Import](/books/import) adds the rows of a statement before you reconcile.
+- The [Log](/log/the-log) shows each correction under the kind **Corrections**.
+
+## Limits
+
+| Limit | Value |
+| --- | --- |
+| Date of the statement | On or after the day of the last reconcile |
+| Correction | Cannot be edited or restored |
+| The draft | On this device only |
+| Save, record or delete a correction | Online only |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="I ticked an entry last time. Why is it not in the list?">
+    A reconcile keeps its ticks. The next reconcile shows only the entries that no reconcile ticked before.
+  </Accordion>
+  <Accordion title="Why does my account show Changed since it balanced?">
+    Someone changed a ticked entry, added an entry with an earlier date, or changed the starting balance. Reconcile the account again. The box "Changed since it balanced" names each change.
+  </Accordion>
+  <Accordion title='The app says "Type the balance as a number".'>
+    The balance field is empty or is not a number. Type the balance of the statement.
+  </Accordion>
+  <Accordion title='The app says "Pick a day from [date], when it last balanced".'>
+    The date of the statement is before the last reconcile. Pick a later date.
+  </Accordion>
+  <Accordion title='The app says "It does not balance any more. Look at it again."'>
+    An entry changed while you reconciled, for example on a different device. Look at the ticks and the difference again.
+  </Accordion>
+  <Accordion title='The screen says "Your role cannot reconcile accounts."'>
+    Only earners can reconcile. Ask an earner to do it.
+  </Accordion>
+  <Accordion title='The app says "You are offline. You must have a connection to reconcile. Try again when you are back."'>
+    Your ticks stay on this device. Save when you are online again.
+  </Accordion>
+</AccordionGroup>
+
+For more error messages, see [Books and entries](/stuck/money-entries).

@@ -1,0 +1,128 @@
+---
+title: "Invites"
+description: "How an earner invites a person to a household with a link, and how the person joins from the link."
+---
+
+To add a person to a household, an earner makes an invite link and sends it to the person. The person opens the link, signs in, and asks to join. An earner's device then lets the person in, with no more steps.
+
+## How it works
+
+- **One link, one person.** Each invite link works for one person. When a person asks to join with it, nobody else can use it.
+- **7 days.** An invite link works for 7 days. A person who asked to join in time can wait for 7 more days after the link ends.
+- **The link holds a secret.** The browser does not send the secret part of the link to the server. Thus, the server cannot add a person of its own. Send the link only to the person. Each person who has it can ask to join.
+- **An earner's device lets the person in.** You do not approve the request with a button. The next time that the device of an earner of the household syncs, it checks the request and adds the person. For this, an earner must open the app.
+- **The role comes from the invite.** The earner picks the role when the earner makes the link. The default role is **Spender**.
+- **The person must have an account.** The person must have an account on the same server. If sign-up is closed, see [Sign up](/start/sign-up#if-sign-up-is-closed).
+
+### Events that cancel all the open invites
+
+ironbank cancels all the open invites of a household when one of these events occurs. A person who went out of the household could have a link.
+
+- An earner removes a member.
+- A member leaves the household.
+- An earner becomes a different role.
+- A member replaces their keys, or reports a device lost. See [Devices](/safety/devices#report-a-device-lost).
+
+## Who can do this
+
+- Only earners can make, see and cancel invites.
+- Each person with an account on the server can open an invite link and ask to join.
+
+## Use it
+
+### Invite a person
+
+1. Open the household.
+2. Go to **Members**.
+3. Tap **Invite someone**. On a laptop, you can push **I**.
+4. Under **Joins as**, pick the role of the person.
+5. Tap **Make invite link**.
+6. If the app asks, type your password and tap **Confirm**.
+7. Tap **Share link** to send the link with an app of your device. Or tap **Copy**, and paste the link in a message.
+8. Tap **Done**.
+
+If your device cannot share, **Share link** copies the link. The sheet says until which day the link works: "Works for one person until [day]. Send it privately: whoever has it can ask to join. An earner's device lets them in the next time it syncs. Lost the link? Cancel this invite under Members and make a new one."
+
+You can also open **Invite someone** from the command palette.
+
+### See and cancel the open invites
+
+The Members screen shows **Open invites** to earners. Each invite shows "Joins as [role]" and one of these lines:
+
+- "Made by [name] on [day]. Works until [day]"
+- "A person waits for approval"
+
+To cancel an invite, tap **Cancel** next to it. The link then does not work. If a person waits, the person sees "The invite was canceled".
+
+### Join a household from a link
+
+1. Open the invite link in a browser.
+2. If you are not signed in, sign in or make an account in the same tab. The sign-in screen tells you to do this. After the sign-in, the app opens the link.
+3. The screen "Join a household" shows "Checking the invite".
+4. Read the panel "Invite checked". It tells the role of the invite and what the role can do.
+5. Make sure that the line "Joining as [username]" shows your username. If it does not, tap **Not you?** to sign out.
+6. Tap **Ask to join**.
+
+The screen "Waiting for approval" shows: "You asked to join a household. ironbank adds you the next time that one of its earners opens it." You can close the app. In the workspace switcher, the household shows "Asked to join. Waiting for approval".
+
+Before you join, you cannot see the name of the household. The panel says "When you are a member, you can see its name and members."
+
+When an earner's device lets you in, you get the notification "You are now a member of [household]". The household then shows in your workspace switcher. The earners get the notification "[name] joined [household] as [role]", with "Check their role and fingerprint". See [Members and roles](/people/members-and-roles#the-page-of-a-member).
+
+### If the invite is canceled while you wait
+
+The switcher shows "Invite canceled". You also get the notification "The household canceled the invite that you used".
+
+1. In the switcher, tap the household.
+2. Read the screen "The invite was canceled": "Nobody let you in before the household canceled the invite that you used. Ask the person who sent it for a new one."
+3. Tap **Dismiss** to remove the request from the switcher.
+4. Ask the earner for a new link.
+
+## How it works with other features
+
+- The roles, and what each role can do: [Members and roles](/people/members-and-roles).
+- Notifications on a phone when a person asks to join: [Notifications](/notifications/notifications).
+- A new member gets a share of the budget: [Shares and the Home head](/people/shares-and-home).
+
+## Limits
+
+| Item | Limit |
+| --- | --- |
+| Time that a link works | 7 days |
+| Persons for each link | 1 |
+| Time that a request can wait after the link ends | 7 days |
+| Who can make an invite | Earners |
+
+## Questions
+
+<AccordionGroup>
+  <Accordion title="I lost the link. What do I do?">
+    Cancel the invite under **Members**, and make a new one. The app cannot show the link again.
+  </Accordion>
+  <Accordion title="The person asked to join, but is not a member yet. Why?">
+    An earner's device lets the person in when it syncs. Open the app on the device of an earner of the household, and wait for the sync.
+  </Accordion>
+  <Accordion title="The screen says You cannot use this invite any more. What do I do?">
+    The screen says "It was used or canceled, or its 7 days ended. Ask the person who sent it for a new one." ironbank also cancels the invites when a person leaves a household or is removed. Ask an earner for a new link.
+  </Accordion>
+  <Accordion title="The screen says Cannot check this invite. What do I do?">
+    The app could not check the invite, and it shows the cause below the title. Tap **Back**. If the cause is "Cannot verify this workspace. Possibly, a person tampered with the server.", tell the earner and the person who runs the server. Do not join.
+  </Accordion>
+  <Accordion title='The app says "This is not the workspace that the invite link was for."'>
+    The server sent data for a different household. Do not join. Tell the earner who sent the link and the person who runs the server.
+  </Accordion>
+  <Accordion title='The app says "This invite link is not correct."'>
+    The link is not complete, or it has an error. Ask the earner to send the link again. Copy all of it.
+  </Accordion>
+  <Accordion title='The app says "A different person used this invite before."'>
+    A different person asked to join with this link. Ask the earner for a new link.
+  </Accordion>
+  <Accordion title='The app says "You are a member of this workspace."'>
+    You are a member of this household. Open the workspace switcher to go to it.
+  </Accordion>
+  <Accordion title="The screen says Nothing waiting. Why?">
+    The screen says "You are a member, or you dismissed the request." Tap **Back**.
+  </Accordion>
+</AccordionGroup>
+
+For more messages, see [Workspaces and members](/stuck/workspaces-and-members).
