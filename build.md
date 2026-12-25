@@ -1298,7 +1298,10 @@ Step 3 has heads in groups, spends and refunds, months, income, Home's shares, l
   - **A Home head in another currency** (19b): when the main currency of Home is the same as your main currency, each share also has its amount in your main currency. This amount uses the rate of Home. Your income check counts this amount.
   - **The day you left** (20, 24a): the screen shows the real day, from the server, in the two conditions: "You left Home on 10 Dec." or "You were removed from Home on 10 Dec."
   - **The push with no tab open** (21a) cannot show the name of the household. Thus it shows "one of your households".
-  - **Wording** (22a): "Partner put ₹340.00 back on your Credit card, a refund for Cabs"; "Partner changed Cabs, paid from your Credit card" ("refunded to" for a refund); "Partner deleted Cabs, paid from your Credit card".
+  - **Wording** (22a): these are the texts:
+    - "Partner put ₹340.00 back on your Credit card, a refund for Cabs"
+    - "Partner changed Cabs, paid from your Credit card" ("refunded to" for a refund)
+    - "Partner deleted Cabs, paid from your Credit card".
   - **Transfers alert you too** (23b): "Partner moved ₹35,000.00 from your Savings to Joint savings".
   - **Changed from the plan:** your device makes your Home head when it first runs this version. It also makes it when Home gets its first head, or when you join a Home that has heads. The plan made it only with the first head of Home. Rule vectors include only control entries. Thus version 9 adds no rule vectors.
 - **Chosen while building, not drawn:**
@@ -1309,7 +1312,7 @@ Step 3 has heads in groups, spends and refunds, months, income, Home's shares, l
 
 **Verified (locally, in capped containers):**
 - The typecheck of the app, and lint.
-- 200 unit tests: 145 pass, and 55 are skipped because they need the server. They include content rules version 9, the maths of the shares and of the check, and the months of a Home head. They also include a Home share counted in your main currency, and a sealed alert that the device opens and examines.
+- 200 unit tests: 145 pass, and 55 are skipped because they need the server. They include content rules version 9, the math of the shares and of the check, and the months of a Home head. They also include a Home share counted in your main currency, and a sealed alert that the device opens and examines.
 - The workspaces and accounts tests of the server (99). In one test, the server tells a removed member the day of the removal, and tells no other person.
 
 **Verified in CI,** on d6a1ad6: lint, the engine tests (55) and the browser test. The engine tests include the tests of Home: the share of your Home head and the money that you give, the check of Home, and spends and refunds from your account. They also include the ratio question again, your Notifications row, and the day of your removal. The browser test in Chromium, Firefox and WebKit includes a spend from your account in Home, and your Budget, which tells you to set the month's day first. It also includes your Home head, its page, the copy and its sheet, and the check of Home.
