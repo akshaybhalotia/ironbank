@@ -13,7 +13,7 @@ from ironbank import wire
 from ironbank.testing import Member, ms, post
 from workspaces.models import Membership, QueuedChange, Workspace
 
-from . import tasks
+from . import tasks, vapid
 from .models import PushSubscription, Reminder
 
 SUB = {
@@ -36,6 +36,17 @@ class PushTests(TestCase):
     def test_vapid_key_is_a_p256_point(self):
         key = wire.b64d(self.c.get("/api/v1/push/key").json()["public_key"])
         self.assertEqual((len(key), key[0]), (65, 4))
+
+    def test_the_push_services_accept_the_claims_of_a_server_with_a_port(self):
+        for origin in ("https://ironbank.example:8443", "https://ironbank.example"):
+            with self.subTest(origin=origin), override_settings(IRONBANK_ORIGIN=origin):
+                claims = {**vapid.claims(), "aud": "https://web.push.apple.com"}
+                self.assertEqual(claims["sub"], "https://ironbank.example")
+                self.assertIn("Authorization", vapid.key().sign(claims))
+
+    def test_vapid_subject_replaces_the_url_of_the_server(self):
+        with mock.patch.dict(os.environ, {"VAPID_SUBJECT": "mailto:owner@example.com"}):
+            self.assertEqual(vapid.claims(), {"sub": "mailto:owner@example.com"})
 
     def test_subscription_must_be_https(self):
         self.assertEqual(

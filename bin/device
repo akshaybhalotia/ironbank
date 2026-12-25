@@ -21,7 +21,7 @@ bin/npm node device/build.ts >/dev/null
 docker build -q --target build -t ironbank-build . >/dev/null
 docker rm -f ironbank-device-server ironbank-device-proxy >/dev/null 2>&1 || true
 # The server reads dist/ when it starts, so it starts after every build.
-docker run -d --rm --name ironbank-device-server -p "$port":8443 -v "$PWD":/repo -w /repo/server -e IRONBANK_DATA_DIR=/tmp/data \
+docker run -d --rm --name ironbank-device-server -p "$port":8443 -v "$PWD":/repo -w /repo/server -e IRONBANK_DATA_DIR=/tmp/data -e VAPID_SUBJECT=mailto:ironbank@example.com \
   -e IRONBANK_URL="$url" -e IRONBANK_ALLOW_SIGNUPS=true -e IRONBANK_SQL_CONSOLE=true -e DJANGO_SETTINGS_MODULE=ironbank.settings_e2e \
   ironbank-build python3 -m ironbank.serve >/dev/null
 docker run -d --rm --name ironbank-device-proxy --network container:ironbank-device-server -v "$PWD/client/device":/p:ro \
