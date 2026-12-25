@@ -280,6 +280,7 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
    *
    * @param k - The name of the field.
    * @returns The handler for the input event.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set = (k: 'amount' | 'date' | 'note') => (ev: Event) => {
     v[k] = readers.fieldValue(ev.target);
@@ -424,6 +425,7 @@ function editDebt(app: App, d: Debts, e: DebtRec): void {
    *
    * @param k - The name of the field.
    * @returns The handler for the input event.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set = (k: keyof typeof v) => (ev: Event) => {
     v[k] = readers.fieldValue(ev.target);
@@ -573,6 +575,7 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
    *
    * @param k - The name of the field.
    * @returns The handler for the input or change event.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set =
     (k: 'amount' | 'from' | 'to' | 'date' | 'note') => (ev: Event) => {

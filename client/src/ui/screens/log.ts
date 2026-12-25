@@ -377,6 +377,7 @@ export function log(app: App): TemplateResult {
    *
    * @param k - The filter.
    * @returns The event handler.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set = (k: Filter) => (e: Event) => {
     v[k] = readers.fieldValue(e.target);

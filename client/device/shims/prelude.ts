@@ -68,6 +68,7 @@ function bodyBytes(body: BodyInit): Uint8Array {
  * @param init - The options of the request.
  * @returns The response, with the cookies that it sets.
  * @throws TypeError if the relay fails.
+ * @throws Malformed if a value from the relay has an incorrect type.
  */
 async function relayFetch(
   url: string,

@@ -47,6 +47,7 @@ const state = screenState<MembersState>(() => ({}));
  * @param form - The values of the form.
  * @param name - The name of the field.
  * @returns The text in the field.
+ * @throws Malformed if the form does not have text for the name.
  */
 const field = (form: FormData, name: string): string =>
   readers.str(form.get(name), name);
@@ -148,6 +149,7 @@ function cancelInvite(app: App, id: string): void {
  *
  * @param app - The app.
  * @returns The page. It is empty until the members load.
+ * @throws Malformed if a field has an incorrect type.
  */
 export function member(app: App): TemplateResult {
   const v = state(app);
@@ -270,6 +272,7 @@ function nameSheet(app: App, m: Member): void {
      * Check the name, and then save it.
      *
      * @param e - The submit event.
+     * @throws Malformed if the target of the event is not a form.
      */
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
@@ -382,6 +385,7 @@ function roleSheet(app: App): void {
    * Check the name, and then make the role, after the password.
    *
    * @param e - The submit event.
+   * @throws Malformed if the target of the event is not a form.
    */
   const submit = (e: SubmitEvent) => {
     e.preventDefault();

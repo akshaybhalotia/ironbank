@@ -147,6 +147,7 @@ async function load(app: App): Promise<void> {
  *
  * @param app - The app.
  * @returns The screen.
+ * @throws Malformed if a field has an incorrect type.
  */
 export function reconcile(app: App): TemplateResult {
   // A user can open this screen by its address, without the button that only
@@ -206,6 +207,7 @@ export function reconcile(app: App): TemplateResult {
    *
    * @param k - The field: "date" or "bank".
    * @returns The event handler.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const set = (k: 'date' | 'bank') => (e: Event) => {
     v[k] = readers.fieldValue(e.target);
@@ -325,6 +327,7 @@ function changedPanel(
    *
    * @param c - The change.
    * @returns The sentence.
+   * @throws Malformed if a field has an incorrect type.
    */
   const line = (c: Changed) => {
     if (c.change === 'opening')

@@ -121,6 +121,7 @@ const ROUTES: Array<[RegExp, Screen]> = [
  *
  * @param app - The app.
  * @param e - The keyboard event.
+ * @throws Malformed if the target of the event is not an element.
  */
 export function onKey(app: App, e: KeyboardEvent): void {
   if (
@@ -356,6 +357,8 @@ function newHousehold(app: App): void {
      * Check the name, make the household, and then go to it.
      *
      * @param e - The submit event.
+     * @throws Malformed if the target of the event is not a form, or if the
+     *   form does not have text for the name.
      */
     const submit = (e: SubmitEvent) => {
       e.preventDefault();

@@ -80,6 +80,7 @@ function asText(v: unknown): string {
  * @param v - The value.
  * @param what - The name of the value, for the error.
  * @returns The object.
+ * @throws Malformed if the value has an incorrect type.
  */
 function strings(v: unknown, what = 'a value'): Record<string, string> {
   return Object.fromEntries(
@@ -96,6 +97,7 @@ function strings(v: unknown, what = 'a value'): Record<string, string> {
  * @param v - The value from the page.
  * @param what - The name of the value, for the error.
  * @returns The element's state.
+ * @throws Malformed if the value has an incorrect type.
  */
 function readSeen(v: unknown, what = 'an element'): Seen {
   const o = readers.rec(v, what);
@@ -209,6 +211,7 @@ class Tab {
    * @returns The value of the expression.
    * @throws Error if the expression throws, or if the page library does not
    *   install.
+   * @throws Malformed if a value from the page has an incorrect type.
    */
   async value(expression: string, gesture = false): Promise<unknown> {
     for (let i = 0; i < 2; i++) {
@@ -242,6 +245,7 @@ class Tab {
    * @param ms - The time to wait for the value, in ms.
    * @returns The value, or null if the value is undefined.
    * @throws Error if the expression throws, or if there is no answer in time.
+   * @throws Malformed if a value from the page has an incorrect type.
    */
   async awaitValue(expression: string, ms = 120_000): Promise<unknown> {
     const key = `r${Math.random().toString(36).slice(2)}`;
@@ -277,6 +281,7 @@ class Tab {
  * Get the list of the tabs from the inspector.
  *
  * @returns The number and the URL of each tab.
+ * @throws Malformed if the list of tabs has an incorrect type.
  */
 async function tabs(): Promise<Array<{n: number; url: string}>> {
   const json: unknown = await (await fetch(`${INSPECTOR}/json`)).json();
@@ -702,6 +707,7 @@ export class PhoneLocator {
    * Count the elements that the locator finds.
    *
    * @returns The number of elements.
+   * @throws Malformed if a value from the page has an incorrect type.
    */
   async count(): Promise<number> {
     return readers.num(
@@ -715,6 +721,7 @@ export class PhoneLocator {
    * Read the state of each element that the locator finds.
    *
    * @returns The state of each element.
+   * @throws Malformed if a value from the page has an incorrect type.
    */
   async read(): Promise<Seen[]> {
     return readers.listOf(
@@ -795,6 +802,7 @@ export class PhoneLocator {
    *
    * @param prop - The name of the property.
    * @returns The value for each element.
+   * @throws Malformed if a value from the page has an incorrect type.
    */
   async css(prop: string): Promise<string[]> {
     return readers.listOf(
@@ -1062,6 +1070,7 @@ export class PhonePage {
    * Get the URL of the page.
    *
    * @returns The URL.
+   * @throws Malformed if a value from the page has an incorrect type.
    */
   async url(): Promise<string> {
     return readers.str(await this.tab.value('location.href'), 'location.href');
@@ -1070,6 +1079,7 @@ export class PhonePage {
    * Get the title of the page.
    *
    * @returns The title.
+   * @throws Malformed if a value from the page has an incorrect type.
    */
   async title(): Promise<string> {
     return readers.str(await this.tab.value('document.title'), 'title');
@@ -1176,6 +1186,7 @@ export class PhonePage {
    * @returns The download.
    * @throws Error if the event is not "download", if the download fails, or if
    *   no download occurs in time.
+   * @throws Malformed if the download has an incorrect type.
    */
   async waitForEvent(
     event: string,
@@ -1212,6 +1223,7 @@ export class PhonePage {
    * The phone cannot change the size of its viewport.
    *
    * @param s - The width and the height that the test asks for.
+   * @throws Malformed if a value from the page has an incorrect type.
    */
   async setViewportSize(s: {width: number; height: number}): Promise<void> {
     const w = readers.num(await this.tab.value('innerWidth'), 'innerWidth');

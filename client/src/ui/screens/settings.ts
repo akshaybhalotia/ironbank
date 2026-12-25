@@ -60,6 +60,7 @@ const state = screenState<SettingsState>(() => ({}));
  * @param form - The values of the form.
  * @param name - The name of the field.
  * @returns The text in the field.
+ * @throws Malformed if the form does not have text for the name.
  */
 const field = (form: FormData, name: string): string =>
   readers.str(form.get(name), name);
@@ -440,6 +441,7 @@ function renameSheet(app: App): void {
      * Check the name, and then save it.
      *
      * @param e - The submit event.
+     * @throws Malformed if the target of the event is not a form.
      */
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
@@ -483,6 +485,7 @@ export function passwordSheet(app: App, again: boolean): void {
      * the check ran.
      *
      * @param e - The input event.
+     * @throws Malformed if the target of the event is not a form field.
      */
     const check = async (e: Event) => {
       const value = readers.fieldValue(e.target);
@@ -497,6 +500,7 @@ export function passwordSheet(app: App, again: boolean): void {
      * Check the strength of the new password, and then change the password.
      *
      * @param e - The submit event.
+     * @throws Malformed if the target of the event is not a form.
      */
     const submit = (e: SubmitEvent) => {
       e.preventDefault();

@@ -47,6 +47,7 @@ const state = screenState<AuthState>(() => ({}));
  * @param form - The values of the form.
  * @param name - The name of the field.
  * @returns The text in the field.
+ * @throws Malformed if the form does not have text for the name.
  */
 const field = (form: FormData, name: string): string =>
   readers.str(form.get(name), name);
@@ -257,6 +258,7 @@ function passwordField(app: App, label: string): TemplateResult {
    * the app calculated the strength.
    *
    * @param e - The input event.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const check = async (e: Event) => {
     const value = readers.fieldValue(e.target);
@@ -299,6 +301,7 @@ function signUp(app: App): TemplateResult {
    * Check step 1, get a recovery code, and go to step 2.
    *
    * @param e - The submit event of the form.
+   * @throws Malformed if the target of the event is not a form.
    */
   const next = (e: SubmitEvent) => {
     e.preventDefault();
@@ -356,6 +359,7 @@ function closed(): TemplateResult {
  *
  * @param app - The app.
  * @returns The screen.
+ * @throws Malformed if there is no recovery code.
  */
 function yourCode(app: App): TemplateResult {
   const v = state(app);
@@ -382,6 +386,8 @@ function yourCode(app: App): TemplateResult {
    * Go to step 3, but only if the user ticked the box for a saved code.
    *
    * @param e - The submit event of the form.
+   * @throws Malformed if the target of the event is not a form, or if its field
+   *   "saved" is not an input.
    */
   const next = (e: SubmitEvent) => {
     e.preventDefault();
@@ -427,6 +433,7 @@ function yourCode(app: App): TemplateResult {
  *
  * @param app - The app.
  * @returns The screen.
+ * @throws Malformed if there is no recovery code.
  */
 function checkCode(app: App): TemplateResult {
   const v = state(app);
@@ -435,6 +442,7 @@ function checkCode(app: App): TemplateResult {
    * Check the groups of the recovery code, and make the account.
    *
    * @param e - The submit event of the form.
+   * @throws Malformed if the target of the event is not a form.
    */
   const finish = (e: SubmitEvent) => {
     e.preventDefault();
@@ -501,6 +509,7 @@ function signIn(app: App): TemplateResult {
    * Sign in with the username and the password.
    *
    * @param e - The submit event of the form.
+   * @throws Malformed if the target of the event is not a form.
    */
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
@@ -576,6 +585,7 @@ function resetSignIn(app: App): TemplateResult {
    * Check the new password, and sign in with the reset link.
    *
    * @param e - The submit event of the form.
+   * @throws Malformed if the target of the event is not a form.
    */
   const submit = (e: SubmitEvent) => {
     e.preventDefault();

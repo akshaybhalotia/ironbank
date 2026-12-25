@@ -980,6 +980,7 @@ function newPassword(password: string): {
  * @param n - The amount, in the smallest unit of the currency.
  * @param m - The member account.
  * @returns The amount as shown.
+ * @throws Malformed if a field has an incorrect type.
  */
 const memberAmount = (n: number, m: {fields: wire.Fields}) =>
   formatAmount(n, readers.str(m.fields.currency), readers.num(m.fields.minor));
@@ -990,6 +991,7 @@ const memberAmount = (n: number, m: {fields: wire.Fields}) =>
  * @param m - The member account.
  * @returns "your" and the name of the account, or "your account" if it has no
  *   name.
+ * @throws Malformed if a field has an incorrect type.
  */
 const yourAccount = (m: {fields: wire.Fields}) =>
   `your ${readers.opt(readers.str)(m.fields.name) ?? 'account'}`;
@@ -1934,6 +1936,7 @@ export class Engine {
    *   It includes the next exchange and identity keys if `pending_keys` has
    *   them.
    * @throws Error if the account is locked.
+   * @throws Malformed if a column has an incorrect type.
    */
   private me(): Me {
     const a = this.account;
@@ -2356,6 +2359,7 @@ export class Engine {
    * @throws Error if the server asks for password settings that ironbank does
    *   not permit, or if the keys of the account do not match.
    * @throws ApiError if the server refuses the sign-in.
+   * @throws Malformed if a value from the server has an incorrect type.
    */
   async signIn(o: {
     username: string;
@@ -2545,6 +2549,7 @@ export class Engine {
    * @param deviceName - The name for a new device.
    * @returns The status after the sign-in: ready or locked.
    * @throws ApiError if the server refuses the passkey.
+   * @throws Malformed if a value from the server has an incorrect type.
    */
   async signInWithPasskey(
     credential: Json,
@@ -2580,6 +2585,7 @@ export class Engine {
    * @param o - The link, the new password and the name of the device.
    * @returns The status, which is locked.
    * @throws ApiError if the server refuses the link.
+   * @throws Malformed if a value from the server has an incorrect type.
    */
   async resetSignIn(o: {
     link: string;
@@ -2614,6 +2620,7 @@ export class Engine {
    * @param me - The account, as the server tells it.
    * @throws Error if the master key does not open the key bundle, or if the
    *   keys do not match.
+   * @throws Malformed if a value from the server has an incorrect type.
    */
   private unlock(umk: Bytes, me: Json): void {
     const a = this.account!;
@@ -2700,6 +2707,7 @@ export class Engine {
    *
    * @returns The link and the code.
    * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if a value from the server has an incorrect type.
    */
   async startPairing(): Promise<{link: string; code: string}> {
     const a = this.account!;
@@ -2727,6 +2735,8 @@ export class Engine {
    * @throws Error if no pairing started, or if the approval did not come from
    *   the other device of the user.
    * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if a column or a value from the server has an incorrect
+   *   type.
    */
   async checkPairing(): Promise<boolean> {
     const a = this.account!;
@@ -2806,6 +2816,7 @@ export class Engine {
    * @returns The pairing and the secret.
    * @throws Error if no new device waits with that code.
    * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if a value from the server has an incorrect type.
    */
   private async waitingPairing(
     scannedOrTyped: string
@@ -3041,6 +3052,7 @@ export class Engine {
    * @returns The new recovery code if the device is lost, or null if not.
    * @throws Error if the password is necessary, but it is not given.
    * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if a value from the server has an incorrect type.
    */
   async revokeDevice(
     deviceId: string,
@@ -3255,6 +3267,7 @@ export class Engine {
    * @param hex - The id of the workspace, as hex.
    * @returns The workspace.
    * @throws Error if this device does not have the workspace.
+   * @throws Malformed if a column has an incorrect type.
    */
   private async open(hex: string): Promise<Workspace> {
     let ws = this.workspaces.get(hex);
@@ -3304,6 +3317,7 @@ export class Engine {
    *   currency, role and scopes. Also the count of changes that wait, the
    *   sync failure, the count of server problems, the download and the
    *   snapshot notice.
+   * @throws Malformed if a column or a field has an incorrect type.
    */
   async listWorkspaces(): Promise<WorkspaceSummary[]> {
     const out = [];
@@ -3389,6 +3403,7 @@ export class Engine {
    *   Before this, a household made during a refresh was taken as gone, and
    *   its first changes were refused.
    * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if a column has an incorrect type.
    */
   private async refresh(given?: Json, asOf = this.adds): Promise<void> {
     const me = (this.lastMe = readMe(given ?? (await this.get('me'))));
@@ -3565,6 +3580,7 @@ export class Engine {
    * @param ws - The workspace.
    * @param items - The changes that you send.
    * @returns The recipient and the subject of each alert.
+   * @throws Malformed if a field has an incorrect type.
    */
   private alertsFor(
     ws: Workspace,
@@ -3803,6 +3819,7 @@ export class Engine {
      *
      * @param u - The user id of the member.
      * @returns The name, or "A member" if it has no profile.
+     * @throws Malformed if a field has an incorrect type.
      */
     const name = (u: Bytes) =>
       readers.opt(readers.str)(ws.entity('profile', u)?.fields.name) ??
@@ -4060,6 +4077,7 @@ export class Engine {
    * @param control - The control entries, with their seq.
    * @param after - The last seq that is not new. Entries at or below it get no
    *   notification.
+   * @throws Malformed if a field has an incorrect type.
    */
   private noteControl(
     ws: Workspace,
@@ -4120,6 +4138,7 @@ export class Engine {
    * The roles also have their names.
    *
    * @returns The notifications.
+   * @throws Malformed if a column has an incorrect type.
    */
   async notifications(): Promise<Notification[]> {
     const rows = this.db.selectObjects(
@@ -4581,6 +4600,7 @@ export class Engine {
    *
    * @param hex - The id of the workspace, as hex.
    * @returns The status, or "gone" if this device does not have the workspace.
+   * @throws Malformed if a column has an incorrect type.
    */
   private workspaceStatus(hex: string): string {
     return (
@@ -4616,6 +4636,7 @@ export class Engine {
    *
    * @param ws - The workspace.
    * @throws ApiError if the device is offline or the server gives an error.
+   * @throws Malformed if a column has an incorrect type.
    */
   private async pull(ws: Workspace): Promise<void> {
     const me = this.me();
@@ -4750,6 +4771,7 @@ export class Engine {
    *
    * @param ws - The workspace.
    * @throws ApiError if a request fails for a cause other than a refusal.
+   * @throws Malformed if a value from the server has an incorrect type.
    */
   private async push(ws: Workspace): Promise<void> {
     const me = this.me();
@@ -4862,6 +4884,7 @@ export class Engine {
    * @returns The workspace, opened from the snapshot, or `ws` if the engine
    *   did not use a snapshot.
    * @throws ApiError if the device is offline or the session ended.
+   * @throws Malformed if a column has an incorrect type.
    */
   private async fromSnapshot(ws: Workspace): Promise<Workspace> {
     const row = this.db.selectObject(
@@ -4969,6 +4992,7 @@ export class Engine {
    * @returns The opened file.
    * @throws NotUsed if the snapshot fails a check.
    * @throws ApiError if a request fails.
+   * @throws Malformed if a column has an incorrect type.
    */
   private async fetchSnapshot(
     ws: Workspace,
@@ -5151,6 +5175,7 @@ export class Engine {
    * @param ws - The workspace.
    * @param deviceHex - The hex of the device.
    * @returns The name, or null if the workspace does not know the device.
+   * @throws Malformed if a field has an incorrect type.
    */
   private deviceName(ws: Workspace, deviceHex: string): string | null {
     const d = ws.state.devices.get(deviceHex);
@@ -5168,6 +5193,7 @@ export class Engine {
    * If the notification does not go, the engine tries again until it goes.
    *
    * @param ws - The workspace.
+   * @throws Malformed if a column has an incorrect type.
    */
   private async tellSnapshotFaults(ws: Workspace): Promise<void> {
     for (const r of this.db.selectObjects(
@@ -5241,6 +5267,7 @@ export class Engine {
    *
    * @param hex - The hex of the workspace.
    * @throws Error if this user is not an earner or a spender.
+   * @throws Malformed if a column has an incorrect type.
    */
   private async runCheck(hex: string): Promise<void> {
     await this.sync(hex); // to the head of the log
@@ -5396,6 +5423,7 @@ export class Engine {
    *   the engine continues with it.
    * @returns The Workspace, or null if the check stopped.
    * @throws ApiError if a request fails.
+   * @throws Malformed if a column has an incorrect type.
    */
   private async replayInto(
     db: Db,
@@ -5437,6 +5465,7 @@ export class Engine {
    * The first check comes one month after this device got its copy.
    *
    * @param ws - The workspace.
+   * @throws Malformed if a column has an incorrect type.
    */
   private checkLater(ws: Workspace): void {
     if (
@@ -5472,6 +5501,7 @@ export class Engine {
    *
    * @param hex - The hex of the workspace.
    * @returns The data for the section.
+   * @throws Malformed if a column has an incorrect type.
    */
   async savedCopy(hex: string): Promise<SavedCopy> {
     const ws = await this.open(hex);
@@ -5543,6 +5573,7 @@ export class Engine {
    *
    * @param ws - The workspace.
    * @returns The snapshot for the notice, or null if there is none.
+   * @throws Malformed if a column has an incorrect type.
    */
   private snapshotNotice(ws: Workspace): {
     seq: number;
@@ -5576,6 +5607,7 @@ export class Engine {
    *
    * @param ws - The workspace.
    * @returns True if a snapshot is due.
+   * @throws Malformed if a column has an incorrect type.
    */
   private snapshotDue(ws: Workspace): boolean {
     if (
@@ -5940,6 +5972,7 @@ export class Engine {
    * @param today - The date of today.
    * @returns The latest statement and the earlier statements, or only the
    *   date of the first statement if that date is in the future.
+   * @throws Malformed if a field has an incorrect type.
    */
   private cardStatus(
     ws: Workspace,
@@ -5968,6 +6001,7 @@ export class Engine {
      *
      * @param day - The date.
      * @returns The amount, 0 or more.
+     * @throws Malformed if a field has an incorrect type.
      */
     const owedAt = (day: string) =>
       Math.max(
@@ -5984,6 +6018,7 @@ export class Engine {
      *
      * @param day - The statement date.
      * @returns The minimum, or undefined if there is none or if it is 0.
+     * @throws Malformed if a field has an incorrect type.
      */
     const minimumOf = (day: string) =>
       readers.opt(readers.num)(
@@ -6069,6 +6104,7 @@ export class Engine {
    * @param reconciles - The reconciles of the workspace.
    * @returns The base, the ticked entries, the entries on the account, the
    *   last reconcile, the corrections, and if something changed since.
+   * @throws Malformed if a field has an incorrect type.
    */
   private reconciled(
     ws: Workspace,
@@ -6142,6 +6178,7 @@ export class Engine {
    * @param accountId - The hex of the account.
    * @returns The start point of the reconcile.
    * @throws Error if there is no such account.
+   * @throws Malformed if a column or a field has an incorrect type.
    */
   async reconcileView(hex: string, accountId: string): Promise<ReconcileView> {
     const ws = await this.open(hex);
@@ -6204,6 +6241,7 @@ export class Engine {
    * @param account - The ID of the account.
    * @param r - What `reconciled` gives for the account.
    * @returns The changes.
+   * @throws Malformed if a field has an incorrect type.
    */
   private changedSince(
     ws: Workspace,
@@ -6269,6 +6307,7 @@ export class Engine {
      *
      * @param s - The seq.
      * @returns The starting balance.
+     * @throws Malformed if a field has an incorrect type.
      */
     const opening = (s: number) =>
       readers.num(ws.fieldsAt('account', account, s).fields.opening);
@@ -6332,6 +6371,7 @@ export class Engine {
    * @throws Error if there is no such account, or if it does not balance now.
    * @throws Refused if the role of the user does not let the user make the
    *   change, or if the change is not correct.
+   * @throws Malformed if a field has an incorrect type.
    */
   async saveReconcile(
     hex: string,
@@ -6381,6 +6421,7 @@ export class Engine {
    * @throws ApiError ("offline") if the device is offline.
    * @throws Refused if the role of the user does not let the user make the
    *   change, or if the change is not correct.
+   * @throws Malformed if a field has an incorrect type.
    */
   async addAccount(hex: string, a: wire.Fields): Promise<string> {
     this.needOnline();
@@ -6469,6 +6510,7 @@ export class Engine {
    * Find the personal workspace of this user.
    *
    * @returns The hex of the workspace, or null if there is none.
+   * @throws Malformed if a field has an incorrect type.
    */
   private personalHex(): string | null {
     const id = readers.opt(readers.bytes)(
@@ -6488,6 +6530,7 @@ export class Engine {
    * @param owner - The ID of the member.
    * @param name - The name of the account.
    * @returns The name, as the household shows it.
+   * @throws Malformed if a field has an incorrect type.
    */
   private memberLabel(ws: Workspace, owner: Bytes, name: string): string {
     if (wire.hex(owner) === this.userHex) return `Your ${name}`;
@@ -6500,6 +6543,7 @@ export class Engine {
    * @param ws - The workspace.
    * @param id - The ID of the account.
    * @returns The name, or null if the workspace does not know the account.
+   * @throws Malformed if a field has an incorrect type.
    */
   private accountName(ws: Workspace, id: Bytes): string | null {
     const own = readers.opt(readers.str)(ws.entity('account', id)?.fields.name);
@@ -6556,6 +6600,7 @@ export class Engine {
    *
    * @param accountId - The hex of the personal account.
    * @returns The households.
+   * @throws Malformed if a column or a field has an incorrect type.
    */
   async sharing(accountId: string): Promise<SharingRow[]> {
     const id = wire.fromHex(accountId);
@@ -6687,6 +6732,7 @@ export class Engine {
    *
    * @param home - The household.
    * @throws ApiError if the sync fails for a cause other than offline.
+   * @throws Malformed if a field has an incorrect type.
    */
   private async copyEntries(home: Workspace): Promise<void> {
     const mine = home
@@ -6878,6 +6924,7 @@ export class Engine {
    * @param seq - The seq of the change.
    * @returns Your account and the amount on your side, or null if the entry
    *   named none of your accounts.
+   * @throws Malformed if a field has an incorrect type.
    */
   private yourSide(ws: Workspace, type: string, id: Bytes, seq: number) {
     const x = ws.fieldsAt(
@@ -6920,6 +6967,7 @@ export class Engine {
    * @param id - The ID of the account.
    * @returns The currency, or null if the workspace does not know the
    *   account.
+   * @throws Malformed if a field has an incorrect type.
    */
   private accountCurrency(ws: Workspace, id: Bytes): string | null {
     const key = `${ws.typeVersion('account')}|${ws.typeVersion('profile')}`;
@@ -7007,6 +7055,7 @@ export class Engine {
    * @param today - The date of today.
    * @returns The shares, the month's day, the main currency, and the active
    *   members.
+   * @throws Malformed if a field has an incorrect type.
    */
   private homeShares(
     home: Workspace,
@@ -7060,6 +7109,7 @@ export class Engine {
    * so your devices write it one time.
    *
    * @param home - The household.
+   * @throws Malformed if a field has an incorrect type.
    */
   private async copyShares(home: Workspace): Promise<void> {
     const personal = this.personalHex();
@@ -7452,6 +7502,7 @@ export class Engine {
    * @throws ApiError if the sync fails for a cause other than offline.
    * @throws Refused if the role of the user does not let the user add the
    *   rule or the entry. Also if one of them is not correct.
+   * @throws Malformed if a field has an incorrect type.
    */
   async addRule(
     hex: string,
@@ -7517,6 +7568,7 @@ export class Engine {
    *   not let the user make a change, or if a change is not correct.
    * @throws ApiError ("offline") if the device is offline.
    * @throws ApiError if the sync fails for a cause other than offline.
+   * @throws Malformed if a field has an incorrect type.
    */
   async changeRule(
     hex: string,
@@ -7584,6 +7636,7 @@ export class Engine {
    * @throws ApiError ("offline") if the device is offline.
    * @throws Refused if the rule is gone. Also if the role of the user does
    *   not let the user make the change, or if the change is not correct.
+   * @throws Malformed if a field has an incorrect type.
    */
   async ruleOnce(
     hex: string,
@@ -7626,6 +7679,7 @@ export class Engine {
    * @throws ApiError ("offline") if the device is offline.
    * @throws Refused if the role of the user does not let the user make the
    *   change, or if the change is not correct.
+   * @throws Malformed if a field has an incorrect type.
    */
   async stopRule(hex: string, id: string, from = localDay()): Promise<void> {
     this.needOnline();
@@ -7663,6 +7717,7 @@ export class Engine {
    * @throws Refused if the `due` record or its rule is gone. Also if the role
    *   of the user does not let the user add the entry, or if the entry is not
    *   correct.
+   * @throws Malformed if a field has an incorrect type.
    */
   async confirmDue(
     hex: string,
@@ -7744,6 +7799,7 @@ export class Engine {
    * @param to - The last date.
    * @returns The dates and their states. The list is empty for an EMI rule
    *   that has no loan.
+   * @throws Malformed if a field has an incorrect type.
    */
   private ruleDates(
     ws: Workspace,
@@ -7801,6 +7857,7 @@ export class Engine {
    *
    * @param ws - The workspace.
    * @throws ApiError if the session ended.
+   * @throws Malformed if a field has an incorrect type.
    */
   private async topUpRules(ws: Workspace): Promise<void> {
     if (!this.online || !ws.entities('rule').length) return;
@@ -7990,6 +8047,7 @@ export class Engine {
    * @param type - The type of the entry.
    * @param x - The fields of the entry.
    * @returns The IDs of the owners.
+   * @throws Malformed if a field has an incorrect type.
    */
   private queuedAlerts(ws: Workspace, type: string, x: wire.Fields): Bytes[] {
     if (ws.state.kind !== 'household' || !MEMBER_ACCOUNT_TYPES.includes(type))
@@ -8061,6 +8119,7 @@ export class Engine {
    * @param id - The ID of the rule.
    * @param r - The fields of the rule.
    * @returns The summary.
+   * @throws Malformed if a field has an incorrect type.
    */
   private ruleSummary(ws: Workspace, id: Bytes, r: wire.Fields) {
     const e = wire.fields(r.entry, 'entry');
@@ -8123,6 +8182,7 @@ export class Engine {
    * @param id - The hex of the rule.
    * @param today - The date of today.
    * @returns The data for the page, or null if there is no such rule.
+   * @throws Malformed if a field has an incorrect type.
    */
   async rulePage(
     hex: string,
@@ -8208,6 +8268,7 @@ export class Engine {
    *
    * @param hex - The hex of the workspace.
    * @returns The occurrences.
+   * @throws Malformed if a field has an incorrect type.
    */
   async waitingDues(hex: string): Promise<WaitingDue[]> {
     const ws = await this.open(hex);
@@ -8280,6 +8341,7 @@ export class Engine {
    * same on each device.
    *
    * @returns The time, and the kinds that are off.
+   * @throws Malformed if a field has an incorrect type.
    */
   async reminderPrefs(): Promise<{at: string; off: string[]}> {
     const ps = this.personalHex();
@@ -8329,6 +8391,7 @@ export class Engine {
    *   settings for the export reminders.
    * @param now - The time now, in milliseconds.
    * @returns The reminders, with their IDs and the times to send them.
+   * @throws Malformed if a field has an incorrect type.
    */
   private wantedReminders(
     ws: Workspace,
@@ -8510,6 +8573,7 @@ export class Engine {
    *
    * @param ws - The workspace.
    * @throws ApiError if the session ended.
+   * @throws Malformed if a column has an incorrect type.
    */
   private async topUpReminders(ws: Workspace): Promise<void> {
     if (!this.online) return;
@@ -8623,6 +8687,7 @@ export class Engine {
    * @param d - The data of the reminder.
    * @param today - The date of today.
    * @returns The words, and the path that the reminder opens.
+   * @throws Malformed if a field has an incorrect type.
    */
   private reminderText(
     ws: Workspace,
@@ -8668,6 +8733,7 @@ export class Engine {
        *
        * @param n - The amount, in the smallest unit of the currency.
        * @returns The formatted amount.
+       * @throws Malformed if a field has an incorrect type.
        */
       const money = (n: number) =>
         formatAmount(
@@ -8794,6 +8860,7 @@ export class Engine {
    * @returns An object with `accounts`, `known`, `heads` and `noteHeads`.
    *   It also has `me` (the user), `main` (the main currency), `monthDay`,
    *   and `may` (the changes that the member can make).
+   * @throws Malformed if a field has an incorrect type.
    */
   async importView(hex: string): Promise<ImportView> {
     const ws = await this.open(hex);
@@ -8944,6 +9011,7 @@ export class Engine {
    *   device sent all the changes. If not, Resume continues the import (12a).
    * @throws ApiError if the device is offline.
    * @throws Error if a transfer is not valid. Then the device saves nothing.
+   * @throws Malformed if a field has an incorrect type.
    */
   async saveImport(
     hex: string,
@@ -9180,6 +9248,7 @@ export class Engine {
    * @param hex - The ID of the workspace, as hex.
    * @returns The imports. Each import also has the number of its rows in the
    *   queue, the member who made it, and the time.
+   * @throws Malformed if a field has an incorrect type.
    */
   async imports(hex: string): Promise<ImportSummary[]> {
     const ws = await this.open(hex);
@@ -9235,6 +9304,7 @@ export class Engine {
    *   `stay`, the entries that stay, each with its cause and the name of the
    *   member who changed it.
    * @throws Error if there is no such import.
+   * @throws Malformed if a field has an incorrect type.
    */
   async undoView(hex: string, importId: string): Promise<UndoView> {
     const ws = await this.open(hex);
@@ -9331,6 +9401,7 @@ export class Engine {
    * @param today - The date of today.
    * @returns `rows`, the spends. Also `recent`, the recent budget heads that
    *   the user can give to the spends.
+   * @throws Malformed if a field has an incorrect type.
    */
   async headless(hex: string, today = localDay()): Promise<HeadlessView> {
     const ws = await this.open(hex);
@@ -9352,6 +9423,7 @@ export class Engine {
      *
      * @param e - The spend.
      * @returns True if the spend needs a new budget head.
+     * @throws Malformed if a field has an incorrect type.
      */
     const late = (e: {fields: wire.Fields}) => {
       // A budget head that took over can also be closed since (review A.11).
@@ -9477,6 +9549,7 @@ export class Engine {
    *   use in place of the ratio of Home.
    * @returns The ID of the new budget head, as hex.
    * @throws ApiError if the device is offline.
+   * @throws Malformed if a field has an incorrect type.
    */
   async addHead(hex: string, h: wire.Fields): Promise<string> {
     this.needOnline();
@@ -9618,6 +9691,7 @@ export class Engine {
    * @returns The ID of the settling, as hex.
    * @throws ApiError if the device is offline.
    * @throws The error of the transfer or of the settling.
+   * @throws Malformed if a field has an incorrect type.
    */
   async settleUp(
     hex: string,
@@ -9769,6 +9843,7 @@ export class Engine {
    * @returns The changes, `deleted` (true if the record is deleted now), and
    *   `now`, the fields that a restore brings back.
    * @throws Error if records of that type have no history.
+   * @throws Malformed if a field has an incorrect type.
    */
   async history(hex: string, type: string, id: string): Promise<HistoryView> {
     const ws = await this.open(hex);
@@ -9871,6 +9946,7 @@ export class Engine {
    * @param main - The main currency, if there is one.
    * @returns The value in words. It is an empty string for a list, and for
    *   an ID in a different field.
+   * @throws Malformed if a field has an incorrect type.
    */
   private historyValue(
     ws: Workspace,
@@ -9887,6 +9963,7 @@ export class Engine {
      * @param t - The type of the record.
      * @param x - The ID of the record.
      * @returns The name, or null if there is no name.
+     * @throws Malformed if a field has an incorrect type.
      */
     const at = (t: string, x: wire.Value) =>
       x instanceof Uint8Array
@@ -9945,6 +10022,7 @@ export class Engine {
    * @param today - The date of today.
    * @throws ApiError if the device is offline.
    * @throws Refused if records of that type cannot be restored.
+   * @throws Malformed if a field has an incorrect type.
    */
   async restore(
     hex: string,
@@ -10054,6 +10132,7 @@ export class Engine {
    *   one.
    * @throws Error from `draftFor` or `planHead`, for example if the draft
    *   cannot change now.
+   * @throws Malformed if a field has an incorrect type.
    */
   async answerTarget(
     hex: string,
@@ -10160,6 +10239,7 @@ export class Engine {
    * @throws Error if the month's day is not set, or if the month already
    *   started. Also if the month before has no days, or if a live budget
    *   model will move.
+   * @throws Malformed if a field has an incorrect type.
    */
   async setDay(
     hex: string,
@@ -10215,6 +10295,7 @@ export class Engine {
    * @param today - The date of today.
    * @throws ApiError if the device is offline.
    * @throws Error if next month starts in more than 7 days.
+   * @throws Malformed if a field has an incorrect type.
    */
   async startEarly(hex: string, today = localDay()): Promise<void> {
     this.needOnline();
@@ -10242,6 +10323,7 @@ export class Engine {
    * @param today - The date of today.
    * @throws ApiError if the device is offline.
    * @throws Error if the early start was not today, or if money was spent.
+   * @throws Malformed if a field has an incorrect type.
    */
   async undoEarly(hex: string, today = localDay()): Promise<void> {
     this.needOnline();
@@ -10357,6 +10439,7 @@ export class Engine {
    * @param today - The date of today.
    * @returns `on`, the stickers of the budget heads and the loans, and the
    *   other stickers.
+   * @throws Malformed if a field has an incorrect type.
    */
   async stickers(
     hex: string,
@@ -10596,6 +10679,7 @@ export class Engine {
    * @param ws - The workspace.
    * @param draft - The ID of the draft, as hex.
    * @returns The plan of each budget head, by the ID of the budget head.
+   * @throws Malformed if a field has an incorrect type.
    */
   private draftHeads(ws: Workspace, draft: string): Map<string, wire.Fields> {
     const out = new Map<string, wire.Fields>();
@@ -10615,6 +10699,7 @@ export class Engine {
    * @param models - The budget models.
    * @param d - The fields of the draft.
    * @returns The model, or null if the draft is live or not behind.
+   * @throws Malformed if a field has an incorrect type.
    */
   private behind(models: Model[], d: wire.Fields): Model | null {
     if (d.live) return null;
@@ -10631,6 +10716,7 @@ export class Engine {
    *
    * @param ws - The workspace.
    * @returns For each budget head: the draft, its month and its reason.
+   * @throws Malformed if a field has an incorrect type.
    */
   private draftAnswers(
     ws: Workspace
@@ -10723,6 +10809,7 @@ export class Engine {
    * @param models - The budget models.
    * @returns The IDs of the changed budget heads, then `expected` and
    *   `ratio` if they changed.
+   * @throws Malformed if a field has an incorrect type.
    */
   private draftChanges(
     ws: Workspace,
@@ -10774,6 +10861,7 @@ export class Engine {
    * @param today - The date of today.
    * @returns The draft, its groups and budget heads, and the check.
    * @throws Error if the draft is not there.
+   * @throws Malformed if a field has an incorrect type.
    */
   async draft(
     hex: string,
@@ -10813,6 +10901,7 @@ export class Engine {
      * @param p - The plan.
      * @param hid - The ID of the budget head, as hex.
      * @returns The amount for each month, in the currency of the budget head.
+     * @throws Malformed if a field has an incorrect type.
      */
     const perMonth = (h: wire.Fields, p: wire.Fields, hid: string): number => {
       if (h.kind === 'target')
@@ -11213,6 +11302,7 @@ export class Engine {
    * @returns The IDs of the new budget heads, as hex.
    * @throws Error if the draft or the budget head is not there, or if the
    *   draft is live. Also if the parts do not add up to `SHARES`.
+   * @throws Malformed if a field has an incorrect type.
    */
   async splitHead(
     hex: string,
@@ -11295,6 +11385,7 @@ export class Engine {
    * @param draft - The ID of the draft, as hex.
    * @param head - The ID of the budget head, as hex.
    * @throws Error if the draft is live.
+   * @throws Malformed if a field has an incorrect type.
    */
   async unplanHead(hex: string, draft: string, head: string): Promise<void> {
     const ws = await this.open(hex);
@@ -11343,6 +11434,7 @@ export class Engine {
    * @param hex - The ID of the workspace, as hex.
    * @param id - The ID of the draft, as hex.
    * @throws Error if the draft is not there or is live.
+   * @throws Malformed if a field has an incorrect type.
    */
   async deleteDraft(hex: string, id: string): Promise<void> {
     const ws = await this.open(hex);
@@ -11368,6 +11460,7 @@ export class Engine {
    * @throws ApiError if the device is offline.
    * @throws Error if the draft is already live, is behind, has a month that
    *   started or moved, or changes nothing. Also if a stop is not possible.
+   * @throws Malformed if a field has an incorrect type.
    */
   async makeLive(hex: string, id: string, today = localDay()): Promise<void> {
     this.needOnline();
@@ -11415,6 +11508,7 @@ export class Engine {
    * @returns `from`, `reason`, `heads` and `changed`. Also the expected
    *   income and the ratio of Home, if the draft changes them.
    * @throws Error if `strict` is true and a stop is not possible.
+   * @throws Malformed if a field has an incorrect type.
    */
   private modelFields(
     v: Awaited<ReturnType<Engine['draft']>>,
@@ -11525,6 +11619,7 @@ export class Engine {
    * @param today - The date of today.
    * @returns The months, the main currency, the groups, the budget heads
    *   with their cells, and the currencies.
+   * @throws Malformed if a field has an incorrect type.
    */
   private async workAnalytics(
     hex: string,
@@ -11698,6 +11793,7 @@ export class Engine {
      *
      * @param hid - The ID of the budget head, as hex.
      * @returns The start of the first month.
+     * @throws Malformed if a field has an incorrect type.
      */
     const first = (hid: string) =>
       monthStart(
@@ -11745,6 +11841,7 @@ export class Engine {
    * @param day - The month's day.
    * @returns For each `head|month`, the amount and the number of missing
    *   amounts.
+   * @throws Malformed if a field has an incorrect type.
    */
   private spentInMain(
     ws: Workspace,
@@ -11803,6 +11900,7 @@ export class Engine {
    * @param today - The date of today.
    * @returns The numbers of the month and the entries that count in it.
    * @throws Error if the month is not there.
+   * @throws Malformed if a field has an incorrect type.
    */
   async headMonth(
     hex: string,
@@ -11862,6 +11960,7 @@ export class Engine {
    *
    * @param hex - The ID of the workspace, as hex.
    * @returns The tags, each with its count.
+   * @throws Malformed if a field has an incorrect type.
    */
   async tags(hex: string): Promise<TagCount[]> {
     const ws = await this.open(hex);
@@ -11941,6 +12040,7 @@ export class Engine {
    *   number of entries that keep the tag.
    * @throws ApiError if the device is offline.
    * @throws The error of the sync, if it is not an `offline` ApiError.
+   * @throws Malformed if a field has an incorrect type.
    */
   async retag(
     hex: string,
@@ -11992,6 +12092,7 @@ export class Engine {
    * @returns The fields, with `amount_main` if it applies. If the account is
    *   in the main currency and the entry had `amount_main`, the result sets
    *   it to 0.
+   * @throws Malformed if a field has an incorrect type.
    */
   private withMain(
     ws: Workspace,
@@ -12039,6 +12140,7 @@ export class Engine {
    * @param today - The date of today.
    * @returns The tables, the range, the currencies, the count of missing
    *   amounts and the options for the filters.
+   * @throws Malformed if a field has an incorrect type.
    */
   async pivot(
     hex: string,
@@ -12068,6 +12170,7 @@ export class Engine {
      *
      * @param h - The ID of the budget head, as hex.
      * @returns The ID of the group, or an empty string.
+     * @throws Malformed if a field has an incorrect type.
      */
     const groupOf = (h: string | undefined) =>
       h ? (readers.opt(readers.str)(heads.get(h)?.group) ?? '') : '';
@@ -12259,6 +12362,7 @@ export class Engine {
      *
      * @param k - The key of the row.
      * @returns The label.
+     * @throws Malformed if a field has an incorrect type.
      */
     const name = (k: string): string => {
       if (rowsBy === 'group')
@@ -12651,6 +12755,7 @@ export class Engine {
    * @param hex - The ID of the workspace, as hex.
    * @param today - The date of today.
    * @returns The tables, and the template of the import.
+   * @throws Malformed if a field has an incorrect type.
    */
   private async exportTables(
     hex: string,
@@ -12665,6 +12770,7 @@ export class Engine {
      * @param u - The ID of the user as hex, or null.
      * @returns The name, "A member" if there is no name, or an empty string
      *   for null.
+     * @throws Malformed if a field has an incorrect type.
      */
     const nameOf = (u: string | null) =>
       u
@@ -12680,6 +12786,7 @@ export class Engine {
      * @param id - The ID of the account.
      * @returns The data of the account, empty data if the account is not
      *   there, or null if there is no ID.
+     * @throws Malformed if a field has an incorrect type.
      */
     const acct = (id: Bytes | undefined) => {
       if (!id) return null;
@@ -12787,6 +12894,7 @@ export class Engine {
        * @param a - The account.
        * @param n - The amount, with its sign.
        * @returns The new length of the template.
+       * @throws Malformed if a field has an incorrect type.
        */
       const row = (a: typeof one, n: number) =>
         template.push([
@@ -12917,6 +13025,7 @@ export class Engine {
    * @param hex - The workspace ID, as hex.
    * @param today - The day of the export.
    * @returns The export, as an object that JSON can hold.
+   * @throws Malformed if a field has an incorrect type.
    */
   private async exportJson(hex: string, today: string) {
     const ws = await this.open(hex);
@@ -12985,6 +13094,7 @@ export class Engine {
    * @param kind - The format: "csv", "json" or "db".
    * @param today - The day of the export.
    * @returns The file: its name, its type and its bytes.
+   * @throws Malformed if a field has an incorrect type.
    */
   async exportData(
     hex: string,
@@ -13138,6 +13248,7 @@ export class Engine {
    * @param hex - The workspace ID, as hex.
    * @param today - The day to use as today.
    * @returns The status.
+   * @throws Malformed if a column or a field has an incorrect type.
    */
   async exportStatus(hex: string, today = localDay()): Promise<ExportStatus> {
     const ws = await this.open(hex);
@@ -13345,6 +13456,7 @@ export class Engine {
    * @param draft - The draft ID, as hex, or null for live only.
    * @param today - The day to use as today.
    * @returns The months, the heads and the targets, for live and the draft.
+   * @throws Malformed if a field has an incorrect type.
    */
   async projection(
     hex: string,
@@ -13529,6 +13641,7 @@ export class Engine {
    * @param today - The day to use as today.
    * @returns The scenarios, "Now", and the heads, groups and accounts that a
    *   place can use.
+   * @throws Malformed if a field has an incorrect type.
    */
   async scenarios(hex: string, today = localDay()): Promise<ScenariosView> {
     const ws = await this.open(hex);
@@ -13542,6 +13655,7 @@ export class Engine {
      * @param k - The type of the record.
      * @param id - The ID of the record, as hex.
      * @returns The name, or null if the record has no name.
+     * @throws Malformed if a field has an incorrect type.
      */
     const name = (k: string, id: string) =>
       readers.opt(readers.str)(ws.entity(k, wire.fromHex(id))?.fields.name) ??
@@ -13594,6 +13708,7 @@ export class Engine {
    * @param b - The budget.
    * @param main - The main currency, or null if there is none.
    * @returns The income, and the sums for each head and for each group.
+   * @throws Malformed if a field has an incorrect type.
    */
   private nowPlaces(
     ws: Workspace,
@@ -13637,6 +13752,7 @@ export class Engine {
    * @param today - The day to use as today.
    * @returns The ID of the new scenario, as hex.
    * @throws Error if the workspace has three scenarios.
+   * @throws Malformed if a field has an incorrect type.
    */
   async newScenario(hex: string, today = localDay()): Promise<string> {
     const ws = await this.open(hex);
@@ -13712,6 +13828,7 @@ export class Engine {
    *   does not get.
    * @throws Error if the scenario is not there, or if the month's day is not
    *   set.
+   * @throws Malformed if a field has an incorrect type.
    */
   async draftFromScenario(
     hex: string,
@@ -13886,6 +14003,7 @@ export class Engine {
    * @param models - The models to apply.
    * @param until - The last month to include, if there is one.
    * @returns For each head ID: its fields, its months and its stop.
+   * @throws Malformed if a field has an incorrect type.
    */
   private allMonths(
     ws: Workspace,
@@ -14004,6 +14122,7 @@ export class Engine {
    * @param hex - The workspace ID, as hex.
    * @param today - The day to use as today.
    * @returns The budget.
+   * @throws Malformed if a field has an incorrect type.
    */
   private async workBudget(hex: string, today: string) {
     const ws = await this.open(hex);
@@ -14020,6 +14139,7 @@ export class Engine {
      *
      * @param h - The head ID, as hex.
      * @returns The name, or null if the head has no name.
+     * @throws Malformed if a field has an incorrect type.
      */
     const nameOf = (h: string) =>
       readers.opt(readers.str)(
@@ -14297,6 +14417,7 @@ export class Engine {
    * @param heads - The heads. The function changes them.
    * @param start - The start of this month, or null if the month's day is not
    *   set.
+   * @throws Malformed if a field has an incorrect type.
    */
   private longTerm(
     ws: Workspace,
@@ -14357,6 +14478,7 @@ export class Engine {
        *
        * @param id - The account ID, as hex.
        * @returns The name.
+       * @throws Malformed if a field has an incorrect type.
        */
       const named = (id: string) =>
         readers.str(account(wire.fromHex(id))?.name);
@@ -14420,6 +14542,7 @@ export class Engine {
    * @param home - The income of the household, for a household.
    * @returns The check, or null if the expected income or the main currency is
    *   not set, or if there are no months.
+   * @throws Malformed if a field has an incorrect type.
    */
   private income(
     ws: Workspace,
@@ -14443,6 +14566,7 @@ export class Engine {
      * @param currency - The currency of the amount.
      * @param x - The fields that have the `amount` and the `amount_main`.
      * @returns The amount in the main currency.
+     * @throws Malformed if a field has an incorrect type.
      */
     const asMain = (currency: unknown, x: wire.Fields) =>
       inMain(currency, main, readers.num(x.amount), x.amount_main);
@@ -14505,6 +14629,7 @@ export class Engine {
    * @param h - The Home head: its ID and its household.
    * @param today - The day to use as today.
    * @returns The view of the Home head.
+   * @throws Malformed if a field has an incorrect type.
    */
   private async homeHeadView(
     ws: Workspace,
@@ -14574,6 +14699,7 @@ export class Engine {
    * @param e - The fields of the EMI.
    * @param main - The main currency.
    * @returns The interest, in the main currency.
+   * @throws Malformed if a field has an incorrect type.
    */
   private emiIncome(ws: Workspace, e: wire.Fields, main: string): number {
     return inMain(
@@ -14598,6 +14724,7 @@ export class Engine {
    * @param ws - The workspace of the household.
    * @param main - The main currency, or null if there is none.
    * @returns For each item: its date, the member, the sum and the kind.
+   * @throws Malformed if a field has an incorrect type.
    */
   private handedOver(
     ws: Workspace,
@@ -14715,6 +14842,7 @@ export class Engine {
      *
      * @param u - The user ID, as hex.
      * @returns The name, or null if the member has no name.
+     * @throws Malformed if a field has an incorrect type.
      */
     const name = (u: string) =>
       readers.opt(readers.str)(
@@ -14852,6 +14980,7 @@ export class Engine {
    *
    * @param ws - The workspace.
    * @returns The flows of each head, by head ID.
+   * @throws Malformed if a field has an incorrect type.
    */
   private workFlows(ws: Workspace): Map<string, Flow[]> {
     const flows = new Map<string, Flow[]>();
@@ -15040,6 +15169,7 @@ export class Engine {
      * @param k - The name of the field.
      * @returns The name of the account, or undefined if the entry does not
      *   have the field.
+     * @throws Malformed if a field has an incorrect type.
      */
     const name = (k: string) =>
       e?.fields[k]
@@ -15051,6 +15181,7 @@ export class Engine {
      * @param k - The name of the field.
      * @returns The name of the head, null if the head has no name, or
      *   undefined if the entry does not have the field.
+     * @throws Malformed if a field has an incorrect type.
      */
     const head = (k: string) =>
       e?.fields[k]
@@ -15086,6 +15217,7 @@ export class Engine {
    * @param today - The day to use as today.
    * @returns The rows, the names, the roles, the last row seen, and the last
    *   applied seq.
+   * @throws Malformed if a column or a field has an incorrect type.
    */
   async log(hex: string, today = localDay()): Promise<LogView> {
     const ws = await this.open(hex);
@@ -15508,6 +15640,7 @@ export class Engine {
      *
      * @param id - The user ID, as hex.
      * @returns The name, or undefined if there is none.
+     * @throws Malformed if a field has an incorrect type.
      */
     const own = (id: string) =>
       readers.opt(readers.str)(
@@ -15549,6 +15682,7 @@ export class Engine {
    * Get the entries in "needs attention".
    *
    * @returns The entries.
+   * @throws Malformed if a column has an incorrect type.
    */
   attention(): AttentionItem[] {
     // `fields` tells what the change set. Thus a change to the record of the
@@ -15655,6 +15789,7 @@ export class Engine {
    *
    * @param hex - The workspace ID, as hex.
    * @returns The members.
+   * @throws Malformed if a field has an incorrect type.
    */
   async members(hex: string): Promise<MemberView[]> {
     const ws = await this.open(hex);
@@ -15819,6 +15954,7 @@ export class Engine {
    * @throws Error if the chain is not valid, or if it is not the workspace of
    *   the link.
    * @throws Refused if the invite was used or canceled.
+   * @throws Malformed if a value from the server has an incorrect type.
    */
   async checkInvite(link: string): Promise<{
     workspaceId: string;
@@ -15924,6 +16060,8 @@ export class Engine {
    *
    * @returns The requests, each with its workspace, its times and if it was
    *   canceled.
+   * @throws Malformed if a column or a value from the server has an incorrect
+   *   type.
    */
   async waitingToJoin(): Promise<JoinRequest[]> {
     const out = [];
@@ -15961,6 +16099,7 @@ export class Engine {
    *
    * @param ws - The workspace.
    * @throws The errors that are not a refusal from the rules or the server.
+   * @throws Malformed if a value from the server has an incorrect type.
    */
   private async admitWaiting(ws: Workspace): Promise<void> {
     const requests = readers.listOf(
@@ -16030,6 +16169,7 @@ export class Engine {
    *
    * @param hex - The workspace ID, as hex.
    * @returns The invites, each with its role, who made it, and when.
+   * @throws Malformed if a column or a field has an incorrect type.
    */
   async openInvites(hex: string): Promise<OpenInvite[]> {
     const ws = await this.open(hex);
@@ -16387,6 +16527,7 @@ const alertName = (name: unknown): string => {
  * @param main - The main currency, or null if there is none.
  * @param other - The other currency: of the `to` account, or of the head.
  * @returns The amount in the main currency, or 0.
+ * @throws Malformed if a field has an incorrect type.
  */
 const entryInMain = (
   type: string,
@@ -16444,6 +16585,7 @@ const headChanged = (
  * @param day - The month's day.
  * @param other - The fields of the other draft, or null if there is none.
  * @returns The expected income, and the ratio.
+ * @throws Malformed if a field has an incorrect type.
  */
 const draftTotals = (
   w: wire.Fields,

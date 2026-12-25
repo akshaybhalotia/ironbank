@@ -734,6 +734,7 @@ function burndown(
    * Show the tip for the EMI that is nearest to the pointer.
    *
    * @param e - The pointer event.
+   * @throws Malformed if the chart is not an SVG element.
    */
   const move = (e: PointerEvent) => {
     const box = readers
@@ -1296,6 +1297,7 @@ export function loanFields(
    *
    * @param k - The name of the field.
    * @returns The handler.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const setL = (k: TermsKey) => (e: Event) => {
     loan[k] = readers.fieldValue(e.target);
@@ -1310,6 +1312,7 @@ export function loanFields(
    * becomes blank.
    *
    * @param e - The input event.
+   * @throws Malformed if the target of the event is not a form field.
    */
   const lentTo = (e: Event) => {
     loan.lent_to = readers.fieldValue(e.target);
@@ -1500,6 +1503,7 @@ export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
    * today, or the amount of the loan.
    *
    * @returns The draft.
+   * @throws Malformed if a field has an incorrect type.
    */
   const draft = () => {
     if (!l)

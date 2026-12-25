@@ -407,6 +407,7 @@ export class App extends LitElement {
    * Go to the path of a link in the app without a reload of the page.
    *
    * @param e - The click event.
+   * @throws Malformed if the target of the event is not an element.
    */
   link = (e: Event): void => {
     const a = readers.elementOf(e.target, Element).closest('a');

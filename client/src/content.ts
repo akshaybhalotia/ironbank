@@ -533,6 +533,7 @@ const expected: FieldRule = (v, rules) =>
  * @param v - The value.
  * @param rules - The rules version of the change.
  * @returns True if the value obeys the rule.
+ * @throws Malformed if a field has an incorrect type.
  */
 const answer: FieldRule = (v, rules) =>
   (isMap(v) && !Object.keys(v).length) ||
@@ -686,6 +687,7 @@ export const STOPS = ['merge', 'split', 'close'];
  * @param v - The value.
  * @param rules - The rules version of the change.
  * @returns True if the value obeys the rule.
+ * @throws Malformed if a field has an incorrect type.
  */
 const stopRule: FieldRule = (v, rules) =>
   (isMap(v) && !Object.keys(v).length) ||
@@ -756,6 +758,7 @@ const places: FieldRule = (v, rules) =>
  * @param ctx - The rest of the workspace.
  * @returns "no_head", "no_group" or "no_account", or null if all the places are
  * correct.
+ * @throws Malformed if a field has an incorrect type.
  */
 function placeProblem(items: Fields[], ctx: Context): string | null {
   for (const x of items) {
@@ -783,6 +786,7 @@ function placeProblem(items: Fields[], ctx: Context): string | null {
  * @param head - The ID of the head that stops.
  * @param ctx - The rest of the workspace.
  * @returns "no_head" or "bad_field", or null if the heads are correct.
+ * @throws Malformed if a field has an incorrect type.
  */
 function stopProblem(
   stop: Fields | undefined,
@@ -1322,6 +1326,7 @@ export function headEffects(type: string, e: Fields): Array<[Bytes, number]> {
  * @param head - The fields of the head.
  * @returns True if the account is in the currency of the head, is not owed, and
  * is not a loan. False if the account or the head is undefined.
+ * @throws Malformed if a field has an incorrect type.
  */
 export const canHold = (
   a: Fields | undefined,
@@ -1349,6 +1354,7 @@ export const canHold = (
  * @param head - A function that finds the fields of a head.
  * @returns For each account, the ID of the account, the ID of the head and the
  * amount.
+ * @throws Malformed if a field has an incorrect type.
  */
 export function heldEffects(
   type: string,
@@ -1503,6 +1509,7 @@ function find(
  *
  * @param type - The type of the entry.
  * @returns The check.
+ * @throws Malformed if a field has an incorrect type.
  */
 const entry =
   (type: string) =>
@@ -1610,6 +1617,7 @@ export const needsMain = (
  * @param need - True if the entry needs the second amount.
  * @param second - The second amount.
  * @returns "missing_field" or "bad_field", or null if there is no problem.
+ * @throws Malformed if a field has an incorrect type.
  */
 const pair = (need: boolean, second: Value | undefined): string | null => {
   const has = (readers.opt(readers.num)(second) ?? 0) > 0;
@@ -1667,6 +1675,7 @@ const SETTLE: Record<string, Field> = {
  *
  * @param other - The field of the other person: "paid_for" or "paid_to".
  * @returns The check.
+ * @throws Malformed if a field has an incorrect type.
  */
 const between =
   (other: string) =>
@@ -1767,6 +1776,7 @@ function transferMain(
  *
  * @param type - The type of the entry.
  * @returns The check.
+ * @throws Malformed if a field has an incorrect type.
  */
 const onHead =
   (type: string) =>
@@ -2045,6 +2055,7 @@ function asEntry(
  * @param id - The ID of the entry.
  * @param ctx - The rest of the workspace.
  * @returns The code of the problem, or null if there is no problem.
+ * @throws Malformed if a field has an incorrect type.
  */
 function occurrenceProblem(
   type: string,
