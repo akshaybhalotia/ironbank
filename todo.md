@@ -36,7 +36,7 @@ CI is in `.github/workflows`. The two items that waited for CI are done:
 - **Runner minutes:** the release workflow builds each architecture on a native runner (`ubuntu-24.04` and `ubuntu-24.04-arm`). These are standard runners. GitHub does not charge for standard runners in public repositories (examined 2026-12-25).
 - **Required checks:** the branch ruleset requires the CI jobs `tests`, `e2e`, `lint`, `boot` and `secrets`. It does not require the jobs `docs` and `reproducible` at this time.
 
-## Not planned; revisit only if needed
+## Not planned: revisit only if needed
 
 - **Native apps** (iOS, Android, desktop). v1 is only web + PWA. Native apps from a separate store are the only way to close the "admin changes the code the server sends" limit.
 - **Plain-HTTP use:** HTTPS is necessary. The project examined a session-only HTTP mode, or a mode that keeps data in IndexedDB, and rejected them.

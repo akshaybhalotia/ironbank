@@ -30,7 +30,7 @@ This file tells how ironbank lets only the devices of the members of a workspace
 
 When we wrote the protocol, we found that some decisions in `prompt_enhancement.md` do not work as written, and that some items had no decision. We made these decisions during step 1a. **Where this file and `prompt_enhancement.md` are different, the text of this file applies.**
 
-### D1. An admin who edits the database can't read a workspace
+### D1. An admin who edits the database cannot read a workspace
 
 Devices do not accept what the server tells them about who is who. If they did, one row that the admin adds is sufficient. The admin adds their own public key as a "member" or "device", and then the next honest device wraps the workspace key for it. Three mechanisms prevent this:
 - **Invite links** contain a secret and the hash of the first entry of the workspace. They contain these in the part of the URL that the server never receives (the `#` fragment).
@@ -83,7 +83,7 @@ A user can do these actions only if the user gave the password or a passkey in t
 
 **Why:** if a thief has an unlocked phone, the thief cannot use the usual screens of the app to stop the access of the owner.
 
-**What it isn't:** this is a check by the app and the server, not cryptography. A person can use the keys on an unlocked phone without the password.
+**What it is not:** this is a check by the app and the server, not cryptography. A person can use the keys on an unlocked phone without the password.
 
 ### D7. Revoking a device asks "lost or stolen?"
 
@@ -145,7 +145,7 @@ Only the device of an earner can give the workspace keys to other persons (D1). 
 - IP addresses, and the times when persons are active
 - The number and the size of encrypted blobs and snapshots.
 
-**Can't see:** amounts, the names of all items (workspaces, accounts, heads, the notes of persons), currencies, balances or splits.
+**Cannot see:** amounts, the names of all items (workspaces, accounts, heads, the notes of persons), currencies, balances or splits.
 
 **Can do:**
 - Lock any user out of the server, or delete any data. The server belongs to the admin.
@@ -269,7 +269,7 @@ The server and the client must both pass the two files. A change to one of the t
 
 **Minimum strength** is checked on the device before sign-up, with a strength estimator and a list of frequently used passwords. The server cannot do this check, because it never sees the password.
 
-**What this can't stop:** a person who has the data of the server can try to guess a password offline. Each guess has the cost of one Argon2id calculation. This is why the minimum strength and Argon2id are both important.
+**What this cannot stop:** a person who has the data of the server can try to guess a password offline. Each guess has the cost of one Argon2id calculation. This is why the minimum strength and Argon2id are both important.
 
 ### Sign-up
 
@@ -337,7 +337,7 @@ The server and the client must both pass the two files. A change to one of the t
 
 ### Data on the device
 
-- **What's stored:** the decrypted SQLite copy, the device keys and the unlocked UMK. They are in the private file system of the browser, and the lock of the device itself gives them protection (round 2).
+- **What the device stores:** the decrypted SQLite copy, the device keys and the unlocked UMK. They are in the private file system of the browser, and the lock of the device itself gives them protection (round 2).
 - **The optional app PIN or passkey prompt** only covers the app until you complete it. Your data is not encrypted under it.
 - **Signed out, expired or revoked:**
   - A sign-out wipes the copy.
@@ -753,7 +753,7 @@ The background worker holds no keys. It gives the sealed message to an open iron
 
 **Alerts members send each other (since version 9).** A member can let the household use an account. A household spend, refund or transfer with that account sends an alert to that member, but not if that member made it. This occurs when the entry is added ("Partner paid ₹340.00 for Cabs from your Credit card", "Partner moved ₹35,000.00 from your Savings to Joint savings"), changed or deleted. The device that made the change seals what happened (not the words, which the owner's device writes). It seals this to the notification key of the owner, from the device certificate of the owner in the log of the household. Then it puts the alert in the queue, to send immediately after the change gets to the server. If a device records a change offline, the alert goes when the device sends the change. Notifications in the app lists it from the owner's copy of the log, not from the push, thus it is there even if the push never arrives.
 
-**A snapshot that didn't check out (since step 7).** The device that found it sends an alert to every other earner in the workspace, one time for each snapshot. The alert has type `snapshot`. Its `action` has the `seq` of the snapshot, the time when the server received the snapshot, and the cause. The cause is `"seq:ms:bad"`, or `"seq:ms:differed"` when a check found that the snapshot did not match the log. Its `entity` is the device that made the snapshot. The device of the recipient writes the words, and names the member of that device from its own copy ("Home's saved copy didn't check out", or "didn't match its log". "Made by “Partner”'s device on 20 Dec. Your devices use the log."). It lists the alert in Notifications, and the alert opens Backups. It is not possible to do a check of the alert against the log, because the alert tells only what the device of a different member found.
+**A snapshot that did not check out (since step 7).** The device that found it sends an alert to every other earner in the workspace, one time for each snapshot. The alert has type `snapshot`. Its `action` has the `seq` of the snapshot, the time when the server received the snapshot, and the cause. The cause is `"seq:ms:bad"`, or `"seq:ms:differed"` when a check found that the snapshot did not match the log. Its `entity` is the device that made the snapshot. The device of the recipient writes the words, and names the member of that device from its own copy ("Home's saved copy didn't check out", or "didn't match its log". "Made by “Partner”'s device on 20 Dec. Your devices use the log."). It lists the alert in Notifications, and the alert opens Backups. It is not possible to do a check of the alert against the log, because the alert tells only what the device of a different member found.
 
 **Debts between members (since version 16)** send an alert, in the same way, to the two persons that a `debt` or `settle` names, but not to the person who wrote it. The device that wrote it seals the alert, thus the server knows only that one member sent an alert to a different member. The device of the recipient writes the words from its copy: "Partner paid ₹750.00 for you", "Partner settled ₹1,250.00 with you", "Partner recorded that you paid ₹500.00 for them", and when a person changes, deletes or restores a debt, "Partner deleted a debt of ₹750.00 between you and Housemate".
 
@@ -839,7 +839,7 @@ Some problems only a device can see, after it decrypts (a change that did not co
 6. **Offline password guessing.** Any person with the data of the server can guess passwords, at the cost of one Argon2id calculation for each guess. This is why there is a minimum strength.
 7. **Invite links.** The first person who opens an unused invite link gets the seat. Only the link holds the secret of the invite. Thus, no person can use an open invite from the log, and this includes members. These events cancel every open invite: a removal, a departure, a move off earner, a lost device or replaced keys. Thus, a departed member, or a member who is no longer an earner, who saw a link cannot come back through it.
 8. **A false "revoked".** If a server says that a device was revoked, the device erases its copy, and this includes the changes that it did not send. This has no effect on the account and on all the data that was synced before. A revoked device has no session to read the signed `revoke-device` entry with. Thus, it accepts what the server tells it.
-9. **Workspaces the server says you're in.** A device trusts the list of the workspaces of the account that the server gives. It fully verifies each workspace. But a server can build a workspace of its own, and let the account into it with an invite that the server made itself. To join with a link is safe, because the link names the workspace.
+9. **Workspaces that the server says you are in.** A device trusts the list of the workspaces of the account that the server gives. It fully verifies each workspace. But a server can build a workspace of its own, and let the account into it with an invite that the server made itself. To join with a link is safe, because the link names the workspace.
 10. **Sign-in limits and usernames.** The server limits password sign-in attempts for each username and address, and for each username. The limit for each username counts only wrong passwords. Devices that the account has (not new devices) can go past this limit (since 2026-12-20), if they prove that they are such devices. `/salt` returns a one-time `challenge`, and `/signin` accepts `device_proof` {`challenge`, `signature`}, which is the signature of the device key (see the byte layouts). A device ID alone is not sufficient, because it is in every household log that the device is in (since 2026-12-23, review A.13). Thus, a few addresses that guess passwords can stop password sign-in for the new devices of a username for one hour. They cannot stop the devices that the username has, and a passkey still works. While sign-ups are open, a sign-up tells if a username is in use. It tells this only after the slow password hash, and a maximum of 10 times each hour for each address.
 
 ---
