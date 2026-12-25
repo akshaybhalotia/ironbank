@@ -93,6 +93,7 @@ import {
   ruleEntry,
   ruleLoan,
   shift,
+  type Weekends,
 } from './repeat.ts';
 import {plan, readLoan, type Loan} from './loan.ts';
 import {
@@ -145,6 +146,7 @@ import {
   type Cell,
   type Fact,
   type MainCell,
+  type PivotRow,
 } from './analytics.ts';
 import {
   asDecimals,
@@ -1061,6 +1063,749 @@ const shareParts = (x: wire.Value | undefined) =>
  * @throws Malformed if the tags are not a list of strings.
  */
 const tagsOf = (e: wire.Fields) => readers.listOf(e.tags ?? [], readers.str);
+
+// The values that the public methods of Engine give to the page.
+
+/** One item of the list that Engine.listWorkspaces gives. */
+type WorkspaceSummary = {
+  id: string;
+  kind: string;
+  status: string;
+  reason: string | null;
+  name: string | null;
+  currency: string | null;
+  role: string | null;
+  scopes: string[];
+  pending: number;
+  syncFailure: string | null;
+  serverProblems: number;
+  download: {got: number; size: number} | null;
+  snapshotNotice: {
+    seq: number;
+    madeAt: number | null;
+    maker: string | null;
+    mine: boolean;
+    replaced: boolean;
+  } | null;
+};
+
+/** The value that Engine.savedCopy gives. */
+type SavedCopy = {
+  latest: {seq: number; madeAt: number | null; maker: string | null} | null;
+  unknown: boolean;
+  startedFrom: {seq: number; madeAt: number | null} | null;
+  checked: {at: number | null; result: string} | null;
+  checking: {done: number; total: number} | null;
+  mayCheck: boolean;
+  monthly: boolean;
+};
+
+/** One item of the list that Engine.accounts gives. */
+type AccountView = {id: string} & wire.Fields & {
+    name: string;
+    type: string;
+    currency: string;
+    minor: number;
+    opening: number;
+    opened: string;
+    closed: boolean;
+    closedAt: number | null;
+    side: Side;
+    balance: number;
+    hasEntries: boolean;
+    balancedOn: string | null;
+    balancedSeq: number;
+    changedSince: boolean;
+    corrections: Array<{
+      id: string;
+      amount: number;
+      date: string;
+      note: string;
+    }>;
+    emiDues?: string[] | undefined;
+    card?:
+      | {
+          next: string;
+          statement?: undefined;
+          owed?: undefined;
+          paid?: undefined;
+          left?: undefined;
+          minimum?: undefined;
+          due?: undefined;
+          earlier?: undefined;
+        }
+      | {
+          statement: string;
+          owed: number;
+          paid: number;
+          left: number;
+          minimum: number | undefined;
+          due: string;
+          next: string;
+          earlier: Array<{
+            date: string;
+            owed: number;
+            minimum: number | undefined;
+            due: string;
+          }>;
+        }
+      | undefined;
+  };
+
+/** The value that Engine.reconcileView gives. */
+type ReconcileView = {
+  base: number;
+  since: string;
+  first: boolean;
+  entries: Array<EntryOut & {moved: number}>;
+  corrections: Array<{id: string; amount: number; date: string; note: string}>;
+  draft: ReconcileDraft | null;
+  changed: Changed[];
+  changedTotal: number;
+};
+
+/** One item of the list that Engine.memberAccounts gives. */
+type MemberAccount = {
+  id: string;
+  name: string;
+  label: string;
+  currency: string;
+  minor: number;
+  opened: string;
+  owner: string;
+  ownerName: string | null;
+  mine: boolean;
+  member: boolean;
+  stopped: boolean;
+  closed: boolean;
+  hasEntries: boolean;
+};
+
+/** One item of the list that Engine.sharing gives. */
+type SharingRow = {
+  id: string;
+  name: string | null;
+  listed: boolean;
+  uses: boolean;
+  waiting: boolean;
+};
+
+/** The value that Engine.repeating gives. */
+type RepeatingView = {
+  rules: Array<{
+    next: string | null;
+    id: string;
+    kind: string;
+    every: number | null;
+    unit: string | null;
+    last_day: boolean;
+    weekends: Weekends | undefined;
+    ask: boolean;
+    start: string;
+    ends: string | null;
+    failed: {due: string; code: string} | null;
+    note: string | null;
+    head: string | null;
+    account: string | null;
+    to: string | null;
+    loan: string | null;
+    amount: number | null;
+    currency: string | null;
+    minor: number | null;
+    entry: FieldsOut;
+  }>;
+  may: boolean;
+};
+
+/** The value that Engine.rulePage gives. */
+type RulePage = {
+  id: string;
+  kind: string;
+  every: number | null;
+  unit: string | null;
+  last_day: boolean;
+  weekends: Weekends | undefined;
+  ask: boolean;
+  start: string;
+  ends: string | null;
+  failed: {due: string; code: string} | null;
+  note: string | null;
+  head: string | null;
+  account: string | null;
+  to: string | null;
+  loan: string | null;
+  amount: number | null;
+  currency: string | null;
+  minor: number | null;
+  entry: FieldsOut;
+  deleted: boolean;
+  coming: Array<{
+    due: string;
+    day: string;
+    state: 'made' | 'waiting' | 'skipped' | 'next';
+    entry: FieldsOut;
+    once: boolean;
+  }>;
+  made: Array<{
+    id: string;
+    type: string;
+    date: string;
+    amount: number | undefined;
+  }>;
+  by: string | null;
+  before: Array<{id: string; start: string | null}>;
+  may: boolean;
+  today: string;
+} | null;
+
+/** One item of the list that Engine.waitingDues gives. */
+type WaitingDue = {
+  id: string;
+  due: string;
+  rule: RuleSummary;
+  entry: FieldsOut;
+  may: boolean;
+};
+
+/** One item of the list that Engine.upcomingReminders gives. */
+type UpcomingReminder = {
+  kind: string;
+  due: string;
+  when: string;
+  ref: string;
+  text: string;
+  path: string;
+  id: string;
+  sendAt: number;
+};
+
+/** The value that Engine.importView gives. */
+type ImportView = {
+  accounts: Array<{
+    id: string;
+    name: string;
+    type: string;
+    currency: string;
+    minor: number;
+    opened: string;
+    columns: ({id: string} & FieldsOut) | null;
+  }>;
+  known: Array<{
+    id: string;
+    type: string;
+    account: string;
+    amount: number;
+    date: string;
+    waiting: boolean;
+  }>;
+  heads: Array<{id: string; name: string; currency: string; kind: string}>;
+  noteHeads: Record<string, string>;
+  me: string;
+  main: string | null;
+  monthDay: number | null;
+  may: {
+    import: boolean;
+    spend: boolean;
+    refund: boolean;
+    income: boolean;
+    transfer: boolean;
+    columns: boolean;
+    joinSpend: boolean;
+    joinIncome: boolean;
+    undo: boolean;
+  };
+};
+
+/** One item of the list that Engine.imports gives. */
+type ImportSummary = {
+  id: string;
+  accounts: Array<string | null>;
+  rows: number;
+  saved: number;
+  queued: number;
+  unsent: number;
+  undone: number | null;
+  by: string | null;
+  at: number | null;
+};
+
+/** The value that Engine.undoView gives. */
+type UndoView = {
+  gone: string[];
+  stay: Array<
+    EntryOut & {
+      currency: string | undefined;
+      minor: number | undefined;
+      why: string;
+      changedBy: string | null;
+    } & {changedByName: string | null}
+  >;
+};
+
+/** The value that Engine.headless gives. */
+type HeadlessView = {
+  rows: Array<
+    EntryOut & {
+      currency: string | undefined;
+      minor: number | undefined;
+    }
+  >;
+  recent: string[];
+};
+
+/** The value that Engine.debts gives. */
+type DebtsView = {
+  pairs: Array<{
+    a: string;
+    b: string;
+    currency: string;
+    owes: string | null;
+    to: string | null;
+    amount: number;
+    minor: number;
+    left: undefined;
+    debts: Array<{
+      id: string;
+      seq: number;
+      paid_by: string;
+      amount: number;
+      currency: string;
+      date: string;
+      paid_for: string;
+      left: number;
+      settled: boolean;
+    }>;
+    settles: Array<
+      FieldsOut & {
+        id: string;
+        seq: number;
+        paid_by: string;
+        amount: number;
+        currency: string;
+        date: string;
+      } & {paid_to: string}
+    >;
+  }>;
+  allSquare: boolean;
+  names: Record<string, {name: string | null; username: boolean}>;
+  members: string[];
+  me: string;
+};
+
+/** The value that Engine.history gives. */
+type HistoryView = {
+  deleted: boolean;
+  changes: Array<{
+    seq: number;
+    action: string;
+    by: string;
+    byName: string | null;
+    byIsUsername: boolean;
+    at: number;
+    fields: Array<{field: string; to: string | null}>;
+  }>;
+  now: Array<{field: string; to: string}>;
+};
+
+/** The value that Engine.drafts gives. */
+type DraftsView = {
+  drafts: Array<{
+    id: string;
+    month: string;
+    name: string;
+    reason: string;
+    by: string;
+    at: number | null;
+    changes: number;
+    live: {by: string; at: number | null} | null;
+    behind: boolean;
+  }>;
+  next: string;
+  nextName: string;
+  names: Record<string, {name: string | null; username: boolean}>;
+};
+
+/** The value that Engine.draft gives. */
+type DraftView = {
+  id: string;
+  month: string;
+  name: string;
+  prev: string;
+  reason: string;
+  by: string;
+  live: {by: string; at: number | null} | null;
+  started: boolean;
+  moved: {name: string; to: string} | null;
+  behind: {id: string; reason: string; name: string} | null;
+  later: Array<{from: string; name: string; reason: string}>;
+  against: {id: string | null; reason: string; name: string} | null;
+  currency: string | null;
+  minor: number;
+  groups: Array<{
+    id: string;
+    name: string;
+    colour: string | undefined;
+    heads: Array<{
+      id: string;
+      name: string;
+      kind: string;
+      currency: string;
+      minor: number;
+      refill: boolean;
+      own: boolean;
+      live: wire.Fields;
+      draft: wire.Fields;
+      perMonth: {live: number; draft: number};
+      changed: boolean;
+      note: string | null;
+      answer: {[key: string]: wire.Value} | null;
+      stop: {
+        how: wire.Value;
+        into: Array<{head: string; part: number; name: string | null}>;
+      } | null;
+      added: boolean;
+      balance: number;
+      pausedFrom: string | null;
+    }>;
+  }>;
+  changes: number;
+  household: boolean;
+  names: Record<string, {name: string | null; username: boolean}>;
+  members: string[];
+  check: {
+    heads: {live: number; draft: number};
+    expected: {
+      live: wire.Value | null;
+      draft: wire.Value | null;
+      changed: boolean;
+    } | null;
+    ratio: {
+      live: Array<{member: string; part: number}> | null;
+      draft: Array<{member: string; part: number}> | null;
+      changed: boolean;
+    } | null;
+  };
+};
+
+/** The value that Engine.headMonth gives. */
+type HeadMonthView = {
+  head: {
+    id: string;
+    name: string;
+    kind: string;
+    currency: string;
+    minor: number;
+  };
+  name: string;
+  start: string;
+  given: number;
+  movedIn: number;
+  movedOut: number;
+  carried: number;
+  spent: number;
+  refunded: number;
+  handed: number;
+  got: number;
+  left: number;
+  paused: boolean;
+  entries: Array<
+    EntryOut & {moved: number} & {wasHead?: string | null} & {
+      byName: string | null;
+      byIsUsername: boolean;
+    }
+  >;
+};
+
+/** One item of the list that Engine.tags gives. */
+type TagCount = {tag: string; count: number};
+
+/** The value that Engine.tagEntries gives. */
+type TagEntries = {
+  tag: string;
+  entries: Array<EntryOut & {currency: string | null}>;
+  mine: number;
+};
+
+/** The value that Engine.pivot gives. */
+type PivotView = {
+  rows: string;
+  cols: string;
+  fig: string;
+  in: string;
+  range: string;
+  from: string;
+  to: string;
+  cols_: string[];
+  main: string | null;
+  mainMinor: number;
+  missing: number;
+  tables: Array<{
+    currency: string;
+    foot: {cells: Array<number | null>; total: number | null};
+    minor: number;
+    rows: Array<PivotRow & {label: string; colour: string | null}>;
+  }>;
+  currencies: string[];
+  blank: boolean;
+  options: {
+    groups: Array<{id: string; name: string}>;
+    heads: Array<{id: string; name: string; group: string}>;
+    accounts: Array<{id: string; name: string}>;
+    tags: string[];
+  };
+};
+
+/** One item of the list that Engine.views gives. */
+type SavedView = {
+  id: string;
+  name: string;
+  path: string;
+  query: string;
+  who: string;
+  roles: string[];
+  members: string[];
+  by: string;
+  byName: string;
+  mine: boolean;
+  may: boolean;
+  copy: boolean;
+  vars: ViewVar[];
+  roleNames: string[];
+};
+
+/** The value that Engine.exportStatus gives. */
+type ExportStatus = {
+  last: {day: string; kind: string; by: string; byName: string} | null;
+  mine: string | null;
+  reminded: boolean;
+  off: boolean;
+  until: number | null;
+  allOff: boolean;
+  auto: {every: string; to: string};
+  myAuto: {every: string; to: string};
+  mayAuto: boolean;
+  backedUp: boolean;
+  due: boolean;
+};
+
+/** The value that Engine.projection gives. */
+type ProjectionView = {
+  from: string;
+  name: string;
+  currency: string | null;
+  minor: number;
+  household: boolean;
+  draft: {id: string | null; reason: string; live: boolean} | null;
+  months: Array<{
+    start: string;
+    name: string;
+    live: {given: number; expected: number | null; left: number | null};
+    draft: {given: number; expected: number | null; left: number | null} | null;
+  }>;
+  heads: Array<{
+    id: string;
+    name: string;
+    kind: string;
+    currency: string;
+    minor: number;
+    group: string;
+    live: Array<number | null> | undefined;
+    draft: Array<number | null> | null;
+  }>;
+  groups: Array<{id: string; name: string}>;
+  targets: Array<{
+    id: string;
+    name: string;
+    currency: string;
+    minor: number;
+    live:
+      | {
+          stopped: string;
+          reached?: undefined;
+          target?: undefined;
+          short?: undefined;
+          need?: undefined;
+          later?: undefined;
+        }
+      | {
+          stopped?: undefined;
+          reached: string;
+          target: number | undefined;
+          short?: undefined;
+          need?: undefined;
+          later?: undefined;
+        }
+      | {
+          stopped?: undefined;
+          reached?: undefined;
+          target?: undefined;
+          short: string;
+          need: number | undefined;
+          later?: undefined;
+        }
+      | {
+          stopped?: undefined;
+          reached?: undefined;
+          target?: undefined;
+          short?: undefined;
+          need?: undefined;
+          later: boolean;
+        }
+      | undefined;
+    draft:
+      | {
+          stopped: string;
+          reached?: undefined;
+          target?: undefined;
+          short?: undefined;
+          need?: undefined;
+          later?: undefined;
+        }
+      | {
+          stopped?: undefined;
+          reached: string;
+          target: number | undefined;
+          short?: undefined;
+          need?: undefined;
+          later?: undefined;
+        }
+      | {
+          stopped?: undefined;
+          reached?: undefined;
+          target?: undefined;
+          short: string;
+          need: number | undefined;
+          later?: undefined;
+        }
+      | {
+          stopped?: undefined;
+          reached?: undefined;
+          target?: undefined;
+          short?: undefined;
+          need?: undefined;
+          later: boolean;
+        }
+      | null;
+  }>;
+};
+
+/** The value that Engine.scenarios gives. */
+type ScenariosView = {
+  currency: string | null;
+  minor: number;
+  household: boolean;
+  now: {
+    income: number;
+    head: Record<string, number>;
+    group: Record<string, number>;
+  };
+  scenarios: Array<{
+    id: string;
+    name: string;
+    income: number;
+    places: Array<{
+      kind: 'head' | 'group' | 'account';
+      id: string;
+      amount?: number;
+      part?: number;
+      rest?: boolean;
+      n: number;
+      name: string | null;
+    }>;
+    total: number;
+    left: number;
+  }>;
+  heads: Array<{id: string; name: string; group: string}>;
+  groups: Array<{id: string; name: string}>;
+  accounts: Array<{id: string; name: string}>;
+};
+
+/** One item of the list that Engine.accountEntries gives. */
+type AccountEntry = EntryOut & {moved: number} & {
+  changedSeq?: number;
+  changedBy?: string;
+  changedAt?: number;
+} & {
+  byName: string | null;
+  byIsUsername: boolean;
+  changedByName: string | null;
+  changedByIsUsername: boolean;
+};
+
+/** The value that Engine.log gives. */
+type LogView = {
+  rows: LogRow[];
+  names: Record<string, {name: string | null; username: boolean}>;
+  roles: Record<string, string>;
+  seen: number;
+  applied: number;
+};
+
+/** One item of the list that Engine.attention gives. */
+type AttentionItem = {
+  id: number;
+  workspace_id: string;
+  code: string;
+  entity_type: string | null;
+  action: string | null;
+  client_time: number | null;
+  fields: string[];
+};
+
+/** One item of the list that Engine.members gives. */
+type MemberView = {
+  userId: string;
+  name: string | null;
+  nameIsUsername: boolean;
+  role: string;
+  roleName: string;
+  me: boolean;
+  fingerprint: string;
+};
+
+/** One item of the list that Engine.roles gives. */
+type RoleSummary = {id: string; name: string; preset: boolean; members: number};
+
+/** One item of the list that Engine.waitingToJoin gives. */
+type JoinRequest = {
+  workspaceId: string;
+  requestedAt: number;
+  validUntil: number | null;
+  cancelled: boolean;
+};
+
+/** One item of the list that Engine.openInvites gives. */
+type OpenInvite = {
+  id: string;
+  role: string;
+  roleName: string;
+  by: string | null;
+  madeAt: number | null;
+  expires: number;
+  waiting: boolean;
+};
+
+/** The value that Engine.workspaceProblems gives. */
+type WorkspaceProblems = {
+  status: string;
+  serverProblems: Array<{seq: number; verdict: string; author: Bytes | null}>;
+  snapshots: Array<{
+    kind: string;
+    seq: number | null;
+    at: number;
+    why: string | null;
+    size: number | null;
+    maker: string | null;
+  }>;
+};
+
+/** The value that Engine.entity gives. */
+type EntityView = {
+  fields: wire.Fields;
+  deleted: boolean;
+  conflict: boolean;
+  pending?: boolean;
+};
 
 /**
  * The engine of the app on this device.
@@ -2560,7 +3305,7 @@ export class Engine {
    *   sync failure, the count of server problems, the download and the
    *   snapshot notice.
    */
-  async listWorkspaces() {
+  async listWorkspaces(): Promise<WorkspaceSummary[]> {
     const out = [];
     for (const r of this.db.selectObjects(
       'select id, kind, status, reason from workspaces order by rowid'
@@ -4728,7 +5473,7 @@ export class Engine {
    * @param hex - The hex of the workspace.
    * @returns The data for the section.
    */
-  async savedCopy(hex: string) {
+  async savedCopy(hex: string): Promise<SavedCopy> {
     const ws = await this.open(hex);
     let kept = this.latestKept.get(hex);
     if (this.online && (!kept || Date.now() - kept.at > 30_000))
@@ -5106,7 +5851,7 @@ export class Engine {
    * @param hex - The hex of the workspace.
    * @returns The accounts.
    */
-  async accounts(hex: string) {
+  async accounts(hex: string): Promise<AccountView[]> {
     const ws = await this.open(hex);
     const key = `${localDay()}|${ws.version}|${ws.appliedSeq}`;
     const kept = this.accountsKept.get(hex);
@@ -5398,7 +6143,7 @@ export class Engine {
    * @returns The start point of the reconcile.
    * @throws Error if there is no such account.
    */
-  async reconcileView(hex: string, accountId: string) {
+  async reconcileView(hex: string, accountId: string): Promise<ReconcileView> {
     const ws = await this.open(hex);
     const id = wire.fromHex(accountId);
     const a = ws.entity('account', id);
@@ -5771,7 +6516,7 @@ export class Engine {
    * @param hex - The hex of the household.
    * @returns The accounts.
    */
-  async memberAccounts(hex: string) {
+  async memberAccounts(hex: string): Promise<MemberAccount[]> {
     const ws = await this.open(hex);
     const live = ws.liveEntries();
     return ws.entities('profile').flatMap(p =>
@@ -5812,7 +6557,7 @@ export class Engine {
    * @param accountId - The hex of the personal account.
    * @returns The households.
    */
-  async sharing(accountId: string) {
+  async sharing(accountId: string): Promise<SharingRow[]> {
     const id = wire.fromHex(accountId);
     const out = [];
     for (const r of this.db.selectObjects(
@@ -7270,7 +8015,7 @@ export class Engine {
    * @param today - The date of today.
    * @returns The rules, and if this user can add a rule.
    */
-  async repeating(hex: string, today = localDay()) {
+  async repeating(hex: string, today = localDay()): Promise<RepeatingView> {
     const ws = await this.open(hex);
     const all = ws.entities('rule');
     const followed = new Set(
@@ -7379,7 +8124,11 @@ export class Engine {
    * @param today - The date of today.
    * @returns The data for the page, or null if there is no such rule.
    */
-  async rulePage(hex: string, id: string, today = localDay()) {
+  async rulePage(
+    hex: string,
+    id: string,
+    today = localDay()
+  ): Promise<RulePage> {
     const ws = await this.open(hex);
     const rid = wire.fromHex(id);
     const rec = ws.entity('rule', rid);
@@ -7460,7 +8209,7 @@ export class Engine {
    * @param hex - The hex of the workspace.
    * @returns The occurrences.
    */
-  async waitingDues(hex: string) {
+  async waitingDues(hex: string): Promise<WaitingDue[]> {
     const ws = await this.open(hex);
     // Find the latest entry of each rule in one pass, not with a sort for each
     // due date (review C.4.14).
@@ -8006,7 +8755,7 @@ export class Engine {
    * @param hex - The ID of the workspace, as hex.
    * @returns The reminders, each with its ID, its time, its data and its text.
    */
-  async upcomingReminders(hex: string) {
+  async upcomingReminders(hex: string): Promise<UpcomingReminder[]> {
     const ws = await this.open(hex);
     return this.db
       .selectObjects(
@@ -8046,7 +8795,7 @@ export class Engine {
    *   It also has `me` (the user), `main` (the main currency), `monthDay`,
    *   and `may` (the changes that the member can make).
    */
-  async importView(hex: string) {
+  async importView(hex: string): Promise<ImportView> {
     const ws = await this.open(hex);
     const columns = new Map(
       ws
@@ -8432,7 +9181,7 @@ export class Engine {
    * @returns The imports. Each import also has the number of its rows in the
    *   queue, the member who made it, and the time.
    */
-  async imports(hex: string) {
+  async imports(hex: string): Promise<ImportSummary[]> {
     const ws = await this.open(hex);
     const [saved, unsent] = [
       new Map<string, number>(),
@@ -8487,7 +9236,7 @@ export class Engine {
    *   member who changed it.
    * @throws Error if there is no such import.
    */
-  async undoView(hex: string, importId: string) {
+  async undoView(hex: string, importId: string): Promise<UndoView> {
     const ws = await this.open(hex);
     const imp = ws.entity('import', wire.fromHex(importId));
     if (!imp) throw new Error('no such import');
@@ -8583,7 +9332,7 @@ export class Engine {
    * @returns `rows`, the spends. Also `recent`, the recent budget heads that
    *   the user can give to the spends.
    */
-  async headless(hex: string, today = localDay()) {
+  async headless(hex: string, today = localDay()): Promise<HeadlessView> {
     const ws = await this.open(hex);
     const day = monthDays(ws.record());
     const closed = new Map(
@@ -8940,7 +9689,7 @@ export class Engine {
    * @returns The pairs, `allSquare`, the names, the active members and the
    *   user.
    */
-  async debts(hex: string) {
+  async debts(hex: string): Promise<DebtsView> {
     const ws = await this.open(hex);
     // One query for each type, not for each record (review C.4.14).
     const made = new Map(['debt', 'settle'].map(t => [t, ws.creators(t)]));
@@ -9021,7 +9770,7 @@ export class Engine {
    *   `now`, the fields that a restore brings back.
    * @throws Error if records of that type have no history.
    */
-  async history(hex: string, type: string, id: string) {
+  async history(hex: string, type: string, id: string): Promise<HistoryView> {
     const ws = await this.open(hex);
     if (
       ![
@@ -9915,7 +10664,7 @@ export class Engine {
    * @returns The drafts, next month, the name of next month, and the names
    *   of the members.
    */
-  async drafts(hex: string, today = localDay()) {
+  async drafts(hex: string, today = localDay()): Promise<DraftsView> {
     const ws = await this.open(hex);
     const models = this.modelsIn(ws);
     const day = monthDays(ws.record());
@@ -10031,7 +10780,7 @@ export class Engine {
     id: string,
     against: string | null = null,
     today = localDay()
-  ) {
+  ): Promise<DraftView> {
     const ws = await this.open(hex);
     const all = this.modelsIn(ws);
     const d = ws.entity('draft', wire.fromHex(id));
@@ -11060,7 +11809,7 @@ export class Engine {
     headId: string,
     name: string,
     today = localDay()
-  ) {
+  ): Promise<HeadMonthView> {
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
     const h = b.heads.find(x => x.id === headId);
@@ -11114,7 +11863,7 @@ export class Engine {
    * @param hex - The ID of the workspace, as hex.
    * @returns The tags, each with its count.
    */
-  async tags(hex: string) {
+  async tags(hex: string): Promise<TagCount[]> {
     const ws = await this.open(hex);
     const out = new Map<string, number>();
     for (const e of ws.liveEntries())
@@ -11134,7 +11883,7 @@ export class Engine {
    *   is the number of these entries that you can change. A rename changes
    *   only those entries (9b).
    */
-  async tagEntries(hex: string, tag: string) {
+  async tagEntries(hex: string, tag: string): Promise<TagEntries> {
     const ws = await this.open(hex);
     const list = ws
       .liveEntries()
@@ -11295,7 +12044,7 @@ export class Engine {
     hex: string,
     q: Record<string, string | undefined>,
     today = localDay()
-  ) {
+  ): Promise<PivotView> {
     const ws = await this.open(hex);
     const [rowsBy, colsBy, fig] = [
       pick(ROWS, q.rows),
@@ -11630,7 +12379,7 @@ export class Engine {
    *   saved view. Its maker can, and for a shared saved view, each earner can.
    *   `copy` is true if you can keep saved views of your own.
    */
-  async views(hex: string) {
+  async views(hex: string): Promise<SavedView[]> {
     const ws = await this.open(hex);
     const me = this.userHex;
     const role = ws.state.members.get(me)?.role;
@@ -12390,7 +13139,7 @@ export class Engine {
    * @param today - The day to use as today.
    * @returns The status.
    */
-  async exportStatus(hex: string, today = localDay()) {
+  async exportStatus(hex: string, today = localDay()): Promise<ExportStatus> {
     const ws = await this.open(hex);
     const xs = ws
       .entities('export')
@@ -12601,7 +13350,7 @@ export class Engine {
     hex: string,
     draft: string | null = null,
     today = localDay()
-  ) {
+  ): Promise<ProjectionView> {
     const ws = await this.open(hex);
     const all = this.modelsIn(ws);
     const w0 = this.wsFields(ws, all);
@@ -12781,7 +13530,7 @@ export class Engine {
    * @returns The scenarios, "Now", and the heads, groups and accounts that a
    *   place can use.
    */
-  async scenarios(hex: string, today = localDay()) {
+  async scenarios(hex: string, today = localDay()): Promise<ScenariosView> {
     const ws = await this.open(hex);
     const b = await this.budget(hex, today);
     const w = this.wsFields(ws);
@@ -13109,7 +13858,7 @@ export class Engine {
    * @param today - The day to use as today.
    * @returns The budget.
    */
-  async budget(hex: string, today = localDay()) {
+  async budget(hex: string, today = localDay()): Promise<Budget> {
     await this.open(hex);
     const key = `${today}|${[...this.workspaces].map(([h, w]) => `${h}:${w.version}:${w.appliedSeq}`).join(',')}`;
     const kept = this.budgets.get(hex);
@@ -14141,7 +14890,10 @@ export class Engine {
    * @returns The rows, with the names of who added and who changed each
    *   entry.
    */
-  async accountEntries(hex: string, accountId: string) {
+  async accountEntries(
+    hex: string,
+    accountId: string
+  ): Promise<AccountEntry[]> {
     const ws = await this.open(hex);
     const account = wire.fromHex(accountId);
     const rows = ws
@@ -14335,7 +15087,7 @@ export class Engine {
    * @returns The rows, the names, the roles, the last row seen, and the last
    *   applied seq.
    */
-  async log(hex: string, today = localDay()) {
+  async log(hex: string, today = localDay()): Promise<LogView> {
     const ws = await this.open(hex);
     const day = monthDays(ws.record());
     // Record key -> the fields of the record up to now.
@@ -14798,7 +15550,7 @@ export class Engine {
    *
    * @returns The entries.
    */
-  attention() {
+  attention(): AttentionItem[] {
     // `fields` tells what the change set. Thus a change to the record of the
     // workspace can tell which setting it was.
     const str = readers.nullable(readers.str);
@@ -14904,7 +15656,7 @@ export class Engine {
    * @param hex - The workspace ID, as hex.
    * @returns The members.
    */
-  async members(hex: string) {
+  async members(hex: string): Promise<MemberView[]> {
     const ws = await this.open(hex);
     const usernames = new Map<string, string>();
     const unnamed = [...ws.state.members].some(
@@ -14953,7 +15705,7 @@ export class Engine {
    * @param hex - The workspace ID, as hex.
    * @returns The roles.
    */
-  async roles(hex: string) {
+  async roles(hex: string): Promise<RoleSummary[]> {
     const ws = await this.open(hex);
     /**
      * Count the active members that have a role.
@@ -15173,7 +15925,7 @@ export class Engine {
    * @returns The requests, each with its workspace, its times and if it was
    *   canceled.
    */
-  async waitingToJoin() {
+  async waitingToJoin(): Promise<JoinRequest[]> {
     const out = [];
     for (const r of this.db.selectObjects('select * from joining')) {
       const ws = readers.bytes(r.workspace_id);
@@ -15279,7 +16031,7 @@ export class Engine {
    * @param hex - The workspace ID, as hex.
    * @returns The invites, each with its role, who made it, and when.
    */
-  async openInvites(hex: string) {
+  async openInvites(hex: string): Promise<OpenInvite[]> {
     const ws = await this.open(hex);
     const open = rules.isEarner(ws.state, this.userHex)
       ? [...ws.state.invites].filter(([, i]) => inviteOpen(i))
@@ -15441,7 +16193,7 @@ export class Engine {
    * @param hex - The workspace ID, as hex.
    * @returns The status, the problems with the server, and the snapshot notes.
    */
-  workspaceProblems(hex: string) {
+  workspaceProblems(hex: string): WorkspaceProblems {
     const ws = this.workspaces.get(hex);
     const snapshots = this.db
       .selectObjects(
@@ -15483,7 +16235,7 @@ export class Engine {
    * @param id - The record ID, as hex.
    * @returns The record, or null if it is not there.
    */
-  entity(hex: string, type: string, id: string) {
+  entity(hex: string, type: string, id: string): EntityView | null {
     return this.workspaces.get(hex)?.entity(type, wire.fromHex(id)) ?? null;
   }
 

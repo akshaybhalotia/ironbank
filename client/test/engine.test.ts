@@ -6506,7 +6506,7 @@ test(
      */
     const amounts = async (d: Device) =>
       (await d.engine.accountEntries(ws, account))
-        .map(x => x.amount)
+        .map(x => String(readers.num(x.amount)))
         .toSorted()
         .join();
     await a.device.engine.checkWorkspace(ws);

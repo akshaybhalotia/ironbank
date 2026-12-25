@@ -29,7 +29,7 @@ export function locked(app: App): TemplateResult {
  * @param app - The app.
  * @returns The line.
  */
-export const signedInAs = (app: App) =>
+export const signedInAs = (app: App): TemplateResult =>
   html`<span class="dim">Signed in as ${app.me?.username ?? 'you'}. <button class="link" @click=${() => signOut(app)}>Sign out</button></span>`;
 
 /**

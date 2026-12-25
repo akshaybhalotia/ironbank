@@ -86,7 +86,7 @@ export function slug(name: string): string {
  * @param ext - The file extension.
  * @returns The file name.
  */
-export const fileName = (name: string, day: string, ext: string) =>
+export const fileName = (name: string, day: string, ext: string): string =>
   `ironbank-${slug(name)}-${day}.${ext}`;
 
 // The table for CRC-32.

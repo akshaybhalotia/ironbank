@@ -61,7 +61,7 @@ const part = (currency: string, display: 'name' | 'symbol', n: number) =>
  * @param plural - True for the plural name.
  * @returns The name.
  */
-export const currencyName = (currency: string, plural = false) =>
+export const currencyName = (currency: string, plural = false): string =>
   part(currency, 'name', plural ? 2 : 1);
 /**
  * Get the symbol of a currency, for example "₹" or "A$".
@@ -69,7 +69,8 @@ export const currencyName = (currency: string, plural = false) =>
  * @param currency - The currency code.
  * @returns The symbol.
  */
-export const currencySymbol = (currency: string) => part(currency, 'symbol', 1);
+export const currencySymbol = (currency: string): string =>
+  part(currency, 'symbol', 1);
 
 /**
  * Format an amount, for example "₹1,20,000.00".

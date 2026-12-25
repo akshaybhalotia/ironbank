@@ -118,7 +118,7 @@ export function same(a: Value | undefined, b: Value | undefined): boolean {
  * @param b - The bytes.
  * @returns The hex text.
  */
-export const hex = (b: Uint8Array) => to_hex(b);
+export const hex = (b: Uint8Array): string => to_hex(b);
 /**
  * Decode hex text to bytes.
  *
@@ -126,7 +126,7 @@ export const hex = (b: Uint8Array) => to_hex(b);
  * @returns The bytes.
  * @throws Error if the text is not hex.
  */
-export const fromHex = (s: string) => from_hex(s);
+export const fromHex = (s: string): Uint8Array => from_hex(s);
 
 /**
  * Encode a number as 4 bytes, big-endian.
@@ -159,7 +159,7 @@ export function u64be(n: number): Uint8Array {
  * @param b - The bytes.
  * @returns The base64url text.
  */
-export const b64e = (b: Uint8Array) =>
+export const b64e = (b: Uint8Array): string =>
   to_base64(b, base64_variants.URLSAFE_NO_PADDING);
 
 /**
@@ -524,7 +524,8 @@ export function crockfordText(raw: Uint8Array): string {
  * @returns The 20 bytes.
  * @throws WireError if the code is not 32 Crockford base32 characters.
  */
-export const recoveryCodeBytes = (code: string) => crockfordBytes(code, 20);
+export const recoveryCodeBytes = (code: string): Uint8Array =>
+  crockfordBytes(code, 20);
 
 /**
  * Encode the 20 bytes of a recovery code as text.
@@ -561,7 +562,7 @@ export function recoveryKey(code: string): Uint8Array {
  * @param body - The body.
  * @returns The hash.
  */
-export const controlHash = (body: Uint8Array) =>
+export const controlHash = (body: Uint8Array): Uint8Array =>
   blake2b(concat(CONTROL_HASH_LABEL, body));
 
 /**
@@ -572,7 +573,7 @@ export const controlHash = (body: Uint8Array) =>
  * @param inviteSecret - The secret of the invite.
  * @returns The seed.
  */
-export const inviteSeed = (inviteSecret: Uint8Array) =>
+export const inviteSeed = (inviteSecret: Uint8Array): Uint8Array =>
   blake2b(concat(INVITE_KEY_LABEL, inviteSecret));
 
 /**
@@ -591,7 +592,8 @@ export const joinSigningInput = (
   member: Uint8Array,
   identityPk: Uint8Array,
   exchangePk: Uint8Array
-) => concat(JOIN_LABEL, workspaceId, inviteId, member, identityPk, exchangePk);
+): Uint8Array =>
+  concat(JOIN_LABEL, workspaceId, inviteId, member, identityPk, exchangePk);
 
 /**
  * Calculate the MAC of a pairing message.
@@ -622,7 +624,7 @@ export const changeSigningInput = (
   envelope: Uint8Array,
   nonce: Uint8Array,
   ciphertext: Uint8Array
-) => concat(CHANGE_LABEL, envelope, nonce, ciphertext);
+): Uint8Array => concat(CHANGE_LABEL, envelope, nonce, ciphertext);
 
 /**
  * Make the bytes that a control entry signs.
@@ -630,7 +632,7 @@ export const changeSigningInput = (
  * @param body - The body of the control entry.
  * @returns The bytes to sign.
  */
-export const controlSigningInput = (body: Uint8Array) =>
+export const controlSigningInput = (body: Uint8Array): Uint8Array =>
   concat(CONTROL_LABEL, body);
 
 /**
@@ -648,7 +650,7 @@ export const replaceKeysProofInput = (
   oldIdentityPk: Uint8Array,
   identityPk: Uint8Array,
   exchangePk: Uint8Array
-) =>
+): Uint8Array =>
   concat(
     REPLACE_KEYS_LABEL,
     workspaceId,
@@ -672,7 +674,8 @@ export const keyCommitment = (
   workspaceId: Uint8Array,
   epoch: number,
   key: Uint8Array
-) => blake2b(concat(KEY_COMMITMENT_LABEL, workspaceId, u32be(epoch), key));
+): Uint8Array =>
+  blake2b(concat(KEY_COMMITMENT_LABEL, workspaceId, u32be(epoch), key));
 
 /**
  * Make the bytes that a snapshot signs.
@@ -688,7 +691,8 @@ export const snapshotSigningInput = (
   seq: number,
   epoch: number,
   blobHash: Uint8Array
-) => concat(SNAPSHOT_LABEL, workspaceId, u64be(seq), u32be(epoch), blobHash);
+): Uint8Array =>
+  concat(SNAPSHOT_LABEL, workspaceId, u64be(seq), u32be(epoch), blobHash);
 
 /**
  * Make the bytes that a device signs at sign-in to show that it holds its key
@@ -703,7 +707,7 @@ export const signinDeviceSigningInput = (
   challenge: Uint8Array,
   deviceId: Uint8Array,
   username: string
-) =>
+): Uint8Array =>
   concat(
     SIGNIN_DEVICE_LABEL,
     challenge,
@@ -728,7 +732,7 @@ export const alertSigningInput = (
   to: Uint8Array,
   at: number,
   w: AlertWhat
-) =>
+): Uint8Array =>
   concat(
     ALERT_LABEL,
     encode({

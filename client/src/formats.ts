@@ -170,7 +170,7 @@ export function openAlert(
  * @param n - The number of bytes.
  * @returns The bytes.
  */
-export const random = (n: number) => sodium.randombytes_buf(n);
+export const random = (n: number): Bytes => sodium.randombytes_buf(n);
 
 /**
  * Encrypt a message into a box: the nonce, then the ciphertext.
@@ -250,7 +250,7 @@ export const lockUmk = (
   userId: Bytes,
   umk: Bytes,
   nonce?: Bytes
-) => aeadBox(key, umk, umkAd(kind, userId), nonce);
+): Bytes => aeadBox(key, umk, umkAd(kind, userId), nonce);
 /**
  * Unlock a user master key with the password key or the recovery key.
  *
@@ -266,7 +266,7 @@ export const unlockUmk = (
   key: Bytes,
   userId: Bytes,
   box: Bytes
-) => aeadOpen(key, box, umkAd(kind, userId));
+): Bytes => aeadOpen(key, box, umkAd(kind, userId));
 
 // --- The key bundle: the private keys and the recovery code of the user. The
 // master key locks it. ---
@@ -414,7 +414,7 @@ export const roleNameBox = (
   roleId: Bytes,
   name: string,
   nonce?: Bytes
-) => epochBox(key, epoch, te.encode(name), roleAd(ws, roleId), nonce);
+): Bytes => epochBox(key, epoch, te.encode(name), roleAd(ws, roleId), nonce);
 /**
  * Decrypt the name of a role.
  *
@@ -561,7 +561,7 @@ type InviteLink = {
  * @param l - The IDs, the secret and the hash of the invite.
  * @returns The link.
  */
-export const inviteLink = (origin: string, l: InviteLink) =>
+export const inviteLink = (origin: string, l: InviteLink): string =>
   `${origin}/join/${uuidText(l.workspaceId)}/${uuidText(l.inviteId)}#${wire.b64e(l.secret)}.${wire.b64e(l.createHash)}`;
 
 /**
@@ -599,7 +599,7 @@ type PairingLink = {secret: Bytes; exchangePk: Bytes};
  * @param p - The secret and the public exchange key.
  * @returns The link.
  */
-export const pairingLink = (origin: string, p: PairingLink) =>
+export const pairingLink = (origin: string, p: PairingLink): string =>
   `${origin}/pair#${wire.b64e(p.secret)}.${wire.b64e(p.exchangePk)}`;
 
 /**
@@ -628,7 +628,8 @@ export function parsePairingLink(link: string): PairingLink {
  * @param secret - The secret.
  * @returns The code.
  */
-export const pairingCode = (secret: Bytes) => wire.crockfordText(secret);
+export const pairingCode = (secret: Bytes): string =>
+  wire.crockfordText(secret);
 /**
  * Read the pairing secret from a code that a person typed.
  *
@@ -636,5 +637,5 @@ export const pairingCode = (secret: Bytes) => wire.crockfordText(secret);
  * @returns The secret, 15 bytes.
  * @throws WireError if the code does not have the correct characters.
  */
-export const pairingCodeSecret = (code: string) =>
+export const pairingCodeSecret = (code: string): Bytes =>
   wire.crockfordBytes(code, 15);

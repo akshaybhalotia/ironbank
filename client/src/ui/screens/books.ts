@@ -237,7 +237,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
  * @param c - The currency code.
  * @returns The name and the symbol.
  */
-export const currencyLabel = (c: string) =>
+export const currencyLabel = (c: string): string =>
   `${cap(currencyName(c))} (${currencySymbol(c)})`;
 /**
  * Format the balance of an account, or a different amount of it.

@@ -559,6 +559,14 @@ export const daysApart = (a: string, b: string): number =>
  */
 const amountKey = (account: string, amount: number) => `${account}|${amount}`;
 
+/** The check for likely duplicates, as `duplicates` makes it. */
+type Duplicates = {
+  check(
+    r: Row & {account: string}
+  ): {id?: string; line?: number; date: string; amount: number} | null;
+  add(r: Row & {account: string}): void;
+};
+
 /**
  * Make a check for likely duplicates (10a).
  *
@@ -574,7 +582,7 @@ const amountKey = (account: string, amount: number) => `${account}|${amount}`;
  * @returns The check for a row, and the function that adds a row to the
  *   earlier rows.
  */
-export function duplicates(known: Known[]) {
+export function duplicates(known: Known[]): Duplicates {
   const recorded = groupBy(known, x => amountKey(x.account, x.amount));
   const earlier = new Map<string, Array<Row & {account: string}>>();
   return {

@@ -79,7 +79,7 @@ const params = () => new URLSearchParams(location.search);
  * @param a - The range: the first month and the last month.
  * @returns The month if the range has one month, or "<first> to <last>".
  */
-export const rangeWords = (a: {from: string; to: string}) =>
+export const rangeWords = (a: {from: string; to: string}): string =>
   a.from === a.to ? monthOf(a.from) : `${monthOf(a.from)} to ${monthOf(a.to)}`;
 
 /**

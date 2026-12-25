@@ -32,6 +32,7 @@
     "oxc/no-const-enum": "error",
     "typescript/no-namespace": "error",
     "typescript/no-explicit-any": "error",
+    "typescript/explicit-module-boundary-types": "error",
     "typescript/consistent-type-assertions": [
       "error",
       {
