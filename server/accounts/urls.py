@@ -1,3 +1,5 @@
+"""Give the URLs of the account, passkey and device views."""
+
 from django.urls import path
 
 from . import devices, passkeys, views

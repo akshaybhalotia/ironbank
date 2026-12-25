@@ -1,3 +1,5 @@
+"""Remove the rows that the server does not use after a long time."""
+
 from datetime import timedelta
 
 from celery import shared_task
@@ -9,15 +11,21 @@ from workspaces.models import JoinRequest
 
 from .models import SigninReset
 
-# Long past their use: a device still waiting on a join request reads "not
-# found" as "still waiting".
+# Remove the rows only a long time after their use. A device that waits for a
+# join request continues to wait if the server does not find the request. If
+# the server removes a request after a short time, the device does not stop.
 KEEP = timedelta(days=90)
 
 
 @shared_task
 def prune() -> dict:
-    """Run daily: delete join requests, sign-in reset links and sent reminders
-    long finished, and expired sessions."""
+    """Remove the join requests, reset links and sent reminders after ``KEEP``.
+
+    The job also removes the expired sessions. The scheduler runs it one time
+    each day.
+
+    :returns: The number of rows that the job removed, for each table.
+    """
     cutoff = timezone.now() - KEEP
     counts = {
         "join_requests": JoinRequest.objects.filter(valid_until__lt=cutoff).delete()[0],

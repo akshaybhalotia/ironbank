@@ -1,3 +1,5 @@
+"""Keep the accounts, devices, passkeys, pairings and server settings."""
+
 import hashlib
 import uuid
 from datetime import timedelta
@@ -9,48 +11,61 @@ from django.utils import timezone
 
 
 class UserManager(BaseUserManager):
+    """Find the users for the sign-in framework of Django."""
+
     def get_by_natural_key(self, username):
+        """Find a user by the username, in lowercase.
+
+        :param username: The username, in uppercase or lowercase.
+        :returns: The user.
+        """
         return self.get(username=username.lower())
 
 
 class User(AbstractBaseUser):
     """An ironbank account.
 
-    `password` holds an Argon2 hash of the sign-in half of the stretched
-    password (protocol.md), never the password. Everything that unlocks data is
-    stored only as ciphertext the server can't open.
+    ``password`` holds an Argon2 hash of the sign-in half of the stretched
+    password (protocol.md). It does not hold the password. The server keeps
+    all the keys that unlock data only as ciphertext that it cannot open.
     """
 
     id = models.UUIDField(primary_key=True, default=uuid.uuid4, editable=False)  # ty: ignore[incompatible-attribute-override]
     username = models.CharField(max_length=40, unique=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
-    # How the device stretches the password (Argon2id); raised per user over
-    # time.
+    # These fields tell how the device stretches the password (Argon2id). The
+    # values for each user can increase with time.
     kdf_salt = models.BinaryField(max_length=16)
     kdf_opslimit = models.PositiveIntegerField()
     kdf_memlimit = models.PositiveBigIntegerField()
     has_password = models.BooleanField(default=True)
 
-    # Public keys, and locked copies of the private ones (protocol.md, Keys).
+    # The public keys, and locked copies of the private keys (protocol.md,
+    # "Keys").
     identity_pk = models.BinaryField(max_length=32)
     exchange_pk = models.BinaryField(max_length=32)
     notify_pk = models.BinaryField(max_length=32)
-    # the user's private keys, encrypted with their master key
+    # The private keys of the user, encrypted with the master key of the user.
     private_bundle = models.BinaryField()
-    # master key locked by the password key
+    # The master key, locked by the password key.
     umk_by_password = models.BinaryField(null=True)
-    umk_by_recovery = models.BinaryField()  # master key locked by the recovery key
+    # The master key, locked by the recovery key.
+    umk_by_recovery = models.BinaryField()
 
     USERNAME_FIELD = "username"
     objects = UserManager()
 
 
 class Device(models.Model):
-    """A signed-in device. Its certificate lives in each workspace's log; this
-    row is for sessions and pairing."""
+    """Keep a signed-in device.
 
-    id = models.UUIDField(primary_key=True)  # chosen by the device
+    The certificate of the device is in the log of each workspace. This row is
+    for sessions and pairing.
+    """
+
+    # The device sets its ID.
+    id = models.UUIDField(primary_key=True)
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="devices"
     )
@@ -62,29 +77,43 @@ class Device(models.Model):
     revoked_at = models.DateTimeField(null=True)
 
     def __str__(self) -> str:
-        """The device and its user, by ID; not its name, which the user
-        chose."""
+        """Show the device and its user by ID. Do not show the name, because
+        the user wrote it."""
         return f"Device {self.id} of user {self.user_id}"
 
     @classmethod
     def revoked(cls, user, device_id) -> bool:
+        """Find if the user revoked a device.
+
+        :param user: The user.
+        :param device_id: The ID of the device.
+        :returns: ``True`` if the user has the device and revoked it.
+        """
         return cls.objects.filter(
             id=device_id, user=user, revoked_at__isnull=False
         ).exists()
 
 
 class ServerSettings(models.Model):
-    """Settings the server admin changes from the console. One row."""
+    """Keep the settings that the server admin changes from the console.
 
-    # null: follow IRONBANK_ALLOW_SIGNUPS
+    The table has one row.
+    """
+
+    # If the value is null, use ``IRONBANK_ALLOW_SIGNUPS``.
     allow_signups = models.BooleanField(null=True)
 
     def __str__(self) -> str:
-        """The one row of server settings."""
+        """Show the name of the one row of server settings."""
         return "Server settings"
 
     @classmethod
     def signups_open(cls) -> bool:
+        """Find if the server lets new persons sign up.
+
+        :returns: The value from the console. If the console has no value,
+            the value from the settings.
+        """
         row = cls.objects.first()
         if row is None or row.allow_signups is None:
             return settings.ALLOW_SIGNUPS_DEFAULT
@@ -92,8 +121,10 @@ class ServerSettings(models.Model):
 
 
 class ServerVersion(models.Model):
-    """Each version this server has run, and when it first started on it: its
-    deployments, for /api/v1/status."""
+    """Keep each version that this server used, and the first start of each.
+
+    These rows are the deployments of the server, for ``/api/v1/status``.
+    """
 
     version = models.CharField(max_length=64)
     commit = models.CharField(max_length=40, blank=True)
@@ -107,13 +138,16 @@ class ServerVersion(models.Model):
         )
 
     def __str__(self) -> str:
-        """The version and its commit."""
+        """Show the version and its commit."""
         return f"{self.version} ({self.commit or 'no commit'})"
 
 
 class SigninReset(models.Model):
-    """A one-time sign-in reset link, made by the server admin from the
-    console. Only its hash is stored."""
+    """Keep a sign-in reset link that a user can use one time.
+
+    The server admin makes the link from the console. The server keeps only
+    the hash of the token.
+    """
 
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     token_hash = models.BinaryField(max_length=32, unique=True)
@@ -122,17 +156,27 @@ class SigninReset(models.Model):
     used_at = models.DateTimeField(null=True)
 
     def __str__(self) -> str:
-        """The reset and its user, by ID; never the token."""
+        """Show the reset and its user by ID. Do not show the token."""
         return f"Sign-in reset {self.pk} for user {self.user_id}"
 
     @staticmethod
     def digest(token: str) -> bytes:
+        """Calculate the hash of a reset token.
+
+        :param token: The token from the link.
+        :returns: The SHA-256 of the token.
+        """
         return hashlib.sha256(token.encode()).digest()
 
 
 class Pairing(models.Model):
-    """Relay for approving a new device from an existing one (protocol.md,
-    Adding a device). Opaque to the server."""
+    """Keep the data that a pairing sends between two devices of a user.
+
+    A pairing gives approval to a new device from a different device.
+
+    The server cannot read the data of a pairing (protocol.md, "Adding a
+    device").
+    """
 
     TTL = timedelta(minutes=10)
 
@@ -140,22 +184,28 @@ class Pairing(models.Model):
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="pairings"
     )
-    # the new, still-locked device
+    # The new device, which is locked at this time.
     device = models.ForeignKey(Device, on_delete=models.CASCADE)
     exchange_pk = models.BinaryField(max_length=32)
-    # over exchange_pk, keyed by the one-time secret the server never sees
+    # The MAC of ``exchange_pk``. Its key is the secret for this pairing only,
+    # which the server does not see.
     mac = models.BinaryField(max_length=32)
     sealed_umk = models.BinaryField(null=True)
     sealed_mac = models.BinaryField(null=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:
-        """The pairing and its user, by ID."""
+        """Show the pairing and its user by ID."""
         return f"Pairing {self.id} of user {self.user_id}"
 
     @classmethod
     def waiting(cls, user):
-        """The user's new devices waiting for approval, oldest first."""
+        """Find the new devices of a user that wait for approval.
+
+        :param user: The user.
+        :returns: The pairings that are not approved, not expired and not from
+            a revoked device, in the sequence that they started.
+        """
         return cls.objects.filter(
             user=user,
             sealed_umk__isnull=True,
@@ -165,8 +215,11 @@ class Pairing(models.Model):
 
 
 class Passkey(models.Model):
-    """A WebAuthn credential. It signs the user in to the server; it doesn't
-    unlock data (no PRF in v1)."""
+    """Keep a WebAuthn credential.
+
+    The credential signs the user in to the server. It does not unlock data,
+    because v1 does not use PRF.
+    """
 
     user = models.ForeignKey(
         settings.AUTH_USER_MODEL, on_delete=models.CASCADE, related_name="passkeys"
@@ -179,5 +232,5 @@ class Passkey(models.Model):
     last_used_at = models.DateTimeField(null=True)
 
     def __str__(self) -> str:
-        """The passkey and its user, by ID; not its name."""
+        """Show the passkey and its user by ID. Do not show the name."""
         return f"Passkey {self.pk} of user {self.user_id}"

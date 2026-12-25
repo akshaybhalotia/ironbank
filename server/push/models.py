@@ -1,3 +1,5 @@
+"""Keep the push subscriptions of devices and the reminders that wait."""
+
 from django.conf import settings
 from django.db import models
 
@@ -5,8 +7,10 @@ from accounts.models import Device
 
 
 class PushSubscription(models.Model):
-    """A device's Web Push subscription: the endpoint and keys from the
-    browser."""
+    """Keep the Web Push subscription of a device.
+
+    The subscription is the endpoint and the keys that the browser gives.
+    """
 
     device = models.OneToOneField(
         Device, on_delete=models.CASCADE, related_name="push_subscription"
@@ -17,15 +21,18 @@ class PushSubscription(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
 
     def __str__(self) -> str:
-        """The device, by ID; never the endpoint or its keys."""
+        """Show the device by its ID. Do not show the endpoint or its keys."""
         return f"Push subscription of device {self.device_id}"
 
 
 class Reminder(models.Model):
-    """A reminder written ahead of time: text sealed to the recipient's
-    notification key (protocol.md, D4)."""
+    """Keep a reminder that a device wrote before the time to send it.
 
-    # chosen by the writing device, so it can withdraw it
+    The text is sealed to the notification key of the recipient (protocol.md,
+    D4).
+    """
+
+    # The device that writes the reminder sets the ID, thus it can remove it.
     id = models.UUIDField(primary_key=True)
     workspace = models.ForeignKey("workspaces.Workspace", on_delete=models.CASCADE)
     recipient = models.ForeignKey(
@@ -37,20 +44,28 @@ class Reminder(models.Model):
     send_at = models.DateTimeField(db_index=True)
     sealed = models.BinaryField(max_length=2048)
     sent_at = models.DateTimeField(null=True)
-    # The queued occurrence it tells someone about: withdrawn or dropped with
-    # it, by whoever does that (review A.24).
+    # The queued occurrence that the reminder tells about. When a person
+    # removes the occurrence from the queue, the server removes the reminder
+    # too (review A.24).
     change_id = models.UUIDField(null=True, db_index=True)
 
     class Meta:
         indexes = (models.Index(fields=["sent_at", "send_at"]),)
 
     def __str__(self) -> str:
-        """The reminder and its workspace, by ID; its text is sealed."""
+        """Show the reminder and its workspace by ID, because the text is
+        sealed."""
         return f"Reminder {self.id} in workspace {self.workspace_id}"
 
 
 def drop_alerts(change_ids) -> None:
-    """The unsent alerts of queued occurrences that won't be released."""
+    """Remove the notifications of queued occurrences that the server will not
+    release.
+
+    This function removes only the notifications that the server did not send.
+
+    :param change_ids: The change IDs of the queued occurrences.
+    """
     Reminder.objects.filter(
         change_id__in=list(change_ids), sent_at__isnull=True
     ).delete()

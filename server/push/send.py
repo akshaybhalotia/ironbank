@@ -1,5 +1,8 @@
-"""Sending Web Push messages. Payloads are either content-free or text already
-sealed by a device."""
+"""Send Web Push messages.
+
+A message contains no text from the user, or it contains text that a device
+sealed before.
+"""
 
 import json
 import logging
@@ -13,8 +16,18 @@ log = logging.getLogger(__name__)
 
 
 def to_user(user_id, payload: dict, ttl: int = 24 * 3600, except_device=None) -> int:
-    """Send to every current device of a user (but `except_device`). Returns
-    how many went out. Gone subscriptions are removed."""
+    """Send a message to all the devices of a user that are not revoked.
+
+    This function removes the subscriptions that the push service does not
+    know.
+
+    :param user_id: The ID of the user.
+    :param payload: The message, which the function sends as JSON.
+    :param ttl: The time in seconds that the push service keeps the message.
+    :param except_device: The ID of a device that does not get the message,
+        or None.
+    :returns: The number of messages that the function sent.
+    """
     sent = 0
     subs = PushSubscription.objects.filter(
         device__user_id=user_id, device__revoked_at__isnull=True

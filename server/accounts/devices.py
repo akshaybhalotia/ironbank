@@ -1,5 +1,8 @@
-"""Signed-in devices: list, revoke, and the pairing relay for approving a new
-device."""
+"""Give the views for signed-in devices.
+
+The views show the list of devices and revoke a device. They also send the
+data of a pairing, which gives approval to a new device.
+"""
 
 import uuid
 
@@ -14,6 +17,12 @@ from .views import require_recent_reauth
 
 
 def current_device(request) -> Device:
+    """Find the device that sends the request.
+
+    :param request: The HTTP request.
+    :returns: The device of the session, if the user did not revoke it.
+    :raises ApiError: If the session has no device that is not revoked.
+    """
     device = Device.objects.filter(
         id=request.session.get("device_id"), user=request.user, revoked_at__isnull=True
     ).first()
@@ -26,11 +35,19 @@ def current_device(request) -> Device:
 
 @api()
 def devices(request):
+    """Show the devices of the user that are not revoked.
+
+    :param request: The HTTP request.
+    :returns: The list of devices, in the sequence that the user added them.
+        Each device shows if it waits for a pairing approval, and the time
+        when it started to wait.
+    """
     current = request.session.get("device_id")
     rows = Device.objects.filter(user=request.user, revoked_at__isnull=True).order_by(
         "created_at"
     )
-    # and since when
+    # The devices that wait for a pairing approval, and the time when each
+    # started to wait.
     waiting = dict(Pairing.waiting(request.user).values_list("device_id", "created_at"))
     return {
         "devices": [
@@ -49,12 +66,20 @@ def devices(request):
 
 @api(methods=("POST",))
 def revoke(request, device_id):
-    """Revoke one of your devices (needs a recent password or passkey check,
-    D6) and end its sessions.
+    """Revoke one of the devices of the user and stop its sessions.
 
-    The app also posts a signed revoke-device entry in each workspace; if the
-    device was lost or stolen it then replaces the user's keys and rotates
-    every workspace (D7).
+    The user must do a check of the password or passkey a short time before
+    (D6).
+
+    The app also sends a signed revoke-device entry to each workspace. If the
+    device is missing (for example, a thief has it), the app then replaces
+    the keys of the user. It also makes new keys for all workspaces (D7).
+
+    :param request: The HTTP request.
+    :param device_id: The ID of the device to revoke.
+    :returns: ``{"ok": True}``.
+    :raises ApiError: If the user has no device with this ID that is not
+        revoked.
     """
     require_recent_reauth(request)
     device = Device.objects.filter(
@@ -64,22 +89,30 @@ def revoke(request, device_id):
         raise ApiError(404, "not_found", "No such device.")
     device.revoked_at = timezone.now()
     device.save(update_fields=["revoked_at"])
-    # Once (the signed entries find it signed out), and not to the device doing
-    # it.
+    # Send the notification one time, from here, and not one time for each
+    # workspace. The signed entries in the workspaces also show that the
+    # device signed out. Do not send it to the device that does the revoke.
     alerts.after_commit(
         "device-signed-out",
         [request.user.id],
         except_device=request.session.get("device_id"),
     )
-    # Its session ends on its next request: the middleware in ironbank
-    # answers device_revoked.
+    # The session of the device stops at its next request. The middleware in
+    # ironbank gives the error code ``device_revoked``.
     return {"ok": True}
 
 
 @api(methods=("POST",))
 def pairing_start(request):
-    """The new device (signed in, data still locked) offers its exchange key,
-    MACed with the secret it displays."""
+    """Start a pairing for the new device.
+
+    The new device is signed in, but its data is locked. It sends its
+    exchange key and a MAC of this key. The MAC uses the secret that the new
+    device shows on its screen.
+
+    :param request: The HTTP request.
+    :returns: The ID of the pairing.
+    """
     device = current_device(request)
     Pairing.objects.filter(
         user=request.user, created_at__lt=timezone.now() - Pairing.TTL
@@ -91,17 +124,26 @@ def pairing_start(request):
         exchange_pk=key32(request.data, "exchange_pk"),
         mac=key32(request.data, "mac"),
     )
-    # the new device has no subscription yet
+    # The new device does not have a push subscription at this time.
     alerts.after_commit("device-waiting", [request.user.id])
     return {"id": str(p.id)}
 
 
 @api(methods=("GET",))
 def pairing_waiting(request):
-    """For an existing device: pairings to approve. It checks the MAC with the
-    secret the user typed or scanned."""
+    """Show the pairings that a different device of the user can give
+    approval for.
+
+    That device does a check of the MAC with the secret that the user typed,
+    or that the camera read.
+
+    :param request: The HTTP request.
+    :returns: The list of pairings, with the exchange key and the MAC of each.
+    """
     current_device(request)
-    rows = Pairing.waiting(request.user)  # not from a device signed out since
+    # The list does not include a device that signed out after it started the
+    # pairing.
+    rows = Pairing.waiting(request.user)
     return {
         "pairings": [
             {
@@ -117,8 +159,19 @@ def pairing_waiting(request):
 
 @api(methods=("GET", "POST"))
 def pairing(request, pairing_id):
-    """POST (existing device): hand over the master key, sealed to the new
-    device. GET (new device): collect it."""
+    """Send the master key to the new device through a pairing.
+
+    A device that the user signed in before sends a ``POST``. It gives the
+    master key, sealed to the new device. The new device sends a ``GET`` to
+    get the sealed key.
+
+    :param request: The HTTP request.
+    :param pairing_id: The ID of the pairing.
+    :returns: ``ok`` for a ``POST``. For a ``GET``, the status, and the sealed
+        key if a device approved the pairing.
+    :raises ApiError: If the pairing is not there or it expired, or if an
+        incorrect device sends the request.
+    """
     p = Pairing.objects.filter(
         id=pairing_id, user=request.user, created_at__gt=timezone.now() - Pairing.TTL
     ).first()
@@ -132,7 +185,9 @@ def pairing(request, pairing_id):
     if request.method == "POST":
         if me.id == p.device_id:
             raise ApiError(400, "same_device", "Approve from another of your devices.")
-        require_recent_reauth(request)  # D6: handing over the master key
+        # The device gives the master key. Thus, the user must do a check of
+        # the password a short time before (D6).
+        require_recent_reauth(request)
         p.sealed_umk = field(request.data, "sealed_umk", bytes)
         p.sealed_mac = key32(request.data, "mac")
         p.save(update_fields=["sealed_umk", "sealed_mac"])
@@ -146,5 +201,6 @@ def pairing(request, pairing_id):
         "sealed_umk": wire.b64e(bytes(p.sealed_umk)),
         "mac": wire.b64e(bytes(p.sealed_mac)),
     }
-    p.delete()  # collected once
+    # The new device can get the key only one time.
+    p.delete()
     return out
