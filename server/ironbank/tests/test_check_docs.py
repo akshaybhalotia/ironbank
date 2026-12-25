@@ -19,7 +19,7 @@ def missing(code: str, path: str = "server/ironbank/x.py") -> list[str]:
 
     :param code: The code to examine.
     :param path: The path of the code. The path tells which functions do not
-        have a doc comment.
+        need a doc comment.
     :returns: Each problem, as ``name: item``.
     """
     _, problems = check_docs.check_source(dedent(code), Path(path))
@@ -75,6 +75,26 @@ class CheckDocsTests(TestCase):
                 return a + b
         '''
         self.assertEqual(missing(full), [])
+
+    def test_an_exception_caught_in_the_same_function_needs_no_field(self):
+        code = '''
+            def load(text):
+                """Load."""
+                try:
+                    if not text:
+                        raise p.Invalid("empty")
+                    raise KeyError(text)
+                except (p.Invalid, OSError) as err:
+                    raise Rejected(err) from err
+        '''
+        self.assertEqual(
+            missing(code),
+            [
+                "load: :param text:",
+                "load: :raises KeyError:",
+                "load: :raises Rejected:",
+            ],
+        )
 
     def test_a_value_given_back_from_the_annotation_or_the_body(self):
         self.assertEqual(missing('def a() -> None:\n    """A."""\n    return\n'), [])
