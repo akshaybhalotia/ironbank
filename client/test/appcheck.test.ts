@@ -1,3 +1,5 @@
+// The tests of the check of the app's updates (src/appcheck.ts): the hash of a
+// script, and the list of releases.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {checkScript, lookup} from '../src/appcheck.ts';
@@ -6,14 +8,38 @@ import {sha256hex} from '../src/integrity.ts';
 const SW = new TextEncoder().encode(
   "self.addEventListener('fetch', () => {});"
 );
-// SHA-256 of SW, worked out apart from the code under test (it runs on a phone too).
+// The SHA-256 of SW. We calculated it apart from the code under test (that
+// code also runs on a phone).
 const HASH = 'aa7e969b87269f72fdfeab19e48c4fbe9d3f39c392e10f7c68a38a7a0166d71f';
 const LIST = 'https://releases.example.test/releases.json';
+/**
+ * Make a list of releases.
+ *
+ * @param rows - The releases.
+ * @returns The list, as the release workflow writes it.
+ */
 const listing = (...rows: object[]) => ({releases: rows});
 
-// A stand-in for fetch: the worker's script from the server, the list from wherever `list` says.
+/**
+ * Make a replacement for fetch.
+ *
+ * It gives the script of the service worker from the server. It gets the list
+ * from `list`.
+ *
+ * @param list - The function that gives the response for the list.
+ * @returns The replacement (`f`), and the URL and options of each request that
+ *   it got (`asked`).
+ */
 function server(list: (init?: RequestInit) => Response | Promise<Response>) {
   const asked: Array<[string, RequestInit | undefined]> = [];
+  /**
+   * Answer a request with the list if the URL is the list's URL, or with the
+   * script if not.
+   *
+   * @param input - The URL or the request.
+   * @param init - The options of the request.
+   * @returns The response.
+   */
   const f: typeof fetch = async (input, init) => {
     const url = input instanceof Request ? input.url : String(input);
     asked.push([url, init]);

@@ -1,4 +1,5 @@
-// tokens.css and the colour names people see (colours.ts) stay in step: every accent and group colour has all its values.
+// The tests that tokens.css and the color names that people see (colours.ts)
+// agree. Each accent color and each group color has all its values.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';

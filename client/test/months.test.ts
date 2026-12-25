@@ -1,4 +1,5 @@
-// A workspace's months: short months, February in leap years, and the year's end.
+// The tests of the months of a workspace: short months, February in leap
+// years, and the end of the year.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
@@ -21,7 +22,8 @@ import {
 test('a month from the 1st is the calendar month', () => {
   assert.equal(monthStart('2026-12-16', 1), '2026-12-01');
   assert.equal(nextStart('2026-12-01', 1), '2027-01-01');
-  assert.deepEqual(dayOf('2026-12-16', 1), {n: 16, of: 31}); // the agreed Budget's "Day 16 of 31"
+  // The agreed Budget shows "Day 16 of 31".
+  assert.deepEqual(dayOf('2026-12-16', 1), {n: 16, of: 31});
 });
 
 test("a month from the 25th runs across the year's end", () => {
@@ -36,7 +38,8 @@ test('a month without its day starts on its last', () => {
   assert.equal(monthStart('2027-02-28', 31), '2027-02-28');
   assert.equal(monthStart('2027-02-27', 31), '2027-01-31');
   assert.equal(nextStart('2027-01-31', 31), '2027-02-28');
-  assert.equal(nextStart('2027-02-28', 31), '2027-03-31'); // back to the 31st once a month has it
+  // The start goes back to the 31st when a month has it.
+  assert.equal(nextStart('2027-02-28', 31), '2027-03-31');
   assert.deepEqual(dayOf('2027-02-27', 31), {n: 28, of: 28});
   assert.equal(monthStart('2027-04-30', 31), '2027-04-30');
   assert.equal(nextStart('2027-04-30', 31), '2027-05-31');
@@ -46,7 +49,7 @@ test('February in a leap year', () => {
   assert.equal(monthStart('2028-02-29', 30), '2028-02-29');
   assert.equal(monthStart('2028-02-28', 30), '2028-01-30');
   assert.deepEqual(dayOf('2028-02-28', 30), {n: 30, of: 30});
-  assert.equal(monthStart('2027-03-01', 29), '2027-02-28'); // no 29th in 2027
+  assert.equal(monthStart('2027-03-01', 29), '2027-02-28'); // 2027 has no 29th.
   assert.equal(monthStart('2028-02-28', 29), '2028-01-29');
 });
 
@@ -63,7 +66,20 @@ test("a month's name: the month it starts in from the 1st to the 15th, else the 
   assert.equal(namedStart('2027-03', 31), '2027-02-28');
 });
 
+/**
+ * Make a spend.
+ *
+ * @param date - The date of the spend.
+ * @param n - The amount, as a positive number.
+ * @returns The flow, with a negative amount.
+ */
 const spend = (date: string, n: number): Flow => ({date, type: 'spend', n: -n});
+/**
+ * Give the start, the money given, the money left and the state of each month.
+ *
+ * @param ms - The months.
+ * @returns The four values of each month.
+ */
 const sum = (
   ms: Array<{start: string; given: number; left: number; state: string}>
 ) => ms.map(m => [m.start, m.given, m.left, m.state]);
@@ -138,6 +154,13 @@ test("an entry before the head's first month counts in it; one dated ahead waits
   );
 });
 
+/**
+ * Make the holiday target: ₹1,200.00 by November 2027, from December 2026.
+ *
+ * @param refill - The `refill` field of the head.
+ * @param choices - The answers given.
+ * @returns The head.
+ */
 const holiday = (refill: boolean, choices: Choice[] = []): HeadDef => ({
   kind: 'target',
   target: 120000,
@@ -162,7 +185,8 @@ test('a target: what it needs over the months left, worked out again each month'
     "what's been put in counts"
   );
   assert.equal(kept[2].put, 30000);
-  // A month from the 25th: by November 2027 ends 24 Nov, the month named November.
+  // A month starts on the 25th. Thus a target by November 2027 ends on 24 Nov,
+  // at the end of the month with the name November.
   const late = headMonths(
     {...holiday(true), from: '2026-12-30'},
     [],
@@ -227,7 +251,8 @@ test('a target reached waits for a choice, and gets nothing until one comes', ()
 });
 
 /**
- * The holiday target, due by January 2027, with the answers given.
+ * Make the holiday target, due by January 2027, with the answers given.
+ *
  * @param choices - The answers given.
  * @returns The head.
  */
@@ -314,14 +339,22 @@ test('an answer counts only for the month it was given for: an earlier entry tha
 
 test('the income check: what budget heads get, each in rupees at its own rate, with moves, against what came in', () => {
   const today = '2026-12-18';
+  /**
+   * Make a head for the income check, with its months up to today.
+   *
+   * @param h - The head, with its currency.
+   * @returns The head, with its months.
+   */
   const head = (
     h: HeadDef & {currency: string; amount_main?: number}
   ): IncomeHead => ({...h, months: headMonths(h, [], 1, today)});
   const from = '2026-11-01';
   const heads = [
     head({currency: 'INR', kind: 'monthly', amount: 3000000, from}), // Rent
-    head({currency: 'INR', kind: 'monthly', amount: 1500000, from}), // Groceries
-    head({currency: 'INR', kind: 'yearly', amount: 1800000, from}), // Car insurance: a twelfth
+    // Groceries
+    head({currency: 'INR', kind: 'monthly', amount: 1500000, from}),
+    // Car insurance: a twelfth
+    head({currency: 'INR', kind: 'yearly', amount: 1800000, from}),
     head({
       currency: 'USD',
       kind: 'monthly',
@@ -336,13 +369,14 @@ test('the income check: what budget heads get, each in rupees at its own rate, w
       amount_main: 1020000,
       from,
     }), // $120.00 = ₹10,200.00: a twelfth is ₹850.00
-    head({currency: 'USD', kind: 'monthly', amount: 1000, from}), // made before version 8: counts nothing
+    // Made before version 8. Thus it counts nothing.
+    head({currency: 'USD', kind: 'monthly', amount: 1000, from}),
     head({
       currency: 'INR',
       kind: 'monthly',
       amount: 500000,
       from: '2026-12-05',
-    }), // added in December
+    }), // Added in December.
   ];
   const moves = [
     {date: '2026-12-20', n: 1000000},
@@ -380,7 +414,8 @@ test('the income check: what budget heads get, each in rupees at its own rate, w
     cameIn: 12050001,
     days: ['2026-12-01', '2026-12-15'],
   });
-  // A target in dollars, $1,000.00 = ₹85,000.00, saving $80.00 this month, counts ₹6,800.00.
+  // A target in dollars ($1,000.00 = ₹85,000.00) that saves $80.00 this month
+  // counts ₹6,800.00.
   const target: IncomeHead = {
     currency: 'USD',
     kind: 'target',

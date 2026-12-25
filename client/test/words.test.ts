@@ -1,5 +1,7 @@
-// What the screens say and check, in Node: wording, usernames, the recovery-code check, roles, devices, notifications,
-// a budget head's month, and Books' reconcile line.
+// The tests of what the screens say and check, in Node. The tests examine
+// words, usernames, the recovery-code check, roles, devices and notifications.
+// They also examine the month of a budget head, and the reconcile line of
+// Books.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import type {Node} from 'typescript/ast';
@@ -8,16 +10,19 @@ import * as w from '../src/ui/words.ts';
 const NOW = Date.UTC(2026, 11, 8, 12);
 
 /**
- * A notification's row, for a household named Home.
+ * Make the row of a notification, for a household with the name Home.
+ *
  * @param n - The notification.
- * @returns Its row.
+ * @returns The row.
  */
 function homeNote(n: Record<string, unknown>): w.NoteRow {
   return w.noteRow(n, 'Home');
 }
 
 /**
- * A target's months before today, with one month's money put in and left.
+ * Make the months of a target before today, with the money of one month put
+ * in and left.
+ *
  * @param put - The money put in.
  * @returns The months.
  */
@@ -28,9 +33,10 @@ function putBefore(
 }
 
 /**
- * A change's title, in a household named Home.
- * @param entityType - The changed record's type.
- * @param fields - The fields it changed.
+ * Make the title of a change, in a household with the name Home.
+ *
+ * @param entityType - The type of the changed record.
+ * @param fields - The fields that the change changed.
  * @param action - What the change did.
  * @returns The title.
  */
@@ -352,7 +358,8 @@ test("a budget head's month: yearly and every few years spread, a target over th
     0,
     'saved'
   );
-  // As months.ts gives it (review C.1.4): this month's own money doesn't count against it, and past its date it asks.
+  // As months.ts gives it (review C.1.4). The money of this month does not
+  // count against the target. After the date of the target, the month asks.
   assert.equal(
     w.perMonth(
       {
@@ -579,10 +586,16 @@ test('refusals have words for every content type, workspace setting and code (re
     new URL('../src/content.ts', import.meta.url),
     'utf8'
   );
-  // Each code a rule returns: a string returned directly, or as a branch of ?:.
+  // Find each code that a rule returns. A code is text that the rule returns
+  // directly, or as a branch of `?:`.
   const api = new API();
   const file = api.createSourceFile('content.ts', source);
   const codes = new Set<string>();
+  /**
+   * Add the codes in an expression that a rule returns.
+   *
+   * @param n - The node of the expression.
+   */
   const returned = (n: Node): void => {
     if (isStringLiteral(n) && /^[a-z]+(?:_[a-z]+)*$/.test(n.text))
       codes.add(n.text);
@@ -590,6 +603,11 @@ test('refusals have words for every content type, workspace setting and code (re
       [n.whenTrue, n.whenFalse].forEach(returned);
     else if (isParenthesizedExpression(n)) returned(n.expression);
   };
+  /**
+   * Find each return statement under a node, and add its codes.
+   *
+   * @param n - The node.
+   */
   const visit = (n: Node): void => {
     if (isReturnStatement(n) && n.expression) returned(n.expression);
     n.forEachChild(visit);

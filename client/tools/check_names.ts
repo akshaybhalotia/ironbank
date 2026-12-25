@@ -1,12 +1,17 @@
-// The two rules of Google's TypeScript guide that Oxlint does not check: no
-// private fields (#name), and names in the guide's case. Classes, interfaces,
-// types and enums are UpperCamelCase. Functions, methods and parameters are
-// lowerCamelCase. Variables are lowerCamelCase, CONSTANT_CASE or, for a
-// class or a component held in a variable, UpperCamelCase. No name starts or
-// ends with an underscore. Properties are not checked: many hold the names of
-// fields in the server's JSON and the wire format.
+// This tool checks the two rules of Google's TypeScript guide that Oxlint does
+// not check:
+// - A class does not have private fields (#name).
+// - Each name is in the case that the guide gives.
+// The names of classes, interfaces, types and enums are UpperCamelCase.
+// The names of functions, methods and parameters are lowerCamelCase.
+// The name of a variable is lowerCamelCase or CONSTANT_CASE. If the variable
+// holds a class or a component, its name can also be UpperCamelCase.
+// No name starts or ends with an underscore.
+// The tool does not check the names of properties. Many properties hold the
+// names of fields in the JSON of the server and in the wire format.
 //
-// bin/lint runs it; it exits 1 if it finds a problem.
+// bin/lint runs this tool. The tool exits with the status 1 if it finds a
+// problem.
 
 import {readdir, readFile} from 'node:fs/promises';
 import {join} from 'node:path';
@@ -36,13 +41,24 @@ const FUNCTIONS = new Set<SyntaxKind>([
  * @param path - The file's path, for the messages.
  * @param source - The file's text.
  * @param api - A TypeScript API session.
- * @returns One line for each problem: the path, the line and what is wrong.
+ * @returns One line for each problem: the path, the line and the problem.
  */
 export function checkSource(path: string, source: string, api: API): string[] {
   const file = api.createSourceFile(path, source);
+  /**
+   * Find the line of a position in the source.
+   *
+   * @param pos - The position, as a character offset.
+   * @returns The number of the line, from 1.
+   */
   const lineOf = (pos: number): number =>
     source.slice(0, pos).split('\n').length;
   const out: string[] = [];
+  /**
+   * Check a node and all its child nodes, and add each problem to `out`.
+   *
+   * @param n - The node.
+   */
   const visit = (n: Node): void => {
     if (n.kind === SyntaxKind.PrivateIdentifier) {
       out.push(`${path}:${lineOf(n.pos)} a private field (#name): use private`);
@@ -93,7 +109,8 @@ async function filesIn(dir: string): Promise<string[]> {
   for (const entry of await readdir(dir, {withFileTypes: true})) {
     const path = join(dir, entry.name);
     if (entry.isDirectory()) {
-      // device/pw/out holds generated copies of the browser tests (git ignores it).
+      // device/pw/out holds the copies of the browser tests that a tool
+      // generates. Git ignores this folder.
       if (
         !['node_modules', 'dist'].includes(entry.name) &&
         path !== join('device', 'pw', 'out')

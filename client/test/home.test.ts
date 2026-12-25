@@ -1,4 +1,5 @@
-// Home and its members: parts, shares and what each member has handed over (build.md, Home's ratio, Home's income check).
+// The tests of Home and its members: parts, shares and the money that each
+// member handed over (build.md, Home's ratio, Home's income check).
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {
@@ -20,6 +21,14 @@ const RATIO = [
     ],
   },
 ];
+/**
+ * Make a head in INR that gets the same amount in November and December 2026.
+ *
+ * @param name - The name of the head.
+ * @param given - The amount that the head gets each month.
+ * @param more - Other fields of the head.
+ * @returns The head.
+ */
 const head = (
   name: string,
   given: number,
@@ -165,11 +174,14 @@ test("Home's check per member: this month's share, what's handed over, and what'
     null
   );
   const handed = [
-    {date: '2026-11-02', member: YOU, n: 3710000}, // ₹1,000.00 short in November
+    // ₹1,000.00 short in November.
+    {date: '2026-11-02', member: YOU, n: 3710000},
     {date: '2026-11-05', member: PARTNER, n: 2540000},
     {date: '2026-12-02', member: YOU, n: 3500000},
-    {date: '2026-12-07', member: YOU, n: 360000}, // ₹38,600.00 in December, ₹500.00 more than December's share
-    {date: '2027-01-02', member: PARTNER, n: 100}, // after this month: not counted yet
+    // ₹38,600.00 in December, which is ₹500.00 more than the share of December.
+    {date: '2026-12-07', member: YOU, n: 360000},
+    // After this month, thus not counted yet.
+    {date: '2027-01-02', member: PARTNER, n: 100},
   ];
   const h = handing(shares, handed, [YOU, PARTNER], 1, '2026-12-18');
   assert.equal(h.name, '2026-12');
@@ -232,7 +244,7 @@ test("your Home head: each month's share goes in, and what you hand over comes o
     {date: '2026-12-01', type: 'share', n: 3810000},
     {date: '2026-12-02', type: 'moved', n: -3500000},
     {date: '2026-12-07', type: 'moved', n: -34000},
-    {date: '2026-12-10', type: 'moved', n: 500000}, // money back from Home
+    {date: '2026-12-10', type: 'moved', n: 500000}, // Money back from Home.
   ];
   const months = headMonths(
     {kind: 'home', from: '2026-11-01'},

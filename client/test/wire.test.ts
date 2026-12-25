@@ -1,4 +1,5 @@
-// spec/vectors/wire-v1.json: the client must produce exactly the server's bytes.
+// The tests of the wire format against spec/vectors/wire-v1.json. The client
+// must make exactly the same bytes as the server.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
@@ -15,9 +16,12 @@ await w.ready;
 const {sodium, fromHex, hex} = w;
 
 /**
- * Reads a value from the vectors' JSON as a CBOR value.
+ * Read a value from the JSON of the test vectors as a CBOR value.
+ *
  * @param v - The JSON value.
  * @returns The same value, checked.
+ * @throws Malformed if a value is not a boolean, a number, text, a list or an
+ *   object.
  */
 function jsonValue(v: unknown): w.Value {
   if (typeof v === 'boolean' || typeof v === 'number' || typeof v === 'string')
@@ -28,6 +32,14 @@ function jsonValue(v: unknown): w.Value {
   );
 }
 
+/**
+ * Read the fields of a test vector, and decode the byte fields from hex.
+ *
+ * @param raw - The fields, as the JSON has them.
+ * @param byteFields - The keys of the byte fields.
+ * @returns The fields.
+ * @throws Malformed if a byte field is not text.
+ */
 function fields(raw: Record<string, unknown>, byteFields: string[]): w.Fields {
   return Object.fromEntries(
     Object.entries(raw).map(([k, v]) => [

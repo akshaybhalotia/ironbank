@@ -1,4 +1,5 @@
-// The device's SQLite schemas, in Node with in-memory databases.
+// The tests of the SQLite schemas of the device, in Node with databases in
+// memory.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {openStorage, WORKSPACE_SCHEMA} from '../src/storage.ts';
@@ -32,15 +33,25 @@ test("history: a create after an entity's first is ignored, even once it's delet
   ).open('ws-history', false, WORKSPACE_SCHEMA);
   const ws = new Workspace(new Uint8Array(16), db, null);
   const id = new Uint8Array(16).fill(1);
+  /**
+   * Write an accepted change of the test entity to the database.
+   *
+   * @param seq - The seq of the change, also used as its time.
+   * @param action - The action of the change.
+   * @param fields - The fields of the change.
+   * @returns The database.
+   */
   const change = (seq: number, action: string, fields: wire.Fields) =>
     db.exec({
-      // An accepted change always has its author and time (the log checks both).
+      // An accepted change always has its author and its time (the Log checks
+      // both).
       sql: "insert into changes (seq, entity_type, entity_id, action, payload, author, client_time, verdict) values (?, 'moved', ?, ?, ?, ?, ?, 'accept')",
       bind: [seq, id, action, wire.encode(fields), new Uint8Array(16), seq],
     });
   change(1, 'create', {amount: 5});
   change(2, 'delete', {});
-  change(3, 'create', {amount: 7}); // a stale device writing the same copy again
+  // A device that is out of date writes the same copy again.
+  change(3, 'create', {amount: 7});
   assert.deepEqual(ws.fieldsAt('moved', id, 3), {
     fields: {amount: 5},
     live: false,
@@ -87,6 +98,14 @@ test("entities: one query per type, with each one's fields, oldest first, and no
     await openStorage(false)
   ).open('ws-entities', false, WORKSPACE_SCHEMA);
   const ws = new Workspace(new Uint8Array(16), db, null);
+  /**
+   * Write an account entity and its fields to the database.
+   *
+   * @param n - The byte that fills the ID of the entity.
+   * @param seq - The seq of the creation, and of each field.
+   * @param deleted - 1 if the entity is deleted, or 0 if not.
+   * @param fields - The fields.
+   */
   const put = (
     n: number,
     seq: number,

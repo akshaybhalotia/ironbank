@@ -1,3 +1,4 @@
+// The tests of the readers that check the type of a value (src/check.ts).
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import {
@@ -51,7 +52,8 @@ test('opt reads undefined and null as missing; nullable lets only null through',
 });
 
 test('el checks the class of a DOM element', () => {
-  // Node has no DOM: a class stands in for one.
+  // Node does not have a DOM. Thus, a class is used in place of a DOM class.
+  /** A class that the test uses in place of a class of DOM elements. */
   class Fake {
     readonly kind = 'fake';
   }

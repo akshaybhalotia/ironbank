@@ -1,3 +1,5 @@
+// The tests of the copy of the data that the SQL console reads
+// (src/sqlcopy.ts).
 import {strict as assert} from 'node:assert';
 import {test} from 'node:test';
 import sqlite3InitModule from '@sqlite.org/sqlite-wasm';

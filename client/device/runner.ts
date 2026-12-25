@@ -1,4 +1,5 @@
-// Runs the bundled Node tests in this page, one at a time, keeping results on window.deviceState for the Mac to read.
+// This module runs the bundled Node tests in this page, one at a time. It keeps
+// the results on `window.deviceState`, for the Mac to read.
 import type {Case} from './shims/test.ts';
 
 type Result = {
@@ -15,11 +16,23 @@ type State = {
   unhandled: string[];
 };
 declare global {
-  /** The run's progress and results, for device/drive.mjs to read. */
+  /** The progress and the results of the run, for device/drive.mjs to read. */
   var deviceState: State | undefined;
 }
-const LIMIT = 180_000; // a test that runs longer on the phone fails
+const LIMIT = 180_000; // A test fails if it runs longer on the phone.
 
+/**
+ * Start the test files, one at a time, and do not wait for them.
+ *
+ * A test case fails if it runs for more than `LIMIT` ms. The results go on
+ * `window.deviceState`.
+ *
+ * @param files - The names of the test files under /assets/device/tests/,
+ *   without ".js".
+ * @param only - A regular expression. If it is given, only the test cases
+ *   whose names match it run.
+ * @returns "started".
+ */
 export function start(files: string[], only?: string): string {
   const state: State = {
     done: false,

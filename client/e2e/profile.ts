@@ -1,5 +1,7 @@
-// A test with persistent browser profiles, as people use: Playwright's default contexts are ephemeral, like private
-// windows, where WebKit refuses the private file system. Each profile closes after its test.
+// A Playwright test that has persistent browser profiles, as people use.
+// The default contexts of Playwright are temporary, like private windows.
+// In a private window, WebKit refuses the private file system.
+// Each profile closes after its test.
 import {test as base, type BrowserContext} from '@playwright/test';
 
 export const test = base.extend<{profile: () => Promise<BrowserContext>}>({

@@ -1,4 +1,6 @@
-// spec/vectors/rules-v1.json: the client's verdicts must match the server's, entry by entry, code by code.
+// The tests of the content rules against spec/vectors/rules-v1.json. The
+// verdicts of the client must be the same as the verdicts of the server, for
+// each entry and each code.
 import {test} from 'node:test';
 import {strict as assert} from 'node:assert';
 import {readFileSync} from 'node:fs';
@@ -37,8 +39,10 @@ test("each preset role's scopes are the server's, in full (review C.1.8)", () =>
 test("the records another scope decides are the server's, and the screens' test is the rules' (review C.2.1)", () => {
   assert.deepEqual(DERIVED, RULES.derived_scopes);
   const spender = ROLE_PRESETS.get('spender')!;
-  assert.equal(allows(spender, 'due', 'create'), true); // the screens' old copy had no due
-  assert.equal(allows(spender, 'spend', 'restore'), true); // nor restore as create
+  // The old copy in the screens did not have due.
+  assert.equal(allows(spender, 'due', 'create'), true);
+  // It also did not have restore as create.
+  assert.equal(allows(spender, 'spend', 'restore'), true);
   assert.equal(
     allows(spender, 'snippet', 'create'),
     spender.has('console:create')
@@ -47,17 +51,21 @@ test("the records another scope decides are the server's, and the screens' test 
 });
 
 /**
- * Reads one of the vectors' entries, its byte fields from hex.
- * @param value - The entry as the JSON has it.
- * @returns The entry, as evaluate takes it.
- * @throws Malformed if a field is missing or of the wrong type.
+ * Read one entry of the test vectors, and decode its byte fields from hex.
+ *
+ * @param value - The entry, as the JSON has it.
+ * @returns The entry, in the form that `evaluate` uses.
+ * @throws Malformed if a field is missing or has the wrong type, or if the
+ *   kind of entry is not known.
  */
 function vectorEntry(value: unknown): VectorEntry {
   const e = readers.rec(value);
   /**
-   * Reads a byte field from hex, if the entry has it.
-   * @param k - The field's key.
-   * @returns The bytes, or undefined.
+   * Decode a byte field from hex, if the entry has it.
+   *
+   * @param k - The key of the field.
+   * @returns The bytes, or undefined if the entry does not have the field.
+   * @throws Malformed if the field is not text.
    */
   const bytesAt = (k: string) =>
     e[k] === undefined ? undefined : fromHex(readers.str(e[k], k));
