@@ -199,11 +199,11 @@ STE lets you use the technical nouns and technical verbs of your subject field (
 
 One word has two meanings that are almost the same. An **entry** is a record in the Log of a workspace. A spend, a refund or a transfer is an entry, and an invite or a change of role is also an entry (a control entry).
 
-- **Money:** budget head, group, entry, spend, refund, transfer, income, correction, EMI, loan, card, statement, statement day, due day, account, currency, main currency, target, budget.
+- **Money:** amount, money, budget head, group, entry, spend, refund, transfer, income, correction, EMI, loan, card, statement, statement day, due day, account, currency, main currency, target, budget.
 - **Persons:** workspace, household, personal workspace, member, earner, spender, viewer, role, invite, owner.
 - **Plans:** month, the month's day, draft, live, what-if, the next 12 months.
 - **Records:** the Log, tag, pivot, saved view, history, reminder, notification, sticker.
-- **Data:** offline, export, import, backup, snapshot, SQL console, command palette.
+- **Data:** offline, online, export, import, backup, snapshot, SQL console, command palette.
 - **Safety:** password, passkey, recovery code, app lock.
 - **Releases:** release, service worker, hash, image, provenance, workflow, version, script.
 - **Server:** user, username, secret, push subscription, request, response, session, cookie, CSRF token, header, endpoint, middleware, proxy, database, transaction, query, cache, queue, scheduler, stream, frame, process, environment variable, deployment, replica, URL, IP address, port, web worker.
@@ -212,7 +212,7 @@ One word has two meanings that are almost the same. An **entry** is a record in 
 - **Documentation (category 15):** text, copy, product copy, friendly copy, doc, docs, guide, style guide, standard, dictionary, rule, word, sentence, paragraph, verb, noun, adjective, article, contraction, multi-word noun, part of speech, phrasal verb, punctuation, colon, semicolon, period, parentheses, empty state, celebration, headline, landing page, heading, table of contents, decision, identifier, summary, list, line, topic.
 - **Grammar and STE (category 15):** technical noun, technical verb, subject field, infinitive, imperative, tense, simple present tense, simple past tense, simple future tense, past participle, auxiliary verb, active voice, passive voice, descriptive text, instruction, note, warning, meaning, form, spelling, connecting word, quoted text, word count.
 - **Names (category 11):** ironbank, ASD, ASD-STE100, Simplified Technical English, Issue 9, American English, Python, TypeScript, Django, TSDoc, Sphinx, GitHub, README.md, build.md, CHANGELOG.md, STYLE.md.
-- **Technical verbs (computer processes):** sync, export, import, restore, reconcile, sign in, sign out, run, build, parse, generate, commit, push, merge, report, reload, throw, raise, destructure, sign, seal, encrypt, decrypt, encode, decode, append, revoke, rotate, publish, stretch.
+- **Technical verbs (computer processes):** sync, export, import, restore, reconcile, sign in, sign out, run, build, parse, generate, commit, push, merge, report, reload, throw, raise, destructure, sign, seal, encrypt, decrypt, encode, decode, append, revoke, rotate, publish, stretch, pay, owe, save, delete, undo, tick, approve, upload, download.
 
 ## Product copy
 
