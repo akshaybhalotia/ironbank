@@ -228,13 +228,13 @@ export function checkMaker(
   const device = latest.device_id.replaceAll('-', '').toLowerCase();
   const cert = at.devices.get(device);
   if (!cert || cert.revoked)
-    throw new NotUsed("the device that made it wasn't a current device then");
+    throw new NotUsed('the device that made it was not a current device then');
   if (!rules.isMember(at, cert.userId))
-    throw new NotUsed("the member whose device made it wasn't a member then");
+    throw new NotUsed('the member whose device made it was not a member then');
   if (!rules.writes(at, cert.userId))
-    throw new NotUsed("the member whose device made it couldn't write then");
+    throw new NotUsed('the member whose device made it could not write then');
   if (!now.keyCommitments.has(latest.epoch))
-    throw new NotUsed("it names a key the log doesn't have");
+    throw new NotUsed('it names a key that the log does not have');
   return {signPk: cert.signPk, userId: cert.userId, name: cert.name};
 }
 
@@ -258,7 +258,7 @@ export function checkSigned(
 ): void {
   const hash = wire.blake2b(sealed);
   if (!wire.equal(hash, wire.b64d(latest.hash)))
-    throw new NotUsed("the file isn't the one the server describes");
+    throw new NotUsed('the file is not the one the server describes');
   if (
     !wire.verify(
       signPk,
@@ -266,7 +266,7 @@ export function checkSigned(
       wire.b64d(latest.signature)
     )
   )
-    throw new NotUsed("its signature doesn't match");
+    throw new NotUsed('its signature does not match');
 }
 
 /**
@@ -307,10 +307,10 @@ export function checkFile(
         wire.equal(r.body, want[i].body) &&
         wire.equal(r.signature, want[i].signature)
     );
-  if (!same) throw new NotUsed("its control entries aren't the log's");
+  if (!same) throw new NotUsed("its control entries are not the log's");
   for (const k of read.keys) {
     const c = now.keyCommitments.get(k.epoch);
     if (!c || !wire.equal(wire.keyCommitment(wsId, k.epoch, k.key), c))
-      throw new NotUsed(`its key for epoch ${k.epoch} doesn't match the log`);
+      throw new NotUsed(`its key for epoch ${k.epoch} does not match the log`);
   }
 }

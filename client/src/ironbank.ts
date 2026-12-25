@@ -137,7 +137,7 @@ addEventListener('pagehide', e => {
   for (const c of waiting.values())
     c.reject(
       new EngineError(
-        'The page was left before this finished. Try again.',
+        'You left the page before this was complete. Try again.',
         'interrupted'
       )
     );

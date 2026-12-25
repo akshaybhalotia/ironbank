@@ -135,7 +135,7 @@ export function withSnippets(
             const s = snippets.get(m[1].trim());
             if (s === undefined)
               throw new SqlProblem(
-                `There's no snippet called "${m[1].trim()}".`
+                `There is no snippet with the name "${m[1].trim()}".`
               );
             used = true;
             return s;
@@ -282,7 +282,7 @@ export function prepare(
   };
   for (const t of toks) {
     if (t.kind === 'open') {
-      if (part) throw new SqlProblem("[[ ]] can't go inside another.");
+      if (part) throw new SqlProblem('[[ ]] cannot go inside another.');
       part = [];
     } else if (t.kind === 'close') {
       if (!part) throw new SqlProblem('A ]] without its [[.');

@@ -169,7 +169,7 @@ export function member(app: App): TemplateResult {
     app.run(async () => {
       await call('setRole', app.current, id, role);
       await load(app);
-    }, "Changing someone's role needs your password.");
+    }, "Type your password to change a member's role.");
   return html`<h1 class="title">${m.name}</h1>
     <p class="lede">${roleLabel(roles.find(r => r.id === m.role) ?? {preset: true, name: m.role})} in ${wsName(app.workspace)}</p>
     <p class="day">Role</p>
@@ -198,7 +198,7 @@ export function member(app: App): TemplateResult {
  */
 const invitesLine = (app: App, open: number) =>
   open
-    ? html`<p class="dim">${wsName(app.workspace)}'s ${open === 1 ? 'open invite is' : `${open} open invites are`} cancelled too. Invite again anyone still waiting.</p>`
+    ? html`<p class="dim">${wsName(app.workspace)}'s ${open === 1 ? 'open invite is' : `${open} open invites are`} canceled too. If people still wait to join, invite them again.</p>`
     : nothing;
 
 /**
@@ -219,7 +219,7 @@ function removeSheet(app: App, m: Member, open: number): void {
       await call('removeMember', app.current, m.userId);
       app.closeSheet();
       app.go('/members');
-    }, 'Removing someone needs your password.');
+    }, 'Type your password to remove a member.');
   app.openSheet(
     () => html`<h2 class="title small">Remove ${m.name} from ${wsName(app.workspace)}?</h2>
     <p>${wsName(app.workspace)} gets new keys, so ${m.name} can't read anything added from now on. What ${m.name}'s devices saved before stays on them.</p>
@@ -248,11 +248,11 @@ function leaveSheet(app: App, open: number): void {
       app.closeSheet();
       await app.refresh();
       app.go('/');
-    }, `Leaving ${name} needs your password.`);
+    }, `Type your password to leave ${name}.`);
   app.openSheet(
     () => html`<h2 class="title small">Leave ${name}?</h2>
-    <p>${name} goes from all your devices, and you won't see anything added to it after. To come back, you'd need a new invite.</p>
-    ${open ? html`<p class="dim">${name}'s open invites are cancelled, since you may have seen the links.</p>` : nothing}
+    <p>${name} goes from all your devices, and you won't see anything added to it after. To come back, you must get a new invite.</p>
+    ${open ? html`<p class="dim">ironbank cancels ${name}'s open invites, in case you saw the links.</p>` : nothing}
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Stay</button><button class="pill danger" ?disabled=${app.busy} @click=${leave}>Leave ${name}</button></div>`
   );
@@ -324,7 +324,7 @@ export function inviteSheet(app: App): void {
     void app.run(async () => {
       v.link = await call('invite', app.current, v.role);
       v.until = Date.now() + INVITE_DAYS * 86400000;
-    }, 'Inviting someone needs your password.');
+    }, 'Type your password to invite a person.');
   };
   /**
    * Share the invite link. If the browser cannot share, copy the link.
@@ -393,7 +393,7 @@ function roleSheet(app: App): void {
       await call('defineRole', app.current, name, scopes);
       app.closeSheet();
       await load(app);
-    }, 'Making a role needs your password.');
+    }, 'Type your password to make a role.');
   };
   app.openSheet(
     () => html`<h2 class="title small">Make a role</h2>
@@ -401,7 +401,7 @@ function roleSheet(app: App): void {
       <div class="group"><label class="field"><span>Name</span><input name="name" maxlength="40" required autofocus></label></div>
       ${KINDS.map(([entity, label]) => html`<p class="day">${label}</p><div class="checks">${ACTIONS.map(([action, l]) => html`<label class="check"><input type="checkbox" name="scope" value="${entity}:${action}"><i></i><span>${l}</span></label>`)}</div>`)}
       ${app.hasConsole ? html`<p class="day">Analytics</p><div class="checks"><label class="check"><input type="checkbox" name="scope" value="console:create"><i></i><span>SQL console</span></label></div>` : ''}
-      <p class="help">With nothing ticked, it works like Viewer: its members' devices keep no saved copy.</p>
+      <p class="help">If no box is ticked, it works as Viewer does: its members' devices keep no saved copy.</p>
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Make role</button></div>
     </form>`

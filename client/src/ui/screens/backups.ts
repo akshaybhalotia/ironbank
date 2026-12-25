@@ -93,7 +93,7 @@ function load(app: App): Result<'exportStatus'> | undefined {
  */
 const remindWords = (s: Result<'exportStatus'>) =>
   !s.reminded
-    ? 'Only earners are reminded'
+    ? 'ironbank reminds only earners'
     : s.allOff
       ? 'Off for all your workspaces'
       : s.off
@@ -119,7 +119,7 @@ function snoozeSheet(app: App): void {
     app.run(async () => {
       const until = new Date(`${f.date}T${f.time}`).getTime();
       if (!(until > Date.now()))
-        throw new Error("Pick a time that hasn't passed");
+        throw new Error('Pick a time that is not in the past');
       await call('setExportRemind', app.current, until);
       app.closeSheet();
       app.generation++;
@@ -204,7 +204,7 @@ export function exportPage(app: App): TemplateResult {
     <div class="list kinds">
       ${kind('csv', 'in', 'CSV files', 'In a zip: entries, accounts, budget heads, months, and the entries as Import reads them')}
       ${kind('json', 'swap', 'JSON', 'Every record as you can see it, with its history')}
-      ${kind('db', 'lock', 'A database file', 'Plain tables for any SQL tool; no keys, no history')}</div>
+      ${kind('db', 'lock', 'A database file', 'Plain tables for any SQL tool. No keys, no history')}</div>
     <p class="note">Made on this ${deviceWord()} from what you can see. Only a note that you made one goes to the server, sealed like everything else.</p>
     ${error(app.error)}`;
 }
@@ -258,7 +258,7 @@ function savedCopy(app: App): TemplateResult {
           ? html`<div class="actions left"><button class="link" ?disabled=${!app.online} @click=${check}>Check this workspace</button></div>`
           : nothing
     }
-    <p class="help">A saved copy lets a new device start without replaying every change. Each earner's and spender's device uploads one a week, sealed like everything else.${c.mayCheck ? ` Checking replays the whole log and compares${c.monthly ? `; this ${deviceWord()} also does it once a month` : ''}.` : ''}</p>`;
+    <p class="help">With a saved copy, a new device does not have to replay all the changes. Each earner's and spender's device uploads one a week, sealed like everything else.${c.mayCheck ? ` A check replays the whole log and compares${c.monthly ? `. This ${deviceWord()} also does it once a month` : ''}.` : ''}</p>`;
 }
 
 /**
@@ -354,10 +354,10 @@ export function backupsPage(app: App): TemplateResult {
           }</div>`
         : nothing
     }
-    <p class="help">On each month's first day, to its earners, until someone exports it. All your workspaces' reminders can be turned off in Settings, Reminders.</p>
+    <p class="help">On each month's first day, to its earners, until someone exports it. You can stop the reminders for all your workspaces in Settings, Reminders.</p>
     ${savedCopy(app)}
     <p class="day">Automated exports</p>
-    <div class="notice quiet"><i></i><p>Not yet: comes in a later version. What you set here is kept.</p></div>
+    <div class="notice quiet"><i></i><p>Not yet: comes in a later version. ironbank keeps what you set here.</p></div>
     <p class="sub-h">For ${wsName(app.workspace)}</p>
     ${auto(false, s.auto, s.mayAuto)}
     ${s.mayAuto ? nothing : html`<p class="help">Set by its earners.</p>`}

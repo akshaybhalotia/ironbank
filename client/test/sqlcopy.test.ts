@@ -30,7 +30,7 @@ test("the console's copy: read-only from its bytes, one query with its count, ch
   );
   assert.throws(
     () => runQuery(s, db, 'delete from accounts', []),
-    /Only reading here/
+    /You can only read here/
   );
   assert.throws(
     () => runQuery(s, db, "attach database 'x' as x", []),

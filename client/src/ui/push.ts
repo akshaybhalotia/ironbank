@@ -114,10 +114,10 @@ export async function pushState(): Promise<PushState> {
 export async function turnOn(): Promise<void> {
   const reg = await registration();
   if (!reg)
-    throw new Error("This browser can't show notifications from ironbank");
+    throw new Error('This browser cannot show notifications from ironbank');
   if ((await Notification.requestPermission()) !== 'granted')
     throw new Error(
-      "Notifications are blocked for ironbank in this browser's settings"
+      "This browser's settings block notifications from ironbank"
     );
   const sub = await reg.pushManager.subscribe({
     userVisibleOnly: true,

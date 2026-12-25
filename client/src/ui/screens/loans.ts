@@ -836,7 +836,7 @@ function burndown(
       v.loanNumbers = !v.loanNumbers;
       app.requestUpdate();
     }}>${v.loanNumbers ? 'Hide the numbers' : 'Show the numbers'}</button>
-    <div class="swatches" role="radiogroup" aria-label="The chart's colour">${ACCENTS.map(
+    <div class="swatches" role="radiogroup" aria-label="The chart's color">${ACCENTS.map(
       ([id, name]) =>
         html`<label class="sw" data-accent=${id} title=${name}><input type="radio" name="chart-colour" aria-label=${name} .checked=${shown === id} @change=${pick(id)}><i></i></label>`
     )}</div>
@@ -978,7 +978,7 @@ function worked(v: LoanDraft, minor: number): Worked {
     return {
       P,
       n,
-      problem: `${tenure} ${tenure === 1 ? tu[0] : tu[1]} isn't a whole number of EMIs ${everyText(every, v.every_unit)}`,
+      problem: `${tenure} ${tenure === 1 ? tu[0] : tu[1]} is not a whole number of EMIs ${everyText(every, v.every_unit)}`,
     };
   const days = tenure * DAYS[v.tenure_unit];
   if (n > MAX_EMIS || days > 36500)
@@ -1428,7 +1428,7 @@ export function loanSave(loan: LoanDraft, a: Priced): wire.Fields {
   const owed = parseAmount(loan.opening, a.minor);
   if (owed === null)
     throw new Error(
-      `Type what's owed as a number, like ${typedAmount(60000000, a)}`
+      `Type what is owed as a number, for example ${typedAmount(60000000, a)}`
     );
   out.opening = given ? owed : -owed;
   return out;
@@ -1579,7 +1579,7 @@ export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
         ${baseChoice(app, v, a, leftToday, today)}
         ${splitChoice(app, v)}
         ${emiSummary(app, v, a, w, v.first_emi)}
-        ${error(r.problem && (v.rate || v.tenure) ? r.problem : '')}${offline(app, 'Loans need')}${error(app.error)}
+        ${error(r.problem && (v.rate || v.tenure) ? r.problem : '')}${offline(app, 'add EMIs')}${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${back}>Back</button>
           <button class="pill" ?disabled=${app.busy || !app.online} @click=${save}>Add EMIs</button></div>`;
     }
@@ -1608,7 +1608,7 @@ export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
       </div>
       ${splitChoice(app, v)}
       ${end ? html`<p class="help">${v.emiTouched ? `The last EMI moves to ${fullDay(end)}.` : `Keeps the last EMI on ${fullDay(end)}. Type the lender's EMI instead, and the end moves.`}</p>` : nothing}
-      ${error(r.problem ?? '')}${offline(app, 'Loans need')}${error(app.error)}
+      ${error(r.problem ?? '')}${offline(app, 'change the terms')}${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${back}>Back</button>
         <button class="pill" ?disabled=${app.busy || !app.online || !!r.problem} @click=${save}>Change terms</button></div>`;
   };

@@ -45,7 +45,7 @@ for (const [id, name] of ACCENTS) {
   input.setAttribute('aria-label', name);
   input.addEventListener('change', () => {
     root.dataset.accent = id;
-    document.getElementById('g-accent-name')!.textContent = `Colour: ${name}`;
+    document.getElementById('g-accent-name')!.textContent = `Color: ${name}`;
   });
   label.append(input, el('i'));
   accents.append(label);

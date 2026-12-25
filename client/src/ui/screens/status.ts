@@ -111,27 +111,27 @@ export function workspaceStatus(app: App): TemplateResult {
         <h1 class="title">Syncing ${name} stopped</h1>
         <p>The server sent changes to ${name} that don't check out. What's saved on this device is as it was before.</p></div>
       ${list}
-      <p class="help">This can mean the server was tampered with, or restored from an old backup. Tell whoever runs ${location.host}, and send them these details.</p>
+      <p class="help">This can mean that a person tampered with the server, or restored it from an old backup. Tell the person who runs ${location.host}, and send them these details.</p>
       ${error(app.error)}
       <div class="actions"><button class="pill" ?disabled=${app.busy} @click=${check}>${app.busy ? 'Checking…' : 'Check again'}</button><button class="pill quiet" @click=${copy}>${v.copied ? 'Copied' : 'Copy details'}</button></div>
       ${remove}`;
   }
   if (w.status === 'update_app') {
     return html`<h1 class="title">${name} needs a newer ironbank</h1>
-      <p class="lede">A change in it follows rules this version of the app doesn't know yet. Nothing is lost: it syncs again once the app is updated.</p>
+      <p class="lede">A change in it follows rules that this version of the app doesn't know yet. Nothing is lost: it syncs again after the app updates.</p>
       <button class="pill wide" @click=${() => location.reload()}>Reload to update</button>`;
   }
   if (w.status === 'gone') {
     return html`<h1 class="title">${name} isn't on the server any more</h1>
-      <p class="lede">You're no longer a member, or the server lost it. Your copy on this device is kept, and you can still read it.</p>
+      <p class="lede">You're no longer a member, or the server lost it. This device keeps your copy, and you can still read it.</p>
       ${error(app.error)}${remove}`;
   }
   return html`<h1 class="title">${name}</h1>
-    <p class="lede">${problems.length ? `It keeps syncing, but the server stored ${problems.length === 1 ? 'a change' : 'changes'} it should have refused. Every device ignores ${problems.length === 1 ? 'it' : 'them'}.` : snapshots.length ? 'It keeps syncing from the log.' : 'Everything checks out.'}</p>
+    <p class="lede">${problems.length ? `It continues to sync. But the server kept ${problems.length === 1 ? 'a change' : 'changes'} that the rules do not allow, and all devices ignore ${problems.length === 1 ? 'it' : 'them'}.` : snapshots.length ? 'It continues to sync from the log.' : 'Everything checks out.'}</p>
     ${list}
     ${
       problems.length
-        ? html`<p class="help">This can mean the server was tampered with. Tell whoever runs ${location.host}, and send them these details.</p>
+        ? html`<p class="help">This can mean that a person tampered with the server. Tell the person who runs ${location.host}, and send them these details.</p>
       <div class="actions"><button class="pill quiet" @click=${copy}>${v.copied ? 'Copied' : 'Copy details'}</button></div>`
         : nothing
     }`;
@@ -173,7 +173,7 @@ export function changes(app: App): TemplateResult {
   if (v.items && !items.length)
     return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Nothing to review</h1><p>Every change you made counted.</p><a class="pill quiet" href="/">Back</a></div>`;
   return html`<h1 class="title">Changes that didn't count</h1>
-    <p class="lede">By the time these reached the others, they weren't allowed any more.</p>
+    <p class="lede">When these got to the others, the rules did not allow them any more.</p>
     <div class="list stack">${items.map(
       a => html`<div class="item"><span class="face">${(names.get(a.workspace_id) ?? '?').charAt(0)}</span>
       <span><span class="what">${changeTitle(a, names.get(a.workspace_id) ?? 'a workspace')}</span>

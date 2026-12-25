@@ -264,7 +264,7 @@ test(
     // a spender can't rename the workspace, and the device says so before the server would
     await assert.rejects(
       joiner.device.engine.renameWorkspace(ws, 'Mine now'),
-      /role doesn't allow/
+      /role does not let you do this/
     );
 
     await earner.device.engine.reauth(PASSWORD);
@@ -325,7 +325,7 @@ test(
         password: PASSWORD,
         deviceName: 'Phone',
       }),
-      /don't match/
+      /do not match/
     );
     assert.equal(
       await phone.engine.signIn({
@@ -414,7 +414,7 @@ test(
     );
     await assert.rejects(
       invitee.device.engine.requestJoin(link),
-      /used or cancelled/
+      /used or canceled/
     );
     const fresh = await earner.device.engine.invite(ws, 'viewer');
     await invitee.device.engine.requestJoin(fresh);
@@ -448,7 +448,7 @@ test(
     );
     await assert.rejects(
       invitee.device.engine.requestJoin(link),
-      /used or cancelled/
+      /used or canceled/
     );
     await invitee.device.engine.requestJoin(other);
     await earner.device.engine.syncAll();
@@ -819,7 +819,7 @@ test('unlocking with the recovery code, and replacing it', opts, async () => {
   const phone = await lockedDevice(username);
   await assert.rejects(
     phone.engine.unlockWithRecoveryCode(laptop.engine.newRecoveryCode()),
-    /isn't right/
+    /is not correct/
   );
   await phone.engine.unlockWithRecoveryCode(code.toLowerCase());
   assert.equal(phone.engine.status, 'ready');
@@ -829,7 +829,7 @@ test('unlocking with the recovery code, and replacing it', opts, async () => {
   const tablet = await lockedDevice(username, 'Tablet');
   await assert.rejects(
     tablet.engine.unlockWithRecoveryCode(code),
-    /isn't right/,
+    /is not correct/,
     'the old code no longer works'
   );
   await tablet.engine.unlockWithRecoveryCode(fresh);
@@ -1149,7 +1149,7 @@ test(
         opening: 0,
         opened: day,
       }),
-      /role doesn't allow/
+      /role does not let you do this/
     );
 
     await e.reopenAccount(ws, savings);
@@ -1380,7 +1380,7 @@ test(
         whose: spenderId,
         date: '2026-12-13',
       }),
-      /role doesn't allow/
+      /role does not let you do this/
     );
     await e.syncAll();
     await e.addEntry(ws, 'income', {
@@ -1676,7 +1676,7 @@ test(
     const trip = await e.addHead(ws, {...tripHead, amount_main: 8500000});
     await assert.rejects(
       s.addHead(ws, {...head, name: 'Mine'}),
-      /role doesn't allow/
+      /role does not let you do this/
     );
     await e.addMove(ws, {to: groceries, amount: 800000, date: '2026-12-02'});
     await e.addMove(ws, {
@@ -2815,7 +2815,7 @@ test(
         balance: 154000,
         ticked: [],
       }),
-      /role doesn't allow/
+      /role does not let you do this/
     );
     await assert.rejects(
       s.addEntry(ws, 'correction', {
@@ -2823,7 +2823,7 @@ test(
         amount: 100,
         date: '2026-12-15',
       }),
-      /role doesn't allow/
+      /role does not let you do this/
     );
 
     await e.deleteEntry(ws, 'correction', corr);
@@ -2860,7 +2860,7 @@ test(
         balance: 1,
         ticked: [t, gone],
       }),
-      /doesn't balance any more/
+      /does not balance any more/
     );
     await e.saveReconcile(ws, savings, {
       date: '2026-12-16',
@@ -3552,7 +3552,7 @@ test(
     );
 
     // Undo (15a): earners only; what was changed since stays.
-    await assert.rejects(s.undoImport(ws, first.id), /role doesn't allow/);
+    await assert.rejects(s.undoImport(ws, first.id), /not let you do this/);
     const preview = await e.undoView(ws, first.id);
     assert.equal(preview.gone.length, 2, 'the stock-up and the refund');
     assert.deepEqual(
@@ -4389,7 +4389,7 @@ test(
     );
     assert.match(
       up.find(r => r.kind === 'waiting')?.text ?? '',
-      /is waiting for your yes$/
+      /waits for your yes$/
     );
 
     // A kind turned off, for all your devices: withdrawn. A rule stopped: its reminders withdrawn.
@@ -4639,7 +4639,7 @@ test(
       ['Cheaper groceries', false, true],
       ['Salary hike', true, false],
     ]);
-    await assert.rejects(e.makeLive(ws, cheaper, dec), /Bring it up to date/);
+    await assert.rejects(e.makeLive(ws, cheaper, dec), /this draft up to date/);
     await e.bringUpToDate(ws, cheaper);
     const up = await e.draft(ws, cheaper, null, dec);
     assert.deepEqual(
@@ -5306,7 +5306,7 @@ test(
     );
     await assert.rejects(
       e.headMonth(ws, groceries, '2026-10', today),
-      /isn't there/
+      /is not there/
     );
   }
 );
@@ -6056,7 +6056,7 @@ test(
           return out;
         },
         false,
-        /control entries aren't the log's/,
+        /control entries are not the log's/,
       ],
     ];
     for (const [what, spoil, piece, why] of cases) {

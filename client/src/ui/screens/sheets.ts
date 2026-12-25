@@ -152,9 +152,9 @@ function unsentSheet(app: App, unsent: Result<'signOut'>): TemplateResult {
       app.closeSheet();
       app.go('/', true);
     });
-  return html`<h2 class="title small">${unsent.length === 1 ? "1 change hasn't synced" : `${unsent.length} changes haven't synced`}</h2>
-    <p>${unsent.length === 1 ? "It's" : "They're"} only on this ${deviceWord()}, in ${where.join(' and ')}. Signing out now erases ${unsent.length === 1 ? 'it' : 'them'}.</p>
-    <p class="dim">Go back online and ${unsent.length === 1 ? "it'll" : "they'll"} sync on ${unsent.length === 1 ? 'its' : 'their'} own. Then sign out.</p>
+  return html`<h2 class="title small">${unsent.length === 1 ? '1 change is not synced yet' : `${unsent.length} changes are not synced yet`}</h2>
+    <p>${unsent.length === 1 ? "It's" : "They're"} only on this ${deviceWord()}, in ${where.join(' and ')}. If you sign out now, ironbank erases ${unsent.length === 1 ? 'it' : 'them'}.</p>
+    <p class="dim">Go back online, and ${unsent.length === 1 ? 'it will' : 'they will'} sync on ${unsent.length === 1 ? 'its' : 'their'} own. Then sign out.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill danger" @click=${erase}>Sign out and erase ${unsent.length === 1 ? 'it' : 'them'}</button><button class="pill" @click=${() => app.closeSheet()}>Stay signed in</button></div>
     ${nothing}`;

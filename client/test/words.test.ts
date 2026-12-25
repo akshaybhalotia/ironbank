@@ -173,7 +173,7 @@ test("snapshots in words: the download line, Status' details, and the earners' n
   );
   assert.match(
     w.snapshotLine({kind: 'too_big', size: 214_000_000}),
-    /^This device's saved copy, 214\.0 MB, is over the server's 200 MB/
+    /^This device's saved copy, 214\.0 MB, is more than the server's limit of 200 MB/
   );
   const n = w.noteRow(
     {kind: 'snapshot-bad', maker: "Partner's Phone", madeAt: NOW},
@@ -268,7 +268,10 @@ test('notifications in words, and where each one opens', () => {
       homeNote({kind: 'device-waiting', name: 'Tablet (Safari)'}).what,
       homeNote({kind: 'device-waiting'}).path,
     ],
-    ['A new device is waiting: Tablet (Safari)', '/settings/devices']
+    [
+      'A new device waits for your approval: Tablet (Safari)',
+      '/settings/devices',
+    ]
   );
   assert.equal(
     homeNote({kind: 'device-revoked', name: 'Old phone', lost: true}).what,

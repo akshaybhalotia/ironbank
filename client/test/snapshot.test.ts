@@ -116,7 +116,7 @@ test('the maker must be a current device of a member who could write, at its seq
         viewer.s,
         viewer.s
       ),
-    /couldn't write/
+    /could not write/
   );
   const stale = stateWith('earner', true);
   refused(
@@ -145,7 +145,7 @@ test('the maker must be a current device of a member who could write, at its seq
   };
   refused(
     () => snap.checkMaker(unknown, ok.s, ok.s),
-    /key the log doesn't have/
+    /key that the log does not have/
   );
 });
 
@@ -168,7 +168,7 @@ test("the signature is checked over the file as it came, not the server's word f
   tampered[100] ^= 1;
   refused(
     () => snap.checkSigned(tampered, latest, ws, signer.publicKey),
-    /isn't the one/
+    /is not the one/
   );
   refused(
     () =>

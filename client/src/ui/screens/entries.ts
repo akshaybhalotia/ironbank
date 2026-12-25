@@ -209,7 +209,7 @@ export function addList(
       ${
         may(app, 'transfer')
           ? html`<button class="item" @click=${() => entrySheet(app, 'transfer', undefined, account)}><span class="ico neutral"><ib-icon name="swap"></ib-icon></span>
-        <span><span class="what">Transfer</span><span class="meta">Between two of ${wsName(app.workspace)}'s accounts: paying the card, cash from an ATM</span></span><span></span></button>`
+        <span><span class="what">Transfer</span><span class="meta">Between two of ${wsName(app.workspace)}'s accounts: a payment to the card, cash from an ATM</span></span><span></span></button>`
           : nothing
       }
       ${
@@ -676,11 +676,11 @@ export async function entrySheet(
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')}></label>
           ${!e && !confirm && !forHead && may(app, 'rule') ? repeatRows(app, rep, v.date) : nothing}
         </div>${tagField(app, v, used)}</fieldset>
-        ${two ? html`<p class="help">The accounts are in different currencies, so both amounts are asked.</p>` : nothing}
+        ${two ? html`<p class="help">The accounts are in different currencies, so ironbank asks for both amounts.</p>` : nothing}
         ${transfer && v.head && headName ? html`<p class="help">For ${headName}</p>` : nothing}
         ${e && by ? html`<p class="help">${byLine('Added by', byWhom(e), me)}.${e.unsent ? nothing : historyLink(app, type, e.id)}</p>` : transfer ? html`<p class="help">Transfer, not spend</p>` : nothing}
-        ${app.online ? nothing : html`<p class="help">${transfer ? "You're offline. Transfers need a connection: save this one when you're back." : "You're offline. Income needs a connection: save it when you're back."}</p>`}
-        ${locked ? html`<p class="help">${lockedWhy}, so this transfer can't change.</p>` : nothing}
+        ${app.online ? nothing : html`<p class="help">${transfer ? 'You are offline. You must have a connection to save a transfer. Save this one when you are back.' : 'You are offline. You must have a connection to save income. Save it when you are back.'}</p>`}
+        ${locked ? html`<p class="help">${lockedWhy}, so this transfer cannot change.</p>` : nothing}
         ${error(app.error)}
         ${
           locked
@@ -726,8 +726,8 @@ function deleteSheet(
     });
   app.openSheet(
     () => html`<h2 class="title small">Delete this ${transfer ? 'transfer' : 'income'}?</h2>
-    <p>${transfer ? "Both accounts' balances change back." : "Its account's balance changes back."} The Log keeps a row saying who deleted it.</p>
-    ${offline(app, transfer ? 'Transfers need' : 'Income needs')}
+    <p>${transfer ? "Both accounts' balances change back." : "Its account's balance changes back."} The Log keeps a row that shows who deleted it.</p>
+    ${offline(app, transfer ? 'delete a transfer' : 'delete income')}
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(back)}>Keep it</button>
       <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Delete ${transfer ? 'transfer' : 'income'}</button></div>`

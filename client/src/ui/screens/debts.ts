@@ -390,11 +390,11 @@ export async function debtSheet(app: App, e?: DebtRec): Promise<void> {
           <label class="field"><span>When</span><input type="date" .value=${v.date} @input=${set('date')} required></label>
           <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')} placeholder="Concert tickets"></label>
         </div>
-        <p class="help">Only in ${wsName(app.workspace)}: nobody's books change. Whoever it names is told.</p>
+        <p class="help">Only in ${wsName(app.workspace)}: nobody's books change. ironbank tells each member that it names.</p>
         ${error(app.error)}
         <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
           <button class="pill" ?disabled=${app.busy || !app.online}>Save</button></div>
-        ${app.online ? nothing : html`<p class="small-note">You're offline. Debts need a connection: save this one when you're back.</p>`}
+        ${app.online ? nothing : html`<p class="small-note">You are offline. You must have a connection to save a debt. Save this one when you are back.</p>`}
       </form>`;
   };
   app.openSheet(render);
@@ -475,7 +475,7 @@ function editDebt(app: App, d: Debts, e: DebtRec): void {
           ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() =>
               app.openSheet(
                 () => html`<h2 class="title small">Delete this debt?</h2>
-        <p>What's owed between ${lower(personName(d, e.paid_by))} and ${lower(personName(d, e.paid_for))} changes back. The Log keeps a row saying who deleted it, and it can be restored from there.</p>${error(app.error)}
+        <p>What's owed between ${lower(personName(d, e.paid_by))} and ${lower(personName(d, e.paid_for))} changes back. The Log keeps a row that shows who deleted it, and you can restore it from there.</p>${error(app.error)}
         <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(render)}>Keep it</button>
           <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
             app.run(async () => {
@@ -646,11 +646,11 @@ export async function settleSheet(app: App, d: Debts, p: Pair): Promise<void> {
         <label class="field"><span>When</span><input type="date" .value=${v.date} @input=${set('date')} required></label>
         <label class="field"><span>Note</span><input .value=${v.note} @input=${set('note')}></label>
       </div>
-      ${v.how === 'transfer' ? html`<p class="help">Any account in ${wsName(app.workspace)}'s books: its own, or ones members let it use. It's recorded as a transfer too.</p>` : nothing}
+      ${v.how === 'transfer' ? html`<p class="help">Any account in ${wsName(app.workspace)}'s books: its own, or ones members let it use. ironbank also records it as a transfer.</p>` : nothing}
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
         <button class="pill" ?disabled=${app.busy || !app.online}>Settle</button></div>
-      ${app.online ? nothing : html`<p class="small-note">You're offline. Settling up needs a connection.</p>`}
+      ${app.online ? nothing : html`<p class="small-note">You are offline. You must have a connection to settle a debt.</p>`}
     </form>`;
   };
   app.openSheet(render);
@@ -693,7 +693,7 @@ function settledSheet(app: App, d: Debts, s: SettleRec): void {
         ? html`<p class="foot-links"><button type="button" class="link danger" @click=${() =>
             app.openSheet(
               () => html`<h2 class="title small">Delete this settling?</h2>
-      <p>What it paid back is owed again.${s.transfer ? " Its transfer stays in the Log: delete that too if the money didn't move." : ''}</p>${error(app.error)}
+      <p>What it paid back is owed again.${s.transfer ? ' Its transfer stays in the Log. If the money did not move, delete that too.' : ''}</p>${error(app.error)}
       <div class="actions"><button class="pill quiet" @click=${() => app.openSheet(render)}>Keep it</button>
         <button class="pill danger" ?disabled=${app.busy || !app.online} @click=${() =>
           app.run(async () => {

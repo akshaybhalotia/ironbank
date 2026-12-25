@@ -25,7 +25,7 @@ page.addEventListener('message', async ({data}) => {
       db?.close();
       db = openCopy(sqlite3, data.bytes);
     } else {
-      if (!db) throw new Error("The copy isn't open.");
+      if (!db) throw new Error('The copy is not open.');
       result = runQuery(
         sqlite3,
         db,

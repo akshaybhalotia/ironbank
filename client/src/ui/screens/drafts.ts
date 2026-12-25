@@ -238,7 +238,7 @@ function startSheet(app: App, month: string, head?: string): void {
       ) => {
         v.month = readers.fieldValue(e.target) || month.slice(0, 7);
       }}></label></div>
-      <p class="help">A copy of what's live then. Nothing changes until it's made live.</p>
+      <p class="help">A copy of what's live then. Nothing changes until you make it live.</p>
       ${error(app.error)}
       <div class="actions"><button type="button" class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy}>Start the draft</button></div>
     </form>`
@@ -477,7 +477,7 @@ export function draftScreen(app: App): TemplateResult {
       ${earner ? html`<button class="link" @click=${() => editSheet(app, d)}>Edit</button>` : nothing}</p>
     ${
       d.behind
-        ? html`<div class="notice"><i></i><p>${d.behind.reason} was made live from ${monthWord(d.behind.name)} after this draft was started. This draft's own changes stay.</p>
+        ? html`<div class="notice"><i></i><p>${d.behind.reason} became live from ${monthWord(d.behind.name)} after this draft started. This draft's own changes stay.</p>
       ${earner ? html`<button class="link" @click=${() => app.run(() => call('bringUpToDate', app.current, d.id))}>Bring it up to date</button>` : nothing}</div>`
         : nothing
     }
@@ -874,8 +874,8 @@ function liveSheet(app: App, d: Draft): void {
     <div class="group">${heads.map(h => html`<div class="kv"><span>${h.name}</span><span class="amt">${planWords(h, h.live) !== planWords(h, h.draft) ? html`<s class="was">${planWords(h, h.live)}</s> ` : nothing}${h.answer ? answered(h.answer) : planWords(h, h.draft, h.stop)}</span></div>`)}
       ${expected?.changed ? html`<div class="kv"><span>Expected income</span><span class="amt">${expected.live !== null ? html`<s class="was">${money(expected.live, c)}</s> ` : nothing}${money(expected.draft ?? 0, c)}</span></div>` : nothing}
       ${x.ratio?.changed ? html`<div class="kv"><span>Home's ratio</span><span class="amt">Changed</span></div>` : nothing}</div>
-    <p class="small-note">From the start of ${monthWord(d.name)}. ${monthWord(d.prev)} stays as it is.${d.household ? ' Everyone sees it in the Log; the other earners are told.' : ''}</p>
-    ${offline(app, 'Making it live needs')}${error(app.error)}
+    <p class="small-note">From the start of ${monthWord(d.name)}. ${monthWord(d.prev)} stays as it is.${d.household ? ' All members see it in the Log, and ironbank tells the other earners.' : ''}</p>
+    ${offline(app, 'make it live')}${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button>
       <button class="pill" ?disabled=${app.busy || !app.online} @click=${() =>
         app.run(async () => {
@@ -1144,7 +1144,7 @@ function splitSheet(app: App, d: Draft, h: DHead): void {
         v.all = false;
         app.requestUpdate();
       }}><span>By %</span></label></div>
-    <p class="help">${leftNow(h)}. What it has at the end of ${monthWord(d.prev)} divides between them in ${monthWord(d.name)}; spends dated later count in the first. The new heads are added now, starting in ${monthWord(d.name)}.</p>
+    <p class="help">${leftNow(h)}. What it has at the end of ${monthWord(d.prev)} divides between them in ${monthWord(d.name)}. Spends dated later count in the first. ironbank adds the new heads now, and they start in ${monthWord(d.name)}.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy} @click=${save}>Add to draft</button></div>`
   );
@@ -1219,11 +1219,11 @@ function closeSheet(app: App, d: Draft, h: DHead): void {
     () => html`<h2 class="title small">Close ${h.name}</h2>
     ${
       h.balance !== 0
-        ? html`<div class="notice"><i></i><p>${leftNow(h)}. Move it to another head first: the draft can't be made live until it's at zero.</p>
+        ? html`<div class="notice"><i></i><p>${leftNow(h)}. Move it to another head first. You cannot make the draft live until it is at zero.</p>
       <a class="link" href="/budget/${h.id}">Move money</a></div>`
         : nothing
     }
-    <p class="help">It stops for good from ${monthWord(d.name)}; its page keeps its past. If it isn't at zero on ${monthWord(d.name)}'s first day, it stays open and the Log says so.</p>
+    <p class="help">It stops for good from ${monthWord(d.name)}. Its page keeps its past. If it isn't at zero on ${monthWord(d.name)}'s first day, it stays open, and the Log says so.</p>
     ${error(app.error)}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy} @click=${save}>Add to draft</button></div>`
   );

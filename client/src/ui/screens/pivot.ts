@@ -200,7 +200,7 @@ export function pivot(app: App): TemplateResult {
     ${p.blank ? html`<p class="help">${fig} belongs to budget heads: pick rows by group or budget head to see it.</p>` : nothing}
     ${!p.tables.length && !p.blank ? html`<p class="help">Nothing to count in ${rangeWords(p)}.</p>` : nothing}
     ${p.tables.map(table)}
-    ${twice && p.tables.length ? html`<p class="help">${p.rows === 'tag' ? 'An entry with two tags counts under each' : 'A transfer counts under both its accounts'}; the totals count it once.</p>` : nothing}
+    ${twice && p.tables.length ? html`<p class="help">${p.rows === 'tag' ? 'An entry with two tags counts under each' : 'A transfer counts under both its accounts'}. The totals count it once.</p>` : nothing}
     ${BUDGET_FIGURES.includes(p.fig) && ['account', 'tag'].some(k => params().get(k)) ? html`<p class="help">${fig} isn't filtered by account or tag: it's the budget head's.</p>` : nothing}
     ${p.missing ? html`<p class="help">${p.missing === 1 ? '1 entry or month has' : `${p.missing} entries or months have`} no ${currencySymbol(p.main ?? '')} amount, so ${p.missing === 1 ? "it's" : "they're"} left out.</p>` : nothing}
     ${error(app.error)}`;
@@ -301,7 +301,7 @@ export function tagPage(app: App): TemplateResult {
       <button class="pill quiet" @click=${() => removeSheet(app, t)}>Remove from every entry</button></div>`
         : nothing
     }
-    ${t.mine && t.mine < entries.length ? html`<p class="help">You can change ${t.mine} of them; ${entries.length - t.mine === 1 ? 'the other keeps' : 'the rest keep'} it.</p>` : nothing}
+    ${t.mine && t.mine < entries.length ? html`<p class="help">You can change ${t.mine} of them. ${entries.length - t.mine === 1 ? 'The other keeps' : 'The rest keep'} it.</p>` : nothing}
     ${entries.length ? html`<div class="list">${entries.map(row)}</div>` : html`<p class="help">No entry has it now.</p>`}
     ${error(app.error)}`;
 }
@@ -329,7 +329,7 @@ const entryWhat = (e: TagEntry) =>
  * @returns The text.
  */
 const doneWords = (r: {changed: number; left: number}, what: string) =>
-  `${what} on ${r.changed === 1 ? '1 entry' : `${r.changed} entries`}.${r.left ? ` ${r.left === 1 ? "1 you can't change keeps" : `${r.left} you can't change keep`} it.` : ''}`;
+  `${what} on ${r.changed === 1 ? '1 entry' : `${r.changed} entries`}.${r.left ? ` ${r.left === 1 ? "1 that you can't change keeps" : `${r.left} that you can't change keep`} it.` : ''}`;
 
 /**
  * Open the sheet that changes the name of a tag.
@@ -373,8 +373,8 @@ function renameSheet(app: App, t: TagEntries): void {
       v.to = readers.fieldValue(e.target);
       app.requestUpdate();
     }}></label></div>
-    <p class="help">${normTag(v.to) && normTag(v.to) !== v.to.trim() ? `Saved as #${normTag(v.to)}. ` : ''}A tag that's already used merges with it. Each entry changes, and the Log shows it.</p>
-    ${error(app.error)}${app.online ? nothing : html`<p class="help">You're offline. Renaming needs a connection.</p>`}
+    <p class="help">${normTag(v.to) && normTag(v.to) !== v.to.trim() ? `Saved as #${normTag(v.to)}. ` : ''}A tag that's already in use merges with it. Each entry changes, and the Log shows it.</p>
+    ${error(app.error)}${app.online ? nothing : html`<p class="help">You are offline. You must have a connection to rename it.</p>`}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Cancel</button><button class="pill" ?disabled=${app.busy || !app.online} @click=${save}>Rename</button></div>`
   );
 }
@@ -408,7 +408,7 @@ function removeSheet(app: App, t: TagEntries): void {
   app.openSheet(
     () => html`<h2 class="title small">Remove #${t.tag} from every entry?</h2>
     <p>It comes off ${t.mine === 1 ? 'the 1 entry' : `the ${t.mine} entries`} you can change. Each entry changes, and the Log shows it.</p>
-    ${error(app.error)}${app.online ? nothing : html`<p class="help">You're offline. Removing needs a connection.</p>`}
+    ${error(app.error)}${app.online ? nothing : html`<p class="help">You are offline. You must have a connection to remove it.</p>`}
     <div class="actions"><button class="pill quiet" @click=${() => app.closeSheet()}>Keep it</button><button class="pill danger" ?disabled=${app.busy || !app.online} @click=${remove}>Remove</button></div>`
   );
 }

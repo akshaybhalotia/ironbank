@@ -122,7 +122,7 @@ def _use(passkey: Passkey, credential: dict, challenge: bytes):
             **_rp(),
         )
     except InvalidAuthenticationResponse as e:
-        raise ApiError(401, "passkey_failed", "That passkey didn't work.") from e
+        raise ApiError(401, "passkey_failed", "That passkey did not work.") from e
     passkey.sign_count, passkey.last_used_at = verified.new_sign_count, timezone.now()
     passkey.save(update_fields=["sign_count", "last_used_at"])
 
@@ -139,7 +139,7 @@ def _find(credential: dict) -> Passkey:
         Passkey.objects.filter(credential_id=raw_id).select_related("user").first()
     )
     if not passkey:
-        raise ApiError(401, "passkey_failed", "That passkey isn't registered here.")
+        raise ApiError(401, "passkey_failed", "That passkey is not registered here.")
     return passkey
 
 
@@ -194,7 +194,7 @@ def register(request):
             **_rp(),
         )
     except InvalidRegistrationResponse as e:
-        raise ApiError(400, "passkey_failed", "Couldn't add that passkey.") from e
+        raise ApiError(400, "passkey_failed", "Could not add that passkey.") from e
     try:
         Passkey.objects.create(
             user=request.user,

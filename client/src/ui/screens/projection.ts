@@ -236,7 +236,7 @@ export function projectionScreen(app: App): TemplateResult {
   )}</div></div>`;
   const others = p.heads.filter(h => !show.includes(h.id));
   return html`${back}<h1 class="title">${asDraft ? `${asDraft.reason}: the next 12 months` : 'The next 12 months'}</h1>
-    <p class="lede">From ${monthWord(p.name)}${asDraft ? `, ${asDraft.live ? 'as it was' : 'live'} beside this draft` : ''}. Monthly heads spend what they get; long-term heads save it.</p>
+    <p class="lede">From ${monthWord(p.name)}${asDraft ? `, ${asDraft.live ? 'as it was' : 'live'} beside this draft` : ''}. Monthly heads spend what they get. Long-term heads save it.</p>
     <p class="row-l lap">${
       others.length
         ? html`<label class="field inline"><span>Show a head</span><select @change=${(
