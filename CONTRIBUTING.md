@@ -65,6 +65,7 @@ The code must obey these rules:
 
 ## What should I know before I get started
 
+- **The developer manual:** [docs/manual/](./docs/manual/README.md) gives the map of the code, how data moves, the rules that a change must keep, and the procedure for each task.
 - **How the project works:** read the [README](./README.md), the decisions in [`prompt_enhancement.md`](./prompt_enhancement.md), the encryption and sync protocol in [`protocol.md`](./protocol.md), and the design in [`design.md`](./design.md). The screens use the design system that `design.md` gives. To see each component, run `bin/gallery`.
 - **The stack:**
   - Server: Django, SQLite, Celery with Valkey, Docker.

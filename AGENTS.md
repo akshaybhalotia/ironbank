@@ -18,6 +18,7 @@ together with the instructions that the person who uses the agent gives.
 - **[CONTRIBUTING.md](./CONTRIBUTING.md)** gives the rules for branches, commit messages, pull requests and the
   changelog.
 - **[TESTING.md](./TESTING.md)** tells you which tests to run and how to run them.
+- **[docs/manual/](./docs/manual/README.md)** gives the map of the code, how data moves, the rules that a change must keep ([design-rules.md](./docs/manual/design-rules.md)), and the procedure for each task.
 
 ## Before you push
 
