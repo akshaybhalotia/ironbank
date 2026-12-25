@@ -30,10 +30,11 @@ This file lists all the items that v1 does not include, by decision. The decisio
 - **Unlocking with a passkey** (WebAuthn PRF extension): one more alternative to unlock, for users who have only a passkey. It can come when the support in all browsers is equal. v1 uses device approval or the recovery code.
 - **Side-income tax set-asides:** not included at this time.
 
-## When CI exists
+## CI
 
-- Before you depend on native multi-arch runners, make sure that GitHub Actions minutes are free for public repositories.
-- Add the names of the CI jobs to the required checks of the branch ruleset.
+CI is in `.github/workflows`. The two items that waited for CI are done:
+- **Runner minutes:** the release workflow builds each architecture on a native runner (`ubuntu-24.04` and `ubuntu-24.04-arm`). These are standard runners. GitHub does not charge for standard runners in public repositories (examined 2026-12-25).
+- **Required checks:** the branch ruleset requires the CI jobs `tests`, `e2e`, `lint`, `boot` and `secrets`. It does not require the jobs `docs` and `reproducible` at this time.
 
 ## Not planned; revisit only if needed
 
