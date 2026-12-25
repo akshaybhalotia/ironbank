@@ -26,7 +26,7 @@ A release is a signed tag `vX.Y.Z` on a commit of `main`. When you push the tag,
   device compares a waiting update with this list
   ([README, "Checking the app's updates"](./README.md#checking-the-apps-updates)).
 
-The tag is the only version number. The code has no version field that you must change.
+The tag is the only version number. The code has no version field. Thus, you do not change a version number in the code.
 
 All the items that a release publishes are public. After persons pull an image or a list entry, you cannot fully
 remove it.
