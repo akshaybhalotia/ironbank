@@ -1,0 +1,68 @@
+name: Pages
+
+# Build the site of GitHub Pages: the user guide (user-docs/), with a folder for each release tag and "next" for main,
+# which is not released, and the list of releases from the gh-pages branch (README, "Checking the app's updates").
+# A push to main publishes the site. After each release, the release workflow adds the release to the list. Then this
+# workflow publishes the site again, with the new list and the guide of the new tag. A pull request only builds it.
+on:
+  push:
+    branches: [main]
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  pull_request:
+    paths:
+      - user-docs/**
+      - docs-site/**
+      - Dockerfile
+      - .github/workflows/pages.yml
+      - .github/scripts/build_pages.py
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: pages-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0  # all the tags
+      - uses: docker/login-action@v4
+        with:
+          registry: dhi.io
+          username: ${{ secrets.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+      # A tag does not change. Thus the cache keeps the built tags, and only "next" builds each time.
+      - uses: actions/cache@v6
+        with:
+          path: .pages-cache
+          key: pages-${{ github.sha }}
+          restore-keys: pages-
+      - run: python3 .github/scripts/build_pages.py --repo "$GITHUB_REPOSITORY" --out site --cache .pages-cache
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+
+  deploy:
+    # A fork publishes nothing.
+    if: github.event_name != 'pull_request' && !github.event.repository.fork
+    needs: build
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+    concurrency:
+      group: pages-deploy
+      cancel-in-progress: false
+    steps:
+      - id: deploy
+        uses: actions/deploy-pages@v5
