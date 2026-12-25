@@ -5,9 +5,9 @@ description: "Ask your own questions of a workspace in SQL, on a read-only copy 
 
 The SQL console lets you write your own queries in SQL. The query runs on your device, on a read-only copy of the data that you can see. The server does not see the query or the result.
 
-<Note>
+:::note
 The SQL console is available only if the person who runs your server turned it on. If the server does not have it, **Analytics** does not show **SQL console**.
-</Note>
+:::
 
 ## How it works
 
@@ -95,38 +95,69 @@ On a saved query, the button is **Save as new**: it saves a new view. On a saved
 
 ## Questions
 
-<AccordionGroup>
-  <Accordion title='The console says "This install of ironbank has no SQL console."'>
-    The person who runs your server did not turn on the console. Saved queries also show no data. Ask that person to turn it on.
-  </Accordion>
-  <Accordion title='It says "Your role does not include the SQL console."'>
-    Your role does not have the console. An earner can give you a role that has it.
-  </Accordion>
-  <Accordion title='It says "The console is on a laptop: a wider screen. Saved queries open here too."'>
-    The screen is narrower than 900 pixels. Open ironbank on a laptop, or make the window wider.
-  </Accordion>
-  <Accordion title='The query stops with "You can only read here. The console cannot change anything."'>
-    The query tries to change data, for example with `insert`, `update` or `delete`. The console can only read. Use the screens of the app to change data.
-  </Accordion>
-  <Accordion title='It says "One statement at a time: run each on its own."'>
-    The text has more than one statement. Highlight one statement and run it, or remove the others.
-  </Accordion>
-  <Accordion title='It says "Give a value for" a variable.'>
-    A variable has no value. Type a value in its box. Or, put the part of the query that uses it in `[[ ]]` to make it optional.
-  </Accordion>
-  <Accordion title='It says that a variable "needs a number" or "needs a date, as 2026-01-31".'>
-    The value in the box does not agree with the type of the variable. Type a number, or a date in the form `2026-01-31`.
-  </Accordion>
-  <Accordion title='It says "There is no snippet with the name" of a snippet.'>
-    No snippet has that name. Check the spelling in `{{snippet: name}}`, or make the snippet.
-  </Accordion>
-  <Accordion title='It says "Snippets inside snippets go five deep at most."'>
-    A snippet uses a snippet that uses a snippet, more than 5 levels. Put the parts together in fewer snippets.
-  </Accordion>
-  <Accordion title='It says "A snippet with that name exists."'>
-    Each snippet must have a different name. Type a different name.
-  </Accordion>
-  <Accordion title='It says "Up to 8,000 characters to save it."'>
-    The query is too long to save. You can still run it. To save it, make it shorter, or move parts into snippets.
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"The console says \"This install of ironbank has no SQL console.\""}</summary>
+
+  The person who runs your server did not turn on the console. Saved queries also show no data. Ask that person to turn it on.
+
+</details>
+<details>
+<summary>{"It says \"Your role does not include the SQL console.\""}</summary>
+
+  Your role does not have the console. An earner can give you a role that has it.
+
+</details>
+<details>
+<summary>{"It says \"The console is on a laptop: a wider screen. Saved queries open here too.\""}</summary>
+
+  The screen is narrower than 900 pixels. Open ironbank on a laptop, or make the window wider.
+
+</details>
+<details>
+<summary>{"The query stops with \"You can only read here. The console cannot change anything.\""}</summary>
+
+  The query tries to change data, for example with `insert`, `update` or `delete`. The console can only read. Use the screens of the app to change data.
+
+</details>
+<details>
+<summary>{"It says \"One statement at a time: run each on its own.\""}</summary>
+
+  The text has more than one statement. Highlight one statement and run it, or remove the others.
+
+</details>
+<details>
+<summary>{"It says \"Give a value for\" a variable."}</summary>
+
+  A variable has no value. Type a value in its box. Or, put the part of the query that uses it in `[[ ]]` to make it optional.
+
+</details>
+<details>
+<summary>{"It says that a variable \"needs a number\" or \"needs a date, as 2026-01-31\"."}</summary>
+
+  The value in the box does not agree with the type of the variable. Type a number, or a date in the form `2026-01-31`.
+
+</details>
+<details>
+<summary>{"It says \"There is no snippet with the name\" of a snippet."}</summary>
+
+  No snippet has that name. Check the spelling in `{{snippet: name}}`, or make the snippet.
+
+</details>
+<details>
+<summary>{"It says \"Snippets inside snippets go five deep at most.\""}</summary>
+
+  A snippet uses a snippet that uses a snippet, more than 5 levels. Put the parts together in fewer snippets.
+
+</details>
+<details>
+<summary>{"It says \"A snippet with that name exists.\""}</summary>
+
+  Each snippet must have a different name. Type a different name.
+
+</details>
+<details>
+<summary>{"It says \"Up to 8,000 characters to save it.\""}</summary>
+
+  The query is too long to save. You can still run it. To save it, make it shorter, or move parts into snippets.
+
+</details>

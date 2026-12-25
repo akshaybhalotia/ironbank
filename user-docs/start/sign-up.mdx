@@ -3,6 +3,8 @@ title: "Sign up"
 description: "How to make an account in 3 steps: the username and password, the recovery code, and the check of the code."
 ---
 
+import { Steps } from '@astrojs/starlight/components';
+
 To use ironbank, you make an account on the server of your household. The sign-up has 3 steps. First, you select a username and a password. Then you save a recovery code. Last, you type a part of the code to show that you saved it.
 
 ## How it works
@@ -16,33 +18,37 @@ To use ironbank, you make an account on the server of your household. The sign-u
 ## Use it
 
 <Steps>
-  <Step title="Step 1: the username, the password and the name of the device">
-    1. On the landing page, tap **Create an account**. The screen "Create your account" shows the address of the server under the title.
-    2. In **Username**, type a username. ironbank changes capital letters to small letters.
-    3. In **Password**, type a password. Tap **Show** to see the password, and **Hide** to hide it again.
-    4. Read the strength line under the password. If it says "Too easy to guess. Add another word or two.", type a longer password.
-    5. In **Name for this phone** (or **Name for this laptop** or **Name for this tablet**), keep the name or type a different name.
-    6. Tap **Next**.
-  </Step>
-  <Step title="Step 2: your recovery code">
-    The screen "2 of 3" shows "Your recovery code" in 8 numbered groups.
 
-    1. Tap **Copy** to copy the code. The button then shows **Copied**.
-    2. Or, tap **Save as a file**. The browser saves the file `ironbank-recovery-code.txt`.
-    3. Keep the code in a safe place, for example in a password manager or on paper.
-    4. Tick "I saved it in a safe place, for example in a password manager or on paper".
-    5. Tap **Next**.
+1. **The username, the password and the name of the device**
 
-    To go back to step 1, tap **Back**.
-  </Step>
-  <Step title="Step 3: check your code">
-    The screen "3 of 3" asks for two groups of the code, for example **Group 2** and **Group 7**. ironbank picks the two groups at random.
+   1. On the landing page, tap **Create an account**. The screen "Create your account" shows the address of the server under the title.
+   2. In **Username**, type a username. ironbank changes capital letters to small letters.
+   3. In **Password**, type a password. Tap **Show** to see the password, and **Hide** to hide it again.
+   4. Read the strength line under the password. If it says "Too easy to guess. Add another word or two.", type a longer password.
+   5. In **Name for this phone** (or **Name for this laptop** or **Name for this tablet**), keep the name or type a different name.
+   6. Tap **Next**.
 
-    1. Type each group in its box.
-    2. Tap **Finish**. The button shows "Making your account…" while ironbank makes the account.
+2. **Your recovery code**
 
-    If you do not have the code, tap **Show the code again**. To go back to step 2, tap **Back**.
-  </Step>
+   The screen "2 of 3" shows "Your recovery code" in 8 numbered groups.
+
+   1. Tap **Copy** to copy the code. The button then shows **Copied**.
+   2. Or, tap **Save as a file**. The browser saves the file `ironbank-recovery-code.txt`.
+   3. Keep the code in a safe place, for example in a password manager or on paper.
+   4. Tick "I saved it in a safe place, for example in a password manager or on paper".
+   5. Tap **Next**.
+
+   To go back to step 1, tap **Back**.
+
+3. **Check your code**
+
+   The screen "3 of 3" asks for two groups of the code, for example **Group 2** and **Group 7**. ironbank picks the two groups at random.
+
+   1. Type each group in its box.
+   2. Tap **Finish**. The button shows "Making your account…" while ironbank makes the account.
+
+   If you do not have the code, tap **Show the code again**. To go back to step 2, tap **Back**.
+
 </Steps>
 
 After the sign-up, the app opens the Log. If an invite link or a link to approve a device brought you to the sign-up, the app opens that link. For the next steps, see [First steps](/start/first-steps).
@@ -83,37 +89,65 @@ An invite does not open sign-up. To join a household, you must have an account o
 
 ## Questions
 
-<AccordionGroup>
-  <Accordion title={`The app says "A username has 3 to 40 characters: letters, digits, '.', '_' or '-'. The first character is a letter or a digit."`}>
-    The username has a character that is not permitted, or it is too short or too long. Use only letters, digits, ".", "_" or "-". Start with a letter or a digit.
-  </Accordion>
-  <Accordion title='The app says "That password is too easy to guess. Add another word or two."'>
-    The password is not strong. Add one or two words that are not easy to guess, and look at the strength line again.
-  </Accordion>
-  <Accordion title='The app says "Give this phone a name, up to 60 characters."'>
-    The name of the device is empty or too long. On a laptop, the message says "laptop", and on a tablet it says "tablet". Type a name of 1 to 60 characters.
-  </Accordion>
-  <Accordion title='The app says "Save the code, then tick the box."'>
-    You tapped **Next** in step 2, but the box is not ticked. Save the code, tick the box, then tap **Next**.
-  </Accordion>
-  <Accordion title='The app says "Those groups do not match the code. Check them, or show the code again."'>
-    A group that you typed is not the same as the group in your code. Look at the group numbers again. Or, tap **Show the code again**.
-  </Accordion>
-  <Accordion title='The app says "A different user has that username."'>
-    A different account on this server has that username. Type a different username.
-  </Accordion>
-  <Accordion title='The app says "Sign-up is closed on this server. Tell the person who operates the server to open sign-up."'>
-    The person who runs the server closed sign-up while you did the steps. Ask them to open it.
-  </Accordion>
-  <Accordion title='The app says "You tried too many times. Try again after some minutes."'>
-    Too many sign-ups came from your network in a short time. Wait some minutes, then try again.
-  </Accordion>
-  <Accordion title='The app says "Offline."'>
-    The sign-up must have a connection to the server. Connect, then tap the button again.
-  </Accordion>
-  <Accordion title="Can I change my username later?">
-    No. The app cannot change the username. In each household, you can select the name that other members see. See [Members and roles](/people/members-and-roles#change-your-name).
-  </Accordion>
-</AccordionGroup>
+<details>
+<summary>{"The app says \"A username has 3 to 40 characters: letters, digits, '.', '_' or '-'. The first character is a letter or a digit.\""}</summary>
+
+  The username has a character that is not permitted, or it is too short or too long. Use only letters, digits, ".", "_" or "-". Start with a letter or a digit.
+
+</details>
+<details>
+<summary>{"The app says \"That password is too easy to guess. Add another word or two.\""}</summary>
+
+  The password is not strong. Add one or two words that are not easy to guess, and look at the strength line again.
+
+</details>
+<details>
+<summary>{"The app says \"Give this phone a name, up to 60 characters.\""}</summary>
+
+  The name of the device is empty or too long. On a laptop, the message says "laptop", and on a tablet it says "tablet". Type a name of 1 to 60 characters.
+
+</details>
+<details>
+<summary>{"The app says \"Save the code, then tick the box.\""}</summary>
+
+  You tapped **Next** in step 2, but the box is not ticked. Save the code, tick the box, then tap **Next**.
+
+</details>
+<details>
+<summary>{"The app says \"Those groups do not match the code. Check them, or show the code again.\""}</summary>
+
+  A group that you typed is not the same as the group in your code. Look at the group numbers again. Or, tap **Show the code again**.
+
+</details>
+<details>
+<summary>{"The app says \"A different user has that username.\""}</summary>
+
+  A different account on this server has that username. Type a different username.
+
+</details>
+<details>
+<summary>{"The app says \"Sign-up is closed on this server. Tell the person who operates the server to open sign-up.\""}</summary>
+
+  The person who runs the server closed sign-up while you did the steps. Ask them to open it.
+
+</details>
+<details>
+<summary>{"The app says \"You tried too many times. Try again after some minutes.\""}</summary>
+
+  Too many sign-ups came from your network in a short time. Wait some minutes, then try again.
+
+</details>
+<details>
+<summary>{"The app says \"Offline.\""}</summary>
+
+  The sign-up must have a connection to the server. Connect, then tap the button again.
+
+</details>
+<details>
+<summary>{"Can I change my username later?"}</summary>
+
+  No. The app cannot change the username. In each household, you can select the name that other members see. See [Members and roles](/people/members-and-roles#change-your-name).
+
+</details>
 
 For more messages, see [Sign-in and unlock](/stuck/sign-in-and-unlock).
