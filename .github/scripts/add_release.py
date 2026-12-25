@@ -27,11 +27,11 @@ def main(hashes_path: str, version: str, commit: str) -> None:
     """
     hashes = json.loads(Path(hashes_path).read_text())
     if not (hashes.get("client_sha256") and hashes.get("sw_sha256")):
-        raise SystemExit(f"no hashes in {hashes_path}")
+        raise SystemExit(f"{hashes_path} does not have the hashes")
     listing = Path("releases.json")
     releases = json.loads(listing.read_text())["releases"] if listing.exists() else []
     if any(r["version"] == version for r in releases):
-        raise SystemExit(f"{version} is already listed")
+        raise SystemExit(f"the list has {version}")
     entry = {
         "version": version,
         "commit": commit,
@@ -42,7 +42,7 @@ def main(hashes_path: str, version: str, commit: str) -> None:
     listing.write_text(json.dumps({"releases": [entry, *releases]}, indent=1) + "\n")
     Path("releases").mkdir(exist_ok=True)
     Path(f"releases/{version}.json").write_text(json.dumps(entry, indent=1) + "\n")
-    Path(".nojekyll").touch()  # GitHub Pages sends the files with no change
+    Path(".nojekyll").touch()  # GitHub Pages sends the files with no changes
     print(json.dumps(entry))
 
 

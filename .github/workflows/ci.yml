@@ -17,18 +17,18 @@ jobs:
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
-      # Docker's hardened images need a sign-in, even though they're free.
+      # The hardened images of Docker are free, but they also require a sign-in.
       - uses: docker/login-action@v4
         with:
           registry: dhi.io
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - run: bin/test
-      - name: The app's unit tests (wire and rule vectors, formats)
+      - name: Run the unit tests of the app (wire and rule vectors, formats)
         run: bin/npm ci --no-audit && bin/npm test
 
   e2e:
-    # The engine in Node against the real server (including one that lies), then the app in Chromium, Firefox and WebKit.
+    # Test the engine in Node on the real server (also on a server that lies). Then test the app in Chromium, Firefox and WebKit.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -38,7 +38,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - run: bin/npm ci --no-audit && bin/e2e
-      # A failed browser test's trace and page snapshot, to see where it stuck.
+      # Keep the trace and the page snapshot of a failed browser test, to show where it stopped.
       - uses: actions/upload-artifact@v7
         if: failure()
         with:
@@ -61,7 +61,7 @@ jobs:
       - run: bin/lint
 
   docs:
-    # Doc comments (STYLE.md, "The check: bin/docs"): a missing or incomplete doc comment stops the build.
+    # Check the doc comments (STYLE.md, "The check: bin/docs"). A doc comment that is missing or not complete stops the build.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -71,12 +71,12 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - run: bin/npm ci --no-audit && bin/docs --strict --list | tee docs.txt
-      - name: The totals, in the run's summary
+      - name: Show the totals in the summary of the run
         if: always()
         run: grep -E '^(Python|TypeScript):' docs.txt >> "$GITHUB_STEP_SUMMARY"
 
   boot:
-    # Build the real runtime image and start the whole stack, as a self-hoster would.
+    # Build the real runtime image and start all the containers, as a person who hosts ironbank does.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -91,30 +91,30 @@ jobs:
         run: |
           mkdir -p "$IRONBANK_BACKUP_DIR" && sudo chown 65532:65532 "$IRONBANK_BACKUP_DIR"
           docker compose up -d --build --wait --wait-timeout 180
-      - name: Check it answers
+      - name: Make sure that the app sends responses
         run: |
           curl -fsS http://127.0.0.1:3000/api/v1/health
           curl -fsS http://127.0.0.1:3000/api/v1/setup
-          # The web container can use Valkey (the hardened image refuses other containers in protected mode).
+          # Make sure that the web container can use Valkey (in protected mode, the hardened image refuses other containers).
           docker compose exec -T web python3 -c "import os, redis; assert redis.Redis.from_url(os.environ['REDIS_URL']).ping()"
           curl -fsS -D headers.txt http://127.0.0.1:3000/ | grep -q /assets/main.js
           grep -qi "content-security-policy:.*wasm-unsafe-eval" headers.txt
           curl -fsS http://127.0.0.1:3000/ | grep -q /assets/app.css
           font=$(curl -fsS http://127.0.0.1:3000/assets/app.css | grep -o 'MonaspaceRadon-Var-[A-Z0-9]*\.woff2' | head -1)
           curl -fsS -o /dev/null "http://127.0.0.1:3000/assets/$font"
-          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/gallery/)" = 404  # the gallery isn't shipped
-          docker compose logs web | grep -q '"replicating to"' || { echo "Litestream isn't replicating"; exit 1; }
-          # Docker's port publishing reaches the app from its gateway, which the default trusts to name the client
+          test "$(curl -s -o /dev/null -w '%{http_code}' http://127.0.0.1:3000/gallery/)" = 404  # the image does not contain the gallery
+          docker compose logs web | grep -q '"replicating to"' || { echo "Litestream does not copy the database to a replica"; exit 1; }
+          # The published port of Docker sends requests to the app from its gateway. By default, the app trusts the gateway to name the client.
           docker network inspect ironbank_default -f 'gateway: {{range .IPAM.Config}}{{.Gateway}}{{end}}'
           curl -fsS -H 'X-Forwarded-For: 203.0.113.9' http://127.0.0.1:3000/api/v1/health
-          docker compose logs web | grep -q '203.0.113.9' || { echo "the proxy's X-Forwarded-For isn't trusted"; exit 1; }
+          docker compose logs web | grep -q '203.0.113.9' || { echo "The app does not trust the X-Forwarded-For header of the proxy"; exit 1; }
       - if: failure()
         run: docker compose logs
       - if: always()
         run: docker compose down -v
 
   reproducible:
-    # The same commit builds the same image (README, "Checking a release's image"): twice, the second from nothing.
+    # Make sure that the same commit builds the same image (README, "Checking a release's image"). Build it two times, the second time with no cache.
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
@@ -124,7 +124,7 @@ jobs:
           username: ${{ secrets.DOCKERHUB_USERNAME }}
           password: ${{ secrets.DOCKERHUB_TOKEN }}
       - uses: docker/setup-buildx-action@v4
-      - name: Build twice and compare
+      - name: Build two times and compare
         run: |
           first=$(IRONBANK_REPRODUCE_DIR="$RUNNER_TEMP/first" bin/reproduce)
           again=$(IRONBANK_REPRODUCE_DIR="$RUNNER_TEMP/again" bin/reproduce --no-cache)

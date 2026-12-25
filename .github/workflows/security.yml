@@ -1,6 +1,6 @@
 name: Security
 
-# Weekly, so new advisories surface even when nothing in the code changes.
+# Run each week. Thus, the check finds new advisories when the code does not change.
 on:
   schedule:
     - cron: "17 5 * * 1"

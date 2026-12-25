@@ -1,6 +1,6 @@
-# Weekly, grouped update pull requests. Never merged automatically.
+# Make grouped pull requests for updates each week. A person merges them, not a tool.
 version: 2
-# Docker's hardened images (dhi.io) need a sign-in: the same Docker Hub token CI uses.
+# The hardened images of Docker (dhi.io) require a sign-in. Dependabot uses the same Docker Hub token as CI.
 registries:
   dhi:
     type: docker-registry
