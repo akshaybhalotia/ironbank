@@ -18,17 +18,17 @@
           <label><input type="radio" name="g-theme" value="dark"><span>Dark</span></label>
         </div>
       </fieldset>
-      <fieldset><legend id="g-accent-name">Colour: Marigold</legend><div class="swatches g-accents" role="radiogroup" aria-label="Accent colour"></div></fieldset>
-      <p>Every component the app is built from, in every state, with the HTML to make it. design.md says when to use each one. Names are roles; amounts are placeholders.</p>
+      <fieldset><legend id="g-accent-name">Color: Marigold</legend><div class="swatches g-accents" role="radiogroup" aria-label="Accent color"></div></fieldset>
+      <p>Every component the app is built from, in every state, with the HTML to make it. design.md says when to use each one. Names are roles, and amounts are placeholders.</p>
     </header>
 
     <main class="g-main">
 
-      <section id="colour"><h2>Colour</h2>
+      <section id="colour"><h2>Color</h2>
         <p>Values live in <code>client/src/ui/tokens.css</code>. Switch the theme and accent above to see them change.</p>
         <h3>Base</h3><div class="g-tokens" data-tokens="paper sheet soft ink ink-2 line rule margin good over coin"></div>
         <h3>Accents: buttons, links, the selected tab and highlights</h3><div class="g-accent-tiles"></div>
-        <h3>Group colours: strong shade on its tint</h3><div class="g-group-tiles"></div>
+        <h3>Group colors: the strong shade on its tint</h3><div class="g-group-tiles"></div>
       </section>
 
       <section id="type"><h2>Type</h2>
@@ -38,7 +38,7 @@
           <p class="lede">Mona Sans: the lede under a title.</p>
           <p class="day">Today, 7 Dec</p>
           <p>Body text in Mona Sans. Sentence case everywhere.</p>
-          <p class="help">Help under a field: what it's for, or what happens next.</p>
+          <p class="help">Help under a field: what it is for, or what occurs next.</p>
           <p class="note">A small note under a button.</p>
           <p><span class="amt">₹1,23,456.78</span> <span class="amt in">+₹500.00</span> <span class="amt over">−₹300.00</span></p>
           <p>Keys: <kbd>⌘K</kbd> <kbd>N</kbd> <kbd>Esc</kbd></p>
@@ -71,7 +71,7 @@
           </div>
           <p class="help">Help sits under the group, not inside it.</p>
         </div>
-        <h3>Picking a group or a budget head: a field that opens a list, rows to pick from, and a chip that opens more</h3>
+        <h3>A group or a budget head: a field that opens a list, rows to pick from, and a chip that opens more</h3>
         <div class="g-ex">
           <div class="group"><button type="button" class="field"><span>Group</span><span><i class="dot g-green"></i>Food</span></button></div>
           <div class="list"><button class="pick"><span><i class="dot g-green"></i>Food</span><ib-icon name="tick"></ib-icon></button><button class="pick"><span><i class="dot g-blue"></i>Home</span></button></div>
@@ -107,7 +107,7 @@
           </div>
         </div>
         <div class="g-ex">
-          <label class="check"><input type="checkbox" checked><i></i><span>I've saved it somewhere safe, like a password manager or on paper</span></label>
+          <label class="check"><input type="checkbox" checked><i></i><span>I saved it in a safe place, for example in a password manager or on paper</span></label>
           <label class="check"><input type="checkbox"><i></i><span>Not ticked yet</span></label>
           <div class="group">
             <label class="choice"><input type="radio" name="g-role" checked><i></i><b>Earner</b><small>Everything, including members and income</small></label>
@@ -117,8 +117,8 @@
           <p class="actions"><span class="seg"><label><input type="radio" name="g-seg" checked><span>System</span></label><label><input type="radio" name="g-seg"><span>Light</span></label><label><input type="radio" name="g-seg"><span>Dark</span></label></span></p>
         </div>
         <div class="g-ex">
-          <p class="help">Group colour picker: neutral first, then the 24.</p>
-          <div class="swatches groups g-group-picker" role="radiogroup" aria-label="Group colour"></div>
+          <p class="help">The picker for the group color: neutral first, then the 24.</p>
+          <div class="swatches groups g-group-picker" role="radiogroup" aria-label="Group color"></div>
         </div>
       </section>
 
@@ -143,7 +143,7 @@
       <section id="notices"><h2>Notices</h2>
         <div class="g-ex">
           <div class="notice info"><i></i><p>A new version of ironbank is ready.</p><button class="link">Reload</button></div>
-          <div class="notice"><i></i><p>One of your changes wasn't allowed any more.</p><button class="link">Review</button></div>
+          <div class="notice"><i></i><p>One of your changes was not allowed any more.</p><button class="link">Review</button></div>
           <div class="notice quiet"><i></i><p>2 accounts not reconciled yet.</p></div>
           <p class="wait"><i></i>Waiting for approval</p>
           <div class="panel"><p class="ok-line"><ib-icon name="tick"></ib-icon>Invite checked</p></div>
@@ -154,7 +154,7 @@
       <section id="stamps"><h2>Stamps and stickers</h2>
         <div class="g-ex">
           <div class="panel g-tall"><p>A check that passed.</p><span class="stamp corner">Balanced<small>7 Dec 2026</small></span></div>
-          <div class="panel g-tall"><p>A warning.</p><span class="stamp warn corner">Can't verify</span></div>
+          <div class="panel g-tall"><p>A warning.</p><span class="stamp warn corner">Cannot verify</span></div>
           <div class="panel g-tall"><p>Beside an overspent head.</p><span class="stamp over corner">Over</span></div>
         </div>
         <div class="g-ex g-stickers">
@@ -163,7 +163,7 @@
           <span class="sticker tint g-red">3 months under</span>
           <span class="sticker acc">Fresh page!</span>
         </div>
-        <h3>In the line, beside what earned it (step 3, part 8): never over text or a button; smaller on a narrow screen</h3>
+        <h3>In the line, beside what earned it (step 3, part 8). Never over text or a button, and smaller on a narrow screen</h3>
         <div class="g-ex">
           <h2 class="title small">Log<span class="sticker inline acc"><span class="vh">Sticker: </span>On track</span></h2>
           <div class="list">
@@ -178,7 +178,7 @@
           <div class="list">
             <div class="item"><span class="face me">Y</span><span><span class="what">You</span><span class="tag">You</span><span class="meta">Earner</span></span><button class="link">Change your name</button></div>
             <div class="item"><span class="face">P</span><span><span class="what">Partner</span><span class="meta">Earner</span></span><span></span></div>
-            <div class="item"><span class="face">H</span><span><span class="what">housemate_1</span><span class="tag">Username</span><span class="meta">Spender. Hasn't picked a name here yet</span></span><span></span></div>
+            <div class="item"><span class="face">H</span><span><span class="what">housemate_1</span><span class="tag">Username</span><span class="meta">Spender. Has no name in Home</span></span><span></span></div>
           </div>
         </div>
         <div class="g-ex">
@@ -189,10 +189,10 @@
         </div>
         <div class="g-ex">
           <div class="ws current"><span class="avatar">H</span><span><span class="what">Home</span><span class="meta">Household</span></span><ib-icon name="tick"></ib-icon></div>
-          <div class="ws"><span class="avatar">P</span><span><span class="what">Parents</span><span class="meta bad">Can't verify. Syncing stopped</span></span><span></span></div>
+          <div class="ws"><span class="avatar">P</span><span><span class="what">Parents</span><span class="meta bad">Cannot verify. Syncing stopped</span></span><span></span></div>
           <div class="ws"><span class="avatar">T</span><span><span class="what">Trip</span><span class="meta next">Needs a newer ironbank. Reload to update</span></span><span></span></div>
           <div class="ws gone"><span class="avatar">O</span><span><span class="what">Previous home</span><span class="meta">Not on the server any more. Your copy is kept</span></span><span></span></div>
-          <div class="ws asked"><span class="avatar">?</span><span><span class="what">A household</span><span class="meta">Asked to join. Waiting to be let in</span></span><span></span></div>
+          <div class="ws asked"><span class="avatar">?</span><span><span class="what">A household</span><span class="meta">Asked to join. Waiting for approval</span></span><span></span></div>
         </div>
         <div class="g-ex margin">
           <p class="day">Today, 7 Dec</p>
@@ -203,7 +203,7 @@
             <div class="entry muted"><span class="ico"><ib-icon name="swap"></ib-icon></span><span><span class="what">To Cash in hand</span><span class="meta">Transfer, not spend</span></span><span class="amt dim">₹1,500.00</span></div>
           </div>
         </div>
-        <h3>Accounts in Books: by currency, held and owed apart, with totals; closed ones faded</h3>
+        <h3>Accounts in Books: by currency, held and owed apart, with totals. Closed ones are faded</h3>
         <div class="g-ex margin">
           <h2 class="day">Indian rupees</h2>
           <h3 class="sub-h">Held</h3>
@@ -229,7 +229,7 @@
           <p class="big-amt">₹1,20,000.00</p>
           <p class="foot-links"><button class="link">Edit account</button><button class="link">Close account</button><button class="link danger">Delete account</button></p>
         </div>
-        <h3>Budget: the month in its title, with what's left of its monthly heads; a group in its colour, with Edit; what's left of a month, what a long-term head has saved, and one over, stamped on a laptop. A phone says "left" over "of ₹8,000.00"</h3>
+        <h3>Budget: the month in its title, with the remaining amount of its monthly heads. A group in its color, with Edit. The remaining amount of a month, what a long-term head saved, and one over, stamped on a laptop. A phone shows "left" over "of ₹8,000.00"</h3>
         <div class="g-ex margin">
           <h1 class="title">December<span class="lap"> budget</span></h1>
           <p class="sum-line"><span class="amt">₹3,700.00</span> <span class="dim">left of</span> <span class="amt">₹11,500.00</span><span class="dim"><span class="lap"> this month</span>. Day 16 of 31</span></p>
@@ -241,15 +241,15 @@
             <a class="bhead" href="#lists"><span class="what">Emergency fund</span><span class="amt">₹47,500.00<small>saved<span class="lap"> of ₹2,50,000.00</span></small></span><span class="kind"><span class="lap">Target by March 2029, ₹7,500.00 a month</span><span class="ph">of ₹2,50,000.00</span></span><span class="bar-m"><i data-w="19"></i></span></a>
           </section>
         </div>
-        <h3>Your Home head: in your own Budget's "Households" group, what's left to hand over, what you're ahead by in plain ink, or all handed over, with no bar</h3>
+        <h3>Your Home head, in the "Households" group of your own Budget: the amount left to give, the amount that you are ahead by in plain ink, or all given, with no bar</h3>
         <div class="g-ex margin">
           <section class="grp g-neutral"><h2>Households</h2>
-            <a class="bhead" href="#lists"><span class="what">Home</span><span class="amt">₹2,760.00<small> to hand over</small></span><span class="kind">Your 60%</span></a>
+            <a class="bhead" href="#lists"><span class="what">Home</span><span class="amt">₹2,760.00<small> to give</small></span><span class="kind">Your 60%</span></a>
             <a class="bhead" href="#lists"><span class="what">Flat share</span><span class="amt">₹500.00<small> more than your share</small></span><span class="kind">Your 50%</span></a>
-            <a class="bhead" href="#lists"><span class="what">Parents' home</span><span class="amt"><small>All handed over</small></span><span class="kind">Your 30%</span></a>
+            <a class="bhead" href="#lists"><span class="what">Parents' home</span><span class="amt"><small>All given</small></span><span class="kind">Your 30%</span></a>
           </section>
         </div>
-        <h3>Members' lines: Home's check, each member's share this month and what's carried, what they've handed over, and who has what to go</h3>
+        <h3>Members' lines: Home's check, the share of each member this month and the carried amount, what they handed to Home, and who has an amount to go</h3>
         <div class="g-ex">
           <p class="sub-h">Handed to Home this month</p>
           <div class="group">
@@ -266,7 +266,7 @@
               <label class="field"><span>Partner</span><span class="line"><input inputmode="decimal" value="30"><span class="dim">%</span></span></label>
               <label class="field"><span>Housemate</span><span class="line"><input inputmode="decimal" value="20"><span class="dim">%</span></span></label>
             </div>
-            <p class="help">Adds up to 100%. Until then, You 60% and Partner 40%.</p>
+            <p class="help">The total must be 100%. Until then, You 60% and Partner 40%.</p>
             <div class="actions"><button class="pill">Save from January</button></div>
             <p class="foot-links"><span class="dim">Signed in as partner_1. <button class="link">Sign out</button></span></p></div>
         </div>
@@ -279,7 +279,7 @@
           </div>
           <p class="help"><button class="link">Not now</button></p>
         </div>
-        <h3>Held in: each account and what it holds for a long-term head, the total, then not moved yet, more than it's saved in red, or what the head owes an account</h3>
+        <h3>Held in: each account and what it holds for a long-term head, and the total. Then the amount not moved, more than it saved in red, or what the head owes an account</h3>
         <div class="g-ex">
           <p class="sub-h">Held in</p>
           <div class="group">
@@ -287,19 +287,19 @@
             <div class="kv"><span class="total">Held</span><span class="amt total">₹40,000.00</span></div>
           </div>
           <p class="help">₹7,500.00 not moved yet.</p>
-          <p class="help over">Laptop deposit holds ₹70,000.00 more than it's saved.</p>
-          <p class="help">Laptop owes Laptop deposit ₹6,000.00. Each month's money for Laptop goes back into it until it's repaid.</p>
+          <p class="help over">Laptop deposit holds ₹70,000.00 more than it has saved.</p>
+          <p class="help">Laptop owes Laptop deposit ₹6,000.00. Each month's money for Laptop goes into it until Laptop owes nothing.</p>
           <p class="small-note">Liquid fund had ₹40,000.00 for it before ironbank. <button class="link">Delete</button></p>
           <p class="foot-links"><button class="link">Record transfer</button> <button class="link">Add an account</button></p>
         </div>
-        <h3>An EMI not recorded: from the day after it's due, one notice each, oldest first; then EMIs paid, against the plan</h3>
+        <h3>An EMI that nobody recorded: from the day after it is due, one notice for each, oldest first. Then the EMIs paid, against the plan</h3>
         <div class="g-ex">
           <p class="row-l wrap"><button class="pill">Record an EMI</button> <button class="link">Record a part-payment</button> <a class="link" href="#">Reconcile</a></p>
-          <div class="notice info"><i></i><p>The EMI due 5 Nov isn't recorded yet.</p><button class="link">Record it</button></div>
-          <div class="notice info"><i></i><p>The EMI due 5 Dec isn't recorded yet.</p><button class="link">Record it</button></div>
+          <div class="notice info"><i></i><p>Nobody recorded the EMI due 5 Nov.</p><button class="link">Record it</button></div>
+          <div class="notice info"><i></i><p>Nobody recorded the EMI due 5 Dec.</p><button class="link">Record it</button></div>
           <p class="body-t">10 of 60 EMIs paid. A ₹50,000.00 part-payment in June puts you ₹26,592.00 ahead of plan.</p>
         </div>
-        <h3>Recording an EMI: one amount on one budget head, which EMI it pays, and its split worked out from what's left, shown small, with Change split</h3>
+        <h3>An EMI: one amount on one budget head, the EMI that it pays, and its split, calculated from the remaining amount. The split shows small, with Change split</h3>
         <div class="g-ex">
           <h2 class="title small">EMI for Car loan</h2>
           <label class="amount-field"><span class="cur">₹</span><input class="amt-big" inputmode="decimal" aria-label="Amount" value="12,455.01"></label>
@@ -309,12 +309,12 @@
             <label class="field"><span>Which EMI</span><select><option>Due 5 Dec</option></select></label>
             <label class="field"><span>Budget head</span><select><option>Car loan</option></select></label>
           </div>
-          <p class="small-note">₹9,026.11 lowers what you owe; ₹3,428.90 is interest. Worked out from what's left. <button class="link">Change split</button></p>
+          <p class="small-note">₹9,026.11 lowers what you owe. ₹3,428.90 is interest. Calculated from the remaining amount. <button class="link">Change split</button></p>
           <div class="actions"><button class="pill quiet">Cancel</button><button class="pill">Save EMI</button></div>
         </div>
-        <h3>A target's question: an earner answers it before anything else in the workspace; the switcher, Lock and Sign out stay</h3>
+        <h3>A target's question: an earner answers it before anything else in the workspace. The switcher, Lock and Sign out stay</h3>
         <div class="g-ex">
-          <div class="panel asking"><h2 class="title small">Holiday didn't reach ₹1,20,000.00 by November 2027</h2><p>It has ₹1,08,000.00. What should it do now?</p>
+          <div class="panel asking"><h2 class="title small">Holiday did not get to ₹1,20,000.00 by November 2027</h2><p>It has ₹1,08,000.00. What should it do now?</p>
             <div class="list kinds">
               <button class="item"><span class="ico neutral"><ib-icon name="in"></ib-icon></span><span><span class="what">Give it the rest now</span><span class="meta">₹12,000.00 in December</span></span><span></span></button>
               <button class="item"><span class="ico neutral"><ib-icon name="plus"></ib-icon></span><span><span class="what">Give it more time</span><span class="meta">Pick a new month to reach it by</span></span><span></span></button>
@@ -322,7 +322,7 @@
             </div>
             <p class="foot-links"><span class="dim">Signed in as housemate_1. <button class="link">Sign out</button></span></p></div>
         </div>
-        <h3>Books' sum: the reconcile line above it, or the green line with the stamp; red when budget heads have more than the accounts</h3>
+        <h3>Books' sum: the reconcile line above it, or the green line with the stamp. Red when budget heads have more than the accounts</h3>
         <div class="g-ex">
           <div class="panel sum"><p class="ok-line">Every account matches its statement</p><span class="stamp">Balanced<small>14 Dec 2026</small></span></div>
           <div class="panel sum"><div class="eq"><span>Budget heads</span><span class="amt">₹67,700.00</span><span>Not yet given to a budget head</span><span class="amt">₹3,21,212.00</span><span class="total">In your accounts</span><span class="amt total">₹3,88,912.00</span></div>
@@ -330,18 +330,18 @@
           <div class="panel sum"><p class="ok-line over">Budget heads have more than your accounts</p>
             <div class="eq"><span>Budget heads</span><span class="amt">₹45,000.00</span><span>Not yet given to a budget head</span><span class="amt over">−₹5,000.00</span><span class="total">In your accounts</span><span class="amt total">₹40,000.00</span></div></div>
         </div>
-        <h3>The income check, under the Budget's month line: adding up, red when budget heads get more than expected, and before it's set</h3>
+        <h3>The income check, under the Budget's month line: sufficient, red when budget heads get more than expected, and before an earner sets it</h3>
         <div class="g-ex">
-          <div class="panel sum"><p class="ok-line">Your income adds up</p>
+          <div class="panel sum"><p class="ok-line">Your income is sufficient</p>
             <div class="eq"><span>Expected income</span><span class="amt">₹1,20,000.00</span><span>Given to budget heads</span><span class="amt">₹52,000.00</span><span class="total">Leftover</span><span class="amt total">₹68,000.00</span></div>
-            <p class="help">Came in so far: ₹1,20,500.00, on 1 and 15 Dec.</p></div>
+            <p class="help">Income until now: ₹1,20,500.00, on 1 and 15 Dec.</p></div>
           <div class="panel sum"><p class="ok-line over">Budget heads get ₹10,000.00 more than you expect</p>
             <div class="eq"><span>Expected income</span><span class="amt">₹1,20,000.00</span><span>Given to budget heads</span><span class="amt">₹1,30,000.00</span><span class="total">Leftover</span><span class="amt total over">−₹10,000.00</span></div>
-            <p class="help">Nothing has come in yet this month.</p></div>
+            <p class="help">No income this month until now.</p></div>
           <div class="panel sum"><p>Set your expected income to check your budget heads against it.</p>
             <p class="row-l"><button class="pill">Set expected income</button></p></div>
         </div>
-        <h3>Leftovers: one account for each month waiting, oldest first; Save waits for every month</h3>
+        <h3>Leftovers: one account for each month that waits, oldest first. Save waits for every month</h3>
         <div class="g-ex">
           <div class="panel"><h2 class="title small">Your leftovers</h2><p>Which account holds each one?</p>
             <h3 class="sub-h">November, ₹48,000.00</h3>
@@ -354,7 +354,7 @@
         <div class="g-ex">
           <div class="list kinds">
             <button class="item"><span class="ico neutral"><ib-icon name="swap"></ib-icon></span><span><span class="what">Transfer</span><span class="meta">Between two of Home's accounts: paying the card, cash from an ATM</span></span><span></span></button>
-            <button class="item"><span class="ico neutral"><ib-icon name="in"></ib-icon></span><span><span class="what">Income</span><span class="meta">Salary, interest the bank credited, or a gain when an investment pays out</span></span><span></span></button>
+            <button class="item"><span class="ico neutral"><ib-icon name="in"></ib-icon></span><span><span class="what">Income</span><span class="meta">Salary, interest from the bank, or a gain from an investment</span></span><span></span></button>
             <button class="item"><span class="ico neutral"><ib-icon name="bank"></ib-icon></span><span><span class="what">Account</span><span class="meta">A new place money sits, or a loan</span></span><span></span></button>
           </div>
         </div>
@@ -362,7 +362,7 @@
         <div class="g-ex">
           <label class="amount-field"><span class="cur">₹</span><input class="amt-big" inputmode="decimal" aria-label="Amount" value="1,500.00"></label>
         </div>
-        <h3>The Log: search and three filters, a dot for what's new, a username tagged, a deleted entry's amount struck through</h3>
+        <h3>The Log: search and three filters, a dot for new items, a username with a tag, and a line through the amount of a deleted entry</h3>
         <div class="g-ex margin">
           <div class="findbar">
             <label class="search"><ib-icon name="search"></ib-icon><input type="search" aria-label="Search the Log" placeholder="Search the Log"><kbd>/</kbd></label>
@@ -378,14 +378,14 @@
           <div class="item log-row"><span class="face me">Y</span><span><span class="what">Interest</span><span class="meta">Income, added by you</span></span><span class="amt in">+₹312.00</span></div>
           <p><button class="pill quiet wide">Show older</button></p>
         </div>
-        <h3>Reconciling: what the bank says, the base plus what's ticked, how far apart; the likely cause; entries to tick</h3>
+        <h3>Reconcile: what the bank says, the base plus the ticked entries, and the difference. Then the likely cause and the entries to tick</h3>
         <div class="g-ex">
           <div class="rec-sum">
             <label>The bank says, on <input type="date" value="2026-12-12"></label><input class="amt amt-in" aria-label="What the bank says" value="1,97,112.00">
             <span>Balanced 7 Dec, plus ticked</span><span class="amt">₹1,98,612.00</span>
             <b>Apart</b><b class="amt over">₹1,500.00</b>
           </div>
-          <div class="cause"><b>Likely cause</b><p>To Cash in hand, ₹1,500.00, is dated 13 Dec, after the statement. It's exactly the difference: if the bank already shows it, change its date.</p><button class="link">Change its date</button></div>
+          <div class="cause"><b>Likely cause</b><p>To Cash in hand, ₹1,500.00, is dated 13 Dec, after the statement. It is exactly the difference. If the bank shows it, change its date.</p><button class="link">Change its date</button></div>
           <p class="sub-h">Since it balanced on 7 Dec</p>
           <div class="list">
             <label class="check tickrow"><input type="checkbox" checked><i></i><span>Salary <span class="dim">9 Dec</span></span><span class="amt in">+₹85,000.00</span></label>
@@ -403,14 +403,14 @@
         <h3>A loan's terms: a switch, and a unit picked beside each number</h3>
         <div class="g-ex">
           <div class="group">
-            <label class="field switch"><span>Paid back in EMIs</span><input type="checkbox" role="switch" checked><i></i></label>
+            <label class="field switch"><span>Paid in EMIs</span><input type="checkbox" role="switch" checked><i></i></label>
             <div class="field"><span>Rate</span><span class="line"><input inputmode="decimal" aria-label="Rate, in percent" value="9.00">
               <select class="unit" aria-label="The rate's period"><option>a month</option><option selected>a year</option></select></span></div>
             <div class="field"><span>Tenure</span><span class="line"><input inputmode="numeric" aria-label="Tenure" value="5">
               <select class="unit" aria-label="The tenure's unit"><option>months</option><option selected>years</option></select></span></div>
           </div>
         </div>
-        <h3>A loan's page: what's left, and the burndown, the plan dashed and what's left solid, with its numbers as a table</h3>
+        <h3>A loan's page: the remaining amount, and the burndown. The plan is dashed and the remaining amount is solid, with its numbers as a table</h3>
         <div class="g-ex margin">
           <p class="lede">Loan taken. 9.00% a year, 60 EMIs of ₹12,455.01 from Jan 2026</p>
           <p class="big-amt">₹5,50,000.00 <span class="big-sub">left</span></p>
@@ -427,13 +427,13 @@
                 <text x="10" y="35">Left</text><text x="162" y="35" text-anchor="end" class="tip-n">₹5,50,000</text>
                 <text x="10" y="51">Planned</text><text x="162" y="51" text-anchor="end" class="tip-n">₹5,00,502.04</text></g>
             </svg>
-            <div class="swatches" role="radiogroup" aria-label="The chart's colour"><label class="sw" data-accent="chilli" title="Chilli"><input type="radio" name="g-chart-colour" aria-label="Chilli"><i></i></label><label class="sw" data-accent="saffron" title="Saffron"><input type="radio" name="g-chart-colour" aria-label="Saffron"><i></i></label><label class="sw" data-accent="marigold" title="Marigold"><input type="radio" name="g-chart-colour" aria-label="Marigold"><i></i></label><label class="sw" data-accent="turmeric" title="Turmeric"><input type="radio" name="g-chart-colour" aria-label="Turmeric"><i></i></label><label class="sw" data-accent="lime" title="Lime"><input type="radio" name="g-chart-colour" aria-label="Lime"><i></i></label><label class="sw" data-accent="parrot" title="Parrot"><input type="radio" name="g-chart-colour" aria-label="Parrot"><i></i></label><label class="sw" data-accent="mint" title="Mint"><input type="radio" name="g-chart-colour" aria-label="Mint"><i></i></label><label class="sw" data-accent="peacock" title="Peacock"><input type="radio" name="g-chart-colour" aria-label="Peacock"><i></i></label><label class="sw" data-accent="indigo" title="Indigo"><input type="radio" name="g-chart-colour" aria-label="Indigo" checked><i></i></label><label class="sw" data-accent="jamun" title="Jamun"><input type="radio" name="g-chart-colour" aria-label="Jamun"><i></i></label><label class="sw" data-accent="bougainvillea" title="Bougainvillea"><input type="radio" name="g-chart-colour" aria-label="Bougainvillea"><i></i></label><label class="sw" data-accent="rani" title="Rani pink"><input type="radio" name="g-chart-colour" aria-label="Rani pink"><i></i></label></div>
+            <div class="swatches" role="radiogroup" aria-label="The chart's color"><label class="sw" data-accent="chilli" title="Chilli"><input type="radio" name="g-chart-colour" aria-label="Chilli"><i></i></label><label class="sw" data-accent="saffron" title="Saffron"><input type="radio" name="g-chart-colour" aria-label="Saffron"><i></i></label><label class="sw" data-accent="marigold" title="Marigold"><input type="radio" name="g-chart-colour" aria-label="Marigold"><i></i></label><label class="sw" data-accent="turmeric" title="Turmeric"><input type="radio" name="g-chart-colour" aria-label="Turmeric"><i></i></label><label class="sw" data-accent="lime" title="Lime"><input type="radio" name="g-chart-colour" aria-label="Lime"><i></i></label><label class="sw" data-accent="parrot" title="Parrot"><input type="radio" name="g-chart-colour" aria-label="Parrot"><i></i></label><label class="sw" data-accent="mint" title="Mint"><input type="radio" name="g-chart-colour" aria-label="Mint"><i></i></label><label class="sw" data-accent="peacock" title="Peacock"><input type="radio" name="g-chart-colour" aria-label="Peacock"><i></i></label><label class="sw" data-accent="indigo" title="Indigo"><input type="radio" name="g-chart-colour" aria-label="Indigo" checked><i></i></label><label class="sw" data-accent="jamun" title="Jamun"><input type="radio" name="g-chart-colour" aria-label="Jamun"><i></i></label><label class="sw" data-accent="bougainvillea" title="Bougainvillea"><input type="radio" name="g-chart-colour" aria-label="Bougainvillea"><i></i></label><label class="sw" data-accent="rani" title="Rani pink"><input type="radio" name="g-chart-colour" aria-label="Rani pink"><i></i></label></div>
             <div class="numbers"><table><thead><tr><th>EMI</th><th>Due</th><th>Amount</th><th>Principal</th><th>Interest</th><th>Planned left</th><th>Left</th></tr></thead>
               <tbody><tr class="now-r"><td>12</td><td>5 Dec 2026</td><td>₹12,455.01</td><td>₹8,636.47</td><td>₹3,818.54</td><td>₹5,00,502.04</td><td>₹5,50,000.00</td></tr>
                 <tr><td>13</td><td>5 Jan 2027</td><td>₹12,455.01</td><td>₹8,701.24</td><td>₹3,753.77</td><td>₹4,91,800.80</td><td><span class="dim">–</span></td></tr></tbody></table></div>
           </div>
         </div>
-        <h3>A member's account Home can use: whose, with no balance; a stopped one under Closed</h3>
+        <h3>A member's account that Home can use: whose it is, with no balance. A stopped one is under Closed</h3>
         <div class="g-ex">
           <h3 class="sub-h">Members' accounts Home can use</h3>
           <div class="list">
@@ -443,7 +443,7 @@
           <h2 class="day">Closed</h2>
           <div class="list faded"><a class="entry" href="#lists"><span class="face">P</span><span><span class="what">Partner's Card</span><span class="meta">Partner stopped letting Home use it</span></span><span class="amt dim">–</span></a></div>
         </div>
-        <h3>Your copy of what Home moved: worked out from Home's entry, opened to say where it changes</h3>
+        <h3>Your copy of what Home moved: calculated from Home's entry, and open to show where it changes</h3>
         <div class="g-ex">
           <div class="list">
             <button class="entry"><span class="ico neutral"><ib-icon name="swap"></ib-icon></span><span><span class="what">Moved to Home</span><span class="meta">Into Joint savings. Recorded in Home by Partner</span></span><span class="amt">₹25,000.00</span></button>
@@ -454,13 +454,13 @@
             <div class="kvb"><b>When</b><span>14 Dec</span></div>
             <div class="kvb"><b>Recorded</b><span>In Home by Partner</span></div>
           </div>
-          <p class="help">It's copied from Home, so it changes only there.</p>
+          <p class="help">It is a copy from Home, so it changes only there.</p>
         </div>
       </section>
 
       <section id="import"><h2>Import</h2>
         <p>A bank's file or ironbank's template, read on the device. Files: <code>client/src/ui/screens/imports.ts</code>, <code>client/src/statement.ts</code>.</p>
-        <h3>Matching a bank's columns: how amounts are written, each column, and how dates are written, the likeliest picked</h3>
+        <h3>The columns of a bank's file: the format of the amounts, each column, and the format of the dates, with the likeliest one picked</h3>
         <div class="g-ex">
           <h2 class="title small">Joint savings: which column is which?</h2>
           <p class="sub-h">Amounts are in</p>
@@ -475,10 +475,10 @@
           <div class="seg" role="radiogroup" aria-label="Dates are written as"><label><input type="radio" name="g-dates" checked><span>03/12/2026 is 3 Dec</span></label><label><input type="radio" name="g-dates"><span>03/12/2026 is 12 Mar</span></label></div>
           <p class="help">3 Dec, Monthly stock-up, ₹3,250.00 out. Does that look right?</p>
         </div>
-        <h3>The check: a row opens to change its kind, budget head, or whether it's kept; likely duplicates start skipped</h3>
+        <h3>The check: a row opens to change its kind, its budget head, or if ironbank keeps it. Likely duplicates start as skipped</h3>
         <div class="g-ex">
           <h2 class="title small">42 rows from Joint savings</h2>
-          <div class="notice info"><i></i><p>3 rows of money in are left out: your role can't record income.</p></div>
+          <div class="notice info"><i></i><p>3 rows of money in are not in the import: your role cannot record income.</p></div>
           <div class="list">
             <button type="button" class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">Online order</span><br><span class="meta">9 Dec. Spend, no budget head yet</span></span><span class="amt">₹1,299.00</span></button>
             <div class="row-edit">
@@ -486,24 +486,24 @@
               <label class="field switch"><span>Keep this row</span><input type="checkbox" role="switch" checked><i></i></label>
             </div>
             <button type="button" class="item"><span class="ico neutral"><ib-icon name="swap"></ib-icon></span><span><span class="what">Card payment</span><br><span class="meta">8 Dec. Also on Home card: joined as one transfer.</span></span><span class="amt">₹12,400.00</span></button>
-            <button type="button" class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">Electricity</span><br><span class="meta">5 Dec. Maybe already in: ₹1,250.00 on 5 Dec. Skipped.</span></span><span class="amt">₹1,250.00</span></button>
+            <button type="button" class="item"><span class="ico neutral"><ib-icon name="cart"></ib-icon></span><span><span class="what">Electricity</span><br><span class="meta">5 Dec. Possibly in the Log: ₹1,250.00 on 5 Dec. Skipped.</span></span><span class="amt">₹1,250.00</span></button>
           </div>
           <div class="actions"><button class="pill quiet">Cancel</button><button class="pill">Save 39 entries</button></div>
         </div>
-        <h3>Budget, while imported spends wait for a budget head; the Log, while an import is stopped</h3>
+        <h3>Budget, while imported spends wait for a budget head. The Log, while an import is stopped</h3>
         <div class="g-ex">
-          <div class="notice info"><i></i><p>12 imported spends need a budget head.</p><button class="link">Give them heads</button></div>
+          <div class="notice info"><i></i><p>12 imported spends must have a budget head.</p><button class="link">Give them heads</button></div>
           <div class="notice info"><i></i><p>Saved 1,200 of 4,000 rows.</p><button class="link">Resume</button></div>
         </div>
       </section>
 
       <section id="overlays"><h2>Sheets and dialogs</h2>
-        <p>One native <code>&lt;dialog&gt;</code>: a sheet from the bottom on a phone, a centred dialog on a laptop. <kbd>Esc</kbd> closes it.</p>
+        <p>One native <code>&lt;dialog&gt;</code>: a sheet from the bottom on a phone, a centered dialog on a laptop. <kbd>Esc</kbd> closes it.</p>
         <div class="g-ex">
           <button class="pill" data-open="g-dialog">Open the example</button>
           <dialog id="g-dialog">
-            <h2 class="title small">Confirm it's you</h2>
-            <p class="dim">Viewing your recovery code needs your password.</p>
+            <h2 class="title small">Confirm that it is you</h2>
+            <p class="dim">Type your password to see your recovery code.</p>
             <div class="group"><label class="field"><span>Password</span><input type="password" autocomplete="current-password"></label></div>
             <form method="dialog" class="actions"><button class="pill quiet">Cancel <kbd>Esc</kbd></button><button class="pill">Confirm <kbd>Enter</kbd></button></form>
           </dialog>
@@ -511,7 +511,7 @@
       </section>
 
       <section id="icons"><h2>Icons</h2>
-        <p>Line icons, 20 by 20, drawn in the text colour. Files: <code>client/assets/icons</code>.</p>
+        <p>Line icons, 20 by 20, drawn in the text color. Files: <code>client/assets/icons</code>.</p>
         <div class="g-icons"></div>
       </section>
 
