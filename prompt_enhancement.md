@@ -1,6 +1,6 @@
 # Prompt enhancement: planning notes
 
-This file is the decision record for ironbank. It changes `init_prompt.md` and `architecture.md` into a specification that we can build. These two files stay unchanged, as the start point. Nothing is built yet.
+This file is the decision record for ironbank. It changes `init_prompt.md` and `architecture.md` into a specification that we can build. These two files keep their first content, as the start point (`architecture.md` has a note about the changes). When we wrote this file, nothing was built. `build.md` records the build.
 
 The Decisions section at the end of this file is the primary record. The sections before it are the initial findings and questions, which we keep as history. If these sections say **open** or **proposed**, or if they do not agree with a decision, the Decisions section is correct. `todo.md` gives a list of all the items that we keep for a subsequent time.
 
@@ -14,13 +14,13 @@ The Decisions section at the end of this file is the primary record. The section
 - `~/.claude/learnings-for-personal-apps.md` (Meal Planner learnings)
 - Meal Planner `init_prompt.md` → Decisions, and its project memories (home-server deployment, a proposal before the build, push only on request)
 - `github.com/akshaybhalotia/readme-template` (README, CHANGELOG, CONTRIBUTING, CODE_OF_CONDUCT, LICENSE)
-- Repo settings: the repo is public on GitHub. The ruleset `main-protection` has these rules: a PR is necessary, rebase only, linear history, no force push and no bypass. There are 0 Actions workflows.
+- Repo settings: the repo is public on GitHub. The ruleset `main-protection` has these rules: a PR is necessary, rebase only, linear history, no force push and no bypass. There are 0 Actions workflows. (Changed later: CI and the release workflow are in `.github/workflows`.)
 
 ## Findings
 
 1. **`architecture.md` has the same topics as the architecture notes of Meal Planner**, and Meal Planner already made decisions about most of these topics (its Decisions 1 to 6). This is a hypothesis that we did not examine: the two files come from the same `architecture-notes` source. Some of those decisions do not agree with the notes as they are written here. Each decision must get a new examination for a finance app, because the risks are different (see A1 to A6).
 2. **The repo is on GitHub, but Meal Planner is on GitLab.** Thus "Platform's native open registry" means GHCR (`ghcr.io/akshaybhalotia/ironbank`), and the runners are GitHub Actions. Before you use the statement that follows, make sure that it is correct. The statement: the Actions minutes for standard runners, and also for native arm64 runners, are free for public repos. If it is correct, the GitLab problem with minutes does not apply here.
-3. **The ruleset agrees with the Meal Planner workflow** (feature branch → PR → merge to `main`). `required_status_checks` has no checks in its list. When CI exists, add the names of its jobs to that list.
+3. **The ruleset agrees with the Meal Planner workflow** (feature branch → PR → merge to `main`). `required_status_checks` has no checks in its list. When CI exists, add the names of its jobs to that list. (Done later: [todo.md](./todo.md) gives the jobs that the ruleset requires.)
 4. **Two user stories have the number 8.** Give them new numbers when you write the prompt again.
 5. **The prompt does not agree with itself:** story 14 asks for three fixed roles (viewer, spender, earner), but `architecture.md` asks for detailed entity × action scopes and OAuth.
 6. **Story 5 vs story 14:** story 5 says that all persons can enter spends and refunds, and then change their fields. Story 14 says that spenders can only add expense entries. It is not clear who can edit an entry, and it is not clear if refunds are expense entries.
@@ -252,7 +252,7 @@ These decisions are final, after nine rounds of questions.
   - No SSL variables: `IRONBANK_URL` decides. With `https://`, the app trusts the HTTPS header of the reverse proxy, marks cookies as secure, sends HSTS and redirects HTTP. With `http://localhost`, the app does none of these. With all other `http://` addresses, the app refuses to start, and it refers to the README.
   - By default, the port is published on `127.0.0.1`, so only a proxy on the same machine can get to it. The README tells how to change this for a proxy on a different machine.
   - Concurrency: `WEB_CONCURRENCY` and `CELERY_WORKER_CONCURRENCY` have a default of 2. There is no hard maximum. The README recommends web ≤ CPU cores and worker 1–2. If one of the two is more than the number of cores, the app logs a warning at boot.
-- Images: our image builds on the hardened Python image of Docker (CI logs in to pull it, and users pull our image from GHCR with no login). The queue uses the official `valkey` image.
+- Images: our image builds on the hardened Python image of Docker (CI logs in to pull it, and users pull our image from GHCR with no login). The queue uses the official `valkey` image. (Changed 2026-12-25: the queue uses `dhi.io/valkey:9`, the hardened Valkey image of Docker, in `compose.yaml`.)
 - Sign-in: a device stays signed in until it is signed out or revoked. When the device is used, the session renews quietly. The session expires after a long time without use (about 6 months). The data key stays on the device, under the lock of the device. With a "Signed-in devices" list, each device can revoke other devices. Optional app lock on open: a PIN or a passkey prompt.
 - HTTPS is necessary (`localhost` is an exception), because passkeys, the offline app, push and the saved copy on the device must have it. The README shows the easiest ways to get it (Caddy, Tailscale). There is no plain-HTTP mode.
 
@@ -260,8 +260,8 @@ These decisions are final, after nine rounds of questions.
 - GitHub Actions + GHCR, multi-arch images on native runners. First, make sure that the minutes for public repos are free.
 - CI jobs: tests, image build + boot check, secret detection, Ruff with its security (Bandit) rules, `manage.py check --deploy`, pip-audit, npm audit, a release on a `vX.Y.Z` tag, a scheduled security scan.
 - Dependabot: alerts, and also weekly grouped PRs for version updates, which are never merged automatically.
-- When CI exists, add the names of the CI jobs to the required checks of the ruleset.
-- Licenses: AGPL-3.0-or-later for code. CC BY-NC-SA 4.0 for all other items (docs, logo, design assets).
+- When CI exists, add the names of the CI jobs to the required checks of the ruleset. (Done later, see [todo.md](./todo.md).)
+- Licenses: AGPL-3.0-or-later for code. CC BY-NC-SA 4.0 for all other items (docs, logo, design assets). (Changed later: design assets are AGPL-3.0-or-later, with the code. See `build.md` and the License section of the README.)
 - Repo files: a `.gitignore` for Python and Node, a README from `readme-template` with badges, and CHANGELOG, CONTRIBUTING, CODE_OF_CONDUCT, SECURITY.
 - This file is the decision record. `init_prompt.md` and `architecture.md` stay unchanged, as a record of the start point.
 
@@ -286,7 +286,7 @@ These decisions are final, after nine rounds of questions.
   - The user enters the balance of the institution on a date. Then the app shows the difference and helps to find it.
   - Debts between members must have a net total of zero on the two sides.
   - The app also continuously makes sure that money in accounts = head balances + unallocated money.
-- Import: the app generates a CSV template for the accounts that the user selects (with an account column when the user selects more than one account). Unassigned rows go to an "uncategorised" list, and the app marks probable duplicates.
+- Import: the app generates a CSV template for the accounts that the user selects (with an account column when the user selects more than one account). Unassigned rows go to an "uncategorised" list (as built, these rows show "No budget head yet", `client/src/ui/screens/imports.ts:775`), and the app marks probable duplicates.
 - Double-entry in the background, and the interface does not show it. Each spend has an effect on an account and on a budget. Transfers, card payments, refunds, fees, interest and cashback do not count as spend.
 - Amounts are stored as integers in the minor unit of each currency.
 
