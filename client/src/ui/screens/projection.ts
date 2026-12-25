@@ -1,5 +1,9 @@
-// The projection and what-if (step 5, part 3): twelve months ahead, live beside a draft (14a; 1a–4a, PR 3), and scenarios:
-// an income and where it goes, up to three beside now (15a; 5a–8a, PR 3).
+// The screens for the projection and the what-if (step 5, part 3).
+// The projection shows the next 12 months. It shows the live budget next to a
+// draft (14a, and 1a–4a in PR 3).
+// The what-if shows scenarios. A scenario is an income and the places that it
+// goes to. The screen shows up to 3 scenarios next to the budget as it is
+// now (15a, and 5a–8a in PR 3).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -11,19 +15,25 @@ import {may} from './entries.ts';
 import {fromScenario} from './drafts.ts';
 import * as readers from '../../check.ts';
 
-/** The next twelve months, live and beside a draft. */
+/** The next 12 months, live and next to a draft. */
 type Projection = Result<'projection'>;
 /** A month of the projection. */
 type PMonth = Projection['months'][number];
-/** A head's money at each month's end. */
+/** The money of a budget head at the end of each month. */
 type PHead = Projection['heads'][number];
-/** What the budget gets and has left in a month. */
+/**
+ * The money that the budget gets in a month, and the money that it has left.
+ */
 type Sums = PMonth['live'];
-/** Every scenario, with the budget as it is now. */
+/** All the scenarios, with the budget as it is now. */
 type Scenarios = Result<'scenarios'>;
-/** A scenario: an income and where it goes. */
+/** A scenario: an income and the places that it goes to. */
 type Scenario = Scenarios['scenarios'][number];
-/** A place as a scenario saves it: an amount, a part of the income, or the rest. */
+/**
+ * A place, as a scenario keeps it.
+ *
+ * The place gets an amount, a part of the income, or "the rest".
+ */
 type SavedPlace = {
   kind: 'head' | 'group' | 'account';
   id: string;
@@ -31,10 +41,18 @@ type SavedPlace = {
   part?: number;
   rest?: boolean;
 };
-/** A row of a scenario's form: a place, how it's given, and what's typed. */
+/**
+ * A row of the form for a scenario.
+ *
+ * It holds a place, how the place gets its money, and the text that the user
+ * typed.
+ */
 type PlaceRow = {key: string; how: string; value: string};
 
-/** What the projection and what-if screens keep while their path is open. */
+/**
+ * The data that the projection screen and the what-if screen keep while their
+ * path is open.
+ */
 type State = {
   key?: string;
   projection?: Projection;
@@ -43,20 +61,43 @@ type State = {
 };
 const state = screenState<State>(() => ({}));
 
+/**
+ * Format an amount in a currency.
+ *
+ * @param units - The amount, in the minimum unit.
+ * @param c - The currency and its number of decimal places.
+ * @returns The amount, as text.
+ */
 const money = (units: number, c: {currency: string; minor: number}) =>
   formatAmount(units, c.currency, c.minor);
+/**
+ * Format a part of the income as a percentage.
+ *
+ * @param part - The part, in hundredths of a percent.
+ * @returns The percentage, as text, for example "12.5%".
+ */
 const pct = (part: number) =>
   `${(part / 100).toLocaleString('en-GB', {maximumFractionDigits: 2})}%`;
+/**
+ * Show the live value with a line through it, if it is different.
+ *
+ * @param live - The live value, or `null` if there is no live value.
+ * @param now - The value that the screen shows.
+ * @returns The live value with a line through it. The value is the Lit value
+ *   `nothing` if there is no live value, or if the two values are the same.
+ */
 const was = (live: string | null, now: string) =>
   live !== null && live !== now ? html`<s class="was">${live}</s> ` : nothing;
 
 /**
- * Ask the engine once per key and refresh, then redraw with the answer; a failure is the page's error.
+ * Ask the engine one time for each key and refresh, then show the answer.
+ *
+ * If the engine gives an error, the page shows it.
  *
  * @param app - The app.
- * @param key - What the answer depends on.
- * @param get - Asks the engine.
- * @param put - Keeps the answer.
+ * @param key - The data on which the answer depends.
+ * @param get - The function that asks the engine.
+ * @param put - The function that keeps the answer.
  */
 function load<T>(
   app: App,
@@ -81,10 +122,10 @@ function load<T>(
 }
 
 /**
- * Read the value of the input or select an event came from.
+ * Read the value of the input or the select element that sent an event.
  *
- * @param target - The event's target.
- * @returns Its value.
+ * @param target - The target of the event.
+ * @returns The value.
  */
 const fieldValue = (target: EventTarget | null): string =>
   target instanceof HTMLSelectElement
@@ -93,6 +134,12 @@ const fieldValue = (target: EventTarget | null): string =>
 
 // --- the projection ----------------------------------------------------------------------------------------------
 
+/**
+ * Tell in words when the budget gets to a target, or the cause if it does not.
+ *
+ * @param t - The result for the target, or `undefined`.
+ * @returns The words, or "" if there is no result.
+ */
 const targetWords = (
   t: Projection['targets'][number]['draft'] | undefined
 ): string =>
@@ -106,6 +153,12 @@ const targetWords = (
           ? `Stops from ${monthWord(t.stopped)}`
           : 'Not within ten years';
 
+/**
+ * Show the next 12 months, live or next to the draft in the path.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function projectionScreen(app: App): TemplateResult {
   const draft = app.path.startsWith('/budget/drafts/')
     ? app.path.split('/')[3]
@@ -129,11 +182,35 @@ export function projectionScreen(app: App): TemplateResult {
   const asDraft = p.draft;
   const two = !!asDraft;
   const heads = p.heads.filter(h => show.includes(h.id));
+  /**
+   * Format an amount, or give an empty text if there is no amount.
+   *
+   * @param n - The amount, or `null`.
+   * @param h - The currency. The default is the currency of the projection.
+   * @returns The amount as text, or "" if the amount is `null`.
+   */
   const m = (n: number | null, h: {currency: string; minor: number} = c) =>
     n === null ? '' : money(n, h);
-  // What's left (or, in a household, what heads get) for a month: the draft's, with live struck out where they differ.
+  /**
+   * Get the money for a month that the screen shows.
+   *
+   * This is the money that is left. In a household, it is the money that the
+   * heads get.
+   *
+   * @param x - The sums for the month, or `null`.
+   * @returns The money, or `null` if there are no sums.
+   */
   const key = (x: Sums | null) =>
     x === null ? null : p.household ? x.given : x.left;
+  /**
+   * Show the money for a month.
+   *
+   * With a draft, the cell shows the value of the draft. It also shows the live
+   * value with a line through it, if the two values are different.
+   *
+   * @param row - The month.
+   * @returns The cell.
+   */
   const cell = (row: PMonth) =>
     html`${two ? was(m(key(row.live)), m(key(row.draft))) : nothing}${m(key(two ? row.draft : row.live))}`;
   const table = html`<div class="numbers lap-b"><table><thead><tr><th>Month</th><th></th>${p.household ? nothing : html`<th>Expected</th>`}
@@ -192,23 +269,47 @@ export function projectionScreen(app: App): TemplateResult {
 }
 
 /**
- * A head's money at a month's end, or that it's stopped.
+ * Tell the money of a budget head at the end of a month, or that it stopped.
  *
- * @param n - The money, or null once it's stopped.
+ * @param n - The money, or `null` after the head stops.
  * @param h - The head.
- * @returns It, in words.
+ * @returns The money as text, or "Stopped".
  */
 const ends = (n: number | null, h: PHead) =>
   n === null ? 'Stopped' : money(n, h);
 
-// A month on a phone (4a, PR 3): each head's money at its end, live struck out beside the draft's.
+/**
+ * Open the sheet that shows one month on a phone (4a, PR 3).
+ *
+ * The sheet shows the money of each head at the end of the month. With a
+ * draft, it shows the live value with a line through it, next to the value of
+ * the draft.
+ *
+ * @param app - The app.
+ * @param p - The projection.
+ * @param i - The index of the month.
+ */
 function monthSheet(app: App, p: Projection, i: number): void {
   const x = p.months[i];
   const two = !!p.draft;
   const c = {currency: p.currency ?? '', minor: p.minor};
-  const d = x.draft ?? x.live; // the draft's, beside live
+  const d = x.draft ?? x.live; // the sums of the draft, next to live
   const shown = two ? d : x.live;
+  /**
+   * Get the live money of a head at the end of the month.
+   *
+   * @param h - The head.
+   * @returns The money, or `null` if there is no value.
+   */
   const live = (h: PHead) => h.live?.[i] ?? null;
+  /**
+   * Get the money of a head at the end of the month, as the sheet shows it.
+   *
+   * With a draft, this is the value of the draft. If not, it is the live value.
+   *
+   * @param h - The head.
+   * @returns The money, or `null` if there is no value.
+   */
   const at = (h: PHead) => (two ? h.draft?.[i] : h.live?.[i]) ?? null;
   app.openSheet(
     () => html`<h2 class="title small">${monthWord(x.name)}</h2>
@@ -227,19 +328,31 @@ function monthSheet(app: App, p: Projection, i: number): void {
 
 // --- what-if -----------------------------------------------------------------------------------------------------
 
+/**
+ * Make the key of a place.
+ *
+ * @param x - The place.
+ * @returns The key, "kind:id".
+ */
 const placeKey = (x: {kind: string; id: string}) => `${x.kind}:${x.id}`;
 
 /**
- * An option in a scenario's place picker.
+ * Show an option in the list of places for a scenario.
  *
  * @param key - The place, "kind:id".
- * @param name - Its name.
- * @param on - The place picked now.
+ * @param name - The name of the place.
+ * @param on - The place that the user selected.
  * @returns The option.
  */
 const option = (key: string, name: string, on: string) =>
   html`<option value=${key} ?selected=${key === on}>${name}</option>`;
 
+/**
+ * Show the what-if screen: the scenarios next to the budget as it is now.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function whatIfScreen(app: App): TemplateResult {
   const back = html`<a class="back" href="/budget/drafts"><ib-icon name="back"></ib-icon>Drafts</a><h1 class="title">What-if</h1>`;
   if (!may(app, 'scenario'))
@@ -257,17 +370,32 @@ export function whatIfScreen(app: App): TemplateResult {
   if (!w) return html`${back}${error(app.error)}`;
   const c = {currency: w.currency ?? '', minor: w.minor};
   const list = w.scenarios;
-  /** A place a scenario gives to. */
+  /** A place that a scenario gives money to. */
   type Place = Scenario['places'][number];
-  // Every place any scenario names, in the order they first appear.
+  // All the places that the scenarios name, in the sequence in which they first
+  // occur.
   const rows = new Map<string, Place>();
   for (const s of list)
     for (const x of s.places)
       if (!rows.has(placeKey(x))) rows.set(placeKey(x), x);
+  /**
+   * Format the money that a place gets now.
+   *
+   * @param x - The place.
+   * @returns The amount, or "" for an account.
+   */
   const now = (x: Place) =>
     x.kind === 'account'
       ? ''
       : money((x.kind === 'head' ? w.now.head : w.now.group)[x.id] ?? 0, c);
+  /**
+   * Tell the money that a scenario gives to a place.
+   *
+   * @param s - The scenario.
+   * @param x - The place.
+   * @returns The amount, after "The rest" or the percentage if applicable. The
+   *   value is "" if the scenario does not name the place.
+   */
   const at = (s: Scenario, x: Place) => {
     const y = s.places.find(z => placeKey(z) === placeKey(x));
     return !y
@@ -278,6 +406,12 @@ export function whatIfScreen(app: App): TemplateResult {
           ? `${pct(y.part)}: ${money(y.n, c)}`
           : money(y.n, c);
   };
+  /**
+   * Show the money that is left.
+   *
+   * @param n - The amount.
+   * @returns The amount, with the `over` style if it is less than 0.
+   */
   const left = (n: number) =>
     html`<span class="amt ${n < 0 ? 'over' : ''}">${money(n, c)}</span>`;
   const nowLeft =
@@ -290,6 +424,12 @@ export function whatIfScreen(app: App): TemplateResult {
           : ((x.kind === 'head' ? w.now.head : w.now.group)[x.id] ?? 0)),
       0
     );
+  /**
+   * Make a draft from a scenario, and open the draft.
+   *
+   * @param s - The scenario.
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const make = (s: Scenario) =>
     app.run(async () => {
       const r = await call('draftFromScenario', app.current, s.id, localDay());
@@ -319,7 +459,14 @@ export function whatIfScreen(app: App): TemplateResult {
     ${list.length >= 3 ? html`<p class="help">Three at most: delete one to add another.</p>` : nothing}${error(app.error)}`;
 }
 
-// After adding one: open it to edit, once the list has it.
+/**
+ * Get the list again, and open the new scenario if the list has it.
+ *
+ * The app does this after it adds a scenario. The user can then change it.
+ *
+ * @param app - The app.
+ * @param id - The identifier of the new scenario.
+ */
 function scenarioAfter(app: App, id: string): void {
   void call('scenarios', app.current, localDay()).then(w => {
     const v = state(app);
@@ -331,7 +478,17 @@ function scenarioAfter(app: App, id: string): void {
   });
 }
 
-// A scenario's name, income and places: each an amount, a % of the income, or the rest (6a); in the main currency (8a).
+/**
+ * Open the sheet that changes the name, the income and the places of a
+ * scenario.
+ *
+ * Each place gets an amount, a % of the income, or "the rest" (6a). All the
+ * amounts are in the main currency (8a).
+ *
+ * @param app - The app.
+ * @param w - All the scenarios, with the budget as it is now.
+ * @param s - The scenario.
+ */
 function scenarioSheet(app: App, w: Scenarios, s: Scenario): void {
   const c = {currency: w.currency ?? '', minor: w.minor};
   const v: {name: string; income: string; rows: PlaceRow[]} = {
@@ -347,6 +504,11 @@ function scenarioSheet(app: App, w: Scenarios, s: Scenario): void {
           : typedAmount(x.amount ?? 0, c),
     })),
   };
+  /**
+   * Check the form and keep the scenario.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const save = () =>
     app.run(async () => {
       const income = parseAmount(v.income, c.minor);
@@ -386,18 +548,36 @@ function scenarioSheet(app: App, w: Scenarios, s: Scenario): void {
       state(app).key = '';
       app.closeSheet();
     });
+  /**
+   * Remove the scenario.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const del = () =>
     app.run(async () => {
       await call('deleteScenario', app.current, s.id);
       state(app).key = '';
       app.closeSheet();
     });
+  /**
+   * Make an event handler that puts the value of a field into a record.
+   *
+   * @param r - The record that keeps the value.
+   * @param k - The key of the value in the record.
+   * @returns The event handler.
+   */
   const set =
     <K extends string>(r: Record<K, string>, k: K) =>
     (e: Event) => {
       r[k] = fieldValue(e.target);
       app.requestUpdate();
     };
+  /**
+   * Show the groups, the budget heads and the accounts as options.
+   *
+   * @param on - The place that the user selected.
+   * @returns The options.
+   */
   const options = (
     on: string
   ) => html`<optgroup label="Groups">${w.groups.map(g => option(`group:${g.id}`, g.name, on))}</optgroup>

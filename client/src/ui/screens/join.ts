@@ -1,5 +1,8 @@
-// Joining a household by invite link (/join/<workspace>/<invite>#<secret>.<hash>), waiting to be let in, and an
-// invite that was cancelled while waiting.
+// The screens to join a household with an invite link
+// (/join/<workspace>/<invite>#<secret>.<hash>).
+// - The screen that asks to join.
+// - The screen that waits until the household lets the user in.
+// - The screen for an invite that the household canceled during the wait.
 import {html, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {call, error, screenState, sentence} from '../util.ts';
@@ -14,7 +17,10 @@ const ABOUT: Record<string, string> = {
   viewer: 'Viewers see everything and change nothing.',
 };
 
-/** Joining's state: the link, the invite once checked, and how checking and asking went. */
+/**
+ * The state of the join: the link, the invite after the check, and the results
+ * of the check and of the ask.
+ */
 type JoinState = {
   link?: string;
   invite?: Result<'checkInvite'>;
@@ -24,12 +30,20 @@ type JoinState = {
 };
 const state = screenState<JoinState>(() => ({}));
 
+/**
+ * Show the screen that checks an invite link and asks to join the household.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function join(app: App): TemplateResult {
   const v = state(app);
   if (!v.link) {
     const link = (v.link = location.href);
-    history.replaceState(null, '', location.pathname); // the secret isn't left in the address bar
-    // Closed: the device found it used or cancelled, or the server said so (used, or expired).
+    // The secret must not stay in the address bar.
+    history.replaceState(null, '', location.pathname);
+    // The invite is closed if the device found it used or canceled. It is also
+    // closed if the server tells that it is used or expired.
     void call('checkInvite', link).then(
       invite => {
         v.invite = invite;
@@ -54,6 +68,11 @@ export function join(app: App): TemplateResult {
     return html`<h1 class="title">Join a household</h1><p class="wait" role="status"><i></i>Checking the invite</p>`;
   const i = v.invite;
   const link = v.link;
+  /**
+   * Ask to join the household, then show the wait screen.
+   *
+   * @returns True if the request worked, as `App.run` tells.
+   */
   const ask = () =>
     app.run(async () => {
       await call('requestJoin', link);
@@ -72,6 +91,12 @@ export function join(app: App): TemplateResult {
     <p class="note">Joining as ${app.me?.username}. <button class="link" @click=${() => signOut(app)}>Not you?</button></p>`;
 }
 
+/**
+ * Show the screen for an invite that does not work any more.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 function closed(app: App): TemplateResult {
   return html`<h1 class="title">This invite doesn't work any more</h1>
     <p>It was used, cancelled, or it ran out after 7 days. Ask whoever sent it for a new one.</p>
@@ -79,7 +104,14 @@ function closed(app: App): TemplateResult {
     <a class="pill quiet wide" href="/">Back to ${app.workspace?.name ?? 'Personal'}</a>`;
 }
 
-// Also opened from the workspace list (/waiting/<workspace>).
+/**
+ * Show the wait screen for the household in the path.
+ *
+ * The workspace list also opens this screen (/waiting/<workspace>).
+ *
+ * @param app - The app.
+ * @returns The wait screen, or a screen that tells that nothing waits.
+ */
 export function waitingScreen(app: App): TemplateResult {
   const id = app.path.split('/')[2];
   const j = app.joining.find(x => x.workspaceId === id);
@@ -88,6 +120,14 @@ export function waitingScreen(app: App): TemplateResult {
     : html`<h1 class="title">Nothing waiting</h1><p class="lede">You're in, or the request was dismissed. <a class="link" href="/">Back</a></p>`;
 }
 
+/**
+ * Show the wait screen, or the screen for a canceled invite.
+ *
+ * @param app - The app.
+ * @param workspaceId - The ID of the household, if the app knows it.
+ * @param cancelled - True if the household canceled the invite.
+ * @returns The screen.
+ */
 function waiting(
   app: App,
   workspaceId: string | undefined,
@@ -95,6 +135,11 @@ function waiting(
 ): TemplateResult {
   const back = html`<a class="pill quiet" href="/">Back to ${app.workspace?.name ?? 'Personal'}</a>`;
   if (cancelled) {
+    /**
+     * Dismiss the request to join, then go to the start screen.
+     *
+     * @returns True if this worked, as `App.run` tells.
+     */
     const dismiss = () =>
       app.run(async () => {
         await dismissJoin(app, workspaceId!);

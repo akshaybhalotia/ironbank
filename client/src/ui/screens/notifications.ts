@@ -1,5 +1,8 @@
-// Notifications: what needs you, or happened to your account, households and devices, on this device for 90 days.
-// Each row opens where it's about, with its household chosen. Activity (spends and budgets) is in the Log, not here.
+// The Notifications screen. It shows the items that need the user, and the
+// events of the account, the households and the devices of the user.
+// The notifications are on this device for 90 days.
+// Each row opens the screen of its item, with its household selected.
+// Activity (spends and budgets) is in the Log, not on this screen.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {call, deviceWord, loadOnce, screenState} from '../util.ts';
@@ -9,10 +12,16 @@ import {approveByCode} from './devices.ts';
 
 /** A notification, as the engine gives it. */
 type Note = Result<'notifications'>[number];
-/** The screen's state: the notifications, once loaded. */
+/** The state of the screen: the notifications, after they load. */
 type NotesState = {loaded?: number; rows?: Note[]};
 const state = screenState<NotesState>(() => ({}));
 
+/**
+ * Show the Notifications screen, with the notifications by day.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function notifications(app: App): TemplateResult {
   const v = state(app);
   loadOnce(
@@ -45,6 +54,13 @@ export function notifications(app: App): TemplateResult {
     }`;
 }
 
+/**
+ * Show one notification as a button that opens its item.
+ *
+ * @param app - The app.
+ * @param n - The notification.
+ * @returns The row.
+ */
 function row(app: App, n: Note): TemplateResult {
   const w = app.workspaces.find(x => x.id === n.workspaceId);
   const r = noteRow(n, wsName(w));
@@ -55,6 +71,12 @@ function row(app: App, n: Note): TemplateResult {
   const face = n.kind.startsWith('device')
     ? html`<span class="face device"><ib-icon name=${deviceIcon(n.name ?? '')}></ib-icon></span>`
     : html`<span class="face">${initial(n.kind === 'joined' ? (n.who ?? '?') : wsName(w))}</span>`;
+  /**
+   * Open the item of the notification, and mark the notification as read.
+   *
+   * The function first selects the household of the notification. For a
+   * personal notification, it selects the personal workspace.
+   */
   const open = async () => {
     if (!n.read) void call('markRead', n.id);
     const own = r.personal
@@ -62,7 +84,8 @@ function row(app: App, n: Note): TemplateResult {
       : null;
     if (own ?? w) app.choose((own ?? w)!.id);
     app.go(r.path);
-    // Approve, already open, only while that device still waits: otherwise the list shows how things are now.
+    // Open Approve only while that device still waits. If not, the list shows
+    // the current state of the devices.
     if (
       n.kind === 'device-waiting' &&
       (await call('devices').catch(() => [])).some(

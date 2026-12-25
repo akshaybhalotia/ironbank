@@ -1,5 +1,6 @@
-// Entries: the Add list, and adding, editing and deleting a transfer or income (build.md, Step 2), which need a connection.
-// Spends, refunds and moves are in budget.ts.
+// The entries. This file holds the Add list. It also holds the sheets that
+// add, change and delete a transfer or income (build.md, Step 2). These sheets
+// need a connection. The spends, refunds and moves are in budget.ts.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -32,15 +33,21 @@ import {tagField, tagsToSave, usedTags} from '../tags.ts';
 import * as readers from '../../check.ts';
 
 /**
- * An entry opened to change, as the Log, an account's page or a reconcile has it. Its fields are read where they're
- * used.
+ * An entry that the user opened to change it.
+ *
+ * The entry is as the Log, the page of an account, or the screen that
+ * reconciles an account has it. The code reads its fields where it uses them.
  */
 export type OpenedEntry = Readonly<Record<string, unknown>> & {id: string};
-/** An account an entry starts from: its id and currency. */
+/** The account that an entry starts from: its ID and its currency. */
 export type Preset = {id: string; currency: string; minor: number};
-/** An account Add starts from, on its page. */
+/** The account that the Add list starts from, on the page of the account. */
 export type AddFrom = Preset & {closed: boolean; type: string};
-/** An account as the transfer and income sheet offers it: Home's own, or a member's that Home may use. */
+/**
+ * An account, as the sheet for a transfer or income shows it in a list.
+ *
+ * It is an account of Home, or an account of a member that Home can use.
+ */
 type Pickable = {
   id: string;
   name: string;
@@ -55,7 +62,7 @@ type Pickable = {
   ownerName?: string | null;
   itemName?: string;
 };
-/** What the transfer and income sheet's form holds. */
+/** The values in the form of the sheet for a transfer or income. */
 type EntryForm = {
   amount: string;
   from: string;
@@ -75,10 +82,10 @@ const optText = readers.opt(readers.nullable(readers.str));
 const optNum = readers.opt(readers.num);
 
 /**
- * Who made an entry and when, read from it.
+ * Read from an entry the person who made it, and the time.
  *
  * @param e - The entry.
- * @returns Its by-line's parts.
+ * @returns The parts of its byline.
  */
 const byWhom = (e: OpenedEntry): ByWhom => ({
   by: optText(e.by, 'by'),
@@ -88,52 +95,96 @@ const byWhom = (e: OpenedEntry): ByWhom => ({
 });
 
 /**
- * An account as an option in a list.
+ * Make a function that shows an account as an option in a list.
  *
- * @param selected - The id of the account that's chosen.
- * @returns The option for an account.
+ * @param selected - The ID of the selected account.
+ * @returns The function that makes the option for an account.
  */
 const option = (selected: string) => (a: {id: string; name: string}) =>
   html`<option value=${a.id} ?selected=${a.id === selected}>${a.name}</option>`;
 /**
- * The disabled first option of a list where nothing's picked yet.
+ * Make the disabled first option of a list that has no selection yet.
  *
- * @param id - What's picked.
- * @returns The option, or nothing once something is picked.
+ * @param id - The ID of the selected account, or "" if there is no selection.
+ * @returns The option, or `nothing` after the user selects an account.
  */
 const pick = (id: string) =>
   id === ''
     ? html`<option value="" selected disabled>Pick an account</option>`
     : nothing;
 
-// What this user's role lets them write here.
+/**
+ * Tell if the role of the user lets the user write an item in this workspace.
+ *
+ * @param app - The app.
+ * @param type - The type of the item, for example "spend".
+ * @param action - The action, for example "create" or "delete".
+ * @returns True if the role lets the user do the action.
+ */
 export const may = (app: App, type: string, action = 'create'): boolean =>
   allows(
     new Set(readers.listOf(app.workspace?.scopes ?? [], readers.str)),
     type,
     action
-  ); // the rules' own test (review C.2.1)
-// The earner preset: it manages members, which the rules decide by role, not scope.
+  ); // The test of the rules (review C.2.1).
+/**
+ * Tell if the user has the earner preset.
+ *
+ * An earner manages the members. The rules use the role for this, not the
+ * scope.
+ *
+ * @param app - The app.
+ * @returns True if the user is an earner in this workspace.
+ */
 export const isEarner = (app: App): boolean => app.workspace?.role === 'earner';
+/**
+ * Tell if the user can add an entry of a kind, or an account.
+ *
+ * @param app - The app.
+ * @returns True if the user can add one of them.
+ */
 export const mayAdd = (app: App): boolean =>
   ['spend', 'refund', 'move', 'transfer', 'income', 'account'].some(t =>
     may(app, t)
   );
-// The Add button: Add spend for anyone who records spends.
+/**
+ * Give the label of the Add button.
+ *
+ * The label is "Add spend" for a user who can record spends.
+ *
+ * @param app - The app.
+ * @returns "Add spend" or "Add".
+ */
 export const addLabel = (app: App): string =>
   may(app, 'spend') ? 'Add spend' : 'Add';
-// This user's id as the engine writes ids: hex, no dashes.
+/**
+ * Give the ID of the user as the engine writes IDs: hex, without dashes.
+ *
+ * @param app - The app.
+ * @returns The ID, or `null` if the app does not have it.
+ */
 export const meHex = (app: App): string | null =>
   readers.opt(readers.str)(app.me?.userId)?.replaceAll('-', '') ?? null;
 
-// Add, or N on a laptop: every kind this role may add, the account itself last. From an account's page, with it filled in.
+/**
+ * Open the Add list.
+ *
+ * The user opens it with Add, or with N on a laptop. The list shows each kind
+ * that the role of the user can add. The item for an account is last. From the
+ * page of an account, the list fills in that account.
+ *
+ * @param app - The app.
+ * @param addAccount - The function that opens the sheet for a new account.
+ * @param account - The account of the page, if the list opens from it.
+ */
 export function addList(
   app: App,
   addAccount: () => void,
   account?: AddFrom
 ): void {
+  // Loans wait for EMIs (14b).
   const spendable =
-    !account || (!account.closed && !LOAN_TYPES.includes(account.type)); // loans wait for EMIs (14b)
+    !account || (!account.closed && !LOAN_TYPES.includes(account.type));
   app.openSheet(
     () => html`<h2 class="title small">Add</h2>
     <div class="list kinds">
@@ -184,12 +235,22 @@ export function addList(
   );
 }
 
+/**
+ * Give the later of two days.
+ *
+ * @param x - A day, as "YYYY-MM-DD".
+ * @param y - A day, as "YYYY-MM-DD".
+ * @returns The later day.
+ */
 const later = (x: string, y: string) => (x > y ? x : y);
 
-// A transfer or income: added (no e), or opened to edit (e with byName, as the Log and an account's page have it).
-// `preset`: the account it starts from, or with `into`, the one it goes to (a part-payment into a loan).
-// `forHead`: a transfer for a long-term head (build.md, Long-term money): its id and name, the accounts that can hold it,
-// and what Record transfer fills in; a side left out is asked for (6a, 7b).
+/**
+ * A transfer for a long-term budget head (build.md, Long-term money).
+ *
+ * It holds the ID and the name of the budget head, and the accounts that can
+ * hold its money. It also holds the values that Record transfer fills in. If a
+ * side is not there, the sheet asks for it (6a, 7b).
+ */
 export type ForHead = {
   head: string;
   name: string;
@@ -200,6 +261,23 @@ export type ForHead = {
   from?: string | null;
   to?: string | null;
 };
+/**
+ * Open the sheet for a transfer or income.
+ *
+ * The sheet adds a new entry (no `e`). Or it changes an entry that the user
+ * opened (`e` with `byName`, as the Log and the page of an account have it).
+ *
+ * @param app - The app.
+ * @param type - "transfer" or "income".
+ * @param e - The entry to change, or `undefined` for a new entry.
+ * @param preset - The account that the entry starts from. With `into`, it is
+ *   the account that the entry goes to (a part-payment into a loan).
+ * @param into - True if `preset` is the account that the entry goes to.
+ * @param forHead - The transfer for a long-term budget head, if there is one.
+ * @param confirm - A waiting occurrence to change before the user confirms it
+ *   (5a): its ID and its entry.
+ * @param amount - The amount to fill in, in the currency of the preset account.
+ */
 export async function entrySheet(
   app: App,
   type: string,
@@ -236,8 +314,14 @@ export async function entrySheet(
       type: a.type,
     })),
     ...shared.map(m => ({...m, name: m.label, itemName: m.name})),
-  ]; // members' accounts by what Home calls them
+  ]; // The accounts of members, with the names that Home gives them.
   const open = own.filter(a => !a.closed);
+  /**
+   * Find an account by its ID.
+   *
+   * @param id - The ID of the account.
+   * @returns The account, or `undefined` if the list does not have it.
+   */
   const byId = (id: unknown) => all.find(a => a.id === id);
   const me = meHex(app);
   const transfer = type === 'transfer';
@@ -283,7 +367,8 @@ export async function entrySheet(
         tags: [],
         tagText: '',
       };
-  if (amount && !e && preset) v.amount = typedAmount(amount, preset); // in the preset account's currency (paying a card, 6a)
+  // The amount is in the currency of the preset account (to pay a card, 6a).
+  if (amount && !e && preset) v.amount = typedAmount(amount, preset);
   if (forHead && !e)
     Object.assign(v, {
       from: forHead.from ?? '',
@@ -295,7 +380,8 @@ export async function entrySheet(
           })
         : '',
     });
-  const c = confirm?.entry; // a waiting occurrence, to change before confirming (5a)
+  // A waiting occurrence, to change before the user confirms it (5a).
+  const c = confirm?.entry;
   const cAccount = c && byId(transfer ? c.from : c.account);
   if (c && cAccount) {
     const cTo = optNum(c.amount_to, 'amount_to');
@@ -312,9 +398,12 @@ export async function entrySheet(
     });
   }
   const rep = newRepeat();
-  v.head = forHead?.head ?? optText(e?.head, 'head') ?? null; // kept when someone edits it, though only earners' Record transfer sets it (8a)
+  // The budget head stays when someone changes the entry. But only the Record
+  // transfer of an earner sets it (8a).
+  v.head = forHead?.head ?? optText(e?.head, 'head') ?? null;
   const headName = forHead?.name ?? optText(e?.headName, 'headName') ?? null;
-  // A transfer into a loan taken, or out of a loan given, may have been an EMI (10a).
+  // It is possible that a transfer into a loan taken, or out of a loan given,
+  // was an EMI (10a).
   const loanSide =
     transfer && e
       ? [byId(e.to), byId(e.from)].find(
@@ -326,6 +415,12 @@ export async function entrySheet(
     loanSide && may(app, 'emi') && may(app, 'transfer', 'delete')
       ? loanSide
       : undefined;
+  /**
+   * Make the event handler that keeps the value of a field.
+   *
+   * @param k - The name of the field.
+   * @returns The event handler.
+   */
   const set =
     (
       k:
@@ -341,16 +436,28 @@ export async function entrySheet(
     ) =>
     (ev: Event) => {
       v[k] = readers.fieldValue(ev.target);
-      // Two members' accounts can't face each other: the other side goes back to one of Home's own.
+      // The two sides cannot both be accounts of members. Thus the other side
+      // changes back to an account of Home.
       const other = k === 'from' ? 'to' : k === 'to' ? 'from' : null;
       if (other && byId(v[k])?.member && byId(v[other])?.member)
         v[other] = open[0]?.id ?? '';
       app.requestUpdate();
     };
   const words = transfer ? 'transfer' : 'income';
-  // Income into an account in another currency than the main one also says what it is in the main one (build.md, Income).
+  // Income into an account in a currency that is not the main currency also
+  // gives its amount in the main currency (build.md, Income).
   const main = readers.opt(readers.str)(app.workspace?.currency);
-  // A transfer with neither side in the main currency says what it is there (version 24, 16a).
+  /**
+   * Tell if the entry must also give its amount in the main currency.
+   *
+   * A transfer with no side in the main currency gives its amount in the main
+   * currency (version 24, 16a).
+   *
+   * @param a - The account that the money goes out of, or for income, the
+   *   account that it goes into.
+   * @param b - The account that the money goes into, for a transfer.
+   * @returns True if the entry needs the amount in the main currency.
+   */
   const needMain = (a?: Pickable, b?: Pickable | null) =>
     !!a &&
     needsMain(a.currency, main) &&
@@ -367,6 +474,11 @@ export async function entrySheet(
     tagText: '',
   });
   const used = await usedTags(app);
+  /**
+   * Check the form, and then add, change or confirm the entry.
+   *
+   * @param ev - The submit event.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -422,7 +534,8 @@ export async function entrySheet(
           };
       if (needMain(out, dest)) {
         const n = parseAmount(v.amountMain, minorUnits(main!));
-        // A transfer from before version 24 may stay without one while its accounts stay as they are.
+        // A transfer from before version 24 can stay without this amount while
+        // its accounts do not change.
         const optional =
           transfer &&
           e &&
@@ -445,13 +558,32 @@ export async function entrySheet(
       app.closeSheet();
     });
   };
-  // A member's account sits in a group of its own, and never faces another: one side is always Home's own.
+  /**
+   * Find the accounts that a list of accounts shows.
+   *
+   * The accounts of members are in a group of their own. Two accounts of
+   * members are never the two sides of one entry. Thus one side is always an
+   * account of Home.
+   *
+   * @param selected - The ID of the selected account.
+   * @param other - The ID of the account on the other side, for a transfer.
+   * @returns The accounts of Home (`mine`) and the accounts of members
+   *   (`theirs`).
+   */
   const offered = (selected: string, other?: string) => ({
     mine: open.concat(e ? own.filter(a => a.closed && a.id === selected) : []),
     theirs: byId(other ?? '')?.member
       ? []
       : all.filter(a => a.member && (!a.closed || a.id === selected)),
   });
+  /**
+   * Make the options of a list of accounts.
+   *
+   * @param selected - The ID of the selected account.
+   * @param other - The ID of the account on the other side, for a transfer.
+   * @returns The options. They are in two groups if the list has accounts of
+   *   members.
+   */
   const options = (selected: string, other?: string) => {
     const {mine, theirs} = offered(selected, other);
     return theirs.length
@@ -462,12 +594,19 @@ export async function entrySheet(
     ['from', 'to'],
     ['to', 'from'],
   ];
+  /**
+   * Show the sheet.
+   *
+   * @returns The sheet.
+   */
   const render = (): TemplateResult => {
-    // What's picked is always what's shown: a side whose pick isn't offered takes its first option.
+    // The selection is always an account that the list shows. If the list of
+    // a side does not show its selection, the side gets its first option.
     if (transfer)
       for (const [k, other] of sides) {
         const {mine, theirs} = offered(v[k], v[other]);
-        if (v[k] === '' && forHead) continue; // asked for (6a, 7b)
+        // The sheet asks the user to select it (6a, 7b).
+        if (v[k] === '' && forHead) continue;
         if (![...mine, ...theirs].some(a => a.id === v[k]))
           v[k] = mine[0]?.id ?? '';
       }
@@ -479,7 +618,8 @@ export async function entrySheet(
       .map(a => a.opened)
       .reduce(later, '');
     const by = e?.by ? (e.by === me ? 'you' : (e.byName ?? 'someone')) : null;
-    // An entry with a member's account Home can't use any more stays as it is (4a).
+    // An entry with an account of a member that Home could use before, but
+    // cannot use now, does not change (4a).
     const locked = e ? [out, dest].find(a => a?.member && a.closed) : undefined;
     const home = wsName(app.workspace);
     const lockedWhy = !locked
@@ -559,6 +699,14 @@ export async function entrySheet(
   app.openSheet(render);
 }
 
+/**
+ * Open the sheet that deletes a transfer or income.
+ *
+ * @param app - The app.
+ * @param type - "transfer" or "income".
+ * @param e - The entry.
+ * @param back - The function that shows the sheet to go back to.
+ */
 function deleteSheet(
   app: App,
   type: string,
@@ -566,6 +714,11 @@ function deleteSheet(
   back: () => TemplateResult
 ): void {
   const transfer = type === 'transfer';
+  /**
+   * Delete the entry, and then close the sheet.
+   *
+   * @returns The result of `app.run`.
+   */
   const remove = () =>
     app.run(async () => {
       await call('deleteEntry', app.current, type, e.id);

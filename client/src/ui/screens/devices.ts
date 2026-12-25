@@ -1,5 +1,8 @@
-// Signed-in devices: approving a new one (by typed code, or from a scanned link at /pair), signing one out,
-// reporting one lost, and finishing either if it stopped partway.
+// The Signed-in devices screen. On this screen, the user can:
+// - approve a new device, with a typed code or a scanned link at /pair.
+// - sign out a device.
+// - report a device lost.
+// - finish a sign-out or a report that stopped before the end.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {call, day, error, loadOnce, screenState, sentence} from '../util.ts';
@@ -10,7 +13,10 @@ import * as readers from '../../check.ts';
 
 /** A signed-in device, as the engine lists it. */
 type Device = Result<'devices'>[number];
-/** The screens' state: the devices, and a scanned link with the device it names. */
+/**
+ * The state of the screens: the devices, and a scanned link with the device
+ * that it names.
+ */
 type DevicesState = {
   loaded?: number;
   devices?: Device[];
@@ -20,6 +26,12 @@ type DevicesState = {
 };
 const state = screenState<DevicesState>(() => ({}));
 
+/**
+ * Show the Signed-in devices screen.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function devices(app: App): TemplateResult {
   const v = state(app);
   loadOnce(v, app, () => void load(app));
@@ -32,6 +44,13 @@ export function devices(app: App): TemplateResult {
     ${error(app.error)}`;
 }
 
+/**
+ * Load the devices again, and show them.
+ *
+ * If the load fails, the screen shows the error.
+ *
+ * @param app - The app.
+ */
 async function load(app: App): Promise<void> {
   try {
     state(app).devices = await call('devices');
@@ -41,6 +60,13 @@ async function load(app: App): Promise<void> {
   app.requestUpdate();
 }
 
+/**
+ * Show one device, with its state and its buttons.
+ *
+ * @param app - The app.
+ * @param d - The device.
+ * @returns The row.
+ */
 function row(app: App, d: Device): TemplateResult {
   const meta =
     d.unfinished === 'lost'
@@ -63,6 +89,12 @@ function row(app: App, d: Device): TemplateResult {
     <span><span class="what">${d.name}</span>${d.this_device ? html`<span class="tag">This one</span>` : nothing}${meta}</span>${acts}</div>`;
 }
 
+/**
+ * Sign out a device, then load the devices again.
+ *
+ * @param app - The app.
+ * @param d - The device.
+ */
 function signOutDevice(app: App, d: Device): void {
   void app.run(async () => {
     await call('revokeDevice', d.id, false);
@@ -70,8 +102,23 @@ function signOutDevice(app: App, d: Device): void {
   }, 'Signing a device out needs your password.');
 }
 
+/**
+ * Open the sheet that reports a device lost.
+ *
+ * @param app - The app.
+ * @param d - The device.
+ */
 function reportLost(app: App, d: Device): void {
   app.openSheet(() => {
+    /**
+     * Report the device lost with the password in the form.
+     *
+     * Then the function loads the devices again and shows the new recovery
+     * code.
+     *
+     * @param e - The submit event.
+     * @throws Malformed if the form has no password.
+     */
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
       const password = readers.str(
@@ -102,12 +149,27 @@ function reportLost(app: App, d: Device): void {
   });
 }
 
-// --- approving a new device ----------------------------------------------------------------------------------------
+// --- Approve a new device ----------------------------------------------------
 
-const CODE_CHARS = 24; // a 15-byte pairing code, in Crockford base32
+const CODE_CHARS = 24; // A pairing code of 15 bytes, in Crockford base32.
 
+/**
+ * Open the sheet that approves a new device with a typed code.
+ *
+ * @param app - The app.
+ */
 export function approveByCode(app: App): void {
   const v: {code?: string; name?: string; done?: string; error?: string} = {};
+  /**
+   * Keep the typed code, and find the name of the device that waits.
+   *
+   * The function finds the name only when the code has 24 characters, without
+   * spaces and dashes. If the code changed during the request, the function
+   * ignores the result.
+   *
+   * @param e - The input event.
+   * @throws Malformed if the target of the event is not a form field.
+   */
   const typed = async (e: Event) => {
     const code = readers.fieldValue(e.target);
     v.code = code;
@@ -122,6 +184,11 @@ export function approveByCode(app: App): void {
     }
     app.requestUpdate();
   };
+  /**
+   * Approve the device with the typed code, then load the devices again.
+   *
+   * @param e - The submit event.
+   */
   const approve = (e: SubmitEvent) => {
     e.preventDefault();
     void app.run(async () => {
@@ -146,12 +213,20 @@ export function approveByCode(app: App): void {
   );
 }
 
-// Opened by scanning the new device's QR code: /pair#<secret>.<key>.
+/**
+ * Show the screen that approves a new device from a scanned link.
+ *
+ * The QR code of the new device opens this screen: /pair#<secret>.<key>.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function approveScanned(app: App): TemplateResult {
   const v = state(app);
   if (!v.link) {
     v.link = location.href;
-    history.replaceState(null, '', '/pair'); // the secret isn't left in the address bar
+    // The secret must not stay in the address bar.
+    history.replaceState(null, '', '/pair');
     void call('waitingDevice', v.link).then(
       name => {
         v.name = name;
@@ -167,6 +242,11 @@ export function approveScanned(app: App): TemplateResult {
     return html`<div class="empty"><ib-illustration name="safe"></ib-illustration><h1 class="title">Approved: ${v.done}</h1>
       <p>It opens your data in a moment.</p><a class="pill quiet" href="/settings/devices">Signed-in devices</a></div>`;
   }
+  /**
+   * Approve the device of the scanned link.
+   *
+   * @returns True if the action worked, as `App.run` tells.
+   */
   const approve = () =>
     app.run(async () => {
       v.done = await call('approveDevice', v.link ?? '');

@@ -1,6 +1,11 @@
-// Reconciling an account (build.md, Step 2): type what the bank says on a day, tick the entries the statement shows,
-// see how far apart they are and the likely cause, then save it once they agree, or record a correction. Earners only;
-// needs a connection. Ticks are kept on this device until it balances (asked: 1a).
+// The screen that reconciles an account (build.md, Step 2).
+// The user types the balance that the bank shows on a day.
+// Then the user ticks the entries that the statement shows.
+// The screen shows the difference and the "Likely cause".
+// When the two balances agree, the user records that the account balances.
+// Or the user records a correction.
+// Only earners can reconcile. A connection is necessary for this screen.
+// This device keeps the ticks until the account balances (asked: 1a).
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -24,13 +29,24 @@ import {
 import {entrySheet} from './entries.ts';
 import * as readers from '../../check.ts';
 
-/** An account, as the engine lists it. */
+/** An account, as the engine gives it in its list. */
 type Account = Result<'accounts'>[number];
-/** What a reconcile starts from: entries since it last balanced, and what changed since. */
+/**
+ * The start data to reconcile an account.
+ *
+ * It holds the entries since the account last balanced and the changes since
+ * then.
+ */
 type ReconcileView = Result<'reconcileView'>;
-/** Something changed since the account last balanced. */
+/** A change since the account last balanced. */
 type Changed = ReconcileView['changed'][number];
-/** The reconcile screen's own state: what the bank says, the ticks, and once saved, what it balanced at. */
+/**
+ * The state of the reconcile screen.
+ *
+ * It holds the balance that the bank shows and the ticks. After the user
+ * records that the account balances, it also holds the date and the balance
+ * at which the account balanced.
+ */
 type State = {
   account?: Account;
   rec?: ReconcileView;
@@ -46,27 +62,35 @@ const state = screenState<State>(() => ({
   bank: '',
   ticks: new Set<string>(),
 }));
-/** An account, as far as its amounts go. */
+/** An account, with only the fields that its amounts use. */
 type Priced = {name: string; currency: string; minor: number};
 
+/**
+ * Get the identifier of the account from the path of the screen.
+ *
+ * @param app - The app.
+ * @returns The identifier, which is the part of the path after `/books/`.
+ */
 const accountId = (app: App) => app.path.split('/')[2];
 
 /**
- * The entries since it last balanced, each with its date read.
+ * Get the entries since the account last balanced, and read their dates.
  *
- * @param rec - The reconcile's view.
- * @returns The entries.
+ * @param rec - The start data to reconcile the account.
+ * @returns The entries, each with its date as text.
  */
 const datedEntries = (rec: ReconcileView) =>
   rec.entries.map(e => ({...e, date: readers.str(e.date, 'date')}));
-/** An entry since it last balanced, with its date read. */
+/** An entry since the account last balanced, with its date read. */
 type Dated = ReturnType<typeof datedEntries>[number];
 
 /**
- * When a change was made, for a sentence: "today", "on 7 Dec".
+ * Tell when a user made a change, in words for a sentence.
+ *
+ * Two examples are "today" and "on 7 Dec".
  *
  * @param c - The change.
- * @returns The words, or "" when it isn't known.
+ * @returns The words, or "" if the time is not known.
  */
 const when = (c: {at: number | null}): string =>
   c.at
@@ -75,13 +99,21 @@ const when = (c: {at: number | null}): string =>
         .replace(/^(\d)/, 'on $1')
     : '';
 /**
- * An amount in a sentence.
+ * Mark an amount in a sentence.
  *
- * @param s - The amount, in words.
- * @returns It, marked as an amount.
+ * @param s - The amount, as text.
+ * @returns The amount, marked as an amount.
  */
 const amt = (s: string): TemplateResult => html`<span class="amt">${s}</span>`;
 
+/**
+ * Load the accounts and the start data, and start the state from the draft.
+ *
+ * The draft gives the date, the balance and the ticks only one time, at the
+ * start. The app gets an error and shows it.
+ *
+ * @param app - The app.
+ */
 async function load(app: App): Promise<void> {
   const v = state(app);
   try {
@@ -100,7 +132,9 @@ async function load(app: App): Promise<void> {
         ticks: new Set<string>(d.ticks ?? []),
       });
     }
-    const here = new Set(rec.entries.map(e => e.id)); // a ticked entry deleted or moved off since drops out
+    // If a user removed a ticked entry, or moved it off, since then, remove
+    // its tick.
+    const here = new Set(rec.entries.map(e => e.id));
     for (const id of v.ticks) if (!here.has(id)) v.ticks.delete(id);
   } catch (e) {
     app.error = sentence(e);
@@ -108,8 +142,15 @@ async function load(app: App): Promise<void> {
   app.requestUpdate();
 }
 
+/**
+ * Show the screen that reconciles the account in the path.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function reconcile(app: App): TemplateResult {
-  // Opened by its address, past the button only roles that may see; told once the workspace is known.
+  // A user can open this screen by its address, without the button that only
+  // some roles see. The screen tells the user only when the workspace is known.
   if (app.workspace && !may(app, 'reconcile'))
     return html`<a class="back" href="/books"><ib-icon name="back"></ib-icon>Books</a>
     <h1 class="title">Reconcile</h1><p class="lede">Your role can't reconcile accounts.</p>`;
@@ -121,8 +162,23 @@ export function reconcile(app: App): TemplateResult {
   const rec = v.rec;
   const list = datedEntries(rec);
   const owed = a.side === 'owed';
+  /**
+   * Format a number of units as an amount of the account.
+   *
+   * For an account that the user owes, the sign changes.
+   *
+   * @param units - The amount, in the minimum unit, signed as held.
+   * @returns The amount, as text.
+   */
   const money = (units: number) =>
     formatAmount(owed ? -units : units, a.currency, a.minor);
+  /**
+   * Format the value that an entry adds to the account, with "+" for money in.
+   *
+   * @param units - The amount, in the minimum unit.
+   * @returns The amount without a minus sign, as text. It starts with "+" if
+   *   the amount is more than 0 and the account is not one that the user owes.
+   */
   const signed = (units: number) =>
     `${units > 0 && !owed ? '+' : ''}${formatAmount(Math.abs(units), a.currency, a.minor)}`;
   const typed = parseAmount(v.bank, a.minor);
@@ -138,17 +194,29 @@ export function reconcile(app: App): TemplateResult {
   const upTo = list.filter(e => e.date <= v.date);
   const after = list.filter(e => e.date > v.date);
   const ticked = upTo.filter(e => v.ticks.has(e.id)).length;
+  /** Keep the date, the balance and the ticks as the draft of the account. */
   const keep = () =>
     void call('saveReconcileDraft', app.current, a.id, {
       date: v.date,
       bank: v.bank,
       ticks: [...v.ticks],
     });
+  /**
+   * Make an event handler that keeps the value of a field.
+   *
+   * @param k - The field: "date" or "bank".
+   * @returns The event handler.
+   */
   const set = (k: 'date' | 'bank') => (e: Event) => {
     v[k] = readers.fieldValue(e.target);
     keep();
     app.requestUpdate();
   };
+  /**
+   * Tick an entry, or remove its tick if it has one.
+   *
+   * @param id - The identifier of the entry.
+   */
   const toggle = (id: string) => {
     if (v.ticks.has(id)) v.ticks.delete(id);
     else v.ticks.add(id);
@@ -158,11 +226,26 @@ export function reconcile(app: App): TemplateResult {
   const since = rec.first
     ? `Started ${isoDay(rec.since)}`
     : `Balanced ${isoDay(rec.since)}`;
+  /**
+   * Show an entry as a row that the user can tick.
+   *
+   * @param e - The entry.
+   * @param muted - If `true`, the row has the `muted` style.
+   * @returns The row.
+   */
   const row = (
     e: Dated,
     muted = false
   ) => html`<label class="check tickrow ${muted ? 'muted' : ''}"><input type="checkbox" .checked=${v.ticks.has(e.id)} @change=${() => toggle(e.id)}><i></i>
     <span>${entryTitle(e)} <span class="dim">${isoDay(e.date)}</span></span><span class="amt ${e.moved > 0 && !owed ? 'in' : ''}">${signed(e.moved)}</span></label>`;
+  /**
+   * Record that the account balances on the date.
+   *
+   * The balance must be a number. After the first time, the date must not be
+   * before the day on which the account last balanced.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const save = () =>
     app.run(async () => {
       if (bank === null)
@@ -204,7 +287,20 @@ export function reconcile(app: App): TemplateResult {
     ${diff === 0 ? html`<button class="pill wide" ?disabled=${app.busy || !app.online} @click=${save}>Save as balanced</button>` : nothing}`;
 }
 
-// What changed since it last balanced, named so a mistaken edit isn't covered with a correction.
+/**
+ * Show the changes since the account last balanced.
+ *
+ * The box names each change. Thus, a user does not cover an incorrect change
+ * with a correction.
+ *
+ * @param app - The app.
+ * @param a - The account.
+ * @param rec - The start data to reconcile the account.
+ * @param diff - The difference, or `null` if the balance is not a number.
+ * @param money - The function that formats an amount of the account.
+ * @param signed - The function that formats the value that an entry adds.
+ * @returns The box.
+ */
 function changedPanel(
   app: App,
   a: Account,
@@ -214,9 +310,22 @@ function changedPanel(
   signed: (n: number) => string
 ): TemplateResult {
   const me = meHex(app);
+  /**
+   * Name the user who made a change.
+   *
+   * @param c - The change.
+   * @returns "you", the name of the user, or "someone" if the name is not
+   *   known.
+   */
   const who = (c: Changed) =>
     html`${c.by === me ? 'you' : (c.byName ?? 'someone')}${c.by !== me && c.byIsUsername ? html` <span class="tag">Username</span>` : nothing}`;
   const changes = rec.changed;
+  /**
+   * Tell about one change in a sentence.
+   *
+   * @param c - The change.
+   * @returns The sentence.
+   */
   const line = (c: Changed) => {
     if (c.change === 'opening')
       return html`The starting balance was ${amt(money(c.was))} and is now ${amt(money(c.now))}: changed by ${who(c)} ${when(c)}.`;
@@ -235,6 +344,16 @@ function changedPanel(
     ${exact ? html`<p>${inBase === 1 ? "That's exactly the difference: if the bank still shows the old amount, change it back." : "Together, they're exactly the difference: if the bank still shows the old amounts, change them back."}</p>` : nothing}</div>`;
 }
 
+/**
+ * Tell how many entries have a tick, and the difference.
+ *
+ * @param total - The number of entries up to the date.
+ * @param ticked - The number of these entries that have a tick.
+ * @param diff - The difference, or `null` if the balance is not a number.
+ * @param rec - The start data: if this is the first time, and the start day.
+ * @param a - The account.
+ * @returns The line of text.
+ */
 function countLine(
   total: number,
   ticked: number,
@@ -257,7 +376,17 @@ function countLine(
   return `${how}, ${ticked === total ? 'still ' : ''}${formatAmount(Math.abs(diff), a.currency, a.minor)} apart.`;
 }
 
-// One likely cause, with its one action.
+/**
+ * Show the "Likely cause" box, with one cause and its one step.
+ *
+ * @param app - The app.
+ * @param c - The likely cause.
+ * @param list - The entries since the account last balanced.
+ * @param signed - The function that formats the value that an entry adds.
+ * @param toggle - The function that ticks the entry of the cause, or removes
+ *   its tick.
+ * @returns The box.
+ */
 function causePanel(
   app: App,
   c: Cause,
@@ -267,6 +396,7 @@ function causePanel(
 ): TemplateResult {
   const e = list.find(x => x.id === c.entry.id)!;
   const what = `${entryTitle(e)}, ${signed(e.moved)},`;
+  /** Open the entry of the cause. */
   const open = () => void entrySheet(app, e.type, e);
   const editable = e.type !== 'correction';
   const actions: Record<Cause['kind'], [string, string, () => void]> = {
@@ -300,8 +430,21 @@ function causePanel(
   return html`<div class="cause"><b>Likely cause</b><p>${line}</p>${act === toggle || editable ? html`<button class="link" @click=${act}>${action}</button>` : nothing}</div>`;
 }
 
-// For a difference nobody can find: an entry of its own, dated the statement's day. Recorded and ticked together with
-// the reconcile it balances, so leaving can't strand one.
+/**
+ * Open the sheet that records a correction.
+ *
+ * A correction is for a difference that no person can find. It is one more
+ * entry, with the date of the statement. The app records it, ticks it, and
+ * records that the account balances, all together. Thus, if the user goes to a
+ * different screen, a correction cannot stay without the
+ * record that the account balances.
+ *
+ * @param app - The app.
+ * @param a - The account.
+ * @param diff - The difference.
+ * @param bank - The balance that the bank shows, signed as held.
+ * @param v - The state of the reconcile screen.
+ */
 function correctionSheet(
   app: App,
   a: Account,
@@ -310,8 +453,15 @@ function correctionSheet(
   v: State
 ): void {
   const amount = formatAmount(Math.abs(diff), a.currency, a.minor);
-  const more = diff > 0; // the bank shows more money held (or, on a card or loan, less owed) than ironbank counts
+  // If `true`, the bank shows more money held than ironbank counts. On a card
+  // or a loan, this is less money owed.
+  const more = diff > 0;
   const owed = a.side === 'owed';
+  /**
+   * Record the correction, and record that the account balances.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const record = () =>
     app.run(async () => {
       const id = await call('addEntry', app.current, 'correction', {
@@ -340,12 +490,26 @@ function correctionSheet(
   );
 }
 
-// From the account's page or the reconcile. The account goes back to being that much apart.
+/**
+ * Open the sheet that removes a correction.
+ *
+ * The page of the account and the reconcile screen use this sheet. After the
+ * step, the difference of the account is the amount of the correction again.
+ *
+ * @param app - The app.
+ * @param a - The account.
+ * @param c - The correction.
+ */
 export function deleteCorrection(
   app: App,
   a: Priced,
   c: {id: string; amount: number}
 ): void {
+  /**
+   * Remove the correction.
+   *
+   * @returns `true` if the step worked, or `false` if not.
+   */
   const remove = () =>
     app.run(async () => {
       await call('deleteEntry', app.current, 'correction', c.id);
@@ -361,6 +525,14 @@ export function deleteCorrection(
   );
 }
 
+/**
+ * Show the screen that tells the user that the account balances.
+ *
+ * @param app - The app.
+ * @param a - The account.
+ * @param s - The date and the balance at which the account balanced.
+ * @returns The screen.
+ */
 function balanced(
   app: App,
   a: Account,

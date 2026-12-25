@@ -1,4 +1,5 @@
-// Settings: the workspace, appearance, this device, signing in, keeping data safe, and signing out.
+// The Settings screen. It has parts for the workspace, the appearance, this
+// device, the sign-in, the safety of the data, and the sign-out.
 import {html, nothing, type TemplateResult} from 'lit';
 import {live} from 'lit/directives/live.js';
 import type {App} from '../app.ts';
@@ -32,9 +33,13 @@ import {
 } from '../updates.ts';
 import * as readers from '../../check.ts';
 
-/** Your reminders: the time, and the kinds turned off. */
+/** The reminders of the user: the time, and the kinds that are off. */
 type Reminders = {at: string; off: string[]};
-/** Settings' state: what each part loaded, reminders not yet saved, and the recovery code's sheet. */
+/**
+ * The state of Settings. It holds the data that each part loaded, and the
+ * reminders that the app did not save yet. It also holds the sheet of the
+ * recovery code.
+ */
 type SettingsState = {
   loaded?: number;
   devices?: Result<'devices'>;
@@ -50,11 +55,11 @@ type SettingsState = {
 const state = screenState<SettingsState>(() => ({}));
 
 /**
- * Read a form's text field.
+ * Read a text field of a form.
  *
- * @param form - The form's values.
- * @param name - The field's name.
- * @returns What's typed in it.
+ * @param form - The values of the form.
+ * @param name - The name of the field.
+ * @returns The text in the field.
  */
 const field = (form: FormData, name: string): string =>
   readers.str(form.get(name), name);
@@ -83,7 +88,16 @@ const REMINDER_KINDS: Array<[kind: string, label: string, help: string]> = [
   ],
 ];
 
-// A setting waits for any action still running, rather than being dropped by app.run while it's busy.
+/**
+ * Save a setting after the action that runs now is complete.
+ *
+ * The setting waits for an action that still runs. If it does not wait,
+ * `app.run` drops the setting while the app is busy.
+ *
+ * @param app - The app.
+ * @param fn - The function that saves the setting.
+ * @returns The result of `app.run`: true if the save worked.
+ */
 export async function save(
   app: App,
   fn: () => Promise<unknown>
@@ -98,7 +112,11 @@ export async function save(
   return app.run(fn);
 }
 
-// Theme and accent are per device, kept in this browser.
+/**
+ * Apply the theme and the accent color of this device to the page.
+ *
+ * Each device has its own theme and accent. This browser keeps them.
+ */
 export function applyAppearance(): void {
   const root = document.documentElement;
   const theme = saved.get('theme');
@@ -107,15 +125,31 @@ export function applyAppearance(): void {
   root.dataset.accent = saved.get('accent') ?? DEFAULT_ACCENT;
 }
 
+/**
+ * Show the Settings screen.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function settings(app: App): TemplateResult {
   const w = app.workspace;
   const accent = saved.get('accent') ?? DEFAULT_ACCENT;
   const theme = saved.get('theme') ?? 'system';
+  /**
+   * Keep the theme on this device, and show it.
+   *
+   * @param t - "system", "light" or "dark".
+   */
   const setTheme = (t: string) => {
     saved.set('theme', t === 'system' ? null : t);
     applyAppearance();
     app.requestUpdate();
   };
+  /**
+   * Keep the accent color on this device, and show it.
+   *
+   * @param a - The ID of the accent.
+   */
   const setAccent = (a: string) => {
     saved.set('accent', a);
     applyAppearance();
@@ -160,9 +194,20 @@ export function settings(app: App): TemplateResult {
       app.requestUpdate();
     });
   });
-  // Reminders (step 4, part 4): your time and a switch per kind, on your personal workspace's record (4a), so on every device.
-  // Shown at once and kept over reloads until saved; each save sends all of them as they are by its turn.
-  // A refused one reloads what's saved, and live puts the controls back.
+  /**
+   * Change the reminders, and save them (step 4, part 4).
+   *
+   * The reminders are the time of the user and a switch for each kind. They
+   * are on the record of the personal workspace of the user (4a). Thus they
+   * are the same on all devices.
+   *
+   * The screen shows a change immediately. The change stays when the screen
+   * loads again, until the save is complete. Each save sends all the reminders
+   * as they are at the time when the save runs. If the app refuses a save, the
+   * screen loads the saved reminders again. Then `live` puts the controls back.
+   *
+   * @param change - The function that gives the change from the reminders.
+   */
   const setRemind = async (change: (r: Reminders) => Partial<Reminders>) => {
     if (!v.remind) return;
     const p = change(v.remind);
@@ -181,8 +226,16 @@ export function settings(app: App): TemplateResult {
     app.requestUpdate();
   };
   const remind = v.remind;
-  // The user's, on their personal workspace's record, so it reaches all their devices (1a).
-  // Shown as saved only once it is: a refused or skipped write puts the switch back.
+  /**
+   * Turn the stickers on or off for the user.
+   *
+   * The setting is on the record of the personal workspace of the user. Thus
+   * it goes to all the devices of the user (1a). The screen shows the setting
+   * as saved only after the save is complete. If the app refuses or skips the
+   * save, the switch goes back.
+   *
+   * @param box - The switch.
+   */
   const setStickers = async (box: HTMLInputElement) => {
     const on = box.checked;
     if (
@@ -289,8 +342,17 @@ export function settings(app: App): TemplateResult {
     <p class="note">Anything not yet synced is sent first. Then what's saved on this ${deviceWord()} is erased; everything synced stays on the server.</p>`;
 }
 
-// This version, as checked when the device moved onto it, and the switch for checking updates (README, "Checking the
-// app's updates"). Each device's own: the server can't turn it off.
+/**
+ * Show the About part of Settings.
+ *
+ * It shows this version, with the check from the time when the device moved
+ * to it. It also shows the switch for the check of updates (README, "Checking
+ * the app's updates"). Each device has its own switch. The server cannot turn
+ * it off.
+ *
+ * @param app - The app.
+ * @returns The About part.
+ */
 function about(app: App): TemplateResult {
   const k = state(app).version;
   const kept = k && k !== 'none' ? k : null;
@@ -321,6 +383,11 @@ function about(app: App): TemplateResult {
     </div>`;
 }
 
+/**
+ * Add a passkey for the sign-in, after the password.
+ *
+ * @param app - The app.
+ */
 function addPasskey(app: App): void {
   void app.run(async () => {
     const credential = await makePasskey(
@@ -331,9 +398,23 @@ function addPasskey(app: App): void {
   }, 'Adding a passkey needs your password.');
 }
 
-// Whether this device gets alerts: on, off, blocked in the browser, or not offered here (an iPhone before Home Screen).
+/**
+ * Show if this device gets notifications.
+ *
+ * The state is on, off, blocked in the browser, or not available here (an
+ * iPhone before the user adds the app to the Home Screen).
+ *
+ * @param app - The app.
+ * @returns The state, with a button to change it if the user can change it.
+ */
 function notifications(app: App): TemplateResult {
   const v = state(app);
+  /**
+   * Turn the notifications of this device on or off.
+   *
+   * @param on - True to turn them on, false to turn them off.
+   * @returns The result of `app.run`.
+   */
   const set = (on: boolean) =>
     app.run(async () => {
       await (on ? turnOn() : turnOff());
@@ -348,8 +429,18 @@ function notifications(app: App): TemplateResult {
   return html`<span class="dim">${/iPhone|iPad/.test(navigator.userAgent) ? 'Add ironbank to your Home Screen first' : 'Not in this browser'}</span>`;
 }
 
+/**
+ * Open the sheet that changes the name of the workspace.
+ *
+ * @param app - The app.
+ */
 function renameSheet(app: App): void {
   app.openSheet(() => {
+    /**
+     * Check the name, and then save it.
+     *
+     * @param e - The submit event.
+     */
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
       const name = field(
@@ -372,11 +463,27 @@ function renameSheet(app: App): void {
   });
 }
 
-// A new password: from Settings, or after unlocking when a reset link set one that doesn't unlock data yet.
+/**
+ * Open the sheet for a new password.
+ *
+ * The sheet opens from Settings. It also opens after an unlock, when a reset
+ * link set a password that does not unlock the data yet.
+ *
+ * @param app - The app.
+ * @param again - True for the second case, after a reset link.
+ */
 export function passwordSheet(app: App, again: boolean): void {
   const v: {typed?: string; strength?: Awaited<ReturnType<typeof strength>>} =
     {};
   app.openSheet(() => {
+    /**
+     * Show the strength of the password that the user types.
+     *
+     * The function shows the strength only if the text did not change while
+     * the check ran.
+     *
+     * @param e - The input event.
+     */
     const check = async (e: Event) => {
       const value = readers.fieldValue(e.target);
       v.typed = value;
@@ -386,6 +493,11 @@ export function passwordSheet(app: App, again: boolean): void {
         app.requestUpdate();
       }
     };
+    /**
+     * Check the strength of the new password, and then change the password.
+     *
+     * @param e - The submit event.
+     */
     const submit = (e: SubmitEvent) => {
       e.preventDefault();
       const password = field(
@@ -414,7 +526,14 @@ export function passwordSheet(app: App, again: boolean): void {
   });
 }
 
-// The recovery code: shown after a password check, or replaced by a new one that must be saved.
+/**
+ * Show the recovery code after a check of the password, or replace it.
+ *
+ * The user must save a new code.
+ *
+ * @param app - The app.
+ * @param replace - True to replace the code with a new code.
+ */
 function showCode(app: App, replace: boolean): void {
   void app.run(
     async () => {
@@ -434,6 +553,16 @@ function showCode(app: App, replace: boolean): void {
   );
 }
 
+/**
+ * Show the sheet that shows a recovery code.
+ *
+ * @param app - The app.
+ * @param code - The recovery code.
+ * @param title - The heading of the sheet.
+ * @param mustSave - True if the user must tell that they saved the code before
+ *   they can select Done.
+ * @returns The sheet.
+ */
 export function codeSheet(
   app: App,
   code: string,

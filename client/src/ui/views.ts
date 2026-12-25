@@ -1,5 +1,9 @@
-// Saved views (step 6, part 2): a page with its settings, kept in the workspace with who sees it (8, 18b; 2b, 3b, 4b).
-// Its maker picks who sees it; its maker, or any earner if it's shared, changes or deletes it; others copy it as their own.
+// Saved views (step 6, part 2). A saved view is a page with its settings.
+// The workspace keeps it, with the persons who see it (8, 18b; 2b, 3b, 4b).
+// Its maker selects who sees it.
+// Its maker can change or delete it. If it is shared, all the earners can
+// also change or delete it.
+// Other persons can copy it as their own.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from './app.ts';
 import {call, error} from './util.ts';
@@ -13,12 +17,22 @@ import * as readers from '../check.ts';
 
 /** A saved view, as the engine lists it. */
 export type SavedView = Result<'views'>[number];
-/** A view being saved: a new one or a copy has no id yet. */
+/** A view that the user saves. A new view or a copy has no ID yet. */
 export type ViewDraft = Omit<SavedView, 'id'> & {id: string | null};
 
-const cache = new Map<string, SavedView[] | null>(); // workspace and generation -> its views; null while loading
+// The views for each workspace and generation. The value is `null` while the
+// views load.
+const cache = new Map<string, SavedView[] | null>();
 
-// The views you can see here, loaded once per change to the workspace.
+/**
+ * Get the views that the user can see in this workspace.
+ *
+ * The app loads them one time for each change to the workspace.
+ *
+ * @param app - The app.
+ * @returns The views, or `undefined` while they load. The list is empty if the
+ *   load failed.
+ */
 export function savedViews(app: App): SavedView[] | undefined {
   const key = `${app.current}:${app.generation}`;
   if (!cache.has(key)) {
@@ -38,6 +52,14 @@ export function savedViews(app: App): SavedView[] | undefined {
   return cache.get(key) ?? undefined;
 }
 
+/**
+ * Make the link of a saved view.
+ *
+ * The SQL of a saved query stays out of the address.
+ *
+ * @param x - The view.
+ * @returns The path with the query and the ID of the view.
+ */
 export const viewHref = (x: {
   path: string;
   query: string;
@@ -45,13 +67,26 @@ export const viewHref = (x: {
 }): string =>
   x.path === SQL_PATH
     ? `${x.path}?view=${x.id}`
-    : `${x.path}?${x.query ? `${x.query}&` : ''}view=${x.id}`; // a query's SQL stays out of the address
-// The page's settings, as saved: its address's query, without which saved view it came from.
+    : `${x.path}?${x.query ? `${x.query}&` : ''}view=${x.id}`;
+/**
+ * Give the settings of the page, as a view saves them.
+ *
+ * The settings are the query of the address, without the saved view that the
+ * page came from.
+ *
+ * @returns The query.
+ */
 const queryNow = (): string => {
   const p = new URLSearchParams(location.search);
   p.delete('view');
   return p.toString();
 };
+/**
+ * Tell who sees a view, in words.
+ *
+ * @param x - The view.
+ * @returns The words, for example "Only you".
+ */
 const whoWords = (x: SavedView): string =>
   x.who === 'me'
     ? 'Only you'
@@ -69,15 +104,19 @@ const whoWords = (x: SavedView): string =>
             .join(', ')
         : `${readers.listOf(x.members, readers.str).length} chosen`;
 
-// Above a view's page: its name and who sees it, with what you may do; or Save view.
-// What a view can export (9a): its numbers as CSV, and a chart as an SVG picture.
+// The data that a view can export (9a): its numbers as CSV, and a chart as an
+// SVG picture.
 export type Numbers = {
   columns: string[];
   rows: Array<Array<string | number | null>>;
 };
 export type ViewExport = {name: string; csv: () => Numbers; svg?: () => string};
 
-// A file made on this device, handed to the browser to save.
+/**
+ * Give a file that this device made to the browser, which saves it.
+ *
+ * @param f - The name, the type and the bytes of the file.
+ */
 export function saveFile(f: {
   name: string;
   type: string;
@@ -91,8 +130,21 @@ export function saveFile(f: {
   setTimeout(() => URL.revokeObjectURL(a.href), 1000);
 }
 
+/**
+ * Export the numbers of a view as a CSV file.
+ *
+ * @param app - The app.
+ * @param exp - The export of the view.
+ * @returns The result of `app.run`.
+ */
 const exportCsv = (app: App, exp: ViewExport) =>
   app.run(async () => saveFile(await call('viewExport', exp.name, exp.csv())));
+/**
+ * Save the chart of a view as an SVG file.
+ *
+ * @param exp - The export of the view.
+ * @returns Undefined. `saveFile` gives no value.
+ */
 const exportSvg = (exp: ViewExport) =>
   saveFile({
     name: fileName(exp.name, localDay(), 'svg'),
@@ -100,8 +152,24 @@ const exportSvg = (exp: ViewExport) =>
     bytes: new TextEncoder().encode(exp.svg!()),
   });
 
-// A chart's export (11a), or a phone's "…" (9b): the choices in a sheet.
+/**
+ * Open a sheet with the choices for an export.
+ *
+ * The sheet is the export of a chart (11a), or the "…" on a phone (9b).
+ *
+ * @param app - The app.
+ * @param exp - The export of the view.
+ * @param phone - True for the "…" on a phone.
+ */
 function exportSheet(app: App, exp: ViewExport, phone: boolean): void {
+  /**
+   * Make the button for one choice.
+   *
+   * @param label - The label of the choice.
+   * @param help - The text below the label.
+   * @param go - The function that does the choice.
+   * @returns The button.
+   */
   const choice = (
     label: string,
     help: string,
@@ -119,6 +187,17 @@ function exportSheet(app: App, exp: ViewExport, phone: boolean): void {
   );
 }
 
+/**
+ * Show the bar above the page of a view.
+ *
+ * The bar shows the name of the view, who sees it, and what the user can do.
+ * If the page is not a saved view, the bar shows Save view.
+ *
+ * @param app - The app.
+ * @param exp - The export of the page, if it has one.
+ * @returns The bar, or `nothing` if the user cannot save views and the page has
+ *   no export.
+ */
 export function viewBar(
   app: App,
   exp?: ViewExport
@@ -152,8 +231,17 @@ export function viewBar(
     ${x.copy ? html`<button class="pill quiet" @click=${() => void saveSheet(app, {...x, id: null, who: 'me', copy: true})}>Copy as mine</button>` : nothing}${out}</div>`;
 }
 
-// Saving a view, new or changed: its name and who sees it (8, 18b). Any earner sees that they may change a shared one.
-// `content`: what to keep when it isn't the address's (a saved query's SQL and variables).
+/**
+ * Open the sheet that saves a new view or a changed view.
+ *
+ * The sheet sets the name of the view and who sees it (8, 18b). Any earner
+ * sees that they can change a shared view.
+ *
+ * @param app - The app.
+ * @param x - The view to change or copy, or `undefined` for a new view.
+ * @param content - The data to keep when it is not the data of the address
+ *   (the SQL and the variables of a saved query).
+ */
 export async function saveSheet(
   app: App,
   x?: ViewDraft,
@@ -170,10 +258,21 @@ export async function saveSheet(
     members: [...(x?.members ?? [])],
   };
   const others = members.filter(m => !m.me);
+  /**
+   * Add an ID to a list of the form, or remove it.
+   *
+   * @param k - "roles" or "members".
+   * @param id - The ID of the role or the member.
+   */
   const toggle = (k: 'roles' | 'members', id: string) => {
     v[k] = v[k].includes(id) ? v[k].filter(y => y !== id) : [...v[k], id];
     app.requestUpdate();
   };
+  /**
+   * Check the form, save the view, and then open it.
+   *
+   * @returns The result of `app.run`.
+   */
   const save = () =>
     app.run(async () => {
       const name = v.name.trim();
@@ -199,6 +298,11 @@ export async function saveSheet(
       app.generation++;
       app.go(viewHref({path, query, id}));
     });
+  /**
+   * Delete the view, and then go to Analytics.
+   *
+   * @returns The result of `app.run`.
+   */
   const remove = () =>
     app.run(async () => {
       await call('deleteView', app.current, x?.id ?? '');
@@ -206,6 +310,13 @@ export async function saveSheet(
       app.generation++;
       app.go('/analytics');
     });
+  /**
+   * Make one choice of "Who sees it".
+   *
+   * @param k - The value of the choice.
+   * @param label - The label of the choice.
+   * @returns The choice.
+   */
   const seg = (k: string, label: string) =>
     html`<label><input type="radio" name="who" .checked=${v.who === k} @change=${() => {
       v.who = k;
@@ -231,10 +342,10 @@ export async function saveSheet(
 }
 
 /**
- * What kind of page a saved view keeps, in words.
+ * Tell the kind of page that a saved view keeps, in words.
  *
  * @param x - The view.
- * @returns Its kind: "A pivot", "Trends" and so on.
+ * @returns The kind, for example "A pivot" or "Trends".
  */
 const kind = (x: SavedView): string =>
   x.path === '/'
@@ -249,7 +360,16 @@ const kind = (x: SavedView): string =>
             ? 'A query'
             : 'Trends';
 
-// Analytics' list: your views, then those shared with you (5b).
+/**
+ * Show the list of views on Analytics.
+ *
+ * The list shows the views of the user first. Then it shows the views that
+ * other persons shared with the user (5b).
+ *
+ * @param app - The app.
+ * @param item - The function that shows one item.
+ * @returns The list, or `nothing` if there are no views.
+ */
 export function viewList(
   app: App,
   item: (href: string, what: string, meta: string) => TemplateResult

@@ -1,6 +1,9 @@
-// The app lock: an optional screen lock on this device (a 6-digit PIN, or face or fingerprint through a passkey made
-// for it). It covers the app on opening and after time away. It doesn't encrypt anything: what's saved on the device
-// is protected by the device's own lock, and Settings says so. After 5 wrong PINs the account password takes over.
+// The app lock. It is an optional lock of the screen on this device.
+// It uses a 6-digit PIN, or a face or fingerprint through a passkey for it.
+// It covers the app when the app opens and after time away.
+// It does not encrypt data. The lock of the device keeps the data on the
+// device safe, and Settings tells the user this.
+// After 5 incorrect PINs, the user must use the password of the account.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {
@@ -24,7 +27,10 @@ type Lock = {
   publicKey?: string;
 };
 
-/** The locked screen's state: the PIN typed so far, and how trying went. */
+/**
+ * The state of the locked screen: the PIN that the user typed until now, and
+ * the result of the tries.
+ */
 type Unlocking = {
   pin: string;
   triedPasskey?: boolean;
@@ -32,7 +38,10 @@ type Unlocking = {
   wrong?: number;
   show?: boolean;
 };
-/** Choosing a new PIN: typed once, then again to match. */
+/**
+ * The state for a new PIN. The user types it one time, and then again.
+ * The two must be the same.
+ */
 type Choosing = {pin: string; first?: string; mismatch?: boolean};
 const state = screenState<{lock?: Unlocking; choosing?: Choosing}>(() => ({}));
 
@@ -41,9 +50,9 @@ const MAX_WRONG = 5;
 /**
  * Read the lock as this device saved it.
  *
- * @param v - The value, parsed from storage.
- * @returns The lock, or null if there's none.
- * @throws Malformed if it isn't a lock.
+ * @param v - The value from storage, after the parse.
+ * @returns The lock, or `null` if there is no lock.
+ * @throws Malformed if the value is not a lock.
  */
 function readLock(v: unknown): Lock | null {
   if (v === null) return null;
@@ -59,6 +68,11 @@ function readLock(v: unknown): Lock | null {
   };
 }
 
+/**
+ * Read the setting of the lock on this device.
+ *
+ * @returns The lock, or `null` if there is no lock or the value is not a lock.
+ */
 export function lockSetting(): Lock | null {
   try {
     return readLock(JSON.parse(saved.get('lock') ?? 'null'));
@@ -67,15 +81,24 @@ export function lockSetting(): Lock | null {
   }
 }
 
+/**
+ * Keep the setting of the lock on this device, or remove it.
+ *
+ * @param lock - The lock, or `null` to remove it.
+ */
 function store(lock: Lock | null): void {
   saved.set('lock', lock ? JSON.stringify(lock) : null);
 }
 
-// --- when it locks ---------------------------------------------------------------------------------------------------
+// --- The time when the app locks --------------------------------------------
 
 let hiddenAt = 0;
 
-// Locked on opening, and when the app comes back after `after` minutes away.
+/**
+ * Lock the app when it opens and when it comes back after `after` minutes away.
+ *
+ * @param app - The app.
+ */
 export function watchLock(app: App): void {
   if (lockSetting()) app.locked = true;
   document.addEventListener('visibilitychange', () => {
@@ -89,8 +112,17 @@ export function watchLock(app: App): void {
   });
 }
 
-// --- the locked screen -----------------------------------------------------------------------------------------------
+// --- The locked screen -------------------------------------------------------
 
+/**
+ * Show the locked screen.
+ *
+ * After 5 incorrect PINs, the screen asks for the password. If the lock
+ * has a passkey, the screen tries the passkey one time first.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function lockedScreen(app: App): TemplateResult {
   const lock = lockSetting()!;
   const s = state(app);
@@ -100,19 +132,28 @@ export function lockedScreen(app: App): TemplateResult {
     v.triedPasskey = true;
     void passkeyUnlock(app, lock);
   }
+  /**
+   * Add a digit to the PIN, or remove the last digit.
+   *
+   * When the PIN has 6 digits, the function checks it.
+   *
+   * @param k - A digit, or "del" to remove the last digit.
+   */
   const press = async (k: string) => {
-    if (v.checking) return; // one try at a time, each counted
+    if (v.checking) return; // One try at a time, and each try counts.
     if (k === 'del') v.pin = v.pin.slice(0, -1);
     else if (v.pin.length < 6) v.pin += k;
     app.requestUpdate();
     if (v.pin.length < 6) return;
     const now = lockSetting()!;
     if (now.wrong >= MAX_WRONG) {
-      app.requestUpdate(); // another tab used the last try (review A.9)
+      // A different tab used the last try (review A.9).
+      app.requestUpdate();
       return;
     }
     v.checking = true;
-    store({...now, wrong: now.wrong + 1}); // counted before the check, and cleared if it's right
+    // Count the try before the check. If the PIN is correct, clear the count.
+    store({...now, wrong: now.wrong + 1});
     try {
       if ((await pinHash(v.pin, unb64(now.salt))) === now.hash) {
         store({...lockSetting()!, wrong: 0});
@@ -135,18 +176,37 @@ export function lockedScreen(app: App): TemplateResult {
   </div>`;
 }
 
+/**
+ * Remove the lock from the screen.
+ *
+ * @param app - The app.
+ */
 function unlock(app: App): void {
   app.locked = false;
   state(app).lock = undefined;
   app.requestUpdate();
 }
 
-// Six dots and a number pad. Typing digits on a keyboard works too.
+/**
+ * Show six dots and a number pad.
+ *
+ * The user can also type the digits on a keyboard.
+ *
+ * @param pin - The digits that the user typed.
+ * @param press - The function that gets each key.
+ * @param passkey - The function that tries the passkey, if the lock has one.
+ * @returns The dots and the pad.
+ */
 function pad(
   pin: string,
   press: (k: string) => unknown,
   passkey?: () => unknown
 ): TemplateResult {
+  /**
+   * Send a digit or Backspace from the keyboard to `press`.
+   *
+   * @param e - The keyboard event.
+   */
   const typed = (e: KeyboardEvent) => {
     if (/^[0-9]$/.test(e.key)) press(e.key);
     else if (e.key === 'Backspace') press('del');
@@ -157,7 +217,21 @@ function pad(
       <button type="button" @click=${() => press('0')}>0</button><button type="button" class="plain" @click=${() => press('del')}>Delete</button></div>`;
 }
 
+/**
+ * Show the screen that asks for the password of the account.
+ *
+ * The screen comes after 5 incorrect PINs.
+ *
+ * @param app - The app.
+ * @param v - The state of the locked screen.
+ * @returns The screen.
+ */
 function passwordInstead(app: App, v: Unlocking): TemplateResult {
+  /**
+   * Check the password, then open Settings → App lock to select a new PIN.
+   *
+   * @param e - The submit event.
+   */
   const submit = (e: SubmitEvent) => {
     e.preventDefault();
     const password = readers.str(
@@ -171,7 +245,8 @@ function passwordInstead(app: App, v: Unlocking): TemplateResult {
       store({...lockSetting()!, wrong: 0});
       unlock(app);
       app.go('/settings/lock');
-      state(app).choosing = {pin: ''}; // a new PIN next; the face-or-fingerprint setting stays
+      // A new PIN comes next. The setting for face or fingerprint stays.
+      state(app).choosing = {pin: ''};
       app.requestUpdate();
     });
   };
@@ -189,8 +264,14 @@ function passwordInstead(app: App, v: Unlocking): TemplateResult {
   </div>`;
 }
 
-// --- face or fingerprint: a passkey made for the lock, checked on this device ---------------------------------------
+// --- Face or fingerprint: a passkey for the lock, checked on this device -----
 
+/**
+ * Open the lock with the passkey of the lock.
+ *
+ * @param app - The app.
+ * @param lock - The setting of the lock.
+ */
 async function passkeyUnlock(app: App, lock: Lock): Promise<void> {
   try {
     const challenge = crypto.getRandomValues(new Uint8Array(32));
@@ -209,10 +290,18 @@ async function passkeyUnlock(app: App, lock: Lock): Promise<void> {
     )
       unlock(app);
   } catch {
-    // cancelled, or not available: the PIN still works
+    // The user canceled, or the passkey is not available. The PIN still works.
   }
 }
 
+/**
+ * Make a passkey for the lock on this device.
+ *
+ * @param app - The app.
+ * @returns The ID of the credential and the public key, or `null` if the
+ *   browser did not give them.
+ * @throws An error from the browser if it cannot make the passkey.
+ */
 async function makePasskey(
   app: App
 ): Promise<{credential: string; publicKey: string} | null> {
@@ -244,7 +333,7 @@ async function makePasskey(
     : null;
 }
 
-// --- Settings → App lock ---------------------------------------------------------------------------------------------
+// --- Settings → App lock -----------------------------------------------------
 
 const AFTER: Array<[number, string]> = [
   [1, '1 minute'],
@@ -253,16 +342,34 @@ const AFTER: Array<[number, string]> = [
   [60, '1 hour'],
 ];
 
+/**
+ * Show the page Settings → App lock.
+ *
+ * @param app - The app.
+ * @returns The page.
+ */
 export function lockSettings(app: App): TemplateResult {
   const lock = lockSetting();
   const v = state(app);
   if (v.choosing) return choosePin(app, v.choosing);
+  /**
+   * Ask for the password, and then start the selection of a PIN.
+   *
+   * @returns The result of `app.run`.
+   */
   const turnOn = () =>
     app.run(async () => {
       await call('requireReauth');
       v.choosing = {pin: ''};
     }, 'Turning the lock on needs your password.');
-  // Changing how the lock opens, or when, needs your password, as turning it off does (review A.8).
+  // The user must give the password to change how the lock opens, or when it
+  // locks. The user must also give it to turn off the lock (review A.8).
+  /**
+   * Add or remove the passkey of the lock, after the password.
+   *
+   * @param on - True for face or fingerprint, false for the PIN only.
+   * @returns The result of `app.run`.
+   */
   const usePasskey = (on: boolean) =>
     app.run(async () => {
       if (!lock) return;
@@ -277,19 +384,35 @@ export function lockSettings(app: App): TemplateResult {
         }
       }
     }, 'Changing how the lock opens needs your password.');
+  /**
+   * Change the time after which the app locks, after the password.
+   *
+   * @param box - The select box for the time.
+   */
   const setAfter = async (box: HTMLSelectElement) => {
     const done = await app.run(async () => {
       if (!lock) return;
       await call('requireReauth');
       store({...lock, after: Number(box.value)});
     }, 'Changing when it locks needs your password.');
-    if (!done && lock) box.value = String(lock.after); // refused: back to what it was
+    // If the app refused the change, show the old value again.
+    if (!done && lock) box.value = String(lock.after);
   };
+  /**
+   * Remove the app lock, after the password.
+   *
+   * @returns The result of `app.run`.
+   */
   const turnOff = () =>
     app.run(async () => {
       await call('requireReauth');
       store(null);
     }, 'Turning the lock off needs your password.');
+  /**
+   * Ask for the password, and then start the selection of a new PIN.
+   *
+   * @returns The result of `app.run`.
+   */
   const changePin = () =>
     app.run(async () => {
       await call('requireReauth');
@@ -316,7 +439,26 @@ export function lockSettings(app: App): TemplateResult {
     <button class="pill quiet wide" ?disabled=${app.busy} @click=${turnOff}>Turn off the app lock</button>`;
 }
 
+/**
+ * Show the screen where the user selects a new PIN.
+ *
+ * The user types the PIN two times. If the two are not the same, the user
+ * starts again.
+ *
+ * @param app - The app.
+ * @param v - The state for the new PIN.
+ * @returns The screen.
+ */
 function choosePin(app: App, v: Choosing): TemplateResult {
+  /**
+   * Add a digit to the PIN, or remove the last digit.
+   *
+   * When the PIN has 6 digits, the function keeps it as the first PIN, or
+   * compares it with the first PIN. If the two are the same, the function saves
+   * the lock. The new lock keeps the time and the passkey of the old lock.
+   *
+   * @param k - A digit, or "del" to remove the last digit.
+   */
   const press = async (k: string) => {
     if (k === 'del') v.pin = v.pin.slice(0, -1);
     else if (v.pin.length < 6) v.pin += k;

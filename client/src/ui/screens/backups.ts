@@ -1,4 +1,5 @@
-// Exports and backups (step 6, part 3): a workspace's whole export, the monthly reminder's snoozes, and Backups.
+// Exports and backups (step 6, part 3). This file holds the full export of a
+// workspace, the snoozes of the monthly reminder, and the Backups page.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {call, deviceWord, error, loadKeyed, screenState} from '../util.ts';
@@ -11,11 +12,23 @@ import {save} from './settings.ts';
 import * as readers from '../../check.ts';
 
 const back = html`<a class="back" href="/settings"><ib-icon name="back"></ib-icon>Settings</a>`;
+/**
+ * Show a day in short form, for example "7 Dec".
+ *
+ * @param d - The day, as "YYYY-MM-DD".
+ * @returns The day in short form.
+ */
 const shortDay = (d: string) =>
   new Date(`${d}T12:00:00`).toLocaleDateString('en-GB', {
     day: 'numeric',
     month: 'short',
   });
+/**
+ * Show a time in short form: the day, the hour and the minute.
+ *
+ * @param ms - The time, in milliseconds.
+ * @returns The time in short form.
+ */
 const when = (ms: number) =>
   new Date(ms).toLocaleString('en-GB', {
     day: 'numeric',
@@ -24,7 +37,10 @@ const when = (ms: number) =>
     minute: '2-digit',
   });
 
-/** Exports' and backups' state: the export status, and the saved copy's, each with the key it was loaded for. */
+/**
+ * The state of the export and backup pages: the export status, and the status
+ * of the saved copy. Each status has the key that it loaded for.
+ */
 type BackupsState = {
   key?: string;
   s?: Result<'exportStatus'>;
@@ -33,10 +49,10 @@ type BackupsState = {
 const state = screenState<BackupsState>(() => ({copy: {}}));
 
 /**
- * A day, short: "7 Dec"; nothing without one.
+ * Show a day in short form, for example "7 Dec".
  *
- * @param ms - The time, or null.
- * @returns The day, or "".
+ * @param ms - The time, or `null`.
+ * @returns The day, or "" if there is no time.
  */
 const dayOf = (ms: number | null): string =>
   ms
@@ -46,6 +62,14 @@ const dayOf = (ms: number | null): string =>
       })
     : '';
 
+/**
+ * Load the export status of the workspace.
+ *
+ * If the load fails, the page does not show an error.
+ *
+ * @param app - The app.
+ * @returns The last status that loaded, or `undefined` if no status loaded yet.
+ */
 function load(app: App): Result<'exportStatus'> | undefined {
   const v = state(app);
   loadKeyed(
@@ -61,6 +85,12 @@ function load(app: App): Result<'exportStatus'> | undefined {
   return v.s;
 }
 
+/**
+ * Tell the state of the export reminder, in words.
+ *
+ * @param s - The export status.
+ * @returns The words, for example "On".
+ */
 const remindWords = (s: Result<'exportStatus'>) =>
   !s.reminded
     ? 'Only earners are reminded'
@@ -72,10 +102,19 @@ const remindWords = (s: Result<'exportStatus'>) =>
           ? `Snoozed until ${when(s.until)}`
           : 'On';
 
-// "Snooze until…" (20a): a date and a time.
+/**
+ * Open the "Snooze until…" sheet (20a). The user selects a date and a time.
+ *
+ * @param app - The app.
+ */
 function snoozeSheet(app: App): void {
   const later = new Date(Date.now() + 86_400_000);
   const f = {date: localDay(later), time: '10:00'};
+  /**
+   * Snooze the reminder until the selected time.
+   *
+   * @returns The result of `app.run`.
+   */
   const go = () =>
     app.run(async () => {
       const until = new Date(`${f.date}T${f.time}`).getTime();
@@ -102,20 +141,48 @@ function snoozeSheet(app: App): void {
   );
 }
 
+/**
+ * Snooze the export reminder, turn it off, or turn it on again.
+ *
+ * @param app - The app.
+ * @param v - The end of the snooze, "off", or `null` to turn it on again.
+ * @returns The result of `save`.
+ */
 const setRemind = (app: App, v: number | 'off' | null) =>
   save(app, async () => {
     await call('setExportRemind', app.current, v);
     app.generation++;
   });
 
+/**
+ * Show the Export page of the workspace.
+ *
+ * @param app - The app.
+ * @returns The page.
+ */
 export function exportPage(app: App): TemplateResult {
   const s = load(app);
   const name = wsName(app.workspace);
+  /**
+   * Make an export of a kind, and give it to the browser to save.
+   *
+   * @param kind - "csv", "json" or "db".
+   * @returns The result of `app.run`.
+   */
   const make = (kind: 'csv' | 'json' | 'db') =>
     app.run(async () => {
       saveFile(await call('exportData', app.current, kind, localDay()));
       app.generation++;
     });
+  /**
+   * Make the button for one kind of export.
+   *
+   * @param k - The kind.
+   * @param icon - The name of the icon.
+   * @param label - The label of the button.
+   * @param help - The text below the label.
+   * @returns The button.
+   */
   const kind = (
     k: 'csv' | 'json' | 'db',
     icon: string,
@@ -142,7 +209,14 @@ export function exportPage(app: App): TemplateResult {
     ${error(app.error)}`;
 }
 
-// The saved copy (step 7, 7a; 2a and 3a, round 2): everyone sees it; earners and spenders can check it.
+/**
+ * Show the part for the saved copy (step 7, 7a, and 2a and 3a of round 2).
+ *
+ * All the members see it. Earners and spenders can check it.
+ *
+ * @param app - The app.
+ * @returns The part. It is empty until the status loads.
+ */
 function savedCopy(app: App): TemplateResult {
   const v = state(app).copy;
   loadKeyed(
@@ -157,6 +231,7 @@ function savedCopy(app: App): TemplateResult {
   );
   const c = v.c;
   if (!c) return html``;
+  /** Start the check of the workspace. If the start fails, show the error. */
   const check = () =>
     void call('checkWorkspace', app.current).catch((e: unknown) => {
       app.error = e instanceof Error ? e.message : String(e);
@@ -186,9 +261,26 @@ function savedCopy(app: App): TemplateResult {
     <p class="help">A saved copy lets a new device start without replaying every change. Each earner's and spender's device uploads one a week, sealed like everything else.${c.mayCheck ? ` Checking replays the whole log and compares${c.monthly ? `; this ${deviceWord()} also does it once a month` : ''}.` : ''}</p>`;
 }
 
+/**
+ * Show the Backups page.
+ *
+ * @param app - The app.
+ * @returns The page.
+ */
 export function backupsPage(app: App): TemplateResult {
   const s = load(app);
   if (!s) return html`${back}<h1 class="title">Backups</h1>${error(app.error)}`;
+  /**
+   * Make a select box for a setting of the automated exports.
+   *
+   * @param label - The label of the box.
+   * @param list - The values.
+   * @param words - The text for each value.
+   * @param val - The selected value.
+   * @param on - The function that saves a new value.
+   * @param ok - True if the user can change the setting.
+   * @returns The select box.
+   */
   const pick = (
     label: string,
     list: string[],
@@ -208,6 +300,14 @@ export function backupsPage(app: App): TemplateResult {
     folder: 'A cloud folder',
     bucket: 'The off-site copy',
   };
+  /**
+   * Show the settings of the automated exports, for the workspace or the user.
+   *
+   * @param mine - True for the settings of the user.
+   * @param x - The settings: how frequently, and to which place.
+   * @param ok - True if the user can change them.
+   * @returns The settings.
+   */
   const auto = (
     mine: boolean,
     x: {every: string; to: string},

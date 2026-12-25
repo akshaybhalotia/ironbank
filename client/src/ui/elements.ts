@@ -1,6 +1,11 @@
-// <ib-icon name="cart"> and <ib-illustration name="safe">: the SVG files in client/assets, inlined so the page's CSS
-// colours them (icons take currentColor; illustrations use classes styled in base.css).
-// Icons are Lucide's (lucide-static, ISC; client/assets/icons/README.md), but the marigold sticker's flower, which is ours.
+// The elements `<ib-icon name="cart">` and `<ib-illustration name="safe">`.
+// They put the SVG files of client/assets into the page. Thus the CSS of the
+// page gives them their colors.
+// - The icons use `currentColor`.
+// - The illustrations use classes that base.css styles.
+// The icons come from Lucide (lucide-static, ISC license,
+// client/assets/icons/README.md). The flower of the marigold sticker is the
+// only exception. ironbank made that icon.
 import back from 'lucide-static/icons/chevron-left.svg';
 import bank from 'lucide-static/icons/landmark.svg';
 import bell from 'lucide-static/icons/bell.svg';
@@ -66,17 +71,30 @@ export const ICONS: Record<string, string> = {
 };
 export const ILLUSTRATIONS: Record<string, string> = {safe, scales};
 
-// Drawn once on the page, not when created: Lit copies its templates with these inside, and children added mid-copy
-// would throw off where it puts its values.
+/**
+ * Define a custom element that shows one SVG file from a list, by name.
+ *
+ * The element adds its SVG when it goes on the page, not when the browser
+ * makes it. Lit copies its templates with these elements in them. Children
+ * that an element adds during the copy can make Lit put its values in the
+ * incorrect positions.
+ *
+ * @param tag - The tag name of the element.
+ * @param files - The SVG files, as text, by name.
+ */
 function svgElement(tag: string, files: Record<string, string>): void {
   customElements.define(
     tag,
+    /** The custom element for one tag. */
     class extends HTMLElement {
       static observedAttributes = ['name'];
+      /** Put the SVG file that the `name` attribute names into the element. */
       connectedCallback(): void {
         this.innerHTML = files[this.getAttribute('name') ?? ''] ?? '';
-        this.querySelector('svg')?.setAttribute('aria-hidden', 'true'); // Lucide's files don't say so
+        // The Lucide files do not have this attribute.
+        this.querySelector('svg')?.setAttribute('aria-hidden', 'true');
       }
+      /** Show the new SVG file if the element is on the page. */
       attributeChangedCallback(): void {
         if (this.isConnected) this.connectedCallback();
       }

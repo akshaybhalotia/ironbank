@@ -1,5 +1,8 @@
-// When something's off: a workspace that can't be verified, needs a newer app or is gone, the server's problems
-// with a workspace that still syncs, and your own changes that didn't count.
+// The screens for problems.
+// - A workspace that the app cannot verify, that needs a newer app, or that is
+//   not on the server any more.
+// - The problems of the server with a workspace that still syncs.
+// - The changes of the user that did not count.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import {
@@ -20,7 +23,10 @@ import {
   wsName,
 } from '../words.ts';
 
-/** The screens' state: what was loaded, and whether the details were copied. */
+/**
+ * The state of the screens: the data that loaded, and if the user copied the
+ * details.
+ */
 type StatusState = {
   loaded?: number;
   copied?: boolean;
@@ -29,6 +35,16 @@ type StatusState = {
 };
 const state = screenState<StatusState>(() => ({}));
 
+/**
+ * Show the status of the current workspace.
+ *
+ * The screen tells if the app cannot verify the workspace. It also tells if
+ * the workspace needs a newer app, or if it is not on the server any more. If
+ * not, the screen shows the problems of the server and the snapshots.
+ *
+ * @param app - The app.
+ * @returns The screen, or an empty template if there is no current workspace.
+ */
 export function workspaceStatus(app: App): TemplateResult {
   const w = app.workspace;
   const v = state(app);
@@ -46,24 +62,40 @@ export function workspaceStatus(app: App): TemplateResult {
     problemLine(p.seq, p.verdict)
   );
   const name = wsName(w);
-  const snapshots = (v.problems?.snapshots ?? []).map(snapshotLine); // noted without a word elsewhere (Q4)
+  // Other screens do not tell about the snapshots (Q4).
+  const snapshots = (v.problems?.snapshots ?? []).map(snapshotLine);
   const details = [
     w.reason ? sentence(w.reason) : '',
     ...problems,
     ...snapshots,
   ].filter(Boolean);
+  /**
+   * Copy the details, for the person who runs the server.
+   *
+   * @returns A promise that resolves after the copy.
+   */
   const copy = () =>
     copyText(
       v,
       app,
       `ironbank on ${location.host}, workspace ${w.id}:\n${details.join('\n')}`
     );
+  /**
+   * Verify the workspace again, then load the problems again.
+   *
+   * @returns True if the action worked, as `App.run` tells.
+   */
   const check = () =>
     app.run(async () => {
       await call('reverify', w.id);
       await app.refresh();
       v.loaded = -1;
     });
+  /**
+   * Remove the workspace from this device, then go to the start screen.
+   *
+   * @returns True if the action worked, as `App.run` tells.
+   */
   const forget = () =>
     app.run(async () => {
       await call('forgetWorkspace', w.id);
@@ -105,8 +137,14 @@ export function workspaceStatus(app: App): TemplateResult {
     }`;
 }
 
-// --- changes that didn't count ("needs attention") -------------------------------------------------------------------
+// --- Changes that did not count ("needs attention") --------------------------
 
+/**
+ * Show the changes of the user that did not count.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function changes(app: App): TemplateResult {
   const v = state(app);
   loadOnce(
@@ -120,6 +158,12 @@ export function changes(app: App): TemplateResult {
   );
   const items = v.items ?? [];
   const names = new Map(app.workspaces.map(w => [w.id, wsName(w)]));
+  /**
+   * Dismiss one change, or all the changes.
+   *
+   * @param id - The ID of the change, or undefined for all the changes.
+   * @returns True if the action worked, as `App.run` tells.
+   */
   const dismiss = (id?: number) =>
     app.run(async () => {
       await call('dismissAttention', id);

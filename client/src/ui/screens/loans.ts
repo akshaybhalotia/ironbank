@@ -1,5 +1,7 @@
-// Loans (build.md, Step 2: Loans): the form's terms, a loan's page with its burndown and numbers, and changing its terms
-// from an EMI. The maths is in loan.ts. From step 3, what's left moves with EMIs and part-payments alike (4a).
+// Loans (build.md, Step 2: Loans). This file holds the terms in the form, and
+// the page of a loan with its burndown and numbers. It also holds the sheet
+// that changes the terms from an EMI. The math is in loan.ts.
+// From step 3, EMIs and part-payments change the amount that is left (4a).
 import {html, nothing, svg, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type * as wire from '../../wire.ts';
@@ -35,11 +37,14 @@ import {
 } from '../../loan.ts';
 import * as readers from '../../check.ts';
 
-/** An account's own fields, as the engine gives them: a loan's terms and the rest are read where used. */
+/**
+ * The fields of an account, as the engine gives them. The code reads the terms
+ * of a loan and the other fields where it uses them.
+ */
 export type LoanFields = Readonly<Record<string, unknown>>;
-/** An account, as far as what's owed on it goes. */
+/** An account, with only the fields for the amount owed on it. */
 type Owed = {side?: string; opening: number};
-/** A loan's account, as its page reads it. */
+/** The account of a loan, as its page reads it. */
 export type LoanAccount = LoanFields &
   Owed & {
     id: string;
@@ -51,11 +56,17 @@ export type LoanAccount = LoanFields &
     balance: number;
     emiDues?: readonly string[];
   };
-/** An amount's currency, for words. */
+/** The currency of an amount, to write the amount as text. */
 type Priced = {currency: string; minor: number};
-/** An entry on a loan's account, as far as what's owed goes; its date and due day are read where used. */
+/**
+ * An entry on the account of a loan, with only the fields for the amount
+ * owed. The code reads its date and due day where it uses them.
+ */
 export type LoanEntry = LoanFields & {id: string; type: string; moved: number};
-/** A rate and how often EMIs come, as a form holds them while they're typed. */
+/**
+ * A rate and the time between EMIs, as a form holds them while the user types
+ * them.
+ */
 type RateTerms = {
   rate: string;
   rate_per: Unit;
@@ -63,7 +74,9 @@ type RateTerms = {
   every_unit: Unit;
   split: 'p' | 'c';
 };
-/** A loan's terms as the add form holds them while they're typed. */
+/**
+ * The terms of a loan, as the add form holds them while the user types them.
+ */
 export type LoanDraft = RateTerms & {
   lent_to: string;
   nameTouched: boolean;
@@ -79,7 +92,7 @@ export type LoanDraft = RateTerms & {
   type?: string;
   base?: string;
 };
-/** A form's text field a loan's terms use. */
+/** A text field of a form for the terms of a loan. */
 export type TermsKey =
   | 'principal'
   | 'opening'
@@ -88,9 +101,12 @@ export type TermsKey =
   | 'tenure'
   | 'first_emi'
   | 'emi';
-/** A form's field that picks a unit of time. */
+/** A field of a form that selects a unit of time. */
 type UnitKey = 'rate_per' | 'every_unit' | 'tenure_unit';
-/** A loan chart's own state on the page: the EMI pointed at, and whether its numbers show. */
+/**
+ * The state of a loan chart on the page: the EMI that the pointer is on, and
+ * if the numbers of the chart show.
+ */
 type ChartState = {loanHover?: number | null; loanNumbers?: boolean};
 const chartState = screenState<ChartState>(() => ({}));
 const optStr = readers.opt(readers.str);
@@ -98,29 +114,38 @@ const optNum = readers.opt(readers.num);
 const DAYS: Record<Unit, number> = {d: 1, w: 7, m: 365 / 12, y: 365};
 
 /**
- * A loan's terms, read from its account.
+ * Read the terms of a loan from its account.
  *
- * @param a - The account's fields.
- * @returns Its sets of terms; none when it has no schedule.
+ * @param a - The fields of the account.
+ * @returns The sets of terms, or an empty list if the loan has no schedule.
+ * @throws `Malformed` if the terms are not correct.
  */
 const termsOf = (a: LoanFields): Segment[] =>
   a.terms === undefined ? [] : readers.listOf(a.terms, readSegment, 'terms');
 /**
- * An entry's date.
+ * Read the date of an entry.
  *
  * @param e - The entry.
- * @returns Its date.
+ * @returns The date.
+ * @throws `Malformed` if the date is not text.
  */
 const dateOf = (e: LoanFields): string => readers.str(e.date, 'date');
 /**
- * A field's value, from an input or a select.
+ * Read the value of a field: an input or a select.
  *
- * @param t - The event's target.
- * @returns What it holds.
+ * @param t - The target of the event.
+ * @returns The value of the field.
+ * @throws `Malformed` if the target is not a field.
  */
 const valueOf = (t: EventTarget | null): string =>
   t instanceof HTMLSelectElement ? t.value : readers.fieldValue(t);
 
+/**
+ * Find if an account is a loan.
+ *
+ * @param a - The account.
+ * @returns `true` if the type of the account is a loan type.
+ */
 export const isLoan = (a: {type: string}): boolean =>
   LOAN_TYPES.includes(a.type);
 const UNIT: Record<Unit, [one: string, many: string, adj: string]> = {
@@ -158,21 +183,68 @@ const MONTH = [
   'December',
 ];
 
-const per = (u: Unit) => `a ${UNIT[u][0]}`; // "a year"
+/**
+ * Write the period of a rate, for example "a year".
+ *
+ * @param u - The unit of time.
+ * @returns The period.
+ */
+const per = (u: Unit) => `a ${UNIT[u][0]}`;
+/**
+ * Write the time between EMIs, for example "every month" or "every 2 weeks".
+ *
+ * @param n - The number of units.
+ * @param u - The unit of time.
+ * @returns The text.
+ */
 export const everyText = (n: number, u: Unit): string =>
   n === 1 ? `every ${UNIT[u][0]}` : `every ${n} ${UNIT[u][1]}`;
-// 90000 is "9.00%": two places at least, four at most.
+/**
+ * Write a rate as a percent.
+ *
+ * The rate 90000 is "9.00%". The text has 2 to 4 decimal places.
+ *
+ * @param r - The rate, in units of 0.0001 percent.
+ * @returns The rate as text.
+ */
 export const rateText = (r: number): string =>
   `${(r / 10000).toFixed(4).replace(/0{1,2}$/, '')}%`;
+/**
+ * Write a month and its year, for example "Jan 2026".
+ *
+ * @param iso - The date, as "YYYY-MM-DD".
+ * @returns The month and the year.
+ */
 const monYear = (iso: string) =>
   `${MON[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
+/**
+ * Write a date, for example "1 Jan 2026".
+ *
+ * @param iso - The date, as "YYYY-MM-DD".
+ * @returns The date as text.
+ */
 export const fullDay = (iso: string): string =>
   `${+iso.slice(8, 10)} ${MON[+iso.slice(5, 7) - 1]} ${iso.slice(0, 4)}`;
+/**
+ * Format an amount in its currency.
+ *
+ * @param a - The currency and its decimal places.
+ * @param units - The amount, in the smallest unit of the currency.
+ * @returns The amount as text.
+ */
 const money = (a: Priced, units: number) =>
   formatAmount(units, a.currency, a.minor);
 
-// The loan as loan.ts reads it, or null when it has no schedule (3a).
-// Its EMIs are worked out on emi_base when that was what was left (12b).
+/**
+ * Read the loan in the form that loan.ts reads (3a).
+ *
+ * If the EMIs were calculated on the amount that was left, the loan uses
+ * `emi_base` (12b).
+ *
+ * @param a - The fields of the account.
+ * @returns The loan, or null if the loan has no schedule.
+ * @throws `Malformed` if a field of the loan has an incorrect type.
+ */
 export const loanOf = (a: LoanFields): Loan | null => {
   const terms = termsOf(a);
   const first = optStr(a.first_emi, 'first_emi');
@@ -186,11 +258,37 @@ export const loanOf = (a: LoanFields): Loan | null => {
       }
     : null;
 };
+/**
+ * Get the starting balance as an amount owed.
+ *
+ * @param a - The account.
+ * @returns The amount owed at the start. An amount that is owed is more than 0.
+ */
 const owedOpening = (a: Owed) => owedSign(a) * a.opening;
-// Paid off (or back): nothing owed, overpaid included, as the Loan paid off sticker counts it (stickers.ts, paidOffOn).
+/**
+ * Find if a loan is paid off, or paid back.
+ *
+ * A loan is paid off if nothing is owed. This includes a loan with more paid
+ * than owed. The sticker "Loan paid off" uses the same rule (stickers.ts,
+ * `paidOffOn`).
+ *
+ * @param a - The account.
+ * @returns `true` if nothing is owed.
+ */
 export const paidOff = (a: {side?: string; balance: number}): boolean =>
   owedSign(a) * a.balance <= 0;
-// What was owed at the end of a day, from the starting balance and the entries recorded so far.
+/**
+ * Calculate the amount owed at the end of a day.
+ *
+ * The amount comes from the starting balance and the entries that are
+ * recorded at this time.
+ *
+ * @param a - The account.
+ * @param entries - The entries of the account.
+ * @param day - The day.
+ * @returns The amount owed.
+ * @throws `Malformed` if the date of an entry is not text.
+ */
 export const owedAt = (
   a: Owed,
   entries: readonly LoanEntry[],
@@ -199,7 +297,19 @@ export const owedAt = (
   owedSign(a) *
   (a.opening +
     entries.filter(e => dateOf(e) <= day).reduce((sum, e) => sum + e.moved, 0));
-// What was owed before a day, but `skip`: what an EMI paid that day is split on (3a), on the page and in the sheet alike.
+/**
+ * Calculate the amount owed before a day, without the entries in `skip`.
+ *
+ * The principal and the interest of an EMI paid on that day come from this
+ * amount (3a). The page and the sheet use it.
+ *
+ * @param a - The account.
+ * @param entries - The entries of the account.
+ * @param date - The day.
+ * @param skip - The ids of the entries that the sum does not include.
+ * @returns The amount owed.
+ * @throws `Malformed` if the date of an entry is not text.
+ */
 export const owedBefore = (
   a: Owed,
   entries: readonly LoanEntry[],
@@ -212,7 +322,18 @@ export const owedBefore = (
       .filter(e => dateOf(e) < date && !skip.includes(e.id))
       .reduce((sum, e) => sum + e.moved, 0));
 
-// The loan's EMIs not recorded yet, oldest first, from the day it started in ironbank (2a). Worked out here only.
+/**
+ * List the EMIs of the loan that are not recorded, in date sequence (2a).
+ *
+ * The list starts from the day that the loan started in ironbank. Only this
+ * code calculates the list.
+ *
+ * @param a - The fields of the account.
+ * @param entries - The entries of the account.
+ * @param skip - The id of an EMI entry that does not count, if there is one.
+ * @returns The due dates of the EMIs.
+ * @throws `Malformed` if a field of the loan or an entry has an incorrect type.
+ */
 export function unrecorded(
   a: LoanFields & {opened: string},
   entries: readonly LoanEntry[],
@@ -230,7 +351,14 @@ export function unrecorded(
     .filter(d => d >= a.opened && !dues.has(d));
 }
 
-// Books' line, and the start of the page's: "Loan given to Friend".
+/**
+ * Write the line of a loan in Books, which is also the start of the line on
+ * its page. Example: "Loan given to Friend".
+ *
+ * @param a - The fields of the account.
+ * @returns The line.
+ * @throws `Malformed` if `lent_to` is not text.
+ */
 export const loanLabel = (a: LoanFields & {type: string}): string => {
   const lentTo = optStr(a.lent_to, 'lent_to');
   return a.type === 'loan_given'
@@ -239,6 +367,14 @@ export const loanLabel = (a: LoanFields & {type: string}): string => {
       : 'Loan given'
     : 'Loan taken';
 };
+/**
+ * Write the meta line of a loan in Books.
+ *
+ * @param a - The account of the loan.
+ * @returns The label, then "Paid off", "Paid back", "No schedule", or the
+ * number of EMIs paid.
+ * @throws `Malformed` if a field of the loan has an incorrect type.
+ */
 export function loanMeta(a: LoanAccount): string {
   if (paidOff(a))
     return `${loanLabel(a)}. ${a.type === 'loan_given' ? 'Paid back' : 'Paid off'}`;
@@ -249,17 +385,40 @@ export function loanMeta(a: LoanAccount): string {
   return `${loanLabel(a)}. ${rows.filter(r => dues.has(r.date)).length} of ${rows.length} EMIs paid`;
 }
 
-const termsAt = segmentAt; // the terms in effect for an EMI
+const termsAt = segmentAt; // The terms that apply to an EMI.
 
-// "9.00% a year, 60 EMIs of ₹12,455.01 from Jan 2026", or "every 2 weeks from 1 Jan 2026" when they aren't monthly.
+/**
+ * Write the terms of a loan in one line.
+ *
+ * Example: "9.00% a year, 60 EMIs of ₹12,455.01 from Jan 2026". If the EMIs
+ * are not monthly, the end is "every 2 weeks from 1 Jan 2026".
+ *
+ * @param a - The currency and its decimal places.
+ * @param l - The loan.
+ * @param rows - The plan.
+ * @param next - The next EMI, if there is one.
+ * @returns The line.
+ */
 function termsLine(a: Priced, l: Loan, rows: Row[], next?: Row): string {
   const s = termsAt(l, next?.k ?? rows.length);
   const monthly = s.every === 1 && s.every_unit === 'm';
   return `${rateText(s.rate)} ${per(s.rate_per)}, ${rows.length} EMIs of ${money(a, s.emi)} ${monthly ? `from ${monYear(l.first_emi)}` : `${everyText(s.every, s.every_unit)} from ${fullDay(l.first_emi)}`}`;
 }
 
-// The Log's line for new terms, with the old ones as drawn: "Loan's terms changed by you, from EMI 13. Was 9.00% a year,
-// ₹12,455.01 every month". a: the account, for its currency.
+/**
+ * Write the line of the Log for new terms, with the terms before the change,
+ * as the drawing shows.
+ *
+ * Example: "Loan's terms changed by you, from EMI 13. Was 9.00% a year,
+ * ₹12,455.01 every month".
+ *
+ * @param by - The name of the person who changed the terms.
+ * @param was - The terms before the change.
+ * @param now - The terms after the change.
+ * @param a - The account, for its currency.
+ * @returns The line, or "EMIs added by …" if there were no terms before.
+ * @throws `Malformed` if the terms are not correct.
+ */
 export function termsChange(
   by: string,
   was: unknown,
@@ -281,10 +440,16 @@ export function termsChange(
   return `Loan's terms changed by ${by}, from EMI ${from ?? 1}. Was ${rateText(old.rate)} ${per(old.rate_per)}, ${money(a, old.emi)} ${everyText(old.every, old.every_unit)}`;
 }
 
-// --- a loan's page -------------------------------------------------------------------------------------------------
+// --- The page of a loan ------------------------------------------------------
 
-// missing: EMIs due before today and not recorded (23a, 5b). done: EMIs recorded. ahead: the plan's left today less what's
-// actually left; below zero, behind.
+/**
+ * The facts of a loan, for its page.
+ *
+ * `missing` is the EMIs that were due before today and are not recorded (23a,
+ * 5b). `done` is the number of EMIs that are recorded. `ahead` is the amount
+ * left today in the plan, less the amount left from the entries. A value less
+ * than 0 is behind the plan.
+ */
 type Facts = {
   l: Loan;
   rows: Row[];
@@ -296,6 +461,15 @@ type Facts = {
   ahead: number;
 };
 
+/**
+ * Calculate the facts of a loan, for its page.
+ *
+ * @param a - The account of the loan.
+ * @param entries - The entries of the account.
+ * @param today - The date of today.
+ * @returns The facts, or null if the loan has no schedule.
+ * @throws `Malformed` if a field of the loan or an entry has an incorrect type.
+ */
 function facts(
   a: LoanAccount,
   entries: readonly LoanEntry[],
@@ -304,7 +478,9 @@ function facts(
   const l = loanOf(a);
   if (!l) return null;
   const emis = entries.filter(e => e.type === 'emi');
-  // Part-payments: the rest. Oldest first, as plan() reads them; the page lists entries newest first.
+  // Part-payments are the other entries. They are in date sequence, from the
+  // first to the last, as `plan()` reads them. The page shows the entries from
+  // the last to the first.
   const paid = entries
     .filter(e => e.type !== 'emi')
     .map(e => ({date: dateOf(e), amount: owedSign(a) * -e.moved}))
@@ -322,7 +498,9 @@ function facts(
   const planned = rows.filter(r => r.date <= today).at(-1)?.left ?? l.principal;
   const left = owedAt(a, entries, today);
   const next = rows.find(r => r.date >= today && !dues.has(r.date));
-  const split = next && emiSplit(l, next.date, owedBefore(a, entries, today)); // as the EMI sheet splits it, paid today (review C.1.3)
+  // Divide the next EMI as the EMI sheet divides it, if it is paid today
+  // (review C.1.3).
+  const split = next && emiSplit(l, next.date, owedBefore(a, entries, today));
   return {
     l,
     rows,
@@ -343,7 +521,18 @@ function facts(
   };
 }
 
-// "₹51,903.00 ahead of plan.", or as drawn, "A ₹50,000.00 part-payment in June puts you ₹51,903.00 ahead of plan."
+/**
+ * Write if the loan is "ahead of plan" or "behind plan", and by how much.
+ *
+ * Examples: "₹51,903.00 ahead of plan." Or, as the drawing shows, "A
+ * ₹50,000.00 part-payment in June puts you ₹51,903.00 ahead of plan."
+ *
+ * @param a - The account of the loan.
+ * @param f - The facts of the loan.
+ * @param today - The date of today.
+ * @returns The text, with a space at the start, or "" if the loan is on plan
+ * or the plan did not start.
+ */
 function againstPlan(
   a: Priced & {type: string},
   f: Facts,
@@ -362,9 +551,23 @@ function againstPlan(
   return ` ${what} puts you ${amount} ahead of plan.`;
 }
 
-// The page's top for a loan: what's left, the part-payment button, the burndown and the next EMI. buttons: the actions
-// the account page would show (Reconcile), after the part-payment.
-// recordEmi: Record an EMI, given to whoever may record EMIs; with a day, it fills in that EMI.
+/**
+ * Show the top of the page of a loan.
+ *
+ * It shows the amount that is left, the part-payment button, the burndown and
+ * the next EMI.
+ *
+ * @param app - The app.
+ * @param a - The account of the loan.
+ * @param entries - The entries of the account.
+ * @param status - The status of the account, after the terms.
+ * @param partPayment - The function that records a part-payment, or null.
+ * @param reconcile - The buttons that the account page shows (Reconcile),
+ * after the part-payment button.
+ * @param recordEmi - The function for "Record an EMI", or null. Only a person
+ * who can record EMIs gets it. With a day, it fills in that EMI.
+ * @returns The top of the page.
+ */
 export function loanHead(
   app: App,
   a: LoanAccount,
@@ -378,7 +581,8 @@ export function loanHead(
   const f = facts(a, entries, today);
   const done = paidOff(a);
   const record = done ? null : recordEmi;
-  // As drawn: a loan with no schedule reads like any account, and says when it was never reconciled.
+  // As the drawing shows: a loan with no schedule reads as an account does.
+  // It tells if it was never reconciled.
   return html`<p class="lede">${loanLabel(a)}. ${f ? termsLine(a, f.l, f.rows, f.next) : 'No schedule'}${status || (f ? '' : '. Not reconciled yet')}</p>
     <p class="big-amt">${money(a, owedSign(a) * a.balance)} <span class="big-sub">left</span></p>
     ${
@@ -405,17 +609,45 @@ export function loanHead(
     }`;
 }
 
-// A round top for the chart's scale: 1, 2, 2.5 or 5 of a power of ten, in thirds.
+/**
+ * Find a round value for the top of the scale of the chart.
+ *
+ * The scale has 3 equal parts. Each part is 1, 2, 2.5 or 5 times a power of
+ * 10.
+ *
+ * @param max - The largest value on the chart.
+ * @returns The top of the scale.
+ */
 function niceTop(max: number): number {
   const raw = Math.max(max, 1) / 3;
   const pow = 10 ** Math.floor(Math.log10(raw));
   return 3 * pow * ([1, 2, 2.5, 5, 10].find(m => m * pow >= raw) ?? 10);
 }
+/**
+ * Change a date to a number of days.
+ *
+ * @param iso - The date, as "YYYY-MM-DD".
+ * @returns The number of days after 1 January 1970.
+ */
 const dayNo = (iso: string) =>
   Date.UTC(+iso.slice(0, 4), +iso.slice(5, 7) - 1, +iso.slice(8, 10)) / 864e5;
 
-// The burndown: the plan dashed in secondary ink, what's left solid in the accent's text colour (design.md, Charts).
-// Pointing at it, or the arrow keys once it has focus, shows an EMI's numbers; "Show the numbers" opens them all.
+/**
+ * Make the burndown of a loan (design.md, Charts).
+ *
+ * The plan is a dashed line in the secondary ink. The amount that is left is a
+ * solid line in the text color of the accent. The pointer on the chart shows
+ * the numbers of an EMI. The arrow keys also do this, after the chart has
+ * focus. "Show the numbers" opens all the numbers.
+ *
+ * @param app - The app.
+ * @param a - The account of the loan.
+ * @param f - The facts of the loan.
+ * @param entries - The entries of the account.
+ * @param today - The date of today.
+ * @returns The chart.
+ * @throws `Malformed` if a field of the loan or an entry has an incorrect type.
+ */
 function burndown(
   app: App,
   a: LoanAccount,
@@ -427,8 +659,11 @@ function burndown(
   const narrow = matchMedia('(max-width: 600px)').matches;
   const [W, H, X0] = narrow ? [340, 200, 70] : [600, 220, 84];
   const [X1, Y0, Y1] = [W - 10, 12, H - 28];
-  const start = optStr(a.emi_base_on, 'emi_base_on') ?? planStart(f.l); // on what was left (12), the plan starts the day the EMIs were added
-  // Steps: flat between entries, down with each EMI and part-payment.
+  // If the EMIs are on the amount that was left (12), the plan starts on the
+  // day that the EMIs were added.
+  const start = optStr(a.emi_base_on, 'emi_base_on') ?? planStart(f.l);
+  // The line has steps. It is flat between entries, and it goes down with each
+  // EMI and part-payment.
   const real = [{d: a.opened, v: owedAt(a, entries, a.opened)}];
   for (const d of [...new Set(entries.map(e => dateOf(e)))]
     .filter(day => day > a.opened && day <= today)
@@ -438,16 +673,42 @@ function burndown(
   const lo = Math.min(dayNo(start), dayNo(a.opened));
   const hi = Math.max(dayNo(f.rows.at(-1)!.date), dayNo(today));
   const top = niceTop(Math.max(f.l.principal, ...real.map(p => p.v)));
+  /**
+   * Find the x position of a date.
+   *
+   * @param iso - The date.
+   * @returns The x position.
+   */
   const x = (iso: string) =>
     X0 + ((X1 - X0) * (dayNo(iso) - lo)) / Math.max(hi - lo, 1);
+  /**
+   * Find the y position of an amount.
+   *
+   * An amount less than 0 or more than the top stays at the edge of the chart.
+   *
+   * @param n - The amount.
+   * @returns The y position.
+   */
   const y = (n: number) =>
     Y0 + (Y1 - Y0) * (1 - Math.max(0, Math.min(n, top)) / top);
+  /**
+   * Make the SVG path through some points.
+   *
+   * @param pts - The points: a date and an amount for each.
+   * @returns The data of the path.
+   */
   const path = (pts: Array<{d: string; v: number}>) =>
     'M' + pts.map(p => `${x(p.d).toFixed(1)} ${y(p.v).toFixed(1)}`).join(' L');
   const planPts = [
     {d: start, v: f.l.principal},
     ...f.rows.map(r => ({d: r.date, v: r.left})),
   ];
+  /**
+   * Format an amount for the chart, with no ".00" at the end.
+   *
+   * @param n - The amount.
+   * @returns The amount as text.
+   */
   const label = (n: number) => money(a, n).replace(/\.0+$/, '');
   const firstDay = dayNo(start) < dayNo(a.opened) ? start : a.opened;
   const years: string[] = [];
@@ -468,6 +729,11 @@ function burndown(
     typeof v.loanHover === 'number'
       ? f.rows[Math.min(v.loanHover, f.rows.length - 1)]
       : null;
+  /**
+   * Show the tip for the EMI that is nearest to the pointer.
+   *
+   * @param e - The pointer event.
+   */
   const move = (e: PointerEvent) => {
     const box = readers
       .elementOf(e.currentTarget, SVGElement)
@@ -483,6 +749,11 @@ function burndown(
       app.requestUpdate();
     }
   };
+  /**
+   * Move the tip from EMI to EMI with the arrow keys, Home and End.
+   *
+   * @param e - The keyboard event.
+   */
   const key = (e: KeyboardEvent) => {
     const steps: Record<string, number> = {
       ArrowRight: 1,
@@ -500,8 +771,21 @@ function burndown(
     v.loanHover = Math.max(0, Math.min(f.rows.length - 1, now + step));
     app.requestUpdate();
   };
+  /**
+   * Calculate the amount left on the day of an EMI, from the entries.
+   *
+   * @param r - The EMI in the plan.
+   * @returns The amount, or null if the day is before the account starts or
+   * after today.
+   */
   const leftOn = (r: Row) =>
     r.date >= a.opened && r.date <= today ? owedAt(a, entries, r.date) : null;
+  /**
+   * Make the tip for an EMI: its date, the amount left, and the planned amount.
+   *
+   * @param r - The EMI in the plan.
+   * @returns The tip.
+   */
   const tip = (r: Row) => {
     const tx = x(r.date) < W / 2 ? x(r.date) + 10 : x(r.date) - 182;
     const left = leftOn(r);
@@ -512,9 +796,16 @@ function burndown(
   };
   const labelAt = f.rows[Math.floor(f.rows.length * 0.8)] ?? f.rows.at(-1)!;
   const now = real.at(-1)!;
-  // The chart's colour, kept on this device for each loan; the plan takes the accent's partner (--acc-pair).
+  // The color of the chart, kept on this device for each loan. The plan uses
+  // the partner of the accent (--acc-pair).
   const picked = saved.get(`chart:${a.id}`) ?? undefined;
   const shown = picked ?? saved.get('accent') ?? DEFAULT_ACCENT;
+  /**
+   * Make an event handler that keeps the color of the chart.
+   *
+   * @param id - The id of the accent.
+   * @returns The handler.
+   */
   const pick = (id: string) => () => {
     saved.set(`chart:${a.id}`, id);
     app.requestUpdate();
@@ -552,7 +843,18 @@ function burndown(
   </div>`;
 }
 
-// "Show the numbers": the plan, EMI by EMI, and what's actually left on each one's day up to today.
+/**
+ * Show the table for "Show the numbers".
+ *
+ * The table shows the plan, EMI by EMI. It also shows the amount left from the
+ * entries on the day of each EMI, up to today.
+ *
+ * @param a - The account of the loan.
+ * @param f - The facts of the loan.
+ * @param leftOn - The function that gives the amount left for an EMI.
+ * @param today - The date of today.
+ * @returns The table.
+ */
 function numbers(
   a: Priced & {name: string},
   f: Facts,
@@ -569,9 +871,15 @@ function numbers(
     })}</tbody></table></div>`;
 }
 
-// --- the form's terms ------------------------------------------------------------------------------------------------
+// --- The terms in the form ---------------------------------------------------
 
-// A new loan's draft; the form keeps it while it's open.
+/**
+ * Make the draft of a new loan. The form keeps the draft while the form is
+ * open.
+ *
+ * @param type - "loan_taken" or "loan_given".
+ * @returns The draft.
+ */
 export function loanDraft(type: string): LoanDraft {
   const today = localDay();
   return {
@@ -602,8 +910,15 @@ type Worked = {
   problem?: string;
 };
 
-// The rate and how often, as typed, as a segment's terms; or what's wrong with them.
+/** The rate and the time between EMIs, as the terms of a segment. */
 type Terms = Omit<Segment, 'from' | 'emi' | 'emis'>;
+/**
+ * Read the rate and the time between EMIs, as the user typed them, as the
+ * terms of a segment.
+ *
+ * @param v - The rate and the time between EMIs, as text.
+ * @returns The terms, or the problem with them.
+ */
 function termsFrom(
   v: RateTerms
 ): {terms: Terms; problem?: undefined} | {terms?: undefined; problem: string} {
@@ -636,7 +951,17 @@ function termsFrom(
   };
 }
 
-// The terms as typed, worked out: the EMI from the rate and tenure, or the one typed after "Change".
+/**
+ * Calculate the terms that the user typed.
+ *
+ * The EMI comes from the rate and the tenure. Or it is the EMI that the user
+ * typed after "Change".
+ *
+ * @param v - The draft.
+ * @param minor - The number of decimal places of the currency.
+ * @returns The segment, the amount and the number of EMIs, with the
+ * calculated EMI. Or a problem, if the terms are not correct.
+ */
 function worked(v: LoanDraft, minor: number): Worked {
   const P = parseAmount(v.principal, minor);
   const t = termsFrom(v);
@@ -669,7 +994,16 @@ function worked(v: LoanDraft, minor: number): Worked {
   return {seg: {from: 1, ...terms, emi, emis: n}, P, n, computed};
 }
 
-// The first EMI's interest, when the EMI doesn't cover it: "At ₹4,000.00 a month the loan never gets smaller: …".
+/**
+ * Write a problem if the EMI is not more than the interest of the first EMI.
+ *
+ * Example: "At ₹4,000.00 a month the loan never gets smaller: …".
+ *
+ * @param a - The currency and its decimal places.
+ * @param s - The terms.
+ * @param left - The amount left at the start of the terms.
+ * @returns The problem, or null if the EMI is more than the interest.
+ */
 function tooSmall(a: Priced, s: Segment, left: number): string | null {
   const i = interest(left, s);
   if (s.emi > i) return null;
@@ -677,7 +1011,16 @@ function tooSmall(a: Priced, s: Segment, left: number): string | null {
   return `At ${money(a, s.emi)} ${monthly ? 'a month' : everyText(s.every, s.every_unit)} the loan never gets smaller: the first ${monthly ? "month's" : "EMI's"} interest is ${money(a, i)}.`;
 }
 
-// How a rate becomes an EMI's, when their periods differ (8): in proportion, or compounded.
+/**
+ * Show the selection of how a rate becomes the rate of an EMI, when their
+ * periods are different (8).
+ *
+ * The user can select "In proportion" or "Compounded".
+ *
+ * @param app - The app.
+ * @param v - The terms in the form.
+ * @returns The selection, or `nothing` if the periods are the same.
+ */
 function splitChoice(app: App, v: RateTerms): TemplateResult | typeof nothing {
   const every = Number(v.every) || 1;
   if (v.rate_per === v.every_unit && every === 1) return nothing;
@@ -709,6 +1052,12 @@ function splitChoice(app: App, v: RateTerms): TemplateResult | typeof nothing {
                 split: 'p',
               }
         );
+  /**
+   * Make an event handler that selects how the rate is divided.
+   *
+   * @param s - "p" for "In proportion", or "c" for "Compounded".
+   * @returns The handler.
+   */
   const pick = (s: 'p' | 'c') => () => {
     v.split = s;
     app.requestUpdate();
@@ -721,13 +1070,14 @@ function splitChoice(app: App, v: RateTerms): TemplateResult | typeof nothing {
 }
 
 /**
- * A unit of time to pick, for a rate's period, how often EMIs come, or a tenure.
+ * Show a list to select a unit of time: for the period of a rate, for the
+ * time between EMIs, or for a tenure.
  *
  * @param app - The app.
  * @param v - The form.
- * @param k - The form's field.
- * @param label - Each unit's words.
- * @param aria - The list's name.
+ * @param k - The field of the form.
+ * @param label - The function that gives the words for each unit.
+ * @param aria - The name of the list.
  * @returns The list.
  */
 const unitSelect = (
@@ -743,7 +1093,17 @@ const unitSelect = (
   }}>
     ${UNITS.map(u => html`<option value=${u} ?selected=${v[k] === u}>${label(u)}</option>`)}</select>`;
 
-// Rate, how often and tenure, with the first EMI's day; shared by the add form and "Add EMIs".
+/**
+ * Show the fields for the rate, the time between EMIs and the tenure, with
+ * the day of the first EMI.
+ *
+ * The add form and "Add EMIs" use these fields.
+ *
+ * @param app - The app.
+ * @param v - The draft.
+ * @param set - The function that makes the event handler for a field.
+ * @returns The fields.
+ */
 function termsFields(
   app: App,
   v: LoanDraft,
@@ -758,7 +1118,17 @@ function termsFields(
     <label class="field"><span>First EMI</span><input type="date" .value=${v.first_emi} @input=${set('first_emi')} required></label>`;
 }
 
-// The lender's EMI, once "Change" opened it, under the terms.
+/**
+ * Show the field for the EMI of the lender, below the terms, after "Change"
+ * opened it.
+ *
+ * @param v - The draft.
+ * @param a - The currency and its decimal places.
+ * @param w - The calculated terms.
+ * @param set - The function that makes the event handler for a field.
+ * @returns The field, or `nothing` if "Change" is not open or the number of
+ * EMIs is not known.
+ */
 function emiField(
   v: LoanDraft,
   a: Priced,
@@ -770,7 +1140,19 @@ function emiField(
     ${w.computed ? html`<p class="help in-group">From the rate and tenure: ${money(a, w.computed)}. Type the lender's, and the plan follows it.</p>` : nothing}`;
 }
 
-// What the terms make: the EMI worked out, with "Change" to type the lender's; or, once typed, where the plan ends.
+/**
+ * Show the result of the terms.
+ *
+ * Before "Change", it shows the calculated EMI, with "Change" to type the EMI
+ * of the lender. After the user types that EMI, it shows where the plan ends.
+ *
+ * @param app - The app.
+ * @param v - The draft.
+ * @param a - The currency and its decimal places.
+ * @param w - The calculated terms.
+ * @param first - The day of the first EMI.
+ * @returns The result, or `nothing` if the number of EMIs is not known.
+ */
 function emiSummary(
   app: App,
   v: LoanDraft,
@@ -795,7 +1177,18 @@ function emiSummary(
     : nothing;
 }
 
-// What the starting balance would be from the amount: what's left after earlier EMIs, or the amount itself (Q15).
+/**
+ * Calculate the starting balance from the amount (Q15).
+ *
+ * It is the amount left after the EMIs before that day, or the amount itself.
+ *
+ * @param a - The fields of the loan.
+ * @param principal - The amount.
+ * @param opened - The day that the account starts.
+ * @param first - The day of the first EMI.
+ * @returns The starting balance.
+ * @throws `Malformed` if a field of the loan has an incorrect type.
+ */
 export function openingFor(
   a: LoanFields,
   principal: number,
@@ -812,14 +1205,37 @@ export function openingFor(
   return leftBefore({principal, first_emi: first, terms}, opened);
 }
 
-// Adding EMIs to a loan with none (12): worked out on what's left today, or on the amount. Only while the first EMI is
-// still to come and what's left differs from the amount.
+/**
+ * Find if the sheet shows the selection of the amount for new EMIs (12).
+ *
+ * This selection is for EMIs that the user adds to a loan with none. The EMIs
+ * use the amount left today, or the amount of the loan. The selection shows
+ * only while the day of the first EMI is after today. Also, the amount left
+ * must be more than 0, and not the same as the amount.
+ *
+ * @param v - The draft, with the day of the first EMI.
+ * @param a - The fields of the loan.
+ * @param left - The amount left today.
+ * @param today - The date of today.
+ * @returns `true` if the selection shows.
+ */
 const baseShown = (
   v: {first_emi: string},
   a: LoanFields,
   left: number,
   today: string
 ) => left > 0 && left !== a.principal && v.first_emi > today;
+/**
+ * Show the selection of the amount for new EMIs: the amount left today, or the
+ * amount of the loan (12).
+ *
+ * @param app - The app.
+ * @param v - The draft.
+ * @param a - The account of the loan.
+ * @param left - The amount left today.
+ * @param today - The date of today.
+ * @returns The selection, or `nothing` if `baseShown` is `false`.
+ */
 function baseChoice(
   app: App,
   v: LoanDraft,
@@ -828,6 +1244,12 @@ function baseChoice(
   today: string
 ): TemplateResult | typeof nothing {
   if (!baseShown(v, a, left, today)) return nothing;
+  /**
+   * Make an event handler that selects the amount for new EMIs.
+   *
+   * @param b - "left" or "amount".
+   * @returns The handler.
+   */
   const pick = (b: string) => () => {
     v.base = b;
     app.requestUpdate();
@@ -839,7 +1261,18 @@ function baseChoice(
     ${v.base !== 'amount' ? html`<p class="help">${money(a, left)}, what's left today.</p>` : nothing}`;
 }
 
-// The loan part of Add an account: v is the sheet's draft (name, opened), loan the loan's; a: { currency, minor }.
+/**
+ * Show the loan part of the sheet "Add an account".
+ *
+ * @param app - The app.
+ * @param v - The draft of the sheet (name, opened).
+ * @param loan - The draft of the loan.
+ * @param a - The currency and its decimal places: { currency, minor }.
+ * @param set - The function that makes the event handler for the name or the
+ * day.
+ * @param currencyRow - The row for the currency.
+ * @returns The fields.
+ */
 export function loanFields(
   app: App,
   v: {name: string; opened: string},
@@ -854,11 +1287,28 @@ export function loanFields(
     : {P: parseAmount(loan.principal, a.minor), n: null};
   followOpening(loan, v.opened, a, w);
   const running = loan.emis && w.seg && v.opened > loan.first_emi;
+  /**
+   * Make an event handler that keeps a field of the loan.
+   *
+   * After a change to `opening`, the starting balance does not follow the
+   * schedule.
+   *
+   * @param k - The name of the field.
+   * @returns The handler.
+   */
   const setL = (k: TermsKey) => (e: Event) => {
     loan[k] = readers.fieldValue(e.target);
     if (k === 'opening') loan.openingTouched = true;
     app.requestUpdate();
   };
+  /**
+   * Keep the name of the person that the loan is for.
+   *
+   * If the user did not type a name for the account, the name of the account
+   * becomes "Lent to …".
+   *
+   * @param e - The input event.
+   */
   const lentTo = (e: Event) => {
     loan.lent_to = readers.fieldValue(e.target);
     if (!loan.nameTouched)
@@ -893,8 +1343,19 @@ export function loanFields(
     ${loan.emis ? html`${splitChoice(app, loan)}${emiSummary(app, loan, a, w, loan.first_emi)}` : nothing}`;
 }
 
-// What's owed on the starting day, from the schedule, until it's typed. Saving works it out again too, so a day changed
-// just before saving counts.
+/**
+ * Set the amount owed on the starting day from the schedule, until the user
+ * types it.
+ *
+ * The app also calculates it again when the user adds the loan. Thus a change
+ * to the day immediately before that also counts.
+ *
+ * @param loan - The draft of the loan.
+ * @param opened - The starting day.
+ * @param a - The currency and its decimal places.
+ * @param w - The calculated terms. If they are not given, the function
+ * calculates them from the draft.
+ */
 export function followOpening(
   loan: LoanDraft,
   opened: string,
@@ -908,6 +1369,15 @@ export function followOpening(
   loan.opening = auto === null ? '' : typedAmount(auto, a);
 }
 
+/**
+ * Calculate the amount owed on the starting day from the schedule.
+ *
+ * @param loan - The draft of the loan.
+ * @param w - The calculated terms.
+ * @param opened - The starting day.
+ * @returns The amount left before that day, the amount itself if there are no
+ * EMIs, or null if there is no amount.
+ */
 function autoOpening(
   loan: LoanDraft,
   w: Worked,
@@ -922,7 +1392,14 @@ function autoOpening(
     : w.P;
 }
 
-// The loan's fields to save from the add form, or a plain error.
+/**
+ * Get the fields of the loan to send from the add form.
+ *
+ * @param loan - The draft of the loan.
+ * @param a - The currency and its decimal places.
+ * @returns The fields.
+ * @throws `Error` if a value is not correct. The message is for the user.
+ */
 export function loanSave(loan: LoanDraft, a: Priced): wire.Fields {
   const given = loan.type === 'loan_given';
   const P = parseAmount(loan.principal, a.minor);
@@ -955,12 +1432,21 @@ export function loanSave(loan: LoanDraft, a: Priced): wire.Fields {
   return out;
 }
 
-// --- changing the terms (4b), or adding EMIs to a loan with none ----------------------------------------------------
+// --- Change the terms (4b), or add EMIs to a loan that has none --------------
 
+/**
+ * Open the sheet to change the terms of a loan (4b), or to add EMIs to a loan
+ * that has none.
+ *
+ * @param app - The app.
+ * @param a - The account of the loan.
+ * @param back - The function for "Back".
+ * @throws `Malformed` if a field of the loan has an incorrect type.
+ */
 export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
   const l = loanOf(a);
   const today = localDay();
-  let leftToday = NaN; // until its entries load, no choice shows
+  let leftToday = NaN; // No choice shows until the entries load.
   if (!l)
     void call('accountEntries', app.current, a.id).then(
       rows => {
@@ -969,14 +1455,22 @@ export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
       },
       () => {}
     );
-  // 12a: on what's left today, when the choice shows and isn't changed.
+  /**
+   * Find if the new EMIs use the amount left today (12a).
+   *
+   * They do when the selection shows and the user did not change it.
+   *
+   * @returns `true` if the new EMIs use the amount left today.
+   */
   const onLeft = () =>
     !l && v.base !== 'amount' && baseShown(v, a, leftToday, today);
   const rows = l ? plan(l) : [];
   const next = rows.find(r => r.date > today)?.k ?? 1;
-  // ponytail: the picker offers the first EMI and 600 either side of the next; a search if longer loans need it.
+  // ponytail: the list shows the first EMI, and 600 EMIs on each side of the
+  // next EMI. Add a search if loans with more EMIs make it necessary.
   const cur = l ? termsAt(l, next) : null;
-  // With a schedule, the form starts from the terms in effect; the draft's other fields go unused then.
+  // With a schedule, the form starts from the terms for the next EMI. Then the
+  // form does not use the other fields of the draft.
   const v: LoanDraft & {from: string; emiTouched: boolean} = cur
     ? {
         ...loanDraft('loan_taken'),
@@ -997,6 +1491,14 @@ export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
         from: '',
         emiTouched: false,
       };
+  /**
+   * Get the draft.
+   *
+   * For EMIs on a loan with none, this first sets the amount: the amount left
+   * today, or the amount of the loan.
+   *
+   * @returns The draft.
+   */
   const draft = () => {
     if (!l)
       v.principal = typedAmount(
@@ -1005,12 +1507,22 @@ export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
       );
     return v;
   };
+  /**
+   * Make an event handler that keeps a field of the terms.
+   *
+   * @param k - The name of the field.
+   * @returns The handler.
+   */
   const set = (k: TermsKey) => (e: Event) => {
     v[k] = valueOf(e.target);
     if (k === 'emi') v.emiTouched = true;
     app.requestUpdate();
   };
-  // The new terms as they stand, and the plan they make.
+  /**
+   * Calculate the new terms from the form, and the plan they make.
+   *
+   * @returns The terms and the day of the first EMI, or a problem.
+   */
   const result = (): {terms?: Segment[]; first?: string; problem?: string} => {
     if (!l) {
       const w = worked(draft(), a.minor);
@@ -1025,6 +1537,11 @@ export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
       return {problem: 'Type the EMI as a number'};
     return {terms: changeTerms(l, Number(v.from), t.terms, emi ?? undefined)};
   };
+  /**
+   * Record the new terms.
+   *
+   * @returns `true` if the action worked.
+   */
   const save = () =>
     app.run(async () => {
       const r = result();
@@ -1046,6 +1563,11 @@ export function termsSheet(app: App, a: LoanAccount, back: () => void): void {
       });
       app.closeSheet();
     });
+  /**
+   * Make the sheet.
+   *
+   * @returns The sheet.
+   */
   const render = (): TemplateResult => {
     const r = result();
     if (!l) {

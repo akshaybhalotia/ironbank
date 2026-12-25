@@ -1,6 +1,11 @@
-// Recording an EMI (build.md, Step 3: EMIs): one amount on one budget head, as the bank shows it, or received on a loan
-// given with its interest as income. Its principal and interest are worked out from what's left when it's saved, and
-// stored; Change split takes the lender's. Needs a connection, like a transfer.
+// Record an EMI (build.md, Step 3: EMIs).
+// - An EMI that the user pays is one amount on one budget head, as the bank
+//   shows it.
+// - An EMI that the user gets on a loan given has its interest as income.
+// When the user saves an EMI, the app calculates its principal and interest
+// from the amount that is left on the loan. The app stores them.
+// With "Change split", the user types the split of the lender.
+// An EMI needs a connection, as a transfer does.
 import {html, nothing, type TemplateResult} from 'lit';
 import type {App} from '../app.ts';
 import type {Result} from '../../ironbank.ts';
@@ -38,7 +43,10 @@ import * as readers from '../../check.ts';
 
 const optStr = readers.opt(readers.str);
 
-/** An EMI to edit, or a transfer to turn into one, as the screens pass it: its own fields are read where used. */
+/**
+ * An EMI to edit, or a transfer to change into an EMI, as the screens give it.
+ * The code reads its fields where it uses them.
+ */
 export type EmiEntry = ByWhom & {
   id?: string;
   unsent?: boolean;
@@ -57,18 +65,31 @@ export type EmiEntry = ByWhom & {
 };
 
 /**
- * Read the value of the input or select an event came from.
+ * Read the value of the input or the select that an event came from.
  *
- * @param target - The event's target.
- * @returns Its value.
+ * @param target - The target of the event.
+ * @returns The value of the field.
+ * @throws Malformed if the target is not a form field.
  */
 const fieldValue = (target: EventTarget | null): string =>
   target instanceof HTMLSelectElement
     ? target.value
     : readers.fieldValue(target);
 
-// opts.e: an EMI to edit; opts.due: the EMI to fill in; opts.transfer: an earlier transfer to turn into an EMI (10a);
-// opts.confirm: the waiting occurrence of a rule this records (5a, 7b).
+/**
+ * Open the sheet that records an EMI on a loan, or that edits an EMI.
+ *
+ * If the app cannot load the data, the function does nothing.
+ *
+ * @param app - The app.
+ * @param loanId - The ID of the loan account.
+ * @param opts - The options. All of them are optional:
+ *   - `e`: an EMI to edit.
+ *   - `due`: the EMI to fill in.
+ *   - `transfer`: an earlier transfer to change into an EMI (10a).
+ *   - `confirm`: the waiting occurrence of a rule that this EMI records
+ *     (5a, 7b).
+ */
 export async function emiSheet(
   app: App,
   loanId: string,
@@ -107,6 +128,12 @@ export async function emiSheet(
       a.currency === loan.currency
   );
   const heads = b.heads.filter(h => h.kind !== HOME_KIND || h.id === e?.head);
+  /**
+   * Find an account that the EMI can use.
+   *
+   * @param id - The ID of the account.
+   * @returns The account, or undefined if the EMI cannot use it.
+   */
   const byId = (id: string) => accounts.find(a => a.id === id);
   const emis = entries
     .filter(x => x.type === 'emi')
@@ -177,14 +204,22 @@ export async function emiSheet(
         amountHead: '',
         amountMain: '',
       };
-  // The split worked out (3a): on what's left before the day it's paid, for the EMI it pays.
+  /**
+   * Calculate the split (3a), for the EMI that this payment pays.
+   *
+   * The calculation uses the amount that is left before the day of the
+   * payment.
+   *
+   * @returns The split, or null if the loan has no schedule or there is no
+   *   EMI to pay.
+   */
   const auto = () =>
     l && v.due
       ? emiSplit(l, v.due, owedBefore(loan, entries, v.date, skip))
       : null;
   if (!e && !transfer && !v.typed)
     v.amount = auto() ? typedAmount(auto()!.amount, loan) : '';
-  /** The EMI form's fields that are typed or picked. */
+  /** The fields of the EMI form that the user types or selects. */
   type Typed =
     | 'account'
     | 'date'
@@ -197,15 +232,38 @@ export async function emiSheet(
     | 'interest'
     | 'amountHead'
     | 'amountMain';
+  /**
+   * Make an event handler that keeps the value of a field.
+   *
+   * For a new EMI with a calculated split, a change of the EMI to pay also
+   * calculates the amount again.
+   *
+   * @param k - The field.
+   * @returns The event handler.
+   */
   const set = (k: Typed) => (ev: Event) => {
     v[k] = fieldValue(ev.target);
     if (k === 'due' && !e && !transfer && !v.typed && auto())
       v.amount = typedAmount(auto()!.amount, loan);
     app.requestUpdate();
   };
+  /**
+   * Parse a typed amount in the minor units of the loan.
+   *
+   * @param x - The typed text.
+   * @returns The amount, or null if the text is not an amount.
+   */
   const units = (x: string) => parseAmount(x, loan.minor);
   const rep = newRepeat();
-  // What's saved: the typed split, or the amount with its interest worked out (all of it interest when that's less).
+  /**
+   * Get the split to save: the typed split, or the amount with its calculated
+   * interest.
+   *
+   * If the amount is less than the interest, all of the amount is interest.
+   *
+   * @returns The amount and the principal, or null if the split is not
+   *   correct or the app cannot calculate it.
+   */
   const split = (): {amount: number; principal: number} | null => {
     if (v.typed) {
       const [p, i] = [
@@ -224,6 +282,11 @@ export async function emiSheet(
   const main = readers.opt(readers.str)(app.workspace?.currency);
   const lentTo = optStr(loan.lent_to, 'lent_to');
   const who = lentTo ?? 'they';
+  /**
+   * Save the EMI from the form.
+   *
+   * @param ev - The submit event.
+   */
   const save = (ev: SubmitEvent) => {
     ev.preventDefault();
     void app.run(async () => {
@@ -304,12 +367,23 @@ export async function emiSheet(
       }
     });
   };
+  /**
+   * Show the EMI sheet.
+   *
+   * @returns The sheet.
+   */
   const render = (): TemplateResult => {
     const a = byId(v.account);
     const h = heads.find(x => x.id === v.head);
     const s = split();
     const i = s ? s.amount - s.principal : null;
     const auto0 = auto();
+    /**
+     * Format an amount in the currency of the loan.
+     *
+     * @param n - The amount, in minor units.
+     * @returns The formatted amount.
+     */
     const money = (n: number) => formatAmount(n, loan.currency, loan.minor);
     const by = e?.by
       ? html`${byLine('Added by', e, me)}.${e.unsent ? nothing : historyLink(app, 'emi', readers.str(e.id, 'id'))}`
@@ -415,7 +489,15 @@ export async function emiSheet(
   app.openSheet(render);
 }
 
-// The EMI is saved but the transfer wasn't deleted (10a): say so, and offer to delete it again.
+/**
+ * Open a sheet that tells that the EMI is saved but the transfer is not
+ * deleted (10a).
+ *
+ * The sheet lets the user delete the transfer again.
+ *
+ * @param app - The app.
+ * @param transfer - The transfer.
+ */
 function stillThere(app: App, transfer: EmiEntry): void {
   app.error = '';
   app.openSheet(

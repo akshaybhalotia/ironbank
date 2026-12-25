@@ -1,5 +1,8 @@
-// Analytics (step 6, part 1): the wide view, over and under, and trends, for a range of budget months, by currency or
-// in the main one (round 1: 2a–7a, 17a; round 2: 1a–3a, 7a; PR 1: 1a–8a). Worked out on the device; nothing is stored.
+// Analytics (step 6, part 1). This file holds the screens "Wide view",
+// "Over and under" and "Trends", for a range of budget months. Each screen
+// shows the amounts by currency, or all of them in the main currency.
+// Decisions: round 1, 2a–7a and 17a. Round 2, 1a–3a and 7a. PR 1, 1a–8a.
+// The device calculates the data. ironbank does not keep the results.
 import {html, nothing, svg, type TemplateResult} from 'lit';
 import {may} from './entries.ts';
 import type {App} from '../app.ts';
@@ -21,16 +24,19 @@ import {viewBar, viewList, type Numbers} from '../views.ts';
 import {decimal} from '../../exports.ts';
 import * as readers from '../../check.ts';
 
-/** What the engine's analytics call answers, for a range of months. */
+/** The data that the engine gives for `analytics`, for a range of months. */
 type Data = Result<'analytics'>;
-/** A budget head's months, as analytics gives them. */
+/** The months of a budget head, as `analytics` gives them. */
 type AHead = Data['heads'][number];
-/** A head's month, as its sheet shows it. */
+/** A month of a budget head, as the sheet of the month shows it. */
 type HeadMonth = Result<'headMonth'>;
-/** A range of months: a preset's key, and its first and last month. */
+/** A range of months: the key of a preset, and the first and last month. */
 type Range = {range: string; from: string; to: string};
 
-/** What the analytics screens keep while their path is open: the data, and where the charts and tables are. */
+/**
+ * The data that the analytics screens keep while their path is open: the data
+ * from the engine, and the positions in the charts and tables.
+ */
 type State = {
   key?: string;
   data?: Data;
@@ -41,18 +47,51 @@ type State = {
 };
 const state = screenState<State>(() => ({}));
 
+/**
+ * Get the CSS class for the color of a group.
+ *
+ * @param g - The group, if there is one.
+ * @returns The class, for example "g-neutral" if the group has no color.
+ * @throws `Malformed` if the `colour` of the group is not text.
+ */
 const gc = (g?: Readonly<Record<string, unknown>>) =>
   `g-${readers.opt(readers.str)(g?.colour, 'colour') ?? 'neutral'}`;
+/**
+ * Write the short name of a month, for example "Jan".
+ *
+ * @param ym - The month, as "YYYY-MM".
+ * @returns The short name of the month.
+ */
 const short = (ym: string) =>
   new Date(+ym.slice(0, 4), +ym.slice(5, 7) - 1, 1).toLocaleDateString(
     'en-GB',
     {month: 'short'}
   );
+/**
+ * Read the parameters in the address of the page.
+ *
+ * @returns The parameters.
+ */
 const params = () => new URLSearchParams(location.search);
+/**
+ * Write a range of months as words.
+ *
+ * @param a - The range: the first month and the last month.
+ * @returns The month if the range has one month, or "<first> to <last>".
+ */
 export const rangeWords = (a: {from: string; to: string}) =>
   a.from === a.to ? monthOf(a.from) : `${monthOf(a.from)} to ${monthOf(a.to)}`;
 
-// The range and the currency switch, kept in the address so Back and a link keep them.
+/**
+ * Keep a parameter, such as the range or the currency switch, in the address.
+ *
+ * Thus Back and a link keep the parameter. The screen then loads its data
+ * again.
+ *
+ * @param app - The app.
+ * @param k - The name of the parameter.
+ * @param val - The value, or null to remove the parameter.
+ */
 export function setParam(app: App, k: string, val: string | null): void {
   const p = params();
   if (val === null) p.delete(k);
@@ -66,6 +105,12 @@ export function setParam(app: App, k: string, val: string | null): void {
   app.requestUpdate();
 }
 
+/**
+ * Load the analytics data for the range in the address.
+ *
+ * @param app - The app.
+ * @returns The data, or `undefined` while the data loads.
+ */
 function load(app: App): Data | undefined {
   const v = state(app);
   const range = params().get('range');
@@ -81,8 +126,17 @@ function load(app: App): Data | undefined {
   return v.data;
 }
 
-// Which currency a view shows: one of the heads' own, or the main one with everything added up (7a).
+/**
+ * The currency that a view shows: the currency of some budget heads, or the
+ * main currency with all the amounts added together (7a).
+ */
 type Cur = {code: string; minor: number; main: boolean};
+/**
+ * Find the currency that a view shows, from the address.
+ *
+ * @param a - The analytics data.
+ * @returns The currency of the view.
+ */
 function curOf(a: Data): Cur {
   const want = params().get('in');
   if (want === 'main' && a.main)
@@ -94,14 +148,44 @@ function curOf(a: Data): Cur {
   const h = a.heads.find(x => x.currency === code);
   return {code, minor: h?.minor ?? a.mainMinor, main: false};
 }
+/**
+ * Find the budget heads that a view shows in a currency.
+ *
+ * @param a - The analytics data.
+ * @param c - The currency of the view.
+ * @returns All the budget heads for the main currency, or the budget heads in
+ * the currency.
+ */
 const rowsIn = (a: Data, c: Cur): AHead[] =>
   a.heads.filter(h => c.main || h.currency === c.code);
+/**
+ * Format an amount in its currency.
+ *
+ * @param n - The amount, in the smallest unit of the currency.
+ * @param c - The currency of the view, or a budget head with its currency.
+ * @returns The amount as text, for example "₹1,500.00".
+ */
 const money = (n: number, c: Cur | {currency: string; minor: number}) =>
   formatAmount(n, 'code' in c ? c.code : c.currency, c.minor);
+/**
+ * Write an amount as a decimal number, for a CSV file.
+ *
+ * @param n - The amount in the smallest unit, or null.
+ * @param c - The number of decimal places.
+ * @returns The decimal number, or null if there is no amount.
+ */
 const dec = (n: number | null, c: {minor: number}) =>
   n === null ? null : decimal(n, c.minor);
 
-// A chart as a picture (11a): its colours written in, since the page's styles don't go with it.
+/**
+ * Make a picture of a chart, as SVG text (11a).
+ *
+ * The picture has its colors in it, because the styles of the page do not go
+ * with it.
+ *
+ * @param el - The chart, or null.
+ * @returns The SVG text, or "" if there is no chart.
+ */
 export function svgOf(el: SVGSVGElement | null): string {
   if (!el) return '';
   const copy = readers.elementOf(el.cloneNode(true), SVGSVGElement);
@@ -127,12 +211,28 @@ export function svgOf(el: SVGSVGElement | null): string {
   copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
   return new XMLSerializer().serializeToString(copy);
 }
+/**
+ * Show a difference as an amount "over" or "under".
+ *
+ * @param n - The amount "under". A value less than 0 is an amount "over".
+ * @param c - The currency of the view.
+ * @returns The amount with "over" or "under".
+ */
 const overWords = (n: number, c: Cur) =>
   n < 0
     ? html`<span class="amt over">${money(-n, c)} over</span>`
     : html`<span class="amt">${money(n, c)} under</span>`;
 
-// The range's presets, or months picked (round 2, 7a): the same for every view and a pivot.
+/**
+ * Show the chips for the range: the presets, or the months that the user
+ * selected (round 2, 7a).
+ *
+ * Each view and a pivot use the same chips.
+ *
+ * @param app - The app.
+ * @param a - The range.
+ * @returns The chips.
+ */
 export function rangeChips(app: App, a: Range): TemplateResult {
   const custom = !PRESETS.some(([k]) => k === a.range);
   return html`<div class="chips" role="radiogroup" aria-label="Months">${PRESETS.map(
@@ -145,6 +245,17 @@ export function rangeChips(app: App, a: Range): TemplateResult {
       <label><input type="radio" name="range" .checked=${custom} @click=${() => rangeSheet(app, a)}><span>${custom ? rangeWords(a) : 'Pick months…'}</span></label></div>`;
 }
 
+/**
+ * Show the controls of a view.
+ *
+ * The controls are the chips for the range, and the chips for the currency if
+ * the view can show more than one currency.
+ *
+ * @param app - The app.
+ * @param a - The analytics data.
+ * @param c - The currency of the view.
+ * @returns The controls.
+ */
 function controls(app: App, a: Data, c: Cur): TemplateResult {
   const others =
     a.currencies.length > 1 || (a.main && a.currencies[0] !== a.main);
@@ -160,8 +271,20 @@ function controls(app: App, a: Data, c: Cur): TemplateResult {
     }`;
 }
 
+/**
+ * Open a sheet to select the first month and the last month of a range.
+ *
+ * @param app - The app.
+ * @param a - The range at this time.
+ */
 function rangeSheet(app: App, a: Range): void {
   const v = {from: a.from, to: a.to, problem: ''};
+  /**
+   * Set the range from the sheet, and close the sheet.
+   *
+   * If a month is not there, or the first month is after the last month, the
+   * sheet shows a problem and stays open.
+   */
   const save = () => {
     if (!v.from || !v.to || v.from > v.to) {
       v.problem = 'Pick a first month before the last.';
@@ -188,28 +311,54 @@ function rangeSheet(app: App, a: Range): void {
   );
 }
 
-// "Left out" (7a): how many entries had no main-currency amount, and heads none at all.
+/**
+ * Show the note "left out" (7a).
+ *
+ * The note tells the number of entries that have no amount in the main
+ * currency. It also tells the number of budget heads that have no amount in
+ * it at all.
+ *
+ * @param t - The totals for each month.
+ * @param c - The currency of the view.
+ * @returns The note, or `nothing` if the view is not in the main currency or
+ * if no entry or budget head is left out.
+ */
 function missingNote(t: Totals[], c: Cur): TemplateResult | typeof nothing {
   const n = t.reduce((s, x) => s + x.missing, 0);
   return c.main && n
     ? html`<p class="help">${n === 1 ? '1 entry or budget head has' : `${n} entries or budget heads have`} no ${currencySymbol(c.code)} amount, so ${n === 1 ? "it's" : "they're"} left out.</p>`
     : nothing;
 }
+/**
+ * Change a budget head from analytics to a row for `totals`.
+ *
+ * @param h - The budget head.
+ * @returns The row.
+ */
 const asRow = (h: AHead): Row => ({kind: h.kind, cells: h.cells, main: h.main});
 
-// --- the list --------------------------------------------------------------------------------------------------
+// --- The list ----------------------------------------------------------------
 
 /**
- * A link in the Analytics list.
+ * Show a link in the Analytics list.
  *
- * @param href - Where it goes.
- * @param what - Its name.
- * @param meta - Its second line.
+ * @param href - The address of the link.
+ * @param what - The name of the item.
+ * @param meta - The small line below the name.
  * @returns The link.
  */
 const item = (href: string, what: string, meta: string) =>
   html`<a class="kv member" href=${href}><span>${what}<span class="meta">${meta}</span></span><ib-icon name="back" class="flip"></ib-icon></a>`;
 
+/**
+ * Show the Analytics list.
+ *
+ * The list has the views, the pivot, the tags, the SQL console if you can use
+ * it, and the saved views.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function analytics(app: App): TemplateResult {
   return html`<h1 class="title">Analytics</h1><p class="lede">Worked out on this device from what you can see</p>
     <div class="group">${item('/analytics/wide', 'Wide view', 'Every budget head, month by month')}
@@ -222,15 +371,32 @@ export function analytics(app: App): TemplateResult {
 }
 
 const back = html`<a class="back" href="/analytics"><ib-icon name="back"></ib-icon>Analytics</a>`;
+/**
+ * Show a note if no budget head has a month in the range.
+ *
+ * @param a - The analytics data.
+ * @returns The note, or `nothing` if a budget head has a month in the range.
+ */
 const empty = (a: Data) =>
   !a.heads.length
     ? html`<p class="help">No budget head has a month in ${rangeWords(a)}.</p>`
     : nothing;
 
-// --- the wide view (3b, 17a) -----------------------------------------------------------------------------------
+// --- The wide view (3b, 17a) -------------------------------------------------
 
 type Fig = 'spent' | 'got' | 'left';
 const FIGS: Fig[] = ['spent', 'got', 'left'];
+/**
+ * Find the value of one figure for a budget head in one month.
+ *
+ * @param h - The budget head.
+ * @param i - The index of the month.
+ * @param fig - The figure: "spent", "got" or "left".
+ * @param c - The currency of the view.
+ * @returns The amount, or null if the budget head has no data for the month.
+ * In the main currency, null also if "spent" has no amount, and "missing" if
+ * "got" has no amount.
+ */
 function cellValue(
   h: AHead,
   i: number,
@@ -246,14 +412,21 @@ function cellValue(
 }
 
 /**
- * A head's name in the wide view, with the month it closed or stopped.
+ * Show the name of a budget head in the wide view, with the month that it
+ * closed or stopped.
  *
- * @param h - The head.
- * @returns Its label.
+ * @param h - The budget head.
+ * @returns The label.
  */
 const headLabel = (h: AHead) =>
   html`${h.name}${h.closed ? html`<span class="meta">${h.closed.how === 'close' ? 'Closed' : 'Stopped'} in ${monthWord(h.closed.name)}</span>` : nothing}`;
 
+/**
+ * Show the wide view: each budget head, month by month.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function wideView(app: App): TemplateResult {
   const a = load(app);
   if (!a) return html`${back}${error(app.error)}`;
@@ -273,6 +446,14 @@ export function wideView(app: App): TemplateResult {
     f => html`<label>
     <input type="radio" name="fig" .checked=${fig === f} @change=${() => setParam(app, 'fig', f === 'spent' ? null : f)}><span>${f === 'spent' ? 'Spent' : f === 'got' ? 'Got' : 'Left'}</span></label>`
   )}</div>`;
+  /**
+   * Write the value of a cell of the wide view.
+   *
+   * @param h - The budget head.
+   * @param i - The index of the month.
+   * @returns The amount, "Paused", "No amount", or "" if the budget head has
+   * no data for the month.
+   */
   const show = (h: AHead, i: number) => {
     const x = cellValue(h, i, fig, c);
     if (x === null) return '';
@@ -280,7 +461,19 @@ export function wideView(app: App): TemplateResult {
     return x === 'missing' ? 'No amount' : money(x, c.main ? c : h);
   };
   const label = headLabel;
+  /**
+   * Find if a budget head has data for a month.
+   *
+   * @param i - The index of the month.
+   * @returns `true` if one or more budget heads have data for the month.
+   */
   const any = (i: number) => heads.some(h => h.cells[i]);
+  /**
+   * Calculate the total of the figure for a month, for the foot of the table.
+   *
+   * @param i - The index of the month.
+   * @returns The total.
+   */
   const foot = (i: number) =>
     fig === 'spent'
       ? t[i].spent
@@ -315,7 +508,8 @@ export function wideView(app: App): TemplateResult {
     <tfoot><tr><th scope="row">${fig === 'spent' ? 'Spent' : fig === 'got' ? 'Got' : 'Left'}</th>${t.map((cell, i) => html`<td>${any(i) ? money(foot(i), c) : ''}</td>`)}</tr>
       <tr><th scope="row">Monthly heads</th>${t.map((x, i) => html`<td>${any(i) && heads.some(h => isMonthly(h.kind) && h.cells[i]) ? overWords(x.under, c) : ''}</td>`)}</tr></tfoot></table></div>`;
   latest(app);
-  // A phone: one month at a time (3b), the last one first.
+  // On a phone, the screen shows one month at a time (3b). It shows the last
+  // month first.
   const at = Math.min(v.at ?? a.months.length - 1, a.months.length - 1);
   const phone = html`<div class="ph-b"><div class="chips scroll" role="radiogroup" aria-label="Month">${a.months.map(
     (m, i) => html`<label><input type="radio" name="month"
@@ -364,7 +558,13 @@ export function wideView(app: App): TemplateResult {
     })}${empty(a)}${heads.length ? html`${lap}${phone}` : nothing}${missingNote(t, c)}${error(app.error)}`;
 }
 
-// The wide table opens on the latest months, scrolled to its right end, once per load.
+/**
+ * Scroll the wide table to its right end, to show the latest months.
+ *
+ * This occurs only one time for each load.
+ *
+ * @param app - The app.
+ */
 function latest(app: App): void {
   const v = state(app);
   if (v.scrolledTo === v.key) return;
@@ -377,7 +577,16 @@ function latest(app: App): void {
   });
 }
 
-// A head's month (17a): what it got, spent and has left, and its entries; "Open in the Log" filters the Log to them.
+/**
+ * Open the sheet for one month of a budget head (17a).
+ *
+ * The sheet shows the amounts that the budget head got, spent and has left,
+ * and its entries. "Open in the Log" shows the Log with only these entries.
+ *
+ * @param app - The app.
+ * @param h - The budget head.
+ * @param name - The month.
+ */
 function monthSheet(app: App, h: AHead, name: string): void {
   let m: HeadMonth | null = null;
   let problem = '';
@@ -391,6 +600,14 @@ function monthSheet(app: App, h: AHead, name: string): void {
       app.requestUpdate();
     }
   );
+  /**
+   * Show a row with a label and an amount.
+   *
+   * @param k - The label.
+   * @param n - The amount.
+   * @param cls - A CSS class for the amount, for example "over".
+   * @returns The row.
+   */
   const kv = (k: string, n: number, cls = '') =>
     html`<div class="kv"><span>${k}</span><span class="amt ${cls}">${money(n, h)}</span></div>`;
   app.openSheet(
@@ -415,8 +632,18 @@ function monthSheet(app: App, h: AHead, name: string): void {
   );
 }
 
-// --- over and under (4a; round 2: 3a; PR 1: 1a–4a) -----------------------------------------------------------------
+// --- Over and under (4a). Round 2: 3a. PR 1: 1a–4a. --------------------------
 
+/**
+ * Show "Over and under".
+ *
+ * For monthly heads, the screen shows the amount that they got less the
+ * amount that they spent, by month or by year. It also shows long-term heads
+ * against their plan.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function overUnder(app: App): TemplateResult {
   const a = load(app);
   if (!a) return html`${back}${error(app.error)}`;
@@ -427,6 +654,12 @@ export function overUnder(app: App): TemplateResult {
   const span = byYear
     ? yearsOf(a.months).map(y => {
         const idx = a.months.flatMap((m, i) => (m.startsWith(y) ? [i] : []));
+        /**
+         * Add one total for all the months of the year.
+         *
+         * @param k - The name of the total.
+         * @returns The sum.
+         */
         const sum = (k: keyof Totals) => idx.reduce((s, i) => s + t[i][k], 0);
         return {
           label: y,
@@ -497,11 +730,26 @@ export function overUnder(app: App): TemplateResult {
     ${missingNote(t, c)}${error(app.error)}`;
 }
 
-// --- trends (5a) ---------------------------------------------------------------------------------------------------
+// --- Trends (5a) -------------------------------------------------------------
 
 type Line = {spent: Array<number | null>; got: Array<number | null>};
+/**
+ * Calculate the lines of a chart for some budget heads.
+ *
+ * @param rows - The budget heads.
+ * @param months - The number of months.
+ * @param c - The currency of the view.
+ * @returns The spent and got amounts of each month. A month is null if no
+ * budget head has data for it.
+ */
 function lineOf(rows: AHead[], months: number, c: Cur): Line {
   const t = totals(rows.map(asRow), months, c.main);
+  /**
+   * Find if a budget head has data for a month.
+   *
+   * @param i - The index of the month.
+   * @returns `true` if one or more budget heads have data for the month.
+   */
   const has = (i: number) => rows.some(h => h.cells[i]);
   return {
     spent: t.map((x, i) => (has(i) ? x.spent : null)),
@@ -509,13 +757,38 @@ function lineOf(rows: AHead[], months: number, c: Cur): Line {
   };
 }
 
+/**
+ * Find a round value for the top of the axis of a chart.
+ *
+ * The value is 3 times 1, 2, 2.5, 5 or 10, times a power of 10. Thus each of
+ * the 3 lines of the grid has a round value.
+ *
+ * @param max - The largest value on the chart.
+ * @returns The top of the axis.
+ */
 function niceTop(max: number): number {
   const raw = Math.max(max, 1) / 3;
   const pow = 10 ** Math.floor(Math.log10(raw));
   return 3 * pow * ([1, 2, 2.5, 5, 10].find(m => m * pow >= raw) ?? 10);
 }
 
-// Spent solid in the accent's text colour, got dashed in its partner, as the loan chart draws them (design.md, Charts).
+/**
+ * Make a chart of the spent and got amounts of each month.
+ *
+ * The chart shows "spent" as a solid line in the text color of the accent. It
+ * shows "got" as a dashed line in its partner color. The loan chart uses the
+ * same lines (design.md, Charts).
+ *
+ * @param app - The app.
+ * @param months - The months, as "YYYY-MM".
+ * @param l - The lines.
+ * @param c - The currency of the view.
+ * @param name - The name of the chart, for its label.
+ * @param small - `true` for a small chart in a card, with no axis and no tip.
+ * @param max - The largest value for the scale, if it is not the largest
+ * value of the lines. A group of charts uses it to have one scale.
+ * @returns The chart.
+ */
 function chart(
   app: App,
   months: string[],
@@ -535,10 +808,30 @@ function chart(
   const top = niceTop(
     max ?? Math.max(...l.spent.map(n => n ?? 0), ...l.got.map(n => n ?? 0))
   );
+  /**
+   * Find the x position of a month.
+   *
+   * @param i - The index of the month.
+   * @returns The x position.
+   */
   const x = (i: number) =>
     X0 + ((X1 - X0) * i) / Math.max(months.length - 1, 1);
+  /**
+   * Find the y position of an amount.
+   *
+   * An amount less than 0 or more than the top stays at the edge of the chart.
+   *
+   * @param n - The amount.
+   * @returns The y position.
+   */
   const y = (n: number) =>
     Y0 + (Y1 - Y0) * (1 - Math.max(0, Math.min(n, top)) / top);
+  /**
+   * Make the SVG path for a line. A null value makes a gap in the line.
+   *
+   * @param pts - The amount of each month, or null.
+   * @returns The data of the path.
+   */
   const path = (pts: Array<number | null>) =>
     pts
       .map((n, i) =>
@@ -547,6 +840,12 @@ function chart(
           : `${pts[i - 1] == null ? 'M' : 'L'}${x(i).toFixed(1)} ${y(n).toFixed(1)}`
       )
       .join(' ');
+  /**
+   * Format an amount for the chart, with no ".00" at the end.
+   *
+   * @param n - The amount.
+   * @returns The amount as text.
+   */
   const label = (n: number) => money(n, c).replace(/\.0+$/, '');
   const lastAt = l.spent.findLastIndex(n => n !== null);
   if (small) {
@@ -554,6 +853,11 @@ function chart(
       ${lastAt >= 0 ? svg`<circle class="now" cx=${x(lastAt).toFixed(1)} cy=${y(l.spent[lastAt]!).toFixed(1)} r="3"/>` : nothing}</svg>`;
   }
   const hover = typeof v.hover === 'number' ? v.hover : null;
+  /**
+   * Show the tip for the month that is nearest to the pointer.
+   *
+   * @param e - The pointer event.
+   */
   const move = (e: PointerEvent) => {
     const box = readers
       .elementOf(e.currentTarget, SVGElement)
@@ -568,6 +872,11 @@ function chart(
       app.requestUpdate();
     }
   };
+  /**
+   * Move the tip from month to month with the arrow keys, Home and End.
+   *
+   * @param e - The keyboard event.
+   */
   const key = (e: KeyboardEvent) => {
     const step = {
       ArrowRight: 1,
@@ -583,6 +892,12 @@ function chart(
     );
     app.requestUpdate();
   };
+  /**
+   * Make the tip for a month: the spent and got amounts of the month.
+   *
+   * @param i - The index of the month.
+   * @returns The tip.
+   */
   const tip = (i: number) => {
     const tx = x(i) < W / 2 ? x(i) + 10 : x(i) - 182;
     return svg`<g class="tip" transform="translate(${tx.toFixed(1)} ${Y0 + 4})"><rect width="172" height="58" rx="10"/>
@@ -617,14 +932,36 @@ function chart(
     }</div>`;
 }
 
+/**
+ * Add the amounts of a line. A null value counts as 0.
+ *
+ * @param xs - The amounts.
+ * @returns The sum.
+ */
 const sumOf = (xs: Array<number | null>) =>
   xs.reduce<number>((s, n) => s + (n ?? 0), 0);
+/**
+ * Write the difference between "got" and "spent" for a line.
+ *
+ * @param l - The line.
+ * @param c - The currency of the view.
+ * @returns "over" or "under", with the amount.
+ */
 const against = (l: Line, c: Cur) => {
   const d = sumOf(l.got) - sumOf(l.spent);
   return d < 0 ? `over ${money(-d, c)}` : `under ${money(d, c)}`;
 };
 
-// Small ones side by side, a group at a time, on one scale per group (5a); each opens its own.
+/**
+ * Show the Trends screen (5a).
+ *
+ * The screen shows small charts side by side, one group at a time. All the
+ * charts of a group use one scale. Each chart is a link to the screen
+ * of that chart.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function trends(app: App): TemplateResult {
   const a = load(app);
   if (!a) return html`${back}${error(app.error)}`;
@@ -643,6 +980,14 @@ export function trends(app: App): TemplateResult {
       .flatMap(l => [...l.spent, ...l.got])
       .map(n => n ?? 0)
   );
+  /**
+   * Show a small chart, as a link to the screen of the chart.
+   *
+   * @param href - The address of the screen of the chart.
+   * @param name - The name of the chart.
+   * @param l - The line.
+   * @returns The card.
+   */
   const card = (href: string, name: string, l: Line) =>
     html`<a class="chart small-c" href="${href}${location.search}"><p class="chart-t">${name}<span>${against(l, c)}</span></p>${chart(app, a.months, l, c, name, true, max)}</a>`;
   return html`${back}<h1 class="title">Trends</h1><p class="lede">${rangeWords(a)}</p>${controls(app, a, c)}
@@ -685,6 +1030,14 @@ export function trends(app: App): TemplateResult {
     }${error(app.error)}`;
 }
 
+/**
+ * Show the chart of one budget head or one group.
+ *
+ * The id of the budget head or the group is in the path.
+ *
+ * @param app - The app.
+ * @returns The screen.
+ */
 export function trend(app: App): TemplateResult {
   const a = load(app);
   const id = app.path.split('/')[3];
