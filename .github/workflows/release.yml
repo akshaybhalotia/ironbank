@@ -1,6 +1,6 @@
 name: Release
 
-# Push a vX.Y.Z tag on main (after its CI passed) to publish images to GitHub's container registry.
+# To publish the images to the container registry of GitHub, push a vX.Y.Z tag on main after its CI passes.
 on:
   push:
     tags: ["v*.*.*"]
@@ -8,7 +8,7 @@ on:
 permissions:
   contents: read
   packages: write
-  # Signed attestations: what built each image, and what's in it (README, "Checking a release's image").
+  # Signed attestations tell what built each image, and what each image contains (README, "Checking a release's image").
   id-token: write
   attestations: write
   artifact-metadata: write
@@ -18,7 +18,7 @@ env:
 
 jobs:
   build:
-    # Each architecture on its own native runner: emulated builds are far slower.
+    # Each architecture builds on its own native runner, because emulated builds are much slower.
     strategy:
       matrix:
         include:
@@ -40,13 +40,13 @@ jobs:
           username: ${{ github.actor }}
           password: ${{ secrets.GITHUB_TOKEN }}
       - uses: docker/setup-buildx-action@v4
-      # The commit's own time, not the clock's: the same commit builds the same file.
+      # Use the time of the commit, not the time of the clock. Thus, the same commit builds the same file.
       - id: when
         run: |
           echo "built=$(git log -1 --format=%cI)" >> "$GITHUB_OUTPUT"
           echo "epoch=$(git log -1 --format=%ct)" >> "$GITHUB_OUTPUT"
-      # As bin/reproduce builds it, so anyone can rebuild a release and get the same digest. The signed attestations
-      # replace BuildKit's own, which would wrap the image in an index of its own.
+      # Build the image as bin/reproduce does. Thus, any person can build a release again and get the same digest.
+      # The signed attestations replace the attestations of BuildKit, because BuildKit puts the image in its own index.
       - id: build
         uses: docker/build-push-action@v7
         env:
@@ -89,8 +89,8 @@ jobs:
           subject-digest: ${{ steps.build.outputs.digest }}
           sbom-path: sbom.spdx.json
           push-to-registry: true
-      # The app's files' hashes, read from the image just pushed, for the list devices check updates against.
-      - name: Hash the app's files
+      # Read the hashes of the app files from the new image. The devices compare updates with the list of these hashes.
+      - name: Calculate the hashes of the app files
         run: |
           mkdir -p /tmp/hashes
           docker run --rm --entrypoint python3 "$IMAGE@$DIGEST" -m ironbank.treehash /client/dist > "/tmp/hashes/${{ matrix.runner }}.json"
@@ -129,7 +129,7 @@ jobs:
           tags: |
             type=semver,pattern={{version}}
             type=raw,value=latest
-      - name: Join both architectures under one tag
+      - name: Put the images of the two architectures in one index with one tag
         working-directory: /tmp/digests
         run: |
           mapfile -t tags < <(jq -r '.tags[]' <<< "$DOCKER_METADATA_OUTPUT_JSON")
@@ -137,7 +137,7 @@ jobs:
           for t in "${tags[@]}"; do args+=(-t "$t"); done
           for d in *; do args+=("$IMAGE@sha256:$d"); done
           docker buildx imagetools create "${args[@]}"
-      # The tag names both architectures' images in one index: attested too, so checking the tag works.
+      # The tag names the index of the two images. The index also gets an attestation. Thus, a check of the tag passes.
       - id: index
         run: echo "digest=$(docker buildx imagetools inspect "$IMAGE:$VERSION" --format '{{json .Manifest}}' | jq -r .digest)" >> "$GITHUB_OUTPUT"
         env:
@@ -149,8 +149,8 @@ jobs:
           push-to-registry: true
 
   list:
-    # Adds this release to releases.json on the gh-pages branch, which GitHub Pages serves: the list each device checks
-    # a waiting update against (README, "Checking the app's updates"). Both architectures must have the same files.
+    # Add this release to releases.json on the gh-pages branch, which GitHub Pages serves. Each device compares a waiting
+    # update with this list (README, "Checking the app's updates"). The two architectures must have the same files.
     needs: publish
     runs-on: ubuntu-24.04
     permissions:
@@ -167,14 +167,14 @@ jobs:
           merge-multiple: true
       - name: Add this release to the list
         run: |
-          cmp /tmp/hashes/ubuntu-24.04.json /tmp/hashes/ubuntu-24.04-arm.json || { echo "The two architectures' app files differ."; exit 1; }
+          cmp /tmp/hashes/ubuntu-24.04.json /tmp/hashes/ubuntu-24.04-arm.json || { echo "The app files of the two architectures are different."; exit 1; }
           cp .github/scripts/add_release.py /tmp/add_release.py
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           if git fetch -q origin gh-pages; then git switch -q gh-pages; else git switch -q --orphan gh-pages; fi
           python3 /tmp/add_release.py /tmp/hashes/ubuntu-24.04.json "$GITHUB_REF_NAME" "$GITHUB_SHA"
           git add releases.json "releases/$GITHUB_REF_NAME.json" .nojekyll
-          git commit -q -m "List $GITHUB_REF_NAME"
+          git commit -q -m "Add $GITHUB_REF_NAME to the list of releases"
           git push -q origin gh-pages
       - uses: actions/attest-build-provenance@v4
         with:

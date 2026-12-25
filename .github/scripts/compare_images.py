@@ -56,7 +56,7 @@ def files(layer: bytes) -> dict[str, tuple]:
         short SHA-256 of its content.
     """
     if layer[:4] == b"\x28\xb5\x2f\xfd":
-        return {"(a zstd layer: its files aren't listed here)": ()}
+        return {"(a zstd layer: this script cannot show its files)": ()}
     data = gzip.decompress(layer) if layer[:2] == b"\x1f\x8b" else layer
     out = {}
     with tarfile.open(fileobj=io.BytesIO(data)) as t:
@@ -87,7 +87,7 @@ def main(a: str, b: str) -> None:
         fa, fb = files(la), files(lb)
         differ = [n for n in sorted(set(fa) | set(fb)) if fa.get(n) != fb.get(n)]
         fields = "mode, uid, gid, mtime, link, sha256"
-        print(f"layer {i}: {len(differ)} files differ ({fields})")
+        print(f"layer {i}: {len(differ)} files are different ({fields})")
         for name in differ[:40]:
             print(f"  {name}: {fa.get(name)} != {fb.get(name)}")
 
