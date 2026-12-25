@@ -1,3 +1,5 @@
+"""Test the Log of a workspace, its households, notifications and appends."""
+
 import itertools
 import json
 import os
@@ -21,6 +23,8 @@ from .models import LogEntry, Workspace
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
 class LogTests(TestCase):
+    """Test the Log of the personal workspace: entries, checks and keys."""
+
     def setUp(self):
         cache.clear()
         self.owner = Member("household-owner")
@@ -29,6 +33,14 @@ class LogTests(TestCase):
         self.ws = self.owner.personal_id
 
     def append(self, client, ws, *entries, **extra):
+        """Send entries to the Log of a workspace.
+
+        :param client: The test client that sends the entries.
+        :param ws: The workspace ID.
+        :param entries: The entries, in sequence.
+        :param extra: More fields for the body of the request.
+        :returns: The response of the server.
+        """
         return post(client, f"workspaces/{ws}/log", {"entries": list(entries), **extra})
 
     def test_change_round_trips_byte_for_byte(self):
@@ -103,7 +115,8 @@ class LogTests(TestCase):
         self.assertEqual(r.json()["message"], "entries must be your own")
 
     def test_entries_come_from_this_device(self):
-        # a key certified elsewhere, say from a stolen phone
+        # Use a key that a different device certified, for example a stolen
+        # phone.
         self.owner.device_id = uuid.uuid4()
         r = self.append(self.c, self.ws, self.owner.change(self.ws, seen_seq=2))
         self.assertEqual(r.json()["message"], "changes must come from this device")
@@ -116,8 +129,8 @@ class LogTests(TestCase):
         self.assertEqual(r.json()["reason"], "rules_too_old")
 
     def test_unknown_rules_version_refused(self):
-        # A made-up future version would stop every device for good
-        # (UpdateApp), so it never gets in.
+        # A version number from the future can stop all the devices for all
+        # time (``UpdateApp``). Thus the server does not accept it.
         r = self.append(
             self.c, self.ws, self.owner.change(self.ws, seen_seq=2, rules=2**53 - 1)
         )
@@ -138,7 +151,7 @@ class LogTests(TestCase):
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
 class HouseholdTests(TestCase):
-    """A household: create, invite, admit, roles, rotation."""
+    """Test a household: ``create``, invites, joins, roles and rotation."""
 
     def setUp(self):
         cache.clear()
@@ -156,11 +169,22 @@ class HouseholdTests(TestCase):
         assert r.status_code == 200, r.content
 
     def append(self, client, *entries, **extra):
+        """Send entries to the Log of the household.
+
+        :param client: The test client that sends the entries.
+        :param entries: The entries, in sequence.
+        :param extra: More fields for the body of the request.
+        :returns: The response of the server.
+        """
         return post(
             client, f"workspaces/{self.ws}/log", {"entries": list(entries), **extra}
         )
 
     def admit(self, role="spender"):
+        """Invite the joiner, let them in, and record their device.
+
+        :param role: The role of the joiner in the household.
+        """
         entries, wrapped = self.invite_and_join(role)
         r = self.append(self.ce, *entries, wrapped_keys=wrapped)
         assert r.status_code == 200, r.content
@@ -171,7 +195,12 @@ class HouseholdTests(TestCase):
         self.earner.prev[self.ws] = self.joiner.prev[self.ws]
 
     def invite_and_join(self, role):
-        """An invite, the joiner's join through it, and their epoch-0 key."""
+        """Make an invite, the join of the joiner, and their key for epoch 0.
+
+        :param role: The role of the invite.
+        :returns: The entries of the invite and the join, and the wrapped key
+            for the joiner.
+        """
         return self.earner.invite_and_join(self.ws, self.joiner, role), [
             self.earner.wrapped(self.joiner, 0, self.key0)
         ]
@@ -220,8 +249,8 @@ class HouseholdTests(TestCase):
             )
 
     def test_the_largest_expiry_is_no_crash(self):
-        # 2^53-1 ms is a valid integer in an entry (rules-v1.json,
-        # encoding_edges), past what datetime holds.
+        # 2^53-1 ms is a correct integer in an entry (``rules-v1.json``,
+        # ``encoding_edges``). It is more than ``datetime`` can hold.
         invite_id, secret = uuid.uuid4(), os.urandom(16)
         pk = bytes(invite_key(secret).verify_key)
         invite = self.earner.control(
@@ -260,6 +289,10 @@ class HouseholdTests(TestCase):
         )
 
     def last_seq(self):
+        """Get the position of the last entry in the Log of the household.
+
+        :returns: The ``last_seq`` of the workspace.
+        """
         return Workspace.objects.get(id=self.ws).last_seq
 
     def test_admitted_member_can_read_and_write_within_role(self):
@@ -401,7 +434,7 @@ class HouseholdTests(TestCase):
     def test_rotation_and_stale_epochs(self):
         self.admit("spender")
         seen_before_rotation = self.last_seq()
-        # the joiner makes a change offline, before seeing the rotation
+        # The joiner makes a change offline, before it sees the rotation.
         offline = self.joiner.change(self.ws, seen_seq=seen_before_rotation, epoch=0)
         key1 = os.urandom(32)
         r = self.append(
@@ -414,10 +447,12 @@ class HouseholdTests(TestCase):
         self.assertEqual(r.status_code, 200, r.content)
         self.earner.keys[self.ws][1] = key1
         self.joiner.keys[self.ws][1] = key1
-        # old epoch, made before the rotation: accepted
+        # The server accepts the previous epoch, because the change is from
+        # before the rotation.
         self.assertEqual(self.append(self.cj, offline).status_code, 200)
         stale = self.joiner.change(self.ws, seen_seq=self.last_seq(), epoch=0)
-        # old epoch after seeing it: refused
+        # The server does not accept the previous epoch after the joiner sees
+        # the rotation.
         self.assertIn("epoch", self.append(self.cj, stale).json()["message"])
         fresh = self.joiner.change(
             self.ws,
@@ -539,8 +574,12 @@ class HouseholdTests(TestCase):
         )
 
     def alerts(self, act):
-        """The alerts `act` sends once committed, as sorted (user id, type)
-        pairs."""
+        """Find the notifications that a step sends after the commit.
+
+        :param act: The step to do, as a function without parameters.
+        :returns: One pair for each notification, the user ID and the type, in
+            alphabetical sequence.
+        """
         with (
             mock.patch("push.send.to_user") as to_user,
             self.captureOnCommitCallbacks(execute=True),
@@ -549,8 +588,10 @@ class HouseholdTests(TestCase):
         return sorted((str(c.args[0]), c.args[1]["t"]) for c in to_user.call_args_list)
 
     def waiting_request(self):
-        """An open invite, and someone who asked to join through it: their user
-        id and the invite's id."""
+        """Make an open invite, and a person that sends a request to join.
+
+        :returns: The user ID of the person, and the ID of the invite.
+        """
         invite_id, secret = uuid.uuid4(), os.urandom(16)
         invite = self.earner.control(
             self.ws,
@@ -576,8 +617,11 @@ class HouseholdTests(TestCase):
         return str(member.user_id), invite_id
 
     def test_alerts_go_to_whoever_each_entry_is_about(self):
-        """Fixed text only, since the server can't name anyone (protocol.md,
-        Push notifications)."""
+        """Test that a notification goes to the member that its entry is about.
+
+        The text of each notification does not change, because the server
+        cannot name a person (protocol.md, "Push notifications").
+        """
         earner, joiner = str(self.earner.user_id), str(self.joiner.user_id)
         self.assertEqual(
             self.alerts(lambda: self.admit("spender")),
@@ -607,12 +651,24 @@ class HouseholdTests(TestCase):
         )
 
     def test_changing_someone_elses_entry_alerts_whoever_added_it(self):
-        """Without saying which entry: the server can't read them (build.md,
-        Step 2). Spenders may now write transfers."""
+        """Test the notification to the member that added a changed entry.
+
+        The notification does not tell which entry, because the server cannot
+        read the entries (build.md, Step 2). The test uses a transfer, because
+        spenders can write transfers.
+        """
         self.admit("spender")
         earner, entry = str(self.earner.user_id), uuid.uuid4()
 
         def send(client, member, action, entity_type="transfer", entity_id=entry):
+            """Append one change and make sure that the server accepts it.
+
+            :param client: The test client that sends the change.
+            :param member: The member that signs the change.
+            :param action: The action of the change, for example ``"update"``.
+            :param entity_type: The type of the item that the change is about.
+            :param entity_id: The ID of the item.
+            """
             change = member.change(
                 self.ws,
                 entity_type=entity_type,
@@ -651,7 +707,7 @@ class HouseholdTests(TestCase):
             [(earner, "entry-restored")],
             "restored",
         )
-        profile = self.earner.user_id  # a profile's id is its member's user id
+        profile = self.earner.user_id  # A profile has the user ID of its member.
         self.assertEqual(
             self.alerts(
                 lambda: send(self.ce, self.earner, "create", "profile", profile)
@@ -667,8 +723,11 @@ class HouseholdTests(TestCase):
         )
 
     def test_a_batch_alerts_each_owner_once(self):
-        """Undoing an import deletes many of someone's entries at once: one
-        alert, not one per entry."""
+        """Test that a batch sends one notification to each owner of entries.
+
+        When a member cancels an import, many entries of a person go at the
+        same time. The person gets one notification, not one for each entry.
+        """
         self.admit("earner")
         earner, entries = str(self.earner.user_id), [uuid.uuid4() for _ in range(3)]
         for e in entries:
@@ -697,12 +756,24 @@ class HouseholdTests(TestCase):
         self.assertEqual(sent, [(earner, "entry-deleted")])
 
     def test_spends_refunds_and_emis_alert_whoever_added_them_and_moves_dont(self):
-        """Members add spends, refunds and EMIs by hand; moves are earners'
-        budgeting, as reconciling is (build.md, Step 3)."""
+        """Test which deletes send a notification to the member that added it.
+
+        Members add spends, refunds and EMIs manually. Moves are a part of the
+        budget work of the earners, the same as a reconcile. Thus the delete of
+        a move does not send a notification (build.md, Step 3).
+        """
         self.admit("earner")
         earner = str(self.earner.user_id)
 
         def send(client, member, entity_type, action, entity_id):
+            """Append one change and make sure that the server accepts it.
+
+            :param client: The test client that sends the change.
+            :param member: The member that signs the change.
+            :param entity_type: The type of the item that the change is about.
+            :param action: The action of the change, for example ``"delete"``.
+            :param entity_id: The ID of the item.
+            """
             change = member.change(
                 self.ws,
                 entity_type=entity_type,
@@ -718,6 +789,11 @@ class HouseholdTests(TestCase):
             alerted = [] if entity_type == "move" else [(earner, "entry-deleted")]
 
             def delete(t=entity_type, e=entry):
+                """Send a ``"delete"`` change for the entry as the joiner.
+
+                :param t: The type of the entry.
+                :param e: The ID of the entry.
+                """
                 send(self.cj, self.joiner, t, "delete", e)
 
             self.assertEqual(self.alerts(delete), alerted, entity_type)
@@ -753,8 +829,12 @@ class HouseholdTests(TestCase):
 
 
 class ConcurrentAppendTests(TransactionTestCase):
-    """Web and worker both append. Two processes writing at once must still
-    give gap-free, unique seqs."""
+    """Test two processes that append to the Log at the same time.
+
+    The web process and the worker append to the Log. When two processes write
+    at the same time, each entry must get a different position. Also, no
+    position can be empty.
+    """
 
     WRITER = r"""
 import json, os, sys, time, uuid
@@ -788,8 +868,8 @@ for e in entries:
             a, b = Member("writer-one"), Member("writer-two", "Phone")
             post(self.client_class(), "signup", a.signup_payload())
         ws = a.personal_id
-        # the second writer is a second device of the same user, registered in
-        # the workspace
+        # The other writer is a different device of the same user. The
+        # workspace has a record of this device.
         b.user_id, b.identity, b.keys, b.prev = a.user_id, a.identity, a.keys, a.prev
         c = self.client_class()
         post(c, "signin", a.signin_payload(device=b))

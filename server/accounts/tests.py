@@ -1,3 +1,5 @@
+"""Test the set-up, the sign-up, the sign-in and the commands of accounts."""
+
 import os
 from unittest import mock
 
@@ -10,6 +12,8 @@ from ironbank.testing import MIN_KDF, Member, post, stale_reauth
 
 
 class SetupAndSignupTests(TestCase):
+    """Test the set-up of a new server and the sign-up of accounts."""
+
     def setUp(self):
         cache.clear()
 
@@ -74,6 +78,8 @@ class SetupAndSignupTests(TestCase):
 
 
 class SaltAndSigninTests(TestCase):
+    """Test the salt, the sign-in, its limits and the reauth."""
+
     def setUp(self):
         cache.clear()
         self.owner = Member("first-user")
@@ -196,12 +202,20 @@ class SaltAndSigninTests(TestCase):
 
 
 class ConsoleAndResetTests(TestCase):
+    """Test the server commands, the ``reset_signin`` link and the password."""
+
     def setUp(self):
         cache.clear()
         self.owner = Member("first-user")
         post(self.client_class(), "signup", self.owner.signup_payload())
 
     def run_command(self, *args):
+        """Run a Django management command and get its output.
+
+        :param args: The name of the command and its arguments.
+        :returns: The standard output of the command, without the spaces at
+            the two ends.
+        """
         from io import StringIO
 
         from django.core.management import call_command
@@ -236,8 +250,8 @@ class ConsoleAndResetTests(TestCase):
             post(self.client_class(), "reset-signin", payload).json()["error"],
             "bad_link",
         )
-        # re-lock the master key with the new password, from the signed-in
-        # session
+        # Lock the master key again with the new password. The session that
+        # is signed in sends the request.
         r = post(
             self.client,
             "password",

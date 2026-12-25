@@ -1,3 +1,5 @@
+"""Test the status of the server, its version history and its hashes."""
+
 import json
 import tempfile
 from pathlib import Path
@@ -21,8 +23,11 @@ RELEASE = {
 
 
 class StatusTests(TestCase):
-    """What's running: for a signed-in device only (build.md, 'Verifiable
-    builds')."""
+    """Test the report of the code that the server runs.
+
+    Only a device that is signed in gets the report (build.md, "Verifiable
+    builds").
+    """
 
     def setUp(self):
         cache.clear()
@@ -35,6 +40,10 @@ class StatusTests(TestCase):
         post(self.laptop, "signup", self.member.signup_payload())
 
     def build_file(self, data):
+        """Write a temporary ``build.json`` and make the server read it.
+
+        :param data: The data of the build, as the release writes it.
+        """
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         path = Path(tmp.name) / "build.json"
@@ -51,7 +60,7 @@ class StatusTests(TestCase):
         Device.objects.filter(id=self.member.device_id).update(
             revoked_at=timezone.now()
         )
-        # signed out as it asks
+        # The server signs out the device when the device sends a request.
         self.assertEqual(self.laptop.get("/api/v1/status").status_code, 401)
 
     def test_a_release_says_what_it_is_and_where_to_check_its_image(self):
@@ -68,7 +77,7 @@ class StatusTests(TestCase):
         self.assertEqual(
             s["image"],
             {
-                # the release tags images without the v
+                # The release tags images without the "v" of the version.
                 "name": "ghcr.io/owner/ironbank:1.4.0",
                 "find_digest": (
                     "docker buildx imagetools inspect ghcr.io/owner/ironbank:1.4.0"

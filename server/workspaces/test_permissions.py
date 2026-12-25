@@ -1,5 +1,9 @@
-"""Who may hand out keys, which log entries need a fresh password check, and
-other permission edges."""
+"""Test the permissions of the members of a workspace.
+
+The tests show who can give keys to members, and which entries in the Log
+must have a new password check. They also test other limits of the
+permissions.
+"""
 
 import os
 import time
@@ -21,6 +25,8 @@ from .models import QueuedChange, WrappedKey
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
 class HouseholdPermissionTests(TestCase):
+    """Test the permissions of an earner and a viewer in a household."""
+
     def setUp(self):
         cache.clear()
         self.earner, self.viewer = (
@@ -43,13 +49,23 @@ class HouseholdPermissionTests(TestCase):
         self.viewer.prev[self.ws] = self.earner.prev[self.ws]
 
     def log(self, client, *entries, **extra):
+        """Send entries to the Log of the household.
+
+        :param client: The test client that sends the entries.
+        :param entries: The entries, in sequence.
+        :param extra: More fields for the body of the request.
+        :returns: The response of the server.
+        """
         return post(
             client, f"workspaces/{self.ws}/log", {"entries": list(entries), **extra}
         )
 
     def test_viewer_uploads_no_snapshot(self):
-        """Every role records exports since version 25; that alone doesn't make
-        a writer (review A.14)."""
+        """Test that a viewer cannot send a snapshot.
+
+        Since version 25, each role records exports. But only this does not
+        make a viewer a writer (review A.14).
+        """
         r = self.log(self.cv, self.viewer.device_entry(self.ws))
         assert r.status_code == 200, r.content
         blob = os.urandom(1000)
@@ -71,8 +87,11 @@ class HouseholdPermissionTests(TestCase):
         self.assertIn("Viewers", r.json()["message"])
 
     def test_no_snippets_without_the_console(self):
-        """The console's switch is the install's: off, the server refuses
-        snippets too (review C.3.6)."""
+        """Test that the server does not accept snippets if the console is off.
+
+        The install sets if the console is on. If the console is off, the
+        server also does not accept snippets (review C.3.6).
+        """
         snippet = self.earner.change(
             self.ws,
             entity_type="snippet",
@@ -172,6 +191,8 @@ class HouseholdPermissionTests(TestCase):
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
 class QueueScopeTests(TestCase):
+    """Test which queued changes go when a device is revoked."""
+
     def test_revoking_drops_only_that_authors_queue_in_that_workspace(self):
         cache.clear()
         a, b = Member("first-member"), Member("second-member")
@@ -185,8 +206,8 @@ class QueueScopeTests(TestCase):
             f"workspaces/{a.personal_id}/queue",
             {"items": [{"release_at": release, "entry": entry}]},
         )
-        # someone registers a device with the same id in their own workspace,
-        # then revokes it
+        # A different user records a device with the same ID in the personal
+        # workspace of that user. Then the user revokes it.
         b.device_id = a.device_id
         post(
             cb,
@@ -204,6 +225,8 @@ class QueueScopeTests(TestCase):
 
 
 class SessionRenewalTests(TestCase):
+    """Test that the server extends the session of a device that is in use."""
+
     def test_used_device_stays_signed_in_and_is_seen(self):
         cache.clear()
         owner = Member("first-user")
@@ -222,6 +245,8 @@ class SessionRenewalTests(TestCase):
 
 
 class AccountKeyTests(TestCase):
+    """Test the change of the recovery code and of the account keys."""
+
     def test_recovery_and_key_replacement_need_a_fresh_check(self):
         cache.clear()
         owner = Member("first-user")

@@ -1,4 +1,9 @@
-"""Recurring releases, invites and join requests, snapshots, live updates."""
+"""Test the queue, the invites and join requests, the snapshots and the stream.
+
+The queue holds the changes that the server releases at a subsequent time,
+for example the entries that occur each month. The stream tells the devices
+about new entries immediately.
+"""
 
 import asyncio
 import os
@@ -24,6 +29,8 @@ from .models import JoinRequest, LogEntry, QueuedChange, Workspace
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
 class QueueTests(TestCase):
+    """Test the queue of changes that the server releases when they are due."""
+
     def setUp(self):
         cache.clear()
         self.owner = Member("queue-owner")
@@ -32,6 +39,12 @@ class QueueTests(TestCase):
         self.ws = self.owner.personal_id
 
     def queue(self, release_at, **change):
+        """Put a change of the owner in the queue of the personal workspace.
+
+        :param release_at: The time at which the server releases the change.
+        :param change: More fields for the change.
+        :returns: The response of the server.
+        """
         entry = self.owner.change(self.ws, seen_seq=2, queued=True, **change)
         return post(
             self.c,
@@ -82,7 +95,7 @@ class QueueTests(TestCase):
         self.assertEqual(tasks.release_due(), 0, "not picked again on every run")
 
     def test_queued_changes_must_not_carry_device_seq(self):
-        entry = self.owner.change(self.ws, seen_seq=2)  # an ordinary change
+        entry = self.owner.change(self.ws, seen_seq=2)  # a change that is not queued
         r = post(
             self.c,
             f"workspaces/{self.ws}/queue",
@@ -129,7 +142,7 @@ class QueueTests(TestCase):
         self.queue(timezone.now() - timedelta(minutes=2))
         self.queue(timezone.now() - timedelta(minutes=1))
         first = QueuedChange.objects.earliest("release_at")
-        # released together, in one append
+        # The server releases the two items together, in one append.
         QueuedChange.objects.filter(pk=first.pk).update(signature=b"\0" * 64)
         self.assertEqual(tasks.release_due(), 1)
         self.assertEqual(
@@ -153,7 +166,7 @@ class QueueTests(TestCase):
                 ).json(),
                 {"queued": 1},
             )
-        damaged = min(self.ws, other.personal_id)  # released first
+        damaged = min(self.ws, other.personal_id)  # The server releases it first.
         LogEntry.objects.filter(workspace_id=damaged, seq=1).update(body=b"not cbor")
         with self.assertLogs("workspaces.tasks", "ERROR"):
             self.assertEqual(tasks.release_due(), 1)
@@ -165,8 +178,8 @@ class QueueTests(TestCase):
 
     def test_invalid_at_release_is_dropped(self):
         self.queue(timezone.now() - timedelta(minutes=1))
-        # the device is revoked in the log, but its queued item somehow
-        # survived: it's checked again at release
+        # The Log revokes the device, but its queued item stays for an unknown
+        # cause. The server checks the item again when it releases it.
         QueuedChange.objects.update(device_id=uuid.uuid4())
         post(
             self.c,
@@ -182,6 +195,8 @@ class QueueTests(TestCase):
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
 class JoinFlowTests(TestCase):
+    """Test the invites to a household and the requests to join it."""
+
     def setUp(self):
         cache.clear()
         self.earner, self.invitee = (
@@ -219,7 +234,7 @@ class JoinFlowTests(TestCase):
             f"/api/v1/workspaces/{self.ws}/invites/{self.invite_id}/chain"
         ).json()["entries"]
         first = wire.b64d(chain[0]["body"])
-        # the invitee compares its hash with the link
+        # The invitee compares the hash of this entry with the link.
         self.assertEqual(wire.decode(first)["type"], "create")
         proof = self.invitee.join_proof(self.ws, self.invite_id, self.secret)
         with self.captureOnCommitCallbacks(execute=True):
@@ -239,7 +254,7 @@ class JoinFlowTests(TestCase):
         self.assertEqual(len(waiting), 1)
         req = waiting[0]
         self.assertEqual(wire.b64d(req["proof"]), proof)
-        # not a member yet
+        # The invitee is not a member at this time.
         self.assertEqual(
             self.ci.get(f"/api/v1/workspaces/{self.ws}/join-requests").status_code, 404
         )
@@ -276,6 +291,14 @@ class JoinFlowTests(TestCase):
     @mock.patch("push.send.to_user")
     def test_cancelling_an_invite_turns_away_only_its_own_request(self, to_user):
         def ask(client, member, invite_id, secret):
+            """Send a request to join the household with an invite.
+
+            :param client: The test client of the person.
+            :param member: The person that sends the request, with their keys.
+            :param invite_id: The ID of the invite.
+            :param secret: The secret of the invite link.
+            :returns: The response of the server.
+            """
             proof = member.join_proof(self.ws, invite_id, secret)
             return post(
                 client,
@@ -284,6 +307,12 @@ class JoinFlowTests(TestCase):
             )
 
         def status(client, invite_id):
+            """Get the status of the request to join with an invite.
+
+            :param client: The test client of the person that sent the request.
+            :param invite_id: The ID of the invite.
+            :returns: The status, for example ``"waiting"``.
+            """
             return client.get(
                 f"/api/v1/workspaces/{self.ws}/invites/{invite_id}/request"
             ).json()["status"]
@@ -308,8 +337,8 @@ class JoinFlowTests(TestCase):
         )
         ask(cs, someone, second_id, second_secret)
 
-        # cancelling only takes access away, so it needs no fresh password
-        # check
+        # A cancel only removes access. Thus it does not have to have a new
+        # password check.
         stale_reauth(self.ce)
         cancel = self.earner.control(
             self.ws, "cancel-invite", invite_id=self.invite_id.bytes
@@ -364,8 +393,9 @@ class JoinFlowTests(TestCase):
 
     @mock.patch("push.send.to_user")
     def test_only_the_link_can_ask_to_join(self, to_user):
-        # Without the link nobody can sign, a member with every workspace key
-        # included: the log holds only the public key.
+        # Without the link, no person can sign. A member that has all the
+        # workspace keys also cannot sign, because the Log holds only the
+        # public key.
         path = f"workspaces/{self.ws}/invites/{self.invite_id}/request"
         for forged in (
             os.urandom(64),
@@ -391,6 +421,8 @@ class JoinFlowTests(TestCase):
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
 class SnapshotTests(TestCase):
+    """Test the upload and the download of snapshots, and the Log filter."""
+
     def setUp(self):
         cache.clear()
         self.owner = Member("snapshot-owner")
@@ -399,6 +431,15 @@ class SnapshotTests(TestCase):
         self.ws = self.owner.personal_id
 
     def upload(self, blob, seq=2, epoch=0, sign_with=None):
+        """Sign a snapshot and send it to the server.
+
+        :param blob: The encrypted snapshot.
+        :param seq: The position in the Log that the snapshot includes.
+        :param epoch: The epoch of the key that encrypts the snapshot.
+        :param sign_with: The signing key. None gives the key of the device of
+            the owner.
+        :returns: The response of the server.
+        """
         sig = (
             (sign_with or self.owner.device_sign)
             .sign(
@@ -425,7 +466,8 @@ class SnapshotTests(TestCase):
         self.assertEqual(self.upload(blob).json(), {"seq": 2})
         meta = self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots").json()["snapshot"]
         self.assertEqual((meta["seq"], meta["size"]), (2, len(blob)))
-        # this sync test client reads it whole; served over ASGI, it streams
+        # This sync test client reads all the response. With ASGI, the server
+        # sends it as a stream.
         with self.assertWarns(Warning):
             got = b"".join(self.c.get(f"/api/v1/workspaces/{self.ws}/snapshots/2"))
         self.assertEqual(got, blob)
@@ -472,9 +514,13 @@ class SnapshotTests(TestCase):
 
 @override_settings(ALLOW_SIGNUPS_DEFAULT=True)
 class StreamTests(TransactionTestCase):
-    """The stream never ends, so it's read with the async client, one frame at
-    a time. The async client uses another database connection, so the data must
-    really be committed: hence TransactionTestCase."""
+    """Test the stream that tells the devices about new entries.
+
+    The stream does not stop. Thus the tests read it with the async client,
+    one frame at a time. The async client uses a different connection to the
+    database. Thus the data must have a full commit, and the tests use
+    ``TransactionTestCase``.
+    """
 
     def test_first_frames_report_each_workspace(self):
         cache.clear()
@@ -483,6 +529,10 @@ class StreamTests(TransactionTestCase):
         post(c, "signup", owner.signup_payload())
 
         async def first_frame():
+            """Open the stream and read its first frame.
+
+            :returns: The text of the first frame.
+            """
             ac = AsyncClient()
             ac.cookies = c.cookies
             r = await ac.get("/api/v1/stream")
@@ -499,12 +549,27 @@ class StreamTests(TransactionTestCase):
 
     def test_the_stream_ends_with_its_device_or_session(self):
         def revoke(owner):
+            """Revoke the device of the owner in the database.
+
+            :param owner: The member that has the device.
+            """
             Device.objects.filter(id=owner.device_id).update(revoked_at=timezone.now())
 
         def expire(owner):
+            """Make all the sessions expire.
+
+            :param owner: The member. All the sessions expire, not only the
+                sessions of this member.
+            """
             Session.objects.update(expire_date=timezone.now() - timedelta(seconds=1))
 
-        def change_password(owner):  # as from another device: other sessions end
+        def change_password(owner):
+            """Change the password of the owner, as from a different device.
+
+            When the password changes, the other sessions stop.
+
+            :param owner: The member that has the password.
+            """
             user = get_user_model().objects.get(id=owner.user_id)
             user.set_password("changed elsewhere")
             user.save()
@@ -517,13 +582,19 @@ class StreamTests(TransactionTestCase):
                 post(c, "signup", owner.signup_payload())
 
                 async def frames_after_ending(c=c, end=end, owner=owner):
+                    """Open the stream, stop the access, and wait for the end.
+
+                    :param c: The test client of the owner.
+                    :param end: The function that stops the access.
+                    :param owner: The member that opens the stream.
+                    """
                     ac = AsyncClient()
                     ac.cookies = c.cookies
                     it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()  # ty: ignore[missing-attribute]
-                    await asyncio.wait_for(it.__anext__(), 5)  # the opening frame
+                    await asyncio.wait_for(it.__anext__(), 5)  # the first frame
                     await sync_to_async(end)(owner)
                     with self.assertRaises(StopAsyncIteration):
-                        # checked again within a poll
+                        # The server checks the access again in each poll.
                         await asyncio.wait_for(it.__anext__(), 5)
 
                 asyncio.run(frames_after_ending())
@@ -540,16 +611,20 @@ class StreamTests(TransactionTestCase):
         change = owner.change(owner.personal_id, seen_seq=2)
 
         async def frame_after_appending():
+            """Open the stream, append a change, and read the subsequent event.
+
+            :returns: The text of the first event after the append.
+            """
             ac = AsyncClient()
             ac.cookies = c.cookies
             it = (await ac.get("/api/v1/stream")).streaming_content.__aiter__()  # ty: ignore[missing-attribute]
-            await asyncio.wait_for(it.__anext__(), 5)  # the opening frame
-            await asyncio.sleep(0.2)  # subscribed by now
+            await asyncio.wait_for(it.__anext__(), 5)  # the first frame
+            await asyncio.sleep(0.2)  # The stream has a subscription after this.
             await sync_to_async(post)(
                 c, f"workspaces/{owner.personal_id}/log", {"entries": [change]}
             )
             frame = ""
-            while not frame.startswith("event:"):  # keep-alives come between events
+            while not frame.startswith("event:"):  # Ignore the keep-alive frames.
                 frame = (await asyncio.wait_for(it.__anext__(), 5)).decode()
             await it.aclose()
             return frame
@@ -564,6 +639,10 @@ class StreamTests(TransactionTestCase):
 
     def test_needs_sign_in(self):
         async def status():
+            """Open the stream without a session.
+
+            :returns: The status code of the response.
+            """
             return (await AsyncClient().get("/api/v1/stream")).status_code
 
         self.assertEqual(asyncio.run(status()), 401)

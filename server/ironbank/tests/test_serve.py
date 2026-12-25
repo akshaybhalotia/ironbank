@@ -1,3 +1,5 @@
+"""Test the Litestream config that the server makes when it starts."""
+
 import tempfile
 from pathlib import Path
 from unittest import mock
@@ -8,18 +10,29 @@ from ironbank import serve
 
 
 class LitestreamConfigTests(SimpleTestCase):
-    """One replica: the off-site bucket if it's set, otherwise the backup
-    folder (build.md)."""
+    """Test that the config has one replica (build.md).
+
+    The replica is the off-site bucket if it is set. If not, the replica is
+    the backup folder.
+    """
 
     def config(self, env, backup_writable=True):
+        """Make the Litestream config in a temporary folder and read it.
+
+        :param env: The environment variables for the server.
+        :param backup_writable: ``True`` if the server can write to the backup
+            folder.
+        :returns: The text of the config, or None if there is no replica.
+        """
         with (
             tempfile.TemporaryDirectory() as tmp,
             mock.patch.dict("os.environ", env, clear=True),
         ):
             backup = Path(tmp) / "backup"
             backup.mkdir()
-            # (tests run as root, which ignores file permissions, so
-            # writability is patched)
+            # The tests run as root, and root ignores the permissions of files.
+            # Thus the test patches the function that finds if the folder is
+            # writable.
             with (
                 mock.patch.object(serve, "BACKUP_DIR", backup),
                 mock.patch.object(serve, "_writable", return_value=backup_writable),

@@ -1,3 +1,5 @@
+"""Test the devices of an account: pairing, notifications, revoke and CSRF."""
+
 import os
 import time
 from unittest import mock
@@ -12,13 +14,15 @@ from ironbank.testing import Member, post, stale_reauth
 
 
 class DeviceTests(TestCase):
+    """Test the pairing, the list and the sign-out of devices."""
+
     def setUp(self):
         cache.clear()
         self.owner = Member("first-user")
         self.laptop = self.client_class()
         post(self.laptop, "signup", self.owner.signup_payload())
-        # a second device, signed in with a passkey-style session but data
-        # still locked
+        # Sign in one more device. It has a session as after a passkey sign-in,
+        # but its data stays locked.
         self.phone_member = Member("first-user", "Phone")
         self.phone = self.client_class()
         post(self.phone, "signin", self.owner.signin_payload(self.phone_member))
@@ -96,8 +100,12 @@ class DeviceTests(TestCase):
         self.assertIsNotNone(listed["Phone"])
 
     def alerts(self, act):
-        """The alerts `act` sends once committed, as (user id, type, device
-        left out) triples."""
+        """Find the notifications that a step sends after the commit.
+
+        :param act: The step to do, as a function without parameters.
+        :returns: For each notification, a group of 3 items: the user ID, the
+            type, and the device that does not get the notification.
+        """
         with (
             mock.patch("push.send.to_user") as to_user,
             self.captureOnCommitCallbacks(execute=True),
@@ -112,6 +120,10 @@ class DeviceTests(TestCase):
         exchange_pk = bytes(self.phone_member.device_exchange.public_key)
 
         def start():
+            """Send a pairing request from the phone.
+
+            :returns: The response of the server.
+            """
             return post(
                 self.phone,
                 "pairing",
@@ -132,8 +144,12 @@ class DeviceTests(TestCase):
         self.assertTrue(waiting[0]["pairing"], "each wait is its own notification")
 
     def test_signing_a_device_out_alerts_once(self):
-        """The request and the signed entries each sign it out; only the first
-        alerts, and not the device doing it."""
+        """Test that only the first sign-out of a device sends a notification.
+
+        The request and the signed entries each sign out the device. Only the
+        first sends a notification. The device that does the sign-out does not
+        get the notification.
+        """
         ws, phone = self.owner.personal_id, self.phone_member
         self.owner.reauth(self.laptop)
         sent = self.alerts(
@@ -165,7 +181,10 @@ class DeviceTests(TestCase):
         )
 
     def test_a_signed_revoke_entry_signs_the_device_out_too(self):
-        """Even if POST devices/<id>/revoke didn't get through first."""
+        """Test that only the signed entry signs out the device.
+
+        This is necessary if ``POST devices/<id>/revoke`` did not occur first.
+        """
         ws, phone = self.owner.personal_id, self.phone_member
         cert = self.owner.control(
             ws,
@@ -199,8 +218,9 @@ class DeviceTests(TestCase):
         self.assertEqual(
             post(self.laptop, f"devices/{phone_id}/revoke", {}).json(), {"ok": True}
         )
-        # the phone hears it was revoked (so it wipes its copy), unlike a
-        # session that merely expired
+        # The server tells the phone that its access is revoked. Then the phone
+        # erases its copy. A session that only expired does not get
+        # this error.
         r = self.phone.get("/api/v1/me")
         self.assertEqual((r.status_code, r.json()["error"]), (401, "device_revoked"))
         self.assertEqual(self.phone.get("/api/v1/me").json()["error"], "not_signed_in")
@@ -208,7 +228,7 @@ class DeviceTests(TestCase):
             d["name"] for d in self.laptop.get("/api/v1/devices").json()["devices"]
         ]
         self.assertEqual(names, ["Work laptop"])
-        # and signing in again with the revoked device's id says so too
+        # A new sign-in with the ID of the revoked device gets the same error.
         r = post(self.phone, "signin", self.owner.signin_payload(self.phone_member))
         self.assertEqual((r.status_code, r.json()["error"]), (403, "device_revoked"))
 
