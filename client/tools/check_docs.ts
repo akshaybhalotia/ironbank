@@ -446,7 +446,7 @@ export async function main(argv: string[]): Promise<number> {
       .map(p => `${p.path}:${p.line}:${p.name}`)
   ).size;
   console.log(
-    `TypeScript: ${total} functions; ${undocumented} without a doc comment; ${incomplete} with tags missing.`
+    `TypeScript: ${total} functions, ${undocumented} without a doc comment, ${incomplete} with missing tags.`
   );
   return argv.includes('--strict') && problems.length ? 1 : 0;
 }

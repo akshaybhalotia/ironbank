@@ -11,8 +11,9 @@ class Command(BaseCommand):
     """Show the users, devices, workspaces and number of entries."""
 
     help = (
-        "What the server holds: users, devices, workspaces and entry counts. "
-        "Metadata only; content is encrypted."
+        "Show the data on the server: users, devices, workspaces and the number "
+        "of entries. The report shows only metadata, because the other data is "
+        "encrypted."
     )
 
     def handle(self, **options):
